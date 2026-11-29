@@ -30,6 +30,16 @@ static void my_application_activate(GApplication* application) {
   gtk_window_set_title(window, "纯粹直播");
   gtk_window_set_default_size(window, 1280, 720);
 
+  // The app draws its own title bar, but GTK must still own the decorations:
+  // on KDE Wayland a non-CSD window asks for server-side decorations, and
+  // cnativeapi's hidden-titlebar fallback reserves a 132 px shadow gutter that
+  // Flutter's Wayland subsurface does not follow (content stays at 0,0 while
+  // the client area and input region start at 132,132). An invisible header
+  // bar selects GTK's CSD path; nativeapi hides it for TitleBarStyle.hidden.
+  GtkWidget* header_bar = gtk_header_bar_new();
+  gtk_widget_set_visible(header_bar, FALSE);
+  gtk_window_set_titlebar(window, header_bar);
+
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
       project, self->dart_entrypoint_arguments);
