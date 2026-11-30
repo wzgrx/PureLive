@@ -62,6 +62,65 @@ void main() {
     await target.close();
   });
 
+  test(
+    'room notes preview detects text changes on the same identity and selected restore preserves other parts',
+    () async {
+      final a = LiveRoom(platform: 'bilibili', roomId: 'a');
+      final b = LiveRoom(platform: 'huya', roomId: 'b');
+      await source.store.roomTools.setNote(a, 'Remote');
+      await target.store.roomTools.setNote(a, 'Local');
+      await target.store.roomTools.associate(a, b);
+      await target.store.roomTools.setUserMark(
+        const MarkedChatUser(platform: 'bilibili', userId: '123', style: UserMarkStyle.warm),
+      );
+      final file = await BackupService(source.store).exportAll();
+      final onlyNotes = pickSyncParts(file, {SyncPart.roomNotes});
+      final preview = await previewRestore(target.store, onlyNotes, BackupScope.all);
+      final part = preview.parts.singleWhere((p) => p.kind == RestorePartKind.roomNotes);
+      expect(part.updated, 1);
+      expect(part.unchangedIn(RestoreMode.merge), isTrue, reason: 'merge preserves existing user text');
+      expect(part.unchangedIn(RestoreMode.replace), isFalse);
+      await restoreBackup(
+        BackupService(target.store),
+        target.store,
+        file,
+        BackupScope.all,
+        parts: {SyncPart.roomNotes},
+        mode: RestoreMode.replace,
+      );
+      expect((await target.store.roomTools.notes()).single.text, 'Remote');
+      expect(await target.store.roomTools.relatedTo(a), hasLength(1));
+      expect((await target.store.roomTools.markedUsers()).single.style, UserMarkStyle.warm);
+      await restoreBackup(
+        BackupService(target.store),
+        target.store,
+        {
+          'backupVersion': 3,
+          'favorite': {'favoriteRooms': <Object?>[]},
+        },
+        BackupScope.all,
+        mode: RestoreMode.replace,
+      );
+      expect((await target.store.roomTools.notes()).single.text, 'Remote');
+      expect(await target.store.roomTools.relatedTo(a), hasLength(1));
+    },
+  );
+
+  test('association preview detects linking existing identities and the merge preserves all members', () async {
+    LiveRoom room(String id) => LiveRoom(platform: 'bilibili', roomId: id);
+    await source.store.roomTools.associate(room('a'), room('c'));
+    await target.store.roomTools.associate(room('a'), room('b'));
+    await target.store.roomTools.associate(room('c'), room('d'));
+    final file = pickSyncParts(await BackupService(source.store).exportAll(), {SyncPart.roomAssociations});
+    final preview = await previewRestore(target.store, file, BackupScope.all);
+    final part = preview.parts.singleWhere((p) => p.kind == RestorePartKind.roomAssociations);
+    expect(part.added, 0);
+    expect(part.updated, 2);
+    expect(part.unchangedIn(RestoreMode.merge), isFalse);
+    await restoreBackup(BackupService(target.store), target.store, file, BackupScope.all);
+    expect((await target.store.roomTools.relatedTo(room('a'))).map((r) => r.roomId), unorderedEquals(['b', 'c', 'd']));
+  });
+
   Future<IptvLibrary> fill(LiveStore store) async {
     final library = StoreIptvLibrary(store);
     await library.saveGuide(_guide, const [], const [], expected: null);
