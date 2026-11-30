@@ -61,15 +61,23 @@ avoids pre-rendering N pictures per message:
 
 - `_EmoteImages` splits an animated network picture into `_EmoteFrames`
   (`List<ui.Image>` plus each frame's duration), shared per URL through an LRU.
-- `_record` still records text and still emoticons into one `ui.Picture`. An
-  animated emoticon becomes an `_AnimatedSlot` (x offset, size, frame
-  reference); it is not baked into the picture.
+- `_record` records text and still emoticons into one `ui.Picture`, and adds
+  an `_AnimatedSlot` (x offset, size, frame reference, and a clone of the
+  first frame). The painter overlays the animation while the frames are
+  cached; if the cache later drops them, the slot's first-frame clone keeps
+  the emoticon visible.
 - `_DanmakuPainter._draw` selects each slot's frame from the shared clock on
   every display frame, using that picture's own frame durations.
+- A bundled asset is tried first and its network URL is the fallback when the
+  asset is missing or cannot be decoded.
 - Network bytes come from `AppImageCache.manager.getFileFromCache` /
-  `downloadFile(url, authHeaders:)` and are decoded with
-  `ui.instantiateImageCodec(bytes, targetHeight: 96)`. Bundled assets stay on
-  the single-frame path.
+  `downloadFile(url, authHeaders:)`. They are capped at 8 MiB, then decoded
+  through an `ImageDescriptor` with both target dimensions (96 px high, at
+  most 256 px wide) so the aspect ratio is kept without an unbounded width.
+- At most two pictures decode at once. The cache is bounded by picture count,
+  total frames (320), and decoded bytes (24 MiB), including in-flight
+  decodes. Messages do not retain whole frame sequences; each animated slot
+  keeps only one first-frame clone, bounded by the 96-message picture cache.
 - Still pictures keep the old path: one frame means `animated == false`, so
   they are drawn into the `ui.Picture` as before.
 - The chat list, gift line and avatars are unchanged.
@@ -77,11 +85,12 @@ avoids pre-rendering N pictures per message:
 ## Files
 
 - `apps/pure_live/lib/shared/danmaku/danmaku_overlay.dart`: adds
-  `_EmoteFrames` and `_AnimatedSlot`, frame extraction and the frame-bounded
-  LRU in `_EmoteImages`, the static/animated split in `_record`, and animated
-  slots in `_Rendered` and `_DanmakuPainter._draw`.
-- `apps/pure_live/test/shared/danmaku_overlay_test.dart`: covers playback and
-  frames that outlive the emoticon cache.
+  `_EmoteFrames` and `_AnimatedSlot`, frame extraction, the frame/byte-bounded
+  queue in `_EmoteImages`, the static/animated split in `_record`, and
+  animated slots in `_Rendered` and `_DanmakuPainter._draw`.
+- `apps/pure_live/test/shared/danmaku_overlay_test.dart`: covers playback,
+  per-frame delays, asset-to-network fallback, two-at-a-time decoding, and
+  pictures whose frames leave the cache.
 
 No `ChatEmoteSegment.isAnimated` field is added: the decoder decides from
 `codec.frameCount`, so the model stays unchanged.
