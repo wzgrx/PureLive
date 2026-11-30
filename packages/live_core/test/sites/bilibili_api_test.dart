@@ -758,4 +758,151 @@ void main() {
       expect(BilibiliApi.giftIcon(null), isNull);
     });
   });
+
+  group('play gateway (Blu-ray and above for a signed-out viewer)', () {
+    const master = '''
+#EXTM3U
+#EXT-X-CONTENT-STEERING:SERVER-URI="reserved",PATHWAY-ID="https://d1--cn-gotcha209.bilivideo.com"
+#EXT-X-STREAM-INF:BANDWIDTH=2733244,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2",BILI-ORDER=0,BILI-DISPLAY="蓝光",BILI-QN=400
+https://d1--cn-gotcha209.bilivideo.com/live-bvc/185890/live_7734200_bs_1348183_4000/index.m3u8?expires=1795845513&qn=400
+#EXT-X-STREAM-INF:BANDWIDTH=2733244,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2",BILI-ORDER=0,BILI-DISPLAY="蓝光",BILI-QN=400
+https://d1--cn-gotcha209b.bilivideo.com/live-bvc/185890/live_7734200_bs_1348183_4000/index.m3u8?expires=1795845513&qn=400
+#EXT-X-STREAM-INF:BANDWIDTH=4421472,RESOLUTION=1920x1080,CODECS="avc1.640032,mp4a.40.2",BILI-ORDER=3,BILI-DISPLAY="原画",BILI-QN=10000
+https://d1--cn-gotcha209.bilivideo.com/live-bvc/540755/live_7734200_bs_1348183_bluray/index.m3u8?expires=1795845513&qn=10000
+#EXT-X-STREAM-INF:BANDWIDTH=1468944,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2",BILI-ORDER=1,BILI-DISPLAY="超清",BILI-QN=250
+https://d1--cn-gotcha209.bilivideo.com/live-bvc/371518/live_7734200_bs_1348183_2500/index.m3u8?expires=1795845513&qn=250
+''';
+
+    test('variants carry the tier, display name, codec and picture size, best tier first', () {
+      final variants = BilibiliApi.gatewayVariants(master);
+      expect([for (final variant in variants) variant.qn], [10000, 400, 400, 250]);
+      expect([for (final variant in variants) variant.display], ['原画', '蓝光', '蓝光', '超清']);
+      expect([for (final variant in variants) variant.codec], ['avc', 'avc', 'avc', 'avc']);
+      expect((variants[1].width, variants[1].height), (1920, 1080));
+      expect(BilibiliApi.gatewayVariants(''), isEmpty);
+      expect(BilibiliApi.gatewayVariants('<html>oops</html>'), isEmpty);
+    });
+
+    test('the requested tier is served on every pathway; other tiers fall back', () {
+      LivePlayUrlResolution read(int qn) =>
+          BilibiliApi.gatewayResolution(master, roomId: '7734200', issuedAt: DateTime.utc(2026), requestedQn: qn);
+
+      final bluRay = read(400);
+      expect(bluRay.appliedQualityData, 400);
+      expect(bluRay.lines.map((line) => line.codec).toSet(), {'avc'});
+      expect(bluRay.lines.map((line) => line.format).toSet(), {StreamFormat.hls});
+      expect(bluRay.lines, hasLength(2));
+      expect(bluRay.lines.first.headers, {
+        'user-agent': BilibiliApi.userAgent,
+        'origin': 'https://live.bilibili.com',
+        'referer': 'https://live.bilibili.com/7734200',
+      });
+      expect(bluRay.lines.first.lease, isNotNull);
+
+      expect(read(10000).appliedQualityData, 10000);
+      // This room has no 2K/4K/Dolby stream: the nearest lower tier is used.
+      expect(read(15000).appliedQualityData, 10000);
+      // Below every tier: the lowest higher tier is used.
+      expect(read(150).appliedQualityData, 250);
+    });
+
+    test('answers of several stream names merge and deduplicate by URL', () {
+      const second = '''
+#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=2733244,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2",BILI-DISPLAY="蓝光",BILI-QN=400
+https://d1--cn-gotcha209.bilivideo.com/live-bvc/185890/live_7734200_bs_1348183_4000/index.m3u8?expires=1795845513&qn=400
+#EXT-X-STREAM-INF:BANDWIDTH=4421472,RESOLUTION=1920x1080,CODECS="hvc1.1.6.L120",BILI-DISPLAY="原画",BILI-QN=10000
+https://d1--cn-gotcha210.bilivideo.com/live-bvc/540755/live_7734200_bs_1348183_bluray/index.m3u8?expires=1795845513&qn=10000
+''';
+      final merged = [...BilibiliApi.gatewayVariants(master), ...BilibiliApi.gatewayVariants(second)];
+      final resolution = BilibiliApi.gatewayResolutionOf(
+        merged,
+        roomId: '7734200',
+        issuedAt: DateTime.utc(2026),
+        requestedQn: 10000,
+      );
+      expect(resolution.appliedQualityData, 10000);
+      // Each stream name's answer has one Original pathway on a different
+      // CDN host; both survive the merge, and a repeated URL is dropped.
+      expect(resolution.lines.map((line) => line.url).toSet(), hasLength(resolution.lines.length));
+      expect(resolution.lines, hasLength(2));
+      expect(resolution.lines.map((line) => line.codec).toSet(), {'avc', 'hevc'});
+      // H.264 comes first, as getRoomPlayInfo orders it by default.
+      expect(resolution.lines.map((line) => line.codec), ['avc', 'hevc']);
+    });
+
+    test('the video codec is read even when audio is listed first', () {
+      const audioFirst = '''
+#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=2733244,RESOLUTION=1920x1080,CODECS="mp4a.40.2,avc1.640028",BILI-DISPLAY="蓝光",BILI-QN=400
+https://d1--cn-gotcha209.bilivideo.com/a/index.m3u8?qn=400
+''';
+      expect(BilibiliApi.gatewayVariants(audioFirst).single.codec, 'avc');
+    });
+
+    test('pathways on one host keep distinct line ids', () {
+      const sameHost = '''
+#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=2733244,RESOLUTION=1920x1080,CODECS="avc1.640028",BILI-QN=400
+https://d1--cn-gotcha209.bilivideo.com/a/index.m3u8?qn=400
+#EXT-X-STREAM-INF:BANDWIDTH=2733244,RESOLUTION=1920x1080,CODECS="hvc1.1.6.L120",BILI-QN=400
+https://d1--cn-gotcha209.bilivideo.com/b/index.m3u8?qn=400
+''';
+      final resolution = BilibiliApi.gatewayResolution(
+        sameHost,
+        roomId: '7734200',
+        issuedAt: DateTime.utc(2026),
+        requestedQn: 400,
+      );
+      expect(resolution.lines.map((line) => line.lineId).toSet(), hasLength(2));
+    });
+
+    test('stream names come from the codec base_url file name, deduplicated', () {
+      final data = <String, dynamic>{
+        'playurl_info': {
+          'playurl': {
+            'stream': [
+              {
+                'protocol_name': 'http_stream',
+                'format': [
+                  {
+                    'format_name': 'flv',
+                    'codec': [
+                      {'codec_name': 'avc', 'base_url': '/live-bvc/930086/live_7734200_bs_1348183_2500.flv?'},
+                      {'codec_name': 'hevc', 'base_url': '/live-bvc/710053/live_7734200_bs_1348183_minihevc.flv?'},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      };
+      expect(BilibiliApi.streamNames(data), ['live_7734200_bs_1348183_2500', 'live_7734200_bs_1348183_minihevc']);
+
+      // fmp4's `.../<name>/index.m3u8`: `index` is not a stream name, so the
+      // directory is used (room 545068's real base_url), merging with FLV's
+      // stream of the same name.
+      final fmp4 = <String, dynamic>{
+        'playurl_info': {
+          'playurl': {
+            'stream': [
+              {
+                'protocol_name': 'http_hls',
+                'format': [
+                  {
+                    'format_name': 'fmp4',
+                    'codec': [
+                      {'codec_name': 'avc', 'base_url': '/live-bvc/223786/live_57bf9_SkzVmrf_27l4b_2500/index.m3u8?'},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      };
+      expect(BilibiliApi.streamNames(fmp4), ['live_57bf9_SkzVmrf_27l4b_2500']);
+    });
+  });
 }
