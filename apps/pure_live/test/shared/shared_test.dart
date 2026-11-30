@@ -76,7 +76,8 @@ void main() {
         now: now,
       );
       expect(card.title, '未命名直播间');
-      expect(card.anchorName, 'anchor · 已播 1 小时 15 分');
+      expect(card.anchorName, 'anchor');
+      expect(card.durationLabel, '已播 1 小时 15 分');
       expect(card.audience, const RoomAudience(kind: RoomAudienceKind.popularity, value: '12.3万'));
       expect(card.restrictionLabel, '付费');
       expect(policy.cardOf(_room()).anchorName, 'anchor');
@@ -103,8 +104,12 @@ void main() {
               now: now,
             )
             .introLine,
-        'about the room · 已播 5 分钟',
-        reason: 'the time on air follows, as after the name',
+        'about the room',
+        reason: 'the introduction is separate from the time',
+      );
+      expect(
+        policy.cardOf(_room(startedAt: now.subtract(const Duration(minutes: 5))), now: now).durationLabel,
+        '已播 5 分钟',
       );
     });
 

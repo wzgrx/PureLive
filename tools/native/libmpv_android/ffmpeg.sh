@@ -157,6 +157,8 @@ sed -i -e 's/#define FFMPEG_CONFIGURATION.*/#define FFMPEG_CONFIGURATION ""/' ..
 	--enable-demuxer=mpegts \
 	--enable-demuxer=mpegvideo \
 	--enable-demuxer=hevc \
+	--enable-demuxer=rtp \
+	--enable-demuxer=sdp \
 	--enable-demuxer=rtsp \
 	--enable-demuxer=mpeg4 \
 	--enable-demuxer=mjpeg* \

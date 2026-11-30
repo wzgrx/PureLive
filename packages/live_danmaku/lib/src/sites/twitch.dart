@@ -480,10 +480,11 @@ abstract final class TwitchDanmakuProtocol {
   /// A code written more than once is one picture; a range that falls
   /// outside [content] is dropped.
   ///
-  /// Offsets count over [content] as received, CTCP wrapper included, so a
-  /// `/me` line's ranges stay right while its text loses the wrapper.
+  /// Offsets count Unicode scalar values after the CTCP ACTION prefix,
+  /// matching the displayed text (Twitch's IRC Concepts, PRIVMSG emotes).
   static List<LiveEmote> emotesOf(String content, String? tag) {
     if (tag == null || tag.isEmpty) return const [];
+    final characters = _withoutAction(content).runes.toList(growable: false);
     final emotes = <LiveEmote>[];
     final seen = <String>{};
     for (final entry in tag.split('/')) {
@@ -496,8 +497,8 @@ abstract final class TwitchDanmakuProtocol {
         if (dash < 0) continue;
         final start = int.tryParse(range.substring(0, dash));
         final end = int.tryParse(range.substring(dash + 1));
-        if (start == null || end == null || start < 0 || end < start || end >= content.length) continue;
-        final code = content.substring(start, end + 1);
+        if (start == null || end == null || start < 0 || end < start || end >= characters.length) continue;
+        final code = String.fromCharCodes(characters.sublist(start, end + 1));
         if (code.isEmpty || !seen.add(code)) continue;
         emotes.add(LiveEmote(code: code, url: emoteUrl(id)));
       }

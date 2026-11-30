@@ -60,7 +60,8 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('anchor 1 · 已播 12 分钟'), findsOneWidget);
+    expect(find.text('anchor 1'), findsOneWidget);
+    expect(find.text('已播 12 分钟'), findsOneWidget);
     // Offline, or live without a known start: the streamer alone.
     expect(find.text('anchor 2'), findsOneWidget);
     expect(find.text('anchor 3'), findsOneWidget);

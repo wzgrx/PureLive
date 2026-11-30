@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>下载 5.7.3</b></a>
+  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>下载 5.7.4</b></a>
   &nbsp;·&nbsp; <a href="docs/Y-发布和运营/Y03-发布说明和README/releases/5.7.3.md">更新说明</a>
   &nbsp;·&nbsp; <a href="#功能详解">功能</a>
   &nbsp;·&nbsp; <a href="#支持的平台">支持的平台</a>
@@ -113,6 +113,8 @@
 > 从 5.0.0 起项目搬到这个独立仓库 [wzgrx/PureLive](https://github.com/wzgrx/PureLive)。原来的 [wzgrx/pure_live](https://github.com/wzgrx/pure_live)（[liuchuancong/pure_live](https://github.com/liuchuancong/pure_live) 的分支）保留不删，装着 3.x、4.x 的设备会照常收到更新提示并下载到这里的新版本。
 
 5.7.3修复Linux音频输出回归与专家auto配置，恢复系统音频服务自动探测，并加入实际440Hz音频回路验证。
+
+5.7.4升级四组依赖，修复RTP、Cookie读取恢复与自动换台，改善卡片时间和电视回放，并集成已审查的Wayland与Twitch贡献。详情见[发布说明](docs/Y-发布和运营/Y03-发布说明和README/releases/5.7.4.md)。
 
 ## 亮点
 
@@ -493,7 +495,7 @@ docs/                   开发计划、模块记录、界面设计和功能清�
 
 按 [D-092 / 维护方针](MAINTENANCE.md) 恢复功能需求与开发；下表列出已交付范围，后续需求按可行性和验证结果推进。
 
-| 客户端 | 5.7.3（现在） | 以后 |
+| 客户端 | 5.7.4（现在） | 以后 |
 |---|---|---|
 | **Android 手机和平板** | 正式版：液态玻璃底栏、阻尼和弹簧动效，八个平台的官方登录，15 种界面语言 | 持续修平台变化 |
 | **Android 电视** | 正式版：直播、视频（哔哩哔哩点播）、音乐三个模式，壁纸，电视样式的设置目录，扫码用手机输入 | 在更多电视真机上验证和调整 |

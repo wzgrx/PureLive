@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_danmaku/live_danmaku.dart';
+import 'package:live_net/live_net.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
@@ -34,12 +35,20 @@ Future<AppServices> _pump(
   LiveRoom? room,
   bool desktopFrame = false,
   EmoteLibrary? emotes,
+  bool automatic = false,
 }) async {
   tester.view
     ..physicalSize = Size(width, 900)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final services = (await tester.runAsync(testServices))!;
+  if (automatic) {
+    await tester.runAsync(() async {
+      await services.store.settings.set(Settings.autoSwitchLiveFollows, true);
+      await services.store.follows.add(LiveRoom(platform: SiteIds.bilibili, roomId: '6', liveStatus: LiveStatus.live));
+      await services.store.follows.add(LiveRoom(platform: SiteIds.bilibili, roomId: '7', liveStatus: LiveStatus.live));
+    });
+  }
   await tester.runAsync(loadStrings);
   await tester.pumpWidget(
     ProviderScope(
@@ -89,7 +98,39 @@ Future<void> _pictureClick(WidgetTester tester, {int buttons = kMiddleMouseButto
   await _settle(tester);
 }
 
+final class _FailedDetailSite extends FakeSite {
+  new() : super(liveRoom());
+  final requested = <String>[];
+
+  @override
+  Future<LiveRoom> getRoomDetail({required String roomId}) async {
+    requested.add(roomId);
+    if (roomId == '6') {
+      throw const TransportFailure(SiteIds.bilibili, TransportReason.connect, 'fixture offline endpoint');
+    }
+    return LiveRoom(platform: SiteIds.bilibili, roomId: roomId, nick: 'fixture', liveStatus: LiveStatus.live);
+  }
+}
+
 void main() {
+  testWidgets('issue285 failed room detail retries and advances to a fresh online follow', (tester) async {
+    final site = _FailedDetailSite();
+    final services = await _pump(tester, site: site, danmaku: FakeDanmaku(), automatic: true);
+    try {
+      for (var second = 0; second < 48; second++) {
+        await tester.pump(const Duration(seconds: 1));
+        await _settle(tester);
+      }
+      expect(
+        site.requested.where((id) => id == '6'),
+        hasLength(3),
+        reason: 'initial entry and two bounded confirmations',
+      );
+      expect(site.requested, contains('7'), reason: 'detail transport failure must not be mistaken for user stop');
+    } finally {
+      await _close(tester, services);
+    }
+  });
   testWidgets('issue123 M restores the same volume across keyboard and toolbar mute', (tester) async {
     final services = await _pump(tester, site: FakeSite(liveRoom()), danmaku: FakeDanmaku(), width: 1280);
     final controller = tester.widget<RoomPlayer>(find.byType(RoomPlayer)).controller;

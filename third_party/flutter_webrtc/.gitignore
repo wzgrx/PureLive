@@ -2,3 +2,5 @@
 /third_party/downloads/
 /third_party/libwebrtc/
 /third_party/.libwebrtc_extract/
+
+/third_party/prebuilt/

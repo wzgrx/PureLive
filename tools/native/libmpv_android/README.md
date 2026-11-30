@@ -26,3 +26,9 @@ for arch in x86_64 arm64 armv7l; do bash -e build.sh --arch "$arch"; done
 ```
 
 JAR保留旧版已校验helper，仅替换同ABI的`libmpv.so`。不要执行上游`bundle_default.sh`的递归清理。API27自有模拟器已验证本地H.264/AAC、公网HTTPS、未知证书拒绝及显式测试CA接受；ARM静态检查不等于原机播放验收。旧0.41构建和API27故障证据保留在Git历史及旧native发布页。
+
+## 5.7.4 RTP修复
+
+新增`rtp`与`sdp`解复用器，保留原RTP/UDP协议及系统CA补丁。FFmpeg9.1不能再把带RTP包头的数据强制当作裸MPEG-TS；应用清空旧强制值，让内核选择RTP。三ABI新包发布于`native-libmpv-0.42.0-ff9.1-rtp-b2`，不覆盖旧包。
+
+独立API37模拟器中旧内核失败、新内核强制MPEG-TS失败、新内核自动RTP可播放；本地MP4、公开Apple HTTPS HLS、未知CA拒绝及显式测试CA接受通过。公开HTTPS按本地已配置代理验证，不修改系统设置。16KB、API26强导入和原Java/JNI helper逐字节检查通过；ARM原设备未实测。

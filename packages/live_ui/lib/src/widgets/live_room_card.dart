@@ -348,17 +348,38 @@ final class _Parts {
   );
 
   /// The second line: the streamer, or the introduction's line (A09.11).
-  Widget anchorName() => Text(
-    data.introLine ?? data.anchorName,
-    key: const ValueKey('room-card-anchor-name'),
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: (dense ? styles.t12 : styles.t13).copyWith(
+  Widget anchorName() {
+    final style = (dense ? styles.t12 : styles.t13).copyWith(
       height: 1.3,
       fontWeight: FontWeight.w400,
       color: scheme.onSurfaceVariant,
-    ),
-  );
+    );
+    final label = Text(
+      data.introLine ?? data.anchorName,
+      key: const ValueKey('room-card-anchor-name'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    final duration = data.durationLabel;
+    if (duration == null || duration.isEmpty) return label;
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          Expanded(child: label),
+          const SizedBox(width: 4),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.7),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(duration, key: const ValueKey('room-card-duration'), maxLines: 1, style: style),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget cover(BuildContext context) {
     final radius = BorderRadius.circular(appearance.cornerRadius);
@@ -774,7 +795,7 @@ class _RoomRowState extends State<RoomRow> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        data.anchorName,
+                        data.durationLabel == null ? data.anchorName : '${data.anchorName} · ${data.durationLabel}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: styles.t15.copyWith(fontWeight: FontWeight.w600, height: 1.4, color: scheme.onSurface),
