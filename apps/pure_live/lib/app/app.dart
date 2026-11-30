@@ -86,6 +86,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
   late final FontLibrary _fonts;
   VoidCallback? _stopHomeWatch;
   ForegroundRoomScheduler? _roomScheduler;
+  final Completer<void> _startupCancelled = Completer();
 
   @override
   void initState() {
@@ -148,23 +149,36 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
   }
 
   Future<void> _homeShown(StartupTiming timing, {required bool drawn}) async {
-    if (!drawn) await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
-    timing.mark('home');
     final first = _tv
         ? null
         : visibleHomeMenus(ref.read(appServicesProvider).store.settings.get(Settings.savedMenuIds)).first;
-    switch (first) {
-      case HomeMenu.popular:
-        // The popular page reports its first rooms.
-        break;
-      case HomeMenu.favorites:
-        await followsFirstContent(ref.read(favoriteControllerProvider), timing);
-      case HomeMenu.areas || HomeMenu.record:
-        await timing.firstContent(tab: first!.id, content: 'home');
-      case null:
-        await timing.firstContent(tab: 'tv', content: 'home');
+    bool active() => mounted && _router.routerDelegate.currentConfiguration.uri.path == RoutePath.kInitial;
+    if (first == HomeMenu.favorites) {
+      if (drawn) timing.mark('home');
+      await followsFirstContent(
+        ref.read(favoriteControllerProvider),
+        timing,
+        waitForFrame: !drawn,
+        cancelled: _startupCancelled.future,
+        isActive: active,
+        onDrawn: () => timing.mark('home'),
+      );
+      return;
     }
+    if (first == HomeMenu.popular) {
+      // The feed announces data readiness without waiting for this frame.
+      if (!drawn) {
+        await Future.any([WidgetsBinding.instance.endOfFrame, _startupCancelled.future]);
+      }
+      if (active()) timing.mark('home');
+      return;
+    }
+    await timing.contentAvailable();
+    if (!drawn && !await timing.contentFrame(cancelled: _startupCancelled.future)) return;
+    if (!active()) return;
+    timing.mark('home');
+    await timing.firstContent(tab: first?.id ?? 'tv', content: 'home');
   }
 
   void _startRoomSchedules() {
@@ -206,6 +220,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
 
   @override
   void dispose() {
+    _startupCancelled.complete();
     _roomScheduler?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _stopPageToasts?.call();

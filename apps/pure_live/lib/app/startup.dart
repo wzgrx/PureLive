@@ -266,15 +266,22 @@ String formatStartupTiming({
 final class StartupTiming {
   /// A timing over `clock` (the time since `main`); [process] asks Android
   /// about the process, [write] puts the line out and [reportFullyDrawn]
-  /// tells Android that home is usable.
+  /// tells Android that home is usable. Native readiness, frame waiting and
+  /// frame scheduling are injectable independently to verify a stalled renderer.
   new({
     required this._clock,
     Future<StartupProcess> Function(Duration Function() clock)? process,
     void Function(String line)? write,
     Future<void> Function()? reportFullyDrawn,
+    Future<void> Function()? notifyContentReady,
+    Future<void> Function()? waitForFrame,
+    void Function()? scheduleFrame,
   }) : _ask = process ?? askAndroidProcess,
        _write = write ?? _writeLine,
-       _reportFullyDrawn = reportFullyDrawn ?? _reportToAndroid;
+       _reportFullyDrawn = reportFullyDrawn ?? _reportToAndroid,
+       _notifyContentReady = notifyContentReady ?? _notifyWindowContentReady,
+       _waitForFrame = waitForFrame ?? (() => WidgetsBinding.instance.endOfFrame),
+       _scheduleFrame = scheduleFrame ?? (() => WidgetsBinding.instance.ensureVisualUpdate());
 
   /// The timing of this `main`; null before [begin] (tests set their own).
   static StartupTiming? current;
@@ -292,6 +299,10 @@ final class StartupTiming {
   final Future<StartupProcess> Function(Duration Function() clock) _ask;
   final void Function(String line) _write;
   final Future<void> Function() _reportFullyDrawn;
+  final Future<void> Function() _notifyContentReady;
+  final Future<void> Function() _waitForFrame;
+  final void Function() _scheduleFrame;
+  Future<void>? _contentReady;
   final Map<String, int> _steps = {};
   final Map<String, int> _marks = {};
   Duration _lap = Duration.zero;
@@ -325,6 +336,30 @@ final class StartupTiming {
   /// and the retry, so no line is written (home still reports drawn).
   void abandon() => _abandoned = true;
 
+  /// Announces data availability independently of rendering, once per launch.
+  /// Native surface recovery must never wait on the frame it needs to repair.
+  Future<void> contentAvailable() => _contentReady ??= _announceContent();
+
+  Future<void> _announceContent() async {
+    try {
+      _scheduleFrame();
+    } on Object catch (error) {
+      log('frame scheduling failed', name: 'Startup', error: error);
+    }
+    try {
+      await _notifyContentReady().timeout(const Duration(seconds: 2));
+    } on Object catch (error) {
+      log('content readiness failed', name: 'Startup', error: error);
+    }
+  }
+
+  /// Waits for actual rendering after notifying native recovery. Returns false
+  /// when its owning page or app is cancelled instead of waiting indefinitely.
+  Future<bool> contentFrame({Future<void>? cancelled}) async {
+    await contentAvailable();
+    return await Future.any([_waitForFrame().then((_) => true), if (cancelled != null) cancelled.then((_) => false)]);
+  }
+
   /// Home's first content is drawn ([tab]: the home tab's id or `tv`;
   /// [content]: `rooms`, `empty`, `error`, or `home` for a page measured at
   /// home's first frame): marks `firstPage`, reports fully drawn and, on a
@@ -333,13 +368,7 @@ final class StartupTiming {
     if (_reported) return;
     _reported = true;
     mark('firstPage');
-    if (Platform.isWindows) {
-      try {
-        await const MethodChannel('pure_live/window_startup').invokeMethod<void>('contentReady');
-      } on MissingPluginException {
-        // Test and secondary embedders need no native surface recovery.
-      }
-    }
+    await contentAvailable();
     try {
       await _reportFullyDrawn();
     } on Object catch (error) {
@@ -386,6 +415,16 @@ final class StartupTiming {
     debugPrint(line);
   }
 
+  static Future<void> _notifyWindowContentReady() async {
+    if (Platform.isWindows) {
+      try {
+        await const MethodChannel('pure_live/window_startup').invokeMethod<void>('contentReady');
+      } on MissingPluginException {
+        // Test and secondary embedders need no native surface recovery.
+      }
+    }
+  }
+
   static Future<void> _reportToAndroid() async {
     if (!Platform.isAndroid) return;
     try {
@@ -399,7 +438,15 @@ final class StartupTiming {
 /// Reports the follows as home's first content to [timing] once they were
 /// read from storage (at once when they were) and drawn: `rooms`, or
 /// `empty` without any (also when reading them failed).
-Future<void> followsFirstContent(FavoriteController follows, StartupTiming timing) async {
+Future<void> followsFirstContent(
+  FavoriteController follows,
+  StartupTiming timing, {
+  bool waitForFrame = false,
+  Future<void>? cancelled,
+  bool Function()? isActive,
+  VoidCallback? onDrawn,
+}) async {
+  final needsFrame = waitForFrame || !follows.loaded;
   if (!follows.loaded) {
     final read = Completer<void>();
     void listener() {
@@ -408,11 +455,19 @@ Future<void> followsFirstContent(FavoriteController follows, StartupTiming timin
 
     follows.addListener(listener);
     try {
-      await read.future;
+      final loaded = await Future.any([
+        read.future.then((_) => true),
+        if (cancelled != null) cancelled.then((_) => false),
+      ]);
+      if (!loaded) return;
     } finally {
       follows.removeListener(listener);
     }
-    await WidgetsBinding.instance.endOfFrame;
   }
+  if (!(isActive?.call() ?? true)) return;
+  await timing.contentAvailable();
+  if (needsFrame && !await timing.contentFrame(cancelled: cancelled)) return;
+  if (!(isActive?.call() ?? true)) return;
+  onDrawn?.call();
   await timing.firstContent(tab: HomeMenu.favorites.id, content: follows.rooms.isEmpty ? 'empty' : 'rooms');
 }
