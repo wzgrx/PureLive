@@ -387,14 +387,23 @@ class DesktopFrame extends StatelessWidget {
     // The overlay lets the bar show its buttons' names over the page.
     return Overlay.wrap(
       child: ListenableBuilder(
-        listenable: Listenable.merge([DesktopWindow.fullScreen, DesktopWindow.mini]),
-        builder: (context, _) => Column(
-          children: [
-            if (!DesktopWindow.fullScreen.value && !DesktopWindow.mini.value)
-              if (DesktopWindow.macStyle) const MacTitleBar() else const DesktopTitleBar(),
-            Expanded(child: child),
-          ],
-        ),
+        listenable: Listenable.merge([DesktopWindow.fullScreen, DesktopWindow.mini, DesktopWindow.maximized]),
+        builder: (context, _) {
+          final column = Column(
+            children: [
+              if (!DesktopWindow.fullScreen.value && !DesktopWindow.mini.value)
+                if (DesktopWindow.macStyle) const MacTitleBar() else const DesktopTitleBar(),
+              Expanded(child: child),
+            ],
+          );
+          // A maximized window keeps the size the window system gave it; full
+          // screen and the mini window have no edge to drag (the mini window's
+          // own picture resizes it, A07.8).
+          if (DesktopWindow.fullScreen.value || DesktopWindow.mini.value || DesktopWindow.maximized.value) {
+            return column;
+          }
+          return DesktopWindow.mainResizeArea(column);
+        },
       ),
     );
   }

@@ -57,6 +57,7 @@ class FlutterWindow : public Win32Window {
   bool startup_frame_seen_ = false;
   bool startup_recovery_started_ = false;
   int startup_recovery_attempts_ = 0;
+  ULONGLONG startup_recovery_deadline_ = 0;
 
   // The project to run.
   flutter::DartProject project_;

@@ -21,7 +21,7 @@ void main() {
           events.add(input);
         },
       );
-      expect(events, ['demuxer-lavf-format=mpegts', address]);
+      expect(events, ['demuxer-lavf-format=', address]);
     });
   }
 
@@ -44,7 +44,7 @@ void main() {
         Uri.parse('rtp://127.0.0.1:49817'),
         configure: configure,
         open: (input) async {
-          expect(format, 'mpegts');
+          expect(format, isEmpty);
           opened.add(input);
         },
       );

@@ -63,7 +63,7 @@
       "version_strings": [
         "mpv v0.42.0-dirty"
       ],
-      "sha256": "2dfc7eb3fd92a6852ce172fcb5ecdf47799249a4b86bf723a2daa1359e4cc5d7",
+      "sha256": "9563aa61f4698db2b56e101fa9e4c955d7394a3a902559810bb451f074b06ba0",
       "alignment": 16384,
       "needed": [
         "libm.so",
@@ -77,15 +77,17 @@
       ],
       "api26_strong_imports_verified": true,
       "helper_bytes_preserved": true,
-      "jar": "libmpv-android-0.42.0-ffmpeg-9.1-x86_64.jar",
-      "jar_sha256": "e5f04712260c5a34f27c360e347aed0298c61f1658760a3e8dad7fc6e8247ba5"
+      "jar": "libmpv-android-0.42.0-ffmpeg-9.1-rtp-x86_64.jar",
+      "jar_sha256": "03606ca28bceba1e7563c9fe5f49c578d28f517bc7adb50402a7b92cb1fde72f",
+      "rtp_demuxer": true,
+      "sdp_demuxer": true
     },
     {
       "abi": "arm64-v8a",
       "version_strings": [
         "mpv v0.42.0-dirty"
       ],
-      "sha256": "4259599cf32c969bc354db5fe7ba823ab5d54d6c0d38dada677fab4498ef8105",
+      "sha256": "152ba9eab15fc18b49ff96d41c7d183338dfed2d27169c677a6547043e5bf940",
       "alignment": 16384,
       "needed": [
         "libm.so",
@@ -99,15 +101,17 @@
       ],
       "api26_strong_imports_verified": true,
       "helper_bytes_preserved": true,
-      "jar": "libmpv-android-0.42.0-ffmpeg-9.1-arm64-v8a.jar",
-      "jar_sha256": "16c3a8acb91a6d0059a523973540cf6a35828a9ee91e934d3cc4b0205cfe138b"
+      "jar": "libmpv-android-0.42.0-ffmpeg-9.1-rtp-arm64-v8a.jar",
+      "jar_sha256": "40062022daed98a9c4dc0aa0d78e467f2e659391a235120076fd4be130d83a4f",
+      "rtp_demuxer": true,
+      "sdp_demuxer": true
     },
     {
       "abi": "armeabi-v7a",
       "version_strings": [
         "mpv v0.42.0-dirty"
       ],
-      "sha256": "f3193c102a365062dc8915f25aa25d7209cdfe3079c26327c5b484e38cd2b7a1",
+      "sha256": "f77ae75ab7b3b88e99bebb8e18064853026a74b3f0c838237007dc29b2e3656c",
       "alignment": 16384,
       "needed": [
         "libm.so",
@@ -121,14 +125,19 @@
       ],
       "api26_strong_imports_verified": true,
       "helper_bytes_preserved": true,
-      "jar": "libmpv-android-0.42.0-ffmpeg-9.1-armeabi-v7a.jar",
-      "jar_sha256": "3448ba02d1258da420000f698768025548f7f2560803c0d6e5c1604268d2933c"
+      "jar": "libmpv-android-0.42.0-ffmpeg-9.1-rtp-armeabi-v7a.jar",
+      "jar_sha256": "565f3e25d85f7e29c60ab158bc98598080f598053d9ba042da6b414565cdb7cf",
+      "rtp_demuxer": true,
+      "sdp_demuxer": true
     }
   ],
   "runtime": {
-    "controlled_api27_local_and_public_https": "passed",
+    "controlled_api37_rtp_before_after": "passed",
+    "controlled_api37_local_and_public_https": "passed",
     "unknown_ca_rejected": true,
     "explicit_ca_accepted": true,
     "original_arm_devices_tested": false
-  }
+  },
+  "ffmpeg_script_sha256": "d9463be01d3ed39741f89bcfc574ca7cf39d5dfc06c48f78f7288e9a0122ff4d",
+  "release": "native-libmpv-0.42.0-ff9.1-rtp-b2"
 }

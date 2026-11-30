@@ -1651,6 +1651,24 @@ void main() {
     await _settle(tester, rounds: 10);
     expect(find.byKey(const ValueKey('tv-multiview-cell-0'), skipOffstage: false), findsNothing);
     expect(TvWallpaperVideo.holds.value, baseline);
+    final popular = find.byKey(const ValueKey('tv-menu-popular'));
+    await tester.ensureVisible(popular);
+    await tester.tap(popular);
+    await _settle(tester);
+    final multiview = find.byKey(const ValueKey('tv-menu-multiview'));
+    await tester.ensureVisible(multiview);
+    await tester.tap(multiview);
+    await _settle(tester, rounds: 10);
+    expect(find.byKey(const ValueKey('tv-multiview-cell-0')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tv-multiview-cell-0')));
+    await _settle(tester);
+    await tester.tap(find.text('双画面频道1'));
+    await _settle(tester, rounds: 10);
+    expect(
+      find.byType(LiveVideoView),
+      findsOneWidget,
+      reason: 'issue270 re-entry after another destination still plays',
+    );
     await _close(tester, services);
   });
 

@@ -24,6 +24,32 @@ Widget _host(Widget child, {double width = 188, ThemeData? theme}) => MaterialAp
 );
 
 void main() {
+  for (final scale in [1.0, 1.5]) {
+    testWidgets('issue282 long names retain a distinct visible duration at scale $scale', (tester) async {
+      const data = RoomCardData(
+        platformId: 'douyu',
+        title: 'Live stream',
+        anchorName: 'A very long streamer name that occupies the entire row',
+        durationLabel: '已播 45 分钟',
+      );
+      await tester.pumpWidget(
+        _host(
+          MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: const LiveRoomCard(data: data),
+          ),
+          width: 188,
+        ),
+      );
+      final duration = tester.getRect(find.byKey(const ValueKey('room-card-duration')));
+      final name = tester.getRect(find.byKey(const ValueKey('room-card-anchor-name')));
+      final card = tester.getRect(find.byType(LiveRoomCard));
+      expect(duration.left, greaterThanOrEqualTo(name.right));
+      expect(duration.right, lessThanOrEqualTo(card.right));
+      expect(duration.width, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    });
+  }
   group('LiveRoomCard (docs/A-界面设计/A09-浏览界面/A09.1-房间卡片)', () {
     testWidgets('c1, c6: cover, avatar, one-line title, streamer; the audience bottom right in 12-point figures', (
       tester,

@@ -103,6 +103,15 @@ void main() {
     expect(await store.follows.count(), 1);
   });
 
+  test('a file from a newer app is refused before anything changes', () async {
+    await store.follows.add(LiveRoom(platform: 'bilibili', roomId: '1'));
+    final newer = v3Backup()..['backupVersion'] = BackupService.version + 1;
+    await expectLater(backup.restoreAll(newer), throwsFormatException);
+    await expectLater(backup.restoreFollows(newer), throwsFormatException);
+    expect(await store.follows.count(), 1, reason: 'nothing was replaced');
+    expect(store.settings.get(Settings.themeMode), 'System');
+  });
+
   test('a malformed file writes nothing', () async {
     await store.follows.add(LiveRoom(platform: 'bilibili', roomId: '1'));
     final broken = v3Backup()..['history'] = 'not a section';
@@ -115,7 +124,7 @@ void main() {
 
   test('v4 export round-trips and keeps 3.x layout; accounts only when asked', () async {
     await backup.restoreAll(v3Backup(sensitive: true));
-    await store.settings.set(Settings.preferH264, false);
+    await store.settings.set(Settings.preferredVideoCodec, 'auto');
     final plain = await backup.exportAll();
     expect(plain['backupVersion'], 4);
     expect(plain.containsKey('cookie'), isFalse);
@@ -127,7 +136,7 @@ void main() {
     final other = await memoryStore();
     final full = jsonDecode(jsonEncode(await backup.exportAll(includeSensitiveData: true))) as Map<String, Object?>;
     await BackupService(other).restoreAll(full);
-    expect(other.settings.get(Settings.preferH264), isFalse);
+    expect(other.settings.get(Settings.preferredVideoCodec), 'auto');
     expect(other.settings.get(Settings.themeMode), 'Dark');
     expect(other.secrets.cookieFor('douyu'), 'dy_auth=1');
     expect(await other.tags.tagsOf(LiveRoom(platform: 'douyu', roomId: '5526219')), ['t1']);
@@ -232,6 +241,35 @@ void main() {
     await BackupService.writeFile(file, {'backupVersion': 4, 'app': <String, Object?>{}});
     expect(await BackupService.readFile(file), containsPair('app', <String, Object?>{}));
     expect(dir.listSync().map((e) => p.basename(e.path)), ['purelive_backup.txt']);
+    await dir.delete(recursive: true);
+  });
+
+  test('a written file is gzipped and much smaller than its JSON', () async {
+    final dir = await Directory.systemTemp.createTemp('live_store_gzip_');
+    final file = File(p.join(dir.path, 'purelive_backup.json.gz'));
+    final data = {
+      'backupVersion': 4,
+      ...v3Backup(),
+      'history': {
+        'historyRooms': [
+          for (var i = 0; i < 200; i++) {'platform': 'bilibili', 'roomId': 'room$i', 'title': 'x'},
+        ],
+      },
+    };
+    await BackupService.writeFile(file, data);
+    final bytes = file.readAsBytesSync();
+    expect(bytes.take(2), [0x1f, 0x8b], reason: 'the gzip header (J03.1)');
+    final plain = const JsonEncoder.withIndent('  ').convert(data).length;
+    expect(bytes.length, lessThan(plain ~/ 4), reason: 'a backup is a tenth or less of its JSON');
+    expect(await BackupService.readFile(file), contains('backupVersion'));
+    await dir.delete(recursive: true);
+  });
+
+  test('a 3.x plain .txt file still reads', () async {
+    final dir = await Directory.systemTemp.createTemp('live_store_plain_');
+    final file = File(p.join(dir.path, 'purelive_2026-01-01T00_00_00.txt'));
+    await file.writeAsString(const JsonEncoder.withIndent('  ').convert(v3Backup()));
+    expect(await BackupService.readFile(file), containsPair('backupVersion', 3));
     await dir.delete(recursive: true);
   });
 }

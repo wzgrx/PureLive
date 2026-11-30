@@ -1,6 +1,6 @@
 # PureLive cross_file0.4 compatibility
 
-Upstream published source: https://pub.dev/packages/android_file_picker/versions/2.2.1
+Upstream published source: https://pub.dev/packages/android_file_picker/versions/2.2.2
 Archive SHA256: b8462091dcdd075511a842272374be2232e917ee2a51ecdba4aca02bff529482
 License: retained in LICENSE. Published runtime/native sources and public13.x/2.x APIs are preserved.
 
@@ -11,3 +11,7 @@ Share packages are adapted to asynchronous XFile metadata and FileSystemXFile/sc
 Dependency bounds now allow cross_file0.4 and its supported SDK floor. No patch changes the upstream cross_file implementation or invents a newer upstream package version. Root overrides select these reproducible local consumers. Regression and platform acceptance are recorded in docs/Z-工程文档和维护/Z01-工具链和依赖/Z01.5-剩余依赖文件接口升级/.
 
 This runtime copy omits upstream example/test directories; their original contents are retained in the local upgrade audit, and project migration regression tests cover real file bytes, scoped URI types and streams, share arguments, cancellation and failed-copy cleanup. No pre-existing project tests were removed. PURELIVE_PATCH.diff contains the exact runtime/pubspec delta against the published archive.
+
+## 2026-11-30 upstream refresh
+
+Rebased the existing local compatibility and lifecycle changes onto the verified 2.2.2 pub archive (SHA-256 a4231d430c2d4f21a5024b69e7830309db79eac8ad20ddad03e7e721db42acb4). Upstream runtime changes are retained; no native SDK downgrade or local patch removal.

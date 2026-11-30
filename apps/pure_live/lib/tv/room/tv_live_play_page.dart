@@ -257,7 +257,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       room: controller.room,
       playback: controller.session.state,
       resolving: controller.stage == RoomStage.loading || controller.switching || controller.switchingLine,
-      unavailable: controller.stage == RoomStage.unplayable,
+      unavailable: controller.stage == RoomStage.unplayable || controller.stage == RoomStage.failed,
       replay: controller.playingCarousel,
     );
   }

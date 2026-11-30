@@ -84,7 +84,7 @@ final class AudiencePolicy {
   /// What a card shows for [room] (3.x built it inside `RoomCard`): the
   /// platform's name for a missing streamer (UPGRADES 28-2), image addresses
   /// made absolute, the room's mark. With [now], a live room's time on air
-  /// follows the streamer (UPGRADES "开播时间"; the card has no field for it).
+  /// uses a separate caption slot so a long streamer name cannot hide it.
   RoomCardData cardOf(LiveRoom room, {DateTime? now}) {
     final name = room.displayNick(platformName(room.platform));
     final duration = now == null ? null : liveDuration(room, now);
@@ -93,7 +93,8 @@ final class AudiencePolicy {
     return RoomCardData(
       platformId: room.platform,
       title: title.isEmpty ? i18n('untitled_room') : title,
-      anchorName: duration == null ? name : '$name · $duration',
+      anchorName: name,
+      durationLabel: duration,
       avatarUrl: normalizeImageUrl(room.avatar),
       coverUrl: normalizeImageUrl(room.cover),
       isLive: room.isLiveNow,
@@ -105,7 +106,7 @@ final class AudiencePolicy {
       // A09.11 (UPGRADES 11-5): a title that is already the streamer's
       // name (Picarto's and CHZZK's channels, Kuaishou's streamers, …)
       // leaves the second line to the introduction.
-      introLine: intro == null || title.isEmpty ? null : (duration == null ? intro : '$intro · $duration'),
+      introLine: intro == null || title.isEmpty ? null : intro,
     );
   }
 

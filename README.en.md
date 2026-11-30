@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>Download 5.7.3</b></a>
+  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>Download 5.7.4</b></a>
   &nbsp;·&nbsp; <a href="docs/Y-发布和运营/Y03-发布说明和README/releases/5.7.3.md">Release notes (Chinese)</a>
   &nbsp;·&nbsp; <a href="#features">Features</a>
   &nbsp;·&nbsp; <a href="#supported-platforms">Platforms</a>
@@ -113,6 +113,8 @@ Pure Live (纯粹直播) is a third-party live-stream aggregator. It brings Chin
 5.7.2 prioritizes crash, input-focus, Windows IME, TV replay controls, interrupted recording recovery, Douyu batch/HEVC, Douyin URL and chat-backlog fixes. It reuses bounded HLS prefetch for overseas live playback and improves isolated visitor initialization. Feature requests are deferred for this release; original-device and account gaps remain explicit.
 
 5.7.3 fixes Linux silent playback and expert audio auto selection, restores native audio probing and adds an actual generated-tone PCM acceptance check.
+
+5.7.4 updates four dependency groups, fixes RTP input, transient credential recovery and automatic room switching, improves card timing and TV replay, and integrates eight reviewed contributions, including backup, codec preference and SOOP emote improvements. See the [release notes](docs/Y-发布和运营/Y03-发布说明和README/releases/5.7.4.md).
 
 ## Highlights
 
@@ -427,11 +429,11 @@ Download the package for your platform from [Releases](https://github.com/wzgrx/
 
 ### Build toolchain (2026-11-25)
 
-This upgrade pins Flutter 3.50.1 / Dart 3.14, Gradle 9.9.2 / AGP 9.5.2, and JDK 27.0.1.1+4. Linux uses Clang 23.1.6; Windows uses Visual Studio 18.12.1; Apple uses Xcode 27.2. `toolchain.env` is authoritative. Explicitly prepare the semantics patch in an isolated Flutter SDK before building.
+This upgrade pins Flutter 3.50.1 / Dart 3.14, Gradle 9.9.3 / AGP 9.5.3, and JDK 27.0.1.1+4. Linux uses Clang 23.1.6; Windows uses Visual Studio 18.12.1; Apple uses Xcode 27.2. `toolchain.env` is authoritative. Explicitly prepare the semantics patch in an isolated Flutter SDK before building.
 
 Direct workspace dependencies use current official versions. Six transitive packages remain at the latest versions allowed by the Flutter SDK and upstream constraints; incompatible major-version overrides are not forced. Exact resolutions are in `pubspec.lock`.
 
-You need Flutter on Linux or Windows. Toolchain versions are pinned in [`toolchain.env`](toolchain.env) (Flutter 3.50.1, Dart 3.14.0, Gradle 9.9.2, AGP 9.5.2, Kotlin 2.4.21, JDK 27, Android SDK 37.2, build-tools 37.0.0, platform-tools 37.0.3, cmdline-tools 23.0, NDK 30.0.16248370, CMake 4.1.2); upgrade them there only (the Android build reads compileSdk, build-tools, NDK and CMake from it).
+You need Flutter on Linux or Windows. Toolchain versions are pinned in [`toolchain.env`](toolchain.env) (Flutter 3.50.1, Dart 3.14.0, Gradle 9.9.3, AGP 9.5.3, Kotlin 2.4.21, JDK 27, Android SDK 37.2, build-tools 37.0.0, platform-tools 37.0.3, cmdline-tools 23.0, NDK 30.0.16248370, CMake 4.1.2); upgrade them there only (the Android build reads compileSdk, build-tools, NDK and CMake from it).
 
 ```bash
 git clone https://github.com/wzgrx/PureLive.git
@@ -491,7 +493,7 @@ Plans and progress: [docs/PLAN.md](docs/PLAN.md); UI design: [docs/specs/UI.md](
 
 Feature requests and development are open under [D-092 / maintenance policy](MAINTENANCE.md). The table records shipped scope; further work depends on feasibility and validation.
 
-| Client | 5.7.3 (now) | Later |
+| Client | 5.7.4 (now) | Later |
 |---|---|---|
 | **Android phones and tablets** | Stable: liquid-glass bottom bar, damped and spring motion, official sign-in for eight platforms, 15 interface languages | Keep up with platform changes |
 | **Android TV** | Stable: Live, Video (Bilibili VOD) and Music modes, wallpapers, TV-style settings, type on your phone via QR code | Verify and tune on more TVs |

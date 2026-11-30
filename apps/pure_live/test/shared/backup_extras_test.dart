@@ -11,6 +11,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/multiview/logic/multiview_session.dart';
 import 'package:pure_live/shared/backup/backup_data.dart';
 import 'package:pure_live/shared/backup/backup_iptv.dart';
+import 'package:pure_live/shared/backup/sync_parts.dart';
 
 import '../support.dart';
 
@@ -98,6 +99,48 @@ void main() {
     return library;
   }
 
+  test('data-only replacement applies extra data without resetting preferences', () async {
+    await fill(source.store);
+    await source.store.follows.replaceAll([LiveRoom(platform: 'douyu', roomId: '2')]);
+    await target.store.follows.replaceAll([LiveRoom(platform: 'douyu', roomId: '1')]);
+    await target.store.settings.setAll({Settings.themeMode: 'Dark', Settings.preferredVideoCodec: 'h265'});
+    final file = _roundTrip(
+      await exportBackup(BackupService(source.store), source.store, BackupScope.all, contents: BackupContents.data),
+    );
+    expect(file['settingsIncluded'], isFalse);
+    final parts = syncPartsIn(file).toSet();
+    expect(parts, contains(SyncPart.settings), reason: 'the IPTV data is selected');
+    await restoreBackup(
+      BackupService(target.store),
+      target.store,
+      onlySyncParts(file, parts),
+      BackupScope.all,
+      parts: parts,
+      mode: RestoreMode.replace,
+    );
+    expect(target.store.settings.get(Settings.themeMode), 'Dark');
+    expect(target.store.settings.get(Settings.preferredVideoCodec), 'h265');
+    expect([for (final room in await target.store.follows.all()) room.roomId], ['2']);
+    expect([for (final list in await StoreIptvLibrary(target.store).playlists()) list.id], contains('p1'));
+  });
+
+  test('settings replacement keeps choices that never travel in backups', () async {
+    await source.store.settings.set(Settings.themeMode, 'Light');
+    await target.store.settings.setAll({Settings.themeMode: 'Dark', Settings.backupContents: 'sensitive'});
+    final file = _roundTrip(await exportBackup(BackupService(source.store), source.store, BackupScope.all));
+    final parts = {SyncPart.settings};
+    await restoreBackup(
+      BackupService(target.store),
+      target.store,
+      onlySyncParts(file, parts),
+      BackupScope.all,
+      parts: parts,
+      mode: RestoreMode.replace,
+    );
+    expect(target.store.settings.get(Settings.themeMode), 'Light');
+    expect(target.store.settings.get(Settings.backupContents), 'sensitive');
+  });
+
   test('c1, c2: a full backup has the playlists (not the built-in one), the guides and the arrangement', () async {
     final store = source.store;
     await fill(store);
@@ -119,7 +162,7 @@ void main() {
     expect(follows.keys, isNot(contains(multiviewSection)));
   });
 
-  test('c1, c2: restoring shows the change, replaces the playlists, adds the guide and the arrangement', () async {
+  test('c1, c2: 合并 joins the playlists, adds the guide and the arrangement too', () async {
     await fill(source.store);
     final file = _roundTrip(await exportBackup(BackupService(source.store), source.store, BackupScope.all));
 
@@ -136,10 +179,11 @@ void main() {
     final multiview = preview.parts.firstWhere((part) => part.kind == RestorePartKind.multiview);
     expect((multiview.current, multiview.incoming, multiview.added), (0, 2, 2));
 
+    // 合并 adds the file's playlist and keeps the device's own ('old').
     await restoreBackup(BackupService(store), store, file, BackupScope.all);
     expect([
       for (final playlist in await library.playlists()) playlist.id,
-    ], unorderedEquals([IptvPlaylist.hotId, 'p1']));
+    ], unorderedEquals([IptvPlaylist.hotId, 'p1', 'old']));
     expect((await library.playlist('p1'))!.lastRefresh, _at);
     final channels = await library.channels('p1');
     expect([for (final channel in channels) channel.id], ['c1', 'c2'], reason: 'ids kept: followed channels match');
@@ -153,6 +197,12 @@ void main() {
     final session = await readMultiviewSession(store.meta);
     expect(session!['layout'], 'quad');
     expect((session['rooms']! as List).whereType<Map<String, Object?>>(), hasLength(2));
+
+    // 覆盖 empties the playlists first, so the device's own 'old' goes.
+    await restoreBackup(BackupService(store), store, file, BackupScope.all, mode: RestoreMode.replace);
+    expect([
+      for (final playlist in await library.playlists()) playlist.id,
+    ], unorderedEquals([IptvPlaylist.hotId, 'p1']));
   });
 
   test('a 3.x backup has neither: the playlists and the arrangement stay', () async {

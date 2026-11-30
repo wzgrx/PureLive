@@ -18,7 +18,7 @@ LiveMessage _chat(String text, [List<LiveEmote> emotes = const []]) => LiveMessa
 
 void main() {
   group('bundled lists (3.x assets/emo)', () {
-    test('five platforms load; every code has its picture in the app; pubspec lists the folders', () async {
+    test('six platforms load; every code has its picture in the app; pubspec lists the folders', () async {
       final library = EmoteLibrary(bundle: FileAssetBundle());
       final pubspec = File('pubspec.yaml').readAsStringSync();
       final sizes = <String, int>{};
@@ -32,7 +32,7 @@ void main() {
         expect(pubspec, contains('- assets/emo/images/$platform/'));
       }
       // Huya's escapes (`/{dx`) are codes too.
-      expect(sizes, {'bilibili': 127, 'douyin': 349, 'douyu': 364, 'huya': 606, 'kuaishou': 207});
+      expect(sizes, {'bilibili': 127, 'douyin': 349, 'douyu': 364, 'huya': 606, 'kuaishou': 207, 'soop': 357});
       expect(library.tableOf(SiteIds.kuaishou).codes['[笑哭]'], (
         asset: 'assets/emo/images/kuaishou/笑哭.png',
         url: 'https://ali2.a.yximgs.com/bs2/emotion/1704771554781third_party_s1296699971.png',

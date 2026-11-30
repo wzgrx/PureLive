@@ -2,22 +2,22 @@
   "schema": 1,
   "bundles": {
     "android_arm64": {
-      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-b1/libmpv-android-0.42.0-ffmpeg-9.1-arm64-v8a.jar",
-      "sha256": "16c3a8acb91a6d0059a523973540cf6a35828a9ee91e934d3cc4b0205cfe138b",
+      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-rtp-b2/libmpv-android-0.42.0-ffmpeg-9.1-rtp-arm64-v8a.jar",
+      "sha256": "40062022daed98a9c4dc0aa0d78e467f2e659391a235120076fd4be130d83a4f",
       "format": "zip",
       "root": "lib/arm64-v8a",
       "library": "libmpv.so"
     },
     "android_arm": {
-      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-b1/libmpv-android-0.42.0-ffmpeg-9.1-armeabi-v7a.jar",
-      "sha256": "3448ba02d1258da420000f698768025548f7f2560803c0d6e5c1604268d2933c",
+      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-rtp-b2/libmpv-android-0.42.0-ffmpeg-9.1-rtp-armeabi-v7a.jar",
+      "sha256": "565f3e25d85f7e29c60ab158bc98598080f598053d9ba042da6b414565cdb7cf",
       "format": "zip",
       "root": "lib/armeabi-v7a",
       "library": "libmpv.so"
     },
     "android_x64": {
-      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-b1/libmpv-android-0.42.0-ffmpeg-9.1-x86_64.jar",
-      "sha256": "e5f04712260c5a34f27c360e347aed0298c61f1658760a3e8dad7fc6e8247ba5",
+      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-rtp-b2/libmpv-android-0.42.0-ffmpeg-9.1-rtp-x86_64.jar",
+      "sha256": "03606ca28bceba1e7563c9fe5f49c578d28f517bc7adb50402a7b92cb1fde72f",
       "format": "zip",
       "root": "lib/x86_64",
       "library": "libmpv.so"

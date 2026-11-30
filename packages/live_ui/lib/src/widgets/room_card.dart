@@ -56,6 +56,7 @@ final class RoomCardData {
     this.platformName,
     this.isOffline = false,
     this.introLine,
+    this.durationLabel,
   });
 
   /// Platform id; the badge shows it in capitals (3.x).
@@ -72,6 +73,9 @@ final class RoomCardData {
   /// the streamer's name); null shows the name. The avatar's letter and
   /// `RoomRow` keep the name.
   final String? introLine;
+
+  /// Time on air, shown separately so a long name cannot hide it.
+  final String? durationLabel;
 
   /// Avatar address (normalised by the app).
   final String? avatarUrl;
@@ -115,7 +119,8 @@ final class RoomCardData {
       other.restrictionLabel == restrictionLabel &&
       other.platformName == platformName &&
       other.isOffline == isOffline &&
-      other.introLine == introLine;
+      other.introLine == introLine &&
+      other.durationLabel == durationLabel;
 
   @override
   int get hashCode => Object.hash(
@@ -131,5 +136,6 @@ final class RoomCardData {
     platformName,
     isOffline,
     introLine,
+    durationLabel,
   );
 }
