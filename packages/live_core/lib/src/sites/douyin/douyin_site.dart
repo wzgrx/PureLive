@@ -557,19 +557,27 @@ final class DouyinSite extends LiveSite
     return (room: room, issuedAt: _now(), cookie: cookie);
   }
 
+  /// The most room entry waits for the extra page that alone carries
+  /// Douyin's HEVC streams. The page is optional and bounded here instead of
+  /// by the transport's full timeout: a slow, refused or cancelled request
+  /// falls back to the room's H.264 stream, which still plays normally.
+  static const Duration _pageHevcWait = Duration(seconds: 1);
+
   /// The room page's HEVC `stream_data` set for [streamUrl]'s stream, or
   /// null. Only called when H.264 is not preferred: the page is an extra
   /// request for a codec the room may not send, so every failure (403,
-  /// risk control, a page without HEVC) is a silent fall back to H.264
-  /// rather than a failed entry.
+  /// risk control, a timeout, cancellation, a page without HEVC) is a silent
+  /// fall back to H.264 rather than a failed entry.
   Future<Map<String, dynamic>?> _pageHevc(String webRid, Map<String, dynamic>? streamUrl) async {
     if (streamUrl == null) return null;
     try {
       final cookie = await _cookie();
-      final response = await _get(Uri.https(_live, '/$webRid'), DouyinApi.apiHeaders(cookie));
+      final response = await _get(Uri.https(_live, '/$webRid'), DouyinApi.apiHeaders(cookie)).timeout(_pageHevcWait);
       if (response.status != 200) return null;
       final data = DouyinApi.roomPageHevcData(response.text, streamUrl: streamUrl);
       return data.isEmpty ? null : data;
+    } on TimeoutException {
+      return null;
     } on Exception catch (_) {
       return null;
     }
