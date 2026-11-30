@@ -56,14 +56,21 @@ const LiveMessage _local = LiveMessage(
 
 /// Answers every image request with [bytes] and keeps the addresses.
 final class _ImageService extends FileService {
-  new(this.bytes);
+  new(this.bytes, {this.delay = Duration.zero});
 
   final List<int> bytes;
+  final Duration delay;
   final List<String> urls = [];
+  int active = 0;
+  int maxActive = 0;
 
   @override
   Future<FileServiceResponse> get(String url, {Map<String, String>? headers}) async {
     urls.add(url);
+    active++;
+    if (active > maxActive) maxActive = active;
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    active--;
     return _ImageResponse(bytes);
   }
 }
@@ -450,6 +457,58 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
   });
 
+  testWidgets('c8: an asset that cannot be read falls back to its network URL', (tester) async {
+    final previous = AppImageCache.manager;
+    addTearDown(() => AppImageCache.manager = previous);
+    final png = File('assets/emo/images/bilibili/dog.png').readAsBytesSync();
+    final service = _ImageService(png);
+    AppImageCache.manager = CacheManager(
+      Config('test-fallback', repo: NonStoringObjectProvider(), fileSystem: MemoryCacheSystem(), fileService: service),
+    );
+    const url = 'https://emotes.example/dog.png';
+    final layer = _Layer(tester);
+    await layer.pump(emotes: EmoteTable.of(const {'[dog]': (asset: 'assets/emo/images/missing/dog.png', url: url)}));
+    final picture = _chat('好[dog]');
+    layer.messages.add(picture);
+    for (var i = 0; i < 20 && layer.state.rectOf(picture) == null; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    expect(service.urls, [url], reason: 'the asset failed, the URL was asked for');
+    expect(layer.state.rectOf(picture), isNotNull, reason: 'the network picture arrived');
+    await layer.close();
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets('c8: at most two emoticon pictures decode at once', (tester) async {
+    final previous = AppImageCache.manager;
+    addTearDown(() => AppImageCache.manager = previous);
+    final png = File('assets/emo/images/bilibili/dog.png').readAsBytesSync();
+    final service = _ImageService(png, delay: const Duration(milliseconds: 30));
+    AppImageCache.manager = CacheManager(
+      Config(
+        'test-concurrency',
+        repo: NonStoringObjectProvider(),
+        fileSystem: MemoryCacheSystem(),
+        fileService: service,
+      ),
+    );
+    final emotes = {for (var i = 0; i < 20; i++) '[k$i]': (asset: '', url: 'https://emotes.example/$i.png')};
+    final layer = _Layer(tester);
+    await layer.pump(emotes: EmoteTable.of(emotes), height: 400);
+    final picture = _chat([for (var i = 0; i < 20; i++) '[k$i]'].join());
+    layer.messages.add(picture);
+    for (var i = 0; i < 80; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(service.maxActive, lessThanOrEqualTo(2), reason: 'the decode queue keeps two in flight');
+    expect(service.urls.length, 20, reason: 'all twenty were loaded, just not at once');
+    expect(layer.state.rectOf(picture), isNotNull, reason: 'it enters once every picture is ready');
+    await layer.close();
+    await tester.pump(const Duration(seconds: 11));
+  });
+
   testWidgets('c8: an animated emoticon plays its frames on the flying layer, from one download', (tester) async {
     final previous = AppImageCache.manager;
     addTearDown(() => AppImageCache.manager = previous);
@@ -535,13 +594,13 @@ void main() {
     for (var i = 0; i < 80; i++) {
       layer.messages.add(_chat('[k$i]'));
     }
-    for (var i = 0; i < 40; i++) {
+    for (var i = 0; i < 60; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(layer.state.rectOf(picture), isNotNull, reason: 'it flies on');
     final colour = await _colourAt(tester, boundary, layer.rect(picture).center);
-    expect(colour & 0xFFFFFF, isNot(0), reason: 'its frame still draws, not a freed image');
+    expect(colour & 0xFFFFFF, 0xFF0000, reason: 'its first-frame fallback still draws, not a freed image');
     expect(tester.takeException(), isNull);
     await layer.close();
     await tester.pump(const Duration(seconds: 11));
