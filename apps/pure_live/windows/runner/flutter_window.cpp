@@ -112,7 +112,13 @@ bool FlutterWindow::OnCreate() {
       result->NotImplemented();
       return;
     }
-    startup_layout_ready_ = true;
+    bool& ready = call.method_name() == "layoutReady"
+        ? startup_layout_ready_ : startup_content_ready_;
+    if (ready) {
+      result->Success();
+      return;
+    }
+    ready = true;
     startup_recovery_attempts_ = 0;
     startup_recovery_started_ = false;
     StartStartupRecovery();
@@ -219,8 +225,13 @@ void FlutterWindow::DispatchUninstallShutdown() {
 
 void FlutterWindow::StartStartupRecovery() {
   if (startup_recovery_started_ || flutter_controller_destroying_) return;
+  // Layout/content notifications share an absolute cutoff; repeated messages
+  // cannot extend startup repair indefinitely or alter normal window geometry.
+  if (startup_recovery_deadline_ == 0) {
+    startup_recovery_deadline_ = GetTickCount64() + 30000;
+  }
+  if (GetTickCount64() >= startup_recovery_deadline_) return;
   startup_recovery_started_ = true;
-  startup_recovery_deadline_ = GetTickCount64() + 30000;
   SetTimer(GetHandle(), kStartupRecoveryTimer, 1000, nullptr);
 }
 
