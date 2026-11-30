@@ -175,6 +175,18 @@ abstract final class SoopApi {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
       'Chrome/140.0.0.0 Safari/537.36';
 
+  /// `Accept-Language` of every API request: ask for the Chinese (translated)
+  /// name of things the site answers, as the lists' names and the broadcast
+  /// title, then the source language; 3.x sent no `Accept-Language` at all,
+  /// so the answers came in the server's default language.
+  static const String acceptLanguage = 'zh-CN,zh;q=0.9,en;q=0.8';
+
+  /// `Accept-Language` of the `categoryList` request only: the partition
+  /// directory's taxonomy is Korean, so its names are asked in Korean even
+  /// when the lists and the broadcast titles use the chosen/translated
+  /// languages. `categoryContentsList` keeps the normal language.
+  static const String areaLanguage = 'ko-KR';
+
   /// Web origin: `Origin` and `Referer` of API requests, `Origin` of media
   /// requests.
   static const String origin = _www;
@@ -212,7 +224,9 @@ abstract final class SoopApi {
 
   /// The headers 3.x sent with every API request (`getHeaders`), names in
   /// lower case; [cookie] only when there is one (3.x sent an empty one).
-  static Map<String, String> apiHeaders({String cookie = ''}) => {
+  /// [language] (the [acceptLanguage] of this build, as Twitch's) is the
+  /// `Accept-Language` that asks for the translated names; 3.x sent none.
+  static Map<String, String> apiHeaders({String cookie = '', String language = acceptLanguage}) => {
     'accept': '*/*',
     'origin': _www,
     'referer': '$_www/',
@@ -220,6 +234,7 @@ abstract final class SoopApi {
     'sec-fetch-mode': 'cors',
     'sec-fetch-site': 'same-site',
     'user-agent': userAgent,
+    'accept-language': language,
     if (cookie.isNotEmpty) 'cookie': cookie,
   };
 
@@ -410,7 +425,7 @@ abstract final class SoopApi {
         return LiveRoom(
           roomId: id,
           platform: _site,
-          title: _display(fields['TITLE']),
+          title: _display(fields['TITLE_TRANSLATE'] ?? fields['TITLE']),
           liveStatus: LiveStatus.live,
           startedAt: startedBefore(fields['BTIME'], now),
           restriction: switch (answer.result) {
@@ -431,7 +446,7 @@ abstract final class SoopApi {
     return LiveRoom(
       roomId: id,
       platform: _site,
-      title: _display(fields['TITLE']),
+      title: _display(fields['TITLE_TRANSLATE'] ?? fields['TITLE']),
       nick: _display(fields['BJNICK']),
       avatar: bj.length < 2 ? '' : 'https://stimg.sooplive.co.kr/LOGO/${bj.substring(0, 2)}/$bj/$bj.jpg',
       cover: _cover(bno, now),
@@ -875,7 +890,7 @@ abstract final class SoopApi {
     return LiveRoom(
       roomId: id,
       platform: _site,
-      title: _display(item['broad_title']),
+      title: _display(item['broad_title_translate'] ?? item['broad_title']),
       nick: _display(item['user_nick']),
       avatar: avatar.isEmpty ? SoopApi.avatar(id) : avatar,
       cover: normalizeImageUrl(cover),
