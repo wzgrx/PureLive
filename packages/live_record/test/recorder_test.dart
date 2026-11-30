@@ -29,7 +29,10 @@ void main() {
         LivePlayQuality(quality: '原画', id: 'original', sort: 1, codec: 'hevc'),
       ];
       expect(RecordStreamResolver.orderQualities(inke, '原画').map((q) => q.id), ['original', 'flv']);
-      expect(RecordStreamResolver.orderQualities(inke, '原画', codec: VideoCodecs.h264).map((q) => q.id), ['flv', 'original']);
+      expect(RecordStreamResolver.orderQualities(inke, '原画', codec: VideoCodecs.h264).map((q) => q.id), [
+        'flv',
+        'original',
+      ]);
       const ranked = [
         LivePlayQuality(quality: '蓝光', id: 3, sort: 3, codec: 'hevc'),
         LivePlayQuality(quality: '高清', id: 2, sort: 2, codec: 'hevc'),
@@ -55,7 +58,12 @@ void main() {
         },
       );
       final resolver = RecordStreamResolver((_) => site);
-      final chosen = await resolver.resolve(roomId: '1', platform: 'fake', preferredQuality: '原画', codec: VideoCodecs.h264);
+      final chosen = await resolver.resolve(
+        roomId: '1',
+        platform: 'fake',
+        preferredQuality: '原画',
+        codec: VideoCodecs.h264,
+      );
       expect(chosen.line!.url, startsWith('https://wangsu.'));
       final plain = await resolver.resolve(roomId: '1', platform: 'fake', preferredQuality: '原画');
       expect(plain.line!.url, startsWith('https://zego.'));

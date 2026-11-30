@@ -456,7 +456,7 @@ abstract final class SoopApi {
               password: _truthy(fields['BPWD']),
             )
           : null,
-       danmakuData: withDanmaku ? danmakuArgs(fields, roomId: id, cookie: cookie, emotes: emotes) : null,
+      danmakuData: withDanmaku ? danmakuArgs(fields, roomId: id, cookie: cookie, emotes: emotes) : null,
     );
   }
 

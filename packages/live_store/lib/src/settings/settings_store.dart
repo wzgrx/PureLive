@@ -33,14 +33,29 @@ final class SettingsStore {
     if (legacy == null) return;
     final codec = Settings.preferredVideoCodec.decode(legacy);
     if (codec == null) return;
+    Object? adopted;
+    var readable = true;
     await db.write({StoreTables.settings}, () async {
-      await db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [
+      // Another connection may have written a new choice since _read.
+      await db.run('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', [
         Settings.preferredVideoCodec.key,
         jsonEncode(codec),
       ]);
+      final row = (await db.rows('SELECT value FROM settings WHERE key = ?', [
+        Settings.preferredVideoCodec.key,
+      ])).single;
+      try {
+        adopted = jsonDecode(row.read<String>('value'));
+      } on FormatException {
+        readable = false; // Keep a damaged row as it was; read the default.
+      }
       await db.run('DELETE FROM settings WHERE key = ?', [retiredVideoCodecKey]);
     });
-    values[Settings.preferredVideoCodec.key] = codec;
+    if (readable) {
+      values[Settings.preferredVideoCodec.key] = adopted;
+    } else {
+      values.remove(Settings.preferredVideoCodec.key);
+    }
     values.remove(retiredVideoCodecKey);
   }
 

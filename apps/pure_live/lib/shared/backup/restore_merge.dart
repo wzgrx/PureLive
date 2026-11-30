@@ -47,19 +47,23 @@ Future<void> mergeBackup(
   if (multiviewSessionIn(json) case final session?) await writeMultiviewSession(store.meta, session);
 });
 
-
-
 Future<void> _unionFollows(LiveStore store, List<LiveRoom> incoming) async {
   final current = await store.follows.all();
   final known = {for (final room in current) room.identityKey};
-  final novel = [for (final room in incoming) if (!known.contains(room.identityKey)) room];
+  final novel = [
+    for (final room in incoming)
+      if (!known.contains(room.identityKey)) room,
+  ];
   if (novel.isNotEmpty) await store.follows.replaceAll([...current, ...novel]);
 }
 
 Future<void> _unionAreas(LiveStore store, List<LiveArea> incoming) async {
   final current = await store.followAreas.all();
   final known = {for (final area in current) ?area.identityKey};
-  final novel = [for (final area in incoming) if (!known.contains(area.identityKey)) area];
+  final novel = [
+    for (final area in incoming)
+      if (!known.contains(area.identityKey)) area,
+  ];
   if (novel.isNotEmpty) await store.followAreas.replaceAll([...current, ...novel]);
 }
 
@@ -68,7 +72,10 @@ Future<void> _unionAreas(LiveStore store, List<LiveArea> incoming) async {
 Future<void> _unionHistory(LiveStore store, List<LiveRoom> incoming) async {
   final current = await store.history.all();
   final known = {for (final room in current) room.identityKey};
-  final novel = [for (final room in incoming) if (!known.contains(room.identityKey)) room];
+  final novel = [
+    for (final room in incoming)
+      if (!known.contains(room.identityKey)) room,
+  ];
   if (novel.isNotEmpty) await store.history.replaceAll([...current, ...novel]);
 }
 
@@ -76,7 +83,9 @@ Future<void> _unionHistory(LiveStore store, List<LiveRoom> incoming) async {
 /// on both sides keeps the device's group and takes the file's rooms.
 Future<void> _unionTags(LiveStore store, List<StoreTag> incoming, Map<String, List<String>> roomTags) async {
   final tags = await store.tags.all();
-  final assignments = {for (final MapEntry(:key, :value) in (await store.tags.assignments()).entries) key: [...value]};
+  final assignments = {
+    for (final MapEntry(:key, :value) in (await store.tags.assignments()).entries) key: [...value],
+  };
   final byName = {for (final tag in tags) tag.name.toLowerCase(): tag};
   final ids = <String, String>{};
   for (final tag in incoming) {
@@ -102,7 +111,10 @@ Future<void> _unionTags(LiveStore store, List<StoreTag> incoming, Map<String, Li
 Future<void> _unionWords(LiveStore store, BlockKind kind, List<String> incoming) async {
   final current = await store.blockLists.list(kind);
   final known = {for (final word in current) word.toLowerCase()};
-  final novel = [for (final word in incoming) if (known.add(word.toLowerCase())) word];
+  final novel = [
+    for (final word in incoming)
+      if (known.add(word.toLowerCase())) word,
+  ];
   if (novel.isNotEmpty) await store.blockLists.replaceAll(kind, [...current, ...novel]);
 }
 
@@ -110,7 +122,10 @@ Future<void> _unionWords(LiveStore store, BlockKind kind, List<String> incoming)
 Future<void> _unionWebDav(LiveStore store, List<WebDavConfig> incoming) async {
   final current = await store.webdav.all();
   final known = {for (final config in current) config.name};
-  final novel = [for (final config in incoming) if (!known.contains(config.name)) config];
+  final novel = [
+    for (final config in incoming)
+      if (!known.contains(config.name)) config,
+  ];
   if (novel.isEmpty) return;
   await store.webdav.replaceAll([...current, ...novel], current: await store.webdav.current());
 }
@@ -119,14 +134,21 @@ Future<void> _unionLocalEvents(LiveStore store, List<LocalEvent> incoming) async
   String key(LocalEvent event) => '${event.kind.name}|${event.at.millisecondsSinceEpoch}|${event.text}|${event.giftId}';
   final current = await store.localEvents.all();
   final known = {for (final event in current) key(event)};
-  final novel = [for (final event in incoming) if (known.add(key(event))) event];
+  final novel = [
+    for (final event in incoming)
+      if (known.add(key(event))) event,
+  ];
   if (novel.isNotEmpty) await store.localEvents.replaceAll([...current, ...novel]);
 }
 
 Future<void> _unionSearchWords(LiveStore store, List<String> incoming) async {
   final current = await storedSearchWords(store);
   final known = {for (final word in current) word.toLowerCase()};
-  final merged = [...current, for (final word in incoming) if (known.add(word.toLowerCase())) word];
+  final merged = [
+    ...current,
+    for (final word in incoming)
+      if (known.add(word.toLowerCase())) word,
+  ];
   if (merged.length == current.length) return;
   await store.meta.set(SearchHistory.key, jsonEncode(merged));
 }

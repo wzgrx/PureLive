@@ -1307,7 +1307,7 @@ void main() {
         reason: 'the entered H.264 stream stays playable',
       );
       gate.complete();
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(const Duration(seconds: 1));
     });
   });
 }

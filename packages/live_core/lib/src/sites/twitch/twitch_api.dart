@@ -146,10 +146,7 @@ abstract final class TwitchApi {
       'h264',
     ];
     if (wanted == 'h264') return tail.join(',');
-    return [
-      if (wantedDecoded) wanted,
-      ...tail.where((codec) => !wantedDecoded || codec != wanted),
-    ].join(',');
+    return [if (wantedDecoded) wanted, ...tail.where((codec) => !wantedDecoded || codec != wanted)].join(',');
   }
 
   /// The channel login pattern (the lower-cased room id).

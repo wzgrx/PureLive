@@ -199,7 +199,9 @@ Future<void> clearRestoredParts(
   bool on(SyncPart part) => parts == null || parts.contains(part);
   final file = json;
   if (on(SyncPart.settings)) {
-    await store.settings.resetAll();
+    // IPTV/search data shares this section, but a data-only backup must
+    // not reset preferences. resetAll already preserves device-local keys.
+    if (file?['settingsIncluded'] != false) await store.settings.resetAll();
     if (file == null || searchWordsIn(file) == null) await store.meta.set(SearchHistory.key, '[]');
     if (file == null || multiviewSessionIn(file) == null) await store.meta.set(multiviewSessionKey, null);
   }

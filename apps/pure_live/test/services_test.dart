@@ -425,10 +425,27 @@ void main() {
       };
       addTearDown(() => SystemAccess.debugCall = null);
       await loadStrings();
-      for (final url in ['http://192.168.1.8:8080/live.m3u8', 'http://10.0.0.2/a.ts', 'http://nas.local/b.m3u8']) {
+      for (final url in [
+        'http://192.168.1.8:8080/live.m3u8',
+        'http://10.0.0.2/a.ts',
+        'http://nas.local/b.m3u8',
+        'rtp://@239.1.2.3:1234',
+        'udp://224.0.0.1:1234',
+        'rtp://0.0.0.0:1234',
+        'rtp://[ff15::1]:1234',
+        'udp://[ff02::1%25eth0]:1234',
+        'udp://[::]:1234',
+      ]) {
         expect(isLocalNetworkUrl(url), isTrue, reason: url);
       }
-      for (final url in ['https://cdn.example.com/a.flv', 'http://127.0.0.1:8080/relay', 'not a url']) {
+      for (final url in [
+        'https://cdn.example.com/a.flv',
+        'http://127.0.0.1:8080/relay',
+        'rtp://127.0.0.1:1234',
+        'udp://[::1]:1234',
+        'rtp://198.51.100.1:1234',
+        'not a url',
+      ]) {
         expect(isLocalNetworkUrl(url), isFalse, reason: url);
       }
       final toasts = <String>[];

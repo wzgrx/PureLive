@@ -1134,7 +1134,11 @@ void main() {
     // Only HEVC on offer: it is still the one chosen.
     expect(defaultQualityIndex(const [original], '原画', codec: VideoCodecs.h264), 0);
     expect(
-      defaultQualityIndex(const [original, LivePlayQuality(quality: '超清', codec: 'hevc')], '原画', codec: VideoCodecs.h264),
+      defaultQualityIndex(
+        const [original, LivePlayQuality(quality: '超清', codec: 'hevc')],
+        '原画',
+        codec: VideoCodecs.h264,
+      ),
       0,
     );
     // Without hints the rule is unchanged.

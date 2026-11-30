@@ -135,22 +135,23 @@ final class BackupService {
       throw const FormatException('Favorites-only backup requires favorites restore');
     }
     final snapshot = LegacySnapshot.fromBackup(json);
-    final store = _store;
+    await _restoreTransaction(() async {
+      if (clear != null) await clear();
+      await _apply(snapshot, json);
+      if (after != null) await after();
+    });
+  });
+
+  Future<T> _restoreTransaction<T>(Future<T> Function() action) async {
     try {
-      await store.database.transaction(() async {
-        if (clear != null) await clear();
-        await _apply(snapshot, json);
-        if (after != null) await after();
-      });
+      return await _store.database.transaction(action);
     } on Object {
-      // The transaction rolled the database back; the settings and secrets
-      // read into memory must follow it, or the page would show the
-      // half-written restore.
-      await store.settings.reload();
-      await store.secrets.reload();
+      // All restore modes share the rollback boundary and cached state.
+      await _store.settings.reload();
+      await _store.secrets.reload();
       rethrow;
     }
-  });
+  }
 
   /// Writes [snapshot] (already validated) and the parts only a file carries.
   Future<void> _apply(LegacySnapshot snapshot, Map<String, Object?> json) async {
@@ -198,14 +199,16 @@ final class BackupService {
         if (favorite.containsKey('favoriteAreas')) 'favoriteAreas': favorite['favoriteAreas'],
       },
     });
-    if (snapshot.follows case final rooms?) await _store.follows.replaceAll(rooms);
-    if (snapshot.followAreas case final areas?) await _store.followAreas.replaceAll(areas);
+    await _restoreTransaction(() async {
+      if (snapshot.follows case final rooms?) await _store.follows.replaceAll(rooms);
+      if (snapshot.followAreas case final areas?) await _store.followAreas.replaceAll(areas);
+    });
   });
 
   /// Runs [action] as the one restore at a time ([StateError] when another
   /// runs). The 4.x merged restore writes the store itself and keeps the
   /// same lock as [restoreAll] this way.
-  Future<T> runExclusive<T>(Future<T> Function() action) => _exclusive(action);
+  Future<T> runExclusive<T>(Future<T> Function() action) => _exclusive(() => _restoreTransaction(action));
 
   Future<T> _exclusive<T>(Future<T> Function() action) async {
     if (_restoring) throw StateError('A settings restore is already running');
@@ -259,7 +262,7 @@ final class BackupService {
   }
 
   /// Reads a backup file; [FormatException] when it is not a JSON object.
-  static Future<Map<String, Object?>> readFile(File file) async => decode(await file.readAsBytes());
+  static Future<Map<String, Object?>> readFile(File file) async => await decodeAsync(await file.readAsBytes());
 
   /// The bytes of a backup file: the indented JSON, gzipped (J03.1).
   /// Encoded off the UI isolate: a long history is megabytes of JSON and
@@ -268,6 +271,11 @@ final class BackupService {
     () => Uint8List.fromList(gzip.encode(JsonUtf8Encoder('  ').convert(data))),
     debugName: 'backup-encode',
   );
+
+  /// Decodes a local or downloaded backup away from the UI isolate. Format
+  /// failures and the gzip expansion limit keep their typed exceptions.
+  static Future<Map<String, Object?>> decodeAsync(List<int> bytes) =>
+      Isolate.run(() => decode(bytes), debugName: 'backup-decode');
 
   /// A backup file's bytes as its JSON object. Gzip when the bytes carry
   /// the gzip header (every v4 file); plain UTF-8 JSON otherwise, which is
