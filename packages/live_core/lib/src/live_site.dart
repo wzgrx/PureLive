@@ -419,6 +419,13 @@ abstract interface class LiveSiteFollowBatchRefresher {
   Future<Map<String, LiveRoom>> refreshFollowBatch(List<LiveRoom> rooms);
 }
 
+/// Optional batch shape; snapshot endpoints can inspect the complete refresh
+/// generation once instead of downloading the same account list every 20 rooms.
+abstract interface class LiveSiteFollowBatchPolicy {
+  /// Maximum rooms per request; null means one snapshot for the whole pass.
+  int? get maxFollowBatchSize;
+}
+
 /// A strict, playback-complete detail before a recording starts: transport
 /// and shape failures are thrown, offline or banned only when the platform
 /// said so, and every field `getPlayQualities` needs is kept.

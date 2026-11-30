@@ -311,6 +311,80 @@ abstract final class SoopApi {
     ];
   }
 
+  /// Confirmed states from the account's read-only favorite snapshot. The
+  /// response can contain nested groups; missing or ambiguous rows remain
+  /// unresolved and never become offline merely because they were absent.
+  static Map<String, LiveRoom> favoriteBackfill(String body, {required DateTime now, int status = 200}) {
+    if (body.length > 8 * 1024 * 1024) throw const ApiChanged(_site, 'favorite: response exceeds limit');
+    final root = _root(body, status: status, what: 'favorite');
+    final code = jsonInt(root['code']);
+    if (code == -10000 || code == -6) throw const NeedsLogin(_site, 'favorite requires login');
+    if (code != null && code != 0 && code != 1) throw const ApiChanged(_site, 'favorite: refused response');
+    final data = root['data'];
+    if (data is! List) throw const ApiChanged(_site, 'favorite: data array missing');
+    final rows = <Object?>[];
+    for (final group in data) {
+      if (group is List) {
+        rows.addAll(group);
+      } else {
+        rows.add(group);
+      }
+      if (rows.length > 20000) throw const ApiChanged(_site, 'favorite: too many rows');
+    }
+    final result = <String, LiveRoom>{};
+    final broadcasts = <String, String>{};
+    final ambiguous = <String>{};
+    for (final raw in rows) {
+      final row = _object(raw);
+      final id = (jsonString(row?['user_id']) ?? '').trim().toLowerCase();
+      if (!RegExp(r'^[a-z0-9_-]+$').hasMatch(id) || row?['is_live'] is! bool) continue;
+      final live = row!['is_live'] == true;
+      final info = row['broad_info'];
+      final broad = info is List ? _object(info.firstOrNull) : _object(info);
+      final bno = live ? (jsonString(broad?['broad_no']) ?? '').trim() : '';
+      // A live flag without a current broadcast is insufficient evidence.
+      if (live && (broad == null || !RegExp(r'^[1-9]\d*$').hasMatch(bno))) continue;
+      final givenId = (jsonString(broad?['user_id']) ?? '').trim().toLowerCase();
+      if (givenId.isNotEmpty && givenId != id) continue;
+      final key = LiveRoom.identityKeyFor(platform: _site, roomId: id);
+      if (ambiguous.contains(key)) continue;
+      final prior = result[key];
+      if (prior != null) {
+        if (prior.isLiveNow != live || broadcasts[key] != bno) {
+          result.remove(key);
+          ambiguous.add(key);
+        }
+        continue;
+      }
+      final started = live ? koreanTime(broad?['broad_start']) : null;
+      final restricted = live && broad!.keys.any({'is_password', 'subscription_only', 'broad_grade', 'grade'}.contains);
+      final viewers = live ? onlineViewers(broad!) : onlineViewers(row);
+      final fresh = LiveRoom(
+        platform: _site,
+        roomId: id,
+        nick: _display(row['user_nick']),
+        title: live ? _translated(broad!['broad_title_translate'], broad['broad_title']) : '',
+        cover: live ? normalizeImageUrl(broad!['broad_img']) : '',
+        avatar: normalizeImageUrl(row['profile_image']),
+        liveStatus: live ? LiveStatus.live : LiveStatus.offline,
+        watching: viewers,
+        onlineViewers: viewers,
+        audienceMetricType: AudienceMetricType.onlineViewers,
+        startedAt: started != null && !started.isAfter(now.toUtc()) ? started : null,
+        restriction: !restricted
+            ? null
+            : restrictionOf(
+                password: broad['is_password'],
+                subscribers: broad['subscription_only'],
+                grade: broad['broad_grade'] ?? broad['grade'],
+              ),
+      );
+      result[key] = fresh;
+      broadcasts[key] = bno;
+    }
+    return result;
+  }
+
   // Audience ------------------------------------------------------------------
 
   /// Concurrent viewers of a list entry or `CHANNEL` (3.x's
@@ -582,12 +656,19 @@ abstract final class SoopApi {
   /// list's latest start before its recording agree). Null when missing,
   /// malformed or not after 1970.
   static DateTime? koreanTime(Object? value) {
-    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?$')
+    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$')
         .firstMatch(jsonString(value) ?? '');
     if (match == null) return null;
-    final parts = [for (var i = 1; i <= 6; i++) int.parse(match.group(i)!)];
+    final parts = [for (var i = 1; i <= 6; i++) int.parse(match.group(i) ?? '0')];
     final local = DateTime.utc(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5]);
-    if (local.month != parts[1] || local.day != parts[2] || local.hour != parts[3]) return null;
+    if (local.year != parts[0] ||
+        local.month != parts[1] ||
+        local.day != parts[2] ||
+        local.hour != parts[3] ||
+        local.minute != parts[4] ||
+        local.second != parts[5]) {
+      return null;
+    }
     final utc = local.subtract(_kst);
     return utc.millisecondsSinceEpoch > 0 ? utc : null;
   }

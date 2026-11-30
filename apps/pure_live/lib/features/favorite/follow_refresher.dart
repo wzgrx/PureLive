@@ -71,9 +71,13 @@ final class FollowRefresher {
     final batches = <List<LiveRoom>>[];
     final groups = <String, List<LiveRoom>>{};
     for (final room in queue) {
-      if (sites.maybeOf(room.platform) is! LiveSiteFollowBatchRefresher) continue;
+      final site = sites.maybeOf(room.platform);
+      if (site is! LiveSiteFollowBatchRefresher) continue;
+      final size = site is LiveSiteFollowBatchPolicy
+          ? (site! as LiveSiteFollowBatchPolicy).maxFollowBatchSize?.clamp(2, 1000)
+          : 20;
       final group = groups.putIfAbsent(room.platform, () => [])..add(room);
-      if (group.length == 20) {
+      if (size != null && group.length == size) {
         batches.add(group);
         groups.remove(room.platform);
       }
