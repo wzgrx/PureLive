@@ -22,6 +22,7 @@ import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
+import 'package:pure_live/shared/rooms/share_code.dart';
 
 import '../../scroll_support.dart';
 import '../../support.dart';
@@ -29,7 +30,14 @@ import '../../support.dart';
 /// A platform answering from fixed pages; links `https://<id>.test/<room>`
 /// are its rooms.
 final class FakeSite extends LiveSite with LiveSiteLinks {
-  new(this.id, {this.pages = const {}, this.anchorItems = const [], this.fail = false, this.hang = false});
+  new(
+    this.id, {
+    this.pages = const {},
+    this.anchorItems = const [],
+    this.fail = false,
+    this.hang = false,
+    this.resolveLink,
+  });
 
   @override
   final String id;
@@ -41,6 +49,7 @@ final class FakeSite extends LiveSite with LiveSiteLinks {
   final List<LiveAnchorItem> anchorItems;
   final bool fail;
   final bool hang;
+  final Future<LinkResolution?> Function()? resolveLink;
   final List<(String, int)> calls = [];
 
   @override
@@ -57,9 +66,16 @@ final class FakeSite extends LiveSite with LiveSiteLinks {
 
   @override
   String? roomIdFromUrl(String url) {
+    if (resolveLink != null) return null;
     final uri = Uri.tryParse(url);
     return uri != null && uri.host == '$id.test' && uri.pathSegments.isNotEmpty ? uri.pathSegments.last : null;
   }
+
+  @override
+  bool needsResolving(String url) => resolveLink != null && Uri.tryParse(url)?.host == '$id.test';
+
+  @override
+  Future<LinkResolution?> resolveUrl(String url, ShortLinkSession session) async => await resolveLink?.call();
 }
 
 LiveRoom _room(
@@ -585,6 +601,70 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('room-menu')), findsOneWidget);
       expect(opened, isEmpty);
+    });
+
+    testWidgets('V02.96 a share code submitted in search opens its room without keyword requests', (tester) async {
+      final bili = FakeSite('bilibili');
+      await pump(tester, [bili]);
+      final code = encodeRoomShareCode(LiveRoom(platform: 'bilibili', roomId: '99', title: 'Shared room'));
+      await submit(tester, code);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pump();
+      expect(opened.map((room) => room.roomId), ['99']);
+      expect(bili.calls, isEmpty);
+    });
+
+    testWidgets('V02.96 an unknown URL never becomes an aggregate keyword or recent word', (tester) async {
+      final bili = FakeSite('bilibili');
+      await pump(tester, [bili]);
+      await submit(tester, 'https://unrecognized.example/path?token=opaque-test-token');
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pump();
+      expect(bili.calls, isEmpty, reason: 'a URL may contain private source parameters');
+      final history = SearchHistory(services.store.meta);
+      await tester.runAsync(history.load);
+      expect(history.words, isEmpty);
+      history.dispose();
+    });
+
+    testWidgets('V02.96 a recognized link failing to resolve does not leak into keyword search', (tester) async {
+      final bili = FakeSite('bilibili', resolveLink: () async => null);
+      await pump(tester, [bili]);
+      await submit(tester, 'https://bilibili.test/missing');
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pump();
+      expect(opened, isEmpty);
+      expect(bili.calls, isEmpty);
+    });
+
+    testWidgets('V02.96 editing input cancels pending link navigation', (tester) async {
+      final pending = Completer<LinkResolution?>();
+      final bili = FakeSite('bilibili', resolveLink: () => pending.future);
+      await pump(tester, [bili]);
+      await submit(tester, 'https://bilibili.test/pending');
+      await tester.enterText(find.byKey(const ValueKey('search-field')), 'new draft');
+      await tester.pump();
+      pending.complete(const LinkRoom('old-room'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pump();
+      expect(opened, isEmpty, reason: 'the old parse must not navigate after an edit');
+      expect(bili.calls, isEmpty);
+    });
+
+    testWidgets('V02.96 paste button recognizes and opens a room link in one action', (tester) async {
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.getData') return {'text': 'https://bilibili.test/99'};
+          return null;
+        });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      final bili = FakeSite('bilibili');
+      await pump(tester, [bili]);
+      await tester.tap(find.byKey(const ValueKey('search-paste')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pump();
+      expect(opened.map((room) => room.roomId), ['99']);
+      expect(bili.calls, isEmpty);
     });
 
     testWidgets('a pasted room link opens the room without a search', (tester) async {

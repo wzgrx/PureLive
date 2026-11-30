@@ -309,7 +309,15 @@ final class IptvImporter {
     bool isHot = false,
     bool force = false,
     IptvReplaceConfirm? confirmReplace,
-  }) => _importPlaylistFromUrl(url, name: name, isHot: isHot, force: force, confirmReplace: confirmReplace);
+    CancelToken? cancel,
+  }) => _importPlaylistFromUrl(
+    url,
+    name: name,
+    isHot: isHot,
+    force: force,
+    confirmReplace: confirmReplace,
+    cancel: cancel,
+  );
 
   Future<IptvImportResult> _importPlaylistFromUrl(
     String url, {
@@ -319,15 +327,22 @@ final class IptvImporter {
     IptvReplaceConfirm? confirmReplace,
     ({IptvPlaylist? value})? hotSnapshot,
     bool Function()? canCommit,
+    CancelToken? cancel,
   }) async {
+    bool allowed() => !(cancel?.isCancelled ?? false) && (canCommit?.call() ?? true);
+    if (!allowed()) return IptvImportResult(IptvImportStatus.cancelled);
     final uri = Uri.tryParse(url.trim());
     if (uri == null || !isHttpUrl(url)) return IptvImportResult(IptvImportStatus.invalid, error: 'Not an http URL');
     final List<int> bytes;
     try {
-      bytes = await _download(uri);
+      bytes = await _download(uri, cancel: cancel);
     } on Object catch (e) {
-      return IptvImportResult(IptvImportStatus.networkFailed, error: e);
+      return IptvImportResult(
+        cancel?.isCancelled ?? false ? IptvImportStatus.cancelled : IptvImportStatus.networkFailed,
+        error: e,
+      );
     }
+    if (!allowed()) return IptvImportResult(IptvImportStatus.cancelled);
     final String text;
     try {
       text = await decodePlaylistBytes(Uint8List.fromList(bytes), legacy: legacyDecoder);
@@ -345,7 +360,7 @@ final class IptvImporter {
       force: force,
       confirmReplace: confirmReplace,
       hotSnapshot: hotSnapshot,
-      canCommit: canCommit,
+      canCommit: allowed,
     );
   }
 
@@ -488,7 +503,9 @@ final class IptvImporter {
     bool force = false,
     EpgSource? expected,
     IptvReplaceConfirm? confirmReplace,
+    bool Function()? canCommit,
   }) async {
+    if (canCommit != null && !canCommit()) return IptvImportResult(IptvImportStatus.cancelled);
     final cleanName = name.trim();
     final ParsedGuide parsed;
     try {
@@ -532,6 +549,7 @@ final class IptvImporter {
         final saved =
             existing?.copyWith(name: cleanName, source: source, lastRefresh: time) ??
             EpgSource(id: id, name: cleanName, source: source, lastRefresh: time, createdAt: time);
+        if (canCommit != null && !canCommit()) return IptvImportResult(IptvImportStatus.cancelled);
         await library.saveGuide(
           saved,
           channels.values.toList(),
@@ -556,14 +574,19 @@ final class IptvImporter {
     String? name,
     bool force = false,
     IptvReplaceConfirm? confirmReplace,
+    CancelToken? cancel,
   }) async {
+    if (cancel?.isCancelled ?? false) return IptvImportResult(IptvImportStatus.cancelled);
     final uri = Uri.tryParse(url.trim());
     if (uri == null || !isHttpUrl(url)) return IptvImportResult(IptvImportStatus.invalid, error: 'Not an http URL');
     final List<int> bytes;
     try {
-      bytes = await _download(uri, headers: const {'user-agent': guideUserAgent});
+      bytes = await _download(uri, headers: const {'user-agent': guideUserAgent}, cancel: cancel);
     } on Object catch (e) {
-      return IptvImportResult(IptvImportStatus.networkFailed, error: e);
+      return IptvImportResult(
+        cancel?.isCancelled ?? false ? IptvImportStatus.cancelled : IptvImportStatus.networkFailed,
+        error: e,
+      );
     }
     return await importGuide(
       bytes: bytes,
@@ -571,6 +594,7 @@ final class IptvImporter {
       source: url.trim(),
       force: force,
       confirmReplace: confirmReplace,
+      canCommit: () => !(cancel?.isCancelled ?? false),
     );
   }
 
@@ -656,8 +680,10 @@ final class IptvImporter {
 
   // Helpers -----------------------------------------------------------------
 
-  Future<List<int>> _download(Uri url, {Map<String, String> headers = const {}}) async {
-    final response = await http.send(LiveRequest.get(site: site, url: url, headers: headers, timeout: downloadTimeout));
+  Future<List<int>> _download(Uri url, {Map<String, String> headers = const {}, CancelToken? cancel}) async {
+    final response = await http.send(
+      LiveRequest.get(site: site, url: url, headers: headers, timeout: downloadTimeout, cancel: cancel),
+    );
     if (!response.isSuccess) throw HttpStatusFailure.of(site, response);
     return response.bytes;
   }

@@ -100,7 +100,7 @@ LiveRoom? _decodeShareCode(String code) {
     final map = reader.read();
     if (map is! Map<String, Object?> || !reader.done || map['m'] != 'pure_live') return null;
     String field(String key) => '${map[key] ?? ''}'.trim();
-    final platform = field('p');
+    final platform = field('p').toLowerCase();
     final roomId = field('r');
     if (platform.isEmpty || roomId.isEmpty || _unusableRoomIds.contains(roomId.toLowerCase())) return null;
     final link = field('l');
