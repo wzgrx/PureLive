@@ -514,6 +514,90 @@ void main() {
       expect(await tester.runAsync(() => _followIds(services.store)), ['1']);
     });
 
+    testWidgets('favorites-only preview offers merge and replace and preserves other data', (tester) async {
+      final services = await pump(tester);
+      const name = 'purelive_favorites_scope.txt';
+      await tester.runAsync(() async {
+        await services.store.follows.add(_room('1'));
+        await services.store.history.record(_room('9'));
+        await File(p(folder, name)).writeAsString(
+          jsonEncode({
+            'backupVersion': 4,
+            'backupScope': 'favorites',
+            'favorite': {
+              'favoriteRooms': [_room('2').toJson()],
+              'favoriteAreas': <Object?>[],
+            },
+          }),
+        );
+      });
+      await refresh(tester);
+      await tester.tap(find.text(name));
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('backup-restore-mode')), findsOneWidget);
+      expect(find.text('合并（默认）'), findsOneWidget);
+      expect(find.text('覆盖'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('backup-restore-confirm')));
+      await _settle(tester);
+      expect(await tester.runAsync(() => _followIds(services.store)), ['1', '2']);
+      await tester.tap(find.text(name));
+      await _settle(tester);
+      await tester.tap(find.text('覆盖'));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('backup-restore-confirm')));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('backup-replace-confirm')));
+      await _settle(tester);
+      expect(await tester.runAsync(() => _followIds(services.store)), ['2']);
+      expect((await tester.runAsync(services.store.history.all))!.single.roomId, '9');
+    });
+
+    testWidgets('follows-only entry hides unrelated parts of a full backup', (tester) async {
+      final services = await pump(tester);
+      const name = 'purelive_full_scope.txt';
+      await tester.runAsync(() async {
+        await services.store.follows.add(_room('1'));
+        await services.store.history.record(_room('9'));
+        await File(p(folder, name)).writeAsString(jsonEncode(_legacyBackup([_room('2')], history: [_room('8')])));
+      });
+      await refresh(tester);
+      await tester.tap(find.descendant(of: _row(name), matching: find.byIcon(AppIcons.moreVertical)));
+      await _settle(tester);
+      await tester.tap(find.text('仅恢复关注列表'));
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('backup-part-follows')), findsOneWidget);
+      expect(find.byKey(const ValueKey('backup-part-history')), findsNothing);
+      expect(find.byKey(const ValueKey('backup-part-keywords')), findsNothing);
+      expect(find.byKey(const ValueKey('backup-part-settings')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('backup-restore-confirm')));
+      await _settle(tester);
+      expect(await tester.runAsync(() => _followIds(services.store)), ['1', '2']);
+      expect((await tester.runAsync(services.store.history.all))!.single.roomId, '9');
+    });
+
+    testWidgets('flat legacy preview can restore without section checkboxes', (tester) async {
+      final services = await pump(tester);
+      const name = 'purelive_flat_scope.txt';
+      await tester.runAsync(() async {
+        await services.store.follows.add(_room('1'));
+        await File(p(folder, name)).writeAsString(
+          jsonEncode({
+            'favoriteRooms': [_room('2').toJson()],
+          }),
+        );
+      });
+      await refresh(tester);
+      await tester.tap(find.text(name));
+      await _settle(tester);
+      expect(
+        tester.widget<DialogActionButton>(find.byKey(const ValueKey('backup-restore-confirm'))).onPressed,
+        isNotNull,
+      );
+      await tester.tap(find.byKey(const ValueKey('backup-restore-confirm')));
+      await _settle(tester);
+      expect(await tester.runAsync(() => _followIds(services.store)), ['1', '2']);
+    });
+
     testWidgets('恢复方式: 合并 by default; 覆盖 clears what the file lacks', (tester) async {
       final services = await pump(tester);
       await tester.runAsync(() async {
