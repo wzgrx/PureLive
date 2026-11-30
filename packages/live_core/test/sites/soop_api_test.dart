@@ -59,6 +59,38 @@ List<Map<String, dynamic>> _entries(String name) {
 String _channel(Map<String, Object?> fields) => jsonEncode({'CHANNEL': fields});
 
 void main() {
+  test('issue262: translated nonempty titles are preferred for normal and restricted rooms', () {
+    for (final result in [1, -6, -8, -14]) {
+      final room = SoopApi.roomDetail(
+        _channel({'RESULT': result, 'TITLE': '한국어', 'TITLE_TRANSLATE': '中文 &amp; 标题', 'VIEWPRESET': []}),
+        requestedId: 'demo',
+        now: _now,
+      );
+      expect(room.title, '中文 & 标题');
+    }
+  });
+
+  test('issue262: missing, malformed or blank translation retains original title', () {
+    for (final translated in [
+      null,
+      '',
+      '   ',
+      '&nbsp;',
+      42,
+      {'zh': 'wrong shape'},
+    ]) {
+      final room = SoopApi.roomDetail(
+        _channel({'RESULT': 1, 'TITLE': '한국어 &amp; 원본 ', 'TITLE_TRANSLATE': translated, 'VIEWPRESET': []}),
+        requestedId: 'demo',
+        now: _now,
+      );
+      expect(room.title, '한국어 & 원본 ');
+    }
+    expect(SoopApi.apiHeaders(language: 'zh-CN')['accept-language'], 'zh-CN,zh;q=0.9');
+    expect(SoopApi.apiHeaders(language: 'en')['accept-language'], 'en');
+    expect(SoopApi.apiHeaders(language: 'zh-CN\r\nInjected: value').containsKey('accept-language'), isFalse);
+  });
+
   group('S01 catalog', () {
     for (var page = 1; page <= 5; page++) {
       test('page $page: the areas 3.x listed', () {

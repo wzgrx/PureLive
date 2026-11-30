@@ -6,6 +6,7 @@ import 'package:live_iptv/live_iptv.dart';
 import 'package:live_media/live_media.dart';
 import 'package:live_net/live_net.dart';
 import 'package:live_store/live_store.dart';
+import 'package:pure_live/i18n/i18n.dart';
 
 /// The app proxy settings as live_net's [ProxyPolicy] (3.x
 /// `buildProxyDirective` over `enableAppProxy`, `appProxyHost`,
@@ -198,7 +199,15 @@ SiteRegistry buildSiteRegistry(PlatformDeps deps) {
       codecs: deps.videoCodecs,
       preferredCodec: () => settings.get(Settings.preferredVideoCodec),
     ),
-    SiteIds.soop: () => SoopSite(http, cookies: cookies),
+    SiteIds.soop: () => SoopSite(
+      http,
+      cookies: cookies,
+      language: () => switch (AppLanguage.fromName(settings.get(Settings.language)) ?? AppLanguage.zh) {
+        AppLanguage.zh => 'zh-CN',
+        AppLanguage.zhHant => 'zh-TW',
+        final language => language.locale.languageCode,
+      },
+    ),
     SiteIds.yy: () => YySite(http, cookies: cookies, flvFirst: yyFlvFirst),
     SiteIds.acfun: () => AcfunSite(http),
     SiteIds.picarto: () => PicartoSite(http),

@@ -663,6 +663,47 @@ void main() {
       expect(qualities.map((quality) => quality.selectionId), ['origin', 'hd']);
     });
 
+    test('issue280: comparable server levels outrank historical quality names', () {
+      final qualities = DouyinApi.qualities(
+        streamUrl(
+          options: [
+            {'sdk_key': 'origin', 'name': '原画', 'level': 3, 'v_bit_rate': 9000000},
+            {'sdk_key': 'FULL_HD1', 'name': '蓝光', 'level': 5, 'v_bit_rate': 8000000},
+          ],
+          flv: {'origin': 'https://cdn.test/origin.flv', 'FULL_HD1': 'https://cdn.test/blue.flv'},
+        ),
+      );
+      expect(qualities.map((v) => v.selectionId), ['full_hd1', 'origin']);
+      expect(qualities.map((v) => v.quality), ['蓝光', '原画']);
+    });
+
+    test('issue280: same-codec dimensions and bitrate rank when levels are absent', () {
+      final qualities = DouyinApi.qualities(
+        streamUrl(
+          options: [
+            {'sdk_key': 'origin', 'name': '原画', 'resolution': '1280x720', 'v_bit_rate': 9000000},
+            {'sdk_key': 'FULL_HD1', 'name': '蓝光', 'resolution': '1920x1080', 'v_bit_rate': 8000000},
+          ],
+          flv: {'origin': 'https://cdn.test/origin.flv', 'FULL_HD1': 'https://cdn.test/blue.flv'},
+        ),
+      );
+      expect(qualities.first.selectionId, 'full_hd1');
+    });
+
+    test('issue280: same-codec bitrate can rank legacy keys, while unknown codecs cannot', () {
+      List<LivePlayQuality> qualities({required bool known}) => DouyinApi.qualities(
+        streamUrl(
+          options: [
+            {'sdk_key': 'origin', 'name': '原画', 'v_bit_rate': 3000000, if (known) 'v_codec': '264'},
+            {'sdk_key': 'FULL_HD1', 'name': '蓝光', 'v_bit_rate': 8000000, if (known) 'v_codec': '264'},
+          ],
+          flv: {'origin': 'https://cdn.test/origin.flv', 'FULL_HD1': 'https://cdn.test/blue.flv'},
+        ),
+      );
+      expect(qualities(known: true).first.selectionId, 'full_hd1');
+      expect(qualities(known: false).first.selectionId, 'origin');
+    });
+
     test('tiers rank before the instantaneous bitrate; labels are localized (REG-DOUYIN-005)', () {
       final qualities = DouyinApi.qualities(
         streamUrl(

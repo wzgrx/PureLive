@@ -868,6 +868,8 @@ abstract final class DouyinApi {
     required String? codec,
   }) {
     final variants = <_Variant>[];
+    final levels = <String, int>{};
+    final bitRates = <String, int>{};
     for (final entry in descriptors.entries) {
       final key = entry.key;
       final descriptor = _map(entry.value) ?? const <String, dynamic>{};
@@ -892,6 +894,8 @@ abstract final class DouyinApi {
       final bitRate = jsonInt(descriptor['v_bit_rate']) ?? jsonInt(sdk['vbitrate']);
       final resolution = _text(descriptor['resolution']) ?? _text(sdk['resolution']);
       final level = jsonInt(descriptor['level']) ?? 0;
+      levels[id] = level;
+      bitRates[id] = bitRate ?? 0;
       final tier = _tier(key);
       final sort = tier > 0
           ? tier
@@ -920,6 +924,61 @@ abstract final class DouyinApi {
           defaultQuality: key == defaultKey ? defaultQuality : null,
         ),
       ));
+    }
+    // Compare server declarations only where they cover a whole compatible
+    // family. Missing metadata keeps the historical order; HEVC bitrate is
+    // never compared with AVC bitrate as if it were a visual-quality rank.
+    for (final family in variants.map((v) => v.codec).toSet()) {
+      // Do not let an unannotated legacy rendition erase valid server levels
+      // on its annotated siblings. Refine each comparable subset in place.
+      for (final declared in [true, false]) {
+        final group = variants
+            .where((v) => v.codec == family && ((levels['${v.quality.id}'] ?? 0) > 0) == declared)
+            .toList();
+        if (group.length < 2) continue;
+        final byLevel = declared;
+        final bySize = group.every((v) => v.size != null);
+        final byRate = family != null && group.every((v) => (bitRates['${v.quality.id}'] ?? 0) > 0);
+        if (!byLevel && !bySize && !byRate) continue;
+        final slots = group.map((v) => v.quality.sort).toList()..sort((a, b) => b.compareTo(a));
+        group.sort((a, b) {
+          if (byLevel) {
+            final compared = levels['${b.quality.id}']!.compareTo(levels['${a.quality.id}']!);
+            if (compared != 0) return compared;
+          }
+          if (bySize) {
+            final compared = (b.size!.width * b.size!.height).compareTo(a.size!.width * a.size!.height);
+            if (compared != 0) return compared;
+          }
+          if (byRate) {
+            final compared = bitRates['${b.quality.id}']!.compareTo(bitRates['${a.quality.id}']!);
+            if (compared != 0) return compared;
+          }
+          final fallback = b.quality.sort.compareTo(a.quality.sort);
+          return fallback != 0 ? fallback : '${a.quality.id}'.compareTo('${b.quality.id}');
+        });
+        final uniqueSlots = slots.toSet().length == slots.length;
+        for (final (index, variant) in group.indexed) {
+          final quality = variant.quality;
+          final sort = uniqueSlots ? slots[index] : slots.first + group.length - index;
+          final replacement = LivePlayQuality(
+            quality: quality.quality,
+            id: quality.id,
+            sort: sort,
+            data: quality.data,
+            codec: quality.codec,
+            isPlaybackUnconfirmed: quality.isPlaybackUnconfirmed,
+            gateway: quality.gateway,
+          );
+          final originalIndex = variants.indexOf(variant);
+          variants[originalIndex] = (
+            quality: replacement,
+            lines: variant.lines,
+            codec: variant.codec,
+            size: variant.size,
+          );
+        }
+      }
     }
     return variants;
   }
