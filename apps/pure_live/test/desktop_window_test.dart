@@ -367,6 +367,41 @@ void main() {
     });
   });
 
+  group('window edges (X02.1)', () {
+    testWidgets("the frame takes the shell's resize edges, except maximized, in full screen and in the mini window", (
+      tester,
+    ) async {
+      final original = DesktopWindow.mainResizeArea;
+      addTearDown(() => DesktopWindow.mainResizeArea = original);
+      DesktopWindow.mainResizeArea = (child) => KeyedSubtree(key: const ValueKey('resize-edges'), child: child);
+      addTearDown(() {
+        DesktopWindow.fullScreen.value = false;
+        DesktopWindow.mini.value = false;
+        DesktopWindow.maximized.value = false;
+      });
+      await _pumpWindow(tester);
+      expect(_key('resize-edges'), findsOneWidget);
+
+      DesktopWindow.maximized.value = true;
+      await tester.pump();
+      expect(_key('resize-edges'), findsNothing, reason: 'a maximized window keeps its size');
+
+      DesktopWindow.maximized.value = false;
+      DesktopWindow.fullScreen.value = true;
+      await tester.pump();
+      expect(_key('resize-edges'), findsNothing, reason: 'no window edge to drag');
+
+      DesktopWindow.fullScreen.value = false;
+      DesktopWindow.mini.value = true;
+      await tester.pump();
+      expect(_key('resize-edges'), findsNothing, reason: 'the mini window resizes from its picture (A07.8)');
+
+      DesktopWindow.mini.value = false;
+      await tester.pump();
+      expect(_key('resize-edges'), findsOneWidget);
+    });
+  });
+
   group('macOS (A18.2)', () {
     testWidgets("the system's three buttons over a 28 high row with the name in the middle; nothing drawn (c2)", (
       tester,

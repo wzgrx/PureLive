@@ -187,6 +187,11 @@ abstract final class DesktopWindow {
   /// `PureLivePipWidget`); the shell sets it, elsewhere the child as it is.
   static Widget Function(Widget child) resizeArea = (child) => child;
 
+  /// The main window's content with edges that resize it where the window
+  /// system draws no border to drag (Linux, client-side decorations; X02.1);
+  /// the shell sets it, elsewhere the content as it is.
+  static Widget Function(Widget child) mainResizeArea = (child) => child;
+
   /// Puts the window into ([on]) or out of full screen (3.x `WindowHelper`).
   static Future<void> setFullScreen({required bool on}) async {
     if (fullScreen.value == on) return;
@@ -349,6 +354,13 @@ final class DesktopShell with AppWindowListener {
     if (!mac) {
       DesktopWindow.resizeArea = (child) => DragToResizeArea(child: child);
       DesktopWindow.newWindowLauncher = startWindowProcess;
+    }
+    if (Platform.isLinux) {
+      // X02.1: the Linux window is drawn client-side (the runner's header bar),
+      // so no window-manager border resizes it, and the GTK shadow band that
+      // would is outside the window's input region; the content's own edges
+      // resize it, as the mini window's do.
+      DesktopWindow.mainResizeArea = (child) => DragToResizeArea(child: child);
     }
     _closer = WindowCloser(
       settings: _prefs,
@@ -651,6 +663,7 @@ final class DesktopShell with AppWindowListener {
     if (identical(DesktopWindow.miniHost, _mini)) {
       DesktopWindow.miniHost = null;
       DesktopWindow.resizeArea = (child) => child;
+      DesktopWindow.mainResizeArea = (child) => child;
       DesktopWindow.controls = null;
       DesktopWindow.newWindowLauncher = null;
     }
