@@ -483,7 +483,16 @@ final class BilibiliSite extends LiveSite
   @override
   Future<List<LivePlayQuality>> getPlayQualities({required LiveRoom detail}) async {
     final data = (await _play(_longId(detail), 0)).data;
-    return data == null ? const [BilibiliApi.carouselQuality] : BilibiliApi.qualities(data);
+    if (data == null) return const [BilibiliApi.carouselQuality];
+    final qualities = BilibiliApi.qualities(data);
+    // Signed out: only the gateway serves Blu-ray and above (getRoomPlayInfo
+    // falls back to 250), so mark those tiers as guest previews in the menu.
+    // A signed-in viewer gets them directly, unmarked.
+    if (_uid(_current()) > 0) return qualities;
+    return [
+      for (final quality in qualities)
+        if (jsonInt(quality.data) case final qn? when qn >= BilibiliApi.bluRayQn) quality.withGateway() else quality,
+    ];
   }
 
   @override
@@ -500,12 +509,29 @@ final class BilibiliSite extends LiveSite
   Future<LivePlayUrlResolution> resolvePlayUrlsRaw({required LiveRoom detail, required LivePlayQuality quality}) async {
     final longId = _longId(detail);
     if (quality.data == BilibiliApi.carouselQualityId) return await _carousel(longId);
-    if (_additionalCodecs()) {
+    final requested = jsonInt(quality.data);
+    // Blu-ray and above for a guest: only the gateway serves them, and
+    // getRoomPlayInfo lists hevc/av1 stream names only with codec 0,1,2;
+    // the gateway then has to be asked once per stream name.
+    final guest = _uid(_current()) == 0;
+    final aboveBluRay = guest && requested != null && requested >= BilibiliApi.bluRayQn;
+    final play = await _play(longId, quality.data, additionalCodecs: aboveBluRay);
+    final data = play.data;
+    if (data == null) return await _carousel(longId);
+    if (aboveBluRay) {
+      try {
+        if (await _gateway(longId, data, requested) case final gateway? when gateway.lines.isNotEmpty) return gateway;
+      } on SiteError {
+        // The gateway sometimes answers empty or hits risk control: fall
+        // back to the getRoomPlayInfo tier.
+      }
+    }
+    if (!aboveBluRay && _additionalCodecs()) {
       try {
         final alternate = await _play(longId, quality.data, additionalCodecs: true);
-        if (alternate.data case final data?) {
+        if (alternate.data case final alternateData?) {
           final offered = BilibiliApi.resolution(
-            data,
+            alternateData,
             requestedQn: quality.data,
             roomId: longId,
             issuedAt: alternate.issuedAt,
@@ -519,9 +545,6 @@ final class BilibiliSite extends LiveSite
         // Retry the original public request; alternative codec metadata is optional.
       }
     }
-    final play = await _play(longId, quality.data);
-    final data = play.data;
-    if (data == null) return await _carousel(longId);
     return BilibiliApi.resolution(
       data,
       requestedQn: quality.data,
@@ -530,6 +553,36 @@ final class BilibiliSite extends LiveSite
       cookie: play.cookie,
       preferRaw: _preferRaw(),
     );
+  }
+
+  /// The Blu-ray-and-above lines: `play-gateway/master/url` is asked for
+  /// every stream name at once (FLV/HLS and AVC/HEVC have different names,
+  /// and answers may declare different tiers and pathways), then all
+  /// variants are merged and deduplicated by URL. No answer at all gives
+  /// null, so the caller falls back to `getRoomPlayInfo`; one stream name
+  /// failing (risk control, empty answer) does not hide the others.
+  Future<LivePlayUrlResolution?> _gateway(String longId, Map<String, dynamic> data, int requestedQn) async {
+    final cookie = await _cookie(_current());
+    final names = BilibiliApi.streamNames(data);
+    if (names.isEmpty) return null;
+    final responses = await Future.wait([for (final name in names) _gatewayAnswer(longId, name, cookie, requestedQn)]);
+    final variants = <BilibiliGatewayVariant>[
+      for (final response in responses)
+        if (response != null) ...BilibiliApi.gatewayVariants(response),
+    ];
+    if (variants.isEmpty) return null;
+    return BilibiliApi.gatewayResolutionOf(variants, roomId: longId, issuedAt: _now(), requestedQn: requestedQn);
+  }
+
+  /// The gateway answer for one stream name; a failure or an empty answer
+  /// is null, so the concurrent batch never throws.
+  Future<String?> _gatewayAnswer(String longId, String name, String cookie, int requestedQn) async {
+    try {
+      final response = await _get(BilibiliApi.playGatewayUrl(longId, name, qn: requestedQn), cookie);
+      return response.text;
+    } on SiteError {
+      return null;
+    }
   }
 
   /// The video [longId]'s carousel is playing (1-1): `getRoundPlayVideo`,
