@@ -615,6 +615,7 @@ class TvInputField extends StatelessWidget {
     this.autofocus = false,
     this.icon = TvIcons.search,
     this.onKey,
+    this.onEditingStarted,
     super.key,
   });
 
@@ -629,6 +630,9 @@ class TvInputField extends StatelessWidget {
 
   /// The text the user confirmed.
   final ValueChanged<String> onSubmitted;
+
+  /// Cancels work on the old input before a native editor is opened.
+  final VoidCallback? onEditingStarted;
 
   /// The node.
   final FocusNode? focusNode;
@@ -653,6 +657,7 @@ class TvInputField extends StatelessWidget {
       onKey: onKey,
       zoom: false,
       onTap: () async {
+        onEditingStarted?.call();
         final value = await TvTextInput.prompt(context, title: title ?? hint, hint: hint, text: text);
         if (value != null) onSubmitted(value.trim());
       },

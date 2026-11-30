@@ -3,13 +3,13 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
-import 'package:live_net/live_net.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/intake/clipboard_rooms.dart';
+import 'package:pure_live/app/intake/text_input.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/search/search_capability.dart';
 import 'package:pure_live/features/search/search_history.dart';
@@ -21,6 +21,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/in_app_web.dart';
+import 'package:pure_live/shared/links/input_intake.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
@@ -81,7 +82,8 @@ class _SearchViewState extends ConsumerState<SearchView> {
   late final SearchHistory _history;
   late final SearchScopeStore _scope;
   late final Future<void> _scopeLoaded;
-  late final LinkParser _links;
+  late final TextInputIntake _intake;
+  String _lastInputText = '';
   final TextEditingController _text = TextEditingController();
   final FocusNode _focus = FocusNode();
   final ScrollController _scroll = createPureLiveScrollController();
@@ -89,8 +91,7 @@ class _SearchViewState extends ConsumerState<SearchView> {
   bool _preferRealOnline = false;
   Set<String> _realOnline = const {};
   bool _linkDetected = false;
-  bool _resolvingLink = false;
-  CancelToken? _linkCancel;
+  bool get _resolvingLink => _intake.isBusy;
   List<String>? _dismissedFailures;
   bool _failureDetails = false;
   bool _webView2Asking = false;
@@ -122,7 +123,12 @@ class _SearchViewState extends ConsumerState<SearchView> {
     _scopeLoaded = _scope.load().then((excluded) {
       if (mounted) _model.setExcluded(excluded);
     });
-    _links = LinkParser(registry, ref.read(appServicesProvider).http);
+    _intake = ref.read(textInputFactoryProvider)(
+      context: context,
+      openRoom: (room) async => _openRoom(room),
+      notify: (key) => _toast(i18n(key)),
+      openExternal: widget.openExternal,
+    )..addListener(_changed);
     _text.addListener(_textChanged);
     _scroll.addListener(_scrolled);
     _subscriptions
@@ -152,7 +158,9 @@ class _SearchViewState extends ConsumerState<SearchView> {
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }
-    _linkCancel?.cancel();
+    _intake
+      ..removeListener(_changed)
+      ..dispose();
     _model
       ..removeListener(_changed)
       ..dispose();
@@ -171,7 +179,11 @@ class _SearchViewState extends ConsumerState<SearchView> {
 
   void _textChanged() {
     final text = _text.text.trim();
-    final detected = text.isNotEmpty && _links.containsSupportedLink(text);
+    if (_text.text != _lastInputText) {
+      _lastInputText = _text.text;
+      _intake.cancel();
+    }
+    final detected = text.isNotEmpty && _intake.recognizes(text);
     // The clear and paste buttons follow the text too.
     if (mounted) setState(() => _linkDetected = detected);
   }
@@ -212,12 +224,7 @@ class _SearchViewState extends ConsumerState<SearchView> {
       return;
     }
     _focus.unfocus();
-    if (_linkDetected) {
-      if (await _openLink(text) || !mounted) return;
-    } else if (SiteIds.isRetiredLink(text)) {
-      _toast(i18n('platform_retired'));
-      return;
-    }
+    if (await _intake.submit(text) || !mounted) return;
     unawaited(_history.add(text));
     _dismissedFailures = null;
     _failureDetails = false;
@@ -238,31 +245,8 @@ class _SearchViewState extends ConsumerState<SearchView> {
     _model.setExcluded(excluded, draft: _text.text);
   }
 
-  /// Opens the room [text] links to; false when no room was found (the
-  /// words are then searched, adapters understand some links themselves).
-  Future<bool> _openLink(String text) async {
-    _linkCancel?.cancel();
-    final cancel = _linkCancel = CancelToken();
-    setState(() => _resolvingLink = true);
-    RoomLink? link;
-    try {
-      link = await _links.parse(text, cancel: cancel);
-    } on Object {
-      link = null;
-    }
-    if (!mounted || cancel.isCancelled) return true;
-    setState(() => _resolvingLink = false);
-    if (link == null) {
-      _toast(i18n('search_link_not_found'));
-      return false;
-    }
-    _openRoom(LiveRoom(platform: link.platform, roomId: link.roomId));
-    return true;
-  }
-
   Future<void> _paste() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text?.trim() ?? '';
+    final text = (await readClipboardText())?.trim() ?? '';
     if (!mounted) return;
     if (text.isEmpty) {
       _toast(i18n('search_clipboard_empty'));
@@ -272,6 +256,7 @@ class _SearchViewState extends ConsumerState<SearchView> {
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
+    if (_intake.recognizes(text)) await _submit();
   }
 
   /// The chosen platform's web search (3.x `openWebSearch`; U.5b): in the
@@ -435,7 +420,14 @@ class _SearchViewState extends ConsumerState<SearchView> {
                 ),
                 if (_linkDetected)
                   SliverToBoxAdapter(
-                    child: SearchLinkBanner(resolving: _resolvingLink, onOpen: () => unawaited(_submit())),
+                    child: SearchLinkBanner(
+                      resolving: _resolvingLink,
+                      resource: !{
+                        TextInputKind.liveLink,
+                        TextInputKind.roomCode,
+                      }.contains(_intake.classify(_text.text).kind),
+                      onOpen: () => unawaited(_submit()),
+                    ),
                   ),
                 if (_model.pending > 0) SliverToBoxAdapter(child: SearchPendingRow(count: _model.pending)),
                 ..._content(context, geometry, spacing, mainSpacing),

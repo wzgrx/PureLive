@@ -6,6 +6,7 @@ import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/intake/text_input.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/search/search_history.dart';
 import 'package:pure_live/features/search/search_model.dart';
@@ -13,10 +14,13 @@ import 'package:pure_live/features/search/search_ranking.dart';
 import 'package:pure_live/features/search/search_scope.dart';
 import 'package:pure_live/features/search/search_widgets.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
+import 'package:pure_live/shared/links/input_intake.dart';
 import 'package:pure_live/shared/phone_bridge.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/home/tv_home_page.dart';
+import 'package:pure_live/tv/tv_navigation.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
@@ -57,10 +61,13 @@ class TvSearchPage extends StatelessWidget {
 /// - Back from the results goes back to the field and the recent words.
 class TvSearchPane extends ConsumerStatefulWidget {
   /// Creates the pane; [initial] is searched at once.
-  const new({this.initial, super.key});
+  const new({this.initial, this.openRoom, super.key});
 
   /// Words to search when the pane opens.
   final String? initial;
+
+  /// Optional owned room opener, also used by platform-independent tests.
+  final Future<void> Function(LiveRoom room)? openRoom;
 
   @override
   ConsumerState<TvSearchPane> createState() => _TvSearchPaneState();
@@ -68,6 +75,7 @@ class TvSearchPane extends ConsumerStatefulWidget {
 
 class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
   late final SearchModel _model;
+  late final TextInputIntake _intake;
   late final SearchHistory _history;
   late final SearchScopeStore _scope;
   final FocusNode _field = FocusNode(debugLabel: 'tv search field');
@@ -98,6 +106,15 @@ class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
       ),
     )..addListener(_changed);
     _history = SearchHistory(store.meta)..addListener(_changed);
+    _intake = ref.read(textInputFactoryProvider)(
+      context: context,
+      openRoom:
+          widget.openRoom ??
+          (room) async {
+            await openTvRoom(room);
+          },
+      notify: (key) => AppNavigator.toast(i18n(key)),
+    )..addListener(_changed);
     _scope = SearchScopeStore(store.meta);
     unawaited(_history.load());
     final scopeLoaded = _scope.load().then((excluded) {
@@ -125,6 +142,9 @@ class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
   @override
   void dispose() {
     _host?.setBackHandler(TvPane.search, null);
+    _intake
+      ..removeListener(_changed)
+      ..dispose();
     _model
       ..removeListener(_changed)
       ..dispose();
@@ -138,7 +158,7 @@ class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
   void _changed() {
     if (!mounted) return;
     setState(() {});
-    if (_focusResults && _showResults && _model.resultCount > 0) {
+    if (_focusResults && _showResults && _model.resultCount > 0 && (ModalRoute.of(context)?.isCurrent ?? true)) {
       _focusResults = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _enterResults();
@@ -148,6 +168,10 @@ class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
 
   /// Back inside the pane: from the results to the field.
   bool _back() {
+    if (_intake.isBusy) {
+      _intake.cancel();
+      return true;
+    }
     if (!_showResults) return false;
     _focusResults = false;
     setState(() => _showResults = false);
@@ -168,9 +192,13 @@ class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
     if (confirmed) await _history.clear();
   }
 
-  void _search(String word) {
+  void _search(String word) => unawaited(_searchInput(word));
+
+  Future<void> _searchInput(String word) async {
     final text = word.trim();
     if (text.isEmpty) return;
+    _intake.cancel();
+    if (await _intake.submit(text) || !mounted) return;
     setState(() {
       _showResults = true;
       _focusResults = true;
@@ -186,6 +214,7 @@ class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
 
   /// "用手机输入": the words come from a phone that scans the code.
   Future<void> _phoneInput(PhoneBridge bridge) async {
+    _intake.cancel();
     final values = await bridge.input(
       context,
       PhoneInputRequest(
@@ -253,6 +282,7 @@ class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
               text: _model.keyword,
               hint: i18n('tv_search_hint'),
               onSubmitted: _search,
+              onEditingStarted: _intake.cancel,
             ),
           ),
           SingleChildScrollView(
