@@ -14,12 +14,15 @@ here grants a licence to the artwork, and the repository's AGPL-3.0
 | `douyu/` | Douyu live room emoticon list |
 | `huya/` | Huya live room emoji list |
 | `kuaishou/` | Kuaishou live chat emoji list |
-| `soop/` | SOOP `signature_emoticon_api.php` (`work=list`, `v=tier`); per-room pictures under the answer's `img_path` (usually `https://static.file.sooplive.com/signature_emoticon/<roomId>/`) |
+| `soop/` | SOOP `https://st.sooplive.com/api/emoticons.php` (`default` and `subscribe` groups). Entries flagged `isDeprecated` are left out; pictures are the answer's `small_url` + `fileName` |
 
-The SOOP table is not a global set: the room's signature emoticons are
-room-scoped. Static SOOP images under `images/soop/` are the app's bundled
-fallback set; live room pictures are addressed by URL from the room's own
-answer (`LiveMessage.emotes`) and are not downloaded into this directory.
+SOOP `fileName`s are flattened with `/` → `_` (`starcollege/star207.png`
+becomes `starcollege_star207.png`). PNG and JPEG downloads are encoded as
+WebP in place, keeping the original file name, so a `.png` file here holds
+WebP bytes. Deprecated entries are not downloaded, and their old local files
+are removed when the catalog is regenerated. Room signature emoticons are
+separate and room-scoped; they are addressed by URL from the room's own
+answer (`LiveMessage.emotes`) and are not stored here.
 
 If a rights holder wants a picture removed, open an issue in the repository
 and the file and its table entry will be dropped.
