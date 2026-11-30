@@ -162,14 +162,25 @@ Future<void> restoreBackup(
     return;
   }
   final settings = parts == null || parts.contains(SyncPart.settings);
-  await clearRestoredParts(store, parts: parts, json: json, iptv: iptv);
-  await service.restoreAll(json);
-  if (settings) {
-    final words = searchWordsIn(json);
-    if (words != null) await store.meta.set(SearchHistory.key, jsonEncode(words));
-    if (iptvBackupIn(json) case final library?) await restoreIptvLibrary(iptv ?? StoreIptvLibrary(store), library);
-    if (multiviewSessionIn(json) case final session?) await writeMultiviewSession(store.meta, session);
-  }
+  // Parse everything the file carries before the first write: a malformed
+  // section must not leave the ticked parts cleared.
+  final words = settings ? searchWordsIn(json) : null;
+  final library = settings ? iptvBackupIn(json) : null;
+  final session = settings ? multiviewSessionIn(json) : null;
+  // One protected operation: check, clear, write and the app's own parts
+  // share the restore lock and the database transaction, so a rejected
+  // file, an unsealable cookie or a failed write leaves the device as it
+  // was.
+  await service.restoreAll(
+    json,
+    clear: () => clearRestoredParts(store, parts: parts, json: json, iptv: iptv),
+    after: () async {
+      if (!settings) return;
+      if (words != null) await store.meta.set(SearchHistory.key, jsonEncode(words));
+      if (library != null) await restoreIptvLibrary(iptv ?? StoreIptvLibrary(store), library);
+      if (session != null) await writeMultiviewSession(store.meta, session);
+    },
+  );
 }
 
 /// Empties the parts a 覆盖 restore takes from [json] before it writes
@@ -359,8 +370,7 @@ final class RestorePart {
 
   /// Whether a [mode] restore leaves the part as it is: 合并 only adds, so
   /// a list with nothing new stays; a one-value part is compared like 覆盖.
-  bool unchangedIn(RestoreMode mode) =>
-      mode == RestoreMode.merge && union ? added == 0 : unchanged;
+  bool unchangedIn(RestoreMode mode) => mode == RestoreMode.merge && union ? added == 0 : unchanged;
 }
 
 /// What a restore would change, shown before it runs (new in v4: 3.x only

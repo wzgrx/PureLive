@@ -125,12 +125,35 @@ final class BackupService {
   /// file has replaces the stored one. Parts the file does not have stay as
   /// they are (3.x reset them to defaults). A follows-only file is refused
   /// here, as in 3.x. One restore at a time ([StateError]).
-  Future<void> restoreAll(Map<String, Object?> json) => _exclusive(() async {
+  Future<void> restoreAll(
+    Map<String, Object?> json, {
+    Future<void> Function()? clear,
+    Future<void> Function()? after,
+  }) => _exclusive(() async {
     checkVersion(json);
     if (json['backupScope'] == 'favorites') {
       throw const FormatException('Favorites-only backup requires favorites restore');
     }
     final snapshot = LegacySnapshot.fromBackup(json);
+    final store = _store;
+    try {
+      await store.database.transaction(() async {
+        if (clear != null) await clear();
+        await _apply(snapshot, json);
+        if (after != null) await after();
+      });
+    } on Object {
+      // The transaction rolled the database back; the settings and secrets
+      // read into memory must follow it, or the page would show the
+      // half-written restore.
+      await store.settings.reload();
+      await store.secrets.reload();
+      rethrow;
+    }
+  });
+
+  /// Writes [snapshot] (already validated) and the parts only a file carries.
+  Future<void> _apply(LegacySnapshot snapshot, Map<String, Object?> json) async {
     final store = _store;
     await store.settings.setAll(snapshot.settings);
     if (snapshot.follows case final rooms?) await store.follows.replaceAll(rooms);
@@ -154,7 +177,7 @@ final class BackupService {
     for (final MapEntry(key: site, value: accounts) in (snapshot.savedAccounts ?? const {}).entries) {
       await store.accounts.merge(site, accounts);
     }
-  });
+  }
 
   /// Restores only the followed rooms and areas the file has; everything
   /// else stays (3.x `restoreFavoriteSettings`). Accepts full and
@@ -251,10 +274,43 @@ final class BackupService {
   /// what 3.x wrote. [FormatException] when it is not a JSON object.
   static Map<String, Object?> decode(List<int> bytes) {
     final text = bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b
-        ? utf8.decode(gzip.decode(bytes), allowMalformed: true)
+        ? utf8.decode(_gunzip(bytes), allowMalformed: true)
         : utf8.decode(bytes, allowMalformed: true);
     final data = jsonDecode(text);
     if (data is! Map<String, Object?>) throw const FormatException('Not a backup file');
     return data;
   }
+
+  /// The most bytes a gzipped backup may expand to here: a tiny file must not
+  /// be able to ask the restore page for gigabytes (a decompression bomb).
+  static const int maxDecodedBytes = 64 * 1024 * 1024;
+
+  static Uint8List _gunzip(List<int> bytes) {
+    final out = BytesBuilder(copy: false);
+    final sink = gzip.decoder.startChunkedConversion(_LimitedSink._(out, maxDecodedBytes));
+    for (var offset = 0; offset < bytes.length; offset += 16 * 1024) {
+      sink.add(bytes.sublist(offset, (offset + 16 * 1024).clamp(0, bytes.length)));
+    }
+    sink.close();
+    return out.takeBytes();
+  }
+}
+
+/// A sink that refuses more than the configured number of bytes.
+final class _LimitedSink implements Sink<List<int>> {
+  new _(this._out, this._limit);
+
+  final BytesBuilder _out;
+  final int _limit;
+  int _total = 0;
+
+  @override
+  void add(List<int> data) {
+    _total += data.length;
+    if (_total > _limit) throw const FormatException('Backup expands too far');
+    _out.add(data);
+  }
+
+  @override
+  void close() {}
 }
