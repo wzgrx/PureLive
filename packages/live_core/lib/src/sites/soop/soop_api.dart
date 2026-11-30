@@ -212,8 +212,9 @@ abstract final class SoopApi {
 
   /// The headers 3.x sent with every API request (`getHeaders`), names in
   /// lower case; [cookie] only when there is one (3.x sent an empty one).
-  static Map<String, String> apiHeaders({String cookie = ''}) => {
+  static Map<String, String> apiHeaders({String cookie = '', String language = ''}) => {
     'accept': '*/*',
+    if (_acceptLanguage(language) case final value? when value.isNotEmpty) 'accept-language': value,
     'origin': _www,
     'referer': '$_www/',
     'sec-fetch-dest': 'empty',
@@ -410,7 +411,7 @@ abstract final class SoopApi {
         return LiveRoom(
           roomId: id,
           platform: _site,
-          title: _display(fields['TITLE']),
+          title: _translated(fields['TITLE_TRANSLATE'], fields['TITLE']),
           liveStatus: LiveStatus.live,
           startedAt: startedBefore(fields['BTIME'], now),
           restriction: switch (answer.result) {
@@ -431,7 +432,7 @@ abstract final class SoopApi {
     return LiveRoom(
       roomId: id,
       platform: _site,
-      title: _display(fields['TITLE']),
+      title: _translated(fields['TITLE_TRANSLATE'], fields['TITLE']),
       nick: _display(fields['BJNICK']),
       avatar: bj.length < 2 ? '' : 'https://stimg.sooplive.co.kr/LOGO/${bj.substring(0, 2)}/$bj/$bj.jpg',
       cover: _cover(bno, now),
@@ -479,7 +480,7 @@ abstract final class SoopApi {
           ? null
           : SoopStationBroadcast(
               bno: jsonString(broad['broad_no']) ?? '',
-              title: _display(broad['broad_title']),
+              title: _translated(broad['broad_title_translate'], broad['broad_title']),
               viewers: switch (jsonCount(broad['current_sum_viewer'])) {
                 final int count => '$count',
                 null => '',
@@ -875,7 +876,7 @@ abstract final class SoopApi {
     return LiveRoom(
       roomId: id,
       platform: _site,
-      title: _display(item['broad_title']),
+      title: _translated(item['broad_title_translate'], item['broad_title']),
       nick: _display(item['user_nick']),
       avatar: avatar.isEmpty ? SoopApi.avatar(id) : avatar,
       cover: normalizeImageUrl(cover),
@@ -958,4 +959,20 @@ Map<String, dynamic> _data(String body, {required int status, required String wh
   final data = _object(root['data']);
   if (data == null) throw ApiChanged(_site, '$what: no data object (${_snippet(body)})');
   return data;
+}
+
+/// Accept only a locale tag, never arbitrary header text.
+String? _acceptLanguage(String language) {
+  final value = language.trim();
+  if (!RegExp(r'^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,2}$').hasMatch(value)) return null;
+  final base = value.split('-').first;
+  return base == value ? value : '$value,$base;q=0.9';
+}
+
+String _translated(Object? translated, Object? original) {
+  if (translated is String) {
+    final text = decodeHtmlEntities(translated);
+    if (text.trim().isNotEmpty) return text;
+  }
+  return _display(original);
 }

@@ -141,6 +141,17 @@ Map<String, String> _legacyHeaders(String name) => {
 };
 
 void main() {
+  test('issue262: API language changes apply on the next request without account changes', () async {
+    final http = ReplayHttp([ReplaySample.load('$_root/S03-main-p1')]);
+    var language = 'zh-CN';
+    final site = SoopSite(http, language: () => language);
+    await site.getRecommendRooms();
+    expect(http.requests.last.headers['accept-language'], 'zh-CN,zh;q=0.9');
+    language = 'en';
+    await site.getRecommendRooms();
+    expect(http.requests.last.headers['accept-language'], 'en');
+  });
+
   group('catalog and lists', () {
     test("the catalog walks the five pages 3.x did, with 3.x's requests", () async {
       final setup = _setup(_catalog);

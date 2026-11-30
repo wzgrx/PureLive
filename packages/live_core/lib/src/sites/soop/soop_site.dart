@@ -61,14 +61,21 @@ final class SoopSite extends LiveSite
     implements LiveSiteRoomRefresher, LiveSiteRecordRoomResolver, LivePlayUrlResolver, LivePlayRecoveryResolver {
   /// Creates the adapter. [_cookies] holds the user's cookie, if any; [now]
   /// (the cover's cache buster) is injectable for tests.
-  new(this.http, {this._cookies, DateTime Function()? now, this.cdnCandidates = SoopApi.webCdns})
-    : _now = now ?? DateTime.now;
+  new(
+    this.http, {
+    this._cookies,
+    DateTime Function()? now,
+    String Function()? language,
+    this.cdnCandidates = SoopApi.webCdns,
+  }) : _now = now ?? DateTime.now,
+       _language = language ?? (() => '');
 
   /// Transport.
   final LiveHttp http;
 
   final CookieVault? _cookies;
   final DateTime Function() _now;
+  final String Function() _language;
 
   /// Additional official CDN types to resolve (bounded, three requests at once).
   /// An empty list preserves the single-assignment fixture contract.
@@ -98,7 +105,7 @@ final class SoopSite extends LiveSite
     LiveRequest(
       site: _site,
       url: url,
-      headers: SoopApi.apiHeaders(cookie: _cookie()),
+      headers: SoopApi.apiHeaders(cookie: _cookie(), language: _language()),
     ),
   );
 
@@ -108,7 +115,7 @@ final class SoopSite extends LiveSite
     LiveRequest.form(
       site: _site,
       url: Uri.https(_live, '/afreeca/player_live_api.php', {'bjid': roomId}),
-      headers: SoopApi.apiHeaders(cookie: _cookie()),
+      headers: SoopApi.apiHeaders(cookie: _cookie(), language: _language()),
       fields: {
         'bid': roomId,
         'bno': bno,
@@ -138,7 +145,7 @@ final class SoopSite extends LiveSite
         LiveRequest.form(
           site: _site,
           url: Uri.https(_live, '/api/signature_emoticon_api.php', const {}),
-          headers: SoopApi.apiHeaders(cookie: _cookie()),
+          headers: SoopApi.apiHeaders(cookie: _cookie(), language: _language()),
           fields: {'work': 'list', 'v': 'tier', 'szBjId': roomId},
         ),
       );
@@ -459,7 +466,7 @@ final class SoopSite extends LiveSite
       LiveRequest(
         site: _site,
         url: url,
-        headers: SoopApi.apiHeaders(cookie: _cookie()),
+        headers: SoopApi.apiHeaders(cookie: _cookie(), language: _language()),
         timeout: const Duration(seconds: 8),
         cancel: cancel,
       ),
