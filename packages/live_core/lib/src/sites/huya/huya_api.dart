@@ -825,21 +825,36 @@ abstract final class HuyaApi {
 
   /// `{base}/{streamName}.{flv|m3u8}?{mediaQuery}`. [hevc] asks an FLV line
   /// for HEVC; HLS always asks for H.264 (the web player's HEVC HLS is a
-  /// separate URL).
+  /// separate URL). The `codec` a playlist AntiCode captured is replaced by
+  /// the one this URL asks for, so a `codec=265` never leaks into the H.264
+  /// sibling and two siblings always differ.
   static Uri mediaUrl(HuyaLine line, {required String antiCode, required int bitRate, bool hevc = false}) {
     final base = line.base.endsWith('/') ? line.base.substring(0, line.base.length - 1) : line.base;
     final extension = line.format == StreamFormat.hls ? 'm3u8' : 'flv';
-    final query = mediaQuery(antiCode, bitRate: bitRate, hevc: hevc && line.format == StreamFormat.flv);
+    final codec = hevc && line.format == StreamFormat.flv ? '265' : '264';
+    final query = replaceQueryParameter(
+      mediaQuery(antiCode, bitRate: bitRate, hevc: hevc && line.format == StreamFormat.flv),
+      'codec',
+      codec,
+    );
     return Uri.parse('$base/${line.streamName}.$extension?$query');
   }
 
-  /// The video codec a media URL is known to deliver: `codec=264` is AVC.
-  /// `codec=265` only asks for HEVC (a room without an HEVC transcode
-  /// answers H.264), so it is unknown (null).
-  static String? codecOf(Uri url) => switch (_parseMap(url.query)['codec']) {
-    '264' => 'avc',
-    _ => null,
-  };
+  /// The video codec a line delivers. Huya's split is by container: HLS is
+  /// H.264 only (this client never asks the separate HEVC playlist), so a
+  /// playlist line is AVC whatever its query says; HEVC only appears on FLV
+  /// (`codec=265`), and an FLV line asking `codec=264` is AVC. A room without
+  /// an HEVC transcode may still answer H.264 to a `codec=265` FLV URL
+  /// (2026-10-01), so there the URL is what was asked; the decoded picture
+  /// wins.
+  static String? codecOf(Uri url, {StreamFormat? format}) {
+    if (format == StreamFormat.hls) return 'avc';
+    return switch (_parseMap(url.query)['codec']) {
+      '264' => 'avc',
+      '265' => 'hevc',
+      _ => null,
+    };
+  }
 
   /// Media request headers for [roomId], the same for playing and recording
   /// (3.x `PlaybackHeaderResolver`): [userAgent] (the HYSDK UA unless the
