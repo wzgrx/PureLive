@@ -1122,15 +1122,20 @@ void main() {
       ]);
     });
 
-    test("emotes: a /me line's ranges count over the words as received, wrapper included", () {
-      // `\x01ACTION Kappa\x01`: Kappa starts at 8 in what the server sent,
-      // while the message shown is `Kappa`.
+    test('emotes: a /me line uses offsets after the ACTION wrapper', () {
+      // Twitch documents offsets after the `ACTION ` prefix, matching displayed text.
       final line =
-          '@display-name=V;id=n-7;emotes=25:8-12 '
+          '@display-name=V;id=n-7;emotes=25:0-4 '
           ':v!v@v.tmi.twitch.tv PRIVMSG #$_channel :\u0001ACTION Kappa\u0001';
       final message = TwitchDanmakuProtocol.chat(line)!;
       expect(message.message, 'Kappa');
       expect(message.emotes.single.code, 'Kappa');
+    });
+
+    test('emote offsets count Unicode scalar values before supplementary emoji', () {
+      final emotes = TwitchDanmakuProtocol.emotesOf('😀 Kappa', '25:2-6');
+      expect(emotes.single.code, 'Kappa');
+      expect(TwitchDanmakuProtocol.emotesOf('😀 Kappa', '25:2-7'), isEmpty);
     });
 
     test('RECONNECT asks for a new socket; the word in chat or a notice does not', () {

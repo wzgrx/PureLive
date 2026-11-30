@@ -314,12 +314,7 @@ abstract final class TwitchApi {
 
   /// Builds a [LiveRoom] from one user node of [userQuery] or
   /// [usersBatchQuery].
-  static LiveRoom _userNode(
-    Map<String, dynamic> user,
-    String login,
-    DateTime now,
-    TwitchChatLogin? chat,
-  ) {
+  static LiveRoom _userNode(Map<String, dynamic> user, String login, DateTime now, TwitchChatLogin? chat) {
     final stream = _object(user['stream']);
     final status = switch (stream?['type']) {
       'live' => LiveStatus.live,

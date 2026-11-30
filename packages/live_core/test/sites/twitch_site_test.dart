@@ -1113,7 +1113,7 @@ void main() {
   group('follow batch', () {
     /// A synthetic `users(logins: ...)` answer with [count] user nodes.
     /// A [nulls] entry at the given index is a missing channel.
-    Map<String, Object?> _usersBatchAnswer(int count, List<String> logins, {List<int> nulls = const []}) {
+    Map<String, Object?> usersBatchAnswer(int count, List<String> logins, {List<int> nulls = const []}) {
       return {
         'data': {
           'users': [
@@ -1145,7 +1145,7 @@ void main() {
 
     test('two rooms in one batch: both answered', () async {
       final op = TwitchApi.usersBatchOperation(['alice', 'bob']);
-      final batch = _answer(op, body: _usersBatchAnswer(2, ['alice', 'bob']));
+      final batch = _answer(op, body: usersBatchAnswer(2, ['alice', 'bob']));
       final setup = _setup([batch]);
       final updates = await setup.site.refreshFollowBatch([
         LiveRoom(platform: 'twitch', roomId: 'alice'),
@@ -1168,7 +1168,15 @@ void main() {
 
     test('a failed batch drops all its rooms', () async {
       final op = TwitchApi.usersBatchOperation(['alice', 'bob']);
-      final failing = _answer(op, status: 500, body: jsonEncode({'errors': [{'message': 'boom'}]}));
+      final failing = _answer(
+        op,
+        status: 500,
+        body: jsonEncode({
+          'errors': [
+            {'message': 'boom'},
+          ],
+        }),
+      );
       final setup = _setup([failing]);
       final updates = await setup.site.refreshFollowBatch([
         LiveRoom(platform: 'twitch', roomId: 'alice'),
@@ -1179,7 +1187,7 @@ void main() {
 
     test('a null user in the batch drops only that room', () async {
       final op = TwitchApi.usersBatchOperation(['alice', 'ghost', 'bob']);
-      final answer = _usersBatchAnswer(3, ['alice', 'ghost', 'bob'], nulls: [1]);
+      final answer = usersBatchAnswer(3, ['alice', 'ghost', 'bob'], nulls: [1]);
       final sample = _answer(op, body: answer);
       final setup = _setup([sample]);
       final updates = await setup.site.refreshFollowBatch([

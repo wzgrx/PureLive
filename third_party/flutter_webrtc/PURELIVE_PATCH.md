@@ -46,3 +46,16 @@ Clang 23 diagnoses unused-but-set globals under the existing warning-as-error po
 ## 2026-11-30 upstream refresh
 
 Rebased the existing local compatibility and lifecycle changes onto the verified 1.7.0 pub archive (SHA-256 be21e23bface65e18ed01ee912c6f2d5619f3fcee630755a2d76a2c22509d1af). Upstream runtime changes are retained; no native SDK downgrade or local patch removal.
+
+## Versioned native SDK cache and integrity
+
+The upstream CMake cache used an unversioned ZIP and extraction path, so a
+manifest upgrade could silently reuse an older SDK. Desktop and eLinux now
+use version/platform/architecture-specific caches, verify the official
+m150.7871.09 release asset SHA-256 before extraction and retain old caches.
+Only resolved paths below the new cache may be cleaned. Download failures
+are bounded, certificate checks stay enabled, and incomplete files are not
+published as valid cache entries. Offline CMake fixtures cover migration,
+coexisting versions, missing checksums and damaged archives.
+
+Source: https://github.com/webrtc-sdk/webrtc-build/releases/tag/m150.7871.09

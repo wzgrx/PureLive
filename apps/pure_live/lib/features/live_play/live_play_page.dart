@@ -15,6 +15,7 @@ import 'package:pure_live/app/commands.dart';
 import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/app/ui_mode.dart';
 import 'package:pure_live/app/vod.dart';
 import 'package:pure_live/features/live_play/buttons/room_menu_button.dart';
 import 'package:pure_live/features/live_play/buttons/room_menu_panel.dart';
@@ -157,6 +158,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
   late final SettingsStore _settings;
   LiveRoomController? _controller;
   AutoRoomSwitch? _autoRoomSwitch;
+  bool _tvReplayEntered = false;
   StreamSubscription<PlaybackState>? _autoRoomStates;
   RoomOrientationChoice? _orientation;
   late ReconnectWatch _reconnect;
@@ -524,12 +526,24 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
   void _syncAutoRoomSwitch() {
     final controller = _controller;
     if (controller == null) return;
+    final television = ref.read(televisionDeviceProvider);
+    final tvReplay = controller.isArchive && showsTvInterface(ref.read(storeProvider).settings, television: television);
+    if (!tvReplay) {
+      _tvReplayEntered = false;
+    } else if (!_tvReplayEntered) {
+      _tvReplayEntered = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && identical(controller, _controller) && controller.isArchive && _display == RoomDisplay.inline) {
+          unawaited(_enterFullscreen(landscape: true));
+        }
+      });
+    }
     if (_rotation.active) _rotation.observe(controller.room, eligible: _canRotate);
     _autoRoomSwitch?.update(
       room: controller.room,
       playback: controller.session.state,
       resolving: controller.stage == RoomStage.loading || controller.switching || controller.switchingLine,
-      unavailable: controller.stage == RoomStage.unplayable,
+      unavailable: controller.stage == RoomStage.unplayable || controller.stage == RoomStage.failed,
       replay: controller.playingCarousel,
     );
   }
