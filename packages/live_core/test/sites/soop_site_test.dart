@@ -3,6 +3,7 @@
 // walk, room depths (room entry with the station, M4.U 7-5), restricted
 // broadcasts, streams from the room's broadcast and recovery, links and app
 // links, and error mapping.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:live_core/live_core.dart';
@@ -61,6 +62,36 @@ final class _Sequenced implements LiveHttp {
   void close() {}
 }
 
+/// Answers the signature list never (a hung optional request) and replays
+/// everything else.
+final class _Hanging implements LiveHttp {
+  _Hanging(this.inner, this.path);
+
+  final ReplayHttp inner;
+  final String path;
+
+  @override
+  Future<LiveResponse> send(LiveRequest request) {
+    if (request.url.path != path) return inner.send(request);
+    inner.requests.add(request);
+    return Completer<LiveResponse>().future;
+  }
+
+  @override
+  Future<LiveStreamedResponse> open(LiveRequest request) => inner.open(request);
+
+  @override
+  void close() {}
+}
+
+Map<String, Object?> _signatureBody(String keyword, String file) => {
+  'result': 1,
+  'img_path': 'https://static.file.sooplive.com/signature_emoticon/x/',
+  'data': [
+    {'title': keyword, 'mobile_img': file},
+  ],
+};
+
 typedef _Setup = ({SoopSite site, ReplayHttp http});
 
 _Setup _setup(
@@ -93,7 +124,11 @@ _Setup _setup(
 /// `METHOD path type` of every request (`type` of a player API form).
 List<String> _trace(ReplayHttp http) => [
   for (final request in http.requests)
-    [request.method, request.url.path, if (request.url.path == _player && request.body != null) _form(request)['type']].join(' '),
+    [
+      request.method,
+      request.url.path,
+      if (request.url.path == _player && request.body != null) _form(request)['type'],
+    ].join(' '),
 ];
 
 Map<String, String> _form(LiveRequest request) => Uri.splitQueryString(utf8.decode(request.body!));
@@ -267,6 +302,34 @@ void main() {
       }
     });
 
+    test('a hung signature list falls back to text and does not hold room entry', () async {
+      final http = ReplayHttp([
+        _synthetic('https://live.sooplive.co.kr$_signature', {'result': 1, 'data': <Object>[]}, method: 'POST'),
+        ReplaySample.load('$_root/S05-live-live'),
+        ReplaySample.load('$_root/S05-station-live'),
+      ]);
+      final site = SoopSite(_Hanging(http, _signature), now: () => _now, cdnCandidates: const []);
+      final room = await site.getRoomDetail(roomId: 'khm11903').timeout(const Duration(seconds: 5));
+      expect(room.isLiveNow, isTrue);
+      expect((room.danmakuData! as SoopDanmakuArgs).emotes, isEmpty, reason: 'text fallback');
+    });
+
+    test('two rooms keep their own signature tables (no stale emotes)', () async {
+      final setup = _setup(
+        ['S05-live-live', 'S05-station-live', 'S05-live-live', 'S05-station-live'],
+        script: {
+          _signature: [
+            _synthetic('https://live.sooplive.co.kr$_signature', _signatureBody('선글라스', 'a.webp'), method: 'POST'),
+            _synthetic('https://live.sooplive.co.kr$_signature', _signatureBody('이모티콘', 'b.webp'), method: 'POST'),
+          ],
+        },
+      );
+      final first = await setup.site.getRoomDetail(roomId: 'khm11903');
+      final second = await setup.site.getRoomDetail(roomId: 'khm11903');
+      expect((first.danmakuData! as SoopDanmakuArgs).emotes.keys, ['선글라스']);
+      expect((second.danmakuData! as SoopDanmakuArgs).emotes.keys, ['이모티콘']);
+    });
+
     test('refresh and recording: the player API alone (one request, as in 3.x); recording has the chat', () async {
       final setup = _setup(['S05-live-live']);
       final refresh = await setup.site.getRoomDetailForRefresh(roomId: 'khm11903');
@@ -275,9 +338,9 @@ void main() {
       // E05.4: the same answer's chat arguments, for multi-view.
       expect(recording.danmakuData, isA<SoopDanmakuArgs>());
       expect(recording.data, isA<SoopRoomData>(), reason: "the recorder's streams need the broadcast");
-      // Recording also asks the signature list (best effort, before the player
-      // API); refresh stays the player API alone.
-      expect(_trace(setup.http), ['POST $_player live', 'POST $_signature', 'POST $_player live']);
+      // Recording needs no signature list either; refresh stays the player
+      // API alone (one request each).
+      expect(_trace(setup.http), ['POST $_player live', 'POST $_player live']);
       expect((recording.danmakuData! as SoopDanmakuArgs).emotes, isEmpty, reason: 'no signature recorded here');
       expect(refresh.startedAt, DateTime.utc(2026, 9, 22, 10, 59, 31));
       expect(refresh.restriction, LiveRestriction.none);
@@ -288,17 +351,12 @@ void main() {
       final setup = _setup(['S05-live-offline', 'S05-station-offline']);
       expect((await setup.site.getRoomDetailForRefresh(roomId: 'phonics1')).effectiveLiveStatus, LiveStatus.offline);
       expect((await setup.site.getRoomDetailForRecording(roomId: 'phonics1')).effectiveLiveStatus, LiveStatus.offline);
-      expect(setup.http.requests, hasLength(3), reason: 'the recording asks the signature list too (best effort)');
+      expect(setup.http.requests, hasLength(2), reason: 'one request each: recording asks no signature list');
       final room = await setup.site.getRoomDetail(roomId: 'phonics1');
       expect(room.effectiveLiveStatus, LiveStatus.offline);
       expect(room.nick, '김민교.');
       expect(room.introduction, '실력과 재미와 감동을 겸비한 방송');
-      expect(_trace(setup.http).sublist(2), [
-        'POST $_player live',
-        'GET ${_station('phonics1')}',
-        'POST $_signature',
-        'POST $_player live',
-      ]);
+      expect(_trace(setup.http).sublist(2), ['GET ${_station('phonics1')}', 'POST $_signature', 'POST $_player live']);
       expect(await setup.site.getLiveStatus(roomId: 'phonics1'), isFalse);
     });
 
@@ -310,7 +368,7 @@ void main() {
       // The refresh reads the player API only, which answers an unknown
       // streamer like an offline one (as 3.x did).
       expect((await setup.site.getRoomDetailForRefresh(roomId: id)).effectiveLiveStatus, LiveStatus.offline);
-      expect(setup.http.requests, hasLength(4));
+      expect(setup.http.requests, hasLength(4), reason: 'one refresh request more');
       // Without the station's word it stays offline.
       final failing = _setup(
         ['S05-live-missing'],
@@ -403,7 +461,11 @@ void main() {
       ]);
       final room = await setup.site.getRoomDetail(roomId: 'khm11903');
       final qualities = await setup.site.getPlayQualities(detail: room);
-      expect(setup.http.requests, hasLength(3), reason: 'room entry (station, signature, player); the qualities need no request');
+      expect(
+        setup.http.requests,
+        hasLength(3),
+        reason: 'room entry (station, signature, player); the qualities need no request',
+      );
       // 7-1: 720p (hd4k) is “超清” after the source; ids unchanged.
       expect(qualities.map((quality) => quality.id), ['original', 'hd4k', 'hd', 'sd']);
       expect(qualities.map((quality) => quality.quality), ['原画', '超清', '高清', '标清']);
