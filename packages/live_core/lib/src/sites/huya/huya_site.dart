@@ -477,13 +477,14 @@ final class HuyaSite extends LiveSite
     required LiveRoom detail,
     required LivePlayQuality quality,
     required int lineIndex,
+    String? codec,
   }) async {
     final data = await _roomData(detail);
     if (data.replay case final replay? when lineIndex == 0) return _replayLines(detail.roomId, replay, quality);
     if (lineIndex < 0) return LivePlayUrlResolution(urls: const [], appliedQualityData: quality.selectionId);
     Future<int>? viewer;
     var index = lineIndex;
-    final preferH264 = _preferH264();
+    final preferH264 = codec == null ? _preferH264() : {'h264', 'avc'}.contains(codec.toLowerCase());
     for (final line in data.lines) {
       final count = line.format == StreamFormat.flv && !preferH264 ? 2 : 1;
       if (index >= count) {
@@ -672,12 +673,12 @@ final class HuyaSite extends LiveSite
         headers: HuyaApi.mediaHeaders(roomId, userAgent: playUserAgent, cookie: _login()),
         format: line.format,
         codec: codec,
-        // Under one CDN and format AVC and HEVC are two lines (fallback and
-        // recovery identify a line by lineId), so lineId carries the codec
-        // when known and no suffix when it is not.
+        requestedCodec: HuyaApi.requestedCodecOf(url, format: line.format),
+        // Distinguish request variants even when the actual codec is unknown.
+        // Identity remains stable if a CDN serves AVC for a HEVC request.
         lineId:
             '${line.cdnType}|${line.format.name}|${HuyaApi.isNativeFlv(url) ? 'native' : 'web'}'
-            '${codec == null ? '' : '|$codec'}',
+            '|${HuyaApi.requestedCodecOf(url, format: line.format) ?? 'unknown'}',
         lease: lease,
       ),
       error: null,

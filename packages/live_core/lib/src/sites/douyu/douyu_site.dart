@@ -531,6 +531,7 @@ final class DouyuSite extends LiveSite
     required LiveRoom detail,
     required LivePlayQuality quality,
     required int lineIndex,
+    String? codec,
   }) async {
     final data = quality.data;
     if (data is! DouyuPlayData || lineIndex < 0 || lineIndex >= data.cdns.length) {

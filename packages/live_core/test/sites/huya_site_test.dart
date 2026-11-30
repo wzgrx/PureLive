@@ -650,7 +650,8 @@ void main() {
         final codec = url.queryParameters['codec'];
         if (line.format == StreamFormat.flv) {
           (byCdn[line.lineId!.substring(0, line.lineId!.lastIndexOf('|'))] ??= []).add(codec!);
-          expect(line.codec, codec == '265' ? 'hevc' : 'avc', reason: 'the URL names the FLV codec');
+          expect(line.codec, codec == '265' ? null : 'avc');
+          expect(line.requestedCodec, codec == '265' ? 'hevc' : 'avc');
         } else {
           expect(codec, '264', reason: 'HLS is always AVC');
           expect(line.codec, 'avc');
@@ -680,7 +681,8 @@ void main() {
       final room = await site.getRoomDetail(roomId: '660000');
       final quality = (room.data! as HuyaRoomData).qualities.first;
       final hevc = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 0);
-      expect(hevc.lines.single.codec, 'hevc');
+      expect(hevc.lines.single.codec, isNull);
+      expect(hevc.lines.single.requestedCodec, 'hevc');
       expect(Uri.parse(hevc.lines.single.url).queryParameters['codec'], '265');
       final avc = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 1);
       expect(avc.lines.single.codec, 'avc');
@@ -688,6 +690,28 @@ void main() {
       final hls = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 10);
       expect(hls.lines.single.lineId, 'AL|hls|web|avc');
       expect((await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 15)).urls, isEmpty);
+    });
+
+    test('recording codec policy keeps cursor identities across player setting changes', () async {
+      var prefer = false;
+      final http = _Http(
+        [_patched('S05-multicdn', antiCode: _withTemplate)],
+        wup: (request, _) => _wupAnswer(request, token: _nativeToken, expireTime: 300),
+        login: (request) => _loginAnswer(request, _viewer),
+      );
+      final site = _site(http, preferH264: () => prefer);
+      final room = await site.getRoomDetail(roomId: '660000');
+      final quality = (room.data! as HuyaRoomData).qualities.first;
+      final first = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 1, codec: 'auto');
+      prefer = true;
+      final renewed = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 1, codec: 'auto');
+      expect(renewed.lines.single.lineId, first.lines.single.lineId);
+      expect(renewed.lines.single.requestedCodec, 'avc');
+      final hls = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 10, codec: 'auto');
+      expect(hls.lines.single.format, StreamFormat.hls);
+      prefer = false;
+      final h264 = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 5, codec: 'h264');
+      expect(h264.lines.single.format, StreamFormat.hls);
     });
 
     test('S05-multicdn: native FLV on every CDN, then web-signed HLS, in server order', () async {

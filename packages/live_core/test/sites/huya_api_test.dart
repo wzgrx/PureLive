@@ -815,7 +815,11 @@ void main() {
       expect(HuyaApi.mediaUrl(flv, antiCode: 'a=1&codec=264', bitRate: 0, hevc: true).queryParameters['codec'], '265');
       // codec=265 asks for HEVC; a room without an HEVC transcode may still
       // answer H.264, but the URL itself says HEVC.
-      expect(HuyaApi.codecOf(Uri.parse('https://x/y.flv?codec=265')), 'hevc');
+      expect(
+        HuyaApi.codecOf(Uri.parse('https://x/y.flv?codec=265')),
+        isNull,
+        reason: 'a CDN request does not confirm the delivered codec',
+      );
       expect(HuyaApi.codecOf(Uri.parse('https://x/y.flv?codec=264')), 'avc');
       expect(HuyaApi.codecOf(Uri.parse('https://x/y.flv?wsSecret=a')), isNull);
     });
@@ -860,8 +864,8 @@ void main() {
       );
       expect(
         HuyaApi.codecOf(Uri.parse('https://al.hls.huya.com/src/x.m3u8?codec=265')),
-        'hevc',
-        reason: 'without a format the URL is all there is',
+        isNull,
+        reason: 'a URL request cannot confirm the codec',
       );
     });
 

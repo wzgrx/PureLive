@@ -343,6 +343,7 @@ List<LivePlayLine> normalizePlayLines(Iterable<LivePlayLine> lines) {
             headers: line.headers,
             format: line.format,
             codec: line.codec,
+            requestedCodec: line.requestedCodec,
             lineId: line.lineId,
             lease: line.lease,
             width: line.width,
@@ -372,11 +373,13 @@ abstract interface class LivePlayUrlResolver {
 /// at a time and the next only after a failure; an index past the last line
 /// gives no URLs.
 abstract interface class LivePlayUrlCursorResolver {
-  /// The URL of line [lineIndex].
+  /// The URL of line [lineIndex]. [codec] is the recording's stable codec
+  /// policy, so changes to player preferences cannot reinterpret its cursor.
   Future<LivePlayUrlResolution> resolvePlayUrlAtRaw({
     required LiveRoom detail,
     required LivePlayQuality quality,
     required int lineIndex,
+    String? codec,
   });
 }
 

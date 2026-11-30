@@ -840,14 +840,15 @@ abstract final class HuyaApi {
     return Uri.parse('$base/${line.streamName}.$extension?$query');
   }
 
-  /// The video codec a line delivers. Huya's split is by container: HLS is
-  /// H.264 only (this client never asks the separate HEVC playlist), so a
-  /// playlist line is AVC whatever its query says; HEVC only appears on FLV
-  /// (`codec=265`), and an FLV line asking `codec=264` is AVC. A room without
-  /// an HEVC transcode may still answer H.264 to a `codec=265` FLV URL
-  /// (2026-10-01), so there the URL is what was asked; the decoded picture
-  /// wins.
+  /// Codec evidence supplied by Huya's transport contract. A FLV request
+  /// for HEVC may be served as AVC, so its codec remains unknown until decode.
   static String? codecOf(Uri url, {StreamFormat? format}) {
+    if (format == StreamFormat.hls) return 'avc';
+    return _parseMap(url.query)['codec'] == '264' ? 'avc' : null;
+  }
+
+  /// The CDN request preference, independent of confirmed codec metadata.
+  static String? requestedCodecOf(Uri url, {StreamFormat? format}) {
     if (format == StreamFormat.hls) return 'avc';
     return switch (_parseMap(url.query)['codec']) {
       '264' => 'avc',

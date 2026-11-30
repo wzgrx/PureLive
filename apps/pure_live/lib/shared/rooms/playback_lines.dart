@@ -27,7 +27,12 @@ String playbackLineName(int index, {LivePlayLine? line, String? detectedCodec}) 
   final base = i18n('toolbox_line', args: {'index': '${index + 1}'});
   final raw = line?.lineId?.startsWith('raw|') ?? false;
   final codec = playbackCodecName(detectedCodec) ?? (raw ? null : playbackCodecName(line?.codec));
-  final tags = [?codec, if (raw) 'raw'];
+  final requested = raw || codec != null ? null : playbackCodecName(line?.requestedCodec);
+  final tags = [
+    ?codec,
+    if (requested != null) i18n('playback_codec_attempt', args: {'codec': requested}),
+    if (raw) 'raw',
+  ];
   return tags.isEmpty ? base : '$base（${tags.join(', ')}）';
 }
 
