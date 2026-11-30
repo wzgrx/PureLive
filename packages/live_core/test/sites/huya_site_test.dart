@@ -650,7 +650,7 @@ void main() {
         final codec = url.queryParameters['codec'];
         if (line.format == StreamFormat.flv) {
           (byCdn[line.lineId!.substring(0, line.lineId!.lastIndexOf('|'))] ??= []).add(codec!);
-          expect(line.codec, codec == '265' ? 'hevc' : 'avc', reason: 'the URL names the FLV codec');
+          expect(line.codec, codec == '265' ? null : 'avc', reason: 'a HEVC request is not confirmed output');
         } else {
           expect(codec, '264', reason: 'HLS is always AVC');
           expect(line.codec, 'avc');
@@ -670,6 +670,84 @@ void main() {
       expect(avc.lines, hasLength(10), reason: 'the setting on asks FLV for AVC only');
     });
 
+    test('six video-codec preferences: H.264 asks 264 only, the others pair a 265 request with 264', () async {
+      for (final preference in VideoCodecs.preferences) {
+        final http = _Http(
+          [_patched('S05-multicdn', antiCode: _withTemplate)],
+          wup: (request, _) => _wupAnswer(request, token: _nativeToken, expireTime: 300),
+          login: (request) => _loginAnswer(request, _viewer),
+        );
+        final site = _site(http, preferH264: () => preference == VideoCodecs.h264);
+        final room = await site.getRoomDetail(roomId: '660000');
+        final quality = (await site.getPlayQualities(detail: room)).first;
+        final resolution = await site.resolvePlayUrls(detail: room, quality: quality);
+        final flv = resolution.lines.where((line) => line.format == StreamFormat.flv).toList();
+        final hls = resolution.lines.where((line) => line.format == StreamFormat.hls).toList();
+
+        expect(hls, hasLength(5), reason: '$preference: HLS stays one AVC line per CDN');
+        expect(hls.map((line) => Uri.parse(line.url).queryParameters['codec']), everyElement('264'));
+        expect(hls.map((line) => line.codec), everyElement('avc'));
+
+        if (preference == VideoCodecs.h264) {
+          expect(flv, hasLength(5), reason: '$preference asks AVC only');
+          expect(flv.map((line) => Uri.parse(line.url).queryParameters['codec']), everyElement('264'));
+          expect(flv.map((line) => line.codec), everyElement('avc'));
+          expect(flv.map((line) => line.lineId), everyElement(endsWith('|avc')));
+        } else {
+          expect(flv, hasLength(10), reason: '$preference asks HEVC too and keeps the AVC fallback');
+          for (var i = 0; i < flv.length; i += 2) {
+            final requested = flv[i];
+            final fallback = flv[i + 1];
+            expect(Uri.parse(requested.url).queryParameters['codec'], '265');
+            expect(requested.codec, isNull, reason: 'requested HEVC is not confirmed output');
+            expect(requested.lineId, endsWith('|hevc'), reason: 'the request still tells the pair apart');
+            expect(Uri.parse(fallback.url).queryParameters['codec'], '264');
+            expect(fallback.codec, 'avc');
+            expect(fallback.lineId, endsWith('|avc'));
+            expect(
+              fallback.lineId!.substring(0, fallback.lineId!.lastIndexOf('|')),
+              requested.lineId!.substring(0, requested.lineId!.lastIndexOf('|')),
+            );
+          }
+        }
+      }
+    });
+
+    test('six video-codec preferences: recording line 0 follows the preference, line 1 its AVC fallback', () async {
+      for (final preference in VideoCodecs.preferences) {
+        final http = _Http(
+          [_patched('S05-multicdn', antiCode: _withTemplate)],
+          wup: (request, _) => _wupAnswer(request, token: _nativeToken, expireTime: 300),
+          login: (request) => _loginAnswer(request, _viewer),
+        );
+        final site = _site(http, preferH264: () => preference == VideoCodecs.h264);
+        final room = await site.getRoomDetail(roomId: '660000');
+        final quality = (await site.getPlayQualities(detail: room)).first;
+        final first = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 0);
+        final firstLine = first.lines.single;
+        expect(Uri.parse(firstLine.url).queryParameters['codec'], preference == VideoCodecs.h264 ? '264' : '265');
+
+        final second = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 1);
+        final secondLine = second.lines.single;
+        expect(Uri.parse(secondLine.url).queryParameters['codec'], '264');
+        expect(secondLine.codec, 'avc');
+        if (preference != VideoCodecs.h264) {
+          expect(firstLine.codec, isNull);
+          expect(firstLine.lineId, endsWith('|hevc'));
+          expect(secondLine.lineId, endsWith('|avc'));
+          expect(
+            secondLine.lineId!.substring(0, secondLine.lineId!.lastIndexOf('|')),
+            firstLine.lineId!.substring(0, firstLine.lineId!.lastIndexOf('|')),
+            reason: 'the recording falls back to the AVC sibling of the same CDN',
+          );
+        } else {
+          expect(firstLine.codec, 'avc');
+          expect(firstLine.lineId, endsWith('|avc'));
+          expect(secondLine.lineId, endsWith('|avc'));
+        }
+      }
+    });
+
     test('recording lineIndex follows the doubled FLV lines when Prefer H.264 is off', () async {
       final http = _Http(
         [_patched('S05-multicdn', antiCode: _withTemplate)],
@@ -680,10 +758,12 @@ void main() {
       final room = await site.getRoomDetail(roomId: '660000');
       final quality = (room.data! as HuyaRoomData).qualities.first;
       final hevc = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 0);
-      expect(hevc.lines.single.codec, 'hevc');
+      expect(hevc.lines.single.codec, isNull, reason: 'requested HEVC is not confirmed output');
+      expect(hevc.lines.single.lineId, 'AL|flv|native|hevc');
       expect(Uri.parse(hevc.lines.single.url).queryParameters['codec'], '265');
       final avc = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 1);
       expect(avc.lines.single.codec, 'avc');
+      expect(avc.lines.single.lineId, 'AL|flv|native|avc');
       expect(Uri.parse(avc.lines.single.url).queryParameters['codec'], '264');
       final hls = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 10);
       expect(hls.lines.single.lineId, 'AL|hls|web|avc');
