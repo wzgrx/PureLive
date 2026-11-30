@@ -251,7 +251,9 @@ void main() {
       'backupVersion': 4,
       ...v3Backup(),
       'history': {
-        'historyRooms': [for (var i = 0; i < 200; i++) {'platform': 'bilibili', 'roomId': 'room$i', 'title': 'x'}],
+        'historyRooms': [
+          for (var i = 0; i < 200; i++) {'platform': 'bilibili', 'roomId': 'room$i', 'title': 'x'},
+        ],
       },
     };
     await BackupService.writeFile(file, data);

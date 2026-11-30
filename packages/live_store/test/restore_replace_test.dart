@@ -26,6 +26,39 @@ void main() {
   });
   tearDown(() => store.close());
 
+  test('merged restore rolls back a late app write failure', () async {
+    await store.settings.set(Settings.themeMode, 'Dark');
+    await store.follows.replaceAll([LiveRoom(platform: 'douyu', roomId: '1')]);
+    await expectLater(
+      backup.runExclusive(() async {
+        await store.settings.set(Settings.themeMode, 'Light');
+        await store.follows.replaceAll([LiveRoom(platform: 'douyu', roomId: '2')]);
+        throw StateError('generated late app failure');
+      }),
+      throwsStateError,
+    );
+    expect(store.settings.get(Settings.themeMode), 'Dark');
+    expect([for (final room in await store.follows.all()) room.roomId], ['1']);
+  });
+
+  test('favorites-only restore rolls back rooms when area writing fails', () async {
+    await store.follows.replaceAll([LiveRoom(platform: 'douyu', roomId: '1')]);
+    await store.followAreas.replaceAll(const [LiveArea(platform: 'douyu', areaId: 'old', areaName: 'old')]);
+    await store.database.run(
+      "CREATE TRIGGER generated_area_failure BEFORE INSERT ON follow_areas BEGIN SELECT RAISE(ABORT, 'generated area failure'); END",
+    );
+    final data = _backup();
+    (data['favorite']! as Map<String, Object?>)['favoriteAreas'] = [
+      (const LiveArea(platform: 'douyu', areaId: 'new', areaName: 'new')).toJson(),
+    ];
+    await expectLater(
+      backup.restoreFollows(data),
+      throwsA(predicate<Object>((error) => error.toString().contains('generated area failure'))),
+    );
+    expect([for (final room in await store.follows.all()) room.roomId], ['1']);
+    expect([for (final area in await store.followAreas.all()) area.areaId], ['old']);
+  });
+
   test('a newer file is refused before anything is cleared', () async {
     await store.settings.set(Settings.themeMode, 'Dark');
     var cleared = false;
@@ -40,7 +73,7 @@ void main() {
 
     await expectLater(
       backup.restoreAll(
-        _backup(theme: 'Light', room: '2'),
+        _backup(),
         clear: () async {
           await store.settings.resetAll();
           await store.follows.replaceAll(const []);
@@ -55,7 +88,7 @@ void main() {
   });
 
   test('a rejected cookie leaves the cleared parts as they were', () async {
-    final bad = await LiveStore.memory(cipher: _FailingCipher(), now: null);
+    final bad = await LiveStore.memory(cipher: _FailingCipher());
     addTearDown(bad.close);
     final service = BackupService(bad);
     await bad.settings.set(Settings.themeMode, 'Dark');
@@ -64,7 +97,7 @@ void main() {
     await expectLater(
       service.restoreAll(
         {
-          ..._backup(theme: 'Light', room: '2'),
+          ..._backup(),
           'cookie': {'douyuCookie': 'dy_auth=1'},
         },
         clear: () async {
@@ -90,7 +123,7 @@ void main() {
       },
     );
     await entered.future;
-    await expectLater(backup.restoreAll(_backup(room: '2')), throwsStateError);
+    await expectLater(backup.restoreAll(_backup()), throwsStateError);
     release.complete();
     await first;
     expect([for (final room in await store.follows.all()) room.roomId], ['1']);
@@ -101,7 +134,7 @@ void main() {
     await store.follows.replaceAll([LiveRoom(platform: 'douyu', roomId: '1')]);
     var clearedBeforeWrite = false;
     await backup.restoreAll(
-      _backup(theme: 'Light', room: '2'),
+      _backup(),
       clear: () async {
         clearedBeforeWrite = true;
         await store.settings.resetAll();
@@ -120,6 +153,15 @@ void main() {
   test('a gzip file may not expand past the cap', () async {
     final bytes = gzip.encode(Uint8List(BackupService.maxDecodedBytes + 1));
     expect(() => BackupService.decode(bytes), throwsFormatException);
+  });
+
+  test('background decoding accepts old plain JSON and gzip and preserves format failures', () async {
+    final data = _backup();
+    final raw = utf8.encode(jsonEncode(data));
+    expect(await BackupService.decodeAsync(raw), data);
+    expect(await BackupService.decodeAsync(gzip.encode(raw)), data);
+    await expectLater(BackupService.decodeAsync(utf8.encode('{')), throwsFormatException);
+    await expectLater(BackupService.decodeAsync([0x1f, 0x8b, 0]), throwsFormatException);
   });
 
   test('a normal gzipped backup still decodes', () async {

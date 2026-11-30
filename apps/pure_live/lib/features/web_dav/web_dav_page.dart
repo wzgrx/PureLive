@@ -264,25 +264,28 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
 
   Future<void> _upload(BackupScope scope, {BackupContents contents = BackupContents.settings}) =>
       _fileAction('webdav_uploading', (client) async {
-    final dir = _dir;
-    final taken = {for (final entry in _entries ?? const <WebDavEntry>[]) entry.name};
-    final name = _freeName(backupFileName(scope, ref.read(webDavClockProvider)(), contents: contents), taken);
-    try {
-      final data = await exportBackup(ref.read(backupServiceProvider), _store, scope, contents: contents);
-      await client.write([...dir, name], await BackupService.encode(data));
-    } on Object catch (error, stack) {
-      log('Uploading the backup failed', name: 'WebDav', error: error, stackTrace: stack);
-      _failed(
-        i18n('webdav_failed_with', args: {'action': i18n('webdav_upload_failed'), 'reason': webDavFailureText(error)}),
-        () => unawaited(_upload(scope, contents: contents)),
-      );
-      return;
-    }
-    AppNavigator.toast(
-      i18n(scope == BackupScope.follows ? 'webdav_upload_favorites_success' : 'webdav_upload_success'),
-    );
-    if (mounted && identical(client, _client) && dir == _dir) await _load();
-  });
+        final dir = _dir;
+        final taken = {for (final entry in _entries ?? const <WebDavEntry>[]) entry.name};
+        final name = _freeName(backupFileName(scope, ref.read(webDavClockProvider)(), contents: contents), taken);
+        try {
+          final data = await exportBackup(ref.read(backupServiceProvider), _store, scope, contents: contents);
+          await client.write([...dir, name], await BackupService.encode(data));
+        } on Object catch (error, stack) {
+          log('Uploading the backup failed', name: 'WebDav', error: error, stackTrace: stack);
+          _failed(
+            i18n(
+              'webdav_failed_with',
+              args: {'action': i18n('webdav_upload_failed'), 'reason': webDavFailureText(error)},
+            ),
+            () => unawaited(_upload(scope, contents: contents)),
+          );
+          return;
+        }
+        AppNavigator.toast(
+          i18n(scope == BackupScope.follows ? 'webdav_upload_favorites_success' : 'webdav_upload_success'),
+        );
+        if (mounted && identical(client, _client) && dir == _dir) await _load();
+      });
 
   static String _freeName(String name, Set<String> taken) {
     if (!taken.contains(name)) return name;
@@ -304,7 +307,7 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
           readFailedKey: 'webdav_download_failed',
           read: () async {
             // Gzipped v4 files and the plain .txt files 3.x wrote.
-            return BackupService.decode(await client.read(entry.path));
+            return await BackupService.decodeAsync(await client.read(entry.path));
           },
         );
       });

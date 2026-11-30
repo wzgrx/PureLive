@@ -154,10 +154,7 @@ Future<({Set<SyncPart> parts, RestoreMode mode})?> confirmRestore(
                     key: const ValueKey('backup-restore-mode'),
                     segments: [
                       for (final choice in RestoreMode.values)
-                        ButtonSegment(
-                          value: choice,
-                          label: Text(i18n(choice.labelKey)),
-                        ),
+                        ButtonSegment(value: choice, label: Text(i18n(choice.labelKey))),
                     ],
                     selected: {mode},
                     showSelectedIcon: false,
@@ -337,12 +334,7 @@ Future<bool> restoreWithPreview(
     return false;
   }
   if (!context.mounted) return false;
-  final choice = await confirmRestore(
-    context,
-    fileName: fileName,
-    preview: preview,
-    partsInFile: syncPartsIn(json),
-  );
+  final choice = await confirmRestore(context, fileName: fileName, preview: preview, partsInFile: syncPartsIn(json));
   if (choice == null || !context.mounted) return false;
   if (choice.mode == RestoreMode.replace) {
     // 覆盖 destroys what is there now: a second, red question before it.

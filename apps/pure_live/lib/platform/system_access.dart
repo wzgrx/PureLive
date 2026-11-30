@@ -45,8 +45,17 @@ abstract final class SystemAccess {
 /// receiver), which Android 17 gates like a LAN proxy
 /// ([isLocalNetworkProxyHost]; loopback is not gated).
 bool isLocalNetworkUrl(String url) {
-  final host = Uri.tryParse(url.trim())?.host ?? '';
-  return host.isNotEmpty && isLocalNetworkProxyHost(host);
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null || uri.host.isEmpty) return false;
+  if (isLocalNetworkProxyHost(uri.host)) return true;
+  // RTP/UDP may receive multicast or bind every interface. Those receivers
+  // also need Android 17's LAN permission; a loopback relay does not.
+  if (!uri.isScheme('rtp') && !uri.isScheme('udp')) return false;
+  final address = InternetAddress.tryParse(uri.host.split('%').first);
+  if (address == null || address.isLoopback) return false;
+  final bytes = address.rawAddress;
+  if (bytes.every((byte) => byte == 0)) return true;
+  return bytes.length == 4 ? bytes.first >= 224 && bytes.first <= 239 : bytes.first == 0xff;
 }
 
 /// Asks for Android 17's local-network permission before [urls] are opened

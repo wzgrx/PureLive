@@ -65,7 +65,7 @@ final class _Sequenced implements LiveHttp {
 /// Answers the signature list never (a hung optional request) and replays
 /// everything else.
 final class _Hanging implements LiveHttp {
-  _Hanging(this.inner, this.path);
+  new(this.inner, this.path);
 
   final ReplayHttp inner;
   final String path;

@@ -11,6 +11,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/multiview/logic/multiview_session.dart';
 import 'package:pure_live/shared/backup/backup_data.dart';
 import 'package:pure_live/shared/backup/backup_iptv.dart';
+import 'package:pure_live/shared/backup/sync_parts.dart';
 
 import '../support.dart';
 
@@ -97,6 +98,48 @@ void main() {
     });
     return library;
   }
+
+  test('data-only replacement applies extra data without resetting preferences', () async {
+    await fill(source.store);
+    await source.store.follows.replaceAll([LiveRoom(platform: 'douyu', roomId: '2')]);
+    await target.store.follows.replaceAll([LiveRoom(platform: 'douyu', roomId: '1')]);
+    await target.store.settings.setAll({Settings.themeMode: 'Dark', Settings.preferredVideoCodec: 'h265'});
+    final file = _roundTrip(
+      await exportBackup(BackupService(source.store), source.store, BackupScope.all, contents: BackupContents.data),
+    );
+    expect(file['settingsIncluded'], isFalse);
+    final parts = syncPartsIn(file).toSet();
+    expect(parts, contains(SyncPart.settings), reason: 'the IPTV data is selected');
+    await restoreBackup(
+      BackupService(target.store),
+      target.store,
+      onlySyncParts(file, parts),
+      BackupScope.all,
+      parts: parts,
+      mode: RestoreMode.replace,
+    );
+    expect(target.store.settings.get(Settings.themeMode), 'Dark');
+    expect(target.store.settings.get(Settings.preferredVideoCodec), 'h265');
+    expect([for (final room in await target.store.follows.all()) room.roomId], ['2']);
+    expect([for (final list in await StoreIptvLibrary(target.store).playlists()) list.id], contains('p1'));
+  });
+
+  test('settings replacement keeps choices that never travel in backups', () async {
+    await source.store.settings.set(Settings.themeMode, 'Light');
+    await target.store.settings.setAll({Settings.themeMode: 'Dark', Settings.backupContents: 'sensitive'});
+    final file = _roundTrip(await exportBackup(BackupService(source.store), source.store, BackupScope.all));
+    final parts = {SyncPart.settings};
+    await restoreBackup(
+      BackupService(target.store),
+      target.store,
+      onlySyncParts(file, parts),
+      BackupScope.all,
+      parts: parts,
+      mode: RestoreMode.replace,
+    );
+    expect(target.store.settings.get(Settings.themeMode), 'Light');
+    expect(target.store.settings.get(Settings.backupContents), 'sensitive');
+  });
 
   test('c1, c2: a full backup has the playlists (not the built-in one), the guides and the arrangement', () async {
     final store = source.store;

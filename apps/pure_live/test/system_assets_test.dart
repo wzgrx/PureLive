@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:live_danmaku/live_danmaku.dart';
+import 'package:path/path.dart' as p;
 
 /// The desktop shell, the tray and the Linux package consume these as real
 /// PNG files (nativeapi/GDI+ and `cp`), not through Flutter's image codecs.
@@ -31,12 +33,22 @@ void main() {
     }
   });
 
+  test('the SOOP catalog references direct bundled files', () {
+    final table = DanmakuEmoji.parseList(File('assets/emo/json/soop.json').readAsStringSync(), 'soop');
+    expect(table, isNotEmpty);
+    for (final emoji in table) {
+      if (emoji.localFile.isEmpty) continue;
+      expect(p.basename(emoji.localFile), emoji.localFile);
+      expect(File(p.join('assets/emo/images/soop', emoji.localFile)).existsSync(), isTrue, reason: emoji.localFile);
+    }
+  });
+
   test('every emoji keeps the source animation frame count', () {
     final expected = (jsonDecode(File('test/fixtures/emo_frames.json').readAsStringSync()) as Map).cast<String, int>();
     var checked = 0;
     for (final file in Directory('assets/emo/images').listSync(recursive: true)) {
       if (file is! File || !file.path.endsWith('.gif')) continue;
-      final relative = file.path.replaceFirst('assets/', '');
+      final relative = p.posix.joinAll(p.split(p.relative(file.path, from: 'assets')));
       final frames = _frames(file.readAsBytesSync());
       expect(expected[relative], isNotNull, reason: '$relative is missing from the fixture');
       expect(frames, expected[relative], reason: '$relative lost or added frames');

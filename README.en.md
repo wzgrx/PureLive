@@ -114,7 +114,7 @@ Pure Live (纯粹直播) is a third-party live-stream aggregator. It brings Chin
 
 5.7.3 fixes Linux silent playback and expert audio auto selection, restores native audio probing and adds an actual generated-tone PCM acceptance check.
 
-5.7.4 updates four dependency groups, fixes RTP input, transient credential recovery and automatic room switching, improves card timing and TV replay, and integrates reviewed Wayland and Twitch contributions. See the [release notes](docs/Y-发布和运营/Y03-发布说明和README/releases/5.7.4.md).
+5.7.4 updates four dependency groups, fixes RTP input, transient credential recovery and automatic room switching, improves card timing and TV replay, and integrates eight reviewed contributions, including backup, codec preference and SOOP emote improvements. See the [release notes](docs/Y-发布和运营/Y03-发布说明和README/releases/5.7.4.md).
 
 ## Highlights
 

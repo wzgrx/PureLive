@@ -191,14 +191,7 @@ void main() {
       };
       // Only the ticked follows are cleared and rewritten; the unticked
       // history and blocks are not touched.
-      await restoreBackup(
-        service,
-        store,
-        file,
-        BackupScope.all,
-        parts: {SyncPart.follows},
-        mode: RestoreMode.replace,
-      );
+      await restoreBackup(service, store, file, BackupScope.all, parts: {SyncPart.follows}, mode: RestoreMode.replace);
       expect(await _followIds(store), ['2']);
       expect((await store.history.all()).single.roomId, '9');
       expect(await store.blockLists.list(BlockKind.keyword), ['spoiler']);
@@ -375,10 +368,7 @@ void main() {
       for (final label in ['仅应用', '应用与设置（不含敏感数据）', '应用与设置（含敏感数据）']) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
-      expect(
-        find.text('只导出关注、历史、分组、屏蔽词、搜索记录和网络电视列表，不含任何设置'),
-        findsOneWidget,
-      );
+      expect(find.text('只导出关注、历史、分组、屏蔽词、搜索记录和网络电视列表，不含任何设置'), findsOneWidget);
 
       // App only: no settings section, the name says so, the row shows it.
       await tester.tap(find.text('仅应用'));
@@ -428,8 +418,12 @@ void main() {
     testWidgets('a file from a newer app is refused with its version', (tester) async {
       final services = await pump(tester);
       await tester.runAsync(
-        () => File(p(folder, 'purelive_2027-01-01T00_00_00.txt'))
-            .writeAsString(jsonEncode({..._legacyBackup([_room('1')]), 'backupVersion': 9})),
+        () => File(p(folder, 'purelive_2027-01-01T00_00_00.txt')).writeAsString(
+          jsonEncode({
+            ..._legacyBackup([_room('1')]),
+            'backupVersion': 9,
+          }),
+        ),
       );
       await refresh(tester);
       await tester.tap(find.text('purelive_2027-01-01T00_00_00.txt'));
@@ -543,10 +537,7 @@ void main() {
       expect(find.text('合并（默认）'), findsOneWidget);
       expect(find.text('覆盖'), findsOneWidget);
       expect(find.byKey(const ValueKey('backup-restore-mode-warning')), findsNothing);
-      expect(
-        find.text('列表取并集：本机的保留，文件里有而本机没有的新增；单值项直接覆盖'),
-        findsOneWidget,
-      );
+      expect(find.text('列表取并集：本机的保留，文件里有而本机没有的新增；单值项直接覆盖'), findsOneWidget);
 
       // 覆盖 says what it will do.
       await tester.tap(find.text('覆盖'));

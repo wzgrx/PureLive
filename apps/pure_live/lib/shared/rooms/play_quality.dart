@@ -11,11 +11,7 @@ import 'package:live_core/live_core.dart';
 /// on another codec too the nearest chosen one is taken (the better one on
 /// a tie). A codec other than `auto` is then played only when picked by
 /// hand or when nothing else is on offer (G01.3).
-int defaultQualityIndex(
-  List<LivePlayQuality> qualities,
-  String preferred, {
-  String codec = VideoCodecs.auto,
-}) {
+int defaultQualityIndex(List<LivePlayQuality> qualities, String preferred, {String codec = VideoCodecs.auto}) {
   if (qualities.isEmpty) return 0;
   // A quality is passed over only when its codec is known to be another
   // one than the preference asks for; one with no hint may be the wanted

@@ -32,6 +32,22 @@ void main() {
       });
     }
 
+    test('a malformed newer row is preserved instead of adopting the retired switch', () async {
+      final db = StoreDatabase.memory();
+      addTearDown(db.close);
+      await put(db, SettingsStore.retiredVideoCodecKey, false);
+      await db.run('INSERT INTO settings (key, value) VALUES (?, ?)', [
+        Settings.preferredVideoCodec.key,
+        'not valid JSON',
+      ]);
+      final settings = await SettingsStore.load(db);
+      expect(settings.get(Settings.preferredVideoCodec), 'h264');
+      final row = (await db.rows('SELECT value FROM settings WHERE key = ?', [
+        Settings.preferredVideoCodec.key,
+      ])).single;
+      expect(row.read<String>('value'), 'not valid JSON');
+    });
+
     test('an explicit new choice wins over the old switch', () async {
       final db = StoreDatabase.memory();
       await put(db, Settings.preferredVideoCodec.key, 'vp9');

@@ -586,13 +586,13 @@ final class TwitchSite extends LiveSite
     try {
       final token = await _accessToken(login);
       final url = TwitchApi.usherUrl(
-      login,
-      token,
-      _random,
-      preferH264: _preferH264(),
-      codecs: _codecs(),
-      preferredCodec: _preferredCodec(),
-    );
+        login,
+        token,
+        _random,
+        preferH264: _preferH264(),
+        codecs: _codecs(),
+        preferredCodec: _preferredCodec(),
+      );
       final response = await _send(
         LiveRequest(
           site: _site,

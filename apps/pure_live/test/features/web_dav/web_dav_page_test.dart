@@ -321,7 +321,10 @@ void main() {
     // Folder first, then files; each row: its icon, time · size, ⋮.
     expect(find.descendant(of: _entry('old'), matching: find.byIcon(AppIcons.webDavFolder)), findsOneWidget);
     expect(
-      find.descendant(of: _entry('purelive_2026-09-01T10_00_00.json.gz'), matching: find.byIcon(AppIcons.webDavBackupFile)),
+      find.descendant(
+        of: _entry('purelive_2026-09-01T10_00_00.json.gz'),
+        matching: find.byIcon(AppIcons.webDavBackupFile),
+      ),
       findsOneWidget,
     );
     expect(find.descendant(of: _entry('notes.txt'), matching: find.byIcon(AppIcons.webDavOtherFile)), findsOneWidget);

@@ -6,7 +6,7 @@
 
 路径规则按 OWNERS.toml 里的顺序第一条匹配的生效，所以一条目录规则只管前面的规则没拿走的文件。本页只随归属表、设置、来源和通道变化，加删代码文件不用重新生成。
 
-路径规则 250 条；设置 308 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
+路径规则 250 条；设置 309 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
 
 | 子分类 | 路径规则 | 设置 | 播放 | 弹幕 | 通道 |
 |---|---:|---:|---:|---:|---:|
@@ -62,7 +62,7 @@
 | I08 小页面 | 1 | 1 |  |  |  |
 | J01 设置 | 4 | 6 |  |  |  |
 | J02 存储和加密 | 2 |  |  |  | 1 |
-| J03 备份恢复 | 2 | 1 |  |  |  |
+| J03 备份恢复 | 2 | 2 |  |  |  |
 | J04 WebDAV | 5 | 6 |  |  |  |
 | J05 设备同步 | 5 | 1 |  |  |  |
 | J06 3.x 数据迁移 | 1 |  |  |  |  |
@@ -263,7 +263,7 @@
 ## G01 引擎
 
 - 代码：`apps/pure_live/lib/shared/rooms/playback_telemetry.dart`、`packages/live_media/`、`packages/live_player/lib/src/engine*.dart`、`packages/live_player/lib/src/mpv_*.dart`
-- 设置：`videoPlayerKey`、`enableCodec`、`preferH264`、`bilibiliPreferRaw`、`playerCompatMode`、`customPlayerOutput`、`videoOutputDriver`、`audioOutputDriver`、`videoHardwareDecoder`、`floatWindowPosition`、`useSystemPip`、`floatOverlayTipShown`、`portraitFullscreenDanmakuLayout`、`playbackHud`、`playbackLineDetails`
+- 设置：`videoPlayerKey`、`enableCodec`、`preferredVideoCodec`、`bilibiliPreferRaw`、`playerCompatMode`、`customPlayerOutput`、`videoOutputDriver`、`audioOutputDriver`、`videoHardwareDecoder`、`floatWindowPosition`、`useSystemPip`、`floatOverlayTipShown`、`portraitFullscreenDanmakuLayout`、`playbackHud`、`playbackLineDetails`
 
 ## G02 会话和恢复
 
@@ -353,7 +353,7 @@
 ## J03 备份恢复
 
 - 代码：`apps/pure_live/lib/shared/backup/`、`packages/live_store/lib/src/backup/`
-- 设置：`backupDirectory`
+- 设置：`backupDirectory`、`backupContents`
 
 ## J04 WebDAV
 
