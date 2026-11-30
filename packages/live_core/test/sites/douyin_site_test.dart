@@ -1261,7 +1261,7 @@ void main() {
       expect(_paths(avc.http), [_home, _enter, _reflow], reason: 'no extra request when H.264 is preferred');
     });
 
-    test('a refused page (403) falls back to H.264 silently', () async {
+    test('a refused page (403) falls back to H.264 silently, and its lines play', () async {
       final hevc = _replay([
         'S01-home',
         'S04-enter-live',
@@ -1272,7 +1272,42 @@ void main() {
       final qualities = await hevc.site.getPlayQualities(detail: detail);
       expect(qualities, isNotEmpty);
       expect(qualities.map((quality) => quality.id), isNot(contains('uhd+h265')));
+      final lines = await hevc.site.resolvePlayUrls(detail: detail, quality: qualities.first);
+      expect(lines.lines, isNotEmpty);
+      expect(
+        (await hevc.site.resolvePlayUrlsRaw(detail: detail, quality: qualities.first)).lines.map((line) => line.codec),
+        everyElement('avc'),
+      );
       expect(_paths(hevc.http), [_home, _enter, 'GET live.douyin.com/$_webRid', _reflow]);
+    });
+
+    test('a page held open does not hold room entry; the H.264 lines still play', () async {
+      final gate = Completer<void>();
+      final http = ReplayHttp([
+        ReplaySample.load('$_root/S01-home'),
+        ReplaySample.load('$_root/S04-enter-live'),
+        _fake('https://live.douyin.com/$_webRid', body: page(streamName())),
+        ReplaySample.load('$_root/S05-reflow-live'),
+      ], ignoredQuery: _ignored);
+      final site = DouyinSite(
+        _GatedHttp(http, (request) => request.url.path == '/$_webRid' ? gate.future : null),
+        now: () => _capturedAt,
+        random: Random(1),
+        preferH264: () => false,
+      );
+      final watch = Stopwatch()..start();
+      final detail = await site.getRoomDetail(roomId: _webRid).timeout(const Duration(seconds: 4));
+      watch.stop();
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)), reason: 'the page waits at most one second');
+      final qualities = await site.getPlayQualities(detail: detail);
+      final lines = await site.resolvePlayUrlsRaw(detail: detail, quality: qualities.first);
+      expect(
+        lines.lines.map((line) => line.codec),
+        everyElement('avc'),
+        reason: 'the entered H.264 stream stays playable',
+      );
+      gate.complete();
+      await Future<void>.delayed(Duration.zero);
     });
   });
 }

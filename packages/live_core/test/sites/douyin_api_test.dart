@@ -1301,6 +1301,48 @@ void main() {
       );
     });
 
+    test('a page room with no stream name is skipped, not the first HEVC set', () {
+      Map<String, Object?> streamDataOf(Map<String, Object?> hevc) {
+        final sdk = hevc['live_core_sdk_data']! as Map<String, Object?>;
+        final pull = sdk['pull_data']! as Map<String, Object?>;
+        return (pull['stream_data']! as Map).cast<String, Object?>();
+      }
+
+      Map<String, Object?> namelessHevc() {
+        final hevc = hevcStream();
+        streamDataOf(hevc).remove('common');
+        return hevc;
+      }
+
+      final page = pageFor([
+        {'web_stream_url': namelessHevc()},
+        {'web_stream_url': hevcStream(stream: 'other')},
+        {'web_stream_url': hevcStream()},
+      ]);
+      expect(DouyinApi.roomPageHevcData(page, streamUrl: avcStream()).keys, ['hd', 'md']);
+      // Without a stream name on the wanted side, nothing can be proved.
+      expect(DouyinApi.roomPageHevcData(page, streamUrl: namelessHevc()), isEmpty);
+    });
+
+    test("a nameless HEVC set still belongs by the room's own H.264 stream name", () {
+      final hevc = hevcStream();
+      (((hevc['live_core_sdk_data']! as Map<String, Object?>)['pull_data']! as Map<String, Object?>)['stream_data']!
+              as Map<String, Object?>)
+          .remove('common');
+      final page = pageFor([
+        {'stream_url': avcStream(), 'web_stream_url': hevc},
+      ]);
+      expect(DouyinApi.roomPageHevcData(page, streamUrl: avcStream()).keys, ['hd', 'md']);
+    });
+
+    test('a Flight reference to a text row holding the HEVC set resolves', () {
+      final hevc = jsonEncode(hevcStream());
+      final room = jsonEncode({'web_stream_url': r'$2'});
+      final rows = '1:$room\n2:T${hevc.length.toRadixString(16)},$hevc\n';
+      final html = '<html><script>self.__pace_f.push([1,${jsonEncode(rows)}])</script></html>';
+      expect(DouyinApi.roomPageHevcData(html, streamUrl: avcStream()).keys, ['hd', 'md']);
+    });
+
     test('mergeHevc folds H.265 into the same quality: one id, one label, both codecs', () {
       final h264 = avcStream();
       final merged = DouyinApi.mergeHevc(

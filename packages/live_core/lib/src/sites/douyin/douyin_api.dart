@@ -983,7 +983,11 @@ abstract final class DouyinApi {
   /// [streamUrl]'s (one page can embed several rooms).
   static Map<String, dynamic> roomPageHevcData(String html, {Map<String, dynamic>? streamUrl}) {
     final rows = _flightRows(html);
+    // A page may embed several rooms. The stream name is the only identity
+    // this page gives that is comparable with the caller's `streamUrl`, so
+    // without one there is no proof of ownership: accept nothing.
     final wanted = _streamName(streamUrl);
+    if (wanted == null || wanted.isEmpty) return const {};
     for (final row in rows.values) {
       if (row.text || !row.value.contains('"web_stream_url"')) continue;
       // React Flight frames some rows as `I<json>` (a module); the room JSON
@@ -998,8 +1002,11 @@ abstract final class DouyinApi {
         final web = _map(_resolve(room['web_stream_url'], rows));
         final data = _streamData(web);
         if (data.isEmpty || !_isHevcSet(data)) continue;
-        final name = _text(_map(_streamDataPull(web)?['common'])?['stream']);
-        if (wanted != null && name != null && name != wanted) continue;
+        // The HEVC set may omit its common stream name; the room's own H.264
+        // `stream_url` then proves the same broadcast. A missing name on
+        // both is not proof, so that object is skipped.
+        final name = _streamName(web) ?? _streamName(_map(_resolve(room['stream_url'], rows)));
+        if (name != wanted) continue;
         return data;
       }
     }
@@ -1350,7 +1357,16 @@ abstract final class DouyinApi {
       final match = RegExp(r'^\$([0-9a-fA-F]+)$').firstMatch(node);
       final row = match == null ? null : rows[match.group(1)];
       if (row == null || hops > 8) return node;
-      if (row.text) return row.value;
+      if (row.text) {
+        // A text row is usually a JS/HTML string, but a Flight reference may
+        // point at one holding a JSON object (`web_stream_url` does).
+        if (!row.value.startsWith('{') && !row.value.startsWith('[')) return row.value;
+        try {
+          return _resolve(jsonDecode(row.value), rows, hops + 1);
+        } on FormatException {
+          return row.value;
+        }
+      }
       try {
         return _resolve(jsonDecode(row.value), rows, hops + 1);
       } on FormatException {
