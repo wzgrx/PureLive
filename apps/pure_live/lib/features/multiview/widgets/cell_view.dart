@@ -91,86 +91,88 @@ class MultiviewCellView extends StatelessWidget {
     final session = cell.session;
     final video = cell.playing && session != null && showVideo;
     final accent = OnVideoColors.accent(Theme.of(context).colorScheme);
-    return ColoredBox(
-      color: OnVideoColors.ground,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          key: ValueKey('multiview-cell-$position'),
-          onTap: onTap,
-          onLongPress: onLongPress,
-          onSecondaryTap: onLongPress,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final small = constraints.maxHeight < 90 || constraints.maxWidth < 160;
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (video) ...[
-                    LiveVideoView(
-                      session: session,
-                      outputSize: defaultTargetPlatform == TargetPlatform.windows,
-                      keepScreenOn: keepScreenOn,
-                    ),
-                    if (danmaku case final layer?) Positioned.fill(child: IgnorePointer(child: layer)),
-                    StreamBuilder<PlaybackState>(
-                      stream: session.states,
-                      initialData: session.state,
-                      builder: (context, snapshot) => _PlaybackLayer(
-                        state: snapshot.data ?? session.state,
-                        switching: cell.switching,
+    return ClipRect(
+      child: ColoredBox(
+        color: OnVideoColors.ground,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            key: ValueKey('multiview-cell-$position'),
+            onTap: onTap,
+            onLongPress: onLongPress,
+            onSecondaryTap: onLongPress,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final small = constraints.maxHeight < 90 || constraints.maxWidth < 160;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (video) ...[
+                      LiveVideoView(
+                        session: session,
+                        outputSize: defaultTargetPlatform == TargetPlatform.windows,
+                        keepScreenOn: keepScreenOn,
+                      ),
+                      if (danmaku case final layer?) Positioned.fill(child: IgnorePointer(child: layer)),
+                      StreamBuilder<PlaybackState>(
+                        stream: session.states,
+                        initialData: session.state,
+                        builder: (context, snapshot) => _PlaybackLayer(
+                          state: snapshot.data ?? session.state,
+                          switching: cell.switching,
+                          small: small,
+                          onRetry: onRetry,
+                        ),
+                      ),
+                    ] else
+                      _Placeholder(
+                        cell: cell,
+                        pickTarget: pickTarget,
                         small: small,
+                        accent: accent,
                         onRetry: onRetry,
+                        onPlayCarousel: onPlayCarousel,
                       ),
-                    ),
-                  ] else
-                    _Placeholder(
-                      cell: cell,
-                      pickTarget: pickTarget,
-                      small: small,
-                      accent: accent,
-                      onRetry: onRetry,
-                      onPlayCarousel: onPlayCarousel,
-                    ),
-                  if (showCornerMarks)
-                    Positioned(
-                      key: ValueKey('multiview-corner-marks-$position'),
-                      top: 6,
-                      left: 6 + nameInset,
-                      right: 6,
-                      child: _CornerMarks(
-                        position: position,
-                        room: cell.stage == CellStage.empty ? null : cell.room,
-                        audible: audible,
-                        mixAudio: mixAudio,
-                        compact:
-                            constraints.maxWidth - nameInset - 12 < 160 * MediaQuery.textScalerOf(context).scale(1),
+                    if (showCornerMarks)
+                      Positioned(
+                        key: ValueKey('multiview-corner-marks-$position'),
+                        top: 6,
+                        left: 6 + nameInset,
+                        right: 6,
+                        child: _CornerMarks(
+                          position: position,
+                          room: cell.stage == CellStage.empty ? null : cell.room,
+                          audible: audible,
+                          mixAudio: mixAudio,
+                          compact:
+                              constraints.maxWidth - nameInset - 12 < 160 * MediaQuery.textScalerOf(context).scale(1),
+                        ),
                       ),
-                    ),
-                  if (saver && video)
-                    Positioned(
-                      right: 6,
-                      bottom: 6,
-                      child: _Mark(
-                        key: const ValueKey('multiview-saver-mark'),
-                        child: Text(i18n('multiview_saver_mark'), style: _markStyle(context)),
+                    if (saver && video)
+                      Positioned(
+                        right: 6,
+                        bottom: 6,
+                        child: _Mark(
+                          key: const ValueKey('multiview-saver-mark'),
+                          child: Text(i18n('multiview_saver_mark'), style: _markStyle(context)),
+                        ),
                       ),
-                    ),
-                  if (footer case final bar? when video) Positioned(left: 8, right: 8, bottom: 8, child: bar),
-                  if (audible)
-                    IgnorePointer(
-                      child: DecoratedBox(
-                        key: const ValueKey('multiview-audio-outline'),
-                        decoration: BoxDecoration(border: Border.all(color: accent, width: 2)),
+                    if (footer case final bar? when video) Positioned(left: 8, right: 8, bottom: 8, child: bar),
+                    if (audible)
+                      IgnorePointer(
+                        child: DecoratedBox(
+                          key: const ValueKey('multiview-audio-outline'),
+                          decoration: BoxDecoration(border: Border.all(color: accent, width: 2)),
+                        ),
                       ),
-                    ),
-                  if (pickTarget)
-                    IgnorePointer(
-                      child: CustomPaint(key: const ValueKey('multiview-pick-frame'), painter: _DashedFrame(accent)),
-                    ),
-                ],
-              );
-            },
+                    if (pickTarget)
+                      IgnorePointer(
+                        child: CustomPaint(key: const ValueKey('multiview-pick-frame'), painter: _DashedFrame(accent)),
+                      ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),

@@ -76,7 +76,14 @@ final class SecretStore {
         unreadable.add(ref);
       }
     }
-    return SecretStore._(db, cipher, values, unreadable, sealed);
+    final store = SecretStore._(db, cipher, values, unreadable, sealed);
+    if (unreadable.isNotEmpty) {
+      // Keystore services can be temporarily unavailable on a cold start.
+      // Retry the failed batch once; never rewrite ciphertext or replace keys.
+      await Future<void>.delayed(const Duration(seconds: 1));
+      await store.reload();
+    }
+    return store;
   }
 
   final StoreDatabase _db;
@@ -103,7 +110,7 @@ final class SecretStore {
       };
       final opened = <String, String?>{};
       for (final MapEntry(key: ref, value: bytes) in stored.entries) {
-        if (_sealed[ref] == base64.encode(bytes)) continue;
+        if (_sealed[ref] == base64.encode(bytes) && !unreadable.contains(ref)) continue;
         try {
           opened[ref] = await _cipher.open(ref, bytes);
         } on Object {

@@ -333,6 +333,13 @@ final class StartupTiming {
     if (_reported) return;
     _reported = true;
     mark('firstPage');
+    if (Platform.isWindows) {
+      try {
+        await const MethodChannel('pure_live/window_startup').invokeMethod<void>('contentReady');
+      } on MissingPluginException {
+        // Test and secondary embedders need no native surface recovery.
+      }
+    }
     try {
       await _reportFullyDrawn();
     } on Object catch (error) {

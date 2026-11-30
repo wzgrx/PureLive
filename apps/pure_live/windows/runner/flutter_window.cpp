@@ -108,11 +108,13 @@ bool FlutterWindow::OnCreate() {
       DispatchUninstallShutdown();
       return;
     }
-    if (call.method_name() != "layoutReady") {
+    if (call.method_name() != "layoutReady" && call.method_name() != "contentReady") {
       result->NotImplemented();
       return;
     }
     startup_layout_ready_ = true;
+    startup_recovery_attempts_ = 0;
+    startup_recovery_started_ = false;
     StartStartupRecovery();
     result->Success();
   });
@@ -218,15 +220,17 @@ void FlutterWindow::DispatchUninstallShutdown() {
 void FlutterWindow::StartStartupRecovery() {
   if (startup_recovery_started_ || flutter_controller_destroying_) return;
   startup_recovery_started_ = true;
+  startup_recovery_deadline_ = GetTickCount64() + 30000;
   SetTimer(GetHandle(), kStartupRecoveryTimer, 1000, nullptr);
 }
 
 void FlutterWindow::RecoverStartupSurface() {
   if (!flutter_controller_ || flutter_controller_destroying_) return;
   // Bounded startup recovery only; later resizes belong to the normal runner.
-  if (startup_recovery_attempts_ >= kStartupRecoveryAttempts) return;
-  if (++startup_recovery_attempts_ == kStartupRecoveryAttempts) {
+  if (startup_recovery_attempts_ >= kStartupRecoveryAttempts ||
+      GetTickCount64() >= startup_recovery_deadline_) {
     KillTimer(GetHandle(), kStartupRecoveryTimer);
+    return;
   }
   const HWND parent = GetHandle();
   if (!IsWindowVisible(parent) || IsIconic(parent)) return;
@@ -235,6 +239,9 @@ void FlutterWindow::RecoverStartupSurface() {
   const int width = bounds.right - bounds.left;
   const int height = bounds.bottom - bounds.top;
   if (width < 2 || height < 2) return;
+  if (++startup_recovery_attempts_ == kStartupRecoveryAttempts) {
+    KillTimer(parent, kStartupRecoveryTimer);
+  }
   const HWND child = flutter_controller_->view()->GetNativeWindow();
   // ForceRedraw alone cannot repair an in-flight surface resize. Reissue a
   // real child-size transition, then restore the exact current client bounds.

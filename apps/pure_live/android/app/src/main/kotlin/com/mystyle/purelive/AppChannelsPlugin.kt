@@ -182,9 +182,11 @@ internal object SecretCipherChannel {
         else -> NotImplemented
     }
 
-    private fun key(): SecretKey {
+    @Synchronized
+    private fun key(create: Boolean = false): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        check(create) { "Stored encryption key is unavailable" }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(
             KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
@@ -198,7 +200,7 @@ internal object SecretCipherChannel {
 
     private fun seal(ref: String, plain: String): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key())
+        cipher.init(Cipher.ENCRYPT_MODE, key(create = true))
         cipher.updateAAD(ref.toByteArray(Charsets.UTF_8))
         val body = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
         return cipher.iv + body

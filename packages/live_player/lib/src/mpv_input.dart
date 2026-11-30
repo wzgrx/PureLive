@@ -1,14 +1,14 @@
-/// Opens MPEG-TS over RTP with the demuxer present in every bundled kernel.
+/// Opens the original protocol and lets FFmpeg select its demuxer.
 ///
-/// Android's FFmpeg has no RTP/SDP demuxer. Keep the ordinary RTP protocol
-/// input and select MPEG-TS explicitly rather than probing packet headers.
-/// Clear the per-player override before other sources reuse the engine.
+/// FFmpeg 9.1's MPEG-TS demuxer cannot consume RTP packet headers. The
+/// bundled Android kernel therefore includes RTP/SDP too. Clear the old
+/// forced MPEG-TS override on every open, including reused engines.
 Future<void> openMpvMediaInput(
   Uri source, {
   required Future<void> Function(String name, String value) configure,
   required Future<void> Function(String input) open,
 }) async {
-  await configure('demuxer-lavf-format', source.isScheme('rtp') ? 'mpegts' : '');
+  await configure('demuxer-lavf-format', '');
   await open(source.toString());
 }
 

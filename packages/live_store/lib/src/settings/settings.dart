@@ -376,9 +376,20 @@ abstract final class Settings {
   /// Hardware decoding.
   static const enableCodec = BoolSetting('enableCodec', section: 'player', defaultValue: true);
 
-  /// New (UPGRADES unified rule, 22-3, 14-5, 33-2, 8-8): H.264 qualities
-  /// first so HEVC is only played when chosen by hand.
-  static const preferH264 = BoolSetting('preferH264', section: 'player', defaultValue: true);
+  /// The video codec to prefer (UPGRADES unified rule, 22-3, 14-5, 33-2,
+  /// 8-8 — 3.x only knew "H.264 or nothing"): 'h264' (the default, the
+  /// most compatible one, so HEVC is only played when chosen by hand),
+  /// 'h265', 'av1', 'vp9', 'vp8', or 'auto' for the platform's own order
+  /// ([VideoCodecs.preferences]).
+  static const preferredVideoCodec = VideoCodecSetting(
+    'preferredVideoCodec',
+    section: 'player',
+    defaultValue: 'h264',
+    allowed: {'auto', 'h264', 'h265', 'av1', 'vp9', 'vp8'},
+    // The key this choice replaced; a bool true was H.264 only, false let
+    // every codec through (now `auto`).
+    legacyKeys: ['preferH264'],
+  );
 
   /// Opt-in Bilibili Raw candidates, followed by every official play line.
   static const bilibiliPreferRaw = BoolSetting('bilibiliPreferRaw', section: 'player', defaultValue: false);
@@ -1881,6 +1892,17 @@ abstract final class Settings {
     scope: SettingScope.internal,
   );
 
+  /// The kind of file "创建备份" wrote last (J03.1), the way Obtainium's
+  /// "包含在备份中" remembers its choice: `data`, `settings` or
+  /// `sensitive`. A choice of this device, so backups do not carry it.
+  static const backupContents = StringSetting(
+    'backupContents',
+    section: 'backup',
+    defaultValue: 'settings',
+    allowed: {'data', 'settings', 'sensitive'},
+    scope: SettingScope.internal,
+  );
+
   /// Uploads a backup to the current WebDAV server while the app runs
   /// (J04.2, V01.9).
   static const webdavAutoBackupEnabled = BoolSetting('webdavAutoBackupEnabled', section: 'backup', defaultValue: false);
@@ -2156,7 +2178,7 @@ abstract final class Settings {
     preferResolution,
     preferResolutionCellular,
     enableCodec,
-    preferH264,
+    preferredVideoCodec,
     bilibiliPreferRaw,
     playerCompatMode,
     customPlayerOutput,
@@ -2319,6 +2341,7 @@ abstract final class Settings {
     localInteractionGrowthDay,
     localInteractionGiftEffectLevel,
     backupDirectory,
+    backupContents,
     webdavAutoBackupEnabled,
     webdavAutoBackupHours,
     webdavAutoBackupScope,

@@ -46,9 +46,7 @@ class _AccountListViewState extends ConsumerState<AccountListView> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      for (final platform in accountPlatforms) {
-        unawaited(_check(platform.id));
-      }
+      unawaited(_recoverAndCheck());
     });
   }
 
@@ -56,6 +54,17 @@ class _AccountListViewState extends ConsumerState<AccountListView> {
   void dispose() {
     unawaited(_changes?.cancel());
     super.dispose();
+  }
+
+  Future<void> _recoverAndCheck() async {
+    if (_actions.store.secrets.unreadable.isNotEmpty) {
+      await _actions.store.secrets.reload();
+    }
+    if (!mounted) return;
+    setState(() {});
+    for (final platform in accountPlatforms) {
+      unawaited(_check(platform.id));
+    }
   }
 
   /// Checks [site]'s cookie online once per cookie value.

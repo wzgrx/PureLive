@@ -8,11 +8,13 @@ import 'package:go_router/go_router.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_danmaku/live_danmaku.dart';
 import 'package:live_player/live_player.dart';
+import 'package:live_store/live_store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/vod.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_list.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
+import 'package:pure_live/features/live_play/player/player_view.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
@@ -45,6 +47,7 @@ Future<FakeEngine> page(
   final services = (await tester.runAsync(testServices))!;
   addTearDown(() => tester.runAsync(services.close));
   await tester.runAsync(loadStrings);
+  if (remote) await tester.runAsync(() => services.store.settings.set(Settings.uiMode, 'tv'));
   final engine = FakeEngine();
   final router = GoRouter(
     routes: [
@@ -123,6 +126,9 @@ void main() {
     await tester.tap(find.text('回放目录测试页'));
     await settle(tester);
     final archive = controller.archive!;
+    final picture = tester.getRect(find.byType(RoomPlayer));
+    expect(picture.width, closeTo(tester.view.physicalSize.width, 1), reason: 'issue284 TV replay enters fullscreen');
+    expect(picture.height, closeTo(tester.view.physicalSize.height, 1));
     await archive.seek(const Duration(seconds: 60));
     tester.view.physicalSize = const Size(960, 540);
     await settle(tester);
@@ -146,13 +152,13 @@ void main() {
     expect(archive.video!.id, last);
     expect(find.byKey(const ValueKey('archive-catalog-panel')), findsNothing);
     expect(controller.session, same(session));
-    expect(tester.widget<ListTile>(part).selected, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await settle(tester);
     expect(session.state.status, PlaybackStatus.paused);
     await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
     await settle(tester);
     expect(find.byKey(const ValueKey('archive-catalog-panel')), findsOneWidget);
+    expect(tester.widget<ListTile>(part).selected, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(tester);
     expect(find.byKey(const ValueKey('archive-catalog-panel')), findsNothing);
@@ -160,6 +166,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await settle(tester);
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('catalog selection enters replay in place and returns to live on the original session', (tester) async {
