@@ -95,7 +95,7 @@ Future<({Set<SyncPart> parts, RestoreMode mode})?> confirmRestore(
       };
       return StatefulBuilder(
         builder: (dialogContext, setState) {
-          final none = ticked.isEmpty;
+          final none = partsInFile.isNotEmpty && ticked.isEmpty;
           final all = ticked.length == partsInFile.length;
           void toggle(SyncPart part) => setState(() => ticked.contains(part) ? ticked.remove(part) : ticked.add(part));
           Widget box(SyncPart part) => InkWell(
@@ -146,36 +146,34 @@ Future<({Set<SyncPart> parts, RestoreMode mode})?> confirmRestore(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(i18n('backup_preview_follows_file'), style: styles.t13Primary),
                   ),
-                if (!preview.followsOnlyFile) ...[
-                  const SizedBox(height: 12),
-                  Text(i18n('backup_restore_mode'), style: styles.t13SemiBold),
-                  const SizedBox(height: 4),
-                  SegmentedButton<RestoreMode>(
-                    key: const ValueKey('backup-restore-mode'),
-                    segments: [
-                      for (final choice in RestoreMode.values)
-                        ButtonSegment(value: choice, label: Text(i18n(choice.labelKey))),
-                    ],
-                    selected: {mode},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (selection) => setState(() => mode = selection.single),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    i18n(mode.descriptionKey),
-                    key: const ValueKey('backup-restore-mode-desc'),
-                    style: styles.t12Muted,
-                  ),
-                  if (mode == RestoreMode.replace)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        i18n('backup_restore_mode_replace_warning'),
-                        key: const ValueKey('backup-restore-mode-warning'),
-                        style: styles.t12.copyWith(color: colors.error),
-                      ),
+                const SizedBox(height: 12),
+                Text(i18n('backup_restore_mode'), style: styles.t13SemiBold),
+                const SizedBox(height: 4),
+                SegmentedButton<RestoreMode>(
+                  key: const ValueKey('backup-restore-mode'),
+                  segments: [
+                    for (final choice in RestoreMode.values)
+                      ButtonSegment(value: choice, label: Text(i18n(choice.labelKey))),
+                  ],
+                  selected: {mode},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (selection) => setState(() => mode = selection.single),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  i18n(mode.descriptionKey),
+                  key: const ValueKey('backup-restore-mode-desc'),
+                  style: styles.t12Muted,
+                ),
+                if (mode == RestoreMode.replace)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      i18n('backup_restore_mode_replace_warning'),
+                      key: const ValueKey('backup-restore-mode-warning'),
+                      style: styles.t12.copyWith(color: colors.error),
                     ),
-                ],
+                  ),
                 const SizedBox(height: 12),
                 Text(i18n('backup_preview_title'), style: styles.t13SemiBold),
                 const SizedBox(height: 4),
@@ -277,7 +275,7 @@ Future<({Set<SyncPart> parts, RestoreMode mode})?> confirmRestore(
                     child: Text(i18n('backup_preview_nothing'), style: styles.t13Muted),
                   ),
                 const SizedBox(height: 8),
-                Text(i18n('backup_preview_warning'), style: styles.t12Muted),
+                if (mode == RestoreMode.replace) Text(i18n('backup_preview_warning'), style: styles.t12Muted),
               ],
             ),
             actions: [
@@ -334,14 +332,19 @@ Future<bool> restoreWithPreview(
     return false;
   }
   if (!context.mounted) return false;
-  final choice = await confirmRestore(context, fileName: fileName, preview: preview, partsInFile: syncPartsIn(json));
+  final parts = syncPartsIn(json)
+      .where((part) => preview.scope != BackupScope.follows || part == SyncPart.follows || part == SyncPart.areas)
+      .toList();
+  final choice = await confirmRestore(context, fileName: fileName, preview: preview, partsInFile: parts);
   if (choice == null || !context.mounted) return false;
   if (choice.mode == RestoreMode.replace) {
     // 覆盖 destroys what is there now: a second, red question before it.
     final sure = await showAppConfirmDialog(
       context: context,
       title: i18n('backup_replace_confirm_title'),
-      message: i18n('backup_replace_confirm_message'),
+      message: preview.scope == BackupScope.follows
+          ? '${i18n(RestoreMode.replace.descriptionKey)}\n${i18n('webdav_favorites_unchanged_hint')}'
+          : i18n('backup_replace_confirm_message'),
       confirmLabel: i18n('backup_restore_mode_replace'),
       cancelLabel: i18n('cancel'),
       danger: true,
