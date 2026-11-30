@@ -12,8 +12,37 @@ import 'package:live_store/src/settings/settings.dart';
 final class SettingsStore {
   new _(this._db, this._values);
 
-  /// Loads every stored value from [db].
-  static Future<SettingsStore> load(StoreDatabase db) async => SettingsStore._(db, await _read(db));
+  /// Loads every stored value from [db], taking the retired `preferH264`
+  /// switch into [Settings.preferredVideoCodec] once when the new key is
+  /// absent (true → `h264`, false → `auto`).
+  static Future<SettingsStore> load(StoreDatabase db) async {
+    final values = await _read(db);
+    await _adoptVideoCodec(db, values);
+    return SettingsStore._(db, values);
+  }
+
+  /// The storage key of the retired H.264-only switch.
+  static const String retiredVideoCodecKey = 'preferH264';
+
+  /// Moves the retired switch to its choice once. A stored new key always
+  /// wins (even an invalid one, which reads as its default); nothing is
+  /// written when there is no old key, so every later start is a no-op.
+  static Future<void> _adoptVideoCodec(StoreDatabase db, Map<String, Object?> values) async {
+    if (values.containsKey(Settings.preferredVideoCodec.key)) return;
+    final legacy = values[retiredVideoCodecKey];
+    if (legacy == null) return;
+    final codec = Settings.preferredVideoCodec.decode(legacy);
+    if (codec == null) return;
+    await db.write({StoreTables.settings}, () async {
+      await db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [
+        Settings.preferredVideoCodec.key,
+        jsonEncode(codec),
+      ]);
+      await db.run('DELETE FROM settings WHERE key = ?', [retiredVideoCodecKey]);
+    });
+    values[Settings.preferredVideoCodec.key] = codec;
+    values.remove(retiredVideoCodecKey);
+  }
 
   static Future<Map<String, Object?>> _read(StoreDatabase db) async {
     final values = <String, Object?>{};
