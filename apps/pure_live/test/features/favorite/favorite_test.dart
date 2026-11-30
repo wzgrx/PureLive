@@ -82,6 +82,18 @@ final class UidBatchSite extends FakeSite implements LiveSiteFollowBatchRefreshe
   }
 }
 
+final class _FullBatchSite extends FakeSite implements LiveSiteFollowBatchRefresher, LiveSiteFollowBatchPolicy {
+  new(int count) : super('soop', {for (var i = 0; i < count; i++) '$i': room('soop', '$i', status: LiveStatus.live)});
+  final List<int> batchSizes = [];
+  @override
+  int? get maxFollowBatchSize => null;
+  @override
+  Future<Map<String, LiveRoom>> refreshFollowBatch(List<LiveRoom> rooms) async {
+    batchSizes.add(rooms.length);
+    return {for (final room in rooms) room.identityKey: details[room.roomId]!};
+  }
+}
+
 LiveRoom room(
   String platform,
   String id, {
@@ -188,6 +200,18 @@ void main() {
       expect(site.batchUids.last, ['101', '102']);
       expect(site.requested, unorderedEquals(['1', '2']), reason: 'no second per-room detail requests');
     });
+
+    for (final count in [1, 20, 21, 200]) {
+      test('issue260: one full snapshot serves $count rooms in a refresh generation', () async {
+        final site = _FullBatchSite(count);
+        final refresher = FollowRefresher(sites: SiteRegistry({'soop': () => site}));
+        final result = await refresher.refresh([for (var i = 0; i < count; i++) room('soop', '$i')], concurrency: 4);
+        expect(result.rooms, hasLength(count));
+        expect(result.failed, 0);
+        expect(site.batchSizes, count == 1 ? isEmpty : [count]);
+        expect(site.requested, count == 1 ? ['0'] : isEmpty);
+      });
+    }
 
     test('batch confirmation skips only the matching room, leaving detail fallback and progress intact', () async {
       final site = PartialBatchSite('bilibili', {'2': room('bilibili', '2', status: LiveStatus.live)});
