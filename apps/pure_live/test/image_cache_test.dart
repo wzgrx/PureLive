@@ -47,6 +47,28 @@ final class _Server {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('V02.96: image downloads stop at their byte budget and never send the internal hint', () async {
+    await HttpOverrides.runWithHttpOverrides(() async {
+      for (final advertised in [true, false]) {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        var privateHeaderSent = false;
+        server.listen((request) async {
+          privateHeaderSent = request.headers.value(imageDownloadLimitHeader) != null;
+          if (advertised) request.response.contentLength = 64;
+          request.response.add(List.filled(64, 1));
+          await request.response.close();
+        });
+        final service = IsolateImageFileService(directiveFor: (_) => 'DIRECT');
+        await expectLater(
+          service.get('http://127.0.0.1:${server.port}/image', headers: {imageDownloadLimitHeader: '32'}),
+          throwsA(isA<HttpException>()),
+        );
+        expect(privateHeaderSent, isFalse);
+      }
+    }, _RealHttp());
+  });
+
   test('images follow the app proxy, read at each new connection (Q02.1)', () async {
     await HttpOverrides.runWithHttpOverrides(() async {
       final store = await LiveStore.memory(cipher: FakeCipher());

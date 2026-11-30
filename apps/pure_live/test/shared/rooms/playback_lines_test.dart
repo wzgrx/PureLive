@@ -92,6 +92,12 @@ void main() {
     expect(playbackCodecName('private-token-or-unknown'), isNull);
   });
 
+  test('request hints remain tentative until the current decoder reports its actual codec', () {
+    const attempt = LivePlayLine('https://cdn.example.test/a.flv?codec=265', requestedCodec: 'hevc');
+    expect(playbackLineName(0, line: attempt), '线路1（尝试 H.265）');
+    expect(playbackLineName(0, line: attempt, detectedCodec: 'avc1'), '线路1（H.264）');
+  });
+
   test('CDN details expose hosts only, never credentials, paths, query strings or owned schemes', () {
     expect(playbackLineOrigin(rawOne), 'cdn-one.example.test');
     expect(

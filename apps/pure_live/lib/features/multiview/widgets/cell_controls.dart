@@ -16,8 +16,7 @@ import 'package:pure_live/shared/rooms/room_texts.dart';
 
 /// A quality's label; "?" marks one the platform has not confirmed (as the
 /// live room).
-String qualityLabel(LivePlayQuality quality) =>
-    '${platformQualityLabel(quality)}${quality.isPlaybackUnconfirmed ? '?' : ''}';
+String qualityLabel(LivePlayQuality quality) => platformQualityLabel(quality);
 
 /// The visible size of a control button (docs/A-界面设计/A13-网络电视和多画面界面/A13.2-多画面, `.sr2 .ib`).
 const double _buttonSize = 40;

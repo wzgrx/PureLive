@@ -460,6 +460,7 @@ final class NiconicoSite extends LiveSite
     required LiveRoom detail,
     required LivePlayQuality quality,
     required int lineIndex,
+    String? codec,
   }) async {
     if (lineIndex != 0) return LivePlayUrlResolution(urls: const []);
     return await resolvePlayUrlsRaw(detail: detail, quality: quality);

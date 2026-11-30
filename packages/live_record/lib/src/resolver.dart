@@ -241,7 +241,7 @@ final class RecordStreamResolver {
 
     Future<_Resolved> resolveAt(int index, int? line) async {
       discovery?.checkActive(site.id);
-      final resolved = await _resolveQuality(site, detail, ordered, ordered[index], line);
+      final resolved = await _resolveQuality(site, detail, ordered, ordered[index], line, codec);
       discovery?.checkActive(site.id);
       return resolved;
     }
@@ -389,12 +389,14 @@ final class RecordStreamResolver {
     List<LivePlayQuality> ordered,
     LivePlayQuality requested,
     int? lineIndex,
+    String codec,
   ) async {
     final resolution = site is LivePlayUrlCursorResolver && lineIndex != null
         ? (await (site as LivePlayUrlCursorResolver).resolvePlayUrlAtRaw(
             detail: detail,
             quality: requested,
             lineIndex: lineIndex,
+            codec: codec,
           )).normalized()
         : await site.resolvePlayUrls(detail: detail, quality: requested);
     final applied = servedQuality(platform: site.id, qualities: ordered, requested: requested, resolution: resolution);

@@ -6,6 +6,9 @@ import 'dart:typed_data';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:http/http.dart' as http;
 
+/// Private transport hint, removed before contacting the image server.
+const String imageDownloadLimitHeader = 'x-purelive-image-byte-limit';
+
 /// Image downloads on an isolate of their own (R01.3).
 ///
 /// flutter_cache_manager fetched covers with an `HttpClient` on the UI
@@ -35,13 +38,16 @@ final class IsolateImageFileService extends FileService {
 
   @override
   Future<FileServiceResponse> get(String url, {Map<String, String>? headers}) async {
+    final boundedHeaders = {...?headers};
+    final requestedLimit = int.tryParse(boundedHeaders.remove(imageDownloadLimitHeader) ?? '');
+    final maxBytes = requestedLimit == null ? 16 * 1024 * 1024 : requestedLimit.clamp(1, 16 * 1024 * 1024);
     final uri = Uri.parse(url);
     final directive = directiveFor(uri);
     if (HttpOverrides.current != null) {
-      return HttpGetResponse(await _fetchHere(uri, headers ?? const {}, directive));
+      return HttpGetResponse(await _fetchHere(uri, boundedHeaders, directive, maxBytes));
     }
     final worker = _worker ??= _Worker(connectTimeout);
-    final reply = await worker.fetch(url, headers ?? const {}, directive);
+    final reply = await worker.fetch(url, boundedHeaders, directive, maxBytes);
     final bytes = reply.bytes.materialize().asUint8List();
     return HttpGetResponse(
       http.StreamedResponse(
@@ -54,12 +60,12 @@ final class IsolateImageFileService extends FileService {
     );
   }
 
-  Future<http.StreamedResponse> _fetchHere(Uri uri, Map<String, String> headers, String directive) async {
+  Future<http.StreamedResponse> _fetchHere(Uri uri, Map<String, String> headers, String directive, int maxBytes) async {
     final client = HttpClient()
       ..connectionTimeout = connectTimeout
       ..findProxy = (_) => directive;
     try {
-      final reply = await _download(client, uri, headers).timeout(timeout);
+      final reply = await _download(client, uri, headers, maxBytes);
       final bytes = reply.bytes.materialize().asUint8List();
       return http.StreamedResponse(
         Stream.value(bytes),
@@ -69,7 +75,7 @@ final class IsolateImageFileService extends FileService {
         request: http.Request('GET', uri),
       );
     } finally {
-      client.close();
+      client.close(force: true);
     }
   }
 }
@@ -78,14 +84,39 @@ final class IsolateImageFileService extends FileService {
 typedef _Reply = ({int status, Map<String, String> headers, TransferableTypedData bytes});
 
 /// Reads [uri] whole with [client].
-Future<_Reply> _download(HttpClient client, Uri uri, Map<String, String> headers) async {
-  final request = await client.getUrl(uri);
-  headers.forEach(request.headers.set);
-  final response = await request.close();
-  final body = await response.fold(BytesBuilder(copy: false), (all, chunk) => all..add(chunk));
-  final names = <String, String>{};
-  response.headers.forEach((name, values) => names[name.toLowerCase()] = values.join(','));
-  return (status: response.statusCode, headers: names, bytes: TransferableTypedData.fromList([body.takeBytes()]));
+Future<_Reply> _download(HttpClient client, Uri uri, Map<String, String> headers, int maxBytes) async {
+  HttpClientRequest? request;
+  var expired = false;
+  final timer = Timer(IsolateImageFileService.timeout, () {
+    expired = true;
+    request?.abort(TimeoutException('image download'));
+  });
+  try {
+    request = await client.getUrl(uri);
+    if (expired) {
+      request.abort();
+      throw TimeoutException('image download');
+    }
+    headers.forEach(request.headers.set);
+    final response = await request.close();
+    if (response.contentLength > maxBytes) {
+      request.abort();
+      throw const HttpException('image exceeds byte limit');
+    }
+    final body = BytesBuilder(copy: false);
+    await for (final chunk in response) {
+      if (expired || body.length + chunk.length > maxBytes) {
+        request.abort();
+        throw const HttpException('image exceeds download limits');
+      }
+      body.add(chunk);
+    }
+    final names = <String, String>{};
+    response.headers.forEach((name, values) => names[name.toLowerCase()] = values.join(','));
+    return (status: response.statusCode, headers: names, bytes: TransferableTypedData.fromList([body.takeBytes()]));
+  } finally {
+    timer.cancel();
+  }
 }
 
 /// The worker isolate and the requests waiting on it.
@@ -98,11 +129,11 @@ final class _Worker {
   Future<SendPort>? _port;
   ReceivePort? _inbox;
 
-  Future<_Reply> fetch(String url, Map<String, String> headers, String directive) async {
+  Future<_Reply> fetch(String url, Map<String, String> headers, String directive, int maxBytes) async {
     final port = await (_port ??= _spawn());
     final id = _next++;
     final done = _waiting[id] = Completer<_Reply>();
-    port.send((id, url, headers, directive));
+    port.send((id, url, headers, directive, maxBytes));
     return await done.future.timeout(
       IsolateImageFileService.timeout,
       onTimeout: () {
@@ -151,14 +182,14 @@ final class _Worker {
     final clients = <String, HttpClient>{};
     reply.send(inbox.sendPort);
     inbox.listen((message) async {
-      final (int id, String url, Map<String, String> headers, String directive) =
-          message as (int, String, Map<String, String>, String);
+      final (int id, String url, Map<String, String> headers, String directive, int maxBytes) =
+          message as (int, String, Map<String, String>, String, int);
       final client = clients[directive] ??= HttpClient()
         ..idleTimeout = const Duration(seconds: 30)
         ..connectionTimeout = connectTimeout
         ..findProxy = (_) => directive;
       try {
-        final result = await _download(client, Uri.parse(url), headers);
+        final result = await _download(client, Uri.parse(url), headers, maxBytes);
         reply.send((id, result.status, result.headers, result.bytes));
       } on Object catch (error) {
         reply.send((id, '$error'));

@@ -118,6 +118,54 @@ String _guestCookie() {
 
 ReplaySample _risk(String url) => _synthetic(url, {'code': -352, 'message': '-352'});
 
+final class _ReviewRejectOptionalCodecs implements LiveHttp {
+  new(this.inner);
+  final ReplayHttp inner;
+  @override
+  Future<LiveResponse> send(LiveRequest request) async {
+    if (request.url.path == _playInfo && request.url.queryParameters['codec'] == '0,1,2') {
+      inner.requests.add(request);
+      return LiveResponse(status: 502, bytes: utf8.encode('optional codec metadata rejected'), url: request.url);
+    }
+    return await inner.send(request);
+  }
+
+  @override
+  Future<LiveStreamedResponse> open(LiveRequest request) => inner.open(request);
+  @override
+  void close() {}
+}
+
+final class _GatewayBudgetHttp implements LiveHttp {
+  new(this.inner, {this.firstSucceeds = true});
+  final ReplayHttp inner;
+  final bool firstSucceeds;
+  final List<LiveRequest> calls = [];
+  int active = 0;
+  int peak = 0;
+  @override
+  Future<LiveResponse> send(LiveRequest request) async {
+    if (request.url.path != _gateway) return await inner.send(request);
+    calls.add(request);
+    active++;
+    if (active > peak) peak = active;
+    try {
+      if (firstSucceeds && calls.length == 1) {
+        return LiveResponse(status: 200, bytes: utf8.encode(_blurayMaster), url: request.url);
+      }
+      await request.cancel?.whenCancelled;
+      throw const TransportFailure('bilibili', TransportReason.cancelled);
+    } finally {
+      active--;
+    }
+  }
+
+  @override
+  Future<LiveStreamedResponse> open(LiveRequest request) => inner.open(request);
+  @override
+  void close() {}
+}
+
 void main() {
   test('Bilibili batches known UIDs and ignores mismatched rooms or restricted results', () async {
     final http = ReplayHttp([]);
@@ -417,6 +465,68 @@ void main() {
   });
 
   group('streams', () {
+    test('review: a guest still plays when optional combined-codec metadata fails', () async {
+      final replay = ReplayHttp([
+        for (final name in ['S07-guest-qn0', 'S07-guest-qn10000', ..._sessionSamples])
+          ReplaySample.load('$_root/$name'),
+      ], ignoredQuery: _ignored);
+      final site = BilibiliSite(
+        _ReviewRejectOptionalCodecs(replay),
+        additionalCodecs: () => true,
+        now: () => _now,
+        sleep: (_) async {},
+      );
+      final room = LiveRoom(platform: 'bilibili', roomId: '42062');
+      final qualities = await site.getPlayQualities(detail: room);
+      final resolution = await site.resolvePlayUrls(detail: room, quality: qualities.first);
+      expect(
+        resolution.lines,
+        isNotEmpty,
+        reason: 'working original public playback must survive optional codec/gateway failure',
+      );
+      expect(resolution.appliedQualityData, 250);
+    });
+
+    test('optional gateway deadline retains a completed answer and cancels a hung sibling', () async {
+      final replay = ReplayHttp([
+        for (final name in ['S07-guest-qn0', 'S07-guest-qn10000', ..._sessionSamples])
+          ReplaySample.load('$_root/$name'),
+      ], ignoredQuery: _ignored);
+      final http = _GatewayBudgetHttp(replay);
+      final site = BilibiliSite(http, now: () => _now, enrichmentTimeout: const Duration(seconds: 1));
+      final room = LiveRoom(platform: 'bilibili', roomId: '42062');
+      final quality = (await site.getPlayQualities(detail: room)).first;
+      final clock = Stopwatch()..start();
+      final result = await site.resolvePlayUrls(detail: room, quality: quality);
+      expect(result.appliedQualityData, 10000);
+      expect(clock.elapsed, lessThan(const Duration(seconds: 3)));
+      expect(http.peak, lessThanOrEqualTo(2));
+      await Future<void>.value();
+      expect(http.active, 0);
+      expect(http.calls.every((call) => call.cancel?.isCancelled ?? false), isTrue);
+      expect(http.calls.every((call) => call.timeout <= const Duration(seconds: 1)), isTrue);
+      expect(
+        replay.requests.where((r) => r.url.path == _playInfo).every((r) => r.url.queryParameters['codec'] == '0'),
+        isTrue,
+      );
+    });
+
+    test('optional gateway deadline with no answer preserves served public quality', () async {
+      final replay = ReplayHttp([
+        for (final name in ['S07-guest-qn0', 'S07-guest-qn10000', ..._sessionSamples])
+          ReplaySample.load('$_root/$name'),
+      ], ignoredQuery: _ignored);
+      final http = _GatewayBudgetHttp(replay, firstSucceeds: false);
+      final site = BilibiliSite(http, now: () => _now, enrichmentTimeout: const Duration(seconds: 1));
+      final room = LiveRoom(platform: 'bilibili', roomId: '42062');
+      final quality = (await site.getPlayQualities(detail: room)).first;
+      final result = await site.resolvePlayUrls(detail: room, quality: quality);
+      expect(result.appliedQualityData, 250);
+      expect(result.lines, isNotEmpty);
+      await Future<void>.value();
+      expect(http.active, 0);
+    });
+
     test('qualities from qn=0; without a gateway answer 10000 is served 250 and says so', () async {
       final setup = _setup(
         ['S07-guest-qn0', 'S07-guest-qn10000'],
@@ -471,6 +581,11 @@ void main() {
       expect((resolution.lines.single.width, resolution.lines.single.height), (1920, 1080));
       expect(resolution.lines.single.lease, isNotNull);
       expect(resolution.lines.single.url, contains('x_bluray'));
+      final requestsBeforeRecovery = _count(setup.http, _gateway);
+      final recovered = await setup.site.resolvePlayUrlsForRecoveryRaw(detail: room, quality: qualities.first);
+      expect(recovered.appliedQualityData, 250);
+      expect(_count(setup.http, _gateway), requestsBeforeRecovery, reason: 'media failure must not repeat the gateway');
+      expect(_count(setup.http, _playInfo), 3, reason: 'recovery fetches fresh ordinary media');
     });
 
     test('a signed-in viewer asks getRoomPlayInfo, not the guest gateway', () async {

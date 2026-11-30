@@ -1,18 +1,20 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/image_cache.dart';
+import 'package:pure_live/app/image_downloads.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/danmaku/gift_words.dart';
 import 'package:pure_live/shared/images.dart';
+
+part 'emote_images.dart';
 
 /// How the flying danmaku look (3.x's danmaku settings).
 @immutable
@@ -271,6 +273,11 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   final ValueNotifier<int> _frame = ValueNotifier(0);
   final _Pictures _pictures = _Pictures(96);
   late final _EmoteImages _images = _EmoteImages(() => scheduleMicrotask(_wake));
+
+  /// Aggregate resources across every live overlay, including evicted pins.
+  @visibleForTesting
+  Map<String, int> get emoteResources => _EmoteImages.pool.snapshot;
+
   StreamSubscription<LiveMessage>? _messages;
   StreamSubscription<LiveRetraction>? _retractions;
   Size _size = Size.zero;
@@ -746,6 +753,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     final pieces = <(TextPainter, TextPainter?)?>[];
     final images = <ui.Image?>[];
     final slots = <_AnimatedSlot>[];
+    final retained = <_EmoteFrames>{};
     var width = 0.0;
     var textHeight = 0.0;
     var hasEmote = false;
@@ -756,6 +764,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     )..layout();
     for (final segment in segments) {
       final frames = segment is ChatEmoteSegment ? _images.framesOf(segment) : null;
+      if (frames != null) retained.add(frames);
       // An animated emoticon is not drawn into the picture (its frames are
       // played in the painter, each on its own period); a still one is.
       final image = frames == null ? null : (frames.animated ? null : frames.first);
@@ -819,7 +828,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
         x += w;
       }
     }
-    return _Rendered(recorder.endRecording(), width, height, animatedSlots: slots);
+    return _Rendered(recorder.endRecording(), width, height, animatedSlots: slots, retained: retained.toList());
   }
 
   /// The width an animated [frames] takes at [emoteSize] high (its first
@@ -836,18 +845,29 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     final message = waiting.message;
     final text = message.message.trim();
     final url = message.gift?.iconUrl?.toString() ?? '';
+    _EmoteFrames? frames;
     ui.Image? image;
     if (url.isNotEmpty) {
       final icon = ChatEmoteSegment(url: url);
-      if (_images.ready([icon])) image = _images.imageOf(icon);
+      if (_images.ready([icon])) {
+        frames = _images.framesOf(icon);
+        image = frames?.first;
+      }
     }
     final ink = _Ink.gift(look);
     final tier = waiting.gift ?? LiveGiftTier.valuable;
     final key = (#gift, text, image == null ? '' : url, tier, ink, look.emoteSize);
-    return _pictures.take(key, () => _recordGift(text, image, ink, look.emoteSize, tier));
+    return _pictures.take(key, () => _recordGift(text, image, ink, look.emoteSize, tier, frames));
   }
 
-  _Rendered _recordGift(String text, ui.Image? image, _Ink ink, double iconSize, LiveGiftTier tier) {
+  _Rendered _recordGift(
+    String text,
+    ui.Image? image,
+    _Ink ink,
+    double iconSize,
+    LiveGiftTier tier,
+    _EmoteFrames? frames,
+  ) {
     _records++;
     final style = ink.style();
     _lastStyle = style;
@@ -936,7 +956,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     for (final painter in [fill, ?outline, ?glyphFill, ?glyphOutline]) {
       painter.dispose();
     }
-    return _Rendered(recorder.endRecording(), width, height);
+    return _Rendered(recorder.endRecording(), width, height, retained: [?frames]);
   }
 
   @override
@@ -1136,12 +1156,12 @@ final class _AnimatedSlot {
 /// the words are drawn into [picture]; the animated ones play their frames in
 /// the painter ([animatedSlots]), each on its own period.
 final class _Rendered {
-  new(this.picture, this.width, this.height, {this.animatedSlots = const []}) {
+  new(this.picture, this.width, this.height, {this.animatedSlots = const [], this.retained = const []}) {
     // The frames stay while this message may still be drawn (its pictures
     // are dropped from the emoticon cache far sooner, 64 pictures to 96
     // messages): a released frame would crash `drawImageRect`.
-    for (final slot in animatedSlots) {
-      slot.frames.retain();
+    for (final frames in retained) {
+      frames.retain();
     }
   }
 
@@ -1151,6 +1171,7 @@ final class _Rendered {
 
   /// The animated emoticons, left to right; empty when the message holds none.
   final List<_AnimatedSlot> animatedSlots;
+  final List<_EmoteFrames> retained;
 
   int _users = 0;
   bool _cached = true;
@@ -1162,8 +1183,8 @@ final class _Rendered {
     if (_freed) return;
     _freed = true;
     picture.dispose();
-    for (final slot in animatedSlots) {
-      slot.frames.release();
+    for (final frames in retained) {
+      frames.release();
     }
   }
 
@@ -1201,289 +1222,6 @@ final class _Pictures {
       rendered.evict();
     }
     _map.clear();
-  }
-}
-
-/// The frames of one emoticon picture (an animated one holds every frame, a
-/// still one its single picture) plus how long each frame stays. The flying
-/// layer draws each frame in turn, on the danmaku's own clock.
-final class _EmoteFrames {
-  new(this.frames, List<int> durationsMs)
-    : assert(frames.isNotEmpty, 'a picture has at least one frame'),
-      frameDurationsMs = List<int>.unmodifiable(
-        List<int>.generate(
-          frames.length,
-          (index) => index < durationsMs.length && durationsMs[index] > 0 ? durationsMs[index] : 100,
-        ),
-      ) {
-    totalDurationMs = frameDurationsMs.fold(0, (total, duration) => total + duration);
-  }
-
-  final List<ui.Image> frames;
-
-  /// How long each frame stays; a picture can mix fast and slow frames (GIF).
-  final List<int> frameDurationsMs;
-
-  /// One loop of the picture: the sum of [frameDurationsMs].
-  late final int totalDurationMs;
-
-  int _users = 0;
-  bool _dropped = false;
-
-  int get count => frames.length;
-
-  /// Whether it plays (more than one frame).
-  bool get animated => frames.length > 1;
-
-  /// The first frame (the width of a still one, a stand-in for an animated).
-  ui.Image get first => frames.first;
-
-  /// Still drawable: the cache keeps it, or a recorded message does.
-  bool get alive => frames.isNotEmpty && (!_dropped || _users > 0);
-
-  /// A recorded message draws it: it stays while that message is cached.
-  void retain() => _users++;
-
-  void release() {
-    if (_users > 0) _users--;
-    if (_users <= 0 && _dropped) dispose();
-  }
-
-  /// The cache drops it: freed now when no message draws it, else when the
-  /// last one goes.
-  void drop() {
-    _dropped = true;
-    if (_users <= 0) dispose();
-  }
-
-  /// The frame showing [elapsedMs] into one loop, each frame for its own
-  /// duration, wrapped at [totalDurationMs].
-  ui.Image frameAtElapsed(int elapsedMs) {
-    if (count == 1) return frames.first;
-    var remaining = elapsedMs % totalDurationMs;
-    for (var index = 0; index < count; index++) {
-      final duration = frameDurationsMs[index];
-      if (remaining < duration) return frames[index];
-      remaining -= duration;
-    }
-    return frames.last;
-  }
-
-  void dispose() {
-    for (final frame in frames) {
-      frame.dispose();
-    }
-    frames.clear();
-  }
-}
-
-/// The emoticon pictures of the flying layer, decoded once (at most 64 kept,
-/// and at most [frameBudget] frames across them). A recorded message keeps
-/// its own frames until it goes. Animated pictures (GIF, APNG, animated WebP)
-/// are split into frames, so the flying layer can play them.
-final class _EmoteImages {
-  new(this._onReady);
-
-  static const int capacity = 64;
-
-  /// The frames kept across every picture: 64 pictures of 30 frames each is
-  /// ~1900 images (hundreds of MB at 96 px high), so the cache is bounded by
-  /// frames too, not only by pictures.
-  static const int frameBudget = 320;
-
-  /// The frames kept of one picture; one loop is enough play.
-  static const int maxFrames = 32;
-
-  static const int height = 96;
-
-  final VoidCallback _onReady;
-  final LinkedHashMap<String, _EmoteFrames?> _done = LinkedHashMap();
-  final Set<String> _loading = {};
-  bool _disposed = false;
-
-  static String _keyOf(ChatEmoteSegment emote) => emote.asset.isNotEmpty ? emote.asset : emote.url;
-
-  /// A network emoticon through the app's image cache, so it follows the
-  /// app proxy as the chat list's pictures do (Q02.1); Flutter's own client
-  /// outside the app.
-  static ImageProvider _networkImage(String url) => switch (AppImageCache.manager) {
-    final manager? => CachedNetworkImageProvider(url, cacheManager: manager, headers: networkImageHeaders(url)),
-    null => NetworkImage(url),
-  };
-
-  /// The single (first) frame of [emote]; null while it loads or when it
-  /// failed. A still picture's frame; an animated one's first frame.
-  ui.Image? imageOf(ChatSegment emote) => emote is ChatEmoteSegment ? _framesOf(emote)?.first : null;
-
-  /// The frames of [emote] (a still one holds its single picture); null
-  /// while it loads or when it failed.
-  _EmoteFrames? framesOf(ChatSegment emote) => emote is ChatEmoteSegment ? _framesOf(emote) : null;
-
-  _EmoteFrames? _framesOf(ChatEmoteSegment emote) {
-    final key = _keyOf(emote);
-    if (key.isEmpty) return null;
-    // Touched on every look-up, so the map is a real LRU: the ones playing
-    // stay, the ones no message uses any more go first.
-    final frames = _done.remove(key);
-    if (frames == null) return null;
-    _done[key] = frames;
-    return frames;
-  }
-
-  /// Whether every emoticon of [segments] has loaded or failed; starts the
-  /// loads that are missing.
-  bool ready(List<ChatSegment> segments) {
-    var ready = true;
-    for (final segment in segments) {
-      if (segment is! ChatEmoteSegment) continue;
-      final key = _keyOf(segment);
-      if (key.isEmpty || _done.containsKey(key)) continue;
-      ready = false;
-      if (_loading.add(key)) _load(key, segment);
-    }
-    return ready;
-  }
-
-  void _load(String key, ChatEmoteSegment emote) {
-    // Bundled assets are single pictures: the ordinary decode. A network one
-    // is read from the download service's bytes, so an animated one (GIF,
-    // APNG, WebP) splits into frames the flying layer plays; a still one
-    // stays one frame.
-    if (emote.asset.isNotEmpty) {
-      _loadAsset(key, emote);
-      return;
-    }
-    unawaited(_decodeFrames(emote).then(_finish(key)));
-  }
-
-  /// The bundled path: a single frame at the line's height.
-  void _loadAsset(String key, ChatEmoteSegment emote) {
-    final provider = ResizeImage(AssetImage(emote.asset), height: height).resolve(ImageConfiguration.empty);
-    late final ImageStreamListener listener;
-    listener = ImageStreamListener(
-      (info, _) {
-        final first = info.image.clone();
-        info.dispose();
-        _finish(key)(_EmoteFrames([first], const []));
-        provider.removeListener(listener);
-      },
-      onError: (e, _) {
-        provider.removeListener(listener);
-        _loading.remove(key);
-        _finish(key)(null);
-      },
-    );
-    provider.addListener(listener);
-  }
-
-  /// Finishes a load under [key] (LRU, then repaints the waiting message).
-  void Function(_EmoteFrames?) _finish(String key) => (frames) {
-    _loading.remove(key);
-    if (_disposed) {
-      frames?.dispose();
-      return;
-    }
-    _done[key] = frames;
-    // Bounded by pictures and by frames: a message cached here may still
-    // draw the frames it took (they are retained, [_EmoteFrames.drop]).
-    while (_done.length > capacity || _framesKept() > frameBudget) {
-      if (_done.length == 1) break;
-      final oldest = _done.keys.first;
-      if (oldest == key) break;
-      _done.remove(oldest)?.drop();
-    }
-    _onReady();
-  };
-
-  /// The frames kept across every picture.
-  int _framesKept() {
-    var kept = 0;
-    for (final frames in _done.values) {
-      kept += frames?.count ?? 0;
-    }
-    return kept;
-  }
-
-  /// The picture's frames (its bytes through the app's cache manager, the
-  /// download service keeps them on disk). A still picture decodes once, at
-  /// the line's height; an animated one splits into its frames ([maxFrames]
-  /// at most); the provider's first frame is the answer only when the bytes
-  /// cannot be read, or are not a picture.
-  Future<_EmoteFrames?> _decodeFrames(ChatEmoteSegment emote) async {
-    final bytes = await _bytesOf(emote.url);
-    if (bytes != null) {
-      final frames = <ui.Image>[];
-      final durationsMs = <int>[];
-      ui.Codec? codec;
-      try {
-        codec = await ui.instantiateImageCodec(bytes, targetHeight: height, allowUpscaling: false);
-        final total = math.min(codec.frameCount, maxFrames);
-        for (var index = 0; index < total; index++) {
-          final info = await codec.getNextFrame();
-          final image = info.image.clone();
-          info.image.dispose();
-          frames.add(image);
-          final duration = info.duration.inMilliseconds;
-          durationsMs.add(duration > 0 ? duration : 100);
-        }
-        if (frames.isNotEmpty) return _EmoteFrames(frames, durationsMs);
-      } on Object {
-        // Not decodable from the cached bytes: the provider's frame below.
-        // Frames decoded before the failure must not leak.
-        for (final frame in frames) {
-          frame.dispose();
-        }
-        frames.clear();
-        durationsMs.clear();
-      } finally {
-        codec?.dispose();
-      }
-    }
-    final first = await _firstFrame(_networkImage(emote.url));
-    return first == null ? null : _EmoteFrames([first], const []);
-  }
-
-  /// The provider's single frame at the line's height (a stand-in while the
-  /// frames decode, and the whole answer when there is one frame); null when
-  /// it cannot be read.
-  Future<ui.Image?> _firstFrame(ImageProvider provider) async {
-    final stream = ResizeImage(provider, height: height).resolve(ImageConfiguration.empty);
-    final done = Completer<ui.Image?>();
-    final listener = ImageStreamListener(
-      (info, _) {
-        done.complete(info.image.clone());
-        info.dispose();
-      },
-      onError: (_, _) {
-        if (!done.isCompleted) done.complete(null);
-      },
-    );
-    stream.addListener(listener);
-    final frame = await done.future;
-    stream.removeListener(listener);
-    return frame;
-  }
-
-  /// The picture's bytes through the app's cache manager (its download service
-  /// keeps them on disk); null when there is none.
-  Future<Uint8List?> _bytesOf(String url) async {
-    final manager = AppImageCache.manager;
-    if (manager == null) return null;
-    try {
-      var info = await manager.getFileFromCache(url);
-      info ??= await manager.downloadFile(url, authHeaders: networkImageHeaders(url));
-      return await info.file.readAsBytes();
-    } on Object {
-      return null;
-    }
-  }
-
-  void dispose() {
-    _disposed = true;
-    for (final frames in _done.values) {
-      frames?.drop();
-    }
-    _done.clear();
   }
 }
 

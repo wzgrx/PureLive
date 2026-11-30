@@ -1,3 +1,5 @@
+> 历史贡献方案：保留原作者分析。本轮资源管理、完整动画和回退合同已在V02.96重构，以任务README、record及实际代码为准。下文旧预算和实现描述不代表最终交付。
+
 # Animated emoticons in the flying danmaku layer: cause and fix
 
 Branch: `feat/fly-danmu-image-animated` (based on `c0932e89`).

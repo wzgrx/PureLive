@@ -184,15 +184,21 @@ final class PlaybackPlan {
       );
     }
     final lines = resolution.normalized().lines;
-    // The wanted codec first, then the lines whose codec is unknown (HLS
-    // may carry anything), then the lines known to be another codec — each
-    // group keeps the platform's order, so H.264 (the default) behaves
-    // exactly like the old "move HEVC behind".
+    // Confirmed matches first, then matching request hints and unknown lines.
+    // A hint affects preference only; it must never change transport routing.
     final ordered = codec == VideoCodecs.auto
         ? lines
         : [
             ...lines.where((line) => VideoCodecs.matches(line.codec, codec)),
-            ...lines.where((line) => VideoCodecs.normalize(line.codec) == null),
+            ...lines.where(
+              (line) => VideoCodecs.normalize(line.codec) == null && VideoCodecs.matches(line.requestedCodec, codec),
+            ),
+            ...lines.where(
+              (line) => VideoCodecs.normalize(line.codec) == null && VideoCodecs.normalize(line.requestedCodec) == null,
+            ),
+            ...lines.where(
+              (line) => VideoCodecs.normalize(line.codec) == null && VideoCodecs.knownOther(line.requestedCodec, codec),
+            ),
             ...lines.where((line) => VideoCodecs.knownOther(line.codec, codec)),
           ];
     return PlaybackPlan(
