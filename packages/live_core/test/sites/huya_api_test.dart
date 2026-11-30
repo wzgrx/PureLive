@@ -813,11 +813,25 @@ void main() {
       final flv = _line(StreamFormat.flv, 'https://al.flv.huya.com/src');
       expect(HuyaApi.mediaUrl(flv, antiCode: 'a=1&codec=265', bitRate: 0).queryParameters['codec'], '264');
       expect(HuyaApi.mediaUrl(flv, antiCode: 'a=1&codec=264', bitRate: 0, hevc: true).queryParameters['codec'], '265');
-      // codec=265 asks for HEVC; a room without an HEVC transcode may still
-      // answer H.264, but the URL itself says HEVC.
-      expect(HuyaApi.codecOf(Uri.parse('https://x/y.flv?codec=265')), 'hevc');
+      // codec=265 only asks for HEVC: a room without an HEVC transcode still
+      // answers H.264, so the output codec stays unknown until decoding.
+      expect(HuyaApi.codecOf(Uri.parse('https://x/y.flv?codec=265')), isNull);
+      expect(HuyaApi.requestedCodecOf(Uri.parse('https://x/y.flv?codec=265')), 'hevc');
       expect(HuyaApi.codecOf(Uri.parse('https://x/y.flv?codec=264')), 'avc');
+      expect(HuyaApi.requestedCodecOf(Uri.parse('https://x/y.flv?codec=264')), 'avc');
       expect(HuyaApi.codecOf(Uri.parse('https://x/y.flv?wsSecret=a')), isNull);
+      expect(HuyaApi.requestedCodecOf(Uri.parse('https://x/y.flv?wsSecret=a')), isNull);
+    });
+
+    test('a room without an HEVC transcode: codec=265 is a request, its 264 sibling the AVC fallback', () {
+      // The CDN may answer H.264 to a codec=265 URL, so neither URL is a
+      // confirmed codec; the pair stays distinguishable by the request only.
+      final hevc = Uri.parse('https://al.flv.huya.com/src/x.flv?codec=265');
+      final avc = Uri.parse('https://al.flv.huya.com/src/x.flv?codec=264');
+      expect(HuyaApi.codecOf(hevc), isNull, reason: 'requested HEVC is not confirmed output');
+      expect(HuyaApi.requestedCodecOf(hevc), 'hevc');
+      expect(HuyaApi.codecOf(avc), 'avc', reason: 'the AVC sibling is the fallback');
+      expect(HuyaApi.requestedCodecOf(avc), 'avc');
     });
 
     test('with hevc (Prefer H.264 off) an FLV line asks for codec=265, HLS stays on 264', () {
@@ -860,9 +874,10 @@ void main() {
       );
       expect(
         HuyaApi.codecOf(Uri.parse('https://al.hls.huya.com/src/x.m3u8?codec=265')),
-        'hevc',
-        reason: 'without a format the URL is all there is',
+        isNull,
+        reason: 'without a format a codec=265 query only requests HEVC',
       );
+      expect(HuyaApi.requestedCodecOf(Uri.parse('https://al.hls.huya.com/src/x.m3u8?codec=265')), 'hevc');
     });
 
     test('only http bases on huya.com become https', () {

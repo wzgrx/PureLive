@@ -664,7 +664,12 @@ final class HuyaSite extends LiveSite
     final url = HuyaApi.mediaUrl(line, antiCode: signed.antiCode, bitRate: bitRate, hevc: hevc);
     final lease = HuyaApi.lease(url, builtAt: _now(), token: signed.window);
     final text = url.toString();
+    // `codec` is confirmed output; `requested` is only what the URL asks for,
+    // enough to keep an AVC/HEVC pair apart in lineId (fallback and recovery
+    // identify a line by it). HEVC is requested, not confirmed, so `codec`
+    // stays null until the decoded picture names it.
     final codec = HuyaApi.codecOf(url, format: line.format);
+    final requested = HuyaApi.requestedCodecOf(url, format: line.format);
     _rememberLease(text, lease);
     return (
       line: LivePlayLine(
@@ -672,12 +677,9 @@ final class HuyaSite extends LiveSite
         headers: HuyaApi.mediaHeaders(roomId, userAgent: playUserAgent, cookie: _login()),
         format: line.format,
         codec: codec,
-        // Under one CDN and format AVC and HEVC are two lines (fallback and
-        // recovery identify a line by lineId), so lineId carries the codec
-        // when known and no suffix when it is not.
         lineId:
             '${line.cdnType}|${line.format.name}|${HuyaApi.isNativeFlv(url) ? 'native' : 'web'}'
-            '${codec == null ? '' : '|$codec'}',
+            '${requested == null ? '' : '|$requested'}',
         lease: lease,
       ),
       error: null,
