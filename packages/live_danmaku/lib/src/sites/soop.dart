@@ -259,16 +259,27 @@ abstract final class SoopDanmakuProtocol {
     );
   }
 
+  /// One compiled keyword pattern per room table: chat decodes every frame,
+  /// and the table does not change for the room, so the alternation is
+  /// built once rather than per line (D04.2's per-message `RegExp`).
+  static final Expando<RegExp> _emotePatterns = Expando<RegExp>('soop emote pattern');
+
   /// The signature-emoticon keywords of [text] that [table] has, each once,
   /// in the order they are named: a keyword is a plain word (the room's
   /// `title`, e.g. `선글라스`), so its first run in the text names it.
   static List<LiveEmote> codeEmotes(String text, Map<String, String> table) {
+    if (table.isEmpty || text.isEmpty) return const [];
+    final pattern = _emotePatterns[table] ??= RegExp(
+      table.entries
+          .where((entry) => entry.key.isNotEmpty && entry.value.isNotEmpty)
+          .map((entry) => RegExp.escape(entry.key))
+          .join('|'),
+    );
     final named = <String, String>{
       for (final MapEntry(:key, :value) in table.entries)
         if (key.isNotEmpty && value.isNotEmpty && text.contains(key)) key: value,
     };
     if (named.isEmpty) return const [];
-    final pattern = RegExp(named.keys.map(RegExp.escape).join('|'));
     final seen = <String>{};
     return [
       for (final match in pattern.allMatches(text))
