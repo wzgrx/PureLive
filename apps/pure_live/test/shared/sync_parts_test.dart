@@ -35,6 +35,9 @@ void main() {
       SyncPart.tags,
       SyncPart.keywords,
       SyncPart.users,
+      SyncPart.roomNotes,
+      SyncPart.roomAssociations,
+      SyncPart.markedUsers,
     ]);
     final sensitive = await BackupService(store).exportAll(includeSensitiveData: true);
     expect(syncPartsIn(sensitive), containsAll([SyncPart.webdav, SyncPart.accounts]));
@@ -51,7 +54,7 @@ void main() {
     final source = await _filled(room: '2', word: 'noise');
     final target = await _filled();
     final picked = pickSyncParts(await BackupService(source).exportAll(), {SyncPart.follows});
-    expect(picked.keys.toSet(), {'backupVersion', 'sensitiveDataIncluded', 'favorite'});
+    expect(picked.keys.toSet(), {'backupVersion', 'sensitiveDataIncluded', 'settingsIncluded', 'favorite'});
     expect((picked['favorite']! as Map).keys, ['favoriteRooms']);
     expect(syncSectionsOf(picked), ['favorite']);
     expect(syncPartsIn(picked), [SyncPart.follows]);

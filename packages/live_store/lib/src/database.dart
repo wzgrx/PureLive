@@ -43,6 +43,15 @@ abstract final class StoreTables {
   /// The local interaction's history (D08.1): local danmaku, gifts, coins
   /// added, one row each. Schema 2.
   static const localEvents = 'local_events';
+
+  /// Independent user room notes.
+  static const roomNotes = 'room_notes';
+
+  /// Explicit symmetric room associations.
+  static const roomAssociations = 'room_associations';
+
+  /// Platform-scoped marked chat senders.
+  static const markedChatUsers = 'marked_chat_users';
 }
 
 const List<String> _schema = [
@@ -58,6 +67,7 @@ const List<String> _schema = [
   'CREATE TABLE meta (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)',
   'CREATE TABLE legacy_values (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)',
   ..._localEventsSchema,
+  ..._roomToolsSchema,
 ];
 
 /// Schema 2 (D08.1): the local interaction's history. `id` never comes back
@@ -72,6 +82,13 @@ const String _localEventsTable =
 const List<String> _localEventsSchema = [
   _localEventsTable,
   'CREATE INDEX local_events_room ON local_events (platform, room_id, at)',
+];
+
+const List<String> _roomToolsSchema = [
+  'CREATE TABLE room_notes (identity TEXT NOT NULL PRIMARY KEY, room TEXT NOT NULL, note TEXT NOT NULL, updated INTEGER NOT NULL)',
+  'CREATE TABLE room_associations (identity TEXT NOT NULL PRIMARY KEY, group_id TEXT NOT NULL, position INTEGER NOT NULL, room TEXT NOT NULL)',
+  'CREATE INDEX room_associations_group ON room_associations (group_id, position)',
+  'CREATE TABLE marked_chat_users (platform TEXT NOT NULL, user_id TEXT NOT NULL, name TEXT NOT NULL, style TEXT NOT NULL, PRIMARY KEY (platform, user_id))',
 ];
 
 /// The SQLite database behind `LiveStore`, written with drift's raw SQL API
@@ -100,9 +117,9 @@ final class StoreDatabase extends GeneratedDatabase {
   /// process's.
   static const Duration busyTimeout = Duration(seconds: 5);
 
-  /// 1: 4.0.0's tables; 2: `local_events` (D08.1).
+  /// 1: 4.0.0; 2: local events; 3: independent room annotations.
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -117,6 +134,11 @@ final class StoreDatabase extends GeneratedDatabase {
     onUpgrade: (_, from, to) async {
       if (from < 2) {
         for (final statement in _localEventsSchema) {
+          await customStatement(statement);
+        }
+      }
+      if (from < 3) {
+        for (final statement in _roomToolsSchema) {
           await customStatement(statement);
         }
       }

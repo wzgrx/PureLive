@@ -34,7 +34,16 @@ String restorePartText(RestorePart part, RestoreMode mode) {
             args: {'added': '${part.added}', 'removed': '${part.removed}'},
           ),
         };
-  return i18n('backup_preview_part', args: {'part': i18n(part.kind.labelKey), 'counts': counts, 'detail': detail});
+  return i18n(
+    'backup_preview_part',
+    args: {
+      'part': i18n(part.kind.labelKey),
+      'counts': counts,
+      'detail': part.updated > 0 && (effective == RestoreMode.replace || part.mergeUpdates)
+          ? '$detail · ${i18n('backup_preview_updated', args: {'count': '${part.updated}'})}'
+          : detail,
+    },
+  );
 }
 
 /// Shows what restoring [fileName] changes and asks to go on. The parts the

@@ -149,31 +149,32 @@ Future<void> restoreBackup(
   Set<SyncPart>? parts,
   RestoreMode mode = RestoreMode.merge,
 }) async {
+  final data = onlySyncParts(json, parts);
   // 合并 is a union ([mergeBackup]): the file's lists join the device's, its
   // single values overwrite. 覆盖 empties the ticked parts first, then
   // writes the file's ([BackupService.restoreAll]), so what the file does
   // not hold stays empty.
   if (mode == RestoreMode.merge) {
-    await mergeBackup(service, store, json, scope, iptv: iptv);
+    await mergeBackup(service, store, data, scope, iptv: iptv);
     return;
   }
   if (scope == BackupScope.follows) {
-    await service.restoreFollows(json);
+    await service.restoreFollows(data);
     return;
   }
   final settings = parts == null || parts.contains(SyncPart.settings);
   // Parse everything the file carries before the first write: a malformed
   // section must not leave the ticked parts cleared.
-  final words = settings ? searchWordsIn(json) : null;
-  final library = settings ? iptvBackupIn(json) : null;
-  final session = settings ? multiviewSessionIn(json) : null;
+  final words = settings ? searchWordsIn(data) : null;
+  final library = settings ? iptvBackupIn(data) : null;
+  final session = settings ? multiviewSessionIn(data) : null;
   // One protected operation: check, clear, write and the app's own parts
   // share the restore lock and the database transaction, so a rejected
   // file, an unsealable cookie or a failed write leaves the device as it
   // was.
   await service.restoreAll(
-    json,
-    clear: () => clearRestoredParts(store, parts: parts, json: json, iptv: iptv),
+    data,
+    clear: () => clearRestoredParts(store, parts: parts, json: data, iptv: iptv),
     after: () async {
       if (!settings) return;
       if (words != null) await store.meta.set(SearchHistory.key, jsonEncode(words));
@@ -214,6 +215,16 @@ Future<void> clearRestoredParts(
   if (on(SyncPart.webdav)) await store.webdav.replaceAll(const []);
   if (on(SyncPart.accounts)) await store.secrets.clearCookies();
   if (on(SyncPart.localEvents)) await store.localEvents.clear();
+  // Older backups have no annotation sections and must preserve them.
+  if (on(SyncPart.roomNotes) && (file == null || file.containsKey(RoomToolsStore.notesSection))) {
+    await store.roomTools.replaceNotes(const []);
+  }
+  if (on(SyncPart.roomAssociations) && (file == null || file.containsKey(RoomToolsStore.associationsSection))) {
+    await store.roomTools.replaceAssociations(const []);
+  }
+  if (on(SyncPart.markedUsers) && (file == null || file.containsKey(RoomToolsStore.usersSection))) {
+    await store.roomTools.replaceMarkedUsers(const []);
+  }
   if (on(SyncPart.settings) && (file == null || iptvBackupIn(file) == null)) {
     final library = iptv ?? StoreIptvLibrary(store);
     for (final playlist in await library.playlists()) {
@@ -302,7 +313,16 @@ enum RestorePartKind {
   multiview('backup_part_multiview'),
 
   /// The local interaction's history (D08.1).
-  localEvents('backup_part_local_events');
+  localEvents('backup_part_local_events'),
+
+  /// Independent room notes.
+  roomNotes('backup_part_room_notes'),
+
+  /// Room association memberships.
+  roomAssociations('backup_part_room_associations'),
+
+  /// Platform-scoped marked senders.
+  markedUsers('backup_part_marked_users');
 
   new(this.labelKey);
 
@@ -319,7 +339,9 @@ final class RestorePart {
     required this.incoming,
     this.added = 0,
     this.removed = 0,
+    this.updated = 0,
     this.union = true,
+    this.mergeUpdates = false,
   });
 
   /// Compares the [current] entries with the [incoming] ones by [key];
@@ -331,9 +353,14 @@ final class RestorePart {
     List<T> incoming,
     String? Function(T) key, {
     bool union = true,
+    bool mergeUpdates = false,
+    Object? Function(T)? content,
   }) {
     final now = {for (final item in current) ?key(item)};
     final next = {for (final item in incoming) ?key(item)};
+    final previousContent = content == null
+        ? const <String, Object?>{}
+        : {for (final item in current) ?key(item): content(item)};
     return RestorePart(
       kind: kind,
       current: current.length,
@@ -341,6 +368,14 @@ final class RestorePart {
       added: next.difference(now).length,
       removed: now.difference(next).length,
       union: union,
+      mergeUpdates: mergeUpdates,
+      updated: content == null
+          ? 0
+          : [
+              for (final item in incoming)
+                if (key(item) case final id? when previousContent.containsKey(id))
+                  if (previousContent[id] != content(item)) id,
+            ].length,
     );
   }
 
@@ -359,6 +394,12 @@ final class RestorePart {
   /// Entries the restore removes.
   final int removed;
 
+  /// Existing identities whose user-authored content or links would change.
+  final int updated;
+
+  /// A merge can update relations among existing identities, not only add ids.
+  final bool mergeUpdates;
+
   /// Entries after a 合并 restore: the union, what is here plus what the
   /// file adds (a 覆盖 restore ends at [incoming] instead).
   int get merged => current + added;
@@ -368,11 +409,12 @@ final class RestorePart {
   final bool union;
 
   /// Whether the restore leaves the part as it is.
-  bool get unchanged => added == 0 && removed == 0 && current == incoming;
+  bool get unchanged => added == 0 && removed == 0 && updated == 0 && current == incoming;
 
   /// Whether a [mode] restore leaves the part as it is: 合并 only adds, so
   /// a list with nothing new stays; a one-value part is compared like 覆盖.
-  bool unchangedIn(RestoreMode mode) => mode == RestoreMode.merge && union ? added == 0 : unchanged;
+  bool unchangedIn(RestoreMode mode) =>
+      mode == RestoreMode.merge && union ? added == 0 && (!mergeUpdates || updated == 0) : unchanged;
 }
 
 /// What a restore would change, shown before it runs (new in v4: 3.x only
@@ -526,6 +568,60 @@ Future<RestorePreview> previewRestore(
     parts.add(RestorePart.compare(RestorePartKind.localEvents, await store.localEvents.all(), events, key));
   } else {
     kept.add(RestorePartKind.localEvents);
+  }
+  if (RoomToolsStore.notesInBackup(json) case final notes?) {
+    parts.add(
+      RestorePart.compare(
+        RestorePartKind.roomNotes,
+        await store.roomTools.notes(),
+        notes,
+        (v) => v.key,
+        content: (v) => v.text,
+      ),
+    );
+  } else {
+    kept.add(RestorePartKind.roomNotes);
+  }
+  if (RoomToolsStore.usersInBackup(json) case final users?) {
+    parts.add(
+      RestorePart.compare(
+        RestorePartKind.markedUsers,
+        await store.roomTools.markedUsers(),
+        users,
+        (v) => v.key,
+        content: (v) => (v.name, v.style),
+      ),
+    );
+  } else {
+    kept.add(RestorePartKind.markedUsers);
+  }
+  if (RoomToolsStore.associationsInBackup(json) case final groups?) {
+    final current = await store.roomTools.associations();
+    Map<String, String> membershipOf(List<RoomAssociationGroup> groups) {
+      final result = <String, String>{};
+      for (final group in groups) {
+        final signature = (group.rooms.map((v) => v.identityKey).toList()..sort()).join('\u0000');
+        for (final room in group.rooms) {
+          result[room.identityKey] = signature;
+        }
+      }
+      return result;
+    }
+
+    final currentMembership = membershipOf(current);
+    final nextMembership = membershipOf(groups);
+    parts.add(
+      RestorePart.compare(
+        RestorePartKind.roomAssociations,
+        [for (final entry in currentMembership.entries) (id: entry.key, members: entry.value)],
+        [for (final entry in nextMembership.entries) (id: entry.key, members: entry.value)],
+        (v) => v.id,
+        mergeUpdates: true,
+        content: (v) => v.members,
+      ),
+    );
+  } else {
+    kept.add(RestorePartKind.roomAssociations);
   }
   if (multiviewSessionIn(json) case final session?) {
     final current = _multiviewRooms(await readMultiviewSession(store.meta));

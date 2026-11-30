@@ -24,10 +24,17 @@ Future<void> mergeBackup(
   BackupScope scope, {
   IptvLibrary? iptv,
 }) => service.runExclusive(() async {
+  BackupService.checkVersion(json);
   final snapshot = LegacySnapshot.fromBackup(json);
+  final notes = scope == BackupScope.follows ? null : RoomToolsStore.notesInBackup(json);
+  final associations = scope == BackupScope.follows ? null : RoomToolsStore.associationsInBackup(json);
+  final markedUsers = scope == BackupScope.follows ? null : RoomToolsStore.usersInBackup(json);
   if (snapshot.follows case final rooms?) await _unionFollows(store, rooms);
   if (snapshot.followAreas case final areas?) await _unionAreas(store, areas);
   if (scope == BackupScope.follows) return;
+  if (notes != null) await store.roomTools.mergeNotes(notes);
+  if (associations != null) await store.roomTools.mergeAssociations(associations);
+  if (markedUsers != null) await store.roomTools.mergeMarkedUsers(markedUsers);
   await store.settings.setAll(snapshot.settings);
   if (snapshot.history case final rooms?) await _unionHistory(store, rooms);
   if (snapshot.tags != null || snapshot.roomTags != null) {

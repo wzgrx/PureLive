@@ -7,6 +7,7 @@ import 'package:live_store/src/database.dart';
 import 'package:live_store/src/legacy/legacy_rules.dart';
 import 'package:live_store/src/local_events.dart';
 import 'package:live_store/src/room_schedule.dart';
+import 'package:live_store/src/room_tools.dart';
 import 'package:live_store/src/rooms.dart';
 import 'package:live_store/src/saved_room_queue.dart';
 import 'package:live_store/src/secrets.dart';
@@ -106,7 +107,8 @@ final class LiveStore {
       localEvents = LocalEventStore(database),
       meta = MetaStore(database),
       savedRoomQueue = SavedRoomQueueStore(database),
-      roomSchedules = RoomScheduleStore(database);
+      roomSchedules = RoomScheduleStore(database),
+      roomTools = RoomToolsStore(database, now: now);
 
   /// Opens (or creates) the store in [directory] (`<directory>/pure_live.db`)
   /// with the platform's [cipher]. Settings and secrets are loaded before
@@ -238,6 +240,9 @@ final class LiveStore {
 
   /// Scheduled room opens and reminders.
   final RoomScheduleStore roomSchedules;
+
+  /// User-authored room notes, associations and marked chat senders.
+  final RoomToolsStore roomTools;
 
   /// Closes the database.
   Future<void> close() async {
