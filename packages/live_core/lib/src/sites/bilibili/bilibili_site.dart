@@ -26,6 +26,11 @@ const _sessionLifetime = Duration(hours: 6);
 /// the two ranked recommendation attempts.
 const _retryDelay = Duration(milliseconds: 180);
 
+/// A short, bounded attempt for optional guest-gateway work: extra-codec
+/// metadata and each play-gateway answer. A failure or a hang falls back to
+/// the original getRoomPlayInfo path instead of holding playback.
+const _guestAttemptTimeout = Duration(seconds: 3);
+
 final RegExp _controlCharacters = RegExp(r'[\u0000-\u001F\u007F]');
 
 /// The long room id a room's stream and danmaku requests use (a room asked
@@ -58,11 +63,13 @@ final class BilibiliSite extends LiveSite
     bool Function()? additionalCodecs,
     DateTime Function()? now,
     Future<void> Function(Duration)? sleep,
+    Duration? attemptTimeout,
   }) : _storedUid = storedUid ?? (() => 0),
        _preferRaw = preferRaw ?? (() => false),
        _additionalCodecs = additionalCodecs ?? (() => false),
        _now = now ?? DateTime.now,
-       _sleep = sleep ?? Future<void>.delayed;
+       _sleep = sleep ?? Future<void>.delayed,
+       _attemptTimeout = attemptTimeout ?? _guestAttemptTimeout;
 
   /// Transport.
   final LiveHttp http;
@@ -73,6 +80,7 @@ final class BilibiliSite extends LiveSite
   final bool Function() _additionalCodecs;
   final DateTime Function() _now;
   final Future<void> Function(Duration) _sleep;
+  final Duration _attemptTimeout;
   _Session? _session;
   final Map<String, String> _longIds = {};
   ({BilibiliGiftCatalog catalog, DateTime at})? _gifts;
@@ -187,8 +195,15 @@ final class BilibiliSite extends LiveSite
     }
   }
 
-  Future<LiveResponse> _get(Uri url, String cookie) =>
-      _send(LiveRequest(site: _site, url: url, headers: _headers(cookie)));
+  Future<LiveResponse> _get(Uri url, String cookie, {Duration? timeout, CancelToken? cancel}) => _send(
+    LiveRequest(
+      site: _site,
+      url: url,
+      headers: _headers(cookie),
+      timeout: timeout ?? defaultRequestTimeout,
+      cancel: cancel,
+    ),
+  );
 
   Future<LiveResponse> _unsigned(Uri url) async => await _get(url, await _cookie(_current()));
 
@@ -484,15 +499,11 @@ final class BilibiliSite extends LiveSite
   Future<List<LivePlayQuality>> getPlayQualities({required LiveRoom detail}) async {
     final data = (await _play(_longId(detail), 0)).data;
     if (data == null) return const [BilibiliApi.carouselQuality];
-    final qualities = BilibiliApi.qualities(data);
-    // Signed out: only the gateway serves Blu-ray and above (getRoomPlayInfo
-    // falls back to 250), so mark those tiers as guest previews in the menu.
-    // A signed-in viewer gets them directly, unmarked.
-    if (_uid(_current()) > 0) return qualities;
-    return [
-      for (final quality in qualities)
-        if (jsonInt(quality.data) case final qn? when qn >= BilibiliApi.bluRayQn) quality.withGateway() else quality,
-    ];
+    // A tier id alone does not prove the signed-out gateway serves it: the
+    // "免登录" hint comes from a gateway resolution
+    // (`LivePlayUrlResolution.gateway`), so a failed gateway does not leave a
+    // false label and a signed-in viewer stays unmarked.
+    return BilibiliApi.qualities(data);
   }
 
   @override
@@ -515,10 +526,14 @@ final class BilibiliSite extends LiveSite
     // the gateway then has to be asked once per stream name.
     final guest = _uid(_current()) == 0;
     final aboveBluRay = guest && requested != null && requested >= BilibiliApi.bluRayQn;
-    final play = await _play(longId, quality.data, additionalCodecs: aboveBluRay);
+    // The extra codec metadata is optional and bounded: when it fails, the
+    // original codec=0 request is fetched instead and the gateway is not
+    // consulted, so the anonymous getRoomPlayInfo path always stays usable.
+    final optional = aboveBluRay ? await _guestPlay(longId, quality.data) : null;
+    final play = optional?.play ?? await _play(longId, quality.data);
     final data = play.data;
     if (data == null) return await _carousel(longId);
-    if (aboveBluRay) {
+    if (aboveBluRay && optional!.enriched) {
       try {
         if (await _gateway(longId, data, requested) case final gateway? when gateway.lines.isNotEmpty) return gateway;
       } on SiteError {
@@ -555,6 +570,33 @@ final class BilibiliSite extends LiveSite
     );
   }
 
+  /// The optional extra-codec `getRoomPlayInfo` of a guest asking Blu-ray or
+  /// above, bounded by [_attemptTimeout]. A timeout, risk control or any
+  /// other site error cancels it and fetches the original codec=0 response
+  /// instead; cancellation always escapes. `enriched` says whether the
+  /// gateway may use the metadata (`false` after the public fallback).
+  Future<({({Map<String, dynamic>? data, DateTime issuedAt, String cookie}) play, bool enriched})> _guestPlay(
+    String longId,
+    Object? qn,
+  ) async {
+    final cancel = CancelToken();
+    try {
+      final rich = await _play(
+        longId,
+        qn,
+        additionalCodecs: true,
+        timeout: _attemptTimeout,
+        cancel: cancel,
+      ).timeout(_attemptTimeout);
+      return (play: rich, enriched: true);
+    } on TimeoutException {
+      cancel.cancel();
+    } on SiteError {
+      cancel.cancel();
+    }
+    return (play: await _play(longId, qn), enriched: false);
+  }
+
   /// The Blu-ray-and-above lines: `play-gateway/master/url` is asked for
   /// every stream name at once (FLV/HLS and AVC/HEVC have different names,
   /// and answers may declare different tiers and pathways), then all
@@ -565,7 +607,9 @@ final class BilibiliSite extends LiveSite
     final cookie = await _cookie(_current());
     final names = BilibiliApi.streamNames(data);
     if (names.isEmpty) return null;
-    final responses = await Future.wait([for (final name in names) _gatewayAnswer(longId, name, cookie, requestedQn)]);
+    final responses = await Future.wait([
+      for (final name in names) _gatewayAnswer(longId, name, cookie, requestedQn),
+    ], eagerError: true);
     final variants = <BilibiliGatewayVariant>[
       for (final response in responses)
         if (response != null) ...BilibiliApi.gatewayVariants(response),
@@ -577,9 +621,18 @@ final class BilibiliSite extends LiveSite
   /// The gateway answer for one stream name; a failure or an empty answer
   /// is null, so the concurrent batch never throws.
   Future<String?> _gatewayAnswer(String longId, String name, String cookie, int requestedQn) async {
+    final cancel = CancelToken();
     try {
-      final response = await _get(BilibiliApi.playGatewayUrl(longId, name, qn: requestedQn), cookie);
+      final response = await _get(
+        BilibiliApi.playGatewayUrl(longId, name, qn: requestedQn),
+        cookie,
+        timeout: _attemptTimeout,
+        cancel: cancel,
+      ).timeout(_attemptTimeout);
       return response.text;
+    } on TimeoutException {
+      cancel.cancel();
+      return null;
     } on SiteError {
       return null;
     }
@@ -608,6 +661,8 @@ final class BilibiliSite extends LiveSite
     String longId,
     Object? qn, {
     bool additionalCodecs = false,
+    Duration? timeout,
+    CancelToken? cancel,
   }) async {
     final cookie = await _cookie(_current());
     final response = await _get(
@@ -625,6 +680,8 @@ final class BilibiliSite extends LiveSite
         'no_playurl': '0',
       }),
       cookie,
+      timeout: timeout,
+      cancel: cancel,
     );
     final issuedAt = _now();
     if (BilibiliApi.carouselWithoutStream(response.text, status: response.status)) {

@@ -861,7 +861,8 @@ class MultiviewController extends ChangeNotifier {
       if (at != cell._qualityIndex ||
           shown.quality != served.quality ||
           '${shown.selectionId}' != '${served.selectionId}' ||
-          shown.isPlaybackUnconfirmed != served.isPlaybackUnconfirmed) {
+          shown.isPlaybackUnconfirmed != served.isPlaybackUnconfirmed ||
+          shown.gateway != served.gateway) {
         cell
           .._qualities = List.unmodifiable(List.of(cell._qualities)..[at] = served)
           .._qualityIndex = at;

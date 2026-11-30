@@ -914,20 +914,24 @@ abstract final class BilibiliApi {
         : codes.where((qn) => qn < requestedQn).fold<int?>(null, (best, qn) => best == null || qn > best ? qn : best) ??
               codes.reduce((a, b) => a < b ? a : b);
     final headers = mediaHeaders(roomId);
-    return LivePlayUrlResolution.lines([
-      for (final variant in merged)
-        if (variant.qn == served)
-          LivePlayLine(
-            variant.url.toString(),
-            headers: headers,
-            format: StreamFormat.hls,
-            codec: variant.codec,
-            lineId: '${variant.url.host}|gateway|$served|${variant.url.path}|${variant.codec ?? '?'}',
-            lease: lease(variant.url, issuedAt),
-            width: variant.width,
-            height: variant.height,
-          ),
-    ], appliedQualityData: served);
+    return LivePlayUrlResolution.lines(
+      [
+        for (final variant in merged)
+          if (variant.qn == served)
+            LivePlayLine(
+              variant.url.toString(),
+              headers: headers,
+              format: StreamFormat.hls,
+              codec: variant.codec,
+              lineId: '${variant.url.host}|gateway|$served|${variant.url.path}|${variant.codec ?? '?'}',
+              lease: lease(variant.url, issuedAt),
+              width: variant.width,
+              height: variant.height,
+            ),
+      ],
+      appliedQualityData: served,
+      gateway: true,
+    );
   }
 
   static List<LivePlayLine> _rawLines(List<LivePlayLine> official) {

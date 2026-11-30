@@ -71,7 +71,7 @@ class StreamPickers extends StatelessWidget {
                   key: const ValueKey('live-play-quality'),
                   entryKey: 'live-play-quality-item',
                   tooltip: i18n('select_quality'),
-                  label: '${platformQualityLabel(current)}${current.isPlaybackUnconfirmed ? '?' : ''}',
+                  label: platformQualityLabel(current),
                   entries: [for (final quality in qualities) platformQualityLabel(quality)],
                   current: index,
                   busy: switchingQuality,
