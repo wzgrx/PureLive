@@ -1,6 +1,6 @@
-# flutter_webrtc 1.6.3 capture lifecycle bridges
+# flutter_webrtc 1.7.0 capture lifecycle bridges
 
-Source: https://pub.dev/packages/flutter_webrtc/versions/1.6.3
+Source: https://pub.dev/packages/flutter_webrtc/versions/1.7.0
 Upstream: https://github.com/flutter-webrtc/flutter-webrtc
 
 The upstream pub package is retained with LICENSE and NOTICE. Example, test,
@@ -42,3 +42,7 @@ consent, capture and revocation acceptance.
 ## Strict Linux compiler compatibility
 
 Clang 23 diagnoses unused-but-set globals under the existing warning-as-error policy. Keep the retained event-channel host messenger on Windows only, where it is read for engine-detachment checks; preserve the setter as a no-op on other platforms. Explicitly acknowledge G_DEFINE_TYPE's generated parent-class cache in the Linux texture class initializer. No warning flags or texture lifecycle behavior are changed. References: https://clang.llvm.org/docs/DiagnosticsReference.html#wunused-but-set-global and https://docs.gtk.org/gobject/func.DEFINE_TYPE.html .
+
+## 2026-11-30 upstream refresh
+
+Rebased the existing local compatibility and lifecycle changes onto the verified 1.7.0 pub archive (SHA-256 be21e23bface65e18ed01ee912c6f2d5619f3fcee630755a2d76a2c22509d1af). Upstream runtime changes are retained; no native SDK downgrade or local patch removal.

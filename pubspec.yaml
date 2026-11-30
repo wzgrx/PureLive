@@ -48,11 +48,11 @@ dependency_overrides:
   windows_file_picker:
     path: third_party/windows_file_picker
   # ffigen_js only uses unchanged ANSI and package-config2 JSON APIs.
-  cli_util: 0.6.1
+  cli_util: 0.6.2
   package_config: 3.0.0
   # Same Material APIs; tested hue-normalization patch over Flutter pin.
   material_color_utilities: 0.13.1
-  # flutter_webrtc 1.6.3 with track-scoped Android projection-stop events.
+  # flutter_webrtc 1.7.0 with track-scoped Android projection-stop events.
   # Source, license and minimal patch are in PURELIVE_PATCH.md.
   flutter_webrtc:
     path: third_party/flutter_webrtc
