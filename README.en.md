@@ -427,11 +427,11 @@ Download the package for your platform from [Releases](https://github.com/wzgrx/
 
 ### Build toolchain (2026-11-25)
 
-This upgrade pins Flutter 3.50.1 / Dart 3.14, Gradle 9.9.2 / AGP 9.5.2, and JDK 27.0.1.1+4. Linux uses Clang 23.1.6; Windows uses Visual Studio 18.12.1; Apple uses Xcode 27.2. `toolchain.env` is authoritative. Explicitly prepare the semantics patch in an isolated Flutter SDK before building.
+This upgrade pins Flutter 3.50.1 / Dart 3.14, Gradle 9.9.3 / AGP 9.5.3, and JDK 27.0.1.1+4. Linux uses Clang 23.1.6; Windows uses Visual Studio 18.12.1; Apple uses Xcode 27.2. `toolchain.env` is authoritative. Explicitly prepare the semantics patch in an isolated Flutter SDK before building.
 
 Direct workspace dependencies use current official versions. Six transitive packages remain at the latest versions allowed by the Flutter SDK and upstream constraints; incompatible major-version overrides are not forced. Exact resolutions are in `pubspec.lock`.
 
-You need Flutter on Linux or Windows. Toolchain versions are pinned in [`toolchain.env`](toolchain.env) (Flutter 3.50.1, Dart 3.14.0, Gradle 9.9.2, AGP 9.5.2, Kotlin 2.4.21, JDK 27, Android SDK 37.2, build-tools 37.0.0, platform-tools 37.0.3, cmdline-tools 23.0, NDK 30.0.16248370, CMake 4.1.2); upgrade them there only (the Android build reads compileSdk, build-tools, NDK and CMake from it).
+You need Flutter on Linux or Windows. Toolchain versions are pinned in [`toolchain.env`](toolchain.env) (Flutter 3.50.1, Dart 3.14.0, Gradle 9.9.3, AGP 9.5.3, Kotlin 2.4.21, JDK 27, Android SDK 37.2, build-tools 37.0.0, platform-tools 37.0.3, cmdline-tools 23.0, NDK 30.0.16248370, CMake 4.1.2); upgrade them there only (the Android build reads compileSdk, build-tools, NDK and CMake from it).
 
 ```bash
 git clone https://github.com/wzgrx/PureLive.git
