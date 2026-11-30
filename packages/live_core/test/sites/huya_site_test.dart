@@ -633,7 +633,7 @@ void main() {
   });
 
   group('streams', () {
-    test('优先 H.264 off: FLV lines ask for HEVC (codec unknown), HLS stays on H.264; read on every open', () async {
+    test('Prefer H.264 off: every FLV line opens twice (265 then 264), HLS stays on 264; read on every open', () async {
       var preferH264 = false;
       final http = _Http(
         [_patched('S05-multicdn', antiCode: _withTemplate)],
@@ -643,15 +643,51 @@ void main() {
       final site = _site(http, preferH264: () => preferH264);
       final room = await site.getRoomDetail(roomId: '660000');
       final quality = (await site.getPlayQualities(detail: room)).first;
-      final hevc = await site.resolvePlayUrls(detail: room, quality: quality);
-      for (final line in hevc.lines) {
-        final flv = line.format == StreamFormat.flv;
-        expect(Uri.parse(line.url).queryParameters['codec'], flv ? '265' : '264');
-        expect(line.codec, flv ? isNull : 'avc');
+      final both = await site.resolvePlayUrls(detail: room, quality: quality);
+      final byCdn = <String, List<String>>{};
+      for (final line in both.lines) {
+        final url = Uri.parse(line.url);
+        final codec = url.queryParameters['codec'];
+        if (line.format == StreamFormat.flv) {
+          (byCdn[line.lineId!.substring(0, line.lineId!.lastIndexOf('|'))] ??= []).add(codec!);
+          expect(line.codec, codec == '265' ? 'hevc' : 'avc', reason: 'the URL names the FLV codec');
+        } else {
+          expect(codec, '264', reason: 'HLS is always AVC');
+          expect(line.codec, 'avc');
+        }
       }
+      expect(byCdn.values, hasLength(5), reason: 'each CDN keeps its own two lines');
+      for (final codes in byCdn.values) {
+        expect(codes, ['265', '264'], reason: 'HEVC first, then AVC; one signature serves both');
+      }
+      expect(both.lines, hasLength(15), reason: '5 FLV CDNs opened twice + 5 HLS');
+      final ids = both.lines.map((line) => line.lineId).toList();
+      expect(ids.toSet(), hasLength(15), reason: 'AVC and HEVC of one CDN are different lines');
+
       preferH264 = true;
       final avc = await site.resolvePlayUrls(detail: room, quality: quality);
       expect(avc.lines.map((line) => Uri.parse(line.url).queryParameters['codec']), everyElement('264'));
+      expect(avc.lines, hasLength(10), reason: 'the setting on asks FLV for AVC only');
+    });
+
+    test('recording lineIndex follows the doubled FLV lines when Prefer H.264 is off', () async {
+      final http = _Http(
+        [_patched('S05-multicdn', antiCode: _withTemplate)],
+        wup: (request, _) => _wupAnswer(request, token: _nativeToken, expireTime: 300),
+        login: (request) => _loginAnswer(request, _viewer),
+      );
+      final site = _site(http, preferH264: () => false);
+      final room = await site.getRoomDetail(roomId: '660000');
+      final quality = (room.data! as HuyaRoomData).qualities.first;
+      final hevc = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 0);
+      expect(hevc.lines.single.codec, 'hevc');
+      expect(Uri.parse(hevc.lines.single.url).queryParameters['codec'], '265');
+      final avc = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 1);
+      expect(avc.lines.single.codec, 'avc');
+      expect(Uri.parse(avc.lines.single.url).queryParameters['codec'], '264');
+      final hls = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 10);
+      expect(hls.lines.single.lineId, 'AL|hls|web|avc');
+      expect((await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 15)).urls, isEmpty);
     });
 
     test('S05-multicdn: native FLV on every CDN, then web-signed HLS, in server order', () async {
@@ -666,8 +702,8 @@ void main() {
       final resolution = await site.resolvePlayUrls(detail: room, quality: qualities.first);
       expect(resolution.appliedQualityData, 0, reason: 'Huya does not report the delivered quality');
       expect(resolution.lines.map((line) => line.lineId), [
-        for (final cdn in ['AL', 'TX', 'HS', 'TX15', 'HS24']) '$cdn|flv|native',
-        for (final cdn in ['AL', 'TX', 'HS', 'TX15', 'HS24']) '$cdn|hls|web',
+        for (final cdn in ['AL', 'TX', 'HS', 'TX15', 'HS24']) '$cdn|flv|native|avc',
+        for (final cdn in ['AL', 'TX', 'HS', 'TX15', 'HS24']) '$cdn|hls|web|avc',
       ]);
       for (final line in resolution.lines) {
         final url = Uri.parse(line.url);
@@ -823,7 +859,7 @@ void main() {
         'https://al-game.flv.huya.com/src/$_stream1.flv?wsTime=6aba3701&ctype=tars_mp&fs=bgct&t=102'
         '&wsSecret=dacbea4ab2bb0c07f5c99e3c6ecf8874&seqid=1791848882565&ver=1&u=1134703440&codec=264',
       );
-      expect(line.lineId, 'AL|flv|web');
+      expect(line.lineId, 'AL|flv|web|avc');
       expect(line.lease!.cutsConnection, isTrue);
       expect(line.lease!.refreshAt, _now.add(const Duration(seconds: 100)));
       expect(line.lease!.expiresAt, _now.add(const Duration(seconds: 125)));
@@ -849,7 +885,7 @@ void main() {
       );
       // The recorded fm is scrubbed: FLV recovers through the web token, HLS has no fallback.
       expect(resolution.lines.map((line) => line.lineId), [
-        for (final cdn in ['AL', 'TX', 'HS', 'TX15', 'HS24']) '$cdn|flv|web',
+        for (final cdn in ['AL', 'TX', 'HS', 'TX15', 'HS24']) '$cdn|flv|web|avc',
       ]);
       for (final line in resolution.lines) {
         final url = Uri.parse(line.url);
@@ -978,7 +1014,7 @@ void main() {
       final room = await site.getRoomDetail(roomId: '660000');
       final quality = (room.data! as HuyaRoomData).qualities.first;
       final hls = await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: 5);
-      expect(hls.lines.single.lineId, 'AL|hls|web');
+      expect(hls.lines.single.lineId, 'AL|hls|web|avc');
       expect(http.on('wup.huya.com'), isEmpty, reason: 'only the requested HLS line was signed');
       for (final index in [-1, 10]) {
         expect((await site.resolvePlayUrlAtRaw(detail: room, quality: quality, lineIndex: index)).urls, isEmpty);
