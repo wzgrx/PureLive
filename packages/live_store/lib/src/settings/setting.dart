@@ -196,6 +196,33 @@ final class StringSetting extends Setting<String> {
   }
 }
 
+/// A video codec choice; the retired `preferH264` switch reads as
+/// `h264` (true) or `auto` (false), so an old backup keeps its meaning.
+final class VideoCodecSetting extends Setting<String> {
+  /// Creates the choice.
+  const new(
+    super.key, {
+    required super.section,
+    required super.defaultValue,
+    required this.allowed,
+    super.backupKey,
+    super.scope,
+    super.legacyKeys,
+  });
+
+  /// The accepted choices.
+  final Set<String> allowed;
+
+  @override
+  String? decode(Object? raw) {
+    if (raw is bool) return raw ? 'h264' : 'auto';
+    if (raw == 'true') return 'h264';
+    if (raw == 'false') return 'auto';
+    if (raw is! String) return null;
+    return allowed.contains(raw) ? raw : null;
+  }
+}
+
 /// An ordered list of texts (platform ids, menu ids).
 ///
 /// With [tidy] the texts are trimmed, and empty ones and repeats (after the

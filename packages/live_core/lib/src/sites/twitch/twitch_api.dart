@@ -145,9 +145,10 @@ abstract final class TwitchApi {
         if (decodes(VideoCodecs.of(codec) ?? codec)) codec,
       'h264',
     ];
+    if (wanted == 'h264') return tail.join(',');
     return [
-      if (wantedDecoded && wanted != 'h264') wanted,
-      ...tail.where((codec) => codec != wanted),
+      if (wantedDecoded) wanted,
+      ...tail.where((codec) => !wantedDecoded || codec != wanted),
     ].join(',');
   }
 

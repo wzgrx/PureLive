@@ -381,11 +381,14 @@ abstract final class Settings {
   /// most compatible one, so HEVC is only played when chosen by hand),
   /// 'h265', 'av1', 'vp9', 'vp8', or 'auto' for the platform's own order
   /// ([VideoCodecs.preferences]).
-  static const preferredVideoCodec = StringSetting(
+  static const preferredVideoCodec = VideoCodecSetting(
     'preferredVideoCodec',
     section: 'player',
     defaultValue: 'h264',
     allowed: {'auto', 'h264', 'h265', 'av1', 'vp9', 'vp8'},
+    // The key this choice replaced; a bool true was H.264 only, false let
+    // every codec through (now `auto`).
+    legacyKeys: ['preferH264'],
   );
 
   /// Opt-in Bilibili Raw candidates, followed by every official play line.
