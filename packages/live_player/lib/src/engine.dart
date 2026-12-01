@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:live_media/live_media.dart';
+import 'package:live_player/src/rewind_budget.dart';
 import 'package:meta/meta.dart';
 
 /// What the session hands the engine for one open (3.x passed the URL,
@@ -272,4 +273,16 @@ final class LiveRewindRange {
 abstract interface class LiveRewindCache {
   /// Intervals owned by the current native open.
   Future<List<LiveRewindRange>> readLiveSeekRanges();
+}
+
+/// Optional disk resource diagnostics for the currently loaded live source.
+abstract interface class LiveRewindStorage {
+  /// Whether disk history is active, exhausted, or unavailable.
+  RewindStorageMode get rewindStorageMode;
+
+  /// Confirmed file-cache allocation, not the in-memory packet metadata.
+  int get rewindStorageBytes;
+
+  /// Configured sampled allocation target.
+  int get rewindStorageLimitBytes;
 }

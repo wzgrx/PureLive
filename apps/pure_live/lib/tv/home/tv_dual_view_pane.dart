@@ -8,6 +8,7 @@ import 'package:live_media/live_media.dart';
 import 'package:live_net/live_net.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/services.dart';
@@ -639,7 +640,7 @@ class _FullState extends State<_FullView> {
         onKeyEvent: _key,
         child: Scaffold(
           key: const ValueKey('tv-multiview-fullscreen'),
-          backgroundColor: const Color(0xff000000),
+          backgroundColor: OnVideoColors.ground,
           body: Column(
             children: [
               if (_controls)

@@ -60,6 +60,7 @@ MpvEngineConfig tvEngineConfig(SettingsStore settings, {bool allowLiveRewind = t
   rtxVideoSuperResolution: settings.get(Settings.enableRtxVsr),
   volumeGainDb: settings.get(Settings.volumeBoostDb),
   liveRewindEnabled: allowLiveRewind && settings.get(Settings.livePlayRewind),
+  liveRewindDiskMiB: settings.get(Settings.livePlayRewindMiB),
 );
 
 /// The basic TV room (pure_live_TV `LivePlayPage` and `PlayerKeyScope`;
@@ -491,16 +492,37 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     final position = window.position;
     final range = window.range;
     final previous = position - const Duration(seconds: 15);
-    final choice = await showTvChoice<Duration>(
+    final choice = await showTvChoice<Object>(
       context,
       title: i18n('live_rewind_title'),
       options: [
         if (position > range.start)
           TvChoice(value: previous < range.start ? range.start : previous, label: i18n('live_rewind_back')),
+        TvChoice(value: range.start, label: i18n('live_rewind_beginning')),
+        TvChoice(value: 'custom', label: i18n('live_rewind_custom')),
         TvChoice(value: range.end - const Duration(milliseconds: 200), label: i18n('live_rewind_to_live')),
       ],
     );
-    if (mounted && identical(session, _session) && choice != null && !await session.seekLiveCache(choice) && mounted) {
+    if (!mounted || !identical(session, _session) || choice == null) return;
+    var target = choice is Duration ? choice : null;
+    if (choice == 'custom') {
+      final max = (range.end - range.start).inSeconds;
+      final input = await showTvInput(
+        context,
+        title: i18n('live_rewind_custom_hint', args: {'max': '$max'}),
+        text: '${(position - range.start).inSeconds.clamp(0, max)}',
+        numeric: true,
+        maxLength: 6,
+      );
+      if (!mounted || input == null || !identical(session, _session)) return;
+      final seconds = int.tryParse(input.trim());
+      if (seconds == null || seconds < 0 || seconds > max) {
+        AppNavigator.toast(i18n('live_rewind_position_invalid'));
+        return;
+      }
+      target = range.start + Duration(seconds: seconds);
+    }
+    if (target != null && !await session.seekLiveCache(target) && mounted) {
       AppNavigator.toast(i18n('live_rewind_unavailable'));
     }
   }

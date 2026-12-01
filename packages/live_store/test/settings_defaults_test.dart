@@ -316,6 +316,7 @@ const Map<String, Object> newInV4 = {
   'livePlayLongPressSwitchRoom': false, // Opt-in room switch gesture
   'livePlayRightEdgeSwitchRoom': false, // V02.96: explicit edge gesture
   'livePlayRewind': false, // Opt-in live back buffer
+  'livePlayRewindMiB': 1024, // Sampled disk allocation target
   'roomRotationSeconds': 60, // V02.96: preference only, never active state
   'roomRotationOrder': 'ordered', // V02.96
   'roomSwitcherLayout': 'grid', // A07.13, D-022
@@ -390,7 +391,8 @@ const Map<String, Object> newInV4 = {
 const Map<String, (num?, num?)> ranges = {
   'autoRefreshTime': (null, null), // 3.x never read it
   'asmrSleepMinutes': (1, 525600),
-  'roomRotationSeconds': (5, 86400), // V02.96
+  'roomRotationSeconds': (5, 86400),
+  'livePlayRewindMiB': (256, 8192), // V02.96
   'historyLimit': (0, null), // 0 keeps everything
   'themeColorMigration': (null, null),
   'crossAxisSpacing': (0, 64),

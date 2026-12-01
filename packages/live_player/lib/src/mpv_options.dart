@@ -36,6 +36,7 @@ final class MpvEngineConfig {
     this.rtxVideoSuperResolution = false,
     this.volumeGainDb = 0,
     this.liveRewindEnabled = false,
+    this.liveRewindDiskMiB = 1024,
   });
 
   /// The platform the defaults are for.
@@ -44,8 +45,15 @@ final class MpvEngineConfig {
   /// 3.x's "硬件解码" (`enableCodec`): `auto-safe` when on, `no` when off.
   final bool hardwareDecoding;
 
-  /// The room opted into a bounded in-memory back buffer.
+  /// The room opted into disk-backed history for this media open.
   final bool liveRewindEnabled;
+
+  /// Sampled disk target; immutable after the engine is created. The watcher
+  /// turns off further writes near this target without reopening playback.
+  final int liveRewindDiskMiB;
+
+  /// Validated resource target (256 MiB through 8 GiB).
+  int get liveRewindLimitBytes => liveRewindDiskMiB.clamp(256, 8192) * 1024 * 1024;
 
   /// 3.x's expert output overrides (`customPlayerOutput`): use
   /// [videoOutputDriver], [hardwareDecoder] and [audioOutputDriver].
@@ -155,9 +163,9 @@ final class MpvEngineConfig {
       // ([mpvProbeValues]).
       'demuxer-lavf-probesize': probe.probeSize,
       'demuxer-lavf-analyzeduration': probe.analyzeDuration,
-      // Bounded live buffer (3.x's LiveBufferPolicy): memory only, small
-      // forward and back windows, and the back cache may not borrow the
-      // unused forward reserve.
+      // Disk mode is enabled per live open, never for VOD. In disk mode these
+      // byte limits account for packet metadata, not file allocation. The
+      // per-open watcher separately measures file-cache-bytes.
       'cache': 'yes',
       'cache-on-disk': 'no',
       'cache-secs': '6',

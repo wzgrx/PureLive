@@ -565,6 +565,10 @@ final class PlaybackSession {
     }
   }
 
+  /// Disk resource state is diagnostic only: seek permission always comes
+  /// from the current native demuxer's real intervals.
+  LiveRewindStorage? get liveRewindStorage => _engine is LiveRewindStorage ? _engine! as LiveRewindStorage : null;
+
   /// A verified, contiguous rewind window for the current live source.
   /// An absent, discontinuous or stale native cache is never seekable here.
   Future<({LiveRewindRange range, Duration position})?> liveRewindWindow() async {
