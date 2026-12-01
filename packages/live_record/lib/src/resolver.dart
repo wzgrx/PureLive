@@ -307,7 +307,13 @@ final class RecordStreamResolver {
     String codec = VideoCodecs.auto,
   }) {
     final seen = <String>{};
-    final indexed = source.indexed.where((entry) => seen.add(entry.$2.selectionId.toString())).toList();
+    final indexed = source.indexed
+        .where(
+          (entry) =>
+              (!entry.$2.manualOnly || entry.$2.quality == preferredQuality) &&
+              seen.add(entry.$2.selectionId.toString()),
+        )
+        .toList();
     if (indexed.isEmpty) return const [];
     if (indexed.any((entry) => entry.$2.sort != 0)) {
       indexed.sort((left, right) {

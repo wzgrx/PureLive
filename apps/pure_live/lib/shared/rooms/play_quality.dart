@@ -13,6 +13,13 @@ import 'package:live_core/live_core.dart';
 /// hand or when nothing else is on offer (G01.3).
 int defaultQualityIndex(List<LivePlayQuality> qualities, String preferred, {String codec = VideoCodecs.auto}) {
   if (qualities.isEmpty) return 0;
+  final automatic = [
+    for (var i = 0; i < qualities.length; i++)
+      if (!qualities[i].manualOnly || qualities[i].quality == preferred) i,
+  ];
+  if (automatic.isNotEmpty && automatic.length != qualities.length) {
+    return automatic[defaultQualityIndex([for (final i in automatic) qualities[i]], preferred, codec: codec)];
+  }
   // A quality is passed over only when its codec is known to be another
   // one than the preference asks for; one with no hint may be the wanted
   // codec, so it is kept (as "优先 H.264" did with HLS-only qualities).

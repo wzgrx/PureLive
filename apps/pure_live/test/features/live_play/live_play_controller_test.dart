@@ -137,6 +137,24 @@ void main() {
 
   Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
 
+  test('manual-only tiers never shift automatic quality preferences', () {
+    const ordinary = [
+      LivePlayQuality(quality: '原画', id: 0),
+      LivePlayQuality(quality: '超清', id: 2000),
+      LivePlayQuality(quality: '流畅', id: 500),
+    ];
+    const all = [...ordinary, HuyaApi.trueOriginal];
+    for (final name in ['原画', '蓝光8M', '蓝光4M', '超清', '流畅']) {
+      expect(
+        all[defaultQualityIndex(all, name)].selectionId,
+        ordinary[defaultQualityIndex(ordinary, name)].selectionId,
+      );
+    }
+    expect(all[defaultQualityIndex(all, '真原画')].selectionId, -1);
+    expect(HuyaApi.trueOriginal.withGateway().manualOnly, isTrue);
+    expect(HuyaApi.trueOriginal.withPlaybackUnconfirmed(unconfirmed: true).manualOnly, isTrue);
+  });
+
   test(
     'issue177: anonymous chat initialization overlaps a slow first video open and is not repeated afterwards',
     () async {

@@ -718,7 +718,7 @@ class MultiviewController extends ChangeNotifier {
     }
     cell._qualities = found;
     final small = _layout == MultiviewLayout.focus && _cells.indexOf(cell) != _focused;
-    final quality = _smallCellsLowQuality && small ? found.length - 1 : _normalQuality(cell);
+    final quality = _smallCellsLowQuality && small ? defaultQualityIndex(found, '流畅') : _normalQuality(cell);
     final opened = await _openQuality(cell, quality, epoch, manual: false, preservePause: preservePause);
     if (!opened || !_current(cell, epoch)) return;
     final position = _cells.indexOf(cell);
@@ -1123,7 +1123,7 @@ class MultiviewController extends ChangeNotifier {
     for (var i = 0; i < _cells.length; i++) {
       final cell = _cells[i];
       if (i == _focused || !cell.playing || cell.qualities.isEmpty) continue;
-      final target = enabled ? cell.qualities.length - 1 : _normalQuality(cell);
+      final target = enabled ? defaultQualityIndex(cell.qualities, '流畅') : _normalQuality(cell);
       if (cell.qualityIndex != target) await _switchQuality(cell, target, manual: false);
     }
   }
