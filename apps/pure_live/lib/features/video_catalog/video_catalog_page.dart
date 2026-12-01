@@ -13,6 +13,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/archive/archive_player_page.dart';
 import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
+import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/shared/video_catalog/video_catalog_feed.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/video/video_widgets.dart';
@@ -279,7 +280,7 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
                           padding: const EdgeInsets.all(16),
                           child: Column(
                             children: [
-                              Text(i18n('video_catalog_load_failed'), textAlign: TextAlign.center),
+                              Text(describeLoadError(feed.error), textAlign: TextAlign.center),
                               TextButton(
                                 onPressed: feed.busy ? null : () => unawaited(feed.retry()),
                                 child: Text(i18n('retry')),

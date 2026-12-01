@@ -162,6 +162,8 @@ Future<int> _post(int port, String code, Map<String, Object?> packet) async {
 
 /// A 3.x device: its status has no parts; it keeps what it is sent.
 final class _LegacyPeer {
+  new({this.parts});
+  final List<String>? parts;
   late final HttpServer server;
   final List<Map<String, Object?>> received = [];
 
@@ -170,7 +172,13 @@ final class _LegacyPeer {
     server.listen((request) async {
       final response = request.response..headers.contentType = ContentType.json;
       if (request.uri.path == RemoteSyncProtocol.apiStatus) {
-        final status = {'id': 'android-3', 'name': 'PureLive Android', 'platform': 'android', 'version': '1.0.0'};
+        final status = {
+          'id': 'android-3',
+          'name': 'PureLive Android',
+          'platform': 'android',
+          'version': '1.0.0',
+          if (parts != null) RemoteSyncProtocol.partsKey: parts,
+        };
         response.write(jsonEncode({'code': 200, 'msg': 'ok', 'data': status}));
       } else {
         received.add((jsonDecode(await utf8.decoder.bind(request).join()) as Map).cast<String, Object?>());
@@ -183,6 +191,18 @@ final class _LegacyPeer {
 }
 
 void _partTests() {
+  test(
+    'peer capabilities retain only recognized names without dropping the public send contract',
+    () => _withRealHttp(() async {
+      final peer = _LegacyPeer(parts: ['settings', 'follows', 'futureUnknown']);
+      await peer.start();
+      final source = await _service();
+      expect(await source.takesParts('127.0.0.1', peer.server.port), isTrue);
+      expect(source.acceptedParts('127.0.0.1', peer.server.port), {SyncPart.settings, SyncPart.follows});
+      expect(await source.send('127.0.0.1', peer.server.port, '123456', parts: {SyncPart.keywords}), isTrue);
+      expect(peer.received.last['sections'], ['favorite']);
+    }),
+  );
   test(
     'a v4 device says it takes parts; only the ticked ones travel and the rest stays',
     () => _withRealHttp(() async {
@@ -255,6 +275,12 @@ void _partTests() {
         SyncPart.tags,
         SyncPart.keywords,
         SyncPart.users,
+        SyncPart.roomNotes,
+        SyncPart.roomAssociations,
+        SyncPart.markedUsers,
+        SyncPart.savedQueue,
+        SyncPart.roomSchedules,
+        SyncPart.roomLiveOpen,
       ]);
     }),
   );
@@ -353,6 +379,10 @@ final class _FakeSync extends RemoteSyncService {
 
   /// Whether the other device takes parts (a v4 device); false is 3.x.
   bool partial = false;
+  Set<SyncPart>? peerParts;
+
+  @override
+  Set<SyncPart>? acceptedParts(String ip, int port) => peerParts;
 
   /// The parts of the last send and apply; null for a whole one.
   Set<SyncPart>? sentParts;
@@ -471,6 +501,24 @@ Future<void> _until(WidgetTester tester, bool Function() done) async {
 double _y(WidgetTester tester, Finder finder) => tester.getTopLeft(finder).dy;
 
 void _pageTests() {
+  testWidgets('modern send offers the actual peer intersection instead of unsupported new data', (tester) async {
+    final service = await _pumpPage(tester, devices: [_windows])
+      ..partial = true
+      ..peerParts = {SyncPart.settings, SyncPart.follows};
+    await tester.tap(find.byKey(const ValueKey('remote-sync-send')).first);
+    await _until(tester, () => find.byKey(const ValueKey('remote-sync-part-all')).evaluate().isNotEmpty);
+    await _frames(tester);
+    expect(find.byKey(const ValueKey('remote-sync-part-settings')), findsOneWidget);
+    expect(find.byKey(const ValueKey('remote-sync-part-follows')), findsOneWidget);
+    expect(find.byType(Checkbox), findsNWidgets(3), reason: 'two supported parts plus select all');
+    expect(find.byKey(const ValueKey('remote-sync-part-roomNotes')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('remote-sync-confirm')));
+    await _frames(tester);
+    await tester.enterText(find.byKey(const ValueKey('remote-sync-code-field')), '482916');
+    await tester.tap(find.byKey(const ValueKey('remote-sync-code-ok')));
+    await _frames(tester);
+    expect(service.sentParts, {SyncPart.settings, SyncPart.follows});
+  });
   testWidgets('A04.1: with 2× text the address stays on one line', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

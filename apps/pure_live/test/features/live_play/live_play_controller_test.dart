@@ -737,6 +737,51 @@ void main() {
       controller.dispose();
     });
 
+    test('known broadcast id changes reconnect even with no start timestamp', () async {
+      final first = liveRoom().copyWith(broadcastId: 'movie-A', danmakuData: 'args-6');
+      final site = RefreshingFakeSite(first, refreshRoom: refreshAnswer().copyWith(broadcastId: 'movie-A'));
+      final controller = controllerFor(site);
+      await controller.start();
+      await settle();
+      site
+        ..room = first.copyWith(broadcastId: 'movie-B', danmakuData: 'args-7')
+        ..refreshRoom = refreshAnswer().copyWith(broadcastId: 'movie-B');
+      await controller.refreshDetail();
+      await settle();
+      expect(danmaku.connects, ['args-6', 'args-7']);
+      expect(controller.room.broadcastId, 'movie-B');
+      expect(controller.room.startedAt, isNull);
+      await controller.refreshDetail();
+      await settle();
+      expect(danmaku.connects, ['args-6', 'args-7']);
+      controller.dispose();
+    });
+
+    test('a late previous broadcast detail cannot replace newer chat arguments', () async {
+      final first = liveRoom().copyWith(broadcastId: 'movie-A', danmakuData: 'args-6');
+      final site = RefreshingFakeSite(first, refreshRoom: refreshAnswer().copyWith(broadcastId: 'movie-A'));
+      final controller = controllerFor(site);
+      await controller.start();
+      await settle();
+      final old = Completer<LiveRoom>();
+      site
+        ..detailAnswer = (() => old.future)
+        ..refreshRoom = refreshAnswer().copyWith(broadcastId: 'movie-B');
+      await controller.refreshDetail();
+      await settle();
+      site
+        ..detailAnswer = (() => Future.value(first.copyWith(broadcastId: 'movie-C', danmakuData: 'args-8')))
+        ..refreshRoom = refreshAnswer().copyWith(broadcastId: 'movie-C');
+      await controller.refreshDetail();
+      await settle();
+      expect(danmaku.connects, ['args-6', 'args-8']);
+      old.complete(first.copyWith(broadcastId: 'movie-B', danmakuData: 'args-7'));
+      await settle();
+      expect(danmaku.connects, ['args-6', 'args-8']);
+      expect(controller.room.danmakuData, 'args-8');
+      controller.dispose();
+    });
+
     test('a broadcast that went off air and came back reconnects with fresh arguments (C01.6)', () async {
       final site = RefreshingFakeSite(liveRoom(), refreshRoom: refreshAnswer());
       final controller = controllerFor(site);

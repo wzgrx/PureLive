@@ -116,6 +116,8 @@
 
 5.7.4升级四组依赖，修复RTP、Cookie读取恢复与自动换台，改善卡片时间和电视回放，并纳入八项已复核的贡献，增强备份、编码偏好及SOOP表情。详情见[发布说明](docs/Y-发布和运营/Y03-发布说明和README/releases/5.7.4.md)。
 
+5.8.0新增房间工具、批量预设、磁盘会话回看、五平台视频目录及TV四画面，完善搜索粘贴和六项贡献。功能与验证边界见[发布说明](docs/Y-发布和运营/Y03-发布说明和README/releases/5.8.0.md)。
+
 ## 亮点
 
 <table>
@@ -415,6 +417,8 @@
 | **Linux** | x86_64，GTK 3、OpenGL；glibc ≥ 2.38、GLIBCXX ≥ 3.4.32 | `…-linux-x64.tar.gz`：解压后运行 `pure_live`，压缩包里的 README.txt 写了怎么加到应用菜单 |
 | **macOS** | macOS 12 及以上，Intel 和 Apple 芯片 | `…-macos-universal.dmg`：打开后把“纯粹直播”拖进“应用程序”。没有苹果签名，第一次打开如果提示无法验证开发者，到 系统设置 → 隐私与安全性 点“仍要打开” |
 | **iPhone、iPad** | iOS、iPadOS 15 及以上 | `…-ios-unsigned.ipa` 用 AltStore 或 SideStore 安装（自己的 Apple ID 签名，免费账号每 7 天续签）；装了 TrollStore 的设备用 `…-ios-trollstore.ipa`（iOS 14 及更早的设备 TrollStore 也能装上，但打不开：开发框架 Flutter 最低要 iOS 15） |
+
+Linux游客网页能力可选安装 WebKitGTK4.1（Debian/Ubuntu：`sudo apt install libwebkit2gtk-4.1-0`）。未安装时普通直播与应用启动保持可用，相关官网入口会给出能力提示。浏览器运行时不保证网站开放所有游客内容；平台风控、地区和登录限制仍按实际反馈。
 
 - Android 安装时如果提示“安装未知应用”，在弹出的设置里允许当前的浏览器或文件管理器即可。
 - Linux 版没有应用内网页登录（官方登录、哔哩哔哩网页登录），可以填写 Cookie，或在手机、Windows 上登录后用“设备同步”带过来。

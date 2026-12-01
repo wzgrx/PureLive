@@ -84,7 +84,13 @@ try{const r=await fetch('/graphql',{method:'POST',credentials:'include',signal:a
 
   @override
   Future<List<VideoCatalogCategory>> categories({CancelToken? cancel}) async {
-    final root = await _query('brilliantConfigQuery', _config, const {}, cancel: cancel);
+    Map<String, dynamic> root;
+    try {
+      root = await _query('brilliantConfigQuery', _config, const {}, cancel: cancel);
+    } on RiskControl {
+      if (guest == null) rethrow;
+      root = await _query('brilliantConfigQuery', _config, const {}, cancel: cancel, useGuest: true);
+    }
     final config = root['brilliantConfig'];
     final channels = config is Map ? config['channels'] : null;
     if (channels is! List || channels.length > 100) throw const ApiChanged('kuaishou', 'Public video channels missing');
@@ -118,11 +124,7 @@ try{const r=await fetch('/graphql',{method:'POST',credentials:'include',signal:a
     if (page > 1 && (cursor == null || cursor.isEmpty || cursor == 'no_more')) {
       return const VideoCatalogPage([], hasMore: false);
     }
-    final variables = <String, Object?>{
-      'hotChannelId': category.id,
-      'page': 'brilliant',
-      'pcursor': ?cursor,
-    };
+    final variables = <String, Object?>{'hotChannelId': category.id, 'page': 'brilliant', 'pcursor': ?cursor};
     Map<String, dynamic> data;
     try {
       data = await _query('brilliantTypeDataQuery', _feed, variables, cancel: cancel);

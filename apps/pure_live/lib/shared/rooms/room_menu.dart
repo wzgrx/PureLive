@@ -70,7 +70,9 @@ Future<void> showRoomMenu(
   VoidCallback? onOpen,
   String? detail,
   List<RoomMenuAction> actions = const [],
+  List<LiveRoom> sourceRooms = const [],
 }) async {
+  final source = List<LiveRoom>.unmodifiable(sourceRooms.isEmpty ? [room] : sourceRooms);
   final picked = await showAppDialog<Object>(
     context: context,
     builder: (dialogContext) => _RoomMenu(follows: store.follows, room: room, detail: detail, actions: actions),
@@ -86,7 +88,7 @@ Future<void> showRoomMenu(
     case _Choice.share:
       await shareRoom(room, origin: shareOrigin(context));
     case _Choice.automation:
-      await showRoomAutomationManager(context, sourceRooms: [room], live: true);
+      await showRoomAutomationManager(context, sourceRooms: source, live: true);
     case _Choice.schedule:
       await showRoomAppointmentMenu(context, store.roomSchedules, room);
     case _Choice.note:

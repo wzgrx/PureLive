@@ -23,7 +23,11 @@ final class PublicGuestBrowser {
       throw ArgumentError('Invalid public guest operation');
     }
     final route = proxy.routeFor(site, page);
-    return await InAppXiaohongshuGuestBrowser(site: site, capture: capture).run(
+    return await InAppXiaohongshuGuestBrowser(
+      site: site,
+      capture: capture,
+      requestTimeout: const Duration(seconds: 60),
+    ).run(
       page: page,
       script: script,
       cancel: cancel,

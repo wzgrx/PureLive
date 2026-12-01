@@ -161,6 +161,11 @@ void main() {
       expect(filter.hasFocus, isFalse, reason: '$id enters the room grid');
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.pump(const Duration(seconds: 1));
+      expect(filter.hasFocus, isFalse, reason: 'Up first reaches the added tag filter row');
+      final tags = tester.widget<TvFocusable>(find.byKey(const ValueKey('tv-tab-'))).focusNode!;
+      expect(tags.hasFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump(const Duration(seconds: 1));
       expect(filter.hasFocus, isTrue, reason: '$id is restored, including an unselected platform');
     }
 

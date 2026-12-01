@@ -60,6 +60,8 @@ internal class ProcessXiaohongshuGuest(private val activityProvider: () -> Activ
             result.error("unavailable", "Visitor needs the application window", null); return
         }
         val id = call.argument<String>("id") ?: return result.error("invalid", "Invalid visitor job", null)
+        val timeoutMs = call.argument<Int>("timeoutMillis") ?: 29000
+        if (timeoutMs !in 5000..60000) { result.error("invalid", "Invalid visitor deadline", null); return }
         val run = Run(id, activity, result)
         active = run
         val replies = Messenger(Handler(Looper.getMainLooper()) { message ->
@@ -76,6 +78,7 @@ internal class ProcessXiaohongshuGuest(private val activityProvider: () -> Activ
             putString("url", call.argument<String>("url"))
             putString("capture", call.argument<String>("capture"))
             putString("script", call.argument<String>("script"))
+            putInt("timeoutMillis", timeoutMs)
             putString("proxy", call.argument<String>("proxyRule"))
             putBoolean("lateInjection", call.argument<Boolean>("forceLateInjection") == true)
             putBinder("window", token)
@@ -97,7 +100,7 @@ internal class ProcessXiaohongshuGuest(private val activityProvider: () -> Activ
             override fun onBindingDied(name: ComponentName) { complete(run, "cleanup", null) }
         }
         run.connection = connection
-        run.timeout = Runnable { complete(run, "cleanup", null) }.also { main.postDelayed(it, 35000) }
+        run.timeout = Runnable { complete(run, "cleanup", null) }.also { main.postDelayed(it, (timeoutMs + 6000).toLong()) }
         try {
             run.bound = activity.bindService(Intent(activity, XiaohongshuVisitorService::class.java), connection, Context.BIND_AUTO_CREATE)
             if (!run.bound) complete(run, "unavailable", null)

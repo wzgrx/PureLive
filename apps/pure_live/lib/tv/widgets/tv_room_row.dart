@@ -212,7 +212,9 @@ class TvRoomRowsState extends ConsumerState<TvRoomRows> {
                 }
               },
               onLongPress: widget.onPicked == null
-                  ? () => unawaited(showTvRoomDialog(context, store: ref.read(storeProvider), room: room))
+                  ? () => unawaited(
+                      showTvRoomDialog(context, store: ref.read(storeProvider), room: room, sourceRooms: widget.rooms),
+                    )
                   : null,
             );
           },

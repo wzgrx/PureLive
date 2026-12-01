@@ -65,7 +65,8 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
         val capture = call.argument<String>("capture")
         val script = call.argument<String>("script")
         val origin = PublicGuestPagePolicy.entryOrigin(url)
-        if (id.isNullOrBlank() || id.length > 100 || origin == null ||
+        val timeoutMs = call.argument<Int>("timeoutMillis") ?: 29000
+        if (id.isNullOrBlank() || id.length > 100 || origin == null || timeoutMs !in 5000..60000 ||
             capture == null || capture.length > 32768 || script == null || script.length > 65536
         ) {
             result.error("invalid", "Invalid visitor request", null)
@@ -164,7 +165,7 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
             }
             val timeout = Runnable { if (active === run) finish("timeout", null) }
             run.timeout = timeout
-            main.postDelayed(timeout, 29000)
+            main.postDelayed(timeout, timeoutMs.toLong())
             run.stage = "profile_clear"
             WebStorageCompat.deleteBrowsingData(ProfileStore.getInstance().getOrCreateProfile(PROFILE).webStorage) {
                 if (active === run) {

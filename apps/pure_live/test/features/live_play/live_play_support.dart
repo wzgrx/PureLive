@@ -16,6 +16,9 @@ class FakeSite extends LiveSite {
   /// Thrown by the detail instead of answering.
   Exception? detailError;
 
+  /// Optional asynchronous selected-room response used by generation tests.
+  Future<LiveRoom> Function()? detailAnswer;
+
   /// The qualities.
   List<LivePlayQuality> qualities = const [
     LivePlayQuality(quality: '原画', id: 10000),
@@ -42,6 +45,7 @@ class FakeSite extends LiveSite {
   Future<LiveRoom> getRoomDetail({required String roomId}) async {
     detailCalls++;
     if (detailError case final error?) throw error;
+    if (detailAnswer case final answer?) return await answer();
     return room;
   }
 

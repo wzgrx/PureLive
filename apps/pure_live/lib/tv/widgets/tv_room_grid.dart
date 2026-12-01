@@ -99,6 +99,7 @@ class TvRoomGridState extends ConsumerState<TvRoomGrid> {
         context,
         store: ref.read(storeProvider),
         room: room,
+        sourceRooms: widget.rooms,
         actions: widget.actions?.call(room) ?? const [],
       ),
     );

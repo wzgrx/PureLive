@@ -133,4 +133,31 @@ void main() {
       throwsA(isA<StreamUnavailable>()),
     );
   });
+  test('refused anonymous configuration uses one official isolated SDK fallback', () async {
+    var guests = 0;
+    final http = _Http(
+      (_) => {
+        'data': {'jsSdkUrl': 'https://example.test/sdk.js'},
+      },
+    );
+    final source = KuaishouVideoCatalog(
+      http,
+      guest: ({required site, required page, required capture, required script, cancel}) async {
+        guests++;
+        expect(script, contains('brilliantConfigQuery'));
+        return jsonEncode({
+          'data': {
+            'brilliantConfig': {
+              'channels': [
+                {'id': '00', 'name': 'Recommended'},
+              ],
+            },
+          },
+        });
+      },
+    );
+    expect((await source.categories()).single.id, '00');
+    expect(guests, 1);
+    expect(http.calls, hasLength(1));
+  });
 }

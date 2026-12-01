@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:live_core/live_core.dart';
 import 'package:live_media/live_media.dart';
+import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:pure_live/app/app_log.dart';
 import 'package:pure_live/features/live_play/local_interaction/logic/local_catalog.dart';
@@ -17,6 +18,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/background/custom_background.dart';
 import 'package:pure_live/shared/remote/screen_capture_hint.dart';
 import 'package:pure_live/shared/rooms/playback_hud_config.dart';
+import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
 /// One way the app builds keys: `template` is the string literal in `lib/`
@@ -49,6 +51,37 @@ List<RuntimeKeyRule> runtimeKeyRules() {
       if (key(pack) != generic) key(pack),
   };
   return [
+    (
+      template: 'multiview_chrome_*',
+      keys: [
+        for (final corner in const ['topLeft', 'topRight', 'bottomLeft', 'bottomRight']) 'multiview_chrome_$corner',
+      ],
+      optional: false,
+    ),
+    (
+      template: 'room_card_size_*',
+      keys: [for (final size in RoomCardSize.values) 'room_card_size_${size.storageKey}'],
+      optional: false,
+    ),
+    (
+      template: 'user_mark_style_*',
+      keys: [for (final style in UserMarkStyle.values) 'user_mark_style_${style.name}'],
+      optional: false,
+    ),
+    (
+      template: 'custom_area_*',
+      keys: [
+        for (final mode in const ['search', 'link', 'manual']) 'custom_area_$mode',
+      ],
+      optional: false,
+    ),
+    (
+      template: 'custom_area_*_hint',
+      keys: [
+        for (final mode in const ['search', 'link', 'manual']) 'custom_area_${mode}_hint',
+      ],
+      optional: false,
+    ),
     (
       template: 'custom_background_*',
       keys: [for (final fit in CustomBackgroundConfig.fits) 'custom_background_$fit'],

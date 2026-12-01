@@ -28,7 +28,35 @@ class _Source implements VideoCatalogSource {
   }
 }
 
+class _SlowPublicSource extends _Source implements PublicVideoSource {
+  final pending = Completer<List<VideoCatalogCategory>>();
+  CancelToken? token;
+  @override
+  Future<List<VideoCatalogCategory>> categories({CancelToken? cancel}) {
+    token = cancel;
+    return pending.future;
+  }
+
+  @override
+  Future<List<PublicVideoPart>> detail(PublicWebVideo video, {CancelToken? cancel}) => throw UnimplementedError();
+}
+
 void main() {
+  testWidgets('guest catalog waits for its finite native budget and cancels on the outer deadline', (tester) async {
+    final source = _SlowPublicSource();
+    final feed = VideoCatalogFeed(source);
+    addTearDown(feed.dispose);
+    final initializing = feed.initialize();
+    await tester.pump(const Duration(seconds: 74));
+    expect(feed.busy, isTrue);
+    expect(source.token!.isCancelled, isFalse);
+    await tester.pump(const Duration(seconds: 2));
+    await initializing;
+    expect(feed.busy, isFalse);
+    expect(feed.error, isA<TimeoutException>());
+    expect(source.token!.isCancelled, isTrue);
+  });
+
   test('late old-category results are cancelled and cannot replace the selected list', () async {
     final pending = Completer<VideoCatalogPage>();
     final source = _Source()

@@ -71,10 +71,12 @@ Future<void> showTvRoomDialog(
   required LiveStore store,
   required LiveRoom room,
   List<TvRoomAction> actions = const [],
+  List<LiveRoom> sourceRooms = const [],
 }) async {
+  final source = List<LiveRoom>.unmodifiable(sourceRooms.isEmpty ? [room] : sourceRooms);
   final picked = await showTvDialog<Object>(
     context,
-    builder: (_) => TvRoomDialog(store: store, room: room, actions: actions),
+    builder: (_) => TvRoomDialog(store: store, room: room, actions: actions, sourceRooms: source),
   );
   if (!context.mounted || picked is! TvRoomAction) return;
   if (picked.confirmTitle case final title?) {
@@ -93,13 +95,16 @@ Future<void> showTvRoomDialog(
 /// The content of [showTvRoomDialog].
 class TvRoomDialog extends StatelessWidget {
   /// Creates the dialog.
-  const new({required this.store, required this.room, this.actions = const [], super.key});
+  const new({required this.store, required this.room, this.actions = const [], this.sourceRooms = const [], super.key});
 
   /// Storage.
   final LiveStore store;
 
   /// The room.
   final LiveRoom room;
+
+  /// Immutable list snapshot from the owning browsing page.
+  final List<LiveRoom> sourceRooms;
 
   /// The page's own actions.
   final List<TvRoomAction> actions;
@@ -214,7 +219,14 @@ class TvRoomDialog extends StatelessWidget {
                       key: const ValueKey('tv-room-card-live-open'),
                       icon: AppIcons.sleepTimer,
                       label: i18n('room_live_open_title'),
-                      onTap: () => unawaited(showTvRoomAutomation(context, store, sourceRooms: [room], live: true)),
+                      onTap: () => unawaited(
+                        showTvRoomAutomation(
+                          context,
+                          store,
+                          sourceRooms: sourceRooms.isEmpty ? [room] : sourceRooms,
+                          live: true,
+                        ),
+                      ),
                     ),
                   if (liveAlertsAvailable && room.platform != SiteIds.iptv && !SiteIds.isRetired(room.platform))
                     StreamBuilder<bool>(

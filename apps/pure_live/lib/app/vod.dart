@@ -152,7 +152,11 @@ ArchivePlaybackController Function(ArchiveRecording) roomArchiveFactory(
             return source.detail(video, cancel: cancel);
           },
           qualitiesOf: (part) => part.qualities,
-          lineFor: (q) => LivePlayLine(q.url, format: q.format, headers: q.headers),
+          lineFor: (q) => LivePlayLine(q.url, format: q.format, headers: q.headers, codec: q.codec),
+          sourcesFor: (q) => [
+            for (final url in [q.url, ...q.backups])
+              LineSource(LivePlayLine(url, format: q.format, headers: q.headers, codec: q.codec)),
+          ],
           session: session,
           progress: publicProgress[video.site]!,
           initialVolume: volume,

@@ -148,11 +148,15 @@ class RoomGridCard extends ConsumerWidget {
     this.now,
     this.onOpen,
     this.follow = false,
+    this.sourceRooms = const [],
     super.key,
   });
 
   /// The room.
   final LiveRoom room;
+
+  /// Current visible browsing source offered for explicit batch presets.
+  final List<LiveRoom> sourceRooms;
 
   /// A card of the follows page: its own "开播提醒" in the menu and the bell
   /// while on (A09.13; Android, as "开播提醒").
@@ -201,6 +205,7 @@ class RoomGridCard extends ConsumerWidget {
           context,
           store: store,
           room: room,
+          sourceRooms: sourceRooms,
           actions: [if (alerts) roomLiveAlertAction(context, store: store, room: room)],
         ),
       ),
@@ -722,6 +727,7 @@ class _RoomFeedViewState extends ConsumerState<RoomFeedView> {
                       itemBuilder: (context, index) => RoomGridCard(
                         key: ValueKey(rooms[index].identityKey),
                         room: rooms[index],
+                        sourceRooms: rooms,
                         // The feed's rooms go along: the portrait fullscreen
                         // swipes through them (U.2b2).
                         onOpen: () =>
