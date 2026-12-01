@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/room_automation_manager.dart';
+import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_schedule_dialog.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/tv/widgets/tv_batch_room_picker.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_saved_queue_add.dart';
 
@@ -117,7 +119,7 @@ Future<void> showTvRoomAutomation(
           TvChoice(value: 'tab', label: i18n(showingLive ? 'room_schedule_title' : 'room_live_open_title')),
           TvChoice(value: 'add', label: i18n('room_automation_add')),
           if (showingLive) TvChoice(value: 'refresh', label: '${refresh ? '✓ ' : ''}${i18n('room_live_open_refresh')}'),
-          if (showingLive && tags.isNotEmpty) TvChoice(value: 'tag', label: i18n('room_automation_tag')),
+          if (tags.isNotEmpty) TvChoice(value: 'tag', label: i18n('room_automation_tag')),
           if (showingLive)
             for (final rule in rules)
               TvChoice(
@@ -172,10 +174,33 @@ Future<void> showTvRoomAutomation(
           title: i18n('room_automation_tag'),
           options: [for (final tag in tags) TvChoice(value: tag, label: tag.name)],
         );
-        if (tag != null && !rules.any((r) => r.tagId == tag.id)) {
-          await store.roomLiveOpen.put(
-            RoomLiveOpenRule.tag(id: 'tag-${DateTime.now().microsecondsSinceEpoch}', tag: tag.id),
-          );
+        if (tag != null && context.mounted) {
+          if (showingLive) {
+            if (!rules.any((r) => r.tagId == tag.id)) {
+              await store.roomLiveOpen.put(
+                RoomLiveOpenRule.tag(id: 'tag-${DateTime.now().microsecondsSinceEpoch}', tag: tag.id),
+              );
+            }
+          } else {
+            final assignments = await store.tags.assignments();
+            final members = [
+              for (final room in await store.follows.all())
+                if (assignments[room.identityKey]?.contains(tag.id) ?? false) room,
+            ];
+            if (!context.mounted) return;
+            if (members.isEmpty) {
+              AppNavigator.toast(i18n('room_automation_empty_tag'));
+              continue;
+            }
+            final picked = await pickTvStoredRooms(
+              context,
+              sourceRooms: members,
+              initialSource: PickerSource.source,
+              maxSelected: RoomScheduleStore.maxSchedules,
+            );
+            if (!context.mounted) return;
+            if (picked != null && picked.isNotEmpty) await editTvRoomAppointments(context, store.roomSchedules, picked);
+          }
         }
         continue;
       }
