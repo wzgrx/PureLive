@@ -204,6 +204,7 @@ class MultiviewController extends ChangeNotifier {
     this.mobile = false,
     this.persistSession = true,
     this.allowAudioMix = true,
+    this.preferLowQuality = false,
     MultiviewLayout initialLayout = MultiviewLayout.quad,
     int? maxCells,
     this.toast,
@@ -235,6 +236,7 @@ class MultiviewController extends ChangeNotifier {
 
   /// Cancels fresh restoration work when its original foreground owner is lost.
   void reevaluateForegroundPolicy() {
+    if (_disposed) return;
     final allowed = mayActInForeground?.call() ?? true;
     final maySwitch = mayAutomaticallySwitch?.call() ?? true;
     if (!allowed && _restoringMediaCells.isNotEmpty) {
@@ -309,6 +311,9 @@ class MultiviewController extends ChangeNotifier {
 
   /// Most cells the focus layout may grow to.
   final int maxCells;
+
+  /// Resource-conscious TV starts; explicit per-cell choices remain preferred.
+  final bool preferLowQuality;
 
   /// Shows a short message.
   final void Function(String message)? toast;
@@ -908,7 +913,7 @@ class MultiviewController extends ChangeNotifier {
 
   int _normalQuality(MultiviewCell cell) => defaultQualityIndex(
     cell.qualities,
-    store.settings.get(Settings.preferResolution),
+    preferLowQuality && _layout != MultiviewLayout.single ? '流畅' : store.settings.get(Settings.preferResolution),
     codec: store.settings.get(Settings.preferredVideoCodec),
   );
 

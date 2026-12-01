@@ -137,11 +137,6 @@ class _TvLinkPaneState extends ConsumerState<TvLinkPane> {
             runSpacing: scale.px(12),
             children: [
               TvButton(
-                key: const ValueKey('tv-link-automation'),
-                label: i18n('room_automation_title'),
-                onTap: () => unawaited(showTvRoomAutomation(context, ref.read(storeProvider))),
-              ),
-              TvButton(
                 key: const ValueKey('tv-link-huya-archives'),
                 label: i18n('replay_title'),
                 onTap: () => unawaited(openReplayArchives(context)),
@@ -164,6 +159,11 @@ class _TvLinkPaneState extends ConsumerState<TvLinkPane> {
                   label: i18n('tv_search_phone'),
                   onTap: busy ? null : () => unawaited(_phoneInput(bridge)),
                 ),
+              TvButton(
+                key: const ValueKey('tv-link-automation'),
+                label: i18n('room_automation_title'),
+                onTap: () => unawaited(showTvRoomAutomation(context, ref.read(storeProvider))),
+              ),
               if (busy) ...[
                 TvButton(key: const ValueKey('tv-link-cancel'), label: i18n('cancel'), onTap: _toolbox.cancel),
               ],

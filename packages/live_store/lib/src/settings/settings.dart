@@ -101,6 +101,15 @@ abstract final class Settings {
     defaultValue: 'unset',
   );
 
+  /// TV view geometry is local to this device, independent from desktop state.
+  static const tvMultiviewLayout = StringSetting(
+    'tvMultiviewLayout',
+    section: 'app',
+    defaultValue: 'dual',
+    scope: SettingScope.internal,
+    allowed: {'single', 'dual', 'stacked', 'quad', 'focus', 'vertical'},
+  );
+
   /// Show the splash page.
   static const showSplashPage = BoolSetting('showSplashPage', section: 'app', defaultValue: true);
 
@@ -2176,6 +2185,7 @@ abstract final class Settings {
     autoSwitchFallback,
     multiviewMixAudio,
     multiviewProjectionDisplay,
+    tvMultiviewLayout,
     showSplashPage,
     refreshRateMode,
     matchVideoFrameRate,
