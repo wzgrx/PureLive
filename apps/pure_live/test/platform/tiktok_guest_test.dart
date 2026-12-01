@@ -47,6 +47,16 @@ Map<String, Object?> categories() => {
   ],
 };
 void main() {
+  test('native bridge object-keyed categories preserve the real official tags', () async {
+    final guest = WebViewTikTokGuest(
+      http: _Http(),
+      proxy: const FixedProxyPolicy(),
+      page: ({required site, required page, required capture, required script, cancel}) async => <Object?, Object?>{
+        ...categories(),
+      },
+    );
+    expect((await guest.categories()).single.children.single.areaId, 'Example Game');
+  });
   test('official SDK categories retain namespace and exact game tag without native unsigned requests', () async {
     final http = _Http();
     var calls = 0;

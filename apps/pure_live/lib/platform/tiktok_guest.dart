@@ -31,7 +31,7 @@ final class WebViewTikTokGuest implements TikTokGuest {
 
   Future<Map<String, dynamic>> _call(Map<String, Object?> options, {Uri? page, CancelToken? cancel}) async {
     _check(cancel);
-    final value = await _page(
+    final raw = await _page(
       site: 'tiktok',
       page: page ?? Uri.parse('https://www.tiktok.com/live'),
       capture: _capture,
@@ -39,7 +39,12 @@ final class WebViewTikTokGuest implements TikTokGuest {
       cancel: cancel,
     );
     _check(cancel);
-    if (value is! Map<String, dynamic>) throw const ApiChanged('tiktok', 'Official guest result missing');
+    if (raw is! Map<Object?, Object?> || raw.keys.any((key) => key is! String)) {
+      throw const ApiChanged('tiktok', 'Official guest result missing');
+    }
+    // StandardMessageCodec on Apple returns object-keyed maps, unlike the
+    // JSON-decoded Android/Linux result. Validate keys before normalizing.
+    final value = Map<String, dynamic>.from(raw);
     switch (value['kind']) {
       case 'native_request':
         return await _nativeDrawer(value, cancel);

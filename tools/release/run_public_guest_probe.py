@@ -61,7 +61,7 @@ def main():
             allowed = {'site','stage','operatingSystem','accountVaultAccess','categories','items',
                        'exactSelectedDetail','qualities','kind','reason','result','physicalDevice',
                        'visible','controlsVisible','hasMore','positionMs','width','height','advanced','durationMs',
-                       'ready','decodedChats','textCharacters','stableSenders','decodedFrames'}
+                       'operation','ready','decodedChats','textCharacters','stableSenders','decodedFrames'}
             stages = {'started','native-window','control','control-browser-state','ordinary-video',
                       'directory','room','failed','visible-page-control','done','product-directory','product-categories',
                       'product-detail','product-native','product-seek','product-native-chat','passive-codec'}

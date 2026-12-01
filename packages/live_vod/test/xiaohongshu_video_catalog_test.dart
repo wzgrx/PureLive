@@ -22,6 +22,15 @@ Map<String, Object?> catalog({String selected = 'homefeed.video_v3', int count =
   'items': [for (var i = 1; i <= count; i++) row(i)],
 };
 void main() {
+  test('native bridge object-keyed categories and pages remain usable', () async {
+    final source = XiaohongshuVideoCatalog(
+      guest: ({required site, required page, required capture, required script, cancel}) async => <Object?, Object?>{
+        ...catalog(),
+      },
+    );
+    expect((await source.categories()).single.id, category.id);
+    expect((await source.page(category)).items, hasLength(20));
+  });
   test('official video category is preferred while identities and remaining order are kept', () {
     final values = XiaohongshuVideoCatalog.parseCategories({
       'categories': [

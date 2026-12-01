@@ -90,9 +90,11 @@ Future<void> main() async {
 
 Future<void> _xhsProduct(PublicGuestBrowser browser) async {
   PlaybackSession? session;
+  var operation = 'categories';
   try {
     final source = XiaohongshuVideoCatalog(guest: browser.run);
     final categories = await source.categories();
+    operation = 'directory';
     final page = await source.page(categories.first);
     _emit({
       'site': 'xiaohongshu',
@@ -101,6 +103,7 @@ Future<void> _xhsProduct(PublicGuestBrowser browser) async {
       'items': page.items.length,
     });
     final selected = page.items.first.video as PublicWebVideo;
+    operation = 'detail';
     final parts = await source.detail(selected);
     final part = parts.single;
     _emit({
@@ -109,6 +112,7 @@ Future<void> _xhsProduct(PublicGuestBrowser browser) async {
       'exactSelectedDetail': part.id == '${selected.id}:1',
       'qualities': part.qualities.length,
     });
+    operation = 'native-playback';
     final engine = await MpvEngine.create(
       config: const MpvEngineConfig(platform: MpvPlatform.macos, hardwareDecoding: false),
     );
@@ -164,7 +168,7 @@ Future<void> _xhsProduct(PublicGuestBrowser browser) async {
       'advanced': session.state.position >= const Duration(seconds: 6),
     });
   } on Object catch (error) {
-    _failure('xiaohongshu', error);
+    _failure('xiaohongshu', error, operation: operation);
   } finally {
     runApp(
       const Directionality(
@@ -247,11 +251,43 @@ void _decodeWire(Map<Object?, Object?> value) {
   });
 }
 
-void _failure(String site, Object error) => _emit({
+const _fixedProbeReasons = {
+  'Public video payload missing',
+  'Official public SDK unavailable',
+  'Public video contract changed',
+  'Public video categories missing',
+  'Public video categories empty',
+  'Selected public category changed',
+  'Public video rows missing',
+  'Selected category context changed',
+  'Selected public video changed',
+  'Public video streams missing',
+  'No permitted compatible public media',
+  'Official guest result missing',
+  'Official guest SDK not ready',
+  'Official drawer missing',
+  'Official drawer empty or unavailable',
+  'Official feed missing',
+  'Official room identity contract changed',
+  'Official drawer response missing',
+  'Official drawer sub-tabs changed',
+  'Guest drawer contract changed',
+  'Invalid official guest directory request',
+  'Guest request ownership unavailable',
+  'Invalid official guest socket context',
+  'Guest profile ownership unavailable',
+};
+
+void _failure(String site, Object error, {String? operation}) => _emit({
   'site': site,
   'stage': 'failed',
   'kind': error is SiteError ? error.kind : error.runtimeType.toString(),
-  'reason': error is TransportFailure ? error.reason.name : null,
+  'operation': ?operation,
+  'reason': error is TransportFailure
+      ? error.reason.name
+      : error is SiteError && _fixedProbeReasons.contains(error.detail)
+      ? error.detail
+      : null,
 });
 
 Future<Map<Object?, Object?>?> _probe(
