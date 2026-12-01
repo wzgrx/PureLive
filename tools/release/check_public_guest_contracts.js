@@ -1,0 +1,70 @@
+// Offline SDK-boundary regressions. Node >=18; no website or account access.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const root = path.resolve(__dirname, '../..');
+function source(file, name) {
+  const text = fs.readFileSync(path.join(root, file), 'utf8');
+  const match = text.match(new RegExp('const ' + name + " = r?'''\\n([\\s\\S]*?)\\n''';"));
+  assert.ok(match, `Missing fixed source: ${name}`);
+  return match[1];
+}
+const xhs = 'packages/live_vod/lib/src/catalog/xiaohongshu.dart';
+const tt = 'apps/pure_live/lib/platform/tiktok_guest.dart';
+const scripts = {xhsCapture: source(xhs, '_capture'), xhs: source(xhs, '_snapshot'),
+  ttCapture: source(tt, '_capture'), tt: source(tt, '_operation')};
+function context(setup) {
+  const value = vm.createContext({Request, Response, Headers, URL, TextEncoder, queueMicrotask, setImmediate});
+  vm.runInContext(setup, value);
+  return value;
+}
+function execute(ctx, code, options = {}) {
+  return vm.runInContext('(async()=>{\n' + code.replace('__PURELIVE_OPTIONS__', JSON.stringify(options)) + '\n})()', ctx, {timeout: 2000});
+}
+const visitor = `globalThis.window=globalThis;globalThis.navigator={userAgent:'Synthetic browser'};
+globalThis.document={cookie:'ttwid=synthetic'};globalThis.location={origin:'https://www.tiktok.com',pathname:'/live',href:'https://www.tiktok.com/live'};
+let clock=0;Date.now=()=>clock;globalThis.setTimeout=(fn,ms)=>{clock+=ms;queueMicrotask(fn);return 0;};`;
+async function main() {
+  for (const code of Object.values(scripts)) new vm.Script('(async()=>{\n' + code.replace('__PURELIVE_OPTIONS__', '{}') + '\n})()');
+  let ctx = context(visitor + `
+let calls=0;const req=id=>({x:async query=>{calls++;return{status_code:0,data:[{data:{status:2,id_str:'7700000000000000001',owner:{display_id:'creator',id_str:'7'},title:'Live'}}],extra:{has_more:false}};}});
+req.m={msy:()=>{}};window.__pureLiveTiktokGuest={requestSeq:0,responseSeq:0,seeds:[],natural:null,req};`);
+  let result = await execute(ctx, scripts.tt, {mode: 'directory'});
+  assert.equal(vm.runInContext('calls', ctx), 1, 'Startup observation must leave budget for the real SDK operation');
+  assert.equal(result.rooms.length, 1);
+  ctx = context(visitor + `
+const req=id=>({p:async query=>{window.__pureLiveTiktokGuest.request={seq:9,location:'https://www.tiktok.com/webcast/feed/drawer_tabs/?scene=2',headers:{}};return{statusCode:-1};}});
+req.m={vf:()=>{}};window.__pureLiveTiktokGuest={requestSeq:0,responseSeq:0,seeds:[],req};`);
+  result = await execute(ctx, scripts.tt, {mode: 'categories'});
+  assert.equal(result.kind, 'refused');
+  assert.equal(result.diagnostic.sdkStatusCode, -1, 'Official verification interruption must never become native_request');
+  ctx = context(`window=globalThis;location={href:'https://www.xiaohongshu.com/explore'};
+class X{open(){}send(){}};XMLHttpRequest=X;
+fetch=async()=>new Response(JSON.stringify({code:0,success:true,data:{items:[{id:'000000000000000000000001'}]}}),{status:200});`);
+  await execute(ctx, scripts.xhsCapture);
+  await vm.runInContext(`fetch(new Request('https://www.xiaohongshu.com/api/sns/web/v1/homefeed/initial_load',{method:'POST',body:JSON.stringify({category:'homefeed.video_v3'})}))`, ctx);
+  for (let i = 0; i < 1000 && !vm.runInContext("__pureLiveXhsVideos.byCategory.has('homefeed.video_v3')", ctx); i++) await new Promise(setImmediate);
+  assert.equal(vm.runInContext("__pureLiveXhsVideos.byCategory.get('homefeed.video_v3')?.good", ctx), true);
+  ctx = context(`window=globalThis;let clock=0,pauses=0;Date.now=()=>clock;
+setTimeout=(fn,ms)=>{clock+=ms;if(ms===100&&++pauses===3)feed.isFetching=false;queueMicrotask(fn);return 0;};
+const state=window.__pureLiveXhsVideos={feedVersion:0,byCategory:new Map(),categoryIds:new Map(),notes:new Map()};let calls=[];
+const feed={channels:{categories:[{id:'homefeed.video_v3',name:'Video'}]},getHomefeedCategory:async()=>{},query:{category:'homefeed.video_v3'},isFetching:true,feeds:[],fetchFeeds:async(first,replace)=>{
+ if(feed.isFetching)throw Error('Request made before official SDK idle');calls.push([first,replace]);
+ feed.feeds=[{id:'000000000000000000000001',xsecToken:'synthetic',noteCard:{type:'video',displayTitle:'Video',cover:{}}}];
+ state.byCategory.set(feed.query.category,{good:true,refused:false,category:feed.query.category,version:++state.feedVersion});state.categoryIds.set(feed.query.category,new Set(['000000000000000000000001']));}};
+document={querySelector:()=>({__vue_app__:{config:{globalProperties:{$pinia:{_s:new Map([['feed',feed]])}}}}})};`);
+  result = await execute(ctx, scripts.xhs, {mode: 'catalog', categoryId: 'homefeed.video_v3'});
+  assert.equal(result.kind, 'catalog');assert.equal(result.items.length, 1);
+  assert.equal(vm.runInContext('calls[0][0]===false&&calls[0][1]===true', ctx), true);
+  ctx = context(visitor + `
+class X{open(){}send(){}addEventListener(){}};XMLHttpRequest=X;WebSocket=class{};
+fetch=async()=>new Response(JSON.stringify({status_code:0,data:[],extra:{has_more:false}}),{status:200});`);
+  await execute(ctx, scripts.ttCapture);
+  await vm.runInContext("fetch('https://www.tiktok.com/webcast/feed/?channel_id=87')", ctx);
+  for (let i = 0; i < 1000 && !vm.runInContext("__pureLiveTiktokGuest.feeds.has('87:')", ctx); i++) await new Promise(setImmediate);
+  assert.equal(vm.runInContext("__pureLiveTiktokGuest.feeds.has('87:')", ctx), true, 'Official same-origin responses must be observed');
+  assert.equal(vm.runInContext('__pureLiveTiktokGuest.responseSeq', ctx), 1);
+  console.log('Public guest contracts passed: four script syntax checks and five offline behavior regressions');
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -66,7 +66,7 @@ void main() {
       page: ({required site, required page, required capture, required script, cancel}) async {
         calls++;
         expect(site, 'tiktok');
-        expect(page.toString(), 'https://www.tiktok.com/live');
+        expect(page.toString(), 'https://www.tiktok.com/live/category/gaming');
         expect(script, contains("req('vf').p({scene:2})"));
         return categories();
       },

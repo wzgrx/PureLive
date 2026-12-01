@@ -80,7 +80,8 @@ final class XiaohongshuVideoCatalog implements VideoCatalogSource, PublicVideoSo
       result.add(VideoCatalogCategory(site: SiteIds.xiaohongshu, id: id, name: name));
     }
     if (result.isEmpty) throw const ApiChanged('xiaohongshu', 'Public video categories empty');
-    final video = result.indexWhere((row) => row.id == 'homefeed.video_v3');
+    final preferred = jsonString(value['defaultCategory']) ?? 'homefeed.video_v3';
+    final video = result.indexWhere((row) => row.id == preferred);
     if (video > 0) result.insert(0, result.removeAt(video));
     return List.unmodifiable(result);
   }
@@ -295,7 +296,7 @@ const _capture = r'''
 if(window.__pureLiveXhsVideos)return;
 const s=window.__pureLiveXhsVideos={feedVersion:0,feed:null,byCategory:new Map(),categoryIds:new Map(),notes:new Map(),categoryRefused:false};
 function context(url,body){try{const u=new URL(url,location.href);if(u.protocol!=='https:'||!(u.hostname==='www.xiaohongshu.com'||u.hostname.endsWith('.xiaohongshu.com')))return null;
- if(!['/api/sns/web/v1/homefeed','/api/sns/web/v1/homefeed/category','/api/sns/web/v1/feed'].includes(u.pathname))return null;
+ if(!['/api/sns/web/v1/homefeed','/api/sns/web/v1/homefeed/initial_load','/api/sns/web/v1/homefeed/category','/api/sns/web/v1/feed'].includes(u.pathname))return null;
  let data={};if(typeof body==='string'&&body.length<65536)try{data=JSON.parse(body);}catch(_){}
  return {path:u.pathname,category:typeof data.category==='string'?data.category:null,noteId:typeof data.source_note_id==='string'?data.source_note_id:null};
 }catch(_){return null;}}
@@ -304,8 +305,8 @@ function consume(ctx,status,text){if(!ctx||typeof text!=='string'||text.length>4
  const refused=[401,403,406,461].includes(status)||root.success===false||typeof root.code==='number'&&root.code!==0;
  if(ctx.path.endsWith('/homefeed/category')){s.categoryRefused=refused;return;}
  const data=root.data,items=Array.isArray(data?.items)?data.items:[];
- if(ctx.path.endsWith('/homefeed')){
-  s.feed={version:++s.feedVersion,category:ctx.category,good,refused,count:items.length,cursor:data?.cursor_score,
+ if(ctx.path.endsWith('/homefeed')||ctx.path.endsWith('/homefeed/initial_load')){
+  s.feed={version:++s.feedVersion,category:ctx.category,good,refused,http:status,statusCode:root.code,count:items.length,cursor:data?.cursor_score,
    ids:items.map(row=>String(row.id||row.note_card?.note_id||'')).filter(id=>/^[0-9a-f]{24}$/.test(id))};
   if(typeof ctx.category==='string'&&/^[A-Za-z0-9_.-]{1,64}$/.test(ctx.category)){
    s.byCategory.set(ctx.category,s.feed);
@@ -313,13 +314,20 @@ function consume(ctx,status,text){if(!ctx||typeof text!=='string'||text.length>4
   }
  }else{
   const ids=items.map(row=>String(row.id||row.note_card?.note_id||row.noteCard?.noteId||'')).filter(id=>/^[0-9a-f]{24}$/.test(id));
-  if(ctx.noteId&&/^[0-9a-f]{24}$/.test(ctx.noteId))s.notes.set(ctx.noteId,{good:good&&ids.includes(ctx.noteId),refused});
-  for(const id of ids)s.notes.set(id,{good,refused});
+  if(ctx.noteId&&/^[0-9a-f]{24}$/.test(ctx.noteId))s.notes.set(ctx.noteId,{good:good&&ids.includes(ctx.noteId),refused,http:status,statusCode:root.code});
+  for(const id of ids)s.notes.set(id,{good,refused,http:status,statusCode:root.code});
   while(s.notes.size>32)s.notes.delete(s.notes.keys().next().value);
  }
 }catch(_){}}
 const fetch=window.fetch;
-window.fetch=async function(input,init){const url=typeof input==='string'?input:input.url;const ctx=context(url,init?.body);const r=await fetch.apply(this,arguments);r.clone().text().then(text=>consume(ctx,r.status,text)).catch(()=>{});return r;};
+window.fetch=async function(input,init){const url=typeof input==='string'?input:input instanceof URL?input.href:input.url;
+ if(!context(url,''))return fetch.apply(this,arguments);
+ // Some official SDK transports pass a Request rather than init.body. Clone
+ // only the approved request body; never consume or delay the SDK request.
+ const pending=typeof init?.body==='string'?Promise.resolve(context(url,init.body)):
+  input instanceof Request?input.clone().text().then(body=>context(url,body)).catch(()=>context(url,'')):Promise.resolve(context(url,''));
+ const r=await fetch.apply(this,arguments);Promise.all([pending,r.clone().text()]).then(([ctx,text])=>consume(ctx,r.status,text)).catch(()=>{});return r;
+};
 const open=XMLHttpRequest.prototype.open,send=XMLHttpRequest.prototype.send;
 XMLHttpRequest.prototype.open=function(method,url){this.__plXhsUrl=String(url);return open.apply(this,arguments);};
 XMLHttpRequest.prototype.send=function(body){const ctx=context(this.__plXhsUrl,body);this.addEventListener('load',()=>{try{consume(ctx,this.status,this.responseType==='json'?JSON.stringify(this.response):this.responseText);}catch(_){}},{once:true});return send.apply(this,arguments);};
@@ -333,13 +341,17 @@ const state=()=>window.__pureLiveXhsVideos;
 const deadline=Date.now()+40000;
 const pause=()=>new Promise(resolve=>setTimeout(resolve,100));
 let pinia=null,feed=null,noteStore=null;
+function unavailable(phase,kind='uninitialized'){const q=unref(feed?.query)||{},w=options.mode==='detail'?state()?.notes?.get(options.videoId):state()?.byCategory?.get(options.categoryId),rows=unref(feed?.feeds);
+ return{kind,diagnostic:{phase,http:w?.http,statusCode:w?.statusCode,feedVersion:state()?.feedVersion||0,feedRows:Array.isArray(rows)?rows.length:0,
+  fetching:!!unref(feed?.isFetching),queryMatched:q.category===options.categoryId,wireSeen:!!w,wireGood:!!w?.good,wireRefused:!!w?.refused}};
+}
 while(Date.now()<deadline){
  pinia=document.querySelector('#app')?.__vue_app__?.config?.globalProperties?.$pinia;
  feed=pinia?._s?.get('feed');noteStore=pinia?._s?.get('note');
  if(options.mode==='detail'?noteStore?.noteRequest?.fetchNote:feed?.getHomefeedCategory)break;
  await pause();
 }
-if(!state()||(!feed&&options.mode!=='detail')||(options.mode==='detail'&&!noteStore?.noteRequest?.fetchNote))return{kind:'uninitialized'};
+if(!state()||(!feed&&options.mode!=='detail')||(options.mode==='detail'&&!noteStore?.noteRequest?.fetchNote))return unavailable('runtime');
 function url(value){if(typeof value!=='string'||!value||value.length>4096||value.trim()!==value)return null;try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?value:null;}catch(_){return null;}}
 function mediaOf(note){let parsed=null;if(typeof note?.video?.mediaV2==='string'&&note.video.mediaV2.length<1048576)try{parsed=JSON.parse(note.video.mediaV2);}catch(_){}return parsed?.stream?parsed:note?.video?.media;}
 function projectDetail(note){
@@ -373,55 +385,71 @@ if(options.mode==='detail'){
  const current=()=>unref(noteStore.noteDetailMap)?.[options.videoId]?.note;
  // A same-id media result in this fresh official document is already a valid SSR source.
  let result=projectDetail(current());if(result)return result;
- if(state().notes.get(options.videoId)?.refused)return{kind:'refused'};
+ if(state().notes.get(options.videoId)?.refused)return unavailable('official-refused','refused');
  try{
   if(typeof noteStore.setNoteXsecSourceOverride==='function')noteStore.setNoteXsecSourceOverride(options.videoId,options.source);
   await Promise.race([noteStore.noteRequest.fetchNote(options.videoId,undefined,true,{xsecToken:options.token,xsecSource:options.source}),new Promise(resolve=>setTimeout(resolve,10000))]);
  }catch(_){return{kind:'unavailable'};}
  while(Date.now()<deadline){
   const wire=state().notes.get(options.videoId);
-  if(wire?.refused)return{kind:'refused'};
+  if(wire?.refused)return unavailable('official-refused','refused');
   result=projectDetail(current());if(wire?.good&&result)return result;
   await pause();
  }
  return{kind:'unavailable'};
 }
 let channelValue;
-try{await feed.getHomefeedCategory();channelValue=unref(feed.channels);}catch(_){return{kind:'uninitialized'};}
+try{await feed.getHomefeedCategory();channelValue=unref(feed.channels);}catch(_){return unavailable('categories-request');}
 const rawCategories=Array.isArray(channelValue)?channelValue:channelValue?.categories;
 const categories=Array.isArray(rawCategories)?rawCategories.slice(0,100).filter(row=>row&&typeof row.id==='string'&&typeof row.name==='string').map(row=>({id:row.id,name:Array.from(row.name).slice(0,64).join('')})):[];
-if(state().categoryRefused)return{kind:'refused'};
-if(!categories.length)return{kind:'uninitialized'};
-if(options.mode==='categories')return{kind:'categories',categories};
+// The official Explore recommendation is a special tab outside channels.categories.
+const defaultCategory='homefeed_recommend';
+if(defaultCategory==='homefeed_recommend'&&!categories.some(row=>row.id===defaultCategory))categories.unshift({id:defaultCategory,name:'推荐'});
+if(state().categoryRefused)return unavailable('official-refused','refused');
+if(!categories.length)return unavailable('categories-empty');
+if(options.mode==='categories')return{kind:'categories',categories,defaultCategory};
 const requested=options.categoryId;
-if(!categories.some(row=>row.id===requested))return{kind:'uninitialized'};
+if(!categories.some(row=>row.id===requested))return unavailable('category-identity');
 const query=()=>unref(feed.query)||{};
 const rows=()=>{const value=unref(feed.feeds);return Array.isArray(value)?value:[];};
-const before=state().feedVersion;
 const wireForCategory=()=>state().byCategory.get(requested);
-let switched=false;
-if(query().category!==requested){
- switched=true;
- if(typeof feed.switchCategory!=='function')return{kind:'uninitialized'};
- feed.switchCategory(requested);
- while(Date.now()<deadline){
-  const wire=wireForCategory();
-  if(wire?.category===requested&&wire.version>before){if(wire.refused)return{kind:'refused'};if(wire.good&&!unref(feed.isFetching)&&query().category===requested)break;}
+// The official switch resets query before its replacement response completes.
+// fetchFeeds itself does not queue while busy, so settle the initial operation.
+const idleDeadline=Math.min(deadline,Date.now()+10000);
+while(unref(feed.isFetching)&&Date.now()<idleDeadline)await pause();
+if(unref(feed.isFetching))return unavailable('initial-busy');
+const before=state().feedVersion;
+let switched=query().category!==requested;
+async function settle(milliseconds,version){const until=Math.min(deadline,Date.now()+milliseconds);
+ while(Date.now()<until){const wire=wireForCategory();
+  if(wire?.refused)return;
+  if(query().category===requested&&!unref(feed.isFetching)&&wire?.good&&wire.version>version)return;
   await pause();
  }
- const wire=wireForCategory();
- if(!wire?.good||wire.category!==requested||wire.version<=before||query().category!==requested||unref(feed.isFetching))return{kind:'uninitialized'};
-}else{
- while(Date.now()<deadline&&(unref(feed.isFetching)||!rows().length)){
-  if(wireForCategory()?.refused)return{kind:'refused'};
-  if(wireForCategory()?.good&&!unref(feed.isFetching))break;
-  await pause();
- }
- if(wireForCategory()?.refused)return{kind:'refused'};
 }
-const initial=wireForCategory();
-if(query().category!==requested||unref(feed.isFetching)||(!rows().length&&!initial?.good))return{kind:'uninitialized'};
-if(initial?.refused)return{kind:'refused'};
+if(switched){
+ if(typeof feed.switchCategory!=='function')return unavailable('switch-method');
+ feed.switchCategory(requested);
+ await settle(8000,before);
+ if(query().category!==requested&&!unref(feed.isFetching)&&Date.now()+6000<deadline){
+  await new Promise(resolve=>setTimeout(resolve,1000));
+  feed.switchCategory(requested);await settle(5000,before);
+ }
+}
+let current=wireForCategory();
+if(current?.refused)return unavailable('official-refused','refused');
+const confirmed=()=>query().category===requested&&!unref(feed.isFetching)&&wireForCategory()?.good&&(!switched||wireForCategory().version>before);
+if(!confirmed()&&query().category===requested&&!unref(feed.isFetching)&&Date.now()+5000<deadline){
+ // Trigger the same official replacement request once when automatic startup
+ // supplied only prefetched/SSR state or an observation was missed.
+ const version=state().feedVersion;
+ try{await Promise.race([feed.fetchFeeds(false,true),new Promise(resolve=>setTimeout(resolve,10000))]);}
+ catch(_){return unavailable('replacement-request');}
+ await settle(5000,version);
+}
+current=wireForCategory();
+if(current?.refused)return unavailable('official-refused','refused');
+if(!confirmed())return unavailable('category-response');
 const source=requested==='homefeed_recommend'?'pc_feed':'pc_cfeed';
 function project(){const result=[],seen=new Set();
  for(const row of rows().slice(0,1000)){
@@ -445,10 +473,10 @@ for(let round=0;round<2&&Date.now()+6000<deadline&&project().length<60;round++){
  if(!wireForCategory()||wireForCategory().version<=version||wireForCategory().refused||!wireForCategory().good||query().category!==requested)break;
  if(!rows().some(row=>!previousIds.has(row?.id)))break;
 }
-if(query().category!==requested)return{kind:'uninitialized'};
+if(query().category!==requested)return unavailable('category-retired');
 const items=project();
-if(!items.length&&wireForCategory()?.refused)return{kind:'refused'};
-const value={kind:'catalog',categories,selected:requested,items,finiteSnapshot:true};
+if(!items.length&&wireForCategory()?.refused)return unavailable('official-refused','refused');
+const value={kind:'catalog',categories,defaultCategory,selected:requested,items,finiteSnapshot:true};
 while(items.length&&new TextEncoder().encode(JSON.stringify(value)).byteLength>180000)items.pop();
 return value;
 ''';
