@@ -221,6 +221,9 @@ Future<void> clearRestoredParts(
   if (on(SyncPart.roomSchedules) && (file == null || file.containsKey(RoomScheduleStore.backupSection))) {
     await store.roomSchedules.replaceAll(const []);
   }
+  if (on(SyncPart.roomLiveOpen) && (file == null || file.containsKey(RoomLiveOpenStore.backupSection))) {
+    await store.roomLiveOpen.restore(const []);
+  }
   // Older backups have no annotation sections and must preserve them.
   if (on(SyncPart.roomNotes) && (file == null || file.containsKey(RoomToolsStore.notesSection))) {
     await store.roomTools.replaceNotes(const []);
@@ -334,7 +337,10 @@ enum RestorePartKind {
   savedQueue('backup_part_saved_queue'),
 
   /// Explicit tasks restored paused for review.
-  roomSchedules('backup_part_room_schedules');
+  roomSchedules('backup_part_room_schedules'),
+
+  /// Open-on-live targets restored paused and without runtime receipts.
+  roomLiveOpen('backup_part_room_live_open');
 
   new(this.labelKey);
 
@@ -607,6 +613,19 @@ Future<RestorePreview> previewRestore(
     );
   } else {
     kept.add(RestorePartKind.roomSchedules);
+  }
+  if (RoomLiveOpenStore.inBackup(json) case final rules?) {
+    parts.add(
+      RestorePart.compare(
+        RestorePartKind.roomLiveOpen,
+        await store.roomLiveOpen.all(),
+        rules,
+        (r) => r.id,
+        content: (r) => jsonEncode(r.toJson()),
+      ),
+    );
+  } else {
+    kept.add(RestorePartKind.roomLiveOpen);
   }
   if (RoomToolsStore.notesInBackup(json) case final notes?) {
     parts.add(

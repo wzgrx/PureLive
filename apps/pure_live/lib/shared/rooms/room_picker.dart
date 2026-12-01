@@ -36,6 +36,7 @@ typedef RoomPickerBatchActionsBuilder = Widget Function(
   bool limited,
   VoidCallback selectAll,
   VoidCallback? confirm,
+  VoidCallback invert,
 );
 
 /// Where the picker takes rooms from.
@@ -274,6 +275,21 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
       }
     }
   });
+  void _invert(List<LiveRoom> rooms) => setState(() {
+    _limitReached = false;
+    final previous = _selected.keys.toSet();
+    for (final room in rooms) {
+      _selected.remove(room.identityKey);
+    }
+    for (final room in rooms) {
+      if (previous.contains(room.identityKey)) continue;
+      if (_selected.length >= widget.maxSelected) {
+        _limitReached = true;
+        break;
+      }
+      _selected[room.identityKey] = room;
+    }
+  });
   late Stream<List<LiveRoom>> _rooms = _streamFor(_source);
 
   Stream<List<LiveRoom>> _streamFor(PickerSource source) {
@@ -415,10 +431,20 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: Align(
                         alignment: AlignmentDirectional.centerStart,
-                        child: TextButton(
-                          key: ValueKey('${widget.keyPrefix}-select-all'),
-                          onPressed: () => _toggleAll(rooms),
-                          child: Text(i18n('favorite_select_shown')),
+                        child: Wrap(
+                          spacing: 8,
+                          children: [
+                            TextButton(
+                              key: ValueKey('${widget.keyPrefix}-select-all'),
+                              onPressed: () => _toggleAll(rooms),
+                              child: Text(i18n('favorite_select_shown')),
+                            ),
+                            TextButton(
+                              key: ValueKey('${widget.keyPrefix}-invert'),
+                              onPressed: () => _invert(rooms),
+                              child: Text(i18n('room_picker_invert')),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -440,6 +466,7 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
                     setState(() => _committing = true);
                     widget.onPickedMany!(List.unmodifiable(_selected.values));
                   },
+            () => _invert(_visibleRooms),
           ),
         if (_batch && widget.batchActionsBuilder == null)
           Padding(

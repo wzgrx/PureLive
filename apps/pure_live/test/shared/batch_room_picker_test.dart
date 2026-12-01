@@ -73,9 +73,17 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('batch-pick-bilibili:3')));
     await tester.pump();
     expect(find.text('最多选择 2 个房间'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('batch-picker-history')));
+    await settle();
+    await tester.tap(find.byKey(const ValueKey('batch-invert')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('batch-picker-source')));
+    await settle();
+    await tester.tap(find.byKey(const ValueKey('batch-invert')));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('batch-confirm-many')));
     await tester.pump();
-    expect(result!.map((r) => r.roomId), ['1', '2']);
+    expect(result!.map((r) => r.roomId), ['1', '3']);
     expect(opened, 0);
     expect(tester.takeException(), isNull);
   });

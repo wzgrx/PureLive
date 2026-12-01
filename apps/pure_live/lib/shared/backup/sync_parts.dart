@@ -47,6 +47,9 @@ enum SyncPart {
   /// Room appointments restored paused.
   roomSchedules('backup_part_room_schedules'),
 
+  /// Open-on-live rules restored paused.
+  roomLiveOpen('backup_part_room_live_open'),
+
   /// The local interaction history remains optional and last in the selector.
   localEvents('backup_part_local_events');
 
@@ -77,6 +80,7 @@ enum SyncPart {
     markedUsers => RestorePartKind.markedUsers,
     savedQueue => RestorePartKind.savedQueue,
     roomSchedules => RestorePartKind.roomSchedules,
+    roomLiveOpen => RestorePartKind.roomLiveOpen,
   };
 
   /// The sync part of a restore preview's [kind]; null for the parts device
@@ -95,6 +99,7 @@ enum SyncPart {
     RestorePartKind.markedUsers => markedUsers,
     RestorePartKind.savedQueue => savedQueue,
     RestorePartKind.roomSchedules => roomSchedules,
+    RestorePartKind.roomLiveOpen => roomLiveOpen,
     RestorePartKind.search || RestorePartKind.iptv || RestorePartKind.multiview => null,
   };
 }
@@ -114,6 +119,7 @@ const Map<String, SyncPart> _wholeSections = {
   RoomToolsStore.usersSection: SyncPart.markedUsers,
   SavedRoomQueueStore.backupSection: SyncPart.savedQueue,
   RoomScheduleStore.backupSection: SyncPart.roomSchedules,
+  RoomLiveOpenStore.backupSection: SyncPart.roomLiveOpen,
 };
 
 /// Lists inside a section that are one part each; the rest of those
@@ -235,5 +241,6 @@ Map<SyncPart, int> syncPartCounts(Map<String, Object?> data) {
     if (RoomToolsStore.usersInBackup(data) case final users?) SyncPart.markedUsers: users.length,
     if (SavedRoomQueueStore.inBackup(data) case final queue?) SyncPart.savedQueue: queue.length,
     if (RoomScheduleStore.inBackup(data) case final schedules?) SyncPart.roomSchedules: schedules.length,
+    if (RoomLiveOpenStore.inBackup(data) case final rules?) SyncPart.roomLiveOpen: rules.length,
   };
 }

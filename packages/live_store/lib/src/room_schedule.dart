@@ -147,6 +147,23 @@ final class RoomScheduleStore {
         (minute != null ? minute >= 0 && minute < 1440 : at != null && at.millisecondsSinceEpoch > 0 && at.year < 2100);
   }
 
+  Future<T> _write<T>(Future<T> Function() action) => _db.write(_tables, () async {
+    await _db.run('INSERT OR IGNORE INTO meta(key,value) VALUES(?,?)', ['rooms.open-schedules.writer.v1', '1']);
+    return await action();
+  });
+
+  /// Commits multiple explicit appointments without overwriting concurrent edits.
+  Future<bool> putMany(List<RoomOpenSchedule> incoming) => _write(() async {
+    if (incoming.any((s) => !_valid(s)) || incoming.map((s) => s.id).toSet().length != incoming.length) return false;
+    final rows = {for (final s in await all()) s.id: s};
+    for (final s in incoming) {
+      rows[s.id] = s;
+    }
+    if (rows.length > maxSchedules) return false;
+    await _writeRows(rows.values.toList());
+    return true;
+  });
+
   /// Reads the saved appointments, preserving their user order.
   Future<List<RoomOpenSchedule>> all() async {
     final rows = await _db.rows('SELECT value FROM meta WHERE key = ?', [_key]);
@@ -203,7 +220,7 @@ final class RoomScheduleStore {
   /// Tracks changes to appointments, including edits in another window.
   Stream<List<RoomOpenSchedule>> watch() => _db.watch(_tables, all);
 
-  Future<void> _write(List<RoomOpenSchedule> schedules) =>
+  Future<void> _writeRows(List<RoomOpenSchedule> schedules) =>
       _db.run('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', [
         _key,
         jsonEncode([
@@ -290,17 +307,17 @@ final class RoomScheduleStore {
   };
 
   /// Explicit restore; imported callers parse and pause before reaching here.
-  Future<void> replaceAll(Iterable<RoomOpenSchedule> incoming) => _db.write(_tables, () async {
+  Future<void> replaceAll(Iterable<RoomOpenSchedule> incoming) => _write(() async {
     final rows = incoming.toList();
     final seen = <String>{};
     if (rows.length > maxSchedules || rows.any((s) => !_valid(s) || !seen.add(s.id))) {
       throw const FormatException('Invalid appointment list');
     }
-    await _write(rows);
+    await _writeRows(rows);
   });
 
   /// Keeps local IDs and execution state; newly imported items remain paused.
-  Future<void> mergeAll(Iterable<RoomOpenSchedule> incoming) => _db.write(_tables, () async {
+  Future<void> mergeAll(Iterable<RoomOpenSchedule> incoming) => _write(() async {
     final rows = await all();
     final ids = {for (final s in rows) s.id};
     await replaceAll([
@@ -311,17 +328,17 @@ final class RoomScheduleStore {
   });
 
   /// Changes an existing task without accidentally clearing a consumed occurrence.
-  Future<bool> setEnabled(String id, bool enabled) => _db.write(_tables, () async {
+  Future<bool> setEnabled(String id, bool enabled) => _write(() async {
     final rows = (await all()).toList();
     final index = rows.indexWhere((s) => s.id == id);
     if (index < 0) return false;
     rows[index] = rows[index].copyWith(enabled: enabled, dispatchFailed: enabled ? false : null);
-    await _write(rows);
+    await _writeRows(rows);
     return true;
   });
 
   /// Stops repeated dispatch failures while keeping the task for review/retry.
-  Future<void> failClaim(RoomOpenSchedule task, DateTime claimedAt) => _db.write(_tables, () async {
+  Future<void> failClaim(RoomOpenSchedule task, DateTime claimedAt) => _write(() async {
     final rows = (await all()).toList();
     final occurrence = task._occurrence(task.dueAt(claimedAt));
     final index = rows.indexWhere(
@@ -334,11 +351,11 @@ final class RoomScheduleStore {
     );
     if (index < 0) return;
     rows[index] = rows[index].copyWith(enabled: false, clearClaim: true, dispatchFailed: true);
-    await _write(rows);
+    await _writeRows(rows);
   });
 
   /// Creates or edits an appointment without storing media credentials.
-  Future<bool> put(RoomOpenSchedule schedule) => _db.write(_tables, () async {
+  Future<bool> put(RoomOpenSchedule schedule) => _write(() async {
     if (!_valid(schedule)) return false;
     final schedules = (await all()).toList();
     final index = schedules.indexWhere((item) => item.id == schedule.id);
@@ -348,24 +365,24 @@ final class RoomScheduleStore {
     } else {
       schedules[index] = schedule;
     }
-    await _write(schedules);
+    await _writeRows(schedules);
     return true;
   });
 
   /// Removes an appointment without altering the room or saved queue.
-  Future<bool> remove(String id) => _db.write(_tables, () async {
+  Future<bool> remove(String id) => _write(() async {
     final schedules = (await all()).toList();
     final before = schedules.length;
     schedules.removeWhere((item) => item.id == id);
     if (schedules.length == before) return false;
-    await _write(schedules);
+    await _writeRows(schedules);
     return true;
   });
 
   /// Claims one due occurrence. A late app launch must not start a room
   /// hours after the intended time. The caller decides whether foreground
   /// playback is allowed before requesting a claim.
-  Future<RoomOpenSchedule?> claimDue(DateTime now) => _db.write(_tables, () async {
+  Future<RoomOpenSchedule?> claimDue(DateTime now) => _write(() async {
     final schedules = (await all()).toList();
     var index = -1;
     DateTime? earliest;
@@ -380,13 +397,13 @@ final class RoomScheduleStore {
     if (index < 0 || earliest == null) return null;
     final winner = schedules[index];
     schedules[index] = winner._claimed(winner._occurrence(earliest));
-    await _write(schedules);
+    await _writeRows(schedules);
     return winner;
   });
 
   /// Releases a claim that could not start while the app was foregrounded.
   /// A concurrently removed or edited appointment is not recreated.
-  Future<void> releaseClaim(RoomOpenSchedule task, DateTime claimedAt) => _db.write(_tables, () async {
+  Future<void> releaseClaim(RoomOpenSchedule task, DateTime claimedAt) => _write(() async {
     final schedules = (await all()).toList();
     final occurrence = task._occurrence(task.dueAt(claimedAt));
     final index = schedules.indexWhere(
@@ -400,6 +417,6 @@ final class RoomScheduleStore {
     );
     if (index < 0) return;
     schedules[index] = schedules[index]._claimed(task.lastOccurrence);
-    await _write(schedules);
+    await _writeRows(schedules);
   });
 }

@@ -6,6 +6,7 @@ import 'package:live_store/src/block_lists.dart';
 import 'package:live_store/src/database.dart';
 import 'package:live_store/src/legacy/legacy_rules.dart';
 import 'package:live_store/src/local_events.dart';
+import 'package:live_store/src/room_live_open.dart';
 import 'package:live_store/src/room_schedule.dart';
 import 'package:live_store/src/room_tools.dart';
 import 'package:live_store/src/rooms.dart';
@@ -108,6 +109,7 @@ final class LiveStore {
       meta = MetaStore(database),
       savedRoomQueue = SavedRoomQueueStore(database),
       roomSchedules = RoomScheduleStore(database),
+      roomLiveOpen = RoomLiveOpenStore(database),
       roomTools = RoomToolsStore(database, now: now);
 
   /// Opens (or creates) the store in [directory] (`<directory>/pure_live.db`)
@@ -240,6 +242,9 @@ final class LiveStore {
 
   /// Scheduled room opens and reminders.
   final RoomScheduleStore roomSchedules;
+
+  /// Explicit open-on-live configuration and verified event receipts.
+  final RoomLiveOpenStore roomLiveOpen;
 
   /// User-authored room notes, associations and marked chat senders.
   final RoomToolsStore roomTools;

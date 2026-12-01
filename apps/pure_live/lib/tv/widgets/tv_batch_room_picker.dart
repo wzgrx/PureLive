@@ -153,7 +153,7 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
                 ],
               );
             },
-            batchActionsBuilder: (context, count, limit, limited, selectAll, confirm) => Padding(
+            batchActionsBuilder: (context, count, limit, limited, selectAll, confirm, invert) => Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Wrap(
                 spacing: 8,
@@ -171,6 +171,12 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
                     label: i18n('room_picker_select_all'),
                     small: true,
                     onTap: selectAll,
+                  ),
+                  TvButton(
+                    key: const ValueKey('tv-batch-invert'),
+                    label: i18n('room_picker_invert'),
+                    small: true,
+                    onTap: invert,
                   ),
                   TvButton(
                     key: const ValueKey('tv-batch-confirm-many'),

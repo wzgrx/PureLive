@@ -61,7 +61,34 @@ Future<void> showSavedQueueAdd(BuildContext context, {List<LiveRoom> sourceRooms
 /// One owner for phone/desktop/TV selection, preview and transactional append.
 class SavedQueueAddDialog extends ConsumerStatefulWidget {
   /// Optional source boundaries make native wrappers and offline checks share logic.
-  const new({this.sourceRooms = const [], this.picker, this.editor, this.frame, this.resolve, super.key});
+  const new({
+    this.sourceRooms = const [],
+    this.picker,
+    this.editor,
+    this.frame,
+    this.resolve,
+    this.existingRooms,
+    this.append,
+    this.maxRooms = SavedRoomQueueStore.maxRooms,
+    this.titleKey = 'room_queue_add_title',
+    this.hintKey = 'room_queue_add_hint',
+    super.key,
+  });
+
+  /// Optional additive destination over the same preview/cancellation owner.
+  final Future<List<LiveRoom>> Function()? existingRooms;
+
+  /// Commits references only after selection/preview and returns localized status.
+  final Future<String> Function(List<LiveRoom>)? append;
+
+  /// Total destination capacity, independent of playback or follows.
+  final int maxRooms;
+
+  /// Destination-specific visible title.
+  final String titleKey;
+
+  /// Destination-specific brief instruction.
+  final String hintKey;
 
   /// Explicit original popular/category/search list.
   final List<LiveRoom> sourceRooms;
@@ -117,11 +144,13 @@ class _SavedQueueAddDialogState extends ConsumerState<SavedQueueAddDialog> {
     if (_saving || !mounted) return;
     setState(() => _saving = true);
     try {
-      final result = await _store.savedRoomQueue.addMany(rooms);
+      final message = widget.append != null
+          ? await widget.append!(rooms)
+          : savedQueueAddSummary(await _store.savedRoomQueue.addMany(rooms));
       if (mounted) {
         setState(() {
           _failed = false;
-          _message = savedQueueAddSummary(result);
+          _message = message;
         });
       }
     } on Object {
@@ -141,9 +170,9 @@ class _SavedQueueAddDialogState extends ConsumerState<SavedQueueAddDialog> {
     _invalidate();
     setState(() => _picking = true);
     try {
-      final current = await _store.savedRoomQueue.all();
+      final current = await (widget.existingRooms?.call() ?? _store.savedRoomQueue.all());
       if (!mounted) return;
-      final capacity = SavedRoomQueueStore.maxRooms - current.length;
+      final capacity = widget.maxRooms - current.length;
       if (capacity <= 0) {
         setState(() {
           _failed = true;
@@ -202,7 +231,7 @@ class _SavedQueueAddDialogState extends ConsumerState<SavedQueueAddDialog> {
       setState(() => _busy = false);
       final yes = await showAppConfirmDialog(
         context: context,
-        title: i18n('room_queue_add_title'),
+        title: i18n(widget.titleKey),
         message: i18n(
           'room_queue_preview',
           args: {
@@ -211,7 +240,7 @@ class _SavedQueueAddDialogState extends ConsumerState<SavedQueueAddDialog> {
             'id': room.roomId,
           },
         ),
-        confirmLabel: i18n('room_queue_add_confirm'),
+        confirmLabel: i18n('confirm'),
         confirmKey: const ValueKey('queue-link-confirm'),
       );
       if (mounted && epoch == _epoch && !cancel.isCancelled && yes) await _append([room]);
@@ -235,7 +264,7 @@ class _SavedQueueAddDialogState extends ConsumerState<SavedQueueAddDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(i18n('room_queue_add_hint')),
+            Text(i18n(widget.hintKey)),
             const SizedBox(height: 12),
             widget.editor?.call(_draft, _invalidate, !_saving, () => unawaited(_parse())) ??
                 TextField(
@@ -272,7 +301,7 @@ class _SavedQueueAddDialogState extends ConsumerState<SavedQueueAddDialog> {
       child:
           widget.frame?.call(context, content, _saving, pick) ??
           AppDialog(
-            title: i18n('room_queue_add_title'),
+            title: i18n(widget.titleKey),
             wide: true,
             scrollable: false,
             content: content,

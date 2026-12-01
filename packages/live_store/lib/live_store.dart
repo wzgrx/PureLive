@@ -15,6 +15,7 @@ export 'src/legacy/legacy_rules.dart' show LegacyRules;
 export 'src/legacy/legacy_snapshot.dart' show LegacySnapshot;
 export 'src/live_store.dart' show LiveStore, MetaStore;
 export 'src/local_events.dart' show LocalEvent, LocalEventKind, LocalEventStore;
+export 'src/room_live_open.dart' show RoomLiveOpenClaim, RoomLiveOpenRule, RoomLiveOpenStore, RoomLiveOpenTicket;
 export 'src/room_schedule.dart' show RoomOpenSchedule, RoomScheduleStore;
 export 'src/room_tools.dart' show MarkedChatUser, RoomAssociationGroup, RoomNote, RoomToolsStore, UserMarkStyle;
 export 'src/rooms.dart' show FollowAreaStore, FollowStore, HistoryStore, fillEmptyFields, isStorableRoom, uniqueRooms;

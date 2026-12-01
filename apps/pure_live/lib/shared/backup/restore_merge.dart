@@ -31,6 +31,7 @@ Future<void> mergeBackup(
   final markedUsers = scope == BackupScope.follows ? null : RoomToolsStore.usersInBackup(json);
   final queue = scope == BackupScope.follows ? null : SavedRoomQueueStore.inBackup(json);
   final schedules = scope == BackupScope.follows ? null : RoomScheduleStore.inBackup(json);
+  final liveOpen = scope == BackupScope.follows ? null : RoomLiveOpenStore.inBackup(json);
   if (snapshot.follows case final rooms?) await _unionFollows(store, rooms);
   if (snapshot.followAreas case final areas?) await _unionAreas(store, areas);
   if (scope == BackupScope.follows) return;
@@ -43,6 +44,20 @@ Future<void> mergeBackup(
   if (snapshot.history case final rooms?) await _unionHistory(store, rooms);
   if (snapshot.tags != null || snapshot.roomTags != null) {
     await _unionTags(store, snapshot.tags ?? const [], snapshot.roomTags ?? const {});
+  }
+  if (liveOpen != null) {
+    final localByName = {for (final tag in await store.tags.all()) tag.name.trim().toLowerCase(): tag.id};
+    final tagIds = {
+      for (final tag in snapshot.tags ?? const <StoreTag>[])
+        tag.id: localByName[tag.name.trim().toLowerCase()] ?? tag.id,
+    };
+    await store.roomLiveOpen.restore([
+      for (final rule in liveOpen)
+        if (rule.tagId case final tag?)
+          RoomLiveOpenRule.tag(id: rule.id, tag: tagIds[tag] ?? tag, enabled: false)
+        else
+          rule,
+    ], merge: true);
   }
   if (snapshot.blockedKeywords case final values?) await _unionWords(store, BlockKind.keyword, values);
   if (snapshot.blockedUsers case final values?) await _unionWords(store, BlockKind.user, values);

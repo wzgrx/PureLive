@@ -19,6 +19,7 @@ import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_related_rooms.dart';
 import 'package:pure_live/tv/widgets/tv_room_appointment.dart';
+import 'package:pure_live/tv/widgets/tv_room_automation.dart';
 import 'package:pure_live/tv/widgets/tv_room_notes.dart';
 
 /// A page's own action in the card dialog (history: "删除这条记录").
@@ -207,6 +208,13 @@ class TvRoomDialog extends StatelessWidget {
                       icon: AppIcons.sleepTimer,
                       label: i18n('room_schedule_title'),
                       onTap: () => unawaited(showTvRoomAppointment(context, store.roomSchedules, room)),
+                    ),
+                  if (RoomToolsStore.reference(room) != null)
+                    TvButton(
+                      key: const ValueKey('tv-room-card-live-open'),
+                      icon: AppIcons.sleepTimer,
+                      label: i18n('room_live_open_title'),
+                      onTap: () => unawaited(showTvRoomAutomation(context, store, sourceRooms: [room], live: true)),
                     ),
                   if (liveAlertsAvailable && room.platform != SiteIds.iptv && !SiteIds.isRetired(room.platform))
                     StreamBuilder<bool>(
