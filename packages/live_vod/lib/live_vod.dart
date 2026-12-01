@@ -6,6 +6,13 @@ library;
 
 export 'src/archive.dart';
 export 'src/bilibili_replay.dart';
+export 'src/catalog/bilibili.dart';
+export 'src/catalog/douyu.dart';
+export 'src/catalog/huya.dart';
+export 'src/catalog/kuaishou.dart';
+export 'src/catalog/models.dart';
+export 'src/catalog/public_video.dart';
+export 'src/catalog/source.dart';
 export 'src/chzzk/replay.dart';
 export 'src/client.dart';
 export 'src/danmaku.dart';

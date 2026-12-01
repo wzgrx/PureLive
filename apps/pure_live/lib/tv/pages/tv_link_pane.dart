@@ -160,6 +160,11 @@ class _TvLinkPaneState extends ConsumerState<TvLinkPane> {
                   onTap: busy ? null : () => unawaited(_phoneInput(bridge)),
                 ),
               TvButton(
+                key: const ValueKey('tv-link-video-catalog'),
+                label: i18n('video_catalog_title'),
+                onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kVideoCatalog)),
+              ),
+              TvButton(
                 key: const ValueKey('tv-link-automation'),
                 label: i18n('room_automation_title'),
                 onTap: () => unawaited(showTvRoomAutomation(context, ref.read(storeProvider))),

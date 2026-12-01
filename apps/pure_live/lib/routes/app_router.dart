@@ -29,6 +29,7 @@ import 'package:pure_live/features/splash/splash_page.dart';
 import 'package:pure_live/features/tags/tags_page.dart';
 import 'package:pure_live/features/toolbox/toolbox_page.dart';
 import 'package:pure_live/features/version/version_page.dart';
+import 'package:pure_live/features/video_catalog/video_catalog_page.dart';
 import 'package:pure_live/features/web_dav/web_dav_page.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_observer.dart';
@@ -67,6 +68,7 @@ final Map<String, PageBuilder> pageRoutes = {
   RoutePath.kSettingsHotAreas: (route) => HotAreasPage(route: route),
   RoutePath.kVersionHistory: (route) => AboutPage(route: route),
   RoutePath.kToolbox: (route) => ToolboxPage(route: route),
+  RoutePath.kVideoCatalog: (_) => const PublicVideoCatalogPage(),
   RoutePath.kReplayArchives: (route) {
     final args = route.arguments;
     return args is HuyaArchiveArguments

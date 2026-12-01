@@ -3,14 +3,51 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_core/live_core.dart';
+import 'package:live_net/live_net.dart';
 import 'package:live_player/live_player.dart';
+import 'package:live_vod/live_vod.dart';
 import 'package:pure_live/features/huya_replay/huya_archive_controller.dart';
 
 import '../live_play/live_play_support.dart';
 import 'huya_archive_support.dart';
 
+class _Mp4Source implements HuyaArchiveSource, HuyaArchiveAnchorSource {
+  int anchors = 0;
+  @override
+  Future<HuyaArchiveList> list(String uid, {int page = 1, CancelToken? cancel}) => throw UnimplementedError();
+  @override
+  Future<List<HuyaArchiveQuality>> qualities(String id, {CancelToken? cancel}) async => [
+    const HuyaArchiveQuality(
+      LivePlayQuality(quality: '1080P', id: 'original', data: 'https://example.test/video.mp4'),
+      format: StreamFormat.other,
+    ),
+  ];
+  @override
+  Future<HuyaArchiveAnchor?> anchor(String url, Duration at, {CancelToken? cancel}) async {
+    anchors++;
+    throw StateError('MP4 must not be parsed as an HLS playlist');
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('ordinary MP4 resumes on the existing session without requesting HLS anchors', () async {
+    final engine = FakeEngine();
+    final source = _Mp4Source();
+    final controller = HuyaArchiveController(
+      source: source,
+      session: fakeSession(engine),
+      video: firstArchive,
+      progress: HuyaArchiveProgress(read: () async => null, write: (_) async {}),
+    );
+    await controller.open(firstArchive.id, start: const Duration(seconds: 90));
+    expect(controller.error, isNull);
+    expect(engine.opens.single.uri.path, '/video.mp4');
+    expect(engine.opens.single.start, const Duration(seconds: 90));
+    expect(source.anchors, 0);
+    controller.dispose();
+    await controller.retirement;
+  });
   testWidgets('an unacknowledged seek refreshes once and preserves paused playback, volume and rate (#163)', (
     tester,
   ) async {
