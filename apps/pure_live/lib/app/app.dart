@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,7 +32,6 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/platform/platform_services.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/app_router.dart';
-import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/routes/tv_router.dart';
@@ -41,6 +41,7 @@ import 'package:pure_live/shared/rooms/foreground_live_open.dart';
 import 'package:pure_live/shared/rooms/foreground_room_open.dart';
 import 'package:pure_live/shared/rooms/foreground_room_scheduler.dart';
 import 'package:pure_live/shared/rooms/playback_interruption.dart';
+import 'package:pure_live/shared/rooms/room_navigation.dart';
 import 'package:pure_live/tv/tv_app.dart';
 
 /// The app (3.x `MyApp`): theme, language, text size and the shared
@@ -90,6 +91,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
   VoidCallback? _stopHomeWatch;
   ForegroundRoomScheduler? _roomScheduler;
   ForegroundRoomOpener? _roomOpener;
+  Future<void> Function(LiveRoom)? _roomOpenPort;
   ForegroundLiveOpen? _liveOpen;
   bool get _foreground =>
       WidgetsBinding.instance.lifecycleState == null ||
@@ -223,38 +225,14 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
       currentPage: () => liveRouteObserver.topPageRoute,
       foreground: () => mounted && _foreground,
       canOpen: _mayOpenRoom,
-      navigate: (room, replace) {
+      navigate: (room, {required replace, required appointment}) {
         if (!mounted || ref.read(sitesProvider).maybeOf(room.platform) == null) {
           throw StateError('Scheduled destination unavailable');
         }
-        var retirement = Future<void>.value();
-        Object? retirementError;
-        StackTrace? retirementStack;
-        final arguments = LiveRoomArgs(
-          room: room,
-          appointment: true,
-          onRetire: (future) {
-            retirement = future.then<void>(
-              (_) {},
-              onError: (Object error, StackTrace stack) {
-                retirementError = error;
-                retirementStack = stack;
-              },
-            );
-          },
-        );
-        final closed = replace
-            ? AppNavigator.offAndToNamed<void>(RoutePath.kLivePlay, arguments: arguments)
-            : AppNavigator.toNamed<void>(RoutePath.kLivePlay, arguments: arguments);
-        Future<void> retired() async {
-          await closed;
-          await retirement;
-          if (retirementError != null) Error.throwWithStackTrace(retirementError!, retirementStack!);
-        }
-
-        return (applied: WidgetsBinding.instance.endOfFrame, retired: retired());
+        return navigateRoomWithRetirement(room, replace: replace, appointment: appointment);
       },
     );
+    AppNavigator.foregroundRoomOpen = _roomOpenPort = (room) => opener.open(room, appointment: false);
     _roomScheduler =
         ForegroundRoomScheduler(
             schedules: store.watch(),
@@ -277,6 +255,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
   @override
   void dispose() {
     _startupCancelled.complete();
+    if (identical(AppNavigator.foregroundRoomOpen, _roomOpenPort)) AppNavigator.foregroundRoomOpen = null;
     unawaited(_liveOpen?.dispose());
     _roomScheduler?.dispose();
     unawaited(_roomOpener?.dispose());

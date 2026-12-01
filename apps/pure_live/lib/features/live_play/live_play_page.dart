@@ -148,6 +148,9 @@ typedef _LayoutSettings = ({
 
 class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerProviderStateMixin {
   RoomRuntime? _runtime;
+  final _pageRetired = Completer<void>();
+  VoidCallback? _unregisterPresentation;
+  bool _presentationHeld = false;
   RoomMiniWindow? _mini;
 
   /// Where the player waits for the next room (F.1d).
@@ -384,7 +387,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     }
     if (adopted == null) unawaited(controller.start());
     if (widget.route.arguments case final ArchiveRoomArguments args) {
-      args.onRetire?.call(runtime.retirement);
+      args.onRetire?.call(_pageRetired.future);
     }
     // F.1c (3.x `LivePlayBackScope`): Android hands every back to the room
     // while it is open, before Flutter could pop it.
@@ -422,6 +425,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
       danmakuSupported: danmaku.supports(site.id),
       store: store,
       interruptions: PlaybackInterruptionRegistry.instance,
+      mayRestoreInterruption: () => mounted && _rotationForeground && (ModalRoute.isCurrentOf(context) ?? false),
       mobile: _platform.mobile,
       toast: (message) => AppNavigator.toast(message),
       // 3.x's automatic ASMR mode: Android only.
@@ -486,11 +490,16 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
   /// floating window hands back, U.2j) and mini window (U.2j).
   void _attachRoom(RoomRuntime runtime, {bool automatic = false}) {
     _runtime = runtime;
+    _unregisterPresentation ??= PlaybackInterruptionRegistry.instance.register(
+      resource: this,
+      owner: this,
+      suspend: _suspendPresentation,
+    );
     if (widget.route.arguments case LiveRoomArgs(:final onRetire)) {
-      onRetire?.call(runtime.retirement);
+      onRetire?.call(_pageRetired.future);
     }
     if (widget.route.arguments case final ArchiveRoomArguments args) {
-      args.onRetire?.call(runtime.retirement);
+      args.onRetire?.call(_pageRetired.future);
     }
     final controller = _controller = runtime.controller;
     _autoRoomSwitch?.setRoom(controller.room, automatic: automatic);
@@ -521,6 +530,48 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
           ..startAutoPip();
   }
 
+  Future<PlaybackInterruptionRestore?> _suspendPresentation() async {
+    if (!mounted || _presentationHeld) return null;
+    final runtime = _runtime;
+    final display = _display;
+    final systemFullscreen = DesktopWindow.fullScreen.value;
+    final sideways = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final forceLandscape = _restorePortrait;
+    final policy = FullscreenOrientation.of(_layoutSettings().policy);
+    _presentationHeld = true;
+    Future<void> restore(bool resume) async {
+      try {
+        bool current() =>
+            resume && mounted && identical(_runtime, runtime) && (ModalRoute.isCurrentOf(context) ?? false);
+        if (!current()) return;
+        if (_display != display) setState(() => _display = display);
+        if (_platform.desktop) {
+          await DesktopWindow.setFullScreen(on: systemFullscreen);
+          return;
+        }
+        if (!_platform.mobile) return;
+        if (display == RoomDisplay.inline) {
+          await SystemUiVisibility.restore();
+          if (current()) await ScreenOrientation.restore(sideways: sideways);
+          return;
+        }
+        await SystemUiVisibility.fullscreen();
+        if (!current()) return;
+        if (display == RoomDisplay.portraitFullscreen) {
+          await ScreenOrientation.portrait();
+        } else if (!forceLandscape && policy == FullscreenOrientation.followSystem) {
+          await ScreenOrientation.free();
+        } else {
+          await ScreenOrientation.landscape();
+        }
+      } finally {
+        _presentationHeld = false;
+      }
+    }
+
+    return restore;
+  }
+
   /// Lets go of the parts [_attachRoom] made.
   void _detachRoom() {
     _controller?.removeListener(_syncAutoRoomSwitch);
@@ -535,6 +586,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
   void _syncAutoRoomSwitch() {
     final controller = _controller;
     if (controller == null) return;
+    controller.reevaluateInterruptionRestoration();
     final television = ref.read(televisionDeviceProvider);
     final tvReplay = controller.isArchive && showsTvInterface(ref.read(storeProvider).settings, television: television);
     if (!tvReplay) {
@@ -772,6 +824,8 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
 
   @override
   void dispose() {
+    final exitBarriers = <Future<void>>[];
+    _unregisterPresentation?.call();
     _rotationLifecycle.dispose();
     unawaited(_queueRotationEdits?.cancel());
     _roomKeys.dispose();
@@ -786,7 +840,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     if (identical(RoomCommands.current.value, _commands)) RoomCommands.current.value = null;
     DesktopWindow.fullScreen.removeListener(_windowFullScreenChanged);
     OverlayWindow.active.removeListener(_overlayShown);
-    unawaited(RoomBackChannel.instance.release(this));
+    exitBarriers.add(RoomBackChannel.instance.release(this));
     unawaited(_autoFullscreen?.cancel());
     unawaited(_shape?.cancel());
     final mini = _mini;
@@ -794,17 +848,17 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
       mini.removeListener(_onMini);
       // A room leaving while the window is its mini window gives the window
       // back first.
-      if (mini.desktop) unawaited(DesktopWindow.exitMini());
+      if (mini.desktop) exitBarriers.add(DesktopWindow.exitMini());
       mini.dispose();
     }
     final fullscreen = _display == RoomDisplay.fullscreen || _display == RoomDisplay.portraitFullscreen;
-    if (fullscreen && _platform.mobile) unawaited(_restoreSystemUi(upright: _restorePortrait));
+    if (fullscreen && _platform.mobile) exitBarriers.add(_restoreSystemUi(upright: _restorePortrait));
     // The brightness gesture overrides the window's only inside the room.
-    unawaited(DeviceControls.resetBrightness());
+    exitBarriers.add(DeviceControls.resetBrightness());
     // The projection window outlives each room. Its replacement may already
     // be fullscreen when this old page finishes its route transition.
     if (fullscreen && _platform.desktop && !_projectionWindow) {
-      unawaited(DesktopWindow.setFullScreen(on: false));
+      exitBarriers.add(DesktopWindow.setFullScreen(on: false));
     }
     _refreshRate?.dispose();
     _swipe.dispose();
@@ -825,6 +879,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
         archive?.position ?? Duration.zero,
       );
     }
+    if (runtime != null) exitBarriers.add(runtime.retirement);
     // Handed to the floating window as the page began to close (A07.25 M1).
     if (runtime != null && !_handedOver) {
       final floating = FloatingRoom.instance;
@@ -864,6 +919,17 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
         );
       }
     }
+    unawaited(_pageRetired.future.catchError((Object _) {}));
+    unawaited(
+      Future.wait(exitBarriers).then<void>(
+        (_) {
+          _pageRetired.complete();
+        },
+        onError: (Object error, StackTrace stack) {
+          _pageRetired.completeError(error, stack);
+        },
+      ),
+    );
     super.dispose();
   }
 
@@ -943,7 +1009,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
   /// button in the room fills the screen with the picture, as the room's
   /// full screen button does.
   void _windowFullScreenChanged() {
-    if (!mounted || !_platform.desktop) return;
+    if (!mounted || !_platform.desktop || _presentationHeld) return;
     final on = DesktopWindow.fullScreen.value;
     final filling = _display == RoomDisplay.fullscreen || _display == RoomDisplay.portraitFullscreen;
     if (!on && filling) {

@@ -28,7 +28,6 @@ import 'package:pure_live/platform/screen_orientation.dart';
 import 'package:pure_live/platform/system_ui.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
-import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
@@ -39,6 +38,7 @@ import 'package:pure_live/shared/panels/side_panel.dart';
 import 'package:pure_live/shared/remote/playback_remote.dart';
 import 'package:pure_live/shared/remote/playback_target.dart';
 import 'package:pure_live/shared/rooms/playback_interruption.dart';
+import 'package:pure_live/shared/rooms/room_navigation.dart';
 import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
@@ -113,6 +113,8 @@ const double _minColumnWidth = 256;
 
 class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   late final MultiviewController _controller;
+  VoidCallback? _unregisterPresentation;
+  bool _presentationHeld = false;
   final Map<int, GlobalKey> _cellKeys = {};
   _DisplayMode _mode = _DisplayMode.normal;
   _Arrangement _arrangement = _Arrangement.portrait;
@@ -153,6 +155,11 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
       toast: (message) => AppNavigator.toast(message),
       emotes: ref.read(emoteLibraryProvider),
     )..addListener(_onControllerChanged);
+    _unregisterPresentation = PlaybackInterruptionRegistry.instance.register(
+      resource: this,
+      owner: this,
+      suspend: _suspendPresentation,
+    );
     _remote = services.remoteControl;
     _remoteTarget = playbackRemoteTarget(
       available: () => mounted && (ModalRoute.isCurrentOf(context) ?? true),
@@ -207,6 +214,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
 
   @override
   void dispose() {
+    _unregisterPresentation?.call();
     if (_remoteTarget case final target?) _remote?.unregister(target);
     unawaited(_projection?.close());
     _lifecycle.dispose();
@@ -484,12 +492,47 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   });
 
   Future<void> _openLiveRoom(LiveRoom room) async {
-    final restore = await _controller.suspendPlayback();
-    try {
-      await AppNavigator.toNamed<void>(RoutePath.kLivePlay, arguments: room);
-    } finally {
-      await restore?.call(mounted && (ModalRoute.isCurrentOf(context) ?? true));
+    if (AppNavigator.foregroundRoomOpen case final open?) {
+      await open(room);
+      return;
     }
+    final lease = await PlaybackInterruptionRegistry.instance.acquire();
+    try {
+      if (!mounted) return;
+      await navigateRoomWithRetirement(room).retired;
+    } finally {
+      await lease.release(resume: mounted && (ModalRoute.isCurrentOf(context) ?? true));
+    }
+  }
+
+  Future<PlaybackInterruptionRestore?> _suspendPresentation() async {
+    if (!mounted || _presentationHeld) return null;
+    _presentationHeld = true;
+    final mode = _mode;
+    final fullscreen = DesktopWindow.fullScreen.value;
+    final sideways = MediaQuery.orientationOf(context) == Orientation.landscape;
+    Future<void> restore(bool resume) async {
+      try {
+        bool current() => resume && mounted && (ModalRoute.isCurrentOf(context) ?? false);
+        if (!current()) return;
+        if (_mode != mode) setState(() => _mode = mode);
+        if (!_mobile) {
+          await DesktopWindow.setFullScreen(on: fullscreen);
+          return;
+        }
+        if (mode == _DisplayMode.fullscreen) {
+          await SystemUiVisibility.fullscreen();
+          if (current()) await ScreenOrientation.landscape();
+        } else {
+          await SystemUiVisibility.restore();
+          if (current()) await ScreenOrientation.restore(sideways: sideways);
+        }
+      } finally {
+        _presentationHeld = false;
+      }
+    }
+
+    return restore;
   }
 
   void _setLayout(MultiviewLayout layout) {

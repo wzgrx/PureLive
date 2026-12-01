@@ -20,7 +20,7 @@ final class Harness {
     currentPage: () => page,
     foreground: () => foreground,
     canOpen: () => !modal,
-    navigate: (room, replace) {
+    navigate: (room, {required replace, required appointment}) {
       events.add('navigate:$replace');
       if (replace) {
         children.last.remove();

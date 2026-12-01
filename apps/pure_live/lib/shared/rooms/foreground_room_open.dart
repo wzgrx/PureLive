@@ -39,7 +39,7 @@ final class ForegroundRoomOpener {
   final bool Function() canOpen;
 
   /// Opens or replaces only this opener's previous child.
-  final InterruptingRoomNavigation Function(LiveRoom room, bool replace) navigate;
+  final InterruptingRoomNavigation Function(LiveRoom room, {required bool replace, required bool appointment}) navigate;
   Future<void> _tail = Future.value();
   PlaybackInterruptionLease? _lease;
   Object? _origin;
@@ -55,7 +55,7 @@ final class ForegroundRoomOpener {
   }
 
   /// Completes after the destination is applied, not after the user leaves it.
-  Future<void> open(LiveRoom room) => _serial(() async {
+  Future<void> open(LiveRoom room, {bool appointment = true}) => _serial(() async {
     if (_disposed || !foreground() || !canOpen()) throw const RoomOpenDeferred();
     await _finishIfReady();
     final before = currentPage();
@@ -73,7 +73,7 @@ final class ForegroundRoomOpener {
       }
       final replacement = _lease != null;
       final generation = ++_generation;
-      final navigation = navigate(room, replacement);
+      final navigation = navigate(room, replace: replacement, appointment: appointment);
       await navigation.applied;
       final destination = currentPage();
       if (destination == null || identical(destination, before)) throw StateError('Room navigation was not applied');

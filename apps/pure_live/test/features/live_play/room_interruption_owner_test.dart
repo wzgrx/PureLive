@@ -237,4 +237,41 @@ void main() {
       expect(controller.interruptionHeld, isFalse);
     });
   }
+  test('a foreground route lost while fresh restoration resolves cannot reopen behind another page', () async {
+    final store = await LiveStore.memory(cipher: FakeCipher());
+    final engine = FakeEngine();
+    final session = fakeSession(engine);
+    final registry = PlaybackInterruptionRegistry();
+    final site = _RestoreGateSite();
+    var foreground = true;
+    final controller = LiveRoomController(
+      room: liveRoom(),
+      site: site,
+      session: session,
+      danmaku: FakeDanmaku(),
+      danmakuSupported: true,
+      store: store,
+      interruptions: registry,
+      refreshInterval: Duration.zero,
+      mayRestoreInterruption: () => foreground,
+    );
+    addTearDown(() async {
+      controller.dispose();
+      await session.dispose();
+      await store.close();
+    });
+    await controller.start();
+    final lease = await registry.acquire();
+    site.gated = true;
+    final restoring = lease.release();
+    await site.entered.future;
+    foreground = false;
+    controller.reevaluateInterruptionRestoration();
+    site.finish.complete();
+    await restoring;
+    expect(engine.opens, hasLength(1));
+    foreground = true;
+    await controller.togglePlayback();
+    expect(engine.opens, hasLength(2));
+  });
 }

@@ -245,6 +245,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       danmakuSupported: danmaku.supports(site.id),
       store: store,
       interruptions: PlaybackInterruptionRegistry.instance,
+      mayRestoreInterruption: () => mounted && _rotationForeground && (ModalRoute.isCurrentOf(context) ?? false),
       // A TV box plays at full volume; the TV's own volume governs.
       mobile: defaultTargetPlatform == TargetPlatform.android,
       toast: (message) => AppNavigator.toast(message),
@@ -265,6 +266,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   void _syncAutoRoomSwitch() {
     final controller = _controller;
     if (controller == null) return;
+    controller.reevaluateInterruptionRestoration();
     if (_rotation.active) _rotation.observe(controller.room, eligible: _canRotate);
     _autoRoomSwitch?.update(
       room: controller.room,
