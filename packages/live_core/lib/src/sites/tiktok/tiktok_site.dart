@@ -6,6 +6,7 @@ import 'package:live_core/src/live_room.dart';
 import 'package:live_core/src/live_site.dart';
 import 'package:live_core/src/site_error.dart';
 import 'package:live_core/src/sites/tiktok/tiktok_api.dart';
+import 'package:live_core/src/sites/tiktok/tiktok_guest.dart';
 import 'package:live_net/live_net.dart';
 
 const _site = 'tiktok';
@@ -13,20 +14,11 @@ const _site = 'tiktok';
 /// The TikTok LIVE adapter (3.x's `TikTokSite`; parsing in [TikTokApi],
 /// links in [TikTokLink]).
 ///
-/// Link-only, as in 3.x: TikTok has no anonymous directory or search, so the
-/// directory is empty (with a lasting explanation) and search looks up the
-/// one user a username, `@username` or link names. A room is a user: its id
-/// is the lower-case username (3.x's identity), never the numeric LIVE room
-/// id, which changes with every broadcast. Anonymous, like 3.x: no cookie,
-/// no account, no danmaku (3.x's `EmptyDanmaku`). Requests are 3.x's, with
-/// its headers and without following redirects:
-/// - follow refreshes and search read the user's LIVE
-///   (`api-live/user/room`), without its streams;
-/// - room entry and recordings read the same answer with its streams;
-///   playback uses them, recovery reads the answer again;
-/// - a `share/live` link asks `webcast/room/info` for its owner first;
-/// - a short link typed into search is read redirect by redirect first
-///   (22-5).
+/// Exact-user lookup and media keep the existing anonymous HTTP contract.
+/// The main app may inject an isolated official SDK visitor for discovery
+/// and chat; workers without that capability remain link-only. The public
+/// account is stable while the numeric broadcast id changes every session.
+/// No account cookie or external signing service is introduced.
 ///
 /// Failures are `SiteError`s; nothing is disguised as an offline room.
 final class TikTokSite extends LiveSite
@@ -45,12 +37,15 @@ final class TikTokSite extends LiveSite
   /// and H.265 is only picked by hand (22-3); off, 3.x's order (best tier
   /// first). [now] (when an answer arrived, the start of its URLs'
   /// lifetime) is injectable for tests.
-  new(this.http, {bool Function()? preferH264, DateTime Function()? now})
+  new(this.http, {this.guest, bool Function()? preferH264, DateTime Function()? now})
     : _preferH264 = preferH264 ?? _on,
       _now = now ?? DateTime.now;
 
   /// Transport.
   final LiveHttp http;
+
+  /// Optional app-owned finite official-page operations.
+  final TikTokGuest? guest;
 
   final bool Function() _preferH264;
   final DateTime Function() _now;
@@ -133,21 +128,31 @@ final class TikTokSite extends LiveSite
 
   // Directory -----------------------------------------------------------------
 
-  /// Always empty: no public directory is reachable anonymously (3.x shows
-  /// [directoryNoticeKey] instead). Only recommendation pages exist; a page
-  /// below 1 or a category is a caller error, as 3.x refused them. Nothing
-  /// is requested.
+  /// The worker has no browser; the app delegates to its bounded SDK owner.
   @override
   Future<LiveDirectoryPage> getDirectoryPage({int page = 1, LiveArea? category, CancelToken? cancel}) async {
     _checkCancelled(cancel);
     if (page < 1) throw RangeError.range(page, 1, null, 'page');
-    if (category != null) throw ArgumentError.value(category, 'category', 'TikTok has no categories');
+    if (guest case final visitor?) return await visitor.directory(page: page, category: category, cancel: cancel);
+    if (category != null) throw ArgumentError.value(category, 'category', 'Guest category backend unavailable');
     return LiveDirectoryPage(rooms: const [], page: page, hasMore: false);
   }
 
-  /// Empty, as the directory (3.x also answered bad pages with nothing).
   @override
-  Future<List<LiveRoom>> getRecommendRooms({int page = 1, int pageSize = 30}) async => const [];
+  Future<List<LiveRoom>> getRecommendRooms({int page = 1, int pageSize = 30}) async =>
+      guest == null || page < 1 || pageSize < 1 ? const [] : (await getDirectoryPage(page: page)).rooms;
+
+  @override
+  Future<List<LiveCategory>> getCategories(int page, int pageSize) async {
+    if (page != 1 || pageSize < 1 || guest == null) return const [];
+    return await guest!.categories();
+  }
+
+  @override
+  Future<List<LiveRoom>> getCategoryRooms(LiveArea category, {int page = 1, int pageSize = 30}) async =>
+      guest == null || page < 1 || pageSize < 1
+      ? const []
+      : (await getDirectoryPage(page: page, category: category)).rooms;
 
   // Search --------------------------------------------------------------------
 

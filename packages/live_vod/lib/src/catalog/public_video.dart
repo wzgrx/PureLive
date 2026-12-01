@@ -17,6 +17,7 @@ final class PublicWebVideo {
     this.duration = Duration.zero,
     this.publishedAt,
     this.pageToken = '',
+    this.pageSource = '',
   });
 
   /// Platform namespace.
@@ -45,6 +46,9 @@ final class PublicWebVideo {
 
   /// Expiring official page context, never written to history, backup or logs.
   final String pageToken;
+
+  /// Official selection source, bound to the selected id and transient token.
+  final String pageSource;
 }
 
 /// One current permitted part; temporary media URLs exist only during playback.

@@ -354,3 +354,29 @@ Linux runner新增可选WebKitGTK4.1临时后端，构建有头文件才启用�
 第二轮完整门禁除一个客户端TV契约外，其余13成员、仓库和工具均通过。该失败是旧焦点断言与新增“无标签快捷入口”测试的契约不一致，不能靠隐藏新增入口处理；现保留入口、一下一键入卡片，向上依次标签和原筛选，并核对每层焦点。第一轮其他14项均已通过。
 
 TikTok/小红书普通视频仍未交付。为区分当前网络与站点能力，增加显式opt-in的Apple独立游客研究任务；默认正式Apple构建不运行它。手工工具不在客户端入口或自动化测试里引用，固定官网域/路径、独立临时网页、无账号保管区读取；取快手真实目录/详情作健康对照，再观察两站官方SDK。只保存受限结构摘要，丢弃任意SDK/插件/VM日志，不上传Cookie、签名、媒体URL或原始响应。流程成功仅表示研究完成，不等于站点能力成功。没有真实结果前继续保持候选，不提前正式发布。
+
+## 独立Mac环境推翻早先不可用推断
+
+f0440b5e候选严格完整14成员门禁通过，原贡献作者/父提交以精确GitData图上传，master未变；建立草稿PR299，没有合并/关闭/发布。Windows便携和安装包、Android三签名split包已本地构建验签/ABI/16KB/精确native字节，均只作f0440基线验收候选；Linux与Apple正式客户端尚未构建。APK第一次核验仅因任务目录缺少引用的既有native静态报告失败，不是编译失败；核对native源文件未变、公开B2附件哈希一致后，保留原报告sha和来源、建立依赖绑定，三ABI实际包核对通过。
+
+手动Apple研究run46726633567已完成，报告只含白名单结构。真实nativeapi当前窗visible=true、controlsVisible=true。小红书active Pinia feed得到12分类，homefeed HTTP200/code0/success=true、该次wire30条，store累计65条包含video/normal。TikTok实际官方feed HTTP200/status_code0/data20；所选真实房间的官网WSSopened=true，接收64帧/152054字节。计数为JSON浮点型；截断输出/仅int筛选曾漏读，完整报告为准。可见对照原先是/live目录，不是同一个房间；没有socket属正常，不能据此推断房间不可用。没有文字解码或native交接结果前不计完成。
+
+因此撤回“小红书普通视频游客不可用”“TikTok没有可用WSS”的一般推断，保留原失败作为环境/初始化边界。当前已取到可实施的官方合同，继续开发两项；没有提前公开5.8.0。
+
+## 第六视频源与TikTok游客实现候选
+
+小红书新增VideoCatalogSource/PublicVideoSource，使用官网active feed动态分类、视频项、官方切类/fetchFeeds与note.noteRequest.fetchNote(id,undefined,true,{xsecToken,xsecSource})；只取选中项outer token，明确pc_feed/pc_cfeed，临时pageSource不入历史/备份。详情同时校验同ID/video/媒体，优先mediaV2有stream否则media；时长未知保持零，由原生session duration回填。只在一次有限游客job中按SDK原query续载，不用视频数替换noteIndex；Dart按immutable snapshot cursor下滑读取。切类要求对应类别完整响应，晚到推荐响应不覆盖分类证据；无有效响应不能返回成功空表。画质ID改成源语义身份，不随数组位置变动。8项专项及live_vod全包前轮107项通过；真实详情/解码仍待本轮Mac。
+
+TikTok新增可注入guest合同，worker保留原HTTP/链接行为；主app的目录/分类与原生IM走各自独立所有者。目录用官方msy.x，分类vf.p(scene2)完整SDK准备、按需加载f8，首处理后log_id作为第二页req_id；每次游客job只返回有界真实快照，用户整表浏览并可刷新，没有重拉第1至N页冒充续页。gaming/lifestyle/action namespace不与tag/channel混用，area identity保留父类型。浏览器无法暴露drawer响应时，仅允许它刚生成的精确签名GET在同路由native读取；不重建URL/签名、不访问全局CookieManager、auth cookie fail closed。该fallback上下文是否足够仍需实际数据证明。
+
+原生TikTok protobuf复用既有有界wire reader，ACK用outer LogID/internal_ext，gzip输出4MiB、batch256，坏envelope只丢自身；room绑定与稳定userId/消息去重。viewer entry tag8是int64，默认按当前官网省略，不造deviceId；tag9保留string。server close明确终止，不以收到控制帧清零失败数无限循环；Ready只发一次。有限80秒bootstrap预算仅用于声明该能力的连接，离房取消/迟到结果保持旧合同。最多一次续签，公开错误不含signedURI/Cookie。6项codec、2项原生生命周期和6项app broker测试通过；实际NativeWS握手/文字仍待Mac，不用单测代替。
+
+新手动probe直接调用产品适配器，核对XHS目录/精确详情/native播放/seek，TikTok推荐/分类/Native聊天；同一实际房间还被动复制有限接收帧到本机内存用产品codec解析，仅输出数字/是否匹配，不上传raw/base64/token/文字。原可见目录对照改为同房间可见WebKit，分别记录页面可见性与codec结果。待严格全量门禁后才更新远端并运行研究。
+
+## 游客实现复核与第四轮冻结前验证
+
+组件全量通过：live_core3871、live_danmaku1758、live_vod108；四个改动成员分析零问题，i18n12项通过，平台/视频/guest组合24项通过。生产JS离线行为验证了f8按需加载、drawer第二页固定首log_id、同一游客job有限feed续载和仅借用最新仍open的同房间socket；没有用字符串方法存在就当真实业务成功。
+
+复核后修正：TT入房tag8默认省略，可选只用int64 varint，tag9确认为string；显式server close终止，Ready幂等，坏envelope逐项跳过仍保留ACK；Cookie第一项前置空白也fail closed。普通列表整份有界返回，不以新profile重拉第1至N页冒充同一续载、无共享可变页面缓存。drawer在同job内按首处理后log_id执行一次真实续页；native fallback受限为首份真实响应，不声称已保留HttpOnly上下文等价。XHS超时/未完成/拒绝不得落成成功空表；画质ID跟随源语义、重排/缺档不静默换档。针对性回归均通过。
+
+上述都是实现与离线合同结果。当前仍没有XHS正常详情/原生解码、TikTok正常drawer/NativeWS文字结果；必须由下一同源Mac产品probe确认，不提前关闭对应issue或正式发布。

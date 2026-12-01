@@ -118,6 +118,7 @@ final class PlatformDeps {
     required this.store,
     this.twitchFallbacks = const [],
     this.xiaohongshuGuest,
+    this.tiktokGuest,
     this.kickApi,
     this.iptv,
     this.videoCodecs = _engineVideoCodecs,
@@ -144,6 +145,9 @@ final class PlatformDeps {
   /// Read-only Xiaohongshu visitor bootstrap, absent in background isolates
   /// and shells without a WebView backend.
   final XiaohongshuGuest? xiaohongshuGuest;
+
+  /// Official anonymous TikTok discovery and socket bootstrap on app isolates.
+  final TikTokGuest? tiktokGuest;
 
   /// The transport of Kick's API: HTTP/2 (`Http2LiveHttp`), since kick.com
   /// refuses every HTTP/1.1 client from 2026-10 (S02.4; Android's system TLS
@@ -222,7 +226,7 @@ SiteRegistry buildSiteRegistry(PlatformDeps deps) {
     SiteIds.chzzk: () => ChzzkSite(http),
     if (deps.kickApi case final kickApi?) SiteIds.kick: () => KickSite(http, apiHttp: kickApi),
     SiteIds.liveMe: () => LiveMeSite(http),
-    SiteIds.tiktok: () => TikTokSite(http, preferH264: preferH264),
+    SiteIds.tiktok: () => TikTokSite(http, preferH264: preferH264, guest: deps.tiktokGuest),
     SiteIds.youtube: () => YouTubeSite(http),
     SiteIds.bigo: () => BigoSite(http),
     SiteIds.pandaLive: () => PandaLiveSite(http),
@@ -267,6 +271,8 @@ DanmakuRegistry buildDanmakuRegistry(PlatformDeps deps, SiteRegistry sites) {
     SiteIds.bilibili: () => BilibiliDanmakuConnection(proxy: proxy, connector: connector(SiteIds.bilibili)),
     SiteIds.douyu: () => DouyuDanmakuConnection(proxy: proxy, connector: connector(SiteIds.douyu)),
     SiteIds.huya: () => HuyaDanmakuConnection(proxy: proxy, connector: connector(SiteIds.huya)),
+    if (deps.tiktokGuest case final guest?)
+      SiteIds.tiktok: () => TikTokDanmakuConnection(guest: guest, proxy: proxy, connector: connector(SiteIds.tiktok)),
     if (deps.xiaohongshuGuest case final guest?)
       SiteIds.xiaohongshu: () =>
           XiaohongshuDanmakuConnection(guest: guest, proxy: proxy, connector: connector(SiteIds.xiaohongshu)),

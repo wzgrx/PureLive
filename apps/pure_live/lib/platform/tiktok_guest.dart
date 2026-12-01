@@ -1,0 +1,363 @@
+import 'dart:convert';
+
+import 'package:live_core/live_core.dart';
+import 'package:live_net/live_net.dart';
+import 'package:pure_live/platform/public_guest.dart';
+
+/// Structural boundary also used by deterministic browser-free tests.
+typedef TikTokOfficialPage = Future<Object?> Function({
+  required String site,
+  required Uri page,
+  required String capture,
+  required String script,
+  CancelToken? cancel,
+});
+
+/// Official anonymous SDK discovery and short-lived socket bootstrap.
+/// Account storage and external signing providers are deliberately absent.
+final class WebViewTikTokGuest implements TikTokGuest {
+  /// The app supplies the same proxy policy to its browser and native HTTP.
+  new({required this.http, required ProxyPolicy proxy, TikTokOfficialPage? page})
+    : _page = page ?? PublicGuestBrowser(proxy).run;
+
+  /// Anonymous app transport; only an actual SDK-produced read request may
+  /// cross this boundary when a browser cannot expose the response.
+  final LiveHttp http;
+  final TikTokOfficialPage _page;
+
+  void _check(CancelToken? cancel) {
+    if (cancel?.isCancelled ?? false) throw const TransportFailure('tiktok', TransportReason.cancelled);
+  }
+
+  Future<Map<String, dynamic>> _call(Map<String, Object?> options, {Uri? page, CancelToken? cancel}) async {
+    _check(cancel);
+    final value = await _page(
+      site: 'tiktok',
+      page: page ?? Uri.parse('https://www.tiktok.com/live'),
+      capture: _capture,
+      script: _operation.replaceFirst('__PURELIVE_OPTIONS__', jsonEncode(options)),
+      cancel: cancel,
+    );
+    _check(cancel);
+    if (value is! Map<String, dynamic>) throw const ApiChanged('tiktok', 'Official guest result missing');
+    switch (value['kind']) {
+      case 'native_request':
+        return await _nativeDrawer(value, cancel);
+      case 'categories' || 'directory' || 'bootstrap':
+        return value;
+      case 'login':
+        throw const NeedsLogin('tiktok', 'This room requires login');
+      case 'refused':
+        throw const RiskControl('tiktok', detail: 'Official guest operation refused');
+      case 'unavailable':
+        throw const StreamUnavailable('tiktok', 'Current guest room unavailable');
+      default:
+        throw const ApiChanged('tiktok', 'Official guest SDK not ready');
+    }
+  }
+
+  /// A fallback is not an unsigned or reconstructed request. The official
+  /// SDK produced this exact URL and visitor headers in the owning page.
+  Future<Map<String, dynamic>> _nativeDrawer(Map<String, dynamic> value, CancelToken? cancel) async {
+    final location = value['location'];
+    final uri = location is String && location.length <= 16384 ? Uri.tryParse(location) : null;
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        uri.port != 443 ||
+        !const {'webcast.us.tiktok.com', 'webcast.eu.tiktok.com', 'webcast.tiktok.com'}.contains(uri.host) ||
+        uri.path != '/webcast/feed/drawer_tabs/' ||
+        uri.queryParameters['scene'] != '2') {
+      throw const ApiChanged('tiktok', 'Invalid official guest directory request');
+    }
+    final headers = <String, String>{};
+    if (value['headers'] case final Map<Object?, Object?> values) {
+      for (final entry in values.entries) {
+        final key = entry.key;
+        final value = entry.value;
+        if (key is! String || value is! String || value.length > 16384 || value.contains(RegExp(r'[\r\n]'))) {
+          throw const ApiChanged('tiktok', 'Invalid official visitor header');
+        }
+        final name = key.toLowerCase();
+        if (const {
+              'cookie',
+              'user-agent',
+              'origin',
+              'referer',
+              'accept',
+              'accept-language',
+              'content-type',
+            }.contains(name) ||
+            RegExp(r'^x-[a-z0-9-]{1,48}$').hasMatch(name)) {
+          headers[name] = value;
+        }
+      }
+    }
+    if (headers['origin'] != 'https://www.tiktok.com' ||
+        RegExp(
+          r'(?:^|;)\s*(?:sessionid|sessionid_ss|sid_tt|sid_guard)\s*=',
+          caseSensitive: false,
+        ).hasMatch(headers['cookie'] ?? '')) {
+      throw const ApiChanged('tiktok', 'Guest request ownership unavailable');
+    }
+    final response = await http.send(
+      LiveRequest(site: 'tiktok', url: uri, headers: headers, cancel: cancel, followRedirects: false),
+    );
+    _check(cancel);
+    if (const {401, 403, 429, 451}.contains(response.status)) {
+      throw const RiskControl('tiktok', detail: 'Guest drawer refused');
+    }
+    if (response.status != 200) throw const NetworkFailure('tiktok', 'Guest drawer HTTP failure');
+    if (response.bytes.length > 2 * 1024 * 1024) throw const ApiChanged('tiktok', 'Guest drawer bounds');
+    Object? decoded;
+    try {
+      decoded = jsonDecode(response.text);
+    } on FormatException {
+      throw const RiskControl('tiktok', detail: 'Guest drawer verification response');
+    }
+    if (decoded is! Map<String, dynamic> || jsonInt(decoded['status_code']) != 0 || decoded['data'] is! List) {
+      throw const ApiChanged('tiktok', 'Guest drawer contract changed');
+    }
+    return projectDrawer(decoded);
+  }
+
+  /// Actual scene-2 sub-tabs, preserving official namespace and tag.
+  static Map<String, dynamic> projectDrawer(Map<String, dynamic> response) {
+    final data = response['data'];
+    if (jsonInt(response['status_code']) != 0 || data is! List || data.length > 20) {
+      throw const ApiChanged('tiktok', 'Official drawer response missing');
+    }
+    final groups = <Map<String, Object?>>[];
+    for (final kind in const ['gaming', 'lifestyle']) {
+      final parent = data.whereType<Map<Object?, Object?>>().where((value) => value['tab_type'] == kind).firstOrNull;
+      if (parent == null) continue;
+      final rows = parent['sub_tabs'];
+      if (rows is! List || rows.length > 512) throw const ApiChanged('tiktok', 'Official drawer sub-tabs changed');
+      final items = <Map<String, Object?>>[];
+      for (final row in rows) {
+        if (row is! Map) continue;
+        final tag = jsonString(row['tab_type']) ?? '';
+        final name = jsonString(row['tab_name'])?.trim() ?? '';
+        if (!TikTokGuestApi.validTag(tag) || name.isEmpty || kind == 'lifestyle' && tag == 'lifestyle') continue;
+        final cover = row['cover_url'];
+        final image = cover is Map
+            ? (cover['url_list'] is List ? (cover['url_list'] as List).whereType<String>().firstOrNull : null)
+            : cover;
+        items.add({'id': tag, 'name': name, 'cover': normalizeImageUrl(image)});
+      }
+      groups.add({
+        'kind': kind,
+        'name': jsonString(parent['tab_name']) ?? (kind == 'gaming' ? '游戏' : '生活'),
+        'items': items,
+      });
+    }
+    return {'kind': 'categories', 'groups': groups};
+  }
+
+  @override
+  Future<List<LiveCategory>> categories({CancelToken? cancel}) async =>
+      TikTokGuestApi.categories(await _call(const {'mode': 'categories'}, cancel: cancel));
+
+  @override
+  Future<LiveDirectoryPage> directory({int page = 1, LiveArea? category, CancelToken? cancel}) async {
+    _check(cancel);
+    if (page < 1 || page > 10000) throw RangeError.range(page, 1, 10000, 'page');
+    if (category != null &&
+        (category.platform != 'tiktok' ||
+            !TikTokGuestApi.kinds.contains(category.areaType) ||
+            !TikTokGuestApi.validTag(category.areaId))) {
+      throw const FormatException('Invalid TikTok category context');
+    }
+    // One finite visitor operation returns its entire bounded live snapshot.
+    // There is no mutable cross-listing page cache or replayed profile cursor.
+    if (page > 1) return LiveDirectoryPage(rooms: const [], page: page, hasMore: false);
+    final value = await _call({
+      'mode': 'directory',
+      if (category != null) 'category': {'kind': category.areaType, 'tag': category.areaId},
+    }, cancel: cancel);
+    _check(cancel);
+    final current = TikTokGuestApi.directory(value, page: 1);
+    return LiveDirectoryPage(rooms: current.rooms, page: page, hasMore: false);
+  }
+
+  @override
+  Future<TikTokSocketSeed> bootstrap(TikTokDanmakuArgs room, {CancelToken? cancel}) async {
+    final username = TikTokLink.normalizeUsername(room.username);
+    final id = TikTokLink.normalizeLiveRoomId(room.liveRoomId);
+    if (username == null || id == null) throw const ApiChanged('tiktok', 'Invalid public room bootstrap');
+    final result = await _call(
+      {'mode': 'bootstrap', 'username': username, 'roomId': id},
+      page: Uri.parse(TikTokApi.roomUrl(username)),
+      cancel: cancel,
+    );
+    final headers = <String, String>{};
+    if (result['headers'] case final Map<Object?, Object?> values) {
+      for (final entry in values.entries) {
+        if (entry.key is! String || entry.value is! String) {
+          throw const ApiChanged('tiktok', 'Invalid visitor transport context');
+        }
+        headers[entry.key! as String] = entry.value! as String;
+      }
+    }
+    return TikTokSocketSeed(
+      username: username,
+      liveRoomId: id,
+      location: jsonString(result['location']) ?? '',
+      headers: headers,
+    );
+  }
+}
+
+const _capture = '''
+(()=>{
+if(window.__pureLiveTiktokGuest)return;
+const s=window.__pureLiveTiktokGuest={request:null,natural:null,requestSeq:0,seeds:[],req:null};
+function requestInfo(url,init){try{const u=new URL(url,location.href);
+ if(u.protocol!=='https:'||!['webcast.us.tiktok.com','webcast.eu.tiktok.com','webcast.tiktok.com'].includes(u.hostname))return null;
+ if(!['/webcast/feed/','/webcast/feed/drawer_tabs/'].includes(u.pathname))return null;
+ return {u,init,seq:++s.requestSeq};}catch(_){return null;}}
+function failed(info){if(info?.u.pathname!=='/webcast/feed/drawer_tabs/')return;
+ const headers={};try{new Headers(info.init?.headers).forEach((value,key)=>{if(key!=='authorization'&&key!=='cookie'&&value.length<=4096)headers[key]=value;});}catch(_){}
+ s.request={location:info.u.href,headers,seq:info.seq};
+}
+function received(info,status,text){try{
+ if(!info||info.u.pathname!=='/webcast/feed/'||status!==200||text.length>2097152)return;
+ const root=JSON.parse(text);if(root.status_code===0&&Array.isArray(root.data))s.natural={root,channel:info.u.searchParams.get('channel_id'),tag:info.u.searchParams.get('related_live_tag')||'',
+  deviceType:info.u.searchParams.get('device_type'),nonPersonalized:info.u.searchParams.get('is_non_personalized')};
+}catch(_){} }
+const fetch=window.fetch;
+window.fetch=async function(input,init){const info=requestInfo(typeof input==='string'?input:input.url,init);
+ try{const result=await fetch.apply(this,arguments);result.clone().text().then(text=>received(info,result.status,text)).catch(()=>{});return result;}
+ catch(error){failed(info);throw error;}};
+const open=XMLHttpRequest.prototype.open,send=XMLHttpRequest.prototype.send;
+XMLHttpRequest.prototype.open=function(method,url){this.__plTiktok=requestInfo(String(url),null);return open.apply(this,arguments);};
+XMLHttpRequest.prototype.send=function(){const info=this.__plTiktok;this.addEventListener('load',()=>{try{received(info,this.status,this.responseType==='json'?JSON.stringify(this.response):this.responseText);}catch(_){}},{once:true});return send.apply(this,arguments);};
+const Socket=window.WebSocket;
+window.WebSocket=new Proxy(Socket,{construct(target,args,newTarget){const socket=Reflect.construct(target,args,newTarget);
+ try{const u=new URL(socket.url);
+  if(u.protocol==='wss:'&&['webcast-ws.us.tiktok.com','webcast-ws.eu.tiktok.com','webcast-ws.tiktok.com'].includes(u.hostname)&&u.pathname==='/webcast/im/ws_proxy/ws_reuse_supplement/'){
+   const seed={location:socket.url,roomId:u.searchParams.get('room_id'),socket,opened:socket.readyState===1,failed:false,closed:false};s.seeds.push(seed);while(s.seeds.length>4)s.seeds.shift();
+   socket.addEventListener('open',()=>{seed.opened=true;});socket.addEventListener('error',()=>{seed.failed=true;});socket.addEventListener('close',()=>{seed.closed=true;});
+  }
+ }catch(_){}return socket;}});
+})();
+''';
+
+const _operation = r'''
+const options=__PURELIVE_OPTIONS__,state=()=>window.__pureLiveTiktokGuest;
+const deadline=Date.now()+40000,pause=()=>new Promise(resolve=>setTimeout(resolve,100));
+function runtime(){const s=state();if(s?.req)return s.req;const chunks=window.rspackChunk_tiktok_webapp_live;
+ if(Array.isArray(chunks)&&chunks.push!==Array.prototype.push){try{chunks.push([['purelive-read-'+Date.now()],{},req=>{s.req=req;}]);}catch(_){}}
+ return s?.req;
+}
+function visitorHeaders(extra){const headers={};if(extra&&typeof extra==='object')for(const [key,value]of Object.entries(extra))if(typeof value==='string'&&value.length<=4096&&!/^(authorization|cookie)$/i.test(key))headers[key.toLowerCase()]=value;
+ headers.origin='https://www.tiktok.com';headers.referer=location.origin+location.pathname;headers['user-agent']=navigator.userAgent;headers.cookie=document.cookie;
+ return headers;
+}
+function guest(){return !document.cookie.split(';').some(pair=>/^(sessionid|sessionid_ss|sid_tt|sid_guard)\s*=/i.test(pair.trim()));}
+if(!guest())return{kind:'refused'};
+if(options.mode==='bootstrap'){
+ if(!/^[1-9][0-9]{14,24}$/.test(options.roomId))return{kind:'unavailable'};
+ while(Date.now()<deadline){const seed=state()?.seeds.slice().reverse().find(row=>row.roomId===options.roomId&&row.opened&&!row.failed&&!row.closed&&row.socket.readyState===1);
+  if(seed)return{kind:'bootstrap',location:seed.location,headers:visitorHeaders()};
+  await pause();
+ }return{kind:'unavailable'};
+}
+let req=null;
+while(Date.now()<deadline){req=runtime();if(req&&typeof req.m==='object')break;await pause();}
+if(!req)return{kind:'uninitialized'};
+if(options.mode==='categories'&&typeof req.m.vf!=='function'){
+ try{await Promise.race([req.e('f8'),new Promise((_,reject)=>setTimeout(()=>reject(new Error('SDK chunk deadline')),10000))]);}catch(_){return{kind:'uninitialized'};}
+}
+
+function categories(root){
+ if(root?.status_code!==0||!Array.isArray(root.data))return{kind:'refused'};
+ const groups=[];
+ for(const kind of ['gaming','lifestyle']){
+  const parent=root.data.find(row=>row?.tab_type===kind);if(!parent)continue;
+  if(!Array.isArray(parent.sub_tabs)||parent.sub_tabs.length>512)return{kind:'uninitialized'};
+  const items=[];
+  for(const row of parent.sub_tabs){
+   const id=row?.tab_type,name=row?.tab_name;
+   if(typeof id!=='string'||!id||id.length>128||typeof name!=='string'||!name||name.length>120||kind==='lifestyle'&&id==='lifestyle')continue;
+   const cover=typeof row.cover_url==='string'?row.cover_url:row.cover_url?.url_list?.[0]||'';
+   items.push({id,name,cover:typeof cover==='string'?cover:''});
+  }
+  groups.push({kind,name:typeof parent.tab_name==='string'?parent.tab_name:kind,items});
+ }
+ return{kind:'categories',groups};
+}
+if(options.mode==='categories'){
+ if(typeof req.m?.vf!=='function'||typeof req('vf').p!=='function')return{kind:'uninitialized'};
+ const marker=state().requestSeq;
+ try{
+  const first=await req('vf').p({scene:2});
+  if(first?.status_code!==0||!Array.isArray(first.data))return{kind:'refused'};
+  const firstLog=first.__headers?.log_id;
+  if((first.extra?.has_more===true||first.extra?.has_more===1)&&typeof firstLog==='string'&&firstLog&&firstLog.length<=128&&Date.now()+5000<deadline){
+   try{
+    const next=await req('vf').p({scene:2,req_id:firstLog});
+    if(next?.status_code===0&&Array.isArray(next.data)&&!next.extra?.if_expire){
+     const game=first.data.find(row=>row?.tab_type==='gaming'),moreGames=next.data.find(row=>row?.tab_type==='gaming');
+     if(game&&Array.isArray(game.sub_tabs)&&Array.isArray(moreGames?.sub_tabs)){
+      const merged={...first,data:first.data.map(row=>row===game?{...game,sub_tabs:[...game.sub_tabs,...moreGames.sub_tabs].slice(0,512)}:row)};
+      return categories(merged);
+     }
+    }
+   }catch(_){/* Keep the already successful finite category batch. */}
+  }
+  return categories(first);
+ }
+ catch(_){const request=state().request;
+  if(request&&request.seq>marker)try{if(new URL(request.location).searchParams.get('scene')==='2')return{kind:'native_request',location:request.location,headers:visitorHeaders(request.headers)};}catch(_){}
+  return{kind:'uninitialized'};
+ }
+}
+const context=options.category;
+let channel=87,tag='',first='live_mt_pc_web_rec_tab_refresh',more='live_mt_pc_web_rec_tab_loadmore';
+if(context){
+ if(typeof context.tag!=='string'||!context.tag||context.tag.length>128||/[\\/?#\x00-\x1f\x7f]/.test(context.tag))return{kind:'uninitialized'};
+ tag=context.tag;
+ if(context.kind==='gaming'){channel=1111009;first='pc_web_game_category_feed_refresh';more='pc_web_game_category_feed_loadmore';}
+ else if(context.kind==='lifestyle'){channel=1222001;first='webapp_taxonomy_drawer_enter_feed';more='webapp_taxonomy_drawer_feed_loadmore';}
+ else if(context.kind==='action'){channel=1111012;first='pc_web_setting_section_sub_feed_refresh';more='pc_web_setting_section_sub_feed_loadmore';}
+ else return{kind:'uninitialized'};
+}
+function project(root){if(root?.status_code!==0||!Array.isArray(root.data)||root.data.length>100)return null;
+ const rooms=[],seen=new Set();
+ for(const item of root.data.flat(1)){
+  const data=item?.data,owner=data?.owner,username=owner?.display_id;
+  const roomId=typeof data?.id_str==='string'?data.id_str:owner?.own_room?.room_ids_str?.[0];
+  if(data?.status!==2||typeof username!=='string'||!/^[A-Za-z0-9_][A-Za-z0-9_.]{0,23}$/.test(username)||typeof roomId!=='string'||!/^[1-9][0-9]{14,24}$/.test(roomId)||seen.has(username.toLowerCase()))continue;
+  seen.add(username.toLowerCase());const image=value=>typeof value==='string'?value:typeof value?.url_list?.[0]==='string'?value.url_list[0]:'';
+  rooms.push({username,roomId,status:2,title:Array.from(String(data.title||'')).slice(0,512).join(''),nickname:Array.from(String(owner.nickname||'')).slice(0,120).join(''),
+   ownerId:typeof owner.id_str==='string'?owner.id_str:'',cover:image(data.cover),avatar:image(owner.avatar_thumb||owner.avatar_medium),online:String(data.user_count??''),ageRestricted:data.age_restricted===true});
+  if(rooms.length>=40)break;
+ }
+ return{kind:'directory',rooms,hasMore:root.extra?.has_more===true||root.extra?.has_more===1};
+}
+let firstResponse=null;
+if(!context){
+ while(Date.now()<deadline){const current=state()?.natural;if(current?.channel==='87'){firstResponse=current.root;break;}await pause();}
+}
+if(typeof req.m?.msy!=='function'||typeof req('msy').x!=='function')return{kind:'uninitialized'};
+const rooms=[],seenRooms=new Set();
+let hasMore=true;
+for(let batch=0;batch<3&&Date.now()<deadline;batch++){
+ let response;
+ if(batch===0&&firstResponse)response=firstResponse;
+ else{
+  const business={channel_id:channel,related_live_tag:tag,req_from:batch===0?first:more};
+  const observed=state()?.natural;
+  if(observed?.deviceType)business.device_type=observed.deviceType;
+  if(observed?.nonPersonalized==='0'||observed?.nonPersonalized==='1')business.is_non_personalized=Number(observed.nonPersonalized);
+  try{response=await req('msy').x(business);}catch(_){if(!rooms.length)return{kind:'uninitialized'};break;}
+ }
+ const projected=project(response);if(!projected){if(!rooms.length)return{kind:'refused'};break;}
+ let added=0;for(const room of projected.rooms)if(!seenRooms.has(room.username.toLowerCase())){seenRooms.add(room.username.toLowerCase());rooms.push(room);added++;}
+ hasMore=projected.hasMore;
+ if(!hasMore||!added||rooms.length>=60)break;
+}
+return{kind:'directory',rooms:rooms.slice(0,60),hasMore:false,finiteSnapshot:true};
+''';

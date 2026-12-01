@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:live_vod/live_vod.dart';
@@ -213,6 +214,17 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
               categories.indexWhere((c) => c.key == feed?.category?.key),
               (index) => _selectCategory(categories[index]),
               secondary: true,
+            ),
+          if (feed?.source case final LiveDirectoryNotice notice)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+              child: Text(
+                i18n(notice.directoryNoticeKey),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
             ),
           if (feed?.busy ?? true) const LinearProgressIndicator(),
           if (tv && feed?.error != null && feed!.items.isNotEmpty)
