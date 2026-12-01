@@ -241,6 +241,8 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
             failClaim: store.failClaim,
             canOpen: _mayOpenRoom,
             openRoom: opener.open,
+            openClaimed: (task, at) =>
+                opener.open(task.room, stillExpected: () => store.isCurrentClaim(task, at, DateTime.now())),
           )
           ..setForeground(value: _foreground)
           ..start();
@@ -248,7 +250,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
       store: ref.read(storeProvider),
       foreground: () => mounted && _foreground,
       canOpen: _mayOpenRoom,
-      openRoom: opener.open,
+      openRoom: (room, stillExpected) => opener.open(room, stillExpected: stillExpected),
     )..start();
   }
 

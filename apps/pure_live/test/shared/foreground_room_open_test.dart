@@ -87,6 +87,10 @@ void main() {
     h.modal = true;
     barrier.complete();
     await expectation;
+    expect(h.events, ['hold:original']);
+    h.modal = false;
+    h.opener.conditionsChanged();
+    await h.settle();
     expect(h.events, ['hold:original', 'restore:original:true']);
     await h.opener.dispose();
   });
@@ -151,5 +155,36 @@ void main() {
     await expectation;
     await disposing;
     expect(h.events, ['hold:original', 'restore:original:false']);
+  });
+  test('revoking a claimed preset while native stop is pending prevents navigation', () async {
+    final h = Harness();
+    final barrier = Completer<void>();
+    h.owner('original', barrier: barrier.future);
+    var expected = true;
+    final opening = h.opener.open(room, stillExpected: () async => expected);
+    final rejecting = expectLater(opening, throwsA(isA<RoomOpenDeferred>()));
+    await h.settle();
+    expected = false;
+    barrier.complete();
+    await rejecting;
+    expect(h.events, ['hold:original', 'restore:original:true']);
+    await h.opener.dispose();
+  });
+  test('cancelling during background holds old media until the original foreground page is safe', () async {
+    final h = Harness();
+    final barrier = Completer<void>();
+    h.owner('original', barrier: barrier.future);
+    final opening = h.opener.open(room);
+    final rejecting = expectLater(opening, throwsA(isA<RoomOpenDeferred>()));
+    await h.settle();
+    h.foreground = false;
+    barrier.complete();
+    await rejecting;
+    expect(h.events, ['hold:original']);
+    h.foreground = true;
+    h.opener.conditionsChanged();
+    await h.settle();
+    expect(h.events, ['hold:original', 'restore:original:true']);
+    await h.opener.dispose();
   });
 }

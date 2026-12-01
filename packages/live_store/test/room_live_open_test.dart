@@ -161,4 +161,50 @@ void main() {
     final claims = await Future.wait([one.roomSchedules.claimDue(now), two.roomSchedules.claimDue(now)]);
     expect(claims.whereType<RoomOpenSchedule>(), hasLength(1));
   });
+  test('an undelivered old live event requires fresh network evidence and then opens only once', () async {
+    final store = await memoryStore();
+    addTearDown(store.close);
+    final rules = store.roomLiveOpen;
+    await rules.put(RoomLiveOpenRule.room(id: 'one', target: room()));
+    final tickets = await rules.ticketsFor(room());
+    await rules.observeVerified(room(), now, tickets);
+    final later = now.add(const Duration(minutes: 3));
+    expect(await rules.claimPending(later), isNull);
+    await rules.observeVerified(room(), later, tickets);
+    final claim = await rules.claimPending(later);
+    expect(claim, isNotNull, reason: 'a fresh check can deliver an event that was never watched in the background');
+    await rules.finish(claim!);
+    await rules.observeVerified(room(), later.add(const Duration(minutes: 1)), tickets);
+    expect(await rules.claimPending(later.add(const Duration(minutes: 1))), isNull);
+  });
+  test('a claim is revoked by a rule edit and old acknowledgements cannot clear the new generation', () async {
+    final store = await memoryStore();
+    addTearDown(store.close);
+    final rules = store.roomLiveOpen;
+    await rules.put(RoomLiveOpenRule.room(id: 'one', target: room()));
+    await rules.observeVerified(room(), now, await rules.ticketsFor(room()));
+    final first = (await rules.claimPending(now))!;
+    expect(await rules.isCurrentClaim(first, now), isTrue);
+    await rules.setEnabled('one', false);
+    expect(await rules.isCurrentClaim(first, now), isFalse);
+    await rules.setEnabled('one', true);
+    await rules.observeVerified(room(), now, await rules.ticketsFor(room()));
+    final second = (await rules.claimPending(now))!;
+    await rules.finish(first, failed: true);
+    expect(await rules.isCurrentClaim(second, now), isTrue);
+    expect((await rules.all()).single.enabled, isTrue);
+  });
+  test('a time appointment claim is revoked by pausing, editing or expiring before navigation', () async {
+    final store = await memoryStore();
+    addTearDown(store.close);
+    final schedules = store.roomSchedules;
+    await schedules.put(RoomOpenSchedule.once(id: 'one', room: room(), at: now));
+    final task = (await schedules.claimDue(now))!;
+    expect(await schedules.isCurrentClaim(task, now, now), isTrue);
+    expect(await schedules.isCurrentClaim(task, now, now.add(const Duration(minutes: 3))), isFalse);
+    await schedules.setEnabled('one', false);
+    expect(await schedules.isCurrentClaim(task, now, now), isFalse);
+    await schedules.put(RoomOpenSchedule.daily(id: 'one', room: room(), minute: 1));
+    expect(await schedules.isCurrentClaim(task, now, now), isFalse);
+  });
 }

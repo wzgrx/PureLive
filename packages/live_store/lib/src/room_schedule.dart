@@ -401,6 +401,24 @@ final class RoomScheduleStore {
     return winner;
   });
 
+  /// A task can be removed/edited while native media is stopping. Revalidate
+  /// the original claim and its deadline before opening a new route.
+  Future<bool> isCurrentClaim(RoomOpenSchedule task, DateTime claimedAt, DateTime now) async {
+    final due = task.dueAt(claimedAt);
+    if (now.isBefore(due) || now.difference(due) > const Duration(minutes: 2)) return false;
+    final occurrence = task._occurrence(due);
+    return (await all()).any(
+      (saved) =>
+          saved.id == task.id &&
+          saved.room.hasSameIdentity(task.room) &&
+          saved.onceAt == task.onceAt &&
+          saved.dailyMinute == task.dailyMinute &&
+          saved.enabled &&
+          !saved.dispatchFailed &&
+          saved.lastOccurrence == occurrence,
+    );
+  }
+
   /// Releases a claim that could not start while the app was foregrounded.
   /// A concurrently removed or edited appointment is not recreated.
   Future<void> releaseClaim(RoomOpenSchedule task, DateTime claimedAt) => _write(() async {

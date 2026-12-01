@@ -18,6 +18,7 @@ final class ForegroundRoomScheduler {
     required this.canOpen,
     required this.openRoom,
     this.failClaim,
+    this.openClaimed,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -38,6 +39,9 @@ final class ForegroundRoomScheduler {
 
   /// Opens the new page on the existing navigation stack.
   final Future<void> Function(LiveRoom room) openRoom;
+
+  /// App integration can revalidate this exact claim after stopping old media.
+  final Future<void> Function(RoomOpenSchedule task, DateTime claimedAt)? openClaimed;
   final DateTime Function() _now;
   StreamSubscription<List<RoomOpenSchedule>>? _subscription;
   List<RoomOpenSchedule> _items = const [];
@@ -114,7 +118,11 @@ final class ForegroundRoomScheduler {
       final task = claimed = await claim(now);
       if (task != null) {
         if (!_disposed && _foreground && canOpen()) {
-          await openRoom(task.room);
+          if (openClaimed case final open?) {
+            await open(task, now);
+          } else {
+            await openRoom(task.room);
+          }
         } else {
           await releaseClaim(task, now);
         }

@@ -310,6 +310,10 @@ final class RoomLiveOpenStore {
             'roomId': room.roomId,
             'nick': room.nick.runes.take(100).map(String.fromCharCode).join(),
           };
+      } else if (old['pending'] != null && old['claim'] == null) {
+        // Refresh only an UNDELIVERED event and only from this new network
+        // observation. Returning to the foreground alone never freshens it.
+        next['pending'] = stamp;
       }
     }
     states[room.identityKey] = next;
@@ -353,6 +357,27 @@ final class RoomLiveOpenStore {
     }
     return null;
   });
+
+  /// Revalidates the exact receipt immediately before applying navigation,
+  /// after asynchronous native media retirement and any concurrent rule edit.
+  Future<bool> isCurrentClaim(RoomLiveOpenClaim claim, DateTime now) async {
+    final state = (await _read(_stateKey))[claim.room.identityKey] as Map<String, Object?>?;
+    if (state == null ||
+        state['generation'] != claim.generation ||
+        state['claim'] != claim.generation ||
+        state['signature'] != claim.signature ||
+        state['offline'] != null) {
+      return false;
+    }
+    final pending = state['pending'] as int?;
+    if (pending == null ||
+        now.millisecondsSinceEpoch - pending > freshness.inMilliseconds ||
+        pending > now.millisecondsSinceEpoch + 60000) {
+      return false;
+    }
+    final rules = await _matching(claim.room, await all());
+    return rules.isNotEmpty && _signature(rules) == claim.signature;
+  }
 
   /// Conditional acknowledgement/rollback; never changes a newer event.
   Future<void> finish(RoomLiveOpenClaim claim, {bool deferred = false, bool failed = false}) => _write(() async {
