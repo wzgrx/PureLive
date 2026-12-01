@@ -32,7 +32,7 @@ final class XiaohongshuVideoCatalog implements VideoCatalogSource, PublicVideoSo
 
   Future<Map<String, dynamic>> _visit(Map<String, Object?> options, {CancelToken? cancel, Uri? page}) async {
     _check(cancel);
-    final value = await guest(
+    final raw = await guest(
       site: site,
       page: page ?? Uri.parse('https://www.xiaohongshu.com/explore'),
       capture: _capture,
@@ -40,7 +40,12 @@ final class XiaohongshuVideoCatalog implements VideoCatalogSource, PublicVideoSo
       cancel: cancel,
     );
     _check(cancel);
-    if (value is! Map<String, dynamic>) throw const ApiChanged('xiaohongshu', 'Public video payload missing');
+    if (raw is! Map<Object?, Object?> || raw.keys.any((key) => key is! String)) {
+      throw const ApiChanged('xiaohongshu', 'Public video payload missing');
+    }
+    // StandardMessageCodec on Apple returns object-keyed maps, unlike the
+    // JSON-decoded Android/Linux result. Validate keys before normalizing.
+    final value = Map<String, dynamic>.from(raw);
     switch (value['kind']) {
       case 'refused':
         throw const RiskControl('xiaohongshu', detail: 'Official guest content request refused');

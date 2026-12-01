@@ -380,3 +380,7 @@ TikTok新增可注入guest合同，worker保留原HTTP/链接行为；主app的�
 复核后修正：TT入房tag8默认省略，可选只用int64 varint，tag9确认为string；显式server close终止，Ready幂等，坏envelope逐项跳过仍保留ACK；Cookie第一项前置空白也fail closed。普通列表整份有界返回，不以新profile重拉第1至N页冒充同一续载、无共享可变页面缓存。drawer在同job内按首处理后log_id执行一次真实续页；native fallback受限为首份真实响应，不声称已保留HttpOnly上下文等价。XHS超时/未完成/拒绝不得落成成功空表；画质ID跟随源语义、重排/缺档不静默换档。针对性回归均通过。
 
 上述都是实现与离线合同结果。当前仍没有XHS正常详情/原生解码、TikTok正常drawer/NativeWS文字结果；必须由下一同源Mac产品probe确认，不提前关闭对应issue或正式发布。
+
+## macOS产品实测的字典桥接根因
+
+acdd1c720的Mac产品probe46752463791完成，但XHS分类和TT推荐/分类均ApiChanged。与此前官网正常数据对照后，核实Flutter StandardMessageCodec把平台字典解码为Map<Object?,Object?>，Apple callAsyncJavaScript直接返回该值；两个新适配器错误要求Map<String,dynamic>，在解析kind之前就拒绝。Android/Linux JSON解码和原测试的String类型字典隐藏了问题。新增对象键字典跨适配器回归在旧代码均失败，修复为先检查键全是String再显式Map.from后通过。嵌套业务字段继续逐项校验，不放宽来源、账户、媒体、标识或权限规则。手工probe增加固定白名单原因和操作阶段，不导出网页错误、Cookie、签名URL或正文。接着执行完整14门禁和真实产品复验；本节不将harness完成当播放或消息验收。
