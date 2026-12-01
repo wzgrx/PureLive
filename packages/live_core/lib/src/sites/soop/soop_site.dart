@@ -175,11 +175,11 @@ final class SoopSite extends LiveSite
     }
   }
 
-  Future<LiveResponse> _get(Uri url) => _send(
+  Future<LiveResponse> _get(Uri url, {String? language}) => _send(
     LiveRequest(
       site: _site,
       url: url,
-      headers: SoopApi.apiHeaders(cookie: _cookie(), language: _language()),
+      headers: SoopApi.apiHeaders(cookie: _cookie(), language: language ?? _language()),
     ),
   );
 
@@ -256,6 +256,8 @@ final class SoopSite extends LiveSite
             'nOffset': '0',
             'szPlatform': 'pc',
           }),
+          // The taxonomy is Korean-only; content requests keep the UI locale.
+          language: 'ko-KR',
         );
         result = SoopApi.categoryPage(response.text, status: response.status);
       } on SiteError {
