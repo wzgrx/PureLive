@@ -43,4 +43,62 @@ void main() {
     expect((await target.store.roomSchedules.all()).single.enabled, isFalse);
     expect((await target.store.savedRoomQueue.all()).map((r) => r.roomId), ['2', '1']);
   });
+  test('open-on-live selected preview, merge and replace remain paused and preserve unticked data', () async {
+    final source = await testServices();
+    final target = await testServices();
+    addTearDown(source.close);
+    addTearDown(target.close);
+    final room = LiveRoom(platform: SiteIds.bilibili, roomId: '1', liveStatus: LiveStatus.live);
+    await source.store.roomLiveOpen.put(RoomLiveOpenRule.room(id: 'remote-live', target: room));
+    await target.store.roomLiveOpen.put(
+      RoomLiveOpenRule.room(
+        id: 'local-live',
+        target: LiveRoom(platform: SiteIds.douyu, roomId: '2'),
+      ),
+    );
+    await target.store.follows.add(room);
+    final data = await BackupService(source.store).exportAll(includeSettings: false);
+    final picked = pickSyncParts(data, {SyncPart.roomLiveOpen});
+    expect(syncPartsIn(picked), [SyncPart.roomLiveOpen]);
+    final preview = await previewRestore(target.store, picked, BackupScope.all);
+    expect(preview.parts.singleWhere((p) => p.kind == RestorePartKind.roomLiveOpen).added, 1);
+    await restoreBackup(
+      BackupService(target.store),
+      target.store,
+      picked,
+      BackupScope.all,
+      parts: {SyncPart.roomLiveOpen},
+    );
+    var rules = await target.store.roomLiveOpen.all();
+    expect(rules.singleWhere((r) => r.id == 'local-live').enabled, isTrue);
+    expect(rules.singleWhere((r) => r.id == 'remote-live').enabled, isFalse);
+    await restoreBackup(
+      BackupService(target.store),
+      target.store,
+      picked,
+      BackupScope.all,
+      parts: {SyncPart.roomLiveOpen},
+      mode: RestoreMode.replace,
+    );
+    rules = await target.store.roomLiveOpen.all();
+    expect(rules.single.id, 'remote-live');
+    expect(rules.single.enabled, isFalse);
+    expect((await target.store.follows.all()).single.roomId, '1');
+    expect(await target.store.roomLiveOpen.claimPending(DateTime.now()), isNull);
+  });
+  test('tag presets follow the name-based merge remapping and stay paused', () async {
+    final source = await testServices();
+    final target = await testServices();
+    addTearDown(source.close);
+    addTearDown(target.close);
+    final incoming = (await source.store.tags.add('Same tag'))!;
+    final local = (await target.store.tags.add('Same tag'))!;
+    expect(incoming.id, isNot(local.id));
+    await source.store.roomLiveOpen.put(RoomLiveOpenRule.tag(id: 'tag-rule', tag: incoming.id));
+    final data = await BackupService(source.store).exportAll(includeSettings: false);
+    await restoreBackup(BackupService(target.store), target.store, data, BackupScope.all);
+    final rule = (await target.store.roomLiveOpen.all()).single;
+    expect(rule.tagId, local.id);
+    expect(rule.enabled, isFalse);
+  });
 }

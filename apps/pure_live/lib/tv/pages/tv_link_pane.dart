@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/toolbox/toolbox_actions.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
@@ -14,6 +15,7 @@ import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_page_header.dart';
+import 'package:pure_live/tv/widgets/tv_room_automation.dart';
 
 /// Link playback on the TV (A17.5 c12, pure_live_TV `LinkPlayPage`): a field
 /// typed with the remote or sent from the existing phone form; "播放" opens the room the link
@@ -134,6 +136,11 @@ class _TvLinkPaneState extends ConsumerState<TvLinkPane> {
             spacing: scale.px(12),
             runSpacing: scale.px(12),
             children: [
+              TvButton(
+                key: const ValueKey('tv-link-automation'),
+                label: i18n('room_automation_title'),
+                onTap: () => unawaited(showTvRoomAutomation(context, ref.read(storeProvider))),
+              ),
               TvButton(
                 key: const ValueKey('tv-link-huya-archives'),
                 label: i18n('replay_title'),

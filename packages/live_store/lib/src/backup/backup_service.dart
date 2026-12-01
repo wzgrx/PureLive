@@ -8,6 +8,7 @@ import 'package:live_store/src/block_lists.dart';
 import 'package:live_store/src/legacy/legacy_snapshot.dart';
 import 'package:live_store/src/live_store.dart';
 import 'package:live_store/src/local_events.dart';
+import 'package:live_store/src/room_live_open.dart';
 import 'package:live_store/src/room_schedule.dart';
 import 'package:live_store/src/room_tools.dart';
 import 'package:live_store/src/saved_room_queue.dart';
@@ -89,6 +90,7 @@ final class BackupService {
     };
     sections[SavedRoomQueueStore.backupSection] = await _store.savedRoomQueue.exportBackup();
     sections[RoomScheduleStore.backupSection] = await _store.roomSchedules.exportBackup();
+    sections[RoomLiveOpenStore.backupSection] = await _store.roomLiveOpen.exportBackup();
     if (includeSensitiveData) {
       final current = await _store.webdav.current();
       sections['webdav'] = {
@@ -158,6 +160,7 @@ final class BackupService {
     final users = RoomToolsStore.usersInBackup(json);
     final queue = SavedRoomQueueStore.inBackup(json);
     final schedules = RoomScheduleStore.inBackup(json);
+    final liveOpen = RoomLiveOpenStore.inBackup(json);
     await _restoreTransaction(() async {
       if (clear != null) await clear();
       await _apply(
@@ -168,6 +171,7 @@ final class BackupService {
         markedUsers: users,
         savedQueue: queue,
         roomSchedules: schedules,
+        liveOpen: liveOpen,
       );
       if (after != null) await after();
     });
@@ -190,6 +194,7 @@ final class BackupService {
     Map<String, Object?> json, {
     List<LiveRoom>? savedQueue,
     List<RoomOpenSchedule>? roomSchedules,
+    List<RoomLiveOpenRule>? liveOpen,
     List<RoomNote>? roomNotes,
     List<RoomAssociationGroup>? roomAssociations,
     List<MarkedChatUser>? markedUsers,
@@ -197,6 +202,7 @@ final class BackupService {
     final store = _store;
     if (savedQueue != null) await store.savedRoomQueue.replaceAll(savedQueue);
     if (roomSchedules != null) await store.roomSchedules.replaceAll(roomSchedules);
+    if (liveOpen != null) await store.roomLiveOpen.restore(liveOpen);
     if (roomNotes != null) await store.roomTools.replaceNotes(roomNotes);
     if (roomAssociations != null) await store.roomTools.replaceAssociations(roomAssociations);
     if (markedUsers != null) await store.roomTools.replaceMarkedUsers(markedUsers);

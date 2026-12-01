@@ -11,6 +11,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/archive_navigation.dart';
 import 'package:pure_live/shared/rooms/related_rooms.dart';
+import 'package:pure_live/shared/rooms/room_automation_manager.dart';
 import 'package:pure_live/shared/rooms/room_notes.dart';
 import 'package:pure_live/shared/rooms/room_schedule_dialog.dart';
 import 'package:pure_live/shared/rooms/room_tags_dialog.dart';
@@ -46,7 +47,7 @@ final class RoomMenuAction {
   final bool danger;
 }
 
-enum _Choice { follow, unfollow, tags, share, schedule, note, related, archive, queue }
+enum _Choice { automation, follow, unfollow, tags, share, schedule, note, related, archive, queue }
 
 /// The dialog of a room card, the same on every card page and client
 /// (3.x `RoomCard.onLongPress`, also on right click; docs/A-界面设计/A09-浏览界面/A09.1-房间卡片,
@@ -84,6 +85,8 @@ Future<void> showRoomMenu(
       await editRoomTags(context, store: store, room: room);
     case _Choice.share:
       await shareRoom(room, origin: shareOrigin(context));
+    case _Choice.automation:
+      await showRoomAutomationManager(context, sourceRooms: [room], live: true);
     case _Choice.schedule:
       await showRoomAppointmentMenu(context, store.roomSchedules, room);
     case _Choice.note:
@@ -180,6 +183,15 @@ class _RoomMenu extends StatelessWidget {
               icon: AppIcons.sleepTimer,
               label: i18n('room_schedule_title'),
               onPressed: () => pick(_Choice.schedule),
+            ),
+          ],
+        if (RoomToolsStore.reference(room) != null)
+          [
+            CardDialogAction(
+              key: const ValueKey('room-menu-automation'),
+              icon: AppIcons.sleepTimer,
+              label: i18n('room_live_open_title'),
+              onPressed: () => pick(_Choice.automation),
             ),
           ],
         for (final action in actions)

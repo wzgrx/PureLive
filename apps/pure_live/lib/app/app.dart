@@ -37,6 +37,7 @@ import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/routes/tv_router.dart';
 import 'package:pure_live/shared/background/custom_background.dart';
 import 'package:pure_live/shared/images.dart';
+import 'package:pure_live/shared/rooms/foreground_live_open.dart';
 import 'package:pure_live/shared/rooms/foreground_room_open.dart';
 import 'package:pure_live/shared/rooms/foreground_room_scheduler.dart';
 import 'package:pure_live/shared/rooms/playback_interruption.dart';
@@ -89,10 +90,15 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
   VoidCallback? _stopHomeWatch;
   ForegroundRoomScheduler? _roomScheduler;
   ForegroundRoomOpener? _roomOpener;
+  ForegroundLiveOpen? _liveOpen;
   bool get _foreground =>
       WidgetsBinding.instance.lifecycleState == null ||
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-  void _roomConditionsChanged() => _roomOpener?.conditionsChanged();
+  void _roomConditionsChanged() {
+    _roomOpener?.conditionsChanged();
+    _liveOpen?.conditionsChanged();
+  }
+
   bool _mayOpenRoom() {
     if (!mounted || liveRouteObserver.openPopups.value != 0) return false;
     return const {
@@ -208,6 +214,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
   }
 
   void _startRoomSchedules() {
+    unawaited(_liveOpen?.dispose());
     _roomScheduler?.dispose();
     unawaited(_roomOpener?.dispose());
     final store = ref.read(storeProvider).roomSchedules;
@@ -259,11 +266,18 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
           )
           ..setForeground(value: _foreground)
           ..start();
+    _liveOpen = ForegroundLiveOpen(
+      store: ref.read(storeProvider),
+      foreground: () => mounted && _foreground,
+      canOpen: _mayOpenRoom,
+      openRoom: opener.open,
+    )..start();
   }
 
   @override
   void dispose() {
     _startupCancelled.complete();
+    unawaited(_liveOpen?.dispose());
     _roomScheduler?.dispose();
     unawaited(_roomOpener?.dispose());
     liveRouteObserver.topPage.removeListener(_roomConditionsChanged);
@@ -288,7 +302,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _roomScheduler?.setForeground(value: state == AppLifecycleState.resumed);
-    _roomOpener?.conditionsChanged();
+    _roomConditionsChanged();
     if (state == AppLifecycleState.resumed) unawaited(TvDevice.detect());
   }
 

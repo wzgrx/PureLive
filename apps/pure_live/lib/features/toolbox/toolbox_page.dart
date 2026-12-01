@@ -14,6 +14,7 @@ import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/links/supported_platforms.dart';
 import 'package:pure_live/shared/rooms/archive_navigation.dart';
 import 'package:pure_live/shared/rooms/playback_lines.dart';
+import 'package:pure_live/shared/rooms/room_automation_manager.dart';
 
 /// Reads the clipboard text (tests replace it).
 final Provider<Future<String?> Function()> toolboxClipboardProvider = Provider<Future<String?> Function()>(
@@ -171,6 +172,15 @@ class _ToolboxPageState extends ConsumerState<ToolboxPage> {
         children: [
           // c9: the cards of the settings pages, at most 720 wide.
           for (final child in [
+            Card(
+              child: ListTile(
+                key: const ValueKey('toolbox-automation'),
+                leading: const Icon(AppIcons.sleepTimer),
+                title: Text(i18n('room_automation_title')),
+                subtitle: Text(i18n('room_automation_entry_hint')),
+                onTap: () => unawaited(showRoomAutomationManager(context)),
+              ),
+            ),
             Card(
               child: ListTile(
                 key: const ValueKey('toolbox-huya-archives'),

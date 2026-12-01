@@ -1,0 +1,164 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:live_core/live_core.dart';
+import 'package:live_store/live_store.dart';
+import 'package:test/test.dart';
+
+import 'support.dart';
+
+LiveRoom room({LiveStatus status = LiveStatus.live, DateTime? started}) =>
+    LiveRoom(platform: SiteIds.bilibili, roomId: '1', nick: 'Test', liveStatus: status, startedAt: started);
+void main() {
+  final now = DateTime.utc(2026, 12, 1, 12);
+  test('only explicit fresh tickets can open; repeated live/unknown/reconnect observations deduplicate', () async {
+    final store = await memoryStore();
+    addTearDown(store.close);
+    final rules = store.roomLiveOpen;
+    await rules.put(RoomLiveOpenRule.room(id: 'one', target: room()));
+    expect(await rules.claimPending(now), isNull);
+    final tickets = await rules.ticketsFor(room());
+    await rules.observeVerified(room(), now, tickets);
+    final first = (await rules.claimPending(now))!;
+    await rules.finish(first);
+    await rules.observeVerified(room(), now.add(const Duration(seconds: 10)), tickets);
+    await rules.observeVerified(room(status: LiveStatus.unknown), now.add(const Duration(seconds: 20)), tickets);
+    await rules.observeVerified(room(status: LiveStatus.offline), now.add(const Duration(seconds: 30)), tickets);
+    await rules.observeVerified(room(), now.add(const Duration(seconds: 45)), tickets);
+    expect(await rules.claimPending(now.add(const Duration(seconds: 45))), isNull);
+    await rules.observeVerified(room(status: LiveStatus.offline), now.add(const Duration(minutes: 1)), tickets);
+    await rules.observeVerified(room(), now.add(const Duration(minutes: 4)), tickets);
+    expect(await rules.claimPending(now.add(const Duration(minutes: 4))), isNotNull);
+  });
+  test('editing, pausing, deleting or rearming invalidates delayed observations and stale claims', () async {
+    final store = await memoryStore();
+    addTearDown(store.close);
+    final rules = store.roomLiveOpen;
+    await rules.put(RoomLiveOpenRule.room(id: 'one', target: room()));
+    final old = await rules.ticketsFor(room());
+    await rules.setEnabled('one', false);
+    await rules.observeVerified(room(), now, old);
+    expect(await rules.claimPending(now), isNull);
+    await rules.setEnabled('one', true);
+    await rules.observeVerified(room(), now, old);
+    expect(await rules.claimPending(now), isNull);
+    final current = await rules.ticketsFor(room());
+    await rules.observeVerified(room(), now, current);
+    final claim = (await rules.claimPending(now))!;
+    await rules.remove('one');
+    await rules.finish(claim, failed: true);
+    expect(await rules.all(), isEmpty);
+  });
+  test('a tag and explicit rule share one room event and membership is rechecked after the request', () async {
+    final store = await memoryStore();
+    addTearDown(store.close);
+    final tag = (await store.tags.add('Matches'))!;
+    await store.follows.add(room());
+    await store.tags.setTagsOf(room(), [tag.id]);
+    final rules = store.roomLiveOpen;
+    await rules.put(RoomLiveOpenRule.tag(id: 'tag', tag: tag.id));
+    final obsolete = await rules.ticketsFor(room());
+    await store.tags.setTagsOf(room(), []);
+    await rules.observeVerified(room(), now, obsolete);
+    expect(await rules.claimPending(now), isNull);
+    await store.tags.setTagsOf(room(), [tag.id]);
+    await rules.put(RoomLiveOpenRule.room(id: 'one', target: room()));
+    final tickets = await rules.ticketsFor(room());
+    expect(tickets, hasLength(2));
+    await rules.observeVerified(room(), now, tickets);
+    expect(await rules.claimPending(now), isNotNull);
+    expect(await rules.claimPending(now), isNull);
+  });
+  test('real new start time triggers once while future or small timestamp jitter does not', () async {
+    final store = await memoryStore();
+    addTearDown(store.close);
+    final rules = store.roomLiveOpen;
+    await rules.put(RoomLiveOpenRule.room(id: 'one', target: room()));
+    final tickets = await rules.ticketsFor(room());
+    await rules.observeVerified(room(started: now.subtract(const Duration(hours: 1))), now, tickets);
+    await rules.finish((await rules.claimPending(now))!);
+    await rules.observeVerified(
+      room(started: now.subtract(const Duration(hours: 1, seconds: -3))),
+      now.add(const Duration(seconds: 3)),
+      tickets,
+    );
+    await rules.observeVerified(
+      room(started: now.add(const Duration(days: 1))),
+      now.add(const Duration(seconds: 5)),
+      tickets,
+    );
+    expect(await rules.claimPending(now.add(const Duration(seconds: 5))), isNull);
+    await rules.observeVerified(room(started: now), now.add(const Duration(seconds: 10)), tickets);
+    expect(await rules.claimPending(now.add(const Duration(seconds: 10))), isNotNull);
+  });
+  test('late offline replies cannot overwrite a newer live observation and pending events expire', () async {
+    final store = await memoryStore();
+    addTearDown(store.close);
+    final rules = store.roomLiveOpen;
+    await rules.put(RoomLiveOpenRule.room(id: 'one', target: room()));
+    final tickets = await rules.ticketsFor(room());
+    await rules.observeVerified(room(), now, tickets);
+    await rules.observeVerified(room(status: LiveStatus.offline), now.subtract(const Duration(seconds: 1)), tickets);
+    final claim = (await rules.claimPending(now))!;
+    await rules.finish(claim, deferred: true);
+    expect(await rules.claimPending(now.add(const Duration(minutes: 3))), isNull);
+  });
+  test('failed navigation pauses matching unchanged rules; restore exports no credentials or observations', () async {
+    final store = await memoryStore();
+    final target = await memoryStore();
+    addTearDown(store.close);
+    addTearDown(target.close);
+    final rules = store.roomLiveOpen;
+    await rules.put(
+      RoomLiveOpenRule.room(
+        id: 'one',
+        target: room().copyWith(httpHeaders: const {'Cookie': 'synthetic-secret'}),
+      ),
+    );
+    await rules.observeVerified(room(), now, await rules.ticketsFor(room()));
+    final claim = (await rules.claimPending(now))!;
+    await rules.finish(claim, failed: true);
+    final failed = (await rules.all()).single;
+    expect(failed.enabled, isFalse);
+    expect(failed.failed, isTrue);
+    await rules.setEnabled('one', true);
+    final backup = await rules.exportBackup();
+    expect(jsonEncode(backup), isNot(contains('synthetic-secret')));
+    expect(jsonEncode(backup), isNot(contains('pending')));
+    final parsed = RoomLiveOpenStore.inBackup({RoomLiveOpenStore.backupSection: backup})!;
+    await target.roomLiveOpen.restore(parsed);
+    expect((await target.roomLiveOpen.all()).single.enabled, isFalse);
+    expect(await target.roomLiveOpen.claimPending(now), isNull);
+  });
+  test('two independently opened SQLite connections produce one receipt and one claim', () async {
+    final dir = await Directory.systemTemp.createTemp('purelive-live-open-race-');
+    final one = await LiveStore.open(dir, cipher: const FakeCipher(), shared: true);
+    final two = await LiveStore.open(dir, cipher: const FakeCipher(), shared: true);
+    addTearDown(() async {
+      await one.close();
+      await two.close();
+      await dir.delete(recursive: true);
+    });
+    await one.roomLiveOpen.put(RoomLiveOpenRule.room(id: 'one', target: room()));
+    final tickets = await one.roomLiveOpen.ticketsFor(room());
+    await Future.wait([
+      one.roomLiveOpen.observeVerified(room(), now, tickets),
+      two.roomLiveOpen.observeVerified(room(), now, tickets),
+    ]);
+    final claims = await Future.wait([one.roomLiveOpen.claimPending(now), two.roomLiveOpen.claimPending(now)]);
+    expect(claims.whereType<RoomLiveOpenClaim>(), hasLength(1));
+  });
+  test('scheduled occurrences also claim once across independent SQLite connections', () async {
+    final dir = await Directory.systemTemp.createTemp('purelive-schedule-race-');
+    final one = await LiveStore.open(dir, cipher: const FakeCipher(), shared: true);
+    final two = await LiveStore.open(dir, cipher: const FakeCipher(), shared: true);
+    addTearDown(() async {
+      await one.close();
+      await two.close();
+      await dir.delete(recursive: true);
+    });
+    await one.roomSchedules.put(RoomOpenSchedule.once(id: 'once', room: room(), at: now));
+    final claims = await Future.wait([one.roomSchedules.claimDue(now), two.roomSchedules.claimDue(now)]);
+    expect(claims.whereType<RoomOpenSchedule>(), hasLength(1));
+  });
+}
