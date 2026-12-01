@@ -35,6 +35,8 @@ void main() {
         'cache-speed': '375000',
         'mpv-version': 'mpv 0.41.0',
         'ffmpeg-version': '9.0.2',
+        'hwdec-current': 'videotoolbox-copy',
+        'hwdec': 'videotoolbox-copy',
       };
       final stats = await readPlaybackStats((property) async => properties[property] ?? '');
       expect(stats.width, 2560);
@@ -52,6 +54,9 @@ void main() {
       expect(stats.downloadBytesPerSecond, 375000);
       expect(stats.mpvVersion, 'mpv 0.41.0');
       expect(stats.ffmpegVersion, '9.0.2');
+      expect(stats.hardwareDecoder, 'videotoolbox-copy');
+      expect(stats.requestedHardwareDecoder, 'videotoolbox-copy');
+      expect(stats.hardwareInterop, isNull, reason: 'copy decode does not require GPU interop');
     });
 
     test('a missing, blank, malformed or failed property is null', () async {

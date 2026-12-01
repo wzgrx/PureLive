@@ -66,6 +66,7 @@ void main() {
     width: 2560,
     height: 1440,
     videoFormat: 'hevc',
+    hardwareDecoder: 'videotoolbox-copy',
     videoCodec: 'hevc (Main) / H.265',
     encoder: 'obs-output module (libobs version 32.2.1)',
     sampleRate: 48000,
@@ -80,7 +81,7 @@ void main() {
     ffmpegVersion: '9.0.2',
   );
 
-  testWidgets('the panel shows the nine rows and the player versions', (tester) async {
+  testWidgets('the panel shows the measured rows and the player versions', (tester) async {
     final controller = controllerFor();
     addTearDown(controller.dispose);
     await pumpPanel(tester, controller, () async => stats);
@@ -89,6 +90,7 @@ void main() {
       'resolution',
       'frame-rate',
       'codec',
+      'decoder',
       'encoder',
       'audio',
       'frames',
@@ -100,6 +102,7 @@ void main() {
     }
     expect(find.text('2560 × 1440'), findsOneWidget);
     expect(find.text('H.265'), findsOneWidget);
+    expect(find.text('videotoolbox-copy'), findsOneWidget);
     expect(find.text('obs-output module (libobs version 32.2.1)'), findsOneWidget);
     expect(find.text('48 kHz · 立体声 · 160 kbps'), findsOneWidget);
     expect(find.text('2 / 503'), findsOneWidget);
@@ -113,7 +116,7 @@ void main() {
     final controller = controllerFor();
     addTearDown(controller.dispose);
     await pumpPanel(tester, controller, () async => null);
-    expect(find.text('—'), findsNWidgets(9));
+    expect(find.text('—'), findsNWidgets(10));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

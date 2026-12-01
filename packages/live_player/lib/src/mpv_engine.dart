@@ -111,13 +111,12 @@ final class MpvEngine
       if (probe != mpvProbeDefaults) {
         debugPrint('mpv probe override: probesize=${probe.probeSize} analyzeduration=${probe.analyzeDuration}');
       }
-      final macos = resolved.platform == MpvPlatform.macos;
       final controller = VideoController(
         player,
         configuration: VideoControllerConfiguration(
           vo: resolved.videoOutput,
           hwdec: resolved.preferredHardwareDecoder,
-          enableHardwareAcceleration: !macos && resolved.preferredHardwareDecoder != 'no',
+          enableHardwareAcceleration: resolved.hardwareVideoOutput,
           androidAttachSurfaceAfterVideoParameters: resolved.customOutput || resolved.androidCompatibility
               ? null
               : false,
@@ -380,7 +379,12 @@ final class MpvEngine
   }
 
   @override
-  Future<PlaybackStats> readStats() => readPlaybackStats(_readProperty);
+  Future<PlaybackStats> readStats() async {
+    if (_disposed || !_hasSource) return const PlaybackStats();
+    final current = _diagnosticOpens;
+    final stats = await readPlaybackStats(_readProperty);
+    return !_disposed && _hasSource && current == _diagnosticOpens ? stats : const PlaybackStats();
+  }
 
   @override
   Future<List<LiveRewindRange>> readLiveSeekRanges() async {

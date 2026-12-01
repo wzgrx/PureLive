@@ -1342,6 +1342,36 @@ void main() {
     await _settle(tester);
     expect(find.byKey(const ValueKey('panel-super-chats')), findsOneWidget);
     expect(find.text('电视也能查看'), findsOneWidget);
+    expect(find.byKey(const ValueKey('super-chat-history-toggle')), findsNothing);
+    final beforeHistoryIndex = room.index;
+    for (final key in [LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.select]) {
+      await _press(tester, key);
+      expect(room.index, beforeHistoryIndex);
+      expect(find.byKey(const ValueKey('panel-super-chats')), findsOneWidget);
+    }
+    (room.controller!.danmaku as FakeDanmaku).emit(
+      DanmakuReceived(
+        LiveMessage(
+          type: LiveMessageType.superChat,
+          userName: '历史观众',
+          message: '本次观看较早的留言',
+          color: LiveMessageColor.white,
+          data: LiveSuperChatMessage(
+            userName: '历史观众',
+            face: '',
+            message: '本次观看较早的留言',
+            price: 30,
+            startTime: now.subtract(const Duration(minutes: 2)),
+            endTime: now.subtract(const Duration(minutes: 1)),
+            backgroundColor: '#EDF5FF',
+            backgroundBottomColor: '#2A60B2',
+          ),
+        ),
+      ),
+    );
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('super-chat-history-toggle')), findsOneWidget);
+
     await captureQaFrame(tester, 'tv-super-chat-panel');
     for (final size in [const Size(3840, 2160), const Size(1280, 720)]) {
       tester.view.physicalSize = size;
@@ -1361,12 +1391,12 @@ void main() {
     await _press(tester, LogicalKeyboardKey.arrowUp);
     expect(_focused, 'tv super chat history');
     await _press(tester, LogicalKeyboardKey.select);
-    expect(find.text('隐藏历史'), findsOneWidget);
+    expect(find.text('返回当前留言'), findsOneWidget);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     expect(room.index, index);
     await _press(tester, LogicalKeyboardKey.arrowUp);
     await _press(tester, LogicalKeyboardKey.select);
-    expect(find.text('显示历史'), findsOneWidget);
+    expect(find.text('本次观看历史'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await _settle(tester);
     expect(find.byKey(const ValueKey('panel-super-chats')), findsNothing);

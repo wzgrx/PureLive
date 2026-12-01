@@ -36,18 +36,30 @@ class _TvSuperChatPanelState extends State<TvSuperChatPanel> {
     super.dispose();
   }
 
+  void _focusHistoryOrBody(FocusNode body) {
+    if (_history.context != null && _history.canRequestFocus) {
+      _history.requestFocus();
+    } else {
+      body.requestFocus();
+    }
+  }
+
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight) {
-      _history.requestFocus();
+      _focusHistoryOrBody(node);
+      return KeyEventResult.handled;
+    }
+    if (FocusManager.instance.primaryFocus == node &&
+        const [LogicalKeyboardKey.select, LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter].contains(key)) {
       return KeyEventResult.handled;
     }
     final down = key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.pageDown;
     final up = key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.pageUp;
     if (!down && !up) return KeyEventResult.ignored;
     if (up && (!_scroll.hasClients || _scroll.offset == 0)) {
-      _history.requestFocus();
+      _focusHistoryOrBody(node);
       return KeyEventResult.handled;
     }
     widget.focusNode?.requestFocus();

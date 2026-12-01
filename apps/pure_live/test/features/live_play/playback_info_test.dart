@@ -13,7 +13,7 @@ void main() {
   });
 
   group('A07.33: playback information', () {
-    test('the nine rows show the mpv snapshot and the session values', () {
+    test('the measured rows show the mpv snapshot and the session values', () {
       final info = playbackInfoOf(
         state: const PlaybackState(
           frameRate: 60,
@@ -23,6 +23,8 @@ void main() {
           width: 2560,
           height: 1440,
           videoFormat: 'hevc',
+          hardwareDecoder: 'videotoolbox-copy',
+          requestedHardwareDecoder: 'videotoolbox-copy',
           videoCodec: 'hevc (Main) / H.265',
           encoder: 'obs-output module (libobs version 32.2.1)',
           sampleRate: 48000,
@@ -42,6 +44,7 @@ void main() {
         'resolution': '2560 × 1440',
         'frame-rate': '60.0 fps',
         'codec': 'H.265',
+        'decoder': 'videotoolbox-copy',
         'encoder': 'obs-output module (libobs version 32.2.1)',
         'audio': '48 kHz · 立体声 · 160 kbps',
         'frames': '2 / 503',
@@ -49,7 +52,8 @@ void main() {
         'download': '3.0 Mbps',
         'host': 'cn-zjjh-ct-04-05.bilivideo.com',
       });
-      expect(info.rows, hasLength(9));
+      expect(info.rows, hasLength(10));
+      expect(info.copyText, contains('解码请求: videotoolbox-copy'));
       expect(info.playerCore, 'mpv 0.41.0 · FFmpeg 9.0.2');
       expect(info.rows.firstWhere((row) => row.id == 'encoder').multiline, isTrue);
     });
@@ -60,6 +64,7 @@ void main() {
       expect(values['resolution'], '—');
       expect(values['frame-rate'], '—');
       expect(values['codec'], '—');
+      expect(values['decoder'], '—');
       expect(values['encoder'], '—');
       expect(values['audio'], '—');
       expect(values['frames'], '—');
@@ -72,6 +77,9 @@ void main() {
     });
 
     test('formatting covers codecs, sample rates, channels, bitrate and hosts', () {
+      expect(formatPlaybackDecoder(null), '—');
+      expect(formatPlaybackDecoder('no'), '软件解码');
+      expect(formatPlaybackDecoder('videotoolbox-copy'), 'videotoolbox-copy');
       expect(formatPlaybackCodec('h264'), 'H.264');
       expect(formatPlaybackCodec('hevc'), 'H.265');
       expect(formatPlaybackCodec('av1'), 'AV1');

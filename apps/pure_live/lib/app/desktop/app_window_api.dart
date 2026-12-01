@@ -13,7 +13,14 @@ export 'package:window_manager/window_manager.dart' show DragToResizeArea, Title
 @immutable
 final class AppWindowOptions {
   /// Creates a hidden startup window configuration.
-  const new({this.size, this.minimumSize, this.center = false, this.title = '', this.titleBarStyle});
+  const new({
+    this.size,
+    this.minimumSize,
+    this.center = false,
+    this.title = '',
+    this.titleBarStyle,
+    this.windowButtonVisibility,
+  });
 
   /// Normal outer size in logical pixels.
   final Size? size;
@@ -29,6 +36,10 @@ final class AppWindowOptions {
 
   /// Native caption policy.
   final TitleBarStyle? titleBarStyle;
+
+  /// Explicit native controls, when a platform draws them over hidden chrome.
+  /// Null retains the platform's existing policy.
+  final bool? windowButtonVisibility;
 }
 
 /// Events used by the app shell; the adapter owns native subscriptions.
@@ -188,7 +199,15 @@ final class AppWindowApi {
   Future<void> waitUntilReadyToShow(AppWindowOptions options) async {
     await ensureInitialized();
     final window = _target;
-    if (options.titleBarStyle case final style?) window.titleBarStyle = style;
+    if (options.titleBarStyle case final style?) {
+      if (options.windowButtonVisibility case final visible?) {
+        await setTitleBarStyle(style, windowButtonVisibility: visible);
+      } else {
+        window.titleBarStyle = style;
+      }
+    } else if (options.windowButtonVisibility case final visible?) {
+      window.isWindowControlButtonsVisible = visible;
+    }
     window.title = options.title;
     if (options.minimumSize case final minimum?) window.minimumSize = minimum.toNative();
     if (options.size case final size?) window.setSize(size.toNative(), false);
