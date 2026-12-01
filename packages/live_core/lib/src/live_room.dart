@@ -1,6 +1,7 @@
 import 'package:live_core/src/audience.dart';
 import 'package:live_core/src/broadcast_info.dart';
 import 'package:live_core/src/json.dart';
+import 'package:live_core/src/live_area.dart';
 import 'package:live_core/src/sites.dart';
 import 'package:live_net/live_net.dart';
 import 'package:meta/meta.dart';
@@ -167,6 +168,9 @@ final class LiveRoom {
     this.avatar = '',
     this.cover = '',
     this.area,
+    String? areaId,
+    LiveArea? areaReference,
+    LiveArea? browseContext,
     this.watching = '0',
     this.audienceMetricType,
     this.popularity = '',
@@ -195,6 +199,9 @@ final class LiveRoom {
        nick = stripInvisiblePlaceholders(nick),
        introduction = stripInvisiblePlaceholdersOrNull(introduction),
        notice = stripInvisiblePlaceholdersOrNull(notice),
+       areaId = _areaToken(areaId),
+       areaReference = _boundArea(areaReference, platform),
+       browseContext = _boundArea(browseContext, platform, requireId: false),
        startedAt = startedAt?.toUtc(),
        broadcastId = _publicBroadcastId(broadcastId),
        httpHeaders = HttpHeaderPolicy.normalize(httpHeaders),
@@ -237,6 +244,8 @@ final class LiveRoom {
       avatar: text('avatar') ?? '',
       cover: text('cover') ?? '',
       area: text('area') ?? '',
+      areaId: _areaToken(json['areaId']),
+      areaReference: _areaFromJson(json['areaReference']),
       watching: watching,
       audienceMetricType: metric ?? AudienceMetricType.unknown,
       popularity: popularity,
@@ -294,6 +303,17 @@ final class LiveRoom {
 
   /// Area (category) name.
   final String? area;
+
+  /// Optional platform area metadata. Routing uses [areaReference] or a
+  /// platform resolver; a scalar must not erase a namespace or a slug.
+  final String? areaId;
+
+  /// The complete public navigation target, separate from the display name.
+  final LiveArea? areaReference;
+
+  /// The list from which a card was observed, not its actual category.
+  /// Kept only in memory and never serialized into follows or history.
+  final LiveArea? browseContext;
 
   /// The single audience field of older records and backups; `'0'` is the
   /// old default and not a measurement.
@@ -611,6 +631,14 @@ final class LiveRoom {
     // first known id also cannot authenticate a legacy timestamp without id.
     final knownIdChanged = broadcastId != null && incoming.broadcastId != null && incoming.broadcastId != broadcastId;
     final sameBroadcast = sameState && (incoming.broadcastId == null || incoming.broadcastId == broadcastId);
+    final sameArea =
+        sameBroadcast &&
+        (incoming.area == null || incoming.area == area) &&
+        (incoming.areaId == null || incoming.areaId == areaId);
+    final incomingLabel = incoming.areaReference?.areaName.trim() ?? '';
+    final changedId =
+        incoming.areaId != null && incoming.areaId != areaId ||
+        incoming.areaReference != null && !_sameAreaTarget(incoming.areaReference, areaReference);
     return LiveRoom(
       roomId: roomId,
       platform: platform,
@@ -620,7 +648,16 @@ final class LiveRoom {
       nick: prefer(incoming.nick, nick),
       avatar: prefer(incoming.avatar, avatar),
       cover: prefer(incoming.cover, cover),
-      area: preferNullable(incoming.area, area),
+      area: incoming.area?.trim().isNotEmpty == true
+          ? incoming.area
+          : incomingLabel.isNotEmpty
+          ? incomingLabel
+          : changedId
+          ? null
+          : preferNullable(incoming.area, area),
+      areaId: incoming.areaId ?? incoming.areaReference?.areaId ?? (sameArea ? areaId : null),
+      areaReference: incoming.areaReference ?? (sameArea ? areaReference : null),
+      browseContext: incoming.browseContext ?? (sameBroadcast ? browseContext : null),
       watching: prefer(incoming.watching, watching),
       audienceMetricType: given != null && given != AudienceMetricType.unknown ? given : audienceMetricType,
       popularity: prefer(incoming.popularity, popularity),
@@ -673,9 +710,15 @@ final class LiveRoom {
   /// the audio-only cover, the mini player and the notification keep it.
   LiveRoom fillFromDetail(LiveRoom? detail) {
     if (detail == null) return this;
+    final compatibleArea =
+        hasSameIdentity(detail) &&
+        (broadcastId == null && detail.broadcastId == null || broadcastId != null && broadcastId == detail.broadcastId);
     return copyWith(
       title: title.trim().isEmpty && detail.title.trim().isNotEmpty ? detail.title : title,
-      area: (area ?? '').isEmpty ? detail.area : area,
+      area: compatibleArea && (area ?? '').isEmpty ? detail.area : area,
+      areaId: compatibleArea && areaId == null ? detail.areaId : areaId,
+      areaReference: compatibleArea && areaReference == null ? detail.areaReference : areaReference,
+      browseContext: compatibleArea ? detail.browseContext ?? browseContext : browseContext,
       nick: nick.trim().isEmpty ? detail.nick : nick,
       avatar: avatar.trim().isEmpty ? detail.avatar : avatar,
       cover: cover.trim().isEmpty ? detail.cover : cover,
@@ -691,6 +734,10 @@ final class LiveRoom {
     String? avatar,
     String? cover,
     String? area,
+    String? areaId,
+    LiveArea? areaReference,
+    LiveArea? browseContext,
+    bool clearAreaReference = false,
     String? watching,
     AudienceMetricType? audienceMetricType,
     String? popularity,
@@ -716,6 +763,16 @@ final class LiveRoom {
   }) {
     final nextBroadcast = _publicBroadcastId(broadcastId) ?? this.broadcastId;
     final sameBroadcast = nextBroadcast == this.broadcastId;
+    final nextAreaId = _areaToken(areaId);
+    final givenArea = _boundArea(areaReference, platform);
+    final changedArea =
+        nextAreaId != null && nextAreaId != this.areaId ||
+        givenArea != null && !_sameAreaTarget(givenArea, this.areaReference);
+    final sameArea =
+        sameBroadcast &&
+        !clearAreaReference &&
+        (area == null || area == this.area) &&
+        (nextAreaId == null || nextAreaId == this.areaId);
     return LiveRoom(
       roomId: roomId,
       platform: platform,
@@ -725,7 +782,16 @@ final class LiveRoom {
       nick: nick ?? this.nick,
       avatar: avatar ?? this.avatar,
       cover: cover ?? this.cover,
-      area: area ?? this.area,
+      area:
+          area ??
+          (givenArea?.areaName.isNotEmpty == true
+              ? givenArea!.areaName
+              : changedArea
+              ? null
+              : this.area),
+      areaId: clearAreaReference ? null : nextAreaId ?? givenArea?.areaId ?? (sameArea ? this.areaId : null),
+      areaReference: clearAreaReference ? null : givenArea ?? (sameArea ? this.areaReference : null),
+      browseContext: browseContext ?? (sameBroadcast ? this.browseContext : null),
       watching: watching ?? this.watching,
       audienceMetricType: audienceMetricType ?? this.audienceMetricType,
       popularity: popularity ?? this.popularity,
@@ -766,6 +832,8 @@ final class LiveRoom {
     'avatar': avatar,
     'cover': cover,
     'area': area,
+    'areaId': ?areaId,
+    if (areaReference case final target?) 'areaReference': target.toJson(),
     'watching': watching,
     'audienceMetricType': effectiveAudienceMetricType.name,
     'popularity': popularity,
@@ -841,6 +909,53 @@ final class LiveRoom {
 
   /// The largest time [DateTime] can hold, epoch milliseconds.
   static const int _maxEpochMillis = 8640000000000000;
+
+  static bool _sameAreaTarget(LiveArea? a, LiveArea? b) => a == null || b == null
+      ? a == b
+      : a.platform == b.platform && a.areaType == b.areaType && a.areaId == b.areaId && a.shortName == b.shortName;
+
+  static String? _areaToken(Object? value, {int max = 256}) {
+    if (value is! String) return null;
+    final text = value.trim();
+    if (text.isEmpty || text.length > max || text.contains('://') || RegExp(r'[\x00-\x1f\x7f]').hasMatch(text)) {
+      return null;
+    }
+    return text;
+  }
+
+  static LiveArea? _areaFromJson(Object? value) {
+    if (value is! Map<String, Object?>) return null;
+    const keys = {'platform', 'areaType', 'typeName', 'areaId', 'areaName', 'areaPic', 'shortName'};
+    final fields = <String, Object?>{};
+    for (final key in keys) {
+      if (!value.containsKey(key)) continue;
+      final field = value[key];
+      if (field is! String) return null;
+      fields[key] = field;
+    }
+    return LiveArea.fromJson(fields);
+  }
+
+  static LiveArea? _boundArea(LiveArea? value, String? owner, {bool requireId = true}) {
+    if (value == null) return null;
+    final platform = owner?.trim().toLowerCase() ?? 'unknown';
+    final given = value.platform.trim().toLowerCase();
+    final id = _areaToken(value.areaId);
+    if (requireId && id == null || given.isNotEmpty && given != platform) return null;
+    if (id == null && value.areaName.trim().isEmpty) return null;
+    if ([value.areaType, value.shortName].any((v) => v.length > 256 || v.contains('://')) ||
+        [value.areaName, value.typeName].any((v) => v.length > 200)) {
+      return null;
+    }
+    return LiveArea(
+      platform: platform,
+      areaId: id ?? '',
+      areaType: value.areaType.trim(),
+      areaName: value.areaName.trim(),
+      typeName: value.typeName.trim(),
+      shortName: value.shortName.trim(),
+    );
+  }
 
   static String? _publicBroadcastId(Object? value) {
     if (value is! String) return null;

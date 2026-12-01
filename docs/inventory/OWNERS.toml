@@ -178,6 +178,8 @@ path = [
   { glob = "apps/pure_live/lib/shared/rooms/play_quality.dart", sub = "C01" },
   { glob = "apps/pure_live/lib/shared/rooms/room_cards.dart", sub = "I02" },
   { glob = "apps/pure_live/lib/shared/rooms/room_feed.dart", sub = "I02" },
+  { glob = "apps/pure_live/lib/shared/rooms/room_area.dart", sub = "A07" },
+  { glob = "packages/live_core/lib/src/room_area_resolver.dart", sub = "E05" },
   { glob = "apps/pure_live/lib/shared/rooms/room_texts.dart", sub = "I02" },
   { glob = "apps/pure_live/lib/shared/rooms/share_code.dart", sub = "E04" },
   { glob = "apps/pure_live/lib/shared/rooms/playback_hud*.dart", sub = "A07" },

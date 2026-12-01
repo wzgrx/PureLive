@@ -22,6 +22,7 @@ export 'src/live_room.dart';
 export 'src/live_site.dart';
 export 'src/play_line.dart';
 export 'src/quality_label.dart';
+export 'src/room_area_resolver.dart';
 export 'src/site_error.dart';
 export 'src/sites.dart';
 export 'src/sites/acfun/acfun_api.dart';

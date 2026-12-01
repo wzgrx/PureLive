@@ -543,6 +543,14 @@ void main() {
       expect(_result(legacy['all page 2']), isNotEmpty);
     });
 
+    test("a room's own area opens its list without an areaType", () async {
+      const party = LiveArea(platform: 'sixroom', areaId: 'party', areaName: '派对');
+      expect(SixRoomApi.areaIdOf(party), 'party');
+      final setup = _setup(_lists);
+      final rooms = await setup.site.getCategoryRooms(party);
+      expect(rooms, isNotEmpty);
+    });
+
     test('a page below 1 is empty and another area an error, without a request; past 10000 too', () async {
       final setup = _setup([..._home, ..._lists]);
       final legacy = _legacy('S04-home')['getDirectoryPage(edge)'] as Map<String, dynamic>;

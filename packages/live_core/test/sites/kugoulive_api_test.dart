@@ -54,7 +54,7 @@ List<Map<String, dynamic>> _maps(Object? value) => (value! as List).cast<Map<Str
 /// on every line) and `notice` (29-6: written for users; 29-2 puts the room
 /// info's announcements before it; M5.25: the chat is shown, so it no longer
 /// says the chat cannot be seen).
-const _roomChanged = {'httpHeaders', 'notice'};
+const _roomChanged = {'httpHeaders', 'notice', 'area'};
 
 /// What a room from the room info changes besides [_roomChanged]: its
 /// title, left empty (29-2: 3.x's title `publicMesg` is the public chat

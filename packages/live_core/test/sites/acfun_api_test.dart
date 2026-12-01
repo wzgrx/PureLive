@@ -307,7 +307,7 @@ void main() {
           expect(room.restriction, LiveRestriction.none, reason: '$name[$index]');
           // changed (new keys, which 3.x does not read): startedAt (10-3),
           // restriction (unified principles, M2.1).
-          expect(_added(room.toJson(), legacy[index]), {'startedAt', 'restriction'}, reason: '$name[$index]');
+          expect(_added(room.toJson(), legacy[index]), {'areaId', 'startedAt', 'restriction'}, reason: '$name[$index]');
           expect(room.toJson()['startedAt'], start.toIso8601String());
           expect(room.toJson()['restriction'], 'none');
         }
@@ -513,6 +513,7 @@ void main() {
       expect(room.isLiveNow, isTrue);
       expect(room.onlineViewers, '116');
       expect(room.followers, '5313');
+      expect(room.areaId, '4', reason: "the type's categoryId, the area filter");
       expect(room.data, isNull, reason: 'the broadcast comes from startPlay');
       // 10-3: createTime; the restriction of live/info (no paid show).
       expect(room.startedAt, DateTime.utc(2026, 9, 27, 14, 37, 35, 941));
@@ -521,6 +522,7 @@ void main() {
       // changed: new keys startedAt (10-3) and restriction (M2.1); the
       // introduction 3.x left empty (M4.10).
       expect(_added(room.toJson(), legacy['getRoomDetailForRefresh'] as Map<String, dynamic>), {
+        'areaId',
         'startedAt',
         'restriction',
         'introduction',

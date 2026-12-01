@@ -247,6 +247,8 @@ abstract final class DouyinApi {
       cover: cover,
       avatar: avatar,
       area: area,
+      areaId: roomArea(room)?.areaId,
+      areaReference: roomArea(room),
       watching: audience.watching,
       totalViewers: audience.total,
       onlineViewers: audience.online,
@@ -327,6 +329,8 @@ abstract final class DouyinApi {
       nick: nickname ?? '',
       cover: _firstImage([owner['avatar_large'], raw['cover'], room['cover'], raw['cover_url']]),
       avatar: _firstImage([owner['avatar_thumb'], owner['avatar_large']]),
+      areaId: roomArea(room)?.areaId,
+      areaReference: roomArea(room),
       area:
           _firstText([
             raw['video_feed_tag'],
@@ -485,6 +489,8 @@ abstract final class DouyinApi {
             : _firstImage([person?['avatar_thumb'], owner?['avatar_thumb']]),
         cover: live ? _firstImage([room['cover']]) : '',
         area: _detailArea(room, roadMap),
+        areaId: roomArea(room, roadMap: roadMap)?.areaId,
+        areaReference: roomArea(room, roadMap: roadMap),
         watching: total.ifEmpty(() => online),
         totalViewers: total,
         onlineViewers: online,
@@ -569,6 +575,17 @@ abstract final class DouyinApi {
     }
     final parent = _partition(top);
     final selected = _partition(child) ?? parent;
+    if (selected == null) {
+      final game =
+          _firstId([_map(_map(room['game_data'])?['game_tag_info'])?['game_tag_id'], room['game_tag_id']]) ?? '';
+      if (RegExp(r'^[1-9][0-9]{0,23}$').hasMatch(game)) {
+        return LiveArea(
+          platform: _site,
+          areaId: '$game,1',
+          areaName: _detailArea(room, map).isEmpty ? '$game,1' : _detailArea(room, map),
+        );
+      }
+    }
     if (selected == null || normalizePartitionId(selected.id) == null) return null;
     final title = selected.name.isNotEmpty ? selected.name : _detailArea(room, map);
     return LiveArea(

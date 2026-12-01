@@ -249,12 +249,12 @@ abstract final class SoopApi {
     final list = _listField(data['list'], body, 'categoryList');
     final areas = [
       for (final raw in list)
-        if (_object(raw) case final item? when jsonString(item['category_no']) != null)
+        if (_object(raw) case final item? when _areaId(item['category_no']) != null)
           LiveArea(
             platform: _site,
             areaType: category.id,
             typeName: category.name,
-            areaId: jsonString(item['category_no'])!,
+            areaId: _areaId(item['category_no'])!,
             areaName: _text(item['category_name']),
             areaPic: normalizeImageUrl(item['cate_img']),
           ),
@@ -272,7 +272,13 @@ abstract final class SoopApi {
     return [
       for (final raw in _listField(data['list'], body, 'categoryContentsList'))
         if (_object(raw) case final item?)
-          ?_card(item, cover: item['thumbnail'], avatar: normalizeImageUrl(item['user_profile_img']), area: areaName),
+          ?_card(
+            item,
+            cover: item['thumbnail'],
+            avatar: normalizeImageUrl(item['user_profile_img']),
+            area: areaName,
+            areaId: _areaId(item['broad_cate_no'] ?? item['category_no']),
+          ),
     ];
   }
 
@@ -283,7 +289,12 @@ abstract final class SoopApi {
     return [
       for (final raw in _listField(root['broad'], body, 'main_broad_list'))
         if (_object(raw) case final item?)
-          ?_card(item, cover: item['broad_thumb'], area: item['category_name']?.toString()),
+          ?_card(
+            item,
+            cover: item['broad_thumb'],
+            area: item['category_name']?.toString(),
+            areaId: _areaId(item['category_no'] ?? item['broad_cate_no']),
+          ),
     ];
   }
 
@@ -307,6 +318,7 @@ abstract final class SoopApi {
             item,
             cover: item['broad_img'],
             area: _display(jsonString(item['broad_cate_name']) ?? item['standard_broad_cate_name']),
+            areaId: _areaId(item['broad_cate_no']),
           ),
     ];
   }
@@ -368,6 +380,7 @@ abstract final class SoopApi {
         avatar: normalizeImageUrl(row['profile_image']),
         liveStatus: live ? LiveStatus.live : LiveStatus.offline,
         broadcastId: live ? bno : null,
+        areaId: live ? _areaId(broad!['broad_cate_no'] ?? broad['category_no']) : null,
         watching: viewers,
         onlineViewers: viewers,
         audienceMetricType: AudienceMetricType.onlineViewers,
@@ -490,6 +503,7 @@ abstract final class SoopApi {
           liveStatus: LiveStatus.live,
           startedAt: startedBefore(fields['BTIME'], now),
           broadcastId: jsonString(fields['BNO']),
+          areaId: _areaId(fields['CATE'] ?? fields['broad_cate_no']),
           restriction: switch (answer.result) {
             -6 => LiveRestriction.adult,
             -8 => LiveRestriction.password,
@@ -513,6 +527,7 @@ abstract final class SoopApi {
       avatar: bj.length < 2 ? '' : 'https://stimg.sooplive.co.kr/LOGO/${bj.substring(0, 2)}/$bj/$bj.jpg',
       cover: _cover(bno, now),
       area: tags is List && tags.isNotEmpty ? _text(tags.first) : '',
+      areaId: _areaId(fields['CATE'] ?? fields['broad_cate_no']),
       watching: viewers,
       onlineViewers: viewers,
       audienceMetricType: AudienceMetricType.onlineViewers,
@@ -953,7 +968,23 @@ abstract final class SoopApi {
   /// the start time (7-9); `is_password`, `subscription_only` and the grade
   /// (`broad_grade`, or `grade` in area lists) the restriction, the card
   /// staying live (restricted broadcasts are listed as 3.x listed them).
-  static LiveRoom? _card(Map<String, dynamic> item, {required Object? cover, String avatar = '', String? area}) {
+  /// SOOP shows area ids two ways: the catalog and the room page use the
+  /// 8-digit `category_no` (`00130000`), while list and player answers use
+  /// the unpadded `broad_cate_no` (`130000`). The area pages take the 8-digit
+  /// `szCateNo`, so every id is padded to it here.
+  static String? _areaId(Object? value) {
+    final text = jsonString(value)?.trim();
+    if (text == null || !RegExp(r'^[0-9]{1,8}$').hasMatch(text) || int.tryParse(text) == 0) return null;
+    return text.padLeft(8, '0');
+  }
+
+  static LiveRoom? _card(
+    Map<String, dynamic> item, {
+    required Object? cover,
+    String avatar = '',
+    String? area,
+    String? areaId,
+  }) {
     final id = jsonString(item['user_id']);
     if (id == null) return null;
     final viewers = onlineViewers(item);
@@ -965,6 +996,7 @@ abstract final class SoopApi {
       avatar: avatar.isEmpty ? SoopApi.avatar(id) : avatar,
       cover: normalizeImageUrl(cover),
       area: area,
+      areaId: areaId,
       watching: viewers,
       onlineViewers: viewers,
       audienceMetricType: AudienceMetricType.onlineViewers,

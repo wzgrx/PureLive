@@ -479,7 +479,7 @@ abstract final class KugouLiveApi {
   /// refused these before any request).
   static String areaId(LiveArea? area) {
     if (area == null) return recommendAreaId;
-    if (area.platform != _site || area.areaType != areaType) {
+    if (area.platform != _site || (area.areaType.isNotEmpty && area.areaType != areaType)) {
       throw ArgumentError.value(area, 'category', 'not a Kugou Live area');
     }
     final id = area.areaId.trim();
@@ -564,6 +564,7 @@ abstract final class KugouLiveApi {
     final id = parseRoomId(_text(raw['roomId']));
     if (id == null) return null;
     final nick = _text(raw['nickName']);
+    final category = _cardCategory(raw['category']);
     final state = cardState(raw['liveStatus'] ?? raw['status'] ?? raw['liveType']);
     final live = state == KugouLiveState.live;
     final viewers = jsonInt(raw['viewerNum'] ?? raw['getViewerNum']);
@@ -585,7 +586,24 @@ abstract final class KugouLiveApi {
           ? _unixStart(raw['lastLiveTime'], answeredAt)
           : listStart(raw['livetime'], answeredAt),
       notice: chatNotice,
+      area: category.name,
+      areaId: category.id,
     );
+  }
+
+  /// The room's own catalog category (`list_v4` rows' `category`): the first
+  /// entry with a 1–8 digit `cid`, which is a catalog area id; rows without
+  /// one (an unclassified room) have no area.
+  static ({String? id, String name}) _cardCategory(Object? value) {
+    if (value is! List) return (id: null, name: '');
+    for (final item in value.take(100)) {
+      final map = _map(item);
+      if (map == null) continue;
+      final id = _text(map['cid']).trim();
+      if (!_areaId.hasMatch(id)) continue;
+      return (id: id, name: _text(map['name']).trim());
+    }
+    return (id: null, name: '');
   }
 
   /// 3.x's `KugouLiveSite._room`: the room as the interface shows it.
@@ -603,6 +621,8 @@ abstract final class KugouLiveApi {
     required KugouLiveState state,
     required DateTime? startedAt,
     required String notice,
+    String? areaId,
+    String area = '',
   }) {
     final online = viewers?.toString();
     final heat = popularity?.toString();
@@ -614,7 +634,8 @@ abstract final class KugouLiveApi {
       nick: nick,
       avatar: avatar.isEmpty ? cover : avatar,
       cover: cover,
-      area: siteName,
+      area: area.isEmpty ? siteName : area,
+      areaId: areaId,
       link: roomUrl(roomId),
       liveStatus: switch (state) {
         KugouLiveState.live => LiveStatus.live,

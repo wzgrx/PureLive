@@ -117,15 +117,22 @@ final class PicartoSite extends LiveSite
   }
 
   /// The category id of [area]: null for the public directory, else a
-  /// Picarto `category` area with a canonical positive id. Anything else is
-  /// a caller's mistake (3.x refused it before any request).
+  /// Picarto category with a canonical positive id. A room entered
+  /// directly has only its category id, no `areaType`: it is a category
+  /// too. Anything else is a caller's mistake (3.x refused it before any
+  /// request).
   static int? _categoryId(LiveArea? area) {
     if (area == null ||
         (area.platform == _site && area.areaType == 'directory' && area.areaId == PicartoApi.publicDirectory.areaId)) {
       return null;
     }
     final id = int.tryParse(area.areaId);
-    if (area.platform != _site || area.areaType != 'category' || id == null || id <= 0 || '$id' != area.areaId) {
+    final type = area.areaType.trim();
+    if (area.platform != _site ||
+        (type != 'category' && type.isNotEmpty) ||
+        id == null ||
+        id <= 0 ||
+        '$id' != area.areaId) {
       throw ArgumentError.value(area, 'category', 'not a Picarto category');
     }
     return id;

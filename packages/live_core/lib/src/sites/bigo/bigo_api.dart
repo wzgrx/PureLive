@@ -114,6 +114,7 @@ final class BigoStudio {
     this.nickname = '',
     this.title = '',
     this.category = '',
+    this.categoryId = '',
     this.avatar = '',
     this.snapshot = '',
     this.hls,
@@ -160,6 +161,9 @@ final class BigoStudio {
 
   /// `gameTitle`.
   final String category;
+
+  /// `gameId`, the game's id (`gameTitle` names it); '' when not given.
+  final String categoryId;
 
   /// `avatar`; '' when there is none.
   final String avatar;
@@ -400,9 +404,12 @@ abstract final class BigoApi {
     LiveCategory(id: _site, name: siteName, children: const [area]),
   ];
 
-  /// Whether [category] is the one area.
+  /// Whether [category] is the one area: by its id, with its type or
+  /// without one (a room's own area carries no type).
   static bool isArea(LiveArea category) =>
-      category.platform == _site && category.areaType == areaType && category.areaId == areaId;
+      category.platform == _site &&
+      (category.areaType.isEmpty || category.areaType == areaType) &&
+      category.areaId == areaId;
 
   /// `OInterfaceWeb/vedioList/72`: the public list (a finite snapshot of
   /// about 20 live rooms, whatever `fetchNum` asks). A row 3.x would not
@@ -464,6 +471,7 @@ abstract final class BigoApi {
       avatar: cover,
       cover: cover,
       area: siteName,
+      areaId: areaId,
       watching: viewers,
       onlineViewers: viewers,
       audienceMetricType: AudienceMetricType.onlineViewers,
@@ -676,6 +684,7 @@ abstract final class BigoApi {
       nickname: _optionalText(data['nick_name'], 'nick_name'),
       title: _optionalText(data['roomTopic'], 'roomTopic'),
       category: _optionalText(data['gameTitle'], 'gameTitle'),
+      categoryId: jsonString(data['gameId']) ?? '',
       avatar: _picture(data['avatar']),
       snapshot: _picture(data['snapshot']),
       hls: hls,
@@ -705,6 +714,10 @@ abstract final class BigoApi {
     avatar: studio.avatar,
     cover: studio.snapshot.isEmpty ? studio.avatar : studio.snapshot,
     area: studio.category.isEmpty ? siteName : studio.category,
+    // The site has one list (the public `vedioList/72`); `gameId` is the
+    // broadcast's content category and cannot open anything, so the room's
+    // area is that one.
+    areaId: areaId,
     liveStatus: studio.liveStatus,
     restriction: studio.restriction,
     notice: switch (studio.access) {
