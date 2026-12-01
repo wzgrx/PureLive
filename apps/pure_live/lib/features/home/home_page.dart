@@ -21,6 +21,21 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/navigation/page_back_handlers.dart';
+
+/// The platform background action, replaceable without operating a device.
+final homeMoveToBackProvider = Provider<Future<void> Function()>((ref) => _moveHomeToBack);
+
+Future<void> _moveHomeToBack() async {
+  if (!Platform.isAndroid) return;
+  try {
+    await const MethodChannel('pure_live/app').invokeMethod<bool>('moveToBack');
+  } on PlatformException {
+    /* Stay in front. */
+  } on MissingPluginException {
+    /* No activity in this embedder. */
+  }
+}
 
 /// The page of each home destination; the app replaces the placeholders as
 /// M13 rebuilds the pages (3.x `FavoritePage`, `PopularPage`, `AreasPage`,
@@ -50,6 +65,7 @@ class HomePage extends ConsumerStatefulWidget {
 
 class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver, RouteAware {
   HomeMenu? _selected;
+  final PageBackHandlers _pageBack = PageBackHandlers();
   DateTime? _backgroundedAt;
   Timer? _resumeTimer;
   Timer? _updateTimer;
@@ -137,6 +153,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
 
   @override
   void dispose() {
+    _pageBack.clear();
     liveRouteObserver.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     HomeSignals.select.removeListener(_selectAsked);
@@ -178,14 +195,9 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   }
 
   Future<void> _onBack(bool didPop, Object? result) async {
-    if (didPop || !Platform.isAndroid) return;
-    try {
-      await const MethodChannel('pure_live/app').invokeMethod<bool>('moveToBack');
-    } on PlatformException {
-      // Stay in front.
-    } on MissingPluginException {
-      // No activity.
-    }
+    if (didPop) return;
+    if (_selected != null && _pageBack.consume(_selected!.id)) return;
+    await ref.read(homeMoveToBackProvider)();
   }
 
   // A global key per page, so a page keeps its state when the window
@@ -211,38 +223,41 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     final bottomOnWide =
         watchSetting(ref, Settings.homeBottomBarOnWide) &&
         (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
-    return PopScope<Object?>(
-      canPop: false,
-      onPopInvokedWithResult: _onBack,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final rail = isHomeRailWidth(constraints.maxWidth) && !bottomOnWide;
-          _navigationCanHide = autoHide && !rail;
-          if (!_navigationCanHide || _lastLayoutSize != constraints.biggest) _hideNavigation = false;
-          _lastLayoutSize = constraints.biggest;
-          final menus = visibleHomeMenus(saved);
-          // A removed or hidden destination falls back to the first one (3.x).
-          final selected = menus.contains(_selected) ? _selected! : menus.first;
-          _selected = selected;
-          final body = NotificationListener<ScrollNotification>(
-            onNotification: _navigationScroll,
-            child: HomeLayoutScope(phone: !rail, navigationHidden: _hideNavigation, child: _page(selected)),
-          );
-          return rail
-              ? HomeTabletView(menus: menus, selected: selected, onSelected: _select, body: body)
-              : HomeMobileView(
-                  menus: menus,
-                  selected: selected,
-                  onSelected: _select,
-                  body: body,
-                  glass: glass,
-                  compact: compact,
-                  frost: frost,
-                  hidden: _hideNavigation,
-                  showLabels: labels,
-                  glassBlur: liquidGlassBlurs(android: Platform.isAndroid, totalMemoryBytes: deviceMemoryBytes),
-                );
-        },
+    return PageBackScope(
+      handlers: _pageBack,
+      child: PopScope<Object?>(
+        canPop: false,
+        onPopInvokedWithResult: _onBack,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final rail = isHomeRailWidth(constraints.maxWidth) && !bottomOnWide;
+            _navigationCanHide = autoHide && !rail;
+            if (!_navigationCanHide || _lastLayoutSize != constraints.biggest) _hideNavigation = false;
+            _lastLayoutSize = constraints.biggest;
+            final menus = visibleHomeMenus(saved);
+            // A removed or hidden destination falls back to the first one (3.x).
+            final selected = menus.contains(_selected) ? _selected! : menus.first;
+            _selected = selected;
+            final body = NotificationListener<ScrollNotification>(
+              onNotification: _navigationScroll,
+              child: HomeLayoutScope(phone: !rail, navigationHidden: _hideNavigation, child: _page(selected)),
+            );
+            return rail
+                ? HomeTabletView(menus: menus, selected: selected, onSelected: _select, body: body)
+                : HomeMobileView(
+                    menus: menus,
+                    selected: selected,
+                    onSelected: _select,
+                    body: body,
+                    glass: glass,
+                    compact: compact,
+                    frost: frost,
+                    hidden: _hideNavigation,
+                    showLabels: labels,
+                    glassBlur: liquidGlassBlurs(android: Platform.isAndroid, totalMemoryBytes: deviceMemoryBytes),
+                  );
+          },
+        ),
       ),
     );
   }

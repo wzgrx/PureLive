@@ -6,7 +6,7 @@
 
 路径规则按 OWNERS.toml 里的顺序第一条匹配的生效，所以一条目录规则只管前面的规则没拿走的文件。本页只随归属表、设置、来源和通道变化，加删代码文件不用重新生成。
 
-路径规则 250 条；设置 309 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
+路径规则 251 条；设置 309 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
 
 | 子分类 | 路径规则 | 设置 | 播放 | 弹幕 | 通道 |
 |---|---:|---:|---:|---:|---:|
@@ -14,7 +14,7 @@
 | A02 组件 | 3 |  |  |  |  |
 | A03 动效和手感 | 3 |  |  |  |  |
 | A04 尺寸和适配 | 1 |  |  |  |  |
-| A06 首页和全局 | 3 |  |  |  |  |
+| A06 首页和全局 | 4 |  |  |  |  |
 | A07 直播间界面 | 5 | 16 |  |  | 1 |
 | A08 弹幕界面 | 5 | 11 |  |  |  |
 | A09 浏览界面 | 9 | 12 |  |  |  |
@@ -120,7 +120,7 @@
 
 ## A06 首页和全局
 
-- 代码：`apps/pure_live/lib/features/home/`、`apps/pure_live/lib/features/splash/`、`apps/pure_live/lib/shared/app_prompts.dart`
+- 代码：`apps/pure_live/lib/features/home/`、`apps/pure_live/lib/features/splash/`、`apps/pure_live/lib/shared/app_prompts.dart`、`apps/pure_live/lib/shared/navigation/page_back_handlers.dart`（首页可见子页先消费临时返回状态，防止取消操作同时后台化）
 
 ## A07 直播间界面
 
