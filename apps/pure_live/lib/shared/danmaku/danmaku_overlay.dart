@@ -183,6 +183,7 @@ class DanmakuOverlay extends StatefulWidget {
     this.held = false,
     this.emotes = EmoteTable.empty,
     this.giftClearance = EdgeInsets.zero,
+    this.markedUserColor,
     super.key,
   });
 
@@ -229,6 +230,10 @@ class DanmakuOverlay extends StatefulWidget {
   /// the controls over this picture, A08.12): it takes only the lanes in
   /// between, and stands below the top one; all lanes when none is left.
   final EdgeInsets giftClearance;
+
+  /// Optional cached sender lookup for new incoming messages. It decorates
+  /// presentation without changing message identity, moderation or copying.
+  final Color? Function(LiveMessage message)? markedUserColor;
 
   @override
   State<DanmakuOverlay> createState() => DanmakuOverlayState();
@@ -481,6 +486,9 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     if (widget.look.textOnly) segments = segments.whereType<ChatTextSegment>().toList();
     final text = segments.whereType<ChatTextSegment>().map((segment) => segment.text).join();
     if (text.trim().isEmpty && !segments.any((segment) => segment is ChatEmoteSegment)) return null;
+    if (!message.isLocal && message.type == LiveMessageType.chat && widget.markedUserColor?.call(message) != null) {
+      return [const ChatTextSegment('★ '), ...segments];
+    }
     return segments;
   }
 
@@ -623,6 +631,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     } else {
       final color =
           widget.color ??
+          widget.markedUserColor?.call(waiting.message) ??
           Color.fromARGB(255, waiting.message.color.r, waiting.message.color.g, waiting.message.color.b);
       picture = _render(waiting.segments, _Ink.of(look, color), look.emoteSize);
     }

@@ -33,6 +33,7 @@ import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
+import 'package:pure_live/shared/danmaku/user_marks.dart';
 import 'package:pure_live/shared/navigation/edge_swipe_back.dart';
 import 'package:pure_live/shared/panels/side_panel.dart';
 import 'package:pure_live/shared/remote/playback_remote.dart';
@@ -1161,6 +1162,11 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
                       initialData: cell.playback,
                       builder: (context, snapshot) => DanmakuOverlay(
                         messages: _controller.flying,
+                        markedUserColor: watchMarkedVideoUsers(
+                          ref,
+                          cell.room?.platform ?? '',
+                          Theme.of(context).colorScheme,
+                        ),
                         retractions: _controller.retractions,
                         look: look,
                         // D05.2: the room's "同屏最大弹幕条数" (3.x's cells 48 too).

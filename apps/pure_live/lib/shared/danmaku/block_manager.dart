@@ -11,6 +11,8 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/danmaku/masked_blocks.dart';
 import 'package:pure_live/shared/danmaku/setting_rows.dart';
+import 'package:pure_live/shared/danmaku/user_mark_manager.dart';
+import 'package:pure_live/shared/danmaku/user_marks.dart';
 
 /// The longest keyword (3.x `KeywordBlockPage`'s field).
 const int blockKeywordMaxLength = 40;
@@ -275,6 +277,7 @@ class _DanmakuBlockManagerState extends ConsumerState<DanmakuBlockManager> {
     final scheme = theme.colorScheme;
     final settings = ref.read(storeProvider).settings;
     void set<T extends Object>(Setting<T> setting, T value) => unawaited(settings.set(setting, value));
+    final markedCount = ref.watch(markedChatUsersProvider).value?.length ?? 0;
     final similarity = watchSetting(ref, Settings.enableDanmakuSimilarityFilter);
     final threshold = watchSetting(ref, Settings.danmakuSimilarityThreshold);
     final cache = watchSetting(ref, Settings.danmakuSimilarityCacheDuration);
@@ -291,6 +294,13 @@ class _DanmakuBlockManagerState extends ConsumerState<DanmakuBlockManager> {
         children: [
           if (_maskedCleaned case final count?) _maskedNotice(context, count),
           if (widget.blockedCount case final count?) _sessionCount(context, count),
+          ListTile(
+            key: const ValueKey('user-mark-manage'),
+            leading: const Text('★'),
+            title: Text(i18n('user_mark_manager')),
+            trailing: Text('$markedCount'),
+            onTap: () => unawaited(showUserMarkManager(context)),
+          ),
           // c11 (E3): adding a word comes first, its list right under it.
           PanelGroupTitle(i18n('danmaku_keyword_block')),
           PanelCard(

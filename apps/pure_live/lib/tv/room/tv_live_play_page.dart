@@ -23,6 +23,7 @@ import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
+import 'package:pure_live/shared/danmaku/user_marks.dart';
 import 'package:pure_live/shared/remote/playback_remote.dart';
 import 'package:pure_live/shared/remote/playback_target.dart';
 import 'package:pure_live/shared/rooms/auto_room_switch.dart';
@@ -961,6 +962,7 @@ class _Picture extends ConsumerWidget {
         LiveVideoView(session: controller.session, fit: fit),
         DanmakuOverlay(
           messages: controller.flying,
+          markedUserColor: watchMarkedVideoUsers(ref, controller.room.platform, Theme.of(context).colorScheme),
           retractions: controller.retractions,
           look: danmakuLookOf(ref),
           visible: showDanmaku,

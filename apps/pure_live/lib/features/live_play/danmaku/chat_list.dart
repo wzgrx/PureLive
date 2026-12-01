@@ -22,6 +22,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/danmaku/chat_list_settings.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
+import 'package:pure_live/shared/danmaku/user_marks.dart';
 import 'package:pure_live/shared/images.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
@@ -377,10 +378,13 @@ class _ChatListState extends ConsumerState<ChatList> {
     required GiftLineRoom room,
     required bool yuan,
     required ChatSizing sizing,
+    required Map<String, MarkedChatUser> marks,
   }) {
     final platform = room.platform;
+    final userMark = markedChatUser(marks, platform, line.message);
     if (_views[line] case (final made, final message)
         when identical(message, line.message) &&
+            made.userMark == userMark &&
             made.style == style &&
             made.showName == names &&
             made.platform == platform &&
@@ -394,6 +398,7 @@ class _ChatListState extends ConsumerState<ChatList> {
     final view = ChatLineView(
       key: ValueKey(line.id),
       line: line,
+      userMark: userMark,
       style: style,
       showName: names,
       platform: platform,
@@ -439,6 +444,7 @@ class _ChatListState extends ConsumerState<ChatList> {
 
   @override
   Widget build(BuildContext context) {
+    final marks = ref.watch(markedChatUsersProvider).value ?? const <String, MarkedChatUser>{};
     final display = watchSetting(ref, Settings.enableDanmakuDisplay);
     if (!display) {
       // U.2e c3: 3.x only said where else to go; the switch is here now.
@@ -474,7 +480,8 @@ class _ChatListState extends ConsumerState<ChatList> {
           key: const ValueKey('live-play-chat-body'),
           child: ValueListenableBuilder<List<ChatLine>>(
             valueListenable: _shown,
-            builder: (context, lines, _) => _content(style, lines, names: names, yuan: yuan, sizing: sizing),
+            builder: (context, lines, _) =>
+                _content(style, lines, names: names, yuan: yuan, sizing: sizing, marks: marks),
           ),
         ),
       ],
@@ -487,6 +494,7 @@ class _ChatListState extends ConsumerState<ChatList> {
     required bool names,
     required bool yuan,
     required ChatSizing sizing,
+    required Map<String, MarkedChatUser> marks,
   }) {
     if (!lines.any((line) => line.kind != ChatLineKind.system)) {
       // U.2e c2, U.2g c7: until the first message the list says where the
@@ -522,8 +530,15 @@ class _ChatListState extends ConsumerState<ChatList> {
                 final at = _indexOfId(lines, key.value);
                 return at < 0 ? null : count - 1 - at;
               },
-              itemBuilder: (context, index) =>
-                  _view(lines[count - 1 - index], style, names: names, room: room, yuan: yuan, sizing: sizing),
+              itemBuilder: (context, index) => _view(
+                lines[count - 1 - index],
+                style,
+                names: names,
+                room: room,
+                yuan: yuan,
+                sizing: sizing,
+                marks: marks,
+              ),
             ),
           ),
           if (!_following)
@@ -684,6 +699,7 @@ class ChatLineView extends StatelessWidget {
     this.onActions,
     this.onCopy,
     this.tag,
+    this.userMark,
     this.giftRoom = GiftLineRoom.none,
     this.giftValueInYuan = false,
     this.sizing = ChatSizing.standard,
@@ -698,6 +714,9 @@ class ChatLineView extends StatelessWidget {
 
   /// A mark before the name (the local interaction's "本地", U.2k).
   final Widget? tag;
+
+  /// A stable sender mark supplied by the window-wide cached index.
+  final MarkedChatUser? userMark;
 
   /// Compact line or card.
   final ChatListStyle style;
@@ -833,6 +852,15 @@ class ChatLineView extends StatelessWidget {
 
   /// G5: what comes before the name, in one order on both styles.
   List<InlineSpan> _lead(ThemeData theme, LiveMessage message, [Color? background]) => [
+    if (userMark case final mark?)
+      TextSpan(
+        text: '★ ',
+        style: ChatText.name(
+          theme,
+          _readableOn(userMarkColor(mark, theme.colorScheme), background ?? theme.colorScheme.surface),
+          sizing,
+        )?.copyWith(fontWeight: FontWeight.w700),
+      ),
     if (tag case final mark?) ...[chatInline(mark), const TextSpan(text: ' ')],
     // B-16 (E06.2 c3): a PK partner room's viewer, in the block of "本地".
     if (message.isFromOtherRoom)
@@ -932,7 +960,13 @@ class ChatLineView extends StatelessWidget {
     return [
       TextSpan(
         text: '$name${ChatText.nameEnd}',
-        style: ChatText.name(theme, chatNameInk(message, background, theme.colorScheme), sizing),
+        style: ChatText.name(
+          theme,
+          userMark == null
+              ? chatNameInk(message, background, theme.colorScheme)
+              : _readableOn(userMarkColor(userMark!, theme.colorScheme), background),
+          sizing,
+        ),
       ),
     ];
   }
