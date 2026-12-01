@@ -166,8 +166,16 @@ MultiviewCellView _cellView(WidgetTester tester, int position) => tester.widget<
 );
 
 void _expectLeftToRight(WidgetTester tester, List<String> keys) {
+  Rect visible(String key) {
+    final finder = _key(key);
+    final rect = tester.getRect(finder);
+    if (key != 'multiview-layouts') return rect;
+    final viewport = find.ancestor(of: finder, matching: find.byType(SingleChildScrollView)).first;
+    return rect.intersect(tester.getRect(viewport));
+  }
+
   for (var i = 1; i < keys.length; i++) {
-    expect(tester.getCenter(_key(keys[i])).dx, greaterThan(tester.getCenter(_key(keys[i - 1])).dx), reason: keys[i]);
+    expect(visible(keys[i]).center.dx, greaterThan(visible(keys[i - 1]).center.dx), reason: keys[i]);
   }
 }
 
@@ -850,6 +858,8 @@ void main() {
     expect(_inCell(1, _key('multiview-paused')), findsOneWidget);
 
     // 1+3: the saver's target too, so narrower segments.
+    await tester.ensureVisible(_key('multiview-layout-focus'));
+    await tester.pumpAndSettle();
     await tester.tap(_key('multiview-layout-focus'));
     await _wait(tester);
     expectTargets([...toggles, 'multiview-saver'], 38);
@@ -896,6 +906,8 @@ void main() {
     await _pick(tester, '1');
     await _pick(tester, '2');
     await _pick(tester, '3');
+    await tester.ensureVisible(_key('multiview-layout-focus'));
+    await tester.pumpAndSettle();
     await tester.tap(_key('multiview-layout-focus'));
     await _wait(tester);
     _expectLeftToRight(tester, ['multiview-mute-all', 'multiview-saver']);
@@ -943,6 +955,8 @@ void main() {
 
   testWidgets('A01.4 c5: a small empty cell says "点击选台" at 12 with a 20 icon, not shrunk to fit', (tester) async {
     final (services, _) = await _pump(tester, const Size(393, 852));
+    await tester.ensureVisible(_key('multiview-layout-focus'));
+    await tester.pumpAndSettle();
     await tester.tap(_key('multiview-layout-focus'));
     await _wait(tester);
     final hints = find.byKey(const ValueKey('multiview-cell-hint'));
@@ -1134,6 +1148,8 @@ void main() {
           await _pick(tester, '1');
           await _pick(tester, '2');
           await _pick(tester, '3');
+          await tester.ensureVisible(_key('multiview-layout-focus'));
+          await tester.pumpAndSettle();
           await tester.tap(_key('multiview-layout-focus'));
           await _wait(tester);
           final sessions = [
@@ -1204,6 +1220,10 @@ void main() {
       lessThan(tester.getTopLeft(_key('multiview-picker-title')).dy),
     );
     expect(tester.getTopLeft(_key('multiview-cell-controls-2')).dx, greaterThanOrEqualTo(column.left));
+
+    await tester.ensureVisible(_key('multiview-layout-focus'));
+
+    await tester.pumpAndSettle();
 
     await tester.tap(_key('multiview-layout-focus'));
     await _wait(tester);

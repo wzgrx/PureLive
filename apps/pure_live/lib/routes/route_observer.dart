@@ -25,6 +25,14 @@ final class LiveRouteObserver extends RouteObserver<PageRoute<dynamic>> {
   /// Actual page identity, including two pushes with the same path name.
   Route<dynamic>? get topPageRoute => _topPageRoute;
 
+  /// A popup may cover an active player without transferring page ownership.
+  /// Isolated navigators without this observer retain their existing policy.
+  bool isPageVisible(Route<dynamic>? route) {
+    if (route == null) return true;
+    final top = _topPageRoute;
+    return top?.navigator == route.navigator ? identical(top, route) : route.isActive;
+  }
+
   /// The name of the page on top ('' before the first page).
   ValueListenable<String> get currentRoute => _current;
 

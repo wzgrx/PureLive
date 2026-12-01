@@ -425,7 +425,8 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
       danmakuSupported: danmaku.supports(site.id),
       store: store,
       interruptions: PlaybackInterruptionRegistry.instance,
-      mayRestoreInterruption: () => mounted && _rotationForeground && (ModalRoute.isCurrentOf(context) ?? false),
+      mayRestoreInterruption: () =>
+          mounted && _rotationForeground && liveRouteObserver.isPageVisible(ModalRoute.of(context)),
       mobile: _platform.mobile,
       toast: (message) => AppNavigator.toast(message),
       // 3.x's automatic ASMR mode: Android only.
@@ -542,7 +543,11 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     Future<void> restore(bool resume) async {
       try {
         bool current() =>
-            resume && mounted && identical(_runtime, runtime) && (ModalRoute.isCurrentOf(context) ?? false);
+            resume &&
+            mounted &&
+            identical(_runtime, runtime) &&
+            _rotationForeground &&
+            liveRouteObserver.isPageVisible(ModalRoute.of(context));
         if (!current()) return;
         if (_display != display) setState(() => _display = display);
         if (_platform.desktop) {
