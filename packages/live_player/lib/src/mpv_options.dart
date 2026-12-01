@@ -108,7 +108,12 @@ final class MpvEngineConfig {
 
   /// The `hwdec` of a hardware open (3.x's `_preferredHardwareDecoder`).
   String get preferredHardwareDecoder {
-    if (platform == MpvPlatform.macos) return 'no';
+    if (platform == MpvPlatform.macos) {
+      if (!hardwareDecoding || customOutput && hardwareDecoder == 'no') return 'no';
+      // The compatible macOS renderer consumes software frames. VideoToolbox
+      // copy still decodes in hardware while returning frames to system RAM.
+      return 'videotoolbox-copy';
+    }
     if (androidCompatibility && platform == MpvPlatform.android) return 'mediacodec';
     if (customOutput) {
       final known = platform == MpvPlatform.ios ? iosHardwareDecoders : hardwareDecoders;
@@ -129,6 +134,10 @@ final class MpvEngineConfig {
     }
     return null;
   }
+
+  /// Accelerated output interop is independent of hardware decoding. The
+  /// macOS compatibility renderer accepts VideoToolbox-copy frames in RAM.
+  bool get hardwareVideoOutput => platform != MpvPlatform.macos && preferredHardwareDecoder != 'no';
 
   /// The `ao` sent to mpv (3.x's `effectiveMpvAudioOutputDriverForPlatform`):
   /// Android prefers AudioTrack with AAudio and OpenSL ES as fallbacks.
@@ -178,7 +187,7 @@ final class MpvEngineConfig {
       'hwdec-software-fallback': '1',
       'ao': ?audioOutput,
       if (volumeGainDb > 0) 'volume-gain': '${volumeGainDb.clamp(0, maxVolumeGainDb)}',
-      if (platform == MpvPlatform.macos) 'hwdec': 'no',
+      if (platform == MpvPlatform.macos) 'hwdec': preferredHardwareDecoder,
       if (platform == MpvPlatform.windows && rtxVideoSuperResolution) ...{
         'hwdec': 'd3d11va',
         'vf': 'd3d11vpp=scale=2:scaling-mode=nvidia',

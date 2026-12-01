@@ -5,6 +5,33 @@ import 'package:live_player/live_player.dart';
 import 'package:media_kit/media_kit.dart';
 
 void main() {
+  test('macOS permits compatible VideoToolbox decoding independently of its renderer', () {
+    const enabled = MpvEngineConfig(platform: MpvPlatform.macos);
+    expect(enabled.preferredHardwareDecoder, 'videotoolbox-copy');
+    expect(enabled.liveProperties['hwdec'], 'videotoolbox-copy');
+    expect(enabled.hwdecFor(software: true), 'no');
+    expect(enabled.hardwareVideoOutput, isFalse, reason: 'rendering does not force software decoding');
+    expect(const MpvEngineConfig(platform: MpvPlatform.macos, hardwareDecoding: false).preferredHardwareDecoder, 'no');
+    expect(
+      const MpvEngineConfig(
+        platform: MpvPlatform.macos,
+        customOutput: true,
+        hardwareDecoder: 'no',
+      ).preferredHardwareDecoder,
+      'no',
+    );
+    for (final choice in ['auto', 'auto-safe', 'videotoolbox', 'videotoolbox-copy', 'd3d11va', 'invalid']) {
+      expect(
+        MpvEngineConfig(
+          platform: MpvPlatform.macos,
+          customOutput: true,
+          hardwareDecoder: choice,
+        ).preferredHardwareDecoder,
+        'videotoolbox-copy',
+      );
+    }
+  });
+
   test('issue266: Linux uses native audio probing without forcing a distro-specific ALSA backend', () {
     const config = MpvEngineConfig(platform: MpvPlatform.linux);
     expect(config.audioOutput, isNull);
@@ -45,7 +72,7 @@ void main() {
     expect(properties['cache-on-disk'], 'no');
     expect(properties['ao'], 'audiotrack,aaudio,opensles,');
     expect(properties.containsKey('hwdec'), isFalse);
-    expect(const MpvEngineConfig(platform: MpvPlatform.macos).liveProperties['hwdec'], 'no');
+    expect(const MpvEngineConfig(platform: MpvPlatform.macos).liveProperties['hwdec'], 'videotoolbox-copy');
     expect(
       const MpvEngineConfig(platform: MpvPlatform.windows, rtxVideoSuperResolution: true).liveProperties['vf'],
       'd3d11vpp=scale=2:scaling-mode=nvidia',

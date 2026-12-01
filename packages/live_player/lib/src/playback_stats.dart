@@ -27,6 +27,9 @@ final class PlaybackStats {
     this.downloadBytesPerSecond,
     this.mpvVersion,
     this.ffmpegVersion,
+    this.hardwareDecoder,
+    this.requestedHardwareDecoder,
+    this.hardwareInterop,
   });
 
   /// Coded video width (`video-params/w`), pixels.
@@ -73,6 +76,16 @@ final class PlaybackStats {
 
   /// The mpv build (`mpv-version`).
   final String? mpvVersion;
+
+  /// Actual native decoder (`hwdec-current`); `no` is software. A missing
+  /// value is unknown, never inferred from a requested recovery policy.
+  final String? hardwareDecoder;
+
+  /// Current requested option (`hwdec`), for comparing a native fallback.
+  final String? requestedHardwareDecoder;
+
+  /// Output interop (`hwdec-interop`); absent in compatible copy rendering.
+  final String? hardwareInterop;
 
   /// The FFmpeg build (`ffmpeg-version`).
   final String? ffmpegVersion;
@@ -121,6 +134,9 @@ Future<PlaybackStats> readPlaybackStats(
     value('mpv-version'),
     value('ffmpeg-version'),
     value('audio-codec-name'),
+    value('hwdec-current'),
+    value('hwdec'),
+    value('hwdec-interop'),
   ]);
   String? at(int index) => values[index];
   return PlaybackStats(
@@ -139,6 +155,9 @@ Future<PlaybackStats> readPlaybackStats(
     downloadBytesPerSecond: _nonNegativeDouble(at(13)),
     mpvVersion: at(14),
     ffmpegVersion: at(15),
+    hardwareDecoder: _decoderName(at(17)),
+    requestedHardwareDecoder: _decoderName(at(18)),
+    hardwareInterop: _decoderName(at(19)),
   );
 }
 
@@ -180,4 +199,9 @@ double? _number(String? text) {
   if (text == null) return null;
   final value = num.tryParse(text.trim());
   return value == null || !value.isFinite ? null : value.toDouble();
+}
+
+String? _decoderName(String? value) {
+  final text = value?.trim().toLowerCase();
+  return text != null && RegExp(r'^[a-z0-9_-]{1,64}$').hasMatch(text) ? text : null;
 }
