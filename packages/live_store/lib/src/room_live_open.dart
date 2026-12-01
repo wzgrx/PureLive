@@ -290,14 +290,27 @@ final class RoomLiveOpenStore {
           ? start.millisecondsSinceEpoch
           : null;
       final previousStart = old['start'] as int?;
+      final broadcast = room.broadcastId;
+      final previousIds = switch (old['broadcasts']) {
+        final List<Object?> values => values.whereType<String>().take(16).toList(),
+        _ => <String>[],
+      };
+      final knownBroadcast = broadcast != null && previousIds.contains(broadcast);
+      final unseenBroadcast = broadcast != null && previousIds.isNotEmpty && !knownBroadcast;
+      if (broadcast != null && !knownBroadcast) {
+        next['broadcasts'] = [...previousIds, broadcast].reversed.take(16).toList().reversed.toList();
+      }
       final offline = old['offline'] as int?;
       final newBroadcast =
           old['signature'] != signature ||
           old['emitted'] != true ||
-          trustedStart != null && previousStart != null && trustedStart - previousStart >= 60000 ||
+          unseenBroadcast ||
+          !knownBroadcast && trustedStart != null && previousStart != null && trustedStart - previousStart >= 60000 ||
           offline != null && stamp - offline >= offlineGrace.inMilliseconds;
       next['offline'] = null;
-      if (trustedStart != null) next['start'] = trustedStart;
+      if (trustedStart != null && (newBroadcast || previousStart == null || trustedStart > previousStart)) {
+        next['start'] = trustedStart;
+      }
       if (newBroadcast) {
         next
           ..['generation'] = (old['generation'] as int? ?? 0) + 1
