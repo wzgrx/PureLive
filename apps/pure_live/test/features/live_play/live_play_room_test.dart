@@ -1078,6 +1078,12 @@ void main() {
       expect(isPortraitLayout(RoomOrientation.automatic, detected: true), isTrue);
     });
 
+    test('broadcast day labels use calendar dates across a spring daylight-saving change', () {
+      final now = DateTime(2026, 3, 30, 2);
+      expect(startedText(DateTime(2026, 3, 29, 20), now), '昨天 20:00 开播');
+      expect(startedText(DateTime(2026, 3, 28, 20), now), '03-28 20:00 开播');
+    });
+
     test('areas by name; texts of the strip and the details; the top bar slots', () {
       final categories = [
         LiveCategory(

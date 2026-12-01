@@ -367,6 +367,7 @@ abstract final class SoopApi {
         cover: live ? normalizeImageUrl(broad!['broad_img']) : '',
         avatar: normalizeImageUrl(row['profile_image']),
         liveStatus: live ? LiveStatus.live : LiveStatus.offline,
+        broadcastId: live ? bno : null,
         watching: viewers,
         onlineViewers: viewers,
         audienceMetricType: AudienceMetricType.onlineViewers,
@@ -488,6 +489,7 @@ abstract final class SoopApi {
           title: _translated(fields['TITLE_TRANSLATE'], fields['TITLE']),
           liveStatus: LiveStatus.live,
           startedAt: startedBefore(fields['BTIME'], now),
+          broadcastId: jsonString(fields['BNO']),
           restriction: switch (answer.result) {
             -6 => LiveRestriction.adult,
             -8 => LiveRestriction.password,
@@ -515,6 +517,7 @@ abstract final class SoopApi {
       onlineViewers: viewers,
       audienceMetricType: AudienceMetricType.onlineViewers,
       liveStatus: live ? LiveStatus.live : LiveStatus.offline,
+      broadcastId: live ? bno : null,
       startedAt: live ? startedBefore(fields['BTIME'], now) : null,
       restriction: live
           ? restrictionOf(password: fields['BPWD'], subscribers: fields['P_MIN_TIER'], grade: fields['GRADE'])
@@ -967,6 +970,7 @@ abstract final class SoopApi {
       audienceMetricType: AudienceMetricType.onlineViewers,
       liveStatus: LiveStatus.live,
       startedAt: koreanTime(item['broad_start']),
+      broadcastId: jsonString(item['broad_no']),
       restriction: restrictionOf(
         password: item['is_password'],
         subscribers: item['subscription_only'],

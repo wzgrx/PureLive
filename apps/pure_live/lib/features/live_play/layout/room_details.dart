@@ -28,8 +28,9 @@ String startedText(DateTime startedAt, DateTime now) {
   final today = now.toLocal();
   String two(int value) => value.toString().padLeft(2, '0');
   final time = '${two(local.hour)}:${two(local.minute)}';
-  final day = DateTime(local.year, local.month, local.day);
-  final days = DateTime(today.year, today.month, today.day).difference(day).inDays;
+  // Calendar labels count dates, not 23/25-hour local midnights.
+  final day = DateTime.utc(local.year, local.month, local.day);
+  final days = DateTime.utc(today.year, today.month, today.day).difference(day).inDays;
   if (days == 0) return i18n('live_play_started_today', args: {'time': time});
   if (days == 1) return i18n('live_play_started_yesterday', args: {'time': time});
   final date = local.year == today.year
