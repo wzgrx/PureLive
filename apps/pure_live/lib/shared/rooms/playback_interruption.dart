@@ -1,3 +1,5 @@
+import 'dart:async';
+
 /// Releases a temporary media hold. False clears it without opening old media.
 typedef PlaybackInterruptionRestore = Future<void> Function(bool resume);
 
@@ -19,7 +21,7 @@ final class PlaybackInterruptionRegistry {
   /// The app isolate's playback ownership registry.
   static final instance = PlaybackInterruptionRegistry();
   final Map<Object, _InterruptionOwner> _owners = {};
-  Future<void> _tail = Future.value();
+  Future<void>? _tail;
 
   /// Replacing a resource registration invalidates the preceding owner's lease.
   /// The returned cleanup cannot unregister its replacement.
@@ -37,9 +39,19 @@ final class PlaybackInterruptionRegistry {
 
   bool _current(_InterruptionOwner entry) => identical(_owners[entry.resource], entry);
   Future<T> _serial<T>(Future<T> Function() action) {
-    final result = _tail.then((_) => action());
-    _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
-    return result;
+    final previous = _tail;
+    final done = Completer<void>();
+    _tail = done.future;
+    Future<T> run() async {
+      try {
+        return await action();
+      } finally {
+        if (identical(_tail, done.future)) _tail = null;
+        done.complete();
+      }
+    }
+
+    return previous == null ? run() : previous.then((_) => run());
   }
 
   /// Extends the same chain when an interrupting room replaces its predecessor.

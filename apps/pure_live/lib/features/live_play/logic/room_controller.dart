@@ -113,6 +113,7 @@ class LiveRoomController extends ChangeNotifier {
     this.archiveFactory,
     ArchiveSelection? initialArchive,
     PlaybackInterruptionRegistry? interruptions,
+    this.mayRestoreInterruption,
     this.toast,
     this.sleepSessionOnStart = false,
     this.minuteLength = const Duration(minutes: 1),
@@ -129,6 +130,18 @@ class LiveRoomController extends ChangeNotifier {
     _filter = DanmakuMessageFilter(clock: _now)..shapeOf = chatTextShaper(emotes, _room.platform);
     _statusLines = DanmakuNoticeThrottle(clock: _now);
     _unregisterInterruption = interruptions?.register(resource: session, owner: this, suspend: _suspendForInterruption);
+  }
+
+  /// Stronger than background audio preference: the original route must still
+  /// own a foreground restoration while its fresh media resolver is pending.
+  final bool Function()? mayRestoreInterruption;
+
+  /// Route/lifecycle changes invalidate a restoration already in flight.
+  void reevaluateInterruptionRestoration() {
+    if (_interruptionRestoring != null && mayRestoreInterruption?.call() == false) {
+      _cancelInterruptionRestore();
+      _notify();
+    }
   }
 
   VoidCallback? _unregisterInterruption;
@@ -246,7 +259,8 @@ class LiveRoomController extends ChangeNotifier {
         !_interrupted &&
         identical(_interruptionRestoring, token) &&
         !sleepTimerFinished &&
-        _epoch == expectedEpoch;
+        _epoch == expectedEpoch &&
+        (mayRestoreInterruption?.call() ?? true);
     try {
       await session.setVolume(_interruptionVolumeOverride!);
       if (!_initialized) {
@@ -281,6 +295,7 @@ class LiveRoomController extends ChangeNotifier {
       if (identical(_interruptionRestoring, token)) {
         _interruptionRestoring = null;
         _interruptionVolumeOverride = null;
+        if (mayRestoreInterruption?.call() == false) _interruptionNeedsReload = true;
       }
     }
   }
@@ -294,6 +309,7 @@ class LiveRoomController extends ChangeNotifier {
     _archiveGeneration++;
     _qualityScope.cancel();
     _interruptionNeedsReload = true;
+    unawaited(session.stop());
     unawaited(_releaseArchive());
   }
 
@@ -564,15 +580,21 @@ class LiveRoomController extends ChangeNotifier {
     final archive = _archive;
     _archive = null;
     archive?.removeListener(_archiveChanged);
-    await _archiveMessages?.cancel();
-    await _archiveClears?.cancel();
-    _archiveMessages = null;
-    _archiveClears = null;
+    // Dispose fences the archive's own URL resolver synchronously, before any
+    // stream-cancellation await can let a late source through.
     if (archive != null) {
       archive.dispose();
       _archiveRetirement = archive.retirement;
-      await _archiveRetirement;
     }
+    final messages = _archiveMessages;
+    final clears = _archiveClears;
+    _archiveMessages = null;
+    _archiveClears = null;
+    await Future.wait<void>([
+      if (messages != null) messages.cancel(),
+      if (clears != null) clears.cancel(),
+      if (archive != null) _archiveRetirement,
+    ]);
   }
 
   /// Stops live traffic and switches media on the same native playback owner.
@@ -1049,7 +1071,11 @@ class LiveRoomController extends ChangeNotifier {
     await _startStream(epoch, preservePause: preservePause);
   }
 
-  bool _current(int epoch) => !_disposed && !_interrupted && epoch == _epoch;
+  bool _current(int epoch) =>
+      !_disposed &&
+      !_interrupted &&
+      epoch == _epoch &&
+      (_interruptionRestoring == null || (mayRestoreInterruption?.call() ?? true));
 
   /// The carousel video plays ([playCarousel]): the room is still not on
   /// air.

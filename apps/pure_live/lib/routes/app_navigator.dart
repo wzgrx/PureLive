@@ -29,6 +29,10 @@ abstract final class AppNavigator {
   static bool _openingLiveRoom = false;
   static bool _openingOfficialCategory = false;
 
+  /// App-owned foreground interruption port; each window isolate has its own.
+  /// Features request navigation without importing another playback feature.
+  static Future<void> Function(LiveRoom room)? foregroundRoomOpen;
+
   /// Shows a short message; set by the app.
   static ToastPresenter toast = (message) => log(message, name: 'Toast');
 
