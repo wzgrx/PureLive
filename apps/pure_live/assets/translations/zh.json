@@ -3978,7 +3978,7 @@
     "xiaohongshu_room_scope": "小红书每场直播都有新的房间号，这里关注的是这一场。主播下次开播时，请重新导入新的分享链接。",
     "xiaohongshu_unknown_access": "暂时无法确认这场直播是否公开，这里可能无法播放。",
     "youtube_chat_notice": "仅在直播页给出同时观看人数时显示在线人数，不把累计播放量当作在线人数。",
-    "youtube_directory_scope": "这里是 YouTube 的直播推荐。要看某个频道，在搜索里输入频道名、@账号，或粘贴视频、直播、频道链接；关注的是频道，开播时会找到当前的直播。",
+    "youtube_directory_scope": "支持热门直播、当前直播分区和关键词搜索；各分区独立翻页。",
     "youtube_quality_dash_auto": "DASH 自动",
     "youtube_quality_hls_auto": "HLS 自动"
 }

@@ -393,7 +393,11 @@ class MultiviewController extends ChangeNotifier {
     if (!store.settings.get(Settings.autoSwitchLiveFollows) || room == null || site == null || !cell.playing) return;
     if (!cell.playback.isActive || cell.playback.onDemand) return;
     try {
-      final detail = await site.getRoomDetail(roomId: room.roomId).timeout(const Duration(seconds: 10));
+      final detail =
+          await (site is LiveSiteSelectedRoomResolver
+                  ? (site as LiveSiteSelectedRoomResolver).getSelectedRoomDetail(room, refresh: true)
+                  : site.getRoomDetail(roomId: room.roomId))
+              .timeout(const Duration(seconds: 10));
       if (!_current(cell, epoch) || !store.settings.get(Settings.autoSwitchLiveFollows)) return;
       if (detail.isExplicitlyOfflineNow) {
         cell._room = room.mergeFrom(detail);
@@ -812,6 +816,7 @@ class MultiviewController extends ChangeNotifier {
     final LiveRoom detail;
     try {
       detail = switch (site) {
+        final LiveSiteSelectedRoomResolver selected => await selected.getSelectedRoomDetail(picked),
         final LiveSiteRecordRoomResolver strict => await strict.getRoomDetailForRecording(roomId: picked.roomId),
         _ => await site.getRoomDetail(roomId: picked.roomId),
       };

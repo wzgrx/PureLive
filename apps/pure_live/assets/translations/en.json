@@ -3978,7 +3978,7 @@
     "xiaohongshu_room_scope": "Every Xiaohongshu broadcast gets a new room number; this follows this one. When the streamer goes live again, import the new share link.",
     "xiaohongshu_unknown_access": "Can't tell yet whether this broadcast is public; it may not play here.",
     "youtube_chat_notice": "Online viewers are shown only when the live page gives the number watching now; total views are never counted as online.",
-    "youtube_directory_scope": "YouTube live recommendations. To watch a channel, search its name or @handle, or paste a video, live or channel link; a follow keeps the channel and finds its current stream.",
+    "youtube_directory_scope": "Browse live recommendations, current-live categories and keyword search, with independent category pages.",
     "youtube_quality_dash_auto": "DASH auto",
     "youtube_quality_hls_auto": "HLS auto"
 }

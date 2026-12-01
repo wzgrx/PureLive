@@ -593,6 +593,24 @@ void main() {
     });
   });
 
+  test('selected broadcast context wins over another list and stays selected during refresh', () async {
+    const other = 'otherVid001';
+    final setup = _setup(_allSamples, [
+      _api('search', YouTubeApi.searchBody('different'), _searchAnswer([(other, _lofi)])),
+    ]);
+    await setup.site.searchRooms('different');
+    final selected = LiveRoom(platform: 'youtube', roomId: _lofi, link: YouTubeLink.videoUrl(_live));
+    setup.http.requests.clear();
+    final room = await setup.site.getSelectedRoomDetail(selected);
+    expect(setup.http.requests.first.url.toString(), YouTubeLink.videoUrl(_live));
+    expect((room.data! as YouTubeRoomData).videoId, _live);
+    await setup.site.searchRooms('different');
+    setup.http.requests.clear();
+    final fresh = await setup.site.getSelectedRoomDetail(room, refresh: true);
+    expect(fresh.link, YouTubeLink.videoUrl(_live));
+    expect((jsonDecode(utf8.decode(setup.http.requests.first.body!)) as Map<String, Object?>)['videoId'], _live);
+  });
+
   group('streams', () {
     test("qualities and lines come from room entry without a request, as 3.x's", () async {
       final setup = _setup(_allSamples, [_liveAs(_lofi, 'S07-watch-live')]);
@@ -969,10 +987,12 @@ void main() {
       expect(setup.http.requests, isEmpty);
     });
 
-    test('no categories; a page below 1 or an area is a caller error; notice key, name, no chat yet', () async {
+    test('live categories are discovered; invalid page/area remains a caller error; notice key and name', () async {
       final catalog = _legacy('S07-watch-live')['catalog'] as Map<String, dynamic>;
       final setup = _setup();
-      expect(await setup.site.getCategories(1, 30), isEmpty);
+      expect((await setup.site.getCategories(1, 30)).single.children, hasLength(4));
+      expect(setup.http.requests, hasLength(1));
+      setup.http.requests.clear();
       expect(() => setup.site.getDirectoryPage(page: 0), throwsRangeError);
       expect(
         () => setup.site.getDirectoryPage(

@@ -22,6 +22,7 @@ const _broadcastLimit = 256;
 /// the first, and the channels already shown (one card per channel across
 /// the pages).
 final class _SearchSession {
+  String? visitorData;
   final Map<int, String> cursors = {};
   final Set<String> seen = {};
 }
@@ -61,6 +62,7 @@ final class YouTubeSite extends LiveSite
         LiveCancellableSearch,
         LiveSearchPaginationPolicy,
         LiveSiteRoomRefresher,
+        LiveSiteSelectedRoomResolver,
         LiveSiteRecordRoomResolver,
         LivePlayUrlResolver,
         LivePlayRecoveryResolver,
@@ -89,6 +91,34 @@ final class YouTubeSite extends LiveSite
 
   /// The keyword searches, by keyword.
   final Map<String, _SearchSession> _searches = {};
+  final Map<String, _SearchSession> _directories = {};
+  List<LiveArea>? _areas;
+  DateTime? _areasAt;
+  Future<List<LiveCategory>>? _areaLoad;
+
+  /// Discovers public current-live shelves, cached briefly in this adapter.
+  @override
+  Future<List<LiveCategory>> getCategories(int page, int pageSize) {
+    if (page != 1 || pageSize < 1) return Future.value(const []);
+    if (_areas != null && _areasAt != null && _clock().difference(_areasAt!) < const Duration(minutes: 15)) {
+      return Future.value(_categoryGroups(_areas!));
+    }
+    return _areaLoad ??= _loadAreas().whenComplete(() => _areaLoad = null);
+  }
+
+  static List<LiveCategory> _categoryGroups(List<LiveArea> areas) =>
+      areas.isEmpty ? const [] : [LiveCategory(id: 'live', name: 'YouTube Live', children: areas)];
+  Future<List<LiveCategory>> _loadAreas() async {
+    final response = await _post('browse', YouTubeApi.browseBody());
+    final areas = YouTubeApi.liveAreas(response.text, status: response.status);
+    _areas = areas;
+    _areasAt = _clock();
+    return _categoryGroups(areas);
+  }
+
+  @override
+  Future<List<LiveRoom>> getCategoryRooms(LiveArea category, {int page = 1, int pageSize = 30}) async =>
+      pageSize < 1 ? const [] : (await getDirectoryPage(page: page, category: category)).rooms;
 
   @override
   String get id => _site;
@@ -267,12 +297,55 @@ final class YouTubeSite extends LiveSite
   @override
   Future<LiveDirectoryPage> getDirectoryPage({int page = 1, LiveArea? category, CancelToken? cancel}) async {
     if (page < 1) throw RangeError.range(page, 1, null, 'page');
-    if (category != null) throw ArgumentError.value(category, 'category', 'YouTube has no areas');
+    if (category != null) return await _categoryPage(category, page, cancel: cancel);
     if (page > 1) return LiveDirectoryPage(rooms: const [], page: page, hasMore: false);
     final response = await _post('browse', YouTubeApi.browseBody(), cancel: cancel);
     final listing = YouTubeApi.listing(response.text, search: false, status: response.status);
     _rememberListing(listing);
     return LiveDirectoryPage(rooms: listing.rooms, page: 1, hasMore: false);
+  }
+
+  Future<LiveDirectoryPage> _categoryPage(LiveArea area, int page, {CancelToken? cancel}) async {
+    _checkCancelled(cancel);
+    final endpoint = YouTubeApi.areaEndpoint(area);
+    final key = area.identityKey!;
+    final _SearchSession session;
+    final Map<String, Object?> body;
+    String? usedCursor;
+    if (page == 1) {
+      session = _SearchSession();
+      _directories
+        ..remove(key)
+        ..[key] = session;
+      if (_directories.length > _searchLimit) _directories.remove(_directories.keys.first);
+      body = YouTubeApi.browseBody(browseId: endpoint.browseId, params: endpoint.params);
+    } else {
+      final known = _directories[key];
+      final cursor = known?.cursors[page];
+      if (known == null || cursor == null) return LiveDirectoryPage(rooms: const [], page: page, hasMore: false);
+      session = known;
+      usedCursor = cursor;
+      body = YouTubeApi.continuationBody(cursor, visitorData: session.visitorData);
+    }
+    final response = await _post('browse', body, cancel: cancel);
+    if (!identical(_directories[key], session)) throw const TransportFailure(_site, TransportReason.cancelled);
+    final listing = YouTubeApi.listing(response.text, search: false, category: true, status: response.status);
+    _checkCancelled(cancel);
+    session.visitorData = listing.visitorData ?? session.visitorData;
+    final next = listing.next;
+    final more = next != null && next != usedCursor && !session.cursors.values.contains(next);
+    if (more) {
+      session.cursors[page + 1] = next;
+    } else {
+      session.cursors.remove(page + 1);
+    }
+    final rooms = <LiveRoom>[];
+    for (final (index, room) in listing.rooms.indexed) {
+      if (!session.seen.add(room.roomId)) continue;
+      rooms.add(room);
+      _remember(room.roomId, listing.videoIds[index]);
+    }
+    return LiveDirectoryPage(rooms: rooms, page: page, hasMore: more, nextCursor: more ? next : null);
   }
 
   /// The directory's page [page] (23-2; 3.x had none), whatever [pageSize].
@@ -522,6 +595,29 @@ final class YouTubeSite extends LiveSite
   /// page alone. The room is the channel, whatever id was given.
   @override
   Future<LiveRoom> getRoomDetail({required String roomId}) => _enter(roomId);
+
+  /// A card's public video link wins over another list's last-shown broadcast.
+  @override
+  Future<LiveRoom> getSelectedRoomDetail(LiveRoom selected, {bool refresh = false}) async {
+    _checkPlatform(selected);
+    final data = selected.data;
+    final link = YouTubeLink.parse(selected.link ?? '');
+    final videoId = data is YouTubeRoomData && data.belongsTo(selected.roomId)
+        ? data.videoId
+        : link?.kind == YouTubeLinkKind.video
+        ? link!.id
+        : null;
+    if (videoId == null) {
+      return refresh
+          ? await getRoomDetailForRefresh(roomId: selected.roomId)
+          : await getRoomDetail(roomId: selected.roomId);
+    }
+    final channel = YouTubeApi.isChannelId(selected.roomId) ? selected.roomId : null;
+    if (!refresh) return await _enterVideo(videoId, channelId: channel);
+    final room = await _refreshRoom(videoId);
+    if (channel != null && room.roomId != channel) throw const ApiChanged(_site, 'selected broadcast changed channel');
+    return room;
+  }
 
   /// Follow-card refresh without any page (23-6): a live channel is
   /// `navigation/resolve_url`, `player` and `updated_metadata` (three small
