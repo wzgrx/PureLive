@@ -763,6 +763,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
       return LiveVideoView(
         key: _video,
         session: _room.session,
+        mirrored: watchSetting(ref, Settings.videoMirror),
         fit: fit,
         keepScreenOn: keepOn,
         alignment: widget.alignment,
@@ -774,6 +775,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     final video = LiveVideoView(
       key: _video,
       session: _room.session,
+      mirrored: watchSetting(ref, Settings.videoMirror),
       fit: mode == PortraitDisplayMode.cover ? BoxFit.cover : BoxFit.contain,
       // The ambient background shows around the picture.
       fill: OnVideoColors.clear,

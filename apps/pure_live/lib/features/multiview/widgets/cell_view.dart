@@ -32,6 +32,7 @@ class MultiviewCellView extends StatelessWidget {
     this.showCornerMarks = true,
     this.danmaku,
     this.fit = BoxFit.contain,
+    this.mirrored = false,
     this.footer,
     super.key,
   });
@@ -87,6 +88,9 @@ class MultiviewCellView extends StatelessWidget {
   /// Independently chosen geometry, preserving the full source by default.
   final BoxFit fit;
 
+  /// The shared playback reflection preference, without mirroring UI layers.
+  final bool mirrored;
+
   /// Along the bottom of a playing cell (the large cell's controls).
   final Widget? footer;
 
@@ -115,6 +119,7 @@ class MultiviewCellView extends StatelessWidget {
                       LiveVideoView(
                         session: session,
                         fit: fit,
+                        mirrored: mirrored,
                         outputSize: defaultTargetPlatform == TargetPlatform.windows,
                         keepScreenOn: keepScreenOn,
                       ),

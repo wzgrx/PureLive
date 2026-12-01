@@ -370,6 +370,9 @@ abstract final class Settings {
     resetOutOfRange: true,
   );
 
+  /// Horizontal reflection of playback video, independent of source decoding.
+  static const videoMirror = BoolSetting('videoMirror', section: 'player', defaultValue: false);
+
   /// 3.x's player engine; v4 plays everything with mpv, kept for backups.
   static const videoPlayerKey = StringSetting('videoPlayerKey', section: 'player', defaultValue: 'mpv');
 
@@ -2238,6 +2241,7 @@ abstract final class Settings {
     fontFamilyFileName,
     danmakuFontFamilyFileName,
     videoFitIndex,
+    videoMirror,
     videoPlayerKey,
     preferResolution,
     preferResolutionCellular,

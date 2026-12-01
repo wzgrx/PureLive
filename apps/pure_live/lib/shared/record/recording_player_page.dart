@@ -180,7 +180,9 @@ class _RecordingPlayerPageState extends ConsumerState<RecordingPlayerPage> {
       ),
       body: Column(
         children: [
-          Expanded(child: LiveVideoView(session: _session)),
+          Expanded(
+            child: LiveVideoView(session: _session, mirrored: watchSetting(ref, Settings.videoMirror)),
+          ),
           if (_state.status == PlaybackStatus.error)
             Padding(
               padding: const EdgeInsets.all(12),

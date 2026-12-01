@@ -1069,7 +1069,7 @@ class _Picture extends ConsumerWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        LiveVideoView(session: controller.session, fit: fit),
+        LiveVideoView(session: controller.session, fit: fit, mirrored: watchSetting(ref, Settings.videoMirror)),
         DanmakuOverlay(
           messages: controller.flying,
           markedUserColor: watchMarkedVideoUsers(ref, controller.room.platform, Theme.of(context).colorScheme),

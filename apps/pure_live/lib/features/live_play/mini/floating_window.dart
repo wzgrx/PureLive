@@ -922,7 +922,12 @@ class _FloatingWindowState extends ConsumerState<_FloatingWindow> with TickerPro
       onPip: _pipSupported && !overlay ? () => unawaited(_enterPip()) : null,
       buttonsShown: _buttons,
       // F.1a: kept on while it plays only with "屏幕常亮" on.
-      video: LiveVideoView(session: runtime.session, fit: fit, keepScreenOn: keepOn),
+      video: LiveVideoView(
+        session: runtime.session,
+        fit: fit,
+        keepScreenOn: keepOn,
+        mirrored: watchSetting(ref, Settings.videoMirror),
+      ),
       // M2, M3: it goes visibly before the room opens or it stops.
       onBackToRoom: () => _leave(grow: true, then: widget.onBackToRoom),
       onClose: () => _leave(grow: false, then: widget.onClose),
