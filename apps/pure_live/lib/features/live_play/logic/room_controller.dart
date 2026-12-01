@@ -437,6 +437,7 @@ class LiveRoomController extends ChangeNotifier {
   Timer? _superChatTimer;
   int _epoch = 0;
   int _danmakuEpoch = 0;
+  int _danmakuRenewRevision = 0;
 
   /// A refresh while playing found the room off air (C01.6): on air again
   /// is a new broadcast.
@@ -792,22 +793,28 @@ class LiveRoomController extends ChangeNotifier {
   /// login change (B06 c1), a new broadcast, or a connection that ended
   /// (C01.6). A failed fetch reconnects with the arguments the room has.
   Future<void> _renewDanmaku(String why) async {
-    if (!_danmakuStage || !_wantsDanmaku) return;
+    final renewable = _stage == RoomStage.playing || (_stage == RoomStage.unplayable && _room.isLiveNow);
+    // A retired broadcast deliberately has no arguments yet. Fetch before
+    // applying the stricter connection guard that requires those arguments.
+    if (!renewable || !_wantsDanmaku || _disposed) return;
     final epoch = _epoch;
+    final revision = ++_danmakuRenewRevision;
+    final broadcast = _room.broadcastId;
+    bool current() => _current(epoch) && revision == _danmakuRenewRevision && _room.broadcastId == broadcast;
     if (danmakuSupported && site.id != SiteIds.iptv) {
       try {
         final fetched = site is LiveSiteSelectedRoomResolver
             ? await (site as LiveSiteSelectedRoomResolver).getSelectedRoomDetail(_room)
             : await site.getRoomDetail(roomId: _room.roomId);
-        if (!_current(epoch)) return;
+        if (!current()) return;
+        if (broadcast != null && fetched.broadcastId != null && fetched.broadcastId != broadcast) return;
         if (fetched.danmakuData case final Object data) _room = _room.copyWith(danmakuData: data);
       } on Object catch (error) {
-        // The connection still renews a missing token itself.
         developer.log('Danmaku arguments after $why failed', name: 'LivePlay', error: error);
-        if (!_current(epoch)) return;
+        if (!current()) return;
       }
     }
-    await _syncDanmaku(force: true);
+    if (current()) await _syncDanmaku(force: true);
   }
 
   void _notify() {
@@ -1667,12 +1674,19 @@ class LiveRoomController extends ChangeNotifier {
     // arguments may have changed, and the old connection may not end
     // (SHOWROOM, Kilakila, TwitCasting keep it open).
     final newBroadcast = playing && !reload && _isNewBroadcast(fetched);
+    final argumentsRetired =
+        playing &&
+        !reload &&
+        _room.danmakuData != null &&
+        fetched.broadcastId != null &&
+        fetched.broadcastId != _room.broadcastId &&
+        fetched.danmakuData == null;
     if (newBroadcast || !fetched.isLiveNow) _vipCount = null;
     if (playing && !reload) _sawOffline = !fetched.isPlayableNow;
     _room = _room.mergeFrom(fetched).withAudienceFallbackFrom(_room);
     _notify();
     if (!playing || reload) return;
-    if (newBroadcast) {
+    if (newBroadcast || argumentsRetired) {
       unawaited(_renewDanmaku('a new broadcast'));
     } else if (danmaku.status == DanmakuStatus.closed) {
       // A refresh with arguments was merged in; one without asks the entry.
@@ -1689,6 +1703,7 @@ class LiveRoomController extends ChangeNotifier {
   bool _isNewBroadcast(LiveRoom fetched) {
     if (!fetched.isPlayableNow) return false;
     if (_sawOffline) return true;
+    if (_room.broadcastId != null && fetched.broadcastId != null) return _room.broadcastId != fetched.broadcastId;
     final before = _room.startedAt;
     final after = fetched.startedAt;
     return before != null && after != null && after.difference(before).abs() > _startJitter;

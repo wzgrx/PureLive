@@ -14,6 +14,7 @@ import 'package:live_store/live_store.dart';
 import 'package:pure_live/app/platforms.dart';
 import 'package:pure_live/app/recording.dart';
 import 'package:pure_live/platform/native_http.dart';
+import 'package:pure_live/platform/xiaohongshu_guest.dart';
 
 import 'support.dart';
 
@@ -79,7 +80,16 @@ void main() {
     expect(adapter.guest, same(guest));
     expect(connection.guest, same(guest));
     expect(registry.supports(SiteIds.xiaohongshu), isTrue);
-    expect(services.danmaku.supports(SiteIds.xiaohongshu), isFalse);
+    expect(services.danmaku.supports(SiteIds.xiaohongshu), WebViewXiaohongshuGuest.isAvailable);
+    final nativeFree = buildDanmakuRegistry(
+      PlatformDeps(http: services.http, proxy: services.proxy, cookies: services.cookies, store: services.store),
+      sites,
+    );
+    expect(
+      nativeFree.supports(SiteIds.xiaohongshu),
+      isFalse,
+      reason: 'a worker without an injected visitor keeps link playback without registering chat',
+    );
   });
 
   test('every platform of 3.x and IPTV is registered, adapters are kept', () async {
@@ -203,7 +213,14 @@ void main() {
     final services = await testServices();
     addTearDown(services.close);
     final danmaku = services.danmaku;
-    const without = {SiteIds.inke, SiteIds.xiaohongshu, SiteIds.weibo, SiteIds.liveMe, SiteIds.tiktok, SiteIds.iptv};
+    final without = {
+      SiteIds.inke,
+      if (!WebViewXiaohongshuGuest.isAvailable) SiteIds.xiaohongshu,
+      SiteIds.weibo,
+      SiteIds.liveMe,
+      SiteIds.tiktok,
+      SiteIds.iptv,
+    };
     expect(danmaku.platforms, [
       for (final id in SiteIds.supported)
         if (!without.contains(id)) id,

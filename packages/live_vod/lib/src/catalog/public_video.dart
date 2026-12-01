@@ -73,6 +73,8 @@ final class PublicVideoQuality implements ArchiveQuality {
     required this.url,
     this.format = StreamFormat.other,
     this.headers = const {},
+    this.backups = const [],
+    this.codec,
   });
   @override
   final String id;
@@ -81,6 +83,12 @@ final class PublicVideoQuality implements ArchiveQuality {
 
   /// Expiring native media input, never persisted.
   final String url;
+
+  /// Same-rendition alternate servers, in the platform's original order.
+  final List<String> backups;
+
+  /// Explicit codec family, unknown when the platform did not identify it.
+  final String? codec;
 
   /// Explicit container type where known.
   final StreamFormat format;

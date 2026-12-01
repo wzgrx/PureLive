@@ -40,6 +40,7 @@ void main() {
       SyncPart.markedUsers,
       SyncPart.savedQueue,
       SyncPart.roomSchedules,
+      SyncPart.roomLiveOpen,
     ]);
     final sensitive = await BackupService(store).exportAll(includeSensitiveData: true);
     expect(syncPartsIn(sensitive), containsAll([SyncPart.webdav, SyncPart.accounts]));

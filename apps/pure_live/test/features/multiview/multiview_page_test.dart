@@ -180,6 +180,62 @@ void _expectLeftToRight(WidgetTester tester, List<String> keys) {
 }
 
 void main() {
+  testWidgets('issue223: optional chrome hides and wakes, corner placement retains the same sessions', (tester) async {
+    final (services, _) = await _pump(tester, const Size(1280, 800));
+    await _pick(tester, '1');
+    final session = _cellView(tester, 1).cell.session;
+    await tester.tap(_key('multiview-chrome-options'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('multiview-chrome-auto-hide'));
+    await _wait(tester);
+    expect(services.store.settings.get(Settings.multiviewAutoHideControls), isTrue);
+    await tester.tap(_key('multiview-chrome-options'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('multiview-chrome-bottomRight'));
+    await _wait(tester);
+    expect(services.store.settings.get(Settings.multiviewControlsCorner), 'bottomRight');
+    await tester.pumpAndSettle();
+    await tester.tap(_key('multiview-fullscreen'));
+    await _wait(tester);
+    final exit = tester.getRect(_key('multiview-fullscreen-exit'));
+    expect(exit.top, greaterThan(700));
+    expect(exit.left, greaterThan(900));
+    final controls = tester.getRect(_key('multiview-bare-cell-controls'));
+    expect(controls.right, lessThanOrEqualTo(1268));
+    await tester.pumpAndSettle();
+    await captureQaFrame(tester, 'multiview-controls-bottom-right');
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: controls.center);
+    await mouse.moveTo(controls.center);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(_key('multiview-fullscreen-exit'), findsOneWidget);
+    await mouse.removePointer();
+
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(_key('multiview-fullscreen-exit'), findsNothing);
+    await captureQaFrame(tester, 'multiview-controls-hidden');
+    await tester.tap(_key('multiview-cell-1'));
+    await tester.pumpAndSettle();
+    expect(_key('multiview-fullscreen-exit'), findsOneWidget);
+    expect(_cellView(tester, 1).cell.session, same(session));
+    await tester.tap(_key('multiview-bare-cell-controls'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 6));
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(_key('multiview-fullscreen-exit'), findsNothing);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await _wait(tester);
+    expect(_key('multiview-chrome-options'), findsOneWidget);
+    await _close(tester, services);
+  });
+
   testWidgets('issue255: tablet search retains the same editor when the keyboard shrinks the picker', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final (services, _) = await _pump(tester, const Size(1280, 800));

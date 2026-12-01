@@ -281,6 +281,8 @@ const Map<String, Object> newInV4 = {
   'autoSwitchProbeAllFollows': false, // V02.96: broader probes are explicit.
   'autoSwitchFallback': <String, Object?>{'mode': 'stop'}, // V02.96: upgrade preserves stopping.
   'multiviewMixAudio': false,
+  'multiviewAutoHideControls': false,
+  'multiviewControlsCorner': 'topLeft',
   'multiviewProjectionDisplay': 'unset',
   'tvMultiviewLayout': 'dual', // V02.96: local TV geometry preserves two-view default.
   'homeNavigationAutoHide': false,

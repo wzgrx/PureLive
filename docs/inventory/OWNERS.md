@@ -6,7 +6,7 @@
 
 路径规则按 OWNERS.toml 里的顺序第一条匹配的生效，所以一条目录规则只管前面的规则没拿走的文件。本页只随归属表、设置、来源和通道变化，加删代码文件不用重新生成。
 
-路径规则 261 条；设置 318 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
+路径规则 264 条；设置 320 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
 
 | 子分类 | 路径规则 | 设置 | 播放 | 弹幕 | 通道 |
 |---|---:|---:|---:|---:|---:|
@@ -23,7 +23,7 @@
 | A12 账号和数据界面 | 6 |  |  |  |  |
 | A13 网络电视和多画面界面 | 2 | 1 |  |  |  |
 | A15 小页面 | 6 |  |  |  |  |
-| A16 桌面界面 | 2 | 13 |  |  | 1 |
+| A16 桌面界面 | 3 | 13 |  |  | 1 |
 | A17 电视界面 | 3 | 19 |  |  |  |
 | A18 苹果平台界面 | 3 | 1 |  |  | 1 |
 | C01 进房和房间逻辑 | 2 | 3 |  |  |  |
@@ -60,7 +60,7 @@
 | I05 搜索 | 5 |  |  |  |  |
 | I06 观看历史 | 2 | 1 |  |  |  |
 | I08 小页面 | 1 | 1 |  |  |  |
-| J01 设置 | 4 | 9 |  |  |  |
+| J01 设置 | 4 | 11 |  |  |  |
 | J02 存储和加密 | 2 |  |  |  | 1 |
 | J03 备份恢复 | 2 | 2 |  |  |  |
 | J04 WebDAV | 5 | 6 |  |  |  |
@@ -70,7 +70,7 @@
 | K02 登录状态 | 1 | 3 |  |  |  |
 | L01 网络电视 | 4 | 8 | 1 |  | 1 |
 | L02 节目单和回看 | 3 |  |  |  |  |
-| L03 点播和音乐 | 6 |  |  |  |  |
+| L03 点播和音乐 | 8 |  |  |  |  |
 | N01 多画面 | 1 | 1 |  |  |  |
 | N02 投屏 | 4 | 1 |  |  | 2 |
 | O01 通知和前台服务 | 8 | 6 |  |  | 4 |
@@ -162,7 +162,7 @@
 
 ## A16 桌面界面
 
-- 代码：`apps/pure_live/lib/app/desktop/`、`apps/pure_live/lib/platform/playback_keyboard_scope.dart`（仅播放非编辑焦点的Windows窗口IME关联，文本编辑恢复原上下文）
+- 代码：`apps/pure_live/lib/app/desktop/`、`apps/pure_live/linux/runner/`、`apps/pure_live/lib/platform/playback_keyboard_scope.dart`（仅播放非编辑焦点的Windows窗口IME关联，文本编辑恢复原上下文）
 - 设置：`enableNewWindowPlay`、`rememberWindowGeometry`、`window_width`、`window_height`、`rememberPipPosition`、`windows_pip_display_id`、`windows_pip_width`、`windows_pip_height`、`windows_pip_x`、`windows_pip_y`、`dontAskExit`、`exitChoose`、`enableStartUp`
 - 通道：`pure_live/playback_keyboard`
 
@@ -343,7 +343,7 @@
 ## J01 设置
 
 - 代码：`apps/pure_live/lib/features/settings/loading_style_names.dart`、`apps/pure_live/lib/features/settings/settings_catalog.dart`、`apps/pure_live/lib/features/settings/settings_model.dart`、`packages/live_store/lib/src/settings/`
-- 设置：`autoRefreshTime`、`desktopPauseWhenMinimized`、`autoSwitchLiveFollows`、`autoSwitchProbeAllFollows`、`autoSwitchFallback`、`multiviewMixAudio`、`tvMultiviewLayout`、`autoShutDownTime`、`enableAutoShutDownTime`
+- 设置：`autoRefreshTime`、`desktopPauseWhenMinimized`、`autoSwitchLiveFollows`、`autoSwitchProbeAllFollows`、`autoSwitchFallback`、`multiviewMixAudio`、`multiviewAutoHideControls`、`multiviewControlsCorner`、`tvMultiviewLayout`、`autoShutDownTime`、`enableAutoShutDownTime`
 
 ## J02 存储和加密
 
@@ -391,7 +391,7 @@
 
 ## L03 点播和音乐
 
-- 代码：`apps/pure_live/lib/app/video_catalog.dart`、`apps/pure_live/lib/platform/public_guest.dart`、`apps/pure_live/android/app/src/main/kotlin/com/mystyle/purelive/PublicGuestPagePolicy.kt`、`apps/pure_live/lib/features/video_catalog/`、`apps/pure_live/lib/shared/video_catalog/`、`packages/live_vod/`
+- 代码：`apps/pure_live/linux/runner/public_guest.*`、`apps/pure_live/lib/app/video_catalog.dart`、`apps/pure_live/lib/platform/public_guest.dart`、`apps/pure_live/tool/public_guest_probe.dart`、`apps/pure_live/android/app/src/main/kotlin/com/mystyle/purelive/PublicGuestPagePolicy.kt`、`apps/pure_live/lib/features/video_catalog/`、`apps/pure_live/lib/shared/video_catalog/`、`packages/live_vod/`
 
 ## N01 多画面
 

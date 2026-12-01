@@ -27,7 +27,8 @@ final class WebViewXiaohongshuGuest implements XiaohongshuGuest {
       _now = now ?? DateTime.now;
 
   /// Platforms with the existing WebView plugin backend.
-  static bool get isAvailable => Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isWindows;
+  static bool get isAvailable =>
+      Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
   /// Same per-platform route used by HTTP and the independent socket.
   final ProxyPolicy proxy;
@@ -208,7 +209,14 @@ throw new Error('Visitor chat unavailable');
 /// exclusive Android proxy scope; it is never kept per multiview cell.
 final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
   /// Creates the browser.
-  new({this.site = SiteIds.xiaohongshu, this.capture = WebViewXiaohongshuGuest.captureScript});
+  new({
+    this.site = SiteIds.xiaohongshu,
+    this.capture = WebViewXiaohongshuGuest.captureScript,
+    this.requestTimeout = const Duration(seconds: 29),
+  });
+
+  /// Fixed operation budget, separate from its acknowledged cleanup allowance.
+  final Duration requestTimeout;
 
   /// Namespace for one fixed-policy anonymous public operation.
   final String site;
@@ -237,6 +245,7 @@ final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
       'url': page.toString(),
       'capture': capture,
       'script': script,
+      if (requestTimeout != const Duration(seconds: 29)) 'timeoutMillis': requestTimeout.inMilliseconds,
       'proxyRule': ?proxyRule,
       if (forceProcess) 'forceProcess': true,
       if (forceLateInjection) 'forceLateInjection': true,
@@ -247,9 +256,9 @@ final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
         run,
         if (cancel != null)
           cancel.whenCancelled.then<String?>((_) => throw TransportFailure(site, TransportReason.cancelled)),
-        // The native 29-second job returns its phase only after an
+        // The finite native job returns its phase only after an
         // acknowledged cleanup (up to four more seconds).
-      ]).timeout(const Duration(seconds: 36));
+      ]).timeout(requestTimeout + const Duration(seconds: 7));
       if (body == null || body.length > 2 * 1024 * 1024 + 65536) throw StateError('Invalid visitor result');
       final decoded = jsonDecode(body);
       if (decoded is! Map || decoded['ok'] != true) throw StateError('Visitor request failed');
@@ -311,6 +320,13 @@ final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
       for (final key in const ['has_headers', 'has_identity', 'signer'])
         if (data[key] case final bool present) '$key=$present',
     ];
+    if (error.code == 'unsupported' && data['backend'] == 'webkitgtk') {
+      return ApiChanged.withCode(
+        site,
+        ApiFailureCode.publicBrowserRuntimeUnavailable,
+        'WebKitGTK visitor runtime unavailable',
+      );
+    }
     if (error.code == 'unsupported' && site == SiteIds.xiaohongshu) {
       return ApiChanged.withCode(
         'xiaohongshu',
@@ -324,9 +340,10 @@ final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
   @override
   Future<Object?> run({required Uri page, required String script, String? proxyRule, CancelToken? cancel}) =>
       InAppHeadlessBrowser.exclusive(
-        proxyRule: proxyRule,
+        proxyRule: Platform.isLinux ? null : proxyRule,
         body: () async {
           if (cancel?.isCancelled ?? false) throw TransportFailure(site, TransportReason.cancelled);
+          if (Platform.isLinux) return await androidRequest(page, script, cancel, proxyRule: proxyRule);
           if (proxyRule != null &&
               (!Platform.isAndroid || !await WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE))) {
             throw TransportFailure(site, TransportReason.protocol, 'Visitor browser cannot use the configured proxy');
@@ -361,7 +378,7 @@ final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
               execute(),
               if (cancel != null)
                 cancel.whenCancelled.then<Object?>((_) => throw TransportFailure(site, TransportReason.cancelled)),
-            ]).timeout(const Duration(seconds: 30));
+            ]).timeout(requestTimeout + const Duration(seconds: 1));
           } finally {
             if (view.isRunning()) await view.dispose();
           }

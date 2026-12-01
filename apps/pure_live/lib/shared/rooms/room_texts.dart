@@ -170,6 +170,7 @@ String describeLoadError(Object? error) => switch (error) {
   RiskControl(cookieSuspect: true) => i18n('load_error_cookie'),
   RiskControl() => i18n('load_error_risk'),
   RegionBlocked() => i18n('load_error_region'),
+  ApiChanged(code: ApiFailureCode.publicBrowserRuntimeUnavailable) => i18n('public_browser_runtime_unavailable'),
   ApiChanged(code: ApiFailureCode.xiaohongshuVisitorIsolationUnavailable) => i18n(
     'xiaohongshu_guest_isolation_unavailable',
   ),
@@ -189,6 +190,7 @@ String failureText(Object? error) => switch (error) {
   RateLimited() || RiskControl() => i18n('live_play_error_rejected'),
   RegionBlocked() => i18n('live_play_error_region'),
   StreamUnavailable() => i18n('live_play_error_no_stream'),
+  ApiChanged(code: ApiFailureCode.publicBrowserRuntimeUnavailable) => i18n('public_browser_runtime_unavailable'),
   ApiChanged(code: ApiFailureCode.xiaohongshuVisitorIsolationUnavailable) => i18n(
     'xiaohongshu_guest_isolation_unavailable',
   ),

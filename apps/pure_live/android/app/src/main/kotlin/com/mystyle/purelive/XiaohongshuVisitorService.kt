@@ -84,7 +84,8 @@ class XiaohongshuVisitorService : Service() {
         val script = data.getString("script")
         val token = data.getBinder("window")
         val origin = PublicGuestPagePolicy.entryOrigin(url)
-        if (owner.length > 100 || origin == null ||
+        val timeoutMs = data.getInt("timeoutMillis", 29000)
+        if (owner.length > 100 || origin == null || timeoutMs !in 5000..60000 ||
             capture == null || capture.length > 32768 || script == null || script.length > 65536 || token == null) {
             finish(run, "invalid", null); return
         }
@@ -167,7 +168,7 @@ class XiaohongshuVisitorService : Service() {
                     finish(run, "failed", null); return true
                 }
             }
-            run.timeout = Runnable { finish(run, "timeout", null) }.also { main.postDelayed(it, 29000) }
+            run.timeout = Runnable { finish(run, "timeout", null) }.also { main.postDelayed(it, timeoutMs.toLong()) }
             val proxy = data.getString("proxy")
             if (proxy != null) {
                 if (proxy.length > 300 || !Regex("[a-zA-Z0-9.\\[\\]:_-]+:[0-9]{1,5}").matches(proxy) ||

@@ -35,6 +35,7 @@ final class VideoCatalogFeed extends ChangeNotifier {
   int _generation = 0;
   bool _disposed = false;
   CancelToken? _cancel;
+  Duration get _deadline => source is PublicVideoSource ? const Duration(seconds: 75) : const Duration(seconds: 30);
   bool _current(int g) => !_disposed && _generation == g;
 
   /// Refreshes official metadata; a transient failure keeps a prior valid list.
@@ -51,7 +52,7 @@ final class VideoCatalogFeed extends ChangeNotifier {
       final offered = await source
           .categories(cancel: cancel)
           .timeout(
-            const Duration(seconds: 30),
+            _deadline,
             onTimeout: () {
               cancel.cancel();
               throw TimeoutException('Video catalog deadline');
@@ -109,7 +110,7 @@ final class VideoCatalogFeed extends ChangeNotifier {
       final result = await source
           .page(selected, page: next, cursor: _cursor, cancel: cancel)
           .timeout(
-            const Duration(seconds: 30),
+            _deadline,
             onTimeout: () {
               cancel.cancel();
               throw TimeoutException('Video catalog deadline');

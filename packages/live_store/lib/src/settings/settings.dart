@@ -94,6 +94,21 @@ abstract final class Settings {
   /// Opt-in simultaneous audio in multiview; each cell keeps its room volume.
   static const multiviewMixAudio = BoolSetting('multiviewMixAudio', section: 'app', defaultValue: false);
 
+  /// Optional full-screen multiview chrome hiding; upgrades retain visible controls.
+  static const multiviewAutoHideControls = BoolSetting(
+    'multiviewAutoHideControls',
+    section: 'app',
+    defaultValue: false,
+  );
+
+  /// Physical corner of the full-screen controls, independent of video layout.
+  static const multiviewControlsCorner = StringSetting(
+    'multiviewControlsCorner',
+    section: 'app',
+    defaultValue: 'topLeft',
+    allowed: {'topLeft', 'topRight', 'bottomLeft', 'bottomRight'},
+  );
+
   /// Remembered display, empty for the current screen, unset before selection.
   static const multiviewProjectionDisplay = StringSetting(
     'multiviewProjectionDisplay',
@@ -2196,6 +2211,8 @@ abstract final class Settings {
     autoSwitchProbeAllFollows,
     autoSwitchFallback,
     multiviewMixAudio,
+    multiviewAutoHideControls,
+    multiviewControlsCorner,
     multiviewProjectionDisplay,
     tvMultiviewLayout,
     showSplashPage,
