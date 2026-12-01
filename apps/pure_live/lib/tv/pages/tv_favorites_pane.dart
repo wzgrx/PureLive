@@ -135,7 +135,9 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
             tvFocusFirst(_bodyFocus);
         bool enterFrom(GlobalKey<TvTabBarState> header) {
           _lastHeader = header;
-          if (_tagTabs.currentState?.focusRemembered() ?? false) return true;
+          // All/untagged remain available via Up from content. With no user
+          // tags they are equivalent, so keep the established one-Down entry.
+          if (tags.isNotEmpty && (_tagTabs.currentState?.focusRemembered() ?? false)) return true;
           return enter();
         }
 

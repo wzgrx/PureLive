@@ -12,6 +12,7 @@ import 'package:pure_live/shared/rooms/broadcast_information.dart';
 import 'package:pure_live/shared/rooms/room_live_alert.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/rooms/saved_queue_add.dart';
 import 'package:pure_live/tv/tv_navigation.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
@@ -236,6 +237,21 @@ class TvRoomDialog extends StatelessWidget {
                                 );
                               },
                             ),
+                    ),
+                  if (RoomToolsStore.reference(room) != null)
+                    TvButton(
+                      key: const ValueKey('tv-room-card-queue'),
+                      icon: AppIcons.add,
+                      label: i18n('room_queue_add_confirm'),
+                      onTap: () => Navigator.pop(
+                        context,
+                        TvRoomAction(
+                          key: const ValueKey('tv-add-queued-room'),
+                          icon: AppIcons.add,
+                          label: i18n('room_queue_add_confirm'),
+                          onSelected: () => unawaited(addSavedQueueRooms(store, [room])),
+                        ),
+                      ),
                     ),
                   if (supportsRoomArchives(room))
                     TvButton(

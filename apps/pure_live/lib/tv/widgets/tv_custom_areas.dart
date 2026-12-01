@@ -63,20 +63,4 @@ Widget buildTvAreaInput(
   VoidCallback submit,
   VoidCallback invalidate,
   bool enabled,
-) => ExcludeFocus(
-  excluding: !enabled,
-  child: IgnorePointer(
-    ignoring: !enabled,
-    child: ValueListenableBuilder<TextEditingValue>(
-      valueListenable: controller,
-      builder: (context, value, _) => TvInputField(
-        text: value.text,
-        hint: hint,
-        onEditingStarted: invalidate,
-        onSubmitted: (text) {
-          controller.text = text;
-        },
-      ),
-    ),
-  ),
-);
+) => TvDraftInputField(controller: controller, hint: hint, onEditingStarted: invalidate, enabled: enabled);

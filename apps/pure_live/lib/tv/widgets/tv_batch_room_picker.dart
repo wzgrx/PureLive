@@ -1,0 +1,202 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:live_core/live_core.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/rooms/room_picker.dart';
+import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/tv/tv_theme.dart';
+import 'package:pure_live/tv/widgets/tv_button.dart';
+import 'package:pure_live/tv/widgets/tv_dialogs.dart';
+import 'package:pure_live/tv/widgets/tv_room_row.dart';
+
+/// TV frame, native filtering and indexed grid over shared batch selection.
+Future<List<LiveRoom>?> pickTvStoredRooms(
+  BuildContext context, {
+  List<LiveRoom> sourceRooms = const [],
+  Set<String> excludedKeys = const {},
+  int maxSelected = 100,
+}) => showTvDialog<List<LiveRoom>>(
+  context,
+  builder: (_) => _TvBatchPicker(sourceRooms: sourceRooms, excludedKeys: excludedKeys, maxSelected: maxSelected),
+);
+
+class _TvBatchPicker extends StatefulWidget {
+  const new({required this.sourceRooms, required this.excludedKeys, required this.maxSelected});
+  final List<LiveRoom> sourceRooms;
+  final Set<String> excludedKeys;
+  final int maxSelected;
+  @override
+  State<_TvBatchPicker> createState() => _TvBatchPickerState();
+}
+
+class _TvBatchPickerState extends State<_TvBatchPicker> {
+  final _input = FocusNode(debugLabel: 'batch filter');
+  final _confirm = FocusNode(debugLabel: 'batch confirm');
+  final _selectAll = FocusNode(debugLabel: 'batch select all');
+  final _close = FocusNode(debugLabel: 'batch close');
+  final Map<PickerSource, FocusNode> _sources = {
+    for (final source in PickerSource.values) source: FocusNode(debugLabel: 'batch ${source.name}'),
+  };
+  final _rows = GlobalKey<TvRoomRowsState>();
+  PickerSource _source = PickerSource.follows;
+  String _query = '';
+  ValueChanged<String>? _queryChanged;
+  @override
+  void dispose() {
+    _input.dispose();
+    _confirm.dispose();
+    _selectAll.dispose();
+    _close.dispose();
+    for (final node in _sources.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _filter() async {
+    final changed = _queryChanged;
+    final value = await TvTextInput.prompt(context, title: i18n('room_picker_filter_hint'), text: _query);
+    if (mounted && value != null) changed?.call(value);
+  }
+
+  KeyEventResult _sourceKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      _input.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown && (_rows.currentState?.enter() ?? false)) {
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  KeyEventResult _footerKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final current = FocusManager.instance.primaryFocus;
+    if (current == _selectAll && event.logicalKey == LogicalKeyboardKey.arrowDown) {
+      (_confirm.canRequestFocus ? _confirm : _close).requestFocus();
+      return KeyEventResult.handled;
+    }
+    if ((current == _confirm || current == _selectAll || current == _close) &&
+        event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      _rows.currentState?.enter();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) => TvDialog(
+    key: const ValueKey('tv-batch-room-dialog'),
+    title: i18n('room_picker_batch_title'),
+    width: 720,
+    child: SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.65,
+      child: Shortcuts(
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.arrowDown): DirectionalFocusIntent(TraversalDirection.down),
+          SingleActivator(LogicalKeyboardKey.arrowUp): DirectionalFocusIntent(TraversalDirection.up),
+          SingleActivator(LogicalKeyboardKey.arrowLeft): DirectionalFocusIntent(TraversalDirection.left),
+          SingleActivator(LogicalKeyboardKey.arrowRight): DirectionalFocusIntent(TraversalDirection.right),
+        },
+        child: Focus(
+          onKeyEvent: _footerKey,
+          child: RoomPicker(
+            keyPrefix: 'tv-batch',
+            sourceRooms: widget.sourceRooms,
+            excludedKeys: widget.excludedKeys,
+            maxSelected: widget.maxSelected,
+            nativeScrolling: true,
+            onPicked: (_) {},
+            onPickedMany: (rooms) => Navigator.pop(context, rooms),
+            inputBuilder: (context, text, changed) {
+              _query = text;
+              _queryChanged = changed;
+              return const SizedBox.shrink();
+            },
+            sourcesBuilder: (context, current, sources, select) {
+              _source = current;
+              return Wrap(
+                spacing: 8,
+                children: [
+                  for (final source in sources)
+                    TvButton(
+                      focusNode: _sources[source],
+                      small: true,
+                      selected: current == source,
+                      onKey: _sourceKey,
+                      label: i18n(switch (source) {
+                        PickerSource.follows => 'favorites_title',
+                        PickerSource.history => 'room_picker_history_short',
+                        PickerSource.source => 'room_picker_source_short',
+                      }),
+                      onTap: () => select(source),
+                    ),
+                  TvButton(
+                    focusNode: _input,
+                    small: true,
+                    autofocus: true,
+                    selected: _query.isNotEmpty,
+                    label: i18n('room_picker_filter_short'),
+                    onTap: () => unawaited(_filter()),
+                    onKey: (node, event) {
+                      if (event is! KeyUpEvent && event.logicalKey == LogicalKeyboardKey.arrowDown) {
+                        _rows.currentState?.enter();
+                        return KeyEventResult.handled;
+                      }
+                      return KeyEventResult.ignored;
+                    },
+                  ),
+                ],
+              );
+            },
+            batchActionsBuilder: (context, count, limit, limited, selectAll, confirm) => Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    i18n('room_picker_selected_short', args: {'count': limited ? '$count/$limit' : '$count'}),
+                    style: TvScale.of(context).font(16),
+                  ),
+                  TvButton(focusNode: _close, label: i18n('cancel'), small: true, onTap: () => Navigator.pop(context)),
+                  TvButton(
+                    key: const ValueKey('tv-batch-select-all'),
+                    focusNode: _selectAll,
+                    label: i18n('room_picker_select_all'),
+                    small: true,
+                    onTap: selectAll,
+                  ),
+                  TvButton(
+                    key: const ValueKey('tv-batch-confirm-many'),
+                    focusNode: _confirm,
+                    label: i18n('room_picker_confirm_short'),
+                    small: true,
+                    kind: TvButtonKind.primary,
+                    onTap: confirm,
+                  ),
+                ],
+              ),
+            ),
+            listBuilder: (context, rooms, selected, pick) => TvRoomRows(
+              key: _rows,
+              rooms: rooms,
+              columns: 1,
+              onPicked: pick,
+              keyPrefix: 'tv-batch-pick',
+              subtitleOf: (room) => '${platformName(room.platform)} · ${room.roomId}',
+              selectedKeys: selected,
+              onLeaveUp: () => _sources[_source]!.requestFocus(),
+              onLeaveDown: _selectAll.requestFocus,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}

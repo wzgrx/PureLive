@@ -9,6 +9,35 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
+/// Optional native editor over the same local filter state.
+typedef RoomPickerInputBuilder = Widget Function(BuildContext context, String query, ValueChanged<String> changed);
+
+/// Native list navigation over the shared visible rooms and selection owner.
+typedef RoomPickerListBuilder = Widget Function(
+  BuildContext context,
+  List<LiveRoom> rooms,
+  Set<String> selected,
+  ValueChanged<LiveRoom> pick,
+);
+
+/// Native source controls over the shared current source.
+typedef RoomPickerSourcesBuilder = Widget Function(
+  BuildContext context,
+  PickerSource current,
+  List<PickerSource> sources,
+  ValueChanged<PickerSource> select,
+);
+
+/// A compact native action row; the shared owner still commits selection.
+typedef RoomPickerBatchActionsBuilder = Widget Function(
+  BuildContext context,
+  int count,
+  int limit,
+  bool limited,
+  VoidCallback selectAll,
+  VoidCallback? confirm,
+);
+
 /// Where the picker takes rooms from.
 enum PickerSource {
   /// Followed rooms.
@@ -16,6 +45,9 @@ enum PickerSource {
 
   /// Watch history.
   history,
+
+  /// The explicit source list the invoking live room was opened from.
+  source,
 }
 
 /// Orders picker rooms: playable first, then by audience (3.x
@@ -48,6 +80,7 @@ List<LiveRoom> pickerRooms(
   Set<String> realOnlinePlatforms = const {},
 }) {
   final words = query.trim().toLowerCase();
+  final seen = <String>{};
   final list =
       [
         for (final room in rooms)
@@ -56,7 +89,8 @@ List<LiveRoom> pickerRooms(
               (words.isEmpty ||
                   room.nick.toLowerCase().contains(words) ||
                   room.title.toLowerCase().contains(words) ||
-                  room.roomId.toLowerCase().contains(words)))
+                  room.roomId.toLowerCase().contains(words)) &&
+              seen.add(room.identityKey))
             room,
       ]..sort(
         (a, b) => comparePickerRooms(
@@ -142,6 +176,14 @@ class RoomPicker extends ConsumerStatefulWidget {
     this.initialSource = PickerSource.follows,
     this.keyPrefix = 'room',
     this.excludedKeys = const {},
+    this.sourceRooms = const [],
+    this.onPickedMany,
+    this.maxSelected = 100,
+    this.inputBuilder,
+    this.listBuilder,
+    this.sourcesBuilder,
+    this.batchActionsBuilder,
+    this.nativeScrolling = false,
     super.key,
   });
 
@@ -163,6 +205,30 @@ class RoomPicker extends ConsumerStatefulWidget {
   /// Identities this action cannot choose, such as its own anchor or members.
   final Set<String> excludedKeys;
 
+  /// Current explicit browsing list; no background discovery is performed.
+  final List<LiveRoom> sourceRooms;
+
+  /// Enables persistent selection across source tabs and filters.
+  final ValueChanged<List<LiveRoom>>? onPickedMany;
+
+  /// The destination's remaining capacity.
+  final int maxSelected;
+
+  /// Native input wrapper, without changing filtering semantics.
+  final RoomPickerInputBuilder? inputBuilder;
+
+  /// Native list navigation; selection and filtering stay in this owner.
+  final RoomPickerListBuilder? listBuilder;
+
+  /// Native platform source controls.
+  final RoomPickerSourcesBuilder? sourcesBuilder;
+
+  /// Native compact actions over the same selected identities.
+  final RoomPickerBatchActionsBuilder? batchActionsBuilder;
+
+  /// Native grids own their scrolling; ordinary pickers retain IME-safe wrapping.
+  final bool nativeScrolling;
+
   @override
   ConsumerState<RoomPicker> createState() => _RoomPickerState();
 }
@@ -170,6 +236,44 @@ class RoomPicker extends ConsumerStatefulWidget {
 class _RoomPickerState extends ConsumerState<RoomPicker> {
   late PickerSource _source = widget.initialSource;
   String _query = '';
+  final Map<String, LiveRoom> _selected = {};
+  bool _committing = false;
+  bool _limitReached = false;
+  List<LiveRoom> _visibleRooms = const [];
+  bool get _batch => widget.onPickedMany != null;
+  void _toggle(LiveRoom room) {
+    if (!_batch) {
+      widget.onPicked(room);
+      return;
+    }
+    setState(() {
+      _limitReached = false;
+      if (_selected.remove(room.identityKey) != null) return;
+      if (_selected.length >= widget.maxSelected) {
+        _limitReached = true;
+        return;
+      }
+      _selected[room.identityKey] = room;
+    });
+  }
+
+  void _toggleAll(List<LiveRoom> rooms) => setState(() {
+    _limitReached = false;
+    if (rooms.every((room) => _selected.containsKey(room.identityKey))) {
+      for (final room in rooms) {
+        _selected.remove(room.identityKey);
+      }
+    } else {
+      for (final room in rooms) {
+        if (_selected.containsKey(room.identityKey)) continue;
+        if (_selected.length >= widget.maxSelected) {
+          _limitReached = true;
+          break;
+        }
+        _selected[room.identityKey] = room;
+      }
+    }
+  });
   late Stream<List<LiveRoom>> _rooms = _streamFor(_source);
 
   Stream<List<LiveRoom>> _streamFor(PickerSource source) {
@@ -177,6 +281,7 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
     return switch (source) {
       PickerSource.follows => store.follows.watchAll(),
       PickerSource.history => store.history.watchAll(),
+      PickerSource.source => Stream.value(widget.sourceRooms),
     };
   }
 
@@ -184,6 +289,7 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
     if (source == _source) return;
     setState(() {
       _source = source;
+      _visibleRooms = const [];
       _rooms = _streamFor(source);
     });
   }
@@ -208,39 +314,52 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
         ?widget.header,
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
-          child: TextField(
-            key: ValueKey('${widget.keyPrefix}-picker-search'),
-            onChanged: (value) => setState(() => _query = value),
-            style: theme.textTheme.bodyMedium?.copyWith(fontSize: theme.textTheme.bodyLarge?.fontSize),
-            decoration: InputDecoration(
-              isDense: true,
-              prefixIcon: const Icon(AppIcons.search, size: 20),
-              hintText: i18n('room_picker_filter_hint'),
-              filled: true,
-              fillColor: scheme.surfaceContainerLow,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: scheme.outlineVariant),
+          child:
+              widget.inputBuilder?.call(context, _query, (value) => setState(() => _query = value)) ??
+              TextField(
+                key: ValueKey('${widget.keyPrefix}-picker-search'),
+                onChanged: (value) => setState(() => _query = value),
+                style: theme.textTheme.bodyMedium?.copyWith(fontSize: theme.textTheme.bodyLarge?.fontSize),
+                decoration: InputDecoration(
+                  isDense: true,
+                  prefixIcon: const Icon(AppIcons.search, size: 20),
+                  hintText: i18n('room_picker_filter_hint'),
+                  filled: true,
+                  fillColor: scheme.surfaceContainerLow,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: scheme.outlineVariant),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: scheme.outlineVariant),
+                  ),
+                ),
               ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: scheme.outlineVariant),
-              ),
-            ),
-          ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-          child: Wrap(
-            spacing: 8,
-            children: [tab(PickerSource.follows, i18n('favorites_title')), tab(PickerSource.history, i18n('history'))],
-          ),
+          child:
+              widget.sourcesBuilder?.call(context, _source, [
+                PickerSource.follows,
+                PickerSource.history,
+                if (widget.sourceRooms.isNotEmpty) PickerSource.source,
+              ], _select) ??
+              Wrap(
+                spacing: 8,
+                children: [
+                  tab(PickerSource.follows, i18n('favorites_title')),
+                  tab(PickerSource.history, i18n('history')),
+                  if (widget.sourceRooms.isNotEmpty) tab(PickerSource.source, i18n('room_picker_source')),
+                ],
+              ),
         ),
         Expanded(
           child: StreamBuilder<List<LiveRoom>>(
             key: ValueKey(_source),
             stream: _rooms,
             builder: (context, snapshot) {
+              _visibleRooms = const [];
               if (snapshot.hasError) {
                 return AppStatusView(
                   type: AppStatusType.error,
@@ -260,6 +379,7 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
                 preferRealOnline: preferRealOnline,
                 realOnlinePlatforms: realOnline,
               );
+              _visibleRooms = rooms;
               if (rooms.isEmpty) {
                 return AppStatusView(
                   type: AppStatusType.empty,
@@ -269,30 +389,95 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
                   subtitle: i18n('multiview_no_rooms_subtitle'),
                 );
               }
-              return ListView.builder(
-                key: ValueKey('${widget.keyPrefix}-picker-list'),
-                padding: const EdgeInsets.only(bottom: 16),
-                itemExtent: _RoomTile.extent(context),
-                itemCount: rooms.length,
-                itemBuilder: (context, index) {
-                  final room = rooms[index];
-                  return _RoomTile(
-                    room: room,
-                    keyPrefix: widget.keyPrefix,
-                    shownIn: shownIn?.call(room),
-                    onTap: () => widget.onPicked(room),
+              final list =
+                  widget.listBuilder?.call(context, rooms, Set.unmodifiable(_selected.keys), _toggle) ??
+                  ListView.builder(
+                    key: ValueKey('${widget.keyPrefix}-picker-list'),
+                    padding: const EdgeInsets.only(bottom: 16),
+                    itemExtent: _RoomTile.extent(context),
+                    itemCount: rooms.length,
+                    itemBuilder: (context, index) {
+                      final room = rooms[index];
+                      return _RoomTile(
+                        room: room,
+                        keyPrefix: widget.keyPrefix,
+                        shownIn: shownIn?.call(room),
+                        selected: _batch ? _selected.containsKey(room.identityKey) : null,
+                        onTap: () => _toggle(room),
+                      );
+                    },
                   );
-                },
+              return Column(
+                children: [
+                  Expanded(child: list),
+                  if (_batch && widget.batchActionsBuilder == null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton(
+                          key: ValueKey('${widget.keyPrefix}-select-all'),
+                          onPressed: () => _toggleAll(rooms),
+                          child: Text(i18n('favorite_select_shown')),
+                        ),
+                      ),
+                    ),
+                ],
               );
             },
           ),
         ),
+        if (_batch && widget.batchActionsBuilder != null)
+          widget.batchActionsBuilder!(
+            context,
+            _selected.length,
+            widget.maxSelected,
+            _limitReached,
+            () => _toggleAll(_visibleRooms),
+            _committing || _selected.isEmpty
+                ? null
+                : () {
+                    setState(() => _committing = true);
+                    widget.onPickedMany!(List.unmodifiable(_selected.values));
+                  },
+          ),
+        if (_batch && widget.batchActionsBuilder == null)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Text(
+                  i18n(
+                    _limitReached ? 'room_picker_limit' : 'favorite_selected_count',
+                    args: {'count': '${_limitReached ? widget.maxSelected : _selected.length}'},
+                  ),
+                ),
+                DialogActionButton(
+                  key: ValueKey('${widget.keyPrefix}-confirm-many'),
+                  label: i18n('room_picker_confirm_many'),
+                  onPressed: _committing || _selected.isEmpty
+                      ? null
+                      : () {
+                          setState(() => _committing = true);
+                          widget.onPickedMany!(List.unmodifiable(_selected.values));
+                        },
+                ),
+              ],
+            ),
+          ),
       ],
     );
+    if (widget.nativeScrolling) return picker;
     // Too short for the search, the sources and a few rooms (a phone's
     // split screen, large text; A04.1): the whole picker scrolls instead of
     // squeezing the list away.
-    final least = MediaQuery.textScalerOf(context).scale(140) + 3 * _RoomTile.extent(context);
+    final least =
+        MediaQuery.textScalerOf(context).scale(_batch ? 220 : 140) +
+        3 * (_RoomTile.extent(context)) +
+        (_batch ? 48 : 0);
     return LayoutBuilder(
       builder: (context, constraints) {
         final height = constraints.hasBoundedHeight ? math.max(constraints.maxHeight, least) : least;
@@ -312,7 +497,7 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
 }
 
 class _RoomTile extends StatelessWidget {
-  const new({required this.room, required this.keyPrefix, required this.shownIn, required this.onTap});
+  const new({required this.room, required this.keyPrefix, required this.shownIn, required this.onTap, this.selected});
 
   /// 56 high, or as high as its two lines and padding when larger font
   /// settings or system text make them taller (A01.2).
@@ -330,6 +515,7 @@ class _RoomTile extends StatelessWidget {
   final LiveRoom room;
   final String keyPrefix;
   final int? shownIn;
+  final bool? selected;
   final VoidCallback onTap;
 
   @override
@@ -383,7 +569,15 @@ class _RoomTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (shownIn case final index?)
+            if (selected case final checked?)
+              Semantics(
+                checked: checked,
+                child: Icon(
+                  checked ? AppIcons.choiceOn : AppIcons.choiceOff,
+                  color: checked ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+              )
+            else if (shownIn case final index?)
               Container(
                 key: ValueKey('$keyPrefix-shown-${room.identityKey}'),
                 height: 22,
@@ -467,3 +661,31 @@ Future<LiveRoom?> pickStoredRoom(
     ),
   );
 }
+
+/// Picks a batch from follows, history or the caller's current source list.
+Future<List<LiveRoom>?> pickStoredRooms(
+  BuildContext context, {
+  List<LiveRoom> sourceRooms = const [],
+  Set<String> excludedKeys = const {},
+  int maxSelected = 100,
+  String keyPrefix = 'room-batch',
+}) => showAppDialog<List<LiveRoom>>(
+  context: context,
+  builder: (dialog) => AppDialog(
+    title: i18n('room_picker_batch_title'),
+    wide: true,
+    scrollable: false,
+    content: SizedBox(
+      height: MediaQuery.sizeOf(dialog).height * 0.7,
+      child: RoomPicker(
+        keyPrefix: keyPrefix,
+        sourceRooms: sourceRooms,
+        excludedKeys: excludedKeys,
+        maxSelected: maxSelected,
+        onPicked: (_) {},
+        onPickedMany: (rooms) => Navigator.pop(dialog, rooms),
+      ),
+    ),
+    actions: const [DialogCancelButton()],
+  ),
+);

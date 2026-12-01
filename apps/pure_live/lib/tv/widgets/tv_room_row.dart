@@ -16,7 +16,16 @@ import 'package:pure_live/tv/widgets/tv_room_dialog.dart';
 /// A09.3): the avatar, the streamer, the platform and the last title.
 class TvRoomRow extends StatelessWidget {
   /// Creates the row of [room].
-  const new({required this.room, this.subtitle, this.onTap, this.onLongPress, this.onKey, this.focusNode, super.key});
+  const new({
+    required this.room,
+    this.subtitle,
+    this.onTap,
+    this.onLongPress,
+    this.onKey,
+    this.focusNode,
+    this.trailing,
+    super.key,
+  });
 
   /// The room.
   final LiveRoom room;
@@ -36,6 +45,9 @@ class TvRoomRow extends StatelessWidget {
 
   /// The grid's node.
   final FocusNode? focusNode;
+
+  /// Optional selection/status adornment, reserved outside the text column.
+  final Widget? trailing;
 
   /// The height of a row at [scale].
   static double heightFor(TvScale scale) =>
@@ -92,6 +104,7 @@ class TvRoomRow extends StatelessWidget {
                 ],
               ),
             ),
+            if (trailing case final adornment?) ...[SizedBox(width: scale.px(8)), adornment],
           ],
         ),
       ),
@@ -107,6 +120,9 @@ class TvRoomRows extends ConsumerStatefulWidget {
   const new({
     required this.rooms,
     this.onLeaveUp,
+    this.onLeaveDown,
+    this.selectedKeys,
+    this.keyPrefix = 'tv-room-row',
     this.onEndReached,
     this.subtitleOf,
     this.onPicked,
@@ -122,6 +138,15 @@ class TvRoomRows extends ConsumerStatefulWidget {
 
   /// One column for compact dialogs; normal follows retain two.
   final int columns;
+
+  /// A batch picker marks the same identities without changing native focus.
+  final Set<String>? selectedKeys;
+
+  /// Default keys preserve every existing TV room list.
+  final String keyPrefix;
+
+  /// Optional footer after the final row.
+  final VoidCallback? onLeaveDown;
 
   /// Up on the first line.
   final VoidCallback? onLeaveUp;
@@ -159,13 +184,23 @@ class TvRoomRowsState extends ConsumerState<TvRoomRows> {
           crossSpacing: spacing,
           mainSpacing: spacing,
           onLeaveUp: widget.onLeaveUp,
+          onLeaveDown: widget.onLeaveDown,
           onEndReached: widget.onEndReached,
           itemBuilder: (context, index, node, onKey) {
             final room = widget.rooms[index];
             return TvRoomRow(
-              key: ValueKey('tv-room-row-${room.identityKey}'),
+              key: ValueKey('${widget.keyPrefix}-${room.identityKey}'),
               room: room,
               subtitle: widget.subtitleOf?.call(room),
+              trailing: widget.selectedKeys == null
+                  ? null
+                  : Semantics(
+                      checked: widget.selectedKeys!.contains(room.identityKey),
+                      child: Icon(
+                        widget.selectedKeys!.contains(room.identityKey) ? AppIcons.choiceOn : AppIcons.choiceOff,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
               focusNode: node,
               onKey: onKey,
               onTap: () {
