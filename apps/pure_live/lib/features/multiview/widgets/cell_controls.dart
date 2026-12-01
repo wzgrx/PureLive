@@ -7,6 +7,7 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
+import 'package:pure_live/features/multiview/widgets/cell_options.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/record/record_button.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
@@ -126,14 +127,23 @@ class MultiviewCellControls extends ConsumerWidget {
         // On a row of its own the volume's icon lines up with the room's
         // avatar, as before.
         final volumeRow = volume(lead: 20 - _start);
-        final gain = Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton.icon(
-            key: const ValueKey('multiview-control-gain'),
-            icon: const Icon(AppIcons.roomVolume),
-            label: Text(i18n('room_gain')),
-            onPressed: () => unawaited(showRoomGainDialog(context, settings: controller.store.settings, room: room)),
-          ),
+        final gain = Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            TextButton.icon(
+              key: const ValueKey('multiview-control-gain'),
+              icon: const Icon(AppIcons.roomVolume),
+              label: Text(i18n('room_gain')),
+              onPressed: () => unawaited(showRoomGainDialog(context, settings: controller.store.settings, room: room)),
+            ),
+            TextButton.icon(
+              key: const ValueKey('multiview-control-cell-options'),
+              icon: const Icon(AppIcons.settingsVideo),
+              label: Text(i18n('multiview_cell_options')),
+              onPressed: () => unawaited(showMultiviewCellOptions(context, controller, index)),
+            ),
+          ],
         );
         const indent = EdgeInsetsDirectional.only(start: _buttonInset);
         return Padding(

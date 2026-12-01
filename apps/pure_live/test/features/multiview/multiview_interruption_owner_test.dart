@@ -42,12 +42,28 @@ class _GatedRooms extends RoomsSite {
   }
 }
 
+class _RestoringRooms extends RoomsSite {
+  bool gate = false;
+  final entered = Completer<void>();
+  final finish = Completer<void>();
+  @override
+  Future<List<String>> getPlayUrls({required LiveRoom detail, required LivePlayQuality quality}) async {
+    if (gate) {
+      gate = false;
+      entered.complete();
+      await finish.future;
+    }
+    return await super.getPlayUrls(detail: detail, quality: quality);
+  }
+}
+
 MultiviewController create(
   LiveStore store,
   RoomsSite site,
   PlaybackInterruptionRegistry registry,
-  List<FakeEngine> engines,
-) => MultiviewController(
+  List<FakeEngine> engines, {
+  bool Function()? mayAct,
+}) => MultiviewController(
   siteOf: (_) => site,
   newSession: () {
     final engine = FakeEngine();
@@ -58,6 +74,7 @@ MultiviewController create(
   danmakuSupports: (_) => false,
   store: store,
   interruptions: registry,
+  mayActInForeground: mayAct,
 );
 void main() {
   setUpAll(loadStrings);
@@ -159,5 +176,35 @@ void main() {
     await lease.release();
     expect(engines.every((e) => e.opens.length == 1), isTrue);
     expect(controller.cells[1].room, isNull);
+  });
+  test('a foreground owner lost during a fresh cell restore cancels its late input', () async {
+    final store = await memoryStore();
+    final site = _RestoringRooms();
+    final registry = PlaybackInterruptionRegistry();
+    final engines = <FakeEngine>[];
+    var allowed = true;
+    final controller = create(store, site, registry, engines, mayAct: () => allowed);
+    addTearDown(() async {
+      controller.dispose();
+      await controller.retirement;
+      await store.close();
+    });
+    await controller.start();
+    await controller.assign(0, pickRoom('1'));
+    final lease = await registry.acquire();
+    site.gate = true;
+    final restoring = lease.release();
+    await site.entered.future;
+    allowed = false;
+    controller.reevaluateForegroundPolicy();
+    site.finish.complete();
+    await restoring;
+    expect(engines.single.opens, hasLength(1));
+    expect(controller.interruptionHeld, isFalse);
+    allowed = true;
+    controller.reevaluateForegroundPolicy();
+    await controller.togglePlay(0);
+    expect(engines.single.opens, hasLength(2));
+    expect(controller.cells.first.room?.roomId, '1');
   });
 }

@@ -42,7 +42,7 @@ void main() {
     expect(visibleRailRange(count: 0, offset: 0, viewport: 300, extent: 100), (0, 0));
   });
 
-  test('portrait: 16:9 cells as tall as the width wants; 1×2 one above the other (c2)', () {
+  test('portrait: 16:9 cells; explicitly stacked two-view and focus geometry', () {
     final quad = WallGeometry.of(MultiviewLayout.quad, width: 393);
     expect(quad.cells, hasLength(4));
     _expect16by9(quad.cells);
@@ -51,7 +51,7 @@ void main() {
     expect(quad.cells[1].left, greaterThan(quad.cells[0].right));
     expect(quad.cells[2].top, greaterThan(quad.cells[0].bottom));
 
-    final dual = WallGeometry.of(MultiviewLayout.dual, width: 393, height: 364);
+    final dual = WallGeometry.of(MultiviewLayout.stacked, width: 393, height: 364);
     _expect16by9(dual.cells);
     expect(dual.cells[1].top, greaterThan(dual.cells[0].bottom), reason: 'above each other');
     expect(dual.cells[0].left, dual.cells[1].left);
@@ -83,5 +83,16 @@ void main() {
     expect(focus.rail!.left, greaterThan(focus.cells.single.right));
     expect(focus.rail!.height, moreOrLessEquals(focus.cells.single.height));
     expect(focus.rail!.width / (focus.railExtent - 3), moreOrLessEquals(16 / 9, epsilon: 0.01));
+  });
+  test('explicit horizontal and vertical two-view never silently exchange directions', () {
+    for (final size in [const Size(393, 852), const Size(1280, 800), const Size(740, 360)]) {
+      final horizontal = WallGeometry.of(MultiviewLayout.dual, width: size.width, height: size.height);
+      final vertical = WallGeometry.of(MultiviewLayout.stacked, width: size.width, height: size.height);
+      _expect16by9([...horizontal.cells, ...vertical.cells]);
+      expect(horizontal.cells[1].left, greaterThan(horizontal.cells[0].right));
+      expect(horizontal.cells[1].top, horizontal.cells[0].top);
+      expect(vertical.cells[1].top, greaterThan(vertical.cells[0].bottom));
+      expect(vertical.cells[1].left, vertical.cells[0].left);
+    }
   });
 }

@@ -37,6 +37,18 @@ Map<String, Object?>? multiviewSessionOf(Object? value) {
     if (layout is String) 'layout': layout,
     'smallCellsLowQuality': value['smallCellsLowQuality'] == true,
     'danmaku': value['danmaku'] == true,
+    if (value['danmakuScope'] == 'all') 'danmakuScope': 'all',
+    if (value['cellOptions'] case final List<Object?> options)
+      'cellOptions': [
+        for (final raw in options.take(9))
+          if (raw is Map)
+            {
+              'danmaku': raw['danmaku'] != false,
+              if (raw['fit'] case final int fit when fit >= 0 && fit <= 5) 'fit': fit,
+            }
+          else
+            {'danmaku': true},
+      ],
     'rooms': [
       for (final room in rooms as List? ?? const [])
         if (room is Map) {for (final MapEntry(:key, :value) in room.entries) '$key': value} else null,
