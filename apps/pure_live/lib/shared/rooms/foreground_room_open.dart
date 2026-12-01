@@ -42,6 +42,7 @@ final class ForegroundRoomOpener {
   final InterruptingRoomNavigation Function(LiveRoom room, {required bool replace, required bool appointment}) navigate;
   Future<void> _tail = Future.value();
   PlaybackInterruptionLease? _lease;
+  final _cancelled = <({Object page, PlaybackInterruptionLease lease})>[];
   Object? _origin;
   Object? _child;
   int _generation = 0;
@@ -55,60 +56,63 @@ final class ForegroundRoomOpener {
   }
 
   /// Completes after the destination is applied, not after the user leaves it.
-  Future<void> open(LiveRoom room, {bool appointment = true}) => _serial(() async {
-    if (_disposed || !foreground() || !canOpen()) throw const RoomOpenDeferred();
-    await _finishIfReady();
-    final before = currentPage();
-    if (before == null) throw const RoomOpenDeferred();
-    if (_lease != null && !identical(before, _child)) throw const RoomOpenDeferred();
-    bool unchanged() => !_disposed && foreground() && canOpen() && identical(currentPage(), before);
-    _applying = true;
-    PlaybackInterruptionLease? acquired;
-    try {
-      acquired = await registry.acquire(mayRollbackResume: unchanged);
-      if (!unchanged()) {
-        await acquired.release(resume: !_disposed && identical(currentPage(), before));
+  Future<void> open(LiveRoom room, {bool appointment = true, Future<bool> Function()? stillExpected}) => _serial(
+    () async {
+      if (_disposed || !foreground() || !canOpen()) throw const RoomOpenDeferred();
+      await _finishIfReady();
+      final before = currentPage();
+      if (before == null) throw const RoomOpenDeferred();
+      if (_lease != null && !identical(before, _child)) throw const RoomOpenDeferred();
+      bool unchanged() => !_disposed && foreground() && canOpen() && identical(currentPage(), before);
+      _applying = true;
+      PlaybackInterruptionLease? acquired;
+      try {
+        acquired = await registry.acquire(mayRollbackResume: unchanged);
+        final expected = unchanged() && (stillExpected == null || await stillExpected());
+        if (!expected || !unchanged()) {
+          await _rollbackCandidate(acquired, before);
+          acquired = null;
+          throw const RoomOpenDeferred();
+        }
+        final replacement = _lease != null;
+        final generation = ++_generation;
+        final navigation = navigate(room, replace: replacement, appointment: appointment);
+        await navigation.applied;
+        final destination = currentPage();
+        if (destination == null || identical(destination, before)) throw StateError('Room navigation was not applied');
+        if (_lease case final lease?) {
+          lease.absorb(acquired);
+        } else {
+          _lease = acquired;
+          _origin = before;
+        }
         acquired = null;
-        throw const RoomOpenDeferred();
+        _child = destination;
+        _retired = false;
+        unawaited(
+          navigation.retired.then<void>(
+            (_) {
+              if (_disposed || generation != _generation) return;
+              _retired = true;
+              conditionsChanged();
+            },
+            onError: (Object error, StackTrace stack) {
+              log('Interrupting room retirement failed', name: 'RoomSchedule', error: error.runtimeType);
+              if (_disposed || generation != _generation) return;
+              unawaited(_serial(() => _release(resume: false)));
+            },
+          ),
+        );
+      } on Object {
+        if (acquired != null) await _rollbackCandidate(acquired, before);
+        if (_lease != null && !identical(currentPage(), before)) await _release(resume: false);
+        rethrow;
+      } finally {
+        _applying = false;
       }
-      final replacement = _lease != null;
-      final generation = ++_generation;
-      final navigation = navigate(room, replace: replacement, appointment: appointment);
-      await navigation.applied;
-      final destination = currentPage();
-      if (destination == null || identical(destination, before)) throw StateError('Room navigation was not applied');
-      if (_lease case final lease?) {
-        lease.absorb(acquired);
-      } else {
-        _lease = acquired;
-        _origin = before;
-      }
-      acquired = null;
-      _child = destination;
-      _retired = false;
-      unawaited(
-        navigation.retired.then<void>(
-          (_) {
-            if (_disposed || generation != _generation) return;
-            _retired = true;
-            conditionsChanged();
-          },
-          onError: (Object error, StackTrace stack) {
-            log('Interrupting room retirement failed', name: 'RoomSchedule', error: error.runtimeType);
-            if (_disposed || generation != _generation) return;
-            unawaited(_serial(() => _release(resume: false)));
-          },
-        ),
-      );
-    } on Object {
-      if (acquired != null) await acquired.release(resume: !_disposed && identical(currentPage(), before));
-      if (_lease != null && !identical(currentPage(), before)) await _release(resume: false);
-      rethrow;
-    } finally {
-      _applying = false;
-    }
-    await _finishIfReady();
-  });
+      await _finishIfReady();
+    },
+  );
 
   /// Called after top-page, modal and foreground changes. Never navigates Back.
   void conditionsChanged() {
@@ -120,7 +124,25 @@ final class ForegroundRoomOpener {
     );
   }
 
+  Future<void> _rollbackCandidate(PlaybackInterruptionLease lease, Object page) async {
+    if (!_disposed && identical(currentPage(), page) && (!foreground() || !canOpen())) {
+      _cancelled.add((page: page, lease: lease));
+      return;
+    }
+    await lease.release(resume: !_disposed && foreground() && canOpen() && identical(currentPage(), page));
+  }
+
+  Future<void> _restoreCancelled() async {
+    for (final item in _cancelled.toList()) {
+      final same = identical(currentPage(), item.page);
+      if (!_disposed && same && (!foreground() || !canOpen())) continue;
+      _cancelled.remove(item);
+      await item.lease.release(resume: !_disposed && same && foreground() && canOpen());
+    }
+  }
+
   Future<void> _finishIfReady() async {
+    await _restoreCancelled();
     if (_lease == null) return;
     final page = currentPage();
     if (identical(page, _child)) return;
@@ -145,6 +167,9 @@ final class ForegroundRoomOpener {
   Future<void> dispose() {
     _disposed = true;
     _generation++;
-    return _serial(() => _release(resume: false));
+    return _serial(() async {
+      await _restoreCancelled();
+      await _release(resume: false);
+    });
   }
 }

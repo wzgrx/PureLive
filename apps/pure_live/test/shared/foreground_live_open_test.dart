@@ -22,7 +22,7 @@ void main() {
       store: store,
       foreground: () => foreground,
       canOpen: () => !modal,
-      openRoom: (_) async {
+      openRoom: (_, stillExpected) async {
         count++;
         if (!opened.isCompleted) opened.complete();
       },
@@ -56,7 +56,7 @@ void main() {
       store: store,
       foreground: () => true,
       canOpen: () => true,
-      openRoom: (_) async {
+      openRoom: (_, stillExpected) async {
         if (++count == 1) throw const RoomOpenDeferred();
         opened.complete();
       },
@@ -68,5 +68,33 @@ void main() {
     await store.roomLiveOpen.observeVerified(room, DateTime.now(), await store.roomLiveOpen.ticketsFor(room));
     await opened.future.timeout(const Duration(seconds: 5));
     expect(count, 2);
+  });
+  test('a rule paused during native retirement revokes the consumer navigation predicate', () async {
+    final store = await LiveStore.memory(cipher: FakeCipher());
+    await store.settings.set(Settings.autoRefreshFavorite, true);
+    final room = LiveRoom(platform: SiteIds.bilibili, roomId: '1', liveStatus: LiveStatus.live);
+    await store.roomLiveOpen.put(RoomLiveOpenRule.room(id: 'one', target: room));
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    var navigated = 0;
+    final consumer = ForegroundLiveOpen(
+      store: store,
+      foreground: () => true,
+      canOpen: () => true,
+      openRoom: (room, stillExpected) async {
+        entered.complete();
+        await release.future;
+        if (!await stillExpected()) throw const RoomOpenDeferred();
+        navigated++;
+      },
+    )..start();
+    await store.roomLiveOpen.observeVerified(room, DateTime.now(), await store.roomLiveOpen.ticketsFor(room));
+    await entered.future.timeout(const Duration(seconds: 5));
+    await store.roomLiveOpen.setEnabled('one', false);
+    release.complete();
+    await consumer.dispose();
+    expect(navigated, 0);
+    expect((await store.roomLiveOpen.all()).single.enabled, isFalse);
+    await store.close();
   });
 }

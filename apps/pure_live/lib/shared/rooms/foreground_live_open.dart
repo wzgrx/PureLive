@@ -27,7 +27,7 @@ final class ForegroundLiveOpen {
   final bool Function() canOpen;
 
   /// Completes once the shared room opener applies navigation.
-  final Future<void> Function(LiveRoom room) openRoom;
+  final Future<void> Function(LiveRoom room, Future<bool> Function() stillExpected) openRoom;
   final DateTime Function() _now;
   StreamSubscription<void>? _changes;
   StreamSubscription<List<RoomLiveOpenRule>>? _rules;
@@ -77,14 +77,16 @@ final class ForegroundLiveOpen {
             break;
           }
           try {
-            await openRoom(claim.room);
+            await openRoom(claim.room, () => store.roomLiveOpen.isCurrentClaim(claim, _now()));
             await store.roomLiveOpen.finish(claim);
           } on RoomOpenDeferred {
             _retry?.cancel();
-            _retry = Timer(const Duration(seconds: 1), () {
-              _retry = null;
-              conditionsChanged();
-            });
+            if (!_disposed) {
+              _retry = Timer(const Duration(seconds: 1), () {
+                _retry = null;
+                conditionsChanged();
+              });
+            }
             await store.roomLiveOpen.finish(claim, deferred: true);
             return;
           } on Object catch (error, stack) {
