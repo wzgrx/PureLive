@@ -15,8 +15,49 @@ import 'multiview_support.dart';
 
 Future<void> _settle() => Future<void>.delayed(const Duration(milliseconds: 20));
 
+class _GatewayRoomsSite extends RoomsSite implements LivePlayUrlResolver, LivePlayRecoveryResolver {
+  new();
+  @override
+  Future<List<LivePlayQuality>> getPlayQualities({required LiveRoom detail}) async => const [
+    LivePlayQuality(quality: '蓝光', id: 400, data: 400),
+  ];
+  @override
+  Future<LivePlayUrlResolution> resolvePlayUrlsRaw({
+    required LiveRoom detail,
+    required LivePlayQuality quality,
+  }) async => LivePlayUrlResolution(urls: const ['https://a.example/400.flv'], appliedQualityData: 400, gateway: true);
+  @override
+  Future<LivePlayUrlResolution> resolvePlayUrlsForRecoveryRaw({
+    required LiveRoom detail,
+    required LivePlayQuality quality,
+  }) async => LivePlayUrlResolution(urls: const ['https://a.example/400.flv'], appliedQualityData: 400);
+}
+
 void main() {
   setUpAll(loadStrings);
+
+  test('gateway provenance clears in a cell after an otherwise identical ordinary recovery', () async {
+    final store = await memoryStore();
+    final engines = <FakeEngine>[];
+    final controller = multiviewController(store, _GatewayRoomsSite(), engines: engines);
+    try {
+      await controller.start();
+      await controller.assign(0, pickRoom('1'));
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(controller.cells.first.qualities.single.gateway, isTrue);
+      engines.single.emit(
+        const EngineError(
+          PlayerException(message: 'synthetic reset', type: PlayerErrorType.network, code: 'transport'),
+        ),
+      );
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(controller.cells.first.qualities.single.selectionId, 400);
+      expect(controller.cells.first.qualities.single.gateway, isFalse);
+    } finally {
+      controller.dispose();
+      await store.close();
+    }
+  });
 
   test('issue #87: mixed audio keeps per-room volumes, selection, mute and layouts', () async {
     final store = await memoryStore();

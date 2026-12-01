@@ -500,15 +500,8 @@ final class BilibiliSite extends LiveSite
   Future<List<LivePlayQuality>> getPlayQualities({required LiveRoom detail}) async {
     final data = (await _play(_longId(detail), 0)).data;
     if (data == null) return const [BilibiliApi.carouselQuality];
-    final qualities = BilibiliApi.qualities(data);
-    // Signed out: only the gateway serves Blu-ray and above (getRoomPlayInfo
-    // falls back to 250), so mark those tiers as guest previews in the menu.
-    // A signed-in viewer gets them directly, unmarked.
-    if (_uid(_current()) > 0) return qualities;
-    return [
-      for (final quality in qualities)
-        if (jsonInt(quality.data) case final qn? when qn >= BilibiliApi.bluRayQn) quality.withGateway() else quality,
-    ];
+    // Discovery does not establish which source will serve a selected tier.
+    return BilibiliApi.qualities(data);
   }
 
   @override
