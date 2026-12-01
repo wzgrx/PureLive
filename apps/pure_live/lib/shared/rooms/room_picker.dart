@@ -693,6 +693,7 @@ Future<LiveRoom?> pickStoredRoom(
 Future<List<LiveRoom>?> pickStoredRooms(
   BuildContext context, {
   List<LiveRoom> sourceRooms = const [],
+  PickerSource initialSource = PickerSource.follows,
   Set<String> excludedKeys = const {},
   int maxSelected = 100,
   String keyPrefix = 'room-batch',
@@ -706,6 +707,7 @@ Future<List<LiveRoom>?> pickStoredRooms(
       height: MediaQuery.sizeOf(dialog).height * 0.7,
       child: RoomPicker(
         keyPrefix: keyPrefix,
+        initialSource: initialSource,
         sourceRooms: sourceRooms,
         excludedKeys: excludedKeys,
         maxSelected: maxSelected,

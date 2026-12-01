@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_schedule_dialog.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/shared/rooms/saved_queue_add.dart';
@@ -145,6 +146,29 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
       ),
     );
     if (tag == null || !mounted) return;
+    if (!_live) {
+      final assignments = await _store.tags.assignments();
+      final members = [
+        for (final room in await _store.follows.all())
+          if (assignments[room.identityKey]?.contains(tag.id) ?? false) room,
+      ];
+      if (!mounted) return;
+      if (members.isEmpty) {
+        AppNavigator.toast(i18n('room_automation_empty_tag'));
+        return;
+      }
+      final picked = await pickStoredRooms(
+        context,
+        sourceRooms: members,
+        initialSource: PickerSource.source,
+        keyPrefix: 'schedule-tag',
+        maxSelected: RoomScheduleStore.maxSchedules,
+      );
+      if (!mounted || picked == null || picked.isEmpty) return;
+      final saved = await editRoomAppointments(context, _store.roomSchedules, picked);
+      if (mounted) AppNavigator.toast(i18n(saved ? 'room_schedule_saved' : 'cancel'));
+      return;
+    }
     final current = await _store.roomLiveOpen.all();
     if (current.any((r) => r.tagId == tag.id)) return;
     await _store.roomLiveOpen.put(
@@ -296,7 +320,7 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
         ),
         actions: [
           DialogCancelButton(label: i18n('close'), enabled: !_busy),
-          if (_live && _tags.isNotEmpty)
+          if (_tags.isNotEmpty)
             DialogActionButton(label: i18n('room_automation_tag'), onPressed: _busy ? null : () => unawaited(_tag())),
           DialogActionButton(
             key: const ValueKey('automation-add'),
