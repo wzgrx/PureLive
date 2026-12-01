@@ -137,6 +137,25 @@ void main() {
 
   Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
 
+  test('finite direct media ends without live recovery and restarts on the original native owner', () async {
+    final controller = controllerFor(
+      FakeSite(liveRoom(platform: SiteIds.iptv, status: LiveStatus.replay)),
+      danmakuSupported: false,
+    );
+    addTearDown(controller.dispose);
+    await controller.start();
+    await settle();
+    expect(engine.opens.single.onDemand, isTrue);
+    engine.emit(const EngineCompleted());
+    await settle();
+    expect(session.state.status, PlaybackStatus.completed);
+    expect(engine.opens, hasLength(1));
+    await controller.togglePlayback();
+    await settle();
+    expect(engine.opens, hasLength(1));
+    expect(session.state.status, isNot(PlaybackStatus.completed));
+  });
+
   test('manual-only tiers never shift automatic quality preferences', () {
     const ordinary = [
       LivePlayQuality(quality: '原画', id: 0),

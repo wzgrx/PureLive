@@ -5,6 +5,12 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
 
+/// Platforms with an implemented public creator-archive adapter.
+const supportedArchivePlatforms = <String>[SiteIds.huya, SiteIds.douyu, SiteIds.bilibili, SiteIds.soop, SiteIds.chzzk];
+
+/// Card actions depend on source capability, not the current live status.
+bool supportsRoomArchives(LiveRoom room) => supportedArchivePlatforms.contains(room.platform);
+
 /// In-memory ownership callbacks for the application's registered archive route.
 @immutable
 final class HuyaArchiveArguments {

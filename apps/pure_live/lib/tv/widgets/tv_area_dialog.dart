@@ -11,7 +11,7 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 
 /// What the area dialog offers.
-enum _AreaAction { open, follow, unfollow }
+enum _AreaAction { open, follow, unfollow, rename }
 
 /// The dialog of an area card (A17.3 c7 as changed by the cross-task rule of
 /// 2026-10-01: the unified card dialog of A17.1 c9, as the phone's
@@ -27,6 +27,8 @@ Future<void> showTvAreaDialog(BuildContext context, WidgetRef ref, LiveArea area
     subtitle: areaPlatformAndCategory(area),
     options: [
       TvChoice(value: _AreaAction.open, label: i18n('tv_area_open'), icon: TvIcons.menuAreas),
+      if (followed && area.platform == SiteIds.douyin)
+        TvChoice(value: _AreaAction.rename, label: i18n('custom_area_rename'), icon: AppIcons.edit),
       if (followed)
         TvChoice(value: _AreaAction.unfollow, label: i18n('unfollow'), icon: TvIcons.followArea)
       else
@@ -37,6 +39,15 @@ Future<void> showTvAreaDialog(BuildContext context, WidgetRef ref, LiveArea area
   final name = areaDisplayName(area);
   try {
     switch (action) {
+      case _AreaAction.rename:
+        final value = await TvTextInput.prompt(
+          context,
+          title: i18n('custom_area_rename'),
+          text: area.areaName,
+          maxLength: 120,
+        );
+        if (value == null || !context.mounted) return;
+        if (!await store.rename(area, value)) AppNavigator.toast(i18n('custom_area_follow_failed'));
       case _AreaAction.open:
         openArea(ref, area);
       case _AreaAction.follow:

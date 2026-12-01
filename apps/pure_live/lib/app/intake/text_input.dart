@@ -47,7 +47,7 @@ TextInputIntake createTextInputIntake({
   openRoom: openRoom,
   notify: notify,
   resource: (intent, cancel) =>
-      _resource(context, services.iptvImporter, intent, cancel, openRoom, openExternal ?? AppNavigator.openExternal),
+      _resource(context, services.iptvImporter, intent, cancel, openExternal ?? AppNavigator.openExternal),
 );
 
 /// Offers a recognized clipboard location without making a platform request.
@@ -77,7 +77,6 @@ Future<TextResourceResult> _resource(
   IptvImporter? importer,
   TextInputIntent intent,
   CancelToken cancel,
-  Future<void> Function(LiveRoom room) openRoom,
   Future<bool> Function(Uri uri) external,
 ) async {
   final location = intent.location!;
@@ -97,10 +96,7 @@ Future<TextResourceResult> _resource(
     case _Action.browser:
       return await external(Uri.parse(location)) ? TextResourceResult.opened : TextResourceResult.failed;
     case _Action.play:
-      unawaited(
-        openRoom(LiveRoom(platform: SiteIds.iptv, roomId: location, link: location, title: Uri.parse(location).host)),
-      );
-      return TextResourceResult.opened;
+      return TextResourceResult.play;
     case _Action.playlist || _Action.guide:
       if (importer == null) return TextResourceResult.failed;
       final guide = action == _Action.guide;

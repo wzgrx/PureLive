@@ -61,6 +61,7 @@ final class DouyinDanmakuArgs {
 /// whether the queried broadcast has ended.
 typedef DouyinRoom = ({
   LiveRoom room,
+  LiveArea? area,
   String? roomId,
   Map<String, dynamic>? streamUrl,
   String? userUniqueId,
@@ -497,10 +498,84 @@ abstract final class DouyinApi {
             ? (_variants(streamUrl).list.isEmpty ? LiveRestriction.unplayable : LiveRestriction.none)
             : null,
       ),
+      area: roomArea(room, roadMap: roadMap),
       roomId: _firstId([room['id_str'], room['id']]),
       streamUrl: streamUrl,
       userUniqueId: userUniqueId,
       sessionEnded: sessionEnded,
+    );
+  }
+
+  /// A validated explicit partition identity; URLs use alternating type/id
+  /// pairs, while API requests and saved areas use id,type.
+  static String? normalizePartitionId(String raw) {
+    final value = raw.trim();
+    bool id(String text) => RegExp(r'^[1-9][0-9]{0,23}$').hasMatch(text);
+    bool type(String text) => RegExp(r'^[0-9]{1,3}$').hasMatch(text);
+    final comma = value.split(',');
+    if (comma.length == 2 && id(comma[0].trim()) && type(comma[1].trim())) {
+      return '${comma[0].trim()},${comma[1].trim()}';
+    }
+    final pairs = value.split('_');
+    if (pairs.length < 2 || pairs.length > 12 || pairs.length.isOdd) return null;
+    for (var i = 0; i < pairs.length; i += 2) {
+      if (!type(pairs[i]) || !id(pairs[i + 1])) return null;
+    }
+    return '${pairs.last},${pairs[pairs.length - 2]}';
+  }
+
+  /// Parses only official web category links, without opening a room.
+  static LiveArea? categoryFromLink(String value, {String name = ''}) {
+    if (value.length > 4096) return null;
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null ||
+        !{'http', 'https'}.contains(uri.scheme) ||
+        uri.host.toLowerCase() != 'live.douyin.com' ||
+        uri.userInfo.isNotEmpty ||
+        (uri.hasPort && uri.port != 80 && uri.port != 443)) {
+      return null;
+    }
+    final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
+    if (segments.length != 2 || !{'category', 'categorynew'}.contains(segments.first)) return null;
+    final identity = normalizePartitionId(segments[1]);
+    if (identity == null) return null;
+    final pairs = segments[1].split('_');
+    return LiveArea(
+      platform: _site,
+      areaId: identity,
+      areaName: name.trim().isEmpty ? identity : name.trim(),
+      areaType: pairs.length > 2 ? '${pairs[1]},${pairs[0]}' : '',
+    );
+  }
+
+  /// The most specific API partition, keeping its type and parent identity.
+  /// An absent identity stays unknown instead of guessing from a room name.
+  static LiveArea? roomArea(Map<String, dynamic> room, {Object? roadMap}) {
+    final raw = roadMap ?? room['partition_road_map'] ?? room['partitionRoadMap'];
+    Map<String, dynamic>? unwrap(Object? node) {
+      final map = _map(node);
+      return _map(map?['partition']) ?? map;
+    }
+
+    final map = _map(raw);
+    final list = _list(raw);
+    final top = unwrap(map?['partition'] ?? map?['parent_partition'] ?? (list.isNotEmpty ? list.first : null));
+    var child = unwrap(map?['sub_partition'] ?? map?['child_partition'] ?? (list.length > 1 ? list.last : null));
+    for (var depth = 0; depth < 4; depth++) {
+      final deeper = unwrap(child?['sub_partition']);
+      if (deeper == null) break;
+      child = deeper;
+    }
+    final parent = _partition(top);
+    final selected = _partition(child) ?? parent;
+    if (selected == null || normalizePartitionId(selected.id) == null) return null;
+    final title = selected.name.isNotEmpty ? selected.name : _detailArea(room, map);
+    return LiveArea(
+      platform: _site,
+      areaId: selected.id,
+      areaName: title.isEmpty ? selected.id : title,
+      areaType: parent != null && parent.id != selected.id ? parent.id : '',
+      typeName: parent != null && parent.id != selected.id ? parent.name : '',
     );
   }
 

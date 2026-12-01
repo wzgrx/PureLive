@@ -1020,6 +1020,14 @@ List<SettingsEntry> _build() {
       keywords: ['长按', '切换直播间', '手势', 'long press', 'switch room'],
     )
     ..toggle(
+      'live_play_right_edge_switch',
+      'enable_live_play_right_edge_switch',
+      Settings.livePlayRightEdgeSwitchRoom,
+      AppIcons.switchRoom,
+      desc: 'enable_live_play_right_edge_switch_subtitle',
+      keywords: ['右缘', '边缘', '手势', '切换直播间', 'edge', 'swipe', 'switch room'],
+    )
+    ..toggle(
       'live_play_rewind',
       'enable_live_play_rewind',
       Settings.livePlayRewind,

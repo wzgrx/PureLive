@@ -1132,6 +1132,9 @@ class LiveRoomController extends ChangeNotifier {
     final archive = _archive;
     if (archive != null && session.state.status == PlaybackStatus.completed) {
       await archive.open(archive.video?.id ?? _archiveSelection!.recording.id, start: Duration.zero);
+    } else if (_room.isRecord && session.state.status == PlaybackStatus.completed) {
+      await session.seek(Duration.zero);
+      await session.resume();
     } else {
       await session.togglePlayPause();
     }

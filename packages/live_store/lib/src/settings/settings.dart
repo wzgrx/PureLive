@@ -586,6 +586,13 @@ abstract final class Settings {
     defaultValue: false,
   );
 
+  /// Opens the room panel after a deliberate leftward right-edge swipe.
+  static const livePlayRightEdgeSwitchRoom = BoolSetting(
+    'livePlayRightEdgeSwitchRoom',
+    section: 'player',
+    defaultValue: false,
+  );
+
   /// New (docs/A-界面设计/A07-直播间界面/A07.13-切换直播间面板/brief.md, docs/A-界面设计/A07-直播间界面/A07.13-切换直播间面板 c4; 3.x has no such
   /// setting): how the live room's "切换直播间" panel shows the rooms, kept
   /// from the panel's style button: `grid` (the default, 3.x's small cards,
@@ -2222,6 +2229,7 @@ abstract final class Settings {
     livePlayPickersInVideo,
     livePlayRewind,
     livePlayLongPressSwitchRoom,
+    livePlayRightEdgeSwitchRoom,
     roomSwitcherLayout,
     hideDanmaku,
     noEmojiMode,

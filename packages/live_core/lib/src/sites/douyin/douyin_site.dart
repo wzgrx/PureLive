@@ -60,7 +60,7 @@ const Map<String, String> _shortLinkHeaders = {
 @immutable
 final class DouyinRoomData {
   /// Creates the data.
-  const new({required this.webRid, required this.issuedAt, this.roomId, this.streamUrl});
+  const new({required this.webRid, required this.issuedAt, this.roomId, this.streamUrl, this.area});
 
   /// The room's lasting id.
   final String webRid;
@@ -70,6 +70,9 @@ final class DouyinRoomData {
 
   /// `room.stream_url` while live, else null.
   final Map<String, dynamic>? streamUrl;
+
+  /// The API partition identity, independent of its display title.
+  final LiveArea? area;
 
   /// When the detail was received.
   final DateTime issuedAt;
@@ -587,6 +590,7 @@ final class DouyinSite extends LiveSite
   /// kept, HEVC goes under `stream_data_h265`).
   static DouyinRoom _withHevc(DouyinRoom room, Map<String, dynamic> hevc) => (
     room: room.room,
+    area: room.area,
     roomId: room.roomId,
     streamUrl: DouyinApi.mergeHevc(room.streamUrl!, hevc),
     userUniqueId: room.userUniqueId,
@@ -635,7 +639,13 @@ final class DouyinSite extends LiveSite
     final broadcast = room.roomId;
     return room.room.copyWith(
       startedAt: room.room.startedAt ?? (room.room.isLiveNow && broadcast != null ? _startTimes[broadcast] : null),
-      data: DouyinRoomData(webRid: webRid, roomId: room.roomId, streamUrl: room.streamUrl, issuedAt: issuedAt),
+      data: DouyinRoomData(
+        webRid: webRid,
+        roomId: room.roomId,
+        streamUrl: room.streamUrl,
+        issuedAt: issuedAt,
+        area: room.area,
+      ),
       danmakuData: danmaku
           ? DouyinDanmakuArgs(
               webRid: webRid,

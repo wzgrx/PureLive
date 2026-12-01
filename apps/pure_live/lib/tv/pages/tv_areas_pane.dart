@@ -17,6 +17,7 @@ import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_area_card.dart';
 import 'package:pure_live/tv/widgets/tv_area_dialog.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
+import 'package:pure_live/tv/widgets/tv_custom_areas.dart';
 import 'package:pure_live/tv/widgets/tv_grid.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
 import 'package:pure_live/tv/widgets/tv_tabs.dart';
@@ -162,6 +163,16 @@ class _TvAreasPaneState extends ConsumerState<TvAreasPane> {
             ),
           ],
         ),
+        if (tab == SiteIds.douyin)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TvButton(
+              key: const ValueKey('tv-custom-area-add'),
+              small: true,
+              label: i18n('custom_area_title'),
+              onTap: () => unawaited(showTvCustomAreas(context)),
+            ),
+          ),
         Expanded(child: tab == SiteIds.iptv ? TvIptvPane(key: _iptv) : _platformAreas(tab)),
       ],
     );

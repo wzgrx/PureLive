@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
@@ -10,6 +12,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/areas/douyin_area_manager.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
 /// The tab to show among [siteIds]: [selectedSiteId] when it is still there,
@@ -161,7 +164,17 @@ class _FavoriteAreasViewState extends ConsumerState<FavoriteAreasView> with Tick
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('favorite_areas'))),
+      appBar: AppBar(
+        title: Text(i18n('favorite_areas')),
+        actions: [
+          IconButton(
+            key: const ValueKey('favorite-areas-custom-add'),
+            tooltip: i18n('custom_area_title'),
+            icon: const Icon(AppIcons.add),
+            onPressed: () => unawaited(showDouyinAreaManager(context)),
+          ),
+        ],
+      ),
       body: body,
     );
   }
