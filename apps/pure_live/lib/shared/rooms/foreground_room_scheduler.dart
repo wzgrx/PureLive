@@ -3,6 +3,7 @@ import 'dart:developer';
 
 import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
+import 'package:pure_live/shared/rooms/foreground_room_open.dart';
 
 /// Runs explicit room appointments while an eligible app window is active.
 /// Navigation remains owned by the app; this object never tries to wake a
@@ -121,7 +122,7 @@ final class ForegroundRoomScheduler {
     } on Object catch (error) {
       if (claimed case final task?) {
         try {
-          await (failClaim ?? releaseClaim)(task, now);
+          await (error is RoomOpenDeferred ? releaseClaim : failClaim ?? releaseClaim)(task, now);
         } on Object catch (failure) {
           log('Room schedule failure state could not be saved: ${failure.runtimeType}', name: 'RoomSchedule');
         }

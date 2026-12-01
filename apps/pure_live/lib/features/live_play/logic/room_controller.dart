@@ -26,6 +26,7 @@ import 'package:pure_live/shared/rooms/archive_playback.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/play_quality.dart';
 import 'package:pure_live/shared/rooms/playback_diagnostics.dart';
+import 'package:pure_live/shared/rooms/playback_interruption.dart';
 import 'package:pure_live/shared/rooms/playback_telemetry.dart';
 import 'package:pure_live/shared/rooms/room_gain.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
@@ -111,6 +112,7 @@ class LiveRoomController extends ChangeNotifier {
     this.mobile = false,
     this.archiveFactory,
     ArchiveSelection? initialArchive,
+    PlaybackInterruptionRegistry? interruptions,
     this.toast,
     this.sleepSessionOnStart = false,
     this.minuteLength = const Duration(minutes: 1),
@@ -126,6 +128,180 @@ class LiveRoomController extends ChangeNotifier {
     _archiveSelection = initialArchive;
     _filter = DanmakuMessageFilter(clock: _now)..shapeOf = chatTextShaper(emotes, _room.platform);
     _statusLines = DanmakuNoticeThrottle(clock: _now);
+    _unregisterInterruption = interruptions?.register(resource: session, owner: this, suspend: _suspendForInterruption);
+  }
+
+  VoidCallback? _unregisterInterruption;
+  bool _interrupted = false;
+  bool _initialized = false;
+  Future<void>? _startFuture;
+  bool _interruptionNeedsReload = false;
+  double? _interruptionVolumeOverride;
+  Object? _interruptionRestoring;
+  int _volumeIntentRevision = 0;
+  double? _heldVolumeIntent;
+  _RoomInterruption? _interruptionSnapshot;
+  _RoomInterruption? _pendingInterruptionRestore;
+
+  /// An explicit foreground interruption fences every old media operation.
+  bool get interruptionHeld => _interrupted;
+
+  Future<PlaybackInterruptionRestore?> _suspendForInterruption() async {
+    if (_disposed || _interrupted) return null;
+    final state = session.state;
+    final selection = _archiveSelection;
+    final part = _archive?.video?.id;
+    final position = _archive?.position ?? state.position;
+    final rate = _archive?.rate ?? 1.0;
+    final paused = state.status == PlaybackStatus.paused || state.status == PlaybackStatus.completed;
+    final reload =
+        _stage == RoomStage.loading ||
+        selection != null ||
+        _stage == RoomStage.playing &&
+            state.status != PlaybackStatus.error &&
+            state.status != PlaybackStatus.idle &&
+            state.status != PlaybackStatus.stopped;
+    final originalStage = _stage;
+    final originalKey = room.identityKey;
+    _interrupted = true;
+    _epoch++;
+    _opens++;
+    _archiveGeneration++;
+    _refreshTimer?.cancel();
+    _superChatTimer?.cancel();
+    _superChatTimer = null;
+    final hold = session.beginInterruption();
+    final snapshot = _RoomInterruption(
+      token: hold.token,
+      epoch: _epoch,
+      key: originalKey,
+      stage: originalStage,
+      selection: selection,
+      part: part,
+      position: position,
+      rate: rate,
+      paused: paused,
+      reload: reload,
+      volume: state.volume,
+      volumeRevision: _volumeIntentRevision,
+      lineId: state.line?.lineId,
+    );
+    _interruptionSnapshot = snapshot;
+    _notify();
+    try {
+      await _qualityScope.close();
+      await setDanmakuSuspended(suspended: true);
+      if (_archive case final archive?) await archive.record().catchError((Object _) {});
+      await _releaseArchive();
+      await hold.barrier;
+    } on Object {
+      await _restoreInterruption(snapshot, false);
+      rethrow;
+    }
+    Future<void> restore(bool resume) => _restoreInterruption(snapshot, resume);
+    return restore;
+  }
+
+  Future<void> _restoreInterruption(_RoomInterruption snapshot, bool resume) async {
+    if (!identical(_interruptionSnapshot, snapshot)) return;
+    final current = !_disposed && _epoch == snapshot.epoch && room.identityKey == snapshot.key;
+    final allowed = session.endInterruption(snapshot.token);
+    _interruptionSnapshot = null;
+    _interrupted = false;
+    if (_disposed) return;
+    _interruptionNeedsReload = true;
+    if (!current || !resume || !allowed || sleepTimerFinished) {
+      _notify();
+      return;
+    }
+    if (!snapshot.reload) {
+      _stage = snapshot.stage;
+      _armRefresh();
+      await setDanmakuSuspended(suspended: false);
+      _notify();
+      return;
+    }
+    if (mayAutoStart?.call() == false) {
+      _pendingInterruptionRestore = snapshot;
+      _startWhenBack = true;
+      _notify();
+      return;
+    }
+    await _restoreInterruptedMedia(snapshot);
+  }
+
+  Future<void> _restoreInterruptedMedia(_RoomInterruption snapshot) async {
+    if (_disposed || _interrupted || sleepTimerFinished) return;
+    final token = Object();
+    _interruptionRestoring = token;
+    final revision = _volumeIntentRevision;
+    final requestedVolume = revision == snapshot.volumeRevision
+        ? snapshot.volume
+        : _heldVolumeIntent ?? session.state.volume;
+    final volume = store.settings.get(Settings.globalVolumeMute) ? 0.0 : requestedVolume;
+    _interruptionVolumeOverride = snapshot.paused ? 0.0 : volume;
+    final expectedEpoch = _epoch + 1;
+    bool current() =>
+        !_disposed &&
+        !_interrupted &&
+        identical(_interruptionRestoring, token) &&
+        !sleepTimerFinished &&
+        _epoch == expectedEpoch;
+    try {
+      await session.setVolume(_interruptionVolumeOverride!);
+      if (!_initialized) {
+        await start();
+      } else if (snapshot.selection case final selection?) {
+        await playArchive(selection, partId: snapshot.part, start: snapshot.position);
+      } else {
+        await load(preservePause: snapshot.paused);
+      }
+      if (!current()) return;
+      if (snapshot.lineId case final lineId?) {
+        final index = (session.plan?.sources ?? const <PlaybackSource>[]).indexWhere(
+          (source) => source is LineSource && source.line.lineId == lineId,
+        );
+        if (index >= 0 && session.state.line?.lineId != lineId) await session.selectLine(index);
+      }
+      if (!current()) return;
+      if (_archive case final archive?) {
+        if (snapshot.position > Duration.zero) await archive.seek(snapshot.position);
+        if (!current()) return;
+        await archive.setRate(snapshot.rate);
+      } else if (_room.isRecord && snapshot.position > Duration.zero) {
+        await session.seek(snapshot.position);
+      }
+      if (!current()) return;
+      if (snapshot.paused) await session.pause();
+      if (!current()) return;
+      if (_volumeIntentRevision == revision) await session.setVolume(volume);
+      _interruptionNeedsReload = false;
+      await setDanmakuSuspended(suspended: false);
+    } finally {
+      if (identical(_interruptionRestoring, token)) {
+        _interruptionRestoring = null;
+        _interruptionVolumeOverride = null;
+      }
+    }
+  }
+
+  void _cancelInterruptionRestore() {
+    if (_interruptionRestoring == null) return;
+    _interruptionRestoring = null;
+    _interruptionVolumeOverride = null;
+    _epoch++;
+    _opens++;
+    _archiveGeneration++;
+    _qualityScope.cancel();
+    _interruptionNeedsReload = true;
+    unawaited(_releaseArchive());
+  }
+
+  void _armRefresh() {
+    if (_disposed || _interrupted || isArchive || refreshInterval <= Duration.zero || _refreshTimer?.isActive == true) {
+      return;
+    }
+    _refreshTimer = Timer.periodic(refreshInterval, (_) => unawaited(refreshDetail()));
   }
 
   /// The platform.
@@ -365,7 +541,7 @@ class LiveRoomController extends ChangeNotifier {
   }, author: _archiveSelection?.recording.author ?? '');
 
   void _archiveChanged() {
-    if (_disposed || _archive == null) return;
+    if (_disposed || _interrupted || _archive == null) return;
     final archive = _archive!;
     _failure = archive.error;
     _stage = archive.error != null
@@ -400,7 +576,8 @@ class LiveRoomController extends ChangeNotifier {
   }
 
   /// Stops live traffic and switches media on the same native playback owner.
-  Future<void> playArchive(ArchiveSelection selection) {
+  Future<void> playArchive(ArchiveSelection selection, {String? partId, Duration? start}) {
+    if (_interrupted) return Future.value();
     final generation = ++_archiveGeneration;
     _archiveSelection = selection;
     _filter.shapeOf = chatTextShaper(emotes, selection.recording.platform);
@@ -431,7 +608,7 @@ class LiveRoomController extends ChangeNotifier {
         chat.clear();
         _retractions.add(event);
       });
-      await archive.open(selection.recording.id);
+      await archive.open(partId ?? selection.recording.id, start: start);
       if (_disposed || generation != _archiveGeneration) return;
       if (_audioOnly) await session.setAudioOnly(enabled: true);
       _archiveChanged();
@@ -688,7 +865,15 @@ class LiveRoomController extends ChangeNotifier {
 
   /// Subscribes to the session's recoveries, danmaku and settings, loads
   /// the room and starts the periodic refresh.
-  Future<void> start() async {
+  Future<void> start() {
+    if (_disposed) return Future.value();
+    if (_interrupted) {
+      return Future.value();
+    }
+    return _startFuture ??= _start();
+  }
+
+  Future<void> _start() async {
     _subscriptions
       ..add(session.states.listen(_logRecovery))
       ..add(danmaku.events.listen(_onDanmaku))
@@ -738,6 +923,10 @@ class LiveRoomController extends ChangeNotifier {
       );
     }
     await _reloadFilter();
+    _initialized = true;
+    if (_interrupted) {
+      return;
+    }
     if (_archiveSelection case final selection?) {
       await playArchive(selection);
       return;
@@ -797,7 +986,14 @@ class LiveRoomController extends ChangeNotifier {
   /// `onInitPlayerState`). Also the "refresh room" action and the retry
   /// after a failed detail.
   Future<void> load({bool preservePause = false}) async {
-    if (_disposed) return;
+    if (_disposed || _interrupted) return;
+    if (_pendingInterruptionRestore case final pending?) {
+      _pendingInterruptionRestore = null;
+      await _restoreInterruptedMedia(pending);
+      return;
+    }
+    _interruptionNeedsReload = false;
+    _armRefresh();
     if (_archive case final archive?) {
       final paused = session.state.status == PlaybackStatus.paused;
       final at = archive.position;
@@ -853,7 +1049,7 @@ class LiveRoomController extends ChangeNotifier {
     await _startStream(epoch, preservePause: preservePause);
   }
 
-  bool _current(int epoch) => !_disposed && epoch == _epoch;
+  bool _current(int epoch) => !_disposed && !_interrupted && epoch == _epoch;
 
   /// The carousel video plays ([playCarousel]): the room is still not on
   /// air.
@@ -1020,6 +1216,7 @@ class LiveRoomController extends ChangeNotifier {
     // Visitor chat may need its own browser/handshake. Start it alongside
     // the first decoder open, rather than adding that cost after playback.
     if (!userChoice) unawaited(_syncDanmaku(force: true));
+    if (!_current(epoch)) return false;
     await session.open(
       PlaybackRequest(
         site: site.id,
@@ -1112,6 +1309,7 @@ class LiveRoomController extends ChangeNotifier {
   double _volume() {
     final settings = store.settings;
     if (settings.get(Settings.globalVolumeMute)) return 0;
+    if (_interruptionVolumeOverride case final volume?) return volume;
     // 3.x's adapter forced 1.0 on phones: the system volume governs there.
     if (mobile) return 1;
     final saved = <String, double>{
@@ -1130,6 +1328,24 @@ class LiveRoomController extends ChangeNotifier {
 
   /// Shared play action, including restarting a finished recording.
   Future<void> togglePlayback() async {
+    if (_interruptionRestoring != null) {
+      _cancelInterruptionRestore();
+      await session.pause();
+      _notify();
+      return;
+    }
+    if (_interrupted) {
+      await session.pause();
+      return;
+    }
+    if (_interruptionNeedsReload) {
+      if (_archiveSelection case final selection?) {
+        await playArchive(selection);
+      } else {
+        await load();
+      }
+      return;
+    }
     final archive = _archive;
     if (archive != null && session.state.status == PlaybackStatus.completed) {
       await archive.open(archive.video?.id ?? _archiveSelection!.recording.id, start: Duration.zero);
@@ -1157,6 +1373,9 @@ class LiveRoomController extends ChangeNotifier {
   /// `LiveRoomVolumeManager`, the `roomVolumes` setting).
   Future<void> setVolume(double value, {bool save = false}) async {
     final volume = value.isFinite ? value.clamp(0.0, 1.0) : 1.0;
+    _volumeIntentRevision++;
+    _heldVolumeIntent = volume;
+    if (_interruptionRestoring != null) _interruptionVolumeOverride = volume;
     if (volume > 0) _volumeBeforeMute = volume;
     await session.setVolume(volume);
     _notify();
@@ -1243,6 +1462,7 @@ class LiveRoomController extends ChangeNotifier {
   }
 
   void _sleepEnded() {
+    _cancelInterruptionRestore();
     _sleepTimerFinished = true;
     _sleepTimer = null;
     _sleepDeadline = null;
@@ -1384,7 +1604,7 @@ class LiveRoomController extends ChangeNotifier {
   /// ended (a broadcast ended and restarted, B-24) connects again.
   Future<void> refreshDetail() async {
     if (isArchive) return;
-    if (_disposed || _stage == RoomStage.loading) return;
+    if (_interrupted || _disposed || _stage == RoomStage.loading) return;
     final epoch = _epoch;
     LiveRoom fetched;
     try {
@@ -1528,7 +1748,7 @@ class LiveRoomController extends ChangeNotifier {
   }
 
   void _onDanmaku(DanmakuEvent event) {
-    if (isArchive) return;
+    if (_interrupted || isArchive) return;
     if (_disposed) return;
     switch (event) {
       case DanmakuReady():
@@ -1825,6 +2045,12 @@ class LiveRoomController extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_disposed) return;
+    _unregisterInterruption?.call();
+    _unregisterInterruption = null;
+    if (_interruptionSnapshot case final snapshot?) session.endInterruption(snapshot.token);
+    _interruptionSnapshot = null;
+    _interrupted = false;
     _archiveGeneration++;
     final archive = _archive;
     archive?.removeListener(_archiveChanged);
@@ -1886,4 +2112,35 @@ Map<String, String> iptvPlayHeaders({
       ..[entry.key] = entry.value;
   }
   return headers;
+}
+
+final class _RoomInterruption {
+  const new({
+    required this.token,
+    required this.epoch,
+    required this.key,
+    required this.stage,
+    required this.selection,
+    required this.part,
+    required this.position,
+    required this.rate,
+    required this.paused,
+    required this.reload,
+    required this.volume,
+    required this.volumeRevision,
+    required this.lineId,
+  });
+  final int volumeRevision;
+  final String? lineId;
+  final Object token;
+  final int epoch;
+  final String key;
+  final RoomStage stage;
+  final ArchiveSelection? selection;
+  final String? part;
+  final Duration position;
+  final double rate;
+  final bool paused;
+  final bool reload;
+  final double volume;
 }

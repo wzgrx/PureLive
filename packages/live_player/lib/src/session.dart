@@ -267,6 +267,8 @@ final class PlaybackSession {
 
   int _session = 0;
   bool _disposed = false;
+  Object? _interruptionToken;
+  bool _interruptionResumeAllowed = true;
   bool _wantPlaying = false;
   bool _playing = false;
   int? _volumeGainDb;
@@ -439,6 +441,7 @@ final class PlaybackSession {
   /// Plays [request] (3.x's `playSource`), replacing whatever plays.
   Future<void> open(PlaybackRequest request) async {
     _checkAlive();
+    if (interruptionHeld) return;
     final session = _begin();
     if (request.onTiming case final sink?) {
       _timing = OpenTiming(site: request.site, startup: request.startup, sink: sink);
@@ -479,6 +482,7 @@ final class PlaybackSession {
   /// Opens the source at [index] of the plan (a manual line switch).
   Future<void> selectLine(int index) async {
     _checkAlive();
+    if (interruptionHeld) return;
     final plan = _plan;
     if (plan == null || index < 0 || index >= plan.sources.length) return;
     final session = _begin();
@@ -493,6 +497,7 @@ final class PlaybackSession {
   /// after an error).
   Future<void> retry() async {
     _checkAlive();
+    if (interruptionHeld) return;
     final plan = _plan;
     if (plan == null || plan.isEmpty) return;
     final session = _begin();
@@ -511,6 +516,7 @@ final class PlaybackSession {
   /// Pauses (a user pause: no watchdog reverses it).
   Future<void> pause() async {
     if (_disposed) return;
+    if (interruptionHeld) _interruptionResumeAllowed = false;
     _wantPlaying = false;
     _cancelWatchdogs();
     _retryTimer?.cancel();
@@ -529,7 +535,7 @@ final class PlaybackSession {
   /// Resumes after [pause]; reopens when the input is gone (a closed grant,
   /// an error) or an on-demand source ended.
   Future<void> resume() async {
-    if (_disposed || _plan == null) return;
+    if (_disposed || interruptionHeld || _plan == null) return;
     final engine = _engine;
     if (engine == null || !_transport.activeInputIsUsable || _state.status == PlaybackStatus.error) {
       await retry();
@@ -550,7 +556,7 @@ final class PlaybackSession {
   /// Seeks an on-demand source; ignored for live ones.
   Future<void> seek(Duration position) async {
     final engine = _engine;
-    if (_disposed || engine == null || !(_plan?.onDemand ?? false)) return;
+    if (_disposed || interruptionHeld || engine == null || !(_plan?.onDemand ?? false)) return;
     await engine.seek(position);
     if (_state.status == PlaybackStatus.completed) {
       _wantPlaying = true;
@@ -589,6 +595,7 @@ final class PlaybackSession {
 
   /// Seeks within confirmed cache only, independently of normal VOD seek.
   Future<bool> seekLiveCache(Duration target) async {
+    if (interruptionHeld) return false;
     final engine = _engine;
     final epoch = _session;
     final open = _fence.generation;
@@ -661,8 +668,36 @@ final class PlaybackSession {
   /// [SessionTimings.idleRelease] (3.x's `close`/`softStop`). Only the
   /// latest stop arms that release, and only while nothing was opened since;
   /// it checks again that the session is still idle when it fires.
-  Future<void> stop() async {
+  Future<void> stop() => _stop();
+
+  /// A hard gate for a retained playback owner; all old input is retired.
+  bool get interruptionHeld => _interruptionToken != null;
+
+  /// Sets the gate synchronously before stopping, so a caller can retain the
+  /// token even when native release is pending. The barrier must be awaited.
+  ({Object token, Future<void> barrier}) beginInterruption() {
+    _checkAlive();
+    final token = Object();
+    _interruptionToken = token;
+    _interruptionResumeAllowed = true;
+    return (token: token, barrier: _stop(forInterruption: true));
+  }
+
+  /// Clears a matching hold and its stale plan. Fresh owner resolution is
+  /// required, and a real pause/stop during the hold cancels automatic resume.
+  bool endInterruption(Object token) {
+    if (!identical(_interruptionToken, token)) return false;
+    final allowed = _interruptionResumeAllowed;
+    _interruptionToken = null;
+    _plan = null;
+    _request = null;
+    _prefetched = null;
+    return allowed && !_disposed;
+  }
+
+  Future<void> _stop({bool forInterruption = false}) async {
     if (_disposed) return;
+    if (interruptionHeld && !forInterruption) _interruptionResumeAllowed = false;
     final session = _begin();
     _wantPlaying = false;
     _fence.clear();

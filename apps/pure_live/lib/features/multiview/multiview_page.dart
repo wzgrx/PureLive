@@ -38,6 +38,7 @@ import 'package:pure_live/shared/navigation/edge_swipe_back.dart';
 import 'package:pure_live/shared/panels/side_panel.dart';
 import 'package:pure_live/shared/remote/playback_remote.dart';
 import 'package:pure_live/shared/remote/playback_target.dart';
+import 'package:pure_live/shared/rooms/playback_interruption.dart';
 import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
@@ -146,6 +147,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
       danmakuFor: danmaku.connectionFor,
       danmakuSupports: danmaku.supports,
       store: store,
+      interruptions: PlaybackInterruptionRegistry.instance,
       mobile: _mobile,
       maxCells: multiviewMaxCells(mobile: _mobile, processors: MultiviewPage.processors()),
       toast: (message) => AppNavigator.toast(message),
@@ -482,11 +484,11 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   });
 
   Future<void> _openLiveRoom(LiveRoom room) async {
-    final paused = await _controller.pauseAll();
+    final restore = await _controller.suspendPlayback();
     try {
       await AppNavigator.toNamed<void>(RoutePath.kLivePlay, arguments: room);
     } finally {
-      if (mounted) unawaited(_controller.resumeCells(paused));
+      await restore?.call(mounted && (ModalRoute.isCurrentOf(context) ?? true));
     }
   }
 

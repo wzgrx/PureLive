@@ -74,6 +74,7 @@ import 'package:pure_live/shared/rooms/archive/archive_rate_dialog.dart';
 import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
 import 'package:pure_live/shared/rooms/archive/bilibili_archive_controller.dart';
 import 'package:pure_live/shared/rooms/auto_room_switch.dart';
+import 'package:pure_live/shared/rooms/playback_interruption.dart';
 import 'package:pure_live/shared/rooms/room_rotation_dialog.dart';
 import 'package:pure_live/shared/rooms/timed_room_rotation.dart';
 
@@ -311,6 +312,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
       maySwitch: () =>
           !_rotation.active &&
           mounted &&
+          !(_controller?.interruptionHeld ?? false) &&
           !(_controller?.isArchive ?? false) &&
           _controller?.sleepDeadline == null &&
           !(_controller?.sleepTimerFinished ?? false) &&
@@ -324,7 +326,8 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
       },
       onExhausted: () => AppNavigator.toast(i18n('auto_room_switch_stopped')),
     );
-    liveRouteObserver.currentRoute.addListener(_syncAutoRoomSwitch);
+    liveRouteObserver.topPage.addListener(_syncAutoRoomSwitch);
+    liveRouteObserver.openPopups.addListener(_syncAutoRoomSwitch);
     final standby = ref.read(playerStandbyProvider);
     _standby = standby;
     if (playlist.isNotEmpty) _playlist = RoomPlaylist(playlist, current: room);
@@ -418,6 +421,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
       danmaku: danmaku.connectionFor(site.id),
       danmakuSupported: danmaku.supports(site.id),
       store: store,
+      interruptions: PlaybackInterruptionRegistry.instance,
       mobile: _platform.mobile,
       toast: (message) => AppNavigator.toast(message),
       // 3.x's automatic ASMR mode: Android only.
@@ -445,11 +449,12 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
             // Where the background policy would not let it play, the end
             // of a call waits for the app to come back.
             mayPlayNow: () =>
-                background.mayStartInBackground ||
-                shouldContinueInBackground(
-                  backgroundPlaybackEnabled: store.settings.get(Settings.enableBackgroundPlay),
-                  sleepSessionActive: controller.sleepSessionActive,
-                ),
+                !controller.interruptionHeld &&
+                (background.mayStartInBackground ||
+                    shouldContinueInBackground(
+                      backgroundPlaybackEnabled: store.settings.get(Settings.enableBackgroundPlay),
+                      sleepSessionActive: controller.sleepSessionActive,
+                    )),
           )..start())
         : null;
     if (audioFocus != null) {
@@ -481,6 +486,9 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
   /// floating window hands back, U.2j) and mini window (U.2j).
   void _attachRoom(RoomRuntime runtime, {bool automatic = false}) {
     _runtime = runtime;
+    if (widget.route.arguments case LiveRoomArgs(:final onRetire)) {
+      onRetire?.call(runtime.retirement);
+    }
     if (widget.route.arguments case final ArchiveRoomArguments args) {
       args.onRetire?.call(runtime.retirement);
     }
@@ -558,6 +566,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
         _panels.value == null &&
         (ModalRoute.isCurrentOf(context) ?? true) &&
         controller != null &&
+        !controller.interruptionHeld &&
         !controller.isArchive &&
         !controller.switching &&
         !controller.switchingLine &&
@@ -770,7 +779,8 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     _rotation.dispose();
     if (_remoteTarget case final target?) _remote?.unregister(target);
     _autoRoomSwitch?.dispose();
-    liveRouteObserver.currentRoute.removeListener(_syncAutoRoomSwitch);
+    liveRouteObserver.topPage.removeListener(_syncAutoRoomSwitch);
+    liveRouteObserver.openPopups.removeListener(_syncAutoRoomSwitch);
     _controller?.removeListener(_syncAutoRoomSwitch);
     unawaited(_autoRoomStates?.cancel());
     if (identical(RoomCommands.current.value, _commands)) RoomCommands.current.value = null;
@@ -824,7 +834,9 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
           shouldFloatOnLeave(
             enabled: _settings.get(Settings.floatPlay),
             stage: runtime.controller.stage,
-            suppressed: _closingOnPurpose,
+            suppressed:
+                _closingOnPurpose ||
+                (widget.route.arguments is LiveRoomArgs && (widget.route.arguments! as LiveRoomArgs).appointment),
             topRoute: liveRouteObserver.currentRoute.value,
           );
       final standby = _standby;
@@ -975,7 +987,9 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
         shouldFloatOnLeave(
           enabled: _settings.get(Settings.floatPlay),
           stage: runtime.controller.stage,
-          suppressed: _closingOnPurpose,
+          suppressed:
+              _closingOnPurpose ||
+              (widget.route.arguments is LiveRoomArgs && (widget.route.arguments! as LiveRoomArgs).appointment),
           topRoute: liveRouteObserver.currentRoute.value,
         );
     if (!float || !floating.canShow) return;
