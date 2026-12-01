@@ -608,7 +608,7 @@ void main() {
       expect(settingsCatalog.firstWhere((entry) => entry.id == 'accounts').titleText, '平台账号');
     });
 
-    testWidgets('room card size: the desktop target only, stored from the card page', (tester) async {
+    testWidgets('room card sizes: independent mobile and desktop targets', (tester) async {
       await withPlatform(TargetPlatform.windows, () async {
         final h = await pumpSettings(tester, arguments: 'appearance');
         await tapSettings(tester, settingsRow('room_card'));
@@ -617,6 +617,13 @@ void main() {
         expect(h.settings.get(Settings.roomCardSize), 'xxlarge');
         await tapSettings(tester, find.byKey(const ValueKey('settings-room-card-mobile')));
         expect(find.byKey(const ValueKey('settings-room-card-size')), findsNothing);
+        expect(find.byKey(const ValueKey('settings-room-card-mobile-size')), findsOneWidget);
+        await tapSettings(tester, find.byKey(const ValueKey('settings-room-card-mobile-size-large')));
+        expect(h.settings.get(Settings.roomCardMobileSize), 'large');
+        expect(h.settings.get(Settings.roomCardSize), 'xxlarge');
+        await tapSettings(tester, find.byKey(const ValueKey('settings-room-card-desktop')));
+        expect(find.byKey(const ValueKey('settings-room-card-size')), findsOneWidget);
+        expect(h.settings.get(Settings.roomCardSize), 'xxlarge');
       });
     });
 

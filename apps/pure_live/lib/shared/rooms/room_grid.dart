@@ -62,9 +62,8 @@ final class RoomGridGeometry {
     return RoomGridGeometry._(columns, itemWidth, extent);
   }
 
-  /// The same as [RoomGridGeometry.of] with the desktop card-size setting
-  /// (V02.47): the smallest card width is scaled and the column cap follows
-  /// the preset; phones keep [RoomCardSize.standard].
+  /// Uses the current device's independent card density. Mobile large cards
+  /// may use one column; the standard preset keeps the existing minimum.
   factory ofGrid(
     BuildContext context,
     WidgetRef ref, {
@@ -75,9 +74,13 @@ final class RoomGridGeometry {
     bool dense = true,
     double? minItemWidth,
     int minColumns = 2,
+    bool follows = false,
+    bool? phone,
   }) {
-    final size = watchRoomCardSize(ref);
+    final size = watchRoomCardSize(ref, follows: follows, phone: phone);
     final windowWidth = MediaQuery.sizeOf(context).width;
+    final mobile = phone ?? isPhoneDevice;
+    final scale = mobile && size == RoomCardSize.large ? 1.5 : size.scale;
     return RoomGridGeometry.of(
       context,
       width: width,
@@ -85,8 +88,8 @@ final class RoomGridGeometry {
       appearance: appearance,
       fontSizes: fontSizes,
       dense: dense,
-      minItemWidth: (minItemWidth ?? GridColumns.roomMinWidth(windowWidth)) * size.scale,
-      minColumns: minColumns,
+      minItemWidth: (minItemWidth ?? GridColumns.roomMinWidth(windowWidth)) * scale,
+      minColumns: mobile && size != RoomCardSize.standard ? 1 : minColumns,
       maxColumns: size.maxColumns,
     );
   }

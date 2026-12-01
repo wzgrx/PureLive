@@ -18,6 +18,7 @@ import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/navigation/page_back_handlers.dart';
 import 'package:pure_live/shared/rooms/paging.dart';
+import 'package:pure_live/shared/rooms/room_card_size_dialog.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
 import 'package:pure_live/shared/rooms/room_live_alert.dart';
@@ -494,7 +495,7 @@ const EdgeInsets _statusTabPadding = EdgeInsets.symmetric(horizontal: 4);
 /// "All" and the tags the shown follows have (3.x `FavoriteTagStrip`, its
 /// look kept; U.4c c2: the row is 48 high instead of 60); hidden when there
 /// are none.
-class _TagStrip extends StatelessWidget {
+class _TagStrip extends ConsumerWidget {
   const new({required this.controller, required this.selecting, required this.onSelection});
 
   final FavoriteController controller;
@@ -502,7 +503,7 @@ class _TagStrip extends StatelessWidget {
   final VoidCallback onSelection;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final summary = controller.visibleTagSummary;
     final tags = summary.tags;
     final counts = summary.counts;
@@ -535,6 +536,12 @@ class _TagStrip extends StatelessWidget {
                 for (final tag in tags) chip(tag.id, '${tag.name} ${counts[tag.id] ?? 0}'),
               ],
             ),
+          ),
+          IconButton(
+            key: const ValueKey('favorite-card-size'),
+            tooltip: i18n('room_card_size'),
+            onPressed: () => unawaited(showRoomCardSizeDialog(context, ref.read(storeProvider).settings)),
+            icon: const Icon(AppIcons.roomCardSettings),
           ),
           IconButton(
             key: const ValueKey('favorite-select-rooms'),
@@ -746,6 +753,7 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
                   dense: dense,
                   minItemWidth: dense ? null : favoriteLargeCardMinWidth,
                   minColumns: dense ? 2 : 1,
+                  follows: true,
                 );
                 if (desktop) {
                   _fillScheduler.report(

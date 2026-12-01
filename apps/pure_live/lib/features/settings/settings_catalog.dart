@@ -460,6 +460,8 @@ List<SettingsEntry> _build() {
       page: (_) => const RoomCardSettingsPage(),
       desc: 'room_card_settings_subtitle',
       settings: [
+        Settings.roomCardMobileSize,
+        Settings.roomCardSize,
         Settings.roomCardMobilePreset,
         Settings.roomCardDesktopPreset,
         Settings.roomCardMobileConfig,
