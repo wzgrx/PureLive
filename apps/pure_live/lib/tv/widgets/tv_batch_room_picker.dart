@@ -28,13 +28,34 @@ Future<List<LiveRoom>?> pickTvStoredRooms(
   ),
 );
 
+/// Immediate single-room selection over the same native filter and indexed grid.
+Future<LiveRoom?> pickTvStoredRoom(
+  BuildContext context, {
+  List<LiveRoom> sourceRooms = const [],
+  PickerSource initialSource = PickerSource.follows,
+}) async {
+  final result = await showTvDialog<List<LiveRoom>>(
+    context,
+    builder: (_) => _TvBatchPicker(
+      sourceRooms: sourceRooms,
+      excludedKeys: const {},
+      maxSelected: 1,
+      initialSource: initialSource,
+      single: true,
+    ),
+  );
+  return result == null || result.isEmpty ? null : result.first;
+}
+
 class _TvBatchPicker extends StatefulWidget {
   const new({
     required this.sourceRooms,
     required this.excludedKeys,
     required this.maxSelected,
     required this.initialSource,
+    this.single = false,
   });
+  final bool single;
   final PickerSource initialSource;
   final List<LiveRoom> sourceRooms;
   final Set<String> excludedKeys;
@@ -143,6 +164,9 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
     key: const ValueKey('tv-batch-room-dialog'),
     title: i18n('room_picker_batch_title'),
     width: 720,
+    actions: widget.single
+        ? [TvButton(focusNode: _close, label: i18n('cancel'), onTap: () => Navigator.pop(context))]
+        : const [],
     child: SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.65,
       child: Shortcuts(
@@ -161,8 +185,10 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
             excludedKeys: widget.excludedKeys,
             maxSelected: widget.maxSelected,
             nativeScrolling: true,
-            onPicked: (_) {},
-            onPickedMany: (rooms) => Navigator.pop(context, rooms),
+            onPicked: (room) {
+              if (widget.single) Navigator.pop(context, [room]);
+            },
+            onPickedMany: widget.single ? null : (rooms) => Navigator.pop(context, rooms),
             inputBuilder: (context, text, changed) {
               _query = text;
               _queryChanged = changed;
@@ -286,7 +312,7 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
               subtitleOf: (room) => '${platformName(room.platform)} · ${room.roomId}',
               selectedKeys: selected,
               onLeaveUp: () => _sources[_source]!.requestFocus(),
-              onLeaveDown: _selectAll.requestFocus,
+              onLeaveDown: widget.single ? _close.requestFocus : _selectAll.requestFocus,
             ),
           ),
         ),

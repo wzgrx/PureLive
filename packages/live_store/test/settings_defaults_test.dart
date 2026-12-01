@@ -281,6 +281,7 @@ const Map<String, Object> newInV4 = {
   'autoSwitchFallback': <String, Object?>{'mode': 'stop'}, // V02.96: upgrade preserves stopping.
   'multiviewMixAudio': false,
   'multiviewProjectionDisplay': 'unset',
+  'tvMultiviewLayout': 'dual', // V02.96: local TV geometry preserves two-view default.
   'homeNavigationAutoHide': false,
   'mobileNavigationLabels': true,
   'desktopNavigationLabels': true,
