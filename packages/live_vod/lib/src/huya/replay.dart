@@ -62,19 +62,24 @@ final class HuyaArchiveList {
 @immutable
 final class HuyaArchiveQuality implements ArchiveQuality {
   /// Wraps a quality already validated by the shared Huya parser.
-  const new(this.quality);
+  const new(this.quality, {this.format = StreamFormat.hls});
 
   /// Shared native play quality; data is an ephemeral media URL.
   final LivePlayQuality quality;
+
+  /// MP4 is a native byte-stream input; only HLS supports playlist anchors.
+  final StreamFormat format;
   @override
   String get id => quality.selectionId.toString();
   @override
   String get label => quality.quality;
   @override
-  bool get playable => HuyaApi.replayUrl(quality.data) != null;
+  bool get playable => format == StreamFormat.hls
+      ? HuyaApi.replayUrl(quality.data) != null
+      : quality.data is String && jsonUrl(quality.data)?.path.toLowerCase().endsWith('.mp4') == true;
 
   /// An expiring stream URL, never written into local progress.
-  String get url => HuyaApi.replayUrl(quality.data)!;
+  String get url => format == StreamFormat.hls ? HuyaApi.replayUrl(quality.data)! : quality.data! as String;
 }
 
 /// Read-only archive endpoints; deterministic tests replace the transport.
@@ -135,9 +140,48 @@ final class HuyaArchiveApi implements HuyaArchiveSource, HuyaArchiveAnchorSource
       Uri.https('liveapi.huya.com', '/moment/getMomentContent', {'videoId': videoId}),
       cancel,
     );
-    final qualities = HuyaApi.replayQualities(response.text, status: response.status);
-    if (qualities.isEmpty) throw const StreamUnavailable('huya', 'Archive has no permitted rendition');
-    return [for (final quality in qualities) HuyaArchiveQuality(quality)];
+    return parseQualities(response.text, status: response.status);
+  }
+
+  /// Keeps HLS when offered and admits an explicit permitted MP4-only definition.
+  static List<HuyaArchiveQuality> parseQualities(String body, {int status = 200}) {
+    if (body.length > 8388608) throw const ApiChanged('huya', 'Archive quality response bounds');
+    final result = [for (final q in HuyaApi.replayQualities(body, status: status)) HuyaArchiveQuality(q)];
+    final decoded = jsonDecode(body);
+    final data = decoded is Map ? decoded['data'] : null;
+    final moment = data is Map ? data['moment'] : null;
+    final info = moment is Map ? moment['videoInfo'] : null;
+    final definitions = info is Map ? info['definitions'] : null;
+    if (definitions is List && definitions.length <= 100) {
+      final ids = {for (final q in result) q.id};
+      for (final item in definitions) {
+        if (item is! Map) continue;
+        final uri = jsonUrl(item['url']);
+        final id = jsonString(item['definition']) ?? uri?.queryParameters['definition'] ?? '';
+        if (uri == null ||
+            !uri.path.toLowerCase().endsWith('.mp4') ||
+            !RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(id) ||
+            !ids.add(id)) {
+          continue;
+        }
+        final height = jsonInt(item['height']) ?? 0;
+        final label = jsonString(item['defName']) ?? id;
+        final q = LivePlayQuality(
+          quality: LiveQualityLabel.normalize(platform: 'huya', rawLabel: label, id: id),
+          id: id,
+          data: item['url'] as String,
+          sort: id == HuyaApi.replaySourceDefinition
+              ? HuyaApi.sourceRank
+              : height > 0
+              ? height
+              : 0,
+        );
+        result.add(HuyaArchiveQuality(q, format: StreamFormat.other));
+      }
+    }
+    if (result.isEmpty) throw const StreamUnavailable('huya', 'Archive has no permitted rendition');
+    result.sort((a, b) => b.quality.sort.compareTo(a.quality.sort));
+    return List.unmodifiable(result);
   }
 
   @override

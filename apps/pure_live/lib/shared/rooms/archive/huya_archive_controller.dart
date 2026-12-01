@@ -199,7 +199,7 @@ final class HuyaArchiveController extends ArchivePlaybackController {
     final generation = _generation;
     final cancel = _cancel;
     final provider = source;
-    final anchor = at > Duration.zero && provider is HuyaArchiveAnchorSource
+    final anchor = at > Duration.zero && quality.format == StreamFormat.hls && provider is HuyaArchiveAnchorSource
         ? await (provider as HuyaArchiveAnchorSource).anchor(quality.url, at, cancel: cancel)
         : null;
     if (!_current(generation) || !identical(cancel, _cancel)) throw StateError('Archive replaced');
@@ -211,7 +211,7 @@ final class HuyaArchiveController extends ArchivePlaybackController {
     return PlaybackPlan(
       sources: [
         LineSource(
-          LivePlayLine(url, format: StreamFormat.hls, headers: anchor == null ? HuyaArchiveApi.mediaHeaders : const {}),
+          LivePlayLine(url, format: quality.format, headers: anchor == null ? HuyaArchiveApi.mediaHeaders : const {}),
         ),
       ],
       onDemand: true,

@@ -13,6 +13,7 @@ class ArchivePlayerPage extends StatelessWidget {
   const new({
     required this.videoId,
     this.archiveVideo,
+    this.recording,
     this.bilibiliVideo,
     this.recordings = const [],
     this.room,
@@ -23,6 +24,9 @@ class ArchivePlayerPage extends StatelessWidget {
 
   /// Official recording id.
   final String videoId;
+
+  /// Explicit selection for ordinary public-video types.
+  final ArchiveRecording? recording;
 
   /// Huya metadata, when selected.
   final HuyaArchiveVideo? archiveVideo;
@@ -45,6 +49,7 @@ class ArchivePlayerPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final video = bilibiliVideo ?? archiveVideo ?? DouyuVodVideo(id: videoId, title: i18n('replay_title'));
     final selected =
+        recording ??
         recordings.where((r) => r.id == videoId).firstOrNull ??
         ArchiveRecording(
           video,

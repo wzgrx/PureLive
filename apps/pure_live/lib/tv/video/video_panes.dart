@@ -134,6 +134,12 @@ class TvVideoGate extends ConsumerWidget {
               title: i18n(music ? 'tv_music_login_title' : 'tv_video_login_title'),
               subtitle: i18n(music ? 'tv_music_login_desc' : 'tv_video_login_desc'),
               actions: [
+                if (!music)
+                  TvStatusAction(
+                    icon: AppIcons.vodCatalog,
+                    label: i18n('video_catalog_title'),
+                    onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kVideoCatalog)),
+                  ),
                 TvStatusAction(
                   icon: AppIcons.login,
                   label: i18n('tv_video_login_action'),

@@ -5,7 +5,6 @@ import android.app.Service
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -56,6 +55,7 @@ class XiaohongshuVisitorService : Service() {
         var body: String? = null
         var proxy = false
         var stage = "created"
+        var origin = ""
         var networkCode = 0
         var documentScript: androidx.webkit.ScriptHandler? = null
     }
@@ -83,12 +83,12 @@ class XiaohongshuVisitorService : Service() {
         val capture = data.getString("capture")
         val script = data.getString("script")
         val token = data.getBinder("window")
-        val uri = url?.let(Uri::parse)
-        if (owner.length > 100 || uri == null || !allowed(url) || uri.query != null || uri.fragment != null ||
-            !(uri.path == "/livelist" || Regex("/livestream/[0-9]{9,20}").matches(uri.path.orEmpty())) ||
+        val origin = PublicGuestPagePolicy.entryOrigin(url)
+        if (owner.length > 100 || origin == null ||
             capture == null || capture.length > 32768 || script == null || script.length > 65536 || token == null) {
             finish(run, "invalid", null); return
         }
+        run.origin = origin
         try {
             // The served capture script uses optional chaining (Chromium 80).
             // A changed desktop UA cannot add missing JavaScript syntax.
@@ -125,7 +125,7 @@ class XiaohongshuVisitorService : Service() {
                     if (nonce != run.nonce) return
                     if (value.length > MAX_REPLY) { main.post { finish(run, "invalid", null) }; return }
                     main.post {
-                        if (current !== run || run.closing || !allowed(view.url)) return@post
+                        if (current !== run || run.closing || !allowed(view.url, run.origin)) return@post
                         try {
                             val decoded = JSONObject(value)
                             if (decoded.optBoolean("ok")) finish(run, null, value)
@@ -146,17 +146,17 @@ class XiaohongshuVisitorService : Service() {
                 window.$BRIDGE.deliver(body.length<=$MAX_REPLY?body:JSON.stringify({ok:false}),${JSONObject.quote(run.nonce)});
                 }catch(_){window.$BRIDGE.deliver(JSON.stringify({ok:false}),${JSONObject.quote(run.nonce)});}})();})();""".trimIndent()
             val early = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) && !data.getBoolean("lateInjection")
-            if (early) run.documentScript = WebViewCompat.addDocumentStartJavaScript(view, job, setOf(ORIGIN))
+            if (early) run.documentScript = WebViewCompat.addDocumentStartJavaScript(view, job, setOf(run.origin))
             view.webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                     if (current === run && !run.closing) run.stage = "load_started"
-                    if (!early && current === run && !run.closing && allowed(url)) view.evaluateJavascript(job, null)
+                    if (!early && current === run && !run.closing && allowed(url, run.origin)) view.evaluateJavascript(job, null)
                 }
                 override fun onPageFinished(view: WebView, url: String) {
-                    if (!early && current === run && !run.closing && allowed(url)) view.evaluateJavascript(job, null)
+                    if (!early && current === run && !run.closing && allowed(url, run.origin)) view.evaluateJavascript(job, null)
                 }
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    request.isForMainFrame && !allowed(request.url.toString())
+                    request.isForMainFrame && !allowed(request.url.toString(), run.origin)
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                     if (request.isForMainFrame) {
                         run.networkCode = error.errorCode
@@ -177,8 +177,8 @@ class XiaohongshuVisitorService : Service() {
                 run.proxy = true
                 ProxyController.getInstance().setProxyOverride(
                     ProxyConfig.Builder().addProxyRule(proxy).build(), Executor { main.post(it) }
-                ) { if (current === run && !run.closing) loadVisitorPage(run, view, url) }
-            } else loadVisitorPage(run, view, url)
+                ) { if (current === run && !run.closing) loadVisitorPage(run, view, url!!) }
+            } else loadVisitorPage(run, view, url!!)
         } catch (_: Exception) { finish(run, "failed", null) }
     }
     private fun loadVisitorPage(run: Job, view: WebView, url: String) {
@@ -197,18 +197,15 @@ class XiaohongshuVisitorService : Service() {
             }
         } catch (_: Exception) { finish(run, "failed", null) }
     }
-    private fun allowed(value: String?): Boolean {
-        val uri = value?.let(Uri::parse) ?: return false
-        return uri.scheme == "https" && uri.host == "www.xiaohongshu.com" &&
-            uri.userInfo == null && uri.port in listOf(-1, 443)
-    }
+    private fun allowed(value: String?, origin: String): Boolean =
+        PublicGuestPagePolicy.sameOrigin(value, origin)
     private fun finish(run: Job, code: String?, body: String?) {
         if (current !== run || run.closing) return
         run.closing = true; run.code = code; run.body = body
         run.timeout?.let(main::removeCallbacks)
         run.cleanupTimeout = Runnable { complete(run, false) }.also { main.postDelayed(it, 3000) }
         val view = browser
-        if (view == null || !allowed(view.url)) { clearBrowserStorage(run, true); return }
+        if (view == null || !allowed(view.url, run.origin)) { clearBrowserStorage(run, true); return }
         // Only this anonymous page's origin is cleared. The account process
         // has a different data suffix and never receives this operation.
         val script = """(async function(){try{
@@ -229,7 +226,7 @@ class XiaohongshuVisitorService : Service() {
             run.documentScript?.remove()
             view.stopLoading()
             view.webViewClient = WebViewClient()
-            view.loadDataWithBaseURL(ORIGIN, "<html><body><script>$script</script></body></html>", "text/html", "UTF-8", null)
+            view.loadDataWithBaseURL(run.origin, "<html><body><script>$script</script></body></html>", "text/html", "UTF-8", null)
         } catch (_: Exception) { clearBrowserStorage(run, false) }
     }
     private fun clearBrowserStorage(run: Job, pageCleared: Boolean) {
@@ -292,7 +289,6 @@ class XiaohongshuVisitorService : Service() {
         private var poisoned = false
         private const val PROFILE = "purelive_xiaohongshu_process_visitor"
         private const val MAX_REPLY = 240 * 1024
-        private const val ORIGIN = "https://www.xiaohongshu.com"
         private const val BRIDGE = "PureLiveXhsProcess"
         private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     }

@@ -174,6 +174,15 @@ class _ToolboxPageState extends ConsumerState<ToolboxPage> {
           for (final child in [
             Card(
               child: ListTile(
+                key: const ValueKey('toolbox-video-catalog'),
+                leading: const Icon(AppIcons.vodCatalog),
+                title: Text(i18n('video_catalog_title')),
+                subtitle: Text(i18n('video_catalog_entry_hint')),
+                onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kVideoCatalog)),
+              ),
+            ),
+            Card(
+              child: ListTile(
                 key: const ValueKey('toolbox-automation'),
                 leading: const Icon(AppIcons.sleepTimer),
                 title: Text(i18n('room_automation_title')),

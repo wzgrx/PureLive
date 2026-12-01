@@ -29,6 +29,7 @@ final class ArchiveRecording {
 
   /// Stable public id.
   String get id => switch (video) {
+    final PublicWebVideo v => v.id,
     final ChzzkArchiveVideo v => v.id,
     final SoopArchiveVideo v => v.id,
     final HuyaArchiveVideo v => v.id,
@@ -39,6 +40,7 @@ final class ArchiveRecording {
 
   /// Platform proxy/account namespace.
   String get platform => switch (video) {
+    final PublicWebVideo v => v.site,
     ChzzkArchiveVideo() => SiteIds.chzzk,
     SoopArchiveVideo() => SiteIds.soop,
     HuyaArchiveVideo() => SiteIds.huya,
@@ -48,6 +50,7 @@ final class ArchiveRecording {
 
   /// Creator name supplied with metadata, if present.
   String get author => switch (video) {
+    final PublicWebVideo v => v.author,
     final ChzzkArchiveVideo v => v.authorName,
     final SoopArchiveVideo v => v.authorName,
     final HuyaArchiveVideo v => v.authorName,
@@ -75,6 +78,7 @@ class ArchiveRecordingTile extends StatelessWidget {
     this.position,
     this.tv = false,
     this.autofocus = false,
+    this.showAuthor = false,
     super.key,
   });
 
@@ -92,10 +96,15 @@ class ArchiveRecordingTile extends StatelessWidget {
 
   /// Initial remote target.
   final bool autofocus;
+
+  /// Includes the public author in a mixed-creator ordinary video catalog.
+  final bool showAuthor;
+
   @override
   Widget build(BuildContext context) {
     final date = recording.date;
     final subtitle = [
+      if (showAuthor && recording.author.isNotEmpty) recording.author,
       if (date != null) '${date.month}.${date.day}',
       vodTime(recording.duration),
       if (position != null && position! > Duration.zero)
@@ -135,6 +144,8 @@ class ArchiveRecordingTile extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: context.textStyles.t12.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ],

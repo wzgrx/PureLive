@@ -2,7 +2,6 @@ package com.mystyle.purelive
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebResourceRequest
@@ -65,10 +64,8 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
         val url = call.argument<String>("url")
         val capture = call.argument<String>("capture")
         val script = call.argument<String>("script")
-        val uri = url?.let(Uri::parse)
-        if (id.isNullOrBlank() || id.length > 100 || uri == null || uri.scheme != "https" ||
-            uri.host != "www.xiaohongshu.com" || uri.query != null || uri.fragment != null ||
-            !(uri.path == "/livelist" || Regex("/livestream/[0-9]{9,20}").matches(uri.path.orEmpty())) ||
+        val origin = PublicGuestPagePolicy.entryOrigin(url)
+        if (id.isNullOrBlank() || id.length > 100 || origin == null ||
             capture == null || capture.length > 32768 || script == null || script.length > 65536
         ) {
             result.error("invalid", "Invalid visitor request", null)
@@ -137,9 +134,9 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
             val run = Run(id, browser, result)
             active = run
             val job = "(async()=>{window.$BRIDGE.postMessage(JSON.stringify({phase:'script'}));try{const value=await(async()=>{$script})();window.$BRIDGE.postMessage(JSON.stringify({ok:true,value}));}catch(_){window.$BRIDGE.postMessage(JSON.stringify({ok:false,hasHeaders:!!window.__pureLiveXhs?.headers,hasIdentity:!!window.__pureLiveXhs?.identity,signer:typeof window._webmsxyw==='function'}));}})();"
-            WebViewCompat.addDocumentStartJavaScript(browser, "$capture\n$job", setOf(ORIGIN))
-            WebViewCompat.addWebMessageListener(browser, BRIDGE, setOf(ORIGIN)) { _, message, source, isMainFrame, _ ->
-                if (active !== run || !isMainFrame || source.scheme != "https" || source.host != "www.xiaohongshu.com") return@addWebMessageListener
+            WebViewCompat.addDocumentStartJavaScript(browser, "$capture\n$job", setOf(origin))
+            WebViewCompat.addWebMessageListener(browser, BRIDGE, setOf(origin)) { _, message, source, isMainFrame, _ ->
+                if (active !== run || !isMainFrame || !PublicGuestPagePolicy.sameOrigin(source.toString(), origin)) return@addWebMessageListener
                 val body = message.data
                 if (body == null || body.length > 2 * 1024 * 1024 + 65536) {
                     finish("invalid", null)
@@ -162,7 +159,7 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    request.isForMainFrame && (request.url.scheme != "https" || request.url.host != "www.xiaohongshu.com")
+                    request.isForMainFrame && !PublicGuestPagePolicy.sameOrigin(request.url.toString(), origin)
 
             }
             val timeout = Runnable { if (active === run) finish("timeout", null) }
@@ -172,7 +169,7 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
             WebStorageCompat.deleteBrowsingData(ProfileStore.getInstance().getOrCreateProfile(PROFILE).webStorage) {
                 if (active === run) {
                     run.stage = "load_requested"
-                    browser.loadUrl(url)
+                    browser.loadUrl(url!!)
                 }
             }
         } catch (_: Exception) {
@@ -219,7 +216,6 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
 
     companion object {
         private const val PROFILE = "purelive_xiaohongshu_visitor"
-        private const val ORIGIN = "https://www.xiaohongshu.com"
         private const val BRIDGE = "PureLiveXhsVisitor"
         private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     }

@@ -6,7 +6,7 @@
 
 路径规则按 OWNERS.toml 里的顺序第一条匹配的生效，所以一条目录规则只管前面的规则没拿走的文件。本页只随归属表、设置、来源和通道变化，加删代码文件不用重新生成。
 
-路径规则 254 条；设置 318 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
+路径规则 261 条；设置 318 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
 
 | 子分类 | 路径规则 | 设置 | 播放 | 弹幕 | 通道 |
 |---|---:|---:|---:|---:|---:|
@@ -15,7 +15,7 @@
 | A03 动效和手感 | 3 |  |  |  |  |
 | A04 尺寸和适配 | 1 |  |  |  |  |
 | A06 首页和全局 | 4 |  |  |  |  |
-| A07 直播间界面 | 5 | 16 |  |  | 1 |
+| A07 直播间界面 | 6 | 16 |  |  | 1 |
 | A08 弹幕界面 | 5 | 11 |  |  |  |
 | A09 浏览界面 | 10 | 13 |  |  |  |
 | A10 录制界面 | 6 |  |  |  |  |
@@ -40,7 +40,7 @@
 | E02 其他国内平台 | 5 |  | 13 |  | 1 |
 | E03 海外平台 | 16 | 1 | 16 |  |  |
 | E04 链接解析和分享口令 | 2 |  |  |  |  |
-| E05 平台框架和模型 | 1 |  |  |  |  |
+| E05 平台框架和模型 | 2 |  |  |  |  |
 | E06 平台层升级 | 1 |  |  |  |  |
 | E07 平台巡检 | 1 |  |  |  |  |
 | G01 引擎 | 4 | 20 |  |  |  |
@@ -70,7 +70,7 @@
 | K02 登录状态 | 1 | 3 |  |  |  |
 | L01 网络电视 | 4 | 8 | 1 |  | 1 |
 | L02 节目单和回看 | 3 |  |  |  |  |
-| L03 点播和音乐 | 1 |  |  |  |  |
+| L03 点播和音乐 | 6 |  |  |  |  |
 | N01 多画面 | 1 | 1 |  |  |  |
 | N02 投屏 | 4 | 1 |  |  | 2 |
 | O01 通知和前台服务 | 8 | 6 |  |  | 4 |
@@ -124,7 +124,7 @@
 
 ## A07 直播间界面
 
-- 代码：`apps/pure_live/lib/platform/overlay_window.dart`、`apps/pure_live/android/**/FloatingOverlay.kt`、`apps/pure_live/lib/features/live_play/`、`apps/pure_live/lib/shared/rooms/playback_hud*.dart`、`apps/pure_live/lib/shared/rooms/playback_lines.dart`
+- 代码：`apps/pure_live/lib/platform/overlay_window.dart`、`apps/pure_live/android/**/FloatingOverlay.kt`、`apps/pure_live/lib/features/live_play/`、`apps/pure_live/lib/shared/rooms/room_area.dart`、`apps/pure_live/lib/shared/rooms/playback_hud*.dart`、`apps/pure_live/lib/shared/rooms/playback_lines.dart`
 - 设置：`enablePortraitStreamAdaptation`、`portraitAdaptiveHeight`、`portraitLayoutMode`、`portraitFullscreenPolicy`、`portraitFullscreenDisplayMode`、`portraitPipFollowSource`、`portraitDanmakuMode`、`rememberPortraitRoomOverride`、`portraitFullscreenSwipeSwitch`、`portraitRoomOverrides`、`livePlayChatCollapsed`、`livePlayWideFooter`、`livePlayPickersInVideo`、`livePlayRewind`、`livePlayLongPressSwitchRoom`、`roomSwitcherLayout`
 - 通道：`pure_live/overlay`
 
@@ -250,7 +250,7 @@
 
 ## E05 平台框架和模型
 
-- 代码：`packages/live_core/`
+- 代码：`packages/live_core/lib/src/room_area_resolver.dart`、`packages/live_core/`
 
 ## E06 平台层升级
 
@@ -391,7 +391,7 @@
 
 ## L03 点播和音乐
 
-- 代码：`packages/live_vod/`
+- 代码：`apps/pure_live/lib/app/video_catalog.dart`、`apps/pure_live/lib/platform/public_guest.dart`、`apps/pure_live/android/app/src/main/kotlin/com/mystyle/purelive/PublicGuestPagePolicy.kt`、`apps/pure_live/lib/features/video_catalog/`、`apps/pure_live/lib/shared/video_catalog/`、`packages/live_vod/`
 
 ## N01 多画面
 
