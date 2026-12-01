@@ -22,7 +22,12 @@ typedef QueueRoomPicker = Future<List<LiveRoom>?> Function(
 });
 
 /// Native text entry edits the shared draft and cancels stale work first.
-typedef QueueTextEditor = Widget Function(TextEditingController draft, VoidCallback invalidate, bool enabled);
+typedef QueueTextEditor = Widget Function(
+  TextEditingController draft,
+  VoidCallback invalidate,
+  bool enabled,
+  VoidCallback submit,
+);
 
 /// Native frame over the shared editing state.
 typedef QueueAddFrame = Widget Function(BuildContext context, Widget content, bool saving, VoidCallback? pick);
@@ -232,7 +237,7 @@ class _SavedQueueAddDialogState extends ConsumerState<SavedQueueAddDialog> {
           children: [
             Text(i18n('room_queue_add_hint')),
             const SizedBox(height: 12),
-            widget.editor?.call(_draft, _invalidate, !_saving) ??
+            widget.editor?.call(_draft, _invalidate, !_saving, () => unawaited(_parse())) ??
                 TextField(
                   key: const ValueKey('queue-link-input'),
                   controller: _draft,

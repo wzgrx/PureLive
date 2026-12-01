@@ -24,11 +24,13 @@ Future<void> showTvSavedQueueAdd(BuildContext context, {List<LiveRoom> sourceRoo
       child: SavedQueueAddDialog(
         sourceRooms: List.unmodifiable(sourceRooms),
         picker: pickTvStoredRooms,
-        editor: (draft, invalidate, enabled) => TvDraftInputField(
+        editor: (draft, invalidate, enabled, submit) => TvDraftInputField(
           controller: draft,
           hint: i18n('room_related_link'),
           onEditingStarted: invalidate,
           enabled: enabled,
+          autofocus: true,
+          onSubmitted: submit,
         ),
         frame: (context, content, saving, pick) => TvDialog(
           title: i18n('room_queue_add_title'),
