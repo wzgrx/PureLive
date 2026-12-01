@@ -30,6 +30,53 @@ void main() {
     await rules.observeVerified(room(), now.add(const Duration(minutes: 4)), tickets);
     expect(await rules.claimPending(now.add(const Duration(minutes: 4))), isNotNull);
   });
+  test(
+    'a verified unseen public broadcast opens once without an offline sample, never flaps known simulcasts',
+    () async {
+      final store = await memoryStore();
+      addTearDown(store.close);
+      final rules = store.roomLiveOpen;
+      await rules.put(RoomLiveOpenRule.room(id: 'one', target: room()));
+      final tickets = await rules.ticketsFor(room());
+      LiveRoom current(String? id) => room().copyWith(broadcastId: id);
+      await rules.observeVerified(current('A'), now, tickets);
+      await rules.finish((await rules.claimPending(now))!);
+      await rules.observeVerified(current('B'), now.add(const Duration(seconds: 10)), tickets);
+      final restarted = await rules.claimPending(now.add(const Duration(seconds: 10)));
+      expect(restarted, isNotNull, reason: 'a new actual broadcast must not depend on seeing an offline poll');
+      await rules.finish(restarted!);
+      for (final (index, id) in ['A', 'B', null, 'A', 'B'].indexed) {
+        final at = now.add(Duration(seconds: 20 + index));
+        await rules.observeVerified(
+          current(id).copyWith(startedAt: id == null ? null : now.subtract(Duration(hours: id == 'A' ? 2 : 1))),
+          at,
+          tickets,
+        );
+        expect(
+          await rules.claimPending(at),
+          isNull,
+          reason: 'known simultaneous ids and missing metadata cannot retrigger',
+        );
+      }
+      final at = now.add(const Duration(minutes: 1));
+      await rules.observeVerified(current('C'), at, tickets);
+      expect(await rules.claimPending(at), isNotNull);
+    },
+  );
+
+  test('first learning a broadcast id does not re-open an already delivered unknown-id session', () async {
+    final store = await memoryStore();
+    addTearDown(store.close);
+    final rules = store.roomLiveOpen;
+    await rules.put(RoomLiveOpenRule.room(id: 'one', target: room()));
+    final tickets = await rules.ticketsFor(room());
+    await rules.observeVerified(room(), now, tickets);
+    await rules.finish((await rules.claimPending(now))!);
+    final at = now.add(const Duration(seconds: 10));
+    await rules.observeVerified(room().copyWith(broadcastId: 'first-known'), at, tickets);
+    expect(await rules.claimPending(at), isNull);
+  });
+
   test('editing, pausing, deleting or rearming invalidates delayed observations and stale claims', () async {
     final store = await memoryStore();
     addTearDown(store.close);

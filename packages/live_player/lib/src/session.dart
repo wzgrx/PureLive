@@ -986,6 +986,14 @@ final class PlaybackSession {
               await engine.setVolume(_state.volume);
               if (!_current(session) || _fence.generation != generation) return;
               if (!_wantPlaying) throw StateError('The pending source was paused before loading');
+              // Native players preserve speed across loads. A previous VOD
+              // may have been slowed down or accelerated; live inputs always
+              // enter at normal speed, inside the same source deadline/fence.
+              if (!plan.onDemand && engine is PlaybackRate) {
+                await (engine as PlaybackRate).setRate(1);
+                if (!_current(session) || _fence.generation != generation) return;
+                if (!_wantPlaying) throw StateError('The pending source was paused before loading');
+              }
               await engine.open(
                 EngineMedia.of(
                   input,
