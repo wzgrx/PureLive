@@ -649,8 +649,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('douyu:1')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('favorite-select-rooms')));
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('douyu:2')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('favorite-selection-douyu:2')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('favorite-selection-douyu:2')));
       await tester.pump();
       expect(find.text('已选择 1 个房间'), findsOneWidget);
       await tester.runAsync(
@@ -674,11 +675,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(await tester.runAsync(() => services.store.tags.tagsOf(rooms[0])), [tags[0].id, tags[1].id]);
       expect(await tester.runAsync(() => services.store.tags.tagsOf(rooms[1])), [tags[1].id]);
+      await tester.scrollUntilVisible(
+        find.text('B 2'),
+        50,
+        scrollable: find.descendant(
+          of: find.byKey(const ValueKey('favorite-tag-strip')),
+          matching: find.byType(Scrollable),
+        ),
+      );
       expect(find.text('B 2'), findsOneWidget);
       expect(controller.tagId, allTags);
       await tester.tap(find.byKey(const ValueKey('favorite-select-rooms')));
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('douyu:2')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('favorite-selection-douyu:2')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('favorite-selection-douyu:2')));
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('favorite-bulk-remove-tags')));
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));

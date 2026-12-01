@@ -180,10 +180,13 @@ enum RoomCardSize {
   static RoomCardSize of(String key) => values.firstWhere((value) => value.storageKey == key, orElse: () => standard);
 }
 
-/// The card size of this device: phones keep [RoomCardSize.standard]; the
-/// setting is shown and applied on desktops only (V02.47).
-RoomCardSize watchRoomCardSize(WidgetRef ref) =>
-    isPhoneDevice ? RoomCardSize.standard : RoomCardSize.of(watchSetting(ref, Settings.roomCardSize));
+/// The device's independent density; old mobile settings stay standard.
+RoomCardSize watchRoomCardSize(WidgetRef ref, {bool follows = false, bool? phone}) {
+  final mobile = phone ?? isPhoneDevice;
+  return mobile && !follows
+      ? RoomCardSize.standard
+      : RoomCardSize.of(watchSetting(ref, mobile ? Settings.roomCardMobileSize : Settings.roomCardSize));
+}
 
 /// The card appearance of this device (3.x `RoomCardSettingsController.resolve`:
 /// the phone settings on phones, the desktop ones elsewhere; an empty stored

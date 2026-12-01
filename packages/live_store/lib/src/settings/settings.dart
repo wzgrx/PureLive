@@ -1122,6 +1122,15 @@ abstract final class Settings {
     backupKey: 'cardSize',
   );
 
+  /// Independent mobile card density; standard preserves existing layouts.
+  static const roomCardMobileSize = StringSetting(
+    'room_card_mobile_size',
+    section: 'roomCard',
+    defaultValue: 'standard',
+    allowed: {'standard', 'large'},
+    backupKey: 'mobileCardSize',
+  );
+
   // ---- page (page_settings_controller.dart:14-19) ----
 
   /// Page-size selector.
@@ -2290,6 +2299,7 @@ abstract final class Settings {
     roomCardMobileConfig,
     roomCardDesktopConfig,
     roomCardSize,
+    roomCardMobileSize,
     pageShowSizeSelector,
     pageShowGotoButton,
     pageShowScrollTop,
