@@ -213,16 +213,27 @@ final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
   static const MethodChannel _channel = MethodChannel('pure_live/xiaohongshu_guest');
   static int _sequence = 0;
 
-  /// Android uses a dedicated WebView profile. The plugin's incognito flag
+  /// Android uses a dedicated profile or a separately owned browser process.
+  /// The plugin's incognito flag
   /// deletes default-profile cookies, so it must never be used on Android.
   @visibleForTesting
-  Future<Object?> androidRequest(Uri page, String script, CancelToken? cancel) async {
+  Future<Object?> androidRequest(
+    Uri page,
+    String script,
+    CancelToken? cancel, {
+    String? proxyRule,
+    bool forceProcess = false,
+    bool forceLateInjection = false,
+  }) async {
     final id = 'xhs-${_sequence++}';
     final run = _channel.invokeMethod<String>('run', {
       'id': id,
       'url': page.toString(),
       'capture': WebViewXiaohongshuGuest.captureScript,
       'script': script,
+      'proxyRule': ?proxyRule,
+      if (forceProcess) 'forceProcess': true,
+      if (forceLateInjection) 'forceLateInjection': true,
     });
     var requestFailed = false;
     try {
@@ -283,6 +294,7 @@ final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
       if (stage is String &&
           const {'created', 'profile_clear', 'load_requested', 'load_started', 'script'}.contains(stage))
         'stage=$stage',
+      if (data['backend'] == 'process') 'backend=process',
       if (data['network_code'] case final int code when code < 0 && code >= -30) 'webview=$code',
       if (data['missing'] case final List<Object?> missing)
         for (final feature in const [
@@ -319,7 +331,7 @@ final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
               'Visitor browser cannot use the configured proxy',
             );
           }
-          if (Platform.isAndroid) return await androidRequest(page, script, cancel);
+          if (Platform.isAndroid) return await androidRequest(page, script, cancel, proxyRule: proxyRule);
           final loaded = Completer<InAppWebViewController>();
           final view = HeadlessInAppWebView(
             initialSize: const Size(1280, 900),

@@ -65,6 +65,32 @@ void main() {
     );
   });
 
+  test('process compatibility requests retain the configured proxy and acknowledge cleanup', () async {
+    const channel = MethodChannel('pure_live/xiaohongshu_guest');
+    final calls = <MethodCall>[];
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      ..setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return call.method == 'run' ? jsonEncode({'ok': true, 'value': 'synthetic-public-result'}) : null;
+      });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final result = await InAppXiaohongshuGuestBrowser().androidRequest(
+      Uri.parse('https://www.xiaohongshu.com/livelist'),
+      'return 1;',
+      null,
+      proxyRule: '[::1]:7897',
+      forceProcess: true,
+      forceLateInjection: true,
+    );
+    expect(result, 'synthetic-public-result');
+    expect(calls.map((c) => c.method), ['run', 'cancel']);
+    final request = calls.first.arguments as Map;
+    expect(request['proxyRule'], '[::1]:7897');
+    expect(request['forceProcess'], isTrue);
+    expect(request['forceLateInjection'], isTrue);
+    expect((calls.last.arguments as Map)['id'], request['id']);
+  });
+
   test('only read-only public directory paths enter the browser', () async {
     final browser = _Browser();
     final guest = WebViewXiaohongshuGuest(proxy: const FixedProxyPolicy(), browser: browser);
