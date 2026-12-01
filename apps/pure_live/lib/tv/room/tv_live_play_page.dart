@@ -31,6 +31,7 @@ import 'package:pure_live/shared/rooms/playback_hud.dart';
 import 'package:pure_live/shared/rooms/playback_lines.dart';
 import 'package:pure_live/shared/rooms/room_gain.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
+import 'package:pure_live/shared/rooms/room_rotation_dialog.dart';
 import 'package:pure_live/shared/rooms/timed_room_rotation.dart';
 import 'package:pure_live/tv/room/tv_room_overlays.dart';
 import 'package:pure_live/tv/room/tv_room_settings_panel.dart';
@@ -42,6 +43,7 @@ import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_focusable.dart';
 import 'package:pure_live/tv/widgets/tv_room_appointment.dart';
 import 'package:pure_live/tv/widgets/tv_room_dialog.dart';
+import 'package:pure_live/tv/widgets/tv_saved_queue_add.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
 
 /// The player settings (M9) as the engine's configuration (the phone room's
@@ -86,7 +88,7 @@ class TvLivePlayPage extends ConsumerStatefulWidget {
   ConsumerState<TvLivePlayPage> createState() => TvLivePlayPageState();
 }
 
-enum _QueueAction { toggleCurrent, start, stop, open, up, down, remove, schedule }
+enum _QueueAction { toggleCurrent, start, stop, open, up, down, remove, schedule, add }
 
 /// The TV room's state (tests read [index] and [controller]).
 class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
@@ -101,6 +103,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   late final AppLifecycleListener _rotationLifecycle;
   List<LiveRoom> _rotationRooms = const [];
   bool _rotationForeground = true;
+  StreamSubscription<List<LiveRoom>>? _queueRotationEdits;
   StreamSubscription<PlaybackState>? _autoRoomStates;
   PlaybackSession? _session;
   late final Future<void> _wallpaperReady;
@@ -297,10 +300,14 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     return true;
   }
 
-  Future<void> _startQueueRotation(List<LiveRoom> rooms) async {
+  Future<void> _startQueueRotation(List<LiveRoom> rooms, {LiveRoom? startRoom}) async {
     final order = await showTvChoice<RoomRotationOrder>(
       context,
       title: i18n('room_rotation_start'),
+      current: RoomRotationOrder.values.firstWhere(
+        (v) => v.name == ref.read(storeProvider).settings.get(Settings.roomRotationOrder),
+        orElse: () => RoomRotationOrder.ordered,
+      ),
       options: [
         TvChoice(value: RoomRotationOrder.ordered, label: i18n('room_rotation_ordered')),
         TvChoice(value: RoomRotationOrder.shuffled, label: i18n('room_rotation_random')),
@@ -310,7 +317,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     final text = await showTvInput(
       context,
       title: i18n('room_rotation_interval'),
-      text: '60',
+      text: '${ref.read(storeProvider).settings.get(Settings.roomRotationSeconds)}',
       numeric: true,
       maxLength: 5,
     );
@@ -322,17 +329,57 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     }
     final current = _room;
     final available = _availableQueue(rooms);
-    if (current == null || available.length < 2 || !available.any(current.hasSameIdentity)) {
+    if (current == null || available.length < 2) {
       AppNavigator.toast(i18n('room_rotation_unavailable'));
       return;
     }
+    final target = startRoom ?? (available.any(current.hasSameIdentity) ? current : available.first);
+    if (!target.hasSameIdentity(current)) {
+      final index = available.indexWhere(target.hasSameIdentity);
+      if (index < 0) return;
+      _playlist = available;
+      switchTo(index);
+    }
+    unawaited(
+      saveRoomRotationOptions(ref.read(storeProvider).settings, (interval: Duration(seconds: seconds), order: order)),
+    );
     _rotationRooms = List.unmodifiable(available);
     _rotation.start(
       _rotationRooms,
       interval: Duration(seconds: seconds),
       order: order,
     );
+    unawaited(_queueRotationEdits?.cancel());
+    _queueRotationEdits = ref
+        .read(storeProvider)
+        .savedRoomQueue
+        .watch()
+        .listen(
+          (rooms) {
+            if (!mounted || !_rotation.active) return;
+            final available = _availableQueue(rooms);
+            if (_rotation.updateRooms(available)) setState(() => _rotationRooms = List.unmodifiable(available));
+            if (!_rotation.active) {
+              unawaited(_queueRotationEdits?.cancel());
+              _queueRotationEdits = null;
+            }
+            _syncAutoRoomSwitch();
+          },
+          onError: (Object _) {
+            if (mounted) {
+              _stopQueueRotation();
+              AppNavigator.toast(i18n('room_rotation_queue_failed'));
+            }
+          },
+        );
     _hide();
+  }
+
+  void _stopQueueRotation() {
+    unawaited(_queueRotationEdits?.cancel());
+    _queueRotationEdits = null;
+    _rotation.stop();
+    _rotationRooms = const [];
   }
 
   Future<void> _roomAppointment(LiveRoom room) =>
@@ -346,6 +393,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       title: room.nick.isEmpty ? room.roomId : room.nick,
       options: [
         TvChoice(value: _QueueAction.open, label: i18n('switch_live_room')),
+        if (rooms.length > 1) TvChoice(value: _QueueAction.start, label: i18n('room_rotation_start')),
         TvChoice(value: _QueueAction.schedule, label: i18n('room_schedule_title')),
         if (index > 0) TvChoice(value: _QueueAction.up, label: i18n('room_switch_saved_move_up')),
         if (index + 1 < rooms.length) TvChoice(value: _QueueAction.down, label: i18n('room_switch_saved_move_down')),
@@ -354,6 +402,10 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     );
     if (!mounted || action == null) return;
     final store = ref.read(storeProvider).savedRoomQueue;
+    if (action == _QueueAction.start) {
+      await _startQueueRotation(rooms, startRoom: room);
+      return;
+    }
     if (action == _QueueAction.schedule) {
       await _roomAppointment(room);
       return;
@@ -456,9 +508,10 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
             value: _QueueAction.toggleCurrent,
             label: i18n(saved ? 'room_switch_saved_remove_current' : 'room_switch_saved_add_current'),
           ),
+          TvChoice(value: _QueueAction.add, label: i18n('room_queue_pick_many')),
           if (_rotation.active)
             TvChoice(value: _QueueAction.stop, label: i18n('room_rotation_stop'))
-          else if (rooms.length > 1 && saved)
+          else if (rooms.length > 1)
             TvChoice(value: _QueueAction.start, label: i18n('room_rotation_start')),
           TvChoice(value: _QueueAction.schedule, label: i18n('room_schedule_title')),
           for (final room in rooms) TvChoice(value: room, label: room.nick.isEmpty ? room.roomId : room.nick),
@@ -466,12 +519,13 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       );
       if (!mounted || selected == null) return;
       switch (selected) {
+        case _QueueAction.add:
+          await showTvSavedQueueAdd(context, sourceRooms: _playlist);
         case _QueueAction.toggleCurrent:
           final changed = await (saved ? store.remove(current) : store.add(current));
           if (!changed && mounted) AppNavigator.toast(i18n('room_switch_saved_edit_failed'));
         case _QueueAction.stop:
-          _rotation.stop();
-          _rotationRooms = const [];
+          _stopQueueRotation();
         case _QueueAction.start:
           await _startQueueRotation(rooms);
         case _QueueAction.schedule:
@@ -502,6 +556,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   @override
   void dispose() {
     _rotationLifecycle.dispose();
+    unawaited(_queueRotationEdits?.cancel());
     _rotation.dispose();
     if (_remoteTarget case final target?) _remote?.unregister(target);
     _autoRoomSwitch?.dispose();
@@ -593,6 +648,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   /// Shows room [index] of the list.
   void switchTo(int index, {bool automatic = false}) {
     if (index < 0 || index >= _playlist.length) return;
+    if (!automatic && _rotation.active) _stopQueueRotation();
     final wasPanel = _panel;
     setState(() {
       _index = index;

@@ -389,6 +389,51 @@ class TvOptionRow extends StatelessWidget {
   }
 }
 
+/// Native TV text entry over a shared live draft controller.
+class TvDraftInputField extends StatelessWidget {
+  /// Keeps draft ownership in the shared dialog.
+  const new({
+    required this.controller,
+    required this.hint,
+    this.onEditingStarted,
+    this.enabled = true,
+    this.autofocus = false,
+    super.key,
+  });
+
+  /// Shared editor state.
+  final TextEditingController controller;
+
+  /// Visible native input hint.
+  final String hint;
+
+  /// Cancels work before a native editor opens.
+  final VoidCallback? onEditingStarted;
+
+  /// Disabled while the owning transaction commits.
+  final bool enabled;
+
+  /// First remote destination.
+  final bool autofocus;
+  @override
+  Widget build(BuildContext context) => ExcludeFocus(
+    excluding: !enabled,
+    child: IgnorePointer(
+      ignoring: !enabled,
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (context, value, _) => TvInputField(
+          text: value.text,
+          hint: hint,
+          autofocus: autofocus,
+          onEditingStarted: onEditingStarted,
+          onSubmitted: (text) => controller.text = text,
+        ),
+      ),
+    ),
+  );
+}
+
 /// Reads one line of text with the remote.
 ///
 /// Android shows a native input dialog (`pure_live/app` `inputText`): an

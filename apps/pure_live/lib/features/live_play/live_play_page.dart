@@ -208,6 +208,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
   late final AppLifecycleListener _rotationLifecycle;
   List<LiveRoom> _rotationRooms = const [];
   bool _rotationForeground = true;
+  StreamSubscription<List<LiveRoom>>? _queueRotationEdits;
 
   /// The list the room was opened from, as it came (the switch panel's
   /// "来源列表", U.2m c5).
@@ -571,22 +572,51 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     final current = _controller?.room;
     final sites = ref.read(sitesProvider);
     final eligible = rooms.where((room) => sites.maybeOf(room.platform) != null).toList();
-    if (current == null || eligible.length < 2 || !eligible.any(current.hasSameIdentity)) {
+    if (current == null || eligible.length < 2) {
       AppNavigator.toast(i18n('room_rotation_unavailable'));
       return;
     }
+    if (!eligible.any(current.hasSameIdentity)) _pickRoom(eligible.first, eligible);
+    unawaited(saveRoomRotationOptions(ref.read(storeProvider).settings, options));
     setState(() {
       _rotationRooms = List.unmodifiable(eligible);
       _rotation.start(_rotationRooms, interval: options.interval, order: options.order);
     });
+    unawaited(_queueRotationEdits?.cancel());
+    _queueRotationEdits = ref
+        .read(storeProvider)
+        .savedRoomQueue
+        .watch()
+        .listen(
+          (rooms) {
+            if (!mounted || !_rotation.active) return;
+            final available = rooms.where((room) => ref.read(sitesProvider).maybeOf(room.platform) != null).toList();
+            if (_rotation.updateRooms(available)) setState(() => _rotationRooms = List.unmodifiable(available));
+            if (!_rotation.active) {
+              unawaited(_queueRotationEdits?.cancel());
+              _queueRotationEdits = null;
+            }
+            _syncAutoRoomSwitch();
+          },
+          onError: (Object _) {
+            if (mounted) {
+              _stopRoomRotation();
+              AppNavigator.toast(i18n('room_rotation_queue_failed'));
+            }
+          },
+        );
     _panels.close();
     _syncAutoRoomSwitch();
   }
 
-  void _stopRoomRotation() => setState(() {
-    _rotation.stop();
-    _rotationRooms = const [];
-  });
+  void _stopRoomRotation() {
+    unawaited(_queueRotationEdits?.cancel());
+    _queueRotationEdits = null;
+    setState(() {
+      _rotation.stop();
+      _rotationRooms = const [];
+    });
+  }
 
   bool _rotateTo(LiveRoom next) {
     if (!_canRotate || ref.read(sitesProvider).maybeOf(next.platform) == null) return false;
@@ -635,6 +665,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     final old = _runtime;
     final site = ref.read(sitesProvider).maybeOf(room.platform);
     if (old == null || site == null) return;
+    if (!automatic && _rotation.active) _stopRoomRotation();
     unawaited(_autoFullscreen?.cancel());
     _autoFullscreen = null;
     _panels.close();
@@ -733,6 +764,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
   @override
   void dispose() {
     _rotationLifecycle.dispose();
+    unawaited(_queueRotationEdits?.cancel());
     _roomKeys.dispose();
     _panels.removeListener(_syncAutoRoomSwitch);
     _rotation.dispose();

@@ -1,0 +1,50 @@
+import 'package:live_core/live_core.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/rooms/saved_queue_add.dart';
+import 'package:pure_live/tv/tv_theme.dart';
+import 'package:pure_live/tv/widgets/tv_batch_room_picker.dart';
+import 'package:pure_live/tv/widgets/tv_button.dart';
+import 'package:pure_live/tv/widgets/tv_dialogs.dart';
+
+/// Native frame and editor over the same additive queue owner.
+Future<void> showTvSavedQueueAdd(BuildContext context, {List<LiveRoom> sourceRooms = const []}) => showTvDialog<void>(
+  context,
+  builder: (dialog) {
+    final scale = TvScale.of(dialog);
+    final base = Theme.of(dialog);
+    return Theme(
+      data: base.copyWith(
+        textTheme: base.textTheme.copyWith(
+          bodyLarge: scale.font(18),
+          bodyMedium: scale.font(18),
+          bodySmall: scale.font(14),
+        ),
+      ),
+      child: SavedQueueAddDialog(
+        sourceRooms: List.unmodifiable(sourceRooms),
+        picker: pickTvStoredRooms,
+        editor: (draft, invalidate, enabled) => TvDraftInputField(
+          controller: draft,
+          hint: i18n('room_related_link'),
+          onEditingStarted: invalidate,
+          enabled: enabled,
+        ),
+        frame: (context, content, saving, pick) => TvDialog(
+          title: i18n('room_queue_add_title'),
+          width: 720,
+          actions: [
+            TvButton(label: i18n('close'), onTap: saving ? null : () => Navigator.pop(context)),
+            TvButton(
+              key: const ValueKey('queue-add-pick'),
+              label: i18n('room_queue_pick_many'),
+              kind: TvButtonKind.primary,
+              onTap: pick,
+            ),
+          ],
+          child: content,
+        ),
+      ),
+    );
+  },
+);

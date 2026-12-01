@@ -1,14 +1,19 @@
+import 'package:live_store/live_store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/timed_room_rotation.dart';
 
 /// User choices shared by the ordinary room and TV viewing queue.
 typedef RoomRotationOptions = ({Duration interval, RoomRotationOrder order});
 
 /// Asks for a time and order without starting playback behind the dialog.
-Future<RoomRotationOptions?> showRoomRotationOptions(BuildContext context) {
-  var seconds = '60';
-  var order = RoomRotationOrder.ordered;
+Future<RoomRotationOptions?> showRoomRotationOptions(BuildContext context, {SettingsStore? settings}) {
+  var seconds = '${settings?.get(Settings.roomRotationSeconds) ?? 60}';
+  var order = RoomRotationOrder.values.firstWhere(
+    (v) => v.name == settings?.get(Settings.roomRotationOrder),
+    orElse: () => RoomRotationOrder.ordered,
+  );
   var invalid = false;
   return showDialog<RoomRotationOptions>(
     context: context,
@@ -69,4 +74,16 @@ Future<RoomRotationOptions?> showRoomRotationOptions(BuildContext context) {
       ),
     ),
   );
+}
+
+/// Saves preferences only; reopening the app never restarts a rotation.
+Future<void> saveRoomRotationOptions(SettingsStore settings, RoomRotationOptions options) async {
+  try {
+    await settings.setAll({
+      Settings.roomRotationSeconds: options.interval.inSeconds,
+      Settings.roomRotationOrder: options.order.name,
+    });
+  } on Object {
+    AppNavigator.toast(i18n('room_rotation_save_failed'));
+  }
 }

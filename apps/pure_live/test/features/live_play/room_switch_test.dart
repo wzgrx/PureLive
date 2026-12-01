@@ -273,6 +273,74 @@ void main() {
     await _close(tester, room);
   });
 
+  testWidgets('saved rotation can start from another saved room and remembers preferences only', (tester) async {
+    final room = await _pump(tester, platform: TargetPlatform.windows, width: 1280, height: 800);
+    await tester.runAsync(() => room.services.store.savedRoomQueue.addMany([_room('7'), _room('8')]));
+    await _openFromMenu(tester);
+    await _tap(tester, 'switch-group-saved');
+    await _tap(tester, 'switch-saved-rotation');
+    await tester.enterText(_key('room-rotation-seconds'), '5');
+    await _tap(tester, 'room-rotation-confirm');
+    await _settle(tester);
+    expect(_shown(tester), '7');
+    expect(room.services.store.settings.get(Settings.roomRotationSeconds), 5);
+    expect(room.services.store.settings.get(Settings.roomRotationOrder), 'ordered');
+    await tester.pump(const Duration(seconds: 6));
+    await _settle(tester);
+    expect(_shown(tester), '8');
+    expect(room.sessions, hasLength(1));
+    await _close(tester, room);
+  });
+
+  testWidgets('editing a running saved queue skips removed rooms and a manual pick stops rotation', (tester) async {
+    final room = await _pump(tester, platform: TargetPlatform.windows, width: 1280, height: 800);
+    final queue = room.services.store.savedRoomQueue;
+    await tester.runAsync(() => queue.addMany([_room('6'), _room('7'), _room('8')]));
+    await _openFromMenu(tester);
+    await _tap(tester, 'switch-group-saved');
+    await _tap(tester, 'switch-saved-rotation');
+    await tester.enterText(_key('room-rotation-seconds'), '5');
+    await _tap(tester, 'room-rotation-confirm');
+    await tester.pump(const Duration(seconds: 2));
+    await tester.runAsync(() => queue.remove(_room('7')));
+    await _settle(tester);
+    await tester.pump(const Duration(seconds: 4));
+    await _settle(tester);
+    expect(_shown(tester), '8');
+    expect(room.engine.opens.any((media) => media.uri.path.contains('/7/')), isFalse);
+    await _openFromMenu(tester);
+    await _tap(tester, 'switch-group-saved');
+    await _tap(tester, 'switch-room-bilibili-6');
+    await _settle(tester);
+    expect(_shown(tester), '6');
+    final opens = room.engine.opens.length;
+    await tester.pump(const Duration(seconds: 12));
+    await _settle(tester);
+    expect(room.engine.opens, hasLength(opens));
+    await _close(tester, room);
+  });
+
+  testWidgets('a long-pressed saved room starts rotation at that identity on the existing player', (tester) async {
+    final room = await _pump(tester, platform: TargetPlatform.windows, width: 1280, height: 800);
+    await tester.runAsync(() => room.services.store.savedRoomQueue.addMany([_room('6'), _room('7'), _room('8')]));
+    await _openFromMenu(tester);
+    await _tap(tester, 'switch-group-saved');
+    final gesture = await tester.startGesture(tester.getCenter(_key('switch-room-bilibili-8')));
+    await tester.pump(const Duration(seconds: 1));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    await _tap(tester, 'queue-start-from-room');
+    await tester.enterText(_key('room-rotation-seconds'), '5');
+    await _tap(tester, 'room-rotation-confirm');
+    await _settle(tester);
+    expect(_shown(tester), '8');
+    await tester.pump(const Duration(seconds: 6));
+    await _settle(tester);
+    expect(_shown(tester), '6');
+    expect(room.sessions, hasLength(1));
+    await _close(tester, room);
+  });
+
   testWidgets('saved room list adds, reorders and removes rooms without switching the player', (tester) async {
     final room = await _pump(
       tester,

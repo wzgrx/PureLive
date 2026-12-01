@@ -1195,6 +1195,40 @@ void main() {
     }
   });
 
+  testWidgets('issue231: virtual untagged filter stays reachable while the no-tag quick entry is preserved', (
+    tester,
+  ) async {
+    final services = await _pumpApp(tester, follows: [1, 2], offline: {2});
+    try {
+      await waitForFavorite(tester, find.byType(TvRoomCard));
+      await focusTab(tester, 'live');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(seconds: 1));
+      expect(_focused, 'cell 0');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump(const Duration(seconds: 1));
+      expect(_focused, 'tab ');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump(const Duration(seconds: 1));
+      expect(_focused, 'tab @untagged');
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(seconds: 1));
+      final tags = tester.widget<TvTabBar>(
+        find.byWidgetPredicate((w) => w is TvTabBar && w.tabs.any((t) => t.id == '@untagged')),
+      );
+      expect(tags.tabs[tags.selected].id, '@untagged');
+      expect(find.byType(TvRoomCard), findsOneWidget);
+      expect(await tester.runAsync(services.store.tags.all), isEmpty);
+      await pageBack(tester);
+      expect(_focused, 'tab live');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(seconds: 1));
+      expect(_focused, 'cell 0');
+    } finally {
+      await _close(tester, services);
+    }
+  });
+
   testWidgets('issue #35: tag and card Back restore the platform header while keeping the tag', (tester) async {
     final other = LiveRoom(
       platform: SiteIds.douyu,
