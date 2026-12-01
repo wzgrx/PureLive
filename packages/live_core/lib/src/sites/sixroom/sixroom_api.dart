@@ -344,6 +344,13 @@ abstract final class SixRoomApi {
     (id: 'party', name: '派对', mobileType: 'u8', subarea: null),
   ];
 
+  static String? _areaIdOf(String? name) {
+    for (final area in _areas) {
+      if (area.name == name) return area.id;
+    }
+    return null;
+  }
+
   /// The headers of the homepage, search and room pages (3.x's
   /// `webHeaders`).
   static const Map<String, String> webHeaders = {
@@ -485,9 +492,11 @@ abstract final class SixRoomApi {
   ];
 
   /// The area id of [category], or null when it is not one of 3.x's areas
-  /// (another platform or type, an unknown id). The id is trimmed (3.x).
+  /// (another platform or type, an unknown id). The id is trimmed (3.x). An
+  /// area built from a room's own `anchor_area` has no `areaType` yet; it is
+  /// still that area.
   static String? areaIdOf(LiveArea category) {
-    if (category.platform != _site || category.areaType != areaType) return null;
+    if (category.platform != _site || (category.areaType.isNotEmpty && category.areaType != areaType)) return null;
     final id = category.areaId.trim();
     return _areas.any((area) => area.id == id) ? id : null;
   }
@@ -905,6 +914,7 @@ abstract final class SixRoomApi {
       avatar: room.avatar,
       cover: room.cover,
       area: room.category,
+      areaId: _areaIdOf(room.category),
       watching: popularity,
       popularity: popularity,
       followers: room.followers?.toString() ?? '',

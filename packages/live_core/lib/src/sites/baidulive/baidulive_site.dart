@@ -204,7 +204,7 @@ final class BaiduLiveSite extends LiveSite
   BaiduLiveCategory _channel(LiveArea? area) {
     final channels = _channels ?? BaiduLiveApi.fallbackCategories;
     if (area == null) return channels.first;
-    if (area.platform != _site || area.areaType != 'official') {
+    if (area.platform != _site || (area.areaType.isNotEmpty && area.areaType != 'official')) {
       throw ArgumentError.value(area, 'category', 'not a Baidu Live channel');
     }
     final id = area.areaId.trim();

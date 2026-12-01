@@ -237,6 +237,7 @@ void main() {
       final rooms = await setup.site.getCategoryRooms(area, pageSize: 999);
       expect(rooms, hasLength(60));
       expect(rooms.every((room) => room.area == '토크/캠방'), isTrue);
+      expect(rooms.every((room) => room.areaId == '00130000'), isTrue);
       expect(setup.http.requests.single.url, Uri.parse(_legacyRequest('S02-area-p1')['url'] as String));
     });
 
@@ -284,6 +285,7 @@ void main() {
       expect({...request.headers}..remove('content-type'), _legacyHeaders('S05-live-live'));
       expect(room.roomId, 'khm11903');
       expect(room.isLiveNow, isTrue);
+      expect((room.area, room.areaId), ('토크/캠방', '00130000'), reason: 'CHANNEL.CATE');
       expect(room.data, isA<SoopRoomData>());
       expect((room.danmakuData! as SoopDanmakuArgs).chatNo, '4172');
       expect(room.startedAt, DateTime.utc(2026, 9, 22, 10, 59, 31));

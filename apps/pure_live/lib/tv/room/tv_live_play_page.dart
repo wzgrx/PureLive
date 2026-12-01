@@ -30,6 +30,7 @@ import 'package:pure_live/shared/rooms/auto_room_switch.dart';
 import 'package:pure_live/shared/rooms/playback_hud.dart';
 import 'package:pure_live/shared/rooms/playback_interruption.dart';
 import 'package:pure_live/shared/rooms/playback_lines.dart';
+import 'package:pure_live/shared/rooms/room_area.dart';
 import 'package:pure_live/shared/rooms/room_gain.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_rotation_dialog.dart';
@@ -94,6 +95,26 @@ enum _QueueAction { toggleCurrent, start, stop, open, up, down, remove, schedule
 
 /// The TV room's state (tests read [index] and [controller]).
 class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
+  final RoomAreaVisit _roomAreaVisit = RoomAreaVisit();
+
+  Future<void> _showRoomArea() async {
+    final owner = _controller;
+    if (owner == null || !RoomAreaVisit.canOpen(owner.room)) return;
+    final room = owner.room;
+    _hide();
+    await _roomAreaVisit.open(
+      anchor: context,
+      site: owner.site,
+      room: room,
+      isCurrent: () =>
+          mounted &&
+          identical(owner, _controller) &&
+          !owner.isDisposed &&
+          owner.room.hasSameIdentity(room) &&
+          owner.room.broadcastId == room.broadcastId,
+    );
+  }
+
   final FocusNode _keys = FocusNode(debugLabel: 'tv room keys');
   final FocusNode _firstControl = FocusNode(debugLabel: 'tv room first control');
   final FocusNode _superChatFocus = FocusNode(debugLabel: 'tv room super chats');
@@ -576,6 +597,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   }
 
   Future<void> _closeRoom() {
+    _roomAreaVisit.cancel();
     _controller?.removeListener(_syncAutoRoomSwitch);
     unawaited(_autoRoomStates?.cancel());
     _autoRoomStates = null;
@@ -597,6 +619,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
 
   @override
   void dispose() {
+    _roomAreaVisit.dispose();
     _rotationLifecycle.dispose();
     unawaited(_queueRotationEdits?.cancel());
     _rotation.dispose();
@@ -1042,6 +1065,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                           controller: controller,
                           onClose: _hide,
                           onRoomQueue: () => unawaited(_showSavedQueue()),
+                          onRoomArea: RoomAreaVisit.canOpen(controller.room) ? () => unawaited(_showRoomArea()) : null,
                           onSleepTimer: () => unawaited(_showSleepTimer()),
                           onLiveRewind: ref.read(storeProvider).settings.get(Settings.livePlayRewind)
                               ? () => unawaited(_showLiveRewind())

@@ -539,14 +539,17 @@ void main() {
       var show = false;
       final feed = RoomFeed(
         platform: 'douyu',
-        source: AreaRoomSource(areaRoomLoader(site, _area('douyu', 'a', '英雄联盟')), areaName: '英雄联盟'),
+        source: AreaRoomSource(areaRoomLoader(site, _area('douyu', 'a', '英雄联盟')), areaName: '英雄联盟', areaId: 'a'),
         // Signed in: the login room plays here, the paid one does not.
         visible: (room) => show || !cannotPlayHere(room, signedIn: true),
       );
       await feed.refresh(count: 1);
       expect(feed.rooms.map((room) => room.roomId), ['1', '3']);
       expect(feed.hiddenCount, 1);
-      expect(feed.rooms.first.area, '英雄联盟');
+      expect(feed.rooms.first.area, isNull);
+      expect(feed.rooms.first.areaId, isNull);
+      expect(feed.rooms.first.browseContext!.areaName, '英雄联盟');
+      expect(feed.rooms.first.browseContext!.areaId, 'a');
       await feed.loadMore();
       expect(feed.rooms.map((room) => room.roomId), ['1', '3', '4']);
       expect(feed.hasMore, isTrue);
@@ -557,6 +560,52 @@ void main() {
       expect(feed.rooms, hasLength(4));
       expect(site.asked.map((entry) => entry.$2).toSet(), {30});
       expect(cannotPlayHere(pages[2]![1], signedIn: false), isTrue);
+    });
+
+    test('directory context cannot replace Twitch, CHZZK, Missevan or Picarto room routes', () async {
+      for (final pair in const [
+        (
+          LiveArea(platform: 'twitch', areaId: '509658', shortName: 'just-chatting', areaName: 'Actual'),
+          LiveArea(platform: 'twitch', areaId: '33214', shortName: 'fortnite', areaName: 'Filter'),
+        ),
+        (
+          LiveArea(platform: 'chzzk', areaType: 'GAME', areaId: 'same-id', areaName: 'Actual'),
+          LiveArea(platform: 'chzzk', areaType: 'SPORTS', areaId: 'same-id', areaName: 'Filter'),
+        ),
+        (
+          LiveArea(platform: 'missevan', areaType: 'catalog_id', areaId: '1', areaName: 'Actual'),
+          LiveArea(platform: 'missevan', areaType: 'tag_id', areaId: '1', areaName: 'Filter'),
+        ),
+        (
+          LiveArea(platform: 'picarto', areaType: 'category', areaId: '123', areaName: 'Actual'),
+          LiveArea(platform: 'picarto', areaType: 'directory', areaId: 'live', areaName: 'Filter'),
+        ),
+      ]) {
+        final (actual, filter) = pair;
+        final room = LiveRoom(
+          platform: actual.platform,
+          roomId: 'creator',
+          area: 'Actual',
+          areaId: actual.areaId,
+          areaReference: actual,
+        );
+        final feed = RoomFeed(
+          platform: actual.platform,
+          source: AreaRoomSource(
+            (page, cursor, cancel) async => (rooms: [room], hasMore: false, nextCursor: null),
+            browseContext: filter,
+          ),
+          visible: (_) => true,
+        );
+        await feed.refresh(count: 1);
+        final observed = feed.rooms.single;
+        expect(observed.area, 'Actual');
+        expect(observed.areaId, actual.areaId);
+        expect(observed.areaReference!.toJson(), room.areaReference!.toJson());
+        expect(observed.browseContext!.areaType, filter.areaType);
+        expect(observed.browseContext!.shortName, filter.shortName);
+        expect(observed.toJson().containsKey('browseContext'), isFalse);
+      }
     });
 
     test('SOOP and TwitCasting ask 60 a page; cursor directories stop when the cursor stalls', () async {

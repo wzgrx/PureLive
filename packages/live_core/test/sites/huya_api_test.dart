@@ -322,6 +322,12 @@ void main() {
       // liveData.startTime is the last broadcast's; an offline room has no
       // start time and no restriction (M2.1).
       expect((profile.room.startedAt, profile.room.restriction, profile.replay), (null, null, null));
+      expect(profile.room.areaId, '1', reason: 'liveData.gid is the game id');
+    });
+
+    test('room areaId prefers gid over gameId and gameHostName', () {
+      final profile = HuyaApi.profile(_sample('S05-xingxiu').body, requestedId: '880351');
+      expect(profile.room.areaId, '1663', reason: 'gid, not gameId 820');
     });
 
     test('S06-replay is a replay as 3.x refreshed it, on every entry point, and plays its recording (3-1)', () {
@@ -333,6 +339,7 @@ void main() {
         (legacy['getRoomDetailForRefresh'] as Map)['value'] as Map<String, dynamic>,
         reason: 'S06-replay',
       );
+      expect(profile.room.areaId, '1', reason: 'gid, even when gameHostName is a slug');
       // 3.x's room entry gave an error room (unknown) and its recording
       // detail a FormatException for the same answer; both are the replay
       // room now.

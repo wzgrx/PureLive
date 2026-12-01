@@ -185,6 +185,18 @@ void main() {
       expect(categories.single.name, expected['name']);
       _expectParity(categories.single.children.single.toJson(), _maps(expected['children']).single);
       expect(SteamBroadcastApi.isArea(categories.single.children.single), isTrue);
+      for (final invalid in [
+        const LiveArea(platform: 'steambroadcast', areaId: 'trending'),
+        const LiveArea(platform: 'steambroadcast', areaType: 'game', areaId: 'trending'),
+        const LiveArea(platform: 'unknown', areaId: 'trending'),
+        const LiveArea(platform: 'steam', areaId: 'trending'),
+      ]) {
+        expect(
+          SteamBroadcastApi.isArea(invalid),
+          isFalse,
+          reason: 'resolve legacy metadata to the canonical typed catalog before paging',
+        );
+      }
       expect(
         SteamBroadcastApi.isArea(const LiveArea(platform: 'steambroadcast', areaType: 'community', areaId: 'x')),
         isFalse,

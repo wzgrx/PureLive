@@ -461,6 +461,7 @@ final class BilibiliSite extends LiveSite
             ? BilibiliApi.preferLiveKeyframe(row['keyframe'], normalizeImageUrl(row['cover_from_user']))
             : normalizeImageUrl(row['cover_from_user']),
         area: jsonString(row['area_v2_name']),
+        areaId: jsonString(row['area_v2_id']),
         liveStatus: state == 1 ? LiveStatus.live : LiveStatus.offline,
         audienceMetricType: AudienceMetricType.popularity,
         popularity: heat == null || heat < 0 ? '' : '$heat',

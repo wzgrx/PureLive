@@ -5,6 +5,7 @@ import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/record/record_panel.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/danmaku/block_manager.dart';
+import 'package:pure_live/shared/rooms/room_area.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_tabs.dart';
@@ -18,7 +19,10 @@ enum TvRoomSettingsTab {
   shield('shield_title'),
 
   /// Recording: the phone's record panel (c10).
-  record('record');
+  record('record'),
+
+  /// Room navigation and playback utilities in a scrollable remote list.
+  tools('live_play_room_tools');
 
   new(this.labelKey);
 
@@ -39,6 +43,7 @@ class TvRoomSettingsPanel extends StatefulWidget {
     this.onRoomQueue,
     this.onSleepTimer,
     this.onLiveRewind,
+    this.onRoomArea,
     super.key,
   });
 
@@ -57,6 +62,9 @@ class TvRoomSettingsPanel extends StatefulWidget {
   /// Opens the verified live cache controls, when enabled.
   final VoidCallback? onLiveRewind;
 
+  /// Opens the room's canonical category using the common navigation owner.
+  final VoidCallback? onRoomArea;
+
   /// The panel's width in canvas pixels (c2).
   static const double width = 400;
 
@@ -66,7 +74,7 @@ class TvRoomSettingsPanel extends StatefulWidget {
 
 class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
   TvRoomSettingsTab _tab = TvRoomSettingsTab.danmaku;
-  final FocusNode _first = FocusNode(debugLabel: 'tv room settings tabs');
+  final _tabs = GlobalKey<TvTabBarState>();
 
   @override
   void initState() {
@@ -74,15 +82,8 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
     // The room's key node holds the focus: move it onto the tabs.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final tabs = _first.traversalDescendants.where((node) => node.canRequestFocus).firstOrNull;
-      (tabs ?? _first).requestFocus();
+      _tabs.currentState?.focusSelected();
     });
-  }
-
-  @override
-  void dispose() {
-    _first.dispose();
-    super.dispose();
   }
 
   Widget _content() {
@@ -91,6 +92,33 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
       TvRoomSettingsTab.danmaku => RoomDanmakuSettings(controller: controller, inTab: true),
       TvRoomSettingsTab.shield => const DanmakuBlockManager(key: ValueKey('tv-room-shield')),
       TvRoomSettingsTab.record => RecordPanelBody(room: () => controller.room, qualities: () => controller.qualities),
+      TvRoomSettingsTab.tools => SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.onRoomQueue != null)
+              TvOptionRow(
+                key: const ValueKey('tv-room-saved-queue'),
+                label: i18n('room_switch_saved'),
+                onTap: widget.onRoomQueue,
+              ),
+            if (widget.onSleepTimer != null)
+              TvOptionRow(
+                key: const ValueKey('tv-room-sleep-timer'),
+                label: i18n('sleep_timer'),
+                onTap: widget.onSleepTimer,
+              ),
+            if (widget.onLiveRewind != null) TvOptionRow(label: i18n('live_rewind_title'), onTap: widget.onLiveRewind),
+            if (widget.onRoomArea != null)
+              TvOptionRow(
+                key: const ValueKey('tv-room-area'),
+                label: i18n('live_play_area_open'),
+                description: roomAreaNavigationLabel(widget.controller.room),
+                onTap: widget.onRoomArea,
+              ),
+          ],
+        ),
+      ),
     };
   }
 
@@ -98,7 +126,15 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
-    const tabs = TvRoomSettingsTab.values;
+    final hasTools =
+        widget.onRoomQueue != null ||
+        widget.onSleepTimer != null ||
+        widget.onLiveRewind != null ||
+        widget.onRoomArea != null;
+    final tabs = [
+      for (final tab in TvRoomSettingsTab.values)
+        if (tab != TvRoomSettingsTab.tools || hasTools) tab,
+    ];
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -113,7 +149,7 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
       child: FocusTraversalGroup(
         child: Container(
           key: const ValueKey('tv-room-settings'),
-          width: scale.pxText(TvRoomSettingsPanel.width),
+          width: scale.pxText(TvRoomSettingsPanel.width).clamp(0.0, MediaQuery.sizeOf(context).width),
           color: palette.raised,
           padding: EdgeInsets.fromLTRB(scale.px(24), scale.px(28), scale.px(24), scale.px(16)),
           child: Column(
@@ -124,32 +160,14 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
                 style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
               ),
               SizedBox(height: scale.px(12)),
-              Focus(
-                focusNode: _first,
-                canRequestFocus: false,
-                skipTraversal: true,
-                child: TvTabBar(
-                  small: true,
-                  tabs: [for (final tab in tabs) TvTab(id: tab.name, label: i18n(tab.labelKey))],
-                  selected: tabs.indexOf(_tab),
-                  onSelect: (index) => setState(() => _tab = tabs[index]),
-                ),
+              TvTabBar(
+                key: _tabs,
+                small: true,
+                tabs: [for (final tab in tabs) TvTab(id: tab.name, label: i18n(tab.labelKey))],
+                selected: tabs.indexOf(_tab),
+                onSelect: (index) => setState(() => _tab = tabs[index]),
               ),
               SizedBox(height: scale.px(8)),
-              if (widget.onRoomQueue != null)
-                TvOptionRow(
-                  key: const ValueKey('tv-room-saved-queue'),
-                  label: i18n('room_switch_saved'),
-                  onTap: widget.onRoomQueue,
-                ),
-              if (widget.onSleepTimer != null)
-                TvOptionRow(
-                  key: const ValueKey('tv-room-sleep-timer'),
-                  label: i18n('sleep_timer'),
-                  onTap: widget.onSleepTimer,
-                ),
-              if (widget.onLiveRewind != null)
-                TvOptionRow(label: i18n('live_rewind_title'), onTap: widget.onLiveRewind),
               Expanded(
                 child: Material(
                   type: MaterialType.transparency,

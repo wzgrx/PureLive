@@ -201,6 +201,14 @@ void main() {
       expect((await setup.site.getCategoryRooms(stored)).length, 20, reason: 'a followed area keeps working');
     });
 
+    test('a room entered directly (no namespace) asks the catalog its activity id names', () async {
+      final setup = _setup(['S02-list-catalog']);
+      const direct = LiveArea(platform: 'missevan', areaId: '104', areaName: '音乐');
+      final page = await setup.site.getDirectoryPage(category: direct);
+      expect(page.rooms, hasLength(20));
+      expect(_queries(setup.http.requests).single, {'p': '1', 'catalog_id': '104'});
+    });
+
     test('bad pages, page sizes and areas are caller errors, without a request (3.x)', () async {
       final setup = _setup([]);
       for (final page in [0, -1, 10001]) {

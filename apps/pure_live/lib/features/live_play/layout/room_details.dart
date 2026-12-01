@@ -8,13 +8,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/live_play/buttons/follow_button.dart';
 import 'package:pure_live/features/live_play/buttons/room_menu_button.dart';
 import 'package:pure_live/features/live_play/layout/room_info_bar.dart';
-import 'package:pure_live/features/live_play/logic/area_lookup.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/broadcast_information.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/related_rooms.dart';
+import 'package:pure_live/shared/rooms/room_area.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_notes.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
@@ -316,26 +316,44 @@ class _Streamer extends StatefulWidget {
 }
 
 class _StreamerState extends State<_Streamer> {
-  bool _finding = false;
+  final RoomAreaVisit _areaVisit = RoomAreaVisit();
+  bool get _finding => _areaVisit.busy;
 
-  Future<void> _openArea(String name) async {
-    if (_finding) return;
-    final site = widget.controller.site;
-    setState(() => _finding = true);
-    try {
-      // A room carries its area's name only: the platform's list gives the
-      // area to open (a route, not the areas page's own code).
-      final area = findAreaByName(await site.getCategories(1, 1000), name);
-      if (area == null) {
-        AppNavigator.toast(i18n('live_play_area_not_found'));
-        return;
-      }
-      await AppNavigator.toCategoryDetail(site: site, category: area);
-    } on Object {
-      AppNavigator.toast(i18n('live_play_area_not_found'));
-    } finally {
-      if (mounted) setState(() => _finding = false);
-    }
+  @override
+  void initState() {
+    super.initState();
+    _areaVisit.addListener(_changed);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(_Streamer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) _areaVisit.cancel();
+  }
+
+  @override
+  void dispose() {
+    _areaVisit.removeListener(_changed);
+    _areaVisit.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openArea(LiveRoom room) {
+    final owner = widget.controller;
+    return _areaVisit.open(
+      anchor: context,
+      site: owner.site,
+      room: room,
+      isCurrent: () =>
+          identical(owner, widget.controller) &&
+          !owner.isDisposed &&
+          owner.room.hasSameIdentity(room) &&
+          owner.room.broadcastId == room.broadcastId,
+    );
   }
 
   @override
@@ -344,7 +362,7 @@ class _StreamerState extends State<_Streamer> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final platform = platformName(room.platform);
-    final area = roomAreaShown(room.platform, room.area);
+    final area = roomAreaNavigationLabel(room);
     final secondary = theme.textTheme.bodyMedium?.regular.copyWith(color: scheme.onSurfaceVariant);
     return Row(
       children: [
@@ -374,7 +392,7 @@ class _StreamerState extends State<_Streamer> {
                       child: InkWell(
                         key: const ValueKey('live-play-details-area'),
                         borderRadius: BorderRadius.circular(6),
-                        onTap: room.platform == SiteIds.iptv ? null : () => unawaited(_openArea(area)),
+                        onTap: room.platform == SiteIds.iptv ? null : () => unawaited(_openArea(room)),
                         // One text with its mark, cut short as a whole in a
                         // narrow column (a phone held sideways, A07.17 c2).
                         child: Text.rich(

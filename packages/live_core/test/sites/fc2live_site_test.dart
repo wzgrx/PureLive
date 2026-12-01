@@ -625,6 +625,7 @@ void main() {
           ..._legacyRequests(legacy[call]),
       ]);
       expect(entry.title, (_result(legacy['getRoomDetail'])! as Map)['title']);
+      expect((entry.areaId, entry.area), ('5', '其他'), reason: 'the room category 5');
       // The start time and restriction from the same answer (M2.1).
       for (final room in [entry, refresh, recording, link]) {
         expect(room.startedAt, DateTime.utc(2026, 9, 26, 7, 17, 46, 410), reason: 'start 1790407066410');
@@ -634,6 +635,21 @@ void main() {
       expect(entry.danmakuData, const Fc2LiveDanmakuArgs(_live));
       expect(recording.danmakuData, const Fc2LiveDanmakuArgs(_live));
       expect(refresh.danmakuData, isNull);
+    });
+
+    test("a room's category opens the canonical FC2 area", () async {
+      final setup = _setup(['S01-directory', 'S02-member-live']);
+      final room = await setup.site.getRoomDetailForRefresh(roomId: _live);
+      final area = LiveArea(
+        platform: 'fc2live',
+        areaType: Fc2LiveApi.areaType,
+        areaId: room.areaId!,
+        areaName: room.area ?? '',
+      );
+      final rooms = await setup.site.getCategoryRooms(area);
+      expect(rooms, isNotEmpty);
+      expect(rooms.every((room) => room.areaId == '5'), isTrue);
+      expect((Fc2LiveApi.roomAreaId(3), Fc2LiveApi.roomAreaId(0), Fc2LiveApi.roomAreaId(6)), ('2', null, null));
     });
 
     test('a room id that is not a channel is NotFound without a request', () async {

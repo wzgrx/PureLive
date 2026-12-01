@@ -331,6 +331,7 @@ abstract final class KickApi {
           ? normalizeImageUrl(_object(stream['thumbnail'])?['url'] ?? _object(stream['thumbnail'])?['src'])
           : normalizeImageUrl(_object(root['offline_banner_image'])?['src'] ?? _object(root['banner_image'])?['url']),
       area: live ? _subcategoryName(stream['categories']) : null,
+      areaId: live ? _subcategoryId(stream['categories']) : null,
       watching: viewers == null ? '' : '$viewers',
       onlineViewers: viewers == null ? '' : '$viewers',
       audienceMetricType: AudienceMetricType.onlineViewers,
@@ -528,6 +529,7 @@ abstract final class KickApi {
       avatar: normalizeImageUrl(user?['profilepic'] ?? user?['profile_pic'] ?? user?['profilePic']),
       cover: normalizeImageUrl(thumbnail?['src'] ?? thumbnail?['url']),
       area: _subcategoryName(row['categories']),
+      areaId: _subcategoryId(row['categories']),
       watching: viewers == null ? '' : '$viewers',
       onlineViewers: viewers == null ? '' : '$viewers',
       audienceMetricType: AudienceMetricType.onlineViewers,
@@ -575,6 +577,15 @@ abstract final class KickApi {
 
   static String _subcategoryName(Object? categories) =>
       categories is List && categories.isNotEmpty ? jsonString(_object(categories.first)?['name']) ?? '' : '';
+
+  /// The directory id of the room's first category: its `slug`, which is what
+  /// [subcategories] writes and what `stream/livestreams` filters by (3.x's
+  /// numeric `id` is not a directory id).
+  static String? _subcategoryId(Object? categories) {
+    if (categories is! List || categories.isEmpty) return null;
+    final slug = jsonString(_object(categories.first)?['slug'])?.trim().toLowerCase();
+    return slug == null || slug.isEmpty ? null : slug;
+  }
 
   /// The master playlist in a channel's `playback_url`: https on IVS
   /// (`*.live-video.net`); an offline channel answers only `?token=…`.

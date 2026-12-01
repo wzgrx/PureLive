@@ -356,12 +356,17 @@ void main() {
       expect(categories.single.children.map((area) => area.areaId), NiconicoApi.tabs);
       expect(categories.single.children.map((area) => area.areaType).toSet(), {'recent'});
       expect(await setup.site.getCategories(2, 30), isEmpty);
+      expect(
+        (await setup.site.getCategories(1, 1000)).single.children.map((area) => area.areaId),
+        NiconicoApi.tabs,
+        reason: 'the catalog is one native page; its page size bounds nothing',
+      );
       expect(setup.http.requests, isEmpty);
     });
 
-    test('pages 1–10000 and sizes 1–100, else ArgumentError (3.x refused them before any request)', () async {
+    test('pages 1–10000, else ArgumentError (3.x refused them before any request)', () async {
       final setup = _setup([]);
-      for (final (page, size) in [(0, 30), (-1, 30), (10001, 30), (1, 0), (1, 101)]) {
+      for (final (page, size) in [(0, 30), (-1, 30), (10001, 30)]) {
         await expectLater(setup.site.getCategories(page, size), throwsArgumentError, reason: '$page/$size');
       }
       await expectLater(setup.site.getRecommendRooms(pageSize: 0), throwsArgumentError);

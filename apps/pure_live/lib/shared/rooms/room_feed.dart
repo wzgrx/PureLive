@@ -214,13 +214,19 @@ RoomPageLoader areaRoomLoader(LiveSite site, LiveArea area) {
 /// category lists).
 final class AreaRoomSource implements RoomSource {
   /// Creates the source over [load].
-  new(this.load, {this.areaName = ''});
+  new(this.load, {this.areaName = '', this.areaId = '', this.browseContext});
 
   /// Loads one page.
   final RoomPageLoader load;
 
-  /// The area's name given to its rooms; empty keeps theirs.
+  /// Legacy display hint for the browsing context, not room taxonomy.
   final String areaName;
+
+  /// Legacy id hint for the browsing context, never stamped into room metadata.
+  final String areaId;
+
+  /// Complete filtering context; it does not assert a room's actual category.
+  final LiveArea? browseContext;
 
   var _page = 1;
   String? _cursor;
@@ -230,13 +236,13 @@ final class AreaRoomSource implements RoomSource {
     final batch = await load(_page, _cursor, cancel);
     _page++;
     _cursor = batch.nextCursor;
-    final name = areaName.trim();
-    if (name.isEmpty) return RoomChunk(batch.rooms, hasMore: batch.hasMore);
-    return RoomChunk([for (final room in batch.rooms) room.copyWith(area: name)], hasMore: batch.hasMore);
+    final context = browseContext ?? LiveArea(areaId: areaId.trim(), areaName: areaName.trim());
+    if (context.areaName.isEmpty && context.areaId.isEmpty) return RoomChunk(batch.rooms, hasMore: batch.hasMore);
+    return RoomChunk([for (final room in batch.rooms) room.copyWith(browseContext: context)], hasMore: batch.hasMore);
   }
 
   @override
-  RoomSource restart() => AreaRoomSource(load, areaName: areaName);
+  RoomSource restart() => AreaRoomSource(load, areaName: areaName, areaId: areaId, browseContext: browseContext);
 }
 
 /// A list of rooms fetched chunk after chunk (M12.2: the popular page's

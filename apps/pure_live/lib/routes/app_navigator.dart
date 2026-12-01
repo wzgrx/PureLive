@@ -85,7 +85,11 @@ abstract final class AppNavigator {
 
   /// Opens the rooms of [category] on [site] (3.x `toCategoryDetail`). CC's
   /// official entries are web pages and open in the browser.
-  static Future<void> toCategoryDetail({required LiveSite site, required LiveArea category}) async {
+  static Future<void> toCategoryDetail({
+    required LiveSite site,
+    required LiveArea category,
+    bool waitForReturn = false,
+  }) async {
     if (CcApi.isOfficialEntry(category)) {
       if (_openingOfficialCategory) return;
       final uri = site.id == SiteIds.cc ? CcApi.officialEntryUri(category) : null;
@@ -103,7 +107,12 @@ abstract final class AppNavigator {
       }
       return;
     }
-    unawaited(toNamed<void>(RoutePath.kAreaRooms, arguments: [site, category]));
+    final visit = toNamed<void>(RoutePath.kAreaRooms, arguments: [site, category]);
+    if (waitForReturn) {
+      await visit;
+    } else {
+      unawaited(visit);
+    }
   }
 
   /// Whether [room] has a usable platform and id.

@@ -53,6 +53,15 @@ void main() {
       expect(jsonDecode(jsonEncode(json)), isA<Map<String, Object?>>(), reason: 'encodable');
     });
 
+    test('area id survives a round trip and stays out of JSON when absent', () {
+      final withId = LiveRoom.fromJson(const {'roomId': 'r', 'platform': 'douyu', 'area': '英雄联盟', 'areaId': '1'});
+      expect(withId.areaId, '1');
+      expect(withId.toJson()['areaId'], '1');
+      expect(withId.copyWith(areaId: '2').areaId, '2');
+      expect(LiveRoom.fromJson(const {'roomId': 'r', 'platform': 'douyu'}).areaId, isNull);
+      expect(LiveRoom.fromJson(const {'roomId': 'r', 'platform': 'douyu'}).toJson().containsKey('areaId'), isFalse);
+    });
+
     test('catch-up, headers and history fields are read into their places', () {
       final room = LiveRoom.fromJson(_v3Json);
       expect(room.catchUp.isActive, isTrue);

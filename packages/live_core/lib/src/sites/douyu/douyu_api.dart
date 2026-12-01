@@ -435,6 +435,7 @@ abstract final class DouyuApi {
       avatar: _listAvatar(item['av']),
       cover: _douyuCover(item['rs16']),
       area: jsonString(item['c2name']) ?? '',
+      areaId: jsonString(item['cid2']),
       watching: online ?? '0',
       popularity: online ?? '',
       audienceMetricType: AudienceMetricType.popularity,
@@ -487,6 +488,7 @@ abstract final class DouyuApi {
       avatar: _avatar(item['avatar']),
       cover: _douyuCover(item['roomSrc']),
       area: jsonString(item['cateName']) ?? '',
+      areaId: jsonString(item['cid']),
       watching: hot ?? '0',
       popularity: hot ?? '',
       audienceMetricType: AudienceMetricType.popularity,
@@ -555,6 +557,10 @@ abstract final class DouyuApi {
         avatar: _avatar(room['owner_avatar']),
         cover: _douyuCover(room['room_pic']),
         area: jsonString(room['second_lvl_name']) ?? '',
+        // `cate2_id` is the room's second-level area id (the page's
+        // `second_lvl_name` names the same area); there is no
+        // `second_lvl_id` in the `/betard` answer.
+        areaId: jsonString(room['cate2_id']) ?? jsonString(room['cate_id']),
         watching: hot ?? '0',
         popularity: hot ?? '',
         audienceMetricType: AudienceMetricType.popularity,
