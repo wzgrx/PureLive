@@ -20,7 +20,6 @@ import 'package:pure_live/features/multiview/widgets/cell_controls.dart';
 import 'package:pure_live/features/multiview/widgets/cell_view.dart';
 import 'package:pure_live/features/multiview/widgets/focus_bar.dart';
 import 'package:pure_live/features/multiview/widgets/level_gestures.dart';
-import 'package:pure_live/features/multiview/widgets/room_picker.dart';
 import 'package:pure_live/features/multiview/widgets/toolbar.dart';
 import 'package:pure_live/features/multiview/widgets/wall.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -38,6 +37,7 @@ import 'package:pure_live/shared/navigation/edge_swipe_back.dart';
 import 'package:pure_live/shared/panels/side_panel.dart';
 import 'package:pure_live/shared/remote/playback_remote.dart';
 import 'package:pure_live/shared/remote/playback_target.dart';
+import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
 /// Reads the current monitors without retaining native display handles.
@@ -871,7 +871,8 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     } else if (wide) {
       child = _controlsAndPicker(compact: true);
     } else if (_columnPicker || !_hasSelection) {
-      child = MultiviewRoomPicker(
+      child = RoomPicker(
+        keyPrefix: 'multiview',
         shownIn: _shownIn,
         onPicked: _pick,
         header: _pickerHeader(onClose: _hasSelection ? () => setState(() => _columnPicker = false) : null),
@@ -906,7 +907,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
           const Divider(height: 1),
         ],
         Expanded(
-          child: MultiviewRoomPicker(shownIn: _shownIn, onPicked: _pick, header: _pickerHeader()),
+          child: RoomPicker(keyPrefix: 'multiview', shownIn: _shownIn, onPicked: _pick, header: _pickerHeader()),
         ),
       ],
     ),
@@ -1103,7 +1104,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
         dragToClose: !side,
         borderRadius: _panelRadius(side: side),
         onClose: close,
-        child: MultiviewRoomPicker(shownIn: _shownIn, onPicked: _pick),
+        child: RoomPicker(keyPrefix: 'multiview', shownIn: _shownIn, onPicked: _pick),
       ),
     };
     if (side) {

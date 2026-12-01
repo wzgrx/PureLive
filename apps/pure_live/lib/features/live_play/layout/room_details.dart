@@ -14,6 +14,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/broadcast_information.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
+import 'package:pure_live/shared/rooms/related_rooms.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_notes.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
@@ -47,13 +48,16 @@ String startedText(DateTime startedAt, DateTime now) {
 /// down or Back.
 class RoomDetailsPanel extends StatefulWidget {
   /// Creates the panel.
-  const new({required this.controller, required this.onClose, super.key});
+  const new({required this.controller, required this.onClose, this.onSwitchRoom, super.key});
 
   /// The room.
   final LiveRoomController controller;
 
   /// Closes the panel.
   final VoidCallback onClose;
+
+  /// Reuses the current page/player for an explicitly associated destination.
+  final void Function(LiveRoom room, List<LiveRoom> group)? onSwitchRoom;
 
   @override
   State<RoomDetailsPanel> createState() => _RoomDetailsPanelState();
@@ -204,7 +208,7 @@ class _RoomDetailsPanelState extends State<RoomDetailsPanel> with SingleTickerPr
               child: ListenableSelector<int>(
                 listenable: _controller,
                 selector: _signature,
-                builder: (context, _, _) => _Content(controller: _controller),
+                builder: (context, _, _) => _Content(controller: _controller, onSwitchRoom: widget.onSwitchRoom),
               ),
             ),
           ),
@@ -223,9 +227,10 @@ class _RoomDetailsPanelState extends State<RoomDetailsPanel> with SingleTickerPr
 }
 
 class _Content extends StatelessWidget {
-  const new({required this.controller});
+  const new({required this.controller, this.onSwitchRoom});
 
   final LiveRoomController controller;
+  final void Function(LiveRoom room, List<LiveRoom> group)? onSwitchRoom;
 
   @override
   Widget build(BuildContext context) {
@@ -257,6 +262,8 @@ class _Content extends StatelessWidget {
         ],
         _Figures(controller: controller),
         if (RoomToolsStore.reference(room) != null) RoomNoteSummary(store: controller.store, room: room),
+        if (RoomToolsStore.reference(room) != null)
+          RelatedRoomSummary(store: controller.store, room: room, onOpen: onSwitchRoom),
         if (room.platform == SiteIds.douyin || room.broadcastInfo != null)
           BroadcastInformation(information: room.broadcastInfo),
         if (notice.isNotEmpty) _Expandable(label: i18n('live_play_info_notice'), text: platformNotice(notice)),

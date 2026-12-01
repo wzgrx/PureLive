@@ -38,7 +38,10 @@ class TvRoomRow extends StatelessWidget {
   final FocusNode? focusNode;
 
   /// The height of a row at [scale].
-  static double heightFor(TvScale scale) => scale.px(24) + scale.pxText((TvTextSize.body + TvTextSize.small) * 1.4);
+  static double heightFor(TvScale scale) =>
+      scale.px(24) +
+      scale.pxText(TvTextSize.body * 1.4).ceilToDouble() +
+      scale.pxText(TvTextSize.small * 1.4).ceilToDouble();
 
   @override
   Widget build(BuildContext context) {
@@ -101,10 +104,24 @@ class TvRoomRow extends StatelessWidget {
 /// channel list, a held OK opens the card dialog.
 class TvRoomRows extends ConsumerStatefulWidget {
   /// Creates the rows.
-  const new({required this.rooms, this.onLeaveUp, this.onEndReached, this.subtitleOf, super.key});
+  const new({
+    required this.rooms,
+    this.onLeaveUp,
+    this.onEndReached,
+    this.subtitleOf,
+    this.onPicked,
+    this.columns = 2,
+    super.key,
+  });
 
   /// The rooms.
   final List<LiveRoom> rooms;
+
+  /// A data-only picker uses existing focus/navigation without opening playback.
+  final ValueChanged<LiveRoom>? onPicked;
+
+  /// One column for compact dialogs; normal follows retain two.
+  final int columns;
 
   /// Up on the first line.
   final VoidCallback? onLeaveUp;
@@ -132,11 +149,12 @@ class TvRoomRowsState extends ConsumerState<TvRoomRows> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final spacing = scale.px(16);
-        final width = (constraints.maxWidth - scale.px(24) - spacing) / 2;
+        final columns = widget.columns.clamp(1, 4);
+        final width = (constraints.maxWidth - scale.px(24) - spacing * (columns - 1)) / columns;
         return TvGrid(
           key: _grid,
           itemCount: widget.rooms.length,
-          columns: 2,
+          columns: columns,
           aspectRatio: width > 0 ? width / TvRoomRow.heightFor(scale) : 4,
           crossSpacing: spacing,
           mainSpacing: spacing,
@@ -150,8 +168,17 @@ class TvRoomRowsState extends ConsumerState<TvRoomRows> {
               subtitle: widget.subtitleOf?.call(room),
               focusNode: node,
               onKey: onKey,
-              onTap: () => unawaited(openTvRoom(room, playlist: widget.rooms)),
-              onLongPress: () => unawaited(showTvRoomDialog(context, store: ref.read(storeProvider), room: room)),
+              onTap: () {
+                final pick = widget.onPicked;
+                if (pick != null) {
+                  pick(room);
+                } else {
+                  unawaited(openTvRoom(room, playlist: widget.rooms));
+                }
+              },
+              onLongPress: widget.onPicked == null
+                  ? () => unawaited(showTvRoomDialog(context, store: ref.read(storeProvider), room: room))
+                  : null,
             );
           },
         );

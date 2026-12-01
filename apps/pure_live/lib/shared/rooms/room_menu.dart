@@ -9,6 +9,7 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/rooms/related_rooms.dart';
 import 'package:pure_live/shared/rooms/room_notes.dart';
 import 'package:pure_live/shared/rooms/room_schedule_dialog.dart';
 import 'package:pure_live/shared/rooms/room_tags_dialog.dart';
@@ -43,7 +44,7 @@ final class RoomMenuAction {
   final bool danger;
 }
 
-enum _Choice { follow, unfollow, tags, share, schedule, note }
+enum _Choice { follow, unfollow, tags, share, schedule, note, related }
 
 /// The dialog of a room card, the same on every card page and client
 /// (3.x `RoomCard.onLongPress`, also on right click; docs/A-界面设计/A09-浏览界面/A09.1-房间卡片,
@@ -85,6 +86,8 @@ Future<void> showRoomMenu(
       await showRoomAppointmentMenu(context, store.roomSchedules, room);
     case _Choice.note:
       await editRoomNote(context, store: store, room: room);
+    case _Choice.related:
+      await showRelatedRooms(context, store: store, room: room);
     case final RoomMenuAction action:
       action.onSelected();
   }
@@ -138,6 +141,12 @@ class _RoomMenu extends StatelessWidget {
               icon: AppIcons.edit,
               label: i18n('room_note_title'),
               onPressed: () => pick(_Choice.note),
+            ),
+            CardDialogAction(
+              key: const ValueKey('room-menu-related'),
+              icon: AppIcons.openLink,
+              label: i18n('room_related_title'),
+              onPressed: () => pick(_Choice.related),
             ),
           ],
         if (!SiteIds.isRetired(room.platform))
