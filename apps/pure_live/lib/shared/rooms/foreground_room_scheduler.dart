@@ -16,6 +16,7 @@ final class ForegroundRoomScheduler {
     required this.releaseClaim,
     required this.canOpen,
     required this.openRoom,
+    this.failClaim,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -27,6 +28,9 @@ final class ForegroundRoomScheduler {
 
   /// Makes an occurrence eligible again if a route cannot safely start.
   final Future<void> Function(RoomOpenSchedule task, DateTime now) releaseClaim;
+
+  /// Persists a paused failure for explicit review. Older owners may release.
+  final Future<void> Function(RoomOpenSchedule task, DateTime now)? failClaim;
 
   /// Whether the window and navigation state allow an explicit room open.
   final bool Function() canOpen;
@@ -104,8 +108,9 @@ final class ForegroundRoomScheduler {
     }
     _opening = true;
     _syncTimer();
+    RoomOpenSchedule? claimed;
     try {
-      final task = await claim(now);
+      final task = claimed = await claim(now);
       if (task != null) {
         if (!_disposed && _foreground && canOpen()) {
           await openRoom(task.room);
@@ -114,6 +119,13 @@ final class ForegroundRoomScheduler {
         }
       }
     } on Object catch (error) {
+      if (claimed case final task?) {
+        try {
+          await (failClaim ?? releaseClaim)(task, now);
+        } on Object catch (failure) {
+          log('Room schedule failure state could not be saved: ${failure.runtimeType}', name: 'RoomSchedule');
+        }
+      }
       log('Room schedule dispatch failed: ${error.runtimeType}', name: 'RoomSchedule');
     } finally {
       _opening = false;

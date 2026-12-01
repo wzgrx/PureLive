@@ -307,6 +307,8 @@
     "backup_part_multiview": "多画面上次的直播间",
     "backup_part_room_associations": "关联房间",
     "backup_part_room_notes": "房间备注",
+    "backup_part_room_schedules": "定时任务（恢复后暂停）",
+    "backup_part_saved_queue": "候播房间列表",
     "backup_part_search": "搜索记录",
     "backup_part_tags": "关注分组",
     "backup_part_users": "屏蔽用户",

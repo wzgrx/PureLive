@@ -4,8 +4,10 @@ import 'package:live_core/live_core.dart';
 import 'package:live_store/src/accounts.dart';
 import 'package:live_store/src/legacy/legacy_rules.dart';
 import 'package:live_store/src/local_events.dart';
+import 'package:live_store/src/room_schedule.dart';
 import 'package:live_store/src/room_tools.dart';
 import 'package:live_store/src/rooms.dart';
+import 'package:live_store/src/saved_room_queue.dart';
 import 'package:live_store/src/secrets.dart';
 import 'package:live_store/src/settings/setting.dart';
 import 'package:live_store/src/settings/settings.dart';
@@ -119,6 +121,8 @@ final class LegacySnapshot {
             RoomToolsStore.notesSection,
             RoomToolsStore.associationsSection,
             RoomToolsStore.usersSection,
+            SavedRoomQueueStore.backupSection,
+            RoomScheduleStore.backupSection,
           ].any(sections.containsKey)) {
         snapshot._recognized = true;
       }
@@ -137,6 +141,7 @@ final class LegacySnapshot {
     'app', 'theme', 'roomCard', 'font', 'player', 'danmaku', 'volume', 'favorite', 'history', 'webdav', //
     'iptv', 'cookie', 'proxy', 'windowSize', 'exit', 'startup', 'refresh', 'page', 'tags',
     RoomToolsStore.notesSection, RoomToolsStore.associationsSection, RoomToolsStore.usersSection,
+    SavedRoomQueueStore.backupSection, RoomScheduleStore.backupSection,
   };
 
   static Object? _field(Map<String, Object?> section, Setting<Object> setting) {

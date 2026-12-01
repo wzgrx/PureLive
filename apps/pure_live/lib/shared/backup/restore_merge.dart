@@ -29,9 +29,13 @@ Future<void> mergeBackup(
   final notes = scope == BackupScope.follows ? null : RoomToolsStore.notesInBackup(json);
   final associations = scope == BackupScope.follows ? null : RoomToolsStore.associationsInBackup(json);
   final markedUsers = scope == BackupScope.follows ? null : RoomToolsStore.usersInBackup(json);
+  final queue = scope == BackupScope.follows ? null : SavedRoomQueueStore.inBackup(json);
+  final schedules = scope == BackupScope.follows ? null : RoomScheduleStore.inBackup(json);
   if (snapshot.follows case final rooms?) await _unionFollows(store, rooms);
   if (snapshot.followAreas case final areas?) await _unionAreas(store, areas);
   if (scope == BackupScope.follows) return;
+  if (queue != null) await store.savedRoomQueue.mergeAll(queue);
+  if (schedules != null) await store.roomSchedules.mergeAll(schedules);
   if (notes != null) await store.roomTools.mergeNotes(notes);
   if (associations != null) await store.roomTools.mergeAssociations(associations);
   if (markedUsers != null) await store.roomTools.mergeMarkedUsers(markedUsers);

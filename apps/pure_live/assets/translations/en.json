@@ -307,6 +307,8 @@
     "backup_part_multiview": "Last multi-view rooms",
     "backup_part_room_associations": "Related rooms",
     "backup_part_room_notes": "Room notes",
+    "backup_part_room_schedules": "Room schedules (restored paused)",
+    "backup_part_saved_queue": "Saved room queue",
     "backup_part_search": "Search history",
     "backup_part_tags": "Follow groups",
     "backup_part_users": "Blocked users",

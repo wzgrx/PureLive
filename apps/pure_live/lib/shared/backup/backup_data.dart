@@ -215,6 +215,12 @@ Future<void> clearRestoredParts(
   if (on(SyncPart.webdav)) await store.webdav.replaceAll(const []);
   if (on(SyncPart.accounts)) await store.secrets.clearCookies();
   if (on(SyncPart.localEvents)) await store.localEvents.clear();
+  if (on(SyncPart.savedQueue) && (file == null || file.containsKey(SavedRoomQueueStore.backupSection))) {
+    await store.savedRoomQueue.replaceAll(const []);
+  }
+  if (on(SyncPart.roomSchedules) && (file == null || file.containsKey(RoomScheduleStore.backupSection))) {
+    await store.roomSchedules.replaceAll(const []);
+  }
   // Older backups have no annotation sections and must preserve them.
   if (on(SyncPart.roomNotes) && (file == null || file.containsKey(RoomToolsStore.notesSection))) {
     await store.roomTools.replaceNotes(const []);
@@ -322,7 +328,13 @@ enum RestorePartKind {
   roomAssociations('backup_part_room_associations'),
 
   /// Platform-scoped marked senders.
-  markedUsers('backup_part_marked_users');
+  markedUsers('backup_part_marked_users'),
+
+  /// Ordered candidate rooms, without starting rotation.
+  savedQueue('backup_part_saved_queue'),
+
+  /// Explicit tasks restored paused for review.
+  roomSchedules('backup_part_room_schedules');
 
   new(this.labelKey);
 
@@ -568,6 +580,33 @@ Future<RestorePreview> previewRestore(
     parts.add(RestorePart.compare(RestorePartKind.localEvents, await store.localEvents.all(), events, key));
   } else {
     kept.add(RestorePartKind.localEvents);
+  }
+  if (SavedRoomQueueStore.inBackup(json) case final queue?) {
+    final current = await store.savedRoomQueue.all();
+    parts.add(
+      RestorePart.compare(
+        RestorePartKind.savedQueue,
+        current.indexed.toList(),
+        queue.indexed.toList(),
+        (v) => v.$2.identityKey,
+        content: (v) => (v.$1, v.$2.nick),
+      ),
+    );
+  } else {
+    kept.add(RestorePartKind.savedQueue);
+  }
+  if (RoomScheduleStore.inBackup(json) case final schedules?) {
+    parts.add(
+      RestorePart.compare(
+        RestorePartKind.roomSchedules,
+        await store.roomSchedules.all(),
+        schedules,
+        (v) => v.id,
+        content: (v) => (v.room.identityKey, v.room.nick, v.onceAt, v.dailyMinute, v.enabled),
+      ),
+    );
+  } else {
+    kept.add(RestorePartKind.roomSchedules);
   }
   if (RoomToolsStore.notesInBackup(json) case final notes?) {
     parts.add(

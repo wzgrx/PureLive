@@ -311,9 +311,11 @@ const Map<String, Object> newInV4 = {
   'livePlayWideFooter': true, // A07.44: 5.6.3's bar under the picture stays the default
   'livePlayPickersInVideo': false, // A07.46: the pickers stay above the chat by default
   'livePlayLongPressSwitchRoom': false, // Opt-in room switch gesture
+  'livePlayRightEdgeSwitchRoom': false, // V02.96: explicit edge gesture
   'livePlayRewind': false, // Opt-in live back buffer
   'roomSwitcherLayout': 'grid', // A07.13, D-022
   'room_card_size': 'standard', // V02.47 (D-058): today's grid widths
+  'room_card_mobile_size': 'standard', // V02.96: independent mobile follows
   'danmakuListStyle': 'compact', // A07.1
   'showChatGifts': true, // A08.6
   'showChatNames': true, // A08.10: names shown, as 3.x

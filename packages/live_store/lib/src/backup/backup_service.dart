@@ -3,11 +3,14 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:live_core/live_core.dart';
 import 'package:live_store/src/block_lists.dart';
 import 'package:live_store/src/legacy/legacy_snapshot.dart';
 import 'package:live_store/src/live_store.dart';
 import 'package:live_store/src/local_events.dart';
+import 'package:live_store/src/room_schedule.dart';
 import 'package:live_store/src/room_tools.dart';
+import 'package:live_store/src/saved_room_queue.dart';
 import 'package:live_store/src/secrets.dart';
 import 'package:live_store/src/settings/setting.dart';
 import 'package:live_store/src/settings/settings.dart';
@@ -84,6 +87,8 @@ final class BackupService {
       'version': 1,
       'items': [for (final user in await _store.roomTools.markedUsers()) user.toJson()],
     };
+    sections[SavedRoomQueueStore.backupSection] = await _store.savedRoomQueue.exportBackup();
+    sections[RoomScheduleStore.backupSection] = await _store.roomSchedules.exportBackup();
     if (includeSensitiveData) {
       final current = await _store.webdav.current();
       sections['webdav'] = {
@@ -151,9 +156,19 @@ final class BackupService {
     final notes = RoomToolsStore.notesInBackup(json);
     final groups = RoomToolsStore.associationsInBackup(json);
     final users = RoomToolsStore.usersInBackup(json);
+    final queue = SavedRoomQueueStore.inBackup(json);
+    final schedules = RoomScheduleStore.inBackup(json);
     await _restoreTransaction(() async {
       if (clear != null) await clear();
-      await _apply(snapshot, json, roomNotes: notes, roomAssociations: groups, markedUsers: users);
+      await _apply(
+        snapshot,
+        json,
+        roomNotes: notes,
+        roomAssociations: groups,
+        markedUsers: users,
+        savedQueue: queue,
+        roomSchedules: schedules,
+      );
       if (after != null) await after();
     });
   });
@@ -173,11 +188,15 @@ final class BackupService {
   Future<void> _apply(
     LegacySnapshot snapshot,
     Map<String, Object?> json, {
+    List<LiveRoom>? savedQueue,
+    List<RoomOpenSchedule>? roomSchedules,
     List<RoomNote>? roomNotes,
     List<RoomAssociationGroup>? roomAssociations,
     List<MarkedChatUser>? markedUsers,
   }) async {
     final store = _store;
+    if (savedQueue != null) await store.savedRoomQueue.replaceAll(savedQueue);
+    if (roomSchedules != null) await store.roomSchedules.replaceAll(roomSchedules);
     if (roomNotes != null) await store.roomTools.replaceNotes(roomNotes);
     if (roomAssociations != null) await store.roomTools.replaceAssociations(roomAssociations);
     if (markedUsers != null) await store.roomTools.replaceMarkedUsers(markedUsers);
