@@ -27,6 +27,15 @@ void _expectParity(
   }
 }
 
+/// Explicit expectations for the three suffixes in frozen list/detail samples.
+String _recordedCoverExpected(Object? legacy) {
+  final value = legacy as String? ?? '';
+  if (value.endsWith('/dy1') || value.endsWith('/dy2') || value.endsWith('/dy4')) {
+    return '${value.substring(0, value.lastIndexOf('/'))}/webpdy2';
+  }
+  return value;
+}
+
 Map<String, dynamic> _vectors(String name) =>
     jsonDecode(File('../../fixtures/douyu/$name/vectors.json').readAsStringSync()) as Map<String, dynamic>;
 
@@ -156,8 +165,10 @@ void main() {
         for (final (index, room) in result.rooms.indexed) {
           // title: HTML entities decoded (3.x showed `&nbsp;`; its v4 bridge
           // decoded them too).
-          _expectParity(room.toJson(), legacy[index], changed: {'title'}, reason: '$name[$index]');
+          // cover: 3.x kept `…/dy1`, the app asks the CDN's webp (`_douyuCover`).
+          _expectParity(room.toJson(), legacy[index], changed: {'title', 'cover'}, reason: '$name[$index]');
           expect(room.title, decodeHtmlEntities(legacy[index]['title'] as String));
+          expect(room.cover, _recordedCoverExpected(legacy[index]['cover']));
           expect(room.onlineViewers, isEmpty, reason: '`ol` is heat, never a head count (REG-DOUYU-026)');
         }
         // mixList stops at pgcnt (6 pages of 120); allpage only on an empty
@@ -188,6 +199,126 @@ void main() {
       expect(rooms[1].avatar, 'https://apic.douyucdn.cn/upload/x_middle.jpg');
       expect(rooms[0].watching, '5');
     });
+
+    test('image optimization rewrites only the CDN path and preserves raw query/fragment bytes', () {
+      LiveRoom parse(String cover, String avatar) => DouyuApi.roomList(
+        jsonEncode({
+          'code': 0,
+          'data': {
+            'rl': [
+              {'type': 1, 'rid': 1, 'rn': 'Fixture', 'rs16': cover, 'av': avatar},
+            ],
+            'pgcnt': 0,
+          },
+        }),
+        page: 1,
+      ).rooms.single;
+      final image = parse(
+        'https://rpic.douyucdn.cn/a%2Fb/dy1?q=A%2fb&k=B+Z&k=C#frame',
+        'https://apic.douyucdn.cn/a%2Fb/x_BIG.JPG?q=A%2fb&k=B+Z#frame',
+      );
+      expect(image.cover, 'https://rpic.douyucdn.cn/a%2Fb/webpdy2?q=A%2fb&k=B+Z&k=C#frame');
+      expect(image.avatar, 'https://apic.douyucdn.cn/a%2Fb/x_middle.jpg?q=A%2fb&k=B+Z#frame');
+      final suffixOnly = parse('https://rpic.douyucdn.cn/image?next=/dy1', 'https://apic.douyucdn.cn/image#x_big.jpg');
+      expect(suffixOnly.cover, 'https://rpic.douyucdn.cn/image?next=/dy1');
+      expect(suffixOnly.avatar, 'https://apic.douyucdn.cn/image#x_big.jpg');
+      for (final original in [
+        'https://rpic.douyucdn.cn/cover/dy...',
+        'https://rpic.douyucdn.cn/cover/dy1..5',
+        'https://rpic.douyucdn.cn/cover/dy1?sign=synthetic',
+        'https://user@rpic.douyucdn.cn/cover/dy1',
+        'https://rpic.douyucdn.cn:444/cover/dy1',
+        'https://rpic.douyucdn.cn.evil.test/cover/dy1',
+      ]) {
+        expect(parse(original, '').cover, original, reason: original);
+      }
+      expect(
+        parse('//rpic.douyucdn.cn/cover/dy4', '//apic.douyucdn.cn/x_small.jpg').cover,
+        'https://rpic.douyucdn.cn/cover/webpdy2',
+      );
+      const signedAvatar = 'https://apic.douyucdn.cn/x_big.jpg?token=synthetic';
+      expect(parse('', signedAvatar).avatar, signedAvatar);
+    });
+
+    test("avatars: `_big`/`_small` on Douyu's CDN is asked as `_middle`", () {
+      final body = jsonEncode({
+        'code': 0,
+        'data': {
+          'rl': [
+            {'type': 1, 'rid': 1, 'av': 'https://apic.douyucdn.cn/upload/avatar_v3/2026/x_big.jpg'},
+            {'type': 1, 'rid': 2, 'av': 'https://rpic.douyucdn.cn/a/b/x_small.png'},
+            {'type': 1, 'rid': 3, 'av': 'https://apic.douyucdn.cn/upload/x_middle.jpg'},
+            {'type': 1, 'rid': 4, 'av': 'https://cdn.example/x_big.jpg'},
+            {'type': 1, 'rid': 5, 'av': 'https://notdouyucdn.cn/x_big.jpg'},
+            {'type': 1, 'rid': 6, 'av': 'https://apic.douyucdn.cn/x_BIG.JPG'},
+          ],
+          'pgcnt': 0,
+        },
+      });
+      final rooms = DouyuApi.roomList(body, page: 1).rooms;
+      expect(rooms[0].avatar, 'https://apic.douyucdn.cn/upload/avatar_v3/2026/x_middle.jpg');
+      expect(rooms[1].avatar, 'https://rpic.douyucdn.cn/a/b/x_middle.jpg');
+      expect(rooms[2].avatar, 'https://apic.douyucdn.cn/upload/x_middle.jpg', reason: 'already the middle size');
+      expect(rooms[3].avatar, 'https://cdn.example/x_big.jpg', reason: 'a picture on another host is kept as given');
+      expect(rooms[4].avatar, 'https://notdouyucdn.cn/x_big.jpg', reason: 'a lookalike host is not Douyu');
+      expect(
+        rooms[5].avatar,
+        'https://apic.douyucdn.cn/x_middle.jpg',
+        reason: 'the extension match is case-insensitive',
+      );
+    });
+
+    test('cover rewrite stays on Douyu CDN and leaves other paths alone', () {
+      final body = jsonEncode({
+        'code': 0,
+        'data': {
+          'rl': [
+            {'type': 1, 'rid': 1, 'rn': 'a', 'rs16': 'https://rpic.douyucdn.cn/a/b/dy1.5'},
+            {'type': 1, 'rid': 2, 'rn': 'b', 'rs16': 'https://cdn.example/cover/dy1'},
+            {'type': 1, 'rid': 3, 'rn': 'c', 'rs16': 'https://rpic.douyucdn.cn/a/b/webpdy2'},
+            {'type': 1, 'rid': 4, 'rn': 'd', 'rs16': 'https://notdouyucdn.cn/a/b/dy1'},
+          ],
+          'pgcnt': 0,
+        },
+      });
+      final rooms = DouyuApi.roomList(body, page: 1).rooms;
+      expect(rooms[0].cover, 'https://rpic.douyucdn.cn/a/b/webpdy2');
+      expect(rooms[1].cover, 'https://cdn.example/cover/dy1', reason: 'not a Douyu CDN cover');
+      expect(rooms[2].cover, 'https://rpic.douyucdn.cn/a/b/webpdy2', reason: 'already the webp variant');
+      expect(rooms[3].cover, 'https://notdouyucdn.cn/a/b/dy1', reason: 'a lookalike host is not Douyu');
+    });
+
+    test('search anchors and the room page ask the middle size too', () {
+      final anchors = DouyuApi.searchAnchors(
+        jsonEncode({
+          'data': {
+            'relateUser': [
+              {
+                'anchorInfo': {
+                  'rid': 9,
+                  'avatar': '//apic.douyucdn.cn/upload/x_small.jpg',
+                  'nickName': 'A',
+                  'isLive': 1,
+                },
+              },
+            ],
+          },
+        }),
+      );
+      expect(anchors.single.avatar, 'https://apic.douyucdn.cn/upload/x_middle.jpg');
+      final room = DouyuApi.roomDetail(
+        jsonEncode({
+          'room': {
+            'room_id': 1,
+            'room_name': 't',
+            'show_status': 1,
+            'owner_avatar': 'https://apic.douyucdn.cn/upload/avatar/2026/y_big.jpg',
+          },
+        }),
+        requestedId: '1',
+      ).room;
+      expect(room.avatar, 'https://apic.douyucdn.cn/upload/avatar/2026/y_middle.jpg');
+    });
   });
 
   group('S04 search', () {
@@ -208,11 +339,13 @@ void main() {
             legacy[index],
             changed: {
               'title',
+              'cover',
               if (loop) ...{'liveStatus', 'isRecord'},
             },
             reason: '$name[$index]',
           );
           expect(room.title, decodeHtmlEntities(legacy[index]['title'] as String));
+          expect(room.cover, _recordedCoverExpected(legacy[index]['cover']));
           if (loop) expect(legacy[index]['liveStatus'], LiveStatus.offline.index);
         }
       });
@@ -293,7 +426,16 @@ void main() {
         // DouyuDanmakuArgs, compared below.
         // startedAt: a key 3.x never wrote (unified principle 开播时间,
         // M2.1): `show_time` of a live room, nothing otherwise.
-        _expectParity(detail.room.toJson(), room, changed: {'introduction', 'danmakuData', 'startedAt'}, reason: name);
+        // avatar: 3.x kept the `_big` size Douyu's page hands out; the app
+        // asks `_middle` (100 px, smaller to download).
+        _expectParity(
+          detail.room.toJson(),
+          room,
+          changed: {'introduction', 'danmakuData', 'startedAt', 'avatar', 'cover'},
+          reason: name,
+        );
+        expect(detail.room.avatar, (room['avatar'] as String).replaceFirst('_big.', '_middle.'));
+        expect(detail.room.cover, _recordedCoverExpected(room['cover']));
         expect(detail.room.introduction, decodeHtmlEntities(room['introduction'] as String));
         expect(detail.rid, room['danmakuData']);
         expect(detail.room.roomId, requested, reason: 'a follow keeps the id it was made with');
