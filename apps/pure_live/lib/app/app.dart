@@ -189,13 +189,16 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
             schedules: store.watch(),
             claim: store.claimDue,
             releaseClaim: store.releaseClaim,
+            failClaim: store.failClaim,
             canOpen: () {
               if (!mounted || liveRouteObserver.openPopups.value != 0) return false;
               final path = _router.routeInformationProvider.value.uri.path;
               return path == RoutePath.kInitial || path == RoutePath.kLivePlay;
             },
             openRoom: (room) async {
-              if (!mounted || ref.read(sitesProvider).maybeOf(room.platform) == null) return;
+              if (!mounted || ref.read(sitesProvider).maybeOf(room.platform) == null) {
+                throw StateError('Scheduled destination unavailable');
+              }
               final top = liveRouteObserver.topPage.value;
               final previousAppointment =
                   top?.name == RoutePath.kLivePlay &&
