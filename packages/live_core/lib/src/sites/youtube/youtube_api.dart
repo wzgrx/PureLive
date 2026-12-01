@@ -292,7 +292,7 @@ final class YouTubeChannel {
 @immutable
 final class YouTubeListing {
   /// Creates the listing.
-  new({required List<LiveRoom> rooms, required List<String> videoIds, this.next, this.liveRows = 0})
+  new({required List<LiveRoom> rooms, required List<String> videoIds, this.next, this.liveRows = 0, this.visitorData})
     : rooms = List.unmodifiable(rooms),
       videoIds = List.unmodifiable(videoIds);
 
@@ -304,6 +304,9 @@ final class YouTubeListing {
 
   /// The token of the next search page; null at the end.
   final String? next;
+
+  /// Ephemeral anonymous browse context; never part of a stored room/area.
+  final String? visitorData;
 
   /// Live rows in the answer, before the malformed ones and the channels
   /// seen before were dropped.
@@ -484,13 +487,72 @@ abstract final class YouTubeApi {
   static Map<String, Object?> resolveBody(String url) => {'context': webContext, 'url': url};
 
   /// `browse` of the "Live" destination (23-2).
-  static Map<String, Object?> browseBody() => {'context': webContext, 'browseId': liveDestination};
+  static Map<String, Object?> browseBody({String? browseId, String? params, String? visitorData}) => {
+    'context': _visitorContext(visitorData),
+    'browseId': browseId ?? liveDestination,
+    'params': ?params,
+  };
+
+  static Map<String, Object?> _visitorContext(String? visitorData) => visitorData == null
+      ? webContext
+      : {
+          ...webContext,
+          'client': {...(webContext['client']! as Map<String, Object?>), 'visitorData': visitorData},
+        };
+
+  /// Actual current-live shelves, using server endpoints rather than a fixed
+  /// category taxonomy. Ended/upcoming shelves contain no current-live cards.
+  static List<LiveArea> liveAreas(String body, {int status = 200}) {
+    final root = _json(body, status, 'live categories');
+    final shelves = _findAll(root, 'richShelfRenderer');
+    if (shelves.isEmpty) throw const ApiChanged(_site, 'live categories: missing shelves');
+    final result = <LiveArea>[];
+    final seen = <String>{};
+    for (final raw in shelves.take(128)) {
+      final shelf = _object(raw);
+      final endpoint = _object(_object(shelf['endpoint'])['browseEndpoint']);
+      final browseId = jsonString(endpoint['browseId']);
+      final params = jsonString(endpoint['params']);
+      final title = _text(shelf['title']);
+      if (browseId == null ||
+          params == null ||
+          title.isEmpty ||
+          !_browseIdPattern.hasMatch(browseId) ||
+          !_browseParamsPattern.hasMatch(params)) {
+        continue;
+      }
+      if (!_findAll(shelf, 'videoRenderer').any((row) => _rowLive(_object(row)))) continue;
+      final id = '$browseId/$params';
+      if (!seen.add(id)) continue;
+      result.add(LiveArea(platform: _site, areaType: browseId, typeName: 'YouTube Live', areaId: id, areaName: title));
+    }
+    return List.unmodifiable(result);
+  }
+
+  static final _browseIdPattern = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
+  static final _browseParamsPattern = RegExp(r'^[A-Za-z0-9_+/=-]{1,1024}$');
+
+  /// Validates a saved public browse endpoint, without accepting URLs or paths.
+  static ({String browseId, String params}) areaEndpoint(LiveArea area) {
+    final prefix = '${area.areaType}/';
+    if (area.platform != _site || !_browseIdPattern.hasMatch(area.areaType) || !area.areaId.startsWith(prefix)) {
+      throw ArgumentError.value(area, 'area', 'invalid YouTube live area');
+    }
+    final params = area.areaId.substring(prefix.length);
+    if (!_browseParamsPattern.hasMatch(params)) {
+      throw ArgumentError.value(area, 'area', 'invalid YouTube category parameters');
+    }
+    return (browseId: area.areaType, params: params);
+  }
 
   /// The first page of a live search for [query] (23-2).
   static Map<String, Object?> searchBody(String query) => {'context': webContext, 'query': query, 'params': liveFilter};
 
   /// A later page of a search: the previous page's continuation [token].
-  static Map<String, Object?> continuationBody(String token) => {'context': webContext, 'continuation': token};
+  static Map<String, Object?> continuationBody(String token, {String? visitorData}) => {
+    'context': _visitorContext(visitorData),
+    'continuation': token,
+  };
 
   /// `updated_metadata` of [videoId]: the live viewer count the watch page
   /// shows (23-6).
@@ -690,11 +752,16 @@ abstract final class YouTubeApi {
   ///   order);
   /// - a search answer's last continuation is the next page, unless it had
   ///   no live row. A `browse` answer without any video row is `ApiChanged`.
-  static YouTubeListing listing(String body, {required bool search, int status = 200}) {
+  static YouTubeListing listing(String body, {required bool search, int status = 200, bool category = false}) {
     final what = search ? 'search' : 'browse';
     final root = _json(body, status, what);
     final rows = _findAll(root, 'videoRenderer');
-    if (!search && rows.isEmpty) throw const ApiChanged(_site, 'browse: no video rows');
+    if (!search && rows.isEmpty) {
+      final knownCategory =
+          category &&
+          (_findAll(root, 'richGridRenderer').isNotEmpty || _findAll(root, 'appendContinuationItemsAction').isNotEmpty);
+      if (!knownCategory) throw const ApiChanged(_site, 'browse: no recognized directory rows');
+    }
     final rooms = <LiveRoom>[];
     final videos = <String>[];
     final seen = <String>{};
@@ -714,14 +781,21 @@ abstract final class YouTubeApi {
     }
     if (live > 0 && malformed == live) throw ApiChanged(_site, '$what: all $live live rows malformed');
     String? next;
-    if (search && live > 0) {
+    if ((search && live > 0) || category) {
       final items = _findAll(root, 'continuationItemRenderer');
       if (items.isNotEmpty) {
         final command = _object(_object(_object(items.last)['continuationEndpoint'])['continuationCommand']);
         next = jsonString(command['token']);
       }
     }
-    return YouTubeListing(rooms: rooms, videoIds: videos, next: next, liveRows: live);
+    final visitor = jsonString(_object(root['responseContext'])['visitorData']);
+    return YouTubeListing(
+      rooms: rooms,
+      videoIds: videos,
+      next: next,
+      liveRows: live,
+      visitorData: visitor != null && visitor.length <= 4096 ? visitor : null,
+    );
   }
 
   static bool _rowLive(Map<String, dynamic> renderer) {

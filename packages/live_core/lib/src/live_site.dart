@@ -428,6 +428,13 @@ abstract interface class LiveSiteRoomRefresher {
   Future<LiveRoom> getRoomDetailForRefresh({required String roomId});
 }
 
+/// A displayed card may identify a particular live broadcast within a durable
+/// room/channel. The owning player can retain that choice through entry/refresh.
+abstract interface class LiveSiteSelectedRoomResolver {
+  /// Resolves the selected room context; [refresh] requests metadata depth only.
+  Future<LiveRoom> getSelectedRoomDetail(LiveRoom selected, {bool refresh = false});
+}
+
 /// Optional follow-card batching for verified room identities.
 abstract interface class LiveSiteFollowBatchRefresher {
   /// Returns only confirmed rooms, keyed by the requested identity key.

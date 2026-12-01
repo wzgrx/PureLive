@@ -796,7 +796,9 @@ class LiveRoomController extends ChangeNotifier {
     final epoch = _epoch;
     if (danmakuSupported && site.id != SiteIds.iptv) {
       try {
-        final fetched = await site.getRoomDetail(roomId: _room.roomId);
+        final fetched = site is LiveSiteSelectedRoomResolver
+            ? await (site as LiveSiteSelectedRoomResolver).getSelectedRoomDetail(_room)
+            : await site.getRoomDetail(roomId: _room.roomId);
         if (!_current(epoch)) return;
         if (fetched.danmakuData case final Object data) _room = _room.copyWith(danmakuData: data);
       } on Object catch (error) {
@@ -1041,7 +1043,9 @@ class LiveRoomController extends ChangeNotifier {
     final requested = _room.catchUp.isActive ? _room.withoutCatchUp() : _room;
     final LiveRoom fetched;
     try {
-      fetched = await site.getRoomDetail(roomId: requested.roomId);
+      fetched = site is LiveSiteSelectedRoomResolver
+          ? await (site as LiveSiteSelectedRoomResolver).getSelectedRoomDetail(requested)
+          : await site.getRoomDetail(roomId: requested.roomId);
     } on Object catch (error, stackTrace) {
       if (!_current(epoch)) return;
       _logSiteFailure('detail', error);
@@ -1635,6 +1639,7 @@ class LiveRoomController extends ChangeNotifier {
     LiveRoom fetched;
     try {
       fetched = switch (site) {
+        final LiveSiteSelectedRoomResolver selected => await selected.getSelectedRoomDetail(_room, refresh: true),
         final LiveSiteRoomRefresher refresher => await refresher.getRoomDetailForRefresh(roomId: _room.roomId),
         _ => await site.getRoomDetail(roomId: _room.roomId),
       };
