@@ -52,6 +52,14 @@ final class YySite extends LiveSite
   /// The page of each area (by area id), from the catalog.
   final Map<String, Uri> _areaPages = {};
 
+  /// The page of each area by its name, for a room entered directly: its
+  /// `biz` is no area id, and only the catalog says which page that area
+  /// has. Filled with the catalog.
+  final Map<String, Uri> _pagesByAreaName = {};
+
+  /// Whether the catalog was loaded to find an area page by name.
+  bool _namedAreaPagesLoaded = false;
+
   /// The listing module of each area whose page was read (null: none).
   final Map<String, YyModule?> _modules = {};
 
@@ -110,6 +118,7 @@ final class YySite extends LiveSite
     final response = await _get(Uri.https(_host, '/yyweb/module/data/header'));
     final tabs = YyApi.categoryTabs(response.text, status: response.status);
     final listings = await Future.wait([for (final tab in tabs) _areas(tab.id, tab.name)]);
+    _namedAreaPagesLoaded = true;
     return [
       for (final (index, tab) in tabs.indexed)
         LiveCategory(
@@ -128,7 +137,10 @@ final class YySite extends LiveSite
     final response = await _get(Uri.https(_host, '/c/yycom/category/getCategory.action', {'parentId': id}));
     final areas = YyApi.areas(response.text, categoryId: id, categoryName: name, status: response.status);
     for (final (:area, :page) in areas) {
-      if (page != null) _areaPages[area.areaId] = page;
+      if (page != null) {
+        _areaPages[area.areaId] = page;
+        if (area.areaName.trim().isNotEmpty) _pagesByAreaName.putIfAbsent(area.areaName.trim(), () => page);
+      }
     }
     return areas;
   }
@@ -140,7 +152,25 @@ final class YySite extends LiveSite
     if (!_areaPages.containsKey(id) && area.areaType.trim().isNotEmpty) {
       await _areas(area.areaType.trim(), area.typeName);
     }
+    if (!_areaPages.containsKey(id) && area.areaType.trim().isEmpty) {
+      // A room entered directly carries its area's `biz` (see
+      // [YyApi.liveDetail]), not the catalog id its page is filed under.
+      final page = await _areaPageByName(area.areaName);
+      if (page != null) _areaPages[id] = page;
+    }
     return _areaPages[id] ?? (throw NotFound(_site, 'area $id is not in category ${area.areaType}'));
+  }
+
+  /// The page of the area named [name], from the catalog loaded when a
+  /// room's direct area (no id, no category) needs it.
+  Future<Uri?> _areaPageByName(String name) async {
+    final key = name.trim();
+    if (key.isEmpty) return null;
+    if (!_namedAreaPagesLoaded) {
+      _namedAreaPagesLoaded = true;
+      await getCategories(1, 1000);
+    }
+    return _pagesByAreaName[key];
   }
 
   /// The HTML of an area [page].

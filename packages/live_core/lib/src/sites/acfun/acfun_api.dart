@@ -378,6 +378,8 @@ abstract final class AcfunApi {
       title: _text(item['title']),
       cover: covers is List && covers.isNotEmpty ? normalizeImageUrl(covers.first) : '',
       area: type == null ? '' : _text(type['name']),
+      // The area filter is the type's category, not its sub-type (`id`).
+      areaId: jsonString(type?['categoryId']),
       onlineViewers: viewers,
       watching: viewers,
       audienceMetricType: AudienceMetricType.onlineViewers,

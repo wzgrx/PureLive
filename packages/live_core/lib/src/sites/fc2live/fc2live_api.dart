@@ -408,9 +408,10 @@ abstract final class Fc2LiveApi {
 
   /// The category an area keeps: null for `all`, else 1, 2, 4, 5 or 9. An
   /// area of another platform or type, or another id, is the caller's
-  /// mistake (3.x: `identity`).
+  /// mistake (3.x: `identity`). An area built from a room's own `category`
+  /// has no `areaType` yet; it is still that area.
   static int? areaFilter(LiveArea area) {
-    if (area.platform != _site || area.areaType != areaType) {
+    if (area.platform != _site || (area.areaType.isNotEmpty && area.areaType != areaType)) {
       throw ArgumentError.value(area, 'category', 'not an FC2 Live area');
     }
     if (area.areaId == 'all') return null;
@@ -436,6 +437,16 @@ abstract final class Fc2LiveApi {
     1 || 4 || 5 || 9 => areaNames['$category']!,
     2 || 3 => areaNames['2']!,
     _ => '',
+  };
+
+  /// The catalog area a room of [category] opens: the area itself for
+  /// 1, 2, 4, 5 and 9; 2 for the site's "game / work" 3 (area 2 also holds
+  /// 3); null for categories outside the catalog (0, 6, 7, 8 and others),
+  /// which have no area page.
+  static String? roomAreaId(int category) => switch (category) {
+    1 || 2 || 4 || 5 || 9 => '$category',
+    3 => '2',
+    _ => null,
   };
 
   /// The English area name 3.x gave directory cards; the keyword search
@@ -708,6 +719,7 @@ abstract final class Fc2LiveApi {
       avatar: channel.avatar.isEmpty ? channel.cover : channel.avatar,
       cover: channel.cover,
       area: channel.categoryName,
+      areaId: roomAreaId(channel.categoryId),
       link: channelUrl(channel.channelId),
       liveStatus: live ? LiveStatus.live : LiveStatus.offline,
       watching: viewers ?? '',

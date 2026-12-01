@@ -356,6 +356,7 @@ abstract final class TwitchApi {
       avatar: profile,
       cover: preview.isEmpty ? profile : preview,
       area: game == null ? null : _gameName(game),
+      areaId: game == null ? null : _gameSlug(game),
       watching: viewers,
       onlineViewers: viewers,
       audienceMetricType: AudienceMetricType.onlineViewers,
@@ -661,6 +662,7 @@ abstract final class TwitchApi {
       avatar: _image(broadcaster['profileImageURL']),
       cover: _cover(node['previewImageURL'], now),
       area: area == null ? '' : _gameName(area),
+      areaId: area == null ? null : _gameSlug(area),
       watching: viewers,
       onlineViewers: viewers,
       audienceMetricType: AudienceMetricType.onlineViewers,
@@ -707,6 +709,7 @@ abstract final class TwitchApi {
           avatar: _image(item['profileImageURL']),
           cover: _cover(stream?['previewImageURL'], now),
           area: _text(_object(stream?['game'])?['displayName']),
+          areaId: _gameSlug(_object(stream?['game'])),
           watching: viewers,
           onlineViewers: viewers,
           audienceMetricType: AudienceMetricType.onlineViewers,
@@ -774,6 +777,7 @@ abstract final class TwitchApi {
       avatar: profile,
       cover: preview.isEmpty ? profile : preview,
       area: game == null ? null : _gameName(game),
+      areaId: game == null ? null : _gameSlug(game),
       watching: viewers,
       onlineViewers: viewers,
       audienceMetricType: AudienceMetricType.onlineViewers,
@@ -1025,6 +1029,13 @@ abstract final class TwitchApi {
   static String _gameName(Map<String, dynamic> game) {
     final display = _text(game['displayName']);
     return display.isNotEmpty ? display : _text(game['name']);
+  }
+
+  /// The area id is the game's slug: `DirectoryPage_Game` routes by it,
+  /// while the numeric id is only a catalog id that cannot fetch a page.
+  static String? _gameSlug(Map<String, dynamic>? game) {
+    final slug = jsonString(game?['slug']);
+    return slug == null || slug.isEmpty ? null : slug;
   }
 
   /// Whether a stream is a rerun (Twitch's replay of a past broadcast).

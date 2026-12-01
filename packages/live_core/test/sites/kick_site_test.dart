@@ -122,6 +122,14 @@ void main() {
       expect(last.hasMore, isFalse);
     });
 
+    test("a room's category opens its subcategory without an areaType", () async {
+      final setup = _setup(['S02-category-p1']);
+      const area = LiveArea(platform: 'kick', areaId: 'just-chatting', areaName: 'Just Chatting');
+      final rooms = await setup.site.getCategoryRooms(area);
+      expect(rooms, hasLength(30));
+      expect(setup.api.requests.single.url.queryParameters['subcategory'], 'just-chatting');
+    });
+
     test('an unknown subcategory is NotFound; a foreign area a caller error', () async {
       final setup = _setup(['S02-category-missing']);
       const missing = LiveArea(platform: 'kick', areaType: 'subcategory', areaId: 'no-such-category-zz');
@@ -150,6 +158,11 @@ void main() {
       expect(room.roomId, 'xqc');
       expect(room.isLiveNow, isTrue);
       expect(room.danmakuData, const KickDanmakuArgs(chatroomId: 668, channelId: 668, slug: 'xqc'));
+      expect(
+        (room.area, room.areaId),
+        ('Just Chatting', 'just-chatting'),
+        reason: 'the category slug, not its numeric id',
+      );
       final data = room.data! as KickRoomData;
       expect(data.qualities.first.id, '1080p60');
       expect(setup.api.requests.single.url.path, '/api/v2/channels/xqc');

@@ -128,13 +128,14 @@ final class TwitcastingSite extends LiveSite
   /// answer while it is under 30 s old (the unified paging rule; 3.x asked
   /// again), and a page past the window is empty without a request. 3.x's
   /// popular and area pages ask for page 1 of 60 and page it themselves.
-  /// Another platform's area, a key that is not a tab key or a page out of
-  /// range is a caller error (`ArgumentError`) and sends nothing, as in
-  /// 3.x.
+  /// Another platform's area, a key that is not a tab or genre key, or a
+  /// page out of range is a caller error (`ArgumentError`) and sends
+  /// nothing, as in 3.x. A room entered directly has only its genre key,
+  /// no `areaType`.
   @override
   Future<List<LiveRoom>> getCategoryRooms(LiveArea category, {int page = 1, int pageSize = 30}) async {
     if (category.platform != _site ||
-        category.areaType != 'directory' ||
+        (category.areaType != 'directory' && category.areaType.trim().isNotEmpty) ||
         !TwitcastingApi.areaIdPattern.hasMatch(category.areaId)) {
       throw ArgumentError.value(category.areaId, 'category', 'not a TwitCasting tab');
     }

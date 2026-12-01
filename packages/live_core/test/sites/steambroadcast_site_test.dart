@@ -259,7 +259,11 @@ void main() {
 
     test('changed: directory pages match 3.x, for the recommendations and the one area, but the avatar', () async {
       final legacy = _legacy('S01-directory-p1')['getDirectoryPage'] as Map<String, dynamic>;
-      for (final (key, category) in [('recommend:1', null), ('trending:1', SteamBroadcastApi.area)]) {
+      for (final (key, category) in [
+        ('recommend:1', null),
+        ('trending:1', SteamBroadcastApi.area),
+        ('trending:1', const LiveArea(platform: 'steambroadcast', areaId: 'trending')),
+      ]) {
         final setup = _setup(_directory);
         final page = await setup.site.getDirectoryPage(category: category, cancel: CancelToken());
         final expected = _result(legacy[key])! as Map<String, dynamic>;
@@ -483,6 +487,7 @@ void main() {
           _ => setup.site.getRoomDetailForRecording(roomId: _live),
         };
         final refresh = depth == 'getRoomDetailForRefresh';
+        expect(room.areaId, SteamBroadcastApi.areaId, reason: 'the one area, trending, at every depth');
         // A refresh reads getbroadcastinfo's viewers (cached a minute),
         // room entry getbroadcastmpd's (3.x's).
         _expectParity(

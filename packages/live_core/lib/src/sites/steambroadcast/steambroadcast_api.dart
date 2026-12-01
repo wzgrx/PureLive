@@ -604,9 +604,15 @@ abstract final class SteamBroadcastApi {
     LiveCategory(id: _site, name: siteName, children: const [area]),
   ];
 
-  /// Whether [category] is the one area.
-  static bool isArea(LiveArea category) =>
-      category.platform == _site && category.areaType == areaType && category.areaId == areaId;
+  /// Whether [category] is the one area: by its id. The site has one area,
+  /// so a room's own area (no `areaType`) and a stored one whose parent type
+  /// differs still name the same list. A room read back from storage may
+  /// carry this site, its old `steam` id, or no usable platform at all.
+  static bool isArea(LiveArea category) {
+    final platform = category.platform.trim().toLowerCase();
+    return (platform == _site || platform == 'steam' || platform.isEmpty || platform == 'unknown') &&
+        category.areaId == areaId;
+  }
 
   // Directory -----------------------------------------------------------------
 
@@ -992,6 +998,7 @@ abstract final class SteamBroadcastApi {
       avatar: broadcast.avatar,
       cover: broadcast.cover,
       area: broadcast.game,
+      areaId: areaId,
       watching: viewers,
       onlineViewers: viewers,
       audienceMetricType: viewers.isEmpty ? AudienceMetricType.unknown : AudienceMetricType.onlineViewers,

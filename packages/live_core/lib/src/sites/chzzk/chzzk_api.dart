@@ -76,6 +76,7 @@ final class ChzzkLive {
     required this.cover,
     required this.area,
     required List<ChzzkMedia> media,
+    this.areaId,
     this.online,
     this.startedAt,
     this.adult = false,
@@ -104,6 +105,9 @@ final class ChzzkLive {
 
   /// `liveCategoryValue` (when null, `liveCategory`).
   final String area;
+
+  /// `categoryId` of the live's category; null when the answer has none.
+  final String? areaId;
 
   /// `concurrentUserCount` when `cvExposure` allows showing it.
   final int? online;
@@ -403,6 +407,35 @@ abstract final class ChzzkApi {
   /// value stays empty).
   static String _area(Map<String, dynamic> data) => _text(data['liveCategoryValue'] ?? data['liveCategory']);
 
+  /// The area a live sits in, as `<categoryType>,<categoryId>`: live-detail
+  /// has no `categoryId`, so its `liveCategory` slug (`League_of_Legends`)
+  /// stands in, paired with `categoryType` (`GAME`). The pair is what the
+  /// lives path needs (a type-less id cannot be looked up); without either
+  /// half it is null, so the room keeps only its name.
+  static String? _categoryId(Map<String, dynamic> data) {
+    final type = _text(data['categoryType']);
+    final id = _text(data['categoryId']);
+    final slug = id.isNotEmpty ? id : _text(data['liveCategory']);
+    if (!_categoryType.hasMatch(type) || !isAreaId(slug)) return null;
+    return '$type,$slug';
+  }
+
+  /// The type and id of [area]: `<type>,<id>` as a room carries it (no
+  /// `areaType`), or the area's `areaType` and id (the catalog's form).
+  /// Null when either half is missing or the pair disagrees.
+  static ({String type, String id})? _areaParts(LiveArea area) {
+    final id = area.areaId;
+    final comma = id.indexOf(',');
+    if (comma > 0) {
+      final type = id.substring(0, comma);
+      final rest = id.substring(comma + 1);
+      if (area.areaType.isNotEmpty && area.areaType != type) return null;
+      return _categoryType.hasMatch(type) && isAreaId(rest) ? (type: type, id: rest) : null;
+    }
+    if (area.areaType.isEmpty) return null;
+    return _categoryType.hasMatch(area.areaType) && isAreaId(id) ? (type: area.areaType, id: id) : null;
+  }
+
   static final RegExp _seoulTime = RegExp(r'^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$');
 
   /// An `openDate` (`2026-09-27 17:52:04`) in UTC: CHZZK writes Korean time
@@ -524,10 +557,8 @@ abstract final class ChzzkApi {
   /// request.
   static void checkArea(LiveArea? area) {
     if (area == null || isPopular(area)) return;
-    if (area.platform != _site ||
-        area.areaType == popularArea.areaType ||
-        !_categoryType.hasMatch(area.areaType) ||
-        !isAreaId(area.areaId)) {
+    final parts = _areaParts(area);
+    if (area.platform != _site || area.areaType == popularArea.areaType || parts == null) {
       throw ArgumentError.value(area, 'category', 'not a CHZZK area');
     }
   }
@@ -540,10 +571,11 @@ abstract final class ChzzkApi {
     checkArea(area);
     final query = livesQuery(cursor);
     if (area == null || isPopular(area)) return Uri.https(apiHost, '/service/v1/lives', query);
+    final parts = _areaParts(area)!;
     return Uri(
       scheme: 'https',
       host: apiHost,
-      pathSegments: ['service', 'v2', 'categories', area.areaType, area.areaId, 'lives'],
+      pathSegments: ['service', 'v2', 'categories', parts.type, parts.id, 'lives'],
       queryParameters: query,
     );
   }
@@ -663,6 +695,7 @@ abstract final class ChzzkApi {
       avatar: image(channel['channelImageUrl']),
       cover: cover(row['liveImageUrl'], row['defaultThumbnailImageUrl']),
       area: _area(row),
+      areaId: _categoryId(row),
       link: roomUrl(id),
       liveStatus: LiveStatus.live,
       startedAt: seoulTime(row['openDate']),
@@ -789,6 +822,7 @@ abstract final class ChzzkApi {
       avatar: channel == null ? owner.avatar : image(channel['channelImageUrl']),
       cover: cover(map['liveImageUrl'], map['defaultThumbnailImageUrl']),
       area: _area(map),
+      areaId: _categoryId(map),
       online: _online(map),
       startedAt: isLive ? seoulTime(map['openDate']) : null,
       adult: map['adult'] == true,
@@ -891,6 +925,7 @@ abstract final class ChzzkApi {
       avatar: live.avatar,
       cover: live.cover,
       area: live.area,
+      areaId: _text(live.areaId),
       link: roomUrl(owner.id),
       liveStatus: LiveStatus.live,
       startedAt: live.startedAt,

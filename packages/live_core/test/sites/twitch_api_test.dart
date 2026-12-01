@@ -304,6 +304,7 @@ void main() {
         expect(room.avatar, broadcaster['profileImageURL']);
         expect(room.cover, '${node['previewImageURL']}?&t=${fixture.capturedAt.millisecondsSinceEpoch ~/ 1000}');
         expect(room.area, (node['game'] as Map)['displayName']);
+        expect(room.areaId, (node['game'] as Map)['slug'], reason: 'the directory key');
         expect((room.danmakuData! as TwitchDanmakuArgs).chat, (login: 'me', token: 't'));
       }
       expect(result.cursor, edges.last['cursor'], reason: 'pageInfo.hasNextPage is true');

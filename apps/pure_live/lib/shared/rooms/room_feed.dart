@@ -214,13 +214,16 @@ RoomPageLoader areaRoomLoader(LiveSite site, LiveArea area) {
 /// category lists).
 final class AreaRoomSource implements RoomSource {
   /// Creates the source over [load].
-  new(this.load, {this.areaName = ''});
+  new(this.load, {this.areaName = '', this.areaId = ''});
 
   /// Loads one page.
   final RoomPageLoader load;
 
   /// The area's name given to its rooms; empty keeps theirs.
   final String areaName;
+
+  /// The area's id given to its rooms; empty keeps theirs.
+  final String areaId;
 
   var _page = 1;
   String? _cursor;
@@ -231,12 +234,15 @@ final class AreaRoomSource implements RoomSource {
     _page++;
     _cursor = batch.nextCursor;
     final name = areaName.trim();
-    if (name.isEmpty) return RoomChunk(batch.rooms, hasMore: batch.hasMore);
-    return RoomChunk([for (final room in batch.rooms) room.copyWith(area: name)], hasMore: batch.hasMore);
+    final id = areaId.trim();
+    if (name.isEmpty && id.isEmpty) return RoomChunk(batch.rooms, hasMore: batch.hasMore);
+    return RoomChunk([
+      for (final room in batch.rooms) room.copyWith(area: name.isEmpty ? null : name, areaId: id.isEmpty ? null : id),
+    ], hasMore: batch.hasMore);
   }
 
   @override
-  RoomSource restart() => AreaRoomSource(load, areaName: areaName);
+  RoomSource restart() => AreaRoomSource(load, areaName: areaName, areaId: areaId);
 }
 
 /// A list of rooms fetched chunk after chunk (M12.2: the popular page's

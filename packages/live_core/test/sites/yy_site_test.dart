@@ -195,6 +195,14 @@ void main() {
       await expectLater(setup.site.getCategoryRooms(lol), throwsA(isA<NetworkFailure>()));
     });
 
+    test('a room entered directly (area id its biz) finds the area page by its name', () async {
+      final setup = _setup(['S01-header', ..._categorySamples, 'S02-area-page-dance', 'S02-dance-p1']);
+      final rooms = await setup.site.getCategoryRooms(const LiveArea(platform: 'yy', areaId: 'dance', areaName: '舞蹈'));
+      expect(rooms, hasLength(30));
+      expect(rooms.every((room) => room.area == '舞蹈'), isTrue);
+      expect(_paths(setup.http).skip(4), ['/dancing', '/more/page.action']);
+    });
+
     test('a failing getCategory fails the catalog', () async {
       final failing = _synthetic('https://www.yy.com/c/yycom/category/getCategory.action', 'x', status: 502);
       final broken = _setup(

@@ -826,6 +826,7 @@ abstract final class LookLiveApi {
       avatar: room.avatar.isEmpty ? room.cover : room.avatar,
       cover: room.cover,
       area: room.kind == LookLiveKind.audio ? audioAreaName : videoAreaName,
+      areaId: room.kind == LookLiveKind.audio ? 'audio' : 'video',
       link: link(room.roomId),
       liveStatus: switch (room.state) {
         LookLiveState.live => LiveStatus.live,

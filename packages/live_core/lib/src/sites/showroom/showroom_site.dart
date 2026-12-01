@@ -167,10 +167,14 @@ final class ShowroomSite extends LiveSite
 
   /// The genre id of [category]; another platform's area, one that is not a
   /// genre or an id that is not a genre number is a caller error
-  /// (`ArgumentError`), without a request.
+  /// (`ArgumentError`), without a request. An area built from a room's own
+  /// `genre_id` has no `areaType` yet; it is still that genre.
   static int _genreId(LiveArea category) {
     final genre = int.tryParse(category.areaId);
-    if (category.platform != _site || category.areaType != ShowroomApi.areaType || genre == null || genre < 0) {
+    if (category.platform != _site ||
+        (category.areaType.isNotEmpty && category.areaType != ShowroomApi.areaType) ||
+        genre == null ||
+        genre < 0) {
       throw ArgumentError.value(category, 'category', 'not a SHOWROOM genre');
     }
     return genre;

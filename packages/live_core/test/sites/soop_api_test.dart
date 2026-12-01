@@ -96,12 +96,16 @@ void main() {
   });
 
   group('lists', () {
-    for (final (name, area) in [('S02-area-p1', '토크/캠방'), ('S02-area-short', 'FC 온라인')]) {
+    for (final (name, area, areaId) in [
+      ('S02-area-p1', '토크/캠방', '00130000'),
+      ('S02-area-short', 'FC 온라인', '00040070'),
+    ]) {
       test('$name: the rooms 3.x listed, the area named as asked', () {
         final fixture = _sample(name);
         final rooms = SoopApi.areaRooms(fixture.body, areaName: area, status: fixture.status);
         _expectRooms(rooms, _legacy(name)['rooms'], reason: name);
         expect(rooms.every((room) => room.area == area && room.isLiveNow), isTrue);
+        expect(rooms.map((room) => room.areaId).toSet(), {areaId}, reason: 'broad_cate_no zero-padded');
       });
     }
 
@@ -447,6 +451,15 @@ void main() {
         room.startedAt,
         fixture.capturedAt.subtract(const Duration(seconds: 9694)).copyWith(microsecond: 0, millisecond: 0),
       );
+    });
+
+    test('the room area id is padded to the catalog’s category_no', () {
+      final room = SoopApi.roomDetail(
+        _channel({'RESULT': 1, 'BNO': '1', 'broad_cate_no': '130000'}),
+        requestedId: 'ab12',
+        now: _now,
+      );
+      expect(room.areaId, '00130000', reason: 'player API gives 130000; the area page takes 00130000');
     });
 
     test('RESULT 1 restrictions: a password before subscribers only before adult; none when all are clear', () {

@@ -186,6 +186,26 @@ void main() {
       _expectParity(categories.single.children.single.toJson(), _maps(expected['children']).single);
       expect(SteamBroadcastApi.isArea(categories.single.children.single), isTrue);
       expect(
+        SteamBroadcastApi.isArea(const LiveArea(platform: 'steambroadcast', areaId: 'trending')),
+        isTrue,
+        reason: "a room's own area has no areaType",
+      );
+      expect(
+        SteamBroadcastApi.isArea(const LiveArea(platform: 'steambroadcast', areaType: 'game', areaId: 'trending')),
+        isTrue,
+        reason: 'one area: the id names it whatever parent type a stored area carries',
+      );
+      expect(
+        SteamBroadcastApi.isArea(const LiveArea(platform: 'unknown', areaId: 'trending')),
+        isTrue,
+        reason: 'a room read back from storage may have lost its platform',
+      );
+      expect(
+        SteamBroadcastApi.isArea(const LiveArea(platform: 'steam', areaId: 'trending')),
+        isTrue,
+        reason: 'a stored room from an older build may carry the old platform id',
+      );
+      expect(
         SteamBroadcastApi.isArea(const LiveArea(platform: 'steambroadcast', areaType: 'community', areaId: 'x')),
         isFalse,
       );

@@ -539,7 +539,7 @@ void main() {
       var show = false;
       final feed = RoomFeed(
         platform: 'douyu',
-        source: AreaRoomSource(areaRoomLoader(site, _area('douyu', 'a', '英雄联盟')), areaName: '英雄联盟'),
+        source: AreaRoomSource(areaRoomLoader(site, _area('douyu', 'a', '英雄联盟')), areaName: '英雄联盟', areaId: 'a'),
         // Signed in: the login room plays here, the paid one does not.
         visible: (room) => show || !cannotPlayHere(room, signedIn: true),
       );
@@ -547,6 +547,7 @@ void main() {
       expect(feed.rooms.map((room) => room.roomId), ['1', '3']);
       expect(feed.hiddenCount, 1);
       expect(feed.rooms.first.area, '英雄联盟');
+      expect(feed.rooms.first.areaId, 'a');
       await feed.loadMore();
       expect(feed.rooms.map((room) => room.roomId), ['1', '3', '4']);
       expect(feed.hasMore, isTrue);

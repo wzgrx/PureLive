@@ -128,8 +128,9 @@ abstract final class TwitcastingApi {
     'categories',
   };
 
-  /// A homepage tab key (`data-channel`).
-  static final RegExp areaIdPattern = RegExp(r'^[a-zA-Z0-9_]{1,80}$');
+  /// A homepage tab key (`data-channel`) or a channel's genre key: letters,
+  /// digits, underscores and dot-separated segments (`game.pc.other`).
+  static final RegExp areaIdPattern = RegExp(r'^[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*$');
 
   /// Hosts of the channel pages.
   static const Set<String> hosts = {'twitcasting.tv', 'www.twitcasting.tv'};
@@ -508,6 +509,10 @@ abstract final class TwitcastingApi {
       throw ApiChanged(_site, 'channel page of $channel: header of ${header?.attributes['data-user-id']}');
     }
     final title = meta('name', 'twitter:title') ?? '';
+    final categoryTag = page.first((tag) => tag.hasClass('category-label'));
+    final categoryHref = categoryTag?.attributes['href'];
+    final areaId = categoryHref == null ? null : Uri.tryParse(categoryHref)?.queryParameters['genre'];
+    final area = categoryTag == null ? '' : page.textOf(categoryTag).trim();
     final telopTag = page.first((tag) => tag.hasClass('tw-player-page-title-description'));
     final telop = telopTag == null ? '' : page.ownText(telopTag).trim();
     final name = page.first((tag) => tag.hasClass('tw-user-nav2-name'));
@@ -526,6 +531,10 @@ abstract final class TwitcastingApi {
         nick: name == null ? channel : page.textOf(name).trim(),
         avatar: _picture(avatar?.attributes['src']),
         cover: _picture(meta('property', 'og:image')),
+        area: area,
+        // The page's category label: `?genre=<key>`, hidden and empty when
+        // the channel set no category.
+        areaId: areaId != null && areaId.isNotEmpty && areaIdPattern.hasMatch(areaId) ? areaId : null,
         watching: '',
       ),
       movieId: _integer(movie?.attributes['data-movie-id']),

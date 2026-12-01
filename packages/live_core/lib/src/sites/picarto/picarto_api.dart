@@ -677,6 +677,7 @@ abstract final class PicartoApi {
       area: categories is List
           ? [for (final category in categories) ?jsonString(_object(category)?['name'])].join(' / ')
           : '',
+      areaId: categories is List && categories.isNotEmpty ? jsonString(_object(categories.first)?['id']) : null,
       watching: viewers == null ? '' : '$viewers',
       onlineViewers: viewers == null ? '' : '$viewers',
       totalViewers: total == null ? '' : '$total',

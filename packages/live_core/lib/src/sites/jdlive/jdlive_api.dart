@@ -579,6 +579,7 @@ abstract final class JdLiveApi {
       avatar: room.avatar,
       cover: room.cover,
       area: siteName,
+      areaId: areaId,
       totalViewers: total == null ? '' : '$total',
       audienceMetricType: total == null ? AudienceMetricType.unknown : AudienceMetricType.totalViewers,
       liveStatus: switch (room.state) {

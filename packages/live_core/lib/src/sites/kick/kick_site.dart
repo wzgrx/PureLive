@@ -154,7 +154,7 @@ final class KickSite extends LiveSite
     if (area == null) return null;
     final slug = area.areaId.trim();
     if (area.platform != _site ||
-        area.areaType != 'subcategory' ||
+        (area.areaType.isNotEmpty && area.areaType != 'subcategory') ||
         !RegExp(r'^[A-Za-z0-9:+_-]{1,100}$').hasMatch(slug)) {
       throw ArgumentError.value(area, 'category', 'not a Kick subcategory');
     }

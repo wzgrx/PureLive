@@ -181,6 +181,7 @@ abstract final class DouyinApi {
           cover: _firstImage([room['cover']]),
           avatar: _firstImage([owner['avatar_thumb']]),
           area: _text(item['tag_name']) ?? areaName ?? '',
+          areaId: _gameTagAreaId(room),
         ),
       );
     }
@@ -222,6 +223,7 @@ abstract final class DouyinApi {
           cover: _firstImage([room['cover'], envelope['cover']]),
           avatar: _firstImage([owner['avatar_thumb'], owner['avatar_large'], envelope['avatar_thumb']]),
           area: _feedArea(envelope, room) ?? recommendArea,
+          areaId: _gameTagAreaId(room),
         ),
       );
     }
@@ -236,6 +238,7 @@ abstract final class DouyinApi {
     required String cover,
     required String avatar,
     required String area,
+    String? areaId,
   }) {
     final audience = _audience(room);
     return LiveRoom(
@@ -246,6 +249,7 @@ abstract final class DouyinApi {
       cover: cover,
       avatar: avatar,
       area: area,
+      areaId: areaId,
       watching: audience.watching,
       totalViewers: audience.total,
       onlineViewers: audience.online,
@@ -326,6 +330,7 @@ abstract final class DouyinApi {
       nick: nickname ?? '',
       cover: _firstImage([owner['avatar_large'], raw['cover'], room['cover'], raw['cover_url']]),
       avatar: _firstImage([owner['avatar_thumb'], owner['avatar_large']]),
+      areaId: _gameTagAreaId(room),
       area:
           _firstText([
             raw['video_feed_tag'],
@@ -484,6 +489,7 @@ abstract final class DouyinApi {
             : _firstImage([person?['avatar_thumb'], owner?['avatar_thumb']]),
         cover: live ? _firstImage([room['cover']]) : '',
         area: _detailArea(room, roadMap),
+        areaId: _detailAreaId(room, roadMap),
         watching: total.ifEmpty(() => online),
         totalViewers: total,
         onlineViewers: online,
@@ -509,6 +515,33 @@ abstract final class DouyinApi {
   /// most specific title of enter's `partition_road_map` (sub-partition,
   /// then partition: 竞技游戏). Rooms outside the game partitions name none
   /// (an empty map, `game_tag_name` ""), and the area stays empty as in 3.x.
+  static String? _gameTagId(Map<String, dynamic> room) =>
+      _positiveId(_map(_map(room['game_data'])?['game_tag_info'])?['game_tag_id']);
+
+  static String? _positiveId(Object? value) {
+    final id = jsonString(value);
+    return id == null || id == '0' ? null : id;
+  }
+
+  /// The area id is `id_str,type`, as the catalog and partition rooms give
+  /// it (the type is the partition URL's `partition_type`). The road map
+  /// carries both; `game_tag_id` alone is only the game partition (type 1).
+  static String? _detailAreaId(Map<String, dynamic> room, Map<String, dynamic>? roadMap) =>
+      _partitionAreaId(_map(roadMap?['sub_partition'])) ?? _partitionAreaId(roadMap) ?? _gameTagAreaId(room);
+
+  static String? _partitionAreaId(Map<String, dynamic>? node) {
+    final partition = _map(node?['partition']);
+    final id = _positiveId(partition?['id_str']);
+    final type = _positiveId(partition?['type']);
+    return id == null || type == null ? null : '$id,$type';
+  }
+
+  /// `game_tag_info` only names the game partition, whose type is 1.
+  static String? _gameTagAreaId(Map<String, dynamic> room) {
+    final id = _gameTagId(room);
+    return id == null ? null : '$id,1';
+  }
+
   static String _detailArea(Map<String, dynamic> room, Map<String, dynamic>? roadMap) {
     Object? title(Map<String, dynamic>? node) => _map(node?['partition'])?['title'];
     return _firstText([

@@ -187,6 +187,14 @@ void main() {
       expect((await setup.site.getCategoryRooms(furry)).map((room) => room.roomId), legacy['getCategoryRooms']);
     });
 
+    test('a room entered directly (no areaType) still filters by its category id', () async {
+      final setup = _setup(['S02-explore-category']);
+      const direct = LiveArea(platform: 'picarto', areaId: '8', areaName: 'Furry');
+      final rooms = await setup.site.getCategoryRooms(direct);
+      expect(rooms.map((room) => room.roomId), _legacy('S02-explore-category')['getCategoryRooms']);
+      expect(setup.http.requests.single.url.queryParameters['filter_params[categories]'], '8: true');
+    });
+
     test('page sizes of the list calls are sent, limited to 1–60', () async {
       final setup = _setup(
         [],

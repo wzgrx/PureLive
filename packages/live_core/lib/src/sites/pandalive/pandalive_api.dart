@@ -472,6 +472,21 @@ abstract final class PandaLiveApi {
 
   // Catalog and directory -----------------------------------------------------
 
+  /// The directory a broadcast is listed in: the catalog's `public` or
+  /// `newbj`. `media.category` is a content code (`etc`), not a directory
+  /// id, but `newBjYN` says whether it is a new broadcaster: `public`
+  /// otherwise. A code that is already `public`/`newbj` is kept; without a
+  /// readable `newBjYN` and without such a code, the room has no id.
+  static String? _directoryAreaId(Object? category, {Object? newBj}) {
+    final code = _text(category);
+    if (code == publicAreaId || code == newBroadcasterAreaId) return code;
+    return switch (flag(newBj)) {
+      true => newBroadcasterAreaId,
+      false => publicAreaId,
+      null => null,
+    };
+  }
+
   /// The catalog: one category, PandaTV, with 3.x's public directory by
   /// popularity and the new broadcasters (25-1), both by popularity.
   static List<LiveCategory> categories() => [
@@ -504,7 +519,7 @@ abstract final class PandaLiveApi {
   static String checkArea(LiveArea? area) {
     if (area == null) return publicAreaId;
     if (area.platform != _site ||
-        area.areaType != 'directory' ||
+        (area.areaType.isNotEmpty && area.areaType != 'directory') ||
         (area.areaId != publicAreaId && area.areaId != newBroadcasterAreaId)) {
       throw ArgumentError.value(area, 'category', 'not a PandaTV directory');
     }
@@ -609,6 +624,7 @@ abstract final class PandaLiveApi {
       avatar: image(row['userImg']),
       cover: image(row['thumbUrl'] ?? row['ivsThumbnail']),
       area: areaNameOf(row['category']),
+      areaId: _directoryAreaId(row['category'], newBj: row['newBjYN']),
       link: roomUrl(id),
       liveStatus: _onAir(row),
       startedAt: koreanTime(row['startTime']),
@@ -712,6 +728,7 @@ abstract final class PandaLiveApi {
       avatar: avatar,
       cover: image(media['thumbUrl'] ?? media['ivsThumbnail']),
       area: areaNameOf(media['category']),
+      areaId: _directoryAreaId(media['category'], newBj: media['newBjYN']),
       link: roomUrl(id),
       liveStatus: switch (live) {
         true => _onAir(media),
@@ -895,6 +912,7 @@ abstract final class PandaLiveApi {
       avatar: image(media['userImg'] ?? profile['thumbUrl']),
       cover: image(cover),
       area: areaNameOf(media['category']),
+      areaId: _directoryAreaId(media['category'], newBj: media['newBjYN']),
       link: roomUrl(member.userId),
       liveStatus: _onAir(media),
       startedAt: koreanTime(media['startTime']),

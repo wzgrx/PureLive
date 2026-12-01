@@ -320,6 +320,7 @@ abstract final class HuyaApi {
             avatar: normalizeImageUrl(room['avatar180']),
             cover: _thumbnail(room['screenshot']),
             area: _text(room['gameFullName']),
+            areaId: _text(room['gameId']),
             watching: _count(room['totalCount']),
             popularity: _count(room['totalCount']),
             audienceMetricType: AudienceMetricType.popularity,
@@ -383,6 +384,7 @@ abstract final class HuyaApi {
           avatar: normalizeImageUrl(doc['game_imgUrl']),
           cover: _thumbnail(doc['game_screenshot']),
           area: _text(doc['gameName']),
+          areaId: _text(doc['gameId']),
           watching: _count(doc['game_total_count']),
           popularity: _count(doc['game_total_count']),
           audienceMetricType: AudienceMetricType.popularity,
@@ -468,6 +470,7 @@ abstract final class HuyaApi {
         avatar: normalizeImageUrl(info['avatar180']),
         cover: normalizeImageUrl(live['screenshot']),
         area: _text(live['gameFullName']),
+        areaId: _profileGameId(live),
         watching: popularity,
         popularity: popularity,
         audienceMetricType: AudienceMetricType.popularity,
@@ -653,6 +656,18 @@ abstract final class HuyaApi {
   }
 
   // Streams -------------------------------------------------------------------
+
+  /// `profileRoom` gives the second-level area id as `gid` (`1964` for room
+  /// 998); `gameId` and a numeric `gameHostName` are older spellings, and
+  /// `gameHostName` may also be a slug (`lol`).
+  static String? _profileGameId(Map<String, dynamic> live) {
+    final gid = jsonInt(live['gid']);
+    if (gid != null && gid > 0) return '$gid';
+    final id = jsonString(live['gameId']);
+    if (id != null && id.isNotEmpty && id != '0') return id;
+    final host = jsonInt(live['gameHostName']);
+    return host == null || host <= 0 ? null : '$host';
+  }
 
   /// An `http://` base on a huya.com host becomes https; other hosts stay.
   static String secureBase(String base) {
