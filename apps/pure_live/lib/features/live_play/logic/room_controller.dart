@@ -916,6 +916,11 @@ class LiveRoomController extends ChangeNotifier {
       _unplayable(error);
       return;
     }
+    if (previous != null && previous.manualOnly && !found.any((q) => q.selectionId == previous.selectionId)) {
+      // Preserve explicit source identity when it disappears. Resolving it may
+      // fail, but retry must not silently open another tier under its label.
+      found.add(previous);
+    }
     final kept = previous == null ? -1 : found.indexWhere((q) => q.selectionId == previous.selectionId);
     final preferred = kept >= 0 ? null : await _preferredQuality();
     if (!_current(epoch)) return;

@@ -227,6 +227,9 @@ typedef HuyaProfile = ({
 /// archived v4 parser's fixes). Each response function takes the response
 /// body and status and returns 3.x's models or throws a `SiteError`.
 abstract final class HuyaApi {
+  /// A separately selected source tier, never an automatic fallback.
+  static const trueOriginal = LivePlayQuality(quality: '真原画', id: -1, data: -1, manualOnly: true);
+
   /// Mobile Chrome, the UA of 3.x's API requests (`kUserAgent`).
   static const String userAgent =
       'Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) '

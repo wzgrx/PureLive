@@ -141,6 +141,7 @@ final class LivePlayQuality {
     this.isPlaybackUnconfirmed = false,
     this.codec,
     this.gateway = false,
+    this.manualOnly = false,
   });
 
   /// Label shown to the user.
@@ -174,6 +175,9 @@ final class LivePlayQuality {
   /// change which stream is requested.
   final bool gateway;
 
+  /// Excluded from automatic tier selection unless explicitly requested.
+  final bool manualOnly;
+
   /// A copy with [gateway] set.
   LivePlayQuality withGateway({bool gateway = true}) => gateway == this.gateway
       ? this
@@ -185,6 +189,7 @@ final class LivePlayQuality {
           isPlaybackUnconfirmed: isPlaybackUnconfirmed,
           codec: codec,
           gateway: gateway,
+          manualOnly: manualOnly,
         );
 
   /// A copy with [isPlaybackUnconfirmed] set to [unconfirmed].
@@ -198,6 +203,7 @@ final class LivePlayQuality {
           isPlaybackUnconfirmed: unconfirmed,
           codec: codec,
           gateway: gateway,
+          manualOnly: manualOnly,
         );
 
   /// The identity of this option: [id], or the label for adapters without

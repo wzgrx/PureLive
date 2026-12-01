@@ -413,7 +413,10 @@ final class HuyaSite extends LiveSite
   Future<List<LivePlayQuality>> getPlayQualities({required LiveRoom detail}) async {
     final data = await _roomData(detail);
     if (data.replay case final replay?) return await _replayQualities(replay, data.qualities);
-    return data.qualities;
+    return [
+      ...data.qualities,
+      if (data.lines.any((line) => line.streamName.contains('-imgplus'))) HuyaApi.trueOriginal,
+    ];
   }
 
   Future<List<LivePlayQuality>> _replayQualities(HuyaReplay replay, List<LivePlayQuality> fallback) async {
@@ -460,6 +463,7 @@ final class HuyaSite extends LiveSite
       return _replayLines(detail.roomId, HuyaReplay(url: url), quality);
     }
     final data = await _freshLiveData(detail.roomId);
+    if ('${quality.selectionId}' == '-1') return await _resolve(detail.roomId, data, quality, fresh: true);
     final requested = quality.selectionId.toString();
     final refreshed = data.qualities.firstWhere(
       (option) => option.selectionId.toString() == requested,
@@ -485,7 +489,7 @@ final class HuyaSite extends LiveSite
     Future<int>? viewer;
     var index = lineIndex;
     final preferH264 = codec == null ? _preferH264() : {'h264', 'avc'}.contains(codec.toLowerCase());
-    for (final line in data.lines) {
+    for (final line in _qualityLines(data, quality)) {
       final count = line.format == StreamFormat.flv && !preferH264 ? 2 : 1;
       if (index >= count) {
         index -= count;
@@ -588,7 +592,30 @@ final class HuyaSite extends LiveSite
     ], appliedQualityData: requested != null ? quality.selectionId : HuyaApi.replayQuality(url).selectionId);
   }
 
-  static int _bitRate(LivePlayQuality quality) => jsonInt(quality.data) ?? jsonInt(quality.id) ?? 0;
+  static int _bitRate(LivePlayQuality quality) =>
+      '${quality.selectionId}' == '-1' ? 0 : jsonInt(quality.data) ?? jsonInt(quality.id) ?? 0;
+
+  /// New stream names require new native/web tokens; a captured static token
+  /// is never valid evidence for the transformed source.
+  static List<HuyaLine> _qualityLines(HuyaRoomData data, LivePlayQuality quality) {
+    if ('${quality.selectionId}' != '-1') return data.lines;
+    final lines = [
+      for (final line in data.lines)
+        if (line.streamName.contains('-imgplus'))
+          HuyaLine(
+            cdnType: line.cdnType,
+            format: line.format,
+            base: line.base,
+            streamName: line.streamName.replaceFirst('-imgplus', ''),
+            antiCode: '',
+            presenterUid: line.presenterUid,
+          ),
+    ];
+    if (lines.isEmpty) {
+      throw const StreamUnavailable(_site, 'true-original source is no longer offered; select another tier');
+    }
+    return lines;
+  }
 
   Future<LivePlayUrlResolution> _resolve(
     String roomId,
@@ -602,7 +629,7 @@ final class HuyaSite extends LiveSite
     final bitRate = _bitRate(quality);
     final preferH264 = _preferH264();
     final opened = await Future.wait([
-      for (final line in data.lines) _open(line, bitRate, roomId, viewerUid, preferH264: preferH264),
+      for (final line in _qualityLines(data, quality)) _open(line, bitRate, roomId, viewerUid, preferH264: preferH264),
     ]);
     final results = [for (final group in opened) ...group];
     // Dedupe by the complete URL: one CDN's AVC and HEVC lines differ only
@@ -737,6 +764,11 @@ final class HuyaSite extends LiveSite
           }
         }
       }
+    }
+    if (!signed && room.isEmpty) {
+      final token = await _webToken(line, await viewer());
+      antiCode = token.token;
+      window = HuyaApi.tokenWindow(token.token, expireTime: token.expireTime, receivedAt: token.receivedAt);
     }
     if (antiCode.isEmpty) throw StreamUnavailable(_site, '$line: no token');
     if (!signed && HuyaApi.hasTemplate(antiCode)) antiCode = _signWith(antiCode, line, await viewer());

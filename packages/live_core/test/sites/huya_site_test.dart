@@ -633,6 +633,86 @@ void main() {
   });
 
   group('streams', () {
+    test(
+      'true-original re-signs every transformed source and recording cursor without changing ordinary tiers',
+      () async {
+        final http = _Http(
+          [_patched('S05-multicdn', antiCode: _withTemplate)],
+          wup: (request, _) => _wupAnswer(request, token: _nativeToken, expireTime: 300),
+          login: (request) => _loginAnswer(request, _viewer),
+        );
+        final site = _site(http);
+        final room = await site.getRoomDetail(roomId: '660000');
+        final qualities = await site.getPlayQualities(detail: room);
+        expect(qualities.first.selectionId, 0);
+        final special = qualities.singleWhere((q) => q.selectionId == -1);
+        expect(special.manualOnly, isTrue);
+        final result = await site.resolvePlayUrlsRaw(detail: room, quality: special);
+        expect(result.lines, hasLength(10));
+        expect(result.appliedQualityData, -1);
+        for (final line in result.lines) {
+          final url = Uri.parse(line.url);
+          expect(url.path, isNot(contains('-imgplus')));
+          expect(url.queryParameters.containsKey('ratio'), isFalse);
+          _expectSigned(url, _nativeTemplate, uid: line.format == StreamFormat.flv ? _presenter : _viewer);
+        }
+        final names = {for (final request in http.on('wup.huya.com')) _tReq(request).string(1)};
+        expect(names, {_stream1.replaceFirst('-imgplus', ''), _stream2.replaceFirst('-imgplus', '')});
+        final cursor = await site.resolvePlayUrlAtRaw(detail: room, quality: special, lineIndex: 5, codec: 'h264');
+        expect(cursor.lines.single.format, StreamFormat.hls);
+        expect(cursor.lines.single.url, isNot(contains('-imgplus')));
+        expect(cursor.appliedQualityData, -1);
+        final ordinary = await site.resolvePlayUrlsRaw(detail: room, quality: qualities.first);
+        expect(ordinary.lines.first.url, contains('-imgplus'));
+        expect(ordinary.appliedQualityData, 0);
+      },
+    );
+
+    test('true-original recovery keeps the explicit tier or fails when its source disappears', () async {
+      final live = _patched('S05-multicdn', antiCode: _withTemplate);
+      final unavailable = _edited(live, (data) {
+        final stream = data['stream'] as Map<String, dynamic>;
+        for (final base in (stream['baseSteamInfoList'] as List).cast<Map<String, dynamic>>()) {
+          base['sStreamName'] = (base['sStreamName'] as String).replaceFirst('-imgplus', '');
+        }
+      });
+      final http = _Http(
+        [],
+        profiles: [live, live, unavailable],
+        wup: (request, _) => _wupAnswer(request, token: _nativeToken, expireTime: 300),
+        login: (request) => _loginAnswer(request, _viewer),
+      );
+      final site = _site(http);
+      final room = await site.getRoomDetail(roomId: '660000');
+      final recovered = await site.resolvePlayUrlsForRecoveryRaw(detail: room, quality: HuyaApi.trueOriginal);
+      expect(recovered.appliedQualityData, -1);
+      expect(recovered.lines.every((line) => !line.url.contains('-imgplus')), isTrue);
+      await expectLater(
+        site.resolvePlayUrlsForRecoveryRaw(detail: room, quality: HuyaApi.trueOriginal),
+        throwsA(isA<StreamUnavailable>()),
+      );
+    });
+
+    test('true-original cannot reuse a static token after native and web signing fail', () async {
+      final http = _Http(
+        [
+          _patched(
+            'S05-multicdn',
+            codes: {'sFlvAntiCode': 'wsSecret=old&wsTime=6aba3701', 'sHlsAntiCode': 'wsSecret=old&wsTime=6aba3701'},
+          ),
+        ],
+        wup: (request, _) => _wupAnswer(request, code: -1),
+        login: (request) => _loginAnswer(request, _viewer),
+      );
+      final site = _site(http);
+      final room = await site.getRoomDetail(roomId: '660000');
+      await expectLater(
+        site.resolvePlayUrlsRaw(detail: room, quality: HuyaApi.trueOriginal),
+        throwsA(isA<SiteError>()),
+      );
+      expect(http.on('wup.huya.com'), isNotEmpty);
+    });
+
     test('Prefer H.264 off: every FLV line opens twice (265 then 264), HLS stays on 264; read on every open', () async {
       var preferH264 = false;
       final http = _Http(
@@ -1124,7 +1204,7 @@ void main() {
       final qualities = await site.getPlayQualities(
         detail: LiveRoom(platform: 'huya', roomId: '660000'),
       );
-      expect(qualities.map((quality) => quality.quality), ['蓝光10M', '蓝光4M', '超清', '流畅']);
+      expect(qualities.map((quality) => quality.quality), ['蓝光10M', '蓝光4M', '超清', '流畅', '真原画']);
       await expectLater(
         site.getPlayQualities(
           detail: LiveRoom(platform: 'huya', roomId: '441195'),
