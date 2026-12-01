@@ -963,6 +963,23 @@ List<SettingsEntry> _build() {
       keywords: ['自动换台', '下播', '播放失败', '关注', '多画面', 'auto', 'next'],
     )
     ..toggle(
+      'auto_switch_probe_all',
+      'auto_switch_probe_all',
+      Settings.autoSwitchProbeAllFollows,
+      AppIcons.switchRoom,
+      desc: 'auto_switch_probe_all_desc',
+      enabledBy: Settings.autoSwitchLiveFollows,
+      keywords: ['异常', '未开播', '全面检查', 'cookies', 'fallback'],
+    )
+    ..add(
+      'auto_switch_fallback',
+      'auto_switch_fallback_title',
+      (context, entry) => AutoRoomFallbackTile(entry: entry),
+      desc: 'auto_switch_fallback_desc',
+      settings: [Settings.autoSwitchFallback],
+      keywords: ['二级', '候播', '热门', '分区', '备用', 'fallback'],
+    )
+    ..toggle(
       'desktop_pause_when_minimized',
       'desktop_pause_when_minimized',
       Settings.desktopPauseWhenMinimized,

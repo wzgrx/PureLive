@@ -277,6 +277,8 @@ const Map<String, Object> newInV4 = {
   'allowAudioMixing': false, // V01.19: opt-in media coexistence.
   'roomVolumeGains': <String, Object?>{}, // V01.17: independent signed room gain overrides.
   'autoSwitchLiveFollows': false, // G02.9: existing recovery stays opt-in and unchanged.
+  'autoSwitchProbeAllFollows': false, // V02.96: broader probes are explicit.
+  'autoSwitchFallback': <String, Object?>{'mode': 'stop'}, // V02.96: upgrade preserves stopping.
   'multiviewMixAudio': false,
   'multiviewProjectionDisplay': 'unset',
   'homeNavigationAutoHide': false,
