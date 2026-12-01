@@ -111,56 +111,10 @@ final class TextInputIntake extends ChangeNotifier {
   bool get isBusy => _busy;
 
   /// Recognizes without network requests or clipboard reads.
-  TextInputIntent classify(String value) {
-    try {
-      return _classify(value.trim(), 0);
-    } on FormatException {
-      return TextInputIntent(TextInputKind.unsupported, value.trim());
-    }
-  }
+  TextInputIntent classify(String value) => classifyTextInput(links, value);
 
   /// Whether submitting the text is an intake action instead of a search.
   bool recognizes(String value) => classify(value).kind != TextInputKind.keyword;
-
-  TextInputIntent _classify(String text, int depth) {
-    if (text.isEmpty) return TextInputIntent(TextInputKind.keyword, text);
-    if (text.length > 8192) return TextInputIntent(TextInputKind.unsupported, text);
-    final room = decodeRoomShareCode(text);
-    if (room != null) return TextInputIntent(TextInputKind.roomCode, text, room: room);
-    final own = Uri.tryParse(text);
-    if (own != null && {'purelive', 'purelive-share', 'mystyle'}.contains(own.scheme.toLowerCase())) {
-      final nested = own.queryParameters['text'];
-      if (depth < 2 && nested != null) return _classify(nested.trim(), depth + 1);
-      return TextInputIntent(TextInputKind.unsupported, text);
-    }
-    if (SiteIds.isRetiredLink(text)) return TextInputIntent(TextInputKind.retired, text);
-    final urls = LinkParser.sharedHttpUrls(text);
-    final location = urls.firstOrNull;
-    if (location != null) {
-      final uri = Uri.tryParse(location)!;
-      final path = uri.path.toLowerCase();
-      if (['.m3u', '.m3u8', '.txt'].any(path.endsWith)) {
-        return TextInputIntent(TextInputKind.playlist, text, location: location);
-      }
-      if (['.xml', '.gz', '.json'].any(path.endsWith)) {
-        return TextInputIntent(TextInputKind.guide, text, location: location);
-      }
-      if (links.containsSupportedLink(text)) return TextInputIntent(TextInputKind.liveLink, text);
-      if (_mediaExtensions.any(path.endsWith)) return TextInputIntent(TextInputKind.media, text, location: location);
-      return TextInputIntent(TextInputKind.web, text, location: location);
-    }
-    if (links.containsSupportedLink(text)) return TextInputIntent(TextInputKind.liveLink, text);
-    if (own != null &&
-        _mediaSchemes.contains(own.scheme.toLowerCase()) &&
-        own.host.isNotEmpty &&
-        own.userInfo.isEmpty) {
-      return TextInputIntent(TextInputKind.media, text, location: text);
-    }
-    if (RegExp('^[a-zA-Z][a-zA-Z0-9+.-]*:').hasMatch(text) || text.contains('://')) {
-      return TextInputIntent(TextInputKind.unsupported, text);
-    }
-    return TextInputIntent(TextInputKind.keyword, text);
-  }
 
   /// Cancels parsing, prompts and uncommitted resource work after an edit.
   void cancel() {
@@ -255,4 +209,74 @@ final class TextInputIntake extends ChangeNotifier {
     cancel();
     super.dispose();
   }
+}
+
+/// Pure classification shared by navigation and preview-only input surfaces.
+TextInputIntent classifyTextInput(LinkParser links, String value) {
+  try {
+    return _classifyTextInput(links, value.trim(), 0);
+  } on FormatException {
+    return TextInputIntent(TextInputKind.unsupported, value.trim());
+  }
+}
+
+TextInputIntent _classifyTextInput(LinkParser links, String text, int depth) {
+  if (text.isEmpty) return TextInputIntent(TextInputKind.keyword, text);
+  if (text.length > 8192) return TextInputIntent(TextInputKind.unsupported, text);
+  final room = decodeRoomShareCode(text);
+  if (room != null) return TextInputIntent(TextInputKind.roomCode, text, room: room);
+  final own = Uri.tryParse(text);
+  if (own != null && {'purelive', 'purelive-share', 'mystyle'}.contains(own.scheme.toLowerCase())) {
+    final nested = own.queryParameters['text'];
+    if (depth < 2 && nested != null) return _classifyTextInput(links, nested.trim(), depth + 1);
+    return TextInputIntent(TextInputKind.unsupported, text);
+  }
+  if (SiteIds.isRetiredLink(text)) return TextInputIntent(TextInputKind.retired, text);
+  final urls = LinkParser.sharedHttpUrls(text);
+  final location = urls.firstOrNull;
+  if (location != null) {
+    final uri = Uri.tryParse(location)!;
+    final path = uri.path.toLowerCase();
+    if (['.m3u', '.m3u8', '.txt'].any(path.endsWith)) {
+      return TextInputIntent(TextInputKind.playlist, text, location: location);
+    }
+    if (['.xml', '.gz', '.json'].any(path.endsWith)) {
+      return TextInputIntent(TextInputKind.guide, text, location: location);
+    }
+    if (links.containsSupportedLink(text)) return TextInputIntent(TextInputKind.liveLink, text);
+    if (TextInputIntake._mediaExtensions.any(path.endsWith)) {
+      return TextInputIntent(TextInputKind.media, text, location: location);
+    }
+    return TextInputIntent(TextInputKind.web, text, location: location);
+  }
+  if (links.containsSupportedLink(text)) return TextInputIntent(TextInputKind.liveLink, text);
+  if (own != null &&
+      TextInputIntake._mediaSchemes.contains(own.scheme.toLowerCase()) &&
+      own.host.isNotEmpty &&
+      own.userInfo.isEmpty) {
+    return TextInputIntent(TextInputKind.media, text, location: text);
+  }
+  if (RegExp('^[a-zA-Z][a-zA-Z0-9+.-]*:').hasMatch(text) || text.contains('://')) {
+    return TextInputIntent(TextInputKind.unsupported, text);
+  }
+  return TextInputIntent(TextInputKind.keyword, text);
+}
+
+/// Resolves only a room identity without navigation, imports or clipboard reads.
+/// Pickers can preview it and obtain confirmation before mutating local data.
+Future<LiveRoom?> resolveRoomText(
+  LinkParser links,
+  String value, {
+  CancelToken? cancel,
+  Duration timeout = const Duration(seconds: 12),
+}) async {
+  if (cancel?.isCancelled ?? false) return null;
+  final intent = classifyTextInput(links, value);
+  if (intent.kind == TextInputKind.roomCode) {
+    final room = intent.room!;
+    return SiteIds.isSupported(room.platform) ? room : null;
+  }
+  if (intent.kind != TextInputKind.liveLink) return null;
+  final link = await links.parse(intent.text, cancel: cancel, timeout: timeout);
+  return link == null || (cancel?.isCancelled ?? false) ? null : LiveRoom(platform: link.platform, roomId: link.roomId);
 }

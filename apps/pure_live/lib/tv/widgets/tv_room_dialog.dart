@@ -11,9 +11,11 @@ import 'package:pure_live/shared/rooms/broadcast_information.dart';
 import 'package:pure_live/shared/rooms/room_live_alert.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/tv/tv_navigation.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
+import 'package:pure_live/tv/widgets/tv_related_rooms.dart';
 import 'package:pure_live/tv/widgets/tv_room_appointment.dart';
 import 'package:pure_live/tv/widgets/tv_room_notes.dart';
 
@@ -247,6 +249,25 @@ class TvRoomDialog extends StatelessWidget {
                       icon: AppIcons.edit,
                       label: i18n('room_note_title'),
                       onTap: () => unawaited(showTvRoomNoteEditor(context, store: store, room: room)),
+                    ),
+                  if (RoomToolsStore.reference(room) != null)
+                    TvButton(
+                      key: const ValueKey('tv-room-card-related'),
+                      icon: AppIcons.openLink,
+                      label: i18n('room_related_title'),
+                      onTap: () async {
+                        final picked = await showTvRelatedRooms(context, store: store, room: room);
+                        if (picked == null || !context.mounted) return;
+                        Navigator.pop(
+                          context,
+                          TvRoomAction(
+                            key: const ValueKey('tv-open-related-room'),
+                            icon: AppIcons.play,
+                            label: i18n('switch_live_room'),
+                            onSelected: () => unawaited(openTvRoom(picked.room, playlist: picked.group)),
+                          ),
+                        );
+                      },
                     ),
                 ],
               ),

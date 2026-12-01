@@ -298,33 +298,38 @@ final class RoomToolsStore {
 
   /// Associates two rooms, merging their groups atomically if needed. False
   /// for an existing association or a union exceeding the bounded group size.
-  Future<bool> associate(LiveRoom first, LiveRoom second) => _db.write({StoreTables.roomAssociations}, () async {
-    final a = reference(first);
-    final b = reference(second);
-    if (a == null || b == null || a.hasSameIdentity(b)) return false;
-    final left = await _groupOf(a.identityKey);
-    final right = await _groupOf(b.identityKey);
-    if (left != null && left == right) return false;
-    final groupIds = {?left, ?right};
-    final merged = <String, LiveRoom>{};
-    for (final group in groupIds) {
-      for (final room in await _members(group)) {
-        merged[room.identityKey] = room;
-      }
-    }
-    merged[a.identityKey] = a;
-    merged[b.identityKey] = b;
-    if (merged.length > maxGroupSize) return false;
-    final count = (await _db.rows('SELECT COUNT(*) AS n FROM room_associations')).single.read<int>('n');
-    final added = (left == null ? 1 : 0) + (right == null ? 1 : 0);
-    if (count + added > maxRecords) return false;
-    final id = left ?? right ?? await _newGroupId();
-    for (final group in groupIds) {
-      await _db.run('DELETE FROM room_associations WHERE group_id = ?', [group]);
-    }
-    await _putGroup(RoomAssociationGroup(id: id, rooms: merged.values.toList()));
-    return true;
-  });
+  Future<bool> associate(LiveRoom first, LiveRoom second, {Set<String>? expectedMembers}) =>
+      _db.write({StoreTables.roomAssociations}, () async {
+        final a = reference(first);
+        final b = reference(second);
+        if (a == null || b == null || a.hasSameIdentity(b)) return false;
+        final left = await _groupOf(a.identityKey);
+        final right = await _groupOf(b.identityKey);
+        if (left != null && left == right) return false;
+        final groupIds = {?left, ?right};
+        final merged = <String, LiveRoom>{};
+        for (final group in groupIds) {
+          for (final room in await _members(group)) {
+            merged[room.identityKey] = room;
+          }
+        }
+        merged[a.identityKey] = a;
+        merged[b.identityKey] = b;
+        if (merged.length > maxGroupSize) return false;
+        if (expectedMembers != null &&
+            (expectedMembers.length != merged.length || !merged.keys.every(expectedMembers.contains))) {
+          return false;
+        }
+        final count = (await _db.rows('SELECT COUNT(*) AS n FROM room_associations')).single.read<int>('n');
+        final added = (left == null ? 1 : 0) + (right == null ? 1 : 0);
+        if (count + added > maxRecords) return false;
+        final id = left ?? right ?? await _newGroupId();
+        for (final group in groupIds) {
+          await _db.run('DELETE FROM room_associations WHERE group_id = ?', [group]);
+        }
+        await _putGroup(RoomAssociationGroup(id: id, rooms: merged.values.toList()));
+        return true;
+      });
 
   Future<void> _putGroup(RoomAssociationGroup group) async {
     for (final (position, room) in group.rooms.indexed) {

@@ -1669,7 +1669,12 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
                   ),
           ),
           child: _details
-              ? RoomDetailsPanel(key: const ValueKey('details'), controller: controller, onClose: _closeDetails)
+              ? RoomDetailsPanel(
+                  key: const ValueKey('details'),
+                  controller: controller,
+                  onClose: _closeDetails,
+                  onSwitchRoom: _pickRoom,
+                )
               : const SizedBox.shrink(key: ValueKey('no-details')),
         ),
       ],
@@ -2074,7 +2079,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
                   child: Material(
                     color: scheme.surface,
                     elevation: 2,
-                    child: RoomDetailsPanel(controller: controller, onClose: _closeDetails),
+                    child: RoomDetailsPanel(controller: controller, onClose: _closeDetails, onSwitchRoom: _pickRoom),
                   ),
                 ),
               ],

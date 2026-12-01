@@ -19,8 +19,8 @@ enum PickerSource {
 }
 
 /// Orders picker rooms: playable first, then by audience (3.x
-/// `compareMultiviewRooms`).
-int compareMultiviewRooms(
+/// `comparePickerRooms`).
+int comparePickerRooms(
   LiveRoom a,
   LiveRoom b, {
   bool preferRealOnline = false,
@@ -53,10 +53,13 @@ List<LiveRoom> pickerRooms(
         for (final room in rooms)
           if (supported(room.platform) &&
               room.roomId.trim().isNotEmpty &&
-              (words.isEmpty || room.nick.toLowerCase().contains(words) || room.title.toLowerCase().contains(words)))
+              (words.isEmpty ||
+                  room.nick.toLowerCase().contains(words) ||
+                  room.title.toLowerCase().contains(words) ||
+                  room.roomId.toLowerCase().contains(words)))
             room,
       ]..sort(
-        (a, b) => compareMultiviewRooms(
+        (a, b) => comparePickerRooms(
           a,
           b,
           preferRealOnline: preferRealOnline,
@@ -71,7 +74,7 @@ List<LiveRoom> pickerRooms(
 /// 点直播间换掉“晚风”", and ✕ where the picker closes.
 class PickerHeader extends StatelessWidget {
   /// Creates the header.
-  const new({required this.title, required this.hint, this.onClose, super.key});
+  const new({required this.title, required this.hint, this.onClose, this.keyPrefix = 'multiview', super.key});
 
   /// "为第 N 格选台" or "第 N 格换台".
   final String title;
@@ -81,6 +84,9 @@ class PickerHeader extends StatelessWidget {
 
   /// Closes the picker (the landscape phone's column).
   final VoidCallback? onClose;
+
+  /// Keeps existing cell-picker keys while allowing independent dialogs.
+  final String keyPrefix;
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +99,7 @@ class PickerHeader extends StatelessWidget {
           Flexible(
             child: Text(
               title,
-              key: const ValueKey('multiview-picker-title'),
+              key: ValueKey('$keyPrefix-picker-title'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleMedium?.emphasis.copyWith(color: scheme.onSurface),
@@ -113,7 +119,7 @@ class PickerHeader extends StatelessWidget {
             const Spacer(),
           if (onClose case final close?)
             IconButton(
-              key: const ValueKey('multiview-picker-close'),
+              key: ValueKey('$keyPrefix-picker-close'),
               tooltip: i18n('close'),
               onPressed: close,
               icon: const Icon(AppIcons.close, size: 22),
@@ -124,12 +130,20 @@ class PickerHeader extends StatelessWidget {
   }
 }
 
-/// The room picker of a cell (3.x `MultiviewRoomPicker`): search, follows or
+/// The room picker of a cell (3.x `RoomPicker`): search, follows or
 /// history, the rooms; one already in a cell is marked "第 N 格" and selects
 /// that cell instead (W4).
-class MultiviewRoomPicker extends ConsumerStatefulWidget {
+class RoomPicker extends ConsumerStatefulWidget {
   /// Creates the picker.
-  const new({required this.onPicked, this.shownIn, this.header, super.key});
+  const new({
+    required this.onPicked,
+    this.shownIn,
+    this.header,
+    this.initialSource = PickerSource.follows,
+    this.keyPrefix = 'room',
+    this.excludedKeys = const {},
+    super.key,
+  });
 
   /// Called with the chosen room.
   final void Function(LiveRoom room) onPicked;
@@ -140,12 +154,21 @@ class MultiviewRoomPicker extends ConsumerStatefulWidget {
   /// Above the search field.
   final Widget? header;
 
+  /// The requested source on first opening; later changes keep their editor.
+  final PickerSource initialSource;
+
+  /// Namespaces keys when a picker is opened over another picker.
+  final String keyPrefix;
+
+  /// Identities this action cannot choose, such as its own anchor or members.
+  final Set<String> excludedKeys;
+
   @override
-  ConsumerState<MultiviewRoomPicker> createState() => _MultiviewRoomPickerState();
+  ConsumerState<RoomPicker> createState() => _RoomPickerState();
 }
 
-class _MultiviewRoomPickerState extends ConsumerState<MultiviewRoomPicker> {
-  PickerSource _source = PickerSource.follows;
+class _RoomPickerState extends ConsumerState<RoomPicker> {
+  late PickerSource _source = widget.initialSource;
   String _query = '';
   late Stream<List<LiveRoom>> _rooms = _streamFor(_source);
 
@@ -173,7 +196,7 @@ class _MultiviewRoomPickerState extends ConsumerState<MultiviewRoomPicker> {
     final preferRealOnline = watchSetting(ref, Settings.preferRealOnlineCounts);
     final realOnline = watchSetting(ref, Settings.realOnlinePlatforms).toSet();
     Widget tab(PickerSource source, String label) => ChoiceChip(
-      key: ValueKey('multiview-picker-${source.name}'),
+      key: ValueKey('${widget.keyPrefix}-picker-${source.name}'),
       label: Text(label),
       showCheckmark: false,
       selected: _source == source,
@@ -186,13 +209,13 @@ class _MultiviewRoomPickerState extends ConsumerState<MultiviewRoomPicker> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
           child: TextField(
-            key: const ValueKey('multiview-picker-search'),
+            key: ValueKey('${widget.keyPrefix}-picker-search'),
             onChanged: (value) => setState(() => _query = value),
             style: theme.textTheme.bodyMedium?.copyWith(fontSize: theme.textTheme.bodyLarge?.fontSize),
             decoration: InputDecoration(
               isDense: true,
               prefixIcon: const Icon(AppIcons.search, size: 20),
-              hintText: i18n('multiview_search_hint'),
+              hintText: i18n('room_picker_filter_hint'),
               filled: true,
               fillColor: scheme.surfaceContainerLow,
               border: OutlineInputBorder(
@@ -218,10 +241,19 @@ class _MultiviewRoomPickerState extends ConsumerState<MultiviewRoomPicker> {
             key: ValueKey(_source),
             stream: _rooms,
             builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return AppStatusView(
+                  type: AppStatusType.error,
+                  isMini: true,
+                  title: i18n('room_picker_read_failed'),
+                  buttonText: i18n('retry'),
+                  onButtonPressed: () => setState(() => _rooms = _streamFor(_source)),
+                );
+              }
               if (!snapshot.hasData) return const AppStatusView(type: AppStatusType.loading, isMini: true);
               final shownIn = widget.shownIn;
               final rooms = pickerRooms(
-                snapshot.requireData,
+                snapshot.requireData.where((room) => !widget.excludedKeys.contains(room.identityKey)).toList(),
                 query: _query,
                 supported: (platform) => sites.maybeOf(platform) != null,
                 shown: shownIn == null ? null : (room) => shownIn(room) != null,
@@ -238,13 +270,18 @@ class _MultiviewRoomPickerState extends ConsumerState<MultiviewRoomPicker> {
                 );
               }
               return ListView.builder(
-                key: const ValueKey('multiview-picker-list'),
+                key: ValueKey('${widget.keyPrefix}-picker-list'),
                 padding: const EdgeInsets.only(bottom: 16),
                 itemExtent: _RoomTile.extent(context),
                 itemCount: rooms.length,
                 itemBuilder: (context, index) {
                   final room = rooms[index];
-                  return _RoomTile(room: room, shownIn: shownIn?.call(room), onTap: () => widget.onPicked(room));
+                  return _RoomTile(
+                    room: room,
+                    keyPrefix: widget.keyPrefix,
+                    shownIn: shownIn?.call(room),
+                    onTap: () => widget.onPicked(room),
+                  );
                 },
               );
             },
@@ -263,7 +300,7 @@ class _MultiviewRoomPickerState extends ConsumerState<MultiviewRoomPicker> {
         // available height. Inserting this wrapper only when short disposed
         // the focused editor, hiding the keyboard immediately (issue #255).
         return SingleChildScrollView(
-          key: const ValueKey('multiview-picker-scroll'),
+          key: ValueKey('${widget.keyPrefix}-picker-scroll'),
           physics: height > constraints.maxHeight
               ? const PureLiveScrollPhysics()
               : const NeverScrollableScrollPhysics(),
@@ -275,7 +312,7 @@ class _MultiviewRoomPickerState extends ConsumerState<MultiviewRoomPicker> {
 }
 
 class _RoomTile extends StatelessWidget {
-  const new({required this.room, required this.shownIn, required this.onTap});
+  const new({required this.room, required this.keyPrefix, required this.shownIn, required this.onTap});
 
   /// 56 high, or as high as its two lines and padding when larger font
   /// settings or system text make them taller (A01.2).
@@ -291,6 +328,7 @@ class _RoomTile extends StatelessWidget {
   }
 
   final LiveRoom room;
+  final String keyPrefix;
   final int? shownIn;
   final VoidCallback onTap;
 
@@ -300,7 +338,7 @@ class _RoomTile extends StatelessWidget {
     final scheme = theme.colorScheme;
     final platform = platformName(room.platform);
     return InkWell(
-      key: ValueKey('multiview-pick-${room.identityKey}'),
+      key: ValueKey('$keyPrefix-pick-${room.identityKey}'),
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -347,7 +385,7 @@ class _RoomTile extends StatelessWidget {
             ),
             if (shownIn case final index?)
               Container(
-                key: ValueKey('multiview-shown-${room.identityKey}'),
+                key: ValueKey('$keyPrefix-shown-${room.identityKey}'),
                 height: 22,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 alignment: Alignment.center,
@@ -394,4 +432,38 @@ class _LiveStatus extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Selects one stored identity without opening a player. The existing picker
+/// remains independently scrollable in short windows and while the IME is up.
+Future<LiveRoom?> pickStoredRoom(
+  BuildContext context, {
+  PickerSource initialSource = PickerSource.follows,
+  Set<String> excludedKeys = const {},
+  String keyPrefix = 'room-select',
+}) async {
+  var picked = false;
+  return await showAppDialog<LiveRoom>(
+    context: context,
+    builder: (dialog) => AppDialog(
+      key: ValueKey('$keyPrefix-dialog'),
+      title: i18n('room_picker_title'),
+      wide: true,
+      scrollable: false,
+      content: SizedBox(
+        height: MediaQuery.sizeOf(dialog).height * 0.65,
+        child: RoomPicker(
+          initialSource: initialSource,
+          keyPrefix: keyPrefix,
+          excludedKeys: excludedKeys,
+          onPicked: (room) {
+            if (picked) return;
+            picked = true;
+            Navigator.pop(dialog, room);
+          },
+        ),
+      ),
+      actions: const [DialogCancelButton()],
+    ),
+  );
 }
