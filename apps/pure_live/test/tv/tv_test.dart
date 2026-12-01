@@ -1943,22 +1943,39 @@ void main() {
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.arrowRight);
     await _press(tester, LogicalKeyboardKey.select);
-    await _settle(tester);
+    await _settle(tester, rounds: 8);
     engine.emit(const EnginePosition(Duration(seconds: 24)));
     await _press(tester, LogicalKeyboardKey.arrowRight);
-    await _settle(tester);
+    await _settle(tester, rounds: 8);
     await tester.tap(find.text('缓存回看'));
-    await _settle(tester);
+    await _settle(tester, rounds: 8);
     expect(find.text('回退最多 15 秒'), findsOneWidget);
     await _press(tester, LogicalKeyboardKey.select);
-    await _settle(tester);
+    await _settle(tester, rounds: 8);
     expect(engine.seeks, [const Duration(seconds: 10)]);
     await tester.tap(find.text('缓存回看'));
-    await _settle(tester);
+    await _settle(tester, rounds: 8);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.select);
-    await _settle(tester);
+    await _settle(tester, rounds: 8);
+    expect(engine.seeks.last, const Duration(seconds: 10));
+    await tester.tap(find.text('缓存回看'));
+    await _settle(tester, rounds: 8);
+    await tester.tap(find.text('回到直播'));
+    await _settle(tester, rounds: 8);
     expect(engine.seeks.last, const Duration(milliseconds: 29800));
+    for (final offset in ['21', '5']) {
+      final count = engine.seeks.length;
+      await tester.tap(find.text('缓存回看'));
+      await _settle(tester, rounds: 8);
+      await tester.tap(find.text('跳到缓存时间'));
+      await _settle(tester, rounds: 8);
+      await tester.enterText(find.byKey(const ValueKey('tv-text-input')), offset);
+      await tester.tap(find.byKey(const ValueKey('tv-input-confirm')));
+      await _settle(tester, rounds: 8);
+      expect(engine.seeks.length, offset == '21' ? count : count + 1);
+      if (offset == '5') expect(engine.seeks.last, const Duration(seconds: 15));
+    }
     await _close(tester, services);
   });
 

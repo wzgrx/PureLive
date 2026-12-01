@@ -1052,6 +1052,19 @@ List<SettingsEntry> _build() {
       desc: 'enable_live_play_rewind_subtitle',
       keywords: ['直播回退', '直播缓存', '回到直播', 'rewind', 'cache'],
     )
+    ..choice<int>(
+      'live_play_rewind_storage',
+      'live_rewind_storage_target',
+      Settings.livePlayRewindMiB,
+      AppIcons.settingsQuality,
+      () => [
+        for (final mib in [256, 512, 1024, 2048, 4096, 8192])
+          (value: mib, label: mib < 1024 ? '$mib MiB' : '${mib ~/ 1024} GiB', description: null),
+      ],
+      desc: 'live_rewind_storage_desc',
+      requires: () => [needsOn(Settings.livePlayRewind, 'enable_live_play_rewind')],
+      keywords: ['直播回看', '磁盘', '容量', 'rewind', 'storage'],
+    )
     ..link(
       'audience',
       'audience_metric_settings',

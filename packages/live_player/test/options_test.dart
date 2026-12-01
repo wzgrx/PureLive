@@ -52,6 +52,15 @@ void main() {
     );
   });
 
+  test('disk rewind retains bounded metadata and validates its separate allocation target', () {
+    const config = MpvEngineConfig(liveRewindEnabled: true);
+    expect(config.liveProperties['cache-on-disk'], 'no', reason: 'enabled per live open, never globally for VOD');
+    expect(config.liveProperties['demuxer-max-back-bytes'], '${32 * 1024 * 1024}');
+    expect(config.liveRewindLimitBytes, 1024 * 1024 * 1024);
+    expect(const MpvEngineConfig(liveRewindDiskMiB: -1).liveRewindLimitBytes, 256 * 1024 * 1024);
+    expect(const MpvEngineConfig(liveRewindDiskMiB: 99999999).liveRewindLimitBytes, 8 * 1024 * 1024 * 1024);
+  });
+
   test('wzgrx/pure_live#38: "音量增强" is mpv volume-gain in dB, absent when off, at most 12', () {
     expect(const MpvEngineConfig().liveProperties.containsKey('volume-gain'), isFalse);
     expect(const MpvEngineConfig(volumeGainDb: 6).liveProperties['volume-gain'], '6');

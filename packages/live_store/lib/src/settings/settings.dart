@@ -594,8 +594,17 @@ abstract final class Settings {
   /// (docs/A-界面设计/A07-直播间界面/A07.46-画质线路移入画面开关; off by default).
   static const livePlayPickersInVideo = BoolSetting('livePlayPickersInVideo', section: 'player', defaultValue: false);
 
-  /// Enables a bounded cache window on the next single-room live open.
+  /// Enables disk-backed history on the next single-room live open.
   static const livePlayRewind = BoolSetting('livePlayRewind', section: 'player', defaultValue: false);
+
+  /// Disk allocation target in MiB, sampled independently of packet metadata.
+  static const livePlayRewindMiB = IntSetting(
+    'livePlayRewindMiB',
+    section: 'player',
+    defaultValue: 1024,
+    min: 256,
+    max: 8192,
+  );
 
   /// A long press on the live picture opens the room switch panel. A
   /// danmaku item still keeps its own long-press action.
@@ -2267,6 +2276,7 @@ abstract final class Settings {
     livePlayWideFooter,
     livePlayPickersInVideo,
     livePlayRewind,
+    livePlayRewindMiB,
     livePlayLongPressSwitchRoom,
     livePlayRightEdgeSwitchRoom,
     roomSwitcherLayout,

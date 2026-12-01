@@ -784,6 +784,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     rtxVideoSuperResolution: settings.get(Settings.enableRtxVsr),
     volumeGainDb: settings.get(Settings.volumeBoostDb),
     liveRewindEnabled: settings.get(Settings.livePlayRewind),
+    liveRewindDiskMiB: settings.get(Settings.livePlayRewindMiB),
   );
 
   /// What decides whether a kept player fits ([PlayerStandby]): every field
@@ -799,6 +800,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     config.rtxVideoSuperResolution,
     config.volumeGainDb,
     config.liveRewindEnabled,
+    config.liveRewindDiskMiB,
   );
 
   /// Picture-in-picture or the desktop mini window began or ended.
