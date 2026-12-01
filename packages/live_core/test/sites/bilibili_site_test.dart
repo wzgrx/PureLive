@@ -543,8 +543,8 @@ void main() {
       final room = LiveRoom(platform: 'bilibili', roomId: '42062');
       final qualities = await setup.site.getPlayQualities(detail: room);
       expect(qualities.map((quality) => quality.id), [10000, 400, 250]);
-      // Signed out: only the gateway serves Blu-ray and above; the menu marks it as a guest tier.
-      expect([for (final quality in qualities) quality.gateway], [true, true, false]);
+      // Only actual resolved URLs establish provenance, not a tier number.
+      expect(qualities.map((q) => q.gateway), everyElement(isFalse));
       final resolution = await setup.site.resolvePlayUrls(detail: room, quality: qualities.first);
       expect(resolution.appliedQualityData, 250);
       expect(resolution.lines.first.headers['referer'], 'https://live.bilibili.com/42062');
@@ -576,6 +576,7 @@ void main() {
       final qualities = await setup.site.getPlayQualities(detail: room);
       final resolution = await setup.site.resolvePlayUrls(detail: room, quality: qualities.first);
       expect(resolution.appliedQualityData, 10000);
+      expect(resolution.gateway, isTrue);
       expect(resolution.lines.single.format, StreamFormat.hls);
       expect(resolution.lines.single.codec, 'avc');
       expect((resolution.lines.single.width, resolution.lines.single.height), (1920, 1080));
@@ -584,6 +585,7 @@ void main() {
       final requestsBeforeRecovery = _count(setup.http, _gateway);
       final recovered = await setup.site.resolvePlayUrlsForRecoveryRaw(detail: room, quality: qualities.first);
       expect(recovered.appliedQualityData, 250);
+      expect(recovered.gateway, isFalse);
       expect(_count(setup.http, _gateway), requestsBeforeRecovery, reason: 'media failure must not repeat the gateway');
       expect(_count(setup.http, _playInfo), 3, reason: 'recovery fetches fresh ordinary media');
     });

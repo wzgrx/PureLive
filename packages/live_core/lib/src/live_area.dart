@@ -169,10 +169,9 @@ final class LivePlayQuality {
   /// quality when choosing where a room starts (G01.3).
   final String? codec;
 
-  /// The tier is served by the platform's signed-out gateway (Bilibili
-  /// Blu-ray and above, which `getRoomPlayInfo` withholds from guests). A label
-  /// hint only: it is not part of the identity ([selectionId]) and does not
-  /// change which stream is requested.
+  /// This rendition last resolved through a signed-out gateway. Discovery
+  /// alone cannot establish that provenance. This label is independent of
+  /// identity ([selectionId]) and never changes the requested stream.
   final bool gateway;
 
   /// Excluded from automatic tier selection unless explicitly requested.

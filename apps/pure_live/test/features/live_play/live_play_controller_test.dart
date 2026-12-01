@@ -93,6 +93,24 @@ BilibiliSite _bilibiliGuestOriginalOnly() => BilibiliSite(
   sleep: (_) async {},
 );
 
+class _GatewayRecoverySite extends FakeSite implements LivePlayUrlResolver, LivePlayRecoveryResolver {
+  new() : super(liveRoom());
+  @override
+  Future<List<LivePlayQuality>> getPlayQualities({required LiveRoom detail}) async => const [
+    LivePlayQuality(quality: '蓝光', id: 400, data: 400),
+  ];
+  @override
+  Future<LivePlayUrlResolution> resolvePlayUrlsRaw({
+    required LiveRoom detail,
+    required LivePlayQuality quality,
+  }) async => LivePlayUrlResolution(urls: const ['https://a.example/400.flv'], appliedQualityData: 400, gateway: true);
+  @override
+  Future<LivePlayUrlResolution> resolvePlayUrlsForRecoveryRaw({
+    required LiveRoom detail,
+    required LivePlayQuality quality,
+  }) async => LivePlayUrlResolution(urls: const ['https://a.example/400.flv'], appliedQualityData: 400);
+}
+
 void main() {
   late LiveStore store;
   late FakeDanmaku danmaku;
@@ -136,6 +154,25 @@ void main() {
   );
 
   Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+
+  test('gateway provenance clears on ordinary recovery without changing tier, name or URL', () async {
+    final controller = controllerFor(_GatewayRecoverySite());
+    addTearDown(controller.dispose);
+    await controller.start();
+    await settle();
+    expect(controller.qualities.single.gateway, isTrue);
+    final url = engine.opens.single.uri;
+    var notified = 0;
+    controller.addListener(() => notified++);
+    engine.emit(
+      const EngineError(PlayerException(message: 'synthetic reset', type: PlayerErrorType.network, code: 'transport')),
+    );
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(controller.qualities.single.selectionId, 400);
+    expect(controller.qualities.single.gateway, isFalse);
+    expect(engine.opens.last.uri, url);
+    expect(notified, greaterThan(0));
+  });
 
   test('finite direct media ends without live recovery and restarts on the original native owner', () async {
     final controller = controllerFor(

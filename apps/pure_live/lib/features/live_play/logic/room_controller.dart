@@ -1100,7 +1100,8 @@ class LiveRoomController extends ChangeNotifier {
     if (at == _qualityIndex &&
         shown.quality == served.quality &&
         '${shown.selectionId}' == '${served.selectionId}' &&
-        shown.isPlaybackUnconfirmed == served.isPlaybackUnconfirmed) {
+        shown.isPlaybackUnconfirmed == served.isPlaybackUnconfirmed &&
+        shown.gateway == served.gateway) {
       return;
     }
     _qualities = List.unmodifiable(List.of(_qualities)..[at] = served);
