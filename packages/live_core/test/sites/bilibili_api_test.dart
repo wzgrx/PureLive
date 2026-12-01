@@ -81,6 +81,30 @@ void main() {
     expect(alternate.lines.first.lineId, read().lines.single.lineId);
   });
 
+  test('keyframe URLs reject unsafe schemes and keep signed and already resized spellings', () {
+    const fallback = 'https://images.example/room.jpg';
+    for (final bad in [
+      'ftp://images.example/frame.jpg',
+      'https://user:pass@images.example/frame.jpg',
+      'javascript:alert(1)',
+      'invalid',
+    ]) {
+      expect(BilibiliApi.preferLiveKeyframe(bad, fallback), fallback);
+    }
+    expect(
+      BilibiliApi.preferLiveKeyframe('//images.example/frame.jpg', fallback, suffix: '@400w.jpg'),
+      'https://images.example/frame.jpg@400w.jpg',
+    );
+    for (final signed in [
+      'https://images.example/frame.jpg@400w',
+      'https://images.example/frame.jpg?sig=A%2fb',
+      'https://images.example/frame.jpg@400w.jpg',
+      'https://images.example/frame.jpg#frame',
+    ]) {
+      expect(BilibiliApi.preferLiveKeyframe(signed, fallback, suffix: '@400w.jpg'), signed);
+    }
+  });
+
   test('Bilibili detail prefers valid current keyframes and preserves offline and invalid-frame covers', () {
     final body = _sample('S06-short-id').body;
     LiveRoom parse(Object? frame, int status) => BilibiliApi.roomDetail(

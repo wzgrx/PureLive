@@ -152,6 +152,26 @@ void main() {
     expect(rooms.single.platform, 'bilibili');
   });
 
+  test('resource play dispatches once through the same late-error and dispose fence as live links', () async {
+    final opened = <LiveRoom>[];
+    final errors = <String>[];
+    final held = Completer<void>();
+    final input = handler(
+      notify: errors.add,
+      resource: (_, _) async => TextResourceResult.play,
+      open: (room) {
+        opened.add(room);
+        return held.future;
+      },
+    );
+    expect(await input.submit('https://media.example/unknown'), isTrue);
+    expect(opened.single.roomId, 'https://media.example/unknown');
+    input.dispose();
+    held.completeError(StateError('synthetic late dispatch failure'));
+    await pumpEventQueue();
+    expect(errors, isEmpty);
+  });
+
   test('resource cancellation completes the owning submit even if a callback is slow', () async {
     final stalled = Completer<TextResourceResult>();
     final input = handler(resource: (_, _) => stalled.future);

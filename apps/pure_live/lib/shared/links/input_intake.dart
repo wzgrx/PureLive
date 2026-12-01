@@ -37,6 +37,9 @@ enum TextInputKind {
 
 /// The result of the application-level resource action.
 enum TextResourceResult {
+  /// Dispatches media through the owning input's cancellation/error fence.
+  play,
+
   /// A destination was dispatched.
   opened,
 
@@ -140,11 +143,11 @@ final class TextInputIntake extends ChangeNotifier {
     _busy = true;
     notifyListeners();
     bool active() => !_disposed && epoch == _epoch && !cancel.isCancelled;
-    void dispatch(LiveRoom room) {
+    void dispatch(LiveRoom room, {String failure = 'search_link_not_found'}) {
       if (!active()) return;
       unawaited(
         Future<void>.sync(() => openRoom(room)).catchError((Object _) {
-          if (active()) notify('search_link_not_found');
+          if (active()) notify(failure);
         }),
       );
     }
@@ -168,7 +171,10 @@ final class TextInputIntake extends ChangeNotifier {
           }
         case TextInputKind.media:
           final location = intent.location!;
-          dispatch(LiveRoom(platform: SiteIds.iptv, roomId: location, link: location, title: Uri.parse(location).host));
+          dispatch(
+            LiveRoom(platform: SiteIds.iptv, roomId: location, link: location, title: Uri.parse(location).host),
+            failure: 'input_link_failed',
+          );
         case TextInputKind.playlist || TextInputKind.guide || TextInputKind.web:
           final action = resource;
           if (action == null) {
@@ -180,6 +186,12 @@ final class TextInputIntake extends ChangeNotifier {
             cancel.whenCancelled.then((_) => TextResourceResult.cancelled),
           ]);
           if (!active()) return true;
+          if (intent.location case final location? when result == TextResourceResult.play) {
+            dispatch(
+              LiveRoom(platform: SiteIds.iptv, roomId: location, link: location, title: Uri.parse(location).host),
+              failure: 'input_link_failed',
+            );
+          }
           if (result == TextResourceResult.keyword) return false;
           if (result == TextResourceResult.imported) notify('input_link_imported');
           if (result == TextResourceResult.failed) notify('input_link_failed');

@@ -153,6 +153,24 @@ void main() {
     );
   });
 
+  test('direct finite media keeps signed spelling and stops as on-demand while live inputs stay live', () async {
+    final iptv = site();
+    const location = 'https://media.example/MOVIE.MP4?sig=A%2fb&sig=C+Z';
+    final file = await iptv.getRoomDetail(roomId: location);
+    expect(file.isRecord, isTrue);
+    expect(file.data, location);
+    expect(
+      await iptv.getPlayUrls(
+        detail: file,
+        quality: (await iptv.getPlayQualities(detail: file)).single,
+      ),
+      [location],
+    );
+    for (final live in ['udp://239.0.0.1:1234', 'https://media.example/live.m3u8', 'https://media.example/live.flv']) {
+      expect((await iptv.getRoomDetail(roomId: live)).isRecord, isFalse);
+    }
+  });
+
   test('unknown rooms: a stream URL plays as it is, anything else is NotFound', () async {
     final iptv = site();
     final room = await iptv.getRoomDetail(roomId: 'udp://239.0.0.1:1234');

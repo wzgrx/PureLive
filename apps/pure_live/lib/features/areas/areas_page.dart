@@ -16,6 +16,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/areas/douyin_area_manager.dart';
 import 'package:pure_live/shared/rooms/iptv_room_feed.dart';
 import 'package:pure_live/shared/rooms/paging.dart';
 import 'package:pure_live/shared/rooms/platform_picker.dart';
@@ -218,7 +219,25 @@ class _AreasViewState extends ConsumerState<AreasView> with TickerProviderStateM
                     PlatformAreasView(key: ValueKey('areas-$id'), catalog: _catalog(id)),
               ],
             ),
-      floatingActionButton: tabs == null ? null : const _FollowedAreasButton(),
+      floatingActionButton: tabs == null
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (_currentId == SiteIds.douyin) ...[
+                  FloatingActionButton.extended(
+                    heroTag: 'douyin-add-area',
+                    key: const ValueKey('areas-custom-add'),
+                    onPressed: () => unawaited(showDouyinAreaManager(context)),
+                    icon: const Icon(AppIcons.add),
+                    label: Text(i18n('custom_area_title')),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                const _FollowedAreasButton(),
+              ],
+            ),
     );
   }
 }

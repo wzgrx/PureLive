@@ -33,6 +33,7 @@ import 'package:pure_live/features/live_play/player/player_status.dart';
 import 'package:pure_live/features/live_play/player/portrait_diagnostics.dart';
 import 'package:pure_live/features/live_play/player/recording_badge.dart';
 import 'package:pure_live/features/live_play/player/room_swipe.dart';
+import 'package:pure_live/features/live_play/player/room_switch_edge_gesture.dart';
 import 'package:pure_live/features/live_play/replay/room_replay_controls.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/platform/display_mode.dart';
@@ -821,6 +822,12 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     final longPress = showDanmaku && watchSetting(ref, Settings.enableDanmakuLongPressInteraction);
     final longPressSwitch =
         watchSetting(ref, Settings.livePlayLongPressSwitchRoom) && !pip && !_locked && !_room.isArchive;
+    final edgeSwitch =
+        watchSetting(ref, Settings.livePlayRightEdgeSwitchRoom) &&
+        widget.platform.mobile &&
+        !pip &&
+        !_locked &&
+        !_room.isArchive;
     final rewind = watchSetting(ref, Settings.livePlayRewind);
     final diagnostics = watchSetting(ref, Settings.showPortraitDiagnostics);
     final pausedBehavior = watchSetting(ref, Settings.danmakuPausedBehavior);
@@ -957,45 +964,49 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
                             }
                           }
                         : null,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        // E5 audio only, and A07.20 a stream without a real
-                        // picture (a placeholder track, a voice platform): the
-                        // room's cover over the picture, which keeps decoding.
-                        StreamBuilder<PlaybackState>(
-                          stream: _room.session.states,
-                          initialData: _room.session.state,
-                          builder: (context, snapshot) {
-                            final playback = snapshot.data ?? _room.session.state;
-                            return ListenableSelector<bool>(
-                              listenable: _room,
-                              selector: () => _room.audioOnly,
-                              builder: (context, audioOnly, _) {
-                                final voice =
-                                    !audioOnly && pictureIsPlaceholder(playback, voiceLive: _room.site.isVoiceLive);
-                                if (!audioOnly && !voice) return const SizedBox.shrink();
-                                return IgnorePointer(
-                                  // B-9: "纯音频已暂停" under the play mark.
-                                  child: AudioOnlyCover(
-                                    room: _room.room,
-                                    paused: playback.status == PlaybackStatus.paused,
-                                    voiceLive: voice,
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                        _danmaku(
-                          look: widget.portraitStream ? _portraitLook(look, portraitDanmaku) : look,
-                          visible: showDanmaku && !(widget.portraitStream && portraitDanmaku == 'hidden'),
-                          fps: fps,
-                          pausedBehavior: pausedBehavior,
-                          maxVisible: maxVisible,
-                          stacked: portraitRows && portraitChatLayout == 'stacked',
-                        ),
-                      ],
+                    child: RoomSwitchEdgeGesture(
+                      enabled: edgeSwitch,
+                      onOpen: () => RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.switchRoom),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          // E5 audio only, and A07.20 a stream without a real
+                          // picture (a placeholder track, a voice platform): the
+                          // room's cover over the picture, which keeps decoding.
+                          StreamBuilder<PlaybackState>(
+                            stream: _room.session.states,
+                            initialData: _room.session.state,
+                            builder: (context, snapshot) {
+                              final playback = snapshot.data ?? _room.session.state;
+                              return ListenableSelector<bool>(
+                                listenable: _room,
+                                selector: () => _room.audioOnly,
+                                builder: (context, audioOnly, _) {
+                                  final voice =
+                                      !audioOnly && pictureIsPlaceholder(playback, voiceLive: _room.site.isVoiceLive);
+                                  if (!audioOnly && !voice) return const SizedBox.shrink();
+                                  return IgnorePointer(
+                                    // B-9: "纯音频已暂停" under the play mark.
+                                    child: AudioOnlyCover(
+                                      room: _room.room,
+                                      paused: playback.status == PlaybackStatus.paused,
+                                      voiceLive: voice,
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                          _danmaku(
+                            look: widget.portraitStream ? _portraitLook(look, portraitDanmaku) : look,
+                            visible: showDanmaku && !(widget.portraitStream && portraitDanmaku == 'hidden'),
+                            fps: fps,
+                            pausedBehavior: pausedBehavior,
+                            maxVisible: maxVisible,
+                            stacked: portraitRows && portraitChatLayout == 'stacked',
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

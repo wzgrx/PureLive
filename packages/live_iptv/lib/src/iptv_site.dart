@@ -139,7 +139,28 @@ final class IptvSite extends LiveSite implements LiveSiteRecordRoomResolver {
     if (channel == null) {
       final url = roomId.trim();
       if (!isSupportedStreamUrl(url, {...M3uParser.schemes, ...TxtParser.schemes})) throw NotFound(id, roomId);
-      return LiveRoom(roomId: roomId, platform: id, link: url, data: url, watching: '', liveStatus: LiveStatus.live);
+      final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
+      final finite = const [
+        '.mp4',
+        '.mkv',
+        '.webm',
+        '.mov',
+        '.m4v',
+        '.avi',
+        '.mp3',
+        '.m4a',
+        '.flac',
+        '.ogg',
+        '.wav',
+      ].any(path.endsWith);
+      return LiveRoom(
+        roomId: roomId,
+        platform: id,
+        link: url,
+        data: url,
+        watching: '',
+        liveStatus: finite ? LiveStatus.replay : LiveStatus.live,
+      );
     }
     final guide = await _guide(channel);
     return _room(channel, nick: channel.entry.tvgName ?? channel.name, guide: guide);

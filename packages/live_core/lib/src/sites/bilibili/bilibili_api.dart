@@ -270,8 +270,11 @@ abstract final class BilibiliApi {
   static String preferLiveKeyframe(Object? keyframe, String fallback, {String suffix = ''}) {
     final image = normalizeImageUrl(keyframe);
     final uri = Uri.tryParse(image);
-    if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty) return fallback;
-    return uri.hasQuery || uri.hasFragment ? image : '$image$suffix';
+    if (uri == null || !{'http', 'https'}.contains(uri.scheme) || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+      return fallback;
+    }
+    final resized = RegExp(r'@[0-9]+[wh](?:_|[.]|$)').hasMatch(uri.path);
+    return uri.hasQuery || uri.hasFragment || resized ? image : '$image$suffix';
   }
 
   static LiveRoom? _listRoom(Map<String, dynamic> item) {

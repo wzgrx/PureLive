@@ -7,6 +7,7 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/rooms/archive_navigation.dart';
 import 'package:pure_live/shared/rooms/broadcast_information.dart';
 import 'package:pure_live/shared/rooms/room_live_alert.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
@@ -235,6 +236,24 @@ class TvRoomDialog extends StatelessWidget {
                                 );
                               },
                             ),
+                    ),
+                  if (supportsRoomArchives(room))
+                    TvButton(
+                      key: const ValueKey('tv-room-card-replay'),
+                      icon: AppIcons.play,
+                      label: i18n('replay_load'),
+                      onTap: () {
+                        final ownerContext = Navigator.of(context).context;
+                        Navigator.pop(
+                          context,
+                          TvRoomAction(
+                            key: const ValueKey('tv-open-room-replay'),
+                            icon: AppIcons.play,
+                            label: i18n('replay_load'),
+                            onSelected: () => unawaited(openReplayArchives(ownerContext, room: room)),
+                          ),
+                        );
+                      },
                     ),
                   for (final action in actions)
                     TvButton(

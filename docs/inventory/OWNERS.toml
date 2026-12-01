@@ -154,6 +154,7 @@ path = [
 
   # ---- apps/pure_live/lib/shared：各功能共用 ----
   { glob = "apps/pure_live/lib/shared/app_prompts.dart", sub = "A06" },
+  { glob = "apps/pure_live/lib/shared/areas/", sub = "A09", note = "各客户端共用的补充分区预览和管理" },
   { glob = "apps/pure_live/lib/shared/backup/", sub = "J03" },
   { glob = "apps/pure_live/lib/shared/danmaku/danmaku_overlay.dart", sub = "D03" },
   { glob = "apps/pure_live/lib/shared/danmaku/emotes.dart", sub = "D03" },
