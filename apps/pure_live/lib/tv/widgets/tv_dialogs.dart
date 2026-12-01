@@ -396,6 +396,7 @@ class TvDraftInputField extends StatelessWidget {
     required this.controller,
     required this.hint,
     this.onEditingStarted,
+    this.onSubmitted,
     this.enabled = true,
     this.autofocus = false,
     super.key,
@@ -409,6 +410,9 @@ class TvDraftInputField extends StatelessWidget {
 
   /// Cancels work before a native editor opens.
   final VoidCallback? onEditingStarted;
+
+  /// Optional explicit native confirmation action over the new draft.
+  final VoidCallback? onSubmitted;
 
   /// Disabled while the owning transaction commits.
   final bool enabled;
@@ -427,7 +431,10 @@ class TvDraftInputField extends StatelessWidget {
           hint: hint,
           autofocus: autofocus,
           onEditingStarted: onEditingStarted,
-          onSubmitted: (text) => controller.text = text,
+          onSubmitted: (text) {
+            controller.text = text;
+            onSubmitted?.call();
+          },
         ),
       ),
     ),
@@ -729,7 +736,7 @@ class TvInputField extends StatelessWidget {
       onTap: () async {
         onEditingStarted?.call();
         final value = await TvTextInput.prompt(context, title: title ?? hint, hint: hint, text: text);
-        if (value != null) onSubmitted(value.trim());
+        if (context.mounted && value != null) onSubmitted(value.trim());
       },
       builder: (context, focused) => Container(
         constraints: BoxConstraints(minHeight: scale.pxText(52)),
