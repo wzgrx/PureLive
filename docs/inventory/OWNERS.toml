@@ -191,6 +191,8 @@ path = [
   { glob = "apps/pure_live/android/**/MainActivity.kt", sub = "O02", note = "多个通道的宿主，待定" },
   { glob = "apps/pure_live/android/**/AppChannelsPlugin.kt", sub = "Q03", note = "原生 HTTP、加密、GBK、组播锁，待定" },
   { glob = "apps/pure_live/android/**/XiaohongshuGuestChannel.kt", sub = "E02", note = "小红书游客独立资料区及临时网页" },
+  { glob = "apps/pure_live/android/**/ProcessXiaohongshuGuest.kt", sub = "E02", note = "小红书独立游客进程通信与生命周期" },
+  { glob = "apps/pure_live/android/**/XiaohongshuVisitorService.kt", sub = "E02", note = "兼容旧WebView的独立游客服务与存储清理" },
   { glob = "apps/pure_live/android/**/Recorder*.kt", sub = "O01" },
   { glob = "apps/pure_live/android/**/LiveAlerts.kt", sub = "O01" },
   { glob = "apps/pure_live/android/**/LiveAlertWorker.kt", sub = "O01" },

@@ -23,6 +23,7 @@ import org.json.JSONObject
 /** Finite visitor bootstrap in its own profile, never the default CookieManager. */
 internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activity?) {
     private val main = Handler(Looper.getMainLooper())
+    private val compatibility = ProcessXiaohongshuGuest(activityProvider)
     private var active: Run? = null
     private var closing: Run? = null
     private var poisoned = false
@@ -32,6 +33,7 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
             "run" -> start(call, result)
             "cancel" -> {
                 val id = call.argument<String>("id")
+                if (compatibility.owns(id)) { compatibility.cancel(id, result); return }
                 val run = active ?: closing
                 if (run != null && id == run.id) {
                     run.waiters.add(result)
@@ -42,7 +44,7 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
         }
     }
 
-    fun dispose() = finish("cancelled", null)
+    fun dispose() { finish("cancelled", null); compatibility.dispose() }
 
     private class Run(val id: String, val view: WebView, val result: MethodChannel.Result) {
         var stage = "created"
@@ -72,8 +74,14 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
             result.error("invalid", "Invalid visitor request", null)
             return
         }
-        if (active != null || closing != null || poisoned) {
+        if (active != null || closing != null || compatibility.isRunning) {
             result.error("busy", "Visitor browser is busy", null)
+            return
+        }
+        if (poisoned) {
+            // A timed-out profile cleanup must not leave all later requests
+            // permanently busy. The independent process owns different data.
+            compatibility.start(call, result)
             return
         }
         val missing = try {
@@ -82,8 +90,8 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
             result.error("unsupported", "WebView provider unavailable", null)
             return
         }
-        if (missing.isNotEmpty()) {
-            result.error("unsupported", "WebView visitor isolation unavailable", mapOf("missing" to missing))
+        if (missing.isNotEmpty() || call.argument<Boolean>("forceProcess") == true) {
+            compatibility.start(call, result)
             return
         }
         val activity = activityProvider()

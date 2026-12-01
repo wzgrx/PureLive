@@ -6,7 +6,7 @@
 
 路径规则按 OWNERS.toml 里的顺序第一条匹配的生效，所以一条目录规则只管前面的规则没拿走的文件。本页只随归属表、设置、来源和通道变化，加删代码文件不用重新生成。
 
-路径规则 252 条；设置 317 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
+路径规则 254 条；设置 317 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
 
 | 子分类 | 路径规则 | 设置 | 播放 | 弹幕 | 通道 |
 |---|---:|---:|---:|---:|---:|
@@ -37,7 +37,7 @@
 | D07 礼物和付费消息 | 2 | 1 |  |  |  |
 | D08 本地互动 | 1 | 34 |  |  |  |
 | E01 国内五大平台 | 5 |  | 5 |  |  |
-| E02 其他国内平台 | 3 |  | 13 |  | 1 |
+| E02 其他国内平台 | 5 |  | 13 |  | 1 |
 | E03 海外平台 | 16 | 1 | 16 |  |  |
 | E04 链接解析和分享口令 | 2 |  |  |  |  |
 | E05 平台框架和模型 | 1 |  |  |  |  |
@@ -234,7 +234,7 @@
 
 ## E02 其他国内平台
 
-- 代码：`apps/pure_live/lib/platform/xiaohongshu_guest.dart`、`apps/pure_live/android/**/XiaohongshuGuestChannel.kt`（小红书游客独立资料区及临时网页）、`packages/live_core/lib/src/sites/`（其余都是国内平台）
+- 代码：`apps/pure_live/lib/platform/xiaohongshu_guest.dart`、`apps/pure_live/android/**/XiaohongshuGuestChannel.kt`（小红书游客独立资料区及临时网页）、`apps/pure_live/android/**/ProcessXiaohongshuGuest.kt`（小红书独立游客进程通信与生命周期）、`apps/pure_live/android/**/XiaohongshuVisitorService.kt`（兼容旧WebView的独立游客服务与存储清理）、`packages/live_core/lib/src/sites/`（其余都是国内平台）
 - 播放：`cc`、`yy`、`acfun`、`missevan`、`inke`、`kilakila`、`xiaohongshu`、`weibo`、`jdlive`、`kugoulive`、`baidulive`、`sixroom`、`looklive`
 - 通道：`pure_live/xiaohongshu_guest`
 
