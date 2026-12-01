@@ -218,14 +218,17 @@ void main() {
       if (!WebViewXiaohongshuGuest.isAvailable) SiteIds.xiaohongshu,
       SiteIds.weibo,
       SiteIds.liveMe,
-      SiteIds.tiktok,
+      if (!WebViewXiaohongshuGuest.isAvailable) SiteIds.tiktok,
       SiteIds.iptv,
     };
     expect(danmaku.platforms, [
       for (final id in SiteIds.supported)
         if (!without.contains(id)) id,
     ]);
-    expect(danmaku.connectionFor(SiteIds.tiktok), isA<EmptyDanmakuConnection>());
+    expect(
+      danmaku.connectionFor(SiteIds.tiktok),
+      WebViewXiaohongshuGuest.isAvailable ? isA<TikTokDanmakuConnection>() : isA<EmptyDanmakuConnection>(),
+    );
     expect(danmaku.connectionFor(SiteIds.cc), isA<CcDanmakuConnection>());
     expect(danmaku.connectionFor(SiteIds.soop), isA<SoopDanmakuConnection>());
     expect(danmaku.connectionFor(SiteIds.niconico), isA<NiconicoDanmakuConnection>());

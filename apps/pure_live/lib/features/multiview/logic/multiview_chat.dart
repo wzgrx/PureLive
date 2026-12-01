@@ -73,7 +73,11 @@ final class _CellDanmaku {
       }, onError: (Object _, StackTrace _) {}),
     );
     try {
-      await started.timeout(owner.danmakuStartTimeout);
+      final budget = switch (connection) {
+        DanmakuStartupBudget(:final startupBudget) when startupBudget > owner.danmakuStartTimeout => startupBudget,
+        _ => owner.danmakuStartTimeout,
+      };
+      await started.timeout(budget);
     } on Object catch (error, stack) {
       if (!_owns(epoch, connection)) return;
       developer.log('Cell danmaku start failed', name: 'Multiview', error: error, stackTrace: stack);

@@ -62,13 +62,14 @@ final class LiveArea {
   }
 
   /// Platforms identify areas by platform and id, whatever the parent; IPTV
-  /// ids are global too. Missevan's catalog ids and tag ids are separate
-  /// namespaces, so its parent type is part of the identity.
+  /// ids are global too. Missevan's catalogs/tags and TikTok's official
+  /// gaming/lifestyle contexts use distinct namespaces, so their parent type
+  /// is part of the identity.
   static String? identityKeyFor({String? platform, String? areaId, String? areaType}) {
     final site = platform?.trim().toLowerCase() ?? '';
     final id = areaId?.trim() ?? '';
     if (site.isEmpty || id.isEmpty) return null;
-    final namespace = site == 'missevan' ? areaType?.trim().toLowerCase() ?? '' : '';
+    final namespace = const {'missevan', 'tiktok'}.contains(site) ? areaType?.trim().toLowerCase() ?? '' : '';
     return jsonEncode([site, namespace, id]);
   }
 

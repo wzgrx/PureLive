@@ -6,7 +6,7 @@
 
 路径规则按 OWNERS.toml 里的顺序第一条匹配的生效，所以一条目录规则只管前面的规则没拿走的文件。本页只随归属表、设置、来源和通道变化，加删代码文件不用重新生成。
 
-路径规则 264 条；设置 320 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
+路径规则 265 条；设置 320 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
 
 | 子分类 | 路径规则 | 设置 | 播放 | 弹幕 | 通道 |
 |---|---:|---:|---:|---:|---:|
@@ -38,7 +38,7 @@
 | D08 本地互动 | 1 | 34 |  |  |  |
 | E01 国内五大平台 | 5 |  | 5 |  |  |
 | E02 其他国内平台 | 5 |  | 13 |  | 1 |
-| E03 海外平台 | 16 | 1 | 16 |  |  |
+| E03 海外平台 | 17 | 1 | 16 |  |  |
 | E04 链接解析和分享口令 | 2 |  |  |  |  |
 | E05 平台框架和模型 | 2 |  |  |  |  |
 | E06 平台层升级 | 1 |  |  |  |  |
@@ -240,7 +240,7 @@
 
 ## E03 海外平台
 
-- 代码：`packages/live_core/lib/src/sites/soop/`、`packages/live_core/lib/src/sites/twitch/`、`packages/live_core/lib/src/sites/picarto/`、`packages/live_core/lib/src/sites/twitcasting/`、`packages/live_core/lib/src/sites/niconico/`、`packages/live_core/lib/src/sites/showroom/`、`packages/live_core/lib/src/sites/chzzk/`、`packages/live_core/lib/src/sites/kick/`、`packages/live_core/lib/src/sites/liveme/`、`packages/live_core/lib/src/sites/tiktok/`、`packages/live_core/lib/src/sites/youtube/`、`packages/live_core/lib/src/sites/bigo/`、`packages/live_core/lib/src/sites/pandalive/`、`packages/live_core/lib/src/sites/fc2live/`、`packages/live_core/lib/src/sites/steambroadcast/`、`packages/live_core/lib/src/sites/seventeenlive/`
+- 代码：`apps/pure_live/lib/platform/tiktok_guest.dart`、`packages/live_core/lib/src/sites/soop/`、`packages/live_core/lib/src/sites/twitch/`、`packages/live_core/lib/src/sites/picarto/`、`packages/live_core/lib/src/sites/twitcasting/`、`packages/live_core/lib/src/sites/niconico/`、`packages/live_core/lib/src/sites/showroom/`、`packages/live_core/lib/src/sites/chzzk/`、`packages/live_core/lib/src/sites/kick/`、`packages/live_core/lib/src/sites/liveme/`、`packages/live_core/lib/src/sites/tiktok/`、`packages/live_core/lib/src/sites/youtube/`、`packages/live_core/lib/src/sites/bigo/`、`packages/live_core/lib/src/sites/pandalive/`、`packages/live_core/lib/src/sites/fc2live/`、`packages/live_core/lib/src/sites/steambroadcast/`、`packages/live_core/lib/src/sites/seventeenlive/`
 - 设置：`twitchLanguages`
 - 播放：`twitch`、`soop`、`picarto`、`twitcasting`、`niconico`、`showroom`、`chzzk`、`kick`、`liveme`、`tiktok`、`youtube`、`bigo`、`pandalive`、`fc2live`、`steambroadcast`、`17live`
 

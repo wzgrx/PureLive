@@ -15,6 +15,7 @@ final Provider<Map<String, VideoCatalogSource>> videoCatalogSourcesProvider = Pr
     'kuaishou': KuaishouVideoCatalog(http, guest: ref.watch(publicGuestOperationProvider)),
     if (ref.watch(publicGuestOperationProvider) case final guest?)
       'douyin': DouyinVideoCatalog(guest: guest, http: http),
+    if (ref.watch(publicGuestOperationProvider) case final guest?) 'xiaohongshu': XiaohongshuVideoCatalog(guest: guest),
   };
 });
 

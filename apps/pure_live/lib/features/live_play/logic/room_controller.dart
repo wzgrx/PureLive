@@ -1777,7 +1777,11 @@ class LiveRoomController extends ChangeNotifier {
     if (_room.isRecord) _system(i18n('recording_mode_notice'));
     _system(i18n('connect_danmaku_server'));
     try {
-      await danmaku.connect(_room.danmakuData).timeout(danmakuStartTimeout);
+      final budget = switch (danmaku) {
+        DanmakuStartupBudget(:final startupBudget) when startupBudget > danmakuStartTimeout => startupBudget,
+        _ => danmakuStartTimeout,
+      };
+      await danmaku.connect(_room.danmakuData).timeout(budget);
       if (epoch == _danmakuEpoch && !_disposed && danmaku.isConnected) _setChat(ChatConnection.connected);
     } on TimeoutException {
       if (epoch != _danmakuEpoch || _disposed) return;

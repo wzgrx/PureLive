@@ -14,6 +14,7 @@ export 'src/catalog/kuaishou.dart';
 export 'src/catalog/models.dart';
 export 'src/catalog/public_video.dart';
 export 'src/catalog/source.dart';
+export 'src/catalog/xiaohongshu.dart';
 export 'src/chzzk/replay.dart';
 export 'src/client.dart';
 export 'src/danmaku.dart';

@@ -60,9 +60,11 @@ def main():
             record = json.loads(value)
             allowed = {'site','stage','operatingSystem','accountVaultAccess','categories','items',
                        'exactSelectedDetail','qualities','kind','reason','result','physicalDevice',
-                       'visible','controlsVisible'}
+                       'visible','controlsVisible','hasMore','positionMs','width','height','advanced','durationMs',
+                       'ready','decodedChats','textCharacters','stableSenders','decodedFrames'}
             stages = {'started','native-window','control','control-browser-state','ordinary-video',
-                      'directory','room','failed','visible-page-control','done'}
+                      'directory','room','failed','visible-page-control','done','product-directory','product-categories',
+                      'product-detail','product-native','product-seek','product-native-chat','passive-codec'}
             if (not isinstance(record, dict) or len(records) >= 20 or
                     set(record) - allowed or record.get('stage') not in stages):
                 raise RuntimeError('Unexpected probe summary bounds or fields')

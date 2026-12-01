@@ -4,14 +4,18 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:live_core/live_core.dart';
+import 'package:live_danmaku/live_danmaku.dart';
+import 'package:live_media/live_media.dart';
 import 'package:live_net/live_net.dart';
+import 'package:live_player/live_player.dart';
 import 'package:live_vod/live_vod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nativeapi/nativeapi.dart' as native;
 import 'package:pure_live/app/desktop/app_window_api.dart';
 import 'package:pure_live/platform/public_guest.dart';
+import 'package:pure_live/platform/tiktok_guest.dart';
 
 void _emit(Map<String, Object?> row) {
   stdout.writeln('PUBLIC_GUEST_PROBE ${jsonEncode(row)}');
@@ -47,57 +51,200 @@ Future<void> main() async {
   const browser = PublicGuestBrowser(FixedProxyPolicy());
   final http = IoLiveHttp();
   _emit({'stage': 'started', 'operatingSystem': Platform.operatingSystem, 'accountVaultAccess': false});
+  await _xhsProduct(browser);
+  final broker = WebViewTikTokGuest(http: http, proxy: const FixedProxyPolicy());
+  TikTokDanmakuArgs? selected;
   try {
-    final source = KuaishouVideoCatalog(
-      http,
-      guest: ({required site, required page, required capture, required script, cancel}) async {
-        final wrapped = await browser.run(
-          site: site,
-          page: page,
-          capture: capture,
-          cancel: cancel,
-          script:
-              'try{const payload=await(async()=>{$script})();return {ok:true,payload,visibility:document.visibilityState,readyState:document.readyState,width:innerWidth,height:innerHeight};}catch(e){return {ok:false,visibility:document.visibilityState,readyState:document.readyState,width:innerWidth,height:innerHeight};}',
-        );
-        if (wrapped is! Map<Object?, Object?>) throw const ApiChanged('kuaishou', 'Missing control browser state');
-        _emit({'site': 'kuaishou', 'stage': 'control-browser-state', 'result': _safeSummary(wrapped)});
-        if (wrapped['ok'] != true) throw const ApiChanged('kuaishou', 'Official control SDK operation failed');
-        return wrapped['payload'];
-      },
-    );
-    final categories = await source.categories();
-    final page = await source.page(categories.first);
-    if (page.items.isEmpty) throw const ApiChanged('kuaishou', 'No public video');
-    final selected = page.items.first.video as PublicWebVideo;
-    final parts = await source.detail(selected);
+    final directory = await broker.directory();
+    selected = directory.rooms.map((room) => room.danmakuData).whereType<TikTokDanmakuArgs>().firstOrNull;
     _emit({
-      'site': 'kuaishou',
-      'stage': 'control',
-      'categories': categories.length,
-      'items': page.items.length,
-      'exactSelectedDetail': parts.single.id == '${selected.id}:1',
-      'qualities': parts.single.qualities.length,
+      'site': 'tiktok',
+      'stage': 'product-directory',
+      'items': directory.rooms.length,
+      'hasMore': directory.hasMore,
     });
   } on Object catch (error) {
-    _failure('kuaishou', error);
-  } finally {
-    http.close();
+    _failure('tiktok', error);
   }
-  await _probe(browser, 'xiaohongshu', Uri.parse('https://www.xiaohongshu.com/explore'), _xhsCapture, _xhsSnapshot);
-  final value = await _probe(
-    browser,
-    'tiktok',
-    Uri.parse('https://www.tiktok.com/live'),
-    _tiktokCapture,
-    _tiktokSnapshot,
-  );
-  final candidate = value?['nextUser'];
-  final username = candidate is String && RegExp(r'^[A-Za-z0-9_.]{1,24}$').hasMatch(candidate) ? candidate : 'qvc';
-  await _probe(browser, 'tiktok', Uri.parse('https://www.tiktok.com/@$username/live'), _tiktokCapture, _tiktokSnapshot);
-  await _visibleProbe('tiktok', Uri.parse('https://www.tiktok.com/live'), _tiktokCapture, _tiktokSnapshot);
-  await _visibleProbe('xiaohongshu', Uri.parse('https://www.xiaohongshu.com/explore'), _xhsCapture, _xhsSnapshot);
+  try {
+    final groups = await broker.categories();
+    _emit({
+      'site': 'tiktok',
+      'stage': 'product-categories',
+      'categories': groups.fold<int>(0, (count, group) => count + group.children.length),
+    });
+  } on Object catch (error) {
+    _failure('tiktok', error);
+  }
+  if (selected != null) {
+    await _nativeChat(broker, selected);
+    final path = Uri.parse(TikTokApi.roomUrl(selected.username));
+    final wire = await _probe(browser, 'tiktok', path, _tiktokCapture, _tiktokSnapshot);
+    if (wire != null) _decodeWire(wire);
+    await _visibleProbe('tiktok', path, _tiktokCapture, _tiktokSnapshot);
+  }
+  http.close();
   _emit({'stage': 'done', 'physicalDevice': false});
   exit(0);
+}
+
+Future<void> _xhsProduct(PublicGuestBrowser browser) async {
+  PlaybackSession? session;
+  try {
+    final source = XiaohongshuVideoCatalog(guest: browser.run);
+    final categories = await source.categories();
+    final page = await source.page(categories.first);
+    _emit({
+      'site': 'xiaohongshu',
+      'stage': 'product-directory',
+      'categories': categories.length,
+      'items': page.items.length,
+    });
+    final selected = page.items.first.video as PublicWebVideo;
+    final parts = await source.detail(selected);
+    final part = parts.single;
+    _emit({
+      'site': 'xiaohongshu',
+      'stage': 'product-detail',
+      'exactSelectedDetail': part.id == '${selected.id}:1',
+      'qualities': part.qualities.length,
+    });
+    final engine = await MpvEngine.create(
+      config: const MpvEngineConfig(platform: MpvPlatform.macos, hardwareDecoding: false),
+    );
+    session = PlaybackSession(engine: () async => engine, opener: MediaOpener());
+    runApp(
+      MaterialApp(
+        home: Scaffold(body: LiveVideoView(session: session)),
+      ),
+    );
+    await WidgetsBinding.instance.endOfFrame;
+    final quality = part.qualities.first;
+    await session.open(
+      PlaybackRequest(
+        site: 'xiaohongshu',
+        plan: PlaybackPlan(
+          onDemand: true,
+          sources: [
+            for (final location in [quality.url, ...quality.backups])
+              LineSource(
+                LivePlayLine(location, headers: quality.headers, format: quality.format, codec: quality.codec),
+              ),
+          ],
+        ),
+        volume: 0,
+      ),
+    );
+    for (
+      var i = 0;
+      i < 30 && session.state.position < const Duration(seconds: 2) && session.state.status != PlaybackStatus.error;
+      i++
+    ) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    _emit({
+      'site': 'xiaohongshu',
+      'stage': 'product-native',
+      'positionMs': session.state.position.inMilliseconds,
+      'width': engine.player.state.videoParams.w,
+      'height': engine.player.state.videoParams.h,
+      'advanced': session.state.position >= const Duration(seconds: 2),
+      'durationMs': session.state.duration.inMilliseconds,
+    });
+    await session.pause();
+    await session.seek(const Duration(seconds: 5));
+    await session.resume();
+    for (var i = 0; i < 10 && session.state.position < const Duration(seconds: 6); i++) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    _emit({
+      'site': 'xiaohongshu',
+      'stage': 'product-seek',
+      'positionMs': session.state.position.inMilliseconds,
+      'advanced': session.state.position >= const Duration(seconds: 6),
+    });
+  } on Object catch (error) {
+    _failure('xiaohongshu', error);
+  } finally {
+    runApp(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(child: Text('Official guest research')),
+      ),
+    );
+    await WidgetsBinding.instance.endOfFrame;
+    await session?.dispose();
+  }
+}
+
+Future<void> _nativeChat(WebViewTikTokGuest broker, TikTokDanmakuArgs args) async {
+  final connection = TikTokDanmakuConnection(guest: broker);
+  var chats = 0;
+  var characters = 0;
+  var users = 0;
+  var ready = false;
+  final events = connection.events.listen((event) {
+    if (event is DanmakuReady) ready = true;
+    if (event is DanmakuReceived && event.message.type == LiveMessageType.chat) {
+      chats++;
+      characters += event.message.message.runes.length;
+      if (event.message.userId.isNotEmpty) users++;
+    }
+  });
+  try {
+    await connection.connect(args).timeout(const Duration(seconds: 80));
+    for (var i = 0; i < 35 && chats == 0 && connection.status != DanmakuStatus.closed; i++) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    _emit({
+      'site': 'tiktok',
+      'stage': 'product-native-chat',
+      'ready': ready,
+      'decodedChats': chats,
+      'textCharacters': characters,
+      'stableSenders': users,
+    });
+  } on Object catch (error) {
+    _failure('tiktok', error);
+  } finally {
+    await connection.close();
+    await events.cancel();
+  }
+}
+
+void _decodeWire(Map<Object?, Object?> value) {
+  var frames = 0;
+  var chats = 0;
+  var characters = 0;
+  var users = 0;
+  final rows = value['privateFrames'];
+  if (rows is List<Object?>) {
+    for (final row in rows.take(64)) {
+      if (row is! Map<Object?, Object?> || row['roomId'] is! String || row['data'] is! String) continue;
+      final room = row['roomId']! as String;
+      final data = row['data']! as String;
+      if (data.length > 131072) continue;
+      try {
+        final batch = TikTokDanmakuProtocol.decode(base64Decode(data), room);
+        frames++;
+        for (final message in batch.messages) {
+          chats++;
+          characters += message.message.runes.length;
+          if (message.userId.isNotEmpty) users++;
+        }
+      } on FormatException {
+        continue;
+      }
+    }
+  }
+  _emit({
+    'site': 'tiktok',
+    'stage': 'passive-codec',
+    'decodedFrames': frames,
+    'decodedChats': chats,
+    'textCharacters': characters,
+    'stableSenders': users,
+  });
 }
 
 void _failure(String site, Object error) => _emit({
@@ -196,6 +343,7 @@ Future<void> _visibleProbe(String site, Uri page, String capture, String script)
     final summary = value is Map<Object?, Object?> ? value['summary'] : null;
     if (summary is! Map<Object?, Object?>) throw ApiChanged(site, 'Visible control summary missing');
     _emit({'site': site, 'stage': 'visible-page-control', 'result': _safeSummary(summary)});
+    if (site == 'tiktok' && value is Map<Object?, Object?>) _decodeWire(value);
   } on Object catch (error) {
     _failure(site, error);
   } finally {
@@ -331,7 +479,7 @@ Map<String, Object?> _safeSummary(Map<Object?, Object?> input, [int depth = 0]) 
 
 const _tiktokCapture = r'''
 (()=>{
-const s=window.__pureLiveOfficialProbe={rows:[],candidates:[],sockets:[]};
+const s=window.__pureLiveOfficialProbe={rows:[],candidates:[],sockets:[],raw:[],rawBytes:0};
 const allowed=(uri)=>['www.tiktok.com','webcast.us.tiktok.com','webcast.eu.tiktok.com','webcast.tiktok.com'].includes(uri.hostname)&&['/webcast/feed/','/webcast/feed/drawer_tabs/','/api-live/user/room/'].some(p=>uri.pathname.startsWith(p));
 function consume(url,status,text){try{
  const u=new URL(url,location.href);if(!allowed(u)||text.length>4194304||s.rows.length>=30)return;
@@ -368,7 +516,15 @@ window.WebSocket=new Proxy(Socket,{construct(target,args,newTarget){
    const row={host:u.hostname,path:u.pathname,opened:socket.readyState===1,failed:false,receivedFrames:0,receivedBytes:0,closed:false};s.sockets.push(row);
    socket.addEventListener('open',()=>{row.opened=true;});
    socket.addEventListener('error',()=>{row.failed=true;});
-   socket.addEventListener('message',event=>{row.receivedFrames++;row.receivedBytes+=typeof event.data==='string'?new TextEncoder().encode(event.data).length:event.data instanceof ArrayBuffer||ArrayBuffer.isView(event.data)?event.data.byteLength:event.data instanceof Blob?event.data.size:0;});
+   socket.addEventListener('message',event=>{row.receivedFrames++;row.receivedBytes+=typeof event.data==='string'?new TextEncoder().encode(event.data).length:event.data instanceof ArrayBuffer||ArrayBuffer.isView(event.data)?event.data.byteLength:event.data instanceof Blob?event.data.size:0;
+    Promise.resolve(event.data instanceof Blob?event.data.arrayBuffer():event.data).then(buffer=>{
+      const bytes=typeof buffer==='string'?new TextEncoder().encode(buffer):buffer instanceof ArrayBuffer?new Uint8Array(buffer):ArrayBuffer.isView(buffer)?new Uint8Array(buffer.buffer,buffer.byteOffset,buffer.byteLength):null;
+      const roomId=u.searchParams.get('room_id');if(!bytes||bytes.length>65536||!roomId)return;
+      while(s.raw.length&&(s.raw.length>=64||s.rawBytes+bytes.length>160000)){s.rawBytes-=s.raw.shift().length;}
+      let text='';for(let i=0;i<bytes.length;i+=1024)text+=String.fromCharCode(...bytes.subarray(i,i+1024));
+      s.raw.push({roomId,data:btoa(text),length:bytes.length});s.rawBytes+=bytes.length;
+    }).catch(()=>{});
+   });
    socket.addEventListener('close',()=>{row.closed=true;});
   }
  }catch(_){}
@@ -390,79 +546,5 @@ for(const anchor of Array.from(document.querySelectorAll('a[href]')).slice(0,150
  if(u.origin===location.origin&&/^\/live\/category\/[a-z0-9_-]{1,64}$/.test(u.pathname)&&categories.length<30&&!categories.includes(u.pathname))categories.push(u.pathname);
 }catch(_){}
 return {summary:{path:location.pathname,visibility:document.visibilityState,readyState:document.readyState,width:innerWidth,height:innerHeight,bodyCharacters:document.body?.innerText.length||0,officialRequestRows:state.rows||[],verifiedLiveCandidates:state.candidates?.length||0,categoryPaths:categories,sockets:state.sockets||[],readOnly:true},
- nextUser:state.candidates?.[0]?.username||null};
-''';
-
-const _xhsCapture = '''
-(function () {
-  const state = window.__pureliveXhsWire = { rows: [] };
-  function consume(url, status, body) {
-    try {
-      const uri = new URL(url, location.href);
-      if (!['homefeed', 'common/dual_feed'].some(x => uri.pathname.includes(x))) return;
-      const root = typeof body === 'string' ? JSON.parse(body) : body;
-      const data = root?.data;
-      const row = { path: uri.pathname, http: status, success: root?.success, code: root?.code,
-        rootKeys: root && typeof root === 'object' ? Object.keys(root) : [],
-        dataKeys: data && typeof data === 'object' ? Object.keys(data) : [],
-        itemCount: Array.isArray(data?.items) ? data.items.length : Array.isArray(data) ? data.length : null };
-      if (state.rows.length < 12) state.rows.push(row);
-    } catch (_) {}
-  }
-  const f = window.fetch;
-  window.fetch = async function (input, init) {
-    const r = await f.apply(this, arguments);
-    r.clone().text().then(t => { if (t.length < 4194304) consume(typeof input === 'string' ? input : input.url, r.status, t); }).catch(() => {});
-    return r;
-  };
-  const open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
-  XMLHttpRequest.prototype.open = function (m, u) { this.__xhsWireUrl = String(u); return open.apply(this, arguments); };
-  XMLHttpRequest.prototype.send = function () {
-    this.addEventListener('load', () => { try { consume(this.responseURL || this.__xhsWireUrl, this.status,
-      this.responseType === 'json' ? this.response : this.responseText); } catch (_) {} }, { once: true });
-    return send.apply(this, arguments);
-  };
-})();
-''';
-
-const _xhsSnapshot = r'''
-const summary={path:location.pathname,visibility:document.visibilityState,readyState:document.readyState,width:innerWidth,height:innerHeight,runtimes:[]};let store=null,pinia=null,capturedReq=null;
-for(let n=0;n<300;n++){
- const app=document.querySelector('#app')?.__vue_app__;
- pinia=app?.config?.globalProperties?.$pinia;
- if(pinia?._s?.get('feed')){store=pinia._s.get('feed');summary.from='active-pinia';break;}
- const a=window.webpackChunkxhs_pc_web;
- if(Array.isArray(a)&&a.push!==Array.prototype.push){
-  if(!capturedReq)try{a.push([['purelive-public-read-'+Date.now()],{},r=>{capturedReq=r;}]);}catch(_){}
-  const req=capturedReq;
-  if(req&&typeof req.m?.[46893]==='function'){
-   const files=Array.from(document.scripts).map(x=>x.src);
-   if(files.some(x=>x.endsWith('/index.7450b53e.js'))){
-    try{const module=req(46893);summary.exports=Object.keys(module);const define=module.NW;
-     if(typeof define==='function'){const value=define(pinia);if(typeof value.getHomefeedCategory==='function'){store=value;summary.from='verified-module';break;}}
-    }catch(e){summary.moduleError={name:e?.name};}
-   }
-  }
-  if(n%50===0)summary.runtimes.push({step:n,keys:req?Object.keys(req):[],count:req?Object.keys(req.m||{}).length:0,feedFactory:req?typeof req.m?.[46893]:'none'});
- }
- await new Promise(r=>setTimeout(r,100));
-}
-summary.store=!!store;summary.pinia=!!pinia;summary.storeNames=pinia?Array.from(pinia._s.keys()).slice(0,40):[];
-if(store){try{
- summary.before={fetching:store.isFetching,error:store.isError,category:store.query?.category};await store.getHomefeedCategory();const unref=v=>v&&v.__v_isRef?v.value:v;const value=unref(store.channels);
- const categories=Array.isArray(value)?value:Array.isArray(value?.categories)?value.categories:Array.isArray(value?.data?.categories)?value.data.categories:null;
- summary.categoryKeys=value&&typeof value==='object'?Object.keys(value):typeof value;
- summary.categories=categories?.slice(0,50).map(x=>({id:x.id,name:x.name}))||null;
- if(categories?.length){
- await store.fetchFeeds();for(let n=0;n<60&&unref(store.isFetching);n++)await new Promise(r=>setTimeout(r,100));
- let list=unref(store.feeds)||[];summary.feed={count:list.length,firstKeys:list[0]?Object.keys(list[0]):[],types:Array.from(new Set(list.map(x=>x.noteCard?.type||x.note_card?.type)))};
- summary.after={fetching:unref(store.isFetching),error:unref(store.isError),category:store.query?.category};
- const denied=(window.__pureliveXhsWire?.rows||[]).some(r=>[401,403,406,461].includes(r.http)||r.success===false||(r.code!==undefined&&r.code!==0));
- const video=categories.find(x=>x.id==='homefeed.video_v3');
- summary.canSwitch=typeof store.switchCategory==='function';
- if(!denied&&!list.length&&video&&summary.canSwitch){await store.switchCategory(video.id);await new Promise(r=>setTimeout(r,2000));for(let n=0;n<80&&unref(store.isFetching);n++)await new Promise(r=>setTimeout(r,100));list=unref(store.feeds)||[];summary.videoFeed={count:list.length,firstKeys:list[0]?Object.keys(list[0]):[],category:store.query?.category};}
- summary.wire=window.__pureliveXhsWire?.rows||[];
-}
-}catch(e){summary.error={name:e?.name,code:typeof e?.code==='number'?e.code:null};}}
-return {summary};
+ nextUser:state.candidates?.[0]?.username||null,privateFrames:state.raw||[]};
 ''';

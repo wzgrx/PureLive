@@ -8,7 +8,7 @@ import 'package:live_vod/src/catalog/source.dart';
 
 /// The anonymous official selected-video page, with its actual UI categories.
 /// Category selection uses the page's own tabs rather than invented API ids.
-final class DouyinVideoCatalog implements VideoCatalogSource, PublicVideoSource {
+final class DouyinVideoCatalog implements VideoCatalogSource, PublicVideoSource, LiveDirectoryNotice {
   /// No account state or copied signature implementation is accepted.
   new({required this.guest, this.http, DateTime Function()? now}) : _now = now ?? DateTime.now;
 
@@ -24,6 +24,9 @@ final class DouyinVideoCatalog implements VideoCatalogSource, PublicVideoSource 
   final Map<String, ({DateTime at, PublicVideoPart part})> _readyParts = {};
   @override
   String get site => SiteIds.douyin;
+
+  @override
+  String get directoryNoticeKey => 'video_catalog_snapshot_scope';
   bool _fresh(DateTime at) {
     final age = _now().difference(at);
     return !age.isNegative && age < const Duration(minutes: 2);
