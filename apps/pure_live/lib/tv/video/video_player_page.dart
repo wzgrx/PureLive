@@ -456,7 +456,7 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              LiveVideoView(session: _session),
+              LiveVideoView(session: _session, mirrored: watchSetting(ref, Settings.videoMirror)),
               DanmakuOverlay(
                 messages: _flying.stream,
                 retractions: _retractions.stream,

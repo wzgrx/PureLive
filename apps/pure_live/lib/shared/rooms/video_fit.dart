@@ -40,12 +40,20 @@ Future<void> advanceVideoFit(SettingsStore settings) =>
 /// bottom.
 Future<void> showVideoFitMenu(BuildContext anchor, SettingsStore settings, {bool preferAbove = false}) async {
   final current = videoFitIndexOf(settings);
+  final mirrored = settings.get(Settings.videoMirror);
   final chosen = await showSmallMenu(
     anchor,
-    entries: [for (var index = 0; index < videoFits.length; index++) videoFitName(index)],
+    entries: [
+      for (var index = 0; index < videoFits.length; index++) videoFitName(index),
+      i18n(mirrored ? 'video_mirror_on' : 'video_mirror_off'),
+    ],
     current: current,
     entryKey: 'video-fit',
     preferAbove: preferAbove,
   );
-  if (chosen != null && chosen != current) await settings.set(Settings.videoFitIndex, chosen);
+  if (chosen == videoFits.length) {
+    await settings.set(Settings.videoMirror, !mirrored);
+  } else if (chosen != null && chosen != settings.get(Settings.videoFitIndex)) {
+    await settings.set(Settings.videoFitIndex, chosen);
+  }
 }

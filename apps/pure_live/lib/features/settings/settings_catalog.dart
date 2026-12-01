@@ -953,6 +953,14 @@ List<SettingsEntry> _build() {
       desc: 'settings_video_fit_desc',
       keywords: ['比例', '裁剪', 'fit', 'crop'],
     )
+    ..toggle(
+      'video_mirror',
+      'video_mirror',
+      Settings.videoMirror,
+      AppIcons.portraitDisplay,
+      desc: 'video_mirror_subtitle',
+      keywords: ['镜像', '翻转', '左右', 'mirror', 'flip'],
+    )
     ..group = 'playback_behavior_settings'
     ..toggle(
       'auto_switch_live_follows',

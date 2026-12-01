@@ -1210,6 +1210,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     return MultiviewCellView(
       key: _cellKeys.putIfAbsent(cell.id, () => GlobalKey(debugLabel: 'multiview_cell_${cell.id}')),
       cell: cell,
+      mirrored: watchSetting(ref, Settings.videoMirror),
       position: index + 1,
       audible: _controller.isCellAudible(index),
       mixAudio: _controller.mixAudio,
