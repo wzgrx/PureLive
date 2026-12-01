@@ -156,6 +156,15 @@ void main() {
       expect(categories.single.children.first.areaName, 'Popular', reason: 'English without Accept-Language');
     });
 
+    test('a tab or genre key: dot-separated segments are allowed, traversal is not', () {
+      for (final key in ['_system_channel_12', 'game.pc.other', 'game.pc.id000002']) {
+        expect(TwitcastingApi.areaIdPattern.hasMatch(key), isTrue, reason: key);
+      }
+      for (final key in ['../private', 'a..b', '.game', 'game.']) {
+        expect(TwitcastingApi.areaIdPattern.hasMatch(key), isFalse, reason: key);
+      }
+    });
+
     test("3.x's keys and labels; a tab without a key is not an area", () {
       final group = TwitcastingApi.categories(_categoriesHtml).single;
       expect(group.children.map((area) => area.areaId), ['_system_channel_popular', '_system_games_only']);
@@ -560,6 +569,7 @@ void main() {
       );
       expect((legacy['getRoomDetail'] as Map)['title'], 'Live #841525457');
       expect(room.title, 'クラッシュバンディクー３', reason: '12-1, REG-TWITCASTING-004');
+      expect((room.area, room.areaId), ('PC Games', 'game.pc.other'), reason: "the page's category label");
       final data = room.data! as TwitcastingRoomData;
       expect(data.movieId, 841525457);
       expect(data.live, isTrue);
@@ -705,6 +715,7 @@ void main() {
       expect(room.watching, isEmpty);
       expect(room.liveStatus, isNull, reason: 'the state is streamserver.php');
       final requested = TwitcastingApi.channelPage(_roomHtml, roomId: 'Fixture_Artist', channel: 'fixture_artist').room;
+      expect((requested.area, requested.areaId), ('', null), reason: 'no category label');
       expect(requested.roomId, 'Fixture_Artist', reason: 'a follow keeps the id it was made with');
       expect(requested.userId, 'fixture_artist');
     });

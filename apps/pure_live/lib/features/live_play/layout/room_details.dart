@@ -307,13 +307,28 @@ class _Streamer extends StatefulWidget {
 class _StreamerState extends State<_Streamer> {
   bool _finding = false;
 
-  Future<void> _openArea(String name) async {
+  Future<void> _openArea(LiveRoom room) async {
     if (_finding) return;
     final site = widget.controller.site;
+    final areaId = room.areaId?.trim() ?? '';
+    if (areaId.isNotEmpty) {
+      // The room already knows its area id: build the destination directly
+      // instead of asking the platform's catalogue and matching by name.
+      await AppNavigator.toCategoryDetail(
+        site: site,
+        category: LiveArea(
+          platform: room.platform,
+          areaId: areaId,
+          areaName: (room.area ?? '').trim().isEmpty ? areaId : (room.area ?? '').trim(),
+        ),
+      );
+      return;
+    }
+    final name = (room.area ?? '').trim();
     setState(() => _finding = true);
     try {
-      // A room carries its area's name only: the platform's list gives the
-      // area to open (a route, not the areas page's own code).
+      // Older responses carry only the area's name: the platform's list
+      // gives the area to open (a route, not the areas page's own code).
       final area = findAreaByName(await site.getCategories(1, 1000), name);
       if (area == null) {
         AppNavigator.toast(i18n('live_play_area_not_found'));
@@ -363,7 +378,7 @@ class _StreamerState extends State<_Streamer> {
                       child: InkWell(
                         key: const ValueKey('live-play-details-area'),
                         borderRadius: BorderRadius.circular(6),
-                        onTap: room.platform == SiteIds.iptv ? null : () => unawaited(_openArea(area)),
+                        onTap: room.platform == SiteIds.iptv ? null : () => unawaited(_openArea(room)),
                         // One text with its mark, cut short as a whole in a
                         // narrow column (a phone held sideways, A07.17 c2).
                         child: Text.rich(

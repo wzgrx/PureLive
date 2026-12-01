@@ -917,6 +917,9 @@ abstract final class BaiduLiveApi {
       avatar: room.avatar.isEmpty ? room.cover : room.avatar,
       cover: room.cover,
       area: room.category.isEmpty ? siteName : room.category,
+      // `category` is a content category (服饰鞋靴, 教育), not one of the PC
+      // feed's channel ids (rec, shopping, ...); only a card that came from
+      // that channel carries an `areaId`.
       link: roomUrl(room.roomId),
       liveStatus: switch (room.state) {
         BaiduLiveState.live => LiveStatus.live,

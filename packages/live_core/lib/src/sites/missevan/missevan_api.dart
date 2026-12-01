@@ -242,11 +242,14 @@ abstract final class MissevanApi {
   }
 
   /// The list parameter of [area] (`catalog_id`, `tag_id` or `type`, see
-  /// [namespaceQuery]). Another platform's area, an unknown namespace or an
-  /// id that is not a number is a caller error (`ArgumentError`), as 3.x
-  /// refused them before any request.
+  /// [namespaceQuery]); an area without a namespace is a room's directly
+  /// built area and asks by `catalog_id`. Another platform's area, an
+  /// unknown namespace or an id that is not a number is a caller error
+  /// (`ArgumentError`), as 3.x refused them before any request.
   static Map<String, String> areaQuery(LiveArea area) {
-    final parameter = namespaceQuery[area.areaType.trim().toLowerCase()];
+    final type = area.areaType.trim().toLowerCase();
+    // A room entered directly has only its catalog id, no namespace.
+    final parameter = type.isEmpty ? 'catalog_id' : namespaceQuery[type];
     final id = area.areaId.trim();
     if (area.platform.trim().toLowerCase() != _site || parameter == null || !idPattern.hasMatch(id)) {
       throw ArgumentError.value(area, 'area', 'not a Missevan area');
@@ -460,6 +463,10 @@ abstract final class MissevanApi {
     if (score != null && score < 0) throw ApiChanged(_site, 'room $id: score $score');
     final heat = score?.toString() ?? '';
     final cover = normalizeImageUrl(row['cover_url']);
+    // `catalog_id` may be a sub-catalog no list filter answers; the room's
+    // `activity_catalog_id` is the catalog its page opens. Search rows have
+    // neither, and a followed area's name stands in.
+    final activity = _integer(row['activity_catalog_id']);
     return LiveRoom(
       roomId: id,
       platform: _site,
@@ -472,6 +479,7 @@ abstract final class MissevanApi {
       introduction: _text(row['creator_introduction']),
       notice: _text(row['announcement']),
       area: _text(row['catalog_name']),
+      areaId: activity != null && activity > 0 ? '$activity' : null,
       watching: heat,
       popularity: heat,
       audienceMetricType: AudienceMetricType.popularity,

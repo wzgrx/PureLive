@@ -582,14 +582,23 @@ void main() {
       await expectLater(setup.site.getCategoryRooms(area), throwsA(isA<RiskControl>()));
     });
 
-    test('8-6: an unknown directory is NotFound; an area without a slug sends nothing', () async {
+    test('8-6: an unknown directory is NotFound; an area without a key sends nothing', () async {
       final setup = _setup([page('zzz-not-a-directory', name: 'S02-game-missing')]);
       await expectLater(
         setup.site.getCategoryRooms(const LiveArea(shortName: 'zzz-not-a-directory')),
         throwsA(isA<NotFound>()),
       );
-      expect(await setup.site.getCategoryRooms(const LiveArea(areaId: '1')), isEmpty);
+      expect(await setup.site.getCategoryRooms(const LiveArea()), isEmpty);
       expect(setup.http.requests, hasLength(1));
+    });
+
+    test('a directly built area uses its areaId, the slug, as the directory key', () async {
+      final setup = _setup([_recorded('S02-game')]);
+      final rooms = await setup.site.getCategoryRooms(
+        const LiveArea(platform: 'twitch', areaId: 'just-chatting', areaName: '谈天说地'),
+      );
+      expect(rooms, isNotEmpty);
+      expect(_variables(setup.http.requests.single)['slug'], 'just-chatting');
     });
 
     test('other failures of a later chunk fail the page and keep the cursor', () async {

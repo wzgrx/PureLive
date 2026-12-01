@@ -237,6 +237,9 @@ void main() {
         final stats = raw['stats'] as Map<String, dynamic>?;
         // enter has no start time (no start_time or create_time): startedAt
         // stays null; a live room with video says it has no restriction.
+        // The real chat answer (room 50141210842) has game_tag_id 0 and an
+        // empty partition_road_map: no partition, no id.
+        expect(parsed.room.areaId, isNull, reason: name);
         switch (name) {
           case 'S04-enter-live':
             // The exact online count (stats.user_count_str "2665") instead of
@@ -409,6 +412,7 @@ void main() {
       final legacy = ((fixture.legacy as Map)['rooms'] as List).cast<Map<String, dynamic>>();
       _expectListRooms(rooms, legacy, fixture);
       expect(rooms.map((room) => room.area).toSet(), {'和平精英'});
+      expect(rooms.map((room) => room.areaId).toSet(), {'1010032,1'}, reason: 'id_str,partition_type');
     });
   });
 
@@ -1085,8 +1089,8 @@ void main() {
       final fixture = _sample('S04-enter-live-game');
       final parsed = DouyinApi.enter(fixture.body, webRid: '128200725053');
       expect(
-        (parsed.room.area, parsed.room.isLiveNow, parsed.room.restriction),
-        ('英雄联盟手游', true, LiveRestriction.none),
+        (parsed.room.area, parsed.room.areaId, parsed.room.isLiveNow, parsed.room.restriction),
+        ('英雄联盟手游', '1010023,1', true, LiveRestriction.none),
       );
       expect(parsed.roomId, '7691363078381833000');
       expect(DouyinApi.qualities(parsed.streamUrl).map((quality) => quality.id), isNotEmpty);

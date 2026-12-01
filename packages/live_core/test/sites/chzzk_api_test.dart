@@ -302,9 +302,11 @@ void main() {
       ChzzkApi.checkArea(ChzzkApi.popularArea);
       ChzzkApi.checkArea(_recordedCatalog().first.children.first);
       ChzzkApi.checkArea(const LiveArea(platform: 'chzzk', areaType: 'GAME', areaId: 'Mount_&_Blade2_Bannerlord'));
+      ChzzkApi.checkArea(const LiveArea(platform: 'chzzk', areaId: 'GAME,League_of_Legends'));
       for (final area in [
         const LiveArea(platform: 'chzzk', areaType: 'directory', areaId: 'League_of_Legends'),
         const LiveArea(platform: 'chzzk', areaId: 'League_of_Legends'),
+        const LiveArea(platform: 'chzzk', areaType: 'ETC', areaId: 'GAME,League_of_Legends'),
         const LiveArea(platform: 'chzzk', areaType: 'GAME'),
         const LiveArea(platform: 'chzzk', areaType: 'GAME', areaId: 'a/b'),
         const LiveArea(platform: 'chzzk', areaType: 'GAME', areaId: '..'),
@@ -320,6 +322,11 @@ void main() {
     test("an area's lives are v2/categories/<type>/<id>/lives, the id path-encoded (S02)", () {
       const lol = LiveArea(platform: 'chzzk', areaType: 'GAME', areaId: 'League_of_Legends');
       expect(ChzzkApi.livesUrl(lol, null), _sample('S02-category-lives-p1').url);
+      expect(
+        ChzzkApi.livesUrl(const LiveArea(platform: 'chzzk', areaId: 'GAME,League_of_Legends'), null),
+        _sample('S02-category-lives-p1').url,
+        reason: "a room's own area has no areaType",
+      );
       final cursor = ChzzkApi.encodeCursor(21, 21339818);
       expect(ChzzkApi.livesUrl(lol, cursor).path, _sample('S02-category-lives-p2').url.path);
       expect(ChzzkApi.livesUrl(lol, cursor).queryParameters, _sample('S02-category-lives-p2').url.queryParameters);
@@ -827,7 +834,7 @@ void main() {
       expect(room.introduction, owner.description);
       expect(room.onlineViewers, '11370');
       expect(room.notice, ChzzkApi.timeMachineNotice);
-      expect(room.area, 'Grand Theft Auto V');
+      expect((room.area, room.areaId), ('Grand Theft Auto V', 'GAME,Grand_Theft_Auto_V'), reason: 'liveCategory');
       expect(room.startedAt, DateTime.utc(2026, 9, 27, 8, 52, 4));
       expect(room.restriction, LiveRestriction.none);
       expect(room.totalViewers, '', reason: '20-3: accumulateCount is 0 while live');

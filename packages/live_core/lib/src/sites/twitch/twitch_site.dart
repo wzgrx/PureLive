@@ -353,12 +353,13 @@ final class TwitchSite extends LiveSite
 
   /// The streams of the directory `category.shortName` (its slug), fetched
   /// 100 at a time and paged locally (8-10), in the chosen languages (8-3).
-  /// An unknown directory is `NotFound` (8-6). An area without a slug has
-  /// no streams, without a request (3.x asked for an empty slug and got
-  /// none).
+  /// An unknown directory is `NotFound` (8-6). A room's directly built area
+  /// has no `shortName`: its `areaId` is the slug (the game slug),
+  /// so it falls back to that. An area with neither has no streams, without
+  /// a request (3.x asked for an empty slug and got none).
   @override
   Future<List<LiveRoom>> getCategoryRooms(LiveArea category, {int page = 1, int pageSize = 30}) async {
-    final slug = category.shortName.trim();
+    final slug = category.shortName.trim().isEmpty ? category.areaId.trim() : category.shortName.trim();
     if (slug.isEmpty) return const [];
     final languages = _chosenLanguages();
     return await _page('area|$slug|${languages.join(',')}', page: page, pageSize: pageSize, (cursor) async {

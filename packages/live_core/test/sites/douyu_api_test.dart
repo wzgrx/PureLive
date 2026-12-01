@@ -298,6 +298,8 @@ void main() {
         expect(detail.rid, room['danmakuData']);
         expect(detail.room.roomId, requested, reason: 'a follow keeps the id it was made with');
         expect(detail.room.isLiveNow, legacy['isLiveRoomPayload']);
+        final rawRoom = (jsonDecode(fixture.body) as Map<String, dynamic>)['room'] as Map;
+        expect(detail.room.areaId, rawRoom['cate2_id']?.toString(), reason: 'cate2_id, as /betard gives it');
         expect(room.containsKey('startedAt'), isFalse);
         expect(detail.room.toJson().containsKey('startedAt'), detail.room.isLiveNow, reason: name);
       });

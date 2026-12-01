@@ -218,6 +218,15 @@ void main() {
       expect(setup.http.requests, hasLength(1));
     });
 
+    test('a directly built area (no areaType) filters by its category id under type 1', () async {
+      final setup = _setup(['S02-list-game']);
+      final rooms = await setup.site.getCategoryRooms(const LiveArea(platform: 'acfun', areaId: '1', areaName: '游戏'));
+      expect(rooms, hasLength(8));
+      expect(jsonDecode(setup.http.requests.single.url.queryParameters['filters']!) as List, [
+        {'filterType': 1, 'filterId': 1},
+      ]);
+    });
+
     test('the cursor chain: page 2 by the opaque cursor, the catalog does not reset it, page sizes are sent', () async {
       final http = _Scripted((request) {
         final cursor = request.url.queryParameters['pcursor']!;

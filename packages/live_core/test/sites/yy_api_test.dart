@@ -380,6 +380,7 @@ void main() {
       _expectParity(room.toJson(), expected, changed: {'area'});
       expect(expected['area'], 'other');
       expect(room.area, isEmpty);
+      expect(room.areaId, isNull, reason: '`other` names no area');
       _expectTitle(room.title, expected['title']);
       expect(room.danmakuData.toString(), expected['danmakuData']);
       expect(room.danmakuData, const YyDanmakuArgs(topSid: 22490906, subSid: 22490906));
@@ -398,7 +399,9 @@ void main() {
         reason: '`other` names no area',
       );
       final dance = fixture.body.replaceFirst('"biz": "other"', '"biz": "dance"');
-      expect(YyApi.liveDetail(dance, requestedId: '22490906', areaNames: const {'dance': '热舞'})!.area, '热舞');
+      final danceRoom = YyApi.liveDetail(dance, requestedId: '22490906', areaNames: const {'dance': '热舞'})!;
+      expect(danceRoom.area, '热舞');
+      expect(danceRoom.areaId, 'dance', reason: 'the area listing module`s biz');
       expect(YyApi.liveDetail(dance, requestedId: '22490906')!.area, '舞蹈', reason: 'C-21 preset; 3.x showed `dance`');
     });
 

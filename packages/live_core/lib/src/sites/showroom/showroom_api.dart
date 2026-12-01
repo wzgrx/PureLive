@@ -141,6 +141,7 @@ final class ShowroomLive {
     required this.name,
     required this.cover,
     required this.genreName,
+    required this.genreId,
     this.followers,
     this.views,
     this.telop = '',
@@ -162,6 +163,9 @@ final class ShowroomLive {
 
   /// The live's own `genre_name` (Japanese, `ミュージック`).
   final String genreName;
+
+  /// `genre_id` (`0` is Popularity).
+  final String genreId;
 
   /// `follower_num`.
   final int? followers;
@@ -232,6 +236,7 @@ typedef ShowroomProfile = ({
   String name,
   String cover,
   String genreName,
+  String genreId,
   int? followers,
   int? views,
   String description,
@@ -357,13 +362,14 @@ abstract final class ShowroomApi {
 
   static ShowroomLive _live(Map<String, dynamic> row) {
     final roomId = _positive(row['room_id'], 'room_id');
-    _count(row['genre_id'], 'genre_id of $roomId');
+    final genreId = _count(row['genre_id'], 'genre_id of $roomId');
     return ShowroomLive(
       roomId: roomId,
       roomUrlKey: _key(row['room_url_key'], 'room_url_key of $roomId'),
       name: _text(row['main_name'], 'main_name of $roomId'),
       cover: _image(row['image_square'] ?? row['image']),
       genreName: _optionalText(row['genre_name'], 'genre_name of $roomId'),
+      genreId: '$genreId',
       followers: _optionalCount(row['follower_num'], 'follower_num of $roomId'),
       views: _optionalCount(row['view_num'], 'view_num of $roomId'),
       telop: _optionalText(row['telop'], 'telop of $roomId'),
@@ -425,6 +431,7 @@ abstract final class ShowroomApi {
       avatar: live.cover,
       cover: live.cover,
       area: live.genreName,
+      areaId: live.genreId,
       followers: live.followers == null ? '' : '${live.followers}',
       watching: audience,
       totalViewers: audience,
@@ -506,6 +513,7 @@ abstract final class ShowroomApi {
       name: _text(data['main_name'] ?? data['room_name'], 'room/profile main_name'),
       cover: _image(data['image_square']),
       genreName: _optionalText(data['genre_name'], 'room/profile genre_name'),
+      genreId: '${_count(data['genre_id'], 'room/profile genre_id')}',
       followers: _optionalCount(data['follower_num'], 'room/profile follower_num'),
       views: _optionalCount(data['view_num'], 'room/profile view_num'),
       description: _optionalText(data['description'], 'room/profile description'),
@@ -598,6 +606,7 @@ abstract final class ShowroomApi {
       avatar: profile.cover,
       cover: profile.cover,
       area: profile.genreName,
+      areaId: profile.genreId,
       followers: profile.followers == null ? '' : '${profile.followers}',
       watching: audience,
       totalViewers: audience,

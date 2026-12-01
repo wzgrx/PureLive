@@ -207,12 +207,17 @@ final class AcfunSite extends LiveSite
     );
   }
 
+  /// The filter type every AcFun area is under: a room's area has only its
+  /// category id, not the type `channel/list` files it under.
+  static const int _defaultFilterType = 1;
+
   /// The `filters` of [category]: null for the recommendations (no area, or
   /// a stored `全部`). An area of another platform, or without numeric ids,
-  /// is `NotFound`.
+  /// is `NotFound`. A directly built area (no `areaType`) uses
+  /// [_defaultFilterType], so its category id alone can open its page.
   static String? _filters(LiveArea? category) {
     if (category == null) return null;
-    final type = jsonCount(category.areaType);
+    final type = category.areaType.trim().isEmpty ? _defaultFilterType : jsonCount(category.areaType);
     final area = jsonCount(category.areaId);
     final platform = category.platform.trim().toLowerCase();
     if (type == null || area == null || (platform.isNotEmpty && platform != _site)) {

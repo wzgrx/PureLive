@@ -167,6 +167,7 @@ final class LiveRoom {
     this.avatar = '',
     this.cover = '',
     this.area,
+    this.areaId,
     this.watching = '0',
     this.audienceMetricType,
     this.popularity = '',
@@ -235,6 +236,7 @@ final class LiveRoom {
       avatar: text('avatar') ?? '',
       cover: text('cover') ?? '',
       area: text('area') ?? '',
+      areaId: text('areaId'),
       watching: watching,
       audienceMetricType: metric ?? AudienceMetricType.unknown,
       popularity: popularity,
@@ -291,6 +293,11 @@ final class LiveRoom {
 
   /// Area (category) name.
   final String? area;
+
+  /// Area (category) id as the platform's API returns it; null when the
+  /// response does not give one. Lets a room page open its area directly
+  /// instead of looking the area up by name.
+  final String? areaId;
 
   /// The single audience field of older records and backups; `'0'` is the
   /// old default and not a measurement.
@@ -609,6 +616,7 @@ final class LiveRoom {
       avatar: prefer(incoming.avatar, avatar),
       cover: prefer(incoming.cover, cover),
       area: preferNullable(incoming.area, area),
+      areaId: preferNullable(incoming.areaId, areaId),
       watching: prefer(incoming.watching, watching),
       audienceMetricType: given != null && given != AudienceMetricType.unknown ? given : audienceMetricType,
       popularity: prefer(incoming.popularity, popularity),
@@ -663,6 +671,7 @@ final class LiveRoom {
     return copyWith(
       title: title.trim().isEmpty && detail.title.trim().isNotEmpty ? detail.title : title,
       area: (area ?? '').isEmpty ? detail.area : area,
+      areaId: (areaId ?? '').trim().isEmpty ? detail.areaId : areaId,
       nick: nick.trim().isEmpty ? detail.nick : nick,
       avatar: avatar.trim().isEmpty ? detail.avatar : avatar,
       cover: cover.trim().isEmpty ? detail.cover : cover,
@@ -678,6 +687,7 @@ final class LiveRoom {
     String? avatar,
     String? cover,
     String? area,
+    String? areaId,
     String? watching,
     AudienceMetricType? audienceMetricType,
     String? popularity,
@@ -709,6 +719,7 @@ final class LiveRoom {
     avatar: avatar ?? this.avatar,
     cover: cover ?? this.cover,
     area: area ?? this.area,
+    areaId: areaId ?? this.areaId,
     watching: watching ?? this.watching,
     audienceMetricType: audienceMetricType ?? this.audienceMetricType,
     popularity: popularity ?? this.popularity,
@@ -747,6 +758,7 @@ final class LiveRoom {
     'avatar': avatar,
     'cover': cover,
     'area': area,
+    'areaId': ?areaId,
     'watching': watching,
     'audienceMetricType': effectiveAudienceMetricType.name,
     'popularity': popularity,

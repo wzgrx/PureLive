@@ -44,7 +44,7 @@ List<Map<String, dynamic>> _maps(Object? value) => (value! as List).cast<Map<Str
 /// 3.x put the media headers on every card (`httpHeaders`), where only
 /// IPTV's are read (3.x's PlaybackHeaderResolver built 17LIVE's itself);
 /// they now travel on every line.
-const _headersMoved = {'httpHeaders'};
+const _headersMoved = {'httpHeaders', 'area'};
 
 /// Keys M4.U added to a live room: `startedAt` (33-7) and `restriction`
 /// (unified rule). 3.x wrote neither; they are written only when set.
@@ -239,7 +239,7 @@ void main() {
       expect(room.totalViewers, '', reason: 'the rows have no viewerCount');
       expect(room.followers, '', reason: 'the rows have no followerCount');
       expect(room.watching, '');
-      expect(room.area, '');
+      expect((room.area, room.areaId), ('日本', 'JP'), reason: 'the row region JP');
       expect(room.cover, startsWith('https://cdn.17app.co/snapshot/'));
       expect(room.avatar, startsWith('https://cdn.17app.co/'));
     });
