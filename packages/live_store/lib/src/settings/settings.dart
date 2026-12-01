@@ -81,6 +81,16 @@ abstract final class Settings {
   /// Switch an ended or unrecoverable live room to another online follow.
   static const autoSwitchLiveFollows = BoolSetting('autoSwitchLiveFollows', section: 'app', defaultValue: false);
 
+  /// Revalidate offline/unknown follows after the current live input fails.
+  static const autoSwitchProbeAllFollows = BoolSetting(
+    'autoSwitchProbeAllFollows',
+    section: 'app',
+    defaultValue: false,
+  );
+
+  /// Optional second-level candidate source; a new/updated install stops by default.
+  static const autoSwitchFallback = JsonSetting('autoSwitchFallback', section: 'app', defaultValue: {'mode': 'stop'});
+
   /// Opt-in simultaneous audio in multiview; each cell keeps its room volume.
   static const multiviewMixAudio = BoolSetting('multiviewMixAudio', section: 'app', defaultValue: false);
 
@@ -2162,6 +2172,8 @@ abstract final class Settings {
     skippedUpdateVersion,
     enableFullScreenDefault,
     autoSwitchLiveFollows,
+    autoSwitchProbeAllFollows,
+    autoSwitchFallback,
     multiviewMixAudio,
     multiviewProjectionDisplay,
     showSplashPage,
