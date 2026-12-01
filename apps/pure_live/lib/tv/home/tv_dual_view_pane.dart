@@ -8,6 +8,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/rooms/playback_interruption.dart';
 import 'package:pure_live/tv/room/tv_live_play_page.dart' show tvEngineConfig;
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/wallpaper/tv_wallpaper_layer.dart';
@@ -54,6 +55,7 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
       danmakuFor: danmaku.connectionFor,
       danmakuSupports: (_) => false,
       store: store,
+      interruptions: PlaybackInterruptionRegistry.instance,
       mobile: true,
       maxCells: 2,
       initialLayout: MultiviewLayout.dual,

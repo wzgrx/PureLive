@@ -28,6 +28,7 @@ import 'package:pure_live/shared/remote/playback_remote.dart';
 import 'package:pure_live/shared/remote/playback_target.dart';
 import 'package:pure_live/shared/rooms/auto_room_switch.dart';
 import 'package:pure_live/shared/rooms/playback_hud.dart';
+import 'package:pure_live/shared/rooms/playback_interruption.dart';
 import 'package:pure_live/shared/rooms/playback_lines.dart';
 import 'package:pure_live/shared/rooms/room_gain.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
@@ -106,6 +107,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   StreamSubscription<List<LiveRoom>>? _queueRotationEdits;
   StreamSubscription<PlaybackState>? _autoRoomStates;
   PlaybackSession? _session;
+  final _retired = Completer<void>();
+  final Set<Future<void>> _pendingRetirements = {};
   late final Future<void> _wallpaperReady;
   RoomBackgroundPolicy? _background;
   String? _problem;
@@ -158,6 +161,9 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     // Music gives the speakers to the room.
     unawaited(yieldMusicToOtherPlayback(ref));
     final arguments = widget.route.arguments;
+    if (arguments case LiveRoomArgs(:final onRetire)) {
+      onRetire?.call(_retired.future);
+    }
     final (room, list) = switch (arguments) {
       final TvRoomArgs args => (args.room, args.playlist),
       LiveRoomArgs(:final room, :final playlist) => (room, playlist),
@@ -195,6 +201,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       siteOf: ref.read(sitesProvider).maybeOf,
       maySwitch: () =>
           !_rotation.active &&
+          !(_controller?.interruptionHeld ?? false) &&
           mounted &&
           _controller?.sleepDeadline == null &&
           !(_controller?.sleepTimerFinished ?? false) &&
@@ -211,7 +218,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       },
       onExhausted: () => AppNavigator.toast(i18n('auto_room_switch_stopped')),
     );
-    liveRouteObserver.currentRoute.addListener(_syncAutoRoomSwitch);
+    liveRouteObserver.topPage.addListener(_syncAutoRoomSwitch);
+    liveRouteObserver.openPopups.addListener(_syncAutoRoomSwitch);
     _open(_playlist[_index]);
   }
 
@@ -236,6 +244,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       danmaku: danmaku.connectionFor(site.id),
       danmakuSupported: danmaku.supports(site.id),
       store: store,
+      interruptions: PlaybackInterruptionRegistry.instance,
       // A TV box plays at full volume; the TV's own volume governs.
       mobile: defaultTargetPlatform == TargetPlatform.android,
       toast: (message) => AppNavigator.toast(message),
@@ -276,6 +285,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
         !_superChatPanel &&
         (ModalRoute.isCurrentOf(context) ?? true) &&
         controller != null &&
+        !controller.interruptionHeld &&
         !controller.isArchive &&
         !controller.switching &&
         !controller.switchingLine &&
@@ -550,7 +560,14 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _controller = null;
     final session = _session;
     _session = null;
-    return session?.waitForResourceRelease() ?? Future<void>.value();
+    final pending = session?.waitForResourceRelease() ?? Future<void>.value();
+    _pendingRetirements.add(pending);
+    unawaited(
+      pending.then<void>((_) {
+        _pendingRetirements.remove(pending);
+      }, onError: (Object _, StackTrace _) {}),
+    );
+    return pending;
   }
 
   @override
@@ -560,11 +577,23 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _rotation.dispose();
     if (_remoteTarget case final target?) _remote?.unregister(target);
     _autoRoomSwitch?.dispose();
-    liveRouteObserver.currentRoute.removeListener(_syncAutoRoomSwitch);
+    liveRouteObserver.topPage.removeListener(_syncAutoRoomSwitch);
+    liveRouteObserver.openPopups.removeListener(_syncAutoRoomSwitch);
     _hideControls?.cancel();
     _hideBanner?.cancel();
     _debounce?.cancel();
     unawaited(TvWallpaperVideo.releaseAfter(_closeRoom()));
+    unawaited(
+      Future.wait(_pendingRetirements.toList()).then<void>(
+        (_) {
+          _retired.complete();
+        },
+        onError: (Object error, StackTrace stack) {
+          unawaited(_retired.future.catchError((Object _) {}));
+          _retired.completeError(error, stack);
+        },
+      ),
+    );
     _keys.dispose();
     _firstControl.dispose();
     _superChatFocus.dispose();

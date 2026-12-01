@@ -37,7 +37,9 @@ import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/routes/tv_router.dart';
 import 'package:pure_live/shared/background/custom_background.dart';
 import 'package:pure_live/shared/images.dart';
+import 'package:pure_live/shared/rooms/foreground_room_open.dart';
 import 'package:pure_live/shared/rooms/foreground_room_scheduler.dart';
+import 'package:pure_live/shared/rooms/playback_interruption.dart';
 import 'package:pure_live/tv/tv_app.dart';
 
 /// The app (3.x `MyApp`): theme, language, text size and the shared
@@ -86,6 +88,28 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
   late final FontLibrary _fonts;
   VoidCallback? _stopHomeWatch;
   ForegroundRoomScheduler? _roomScheduler;
+  ForegroundRoomOpener? _roomOpener;
+  bool get _foreground =>
+      WidgetsBinding.instance.lifecycleState == null ||
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  void _roomConditionsChanged() => _roomOpener?.conditionsChanged();
+  bool _mayOpenRoom() {
+    if (!mounted || liveRouteObserver.openPopups.value != 0) return false;
+    return const {
+      RoutePath.kInitial,
+      RoutePath.kLivePlay,
+      RoutePath.kMultiview,
+      RoutePath.kFavorite,
+      RoutePath.kFavoriteAreas,
+      RoutePath.kPopular,
+      RoutePath.kAreas,
+      RoutePath.kAreaRooms,
+      RoutePath.kSearch,
+      RoutePath.kHistory,
+      RoutePath.kToolbox,
+    }.contains(_router.routeInformationProvider.value.uri.path);
+  }
+
   final Completer<void> _startupCancelled = Completer();
 
   @override
@@ -99,6 +123,8 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
     imageCacheEpoch.addListener(_imagesCleared);
     _fonts = ref.read(fontLibraryProvider)..addListener(_imagesCleared);
     WidgetsBinding.instance.addObserver(this);
+    liveRouteObserver.topPage.addListener(_roomConditionsChanged);
+    liveRouteObserver.openPopups.addListener(_roomConditionsChanged);
     // F.1c: the room switcher's refresh is the follows' silent full refresh
     // (3.x `refresh_favorite_rooms`).
     // B05: its last refresh time and failures show on the button.
@@ -182,42 +208,56 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
   }
 
   void _startRoomSchedules() {
+    _roomScheduler?.dispose();
+    unawaited(_roomOpener?.dispose());
     final store = ref.read(storeProvider).roomSchedules;
-    final state = WidgetsBinding.instance.lifecycleState;
+    final opener = _roomOpener = ForegroundRoomOpener(
+      registry: PlaybackInterruptionRegistry.instance,
+      currentPage: () => liveRouteObserver.topPageRoute,
+      foreground: () => mounted && _foreground,
+      canOpen: _mayOpenRoom,
+      navigate: (room, replace) {
+        if (!mounted || ref.read(sitesProvider).maybeOf(room.platform) == null) {
+          throw StateError('Scheduled destination unavailable');
+        }
+        var retirement = Future<void>.value();
+        Object? retirementError;
+        StackTrace? retirementStack;
+        final arguments = LiveRoomArgs(
+          room: room,
+          appointment: true,
+          onRetire: (future) {
+            retirement = future.then<void>(
+              (_) {},
+              onError: (Object error, StackTrace stack) {
+                retirementError = error;
+                retirementStack = stack;
+              },
+            );
+          },
+        );
+        final closed = replace
+            ? AppNavigator.offAndToNamed<void>(RoutePath.kLivePlay, arguments: arguments)
+            : AppNavigator.toNamed<void>(RoutePath.kLivePlay, arguments: arguments);
+        Future<void> retired() async {
+          await closed;
+          await retirement;
+          if (retirementError != null) Error.throwWithStackTrace(retirementError!, retirementStack!);
+        }
+
+        return (applied: WidgetsBinding.instance.endOfFrame, retired: retired());
+      },
+    );
     _roomScheduler =
         ForegroundRoomScheduler(
             schedules: store.watch(),
             claim: store.claimDue,
             releaseClaim: store.releaseClaim,
             failClaim: store.failClaim,
-            canOpen: () {
-              if (!mounted || liveRouteObserver.openPopups.value != 0) return false;
-              final path = _router.routeInformationProvider.value.uri.path;
-              return path == RoutePath.kInitial || path == RoutePath.kLivePlay;
-            },
-            openRoom: (room) async {
-              if (!mounted || ref.read(sitesProvider).maybeOf(room.platform) == null) {
-                throw StateError('Scheduled destination unavailable');
-              }
-              final top = liveRouteObserver.topPage.value;
-              final previousAppointment =
-                  top?.name == RoutePath.kLivePlay &&
-                  switch (top?.arguments) {
-                    LiveRoomArgs(appointment: true) => true,
-                    _ => false,
-                  };
-              final arguments = LiveRoomArgs(room: room, appointment: true);
-              unawaited(
-                previousAppointment
-                    ? AppNavigator.offAndToNamed<void>(RoutePath.kLivePlay, arguments: arguments)
-                    : AppNavigator.toNamed<void>(RoutePath.kLivePlay, arguments: arguments),
-              );
-              // Dispatch is complete when navigation is applied, not when
-              // the viewer eventually closes the scheduled room.
-              await WidgetsBinding.instance.endOfFrame;
-            },
+            canOpen: _mayOpenRoom,
+            openRoom: opener.open,
           )
-          ..setForeground(value: state == null || state == AppLifecycleState.resumed)
+          ..setForeground(value: _foreground)
           ..start();
   }
 
@@ -225,6 +265,9 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
   void dispose() {
     _startupCancelled.complete();
     _roomScheduler?.dispose();
+    unawaited(_roomOpener?.dispose());
+    liveRouteObserver.topPage.removeListener(_roomConditionsChanged);
+    liveRouteObserver.openPopups.removeListener(_roomConditionsChanged);
     WidgetsBinding.instance.removeObserver(this);
     _stopPageToasts?.call();
     _stopHomeWatch?.call();
@@ -245,6 +288,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _roomScheduler?.setForeground(value: state == AppLifecycleState.resumed);
+    _roomOpener?.conditionsChanged();
     if (state == AppLifecycleState.resumed) unawaited(TvDevice.detect());
   }
 
@@ -265,7 +309,10 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
     _router = tv ? buildTvRouter() : buildAppRouter();
     AppNavigator.router = _router;
     _stopPageToasts = closeToastsOnNewPage(_router, () => _messenger.currentState);
-    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      old.dispose();
+      if (mounted) _startRoomSchedules();
+    });
   }
 
   /// Loads the words when the language changes (3.x `context.setLocale`).

@@ -695,6 +695,7 @@ class PlayerBottomBar extends ConsumerWidget {
       builder: (context, snapshot) {
         final paused =
             snapshot.data?.status == PlaybackStatus.paused ||
+            snapshot.data?.status == PlaybackStatus.stopped ||
             controller.isArchive && snapshot.data?.status == PlaybackStatus.completed;
         return VideoIconButton(
           key: const ValueKey('live-play-pause'),

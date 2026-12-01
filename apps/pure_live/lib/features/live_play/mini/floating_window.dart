@@ -47,13 +47,23 @@ class _FloatingRoomLayerState extends State<FloatingRoomLayer> {
   late final FloatingRoom _room = widget.room ?? FloatingRoom.instance;
   final GlobalKey<OverlayState> _overlay = GlobalKey();
   OverlayEntry? _entry;
+  RoomRuntime? _observedRuntime;
+  void _runtimeChanged() {
+    final runtime = _room.runtime;
+    if (!identical(runtime, _observedRuntime)) {
+      _observedRuntime?.controller.removeListener(_changed);
+      _observedRuntime = runtime;
+      runtime?.controller.addListener(_changed);
+    }
+    _changed();
+  }
 
   @override
   void initState() {
     super.initState();
     _room
       ..attachLayer()
-      ..addListener(_changed);
+      ..addListener(_runtimeChanged);
     liveRouteObserver.openPopups.addListener(_changed);
     liveRouteObserver.currentRoute.addListener(_changed);
     PictureInPicture.active.addListener(_changed);
@@ -76,12 +86,13 @@ class _FloatingRoomLayerState extends State<FloatingRoomLayer> {
   @override
   void dispose() {
     _room
-      ..removeListener(_changed)
+      ..removeListener(_runtimeChanged)
       ..detachLayer();
     liveRouteObserver.openPopups.removeListener(_changed);
     liveRouteObserver.currentRoute.removeListener(_changed);
     PictureInPicture.active.removeListener(_changed);
     OverlayWindow.active.removeListener(_overlayChanged);
+    _observedRuntime?.controller.removeListener(_changed);
     _entry?.remove();
     _entry?.dispose();
     super.dispose();
@@ -115,6 +126,7 @@ class _FloatingRoomLayerState extends State<FloatingRoomLayer> {
     // Hidden, not stopped, while a menu, dialog or sheet is open (3.x
     // `PopupAwareVisibility`).
     final hidden =
+        runtime.controller.interruptionHeld ||
         liveRouteObserver.openPopups.value > 0 && !PictureInPicture.active.value && !OverlayWindow.active.value;
     return Offstage(
       offstage: hidden,
