@@ -175,6 +175,7 @@ final class LiveRoom {
     this.followers = '0',
     this.liveStatus,
     DateTime? startedAt,
+    String? broadcastId,
     this.restriction,
     String? introduction,
     String? notice,
@@ -195,6 +196,7 @@ final class LiveRoom {
        introduction = stripInvisiblePlaceholdersOrNull(introduction),
        notice = stripInvisiblePlaceholdersOrNull(notice),
        startedAt = startedAt?.toUtc(),
+       broadcastId = _publicBroadcastId(broadcastId),
        httpHeaders = HttpHeaderPolicy.normalize(httpHeaders),
        tagIds = List.unmodifiable(tagIds);
 
@@ -243,6 +245,7 @@ final class LiveRoom {
       followers: text('followers') ?? '0',
       liveStatus: _statusFromJson(json),
       startedAt: _timeFromJson(json['startedAt']),
+      broadcastId: _publicBroadcastId(json['broadcastId']),
       restriction: json['restriction'] == null ? null : LiveRestriction.fromName(json['restriction']),
       notice: text('notice') ?? '',
       introduction: text('introduction') ?? '',
@@ -317,6 +320,11 @@ final class LiveRoom {
   /// When the current broadcast (or the replayed one) started, UTC; null
   /// when the response did not say or the room is not on.
   final DateTime? startedAt;
+
+  /// Public id of the current broadcast, separate from the stable streamer
+  /// identity. Never a media URL, token or signature. Optional for adapters
+  /// whose public response does not identify an individual broadcast.
+  final String? broadcastId;
 
   /// What keeps the current broadcast from simply playing. Null means the
   /// response did not say (a light status refresh, a record older than
@@ -595,10 +603,14 @@ final class LiveRoom {
     String? preferNullable(String? incoming, String? current) =>
         incoming == null || incoming.trim().isEmpty ? current : incoming;
     final given = incoming.audienceMetricType;
-    final sameBroadcast = switch ((liveStatus, incoming.liveStatus)) {
+    final sameState = switch ((liveStatus, incoming.liveStatus)) {
       (_, null || LiveStatus.unknown) || (null || LiveStatus.unknown, _) => true,
       (final current, final next) => current == next,
     };
+    // A light refresh can remain live while naming a different movie. A
+    // first known id also cannot authenticate a legacy timestamp without id.
+    final knownIdChanged = broadcastId != null && incoming.broadcastId != null && incoming.broadcastId != broadcastId;
+    final sameBroadcast = sameState && (incoming.broadcastId == null || incoming.broadcastId == broadcastId);
     return LiveRoom(
       roomId: roomId,
       platform: platform,
@@ -617,12 +629,13 @@ final class LiveRoom {
       followers: prefer(incoming.followers, followers),
       liveStatus: incoming.liveStatus ?? liveStatus,
       startedAt: incoming.startedAt ?? (sameBroadcast ? startedAt : null),
-      restriction: incoming.restriction ?? (sameBroadcast ? restriction : null),
+      broadcastId: incoming.broadcastId ?? (sameBroadcast ? broadcastId : null),
+      restriction: incoming.restriction ?? (sameState && !knownIdChanged ? restriction : null),
       introduction: preferNullable(incoming.introduction, introduction),
       notice: preferNullable(incoming.notice, notice),
       broadcastInfo: incoming.broadcastInfo ?? (sameBroadcast ? broadcastInfo : null),
-      data: incoming.data ?? data,
-      danmakuData: incoming.danmakuData ?? danmakuData,
+      data: incoming.data ?? (sameBroadcast ? data : null),
+      danmakuData: incoming.danmakuData ?? (sameBroadcast ? danmakuData : null),
       epgId: preferNullable(incoming.epgId, epgId),
       currentProgramme: preferNullable(incoming.currentProgramme, currentProgramme),
       currentProgrammeDescription: preferNullable(incoming.currentProgrammeDescription, currentProgrammeDescription),
@@ -686,6 +699,7 @@ final class LiveRoom {
     String? followers,
     LiveStatus? liveStatus,
     DateTime? startedAt,
+    String? broadcastId,
     LiveRestriction? restriction,
     String? introduction,
     String? notice,
@@ -699,45 +713,50 @@ final class LiveRoom {
     Map<String, String>? httpHeaders,
     int? lastWatchedAt,
     List<String>? tagIds,
-  }) => LiveRoom(
-    roomId: roomId,
-    platform: platform,
-    userId: userId ?? this.userId,
-    link: link ?? this.link,
-    title: title ?? this.title,
-    nick: nick ?? this.nick,
-    avatar: avatar ?? this.avatar,
-    cover: cover ?? this.cover,
-    area: area ?? this.area,
-    watching: watching ?? this.watching,
-    audienceMetricType: audienceMetricType ?? this.audienceMetricType,
-    popularity: popularity ?? this.popularity,
-    onlineViewers: onlineViewers ?? this.onlineViewers,
-    totalViewers: totalViewers ?? this.totalViewers,
-    followers: followers ?? this.followers,
-    liveStatus: liveStatus ?? this.liveStatus,
-    startedAt: startedAt ?? this.startedAt,
-    restriction: restriction ?? this.restriction,
-    introduction: introduction ?? this.introduction,
-    notice: notice ?? this.notice,
-    broadcastInfo: broadcastInfo ?? this.broadcastInfo,
-    data: data ?? this.data,
-    danmakuData: danmakuData ?? this.danmakuData,
-    epgId: epgId ?? this.epgId,
-    currentProgramme: currentProgramme ?? this.currentProgramme,
-    currentProgrammeDescription: currentProgrammeDescription ?? this.currentProgrammeDescription,
-    catchUp: catchUp ?? this.catchUp,
-    httpHeaders: httpHeaders ?? this.httpHeaders,
-    lastWatchedAt: lastWatchedAt ?? this.lastWatchedAt,
-    tagIds: tagIds ?? this.tagIds,
-  );
+  }) {
+    final nextBroadcast = _publicBroadcastId(broadcastId) ?? this.broadcastId;
+    final sameBroadcast = nextBroadcast == this.broadcastId;
+    return LiveRoom(
+      roomId: roomId,
+      platform: platform,
+      userId: userId ?? this.userId,
+      link: link ?? this.link,
+      title: title ?? this.title,
+      nick: nick ?? this.nick,
+      avatar: avatar ?? this.avatar,
+      cover: cover ?? this.cover,
+      area: area ?? this.area,
+      watching: watching ?? this.watching,
+      audienceMetricType: audienceMetricType ?? this.audienceMetricType,
+      popularity: popularity ?? this.popularity,
+      onlineViewers: onlineViewers ?? this.onlineViewers,
+      totalViewers: totalViewers ?? this.totalViewers,
+      followers: followers ?? this.followers,
+      liveStatus: liveStatus ?? this.liveStatus,
+      startedAt: startedAt ?? (sameBroadcast ? this.startedAt : null),
+      broadcastId: nextBroadcast,
+      restriction: restriction ?? (this.broadcastId == null || sameBroadcast ? this.restriction : null),
+      introduction: introduction ?? this.introduction,
+      notice: notice ?? this.notice,
+      broadcastInfo: broadcastInfo ?? (sameBroadcast ? this.broadcastInfo : null),
+      data: data ?? (sameBroadcast ? this.data : null),
+      danmakuData: danmakuData ?? (sameBroadcast ? this.danmakuData : null),
+      epgId: epgId ?? this.epgId,
+      currentProgramme: currentProgramme ?? this.currentProgramme,
+      currentProgrammeDescription: currentProgrammeDescription ?? this.currentProgrammeDescription,
+      catchUp: catchUp ?? this.catchUp,
+      httpHeaders: httpHeaders ?? this.httpHeaders,
+      lastWatchedAt: lastWatchedAt ?? this.lastWatchedAt,
+      tagIds: tagIds ?? this.tagIds,
+    );
+  }
 
   /// The JSON 3.x reads and writes. `status` and `isRecord` are derived from
   /// the canonical state, so a restored backup never carries a contradiction.
   /// `link` is written too (3.x read it but never wrote it). The v4 keys
-  /// `startedAt` (ISO 8601 UTC) and `restriction` (the name) are written
-  /// only when set, so a room without them writes exactly 3.x's keys; 3.x
-  /// ignores both.
+  /// `startedAt` (ISO 8601 UTC), `restriction` (the name), and the optional
+  /// public `broadcastId` are written only when set. Older clients ignore
+  /// these additive metadata keys.
   Map<String, Object?> toJson() => {
     'roomId': roomId,
     'userId': userId,
@@ -759,6 +778,7 @@ final class LiveRoom {
     'isRecord': isRecord,
     'status': isLiveNow,
     if (startedAt case final at?) 'startedAt': at.toIso8601String(),
+    'broadcastId': ?broadcastId,
     if (restriction case final kind?) 'restriction': kind.name,
     'notice': notice,
     'introduction': introduction,
@@ -821,6 +841,14 @@ final class LiveRoom {
 
   /// The largest time [DateTime] can hold, epoch milliseconds.
   static const int _maxEpochMillis = 8640000000000000;
+
+  static String? _publicBroadcastId(Object? value) {
+    if (value is! String) return null;
+    final id = value.trim();
+    return _broadcastIds.hasMatch(id) ? id : null;
+  }
+
+  static final RegExp _broadcastIds = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
 
   static final RegExp _digits = RegExp(r'^\d+$');
 

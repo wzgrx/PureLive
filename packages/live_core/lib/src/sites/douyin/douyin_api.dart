@@ -494,6 +494,7 @@ abstract final class DouyinApi {
         introduction: _text(owner?['signature']) ?? '',
         notice: '',
         startedAt: live ? _epochSeconds(room['start_time']) ?? _epochSeconds(room['create_time']) : null,
+        broadcastId: live ? _firstId([room['id_str'], room['id']]) : null,
         restriction: live
             ? (_variants(streamUrl).list.isEmpty ? LiveRestriction.unplayable : LiveRestriction.none)
             : null,

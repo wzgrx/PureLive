@@ -581,6 +581,7 @@ abstract final class TwitcastingApi {
     return page.room.copyWith(
       liveStatus: LiveStatus.live,
       startedAt: sameBroadcast ? page.liveStartedAt : null,
+      broadcastId: movie != null && movie > 0 ? '$movie' : null,
       restriction: page.secretWord ? LiveRestriction.password : LiveRestriction.none,
       data: TwitcastingRoomData(live: true, movieId: movie, streams: stream.streams, secretWord: page.secretWord),
       danmakuData: movie == null || movie <= 0
@@ -602,6 +603,7 @@ abstract final class TwitcastingApi {
         link: '$origin/$channel',
         watching: '',
         liveStatus: stream.live ? LiveStatus.live : LiveStatus.offline,
+        broadcastId: stream.live && (stream.movieId ?? 0) > 0 ? '${stream.movieId}' : null,
         data: stream,
       );
 
