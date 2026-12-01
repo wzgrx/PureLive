@@ -64,8 +64,8 @@ def main():
                        'operation','ready','decodedChats','textCharacters','stableSenders','decodedFrames'}
             stages = {'started','native-window','control','control-browser-state','ordinary-video',
                       'directory','room','failed','visible-page-control','done','product-directory','product-categories',
-                      'product-detail','product-native','product-seek','product-native-chat','passive-codec'}
-            if (not isinstance(record, dict) or len(records) >= 20 or
+                      'browser-boundary','product-detail','product-native','product-seek','product-native-chat','passive-codec'}
+            if (not isinstance(record, dict) or len(records) >= 32 or
                     set(record) - allowed or record.get('stage') not in stages):
                 raise RuntimeError('Unexpected probe summary bounds or fields')
             records.append(record)

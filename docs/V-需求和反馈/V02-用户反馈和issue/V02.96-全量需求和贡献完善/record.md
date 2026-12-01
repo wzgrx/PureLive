@@ -384,3 +384,15 @@ TikTok新增可注入guest合同，worker保留原HTTP/链接行为；主app的�
 ## macOS产品实测的字典桥接根因
 
 acdd1c720的Mac产品probe46752463791完成，但XHS分类和TT推荐/分类均ApiChanged。与此前官网正常数据对照后，核实Flutter StandardMessageCodec把平台字典解码为Map<Object?,Object?>，Apple callAsyncJavaScript直接返回该值；两个新适配器错误要求Map<String,dynamic>，在解析kind之前就拒绝。Android/Linux JSON解码和原测试的String类型字典隐藏了问题。新增对象键字典跨适配器回归在旧代码均失败，修复为先检查键全是String再显式Map.from后通过。嵌套业务字段继续逐项校验，不放宽来源、账户、媒体、标识或权限规则。手工probe增加固定白名单原因和操作阶段，不导出网页错误、Cookie、签名URL或正文。接着执行完整14门禁和真实产品复验；本节不将harness完成当播放或消息验收。
+
+## 产品实测R3后的来源、预算和验证边界修复
+
+ede975ce的Mac官网产品probe46757574653证明对象键字典修复已生效：XHS分类可读，但切换列表未确认；TikTok目录错误地返回空表。定位后修正：等待自然请求只占2秒，不再耗尽40秒SDK预算；没有实际成功响应不能构造成功空列表。XHS先等待SDK idle，再切换和校验目标响应，必要时仅补一次官方fetchFeeds(false,true)，不手改query/cursor。observer补initial_load以及Request对象的真实body，忽略未绑定category的prefetch；官网特殊推荐项保留为默认，视频类和其他真实分类仍可选。
+
+TikTok曾漏掉www.tiktok.com同源/webcast响应，现与三个官方regional host一致；按channel/tag保留有限自然快照，避免被侧栏响应覆盖。分类进入实际/live/category/gaming，优先使用自然scene2响应与实际x-tt-logid，最多一次SDK续页。官方{statusCode:-1}明确标记验证中断，绝不native绕过；缺status_code的undefined/字符串与非零业务code分开。只有确实观察到当前SDK网络失败的原URL才可使用受限native回退，同源host与严格path/scene2、账户Cookie拒绝规则保持一致。
+
+独立生成API36 VM中，R1/实验R2使用实际产品Dart适配器及逐run核对SHA的固定SDK脚本，不读账户库。XHS明确返回HTTP461：这是当前环境的风控，已停止同环境反复重试；TT目录SDK未准备好，drawer网络回退得到验证页面，均不记为功能成功。实验诊断曾有一处多余加号导致JS语法错误，已修正；后续每次提交前四份生产JS均执行语法检查，原失败报告保留。没有修改用户代理配置、登录、处理验证码或绕过验证。
+
+可维护离线回归：node tools/release/check_public_guest_contracts.js（Node18+，无网络/账户），直接读取当前嵌入脚本，检查四份语法及五项行为：无自然请求时仍执行SDK、验证sentinel不回退、Request initial_load分类绑定、idle后官方替换、www同源响应。旧预算/Request/idle源码失败与新源码通过日志均保留。XHS领域回归10项、应用平台/视频组合35项通过，两成员分析均No issues found。首次组合命令误指不存在的test/app/video_catalog_test.dart，其加载失败保留；纠正为实际共享feed、页面和platforms测试后通过，不当作产品失败。
+
+Windows ede同源便携包实际显示首页卡片且能进入搜索。自动化焦点/元素绑定失败及非受控输入使键盘和视频验收未被接受；真实D:\Soft安装未操作。Windows2/Android3私有包、完整门禁、实际平台报告均按原SHA保留；不能将它们重标成下一源码。下一步完整14门禁后，用同源Mac复验官方游客响应、详情/播放/消息，再构建最终十包；未完成前不合并master、关闭issue或发布。

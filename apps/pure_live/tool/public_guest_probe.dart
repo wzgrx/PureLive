@@ -17,6 +17,42 @@ import 'package:pure_live/app/desktop/app_window_api.dart';
 import 'package:pure_live/platform/public_guest.dart';
 import 'package:pure_live/platform/tiktok_guest.dart';
 
+const _guestBrowser = PublicGuestBrowser(FixedProxyPolicy());
+Future<Object?> _tracedGuest({
+  required String site,
+  required Uri page,
+  required String capture,
+  required String script,
+  CancelToken? cancel,
+}) async {
+  final value = await _guestBrowser.run(site: site, page: page, capture: capture, script: script, cancel: cancel);
+  if (value is Map<Object?, Object?>) {
+    final kind = value['kind'];
+    final diagnostic = value['diagnostic'];
+    _emit({
+      'site': site,
+      'stage': 'browser-boundary',
+      'result': {
+        if (const {
+          'categories',
+          'catalog',
+          'detail',
+          'directory',
+          'bootstrap',
+          'native_request',
+          'uninitialized',
+          'refused',
+          'unavailable',
+          'login',
+        }.contains(kind))
+          'outcome': kind,
+        if (diagnostic is Map<Object?, Object?>) ..._safeSummary(diagnostic),
+      },
+    });
+  }
+  return value;
+}
+
 void _emit(Map<String, Object?> row) {
   stdout.writeln('PUBLIC_GUEST_PROBE ${jsonEncode(row)}');
 }
@@ -52,7 +88,7 @@ Future<void> main() async {
   final http = IoLiveHttp();
   _emit({'stage': 'started', 'operatingSystem': Platform.operatingSystem, 'accountVaultAccess': false});
   await _xhsProduct(browser);
-  final broker = WebViewTikTokGuest(http: http, proxy: const FixedProxyPolicy());
+  final broker = WebViewTikTokGuest(http: http, proxy: const FixedProxyPolicy(), page: _tracedGuest);
   TikTokDanmakuArgs? selected;
   try {
     final directory = await broker.directory();
@@ -92,7 +128,7 @@ Future<void> _xhsProduct(PublicGuestBrowser browser) async {
   PlaybackSession? session;
   var operation = 'categories';
   try {
-    final source = XiaohongshuVideoCatalog(guest: browser.run);
+    final source = XiaohongshuVideoCatalog(guest: _tracedGuest);
     final categories = await source.categories();
     operation = 'directory';
     final page = await source.page(categories.first);
@@ -272,6 +308,9 @@ const _fixedProbeReasons = {
   'Official drawer response missing',
   'Official drawer sub-tabs changed',
   'Guest drawer contract changed',
+  'Official guest operation refused',
+  'Guest drawer refused',
+  'Guest drawer verification response',
   'Invalid official guest directory request',
   'Guest request ownership unavailable',
   'Invalid official guest socket context',
@@ -417,6 +456,10 @@ const _numericFields = {
   'categories',
   'width',
   'height',
+  'feedVersion',
+  'feedRows',
+  'backendStatusCode',
+  'sdkStatusCode',
 };
 const _booleanFields = {
   'readOnly',
@@ -429,6 +472,11 @@ const _booleanFields = {
   'opened',
   'failed',
   'responseSeen',
+  'requestSeen',
+  'queryMatched',
+  'wireSeen',
+  'wireGood',
+  'wireRefused',
 };
 const _schemaArrays = {
   'rootKeys',
@@ -494,11 +542,47 @@ Map<String, Object?> _safeSummary(Map<Object?, Object?> input, [int depth = 0]) 
     } else if (key == 'visibility' && const {'visible', 'hidden', 'prerender'}.contains(value) ||
         key == 'readyState' && const {'loading', 'interactive', 'complete'}.contains(value) ||
         key == 'format' && const {'json', 'non-json'}.contains(value) ||
-        key == 'outcome' && value == 'network-rejection' ||
+        key == 'outcome' &&
+            const {
+              'network-rejection',
+              'categories',
+              'catalog',
+              'detail',
+              'directory',
+              'bootstrap',
+              'native_request',
+              'uninitialized',
+              'refused',
+              'unavailable',
+              'login',
+            }.contains(value) ||
         key == 'from' && const {'active-pinia', 'verified-module'}.contains(value) ||
         key == 'dataKind' && const {'object', 'array', 'undefined'}.contains(value) ||
         (key == 'errorName' || key == 'name') && _errorNames.contains(value) ||
         key == 'feedFactory' && const {'none', 'function', 'undefined'}.contains(value)) {
+      result[key] = value;
+    } else if (key == 'phase' &&
+        const {
+          'runtime',
+          'categories-request',
+          'categories-empty',
+          'category-identity',
+          'initial-busy',
+          'switch-method',
+          'replacement-request',
+          'category-response',
+          'category-retired',
+          'drawer-chunk',
+          'drawer-module',
+          'drawer-response',
+          'drawer-request',
+          'feed-module',
+          'feed-request',
+          'feed-response',
+          'feed-budget',
+          'sdk-verification',
+          'official-refused',
+        }.contains(value)) {
       result[key] = value;
     } else if (key == 'category' && value is String && RegExp(r'^[a-zA-Z0-9_.-]{1,80}$').hasMatch(value)) {
       result[key] = value;

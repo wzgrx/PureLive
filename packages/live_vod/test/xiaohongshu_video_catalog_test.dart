@@ -22,6 +22,16 @@ Map<String, Object?> catalog({String selected = 'homefeed.video_v3', int count =
   'items': [for (var i = 1; i <= count; i++) row(i)],
 };
 void main() {
+  test('the actual official default is preferred over a different video-only category', () {
+    final values = XiaohongshuVideoCatalog.parseCategories({
+      'defaultCategory': 'homefeed_recommend',
+      'categories': [
+        {'id': category.id, 'name': category.name},
+        {'id': 'homefeed_recommend', 'name': '推荐'},
+      ],
+    });
+    expect(values.map((row) => row.id), ['homefeed_recommend', category.id]);
+  });
   test('native bridge object-keyed categories and pages remain usable', () async {
     final source = XiaohongshuVideoCatalog(
       guest: ({required site, required page, required capture, required script, cancel}) async => <Object?, Object?>{
