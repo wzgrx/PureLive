@@ -99,6 +99,7 @@ _Setup _setup(
   List<ReplaySample> extra = const [],
   CookieVault? cookies,
   Map<String, List<Object>> script = const {},
+  String Function()? language,
 }) {
   final http = ReplayHttp([
     // Room entry asks for the signature emoticons (best effort); a setup that
@@ -115,6 +116,7 @@ _Setup _setup(
             for (final MapEntry(:key, :value) in script.entries) key: [...value],
           }),
     cookies: cookies,
+    language: language,
     now: () => _now,
     cdnCandidates: const [], // Frozen 3.x single-CDN contract; multi-CDN tested separately.
   );
@@ -166,7 +168,7 @@ void main() {
       expect(setup.http.requests, hasLength(5));
       for (final (index, request) in setup.http.requests.indexed) {
         expect(request.url, Uri.parse(_legacyRequest(_catalog[index])['url'] as String));
-        expect(request.headers, _legacyHeaders(_catalog[index]));
+        expect(request.headers, {..._legacyHeaders(_catalog[index]), 'accept-language': 'ko-KR,ko;q=0.9'});
         expect(request.site, 'soop');
       }
     });
@@ -216,6 +218,17 @@ void main() {
       );
       expect((await setup.site.getCategories(1, 20)).single.children, hasLength(120));
       expect(setup.http.requests, hasLength(2));
+    });
+
+    test('taxonomy alone stays Korean while area content follows the requested translation locale', () async {
+      final setup = _setup([..._catalog, 'S02-area-p1'], language: () => 'zh-CN');
+      await setup.site.getCategories(1, 20);
+      expect(setup.http.requests.map((r) => r.headers['accept-language']), everyElement('ko-KR,ko;q=0.9'));
+      await setup.site.getCategoryRooms(
+        const LiveArea(platform: 'soop', areaId: '00130000', areaName: '토크/캠방'),
+        pageSize: 999,
+      );
+      expect(setup.http.requests.last.headers['accept-language'], 'zh-CN,zh;q=0.9');
     });
 
     test("area rooms: 3.x's request, page size limited to 60, the area's name on every card", () async {
