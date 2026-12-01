@@ -41,6 +41,7 @@ import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_templates.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/danmaku/portrait_chat_overlay.dart';
+import 'package:pure_live/shared/danmaku/user_marks.dart';
 import 'package:pure_live/shared/rooms/playback_hud.dart';
 
 export 'package:pure_live/features/live_play/dialogs/player_dialogs.dart' show videoFits;
@@ -712,6 +713,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
                 return PortraitChatOverlay(
                   key: _stacked,
                   messages: _room.flying,
+                  markedUserColor: watchMarkedVideoUsers(ref, _room.room.platform, Theme.of(context).colorScheme),
                   retractions: _room.retractions,
                   look: look,
                   visible: visible,
@@ -725,6 +727,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
               return DanmakuOverlay(
                 key: _flying,
                 messages: _room.flying,
+                markedUserColor: watchMarkedVideoUsers(ref, _room.room.platform, Theme.of(context).colorScheme),
                 retractions: _room.retractions,
                 look: look,
                 visible: visible,

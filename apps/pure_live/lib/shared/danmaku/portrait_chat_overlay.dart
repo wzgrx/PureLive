@@ -22,6 +22,7 @@ class PortraitChatOverlay extends StatefulWidget {
     this.maxVisible = 6,
     this.clearance = EdgeInsets.zero,
     this.emotes = EmoteTable.empty,
+    this.markedUserColor,
     super.key,
   });
 
@@ -51,6 +52,9 @@ class PortraitChatOverlay extends StatefulWidget {
 
   /// The same platform emotes used by the room's other chat views.
   final EmoteTable emotes;
+
+  /// The shared cached sender mark, with a visible star as well as colour.
+  final Color? Function(LiveMessage message)? markedUserColor;
 
   @override
   State<PortraitChatOverlay> createState() => PortraitChatOverlayState();
@@ -235,7 +239,9 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay> implements Dan
           var offset = 0.0;
           final children = <Widget>[];
           for (final row in _rows.reversed) {
-            final named = row.message.userName.trim();
+            final mark = widget.markedUserColor?.call(row.message);
+            final originalName = row.message.userName.trim();
+            final named = mark == null ? originalName : '★ $originalName';
             final nameWidth = (named.isEmpty ? 0 : math.min(width * 0.30, 90)).toDouble();
             final bodyWidth = math.max(1, width - nameWidth - 16).toDouble();
             final parts = row.parts ??= _segments(row.message);
@@ -290,7 +296,9 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay> implements Dan
                           width: nameWidth,
                           child: Text(
                             '$named：',
-                            style: base?.copyWith(color: Color.lerp(scheme.primary, OnVideoColors.foreground, 0.65)),
+                            style: base?.copyWith(
+                              color: mark ?? Color.lerp(scheme.primary, OnVideoColors.foreground, 0.65),
+                            ),
                             textScaler: scale,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -301,7 +309,7 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay> implements Dan
                           data: MediaQuery.of(context).copyWith(textScaler: scale),
                           child: EmoteText(
                             parts,
-                            style: base?.copyWith(color: Color.fromARGB(255, color.r, color.g, color.b)),
+                            style: base?.copyWith(color: mark ?? Color.fromARGB(255, color.r, color.g, color.b)),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             emoteScale: 1.2,
