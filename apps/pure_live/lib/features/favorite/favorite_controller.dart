@@ -153,7 +153,7 @@ final class FavoriteController extends ChangeNotifier {
       ..add(
         store.tags.watchAll().listen((value) {
           tags = value;
-          if (tagId != allTags && !value.any((tag) => tag.id == tagId)) tagId = allTags;
+          if (tagId != allTags && tagId != untaggedTag && !value.any((tag) => tag.id == tagId)) tagId = allTags;
           _notify();
         }, onError: _logError),
       )
@@ -186,8 +186,11 @@ final class FavoriteController extends ChangeNotifier {
       roomsOf(rooms, group: group, platform: forPlatform, tagId: tagId, assignments: assignments, order: order);
 
   /// The tags offered for the shown tab and platform.
-  List<StoreTag> get visibleTags =>
-      tagsOf(rooms, group: group, platform: platform, tags: tags, assignments: assignments);
+  List<StoreTag> get visibleTags => visibleTagSummary.tags;
+
+  /// Counts and visible tag choices for the current status and platform.
+  FollowTagSummary get visibleTagSummary =>
+      tagSummaryOf(rooms, group: group, platform: platform, tags: tags, assignments: assignments);
 
   /// Shows [value]; the tag filter goes back to all (3.x).
   void selectGroup(FollowGroup value) {
@@ -219,12 +222,13 @@ final class FavoriteController extends ChangeNotifier {
 
   /// Refreshes the follows of the shown platform and tag, whatever their
   /// state (3.x pull to refresh, `_fullRefreshFilterRooms`).
-  Future<void> refreshVisible() {
+  Future<void> refreshVisible({String? platform, String? tagId}) {
+    final shownPlatform = platform ?? this.platform;
+    final shownTag = tagId ?? this.tagId;
+    final known = {for (final tag in tags) tag.id};
     final targets = [
       for (final room in rooms)
-        if (onPlatform(room, platform) &&
-            (tagId == allTags || (assignments[room.identityKey]?.contains(tagId) ?? false)))
-          room,
+        if (onPlatform(room, shownPlatform) && matchesRoomTag(room, shownTag, assignments, knownTags: known)) room,
     ];
     return _enqueue(targets, full: false, visible: true, bypassCooldown: true, alert: false);
   }

@@ -28,6 +28,7 @@ import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.InputFilter
 import android.text.InputType
 import android.util.Rational
 import android.util.TypedValue
@@ -343,6 +344,8 @@ class MainActivity : AudioServiceActivity() {
                     call.argument<String>("text") ?: "",
                     call.argument<Number>("remoteInputId")?.toLong(),
                     result,
+                    call.argument<Boolean>("multiline") ?: false,
+                    call.argument<Number>("maxLength")?.toInt()?.coerceIn(1, 8192),
                 )
                 "remoteInputText", "remoteInputCommand" -> {
                     val dialog = remoteInputDialog
@@ -509,10 +512,10 @@ class MainActivity : AudioServiceActivity() {
     }
 
     /**
-     * One line of text from the system keyboard: [text] to edit, null when
+     * Text from the system keyboard: [text] to edit, null when
      * cancelled. Done or search on the keyboard confirms, like OK.
      */
-    private fun showTextInput(title: String, hint: String, text: String, inputId: Long?, result: MethodChannel.Result) {
+    private fun showTextInput(title: String, hint: String, text: String, inputId: Long?, result: MethodChannel.Result, multiline: Boolean = false, maxLength: Int? = null) {
         var answered = false
         fun answer(value: String?) {
             if (answered) return
@@ -528,9 +531,14 @@ class MainActivity : AudioServiceActivity() {
             setText(text)
             setSelection(text.length)
             this.hint = hint
-            isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT
-            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            isSingleLine = !multiline
+            inputType = InputType.TYPE_CLASS_TEXT or (if (multiline) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0)
+            if (multiline) {
+                minLines = 3
+                this.maxLines = 6
+            }
+            maxLength?.let { filters = arrayOf(InputFilter.LengthFilter(it)) }
+            imeOptions = (if (multiline) EditorInfo.IME_ACTION_NONE else EditorInfo.IME_ACTION_DONE) or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         }
         val padding = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 20f, resources.displayMetrics).toInt()
         val frame = FrameLayout(this).apply {

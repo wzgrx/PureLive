@@ -7,6 +7,12 @@ const String allPlatforms = SiteIds.all;
 /// The tag filter that shows every follow (3.x `TagManagementController.allTagKey`).
 const String allTags = '';
 
+/// A virtual filter; never persisted as a user tag or an assignment.
+const String untaggedTag = '@untagged';
+
+/// Filtered tag choices and identity-deduplicated room counts.
+typedef FollowTagSummary = ({List<StoreTag> tags, Map<String, int> counts});
+
 /// The tab a follow is listed under: [LiveRoom.followGroup] (live, playable
 /// replay, everything else), with a retired platform's follows always
 /// offline (they can no longer be refreshed or opened).
@@ -81,6 +87,43 @@ final class FollowOrder {
   }
 }
 
+/// Applies one tag filter, treating deleted assignment ids as untagged.
+bool matchesRoomTag(LiveRoom room, String tagId, Map<String, List<String>> assignments, {Set<String>? knownTags}) {
+  if (tagId == allTags) return true;
+  final tags = assignments[room.identityKey] ?? const <String>[];
+  if (tagId == untaggedTag) return !tags.any((id) => knownTags == null || knownTags.contains(id));
+  return tags.contains(tagId);
+}
+
+/// Computes the visible tags, all count and untagged count in one pass.
+FollowTagSummary tagSummaryOf(
+  List<LiveRoom> rooms, {
+  required FollowGroup group,
+  required String platform,
+  required List<StoreTag> tags,
+  required Map<String, List<String>> assignments,
+}) {
+  final known = {for (final tag in tags) tag.id};
+  final counts = <String, int>{allTags: 0, untaggedTag: 0};
+  final seen = <String>{};
+  for (final room in rooms) {
+    if (groupOf(room) != group || !onPlatform(room, platform) || !seen.add(room.identityKey)) continue;
+    counts[allTags] = counts[allTags]! + 1;
+    final assigned = (assignments[room.identityKey] ?? const <String>[]).where(known.contains).toSet();
+    if (assigned.isEmpty) counts[untaggedTag] = counts[untaggedTag]! + 1;
+    for (final id in assigned) {
+      counts[id] = (counts[id] ?? 0) + 1;
+    }
+  }
+  return (
+    tags: [
+      for (final tag in tags)
+        if ((counts[tag.id] ?? 0) > 0) tag,
+    ],
+    counts: counts,
+  );
+}
+
 /// The follows of one tab: [group] on [platform] with [tagId] ([allTags]
 /// for any), live and replay ones sorted by [order], offline ones in the
 /// user's order (3.x).
@@ -92,11 +135,12 @@ List<LiveRoom> roomsOf(
   required Map<String, List<String>> assignments,
   required FollowOrder order,
 }) {
+  final knownTags = {for (final tag in order.tags) tag.id};
   final list = [
     for (final room in rooms)
       if (groupOf(room) == group &&
           onPlatform(room, platform) &&
-          (tagId == allTags || (assignments[room.identityKey]?.contains(tagId) ?? false)))
+          matchesRoomTag(room, tagId, assignments, knownTags: knownTags))
         room,
   ];
   if (group != FollowGroup.offline) {
@@ -115,14 +159,7 @@ List<StoreTag> tagsOf(
   required List<StoreTag> tags,
   required Map<String, List<String>> assignments,
 }) {
-  final used = <String>{
-    for (final room in rooms)
-      if (groupOf(room) == group && onPlatform(room, platform)) ...?assignments[room.identityKey],
-  };
-  return [
-    for (final tag in tags)
-      if (used.contains(tag.id)) tag,
-  ];
+  return tagSummaryOf(rooms, group: group, platform: platform, tags: tags, assignments: assignments).tags;
 }
 
 /// How many follows of [platform] each tab has.

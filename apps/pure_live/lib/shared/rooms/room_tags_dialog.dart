@@ -25,7 +25,18 @@ const double roomTagTwoColumnWidth = 400;
 /// wide. Without tags the form is open from the start.
 class RoomTagPicker extends StatefulWidget {
   /// Creates the picker.
-  const new({required this.store, required this.room, required this.tags, required this.selected, super.key});
+  const new({
+    required this.store,
+    required this.room,
+    required this.tags,
+    required this.selected,
+    this.onSave,
+    this.title,
+    this.subtitle,
+    this.confirmLabel,
+    this.allowCreate = true,
+    super.key,
+  });
 
   /// Storage.
   final LiveStore store;
@@ -39,6 +50,21 @@ class RoomTagPicker extends StatefulWidget {
   /// The room's tag ids.
   final Set<String> selected;
 
+  /// Optional bulk action; ordinary editing keeps the existing single-room save.
+  final Future<void> Function(List<String> ids)? onSave;
+
+  /// Optional action-specific title.
+  final String? title;
+
+  /// Optional bulk selection summary.
+  final String? subtitle;
+
+  /// Optional action-specific confirmation.
+  final String? confirmLabel;
+
+  /// Removal actions cannot create a tag they are about to remove.
+  final bool allowCreate;
+
   @override
   State<RoomTagPicker> createState() => _RoomTagPickerState();
 }
@@ -46,7 +72,7 @@ class RoomTagPicker extends StatefulWidget {
 class _RoomTagPickerState extends State<RoomTagPicker> {
   late final List<StoreTag> _tags = List.of(widget.tags);
   late final Set<String> _selected = Set.of(widget.selected);
-  late bool _formOpen = widget.tags.isEmpty;
+  late bool _formOpen = widget.allowCreate && widget.tags.isEmpty;
   final TextEditingController _name = TextEditingController();
   final TextEditingController _note = TextEditingController();
   final FocusNode _nameFocus = FocusNode();
@@ -62,7 +88,7 @@ class _RoomTagPickerState extends State<RoomTagPicker> {
     _name.addListener(() {
       if (_name.text == last) return;
       last = _name.text;
-      if (_nameError != null) setState(() => _nameError = null);
+      if (_nameError != null || widget.onSave != null) setState(() => _nameError = null);
     });
   }
 
@@ -140,10 +166,16 @@ class _RoomTagPickerState extends State<RoomTagPicker> {
       return;
     }
     try {
-      await widget.store.tags.setTagsOf(widget.room, [
+      final ids = [
         for (final tag in _tags)
           if (_selected.contains(tag.id)) tag.id,
-      ]);
+      ];
+      final action = widget.onSave;
+      if (action == null) {
+        await widget.store.tags.setTagsOf(widget.room, ids);
+      } else {
+        await action(ids);
+      }
       if (mounted) Navigator.pop(context);
     } on Object catch (error, stack) {
       log('Saving room tags failed', name: 'RoomTags', error: error, stackTrace: stack);
@@ -163,7 +195,7 @@ class _RoomTagPickerState extends State<RoomTagPicker> {
     // title and the buttons stay while the tags scroll.
     return AppDialog(
       key: const ValueKey('room-tags'),
-      title: i18n('set_room_tags'),
+      title: widget.title ?? i18n('set_room_tags'),
       wide: true,
       busy: _busy,
       autofocus: false,
@@ -172,7 +204,8 @@ class _RoomTagPickerState extends State<RoomTagPicker> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            i18n('room_tags_subtitle', args: {'name': name, 'platform': platformName(room.platform)}),
+            widget.subtitle ??
+                i18n('room_tags_subtitle', args: {'name': name, 'platform': platformName(room.platform)}),
             key: const ValueKey('room-tags-subtitle'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -208,7 +241,8 @@ class _RoomTagPickerState extends State<RoomTagPicker> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  if (_formOpen) _form(context) else _newTagRow(context),
+                  if (widget.allowCreate)
+                    if (_formOpen) _form(context) else _newTagRow(context),
                 ],
               );
             },
@@ -219,9 +253,11 @@ class _RoomTagPickerState extends State<RoomTagPicker> {
         DialogCancelButton(key: const ValueKey('room-tags-cancel'), enabled: !_busy),
         DialogActionButton(
           key: const ValueKey('room-tags-save'),
-          label: i18n('save'),
+          label: widget.confirmLabel ?? i18n('save'),
           busy: _busy,
-          onPressed: () => unawaited(_save()),
+          onPressed: widget.onSave != null && _selected.isEmpty && _name.text.trim().isEmpty
+              ? null
+              : () => unawaited(_save()),
         ),
       ],
     );
@@ -239,7 +275,7 @@ class _RoomTagPickerState extends State<RoomTagPicker> {
           const SizedBox(height: 8),
           Text(i18n('room_tags_empty_title'), style: styles.t15.copyWith(fontWeight: FontWeight.w600)),
           Text(
-            i18n('room_tags_empty_hint'),
+            i18n(widget.allowCreate ? 'room_tags_empty_hint' : 'favorite_tags_none'),
             textAlign: TextAlign.center,
             style: styles.t13.copyWith(color: scheme.onSurfaceVariant),
           ),
@@ -476,4 +512,42 @@ class _DashedOutline extends CustomPainter {
 
   @override
   bool shouldRepaint(_DashedOutline oldDelegate) => oldDelegate.color != color || oldDelegate.radius != radius;
+}
+
+/// One tag picker for adding/removing on a snapshot of explicitly selected
+/// follows. The store rechecks membership before committing the transaction.
+Future<int?> editBulkRoomTags(
+  BuildContext context, {
+  required LiveStore store,
+  required List<LiveRoom> rooms,
+  bool remove = false,
+}) async {
+  if (rooms.isEmpty) return null;
+  final List<StoreTag> tags;
+  try {
+    tags = await store.tags.all();
+  } on Object {
+    AppNavigator.toast(i18n('tag_changes_save_failed'));
+    return null;
+  }
+  if (!context.mounted) return null;
+  int? changed;
+  await showAppDialog<void>(
+    context: context,
+    builder: (_) => RoomTagPicker(
+      key: const ValueKey('bulk-room-tags-picker'),
+      store: store,
+      room: rooms.first,
+      tags: tags,
+      selected: const {},
+      title: i18n(remove ? 'favorite_bulk_remove_tags' : 'favorite_bulk_add_tags'),
+      subtitle: i18n('favorite_selected_count', args: {'count': '${rooms.length}'}),
+      confirmLabel: i18n(remove ? 'favorite_bulk_remove_action' : 'add'),
+      allowCreate: !remove,
+      onSave: (ids) async {
+        changed = await store.tags.changeTagsFor(rooms, ids, remove: remove);
+      },
+    ),
+  );
+  return changed;
 }

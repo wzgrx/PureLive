@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:live_core/live_core.dart';
+import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/live_play/buttons/follow_button.dart';
@@ -14,6 +15,7 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/broadcast_information.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
+import 'package:pure_live/shared/rooms/room_notes.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/shared/rooms/share_code.dart';
 
@@ -254,6 +256,7 @@ class _Content extends StatelessWidget {
           ),
         ],
         _Figures(controller: controller),
+        if (RoomToolsStore.reference(room) != null) RoomNoteSummary(store: controller.store, room: room),
         if (room.platform == SiteIds.douyin || room.broadcastInfo != null)
           BroadcastInformation(information: room.broadcastInfo),
         if (notice.isNotEmpty) _Expandable(label: i18n('live_play_info_notice'), text: platformNotice(notice)),
