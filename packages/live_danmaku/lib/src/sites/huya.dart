@@ -389,24 +389,24 @@ final class HuyaDanmakuConnection extends DanmakuSocketConnection<HuyaDanmakuArg
   void onData(DanmakuSocketSession session, Object? data) {
     // Huya only sends binary frames.
     if (data is! List<int>) return;
-    final now = _now();
-    // D04.2 c1: a batch frame (command 35) holds every item of it; it is read
-    // off this isolate, and the board entries and the stream end are answered
-    // here, where the connection's own state lives.
-    session.decodeFrame(data, (bytes) => HuyaDanmakuProtocol.decode(bytes, now: now), (frame) {
-      for (final message in frame.messages) {
+    final decoder = _HuyaFrameDecoder(_now());
+    session.decodeChatFrame(data, decoder.call, (frame, dispatch) async {
+      if (!await dispatch.forEach(frame.messages, (message) {
         if (message.data case final LiveSuperChatMessage entry) {
           _superChats?.report(entry);
         } else {
           session.message(message);
         }
+      })) {
+        return;
       }
-      for (var notice = 0; notice < frame.superChatNotices; notice++) {
+      if (!await dispatch.forEach(Iterable<int>.generate(frame.superChatNotices), (_) {
         _superChats?.schedule();
+      })) {
+        return;
       }
-      // C-10: the web client leaves the room at the stream end; a notice that
-      // names another streamer is not this room's.
-      if (frame.ended.any((uid) => uid == _uid || uid <= 0)) {
+      // End notices follow all preceding messages and never outlive this epoch.
+      if (dispatch.isActive && frame.ended.any((uid) => uid == _uid || uid <= 0)) {
         session.run.closed(DanmakuCloseReason.connectionFailed, detail: HuyaDanmakuProtocol.broadcastEnded);
       }
     });
@@ -480,4 +480,10 @@ final class _HuyaSuperChats {
     }
     return true;
   }
+}
+
+final class _HuyaFrameDecoder {
+  const new(this.now);
+  final DateTime now;
+  HuyaDanmakuFrame call(List<int> bytes) => HuyaDanmakuProtocol.decode(bytes, now: now);
 }

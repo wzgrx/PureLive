@@ -22,6 +22,7 @@ path = [
   { glob = "apps/pure_live/lib/app/intake/", sub = "O03" },
   { glob = "apps/pure_live/lib/app/fonts.dart", sub = "A01" },
   { glob = "apps/pure_live/lib/app/image_cache.dart", sub = "R03" },
+  { glob = "apps/pure_live/lib/app/image_request_broker.dart", sub = "R03" },
   { glob = "apps/pure_live/lib/app/iptv_*.dart", sub = "L01" },
   { glob = "apps/pure_live/lib/app/network.dart", sub = "Q04" },
   { glob = "apps/pure_live/lib/app/platforms.dart", sub = "E06" },

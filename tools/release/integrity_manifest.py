@@ -280,9 +280,17 @@ def prepare_manifest(releases: object, pointer: object, artifacts: Path, sums: P
     before validating a release-wide list; undeclared remote assets are unknown.
     Old releases may lack integrity fields, but malformed explicit fields fail.
     """
-    version = version_name(tag, '标签')
-    if tag != f'v{version}':
-        raise ManifestError('发布标签必须使用 v<数字版本>')
+    if not isinstance(tag, str):
+        raise ManifestError('发布标签必须是字符串')
+    core, separator, build_text = tag.partition('+')
+    version = version_name(core, '标签')
+    if core != f'v{version}':
+        raise ManifestError('发布标签必须使用 v<数字版本> 或 v<数字版本>+<构建号>')
+    tag_build = None
+    if separator:
+        if not re.fullmatch(r'[1-9][0-9]{0,15}', build_text):
+            raise ManifestError('标签构建号必须是无前导零的正整数')
+        tag_build = exact_integer(int(build_text), '标签构建号')
     if not isinstance(pointer, dict):
         raise ManifestError('version.json 根节点必须是对象')
     version_name(pointer.get('version'), 'version.json.version')
@@ -316,6 +324,8 @@ def prepare_manifest(releases: object, pointer: object, artifacts: Path, sums: P
     if not records or len(builds) != 1:
         raise ManifestError('发布必须包含安装包，且所有安装包构建号一致')
     build = next(iter(builds))
+    if tag_build is not None and tag_build != build:
+        raise ManifestError('标签构建号与安装包构建号不一致')
     if 'build_number' in release and release['build_number'] != build:
         raise ManifestError('发布 build_number 与安装包构建号不一致')
     if not generate and 'build_number' not in release:

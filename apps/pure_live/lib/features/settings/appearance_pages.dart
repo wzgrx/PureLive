@@ -820,12 +820,23 @@ class _RoomCardSettingsPageState extends ConsumerState<RoomCardSettingsPage> {
     final appearance = _appearance(watchSetting(ref, _presetSetting), watchSetting(ref, _configSetting));
     final preset = RoomCardAppearance.presetOf(appearance);
     void update(RoomCardAppearance next) => unawaited(_store(next));
+    final scrollTargetHidden = switch (appearance.textScrollTarget) {
+      RoomCardTextScrollTarget.none => false,
+      RoomCardTextScrollTarget.anchorName => !appearance.showAnchorName,
+      RoomCardTextScrollTarget.duration => !appearance.showLiveDuration,
+    };
     final sample = RoomCardData(
       platformId: 'bilibili',
       title: 'Pure Live · ${i18n('room_card_preview_title')}',
       anchorName: i18n('room_card_preview_anchor'),
       isLive: true,
       audience: const RoomAudience(kind: RoomAudienceKind.popularity, value: '1.2万'),
+      durationLabel: i18n(
+        'room_live',
+        args: {
+          'duration': i18n('duration_hours', args: {'h': '12', 'm': '59'}),
+        },
+      ),
     );
     return Scaffold(
       appBar: settingsAppBar(
@@ -948,6 +959,32 @@ class _RoomCardSettingsPageState extends ConsumerState<RoomCardSettingsPage> {
                 icon: AppIcons.cardAnchor,
                 value: appearance.showAnchorName,
                 onChanged: (value) => update(appearance.copyWith(showAnchorName: value)),
+              ),
+              SettingsSwitchRow(
+                key: const ValueKey('settings-room-card-duration'),
+                title: i18n('room_card_show_live_duration'),
+                subtitle: i18n('room_card_show_live_duration_subtitle'),
+                icon: AppIcons.liveDuration,
+                value: appearance.showLiveDuration,
+                onChanged: (value) => update(appearance.copyWith(showLiveDuration: value)),
+              ),
+              SettingsChipsRow<RoomCardTextScrollTarget>(
+                key: const ValueKey('settings-room-card-text-scroll'),
+                title: i18n('room_card_text_scroll'),
+                subtitle: i18n(
+                  scrollTargetHidden ? 'room_card_text_scroll_hidden_subtitle' : 'room_card_text_scroll_subtitle',
+                ),
+                icon: AppIcons.cardAnchor,
+                options: [
+                  for (final (target, label) in [
+                    (RoomCardTextScrollTarget.none, 'room_card_text_scroll_none'),
+                    (RoomCardTextScrollTarget.anchorName, 'room_card_text_scroll_anchor'),
+                    (RoomCardTextScrollTarget.duration, 'room_card_text_scroll_duration'),
+                  ])
+                    (value: target, label: i18n(label), key: ValueKey('settings-room-card-text-scroll-${target.name}')),
+                ],
+                selected: appearance.textScrollTarget,
+                onSelected: (value) => update(appearance.copyWith(textScrollTarget: value)),
               ),
               SettingsChipsRow<RoomCardPlatformBadgeMode>(
                 key: const ValueKey('settings-room-card-platform'),

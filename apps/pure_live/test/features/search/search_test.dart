@@ -463,14 +463,12 @@ void main() {
         ),
       ]);
       await submit(tester, 'art');
-      String lineOf(String title) => tester
-          .widget<Text>(
-            find.descendant(
-              of: find.ancestor(of: find.text(title), matching: find.byType(LiveRoomCard)),
-              matching: find.byKey(const ValueKey('room-card-anchor-name')),
-            ),
-          )
-          .data!;
+      String lineOf(String title) {
+        final card = find.ancestor(of: find.text(title), matching: find.byType(LiveRoomCard));
+        final name = find.descendant(of: card, matching: find.byKey(const ValueKey('room-card-anchor-name')));
+        return tester.widget<Text>(find.descendant(of: name, matching: find.byType(Text), matchRoot: true)).data!;
+      }
+
       // Dianamation's bio begins "Home of the Dianamation Art Stream \n\n…".
       expect(lineOf('Dianamation'), 'Home of the Dianamation Art Stream');
       expect(lineOf('TheBaker'), startsWith('TheBaker'), reason: 'no bio: the name as before');

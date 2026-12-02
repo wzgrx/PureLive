@@ -23,20 +23,42 @@ Widget _host(Widget child, {double width = 188, ThemeData? theme}) => MaterialAp
   ),
 );
 
+Finder _field(String key) => find.byKey(ValueKey(key));
+
+Finder _fieldText(String key) => find.descendant(of: _field(key), matching: find.byType(Text));
+
+Text _label(WidgetTester tester, String key) => tester.widget<Text>(_fieldText(key));
+
+Widget _scaledCard(Widget child, {double width = 188, double scale = 1}) => _host(
+  MediaQuery(
+    data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+    child: child,
+  ),
+  width: width,
+);
+
+Future<void> _advanceMarquee(WidgetTester tester) async {
+  for (var frame = 0; frame < 4; frame++) {
+    await tester.pump(const Duration(seconds: 1));
+  }
+}
+
 void main() {
-  for (final scale in [1.0, 1.5]) {
-    testWidgets('issue282 long names retain a distinct visible duration at scale $scale', (tester) async {
+  for (final scale in [1.0, 1.5, 2.0]) {
+    testWidgets('issue282 preserves both the full name budget and a separate visible duration at scale $scale', (
+      tester,
+    ) async {
       const data = RoomCardData(
         platformId: 'douyu',
-        title: 'Live stream',
+        title: '这是一个需要完整标题行宽度的直播间标题',
         anchorName: 'A very long streamer name that occupies the entire row',
-        durationLabel: '已播 45 分钟',
+        durationLabel: '已播 12 小时 59 分',
       );
       await tester.pumpWidget(
         _host(
           MediaQuery(
             data: MediaQueryData(textScaler: TextScaler.linear(scale)),
-            child: const LiveRoomCard(data: data),
+            child: LiveRoomCard(data: data, appearance: RoomCardAppearance.standard.copyWith(showLiveDuration: true)),
           ),
           width: 188,
         ),
@@ -44,12 +66,289 @@ void main() {
       final duration = tester.getRect(find.byKey(const ValueKey('room-card-duration')));
       final name = tester.getRect(find.byKey(const ValueKey('room-card-anchor-name')));
       final card = tester.getRect(find.byType(LiveRoomCard));
-      expect(duration.left, greaterThanOrEqualTo(name.right));
-      expect(duration.right, lessThanOrEqualTo(card.right));
+      final title = tester.getRect(_field('room-card-title'));
+      final cover = tester.getRect(find.byType(AspectRatio).first);
+      expect(name.width, greaterThanOrEqualTo(card.width - 64));
+      expect(name.left, closeTo(title.left, 0.5));
+      expect(name.right, closeTo(title.right, 0.5));
+      expect(duration.bottom, lessThanOrEqualTo(cover.bottom));
+      expect(duration.right, lessThanOrEqualTo(cover.right));
+      expect(duration.overlaps(name), isFalse);
       expect(duration.width, greaterThan(0));
       expect(tester.takeException(), isNull);
     });
   }
+  group('A09.15 independent card duration and overflow targets', () {
+    const timed = RoomCardData(
+      platformId: 'douyu',
+      title: '直播标题很长但不能随着名称或时长一起滚动',
+      anchorName: '这是一个很长很长而且需要完整可用空间的主播名称',
+      durationLabel: '已播 12 小时 59 分',
+      isLive: true,
+      audience: RoomAudience(kind: RoomAudienceKind.popularity, value: '987.6万'),
+    );
+
+    testWidgets('the default card does not opt in duration even with reliable data', (tester) async {
+      await tester.pumpWidget(_scaledCard(const LiveRoomCard(data: timed)));
+      expect(_field('room-card-duration'), findsNothing);
+      final card = tester.getRect(find.byType(LiveRoomCard));
+      final name = tester.getRect(_field('room-card-anchor-name'));
+      final title = tester.getRect(_field('room-card-title'));
+      expect(name.width, greaterThanOrEqualTo(card.width - 64));
+      expect(name.left, closeTo(title.left, 0.5));
+      expect(name.right, closeTo(title.right, 0.5));
+      expect(find.descendant(of: _field('room-card-anchor-name'), matching: find.byType(Transform)), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final (preset, appearance) in [
+      ('standard', RoomCardAppearance.standard),
+      ('compact', RoomCardAppearance.compact),
+      ('detailed', RoomCardAppearance.detailed),
+    ]) {
+      testWidgets('$preset preset defaults hide duration and preserve the full static name', (tester) async {
+        expect(appearance.showLiveDuration, isFalse);
+        expect(appearance.textScrollTarget, RoomCardTextScrollTarget.none);
+        await tester.pumpWidget(_scaledCard(LiveRoomCard(data: timed, appearance: appearance)));
+        expect(
+          _field('room-card-duration'),
+          findsNothing,
+          reason: 'Reliable duration data does not opt in the setting.',
+        );
+        final card = tester.getRect(find.byType(LiveRoomCard));
+        final title = tester.getRect(_field('room-card-title'));
+        final name = tester.getRect(_field('room-card-anchor-name'));
+        final titleBefore = tester.getTopLeft(_fieldText('room-card-title'));
+        final nameBefore = tester.getTopLeft(_fieldText('room-card-anchor-name'));
+        expect(name.width, greaterThanOrEqualTo(card.width - 64));
+        expect(name.left, closeTo(title.left, 0.5));
+        expect(name.right, closeTo(title.right, 0.5));
+        await _advanceMarquee(tester);
+        expect(tester.getTopLeft(_fieldText('room-card-title')), titleBefore);
+        expect(tester.getTopLeft(_fieldText('room-card-anchor-name')), nameBefore);
+        for (final key in ['room-card-title', 'room-card-anchor-name']) {
+          expect(find.descendant(of: _field(key), matching: find.byType(Transform)), findsNothing);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    for (final layout in RoomCardLayout.values) {
+      for (final target in RoomCardTextScrollTarget.values) {
+        testWidgets('$layout $target moves only its selected overflowing field', (tester) async {
+          final appearance = RoomCardAppearance.standard.copyWith(
+            layout: layout,
+            textScrollTarget: target,
+            showLiveDuration: true,
+          );
+          await tester.pumpWidget(_scaledCard(LiveRoomCard(data: timed, appearance: appearance)));
+          final keys = ['room-card-title', 'room-card-anchor-name', 'room-card-duration'];
+          final before = {for (final key in keys) key: tester.getTopLeft(_fieldText(key))};
+          final bounds = {for (final key in keys) key: tester.getRect(_field(key))};
+          await _advanceMarquee(tester);
+          final selected = switch (target) {
+            RoomCardTextScrollTarget.none => null,
+            RoomCardTextScrollTarget.anchorName => 'room-card-anchor-name',
+            RoomCardTextScrollTarget.duration => 'room-card-duration',
+          };
+          for (final key in keys) {
+            expect(tester.getRect(_field(key)), bounds[key], reason: 'The field bounds stay still: $key');
+            if (key == selected) {
+              expect(tester.getTopLeft(_fieldText(key)).dx, lessThan(before[key]!.dx - 2));
+            } else {
+              expect(tester.getTopLeft(_fieldText(key)), before[key], reason: 'Unselected sibling stays still: $key');
+              expect(find.descendant(of: _field(key), matching: find.byType(Transform)), findsNothing);
+            }
+          }
+          expect(tester.takeException(), isNull);
+        });
+      }
+
+      testWidgets('$layout TimeOff does not retarget scrolling or hide the name', (tester) async {
+        for (final target in RoomCardTextScrollTarget.values) {
+          final appearance = RoomCardAppearance.standard.copyWith(
+            layout: layout,
+            showLiveDuration: false,
+            textScrollTarget: target,
+          );
+          await tester.pumpWidget(_scaledCard(LiveRoomCard(data: timed, appearance: appearance)));
+          expect(_field('room-card-duration'), findsNothing);
+          final before = tester.getTopLeft(_fieldText('room-card-anchor-name'));
+          await _advanceMarquee(tester);
+          if (target == RoomCardTextScrollTarget.anchorName) {
+            expect(tester.getTopLeft(_fieldText('room-card-anchor-name')).dx, lessThan(before.dx - 2));
+          } else {
+            expect(tester.getTopLeft(_fieldText('room-card-anchor-name')), before);
+            expect(
+              find.descendant(of: _field('room-card-anchor-name'), matching: find.byType(Transform)),
+              findsNothing,
+            );
+          }
+          expect(appearance.textScrollTarget, target);
+          expect(_field('room-card-title'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+
+    testWidgets('short names do not scroll just because the duration overflows', (tester) async {
+      const short = RoomCardData(platformId: 'douyu', title: '直播', anchorName: '短名', durationLabel: '已播 12 小时 59 分');
+      await tester.pumpWidget(
+        _scaledCard(
+          LiveRoomCard(
+            data: short,
+            appearance: RoomCardAppearance.standard.copyWith(
+              textScrollTarget: RoomCardTextScrollTarget.anchorName,
+              showLiveDuration: true,
+            ),
+          ),
+        ),
+      );
+      final before = tester.getTopLeft(_fieldText('room-card-anchor-name'));
+      await _advanceMarquee(tester);
+      expect(tester.getTopLeft(_fieldText('room-card-anchor-name')), before);
+      for (final key in ['room-card-title', 'room-card-anchor-name', 'room-card-duration']) {
+        expect(find.descendant(of: _field(key), matching: find.byType(Transform)), findsNothing);
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final title in [
+      'A very long streamer name that needs scrolling',
+      'A VERY LONG STREAMER NAME THAT NEEDS SCROLLING',
+    ]) {
+      testWidgets('the actual name in the title scrolls instead of its introduction: $title', (tester) async {
+        final data = RoomCardData(
+          platformId: 'picarto',
+          title: title,
+          anchorName: 'A very long streamer name that needs scrolling',
+          introLine: '简短的频道简介',
+          durationLabel: '已播 12 小时 59 分',
+        );
+        await tester.pumpWidget(
+          _scaledCard(
+            LiveRoomCard(
+              data: data,
+              appearance: RoomCardAppearance.standard.copyWith(
+                textScrollTarget: RoomCardTextScrollTarget.anchorName,
+                showLiveDuration: true,
+              ),
+            ),
+          ),
+        );
+        final titleBefore = tester.getTopLeft(_fieldText('room-card-title'));
+        final introBefore = tester.getTopLeft(_fieldText('room-card-anchor-name'));
+        await _advanceMarquee(tester);
+        expect(tester.getTopLeft(_fieldText('room-card-title')).dx, lessThan(titleBefore.dx - 2));
+        expect(tester.getTopLeft(_fieldText('room-card-anchor-name')), introBefore);
+        expect(find.descendant(of: _field('room-card-anchor-name'), matching: find.byType(Transform)), findsNothing);
+        expect(find.descendant(of: _field('room-card-duration'), matching: find.byType(Transform)), findsNothing);
+        expect(_label(tester, 'room-card-anchor-name').data, data.introLine);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('narrow/large-text cards keep distinct name, duration and audience regions', (tester) async {
+      for (final (width, scale) in [(188.0, 1.0), (188.0, 1.5), (188.0, 2.0), (480.0, 1.5)]) {
+        for (final layout in RoomCardLayout.values) {
+          for (final visible in [true, false]) {
+            await tester.pumpWidget(
+              _scaledCard(
+                LiveRoomCard(
+                  data: timed,
+                  appearance: RoomCardAppearance.standard.copyWith(layout: layout, showLiveDuration: visible),
+                ),
+                width: width,
+                scale: scale,
+              ),
+            );
+            final card = tester.getRect(find.byType(LiveRoomCard));
+            final name = tester.getRect(_field('room-card-anchor-name'));
+            final title = tester.getRect(_field('room-card-title'));
+            expect(name.left, closeTo(title.left, 0.5));
+            expect(name.right, closeTo(title.right, 0.5));
+            expect(card.contains(name.topLeft), isTrue);
+            expect(name.bottom, lessThanOrEqualTo(card.bottom));
+            if (visible) {
+              final duration = tester.getRect(_field('room-card-duration'));
+              expect(duration.width, greaterThan(0));
+              expect(duration.overlaps(name), isFalse);
+              expect(duration.bottom, lessThanOrEqualTo(card.bottom));
+              if (layout == RoomCardLayout.cover) {
+                final audience = tester.getRect(_field('cover-audience-metric'));
+                expect(duration.overlaps(audience), isFalse);
+                expect(name.width, greaterThanOrEqualTo(card.width - 64));
+              } else {
+                expect(duration.top, greaterThanOrEqualTo(name.bottom));
+              }
+            } else {
+              expect(_field('room-card-duration'), findsNothing);
+            }
+            expect(tester.takeException(), isNull, reason: '$width/$scale/$layout/$visible');
+          }
+        }
+      }
+    });
+
+    testWidgets('restricted cover prioritizes its badge; compact keeps its separate duration line', (tester) async {
+      const restricted = RoomCardData(
+        platformId: 'douyu',
+        title: '受限房间标题',
+        anchorName: '需要保留完整剩余宽度的主播名称',
+        durationLabel: '已播 12 小时 59 分',
+        isLive: true,
+        restrictionLabel: '付费观看',
+        audience: RoomAudience(kind: RoomAudienceKind.popularity, value: '987.6万'),
+      );
+      for (final (layout, width, scale) in [(RoomCardLayout.cover, 188.0, 2.0), (RoomCardLayout.compact, 480.0, 1.5)]) {
+        await tester.pumpWidget(
+          _scaledCard(
+            LiveRoomCard(
+              data: restricted,
+              appearance: RoomCardAppearance.standard.copyWith(layout: layout, showLiveDuration: true),
+            ),
+            width: width,
+            scale: scale,
+          ),
+        );
+        final card = tester.getRect(find.byType(LiveRoomCard));
+        final badge = tester.getRect(_field('room-card-restriction'));
+        final audience = tester.getRect(_field('cover-audience-metric'));
+        expect(badge.overlaps(audience), isFalse);
+        expect(badge.left, greaterThanOrEqualTo(card.left));
+        expect(audience.right, lessThanOrEqualTo(card.right));
+        expect(badge.bottom, lessThanOrEqualTo(card.bottom));
+        expect(audience.bottom, lessThanOrEqualTo(card.bottom));
+        expect(_field('room-card-duration'), layout == RoomCardLayout.cover ? findsNothing : findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    for (final target in [RoomCardTextScrollTarget.anchorName, RoomCardTextScrollTarget.duration]) {
+      testWidgets('$target preserves name tap, long press and secondary-click behavior', (tester) async {
+        final calls = <String>[];
+        await tester.pumpWidget(
+          _scaledCard(
+            LiveRoomCard(
+              data: timed,
+              appearance: RoomCardAppearance.standard.copyWith(textScrollTarget: target, showLiveDuration: true),
+              onTap: () => calls.add('tap'),
+              onLongPress: () => calls.add('menu'),
+            ),
+          ),
+        );
+        await _advanceMarquee(tester);
+        await tester.tap(_field('room-card-anchor-name'));
+        await tester.pump();
+        await tester.longPress(_field('room-card-anchor-name'));
+        await tester.pump();
+        await tester.tap(_field('room-card-anchor-name'), buttons: kSecondaryButton);
+        await tester.pump();
+        expect(calls, ['tap', 'menu', 'menu']);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
   group('LiveRoomCard (docs/A-界面设计/A09-浏览界面/A09.1-房间卡片)', () {
     testWidgets('c1, c6: cover, avatar, one-line title, streamer; the audience bottom right in 12-point figures', (
       tester,
@@ -60,7 +359,7 @@ void main() {
       expect(cover.width / cover.height, closeTo(16 / 9, 0.01));
       // The caption is 64 under the cover (U.4a; 3.x's dense ListTile).
       expect(card.height - cover.height, 64);
-      final title = tester.widget<Text>(find.byKey(const ValueKey('room-card-title')));
+      final title = _label(tester, 'room-card-title');
       expect(title.maxLines, 1);
       expect(find.text('Streamer'), findsOneWidget);
       expect(find.text('S'), findsOneWidget); // letter avatar
@@ -153,7 +452,7 @@ void main() {
       await tester.pumpAndSettle();
       final dark = Theme.of(tester.element(find.byType(LiveRoomCard))).colorScheme;
       expect(surface().color, dark.surfaceContainer);
-      final title = tester.widget<Text>(find.byKey(const ValueKey('room-card-title')));
+      final title = _label(tester, 'room-card-title');
       expect(title.style?.color, dark.onSurface);
     });
 
@@ -274,7 +573,7 @@ void main() {
       final size = tester.getSize(find.byType(LiveRoomCard));
       for (final appearance in [RoomCardAppearance.standard, RoomCardAppearance.compact]) {
         await tester.pumpWidget(_host(LiveRoomCard(data: channel, appearance: appearance)));
-        final line = tester.widget<Text>(find.byKey(const ValueKey('room-card-anchor-name')));
+        final line = _label(tester, 'room-card-anchor-name');
         expect(line.data, 'Home of the art stream', reason: appearance.toString());
         expect(line.maxLines, 1);
         expect(find.text('S'), findsOneWidget, reason: "the avatar's letter is the streamer's");
