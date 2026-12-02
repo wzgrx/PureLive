@@ -83,6 +83,17 @@ final Map<String, PlatformWebLogin> platformWebLogins = {
     signals: const {'kuaishou.live.web_st', 'userId'},
     desktop: true,
   ),
+  SiteIds.xiaohongshu: PlatformWebLogin(
+    page: Uri.https('www.xiaohongshu.com', '/explore'),
+    domains: [
+      Uri.https('www.xiaohongshu.com'),
+      Uri.https('edith.xiaohongshu.com'),
+      Uri.https('live-room.xiaohongshu.com'),
+    ],
+    signals: const {},
+    desktop: true,
+    tapSignIn: true,
+  ),
   SiteIds.yy: PlatformWebLogin(
     page: Uri.https('aq.yy.com', '/'),
     domains: [Uri.https('aq.yy.com'), Uri.https('www.yy.com')],

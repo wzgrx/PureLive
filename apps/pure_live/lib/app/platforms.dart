@@ -118,6 +118,7 @@ final class PlatformDeps {
     required this.store,
     this.twitchFallbacks = const [],
     this.xiaohongshuGuest,
+    this.xiaohongshuRoomApi,
     this.tiktokGuest,
     this.kickApi,
     this.iptv,
@@ -145,6 +146,9 @@ final class PlatformDeps {
   /// Read-only Xiaohongshu visitor bootstrap, absent in background isolates
   /// and shells without a WebView backend.
   final XiaohongshuGuest? xiaohongshuGuest;
+
+  /// Optional direct HTTP live/account API, independent of the shared visitor browser.
+  final XiaohongshuRoomApi? xiaohongshuRoomApi;
 
   /// Official anonymous TikTok discovery and socket bootstrap on app isolates.
   final TikTokGuest? tiktokGuest;
@@ -219,7 +223,11 @@ SiteRegistry buildSiteRegistry(PlatformDeps deps) {
     SiteIds.missevan: () => MissevanSite(http),
     SiteIds.inke: () => InkeSite(http, preferH264: preferH264),
     SiteIds.kilakila: () => KilakilaSite(http),
-    SiteIds.xiaohongshu: () => XiaohongshuSite(http, guest: deps.xiaohongshuGuest),
+    SiteIds.xiaohongshu: () => XiaohongshuSite(
+      deps.xiaohongshuRoomApi?.http ?? http,
+      guest: deps.xiaohongshuGuest,
+      roomApi: deps.xiaohongshuRoomApi,
+    ),
     SiteIds.niconico: () => NiconicoSite(http, proxy: deps.proxy),
     SiteIds.weibo: () => WeiboSite(http),
     SiteIds.showroom: () => ShowroomSite(http),
@@ -273,9 +281,12 @@ DanmakuRegistry buildDanmakuRegistry(PlatformDeps deps, SiteRegistry sites) {
     SiteIds.huya: () => HuyaDanmakuConnection(proxy: proxy, connector: connector(SiteIds.huya)),
     if (deps.tiktokGuest case final guest?)
       SiteIds.tiktok: () => TikTokDanmakuConnection(guest: guest, proxy: proxy, connector: connector(SiteIds.tiktok)),
-    if (deps.xiaohongshuGuest case final guest?)
-      SiteIds.xiaohongshu: () =>
-          XiaohongshuDanmakuConnection(guest: guest, proxy: proxy, connector: connector(SiteIds.xiaohongshu)),
+    if (deps.xiaohongshuGuest != null || deps.xiaohongshuRoomApi != null)
+      SiteIds.xiaohongshu: () => XiaohongshuDanmakuConnection(
+        api: sites.of(SiteIds.xiaohongshu) as XiaohongshuSite,
+        proxy: proxy,
+        connector: connector(SiteIds.xiaohongshu),
+      ),
     // The room's DouyinDanmakuArgs carry `refresh` (B-5), set by DouyinSite.
     SiteIds.douyin: () => DouyinDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.douyin)),
     SiteIds.kuaishou: () => KuaishouDanmakuConnection(http: http),

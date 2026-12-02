@@ -122,7 +122,9 @@ abstract final class SearchCapabilities {
       webSearch: true,
       noteKey: 'search_scope_kilakila',
     ),
-    SiteIds.xiaohongshu: SearchCapability(coverage: SearchCoverage.roomLookup, paged: false),
+    // E02.18: a stored login cookie uses the signed user search; a guest is
+    // refused and the adapter falls back to the public square snapshot.
+    SiteIds.xiaohongshu: SearchCapability(coverage: SearchCoverage.liveOnly, paged: true),
     SiteIds.niconico: SearchCapability(coverage: SearchCoverage.liveOnly, paged: true, webSearch: true),
     SiteIds.weibo: SearchCapability(coverage: SearchCoverage.roomLookup, paged: false, noteKey: 'search_scope_weibo'),
     SiteIds.showroom: SearchCapability(coverage: SearchCoverage.liveOnly, paged: true),

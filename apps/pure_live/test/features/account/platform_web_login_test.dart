@@ -37,7 +37,12 @@ void main() {
         for (final MapEntry(:key, :value) in platformWebLogins.entries)
           if (value.tapSignIn) key,
       ],
-      [SiteIds.huya, SiteIds.douyin, SiteIds.cc],
+      [SiteIds.huya, SiteIds.douyin, SiteIds.xiaohongshu, SiteIds.cc],
+    );
+    expect(
+      platformWebLogins[SiteIds.xiaohongshu]!.signedIn(['a1', 'web_session']),
+      isFalse,
+      reason: 'Visitor web_session is not proof of account login',
     );
     // CC: only "已登录，保存".
     expect(platformWebLogins[SiteIds.cc]!.signedIn(['NTES_SESS']), isFalse);

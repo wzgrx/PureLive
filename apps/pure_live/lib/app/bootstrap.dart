@@ -16,6 +16,7 @@ import 'package:pure_live/app/iptv_legacy.dart';
 import 'package:pure_live/app/iptv_library.dart';
 import 'package:pure_live/app/launch_args.dart';
 import 'package:pure_live/app/platforms.dart';
+import 'package:pure_live/app/protocol_notices.dart';
 import 'package:pure_live/app/recording.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/startup.dart';
@@ -262,6 +263,7 @@ abstract final class AppBootstrap {
     // R04.1: each step's time (StartupTiming, `startupSteps`).
     final timing = StartupTiming.current;
     WidgetsFlutterBinding.ensureInitialized();
+    registerProtocolNotices();
     timing
       ?..step('binding')
       ..askProcess();
@@ -340,6 +342,7 @@ abstract final class AppBootstrap {
         if (TwitchWebViewHttp.isAvailable) TwitchWebViewHttp(proxy: proxy),
       ],
       xiaohongshuGuest: WebViewXiaohongshuGuest.isAvailable ? WebViewXiaohongshuGuest(proxy: proxy) : null,
+      xiaohongshuRoomApi: XiaohongshuRoomApi(native ?? client, loginCookies: cookies),
       tiktokGuest: WebViewXiaohongshuGuest.isAvailable ? WebViewTikTokGuest(http: client, proxy: proxy) : null,
       // Kick's API refuses HTTP/1.1 since 2026-10 (S02.4): HTTP/2 from Dart.
       // Android and Windows share the same HTTP/2 implementation; it does

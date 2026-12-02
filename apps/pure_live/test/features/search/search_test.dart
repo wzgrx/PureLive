@@ -112,6 +112,7 @@ void main() {
       expect(SearchCapabilities.of(SiteIds.yy).coverage, SearchCoverage.liveOnly);
       expect(SearchCapabilities.of(SiteIds.twitcasting).coverage, SearchCoverage.liveOnly);
       expect(SearchCapabilities.of(SiteIds.youtube).paged, isTrue);
+      expect(SearchCapabilities.of(SiteIds.xiaohongshu).coverage, SearchCoverage.liveOnly);
       expect(SearchCapabilities.of('huajiao').native, isFalse);
       expect(
         [

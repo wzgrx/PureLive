@@ -14,6 +14,7 @@
 # - 加新文件时：落在已有目录规则下就不用改；新目录或者归属不同时加一条。
 
 path = [
+  { glob = "tools/emoji/xhs/", sub = "E02" },
   # ---- apps/pure_live/lib/app：应用入口和服务 ----
   { glob = "apps/pure_live/lib/app/desktop/mac_menu_bar.dart", sub = "A18" },
   { glob = "apps/pure_live/lib/app/commands.dart", sub = "A18" },

@@ -222,7 +222,7 @@ internal object SecretCipherChannel {
  */
 internal object NativeHttpChannel {
     /** Twitch GraphQL (3.x) and Kick's API (UPGRADES X-1, M4.34: Cloudflare refuses dart:io's TLS there). */
-    private val ALLOWED_HOSTS = setOf("gql.twitch.tv", "kick.com")
+    private val ALLOWED_HOSTS = setOf("gql.twitch.tv", "kick.com", "edith.xiaohongshu.com", "as.xiaohongshu.com", "live-room.xiaohongshu.com", "www.xiaohongshu.com")
     private const val MAX_RESPONSE_BYTES = 8 * 1024 * 1024
     private val DISALLOWED_HEADERS = setOf(
         "accept-encoding",

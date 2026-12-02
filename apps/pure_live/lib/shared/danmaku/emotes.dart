@@ -70,6 +70,7 @@ final class EmoteLibrary {
     SiteIds.huya,
     SiteIds.kuaishou,
     SiteIds.soop,
+    SiteIds.xiaohongshu,
   };
 
   /// [platform]'s table once loaded, else empty.
