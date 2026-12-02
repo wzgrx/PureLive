@@ -39,13 +39,42 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > run.json
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release.json
+          jq -e '.status == "completed" and .conclusion == "success" and .name == "Apple"' run.json >/dev/null
+          jq -e '.draft == true' release.json >/dev/null
+          [[ "$(jq -r .head_sha run.json)" == "$(jq -r .target_commitish release.json)" ]]
           gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern '*-apple' --dir out
           dir=$(dirname "$(find out -name SHA256SUMS.txt -print -quit)")
           cd "$dir"
           sha256sum -c SHA256SUMS.txt
           version="${TAG#v}"
-          ls PureLive-"$version"-* >/dev/null
-          gh release upload "$TAG" PureLive-"$version"-* --repo "$GITHUB_REPOSITORY" --clobber
+          build=''
+          if [[ "$version" == *+* ]]; then
+            build="${version#*+}"
+            version="${version%%+*}"
+            [[ "$build" =~ ^[1-9][0-9]*$ ]]
+          fi
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          mapfile -t unsigned < <(find . -maxdepth 1 -type f -name "PureLive-$version-*-ios-unsigned.ipa" -printf '%f\n')
+          [[ "${#unsigned[@]}" == 1 ]]
+          prefix="${unsigned[0]%-ios-unsigned.ipa}"
+          artifact_build="${prefix#PureLive-$version-}"
+          [[ "$artifact_build" =~ ^[1-9][0-9]*$ ]]
+          [[ -z "$build" || "$build" == "$artifact_build" ]]
+          for suffix in ios-unsigned.ipa ios-trollstore.ipa macos-universal.zip macos-universal.dmg; do
+            file="$prefix-$suffix"
+            test -f "$file"
+            expected="sha256:$(sha256sum "$file" | cut -d ' ' -f 1)"
+            digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -r --arg file "$file" '.assets[] | select(.name == $file) | .digest')
+            if [[ -n "$digest" ]]; then
+              [[ "$digest" == "$expected" ]]
+            else
+              gh release upload "$TAG" "$file" --repo "$GITHUB_REPOSITORY"
+            fi
+            digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -r --arg file "$file" '.assets[] | select(.name == $file) | .digest')
+            [[ "$digest" == "$expected" ]]
+          done
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name'
 
   native:

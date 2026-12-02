@@ -10,6 +10,7 @@ import 'package:live_store/src/room_tools.dart';
 import 'package:live_store/src/rooms.dart';
 import 'package:live_store/src/saved_room_queue.dart';
 import 'package:live_store/src/secrets.dart';
+import 'package:live_store/src/settings/room_card_config.dart';
 import 'package:live_store/src/settings/setting.dart';
 import 'package:live_store/src/settings/settings.dart';
 import 'package:live_store/src/tags.dart';
@@ -57,7 +58,7 @@ final class LegacySnapshot {
     if (version == null) {
       final tags = json['custom_tags_data'];
       snapshot
-        .._readSettings((setting) => _field(json, setting))
+        .._readSettings((setting) => _field(json, setting), strict: true)
         .._readCollections(
           follows: json['favoriteRooms'],
           areas: json['favoriteAreas'],
@@ -101,7 +102,7 @@ final class LegacySnapshot {
         .._readSettings((setting) {
           final section = sections[setting.section];
           return section == null ? _absent : _field(section, setting);
-        })
+        }, strict: true)
         .._readCollections(
           follows: favorite == null ? null : favorite['favoriteRooms'],
           areas: favorite == null ? null : favorite['favoriteAreas'],
@@ -206,13 +207,20 @@ final class LegacySnapshot {
   /// What could not be read, for the import report.
   final List<String> skipped = [];
 
-  void _readSettings(Object? Function(Setting<Object>) valueOf) {
+  void _readSettings(Object? Function(Setting<Object>) valueOf, {bool strict = false}) {
     for (final setting in Settings.all) {
       final raw = valueOf(setting);
       if (identical(raw, _absent)) continue;
       _recognized = true;
       final page = setting == Settings.pageSizeOptions && raw is List ? raw.join(',') : raw;
-      final value = setting.decode(page);
+      var value = setting.decode(page);
+      if (setting == Settings.roomCardMobileConfig || setting == Settings.roomCardDesktopConfig) {
+        if (value is Map<String, Object?>) {
+          value = sanitizeRoomCardConfig(value, strict: strict);
+        } else if (strict) {
+          throw const FormatException('Invalid room card configuration');
+        }
+      }
       if (value == null) {
         skipped.add('setting ${setting.key}');
       } else {

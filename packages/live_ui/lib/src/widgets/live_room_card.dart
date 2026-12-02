@@ -9,6 +9,7 @@ import 'package:live_ui/src/theme/text_styles.dart';
 import 'package:live_ui/src/theme/tv_colors.dart';
 import 'package:live_ui/src/widgets/avatar.dart';
 import 'package:live_ui/src/widgets/network_image.dart';
+import 'package:live_ui/src/widgets/overflow_marquee_text.dart';
 import 'package:live_ui/src/widgets/room_card.dart';
 import 'package:live_ui/src/widgets/room_card_appearance.dart';
 import 'package:material_ui/material_ui.dart';
@@ -335,11 +336,24 @@ final class _Parts {
     child: CommonAvatar(avatarUrl: data.avatarUrl, fallbackName: data.anchorName, dense: dense),
   );
 
-  Widget title() => Text(
+  bool get scrollName =>
+      appearance.showAnchorName && appearance.textScrollTarget == RoomCardTextScrollTarget.anchorName;
+
+  bool get showDuration => appearance.showLiveDuration && (data.durationLabel?.isNotEmpty ?? false);
+
+  TextStyle get secondaryStyle => (dense ? styles.t12 : styles.t13).copyWith(
+    height: 1.3,
+    fontWeight: FontWeight.w400,
+    color: scheme.onSurfaceVariant,
+  );
+
+  Widget title() => OverflowMarqueeText(
     data.title,
     key: const ValueKey('room-card-title'),
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
+    // Some channel cards use the name as their title and the introduction
+    // below it. Scroll that name, never the introduction (A09.11).
+    enabled:
+        scrollName && data.introLine != null && data.title.trim().toLowerCase() == data.anchorName.trim().toLowerCase(),
     style: (dense ? styles.t13 : styles.t15).copyWith(
       height: 1.3,
       fontWeight: FontWeight.w600,
@@ -347,39 +361,20 @@ final class _Parts {
     ),
   );
 
-  /// The second line: the streamer, or the introduction's line (A09.11).
-  Widget anchorName() {
-    final style = (dense ? styles.t12 : styles.t13).copyWith(
-      height: 1.3,
-      fontWeight: FontWeight.w400,
-      color: scheme.onSurfaceVariant,
-    );
-    final label = Text(
-      data.introLine ?? data.anchorName,
-      key: const ValueKey('room-card-anchor-name'),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: style,
-    );
-    final duration = data.durationLabel;
-    if (duration == null || duration.isEmpty) return label;
-    return LayoutBuilder(
-      builder: (context, constraints) => Row(
-        children: [
-          Expanded(child: label),
-          const SizedBox(width: 4),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.7),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text(duration, key: const ValueKey('room-card-duration'), maxLines: 1, style: style),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  /// The second line keeps the full caption width, independently of time.
+  Widget anchorName() => OverflowMarqueeText(
+    data.introLine ?? data.anchorName,
+    key: const ValueKey('room-card-anchor-name'),
+    enabled: scrollName && data.introLine == null,
+    style: secondaryStyle,
+  );
+
+  Widget duration({TextStyle? style}) => OverflowMarqueeText(
+    data.durationLabel!,
+    key: const ValueKey('room-card-duration'),
+    enabled: appearance.textScrollTarget == RoomCardTextScrollTarget.duration,
+    style: style ?? secondaryStyle,
+  );
 
   Widget cover(BuildContext context) {
     final radius = BorderRadius.circular(appearance.cornerRadius);
@@ -438,17 +433,39 @@ final class _Parts {
                     foreground: scheme.onPrimary,
                   ),
                 ),
-              if (restricted != null)
+              if (restricted != null || showDuration || statusChip != null)
                 Positioned(
                   left: 8,
+                  right: 8,
                   bottom: 8,
-                  child: CoverChip(
-                    key: const ValueKey('room-card-restriction'),
-                    icon: AppIcons.restrictedBadge,
-                    text: restricted,
+                  child: Row(
+                    key: const ValueKey('room-card-cover-metadata'),
+                    mainAxisAlignment: restricted != null || showDuration
+                        ? MainAxisAlignment.spaceBetween
+                        : MainAxisAlignment.end,
+                    spacing: 4,
+                    children: [
+                      if (restricted != null)
+                        Flexible(
+                          flex: 3,
+                          child: CoverChip(
+                            key: const ValueKey('room-card-restriction'),
+                            icon: AppIcons.restrictedBadge,
+                            text: restricted,
+                          ),
+                        )
+                      else if (showDuration)
+                        Flexible(
+                          flex: 3,
+                          child: CoverChip(
+                            text: data.durationLabel!,
+                            labelBuilder: (style) => duration(style: style),
+                          ),
+                        ),
+                      if (statusChip != null) Flexible(flex: 2, child: statusChip),
+                    ],
                   ),
                 ),
-              if (statusChip != null) Positioned(right: 8, bottom: 8, child: statusChip),
               if (card.showDelete) Positioned(right: 0, top: 0, child: deleteButton(onCover: true)),
             ],
           ),
@@ -463,7 +480,7 @@ final class _Parts {
                 Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       title(),
                       if (appearance.showAnchorName) ...[const SizedBox(height: 2), anchorName()],
@@ -536,10 +553,11 @@ final class _Parts {
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     title(),
                     if (appearance.showAnchorName) ...[const SizedBox(height: 2), anchorName()],
+                    if (showDuration) ...[SizedBox(height: dense ? 2 : 3), duration()],
                   ],
                 ),
               ),
@@ -565,6 +583,7 @@ class CoverChip extends StatelessWidget {
     this.foreground,
     this.tabular = false,
     this.tooltip,
+    this.labelBuilder,
     super.key,
   });
 
@@ -589,6 +608,10 @@ class CoverChip extends StatelessWidget {
   /// Shown on hover and read by screen readers.
   final String? tooltip;
 
+  /// Optional label with the badge's resolved style, e.g. overflow-only time.
+  /// The caller preserves [text] as the full semantic label.
+  final Widget Function(TextStyle style)? labelBuilder;
+
   @override
   Widget build(BuildContext context) {
     final ink = foreground ?? OnVideoColors.foreground;
@@ -608,7 +631,9 @@ class CoverChip extends StatelessWidget {
         children: [
           if (leading case final picture?) picture else if (icon case final glyph?) Icon(glyph, size: 14, color: ink),
           Flexible(
-            child: Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: style),
+            child:
+                labelBuilder?.call(style) ??
+                Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: style),
           ),
         ],
       ),

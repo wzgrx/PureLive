@@ -1065,22 +1065,53 @@ class ChatBadge extends StatelessWidget {
   /// The gap after a badge that loaded.
   static const double gap = 4;
 
+  Widget _picture(ImageProvider provider, int decoded) => Image(
+    image: ResizeImage(provider, height: decoded),
+    height: size,
+    fit: BoxFit.contain,
+    excludeFromSemantics: true,
+    gaplessPlayback: true,
+    frameBuilder: (context, child, frame, _) => frame == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(right: gap),
+            child: child,
+          ),
+    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+  );
+
   @override
   Widget build(BuildContext context) {
     final decoded = (size * MediaQuery.devicePixelRatioOf(context)).round();
-    return Image(
-      image: ResizeImage(chatBadgeImage(url), height: decoded),
-      height: size,
-      fit: BoxFit.contain,
-      excludeFromSemantics: true,
-      gaplessPlayback: true,
-      frameBuilder: (context, child, frame, _) => frame == null
-          ? const SizedBox.shrink()
-          : Padding(
-              padding: const EdgeInsets.only(right: gap),
-              child: child,
-            ),
-      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    final inherited = LiveUiScope.of(context);
+    return ValueListenableBuilder<int>(
+      valueListenable: imageCacheEpoch,
+      builder: (context, epoch, _) {
+        final manager = AppImageCache.manager;
+        if (manager == null) return _picture(chatBadgeImage(url), decoded);
+        return LiveUiScope(
+          // Standalone chat tests/widgets may not have the app's outer scope.
+          // Bind all image dependencies together; a replacement non-owned
+          // manager must clear a factory belonging to the previous manager.
+          config: LiveUiConfig(
+            strings: inherited.strings,
+            loadingStyle: inherited.loadingStyle,
+            loadingColor: inherited.loadingColor,
+            imageCacheManager: manager,
+            imageHeaders: networkImageHeaders,
+            imageRequestFactory: AppImageCache.imageRequestFactory,
+            imageCacheEpoch: epoch,
+          ),
+          child: LiveNetworkImage(
+            url: url,
+            memCacheHeight: decoded,
+            fit: BoxFit.contain,
+            placeholder: (_) => const SizedBox.shrink(),
+            error: (_) => const SizedBox.shrink(),
+            imageBuilder: (_, provider) => _picture(provider, decoded),
+          ),
+        );
+      },
     );
   }
 }

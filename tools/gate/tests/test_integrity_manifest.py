@@ -98,6 +98,35 @@ class IntegrityManifestTest(unittest.TestCase):
         self.releases = result
         self.assertEqual(self.prepare(generate=False), result)
 
+    def retag(self, tag):
+        original = self.tag
+        self.tag = tag
+        self.releases[0]['github'] = self.releases[0]['github'].replace(original, tag)
+        for record in self.releases[0]['files']:
+            record['url'] = record['url'].replace(original + '/', tag + '/')
+        self.pointer['download_url'] = self.pointer['download_url'].replace(original, tag)
+
+    def test_immutable_build_tag_keeps_numeric_app_version_and_exact_build(self):
+        self.retag('v9.0.0+6000')
+        before = copy.deepcopy(self.releases[1:])
+        result = self.prepare()
+        self.assertEqual(result[0]['version'], '9.0.0')
+        self.assertEqual(result[0]['build_number'], 6000)
+        self.assertEqual(result[1:], before)
+        self.releases = result
+        self.assertEqual(self.prepare(generate=False), result)
+
+    def test_build_tag_cannot_point_to_another_installer_build(self):
+        self.retag('v9.0.0+6001')
+        self.expect_invalid()
+
+    def test_build_tag_metadata_is_one_canonical_positive_exact_integer(self):
+        for suffix in ('', '0', '06000', '-6000', '6000.0', '6000+1', '6000\n', 'x',
+                       str(manifest.MAX_EXACT_INTEGER + 1), '9' * 5000):
+            with self.subTest(suffix=suffix):
+                self.retag('v9.0.0+' + suffix)
+                self.expect_invalid()
+
     def test_representative_legacy_reader_ignores_additive_fields(self):
         def read_legacy(releases):
             return [(release['version'], [(f['name'], f['size'], f['downloads'], f['url'])
