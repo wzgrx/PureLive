@@ -64,6 +64,9 @@ jobs:
       - name: Install official stable Python
         run: bash tools/toolchain/macos_python.sh
 
+      - name: Verify private visitor URL paths
+        run: python3 tools/release/check_apple_guest_paths.py
+
       - name: Verify ReplayKit capture lifecycle
         run: bash third_party/flutter_webrtc/tool/purelive_replaykit_test/run.sh
 
@@ -382,6 +385,8 @@ jobs:
           python3 tools/flutter_sdk/prepare.py --test
           flutter pub get --enforce-lockfile
           bash tools/ffmpeg_kit/fetch.sh macos
+      - name: Verify private visitor URL paths
+        run: python3 tools/release/check_apple_guest_paths.py
       - name: Opt-in public website probe
         env:
           PURELIVE_PUBLIC_GUEST_PROBE: '1'

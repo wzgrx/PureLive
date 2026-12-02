@@ -4,6 +4,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_danmaku/live_danmaku.dart';
@@ -327,6 +328,11 @@ void _failure(String site, Object error, {String? operation}) => _emit({
   'stage': 'failed',
   'kind': error is SiteError ? error.kind : error.runtimeType.toString(),
   'operation': ?operation,
+  if (error is PlatformException)
+    'nativeCode':
+        const {'private_profile', 'error', 'channel-error', 'unsupported', 'invalid', 'timeout'}.contains(error.code)
+        ? error.code
+        : 'other',
   'reason': error is TransportFailure
       ? error.reason.name
       : error is SiteError && _fixedProbeReasons.contains(error.detail)
