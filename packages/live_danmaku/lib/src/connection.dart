@@ -1,6 +1,13 @@
 import 'package:live_core/live_core.dart';
 import 'package:meta/meta.dart';
 
+/// A connection whose finite official visitor bootstrap needs its own budget.
+/// The owner still cancels it on route/room retirement.
+abstract interface class DanmakuStartupBudget {
+  /// Maximum normal startup including browser cleanup and socket opening.
+  Duration get startupBudget;
+}
+
 /// What a [DanmakuConnection] is doing.
 enum DanmakuStatus {
   /// Not started, or stopped by [DanmakuConnection.close].

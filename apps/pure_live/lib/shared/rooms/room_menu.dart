@@ -9,9 +9,14 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/rooms/archive_navigation.dart';
+import 'package:pure_live/shared/rooms/related_rooms.dart';
+import 'package:pure_live/shared/rooms/room_automation_manager.dart';
+import 'package:pure_live/shared/rooms/room_notes.dart';
 import 'package:pure_live/shared/rooms/room_schedule_dialog.dart';
 import 'package:pure_live/shared/rooms/room_tags_dialog.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/rooms/saved_queue_add.dart';
 import 'package:pure_live/shared/rooms/share_code.dart';
 
 /// A page's own entry in the room dialog (the history page's "remove").
@@ -42,7 +47,7 @@ final class RoomMenuAction {
   final bool danger;
 }
 
-enum _Choice { follow, unfollow, tags, share, schedule }
+enum _Choice { automation, follow, unfollow, tags, share, schedule, note, related, archive, queue }
 
 /// The dialog of a room card, the same on every card page and client
 /// (3.x `RoomCard.onLongPress`, also on right click; docs/A-界面设计/A09-浏览界面/A09.1-房间卡片,
@@ -65,7 +70,9 @@ Future<void> showRoomMenu(
   VoidCallback? onOpen,
   String? detail,
   List<RoomMenuAction> actions = const [],
+  List<LiveRoom> sourceRooms = const [],
 }) async {
+  final source = List<LiveRoom>.unmodifiable(sourceRooms.isEmpty ? [room] : sourceRooms);
   final picked = await showAppDialog<Object>(
     context: context,
     builder: (dialogContext) => _RoomMenu(follows: store.follows, room: room, detail: detail, actions: actions),
@@ -80,8 +87,18 @@ Future<void> showRoomMenu(
       await editRoomTags(context, store: store, room: room);
     case _Choice.share:
       await shareRoom(room, origin: shareOrigin(context));
+    case _Choice.automation:
+      await showRoomAutomationManager(context, sourceRooms: source, live: true);
     case _Choice.schedule:
       await showRoomAppointmentMenu(context, store.roomSchedules, room);
+    case _Choice.note:
+      await editRoomNote(context, store: store, room: room);
+    case _Choice.queue:
+      await addSavedQueueRooms(store, [room]);
+    case _Choice.archive:
+      await openReplayArchives(context, room: room);
+    case _Choice.related:
+      await showRelatedRooms(context, store: store, room: room);
     case final RoomMenuAction action:
       action.onSelected();
   }
@@ -128,6 +145,39 @@ class _RoomMenu extends StatelessWidget {
             onPressed: () => pick(_Choice.tags),
           ),
         ],
+        if (RoomToolsStore.reference(room) != null)
+          [
+            CardDialogAction(
+              key: const ValueKey('room-menu-note'),
+              icon: AppIcons.edit,
+              label: i18n('room_note_title'),
+              onPressed: () => pick(_Choice.note),
+            ),
+            CardDialogAction(
+              key: const ValueKey('room-menu-related'),
+              icon: AppIcons.openLink,
+              label: i18n('room_related_title'),
+              onPressed: () => pick(_Choice.related),
+            ),
+          ],
+        if (RoomToolsStore.reference(room) != null)
+          [
+            CardDialogAction(
+              key: const ValueKey('room-menu-queue'),
+              icon: AppIcons.add,
+              label: i18n('room_queue_add_confirm'),
+              onPressed: () => pick(_Choice.queue),
+            ),
+          ],
+        if (supportsRoomArchives(room))
+          [
+            CardDialogAction(
+              key: const ValueKey('room-menu-replay'),
+              icon: AppIcons.play,
+              label: i18n('replay_load'),
+              onPressed: () => pick(_Choice.archive),
+            ),
+          ],
         if (!SiteIds.isRetired(room.platform))
           [
             CardDialogAction(
@@ -135,6 +185,15 @@ class _RoomMenu extends StatelessWidget {
               icon: AppIcons.sleepTimer,
               label: i18n('room_schedule_title'),
               onPressed: () => pick(_Choice.schedule),
+            ),
+          ],
+        if (RoomToolsStore.reference(room) != null)
+          [
+            CardDialogAction(
+              key: const ValueKey('room-menu-automation'),
+              icon: AppIcons.sleepTimer,
+              label: i18n('room_live_open_title'),
+              onPressed: () => pick(_Choice.automation),
             ),
           ],
         for (final action in actions)

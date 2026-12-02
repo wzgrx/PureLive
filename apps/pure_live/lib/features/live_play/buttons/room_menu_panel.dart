@@ -65,9 +65,9 @@ class RoomMenuPanel extends ConsumerWidget {
     }
     if (entry == RoomMenuEntry.videoFit) {
       final settings = ref.read(storeProvider).settings;
-      final before = videoFitIndexOf(settings);
+      final before = (videoFitIndexOf(settings), settings.get(Settings.videoMirror));
       await showVideoFitMenu(row, settings);
-      if (videoFitIndexOf(settings) != before) onClose();
+      if ((videoFitIndexOf(settings), settings.get(Settings.videoMirror)) != before) onClose();
       return;
     }
     onClose();

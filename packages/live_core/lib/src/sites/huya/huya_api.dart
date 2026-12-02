@@ -227,6 +227,9 @@ typedef HuyaProfile = ({
 /// archived v4 parser's fixes). Each response function takes the response
 /// body and status and returns 3.x's models or throws a `SiteError`.
 abstract final class HuyaApi {
+  /// A separately selected source tier, never an automatic fallback.
+  static const trueOriginal = LivePlayQuality(quality: '真原画', id: -1, data: -1, manualOnly: true);
+
   /// Mobile Chrome, the UA of 3.x's API requests (`kUserAgent`).
   static const String userAgent =
       'Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) '
@@ -320,6 +323,7 @@ abstract final class HuyaApi {
             avatar: normalizeImageUrl(room['avatar180']),
             cover: _thumbnail(room['screenshot']),
             area: _text(room['gameFullName']),
+            areaId: _text(room['gameId']),
             watching: _count(room['totalCount']),
             popularity: _count(room['totalCount']),
             audienceMetricType: AudienceMetricType.popularity,
@@ -383,6 +387,7 @@ abstract final class HuyaApi {
           avatar: normalizeImageUrl(doc['game_imgUrl']),
           cover: _thumbnail(doc['game_screenshot']),
           area: _text(doc['gameName']),
+          areaId: _text(doc['gameId']),
           watching: _count(doc['game_total_count']),
           popularity: _count(doc['game_total_count']),
           audienceMetricType: AudienceMetricType.popularity,
@@ -468,6 +473,7 @@ abstract final class HuyaApi {
         avatar: normalizeImageUrl(info['avatar180']),
         cover: normalizeImageUrl(live['screenshot']),
         area: _text(live['gameFullName']),
+        areaId: _profileGameId(live),
         watching: popularity,
         popularity: popularity,
         audienceMetricType: AudienceMetricType.popularity,
@@ -654,6 +660,18 @@ abstract final class HuyaApi {
 
   // Streams -------------------------------------------------------------------
 
+  /// `profileRoom` gives the second-level area id as `gid` (`1964` for room
+  /// 998); `gameId` and a numeric `gameHostName` are older spellings, and
+  /// `gameHostName` may also be a slug (`lol`).
+  static String? _profileGameId(Map<String, dynamic> live) {
+    final gid = jsonInt(live['gid']);
+    if (gid != null && gid > 0) return '$gid';
+    final id = jsonString(live['gameId']);
+    if (id != null && id.isNotEmpty && id != '0') return id;
+    final host = jsonInt(live['gameHostName']);
+    return host == null || host <= 0 ? null : '$host';
+  }
+
   /// An `http://` base on a huya.com host becomes https; other hosts stay.
   static String secureBase(String base) {
     final uri = Uri.tryParse(base);
@@ -825,21 +843,37 @@ abstract final class HuyaApi {
 
   /// `{base}/{streamName}.{flv|m3u8}?{mediaQuery}`. [hevc] asks an FLV line
   /// for HEVC; HLS always asks for H.264 (the web player's HEVC HLS is a
-  /// separate URL).
+  /// separate URL). The `codec` a playlist AntiCode captured is replaced by
+  /// the one this URL asks for, so a `codec=265` never leaks into the H.264
+  /// sibling and two siblings always differ.
   static Uri mediaUrl(HuyaLine line, {required String antiCode, required int bitRate, bool hevc = false}) {
     final base = line.base.endsWith('/') ? line.base.substring(0, line.base.length - 1) : line.base;
     final extension = line.format == StreamFormat.hls ? 'm3u8' : 'flv';
-    final query = mediaQuery(antiCode, bitRate: bitRate, hevc: hevc && line.format == StreamFormat.flv);
+    final codec = hevc && line.format == StreamFormat.flv ? '265' : '264';
+    final query = replaceQueryParameter(
+      mediaQuery(antiCode, bitRate: bitRate, hevc: hevc && line.format == StreamFormat.flv),
+      'codec',
+      codec,
+    );
     return Uri.parse('$base/${line.streamName}.$extension?$query');
   }
 
-  /// The video codec a media URL is known to deliver: `codec=264` is AVC.
-  /// `codec=265` only asks for HEVC (a room without an HEVC transcode
-  /// answers H.264), so it is unknown (null).
-  static String? codecOf(Uri url) => switch (_parseMap(url.query)['codec']) {
-    '264' => 'avc',
-    _ => null,
-  };
+  /// Codec evidence supplied by Huya's transport contract. A FLV request
+  /// for HEVC may be served as AVC, so its codec remains unknown until decode.
+  static String? codecOf(Uri url, {StreamFormat? format}) {
+    if (format == StreamFormat.hls) return 'avc';
+    return _parseMap(url.query)['codec'] == '264' ? 'avc' : null;
+  }
+
+  /// The CDN request preference, independent of confirmed codec metadata.
+  static String? requestedCodecOf(Uri url, {StreamFormat? format}) {
+    if (format == StreamFormat.hls) return 'avc';
+    return switch (_parseMap(url.query)['codec']) {
+      '264' => 'avc',
+      '265' => 'hevc',
+      _ => null,
+    };
+  }
 
   /// Media request headers for [roomId], the same for playing and recording
   /// (3.x `PlaybackHeaderResolver`): [userAgent] (the HYSDK UA unless the

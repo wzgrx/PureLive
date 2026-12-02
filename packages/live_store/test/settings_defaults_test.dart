@@ -268,6 +268,7 @@ const List<String> _withKick = [
 
 /// Settings v4 added (no 3.x key) and their defaults, with the task.
 const Map<String, Object> newInV4 = {
+  'videoMirror': false, // V02.96: opt-in horizontal reflection
   'portraitFullscreenDanmakuLayout': 'rolling', // A08.17: preserve existing layout
   'customBackground': <String, Object?>{}, // A11.11: no custom page background by default.
   'screenCaptureHint': 'full', // N02.4: keep the existing visible capture banner.
@@ -277,8 +278,13 @@ const Map<String, Object> newInV4 = {
   'allowAudioMixing': false, // V01.19: opt-in media coexistence.
   'roomVolumeGains': <String, Object?>{}, // V01.17: independent signed room gain overrides.
   'autoSwitchLiveFollows': false, // G02.9: existing recovery stays opt-in and unchanged.
+  'autoSwitchProbeAllFollows': false, // V02.96: broader probes are explicit.
+  'autoSwitchFallback': <String, Object?>{'mode': 'stop'}, // V02.96: upgrade preserves stopping.
   'multiviewMixAudio': false,
+  'multiviewAutoHideControls': false,
+  'multiviewControlsCorner': 'topLeft',
   'multiviewProjectionDisplay': 'unset',
+  'tvMultiviewLayout': 'dual', // V02.96: local TV geometry preserves two-view default.
   'homeNavigationAutoHide': false,
   'mobileNavigationLabels': true,
   'desktopNavigationLabels': true,
@@ -288,6 +294,8 @@ const Map<String, Object> newInV4 = {
   'showUnplayableInDiscover': false, // UPGRADES unified rule, J02.1
   'detectClipboardRooms': true, // O03.2 (3.x always looked)
   'douyuForceRenew': false, // UPGRADES 2-1
+  'xiaohongshuAccountName': '', // E02.20: nickname tied to the stored cookie.
+  'xiaohongshuCookieTag': '', // E02.20: SHA-256 of that cookie; no cookie stored here.
   'twitchLanguages': <String>[], // UPGRADES 8-3
   'pureBlackTheme': false, // A11.2 C-4
   'liquidGlass': true, // A01.6: liquid glass by default (A01.5 had the plain bar)
@@ -311,9 +319,14 @@ const Map<String, Object> newInV4 = {
   'livePlayWideFooter': true, // A07.44: 5.6.3's bar under the picture stays the default
   'livePlayPickersInVideo': false, // A07.46: the pickers stay above the chat by default
   'livePlayLongPressSwitchRoom': false, // Opt-in room switch gesture
+  'livePlayRightEdgeSwitchRoom': false, // V02.96: explicit edge gesture
   'livePlayRewind': false, // Opt-in live back buffer
+  'livePlayRewindMiB': 1024, // Sampled disk allocation target
+  'roomRotationSeconds': 60, // V02.96: preference only, never active state
+  'roomRotationOrder': 'ordered', // V02.96
   'roomSwitcherLayout': 'grid', // A07.13, D-022
   'room_card_size': 'standard', // V02.47 (D-058): today's grid widths
+  'room_card_mobile_size': 'standard', // V02.96: independent mobile follows
   'danmakuListStyle': 'compact', // A07.1
   'showChatGifts': true, // A08.6
   'showChatNames': true, // A08.10: names shown, as 3.x
@@ -383,6 +396,8 @@ const Map<String, Object> newInV4 = {
 const Map<String, (num?, num?)> ranges = {
   'autoRefreshTime': (null, null), // 3.x never read it
   'asmrSleepMinutes': (1, 525600),
+  'roomRotationSeconds': (5, 86400),
+  'livePlayRewindMiB': (256, 8192), // V02.96
   'historyLimit': (0, null), // 0 keeps everything
   'themeColorMigration': (null, null),
   'crossAxisSpacing': (0, 64),

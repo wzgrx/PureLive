@@ -11,6 +11,7 @@ import 'package:pure_live/features/areas/area_artwork.dart';
 import 'package:pure_live/features/areas/area_catalog.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/areas/douyin_area_manager.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
@@ -101,7 +102,7 @@ String areaPlatformAndCategory(LiveArea area) =>
 /// by the coordinator on 2026-10-01: one component for one action, UI_PLAN
 /// §3 rule 7; it was a small menu in the confirmed design).
 Future<void> showAreaDialog(BuildContext context, WidgetRef ref, LiveArea area) async {
-  final picked = await showAppDialog<bool>(
+  final picked = await showAppDialog<Object>(
     context: context,
     builder: (dialogContext) => Consumer(
       builder: (context, ref, _) {
@@ -114,6 +115,13 @@ Future<void> showAreaDialog(BuildContext context, WidgetRef ref, LiveArea area) 
           closeLabel: i18n('close'),
           actions: [
             [
+              if (followed && area.platform == SiteIds.douyin)
+                CardDialogAction(
+                  key: const ValueKey('area-menu-rename'),
+                  icon: AppIcons.edit,
+                  label: i18n('custom_area_rename'),
+                  onPressed: () => Navigator.pop(dialogContext, 'rename'),
+                ),
               CardDialogAction(
                 key: const ValueKey('area-menu-follow'),
                 icon: followed ? AppIcons.unfollowArea : AppIcons.followArea,
@@ -126,7 +134,12 @@ Future<void> showAreaDialog(BuildContext context, WidgetRef ref, LiveArea area) 
       },
     ),
   );
-  if (picked != true || !context.mounted) return;
+  if (!context.mounted) return;
+  if (picked == 'rename') {
+    await editFollowedAreaName(context, ref.read(storeProvider).followAreas, area);
+    return;
+  }
+  if (picked != true) return;
   await toggleAreaFollow(context, ref, area);
 }
 

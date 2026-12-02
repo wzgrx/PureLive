@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:live_media/live_media.dart';
@@ -9,6 +10,7 @@ import 'package:live_player/src/frame_rate.dart';
 import 'package:live_player/src/mpv_input.dart';
 import 'package:live_player/src/mpv_options.dart';
 import 'package:live_player/src/playback_stats.dart';
+import 'package:live_player/src/rewind_budget.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
@@ -47,7 +49,8 @@ MpvPlatform? mpvPlatformOf(TargetPlatform platform) => switch (platform) {
 ///   output off (the fork's `setVideoOutputEnabled`), desktop selects
 ///   `vid=no`; Android does not re-send `vid=auto` after an open.
 /// - Windows reports presented frames (the fork's `frameRevision`).
-final class MpvEngine implements PlayerEngine, PlaybackRate, PlaybackStatsSource, VolumeGainControl, LiveRewindCache {
+final class MpvEngine
+    implements PlayerEngine, PlaybackRate, PlaybackStatsSource, VolumeGainControl, LiveRewindCache, LiveRewindStorage {
   new _(
     this.player,
     this.controller,
@@ -59,6 +62,11 @@ final class MpvEngine implements PlayerEngine, PlaybackRate, PlaybackStatsSource
     _bufferingProbe = NativeBufferingProbe(
       read: _readProperty,
       report: (line) => (onBufferingSnapshot ?? debugPrint)('$line engine=$_diagnosticEngine open=$_diagnosticOpens'),
+    );
+    _rewindBudget = RewindDiskBudget(
+      read: () => _readProperty('demuxer-cache-state/file-cache-bytes'),
+      setDisk: _setRewindDisk,
+      limitBytes: config.liveRewindLimitBytes,
     );
     _gate = NativeDiagnosticGate(onError: (error) => _add(EngineError(error)));
     _bind();
@@ -103,13 +111,12 @@ final class MpvEngine implements PlayerEngine, PlaybackRate, PlaybackStatsSource
       if (probe != mpvProbeDefaults) {
         debugPrint('mpv probe override: probesize=${probe.probeSize} analyzeduration=${probe.analyzeDuration}');
       }
-      final macos = resolved.platform == MpvPlatform.macos;
       final controller = VideoController(
         player,
         configuration: VideoControllerConfiguration(
           vo: resolved.videoOutput,
           hwdec: resolved.preferredHardwareDecoder,
-          enableHardwareAcceleration: !macos && resolved.preferredHardwareDecoder != 'no',
+          enableHardwareAcceleration: resolved.hardwareVideoOutput,
           androidAttachSurfaceAfterVideoParameters: resolved.customOutput || resolved.androidCompatibility
               ? null
               : false,
@@ -144,6 +151,47 @@ final class MpvEngine implements PlayerEngine, PlaybackRate, PlaybackStatsSource
   /// Configuration.
   final MpvEngineConfig config;
   int? _roomGainDb;
+  late final RewindDiskBudget _rewindBudget;
+  bool _diskRewindUsable = true;
+
+  Future<void> _setRewindDisk(bool enabled) async {
+    final current = _diagnosticOpens;
+    bool stillCurrent() => !_disposed && _hasSource && current == _diagnosticOpens;
+    try {
+      await _setProperty('cache-on-disk', enabled ? 'yes' : 'no');
+      if (!enabled && stillCurrent()) await _setProperty('cache-secs', '6');
+    } on Object {
+      if (!enabled && stillCurrent()) {
+        // If the native write guard cannot be applied, stop this file before
+        // allowing recovery. A late failure must not stop a newer room.
+        _diskRewindUsable = false;
+        _hasSource = false;
+        _bufferingProbe.reset();
+        await player.stop();
+        if (!_disposed && current == _diagnosticOpens) {
+          _add(
+            const EngineError(
+              PlayerException(
+                message: 'Disk rewind could not be bounded',
+                type: PlayerErrorType.source,
+                code: 'rewind_storage_guard',
+              ),
+            ),
+          );
+        }
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  RewindStorageMode get rewindStorageMode => _rewindBudget.mode;
+
+  @override
+  int get rewindStorageBytes => _rewindBudget.bytes;
+
+  @override
+  int get rewindStorageLimitBytes => config.liveRewindLimitBytes;
 
   @override
   Future<void> setVolumeGainDb(int? decibels) async {
@@ -248,6 +296,8 @@ final class MpvEngine implements PlayerEngine, PlaybackRate, PlaybackStatsSource
 
   @override
   Future<void> open(EngineMedia media) async {
+    _rewindBudget.reset();
+    final diskRewind = config.liveRewindEnabled && _diskRewindUsable && !media.onDemand && !media.audioOnly;
     _roomGainDb = media.volumeGainDb?.clamp(-12, 12);
     _diagnosticOpens++;
     _trace('open-request');
@@ -260,6 +310,15 @@ final class MpvEngine implements PlayerEngine, PlaybackRate, PlaybackStatsSource
       final decoder = config.hwdecFor(software: media.decoder == DecoderMode.software);
       if (config.platform == MpvPlatform.android) {
         _trace('video-policy hwdec=$decoder vo=${config.videoOutput ?? 'default'}');
+      }
+      // A reused engine must not carry a previous live cache into VOD.
+      // Keep receiving a live source while its viewer is behind the live
+      // edge. A short forward window would stop ingest during a long rewind.
+      await _setProperty('cache-secs', diskRewind ? '86400' : '6');
+      await _setProperty('cache-on-disk', diskRewind ? 'yes' : 'no');
+      if (diskRewind) {
+        await _setProperty('demuxer-cache-dir', Directory.systemTemp.path);
+        await _setProperty('demuxer-cache-unlink-files', 'immediate');
       }
       await _setProperty('hwdec', decoder);
       await _setProperty('http-proxy', media.proxyUrl);
@@ -298,6 +357,7 @@ final class MpvEngine implements PlayerEngine, PlaybackRate, PlaybackStatsSource
     _add(EngineBuffering(buffering: state.buffering));
     _watchBuffering(state.buffering);
     _add(EnginePlaying(playing: state.playing));
+    if (diskRewind) _rewindBudget.start();
     unawaited(_probeFrameRate(++_opens));
   }
 
@@ -319,7 +379,12 @@ final class MpvEngine implements PlayerEngine, PlaybackRate, PlaybackStatsSource
   }
 
   @override
-  Future<PlaybackStats> readStats() => readPlaybackStats(_readProperty);
+  Future<PlaybackStats> readStats() async {
+    if (_disposed || !_hasSource) return const PlaybackStats();
+    final current = _diagnosticOpens;
+    final stats = await readPlaybackStats(_readProperty);
+    return !_disposed && _hasSource && current == _diagnosticOpens ? stats : const PlaybackStats();
+  }
 
   @override
   Future<List<LiveRewindRange>> readLiveSeekRanges() async {
@@ -350,6 +415,7 @@ final class MpvEngine implements PlayerEngine, PlaybackRate, PlaybackStatsSource
 
   @override
   Future<void> stop() {
+    _rewindBudget.reset();
     _hasSource = false;
     _bufferingProbe.reset();
     _trace('stop-request');
@@ -414,6 +480,7 @@ final class MpvEngine implements PlayerEngine, PlaybackRate, PlaybackStatsSource
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _rewindBudget.reset();
     _opens++;
     _bufferingProbe.close();
     _gate.close();

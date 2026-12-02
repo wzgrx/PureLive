@@ -281,6 +281,28 @@ final class FollowAreaStore {
     return true;
   });
 
+  /// Renames only an existing followed partition, preserving order and identity.
+  Future<bool> rename(LiveArea area, String name) => _db.write(_tables, () async {
+    final value = name.trim();
+    if (value.isEmpty || value.runes.length > 120 || area.identityKey == null) return false;
+    final current = (await all()).where((entry) => entry.hasSameIdentity(area)).firstOrNull;
+    if (current == null) return false;
+    final updated = LiveArea(
+      platform: current.platform,
+      areaId: current.areaId,
+      areaType: current.areaType,
+      typeName: current.typeName,
+      areaName: value,
+      areaPic: current.areaPic,
+      shortName: current.shortName,
+    );
+    await _db.run('UPDATE follow_areas SET area = ? WHERE identity = ?', [
+      jsonEncode(updated.toJson()),
+      current.identityKey,
+    ]);
+    return true;
+  });
+
   /// Unfollows [area].
   Future<bool> remove(LiveArea area) => _db.write(_tables, () async {
     final key = area.identityKey;

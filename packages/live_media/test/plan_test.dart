@@ -87,6 +87,20 @@ void main() {
       expect(PlaybackPlan.of(resolution, codec: VideoCodecs.auto).lines.first.codec, 'hevc');
     });
 
+    test('request hints order unknown sources without turning them into codec evidence', () {
+      const attempt = LivePlayLine('https://x.test/attempt.flv', requestedCodec: 'hevc', lineId: 'try');
+      const unknown = LivePlayLine('https://x.test/unknown.flv');
+      const confirmed = LivePlayLine('https://x.test/known.flv', codec: 'hevc');
+      const other = LivePlayLine('https://x.test/avc.flv', codec: 'avc');
+      final resolution = LivePlayUrlResolution.lines(const [unknown, attempt, other, confirmed]);
+      final plan = PlaybackPlan.of(resolution, codec: VideoCodecs.h265);
+      expect(plan.lines.map((v) => v.url), [confirmed.url, attempt.url, unknown.url, other.url]);
+      final normalized = plan.lines[1];
+      expect(normalized.codec, isNull);
+      expect(normalized.requestedCodec, 'hevc');
+      expect(PlaybackPlan.of(resolution, codec: VideoCodecs.auto).lines.first.url, unknown.url);
+    });
+
     test('a recipe resolution plans one recipe source without a URL', () {
       final plan = PlaybackPlan.of(LivePlayUrlResolution.owned(input: BigoInputRecipe('12345678')));
       expect(plan.sources.single, isA<RecipeSource>());

@@ -5,6 +5,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/room_schedule_dialog.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
+import 'package:pure_live/tv/widgets/tv_room_automation.dart';
 
 /// Adds or removes an appointment using the same remote dialog from cards and playback.
 Future<void> showTvRoomAppointment(BuildContext context, RoomScheduleStore store, LiveRoom room) async {
@@ -23,15 +24,7 @@ Future<void> showTvRoomAppointment(BuildContext context, RoomScheduleStore store
     );
     if (!context.mounted || choice == null) return;
     if (choice is RoomOpenSchedule) {
-      final remove = await showTvChoice<bool>(
-        context,
-        title: i18n('room_schedule_remove'),
-        options: [
-          TvChoice(value: true, label: i18n('confirm')),
-          TvChoice(value: false, label: i18n('cancel')),
-        ],
-      );
-      if (remove ?? false) await store.remove(choice.id);
+      await showTvRoomAppointmentActions(context, store, choice);
       return;
     }
     if (choice is! RoomScheduleInput) return;

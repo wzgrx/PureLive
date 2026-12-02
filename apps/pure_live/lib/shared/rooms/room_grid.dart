@@ -62,9 +62,8 @@ final class RoomGridGeometry {
     return RoomGridGeometry._(columns, itemWidth, extent);
   }
 
-  /// The same as [RoomGridGeometry.of] with the desktop card-size setting
-  /// (V02.47): the smallest card width is scaled and the column cap follows
-  /// the preset; phones keep [RoomCardSize.standard].
+  /// Uses the current device's independent card density. Mobile large cards
+  /// may use one column; the standard preset keeps the existing minimum.
   factory ofGrid(
     BuildContext context,
     WidgetRef ref, {
@@ -75,9 +74,13 @@ final class RoomGridGeometry {
     bool dense = true,
     double? minItemWidth,
     int minColumns = 2,
+    bool follows = false,
+    bool? phone,
   }) {
-    final size = watchRoomCardSize(ref);
+    final size = watchRoomCardSize(ref, follows: follows, phone: phone);
     final windowWidth = MediaQuery.sizeOf(context).width;
+    final mobile = phone ?? isPhoneDevice;
+    final scale = mobile && size == RoomCardSize.large ? 1.5 : size.scale;
     return RoomGridGeometry.of(
       context,
       width: width,
@@ -85,8 +88,8 @@ final class RoomGridGeometry {
       appearance: appearance,
       fontSizes: fontSizes,
       dense: dense,
-      minItemWidth: (minItemWidth ?? GridColumns.roomMinWidth(windowWidth)) * size.scale,
-      minColumns: minColumns,
+      minItemWidth: (minItemWidth ?? GridColumns.roomMinWidth(windowWidth)) * scale,
+      minColumns: mobile && size != RoomCardSize.standard ? 1 : minColumns,
       maxColumns: size.maxColumns,
     );
   }
@@ -145,11 +148,15 @@ class RoomGridCard extends ConsumerWidget {
     this.now,
     this.onOpen,
     this.follow = false,
+    this.sourceRooms = const [],
     super.key,
   });
 
   /// The room.
   final LiveRoom room;
+
+  /// Current visible browsing source offered for explicit batch presets.
+  final List<LiveRoom> sourceRooms;
 
   /// A card of the follows page: its own "开播提醒" in the menu and the bell
   /// while on (A09.13; Android, as "开播提醒").
@@ -198,6 +205,7 @@ class RoomGridCard extends ConsumerWidget {
           context,
           store: store,
           room: room,
+          sourceRooms: sourceRooms,
           actions: [if (alerts) roomLiveAlertAction(context, store: store, room: room)],
         ),
       ),
@@ -719,6 +727,7 @@ class _RoomFeedViewState extends ConsumerState<RoomFeedView> {
                       itemBuilder: (context, index) => RoomGridCard(
                         key: ValueKey(rooms[index].identityKey),
                         room: rooms[index],
+                        sourceRooms: rooms,
                         // The feed's rooms go along: the portrait fullscreen
                         // swipes through them (U.2b2).
                         onOpen: () =>

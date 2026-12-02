@@ -154,7 +154,10 @@ class _TvMusicPlayerPageState extends ConsumerState<TvMusicPlayerPage> {
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
                                   child: !_player.audioOnly && session != null
-                                      ? LiveVideoView(session: session)
+                                      ? LiveVideoView(
+                                          session: session,
+                                          mirrored: watchSetting(ref, Settings.videoMirror),
+                                        )
                                       : TvCover(url: track.archive.cover),
                                 ),
                               ),

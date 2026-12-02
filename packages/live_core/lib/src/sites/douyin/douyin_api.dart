@@ -61,6 +61,7 @@ final class DouyinDanmakuArgs {
 /// whether the queried broadcast has ended.
 typedef DouyinRoom = ({
   LiveRoom room,
+  LiveArea? area,
   String? roomId,
   Map<String, dynamic>? streamUrl,
   String? userUniqueId,
@@ -246,6 +247,8 @@ abstract final class DouyinApi {
       cover: cover,
       avatar: avatar,
       area: area,
+      areaId: roomArea(room)?.areaId,
+      areaReference: roomArea(room),
       watching: audience.watching,
       totalViewers: audience.total,
       onlineViewers: audience.online,
@@ -326,6 +329,8 @@ abstract final class DouyinApi {
       nick: nickname ?? '',
       cover: _firstImage([owner['avatar_large'], raw['cover'], room['cover'], raw['cover_url']]),
       avatar: _firstImage([owner['avatar_thumb'], owner['avatar_large']]),
+      areaId: roomArea(room)?.areaId,
+      areaReference: roomArea(room),
       area:
           _firstText([
             raw['video_feed_tag'],
@@ -484,6 +489,8 @@ abstract final class DouyinApi {
             : _firstImage([person?['avatar_thumb'], owner?['avatar_thumb']]),
         cover: live ? _firstImage([room['cover']]) : '',
         area: _detailArea(room, roadMap),
+        areaId: roomArea(room, roadMap: roadMap)?.areaId,
+        areaReference: roomArea(room, roadMap: roadMap),
         watching: total.ifEmpty(() => online),
         totalViewers: total,
         onlineViewers: online,
@@ -493,14 +500,100 @@ abstract final class DouyinApi {
         introduction: _text(owner?['signature']) ?? '',
         notice: '',
         startedAt: live ? _epochSeconds(room['start_time']) ?? _epochSeconds(room['create_time']) : null,
+        broadcastId: live ? _firstId([room['id_str'], room['id']]) : null,
         restriction: live
             ? (_variants(streamUrl).list.isEmpty ? LiveRestriction.unplayable : LiveRestriction.none)
             : null,
       ),
+      area: roomArea(room, roadMap: roadMap),
       roomId: _firstId([room['id_str'], room['id']]),
       streamUrl: streamUrl,
       userUniqueId: userUniqueId,
       sessionEnded: sessionEnded,
+    );
+  }
+
+  /// A validated explicit partition identity; URLs use alternating type/id
+  /// pairs, while API requests and saved areas use id,type.
+  static String? normalizePartitionId(String raw) {
+    final value = raw.trim();
+    bool id(String text) => RegExp(r'^[1-9][0-9]{0,23}$').hasMatch(text);
+    bool type(String text) => RegExp(r'^[0-9]{1,3}$').hasMatch(text);
+    final comma = value.split(',');
+    if (comma.length == 2 && id(comma[0].trim()) && type(comma[1].trim())) {
+      return '${comma[0].trim()},${comma[1].trim()}';
+    }
+    final pairs = value.split('_');
+    if (pairs.length < 2 || pairs.length > 12 || pairs.length.isOdd) return null;
+    for (var i = 0; i < pairs.length; i += 2) {
+      if (!type(pairs[i]) || !id(pairs[i + 1])) return null;
+    }
+    return '${pairs.last},${pairs[pairs.length - 2]}';
+  }
+
+  /// Parses only official web category links, without opening a room.
+  static LiveArea? categoryFromLink(String value, {String name = ''}) {
+    if (value.length > 4096) return null;
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null ||
+        !{'http', 'https'}.contains(uri.scheme) ||
+        uri.host.toLowerCase() != 'live.douyin.com' ||
+        uri.userInfo.isNotEmpty ||
+        (uri.hasPort && uri.port != 80 && uri.port != 443)) {
+      return null;
+    }
+    final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
+    if (segments.length != 2 || !{'category', 'categorynew'}.contains(segments.first)) return null;
+    final identity = normalizePartitionId(segments[1]);
+    if (identity == null) return null;
+    final pairs = segments[1].split('_');
+    return LiveArea(
+      platform: _site,
+      areaId: identity,
+      areaName: name.trim().isEmpty ? identity : name.trim(),
+      areaType: pairs.length > 2 ? '${pairs[1]},${pairs[0]}' : '',
+    );
+  }
+
+  /// The most specific API partition, keeping its type and parent identity.
+  /// An absent identity stays unknown instead of guessing from a room name.
+  static LiveArea? roomArea(Map<String, dynamic> room, {Object? roadMap}) {
+    final raw = roadMap ?? room['partition_road_map'] ?? room['partitionRoadMap'];
+    Map<String, dynamic>? unwrap(Object? node) {
+      final map = _map(node);
+      return _map(map?['partition']) ?? map;
+    }
+
+    final map = _map(raw);
+    final list = _list(raw);
+    final top = unwrap(map?['partition'] ?? map?['parent_partition'] ?? (list.isNotEmpty ? list.first : null));
+    var child = unwrap(map?['sub_partition'] ?? map?['child_partition'] ?? (list.length > 1 ? list.last : null));
+    for (var depth = 0; depth < 4; depth++) {
+      final deeper = unwrap(child?['sub_partition']);
+      if (deeper == null) break;
+      child = deeper;
+    }
+    final parent = _partition(top);
+    final selected = _partition(child) ?? parent;
+    if (selected == null) {
+      final game =
+          _firstId([_map(_map(room['game_data'])?['game_tag_info'])?['game_tag_id'], room['game_tag_id']]) ?? '';
+      if (RegExp(r'^[1-9][0-9]{0,23}$').hasMatch(game)) {
+        return LiveArea(
+          platform: _site,
+          areaId: '$game,1',
+          areaName: _detailArea(room, map).isEmpty ? '$game,1' : _detailArea(room, map),
+        );
+      }
+    }
+    if (selected == null || normalizePartitionId(selected.id) == null) return null;
+    final title = selected.name.isNotEmpty ? selected.name : _detailArea(room, map);
+    return LiveArea(
+      platform: _site,
+      areaId: selected.id,
+      areaName: title.isEmpty ? selected.id : title,
+      areaType: parent != null && parent.id != selected.id ? parent.id : '',
+      typeName: parent != null && parent.id != selected.id ? parent.name : '',
     );
   }
 
@@ -868,6 +961,8 @@ abstract final class DouyinApi {
     required String? codec,
   }) {
     final variants = <_Variant>[];
+    final levels = <String, int>{};
+    final bitRates = <String, int>{};
     for (final entry in descriptors.entries) {
       final key = entry.key;
       final descriptor = _map(entry.value) ?? const <String, dynamic>{};
@@ -892,6 +987,8 @@ abstract final class DouyinApi {
       final bitRate = jsonInt(descriptor['v_bit_rate']) ?? jsonInt(sdk['vbitrate']);
       final resolution = _text(descriptor['resolution']) ?? _text(sdk['resolution']);
       final level = jsonInt(descriptor['level']) ?? 0;
+      levels[id] = level;
+      bitRates[id] = bitRate ?? 0;
       final tier = _tier(key);
       final sort = tier > 0
           ? tier
@@ -920,6 +1017,61 @@ abstract final class DouyinApi {
           defaultQuality: key == defaultKey ? defaultQuality : null,
         ),
       ));
+    }
+    // Compare server declarations only where they cover a whole compatible
+    // family. Missing metadata keeps the historical order; HEVC bitrate is
+    // never compared with AVC bitrate as if it were a visual-quality rank.
+    for (final family in variants.map((v) => v.codec).toSet()) {
+      // Do not let an unannotated legacy rendition erase valid server levels
+      // on its annotated siblings. Refine each comparable subset in place.
+      for (final declared in [true, false]) {
+        final group = variants
+            .where((v) => v.codec == family && ((levels['${v.quality.id}'] ?? 0) > 0) == declared)
+            .toList();
+        if (group.length < 2) continue;
+        final byLevel = declared;
+        final bySize = group.every((v) => v.size != null);
+        final byRate = family != null && group.every((v) => (bitRates['${v.quality.id}'] ?? 0) > 0);
+        if (!byLevel && !bySize && !byRate) continue;
+        final slots = group.map((v) => v.quality.sort).toList()..sort((a, b) => b.compareTo(a));
+        group.sort((a, b) {
+          if (byLevel) {
+            final compared = levels['${b.quality.id}']!.compareTo(levels['${a.quality.id}']!);
+            if (compared != 0) return compared;
+          }
+          if (bySize) {
+            final compared = (b.size!.width * b.size!.height).compareTo(a.size!.width * a.size!.height);
+            if (compared != 0) return compared;
+          }
+          if (byRate) {
+            final compared = bitRates['${b.quality.id}']!.compareTo(bitRates['${a.quality.id}']!);
+            if (compared != 0) return compared;
+          }
+          final fallback = b.quality.sort.compareTo(a.quality.sort);
+          return fallback != 0 ? fallback : '${a.quality.id}'.compareTo('${b.quality.id}');
+        });
+        final uniqueSlots = slots.toSet().length == slots.length;
+        for (final (index, variant) in group.indexed) {
+          final quality = variant.quality;
+          final sort = uniqueSlots ? slots[index] : slots.first + group.length - index;
+          final replacement = LivePlayQuality(
+            quality: quality.quality,
+            id: quality.id,
+            sort: sort,
+            data: quality.data,
+            codec: quality.codec,
+            isPlaybackUnconfirmed: quality.isPlaybackUnconfirmed,
+            gateway: quality.gateway,
+          );
+          final originalIndex = variants.indexOf(variant);
+          variants[originalIndex] = (
+            quality: replacement,
+            lines: variant.lines,
+            codec: variant.codec,
+            size: variant.size,
+          );
+        }
+      }
     }
     return variants;
   }

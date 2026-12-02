@@ -136,12 +136,75 @@ final class FavoriteController extends ChangeNotifier {
   int lastFailed = 0;
 
   Future<void>? _running;
-  bool _runningFull = false;
+  Set<String> _runningKeys = const {};
+  String _runningRules = '';
+  List<RoomLiveOpenRule> _liveOpenRules = const [];
+  final Set<Future<void>> _verifiedWork = {};
+
+  /// Waits for verified observation persistence, without waiting for navigation.
+  Future<void> verifiedObservationsSettled() async {
+    while (_verifiedWork.isNotEmpty) {
+      await Future.wait(_verifiedWork.toList());
+    }
+  }
+
+  String get _ruleSignature => [
+    for (final r in _liveOpenRules)
+      if (r.enabled) '${r.id}@${r.revision}',
+  ].join('|');
+  bool get _watchesLive => store.settings.get(Settings.autoRefreshFavorite) && _liveOpenRules.any((r) => r.enabled);
+  ({List<LiveRoom> rooms, Map<String, List<RoomLiveOpenTicket>> tickets, String revision}) _withLiveOpenTargets(
+    List<LiveRoom> base,
+  ) {
+    final targets = {for (final room in base) room.identityKey: room};
+    final tickets = <String, List<RoomLiveOpenTicket>>{};
+    if (_watchesLive) {
+      final knownTags = tags.map((t) => t.id).toSet();
+      for (final rule in _liveOpenRules.where((r) => r.enabled)) {
+        final matched = rule.room != null
+            ? [rule.room!]
+            : [
+                for (final room in rooms)
+                  if (knownTags.contains(rule.tagId) && (assignments[room.identityKey]?.contains(rule.tagId) ?? false))
+                    room,
+              ];
+        for (final room in matched) {
+          targets.putIfAbsent(room.identityKey, () => room);
+          tickets.putIfAbsent(room.identityKey, () => []).add(RoomLiveOpenTicket(rule.id, rule.revision));
+        }
+      }
+    }
+    return (rooms: targets.values.toList(), tickets: tickets, revision: _watchesLive ? _ruleSignature : '');
+  }
+
+  void _liveOpenTargetsChanged() {
+    if (!_disposed && loaded && _watchesLive) unawaited(refreshAll(visible: false, alert: false));
+  }
+
+  void _verified(LiveRoom room, DateTime at, Map<String, List<RoomLiveOpenTicket>> tickets) {
+    final wanted = tickets[room.identityKey];
+    if (_disposed || !_watchesLive || wanted == null || wanted.isEmpty) return;
+    final work = store.roomLiveOpen.observeVerified(room, at, wanted).catchError(_logError);
+    _verifiedWork.add(work);
+    unawaited(
+      work.then<void>((_) {
+        _verifiedWork.remove(work);
+      }),
+    );
+  }
+
   final Completer<List<LiveRoom>> _firstLoad = Completer();
 
   /// Starts watching the store and the home signals and checks every follow.
   void start() {
     _subscriptions
+      ..add(
+        store.roomLiveOpen.watch().listen((rules) {
+          final before = _ruleSignature;
+          _liveOpenRules = rules;
+          if (before != _ruleSignature) _liveOpenTargetsChanged();
+        }, onError: _logError),
+      )
       ..add(
         store.follows.watchAll().listen((value) {
           rooms = value;
@@ -153,13 +216,14 @@ final class FavoriteController extends ChangeNotifier {
       ..add(
         store.tags.watchAll().listen((value) {
           tags = value;
-          if (tagId != allTags && !value.any((tag) => tag.id == tagId)) tagId = allTags;
+          if (tagId != allTags && tagId != untaggedTag && !value.any((tag) => tag.id == tagId)) tagId = allTags;
           _notify();
         }, onError: _logError),
       )
       ..add(
         store.tags.watchAssignments().listen((value) {
           assignments = value;
+          _liveOpenTargetsChanged();
           _notify();
         }, onError: _logError),
       )
@@ -186,8 +250,11 @@ final class FavoriteController extends ChangeNotifier {
       roomsOf(rooms, group: group, platform: forPlatform, tagId: tagId, assignments: assignments, order: order);
 
   /// The tags offered for the shown tab and platform.
-  List<StoreTag> get visibleTags =>
-      tagsOf(rooms, group: group, platform: platform, tags: tags, assignments: assignments);
+  List<StoreTag> get visibleTags => visibleTagSummary.tags;
+
+  /// Counts and visible tag choices for the current status and platform.
+  FollowTagSummary get visibleTagSummary =>
+      tagSummaryOf(rooms, group: group, platform: platform, tags: tags, assignments: assignments);
 
   /// Shows [value]; the tag filter goes back to all (3.x).
   void selectGroup(FollowGroup value) {
@@ -219,12 +286,13 @@ final class FavoriteController extends ChangeNotifier {
 
   /// Refreshes the follows of the shown platform and tag, whatever their
   /// state (3.x pull to refresh, `_fullRefreshFilterRooms`).
-  Future<void> refreshVisible() {
+  Future<void> refreshVisible({String? platform, String? tagId}) {
+    final shownPlatform = platform ?? this.platform;
+    final shownTag = tagId ?? this.tagId;
+    final known = {for (final tag in tags) tag.id};
     final targets = [
       for (final room in rooms)
-        if (onPlatform(room, platform) &&
-            (tagId == allTags || (assignments[room.identityKey]?.contains(tagId) ?? false)))
-          room,
+        if (onPlatform(room, shownPlatform) && matchesRoomTag(room, shownTag, assignments, knownTags: known)) room,
     ];
     return _enqueue(targets, full: false, visible: true, bypassCooldown: true, alert: false);
   }
@@ -289,20 +357,36 @@ final class FavoriteController extends ChangeNotifier {
     required bool bypassCooldown,
     required bool alert,
   }) async {
-    // Waiters wake in order; each looks again, so passes never overlap.
+    // Compare actual identities and rule generations: a full follows pass
+    // cannot swallow a newly armed, non-followed target.
+    var prepared = _withLiveOpenTargets(targets);
     for (var running = _running; running != null; running = _running) {
-      final coveredByRunning = _runningFull;
+      final covered =
+          _runningRules == prepared.revision && prepared.rooms.every((r) => _runningKeys.contains(r.identityKey));
       await running;
-      if (coveredByRunning) return;
+      if (covered) return;
+      prepared = _withLiveOpenTargets(full ? rooms : targets);
     }
     if (_disposed) return;
-    final pass = _pass(targets, full: full, visible: visible, bypassCooldown: bypassCooldown, alert: alert);
+    final pass = _pass(
+      prepared.rooms,
+      full: full,
+      visible: visible,
+      bypassCooldown: bypassCooldown,
+      alert: alert,
+      tickets: prepared.tickets,
+    );
     _running = pass;
-    _runningFull = full;
+    _runningKeys = prepared.rooms.map((r) => r.identityKey).toSet();
+    _runningRules = prepared.revision;
     try {
       await pass;
     } finally {
-      if (identical(_running, pass)) _running = null;
+      if (identical(_running, pass)) {
+        _running = null;
+        _runningKeys = const {};
+        _runningRules = '';
+      }
     }
   }
 
@@ -312,6 +396,7 @@ final class FavoriteController extends ChangeNotifier {
     required bool visible,
     required bool bypassCooldown,
     required bool alert,
+    required Map<String, List<RoomLiveOpenTicket>> tickets,
   }) async {
     refreshing = true;
     if (visible) progress.value = 0;
@@ -322,6 +407,7 @@ final class FavoriteController extends ChangeNotifier {
         concurrency: store.settings.get(Settings.maxConcurrentRefresh),
         bypassCooldown: bypassCooldown,
         cancelled: () => _disposed,
+        onVerified: (room, at) => _verified(room, at, tickets),
         onProgress: visible ? (done, total) => progress.value = total == 0 ? 1 : done / total : null,
       );
       if (_disposed) return;
@@ -360,6 +446,7 @@ final class FavoriteController extends ChangeNotifier {
         setting == Settings.liveAlertEnabled) {
       if (setting == Settings.liveAlertEnabled && !(liveAlerts?.enabled ?? false)) liveAlerts?.tracker.forget();
       _scheduleAutoRefresh();
+      if (setting == Settings.autoRefreshFavorite) _liveOpenTargetsChanged();
       _track(_syncBackground());
     } else if (setting == Settings.liveAlertBackground ||
         setting == Settings.liveAlertTagIds ||

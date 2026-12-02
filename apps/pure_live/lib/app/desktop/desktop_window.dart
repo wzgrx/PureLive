@@ -328,6 +328,7 @@ final class DesktopShell with AppWindowListener {
       center: position == null,
       title: i18nOr('app_name', 'PureLive'),
       titleBarStyle: TitleBarStyle.hidden,
+      windowButtonVisibility: DesktopWindow.macStyle ? true : null,
     );
     await restoreStartupWindow(options, () async {
       await appWindow.setPreventClose(true);

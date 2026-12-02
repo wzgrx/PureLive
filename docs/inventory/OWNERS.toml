@@ -14,6 +14,7 @@
 # - 加新文件时：落在已有目录规则下就不用改；新目录或者归属不同时加一条。
 
 path = [
+  { glob = "tools/emoji/xhs/", sub = "E02" },
   # ---- apps/pure_live/lib/app：应用入口和服务 ----
   { glob = "apps/pure_live/lib/app/desktop/mac_menu_bar.dart", sub = "A18" },
   { glob = "apps/pure_live/lib/app/commands.dart", sub = "A18" },
@@ -26,6 +27,15 @@ path = [
   { glob = "apps/pure_live/lib/app/platforms.dart", sub = "E06" },
   { glob = "apps/pure_live/lib/app/recording.dart", sub = "H02" },
   { glob = "apps/pure_live/lib/app/recording_notice.dart", sub = "H05" },
+  { glob = "apps/pure_live/linux/runner/public_guest.*", sub = "L03" },
+  { glob = "apps/pure_live/linux/runner/", sub = "A16" },
+  { glob = "apps/pure_live/lib/app/video_catalog.dart", sub = "L03" },
+  { glob = "apps/pure_live/lib/platform/public_guest.dart", sub = "L03" },
+  { glob = "apps/pure_live/lib/platform/public_guest_transport.dart", sub = "L03" },
+  { glob = "apps/pure_live/android/**/PublicGuestTransport.kt", sub = "L03" },
+  { glob = "apps/pure_live/lib/platform/tiktok_guest.dart", sub = "E03" },
+  { glob = "apps/pure_live/tool/public_guest_probe.dart", sub = "L03" },
+  { glob = "apps/pure_live/android/app/src/main/kotlin/com/mystyle/purelive/PublicGuestPagePolicy.kt", sub = "L03" },
   { glob = "apps/pure_live/lib/app/", sub = "I01" },
   { glob = "apps/pure_live/lib/main.dart", sub = "I01" },
   { glob = "apps/pure_live/lib/routes/tv_router.dart", sub = "A17" },
@@ -154,6 +164,7 @@ path = [
 
   # ---- apps/pure_live/lib/shared：各功能共用 ----
   { glob = "apps/pure_live/lib/shared/app_prompts.dart", sub = "A06" },
+  { glob = "apps/pure_live/lib/shared/areas/", sub = "A09", note = "各客户端共用的补充分区预览和管理" },
   { glob = "apps/pure_live/lib/shared/backup/", sub = "J03" },
   { glob = "apps/pure_live/lib/shared/danmaku/danmaku_overlay.dart", sub = "D03" },
   { glob = "apps/pure_live/lib/shared/danmaku/emotes.dart", sub = "D03" },
@@ -164,6 +175,7 @@ path = [
   { glob = "apps/pure_live/lib/shared/images.dart", sub = "R03" },
   { glob = "apps/pure_live/lib/shared/in_app_web.dart", sub = "I05", note = "网页搜索和哔哩哔哩网页登录共用" },
   { glob = "apps/pure_live/lib/shared/links/", sub = "A15" },
+  { glob = "apps/pure_live/lib/shared/navigation/page_back_handlers.dart", sub = "A06", note = "首页可见子页先消费临时返回状态，防止取消操作同时后台化" },
   { glob = "apps/pure_live/lib/shared/navigation/", sub = "A18" },
   { glob = "apps/pure_live/lib/shared/panels/", sub = "A02" },
   { glob = "apps/pure_live/lib/shared/permission_prompts.dart", sub = "O04" },
@@ -176,6 +188,8 @@ path = [
   { glob = "apps/pure_live/lib/shared/rooms/play_quality.dart", sub = "C01" },
   { glob = "apps/pure_live/lib/shared/rooms/room_cards.dart", sub = "I02" },
   { glob = "apps/pure_live/lib/shared/rooms/room_feed.dart", sub = "I02" },
+  { glob = "apps/pure_live/lib/shared/rooms/room_area.dart", sub = "A07" },
+  { glob = "packages/live_core/lib/src/room_area_resolver.dart", sub = "E05" },
   { glob = "apps/pure_live/lib/shared/rooms/room_texts.dart", sub = "I02" },
   { glob = "apps/pure_live/lib/shared/rooms/share_code.dart", sub = "E04" },
   { glob = "apps/pure_live/lib/shared/rooms/playback_hud*.dart", sub = "A07" },
@@ -189,6 +203,8 @@ path = [
   { glob = "apps/pure_live/android/**/MainActivity.kt", sub = "O02", note = "多个通道的宿主，待定" },
   { glob = "apps/pure_live/android/**/AppChannelsPlugin.kt", sub = "Q03", note = "原生 HTTP、加密、GBK、组播锁，待定" },
   { glob = "apps/pure_live/android/**/XiaohongshuGuestChannel.kt", sub = "E02", note = "小红书游客独立资料区及临时网页" },
+  { glob = "apps/pure_live/android/**/ProcessXiaohongshuGuest.kt", sub = "E02", note = "小红书独立游客进程通信与生命周期" },
+  { glob = "apps/pure_live/android/**/XiaohongshuVisitorService.kt", sub = "E02", note = "兼容旧WebView的独立游客服务与存储清理" },
   { glob = "apps/pure_live/android/**/Recorder*.kt", sub = "O01" },
   { glob = "apps/pure_live/android/**/LiveAlerts.kt", sub = "O01" },
   { glob = "apps/pure_live/android/**/LiveAlertWorker.kt", sub = "O01" },
@@ -261,6 +277,8 @@ path = [
   { glob = "packages/live_ui/lib/src/widgets/scrolling.dart", sub = "A03" },
   { glob = "packages/live_ui/lib/src/widgets/refresh_rate.dart", sub = "R02" },
   { glob = "packages/live_ui/", sub = "A02" },
+  { glob = "apps/pure_live/lib/features/video_catalog/", sub = "L03" },
+  { glob = "apps/pure_live/lib/shared/video_catalog/", sub = "L03" },
   { glob = "packages/live_vod/", sub = "L03" },
 
   # ---- tools ----

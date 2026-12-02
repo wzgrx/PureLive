@@ -32,6 +32,7 @@ class TvGrid extends StatefulWidget {
     this.mainSpacing = 24,
     this.onEndReached,
     this.onLeaveUp,
+    this.onLeaveDown,
     this.onLeaveLeft,
     this.padding,
     super.key,
@@ -63,6 +64,9 @@ class TvGrid extends StatefulWidget {
 
   /// Up on the first row; when null the focus moves by geometry.
   final VoidCallback? onLeaveUp;
+
+  /// Optional controls after the last row; normal grids retain end paging.
+  final VoidCallback? onLeaveDown;
 
   /// Space around the cells (room for the focus glow when null).
   final EdgeInsets? padding;
@@ -210,6 +214,7 @@ class TvGridState extends State<TvGrid> {
           focusIndex(math.min(index + columns, count - 1));
         } else {
           widget.onEndReached?.call();
+          widget.onLeaveDown?.call();
         }
         return KeyEventResult.handled;
     }

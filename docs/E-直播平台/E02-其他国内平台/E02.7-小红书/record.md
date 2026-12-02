@@ -50,7 +50,7 @@
   - 分享页：主机只能是 `www.xiaohongshu.com` 或 `xiaohongshu.com`，路径 `/livestream/<号>`、`/livestream/dynpath<8 位>/<号>`（分享跳转的中间形式）、`/hina/livestream/<号>[/<别名>]`；路径按原样检查，不能有百分号转义、反斜杠和点段；
   - 深链：`xhsdiscover://live_audience?room_id=<号>&source=<非空>`，`room_id`、`source` 各恰好一个，不能有路径、端口、用户名和片段；分享文本里的深链前面不能紧贴别的链接字符，遇到中文标点截断；
   - 短链：`xhslink.com/<码>`、`xhslink.com/m/<码>`。`resolveUrl` 自己逐跳，只有小红书房间才算结果，落到别处（首页、笔记、主页、别的网站）返回 null，**不交给其他平台**（v3 就不接受）。
-- **没有弹幕、没有账号**：v3 是 `EmptyDanmaku`，分享页的 `comments` 匿名时为空，所以没有弹幕参数类；v3 也没有小红书的 Cookie 和登录，所以不注入 `CookieVault`。
+- **v3 没有弹幕、没有账号**：v3 是 `EmptyDanmaku`，分享页的 `comments` 匿名时为空，所以没有弹幕参数类；v3 也没有小红书的 Cookie 和登录。当前账号入口和 Cookie 注入见 E02.20，分享页请求本身仍是匿名。
 
 ## 审查发现的 v3 问题
 

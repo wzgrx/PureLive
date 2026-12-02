@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_danmaku/live_danmaku.dart';
+import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -805,7 +806,7 @@ void main() {
   group('U.2n c5: the fit is one small menu next to its button', () {
     Future<Rect> fitMenu(WidgetTester tester) async {
       _noDialog(tester);
-      expect(find.byType(PopupMenuItem<int>), findsNWidgets(6));
+      expect(find.byType(PopupMenuItem<int>), findsNWidgets(7));
       expect(_in('video-fit-0', find.byIcon(AppIcons.selected)), findsOneWidget);
       final scheme = Theme.of(tester.element(_key('video-fit-0'))).colorScheme;
       expect(tester.widget<Text>(_in('video-fit-0', find.text('默认比例'))).style?.color, scheme.primary);
@@ -841,6 +842,32 @@ void main() {
       expect(room.services.store.settings.get(Settings.videoFitIndex), 1);
       await _close(tester, room);
     });
+  });
+
+  testWidgets('mirror in the existing picture menu updates only the video surface', (tester) async {
+    final room = await _pump(tester, width: 900, height: 650);
+    final surface = tester.widget<LiveVideoView>(find.byType(LiveVideoView).first);
+    final session = surface.session;
+    final engine = session.engine;
+    final source = session.state.source;
+    var openings = 0;
+    final subscription = session.states.listen((state) {
+      if (state.status == PlaybackStatus.opening) openings++;
+    });
+    for (final expected in [true, false]) {
+      await _menu(tester, 'videoFit');
+      await tester.ensureVisible(_key('video-fit-6'));
+      await tester.tap(_key('video-fit-6'));
+      await _settle(tester);
+      expect(room.services.store.settings.get(Settings.videoMirror), expected);
+      expect(tester.widget<LiveVideoView>(find.byType(LiveVideoView).first).mirrored, expected);
+      expect(room.services.store.settings.get(Settings.videoFitIndex), 0);
+      expect(session.engine, same(engine));
+      expect(session.state.source, same(source));
+      expect(openings, 0);
+    }
+    await tester.runAsync(subscription.cancel);
+    await _close(tester, room);
   });
 
   group('U.2n c10: toasts in fullscreen sit above the bottom bar', () {

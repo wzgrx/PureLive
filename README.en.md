@@ -116,6 +116,8 @@ Pure Live (纯粹直播) is a third-party live-stream aggregator. It brings Chin
 
 5.7.4 updates four dependency groups, fixes RTP input, transient credential recovery and automatic room switching, improves card timing and TV replay, and integrates eight reviewed contributions, including backup, codec preference and SOOP emote improvements. See the [release notes](docs/Y-发布和运营/Y03-发布说明和README/releases/5.7.4.md).
 
+5.8.0 adds room tools, batch presets, disk-backed session rewind, five public video catalogs and four TV views, and improves pasted links and six contributions. See [release notes and verification limits](docs/Y-发布和运营/Y03-发布说明和README/releases/5.8.0.md).
+
 ## Highlights
 
 <table>
@@ -415,6 +417,8 @@ Download the package for your platform from [Releases](https://github.com/wzgrx/
 | **Linux** | x86_64, GTK 3/OpenGL; glibc ≥ 2.38, GLIBCXX ≥ 3.4.32 | `…-linux-x64.tar.gz`: extract and run `pure_live`; the README.txt inside explains adding it to the app menu |
 | **macOS** | macOS 12+, Intel and Apple silicon | `…-macos-universal.dmg`: open it and drag PureLive into Applications. It is not signed by Apple: if macOS cannot verify the developer the first time, click “Open Anyway” in System Settings → Privacy & Security |
 | **iPhone, iPad** | iOS, iPadOS 15+ | `…-ios-unsigned.ipa` with AltStore or SideStore (signed with your own Apple ID; a free account renews every 7 days); `…-ios-trollstore.ipa` on devices with TrollStore (TrollStore also installs it on iOS 14 and earlier, but it will not open there: Flutter, the framework, needs iOS 15) |
+
+Optional Linux guest website operations use WebKitGTK4.1 (Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-0`). The application and ordinary live playback remain usable without it, while website-only entries show an actionable capability message. A browser runtime does not remove platform, region or sign-in restrictions.
 
 - If Android says “install unknown apps”, allow your browser or file manager in the settings it opens.
 - The Linux build has no in-app web sign-in (official sign-in, Bilibili web sign-in): enter a cookie, or sign in on a phone or Windows and bring the account over with device sync.

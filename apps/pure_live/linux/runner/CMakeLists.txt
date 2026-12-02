@@ -9,6 +9,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME}
   "main.cc"
   "my_application.cc"
+  "public_guest.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 
@@ -24,3 +25,12 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
 
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
+
+# A complete WebKit installation is optional at runtime. Development headers
+# enable this small loader; the ordinary runner never links WebKit directly.
+pkg_check_modules(GUEST_WEBKIT QUIET webkit2gtk-4.1>=2.40)
+if(GUEST_WEBKIT_FOUND)
+  target_compile_definitions(${BINARY_NAME} PRIVATE PURELIVE_WEBKIT_HEADERS=1)
+  target_include_directories(${BINARY_NAME} SYSTEM PRIVATE ${GUEST_WEBKIT_INCLUDE_DIRS})
+endif()
+target_link_libraries(${BINARY_NAME} PRIVATE ${CMAKE_DL_LIBS})

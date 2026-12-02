@@ -68,6 +68,7 @@ Future<_Room> _pump(
 }) async {
   // Reset by [_close]: the test must end with it unset.
   debugDefaultTargetPlatformOverride = platform;
+  addTearDown(() => debugDefaultTargetPlatformOverride = null);
   tester.view
     ..physicalSize = Size(width, height)
     ..devicePixelRatio = 1;
@@ -392,11 +393,29 @@ void main() {
       final scheme = Theme.of(tester.element(_key('live-play-details'))).colorScheme;
       Color? background() =>
           tester.widget<ButtonStyleButton>(_key('live-play-details-follow')).style?.backgroundColor?.resolve({});
-      await tester.ensureVisible(_key('live-play-details-follow'));
+      // Locate the recycled header without a synthetic overscroll, which
+      // intentionally dismisses this pull-to-close panel.
+      tester
+          .state<ScrollableState>(
+            find.descendant(of: _key('live-play-details-list'), matching: find.byType(Scrollable)).first,
+          )
+          .position
+          .jumpTo(0);
+      await tester.pumpAndSettle();
+      for (
+        var i = 0;
+        i < 5 && tester.widget<ButtonStyleButton>(_key('live-play-details-follow')).onPressed == null;
+        i++
+      ) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+        await tester.pumpAndSettle();
+      }
+      expect(tester.widget<ButtonStyleButton>(_key('live-play-details-follow')).onPressed, isNotNull);
       expect(background(), scheme.primary);
       expect(_in('live-play-details-follow', find.text('关注')), findsOneWidget);
       await _tap(tester, _key('live-play-details-follow'));
       await _settle(tester);
+      expect(await tester.runAsync(() => room.services.store.follows.contains(_busyRoom())), isTrue);
       expect(_in('live-play-details-follow', find.text('已关注')), findsOneWidget);
       expect(background(), scheme.secondaryContainer, reason: 'followed: light in both places');
       await _close(tester, room);

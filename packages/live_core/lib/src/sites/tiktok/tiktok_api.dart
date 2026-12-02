@@ -11,6 +11,19 @@ import 'package:meta/meta.dart';
 
 const _site = 'tiktok';
 
+/// Stable public account and current broadcast, separate from visitor identity.
+@immutable
+final class TikTokDanmakuArgs {
+  /// Creates current public room parameters without login data.
+  const new({required this.username, required this.liveRoomId});
+
+  /// The public account.
+  final String username;
+
+  /// The numeric broadcast, never an anchor id.
+  final String liveRoomId;
+}
+
 /// A user's LIVE state (3.x's `TikTokState`, without its `restricted`: a
 /// restricted LIVE is live now, with a [LiveRestriction], 22-1).
 enum TikTokState {
@@ -239,7 +252,8 @@ final class TikTokLink {
 /// `{statusCode, message, data: {user, stats, liveRoom}}`, the pull URLs in
 /// JSON strings inside it) and a LIVE room's owner
 /// (`webcast.tiktok.com/webcast/room/info`, `{status_code, data}`). There is
-/// no anonymous directory, search or chat.
+/// no standalone HTTP directory or general text search; optional official
+/// guest SDK operations are injected separately by the app.
 abstract final class TikTokApi {
   /// Website origin.
   static const String origin = 'https://www.tiktok.com';
@@ -264,7 +278,7 @@ abstract final class TikTokApi {
   /// The notice on every room, 3.x's `tiktok_chat_notice` ("TikTok LIVE
   /// 远端聊天尚待接入；当前观看与累计进房分别展示。") said for viewers (the
   /// unified rule on notices). The key stays; M13 translates it.
-  static const String chatNotice = 'TikTok 直播的评论暂时不能在这里显示。在线人数是正在看的人数，累计是进过直播间的人数。';
+  static const String chatNotice = '在线人数是正在看的人数，累计是进过直播间的人数。';
 
   /// The name of the source tier `origin` (the unified rule on quality
   /// names; the site calls it `Original`).
@@ -399,6 +413,8 @@ abstract final class TikTokApi {
     final online = isLive ? _lenientCount(roomStats['userCount']) : null;
     final entered = isLive ? _lenientCount(roomStats['enterCount']) : null;
     final read = isLive && includeMedia && restriction == LiveRestriction.none ? _streams(live) : null;
+    final broadcast = _lenientLongId(user['roomId']);
+    final chatRoom = TikTokLink.normalizeLiveRoomId(broadcast);
     return LiveRoom(
       platform: _site,
       roomId: username,
@@ -417,6 +433,10 @@ abstract final class TikTokApi {
         TikTokState.unknown => LiveStatus.unknown,
       },
       startedAt: isLive ? startTime(live['startTime']) : null,
+      broadcastId: isLive ? chatRoom : null,
+      danmakuData: isLive && restriction == LiveRestriction.none && chatRoom != null
+          ? TikTokDanmakuArgs(username: username, liveRoomId: chatRoom)
+          : null,
       restriction: isLive ? restriction : null,
       watching: online?.toString() ?? '',
       onlineViewers: online?.toString() ?? '',

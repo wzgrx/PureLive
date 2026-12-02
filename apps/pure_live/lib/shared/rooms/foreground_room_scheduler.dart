@@ -3,6 +3,7 @@ import 'dart:developer';
 
 import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
+import 'package:pure_live/shared/rooms/foreground_room_open.dart';
 
 /// Runs explicit room appointments while an eligible app window is active.
 /// Navigation remains owned by the app; this object never tries to wake a
@@ -16,6 +17,8 @@ final class ForegroundRoomScheduler {
     required this.releaseClaim,
     required this.canOpen,
     required this.openRoom,
+    this.failClaim,
+    this.openClaimed,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -28,11 +31,17 @@ final class ForegroundRoomScheduler {
   /// Makes an occurrence eligible again if a route cannot safely start.
   final Future<void> Function(RoomOpenSchedule task, DateTime now) releaseClaim;
 
+  /// Persists a paused failure for explicit review. Older owners may release.
+  final Future<void> Function(RoomOpenSchedule task, DateTime now)? failClaim;
+
   /// Whether the window and navigation state allow an explicit room open.
   final bool Function() canOpen;
 
   /// Opens the new page on the existing navigation stack.
   final Future<void> Function(LiveRoom room) openRoom;
+
+  /// App integration can revalidate this exact claim after stopping old media.
+  final Future<void> Function(RoomOpenSchedule task, DateTime claimedAt)? openClaimed;
   final DateTime Function() _now;
   StreamSubscription<List<RoomOpenSchedule>>? _subscription;
   List<RoomOpenSchedule> _items = const [];
@@ -104,16 +113,28 @@ final class ForegroundRoomScheduler {
     }
     _opening = true;
     _syncTimer();
+    RoomOpenSchedule? claimed;
     try {
-      final task = await claim(now);
+      final task = claimed = await claim(now);
       if (task != null) {
         if (!_disposed && _foreground && canOpen()) {
-          await openRoom(task.room);
+          if (openClaimed case final open?) {
+            await open(task, now);
+          } else {
+            await openRoom(task.room);
+          }
         } else {
           await releaseClaim(task, now);
         }
       }
     } on Object catch (error) {
+      if (claimed case final task?) {
+        try {
+          await (error is RoomOpenDeferred ? releaseClaim : failClaim ?? releaseClaim)(task, now);
+        } on Object catch (failure) {
+          log('Room schedule failure state could not be saved: ${failure.runtimeType}', name: 'RoomSchedule');
+        }
+      }
       log('Room schedule dispatch failed: ${error.runtimeType}', name: 'RoomSchedule');
     } finally {
       _opening = false;

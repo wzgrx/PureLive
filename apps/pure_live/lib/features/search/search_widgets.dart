@@ -457,7 +457,10 @@ class _RenderLeadThenRest extends RenderBox
 /// link (M13.4; U.5a c11).
 class SearchLinkBanner extends StatelessWidget {
   /// Creates the banner.
-  const new({required this.resolving, required this.onOpen, super.key});
+  const new({required this.resolving, required this.onOpen, this.resource = false, super.key});
+
+  /// The recognized content needs a general open/import action.
+  final bool resource;
 
   /// The link is being read.
   final bool resolving;
@@ -481,10 +484,19 @@ class SearchLinkBanner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(i18n('search_link_detected'), style: styles.t14SemiBold.copyWith(color: ink)),
+                Text(
+                  i18n(resource ? 'input_link_detected' : 'search_link_detected'),
+                  style: styles.t14SemiBold.copyWith(color: ink),
+                ),
                 const SizedBox(height: 2),
                 Text(
-                  i18n(resolving ? 'search_link_resolving' : 'search_link_desc'),
+                  i18n(
+                    resolving
+                        ? 'search_link_resolving'
+                        : resource
+                        ? 'input_link_desc'
+                        : 'search_link_desc',
+                  ),
                   style: styles.t12.copyWith(color: ink),
                 ),
               ],
@@ -497,7 +509,7 @@ class SearchLinkBanner extends StatelessWidget {
             FilledButton(
               key: const ValueKey('search-link-open'),
               onPressed: onOpen,
-              child: Text(i18n('search_room_enter')),
+              child: Text(i18n(resource ? 'input_link_open' : 'search_room_enter')),
             ),
         ],
       ),

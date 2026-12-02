@@ -27,6 +27,7 @@ class TvDialog extends StatelessWidget {
     required this.child,
     this.title,
     this.subtitle,
+    this.subtitleMaxLines,
     this.header,
     this.actions = const [],
     this.leading,
@@ -39,6 +40,9 @@ class TvDialog extends StatelessWidget {
 
   /// The line under the title.
   final String? subtitle;
+
+  /// Optional compact context for long room names. Other dialogs retain wrapping.
+  final int? subtitleMaxLines;
 
   /// A header drawn instead of [title] and [subtitle] (the card dialog's
   /// logo and names).
@@ -84,7 +88,12 @@ class TvDialog extends StatelessWidget {
               if (subtitle case final subtitle? when header == null && subtitle.isNotEmpty)
                 Padding(
                   padding: EdgeInsets.only(top: scale.px(4)),
-                  child: Text(subtitle, style: scale.font(TvTextSize.small, color: palette.textSecondary, height: 1.4)),
+                  child: Text(
+                    subtitle,
+                    maxLines: subtitleMaxLines,
+                    overflow: subtitleMaxLines == null ? null : TextOverflow.ellipsis,
+                    style: scale.font(TvTextSize.small, color: palette.textSecondary, height: 1.4),
+                  ),
                 ),
               Flexible(child: child),
               if (actions.isNotEmpty || leading != null)
@@ -380,6 +389,58 @@ class TvOptionRow extends StatelessWidget {
   }
 }
 
+/// Native TV text entry over a shared live draft controller.
+class TvDraftInputField extends StatelessWidget {
+  /// Keeps draft ownership in the shared dialog.
+  const new({
+    required this.controller,
+    required this.hint,
+    this.onEditingStarted,
+    this.onSubmitted,
+    this.enabled = true,
+    this.autofocus = false,
+    super.key,
+  });
+
+  /// Shared editor state.
+  final TextEditingController controller;
+
+  /// Visible native input hint.
+  final String hint;
+
+  /// Cancels work before a native editor opens.
+  final VoidCallback? onEditingStarted;
+
+  /// Optional explicit native confirmation action over the new draft.
+  final VoidCallback? onSubmitted;
+
+  /// Disabled while the owning transaction commits.
+  final bool enabled;
+
+  /// First remote destination.
+  final bool autofocus;
+  @override
+  Widget build(BuildContext context) => ExcludeFocus(
+    excluding: !enabled,
+    child: IgnorePointer(
+      ignoring: !enabled,
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (context, value, _) => TvInputField(
+          text: value.text,
+          hint: hint,
+          autofocus: autofocus,
+          onEditingStarted: onEditingStarted,
+          onSubmitted: (text) {
+            controller.text = text;
+            onSubmitted?.call();
+          },
+        ),
+      ),
+    ),
+  );
+}
+
 /// Reads one line of text with the remote.
 ///
 /// Android shows a native input dialog (`pure_live/app` `inputText`): an
@@ -452,6 +513,7 @@ Future<String?> showTvInput(
   bool numeric = false,
   String? suffix,
   int? maxLength,
+  int maxLines = 1,
 }) => showTvDialog<String>(
   context,
   builder: (_) => TvInputDialog(
@@ -462,6 +524,7 @@ Future<String?> showTvInput(
     numeric: numeric,
     suffix: suffix,
     maxLength: maxLength,
+    maxLines: maxLines,
   ),
 );
 
@@ -478,6 +541,7 @@ class TvInputDialog extends StatefulWidget {
     this.numeric = false,
     this.suffix,
     this.maxLength,
+    this.maxLines = 1,
     super.key,
   });
 
@@ -501,6 +565,9 @@ class TvInputDialog extends StatefulWidget {
 
   /// The longest text.
   final int? maxLength;
+
+  /// One line by default; notes can use a bounded multiline field.
+  final int maxLines;
 
   @override
   State<TvInputDialog> createState() => _TvInputDialogState();
@@ -544,58 +611,68 @@ class _TvInputDialogState extends State<TvInputDialog> {
           onTap: _submit,
         ),
       ],
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(height: scale.px(18)),
-          DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
-              border: _focused
-                  ? Border.all(
-                      color: palette.focusRing,
-                      width: scale.px(tvFocusRingWidth),
-                      strokeAlign: BorderSide.strokeAlignOutside,
-                    )
-                  : null,
-            ),
-            child: TextField(
-              key: const ValueKey('tv-text-input'),
-              controller: _controller,
-              focusNode: _field,
-              autofocus: true,
-              maxLength: widget.maxLength,
-              keyboardType: widget.numeric ? TextInputType.number : TextInputType.text,
-              inputFormatters: widget.numeric ? [FilteringTextInputFormatter.digitsOnly] : null,
-              textInputAction: TextInputAction.done,
-              cursorColor: palette.accent,
-              style: scale.font(18, color: palette.text),
-              onSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                hintText: widget.hint,
-                hintStyle: scale.font(18, color: palette.textSecondary),
-                counterText: '',
-                filled: true,
-                fillColor: palette.low,
-                suffixText: widget.suffix,
-                suffixStyle: scale.font(TvTextSize.small, color: palette.textSecondary),
-                contentPadding: EdgeInsets.symmetric(horizontal: scale.px(16), vertical: scale.px(14)),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
-                  borderSide: BorderSide.none,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(height: scale.px(18)),
+            DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
+                border: _focused
+                    ? Border.all(
+                        color: palette.focusRing,
+                        width: scale.px(tvFocusRingWidth),
+                        strokeAlign: BorderSide.strokeAlignOutside,
+                      )
+                    : null,
+              ),
+              child: TextField(
+                key: const ValueKey('tv-text-input'),
+                controller: _controller,
+                focusNode: _field,
+                autofocus: true,
+                maxLength: widget.maxLength,
+                maxLines: widget.numeric ? 1 : widget.maxLines.clamp(1, 8),
+                minLines: widget.maxLines > 1 && !widget.numeric ? 3 : 1,
+                keyboardType: widget.numeric
+                    ? TextInputType.number
+                    : widget.maxLines > 1
+                    ? TextInputType.multiline
+                    : TextInputType.text,
+                inputFormatters: widget.numeric ? [FilteringTextInputFormatter.digitsOnly] : null,
+                textInputAction: widget.maxLines > 1 && !widget.numeric
+                    ? TextInputAction.newline
+                    : TextInputAction.done,
+                cursorColor: palette.accent,
+                style: scale.font(18, color: palette.text),
+                onSubmitted: widget.maxLines > 1 && !widget.numeric ? null : (_) => _submit(),
+                decoration: InputDecoration(
+                  hintText: widget.hint,
+                  hintStyle: scale.font(18, color: palette.textSecondary),
+                  counterText: '',
+                  filled: true,
+                  fillColor: palette.low,
+                  suffixText: widget.suffix,
+                  suffixStyle: scale.font(TvTextSize.small, color: palette.textSecondary),
+                  contentPadding: EdgeInsets.symmetric(horizontal: scale.px(16), vertical: scale.px(14)),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
               ),
             ),
-          ),
-          SizedBox(height: scale.px(8)),
-          Text(
-            i18n(widget.numeric ? 'tv_input_hint_numeric' : 'tv_input_hint_text'),
-            key: const ValueKey('tv-input-how'),
-            style: scale.font(TvTextSize.small, color: palette.textSecondary),
-          ),
-        ],
+            SizedBox(height: scale.px(8)),
+            Text(
+              i18n(widget.numeric ? 'tv_input_hint_numeric' : 'tv_input_hint_text'),
+              key: const ValueKey('tv-input-how'),
+              style: scale.font(TvTextSize.small, color: palette.textSecondary),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -615,6 +692,7 @@ class TvInputField extends StatelessWidget {
     this.autofocus = false,
     this.icon = TvIcons.search,
     this.onKey,
+    this.onEditingStarted,
     super.key,
   });
 
@@ -629,6 +707,9 @@ class TvInputField extends StatelessWidget {
 
   /// The text the user confirmed.
   final ValueChanged<String> onSubmitted;
+
+  /// Cancels work on the old input before a native editor is opened.
+  final VoidCallback? onEditingStarted;
 
   /// The node.
   final FocusNode? focusNode;
@@ -653,8 +734,9 @@ class TvInputField extends StatelessWidget {
       onKey: onKey,
       zoom: false,
       onTap: () async {
+        onEditingStarted?.call();
         final value = await TvTextInput.prompt(context, title: title ?? hint, hint: hint, text: text);
-        if (value != null) onSubmitted(value.trim());
+        if (context.mounted && value != null) onSubmitted(value.trim());
       },
       builder: (context, focused) => Container(
         constraints: BoxConstraints(minHeight: scale.pxText(52)),

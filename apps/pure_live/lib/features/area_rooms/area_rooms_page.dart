@@ -83,7 +83,7 @@ class _AreaRoomsViewState extends ConsumerState<AreaRoomsView> {
     });
     _feed = RoomFeed(
       platform: widget.site.id,
-      source: AreaRoomSource(widget.loader ?? areaRoomLoader(widget.site, widget.area), areaName: widget.area.areaName),
+      source: AreaRoomSource(widget.loader ?? areaRoomLoader(widget.site, widget.area), browseContext: widget.area),
       // Rooms that cannot play here are hidden unless shown (UPGRADES 统一原则).
       visible: (room) =>
           _showUnplayable || !cannotPlayHere(room, signedIn: signedInOn(services.cookies, room.platform)),

@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_store/live_store.dart';
 import 'package:pure_live/app/app.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/startup.dart';
+import 'package:pure_live/features/favorite/favorite_controller.dart';
 import 'package:pure_live/features/favorite/favorite_page.dart';
+import 'package:pure_live/features/favorite/follow_refresher.dart';
 import 'package:pure_live/features/splash/splash_page.dart';
 
 import 'support.dart';
@@ -52,6 +56,95 @@ Map<String, String> _fields(String line) => {
 };
 
 void main() {
+  testWidgets('V02.96: stored content announces native readiness before the next frame arrives', (tester) async {
+    final services = (await tester.runAsync(testServices))!;
+    final follows = FavoriteController(
+      store: services.store,
+      refresher: FollowRefresher(sites: services.sites),
+    );
+    var nativeReady = 0;
+    var drawn = 0;
+    final timing = StartupTiming(
+      clock: () => Duration.zero,
+      process: (_) async => (cold: false, processToMain: null),
+      notifyContentReady: () async => nativeReady++,
+      reportFullyDrawn: () async => drawn++,
+    );
+    final waiting = followsFirstContent(follows, timing);
+    follows.start();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+    expect(follows.loaded, isTrue);
+    try {
+      expect(nativeReady, 1, reason: 'surface recovery cannot depend on the frame it is meant to repair');
+      expect(drawn, 0, reason: 'data readiness is not proof that content was rendered');
+    } finally {
+      await tester.pump();
+      await waiting;
+      follows.dispose();
+      await tester.runAsync(services.close);
+    }
+  });
+
+  test('V02.96: readiness is idempotent without a rendered frame and cancellation stops waiting', () async {
+    final frame = Completer<void>();
+    final cancelled = Completer<void>();
+    var announced = 0;
+    var scheduled = 0;
+    var drawn = 0;
+    final timing = StartupTiming(
+      clock: () => Duration.zero,
+      notifyContentReady: () async => announced++,
+      waitForFrame: () => frame.future,
+      scheduleFrame: () => scheduled++,
+      reportFullyDrawn: () async => drawn++,
+    );
+    final waiting = timing.contentFrame(cancelled: cancelled.future);
+    await timing.contentAvailable();
+    await timing.contentAvailable();
+    expect(announced, 1);
+    expect(scheduled, 1);
+    expect(timing.reported, isFalse);
+    expect(drawn, 0);
+    cancelled.complete();
+    expect(await waiting, isFalse);
+    frame.complete();
+  });
+
+  test('V02.96: failed native readiness does not suppress fully drawn reporting', () async {
+    var drawn = 0;
+    final timing = StartupTiming(
+      clock: () => Duration.zero,
+      notifyContentReady: () async => throw StateError('native unavailable'),
+      scheduleFrame: () {},
+      reportFullyDrawn: () async => drawn++,
+      process: (_) async => (cold: false, processToMain: null),
+    );
+    await timing.firstContent(tab: 'tv', content: 'home');
+    expect(drawn, 1);
+    expect(timing.reported, isTrue);
+  });
+
+  testWidgets('V02.96: cancelling stored-content wait never announces a disposed home', (tester) async {
+    final services = (await tester.runAsync(testServices))!;
+    final follows = FavoriteController(
+      store: services.store,
+      refresher: FollowRefresher(sites: services.sites),
+    );
+    final cancelled = Completer<void>();
+    var nativeReady = 0;
+    final timing = StartupTiming(clock: () => Duration.zero, notifyContentReady: () async => nativeReady++);
+    final waiting = followsFirstContent(follows, timing, cancelled: cancelled.future);
+    cancelled.complete();
+    await waiting;
+    follows.start();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+    expect(follows.loaded, isTrue);
+    expect(nativeReady, 0);
+    expect(timing.reported, isFalse);
+    follows.dispose();
+    await tester.runAsync(services.close);
+  });
+
   test('startup timing writes one line with every mark', () async {
     final run = _Run();
     await run.start();

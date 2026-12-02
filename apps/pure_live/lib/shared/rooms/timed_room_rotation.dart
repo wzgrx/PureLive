@@ -35,6 +35,7 @@ final class TimedRoomRotation {
   bool _eligible = false;
   bool _dispatching = false;
   bool _disposed = false;
+  bool _removedAnchor = false;
   int _generation = 0;
 
   /// Whether the user started a rotation with more than one room.
@@ -54,12 +55,37 @@ final class TimedRoomRotation {
     _order = order;
   }
 
+  /// Applies explicit queue edits without resetting an elapsed countdown.
+  /// A removed current room remains an anchor until the next switch; removed
+  /// future rooms are never selected and shrinking to one room stops rotation.
+  bool updateRooms(List<LiveRoom> rooms) {
+    if (_disposed || !active) return false;
+    final seen = <String>{};
+    final next = List<LiveRoom>.unmodifiable(rooms.where((room) => seen.add(room.identityKey)));
+    final changed =
+        next.length != _rooms.length ||
+        next.indexed.any((entry) => entry.$2.identityKey != _rooms[entry.$1].identityKey);
+    _rooms = next;
+    if (next.length < 2) {
+      stop();
+      return true;
+    }
+    _visited.retainWhere(seen.contains);
+    if (_current == null) {
+      if (changed) _removedAnchor = true;
+    } else {
+      _removedAnchor = !next.any(_current!.hasSameIdentity);
+    }
+    return changed;
+  }
+
   /// Reports playback and route eligibility. Repeated snapshots for one
   /// playing room keep the original timer instead of extending it.
   void observe(LiveRoom room, {required bool eligible}) {
     if (_disposed || !active) return;
     final changed = !_currentSafeIdentity(room);
-    final allowed = eligible && _rooms.any(room.hasSameIdentity);
+    final initialRemoved = _current == null && _removedAnchor && !_rooms.any(room.hasSameIdentity);
+    final allowed = eligible && (_rooms.any(room.hasSameIdentity) || _removedAnchor && (!changed || initialRemoved));
     if (changed || allowed != _eligible) {
       _timer?.cancel();
       _timer = null;
@@ -68,6 +94,7 @@ final class TimedRoomRotation {
     if (changed) {
       _current = room;
       _dispatching = false;
+      _removedAnchor = initialRemoved;
     }
     _eligible = allowed;
     if (allowed) _visited.add(room.identityKey);
@@ -118,6 +145,7 @@ final class TimedRoomRotation {
     _eligible = false;
     _dispatching = false;
     _visited.clear();
+    _removedAnchor = false;
   }
 
   /// Permanently releases the route's rotator.

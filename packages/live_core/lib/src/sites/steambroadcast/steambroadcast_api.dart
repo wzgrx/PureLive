@@ -604,7 +604,7 @@ abstract final class SteamBroadcastApi {
     LiveCategory(id: _site, name: siteName, children: const [area]),
   ];
 
-  /// Whether [category] is the one area.
+  /// Whether [category] is the canonical directory target.
   static bool isArea(LiveArea category) =>
       category.platform == _site && category.areaType == areaType && category.areaId == areaId;
 
@@ -992,6 +992,7 @@ abstract final class SteamBroadcastApi {
       avatar: broadcast.avatar,
       cover: broadcast.cover,
       area: broadcast.game,
+      areaId: areaId,
       watching: viewers,
       onlineViewers: viewers,
       audienceMetricType: viewers.isEmpty ? AudienceMetricType.unknown : AudienceMetricType.onlineViewers,

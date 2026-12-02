@@ -16,6 +16,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/danmaku/block_manager.dart';
 import 'package:pure_live/shared/danmaku/masked_blocks.dart';
+import 'package:pure_live/shared/danmaku/user_marks.dart';
 
 /// The room's actions on [message] (UI_PLAN §7: a long-pressed danmaku is a
 /// panel; docs/A-界面设计/A07-直播间界面/A07.12-直播间子弹窗统一 c1): the chat list's long press and a tap or
@@ -102,8 +103,44 @@ class RoomMessagePanel extends StatefulWidget {
 class _RoomMessagePanelState extends State<RoomMessagePanel> {
   /// The keyword page is open.
   bool _keyword = false;
+  bool _markBusy = false;
+  late Stream<List<MarkedChatUser>> _marks = widget.controller.store.roomTools.watchMarkedUsers();
+
+  @override
+  void didUpdateWidget(RoomMessagePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller.store, widget.controller.store)) {
+      _marks = widget.controller.store.roomTools.watchMarkedUsers();
+    }
+  }
 
   LiveMessage get _message => widget.message;
+
+  Future<void> _toggleMark(MarkedChatUser? current) async {
+    if (_markBusy) return;
+    final message = _message;
+    final platform = widget.controller.room.platform;
+    if (RoomToolsStore.markKey(platform, message.userId) == null || message.isLocal) return;
+    setState(() => _markBusy = true);
+    try {
+      if (current == null) {
+        final saved = await widget.controller.store.roomTools.setUserMark(
+          MarkedChatUser(
+            platform: platform,
+            userId: message.userId,
+            name: String.fromCharCodes(message.userName.runes.take(120)),
+          ),
+        );
+        if (!saved) AppNavigator.toast(i18n('user_mark_save_failed'));
+      } else {
+        await widget.controller.store.roomTools.removeUserMark(platform, message.userId);
+      }
+    } on Object {
+      AppNavigator.toast(i18n('user_mark_save_failed'));
+    } finally {
+      if (mounted) setState(() => _markBusy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => RoomSidePanel(
@@ -133,20 +170,39 @@ class _RoomMessagePanelState extends State<RoomMessagePanel> {
               AppNavigator.toast(i18n('danmaku_keyword_blocked'));
             },
           )
-        : _actions(context),
+        : StreamBuilder<List<MarkedChatUser>>(
+            stream: _marks,
+            builder: (context, snapshot) => _actions(
+              context,
+              {for (final user in snapshot.data ?? const <MarkedChatUser>[]) user.key: user},
+              marksReady: snapshot.hasData && !snapshot.hasError,
+              marksFailed: snapshot.hasError,
+            ),
+          ),
   );
 
-  Widget _actions(BuildContext context) {
+  Widget _actions(
+    BuildContext context,
+    Map<String, MarkedChatUser> marks, {
+    required bool marksReady,
+    required bool marksFailed,
+  }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final message = _message;
     final name = message.userName.trim();
     final shownName = chatSenderName(message);
+    final currentMark = markedChatUser(marks, widget.controller.room.platform, message);
+    final canMark =
+        !message.isLocal &&
+        message.type == LiveMessageType.chat &&
+        RoomToolsStore.markKey(widget.controller.room.platform, message.userId) != null;
     final hint = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
     final level = message.userLevel.trim();
     final text = Text.rich(
       TextSpan(
         children: [
+          if (currentMark != null) TextSpan(text: '★ ', style: ChatText.name(theme, scheme.primary)),
           // A08.10: the chat list's two roles; the name shows here even
           // with "显示用户名" off (this is where the sender is blocked).
           if (shownName.isNotEmpty)
@@ -222,6 +278,25 @@ class _RoomMessagePanelState extends State<RoomMessagePanel> {
             // D08.2 c3: one's own words kept for the composer's chips.
             if (message.isLocal) _SavePhraseRow(session: session, words: words, onClose: widget.onClose, hint: hint),
           ],
+        if (!message.isLocal && message.type == LiveMessageType.chat)
+          ListTile(
+            key: const ValueKey('live-play-mark-user'),
+            leading: const Text('★'),
+            title: Text(i18n(currentMark == null ? 'user_mark_add' : 'user_mark_remove')),
+            subtitle: Text(
+              i18n(
+                !canMark
+                    ? 'user_mark_missing_id'
+                    : marksReady
+                    ? 'user_mark_hint'
+                    : marksFailed
+                    ? 'user_mark_read_failed'
+                    : 'user_mark_loading',
+              ),
+              style: hint,
+            ),
+            onTap: canMark && marksReady && !_markBusy ? () => unawaited(_toggleMark(currentMark)) : null,
+          ),
         // 3.x: a local danmaku cannot block its sender. B-1: nor can a
         // masked name, which stands for many viewers.
         if (name.isNotEmpty && !message.isLocal && !isMaskedViewerName(name))

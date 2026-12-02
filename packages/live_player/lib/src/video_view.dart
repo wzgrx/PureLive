@@ -7,6 +7,22 @@ import 'package:live_player/src/session.dart';
 import 'package:live_player/src/state.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+/// A stable video-only reflection layer. Keeping it mounted in both states
+/// preserves an owned native surface while controls and text stay outside.
+class VideoReflection extends StatelessWidget {
+  /// Creates a horizontal video reflection.
+  const new({required this.child, this.mirrored = false, super.key});
+
+  /// The native video subtree, without UI controls.
+  final Widget child;
+
+  /// Whether left and right are reflected around the video's center.
+  final bool mirrored;
+
+  @override
+  Widget build(BuildContext context) => Transform.flip(flipX: mirrored, child: child);
+}
+
 /// The video of a [PlaybackSession] (3.x's `getVideoWidget`): black until
 /// the session has an mpv engine, then media_kit's `Video` with [fit] and
 /// no controls. Background pause and resume stay with the app's lifecycle
@@ -23,6 +39,7 @@ class LiveVideoView extends StatefulWidget {
   const new({
     required this.session,
     this.fit = BoxFit.contain,
+    this.mirrored = false,
     this.outputSize = false,
     this.fill = const Color(0xFF000000),
     this.keepScreenOn = true,
@@ -35,6 +52,9 @@ class LiveVideoView extends StatefulWidget {
 
   /// How the video fills the box (3.x's `videoFitIndex`).
   final BoxFit fit;
+
+  /// Reflects only video content, preserving the native source and its owner.
+  final bool mirrored;
 
   /// Size the native output to the displayed size.
   final bool outputSize;
@@ -125,18 +145,21 @@ class _LiveVideoViewState extends State<LiveVideoView> {
   Widget build(BuildContext context) {
     final engine = widget.session.engine;
     if (engine is! MpvEngine) return ColoredBox(color: widget.fill, child: const SizedBox.expand());
-    final video = Video(
-      // VideoState binds player streams in initState. A replacement engine
-      // must not inherit the old player's width/height visibility listeners.
-      key: ObjectKey(engine.controller),
-      controller: engine.controller,
-      controls: null,
-      fit: widget.fit,
-      fill: widget.fill,
-      alignment: widget.alignment,
-      pauseUponEnteringBackgroundMode: false,
-      // F.1a: [ScreenWake] keeps the screen on, as the setting says.
-      wakelock: false,
+    final video = VideoReflection(
+      mirrored: widget.mirrored,
+      child: Video(
+        // VideoState binds player streams in initState. A replacement engine
+        // must not inherit the old player's width/height visibility listeners.
+        key: ObjectKey(engine.controller),
+        controller: engine.controller,
+        controls: null,
+        fit: widget.fit,
+        fill: widget.fill,
+        alignment: widget.alignment,
+        pauseUponEnteringBackgroundMode: false,
+        // F.1a: [ScreenWake] keeps the screen on, as the setting says.
+        wakelock: false,
+      ),
     );
     if (!widget.outputSize) return video;
     final ratio = MediaQuery.devicePixelRatioOf(context);

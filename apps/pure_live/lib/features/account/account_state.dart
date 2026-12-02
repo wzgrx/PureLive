@@ -26,7 +26,7 @@ enum AccountTone {
 @immutable
 final class AccountStatus {
   /// Creates the status.
-  const new(this.text, {this.tone = AccountTone.idle, this.signedIn = false});
+  const new(this.text, {this.tone = AccountTone.idle, this.signedIn = false, this.hintWhenEmpty = true});
 
   /// The sentence shown.
   final String text;
@@ -37,12 +37,20 @@ final class AccountStatus {
   /// Whether the login counts as signed in (the sign-out button shows).
   final bool signedIn;
 
-  @override
-  bool operator ==(Object other) =>
-      other is AccountStatus && other.text == text && other.tone == tone && other.signedIn == signedIn;
+  /// Whether the platform's own page may replace this with its "not set,
+  /// paste a cookie" hint when nothing is stored.
+  final bool hintWhenEmpty;
 
   @override
-  int get hashCode => Object.hash(text, tone, signedIn);
+  bool operator ==(Object other) =>
+      other is AccountStatus &&
+      other.text == text &&
+      other.tone == tone &&
+      other.signedIn == signedIn &&
+      other.hintWhenEmpty == hintWhenEmpty;
+
+  @override
+  int get hashCode => Object.hash(text, tone, signedIn, hintWhenEmpty);
 
   @override
   String toString() => 'AccountStatus($text, $tone, signedIn: $signedIn)';
@@ -91,13 +99,16 @@ AccountCheck accountCheckFailure(Object error) =>
 @immutable
 final class AccountSnapshot {
   /// Creates the snapshot.
-  const new({this.cookie = '', this.unreadable = false, this.douyuLtp0, this.douyuDid, this.douyuSavedAt});
+  const new({this.cookie = '', this.unreadable = false, this.name, this.douyuLtp0, this.douyuDid, this.douyuSavedAt});
 
   /// The stored cookie ('' when none).
   final String cookie;
 
   /// The stored cookie could not be opened on this device.
   final bool unreadable;
+
+  /// The name last verified for this cookie (Xiaohongshu), when known.
+  final String? name;
 
   /// Douyu's separately stored renewal key.
   final String? douyuLtp0;
@@ -121,11 +132,41 @@ AccountStatus accountStatus(
   final cookie = stored.cookie;
   if (cookie.isEmpty) {
     if (stored.unreadable) return AccountStatus(i18n('account_status_unreadable'), tone: AccountTone.error);
+    if (platform.id == SiteIds.xiaohongshu) {
+      // Nothing stored is "not set", not "guest": a guest cookie is a stored
+      // cookie that the platform refused, shown below.
+      return AccountStatus(i18n('account_status_none'), hintWhenEmpty: false);
+    }
     // 3.x: "设置cookie", and "未登录" for Bilibili (docs/A-界面设计/A12-账号和数据界面/A12.1-账号总览 c5).
     return AccountStatus(i18n('account_status_none'));
   }
   switch (platform.check) {
     case AccountCheckKind.online:
+      if (platform.id == SiteIds.xiaohongshu) {
+        return switch (check) {
+          null || AccountChecking() => AccountStatus(i18n('account_verifying'), tone: AccountTone.busy, signedIn: true),
+          AccountVerified(:final name) => AccountStatus(
+            i18n('account_status_xhs_signed_in', args: {'name': name}),
+            tone: AccountTone.ok,
+            signedIn: true,
+          ),
+          AccountRejected() =>
+            stored.name == null
+                // A cookie that never signed in is a visitor cookie, not an
+                // expired login: only a remembered name can say "expired".
+                ? AccountStatus(i18n('account_status_xhs_guest'))
+                : AccountStatus(
+                    i18n('account_status_xhs_expired', args: {'name': stored.name!}),
+                    tone: AccountTone.error,
+                    signedIn: true,
+                  ),
+          AccountCheckFailed() => AccountStatus(
+            i18n('account_status_check_failed'),
+            tone: AccountTone.warning,
+            signedIn: true,
+          ),
+        };
+      }
       return switch (check) {
         null || AccountChecking() => AccountStatus(i18n('account_verifying'), tone: AccountTone.busy, signedIn: true),
         AccountVerified(:final name) => AccountStatus(
@@ -178,7 +219,7 @@ AccountStatus accountStatus(
 /// empty one says what to do ("未设置：粘贴登录后的 Cookie",
 /// docs/A-界面设计/A12-账号和数据界面/A12.2-登录和Cookie).
 AccountStatus accountPageStatus(AccountStatus status, AccountSnapshot stored) =>
-    stored.cookie.isEmpty && !stored.unreadable && status.tone == AccountTone.idle
+    stored.cookie.isEmpty && !stored.unreadable && status.tone == AccountTone.idle && status.hintWhenEmpty
     ? AccountStatus(i18n('account_status_none_hint'))
     : status;
 

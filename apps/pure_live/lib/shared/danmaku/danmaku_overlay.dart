@@ -3,15 +3,18 @@ import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/image_cache.dart';
+import 'package:pure_live/app/image_downloads.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/danmaku/gift_words.dart';
 import 'package:pure_live/shared/images.dart';
+
+part 'emote_images.dart';
 
 /// How the flying danmaku look (3.x's danmaku settings).
 @immutable
@@ -180,6 +183,7 @@ class DanmakuOverlay extends StatefulWidget {
     this.held = false,
     this.emotes = EmoteTable.empty,
     this.giftClearance = EdgeInsets.zero,
+    this.markedUserColor,
     super.key,
   });
 
@@ -227,6 +231,10 @@ class DanmakuOverlay extends StatefulWidget {
   /// between, and stands below the top one; all lanes when none is left.
   final EdgeInsets giftClearance;
 
+  /// Optional cached sender lookup for new incoming messages. It decorates
+  /// presentation without changing message identity, moderation or copying.
+  final Color? Function(LiveMessage message)? markedUserColor;
+
   @override
   State<DanmakuOverlay> createState() => DanmakuOverlayState();
 }
@@ -270,6 +278,11 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   final ValueNotifier<int> _frame = ValueNotifier(0);
   final _Pictures _pictures = _Pictures(96);
   late final _EmoteImages _images = _EmoteImages(() => scheduleMicrotask(_wake));
+
+  /// Aggregate resources across every live overlay, including evicted pins.
+  @visibleForTesting
+  Map<String, int> get emoteResources => _EmoteImages.pool.snapshot;
+
   StreamSubscription<LiveMessage>? _messages;
   StreamSubscription<LiveRetraction>? _retractions;
   Size _size = Size.zero;
@@ -473,6 +486,9 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     if (widget.look.textOnly) segments = segments.whereType<ChatTextSegment>().toList();
     final text = segments.whereType<ChatTextSegment>().map((segment) => segment.text).join();
     if (text.trim().isEmpty && !segments.any((segment) => segment is ChatEmoteSegment)) return null;
+    if (!message.isLocal && message.type == LiveMessageType.chat && widget.markedUserColor?.call(message) != null) {
+      return [const ChatTextSegment('★ '), ...segments];
+    }
     return segments;
   }
 
@@ -615,6 +631,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     } else {
       final color =
           widget.color ??
+          widget.markedUserColor?.call(waiting.message) ??
           Color.fromARGB(255, waiting.message.color.r, waiting.message.color.g, waiting.message.color.b);
       picture = _render(waiting.segments, _Ink.of(look, color), look.emoteSize);
     }
@@ -744,6 +761,8 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
         : null;
     final pieces = <(TextPainter, TextPainter?)?>[];
     final images = <ui.Image?>[];
+    final slots = <_AnimatedSlot>[];
+    final retained = <_EmoteFrames>{};
     var width = 0.0;
     var textHeight = 0.0;
     var hasEmote = false;
@@ -753,7 +772,19 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       maxLines: 1,
     )..layout();
     for (final segment in segments) {
-      final image = segment is ChatEmoteSegment ? _images.imageOf(segment) : null;
+      final frames = segment is ChatEmoteSegment ? _images.framesOf(segment) : null;
+      if (frames != null) retained.add(frames);
+      // An animated emoticon is not drawn into the picture (its frames are
+      // played in the painter, each on its own period); a still one is.
+      final image = frames == null ? null : (frames.animated ? null : frames.first);
+      if (frames != null && frames.animated) {
+        hasEmote = true;
+        slots.add(_AnimatedSlot(width, emoteSize, frames, ink.emoteAlpha));
+        pieces.add(null);
+        images.add(null);
+        width += _animatedWidth(frames, emoteSize);
+        continue;
+      }
       if (image != null) {
         hasEmote = true;
         pieces.add(null);
@@ -761,7 +792,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
         width += emoteSize * image.width / math.max(1, image.height);
         continue;
       }
-      // A picture that failed shows its code, as the chat list does.
+      // A picture that failed (or a word) shows its code, as the chat list does.
       final text = switch (segment) {
         ChatTextSegment(:final text) => text,
         ChatEmoteSegment(:final alt) => alt,
@@ -779,6 +810,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       ..filterQuality = FilterQuality.medium
       ..color = Color.fromRGBO(0, 0, 0, ink.emoteAlpha);
     var x = 0.0;
+    var slotIndex = 0;
     for (var i = 0; i < pieces.length; i++) {
       if (pieces[i] case (final fill, final stroke)) {
         final offset = Offset(x, (height - fill.height) / 2);
@@ -787,8 +819,8 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
         x += fill.width;
         fill.dispose();
         stroke?.dispose();
-      } else {
-        final image = images[i]!;
+      } else if (images[i] case final image?) {
+        // A still emoticon (or its first frame), drawn into the picture.
         final w = emoteSize * image.width / math.max(1, image.height);
         canvas.drawImageRect(
           image,
@@ -797,10 +829,21 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
           imagePaint,
         );
         x += w;
+      } else {
+        // An animated one: its place is reserved, its frames play in the
+        // painter; the width it took here is the first frame's.
+        final slot = slots[slotIndex++];
+        final w = _animatedWidth(slot.frames, emoteSize);
+        x += w;
       }
     }
-    return _Rendered(recorder.endRecording(), width, height);
+    return _Rendered(recorder.endRecording(), width, height, animatedSlots: slots, retained: retained.toList());
   }
+
+  /// The width an animated [frames] takes at [emoteSize] high (its first
+  /// frame; every frame of one picture is the same size).
+  double _animatedWidth(_EmoteFrames frames, double emoteSize) =>
+      emoteSize * frames.first.width / math.max(1, frames.first.height);
 
   /// A gift in the gift look (A08.12), from the cache when the same words
   /// and picture were recorded in the same look. Its picture is drawn when
@@ -811,18 +854,29 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     final message = waiting.message;
     final text = message.message.trim();
     final url = message.gift?.iconUrl?.toString() ?? '';
+    _EmoteFrames? frames;
     ui.Image? image;
     if (url.isNotEmpty) {
       final icon = ChatEmoteSegment(url: url);
-      if (_images.ready([icon])) image = _images.imageOf(icon);
+      if (_images.ready([icon])) {
+        frames = _images.framesOf(icon);
+        image = frames?.first;
+      }
     }
     final ink = _Ink.gift(look);
     final tier = waiting.gift ?? LiveGiftTier.valuable;
     final key = (#gift, text, image == null ? '' : url, tier, ink, look.emoteSize);
-    return _pictures.take(key, () => _recordGift(text, image, ink, look.emoteSize, tier));
+    return _pictures.take(key, () => _recordGift(text, image, ink, look.emoteSize, tier, frames));
   }
 
-  _Rendered _recordGift(String text, ui.Image? image, _Ink ink, double iconSize, LiveGiftTier tier) {
+  _Rendered _recordGift(
+    String text,
+    ui.Image? image,
+    _Ink ink,
+    double iconSize,
+    LiveGiftTier tier,
+    _EmoteFrames? frames,
+  ) {
     _records++;
     final style = ink.style();
     _lastStyle = style;
@@ -911,7 +965,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     for (final painter in [fill, ?outline, ?glyphFill, ?glyphOutline]) {
       painter.dispose();
     }
-    return _Rendered(recorder.endRecording(), width, height);
+    return _Rendered(recorder.endRecording(), width, height, retained: [?frames]);
   }
 
   @override
@@ -1086,24 +1140,71 @@ final class _Ink {
   );
 }
 
-/// A recorded message, shared by the danmaku showing it.
+/// One animated emoticon's place inside a recorded message: where it is drawn
+/// ([xOffset] from the left, centred on the line) and the frames it plays.
+/// The frames are owned by [_EmoteImages] (shared per address, LRU); a
+/// message only references them.
+final class _AnimatedSlot {
+  new(this.xOffset, this.emoteSize, this.frames, this.emoteAlpha)
+    : width = emoteSize * frames.first.width / math.max(1, frames.first.height);
+
+  final double xOffset;
+  final double emoteSize;
+  final _EmoteFrames frames;
+  final double emoteAlpha;
+
+  /// The width it draws at ([emoteSize] high; every frame is one size),
+  /// worked out once instead of on every painted frame.
+  final double width;
+
+  /// The size it draws at, scaled to [emoteSize] high.
+  (double, double) size() => (width, emoteSize);
+}
+
+/// A recorded message, shared by the danmaku showing it. Still pictures and
+/// the words are drawn into [picture]; the animated ones play their frames in
+/// the painter ([animatedSlots]), each on its own period.
 final class _Rendered {
-  new(this.picture, this.width, this.height);
+  new(this.picture, this.width, this.height, {this.animatedSlots = const [], this.retained = const []}) {
+    // The frames stay while this message may still be drawn (its pictures
+    // are dropped from the emoticon cache far sooner, 64 pictures to 96
+    // messages): a released frame would crash `drawImageRect`.
+    for (final frames in retained) {
+      frames.retain();
+    }
+  }
 
   final ui.Picture picture;
   final double width;
   final double height;
+
+  /// The animated emoticons, left to right; empty when the message holds none.
+  final List<_AnimatedSlot> animatedSlots;
+  final List<_EmoteFrames> retained;
+
   int _users = 0;
   bool _cached = true;
+  bool _freed = false;
+
+  /// Frees the picture and gives the frames back, once. A later `release`
+  /// or `evict` must not dispose the picture again.
+  void _free() {
+    if (_freed) return;
+    _freed = true;
+    picture.dispose();
+    for (final frames in retained) {
+      frames.release();
+    }
+  }
 
   void release() {
-    _users--;
-    if (_users <= 0 && !_cached) picture.dispose();
+    if (_users > 0) _users--;
+    if (_users <= 0 && !_cached) _free();
   }
 
   void evict() {
     _cached = false;
-    if (_users <= 0) picture.dispose();
+    if (_users <= 0) _free();
   }
 }
 
@@ -1130,91 +1231,6 @@ final class _Pictures {
       rendered.evict();
     }
     _map.clear();
-  }
-}
-
-/// The emoticon pictures of the flying layer, decoded once (at most 160
-/// kept; a recorded message keeps its own).
-final class _EmoteImages {
-  new(this._onReady);
-
-  static const int capacity = 160;
-
-  final VoidCallback _onReady;
-  final LinkedHashMap<String, ui.Image?> _done = LinkedHashMap();
-  final Set<String> _loading = {};
-  bool _disposed = false;
-
-  static String _keyOf(ChatEmoteSegment emote) => emote.asset.isNotEmpty ? emote.asset : emote.url;
-
-  /// A network emoticon through the app's image cache, so it follows the
-  /// app proxy as the chat list's pictures do (Q02.1); Flutter's own client
-  /// outside the app.
-  static ImageProvider _networkImage(String url) => switch (AppImageCache.manager) {
-    final manager? => CachedNetworkImageProvider(url, cacheManager: manager, headers: networkImageHeaders(url)),
-    null => NetworkImage(url),
-  };
-
-  /// The picture of [emote]; null while it loads or when it failed.
-  ui.Image? imageOf(ChatSegment emote) => emote is ChatEmoteSegment ? _done[_keyOf(emote)] : null;
-
-  /// Whether every emoticon of [segments] has loaded or failed; starts the
-  /// loads that are missing.
-  bool ready(List<ChatSegment> segments) {
-    var ready = true;
-    for (final segment in segments) {
-      if (segment is! ChatEmoteSegment) continue;
-      final key = _keyOf(segment);
-      if (key.isEmpty || _done.containsKey(key)) continue;
-      ready = false;
-      if (_loading.add(key)) _load(key, segment);
-    }
-    return ready;
-  }
-
-  void _load(String key, ChatEmoteSegment emote, {bool network = false}) {
-    final asset = !network && emote.asset.isNotEmpty;
-    final provider = asset ? AssetImage(emote.asset) as ImageProvider : _networkImage(emote.url);
-    final stream = ResizeImage(provider, height: 96).resolve(ImageConfiguration.empty);
-    late final ImageStreamListener listener;
-    void finish(ui.Image? image) {
-      stream.removeListener(listener);
-      _loading.remove(key);
-      if (_disposed) {
-        image?.dispose();
-        return;
-      }
-      _done[key] = image;
-      while (_done.length > capacity) {
-        _done.remove(_done.keys.first)?.dispose();
-      }
-      _onReady();
-    }
-
-    listener = ImageStreamListener(
-      (info, _) {
-        final image = info.image.clone();
-        info.dispose();
-        finish(image);
-      },
-      onError: (_, _) {
-        if (asset && emote.url.isNotEmpty) {
-          stream.removeListener(listener);
-          _load(key, emote, network: true);
-          return;
-        }
-        finish(null);
-      },
-    );
-    stream.addListener(listener);
-  }
-
-  void dispose() {
-    _disposed = true;
-    for (final image in _done.values) {
-      image?.dispose();
-    }
-    _done.clear();
   }
 }
 
@@ -1286,6 +1302,10 @@ class _DanmakuPainter extends CustomPainter {
 
   final DanmakuOverlayState state;
 
+  /// Reused across frames: a `Paint` standing up per animated emoticon
+  /// per painted frame is garbage at 60 fps.
+  final Paint _emotePaint = Paint()..filterQuality = FilterQuality.low;
+
   @override
   void paint(Canvas canvas, Size size) {
     state._paints++;
@@ -1302,13 +1322,32 @@ class _DanmakuPainter extends CustomPainter {
   }
 
   void _draw(Canvas canvas, Size size, _Flying item) {
-    final left = item.left(state._clockOf(item), size.width);
+    final clock = state._clockOf(item);
+    final left = item.left(clock, size.width);
     if (left >= size.width || left + item.picture.width <= 0) return;
     canvas
       ..save()
       ..translate(left, item.y)
-      ..drawPicture(item.picture.picture)
-      ..restore();
+      ..drawPicture(item.picture.picture);
+    // The animated emoticons, each playing on its own period (a still
+    // message has none; the painter repaints every display frame).
+    final elapsedMs = clock.inMilliseconds;
+    for (final slot in item.picture.animatedSlots) {
+      final frames = slot.frames;
+      // Freed while this message stayed cached (its pictures go first): skip
+      // rather than hand a disposed image to `drawImageRect`.
+      if (!frames.alive) continue;
+      final frame = frames.frameAtElapsed(elapsedMs);
+      final (w, h) = slot.size();
+      _emotePaint.color = Color.fromRGBO(0, 0, 0, slot.emoteAlpha);
+      canvas.drawImageRect(
+        frame,
+        Rect.fromLTWH(0, 0, frame.width.toDouble(), frame.height.toDouble()),
+        Rect.fromLTWH(slot.xOffset, (item.picture.height - h) / 2, w, h),
+        _emotePaint,
+      );
+    }
+    canvas.restore();
   }
 
   @override

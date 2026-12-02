@@ -10,6 +10,61 @@ void main() {
   ];
   const interval = Duration(seconds: 10);
 
+  testWidgets('queue edits while first playback is pending retain an initial removed anchor', (tester) async {
+    final switched = <String>[];
+    final rotation = TimedRoomRotation(
+      switchTo: (room) {
+        switched.add(room.roomId);
+        return true;
+      },
+    )..start(rooms, interval: interval, order: RoomRotationOrder.ordered);
+    addTearDown(rotation.dispose);
+    rotation
+      ..updateRooms([rooms[1], rooms[2]])
+      ..observe(rooms.first, eligible: true);
+    await tester.pump(interval);
+    expect(switched, ['2']);
+  });
+
+  testWidgets('live queue edits skip removed next rooms without extending an elapsed deadline', (tester) async {
+    final switched = <String>[];
+    final rotation = TimedRoomRotation(
+      switchTo: (room) {
+        switched.add(room.roomId);
+        return true;
+      },
+    )..start(rooms, interval: interval, order: RoomRotationOrder.ordered);
+    addTearDown(rotation.dispose);
+    rotation.observe(rooms.first, eligible: true);
+    await tester.pump(const Duration(seconds: 6));
+    expect(rotation.updateRooms([rooms.first, rooms.last]), isTrue);
+    await tester.pump(const Duration(seconds: 4));
+    expect(switched, ['3']);
+  });
+  testWidgets('removing the current anchor still advances, and a one-room queue stops', (tester) async {
+    final switched = <String>[];
+    final rotation = TimedRoomRotation(
+      switchTo: (room) {
+        switched.add(room.roomId);
+        return true;
+      },
+    )..start(rooms, interval: interval, order: RoomRotationOrder.ordered);
+    addTearDown(rotation.dispose);
+    rotation.observe(rooms.first, eligible: true);
+    await tester.pump(const Duration(seconds: 6));
+    rotation
+      ..updateRooms([rooms[1], rooms[2]])
+      ..observe(rooms.first, eligible: true);
+    await tester.pump(const Duration(seconds: 4));
+    expect(switched, ['2']);
+    rotation
+      ..observe(rooms[1], eligible: true)
+      ..updateRooms([rooms[1]]);
+    expect(rotation.active, isFalse);
+    await tester.pump(interval);
+    expect(switched, ['2']);
+  });
+
   testWidgets('pause cancels the countdown and no second switch is dispatched while replacement is pending', (
     tester,
   ) async {

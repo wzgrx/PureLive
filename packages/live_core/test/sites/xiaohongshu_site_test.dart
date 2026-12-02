@@ -121,7 +121,7 @@ final class _Room {
 }
 
 void main() {
-  test("3.x's capabilities: a directory notice, no search paging, no danmaku", () {
+  test("3.x's capabilities: a directory notice, a showcase search, no danmaku", () {
     final site = XiaohongshuSite(ReplayHttp(const []));
     expect(site.id, 'xiaohongshu');
     expect(site.name, '小红书');
@@ -134,7 +134,7 @@ void main() {
     expect(site, isA<LivePlayRecoveryResolver>());
     expect(site, isA<LiveSiteLinks>());
     expect(site, isNot(isA<LiveCancellableSearch>()));
-    expect(site, isNot(isA<LiveSearchPaginationPolicy>()));
+    expect(site, isA<LiveSearchPaginationPolicy>());
     expect(AudiencePlatformCapability.of('xiaohongshu').supportsConcurrentOnline, isTrue);
   });
 
@@ -173,6 +173,156 @@ void main() {
       expect(XiaohongshuApi.directoryScope, startsWith('此设备暂时无法加载小红书直播列表和弹幕。'));
       expect(XiaohongshuApi.directoryScope, isNot(contains('/livestream/')));
     });
+  });
+
+  test('directory matching: title, streamer name and room id, case ignored, deduplicated', () {
+    final rooms = [
+      LiveRoom(platform: 'xiaohongshu', roomId: '1001', title: '秋冬美妆分享', nick: '小美'),
+      LiveRoom(platform: 'xiaohongshu', roomId: '1002', title: '游戏直播', nick: '美妆博主'),
+      LiveRoom(platform: 'xiaohongshu', roomId: '1003', title: '另一个房间', nick: '路人'),
+      LiveRoom(platform: 'xiaohongshu', roomId: '1003', title: '重复房间', nick: '路人'),
+    ];
+    expect(XiaohongshuDirectory.matching(rooms, '美妆').map((room) => room.roomId), ['1001', '1002']);
+    expect(XiaohongshuDirectory.matching(rooms, '1003').single.roomId, '1003');
+    expect(XiaohongshuDirectory.matching(rooms, '美妆', limit: 1).single.roomId, '1001');
+    expect(XiaohongshuDirectory.matching(rooms, '   '), isEmpty);
+  });
+
+  test('user search: live users become rooms, offline users are skipped', () {
+    final body = jsonEncode({
+      'code': 1000,
+      'success': true,
+      'data': {
+        'users': [
+          {
+            'id': '65084a3c000000001603822b',
+            'name': '小风',
+            'image': 'https://sns-avatar-qc.xhscdn.com/avatar/a.jpg',
+            'fans': '7',
+            'live_info': {
+              'status': 2,
+              'start_time': 1796117554000,
+              'room_id': '570565806969518578',
+              'user_id': '58b630a650c4b43fb0f89fe2',
+            },
+          },
+          {
+            'id': 'offline',
+            'name': '未开播',
+            'live_info': {'status': 0, 'start_time': 0},
+          },
+        ],
+        'has_more': false,
+      },
+    });
+    final page = XiaohongshuDirectory.searchUsers(body);
+    expect(page.hasMore, isFalse);
+    final room = page.rooms.single;
+    expect(room.roomId, '570565806969518578');
+    expect(room.userId, '58b630a650c4b43fb0f89fe2');
+    expect(room.title, '小风');
+    expect(room.nick, '小风');
+    expect(room.avatar, 'https://sns-avatar-qc.xhscdn.com/avatar/a.jpg');
+    expect(room.followers, '7');
+    expect(room.startedAt, DateTime.fromMillisecondsSinceEpoch(1796117554000, isUtc: true));
+    expect(room.liveStatus, LiveStatus.live);
+  });
+
+  test('a stored login cookie uses the signed user search, not the square snapshot', () async {
+    final searchBody = jsonEncode({
+      'code': 1000,
+      'success': true,
+      'data': {
+        'users': [
+          {
+            'id': '65084a3c000000001603822b',
+            'name': '小风',
+            'image': 'https://sns-avatar-qc.xhscdn.com/avatar/a.jpg',
+            'live_info': {
+              'status': 2,
+              'start_time': 1796117554000,
+              'room_id': '570565806969518578',
+              'user_id': '58b630a650c4b43fb0f89fe2',
+            },
+          },
+        ],
+        'has_more': false,
+      },
+    });
+    final http = _FakeHttp((request) async {
+      if (request.url.host == 'as.xiaohongshu.com') {
+        return LiveResponse(status: 200, bytes: utf8.encode("function getdss(){ return '123456' }"), url: request.url);
+      }
+      if (request.url.path == '/api/sns/web/v1/login/activate') {
+        return LiveResponse(
+          status: 200,
+          bytes: utf8.encode(
+            jsonEncode({
+              'code': 0,
+              'success': true,
+              'msg': '成功',
+              'data': {'user_id': '68a0ab3c0000000019012f48', 'session': 'guest-session'},
+            }),
+          ),
+          url: request.url,
+        );
+      }
+      expect(request.url.path, '/api/sns/web/v1/search/usersearch');
+      return LiveResponse(status: 200, bytes: utf8.encode(searchBody), url: request.url);
+    });
+    final vault = MemoryCookieVault()..set('xiaohongshu', 'a1=login-a1; web_session=login-session');
+    final api = XiaohongshuRoomApi(http, loginCookies: vault);
+    final site = XiaohongshuSite(http, roomApi: api);
+    final rooms = await site.searchRooms('小风');
+    expect(rooms.single.roomId, '570565806969518578');
+    final search = http.requests.last;
+    expect(search.headers['cookie'], contains('web_session=login-session'));
+    final sent = jsonDecode(utf8.decode(search.body!)) as Map<String, dynamic>;
+    expect((sent['search_user_request'] as Map)['biz_type'], 'web_search');
+  });
+
+  test('an empty login user search falls back to the square title snapshot', () async {
+    final emptyUsers = jsonEncode({
+      'code': 1000,
+      'success': true,
+      'data': {'users': <Object>[], 'has_more': false},
+    });
+    final emptyFeed = jsonEncode({
+      'code': 0,
+      'success': true,
+      'data': {'feeds': <Object>[], 'has_more': false},
+    });
+    var directories = 0;
+    final http = _FakeHttp((request) async {
+      if (request.url.host == 'as.xiaohongshu.com') {
+        return LiveResponse(status: 200, bytes: utf8.encode("function getdss(){ return '123456' }"), url: request.url);
+      }
+      if (request.url.path == '/api/sns/web/v1/login/activate') {
+        return LiveResponse(
+          status: 200,
+          bytes: utf8.encode(
+            jsonEncode({
+              'code': 0,
+              'success': true,
+              'msg': '成功',
+              'data': {'user_id': '68a0ab3c0000000019012f48', 'session': 'guest-session'},
+            }),
+          ),
+          url: request.url,
+        );
+      }
+      if (request.url.path == '/api/sns/web/v1/search/usersearch') {
+        return LiveResponse(status: 200, bytes: utf8.encode(emptyUsers), url: request.url);
+      }
+      expect(request.url.path, '/api/sns/red/live/web/feed/v1/squarefeed');
+      directories++;
+      return LiveResponse(status: 200, bytes: utf8.encode(emptyFeed), url: request.url);
+    });
+    final vault = MemoryCookieVault()..set('xiaohongshu', 'a1=login-a1; web_session=login-session');
+    final api = XiaohongshuRoomApi(http, loginCookies: vault);
+    final site = XiaohongshuSite(http, roomApi: api);
+    expect(await site.searchRooms('房间标题'), isEmpty);
+    expect(directories, 1);
   });
 
   group('rooms', () {

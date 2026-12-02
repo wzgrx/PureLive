@@ -14,19 +14,9 @@ import 'package:live_store/live_store.dart';
 import 'package:pure_live/app/platforms.dart';
 import 'package:pure_live/app/recording.dart';
 import 'package:pure_live/platform/native_http.dart';
+import 'package:pure_live/platform/xiaohongshu_guest.dart';
 
 import 'support.dart';
-
-final class _XiaohongshuVisitor implements XiaohongshuGuest {
-  @override
-  Future<String> categories({CancelToken? cancel}) => throw UnimplementedError();
-  @override
-  Future<String> directory({required String category, required String cursor, CancelToken? cancel}) =>
-      throw UnimplementedError();
-  @override
-  Future<XiaohongshuPushIdentity> pushIdentity(String roomId, {bool refresh = false, CancelToken? cancel}) =>
-      throw UnimplementedError();
-}
 
 /// A fake FC2 control socket replaying the recorded server frames of
 /// fixtures/fc2live/control/S04-control.
@@ -60,26 +50,37 @@ final class _Fc2Socket implements SocketChannel {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('Xiaohongshu directory and chat share the injected visitor; isolates keep link playback', () async {
+  test('Xiaohongshu directory and chat share the injected HTTP API; isolates keep link playback', () async {
     final services = await testServices();
     addTearDown(services.close);
-    final guest = _XiaohongshuVisitor();
+    final api = XiaohongshuRoomApi(services.http);
     final deps = PlatformDeps(
       http: services.http,
       proxy: services.proxy,
       cookies: services.cookies,
       store: services.store,
-      xiaohongshuGuest: guest,
+      xiaohongshuRoomApi: api,
     );
     final sites = buildSiteRegistry(deps);
     final adapter = sites.of(SiteIds.xiaohongshu) as XiaohongshuSite;
     final registry = buildDanmakuRegistry(deps, sites);
     final connection = registry.connectionFor(SiteIds.xiaohongshu) as XiaohongshuDanmakuConnection;
     addTearDown(connection.close);
-    expect(adapter.guest, same(guest));
-    expect(connection.guest, same(guest));
+    expect(adapter.roomApi, same(api));
+    expect(connection.api, isA<XiaohongshuSite>());
+    expect((connection.api as XiaohongshuSite).roomApi, same(api));
+    expect((connection.api as XiaohongshuSite).guest, same(adapter.guest));
     expect(registry.supports(SiteIds.xiaohongshu), isTrue);
-    expect(services.danmaku.supports(SiteIds.xiaohongshu), isFalse);
+    expect(services.danmaku.supports(SiteIds.xiaohongshu), WebViewXiaohongshuGuest.isAvailable);
+    final nativeFree = buildDanmakuRegistry(
+      PlatformDeps(http: services.http, proxy: services.proxy, cookies: services.cookies, store: services.store),
+      sites,
+    );
+    expect(
+      nativeFree.supports(SiteIds.xiaohongshu),
+      isFalse,
+      reason: 'a worker without an injected visitor keeps link playback without registering chat',
+    );
   });
 
   test('every platform of 3.x and IPTV is registered, adapters are kept', () async {
@@ -203,12 +204,22 @@ void main() {
     final services = await testServices();
     addTearDown(services.close);
     final danmaku = services.danmaku;
-    const without = {SiteIds.inke, SiteIds.xiaohongshu, SiteIds.weibo, SiteIds.liveMe, SiteIds.tiktok, SiteIds.iptv};
+    final without = {
+      SiteIds.inke,
+      if (!WebViewXiaohongshuGuest.isAvailable) SiteIds.xiaohongshu,
+      SiteIds.weibo,
+      SiteIds.liveMe,
+      if (!WebViewXiaohongshuGuest.isAvailable) SiteIds.tiktok,
+      SiteIds.iptv,
+    };
     expect(danmaku.platforms, [
       for (final id in SiteIds.supported)
         if (!without.contains(id)) id,
     ]);
-    expect(danmaku.connectionFor(SiteIds.tiktok), isA<EmptyDanmakuConnection>());
+    expect(
+      danmaku.connectionFor(SiteIds.tiktok),
+      WebViewXiaohongshuGuest.isAvailable ? isA<TikTokDanmakuConnection>() : isA<EmptyDanmakuConnection>(),
+    );
     expect(danmaku.connectionFor(SiteIds.cc), isA<CcDanmakuConnection>());
     expect(danmaku.connectionFor(SiteIds.soop), isA<SoopDanmakuConnection>());
     expect(danmaku.connectionFor(SiteIds.niconico), isA<NiconicoDanmakuConnection>());

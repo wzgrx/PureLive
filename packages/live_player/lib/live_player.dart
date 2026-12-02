@@ -11,6 +11,7 @@ export 'src/mpv_engine.dart';
 export 'src/mpv_options.dart';
 export 'src/playback_stats.dart';
 export 'src/policies.dart';
+export 'src/rewind_budget.dart' show RewindStorageMode;
 export 'src/screen_wake.dart';
 export 'src/session.dart';
 export 'src/state.dart';

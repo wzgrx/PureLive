@@ -58,7 +58,8 @@ final class WallGeometry {
     }
     final shapes = switch (layout) {
       MultiviewLayout.single => const [(1, 1)],
-      MultiviewLayout.dual => const [(1, 2), (2, 1)],
+      MultiviewLayout.dual => const [(2, 1)],
+      MultiviewLayout.stacked => const [(1, 2)],
       MultiviewLayout.vertical => const [(1, 4)],
       _ => const [(2, 2)],
     };

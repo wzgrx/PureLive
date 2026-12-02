@@ -4,6 +4,7 @@ import 'package:live_media/live_media.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_vod/live_vod.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/app/video_catalog.dart';
 import 'package:pure_live/features/live_play/logic/room_runtime.dart';
 import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
 import 'package:pure_live/shared/rooms/archive/bilibili_archive_controller.dart';
@@ -132,11 +133,35 @@ ArchivePlaybackController Function(ArchiveRecording) roomArchiveFactory(
   final soop = ref.read(soopArchiveProvider);
   final soopProgress = ref.read(soopArchiveProgressProvider);
   final proxy = ref.read(appServicesProvider).proxy;
+  final publicSources = ref.read(publicVideoSourcesProvider);
+  final publicProgress = ref.read(publicVideoProgressProvider);
   var initial = firstVolume;
   return (recording) {
     final volume = initial ?? session.state.volume;
     initial = null;
     return switch (recording.video) {
+      final PublicWebVideo video when publicSources.containsKey(video.site) && publicProgress.containsKey(video.site) =>
+        PartArchiveController<PublicVideoPart, PublicVideoQuality>(
+          site: video.site,
+          recordingId: video.id,
+          loadParts: (id, {cancel}) {
+            final source = publicSources[video.site];
+            if (source == null || id != video.id) {
+              throw StreamUnavailable(video.site, 'Public video backend unavailable');
+            }
+            return source.detail(video, cancel: cancel);
+          },
+          qualitiesOf: (part) => part.qualities,
+          lineFor: (q) => LivePlayLine(q.url, format: q.format, headers: q.headers, codec: q.codec),
+          sourcesFor: (q) => [
+            for (final url in [q.url, ...q.backups])
+              LineSource(LivePlayLine(url, format: q.format, headers: q.headers, codec: q.codec)),
+          ],
+          session: session,
+          progress: publicProgress[video.site]!,
+          initialVolume: volume,
+          ownsSession: false,
+        ),
       final ChzzkArchiveVideo video => PartArchiveController<ChzzkArchivePart, ChzzkArchiveQuality>(
         site: SiteIds.chzzk,
         recordingId: video.id,
@@ -188,13 +213,14 @@ ArchivePlaybackController Function(ArchiveRecording) roomArchiveFactory(
         initialVolume: volume,
         ownsSession: false,
       ),
-      _ => DouyuVodController(
+      DouyuVodVideo() => DouyuVodController(
         source: douyu,
         session: session,
         progress: douyuProgress,
         initialVolume: volume,
         ownsSession: false,
       ),
+      _ => throw UnsupportedError('Unknown archive metadata type'),
     };
   };
 }

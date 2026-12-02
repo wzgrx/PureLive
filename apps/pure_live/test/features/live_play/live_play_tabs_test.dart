@@ -254,8 +254,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('super-chat-history-toggle')));
       await tester.pumpAndSettle();
       expect(find.text('历史观众'), findsOneWidget);
+      expect(
+        find.text('当前观众'),
+        findsNothing,
+        reason: 'history opens past cards immediately, without repeating active cards',
+      );
       expect(find.text('已结束'), findsOneWidget);
-      expect(find.text('隐藏历史'), findsOneWidget);
+      expect(find.text('返回当前留言'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('super-chat-history-toggle')));
       await tester.pumpAndSettle();
       expect(find.text('历史观众'), findsNothing);
@@ -276,6 +281,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('已结束'), findsNWidgets(2));
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: const LiveTheme().light,
+          home: Scaffold(
+            body: SuperChatList(messages: [active], history: [active], now: () => now),
+          ),
+        ),
+      );
+      expect(
+        find.byKey(const ValueKey('super-chat-history-toggle')),
+        findsNothing,
+        reason: 'current cards alone do not advertise unavailable older history',
+      );
       await tester.pumpWidget(const SizedBox.shrink());
     });
     testWidgets('newest first, ink by contrast, no shadow, one shared clock', (tester) async {

@@ -438,6 +438,16 @@ abstract final class Fc2LiveApi {
     _ => '',
   };
 
+  /// The catalog area a room of [category] opens: the area itself for
+  /// 1, 2, 4, 5 and 9; 2 for the site's "game / work" 3 (area 2 also holds
+  /// 3); null for categories outside the catalog (0, 6, 7, 8 and others),
+  /// which have no area page.
+  static String? roomAreaId(int category) => switch (category) {
+    1 || 2 || 4 || 5 || 9 => '$category',
+    3 => '2',
+    _ => null,
+  };
+
   /// The English area name 3.x gave directory cards; the keyword search
   /// still matches it, so 3.x's searches find the same rooms.
   static String legacyAreaName(int category) => switch (category) {
@@ -708,6 +718,7 @@ abstract final class Fc2LiveApi {
       avatar: channel.avatar.isEmpty ? channel.cover : channel.avatar,
       cover: channel.cover,
       area: channel.categoryName,
+      areaId: roomAreaId(channel.categoryId),
       link: channelUrl(channel.channelId),
       liveStatus: live ? LiveStatus.live : LiveStatus.offline,
       watching: viewers ?? '',

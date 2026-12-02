@@ -16,6 +16,9 @@ class FakeSite extends LiveSite {
   /// Thrown by the detail instead of answering.
   Exception? detailError;
 
+  /// Optional asynchronous selected-room response used by generation tests.
+  Future<LiveRoom> Function()? detailAnswer;
+
   /// The qualities.
   List<LivePlayQuality> qualities = const [
     LivePlayQuality(quality: '原画', id: 10000),
@@ -42,6 +45,7 @@ class FakeSite extends LiveSite {
   Future<LiveRoom> getRoomDetail({required String roomId}) async {
     detailCalls++;
     if (detailError case final error?) throw error;
+    if (detailAnswer case final answer?) return await answer();
     return room;
   }
 
@@ -194,6 +198,10 @@ final class FakeEngine implements PlayerEngine, VolumeGainControl, PlaybackRate,
   /// Opened media, in order.
   final List<EngineMedia> opens = [];
 
+  /// Native volume already applied when each input begins.
+  final List<double> openVolumes = [];
+  double _volume = 1;
+
   /// Live gain commands without a new media open.
   final List<int?> gains = [];
 
@@ -229,6 +237,7 @@ final class FakeEngine implements PlayerEngine, VolumeGainControl, PlaybackRate,
   @override
   Future<void> open(EngineMedia media) async {
     opens.add(media);
+    openVolumes.add(_volume);
     if (onOpen case final script?) {
       await script(media);
       return;
@@ -266,7 +275,9 @@ final class FakeEngine implements PlayerEngine, VolumeGainControl, PlaybackRate,
   Future<List<LiveRewindRange>> readLiveSeekRanges() async => liveSeekRanges;
 
   @override
-  Future<void> setVolume(double volume) async {}
+  Future<void> setVolume(double volume) async {
+    _volume = volume;
+  }
 
   @override
   Future<void> setAudioOnly({required bool enabled}) async {}

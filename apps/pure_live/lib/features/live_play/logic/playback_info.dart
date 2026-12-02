@@ -20,13 +20,20 @@ final class PlaybackInfoRow {
   final bool multiline;
 }
 
-/// What the playback information panel shows: the nine rows, the player
+/// What the playback information panel shows: the measured rows, the player
 /// versions under them, and the full codec descriptions kept for copying.
 final class PlaybackInfo {
   /// Creates the snapshot.
-  const new({required this.rows, this.playerCore, this.videoCodec, this.audioCodec});
+  const new({
+    required this.rows,
+    this.playerCore,
+    this.videoCodec,
+    this.audioCodec,
+    this.requestedDecoder,
+    this.decoderInterop,
+  });
 
-  /// The nine rows, in display order.
+  /// The measured rows, in display order.
   final List<PlaybackInfoRow> rows;
 
   /// `mpv … · FFmpeg …`; null when neither is known.
@@ -38,6 +45,12 @@ final class PlaybackInfo {
   /// `audio-codec`, for the copied text.
   final String? audioCodec;
 
+  /// Native request, distinct from the actually selected decoder row.
+  final String? requestedDecoder;
+
+  /// Native output interop; absent for software-frame rendering.
+  final String? decoderInterop;
+
   /// The text the panel's copy action puts on the clipboard. It contains
   /// only these rows, the versions and the codec descriptions: no stream
   /// address, query, Cookie or request header.
@@ -46,6 +59,8 @@ final class PlaybackInfo {
     if (playerCore != null) '${i18n('player_kernel')}: $playerCore',
     if (videoCodec != null) '${i18n('playback_info_video_codec_detail')}: $videoCodec',
     if (audioCodec != null) '${i18n('playback_info_audio_codec_detail')}: $audioCodec',
+    if (requestedDecoder != null) '${i18n('playback_info_requested_decoder')}: $requestedDecoder',
+    if (decoderInterop != null) '${i18n('playback_info_decoder_interop')}: $decoderInterop',
   ].join('\n');
 }
 
@@ -71,6 +86,12 @@ PlaybackInfo playbackInfoOf({
         value: formatPlaybackFps(state.frameRate),
       ),
       PlaybackInfoRow(id: 'codec', label: i18n('playback_info_codec'), value: formatPlaybackCodec(stats?.videoFormat)),
+      PlaybackInfoRow(
+        id: 'decoder',
+        label: i18n('playback_info_decoder'),
+        value: state.audioOnly ? '—' : formatPlaybackDecoder(stats?.hardwareDecoder),
+        multiline: true,
+      ),
       PlaybackInfoRow(
         id: 'encoder',
         label: i18n('playback_info_encoder'),
@@ -104,6 +125,8 @@ PlaybackInfo playbackInfoOf({
     playerCore: formatPlaybackPlayerCore(stats),
     videoCodec: _text(stats?.videoCodec),
     audioCodec: _text(stats?.audioCodec),
+    requestedDecoder: _text(stats?.requestedHardwareDecoder),
+    decoderInterop: _text(stats?.hardwareInterop),
   );
 }
 
@@ -127,6 +150,14 @@ String formatPlaybackCodec(String? format) {
     'vp8' => 'VP8',
     _ => codec.toUpperCase(),
   };
+}
+
+/// Actual reported decoding; unknown stays unknown even when hardware was
+/// requested. The native mode identifies compatible copy paths precisely.
+String formatPlaybackDecoder(String? value) {
+  final name = _text(value);
+  if (name == null) return '—';
+  return name == 'no' ? i18n('playback_info_software_decoder') : name;
 }
 
 /// The encoder the streamer wrote into the stream's metadata; “—” when the

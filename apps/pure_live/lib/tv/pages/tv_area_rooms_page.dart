@@ -54,7 +54,7 @@ class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
       final probe = ref.read(networkProbeProvider);
       final feed = _feed = RoomFeed(
         platform: site.id,
-        source: AreaRoomSource(areaRoomLoader(site, area), areaName: area.areaName),
+        source: AreaRoomSource(areaRoomLoader(site, area), browseContext: area),
         visible: (room) =>
             settings.get(Settings.showUnplayableInDiscover) ||
             !cannotPlayHere(room, signedIn: signedInOn(services.cookies, room.platform)),

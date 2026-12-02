@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -58,17 +59,97 @@ const _pages = {'live', 'vod', 'main', 'my', 'all', 'player'};
 /// `SiteError`s; nothing is disguised as an offline room.
 final class SoopSite extends LiveSite
     with LiveSiteLinks
-    implements LiveSiteRoomRefresher, LiveSiteRecordRoomResolver, LivePlayUrlResolver, LivePlayRecoveryResolver {
+    implements
+        LiveSiteRoomRefresher,
+        LiveSiteRecordRoomResolver,
+        LivePlayUrlResolver,
+        LivePlayRecoveryResolver,
+        LiveSiteFollowBatchRefresher,
+        LiveSiteFollowBatchPolicy {
   /// Creates the adapter. [_cookies] holds the user's cookie, if any; [now]
   /// (the cover's cache buster) is injectable for tests.
-  new(this.http, {this._cookies, DateTime Function()? now, this.cdnCandidates = SoopApi.webCdns})
-    : _now = now ?? DateTime.now;
+  new(
+    this.http, {
+    this._cookies,
+    DateTime Function()? now,
+    String Function()? language,
+    this.cdnCandidates = SoopApi.webCdns,
+    this.followSnapshotTimeout = const Duration(seconds: 3),
+  }) : _now = now ?? DateTime.now,
+       _language = language ?? (() => '');
 
   /// Transport.
   final LiveHttp http;
 
   final CookieVault? _cookies;
   final DateTime Function() _now;
+  final String Function() _language;
+
+  /// Independent bound for the optional read-only account snapshot.
+  final Duration followSnapshotTimeout;
+  Future<Map<String, LiveRoom>>? _favoriteFetch;
+  (String, String)? _favoriteSession;
+
+  @override
+  int? get maxFollowBatchSize => null;
+
+  @override
+  Future<Map<String, LiveRoom>> refreshFollowBatch(List<LiveRoom> rooms) async {
+    final cookie = _cookie();
+    if (cookie.isEmpty) return const {};
+    final eligible = <String, LiveRoom>{
+      for (final room in rooms)
+        if (room.platform == _site && _roomIdPattern.hasMatch(room.roomId.trim())) room.identityKey: room,
+    };
+    if (eligible.length < 2) return const {};
+    final language = _language();
+    final snapshot = await _favoriteSnapshot(cookie, language);
+    if (_cookie() != cookie || _language() != language) throw const TransportFailure(_site, TransportReason.cancelled);
+    return {
+      for (final MapEntry(:key, :value) in eligible.entries)
+        if (snapshot[key] case final fresh?
+            when !(value.effectiveLiveStatus == LiveStatus.banned && fresh.effectiveLiveStatus == LiveStatus.offline))
+          key: value.mergeFrom(fresh),
+    };
+  }
+
+  Future<Map<String, LiveRoom>> _favoriteSnapshot(String cookie, String language) {
+    final session = (cookie, language);
+    if (_favoriteSession == session && _favoriteFetch != null) return _favoriteFetch!;
+    _favoriteSession = session;
+    late final Future<Map<String, LiveRoom>> future;
+    future = () async {
+      final cancel = CancelToken();
+      final timer = Timer(followSnapshotTimeout, cancel.cancel);
+      try {
+        final response = await Future.any([
+          _send(
+            LiveRequest(
+              site: _site,
+              url: Uri.https('myapi.sooplive.com', '/api/favorite'),
+              headers: {
+                ...SoopApi.apiHeaders(cookie: cookie, language: language),
+                'origin': 'https://www.sooplive.com',
+                'referer': 'https://www.sooplive.com/',
+              },
+              timeout: followSnapshotTimeout,
+              cancel: cancel,
+            ),
+          ),
+          cancel.whenCancelled.then<LiveResponse>((_) => throw const TransportFailure(_site, TransportReason.timeout)),
+        ]);
+        if (_cookie() != cookie || _language() != language) {
+          throw const TransportFailure(_site, TransportReason.cancelled);
+        }
+        return SoopApi.favoriteBackfill(response.text, now: _now(), status: response.status);
+      } finally {
+        timer.cancel();
+        cancel.cancel();
+        if (identical(_favoriteFetch, future)) _favoriteFetch = null;
+      }
+    }();
+    return _favoriteFetch = future;
+  }
 
   /// Additional official CDN types to resolve (bounded, three requests at once).
   /// An empty list preserves the single-assignment fixture contract.
@@ -94,11 +175,11 @@ final class SoopSite extends LiveSite
     }
   }
 
-  Future<LiveResponse> _get(Uri url) => _send(
+  Future<LiveResponse> _get(Uri url, {String? language}) => _send(
     LiveRequest(
       site: _site,
       url: url,
-      headers: SoopApi.apiHeaders(cookie: _cookie()),
+      headers: SoopApi.apiHeaders(cookie: _cookie(), language: language ?? _language()),
     ),
   );
 
@@ -108,7 +189,7 @@ final class SoopSite extends LiveSite
     LiveRequest.form(
       site: _site,
       url: Uri.https(_live, '/afreeca/player_live_api.php', {'bjid': roomId}),
-      headers: SoopApi.apiHeaders(cookie: _cookie()),
+      headers: SoopApi.apiHeaders(cookie: _cookie(), language: _language()),
       fields: {
         'bid': roomId,
         'bno': bno,
@@ -138,7 +219,7 @@ final class SoopSite extends LiveSite
         LiveRequest.form(
           site: _site,
           url: Uri.https(_live, '/api/signature_emoticon_api.php', const {}),
-          headers: SoopApi.apiHeaders(cookie: _cookie()),
+          headers: SoopApi.apiHeaders(cookie: _cookie(), language: _language()),
           fields: {'work': 'list', 'v': 'tier', 'szBjId': roomId},
         ),
       );
@@ -175,6 +256,8 @@ final class SoopSite extends LiveSite
             'nOffset': '0',
             'szPlatform': 'pc',
           }),
+          // The taxonomy is Korean-only; content requests keep the UI locale.
+          language: 'ko-KR',
         );
         result = SoopApi.categoryPage(response.text, status: response.status);
       } on SiteError {
@@ -459,7 +542,7 @@ final class SoopSite extends LiveSite
       LiveRequest(
         site: _site,
         url: url,
-        headers: SoopApi.apiHeaders(cookie: _cookie()),
+        headers: SoopApi.apiHeaders(cookie: _cookie(), language: _language()),
         timeout: const Duration(seconds: 8),
         cancel: cancel,
       ),

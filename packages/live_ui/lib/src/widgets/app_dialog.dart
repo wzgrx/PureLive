@@ -687,7 +687,8 @@ typedef DialogTextSave = Future<String?> Function(String text);
 /// instead of closing; [save] runs while the main button ([confirmLabel])
 /// spins and nothing closes the dialog. The field has the focus and Enter
 /// saves. Returns the text (trimmed unless not [trim]), or null when
-/// cancelled.
+/// cancelled. Optional clearing, bounded context and adaptive multiline layout
+/// reuse the same frame for longer notes; ordinary fields keep their defaults.
 Future<String?> showAppInputDialog({
   required BuildContext context,
   required String title,
@@ -706,6 +707,10 @@ Future<String?> showAppInputDialog({
   bool allowEmpty = false,
   bool danger = false,
   String? suffix,
+  String? clearLabel,
+  int? messageMaxLines,
+  bool adaptiveLines = false,
+  bool selectAllOnOpen = true,
   DialogTextCheck? check,
   DialogTextSave? save,
   Widget? extra,
@@ -732,6 +737,10 @@ Future<String?> showAppInputDialog({
     allowEmpty: allowEmpty,
     danger: danger,
     suffix: suffix,
+    clearLabel: clearLabel,
+    messageMaxLines: messageMaxLines,
+    adaptiveLines: adaptiveLines,
+    selectAllOnOpen: selectAllOnOpen,
     check: check,
     save: save,
     extra: extra,
@@ -758,6 +767,10 @@ class _InputDialog extends StatefulWidget {
     required this.allowEmpty,
     required this.danger,
     required this.suffix,
+    required this.clearLabel,
+    required this.messageMaxLines,
+    required this.adaptiveLines,
+    required this.selectAllOnOpen,
     required this.check,
     required this.save,
     required this.extra,
@@ -782,6 +795,10 @@ class _InputDialog extends StatefulWidget {
   final bool allowEmpty;
   final bool danger;
   final String? suffix;
+  final String? clearLabel;
+  final int? messageMaxLines;
+  final bool adaptiveLines;
+  final bool selectAllOnOpen;
   final DialogTextCheck? check;
   final DialogTextSave? save;
   final Widget? extra;
@@ -794,7 +811,9 @@ class _InputDialog extends StatefulWidget {
 
 class _InputDialogState extends State<_InputDialog> {
   late final TextEditingController _input = TextEditingController(text: widget.initial)
-    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.initial.length);
+    ..selection = widget.selectAllOnOpen
+        ? TextSelection(baseOffset: 0, extentOffset: widget.initial.length)
+        : TextSelection.collapsed(offset: widget.initial.length);
   String? _error;
   bool _busy = false;
 
@@ -817,6 +836,11 @@ class _InputDialogState extends State<_InputDialog> {
   String get _text => widget.trim ? _input.text.trim() : _input.text;
 
   bool get _canSave => !_busy && (widget.allowEmpty || _text.isNotEmpty);
+
+  int get _visibleLines {
+    final available = MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom;
+    return widget.adaptiveLines && available < 500 ? math.min(2, widget.maxLines) : widget.maxLines;
+  }
 
   Future<void> _submit() async {
     if (!_canSave) return;
@@ -845,9 +869,16 @@ class _InputDialogState extends State<_InputDialog> {
   @override
   Widget build(BuildContext context) => AppDialog(
     title: widget.title,
-    message: widget.message,
+    message: widget.messageMaxLines == null ? widget.message : null,
     busy: _busy,
     autofocus: false,
+    leading: widget.clearLabel == null
+        ? null
+        : TextButton(
+            key: const ValueKey('app-input-clear'),
+            onPressed: _busy || _input.text.isEmpty ? null : _input.clear,
+            child: Text(widget.clearLabel!),
+          ),
     actions: [
       DialogCancelButton(enabled: !_busy),
       DialogActionButton(
@@ -862,6 +893,17 @@ class _InputDialogState extends State<_InputDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.message != null && widget.messageMaxLines != null) ...[
+          Text(
+            widget.message!,
+            key: const ValueKey('app-dialog-message'),
+            maxLines: widget.messageMaxLines,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodyLarge
+                ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.5),
+          ),
+          const SizedBox(height: 12),
+        ],
         // Room above the label on the outline.
         const SizedBox(height: 6),
         TextField(
@@ -870,7 +912,7 @@ class _InputDialogState extends State<_InputDialog> {
           autofocus: true,
           enabled: !_busy,
           obscureText: widget.obscure,
-          maxLines: widget.obscure ? 1 : math.max(1, widget.maxLines),
+          maxLines: widget.obscure ? 1 : math.max(1, _visibleLines),
           minLines: 1,
           maxLength: widget.maxLength,
           keyboardType: widget.keyboardType,

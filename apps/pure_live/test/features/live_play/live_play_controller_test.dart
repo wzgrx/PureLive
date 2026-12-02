@@ -93,6 +93,24 @@ BilibiliSite _bilibiliGuestOriginalOnly() => BilibiliSite(
   sleep: (_) async {},
 );
 
+class _GatewayRecoverySite extends FakeSite implements LivePlayUrlResolver, LivePlayRecoveryResolver {
+  new() : super(liveRoom());
+  @override
+  Future<List<LivePlayQuality>> getPlayQualities({required LiveRoom detail}) async => const [
+    LivePlayQuality(quality: '蓝光', id: 400, data: 400),
+  ];
+  @override
+  Future<LivePlayUrlResolution> resolvePlayUrlsRaw({
+    required LiveRoom detail,
+    required LivePlayQuality quality,
+  }) async => LivePlayUrlResolution(urls: const ['https://a.example/400.flv'], appliedQualityData: 400, gateway: true);
+  @override
+  Future<LivePlayUrlResolution> resolvePlayUrlsForRecoveryRaw({
+    required LiveRoom detail,
+    required LivePlayQuality quality,
+  }) async => LivePlayUrlResolution(urls: const ['https://a.example/400.flv'], appliedQualityData: 400);
+}
+
 void main() {
   late LiveStore store;
   late FakeDanmaku danmaku;
@@ -136,6 +154,62 @@ void main() {
   );
 
   Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+
+  test('gateway provenance clears on ordinary recovery without changing tier, name or URL', () async {
+    final controller = controllerFor(_GatewayRecoverySite());
+    addTearDown(controller.dispose);
+    await controller.start();
+    await settle();
+    expect(controller.qualities.single.gateway, isTrue);
+    final url = engine.opens.single.uri;
+    var notified = 0;
+    controller.addListener(() => notified++);
+    engine.emit(
+      const EngineError(PlayerException(message: 'synthetic reset', type: PlayerErrorType.network, code: 'transport')),
+    );
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(controller.qualities.single.selectionId, 400);
+    expect(controller.qualities.single.gateway, isFalse);
+    expect(engine.opens.last.uri, url);
+    expect(notified, greaterThan(0));
+  });
+
+  test('finite direct media ends without live recovery and restarts on the original native owner', () async {
+    final controller = controllerFor(
+      FakeSite(liveRoom(platform: SiteIds.iptv, status: LiveStatus.replay)),
+      danmakuSupported: false,
+    );
+    addTearDown(controller.dispose);
+    await controller.start();
+    await settle();
+    expect(engine.opens.single.onDemand, isTrue);
+    engine.emit(const EngineCompleted());
+    await settle();
+    expect(session.state.status, PlaybackStatus.completed);
+    expect(engine.opens, hasLength(1));
+    await controller.togglePlayback();
+    await settle();
+    expect(engine.opens, hasLength(1));
+    expect(session.state.status, isNot(PlaybackStatus.completed));
+  });
+
+  test('manual-only tiers never shift automatic quality preferences', () {
+    const ordinary = [
+      LivePlayQuality(quality: '原画', id: 0),
+      LivePlayQuality(quality: '超清', id: 2000),
+      LivePlayQuality(quality: '流畅', id: 500),
+    ];
+    const all = [...ordinary, HuyaApi.trueOriginal];
+    for (final name in ['原画', '蓝光8M', '蓝光4M', '超清', '流畅']) {
+      expect(
+        all[defaultQualityIndex(all, name)].selectionId,
+        ordinary[defaultQualityIndex(ordinary, name)].selectionId,
+      );
+    }
+    expect(all[defaultQualityIndex(all, '真原画')].selectionId, -1);
+    expect(HuyaApi.trueOriginal.withGateway().manualOnly, isTrue);
+    expect(HuyaApi.trueOriginal.withPlaybackUnconfirmed(unconfirmed: true).manualOnly, isTrue);
+  });
 
   test(
     'issue177: anonymous chat initialization overlaps a slow first video open and is not repeated afterwards',
@@ -660,6 +734,51 @@ void main() {
       await settle();
       expect(site.detailCalls, entries + 1);
       expect(danmaku.connects, hasLength(2));
+      controller.dispose();
+    });
+
+    test('known broadcast id changes reconnect even with no start timestamp', () async {
+      final first = liveRoom().copyWith(broadcastId: 'movie-A', danmakuData: 'args-6');
+      final site = RefreshingFakeSite(first, refreshRoom: refreshAnswer().copyWith(broadcastId: 'movie-A'));
+      final controller = controllerFor(site);
+      await controller.start();
+      await settle();
+      site
+        ..room = first.copyWith(broadcastId: 'movie-B', danmakuData: 'args-7')
+        ..refreshRoom = refreshAnswer().copyWith(broadcastId: 'movie-B');
+      await controller.refreshDetail();
+      await settle();
+      expect(danmaku.connects, ['args-6', 'args-7']);
+      expect(controller.room.broadcastId, 'movie-B');
+      expect(controller.room.startedAt, isNull);
+      await controller.refreshDetail();
+      await settle();
+      expect(danmaku.connects, ['args-6', 'args-7']);
+      controller.dispose();
+    });
+
+    test('a late previous broadcast detail cannot replace newer chat arguments', () async {
+      final first = liveRoom().copyWith(broadcastId: 'movie-A', danmakuData: 'args-6');
+      final site = RefreshingFakeSite(first, refreshRoom: refreshAnswer().copyWith(broadcastId: 'movie-A'));
+      final controller = controllerFor(site);
+      await controller.start();
+      await settle();
+      final old = Completer<LiveRoom>();
+      site
+        ..detailAnswer = (() => old.future)
+        ..refreshRoom = refreshAnswer().copyWith(broadcastId: 'movie-B');
+      await controller.refreshDetail();
+      await settle();
+      site
+        ..detailAnswer = (() => Future.value(first.copyWith(broadcastId: 'movie-C', danmakuData: 'args-8')))
+        ..refreshRoom = refreshAnswer().copyWith(broadcastId: 'movie-C');
+      await controller.refreshDetail();
+      await settle();
+      expect(danmaku.connects, ['args-6', 'args-8']);
+      old.complete(first.copyWith(broadcastId: 'movie-B', danmakuData: 'args-7'));
+      await settle();
+      expect(danmaku.connects, ['args-6', 'args-8']);
+      expect(controller.room.danmakuData, 'args-8');
       controller.dispose();
     });
 

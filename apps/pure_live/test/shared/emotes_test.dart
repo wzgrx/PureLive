@@ -18,7 +18,7 @@ LiveMessage _chat(String text, [List<LiveEmote> emotes = const []]) => LiveMessa
 
 void main() {
   group('bundled lists (3.x assets/emo)', () {
-    test('six platforms load; every code has its picture in the app; pubspec lists the folders', () async {
+    test('seven platforms load; every code has its picture in the app; pubspec lists the folders', () async {
       final library = EmoteLibrary(bundle: FileAssetBundle());
       final pubspec = File('pubspec.yaml').readAsStringSync();
       final sizes = <String, int>{};
@@ -32,10 +32,22 @@ void main() {
         expect(pubspec, contains('- assets/emo/images/$platform/'));
       }
       // Huya's escapes (`/{dx`) are codes too.
-      expect(sizes, {'bilibili': 127, 'douyin': 349, 'douyu': 364, 'huya': 606, 'kuaishou': 207, 'soop': 357});
+      expect(sizes, {
+        'bilibili': 127,
+        'douyin': 349,
+        'douyu': 364,
+        'huya': 606,
+        'kuaishou': 207,
+        'soop': 357,
+        'xiaohongshu': 166,
+      });
       expect(library.tableOf(SiteIds.kuaishou).codes['[笑哭]'], (
         asset: 'assets/emo/images/kuaishou/笑哭.png',
         url: 'https://ali2.a.yximgs.com/bs2/emotion/1704771554781third_party_s1296699971.png',
+      ));
+      expect(library.tableOf(SiteIds.xiaohongshu).codes['[微笑R]'], (
+        asset: 'assets/emo/images/xiaohongshu/9366d16631e3e208689cbc95eefb7cfb0901001e.png',
+        url: 'https://picasso-static.xiaohongshu.com/fe-platform/9366d16631e3e208689cbc95eefb7cfb0901001e.png',
       ));
       expect((await library.load(SiteIds.cc)).codes, isEmpty, reason: 'no chat, no list');
       expect((await library.load(SiteIds.chzzk)).codes, isEmpty);

@@ -7,7 +7,7 @@ import 'package:pure_live/i18n/i18n.dart';
 
 /// The layouts (3.x's segmented button, docs/A-界面设计/A13-网络电视和多画面界面/A13.2-多画面 c10): the
 /// words alone on phones, with 3.x's icons on wide screens ([icons]).
-class LayoutSegments extends StatelessWidget {
+class LayoutSegments extends StatefulWidget {
   /// Creates the segments.
   const new({required this.controller, required this.onChanged, this.icons = false, this.dense = false, super.key});
 
@@ -33,37 +33,54 @@ class LayoutSegments extends StatelessWidget {
   static const List<(MultiviewLayout, IconData, String)> _layouts = [
     (MultiviewLayout.single, AppIcons.layoutSingle, '1×1'),
     (MultiviewLayout.dual, AppIcons.layoutDual, '1×2'),
+    (MultiviewLayout.stacked, AppIcons.layoutVertical, '2×1'),
     (MultiviewLayout.quad, AppIcons.layoutQuad, '2×2'),
     (MultiviewLayout.focus, AppIcons.layoutFocus, '1+3'),
     (MultiviewLayout.vertical, AppIcons.layoutVertical, '1×4'),
   ];
 
   @override
+  State<LayoutSegments> createState() => _LayoutSegmentsState();
+}
+
+class _LayoutSegmentsState extends State<LayoutSegments> {
+  MultiviewLayout? _revealed;
+  @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final text = textTheme.bodyMedium?.copyWith(fontSize: textTheme.bodyLarge?.fontSize).emphasis.tabular;
     return ListenableSelector<MultiviewLayout>(
-      listenable: controller,
-      selector: () => controller.layout,
+      listenable: widget.controller,
+      selector: () => widget.controller.layout,
       builder: (context, layout, _) => SegmentedButton<MultiviewLayout>(
         key: const ValueKey('multiview-layouts'),
         showSelectedIcon: false,
         style: SegmentedButton.styleFrom(
           // Dense: each segment 48 wide instead of 56 (the segments' buttons
           // keep the text buttons' 64 less the density).
-          visualDensity: VisualDensity(horizontal: dense ? VisualDensity.minimumDensity : -2, vertical: -1),
+          visualDensity: VisualDensity(horizontal: widget.dense ? VisualDensity.minimumDensity : -2, vertical: -1),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           textStyle: text,
           selectedForegroundColor: Theme.of(context).colorScheme.onSecondaryContainer,
         ),
         selected: {layout},
-        onSelectionChanged: (selection) => onChanged(selection.first),
+        onSelectionChanged: (selection) => widget.onChanged(selection.first),
         segments: [
-          for (final (value, icon, label) in _layouts)
+          for (final (value, icon, label) in LayoutSegments._layouts)
             ButtonSegment(
               value: value,
-              icon: icons ? Icon(icon, size: 18) : null,
-              label: Text(label, key: ValueKey('multiview-layout-${value.name}')),
+              icon: widget.icons ? Icon(icon, size: 18) : null,
+              label: Builder(
+                builder: (labelContext) {
+                  if (value == layout && _revealed != layout) {
+                    _revealed = layout;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (labelContext.mounted) Scrollable.ensureVisible(labelContext, alignment: 0.5);
+                    });
+                  }
+                  return Text(label, key: ValueKey('multiview-layout-${value.name}'));
+                },
+              ),
             ),
         ],
       ),

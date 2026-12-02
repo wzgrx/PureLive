@@ -45,6 +45,7 @@ final class LivePlayLine {
     this.headers = const {},
     this.format,
     this.codec,
+    this.requestedCodec,
     this.lineId,
     this.lease,
     this.width,
@@ -62,6 +63,10 @@ final class LivePlayLine {
 
   /// Video codec when known (`avc`, `hevc`).
   final String? codec;
+
+  /// Codec requested from the CDN, not evidence of the delivered format.
+  /// The decoder's observation wins over this preference hint.
+  final String? requestedCodec;
 
   /// Line identity stable across renewals (a CDN code), when known.
   final String? lineId;

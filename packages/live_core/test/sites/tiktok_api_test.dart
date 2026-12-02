@@ -188,7 +188,7 @@ void main() {
       expect(room.notice, TikTokApi.chatNotice);
       final legacy = _result(_legacy('S01-user-live')['getRoomDetailForRefresh(qvc)'])! as Map<String, dynamic>;
       expect(legacy['notice'], 'TikTok LIVE 远端聊天尚待接入；当前观看与累计进房分别展示。');
-      expect(room.notice, 'TikTok 直播的评论暂时不能在这里显示。在线人数是正在看的人数，累计是进过直播间的人数。');
+      expect(room.notice, '在线人数是正在看的人数，累计是进过直播间的人数。');
       expect(room.introduction, startsWith('This is shopping brought to life'));
       expect(room.cover, contains('cropcenter:720:720'), reason: '`coverUrl` before `squareCoverImg` (3.x)');
       expect(room.avatar, contains('cropcenter:1080:1080'), reason: '`avatarLarger` first (3.x)');

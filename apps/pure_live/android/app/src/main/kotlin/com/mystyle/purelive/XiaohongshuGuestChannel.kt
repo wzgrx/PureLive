@@ -2,7 +2,6 @@ package com.mystyle.purelive
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebResourceRequest
@@ -23,6 +22,7 @@ import org.json.JSONObject
 /** Finite visitor bootstrap in its own profile, never the default CookieManager. */
 internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activity?) {
     private val main = Handler(Looper.getMainLooper())
+    private val compatibility = ProcessXiaohongshuGuest(activityProvider)
     private var active: Run? = null
     private var closing: Run? = null
     private var poisoned = false
@@ -32,6 +32,7 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
             "run" -> start(call, result)
             "cancel" -> {
                 val id = call.argument<String>("id")
+                if (compatibility.owns(id)) { compatibility.cancel(id, result); return }
                 val run = active ?: closing
                 if (run != null && id == run.id) {
                     run.waiters.add(result)
@@ -42,7 +43,7 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
         }
     }
 
-    fun dispose() = finish("cancelled", null)
+    fun dispose() { finish("cancelled", null); compatibility.dispose() }
 
     private class Run(val id: String, val view: WebView, val result: MethodChannel.Result) {
         var stage = "created"
@@ -63,17 +64,22 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
         val url = call.argument<String>("url")
         val capture = call.argument<String>("capture")
         val script = call.argument<String>("script")
-        val uri = url?.let(Uri::parse)
-        if (id.isNullOrBlank() || id.length > 100 || uri == null || uri.scheme != "https" ||
-            uri.host != "www.xiaohongshu.com" || uri.query != null || uri.fragment != null ||
-            !(uri.path == "/livelist" || Regex("/livestream/[0-9]{9,20}").matches(uri.path.orEmpty())) ||
+        val origin = PublicGuestPagePolicy.entryOrigin(url)
+        val timeoutMs = call.argument<Int>("timeoutMillis") ?: 29000
+        if (id.isNullOrBlank() || id.length > 100 || origin == null || timeoutMs !in 5000..60000 ||
             capture == null || capture.length > 32768 || script == null || script.length > 65536
         ) {
             result.error("invalid", "Invalid visitor request", null)
             return
         }
-        if (active != null || closing != null || poisoned) {
+        if (active != null || closing != null || compatibility.isRunning) {
             result.error("busy", "Visitor browser is busy", null)
+            return
+        }
+        if (poisoned) {
+            // A timed-out profile cleanup must not leave all later requests
+            // permanently busy. The independent process owns different data.
+            compatibility.start(call, result)
             return
         }
         val missing = try {
@@ -82,8 +88,8 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
             result.error("unsupported", "WebView provider unavailable", null)
             return
         }
-        if (missing.isNotEmpty()) {
-            result.error("unsupported", "WebView visitor isolation unavailable", mapOf("missing" to missing))
+        if (missing.isNotEmpty() || call.argument<Boolean>("forceProcess") == true) {
+            compatibility.start(call, result)
             return
         }
         val activity = activityProvider()
@@ -129,9 +135,9 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
             val run = Run(id, browser, result)
             active = run
             val job = "(async()=>{window.$BRIDGE.postMessage(JSON.stringify({phase:'script'}));try{const value=await(async()=>{$script})();window.$BRIDGE.postMessage(JSON.stringify({ok:true,value}));}catch(_){window.$BRIDGE.postMessage(JSON.stringify({ok:false,hasHeaders:!!window.__pureLiveXhs?.headers,hasIdentity:!!window.__pureLiveXhs?.identity,signer:typeof window._webmsxyw==='function'}));}})();"
-            WebViewCompat.addDocumentStartJavaScript(browser, "$capture\n$job", setOf(ORIGIN))
-            WebViewCompat.addWebMessageListener(browser, BRIDGE, setOf(ORIGIN)) { _, message, source, isMainFrame, _ ->
-                if (active !== run || !isMainFrame || source.scheme != "https" || source.host != "www.xiaohongshu.com") return@addWebMessageListener
+            WebViewCompat.addDocumentStartJavaScript(browser, "$capture\n$job", setOf(origin))
+            WebViewCompat.addWebMessageListener(browser, BRIDGE, setOf(origin)) { _, message, source, isMainFrame, _ ->
+                if (active !== run || !isMainFrame || !PublicGuestPagePolicy.sameOrigin(source.toString(), origin)) return@addWebMessageListener
                 val body = message.data
                 if (body == null || body.length > 2 * 1024 * 1024 + 65536) {
                     finish("invalid", null)
@@ -139,7 +145,7 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
                     try {
                         val decoded = JSONObject(body)
                         if (decoded.optString("phase") == "script") run.stage = "script"
-                        else if (decoded.optBoolean("ok")) finish(null, body)
+                        else if (decoded.optBoolean("ok")) finish(null, PublicGuestTransport.attach(body, origin, ProfileStore.getInstance().getOrCreateProfile(PROFILE).cookieManager))
                         else finish("failed", null, mapOf("has_headers" to decoded.optBoolean("hasHeaders"), "has_identity" to decoded.optBoolean("hasIdentity"), "signer" to decoded.optBoolean("signer")))
                     } catch (_: Exception) { finish("invalid", null) }
                 }
@@ -154,17 +160,17 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    request.isForMainFrame && (request.url.scheme != "https" || request.url.host != "www.xiaohongshu.com")
+                    request.isForMainFrame && !PublicGuestPagePolicy.sameOrigin(request.url.toString(), origin)
 
             }
             val timeout = Runnable { if (active === run) finish("timeout", null) }
             run.timeout = timeout
-            main.postDelayed(timeout, 29000)
+            main.postDelayed(timeout, timeoutMs.toLong())
             run.stage = "profile_clear"
             WebStorageCompat.deleteBrowsingData(ProfileStore.getInstance().getOrCreateProfile(PROFILE).webStorage) {
                 if (active === run) {
                     run.stage = "load_requested"
-                    browser.loadUrl(url)
+                    browser.loadUrl(url!!)
                 }
             }
         } catch (_: Exception) {
@@ -211,7 +217,6 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
 
     companion object {
         private const val PROFILE = "purelive_xiaohongshu_visitor"
-        private const val ORIGIN = "https://www.xiaohongshu.com"
         private const val BRIDGE = "PureLiveXhsVisitor"
         private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     }

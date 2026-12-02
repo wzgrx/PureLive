@@ -195,6 +195,20 @@ void main() {
       await expectLater(setup.site.getCategoryRooms(lol), throwsA(isA<NetworkFailure>()));
     });
 
+    test('a room entered directly (area id its biz) finds the area page by its name', () async {
+      final setup = _setup(['S01-header', ..._categorySamples, 'S02-area-page-dance', 'S02-dance-p1']);
+      final target = await resolveRoomAreaReference(
+        site: setup.site,
+        room: LiveRoom(platform: 'yy', roomId: 'fixture-creator', areaId: 'dance', area: '舞蹈'),
+      );
+      expect(target!.areaId, '4', reason: 'the module key is resolved to its canonical catalog page');
+      expect(target.areaType, '1');
+      final rooms = await setup.site.getCategoryRooms(target);
+      expect(rooms, hasLength(30));
+      expect(rooms.every((room) => room.area == '舞蹈'), isTrue);
+      expect(_paths(setup.http).skip(4), ['/dancing', '/more/page.action']);
+    });
+
     test('a failing getCategory fails the catalog', () async {
       final failing = _synthetic('https://www.yy.com/c/yycom/category/getCategory.action', 'x', status: 502);
       final broken = _setup(

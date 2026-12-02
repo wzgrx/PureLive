@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_ui/live_ui.dart';
@@ -6,6 +8,8 @@ import 'package:pure_live/features/areas/areas_common.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/pages/tv_areas_pane.dart';
+import 'package:pure_live/tv/widgets/tv_button.dart';
+import 'package:pure_live/tv/widgets/tv_custom_areas.dart';
 import 'package:pure_live/tv/widgets/tv_grid.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
 import 'package:pure_live/tv/widgets/tv_tabs.dart';
@@ -38,6 +42,13 @@ class _TvFollowedAreasPaneState extends ConsumerState<TvFollowedAreasPane> {
         icon: TvIcons.followArea,
         title: i18n('empty_areas_title'),
         subtitle: i18n('tv_no_followed_areas'),
+        actions: [
+          TvStatusAction(
+            icon: AppIcons.add,
+            label: i18n('custom_area_title'),
+            onTap: () => unawaited(showTvCustomAreas(context)),
+          ),
+        ],
       );
     }
     final counts = <String, int>{};
@@ -54,6 +65,15 @@ class _TvFollowedAreasPaneState extends ConsumerState<TvFollowedAreasPane> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TvButton(
+            key: const ValueKey('tv-followed-custom-add'),
+            label: i18n('custom_area_title'),
+            small: true,
+            onTap: () => unawaited(showTvCustomAreas(context)),
+          ),
+        ),
         TvTabBar(
           key: _tabs,
           tabs: [

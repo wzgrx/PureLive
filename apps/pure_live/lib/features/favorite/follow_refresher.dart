@@ -59,67 +59,81 @@ final class FollowRefresher {
     bool bypassCooldown = false,
     void Function(int done, int total)? onProgress,
     bool Function()? cancelled,
+    void Function(LiveRoom room, DateTime checkedAt)? onVerified,
   }) async {
     final now = _now();
+    final seen = <String>{};
     final queue = [
       for (final room in rooms)
-        if (!SiteIds.isRetired(room.platform) &&
+        if (seen.add(room.identityKey) &&
+            !SiteIds.isRetired(room.platform) &&
             sites.maybeOf(room.platform) != null &&
             (bypassCooldown || !(now.difference(_failedAt[room.identityKey] ?? DateTime(0)) < cooldown)))
           room,
     ];
-    final batches = <List<LiveRoom>>[];
-    final groups = <String, List<LiveRoom>>{};
+    final grouped = <String, List<LiveRoom>>{};
+    final jobs = <List<LiveRoom>>[];
     for (final room in queue) {
-      if (sites.maybeOf(room.platform) is! LiveSiteFollowBatchRefresher) continue;
-      final group = groups.putIfAbsent(room.platform, () => [])..add(room);
-      if (group.length == 20) {
-        batches.add(group);
-        groups.remove(room.platform);
+      final site = sites.maybeOf(room.platform);
+      if (site is! LiveSiteFollowBatchRefresher) {
+        jobs.add([room]);
+        continue;
+      }
+      final size = site is LiveSiteFollowBatchPolicy
+          ? (site! as LiveSiteFollowBatchPolicy).maxFollowBatchSize?.clamp(2, 1000)
+          : 20;
+      final group = grouped.putIfAbsent(room.platform, () => [])..add(room);
+      if (size != null && group.length >= size) {
+        jobs.add(group);
+        grouped.remove(room.platform);
       }
     }
-    batches.addAll(groups.values.where((group) => group.length > 1));
-    final parallel = concurrency.clamp(1, 20);
-    final confirmed = <String, LiveRoom>{};
-    var nextBatch = 0;
-    Future<void> batchWorker() async {
-      while (nextBatch < batches.length && !(cancelled?.call() ?? false)) {
-        final group = batches[nextBatch++];
-        final site = sites.maybeOf(group.first.platform);
-        if (site is! LiveSiteFollowBatchRefresher) continue;
-        try {
-          confirmed.addAll(await (site! as LiveSiteFollowBatchRefresher).refreshFollowBatch(group).timeout(timeout));
-        } on Object {
-          // The normal worker pool retries unconfirmed rooms individually.
-        }
-      }
-    }
-
-    await Future.wait([for (var i = 0; i < parallel; i++) batchWorker()]);
+    jobs.addAll(grouped.values);
     final results = <LiveRoom>[];
     var failed = 0;
     var done = 0;
     var next = 0;
+    void report(LiveRoom requested, LiveRoom? fresh) {
+      if (cancelled?.call() ?? false) return;
+      if (fresh == null) {
+        failed++;
+        results.add(requested.pendingAfterError());
+      } else {
+        _failedAt.remove(requested.identityKey);
+        results.add(fresh);
+        onVerified?.call(fresh, _now());
+      }
+      onProgress?.call(++done, queue.length);
+    }
+
     Future<void> worker() async {
-      while (next < queue.length) {
-        if (cancelled?.call() ?? false) return;
-        final room = queue[next++];
-        final answer = confirmed[room.identityKey];
-        final matches = answer != null && answer.hasSameIdentity(room);
-        if (matches) _failedAt.remove(room.identityKey);
-        final fresh = matches ? answer.withAudienceFallbackFrom(room) : await _load(room);
-        if (cancelled?.call() ?? false) return;
-        if (fresh == null) {
-          failed++;
-          results.add(room.pendingAfterError());
+      while (next < jobs.length && !(cancelled?.call() ?? false)) {
+        final group = jobs[next++];
+        final site = sites.maybeOf(group.first.platform);
+        if (group.length > 1 && site is LiveSiteFollowBatchRefresher) {
+          var answers = const <String, LiveRoom>{};
+          try {
+            answers = await (site! as LiveSiteFollowBatchRefresher).refreshFollowBatch(group).timeout(timeout);
+          } on Object {
+            /* Missing rooms fall back within the same bounded worker pool. */
+          }
+          if (cancelled?.call() ?? false) return;
+          for (final room in group) {
+            final answer = answers[room.identityKey];
+            if (answer != null && answer.hasSameIdentity(room)) {
+              report(room, answer.withAudienceFallbackFrom(room));
+            } else {
+              jobs.add([room]);
+            }
+          }
         } else {
-          results.add(fresh);
+          final room = group.single;
+          report(room, await _load(room));
         }
-        onProgress?.call(++done, queue.length);
       }
     }
 
-    await Future.wait([for (var i = 0; i < parallel; i++) worker()]);
+    await Future.wait([for (var i = 0; i < concurrency.clamp(1, 20); i++) worker()]);
     return FollowRefreshResult(rooms: results, failed: failed);
   }
 

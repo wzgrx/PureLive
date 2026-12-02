@@ -103,6 +103,7 @@ Future<_Harness> _pump(
   Map<String, String?> secrets = const {},
   Set<String> unreadable = const {},
   int douyuSavedAt = 0,
+  String? xhsName,
   BilibiliQrApi? qr,
   Size size = const Size(420, 1400),
 }) async {
@@ -128,6 +129,12 @@ Future<_Harness> _pump(
       for (final account in accounts) {
         if (account.cookie == cookie) await services.store.settings.set(Settings.bilibiliUid, account.uid);
       }
+    }
+    if (xhsName != null) {
+      await AccountActions(
+        services.store,
+        clearBilibiliWeb: () async {},
+      ).rememberXiaohongshu(xhsName, verifiedCookie: services.store.secrets.cookieFor(SiteIds.xiaohongshu) ?? '');
     }
     if (douyuSavedAt > 0) await services.store.settings.set(Settings.douyuCookieSavedAt, douyuSavedAt);
     services.store.secrets.unreadable.addAll(unreadable.map(SecretRefs.cookie));
@@ -247,6 +254,7 @@ void main() {
           SiteIds.huya: 'udb_uid=1; yyuid=1234',
           SiteIds.cc: 'a=b',
           SiteIds.soop: 'x=y',
+          SiteIds.xiaohongshu: 'web_session=ok',
         },
       );
       expect(find.text('平台账号'), findsOneWidget);
@@ -258,7 +266,7 @@ void main() {
       // Groups and order (c3, c4).
       final order = [
         find.text('国内平台'),
-        for (final id in ['bilibili', 'douyu', 'huya', 'douyin', 'kuaishou', 'yy', 'cc'])
+        for (final id in ['bilibili', 'douyu', 'huya', 'douyin', 'kuaishou', 'xiaohongshu', 'yy', 'cc'])
           find.byKey(ValueKey('account-$id')),
         find.text('海外平台'),
         for (final id in ['twitch', 'soop']) find.byKey(ValueKey('account-$id')),
@@ -278,6 +286,7 @@ void main() {
       expect(_status(tester, SiteIds.huya), '已保存 · 账号 ID 1234');
       expect(_status(tester, SiteIds.cc), '已保存，暂未用于请求（登录后加入弹幕待验证）');
       expect(_status(tester, SiteIds.soop), '已保存');
+      expect(_status(tester, SiteIds.xiaohongshu), '已登录·Alice');
       expect(_status(tester, SiteIds.douyu), '未设置');
       expect(_status(tester, SiteIds.kuaishou), '未设置');
       // Colours: fine primary, failure red, warning yellow, not set quiet.
@@ -291,7 +300,7 @@ void main() {
       expect(tester.widget<Text>(find.byKey(const ValueKey('account-cc-status'))).maxLines, isNull);
 
       // Stored: the sign-out button (v3's icon at the end); else a chevron.
-      for (final id in ['bilibili', 'douyin', 'twitch', 'huya', 'cc', 'soop']) {
+      for (final id in ['bilibili', 'douyin', 'twitch', 'huya', 'cc', 'soop', 'xiaohongshu']) {
         final button = find.byKey(ValueKey('account-$id-sign-out'));
         expect(button, findsOneWidget, reason: id);
         expect(find.descendant(of: button, matching: find.byIcon(AppIcons.signOut)), findsOneWidget);
@@ -307,12 +316,29 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('Xiaohongshu separates not set, a visitor cookie and an expired login', (tester) async {
+      await _pump(tester);
+      expect(_status(tester, SiteIds.xiaohongshu), '未设置');
+
+      await _pump(tester, cookies: {SiteIds.xiaohongshu: 'web_session=bad'});
+      expect(_status(tester, SiteIds.xiaohongshu), '未登录·游客');
+
+      await _pump(tester, cookies: {SiteIds.xiaohongshu: 'web_session=bad'}, xhsName: 'Alice');
+      expect(_status(tester, SiteIds.xiaohongshu), '登录过期·Alice');
+    });
+
     testWidgets('a tap opens the platform page; Bilibili without a login goes straight to the QR code', (tester) async {
       await _pump(tester, cookies: {SiteIds.soop: 'x=y'});
       // 3.x asked "退出登录" on a tap of a stored login (c1).
       await _tap(tester, find.byKey(const ValueKey('account-soop')));
       expect(find.text('SOOP账号'), findsOneWidget);
       expect(find.text('退出登录'), findsOneWidget); // the page's button, no dialog
+      await tester.pageBack();
+      await _settle(tester);
+
+      await _tap(tester, find.byKey(const ValueKey('account-xiaohongshu')));
+      expect(find.text('小红书账号'), findsOneWidget);
+      expect(find.byKey(const ValueKey('account-cookie-input')), findsOneWidget);
       await tester.pageBack();
       await _settle(tester);
 
@@ -452,6 +478,17 @@ void main() {
       expect(harness.store.secrets.cookieFor(SiteIds.huya), isNull);
       expect(harness.toasts.last, '已退出虎牙');
       expect(_cardStatus(tester), '未设置：粘贴登录后的 Cookie');
+    });
+
+    testWidgets('a Xiaohongshu visitor cookie is saved and shown as guest', (tester) async {
+      final harness = await _pump(tester);
+      await _tap(tester, find.byKey(const ValueKey('account-xiaohongshu')));
+      expect(_cardStatus(tester), '未设置');
+      await _enter(tester, 'web_session=bad; a1=visitor');
+      await _tap(tester, find.byKey(const ValueKey('account-cookie-save')));
+      expect(harness.store.secrets.cookieFor(SiteIds.xiaohongshu), 'web_session=bad; a1=visitor');
+      expect(harness.toasts.last, '已保存，未登录');
+      expect(_cardStatus(tester), '未登录·游客');
     });
 
     testWidgets('the paste button reads the clipboard; Ctrl+S saves', (tester) async {

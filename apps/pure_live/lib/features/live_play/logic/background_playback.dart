@@ -725,7 +725,8 @@ class RoomBackgroundPolicy with WidgetsBindingObserver {
   /// or away from the app when it was playing as the app left and may go on
   /// in the background. A room that was offline, failed or restricted when
   /// the app left waits until the app is back.
-  bool get mayStartInBackground => !_hidden || PictureInPicture.active.value || (_playingWhenHidden && _continues);
+  bool get mayStartInBackground =>
+      !controller.interruptionHeld && (!_hidden || PictureInPicture.active.value || (_playingWhenHidden && _continues));
 
   bool _mayStart() => mayStartInBackground;
 
@@ -939,6 +940,11 @@ class RoomBackgroundPolicy with WidgetsBindingObserver {
     _hiddenInPip = false;
     if (!_hidden || _disposed) return;
     _hidden = false;
+    if (controller.interruptionHeld) {
+      _pausedByUs = false;
+      _syncNotification();
+      return;
+    }
     _session.setPresentationVisible(visible: !_desktop || !_desktopOccluded);
     unawaited(BackgroundKeepAlive.set(enabled: false));
     _restoreAway();

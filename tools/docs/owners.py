@@ -18,7 +18,7 @@ nothing (a rule shadowed by earlier ones, a setting, source or channel that is
 gone), a task id in the 依据 or 备注 column of docs/inventory/FEATURES.md that
 the registry does not have, and a stale docs/inventory/OWNERS.md.
 
-Code files: the Dart files of apps/pure_live/lib/ and packages/*/lib/, the
+Code files: the Dart files of apps/pure_live/lib/, apps/pure_live/tool/ and packages/*/lib/, the
 Kotlin files of apps/pure_live/android/, the Windows runner, the Swift files
 of the iOS and macOS runners and the scripts under tools/. Standard library
 only (the gate runs it).
@@ -53,12 +53,14 @@ NO_DANMAKU = '无'
 # (directory, file suffixes); `packages/*` is every package.
 CODE = [
     ('apps/pure_live/lib', ('.dart',)),
+    ('apps/pure_live/tool', ('.dart',)),
     ('packages/*/lib', ('.dart',)),
     ('apps/pure_live/android', ('.kt',)),
     ('apps/pure_live/windows/runner', ('.cpp', '.h')),
+    ('apps/pure_live/linux/runner', ('.cc', '.h')),
     ('apps/pure_live/ios/Runner', ('.swift',)),
     ('apps/pure_live/macos/Runner', ('.swift',)),
-    ('tools', ('.py', '.sh', '.dart', '.ps1', '.js', '.c')),
+    ('tools', ('.py', '.sh', '.dart', '.ps1', '.js', '.mjs', '.c')),
 ]
 SKIP = {'build', 'node_modules', '__pycache__'}
 # Where channel names are looked for.

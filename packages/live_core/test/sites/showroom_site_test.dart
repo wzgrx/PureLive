@@ -429,6 +429,7 @@ void main() {
         expect(room.startedAt, DateTime.utc(2026, 9, 27, 13, 49, 2));
         expect(room.restriction, LiveRestriction.none);
         expect(room.totalViewers, '3941');
+        expect((room.areaId, room.area), ('112', 'music'), reason: 'the room profile genre_id');
         if (entry == 'getRoomDetailForRefresh') {
           expect(room.data, isNull, reason: 'refresh keeps 3.x metadata only');
           expect(room.danmakuData, isNull, reason: 'comments connect on room entry');
@@ -441,6 +442,15 @@ void main() {
           expect((args.roomId, args.host, args.key), (_live, 'online.showroom-live.com', '6e6c686835796846:23483509'));
         }
       }
+    });
+
+    test("a room's own genre id opens its genre without an areaType", () async {
+      final setup = _setup(['S01-onlives', 'S03-profile-live', 'S04-live-info-live']);
+      final room = await setup.site.getRoomDetailForRefresh(roomId: _live);
+      final area = LiveArea(platform: 'showroom', areaId: room.areaId!, areaName: room.area ?? '');
+      final rooms = await setup.site.getCategoryRooms(area);
+      expect(rooms, isNotEmpty);
+      expect(rooms.every((room) => room.areaId == '112'), isTrue);
     });
 
     test('by key: room/status first, and the room is its numeric id, as 3.x (REG-SHOWROOM-003)', () async {

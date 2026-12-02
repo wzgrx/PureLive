@@ -16,6 +16,7 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/archive/archive_player_page.dart';
 import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
 import 'package:pure_live/shared/rooms/archive/archive_time.dart';
+import 'package:pure_live/shared/rooms/archive_navigation.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 
 /// Literal translation keys keep all date presets visible to locale audits.
@@ -32,7 +33,7 @@ const replayDatePresetLabels = {
 };
 
 /// Platforms with an implemented, official creator archive contract.
-const replayPlatforms = <String>[SiteIds.huya, SiteIds.douyu, SiteIds.bilibili, SiteIds.soop, SiteIds.chzzk];
+const List<String> replayPlatforms = supportedArchivePlatforms;
 
 /// One date-led creator archive on phones, desktop and keyboard/remote clients.
 class ReplayCatalogPage extends ConsumerStatefulWidget {

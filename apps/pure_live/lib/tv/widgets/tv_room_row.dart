@@ -16,7 +16,16 @@ import 'package:pure_live/tv/widgets/tv_room_dialog.dart';
 /// A09.3): the avatar, the streamer, the platform and the last title.
 class TvRoomRow extends StatelessWidget {
   /// Creates the row of [room].
-  const new({required this.room, this.subtitle, this.onTap, this.onLongPress, this.onKey, this.focusNode, super.key});
+  const new({
+    required this.room,
+    this.subtitle,
+    this.onTap,
+    this.onLongPress,
+    this.onKey,
+    this.focusNode,
+    this.trailing,
+    super.key,
+  });
 
   /// The room.
   final LiveRoom room;
@@ -37,8 +46,14 @@ class TvRoomRow extends StatelessWidget {
   /// The grid's node.
   final FocusNode? focusNode;
 
+  /// Optional selection/status adornment, reserved outside the text column.
+  final Widget? trailing;
+
   /// The height of a row at [scale].
-  static double heightFor(TvScale scale) => scale.px(24) + scale.pxText((TvTextSize.body + TvTextSize.small) * 1.4);
+  static double heightFor(TvScale scale) =>
+      scale.px(24) +
+      scale.pxText(TvTextSize.body * 1.4).ceilToDouble() +
+      scale.pxText(TvTextSize.small * 1.4).ceilToDouble();
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +104,7 @@ class TvRoomRow extends StatelessWidget {
                 ],
               ),
             ),
+            if (trailing case final adornment?) ...[SizedBox(width: scale.px(8)), adornment],
           ],
         ),
       ),
@@ -101,10 +117,36 @@ class TvRoomRow extends StatelessWidget {
 /// channel list, a held OK opens the card dialog.
 class TvRoomRows extends ConsumerStatefulWidget {
   /// Creates the rows.
-  const new({required this.rooms, this.onLeaveUp, this.onEndReached, this.subtitleOf, super.key});
+  const new({
+    required this.rooms,
+    this.onLeaveUp,
+    this.onLeaveDown,
+    this.selectedKeys,
+    this.keyPrefix = 'tv-room-row',
+    this.onEndReached,
+    this.subtitleOf,
+    this.onPicked,
+    this.columns = 2,
+    super.key,
+  });
 
   /// The rooms.
   final List<LiveRoom> rooms;
+
+  /// A data-only picker uses existing focus/navigation without opening playback.
+  final ValueChanged<LiveRoom>? onPicked;
+
+  /// One column for compact dialogs; normal follows retain two.
+  final int columns;
+
+  /// A batch picker marks the same identities without changing native focus.
+  final Set<String>? selectedKeys;
+
+  /// Default keys preserve every existing TV room list.
+  final String keyPrefix;
+
+  /// Optional footer after the final row.
+  final VoidCallback? onLeaveDown;
 
   /// Up on the first line.
   final VoidCallback? onLeaveUp;
@@ -132,26 +174,48 @@ class TvRoomRowsState extends ConsumerState<TvRoomRows> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final spacing = scale.px(16);
-        final width = (constraints.maxWidth - scale.px(24) - spacing) / 2;
+        final columns = widget.columns.clamp(1, 4);
+        final width = (constraints.maxWidth - scale.px(24) - spacing * (columns - 1)) / columns;
         return TvGrid(
           key: _grid,
           itemCount: widget.rooms.length,
-          columns: 2,
+          columns: columns,
           aspectRatio: width > 0 ? width / TvRoomRow.heightFor(scale) : 4,
           crossSpacing: spacing,
           mainSpacing: spacing,
           onLeaveUp: widget.onLeaveUp,
+          onLeaveDown: widget.onLeaveDown,
           onEndReached: widget.onEndReached,
           itemBuilder: (context, index, node, onKey) {
             final room = widget.rooms[index];
             return TvRoomRow(
-              key: ValueKey('tv-room-row-${room.identityKey}'),
+              key: ValueKey('${widget.keyPrefix}-${room.identityKey}'),
               room: room,
               subtitle: widget.subtitleOf?.call(room),
+              trailing: widget.selectedKeys == null
+                  ? null
+                  : Semantics(
+                      checked: widget.selectedKeys!.contains(room.identityKey),
+                      child: Icon(
+                        widget.selectedKeys!.contains(room.identityKey) ? AppIcons.choiceOn : AppIcons.choiceOff,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
               focusNode: node,
               onKey: onKey,
-              onTap: () => unawaited(openTvRoom(room, playlist: widget.rooms)),
-              onLongPress: () => unawaited(showTvRoomDialog(context, store: ref.read(storeProvider), room: room)),
+              onTap: () {
+                final pick = widget.onPicked;
+                if (pick != null) {
+                  pick(room);
+                } else {
+                  unawaited(openTvRoom(room, playlist: widget.rooms));
+                }
+              },
+              onLongPress: widget.onPicked == null
+                  ? () => unawaited(
+                      showTvRoomDialog(context, store: ref.read(storeProvider), room: room, sourceRooms: widget.rooms),
+                    )
+                  : null,
             );
           },
         );

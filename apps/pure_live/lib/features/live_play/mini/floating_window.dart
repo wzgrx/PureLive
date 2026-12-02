@@ -47,13 +47,23 @@ class _FloatingRoomLayerState extends State<FloatingRoomLayer> {
   late final FloatingRoom _room = widget.room ?? FloatingRoom.instance;
   final GlobalKey<OverlayState> _overlay = GlobalKey();
   OverlayEntry? _entry;
+  RoomRuntime? _observedRuntime;
+  void _runtimeChanged() {
+    final runtime = _room.runtime;
+    if (!identical(runtime, _observedRuntime)) {
+      _observedRuntime?.controller.removeListener(_changed);
+      _observedRuntime = runtime;
+      runtime?.controller.addListener(_changed);
+    }
+    _changed();
+  }
 
   @override
   void initState() {
     super.initState();
     _room
       ..attachLayer()
-      ..addListener(_changed);
+      ..addListener(_runtimeChanged);
     liveRouteObserver.openPopups.addListener(_changed);
     liveRouteObserver.currentRoute.addListener(_changed);
     PictureInPicture.active.addListener(_changed);
@@ -76,12 +86,13 @@ class _FloatingRoomLayerState extends State<FloatingRoomLayer> {
   @override
   void dispose() {
     _room
-      ..removeListener(_changed)
+      ..removeListener(_runtimeChanged)
       ..detachLayer();
     liveRouteObserver.openPopups.removeListener(_changed);
     liveRouteObserver.currentRoute.removeListener(_changed);
     PictureInPicture.active.removeListener(_changed);
     OverlayWindow.active.removeListener(_overlayChanged);
+    _observedRuntime?.controller.removeListener(_changed);
     _entry?.remove();
     _entry?.dispose();
     super.dispose();
@@ -115,6 +126,7 @@ class _FloatingRoomLayerState extends State<FloatingRoomLayer> {
     // Hidden, not stopped, while a menu, dialog or sheet is open (3.x
     // `PopupAwareVisibility`).
     final hidden =
+        runtime.controller.interruptionHeld ||
         liveRouteObserver.openPopups.value > 0 && !PictureInPicture.active.value && !OverlayWindow.active.value;
     return Offstage(
       offstage: hidden,
@@ -910,7 +922,12 @@ class _FloatingWindowState extends ConsumerState<_FloatingWindow> with TickerPro
       onPip: _pipSupported && !overlay ? () => unawaited(_enterPip()) : null,
       buttonsShown: _buttons,
       // F.1a: kept on while it plays only with "屏幕常亮" on.
-      video: LiveVideoView(session: runtime.session, fit: fit, keepScreenOn: keepOn),
+      video: LiveVideoView(
+        session: runtime.session,
+        fit: fit,
+        keepScreenOn: keepOn,
+        mirrored: watchSetting(ref, Settings.videoMirror),
+      ),
       // M2, M3: it goes visibly before the room opens or it stops.
       onBackToRoom: () => _leave(grow: true, then: widget.onBackToRoom),
       onClose: () => _leave(grow: false, then: widget.onClose),

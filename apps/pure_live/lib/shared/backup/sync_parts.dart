@@ -32,8 +32,25 @@ enum SyncPart {
   /// Platform sign-ins (only with "同步账号 Cookie").
   accounts('remote_sync_part_accounts'),
 
-  /// The local interaction's history (D08.1 c4): offered, not ticked
-  /// ([optIn]).
+  /// Independent room notes.
+  roomNotes('backup_part_room_notes'),
+
+  /// Explicit room association groups.
+  roomAssociations('backup_part_room_associations'),
+
+  /// Platform-scoped marked senders.
+  markedUsers('backup_part_marked_users'),
+
+  /// Ordered candidate rooms.
+  savedQueue('backup_part_saved_queue'),
+
+  /// Room appointments restored paused.
+  roomSchedules('backup_part_room_schedules'),
+
+  /// Open-on-live rules restored paused.
+  roomLiveOpen('backup_part_room_live_open'),
+
+  /// The local interaction history remains optional and last in the selector.
   localEvents('backup_part_local_events');
 
   new(this.labelKey);
@@ -58,6 +75,12 @@ enum SyncPart {
     users => RestorePartKind.users,
     webdav => RestorePartKind.webdav,
     localEvents => RestorePartKind.localEvents,
+    roomNotes => RestorePartKind.roomNotes,
+    roomAssociations => RestorePartKind.roomAssociations,
+    markedUsers => RestorePartKind.markedUsers,
+    savedQueue => RestorePartKind.savedQueue,
+    roomSchedules => RestorePartKind.roomSchedules,
+    roomLiveOpen => RestorePartKind.roomLiveOpen,
   };
 
   /// The sync part of a restore preview's [kind]; null for the parts device
@@ -71,13 +94,19 @@ enum SyncPart {
     RestorePartKind.users => users,
     RestorePartKind.webdav => webdav,
     RestorePartKind.localEvents => localEvents,
+    RestorePartKind.roomNotes => roomNotes,
+    RestorePartKind.roomAssociations => roomAssociations,
+    RestorePartKind.markedUsers => markedUsers,
+    RestorePartKind.savedQueue => savedQueue,
+    RestorePartKind.roomSchedules => roomSchedules,
+    RestorePartKind.roomLiveOpen => roomLiveOpen,
     RestorePartKind.search || RestorePartKind.iptv || RestorePartKind.multiview => null,
   };
 }
 
 /// Keys of a backup that describe the file rather than hold data; a pick
 /// keeps them.
-const Set<String> _fileKeys = {'backupVersion', 'sensitiveDataIncluded', 'backupScope'};
+const Set<String> _fileKeys = {'backupVersion', 'sensitiveDataIncluded', 'backupScope', 'settingsIncluded'};
 
 /// Sections that are one part each.
 const Map<String, SyncPart> _wholeSections = {
@@ -85,6 +114,12 @@ const Map<String, SyncPart> _wholeSections = {
   'webdav': SyncPart.webdav,
   'cookie': SyncPart.accounts,
   LocalEventStore.backupSection: SyncPart.localEvents,
+  RoomToolsStore.notesSection: SyncPart.roomNotes,
+  RoomToolsStore.associationsSection: SyncPart.roomAssociations,
+  RoomToolsStore.usersSection: SyncPart.markedUsers,
+  SavedRoomQueueStore.backupSection: SyncPart.savedQueue,
+  RoomScheduleStore.backupSection: SyncPart.roomSchedules,
+  RoomLiveOpenStore.backupSection: SyncPart.roomLiveOpen,
 };
 
 /// Lists inside a section that are one part each; the rest of those
@@ -200,5 +235,12 @@ Map<SyncPart, int> syncPartCounts(Map<String, Object?> data) {
     if (snapshot.webdav case final servers?) SyncPart.webdav: servers.length,
     if (snapshot.secrets != null || snapshot.savedAccounts != null) SyncPart.accounts: accountEntriesIn(snapshot),
     if (LocalEventStore.inBackup(data) case final events?) SyncPart.localEvents: events.length,
+    if (RoomToolsStore.notesInBackup(data) case final notes?) SyncPart.roomNotes: notes.length,
+    if (RoomToolsStore.associationsInBackup(data) case final groups?)
+      SyncPart.roomAssociations: groups.fold(0, (sum, group) => sum + group.rooms.length),
+    if (RoomToolsStore.usersInBackup(data) case final users?) SyncPart.markedUsers: users.length,
+    if (SavedRoomQueueStore.inBackup(data) case final queue?) SyncPart.savedQueue: queue.length,
+    if (RoomScheduleStore.inBackup(data) case final schedules?) SyncPart.roomSchedules: schedules.length,
+    if (RoomLiveOpenStore.inBackup(data) case final rules?) SyncPart.roomLiveOpen: rules.length,
   };
 }

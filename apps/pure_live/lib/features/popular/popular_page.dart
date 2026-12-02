@@ -53,6 +53,7 @@ class _PopularPageState extends ConsumerState<PopularPage> with TickerProviderSt
   Timer? _settleTimer;
   Timer? _warmTimer;
   bool _firstContentWatched = false;
+  final Completer<void> _firstContentCancelled = Completer();
 
   @override
   void initState() {
@@ -63,6 +64,7 @@ class _PopularPageState extends ConsumerState<PopularPage> with TickerProviderSt
 
   @override
   void dispose() {
+    _firstContentCancelled.complete();
     HomeSignals.resumedAfterBackground.removeListener(_resumed);
     if (_catalog.onRankingChanged == _refreshCurrent) _catalog.onRankingChanged = null;
     _settleTimer?.cancel();
@@ -171,8 +173,10 @@ class _PopularPageState extends ConsumerState<PopularPage> with TickerProviderSt
   Future<void> _firstContentShown(RoomFeed? feed) async {
     final timing = StartupTiming.current;
     if (timing == null) return;
-    final content = feed == null ? 'empty' : await popularFirstContent(feed);
-    await WidgetsBinding.instance.endOfFrame;
+    final content = feed == null ? 'empty' : await popularFirstContent(feed, cancelled: _firstContentCancelled.future);
+    if (!mounted || content == null) return;
+    await timing.contentAvailable();
+    if (!await timing.contentFrame(cancelled: _firstContentCancelled.future) || !mounted) return;
     await timing.firstContent(tab: HomeMenu.popular.id, content: content);
   }
 
@@ -276,7 +280,7 @@ String? popularContentOf(RoomFeed feed) {
 
 /// Waits until [feed] shows its first content ([popularContentOf]): the
 /// first chunk's rooms show before the rest of the page arrives.
-Future<String> popularFirstContent(RoomFeed feed) async {
+Future<String?> popularFirstContent(RoomFeed feed, {Future<void>? cancelled}) async {
   if (popularContentOf(feed) case final content?) return content;
   final shown = Completer<String>();
   void changed() {
@@ -285,7 +289,7 @@ Future<String> popularFirstContent(RoomFeed feed) async {
 
   feed.addListener(changed);
   try {
-    return await shown.future;
+    return await Future.any([shown.future, if (cancelled != null) cancelled.then((_) => null)]);
   } finally {
     feed.removeListener(changed);
   }

@@ -14,6 +14,61 @@ import 'package:meta/meta.dart';
 
 const _site = 'douyu';
 
+final RegExp _douyuCoverSuffix = RegExp(r'/dy[1-9][0-9]*(?:\.[0-9]+)?$');
+final RegExp _avatarSizeSuffix = RegExp(r'_(?:big|small)\.(?:jpe?g|png|webp)$', caseSensitive: false);
+
+/// Whether [host] is Douyu's own CDN, never a lookalike (`notdouyucdn.cn`).
+bool _isDouyuCdn(String host) => host == 'douyucdn.cn' || host.endsWith('.douyucdn.cn');
+
+/// Douyu room covers come back with a `dy` version suffix on the path
+/// (`…/dy1`, `…/dy1.5`, `…/dy2`, `…/dy4`); rewrite the last segment to
+/// `webpdy2` so the CDN serves the webp variant. Other hosts and paths are
+/// kept: a URL merely ending in `/dy1` elsewhere must not be rewritten.
+String _douyuCover(Object? source) => _rewriteDouyuImage(normalizeImageUrl(source), _douyuCoverSuffix, '/webpdy2');
+
+/// Rewrites a CDN path suffix while retaining raw query/fragment spelling.
+/// Recognized signing parameters keep the original path as well.
+String _rewriteDouyuImage(String url, RegExp suffix, String replacement) {
+  if (url.isEmpty) return url;
+  final uri = Uri.tryParse(url);
+  if (uri == null ||
+      !{'http', 'https'}.contains(uri.scheme) ||
+      uri.userInfo.isNotEmpty ||
+      !_isDouyuCdn(uri.host) ||
+      uri.hasPort && uri.port != 80 && uri.port != 443) {
+    return url;
+  }
+  const signingKeys = {
+    'sign',
+    'sig',
+    'signature',
+    'sign_v2',
+    'key',
+    'token',
+    'auth_key',
+    'auth',
+    'expires',
+    'expire',
+    'wssecret',
+    'x-amz-signature',
+  };
+  try {
+    if (uri.queryParameters.keys.any((key) => signingKeys.contains(key.toLowerCase()))) return url;
+  } on FormatException {
+    return url;
+  }
+  var end = url.length;
+  for (final separator in ['?', '#']) {
+    final at = url.indexOf(separator);
+    if (at >= 0 && at < end) end = at;
+  }
+  final start = url.indexOf('/', url.indexOf('://') + 3);
+  if (start < 0 || start >= end) return url;
+  final path = url.substring(start, end);
+  final changed = path.replaceFirst(suffix, replacement);
+  return changed == path ? url : url.substring(0, start) + changed + url.substring(end);
+}
+
 /// What a stored Douyu login cookie is worth (3.x's `DouyuSessionState`).
 enum DouyuSessionState {
   /// No cookie.
@@ -378,8 +433,9 @@ abstract final class DouyuApi {
       title: decodeHtmlEntities(jsonString(item['rn']) ?? ''),
       nick: decodeHtmlEntities(jsonString(item['nn']) ?? ''),
       avatar: _listAvatar(item['av']),
-      cover: normalizeImageUrl(item['rs16']),
+      cover: _douyuCover(item['rs16']),
       area: jsonString(item['c2name']) ?? '',
+      areaId: jsonString(item['cid2']),
       watching: online ?? '0',
       popularity: online ?? '',
       audienceMetricType: AudienceMetricType.popularity,
@@ -392,11 +448,20 @@ abstract final class DouyuApi {
   /// allpage; empty when there is none (3.x wrote `…/upload/null_middle.jpg`).
   static String _listAvatar(Object? value) {
     final url = normalizeImageUrl(value);
-    if (url.isNotEmpty) return url;
+    if (url.isNotEmpty) return _middleSize(url);
     final path = jsonString(value);
     if (path == null || !RegExp(r'^[\w./-]+$').hasMatch(path)) return '';
     return 'https://apic.douyucdn.cn/upload/${path.startsWith('/') ? path.substring(1) : path}_middle.jpg';
   }
+
+  /// An avatar of Douyu's CDN at the middle size: the rooms, search and room
+  /// pages hand out `…_big.jpg` or `…_small.jpg` on `douyucdn.cn`, which are
+  /// normalized to the CDN's public 120-pixel thumbnail for ordinary cards.
+  static String _avatar(Object? value) => _middleSize(normalizeImageUrl(value));
+
+  /// `…_big.jpg`/`…_small.jpg` on Douyu's CDN becomes `…_middle.jpg`; other
+  /// hosts and URLs are kept (a picture may be anywhere).
+  static String _middleSize(String url) => _rewriteDouyuImage(url, _avatarSizeSuffix, '_middle.jpg');
 
   // Search --------------------------------------------------------------------
 
@@ -420,9 +485,10 @@ abstract final class DouyuApi {
       platform: _site,
       title: decodeHtmlEntities(jsonString(item['roomName']) ?? ''),
       nick: decodeHtmlEntities(jsonString(item['nickName']) ?? ''),
-      avatar: normalizeImageUrl(item['avatar']),
-      cover: normalizeImageUrl(item['roomSrc']),
+      avatar: _avatar(item['avatar']),
+      cover: _douyuCover(item['roomSrc']),
       area: jsonString(item['cateName']) ?? '',
+      areaId: jsonString(item['cid']),
       watching: hot ?? '0',
       popularity: hot ?? '',
       audienceMetricType: AudienceMetricType.popularity,
@@ -442,7 +508,7 @@ abstract final class DouyuApi {
         if (_object(_object(item)?['anchorInfo']) case final anchor? when _roomId(anchor['rid']) != null)
           LiveAnchorItem(
             roomId: _roomId(anchor['rid'])!,
-            avatar: normalizeImageUrl(anchor['avatar']),
+            avatar: _avatar(anchor['avatar']),
             userName: decodeHtmlEntities(jsonString(anchor['nickName']) ?? ''),
             liveStatus: jsonInt(anchor['isLive']) == 1 && (jsonInt(anchor['roomType']) ?? 0) == 0,
           ),
@@ -488,9 +554,13 @@ abstract final class DouyuApi {
         platform: _site,
         title: decodeHtmlEntities(rawTitle),
         nick: decodeHtmlEntities(jsonString(room['owner_name']) ?? ''),
-        avatar: normalizeImageUrl(room['owner_avatar']),
-        cover: normalizeImageUrl(room['room_pic']),
+        avatar: _avatar(room['owner_avatar']),
+        cover: _douyuCover(room['room_pic']),
         area: jsonString(room['second_lvl_name']) ?? '',
+        // `cate2_id` is the room's second-level area id (the page's
+        // `second_lvl_name` names the same area); there is no
+        // `second_lvl_id` in the `/betard` answer.
+        areaId: jsonString(room['cate2_id']) ?? jsonString(room['cate_id']),
         watching: hot ?? '0',
         popularity: hot ?? '',
         audienceMetricType: AudienceMetricType.popularity,
@@ -545,7 +615,7 @@ abstract final class DouyuApi {
       }
       final hot = jsonString(row['hot']);
       updates[room.identityKey] = room.copyWith(
-        cover: normalizeImageUrl(row['roomCover']),
+        cover: _douyuCover(row['roomCover']),
         watching: hot,
         popularity: hot,
         notice: decodeHtmlEntities(jsonString(row['showDetail']) ?? ''),

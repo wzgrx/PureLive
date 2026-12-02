@@ -13,6 +13,7 @@ import 'package:pure_live/platform/display_mode.dart';
 import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
+import 'package:pure_live/shared/danmaku/user_marks.dart';
 
 /// The danmaku of the mini windows (3.x `CompactDanmakuOverlay`, U.2j-e):
 /// the "小窗弹幕" settings (size with automatic scaling, at least 10 since
@@ -187,6 +188,11 @@ class _CompactDanmakuLayerState extends ConsumerState<CompactDanmakuLayer> {
                 key: const ValueKey('mini-danmaku'),
                 child: DanmakuOverlay(
                   messages: _out.stream,
+                  markedUserColor: watchMarkedVideoUsers(
+                    ref,
+                    widget.controller.room.platform,
+                    Theme.of(context).colorScheme,
+                  ),
                   retractions: widget.controller.retractions,
                   visible: shown,
                   running: _running,

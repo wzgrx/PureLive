@@ -18,6 +18,7 @@ import 'package:pure_live/features/settings/settings_tiles.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
+import 'package:pure_live/shared/rooms/room_grid.dart';
 
 // The appearance page and the pages it opens (3.x theme_settings_page.dart
 // and its sub-pages; docs/A-界面设计/A11-设置界面/A11.2-外观).
@@ -810,6 +811,7 @@ class _RoomCardSettingsPageState extends ConsumerState<RoomCardSettingsPage> {
     final settings = ref.read(storeProvider).settings;
     await settings.reset(_presetSetting);
     await settings.reset(_configSetting);
+    await settings.reset(_mobile ? Settings.roomCardMobileSize : Settings.roomCardSize);
     AppNavigator.toast(i18n('settings_reset_done'));
   }
 
@@ -871,7 +873,18 @@ class _RoomCardSettingsPageState extends ConsumerState<RoomCardSettingsPage> {
             children: [
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final width = constraints.maxWidth.clamp(0.0, 420.0);
+                  final available = constraints.maxWidth.clamp(0.0, 420.0);
+                  final width = _mobile
+                      ? RoomGridGeometry.ofGrid(
+                          context,
+                          ref,
+                          width: available,
+                          spacing: 6,
+                          appearance: appearance,
+                          follows: true,
+                          phone: true,
+                        ).itemWidth
+                      : available;
                   // The card the lists show (U.4a's LiveRoomCard, U.1c c3).
                   final height = LiveRoomCardMetrics.extent(
                     itemWidth: width,
@@ -974,6 +987,23 @@ class _RoomCardSettingsPageState extends ConsumerState<RoomCardSettingsPage> {
             title: i18n('room_card_appearance'),
             footer: i18n('room_card_settings_scope_hint'),
             children: [
+              if (_mobile)
+                SettingsChipsRow<RoomCardSize>(
+                  key: const ValueKey('settings-room-card-mobile-size'),
+                  title: i18n('room_card_size'),
+                  subtitle: i18n('room_card_mobile_size_desc'),
+                  icon: AppIcons.roomCardSettings,
+                  options: [
+                    for (final size in [RoomCardSize.standard, RoomCardSize.large])
+                      (
+                        value: size,
+                        label: i18n('room_card_size_${size.storageKey}'),
+                        key: ValueKey('settings-room-card-mobile-size-${size.storageKey}'),
+                      ),
+                  ],
+                  selected: RoomCardSize.of(watchSetting(ref, Settings.roomCardMobileSize)),
+                  onSelected: (value) => writeSetting(ref, Settings.roomCardMobileSize, value.storageKey),
+                ),
               if (!_mobile)
                 SettingsChipsRow<RoomCardSize>(
                   key: const ValueKey('settings-room-card-size'),

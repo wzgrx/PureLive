@@ -117,6 +117,11 @@ void main() {
       expect(categories.single.children, hasLength(1));
       _expectParity(categories.single.children.single.toJson(), areas.single);
       expect(BigoApi.isArea(categories.single.children.single), isTrue);
+      expect(
+        BigoApi.isArea(const LiveArea(platform: 'bigo', areaId: '72')),
+        isTrue,
+        reason: 'a room has no areaType',
+      );
       expect(BigoApi.isArea(const LiveArea(platform: 'bigo', areaType: 'public', areaId: '73')), isFalse);
       expect(BigoApi.isArea(const LiveArea(platform: 'bilibili', areaType: 'public', areaId: '72')), isFalse);
     });
@@ -466,7 +471,7 @@ void main() {
       expect(room.roomId, 'qashia305', reason: '3.x: clientBigoId, whatever id was asked');
       expect(room.link, 'https://www.bigo.tv/qashia305');
       expect(room.title, 'qashia');
-      expect(room.area, 'Bigo Live');
+      expect((room.area, room.areaId), ('Bigo Live', '72'), reason: 'the one public list');
       expect(room.cover, startsWith('http://esx.bigo.sg/na/live_pic/luy/1wgYlS00y4dZTiM2B5Tdq_2.jpg?type=20'));
       expect(room.avatar, startsWith('http://esx.bigo.sg/na/live_pic/luy/1wgYlS00y4dZTiM2B5Tdq_4.jpg?type=20'));
       expect(room.notice, BigoApi.chatNotice);
@@ -751,7 +756,7 @@ void main() {
       );
       final room = BigoApi.room(studio);
       expect(room.title, 'Fixture live');
-      expect(room.area, 'Music');
+      expect((room.area, room.areaId), ('Music', '72'), reason: 'gameId is no list; the one public list');
     });
 
     test('statuses as 3.x mapped them; a body over 1 MiB is ApiChanged', () {

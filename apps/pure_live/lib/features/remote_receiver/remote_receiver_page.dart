@@ -139,8 +139,21 @@ class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
     final Set<SyncPart> held;
     try {
       final outgoing = await _service.outgoing();
-      counts = syncPartCounts(outgoing);
-      held = syncPartsIn(outgoing).toSet();
+      final eligible = partial
+          ? _service.acceptedParts(peer.ip, peer.port) ?? SyncPart.values.toSet()
+          : {
+              SyncPart.settings,
+              SyncPart.follows,
+              SyncPart.areas,
+              SyncPart.history,
+              SyncPart.tags,
+              SyncPart.keywords,
+              SyncPart.users,
+              SyncPart.webdav,
+              SyncPart.accounts,
+            };
+      counts = Map.fromEntries(syncPartCounts(outgoing).entries.where((entry) => eligible.contains(entry.key)));
+      held = syncPartsIn(outgoing).where(eligible.contains).toSet();
     } on FormatException {
       AppNavigator.toast(i18n('remote_sync_send_failed'));
       return;

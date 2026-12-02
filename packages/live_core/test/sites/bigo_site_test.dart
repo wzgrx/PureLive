@@ -471,6 +471,7 @@ void main() {
       expect(_result((legacy['getDirectoryPage'] as Map)['recommend:0']), containsPair('message', 'Bigo schema'));
       for (final area in [
         const LiveArea(platform: 'bigo', areaType: 'public', areaId: '73'),
+        const LiveArea(platform: 'bigo', areaType: 'genre', areaId: '72'),
         const LiveArea(platform: 'bilibili', areaType: 'public', areaId: '72'),
         const LiveArea(platform: 'bigo', areaType: 'genre', areaId: '72'),
       ]) {

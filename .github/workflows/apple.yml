@@ -33,6 +33,10 @@ on:
         description: Exact source SHA required when verifying an existing run
         type: string
         default: ''
+      public_guest_only:
+        description: Run only the opt-in anonymous public website research probe
+        type: boolean
+        default: false
       native_playback_only:
         description: Run only the disposable native Mac playback probe
         type: boolean
@@ -42,7 +46,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: apple-${{ github.ref }}-${{ inputs.native_playback_only && 'native-playback' || 'full' }}
+  group: apple-${{ github.ref }}-${{ inputs.public_guest_only && 'public-guest' || inputs.native_playback_only && 'native-playback' || 'full' }}
   cancel-in-progress: false
 
 defaults:
@@ -52,13 +56,16 @@ defaults:
 jobs:
   apple:
     name: Apple
-    if: ${{ inputs.verify_run_id == '' && !inputs.native_playback_only }}
+    if: ${{ inputs.verify_run_id == '' && !inputs.native_playback_only && !inputs.public_guest_only }}
     runs-on: xcode-27
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install official stable Python
         run: bash tools/toolchain/macos_python.sh
+
+      - name: Verify private visitor URL paths
+        run: python3 tools/release/check_apple_guest_paths.py
 
       - name: Verify ReplayKit capture lifecycle
         run: bash third_party/flutter_webrtc/tool/purelive_replaykit_test/run.sh
@@ -318,7 +325,7 @@ jobs:
 
   native-playback-probe:
     name: Native Mac playback probe
-    if: ${{ inputs.native_playback_only }}
+    if: ${{ inputs.native_playback_only && !inputs.public_guest_only }}
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -352,10 +359,53 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  public-guest-probe:
+    name: Official public guest research
+    if: ${{ inputs.public_guest_only }}
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install official stable Python
+        run: bash tools/toolchain/macos_python.sh
+      - name: Probe toolchain
+        run: |
+          set -euo pipefail
+          grep -E '^FLUTTER_VERSION=' toolchain.env >> "$GITHUB_ENV"
+          bash tools/toolchain/apple.sh
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Probe dependencies
+        run: |
+          set -euo pipefail
+          python3 tools/flutter_sdk/prepare.py --apply --bootstrap-tests
+          python3 tools/flutter_sdk/prepare.py --test
+          flutter pub get --enforce-lockfile
+          bash tools/ffmpeg_kit/fetch.sh macos
+      - name: Verify private visitor URL paths
+        run: python3 tools/release/check_apple_guest_paths.py
+      - name: Opt-in public website probe
+        env:
+          PURELIVE_PUBLIC_GUEST_PROBE: '1'
+        run: |
+          set -euo pipefail
+          (cd apps/pure_live && flutter build macos --debug --target tool/public_guest_probe.dart)
+          python3 tools/release/run_public_guest_probe.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ always() }}
+        with:
+          name: public-guest-probe
+          path: shots/public-guest/result.json
+          if-no-files-found: warn
+          retention-days: 14
+
   macos-package-check:
     name: Exact Mac package startup (${{ matrix.replica }})
     needs: apple
-    if: ${{ always() && !inputs.native_playback_only && inputs.macos && (needs.apple.result == 'success' || inputs.verify_run_id != '') }}
+    if: ${{ always() && !inputs.native_playback_only && !inputs.public_guest_only && inputs.macos && (needs.apple.result == 'success' || inputs.verify_run_id != '') }}
     runs-on: xcode-27
     timeout-minutes: 15
     permissions:

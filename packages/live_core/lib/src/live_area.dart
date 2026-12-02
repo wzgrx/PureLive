@@ -62,13 +62,14 @@ final class LiveArea {
   }
 
   /// Platforms identify areas by platform and id, whatever the parent; IPTV
-  /// ids are global too. Missevan's catalog ids and tag ids are separate
-  /// namespaces, so its parent type is part of the identity.
+  /// ids are global too. Missevan's catalogs/tags and TikTok's official
+  /// gaming/lifestyle contexts use distinct namespaces, so their parent type
+  /// is part of the identity.
   static String? identityKeyFor({String? platform, String? areaId, String? areaType}) {
     final site = platform?.trim().toLowerCase() ?? '';
     final id = areaId?.trim() ?? '';
     if (site.isEmpty || id.isEmpty) return null;
-    final namespace = site == 'missevan' ? areaType?.trim().toLowerCase() ?? '' : '';
+    final namespace = const {'missevan', 'tiktok'}.contains(site) ? areaType?.trim().toLowerCase() ?? '' : '';
     return jsonEncode([site, namespace, id]);
   }
 
@@ -133,7 +134,16 @@ final class LiveAnchorItem {
 @immutable
 final class LivePlayQuality {
   /// Creates a quality.
-  const new({required this.quality, this.data, this.id, this.sort = 0, this.isPlaybackUnconfirmed = false, this.codec});
+  const new({
+    required this.quality,
+    this.data,
+    this.id,
+    this.sort = 0,
+    this.isPlaybackUnconfirmed = false,
+    this.codec,
+    this.gateway = false,
+    this.manualOnly = false,
+  });
 
   /// Label shown to the user.
   final String quality;
@@ -160,6 +170,28 @@ final class LivePlayQuality {
   /// quality when choosing where a room starts (G01.3).
   final String? codec;
 
+  /// This rendition last resolved through a signed-out gateway. Discovery
+  /// alone cannot establish that provenance. This label is independent of
+  /// identity ([selectionId]) and never changes the requested stream.
+  final bool gateway;
+
+  /// Excluded from automatic tier selection unless explicitly requested.
+  final bool manualOnly;
+
+  /// A copy with [gateway] set.
+  LivePlayQuality withGateway({bool gateway = true}) => gateway == this.gateway
+      ? this
+      : LivePlayQuality(
+          quality: quality,
+          data: data,
+          id: id,
+          sort: sort,
+          isPlaybackUnconfirmed: isPlaybackUnconfirmed,
+          codec: codec,
+          gateway: gateway,
+          manualOnly: manualOnly,
+        );
+
   /// A copy with [isPlaybackUnconfirmed] set to [unconfirmed].
   LivePlayQuality withPlaybackUnconfirmed({required bool unconfirmed}) => unconfirmed == isPlaybackUnconfirmed
       ? this
@@ -170,6 +202,8 @@ final class LivePlayQuality {
           sort: sort,
           isPlaybackUnconfirmed: unconfirmed,
           codec: codec,
+          gateway: gateway,
+          manualOnly: manualOnly,
         );
 
   /// The identity of this option: [id], or the label for adapters without

@@ -11,12 +11,15 @@ import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart' show AppToast;
 import 'package:pure_live/app/intake/clipboard_rooms.dart';
 import 'package:pure_live/app/intake/share_intake.dart';
+import 'package:pure_live/app/intake/text_input.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/platform/share_channel.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/app_prompts.dart';
+import 'package:pure_live/shared/links/input_intake.dart';
 import 'package:pure_live/shared/rooms/room_prompt.dart';
 
 /// What comes into the app from the system, in the main window (M12.5 →
@@ -28,6 +31,7 @@ import 'package:pure_live/shared/rooms/room_prompt.dart';
 /// do none of it, so one clipboard text is not offered by every window.
 abstract final class SystemIntake {
   static ClipboardRoomWatcher? _clipboard;
+  static TextInputIntake? _textDetector;
   static final List<StreamSubscription<Object?>> _subscriptions = [];
 
   /// Starts it all over [services] (`main`, after the app runs).
@@ -35,6 +39,12 @@ abstract final class SystemIntake {
     if (!services.launch.isPrimary || _clipboard != null) return;
     final native = channel ?? ShareChannel();
     final store = services.store;
+    final detector = _textDetector = TextInputIntake(
+      links: LinkParser(services.sites, services.http),
+      openRoom: (_) async {},
+      notify: (_) {},
+    );
+
     _clipboard = ClipboardRoomWatcher(
       settings: store.settings,
       prompt: (room) async {
@@ -45,6 +55,31 @@ abstract final class SystemIntake {
       open: (room) => AppNavigator.toLiveRoomDetail(liveRoom: room),
       stamp: defaultTargetPlatform == TargetPlatform.iOS ? iosClipboardStamp : native.clipboardStamp,
       confirm: defaultTargetPlatform == TargetPlatform.iOS ? askToReadClipboard : null,
+      supportsText: (text) => switch (detector.classify(text).kind) {
+        TextInputKind.liveLink || TextInputKind.media || TextInputKind.playlist || TextInputKind.guide => true,
+        _ => false,
+      },
+      promptText: (_) async =>
+          await AppPrompts.instance.show<bool>(AppPromptKind.share, () async {
+            final context = await appNavigatorReady();
+            return context != null && context.mounted && await offerClipboardLink(context);
+          }) ??
+          false,
+      openText: (text) async {
+        final context = await appNavigatorReady();
+        if (context == null || !context.mounted) return;
+        final intake = createTextInputIntake(
+          services: services,
+          context: context,
+          openRoom: (room) => AppNavigator.toLiveRoomDetail(liveRoom: room),
+          notify: (key) => AppNavigator.toast(i18n(key)),
+        );
+        try {
+          await intake.submit(text);
+        } finally {
+          intake.dispose();
+        }
+      },
     )..start();
     if (!native.available) return;
     final shares = ShareIntake(
@@ -66,6 +101,8 @@ abstract final class SystemIntake {
   static void stop() {
     _clipboard?.dispose();
     _clipboard = null;
+    _textDetector?.dispose();
+    _textDetector = null;
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }

@@ -9,6 +9,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_net/live_net.dart';
 
+import 'package:pure_live/platform/public_guest_transport.dart';
 import 'package:pure_live/platform/twitch_webview_http.dart';
 
 /// The finite browser operation, isolated from platform plugins for testing.
@@ -27,7 +28,8 @@ final class WebViewXiaohongshuGuest implements XiaohongshuGuest {
       _now = now ?? DateTime.now;
 
   /// Platforms with the existing WebView plugin backend.
-  static bool get isAvailable => Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isWindows;
+  static bool get isAvailable =>
+      Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
   /// Same per-platform route used by HTTP and the independent socket.
   final ProxyPolicy proxy;
@@ -208,40 +210,63 @@ throw new Error('Visitor chat unavailable');
 /// exclusive Android proxy scope; it is never kept per multiview cell.
 final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
   /// Creates the browser.
-  new();
+  new({
+    this.site = SiteIds.xiaohongshu,
+    this.capture = WebViewXiaohongshuGuest.captureScript,
+    this.requestTimeout = const Duration(seconds: 29),
+  });
+
+  /// Fixed operation budget, separate from its acknowledged cleanup allowance.
+  final Duration requestTimeout;
+
+  /// Namespace for one fixed-policy anonymous public operation.
+  final String site;
+
+  /// Application-owned observation script for this operation, never downloaded code.
+  final String capture;
 
   static const MethodChannel _channel = MethodChannel('pure_live/xiaohongshu_guest');
   static int _sequence = 0;
 
-  /// Android uses a dedicated WebView profile. The plugin's incognito flag
+  /// Android uses a dedicated profile or a separately owned browser process.
+  /// The plugin's incognito flag
   /// deletes default-profile cookies, so it must never be used on Android.
   @visibleForTesting
-  Future<Object?> androidRequest(Uri page, String script, CancelToken? cancel) async {
+  Future<Object?> androidRequest(
+    Uri page,
+    String script,
+    CancelToken? cancel, {
+    String? proxyRule,
+    bool forceProcess = false,
+    bool forceLateInjection = false,
+  }) async {
     final id = 'xhs-${_sequence++}';
     final run = _channel.invokeMethod<String>('run', {
       'id': id,
       'url': page.toString(),
-      'capture': WebViewXiaohongshuGuest.captureScript,
+      'capture': capture,
       'script': script,
+      if (requestTimeout != const Duration(seconds: 29)) 'timeoutMillis': requestTimeout.inMilliseconds,
+      'proxyRule': ?proxyRule,
+      if (forceProcess) 'forceProcess': true,
+      if (forceLateInjection) 'forceLateInjection': true,
     });
     var requestFailed = false;
     try {
       final body = await Future.any([
         run,
         if (cancel != null)
-          cancel.whenCancelled.then<String?>(
-            (_) => throw const TransportFailure('xiaohongshu', TransportReason.cancelled),
-          ),
-        // The native 29-second job returns its phase only after an
+          cancel.whenCancelled.then<String?>((_) => throw TransportFailure(site, TransportReason.cancelled)),
+        // The finite native job returns its phase only after an
         // acknowledged cleanup (up to four more seconds).
-      ]).timeout(const Duration(seconds: 36));
+      ]).timeout(requestTimeout + const Duration(seconds: 7));
       if (body == null || body.length > 2 * 1024 * 1024 + 65536) throw StateError('Invalid visitor result');
       final decoded = jsonDecode(body);
       if (decoded is! Map || decoded['ok'] != true) throw StateError('Visitor request failed');
       return decoded['value'];
     } on PlatformException catch (error) {
       requestFailed = true;
-      throw _visitorFailure(page, error);
+      throw _visitorFailure(page, error, site: site);
     } on Object {
       requestFailed = true;
       rethrow;
@@ -252,13 +277,13 @@ final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
         // The native operation has its own cleanup deadline. A failed
         // redundant acknowledgement must not replace its diagnostic.
         if (!requestFailed) {
-          throw const TransportFailure('xiaohongshu', TransportReason.protocol, 'Visitor cleanup not acknowledged');
+          throw TransportFailure(site, TransportReason.protocol, 'Visitor cleanup not acknowledged');
         }
       }
     }
   }
 
-  static Exception _visitorFailure(Uri page, PlatformException error) {
+  static Exception _visitorFailure(Uri page, PlatformException error, {required String site}) {
     final reason = switch (error.code) {
       'cancelled' => TransportReason.cancelled,
       'timeout' => TransportReason.timeout,
@@ -279,10 +304,11 @@ final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
     };
     // Do not propagate the native error message or arbitrary diagnostics.
     final hints = [
-      if (page.path == '/livelist') 'directory' else 'chat',
+      if (site != SiteIds.xiaohongshu) 'public' else if (page.path == '/livelist') 'directory' else 'chat',
       if (stage is String &&
           const {'created', 'profile_clear', 'load_requested', 'load_started', 'script'}.contains(stage))
         'stage=$stage',
+      if (data['backend'] == 'process') 'backend=process',
       if (data['network_code'] case final int code when code < 0 && code >= -30) 'webview=$code',
       if (data['missing'] case final List<Object?> missing)
         for (final feature in const [
@@ -295,31 +321,35 @@ final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
       for (final key in const ['has_headers', 'has_identity', 'signer'])
         if (data[key] case final bool present) '$key=$present',
     ];
-    if (error.code == 'unsupported') {
+    if (error.code == 'unsupported' && data['backend'] == 'webkitgtk') {
+      return ApiChanged.withCode(
+        site,
+        ApiFailureCode.publicBrowserRuntimeUnavailable,
+        'WebKitGTK visitor runtime unavailable',
+      );
+    }
+    if (error.code == 'unsupported' && site == SiteIds.xiaohongshu) {
       return ApiChanged.withCode(
         'xiaohongshu',
         ApiFailureCode.xiaohongshuVisitorIsolationUnavailable,
         '$label (${hints.join(', ')})',
       );
     }
-    return TransportFailure('xiaohongshu', reason, '$label (${hints.join(', ')})');
+    return TransportFailure(site, reason, '$label (${hints.join(', ')})');
   }
 
   @override
   Future<Object?> run({required Uri page, required String script, String? proxyRule, CancelToken? cancel}) =>
       InAppHeadlessBrowser.exclusive(
-        proxyRule: proxyRule,
+        proxyRule: Platform.isLinux ? null : proxyRule,
         body: () async {
-          if (cancel?.isCancelled ?? false) throw const TransportFailure('xiaohongshu', TransportReason.cancelled);
+          if (cancel?.isCancelled ?? false) throw TransportFailure(site, TransportReason.cancelled);
+          if (Platform.isLinux) return await androidRequest(page, script, cancel, proxyRule: proxyRule);
           if (proxyRule != null &&
               (!Platform.isAndroid || !await WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE))) {
-            throw const TransportFailure(
-              'xiaohongshu',
-              TransportReason.protocol,
-              'Visitor browser cannot use the configured proxy',
-            );
+            throw TransportFailure(site, TransportReason.protocol, 'Visitor browser cannot use the configured proxy');
           }
-          if (Platform.isAndroid) return await androidRequest(page, script, cancel);
+          if (Platform.isAndroid) return await androidRequest(page, script, cancel, proxyRule: proxyRule);
           final loaded = Completer<InAppWebViewController>();
           final view = HeadlessInAppWebView(
             initialSize: const Size(1280, 900),
@@ -330,10 +360,7 @@ final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
               userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
             ),
             initialUserScripts: UnmodifiableListView([
-              UserScript(
-                source: WebViewXiaohongshuGuest.captureScript,
-                injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-              ),
+              UserScript(source: capture, injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START),
             ]),
             onLoadStop: (controller, url) {
               if (!loaded.isCompleted) loaded.complete(controller);
@@ -344,17 +371,36 @@ final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
             final controller = await loaded.future;
             final result = await controller.callAsyncJavaScript(functionBody: script);
             if (result == null || result.error != null) throw StateError('Visitor script failed');
-            return result.value;
+            final value = result.value;
+            if (site != SiteIds.tiktok) return value;
+            final target = PublicGuestTransport.target(value);
+            if (target == null) return value;
+            Object? cookies;
+            if (Platform.isWindows) {
+              final response = await controller.callDevToolsProtocolMethod(
+                methodName: 'Network.getCookies',
+                parameters: {
+                  'urls': [target.toString()],
+                },
+              );
+              final decoded = response is String ? jsonDecode(response) : response;
+              cookies = decoded is Map ? decoded['cookies'] : null;
+            } else if (Platform.isMacOS || Platform.isIOS) {
+              cookies = await MethodChannel('com.pichillilorenzo/flutter_inappwebview_${controller.getViewId()}')
+                  .invokeMethod<Object?>('pureLivePrivateCookies', {'url': target.toString()});
+            } else {
+              throw StateError('Private visitor backend missing');
+            }
+            if (cancel?.isCancelled ?? false) throw TransportFailure(site, TransportReason.cancelled);
+            return PublicGuestTransport.attach(value as Map<Object?, Object?>, cookies);
           }
 
           try {
             return await Future.any([
               execute(),
               if (cancel != null)
-                cancel.whenCancelled.then<Object?>(
-                  (_) => throw const TransportFailure('xiaohongshu', TransportReason.cancelled),
-                ),
-            ]).timeout(const Duration(seconds: 30));
+                cancel.whenCancelled.then<Object?>((_) => throw TransportFailure(site, TransportReason.cancelled)),
+            ]).timeout(requestTimeout + const Duration(seconds: 1));
           } finally {
             if (view.isRunning()) await view.dispose();
           }

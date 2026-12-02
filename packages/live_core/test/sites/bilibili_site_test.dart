@@ -13,7 +13,7 @@ import 'package:test/test.dart';
 import 'fixture.dart';
 
 const _root = '../../fixtures/bilibili';
-const _ignored = {'wts', 'w_rid', 'w_webid'};
+const _ignored = {'wts', 'w_rid', 'w_webid', 'codec'};
 const _sessionSamples = ['S10-guest', 'S11-guest', 'S12-guest'];
 final DateTime _now = DateTime.utc(2026, 9, 27, 10, 16, 23);
 
@@ -25,6 +25,11 @@ const _danmu = '/xlive/web-room/v1/index/getDanmuInfo';
 const _ranked = '/room/v1/Area/getListByAreaID';
 const _feed = '/xlive/web-interface/v1/webMain/getMoreRecList';
 const _playInfo = '/xlive/web-room/v2/index/getRoomPlayInfo';
+const _gateway = '/xlive/play-gateway/master/url';
+const _blurayMaster =
+    '#EXTM3U\n'
+    '#EXT-X-STREAM-INF:BANDWIDTH=4421472,RESOLUTION=1920x1080,CODECS="avc1.640032,mp4a.40.2",BILI-DISPLAY="原画",BILI-QN=10000\n'
+    'https://d1--cn-gotcha209.bilivideo.com/live-bvc/540755/x_bluray/index.m3u8?expires=1795845513&qn=10000\n';
 const _areaRooms = '/room/v1/area/getRoomList';
 
 ReplaySample _synthetic(String url, Object body, {int status = 200, Map<String, List<String>> headers = const {}}) =>
@@ -112,6 +117,54 @@ String _guestCookie() {
 }
 
 ReplaySample _risk(String url) => _synthetic(url, {'code': -352, 'message': '-352'});
+
+final class _ReviewRejectOptionalCodecs implements LiveHttp {
+  new(this.inner);
+  final ReplayHttp inner;
+  @override
+  Future<LiveResponse> send(LiveRequest request) async {
+    if (request.url.path == _playInfo && request.url.queryParameters['codec'] == '0,1,2') {
+      inner.requests.add(request);
+      return LiveResponse(status: 502, bytes: utf8.encode('optional codec metadata rejected'), url: request.url);
+    }
+    return await inner.send(request);
+  }
+
+  @override
+  Future<LiveStreamedResponse> open(LiveRequest request) => inner.open(request);
+  @override
+  void close() {}
+}
+
+final class _GatewayBudgetHttp implements LiveHttp {
+  new(this.inner, {this.firstSucceeds = true});
+  final ReplayHttp inner;
+  final bool firstSucceeds;
+  final List<LiveRequest> calls = [];
+  int active = 0;
+  int peak = 0;
+  @override
+  Future<LiveResponse> send(LiveRequest request) async {
+    if (request.url.path != _gateway) return await inner.send(request);
+    calls.add(request);
+    active++;
+    if (active > peak) peak = active;
+    try {
+      if (firstSucceeds && calls.length == 1) {
+        return LiveResponse(status: 200, bytes: utf8.encode(_blurayMaster), url: request.url);
+      }
+      await request.cancel?.whenCancelled;
+      throw const TransportFailure('bilibili', TransportReason.cancelled);
+    } finally {
+      active--;
+    }
+  }
+
+  @override
+  Future<LiveStreamedResponse> open(LiveRequest request) => inner.open(request);
+  @override
+  void close() {}
+}
 
 void main() {
   test('Bilibili batches known UIDs and ignores mismatched rooms or restricted results', () async {
@@ -412,14 +465,140 @@ void main() {
   });
 
   group('streams', () {
-    test('qualities from qn=0; a request at 10000 is served 250 and says so', () async {
-      final setup = _setup(['S07-guest-qn0', 'S07-guest-qn10000']);
+    test('review: a guest still plays when optional combined-codec metadata fails', () async {
+      final replay = ReplayHttp([
+        for (final name in ['S07-guest-qn0', 'S07-guest-qn10000', ..._sessionSamples])
+          ReplaySample.load('$_root/$name'),
+      ], ignoredQuery: _ignored);
+      final site = BilibiliSite(
+        _ReviewRejectOptionalCodecs(replay),
+        additionalCodecs: () => true,
+        now: () => _now,
+        sleep: (_) async {},
+      );
+      final room = LiveRoom(platform: 'bilibili', roomId: '42062');
+      final qualities = await site.getPlayQualities(detail: room);
+      final resolution = await site.resolvePlayUrls(detail: room, quality: qualities.first);
+      expect(
+        resolution.lines,
+        isNotEmpty,
+        reason: 'working original public playback must survive optional codec/gateway failure',
+      );
+      expect(resolution.appliedQualityData, 250);
+    });
+
+    test('optional gateway deadline retains a completed answer and cancels a hung sibling', () async {
+      final replay = ReplayHttp([
+        for (final name in ['S07-guest-qn0', 'S07-guest-qn10000', ..._sessionSamples])
+          ReplaySample.load('$_root/$name'),
+      ], ignoredQuery: _ignored);
+      final http = _GatewayBudgetHttp(replay);
+      final site = BilibiliSite(http, now: () => _now, enrichmentTimeout: const Duration(seconds: 1));
+      final room = LiveRoom(platform: 'bilibili', roomId: '42062');
+      final quality = (await site.getPlayQualities(detail: room)).first;
+      final clock = Stopwatch()..start();
+      final result = await site.resolvePlayUrls(detail: room, quality: quality);
+      expect(result.appliedQualityData, 10000);
+      expect(clock.elapsed, lessThan(const Duration(seconds: 3)));
+      expect(http.peak, lessThanOrEqualTo(2));
+      await Future<void>.value();
+      expect(http.active, 0);
+      expect(http.calls.every((call) => call.cancel?.isCancelled ?? false), isTrue);
+      expect(http.calls.every((call) => call.timeout <= const Duration(seconds: 1)), isTrue);
+      expect(
+        replay.requests.where((r) => r.url.path == _playInfo).every((r) => r.url.queryParameters['codec'] == '0'),
+        isTrue,
+      );
+    });
+
+    test('optional gateway deadline with no answer preserves served public quality', () async {
+      final replay = ReplayHttp([
+        for (final name in ['S07-guest-qn0', 'S07-guest-qn10000', ..._sessionSamples])
+          ReplaySample.load('$_root/$name'),
+      ], ignoredQuery: _ignored);
+      final http = _GatewayBudgetHttp(replay, firstSucceeds: false);
+      final site = BilibiliSite(http, now: () => _now, enrichmentTimeout: const Duration(seconds: 1));
+      final room = LiveRoom(platform: 'bilibili', roomId: '42062');
+      final quality = (await site.getPlayQualities(detail: room)).first;
+      final result = await site.resolvePlayUrls(detail: room, quality: quality);
+      expect(result.appliedQualityData, 250);
+      expect(result.lines, isNotEmpty);
+      await Future<void>.value();
+      expect(http.active, 0);
+    });
+
+    test('qualities from qn=0; without a gateway answer 10000 is served 250 and says so', () async {
+      final setup = _setup(
+        ['S07-guest-qn0', 'S07-guest-qn10000'],
+        // A signed-out viewer's Original/Blu-ray goes through the gateway;
+        // an unknown stream name is 200 with an empty body, so both names
+        // are asked once, answer nothing, and 250 from getRoomPlayInfo stays.
+        script: {
+          _gateway: [
+            _synthetic('https://api.live.bilibili.com$_gateway', ''),
+            _synthetic('https://api.live.bilibili.com$_gateway', ''),
+          ],
+        },
+      );
       final room = LiveRoom(platform: 'bilibili', roomId: '42062');
       final qualities = await setup.site.getPlayQualities(detail: room);
       expect(qualities.map((quality) => quality.id), [10000, 400, 250]);
+      // Only actual resolved URLs establish provenance, not a tier number.
+      expect(qualities.map((q) => q.gateway), everyElement(isFalse));
       final resolution = await setup.site.resolvePlayUrls(detail: room, quality: qualities.first);
       expect(resolution.appliedQualityData, 250);
       expect(resolution.lines.first.headers['referer'], 'https://live.bilibili.com/42062');
+    });
+
+    test('a guest asking the original quality is served by the play gateway, not 250', () async {
+      final setup = _setup(
+        ['S07-guest-qn0', 'S07-guest-qn10000'],
+        // Both stream names are asked at once; both answers give the same
+        // URL, whose merge is checked by the single line.
+        script: {
+          _gateway: [
+            ReplaySample(
+              method: 'GET',
+              url: Uri.parse('https://api.live.bilibili.com$_gateway'),
+              status: 200,
+              bytes: utf8.encode(_blurayMaster),
+            ),
+            ReplaySample(
+              method: 'GET',
+              url: Uri.parse('https://api.live.bilibili.com$_gateway'),
+              status: 200,
+              bytes: utf8.encode(_blurayMaster),
+            ),
+          ],
+        },
+      );
+      final room = LiveRoom(platform: 'bilibili', roomId: '42062');
+      final qualities = await setup.site.getPlayQualities(detail: room);
+      final resolution = await setup.site.resolvePlayUrls(detail: room, quality: qualities.first);
+      expect(resolution.appliedQualityData, 10000);
+      expect(resolution.gateway, isTrue);
+      expect(resolution.lines.single.format, StreamFormat.hls);
+      expect(resolution.lines.single.codec, 'avc');
+      expect((resolution.lines.single.width, resolution.lines.single.height), (1920, 1080));
+      expect(resolution.lines.single.lease, isNotNull);
+      expect(resolution.lines.single.url, contains('x_bluray'));
+      final requestsBeforeRecovery = _count(setup.http, _gateway);
+      final recovered = await setup.site.resolvePlayUrlsForRecoveryRaw(detail: room, quality: qualities.first);
+      expect(recovered.appliedQualityData, 250);
+      expect(recovered.gateway, isFalse);
+      expect(_count(setup.http, _gateway), requestsBeforeRecovery, reason: 'media failure must not repeat the gateway');
+      expect(_count(setup.http, _playInfo), 3, reason: 'recovery fetches fresh ordinary media');
+    });
+
+    test('a signed-in viewer asks getRoomPlayInfo, not the guest gateway', () async {
+      final vault = MemoryCookieVault()..set('bilibili', 'buvid3=own; SESSDATA=s');
+      addTearDown(vault.dispose);
+      final setup = _setup(['S07-guest-qn0', 'S07-guest-qn10000'], cookies: vault, storedUid: () => 42);
+      final room = LiveRoom(platform: 'bilibili', roomId: '42062');
+      final qualities = await setup.site.getPlayQualities(detail: room);
+      expect(qualities.map((quality) => quality.gateway), everyElement(isFalse));
+      await setup.site.resolvePlayUrls(detail: room, quality: qualities.first);
+      expect(_count(setup.http, _gateway), 0);
     });
 
     test('a room opened by its short id plays by its long id', () async {

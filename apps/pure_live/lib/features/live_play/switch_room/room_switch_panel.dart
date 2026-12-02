@@ -18,6 +18,7 @@ import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_rotation_dialog.dart';
 import 'package:pure_live/shared/rooms/room_schedule_dialog.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/rooms/saved_queue_add.dart';
 
 /// What the panel needs from the follows: set by the app (`app/app.dart`),
 /// since a feature does not reach into another one.
@@ -127,7 +128,7 @@ class RoomSwitchPanel extends ConsumerStatefulWidget {
   ConsumerState<RoomSwitchPanel> createState() => _RoomSwitchPanelState();
 }
 
-enum _SavedRoomAction { moveUp, moveDown, remove }
+enum _SavedRoomAction { moveUp, moveDown, remove, start }
 
 class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
   StreamSubscription<List<LiveRoom>>? _followsSub;
@@ -255,7 +256,7 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
       showRoomMenu(context, store: ref.read(storeProvider), room: room, onOpen: () => _open(room, const []));
 
   Future<void> _chooseRotation() async {
-    final options = await showRoomRotationOptions(context);
+    final options = await showRoomRotationOptions(context, settings: ref.read(storeProvider).settings);
     if (mounted && options != null) widget.onStartRotation?.call(_saved, options);
   }
 
@@ -280,6 +281,12 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
       builder: (context) => SimpleDialog(
         title: Text(i18n('room_switch_saved')),
         children: [
+          if (widget.onStartRotation != null && _saved.length > 1)
+            SimpleDialogOption(
+              key: const ValueKey('queue-start-from-room'),
+              onPressed: () => Navigator.pop(context, _SavedRoomAction.start),
+              child: Text(i18n('room_rotation_start')),
+            ),
           if (index > 0)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(context, _SavedRoomAction.moveUp),
@@ -298,6 +305,16 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
       ),
     );
     if (!mounted || action == null) return;
+    if (action == _SavedRoomAction.start) {
+      final options = await showRoomRotationOptions(context, settings: ref.read(storeProvider).settings);
+      if (!mounted || options == null || _saved.length < 2 || !_saved.any(room.hasSameIdentity)) return;
+      final rooms = List<LiveRoom>.unmodifiable(_saved);
+      final pick = widget.onPick;
+      final start = widget.onStartRotation;
+      pick(room, rooms);
+      start?.call(rooms, options);
+      return;
+    }
     final position = _saved.indexWhere(room.hasSameIdentity);
     if (position < 0) return;
     final store = ref.read(storeProvider).savedRoomQueue;
@@ -306,6 +323,7 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
         _SavedRoomAction.moveUp => store.move(room, position - 1),
         _SavedRoomAction.moveDown => store.move(room, position + 1),
         _SavedRoomAction.remove => store.remove(room),
+        _SavedRoomAction.start => Future.value(false),
       };
       if (!changed && mounted) AppNavigator.toast(i18n('room_switch_saved_edit_failed'));
     } on Object {
@@ -409,6 +427,11 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
                     ),
                   ),
                   TextButton(
+                    key: const ValueKey('switch-saved-add-many'),
+                    onPressed: () => unawaited(showSavedQueueAdd(context, sourceRooms: widget.source)),
+                    child: Text(i18n('room_queue_pick_many')),
+                  ),
+                  TextButton(
                     key: const ValueKey('switch-saved-schedule'),
                     onPressed: () => unawaited(
                       showRoomAppointmentMenu(context, ref.read(storeProvider).roomSchedules, widget.controller.room),
@@ -420,7 +443,7 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
                       key: const ValueKey('switch-saved-rotation'),
                       onPressed: widget.rotationActive
                           ? widget.onStopRotation
-                          : _saved.length > 1 && _saved.any(widget.controller.room.hasSameIdentity)
+                          : _saved.length > 1
                           ? () => unawaited(_chooseRotation())
                           : null,
                       child: Text(i18n(widget.rotationActive ? 'room_rotation_stop' : 'room_rotation_start')),

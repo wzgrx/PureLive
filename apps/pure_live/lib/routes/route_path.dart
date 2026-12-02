@@ -95,6 +95,9 @@ abstract final class RoutePath {
   /// Toolbox (open a link).
   static const kToolbox = '/tool_box';
 
+  /// Anonymous ordinary-video discovery across supported platforms.
+  static const kVideoCatalog = '/video_catalog';
+
   /// Official Douyu videos and replay sessions.
   static const kDouyuVod = '/douyu_vod';
 

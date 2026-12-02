@@ -23,6 +23,8 @@ import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
 import 'package:pure_live/shared/danmaku/danmaku_templates.dart';
 import 'package:pure_live/shared/danmaku/pip_danmaku_settings.dart';
 import 'package:pure_live/shared/permission_prompts.dart';
+import 'package:pure_live/shared/rooms/auto_room_fallback.dart';
+import 'package:pure_live/shared/rooms/auto_room_fallback_dialog.dart';
 
 // The rows of the playback pages that draw more than a plain switch, slider
 // or choice (docs/A-界面设计/A11-设置界面/A11.3-播放): the video page, the player page, the
@@ -884,6 +886,53 @@ class PipDanmakuPreviewBinding extends ConsumerWidget {
         currentRefreshRate: display?.currentRefreshRate,
         pip: true,
       ),
+    );
+  }
+}
+
+/// Secondary candidate source, edited through ordinary/native option presenters.
+class AutoRoomFallbackTile extends ConsumerStatefulWidget {
+  /// Draws the catalogue entry.
+  const new({required this.entry, super.key});
+
+  /// Search/reset metadata and the visible title.
+  final SettingsEntry entry;
+  @override
+  ConsumerState<AutoRoomFallbackTile> createState() => _AutoRoomFallbackTileState();
+}
+
+class _AutoRoomFallbackTileState extends ConsumerState<AutoRoomFallbackTile> {
+  bool _busy = false;
+  bool _fetching = false;
+  Future<void> _choose() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final store = ref.read(storeProvider);
+      final source = await chooseAutoRoomFallback(
+        context,
+        store: store,
+        sites: ref.read(sitesProvider),
+        loadingChanged: (value) {
+          if (mounted) setState(() => _fetching = value);
+        },
+      );
+      if (!mounted || source == null) return;
+      await store.settings.set(Settings.autoSwitchFallback, source.toJson());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final source = AutoRoomFallback.fromJson(watchSetting(ref, Settings.autoSwitchFallback));
+    return SettingActionTile(
+      entry: widget.entry,
+      icon: AppIcons.switchRoom,
+      subtitle: autoRoomFallbackLabel(source),
+      busy: _fetching,
+      onTap: () => unawaited(_choose()),
     );
   }
 }

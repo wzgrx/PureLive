@@ -59,6 +59,38 @@ List<Map<String, dynamic>> _entries(String name) {
 String _channel(Map<String, Object?> fields) => jsonEncode({'CHANNEL': fields});
 
 void main() {
+  test('issue262: translated nonempty titles are preferred for normal and restricted rooms', () {
+    for (final result in [1, -6, -8, -14]) {
+      final room = SoopApi.roomDetail(
+        _channel({'RESULT': result, 'TITLE': '한국어', 'TITLE_TRANSLATE': '中文 &amp; 标题', 'VIEWPRESET': []}),
+        requestedId: 'demo',
+        now: _now,
+      );
+      expect(room.title, '中文 & 标题');
+    }
+  });
+
+  test('issue262: missing, malformed or blank translation retains original title', () {
+    for (final translated in [
+      null,
+      '',
+      '   ',
+      '&nbsp;',
+      42,
+      {'zh': 'wrong shape'},
+    ]) {
+      final room = SoopApi.roomDetail(
+        _channel({'RESULT': 1, 'TITLE': '한국어 &amp; 원본 ', 'TITLE_TRANSLATE': translated, 'VIEWPRESET': []}),
+        requestedId: 'demo',
+        now: _now,
+      );
+      expect(room.title, '한국어 & 원본 ');
+    }
+    expect(SoopApi.apiHeaders(language: 'zh-CN')['accept-language'], 'zh-CN,zh;q=0.9');
+    expect(SoopApi.apiHeaders(language: 'en')['accept-language'], 'en');
+    expect(SoopApi.apiHeaders(language: 'zh-CN\r\nInjected: value').containsKey('accept-language'), isFalse);
+  });
+
   group('S01 catalog', () {
     for (var page = 1; page <= 5; page++) {
       test('page $page: the areas 3.x listed', () {
@@ -96,12 +128,16 @@ void main() {
   });
 
   group('lists', () {
-    for (final (name, area) in [('S02-area-p1', '토크/캠방'), ('S02-area-short', 'FC 온라인')]) {
+    for (final (name, area, areaId) in [
+      ('S02-area-p1', '토크/캠방', '00130000'),
+      ('S02-area-short', 'FC 온라인', '00040070'),
+    ]) {
       test('$name: the rooms 3.x listed, the area named as asked', () {
         final fixture = _sample(name);
         final rooms = SoopApi.areaRooms(fixture.body, areaName: area, status: fixture.status);
         _expectRooms(rooms, _legacy(name)['rooms'], reason: name);
         expect(rooms.every((room) => room.area == area && room.isLiveNow), isTrue);
+        expect(rooms.map((room) => room.areaId).toSet(), {areaId}, reason: 'broad_cate_no zero-padded');
       });
     }
 
@@ -447,6 +483,15 @@ void main() {
         room.startedAt,
         fixture.capturedAt.subtract(const Duration(seconds: 9694)).copyWith(microsecond: 0, millisecond: 0),
       );
+    });
+
+    test('the room area id is padded to the catalog’s category_no', () {
+      final room = SoopApi.roomDetail(
+        _channel({'RESULT': 1, 'BNO': '1', 'broad_cate_no': '130000'}),
+        requestedId: 'ab12',
+        now: _now,
+      );
+      expect(room.areaId, '00130000', reason: 'player API gives 130000; the area page takes 00130000');
     });
 
     test('RESULT 1 restrictions: a password before subscribers only before adult; none when all are clear', () {

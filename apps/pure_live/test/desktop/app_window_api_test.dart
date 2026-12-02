@@ -13,6 +13,22 @@ final class _Window extends native.Window {
   bool consumeFirstShow = false;
   int activeShows = 0;
   int inactiveShows = 0;
+  bool nativeButtonsVisible = true;
+  final chromeCalls = <String>[];
+  @override
+  set title(String value) {}
+  @override
+  set titleBarStyle(native.TitleBarStyle value) {
+    chromeCalls.add('style:${value.name}');
+    nativeButtonsVisible = value != native.TitleBarStyle.hidden;
+  }
+
+  @override
+  set isWindowControlButtonsVisible(bool value) {
+    chromeCalls.add('buttons:$value');
+    nativeButtonsVisible = value;
+  }
+
   @override
   bool get isMinimized => false;
   @override
@@ -28,6 +44,7 @@ final class _Window extends native.Window {
   @override
   void show() {
     activeShows++;
+    chromeCalls.add('show');
     _show();
   }
 
@@ -78,6 +95,17 @@ final class _Shell with AppWindowListener {
 }
 
 void main() {
+  test('explicit macOS startup controls are restored after hiding the title bar and before show', () async {
+    final window = _Window();
+    final host = AppWindowApi(resolve: () => window, listen: (_) => 1, unlisten: (_) {});
+    await host.waitUntilReadyToShow(
+      const AppWindowOptions(titleBarStyle: TitleBarStyle.hidden, windowButtonVisibility: true),
+    );
+    await host.show();
+    expect(window.nativeButtonsVisible, isTrue);
+    expect(window.chromeCalls, ['style:hidden', 'buttons:true', 'show']);
+  });
+
   for (final inactive in [false, true]) {
     test('explicit show survives a hidden first native show: inactive=$inactive', () async {
       final window = _Window()..consumeFirstShow = true;

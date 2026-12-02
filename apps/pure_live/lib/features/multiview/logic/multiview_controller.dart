@@ -17,8 +17,11 @@ import 'package:pure_live/shared/danmaku/gift_flights.dart';
 import 'package:pure_live/shared/rooms/auto_room_switch.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/play_quality.dart';
+import 'package:pure_live/shared/rooms/playback_interruption.dart';
 import 'package:pure_live/shared/rooms/room_gain.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+
+part 'multiview_chat.dart';
 
 /// The arrangements of the multi-view grid (3.x `MultiviewLayout`).
 enum MultiviewLayout {
@@ -27,6 +30,9 @@ enum MultiviewLayout {
 
   /// Two side by side.
   dual,
+
+  /// Two pictures explicitly stacked, independent of screen orientation.
+  stacked,
 
   /// Two by two.
   quad,
@@ -40,19 +46,29 @@ enum MultiviewLayout {
   /// Cells the layout starts with.
   int get capacity => switch (this) {
     MultiviewLayout.single => 1,
-    MultiviewLayout.dual => 2,
+    MultiviewLayout.dual || MultiviewLayout.stacked => 2,
     MultiviewLayout.quad || MultiviewLayout.focus || MultiviewLayout.vertical => 4,
   };
 
   /// Columns of the plain grid.
-  int get columns => this == MultiviewLayout.single || this == MultiviewLayout.vertical ? 1 : 2;
+  int get columns =>
+      this == MultiviewLayout.single || this == MultiviewLayout.vertical || this == MultiviewLayout.stacked ? 1 : 2;
 
   /// Rows of the plain grid.
   int get rows => switch (this) {
     MultiviewLayout.vertical => 4,
-    MultiviewLayout.quad || MultiviewLayout.focus => 2,
+    MultiviewLayout.quad || MultiviewLayout.focus || MultiviewLayout.stacked => 2,
     _ => 1,
   };
+}
+
+/// Which independently owned cells receive visible flying messages.
+enum MultiviewDanmakuScope {
+  /// Preserve the existing selected-cell behavior.
+  selected,
+
+  /// Every enabled, playing cell keeps its own connection and filter.
+  all,
 }
 
 /// Where a cell is (3.x `MultiviewCellStatus`; the playing state itself is
@@ -102,6 +118,17 @@ final class MultiviewCell {
   List<LivePlayQuality> _qualities = const [];
   int _qualityIndex = 0;
   bool _switching = false;
+  bool _danmakuEnabled = true;
+  int? _fitIndex;
+
+  /// Null follows the global fit; explicit choices affect only this cell.
+  int? get fitIndex => _fitIndex;
+  late final _CellDanmaku _chat;
+
+  /// This cell's independent flying-message opt-in.
+  bool get danmakuEnabled => _danmakuEnabled;
+  bool _interruptionNeedsReload = false;
+  LivePlayQuality? _requestedQuality;
   double _volume = 1;
   int _epoch = 0;
   final Map<String, int> _roomInfoVersions = {};
@@ -177,11 +204,15 @@ class MultiviewController extends ChangeNotifier {
     this.mobile = false,
     this.persistSession = true,
     this.allowAudioMix = true,
+    this.preferLowQuality = false,
     MultiviewLayout initialLayout = MultiviewLayout.quad,
     int? maxCells,
     this.toast,
     this.danmakuStartTimeout = const Duration(seconds: 30),
     this.emotes,
+    PlaybackInterruptionRegistry? interruptions,
+    this.mayActInForeground,
+    this.mayAutomaticallySwitch,
     DateTime Function()? now,
   }) : maxCells = maxCells ?? (mobile ? MultiviewLayout.focus.capacity : desktopMaxCells),
        _layout = initialLayout,
@@ -192,7 +223,51 @@ class MultiviewController extends ChangeNotifier {
     _mixAudio = allowAudioMix && store.settings.get(Settings.multiviewMixAudio);
     _filter = DanmakuMessageFilter(clock: _now);
     _cells.addAll([for (var i = 0; i < _layout.capacity; i++) _newCell()]);
+    _unregisterInterruption = interruptions?.register(resource: this, owner: this, suspend: suspendPlayback);
   }
+
+  /// Route/lifecycle authorization for automatic switches and interruption
+  /// restorations. Existing manual/background audio behavior remains separate.
+  final bool Function()? mayActInForeground;
+
+  /// Automatic room replacement additionally waits for popup editors to close.
+  final bool Function()? mayAutomaticallySwitch;
+  final Set<MultiviewCell> _restoringMediaCells = {};
+
+  /// Cancels fresh restoration work when its original foreground owner is lost.
+  void reevaluateForegroundPolicy() {
+    if (_disposed) return;
+    final allowed = mayActInForeground?.call() ?? true;
+    final maySwitch = mayAutomaticallySwitch?.call() ?? true;
+    if (!allowed && _restoringMediaCells.isNotEmpty) {
+      final cells = _restoringMediaCells.toList();
+      _restoringMediaCells.clear();
+      for (final cell in cells) {
+        cell
+          .._epoch += 1
+          .._opens += 1
+          .._interruptionNeedsReload = true
+          .._stage = cell._session == null ? CellStage.failed : CellStage.playing;
+        cell._scope?.cancel();
+        cell._scope = null;
+        if (cell._session case final session?) unawaited(session.stop());
+      }
+      _notify();
+    }
+    for (final cell in _cells) {
+      cell._autoSwitch.suspend(value: _interrupted || !allowed || !maySwitch);
+    }
+    unawaited(_syncDanmaku());
+  }
+
+  void Function()? _unregisterInterruption;
+  bool _interrupted = false;
+  _MultiviewInterruption? _interruptionSnapshot;
+  final Set<MultiviewCell> _deferredAssignments = {};
+  final Map<MultiviewCell, double> _interruptionVolumes = {};
+
+  /// Every cell, including a resolver without a native session, is fenced.
+  bool get interruptionHeld => _interrupted;
 
   /// The bundled emoticon lists, for "屏蔽只有表情的弹幕" and "屏蔽超长弹幕"
   /// (D02.2 c3, as the room); null knows only the codes a message names and
@@ -237,6 +312,9 @@ class MultiviewController extends ChangeNotifier {
   /// Most cells the focus layout may grow to.
   final int maxCells;
 
+  /// Resource-conscious TV starts; explicit per-cell choices remain preferred.
+  final bool preferLowQuality;
+
   /// Shows a short message.
   final void Function(String message)? toast;
 
@@ -252,15 +330,6 @@ class MultiviewController extends ChangeNotifier {
   final StreamController<LiveMessage> _flying = StreamController.broadcast(sync: true);
   final StreamController<LiveRetraction> _retractions = StreamController.broadcast(sync: true);
 
-  /// The selected cell's gifts that fly ("飞行弹幕显示礼物", A08.12; 3.x's cells
-  /// and v4 before it dropped gifts).
-  late final GiftFlights _giftFlights = GiftFlights(
-    clock: _now,
-    emit: (message) {
-      if (!_disposed && store.settings.get(Settings.danmakuShowGifts)) _flying.add(message);
-    },
-    streamer: () => _cells.isEmpty ? '' : _cells[selectedIndex].room?.nick ?? '',
-  );
   int _nextCellId = 0;
   MultiviewLayout _layout;
   int _focused = 0;
@@ -269,13 +338,10 @@ class MultiviewController extends ChangeNotifier {
   bool _mixAudio = false;
   bool _smallCellsLowQuality = false;
   bool _danmakuEnabled = false;
+  MultiviewDanmakuScope _danmakuScope = MultiviewDanmakuScope.selected;
   bool _disposed = false;
   bool _restoring = false;
   List<LiveRoom?> _savedRooms = const [];
-  DanmakuConnection? _danmaku;
-  StreamSubscription<DanmakuEvent>? _danmakuEvents;
-  String? _danmakuKey;
-  int _danmakuEpoch = 0;
 
   /// The cookie refusals heard, one per platform however many cells show
   /// it (B-7, E06.2 c4).
@@ -283,6 +349,7 @@ class MultiviewController extends ChangeNotifier {
 
   MultiviewCell _newCell() {
     final cell = MultiviewCell._(_nextCellId++);
+    cell._chat = _CellDanmaku(this, cell);
     cell._autoSwitch = AutoRoomSwitch(
       store: store,
       onRefresh: () async {
@@ -292,7 +359,12 @@ class MultiviewController extends ChangeNotifier {
       },
       siteOf: siteOf,
       group: _autoGroup,
-      maySwitch: () => !_disposed && _cells.contains(cell),
+      maySwitch: () =>
+          !_disposed &&
+          !_interrupted &&
+          _cells.contains(cell) &&
+          (mayActInForeground?.call() ?? true) &&
+          (mayAutomaticallySwitch?.call() ?? true),
       onSwitch: (next) {
         final index = _cells.indexOf(cell);
         if (index >= 0) unawaited(assign(index, next, automatic: true));
@@ -321,7 +393,11 @@ class MultiviewController extends ChangeNotifier {
     if (!store.settings.get(Settings.autoSwitchLiveFollows) || room == null || site == null || !cell.playing) return;
     if (!cell.playback.isActive || cell.playback.onDemand) return;
     try {
-      final detail = await site.getRoomDetail(roomId: room.roomId).timeout(const Duration(seconds: 10));
+      final detail =
+          await (site is LiveSiteSelectedRoomResolver
+                  ? (site as LiveSiteSelectedRoomResolver).getSelectedRoomDetail(room, refresh: true)
+                  : site.getRoomDetail(roomId: room.roomId))
+              .timeout(const Duration(seconds: 10));
       if (!_current(cell, epoch) || !store.settings.get(Settings.autoSwitchLiveFollows)) return;
       if (detail.isExplicitlyOfflineNow) {
         cell._room = room.mergeFrom(detail);
@@ -365,6 +441,49 @@ class MultiviewController extends ChangeNotifier {
   /// Danmaku fly over the selected cell.
   bool get danmakuEnabled => _danmakuEnabled;
 
+  /// Every cell owns a distinct stream even when selected-only is chosen.
+  MultiviewDanmakuScope get danmakuScope => _danmakuScope;
+
+  /// Whether this index currently has an enabled, supported message target.
+  bool danmakuVisibleIn(int index) => index >= 0 && index < _cells.length && _danmakuTargetFor(_cells[index]) != null;
+
+  /// Stable per-cell messages, never a broadcast fan-out to other cells.
+  Stream<LiveMessage> flyingFor(int index) => _cells[index]._chat.messages.stream;
+
+  /// Retractions are scoped to their original room/connection too.
+  Stream<LiveRetraction> retractionsFor(int index) => _cells[index]._chat.retractions.stream;
+
+  /// Chooses the network/visibility scope without changing audio focus.
+  void setDanmakuScope(MultiviewDanmakuScope scope) {
+    if (_disposed || scope == _danmakuScope) return;
+    _danmakuScope = scope;
+    _notify();
+    unawaited(_syncDanmaku());
+    unawaited(_save());
+  }
+
+  /// Each cell can independently opt out while all-cell scope is active.
+  void setCellDanmakuEnabled(int index, {required bool enabled}) {
+    if (_disposed || index < 0 || index >= _cells.length || _cells[index]._danmakuEnabled == enabled) return;
+    _cells[index]._danmakuEnabled = enabled;
+    _notify();
+    unawaited(_syncDanmaku());
+    unawaited(_save());
+  }
+
+  /// The active fit, including a per-cell override without global mutation.
+  int fitIndexFor(int index) => _cells[index]._fitIndex ?? store.settings.get(Settings.videoFitIndex);
+
+  /// Changes geometry without reopening or replacing the native session.
+  void setCellFit(int index, int? value) {
+    if (_disposed || index < 0 || index >= _cells.length) return;
+    final fit = value == null ? null : Settings.videoFitIndex.read(value);
+    if (_cells[index]._fitIndex == fit) return;
+    _cells[index]._fitIndex = fit;
+    _notify();
+    unawaited(_save());
+  }
+
   /// Whether the focus layout may get another small cell.
   bool get canAddCell => _layout == MultiviewLayout.focus && _cells.length < maxCells;
 
@@ -382,10 +501,16 @@ class MultiviewController extends ChangeNotifier {
     if (!_disposed) {
       _cells.forEach(_syncAutoSwitch);
       notifyListeners();
+      unawaited(_syncDanmaku());
     }
   }
 
-  bool _current(MultiviewCell cell, int epoch) => !_disposed && cell._epoch == epoch && _cells.contains(cell);
+  bool _current(MultiviewCell cell, int epoch) =>
+      !_disposed &&
+      !_interrupted &&
+      cell._epoch == epoch &&
+      _cells.contains(cell) &&
+      (!_restoringMediaCells.contains(cell) || (mayActInForeground?.call() ?? true));
 
   /// Reads the last arrangement and follows the danmaku filters.
   Future<void> start() async {
@@ -430,7 +555,7 @@ class MultiviewController extends ChangeNotifier {
     final keywords = await store.blockLists.list(BlockKind.keyword);
     final users = await store.blockLists.list(BlockKind.user);
     if (_disposed) return;
-    _filter.settings = DanmakuFilterSettings(
+    final filterSettings = DanmakuFilterSettings(
       collapseRepeated: settings.get(Settings.collapseRepeatedDanmaku),
       repeatedWindowSeconds: settings.get(Settings.repeatedDanmakuWindowSeconds),
       similarityEnabled: settings.get(Settings.enableDanmakuSimilarityFilter),
@@ -447,6 +572,10 @@ class MultiviewController extends ChangeNotifier {
       minFansLevel: settings.get(Settings.danmakuMinFansLevel),
       filterSuspectedAutomated: settings.get(Settings.filterDouyuSuspectedAutomatedMessages),
     );
+    _filter.settings = filterSettings;
+    for (final cell in _cells) {
+      cell._chat.filter.settings = filterSettings;
+    }
   }
 
   // ---- the last arrangement ----
@@ -459,9 +588,19 @@ class MultiviewController extends ChangeNotifier {
       if (json is! Map<String, Object?>) return;
       _smallCellsLowQuality = json['smallCellsLowQuality'] == true;
       _danmakuEnabled = json['danmaku'] == true;
+      _danmakuScope = MultiviewDanmakuScope.values.asNameMap()[json['danmakuScope']] ?? MultiviewDanmakuScope.selected;
       final layout = MultiviewLayout.values.asNameMap()[json['layout']];
       if (layout != null && layout != _layout && _cells.every((cell) => cell.stage == CellStage.empty)) {
         await setLayout(layout, save: false);
+      }
+      if (json['cellOptions'] case final List<Object?> options) {
+        for (var i = 0; i < options.length && i < _cells.length; i++) {
+          if (options[i] case final Map<String, Object?> option) {
+            _cells[i]._danmakuEnabled = option['danmaku'] != false;
+            final fit = option['fit'];
+            if (fit is int) _cells[i]._fitIndex = Settings.videoFitIndex.read(fit);
+          }
+        }
       }
       final rooms = json['rooms'];
       if (rooms is List<Object?> && _cells.every((cell) => cell.stage == CellStage.empty)) {
@@ -492,6 +631,12 @@ class MultiviewController extends ChangeNotifier {
       'layout': _layout.name,
       'smallCellsLowQuality': _smallCellsLowQuality,
       'danmaku': _danmakuEnabled,
+      if (_danmakuScope != MultiviewDanmakuScope.selected) 'danmakuScope': _danmakuScope.name,
+      if (_cells.any((cell) => !cell._danmakuEnabled || cell._fitIndex != null))
+        'cellOptions': [
+          for (final cell in _cells)
+            {'danmaku': cell._danmakuEnabled, if (cell._fitIndex != null) 'fit': cell._fitIndex},
+        ],
       'rooms': [
         for (final cell in _cells)
           if (cell.room case final room? when cell.stage != CellStage.empty) _cardFields(room) else null,
@@ -615,10 +760,32 @@ class MultiviewController extends ChangeNotifier {
   }
 
   /// Fetches and plays [picked] in cell [index], preserving audio focus for automatic changes.
-  Future<void> assign(int index, LiveRoom picked, {bool automatic = false}) async {
+  Future<void> assign(int index, LiveRoom picked, {bool automatic = false, LivePlayQuality? preferredQuality}) async {
     if (_disposed || index < 0 || index >= _cells.length) return;
     final cell = _cells[index];
-    cell._autoSwitch.setRoom(picked, automatic: automatic);
+    if (_interrupted) {
+      if (!automatic) {
+        cell
+          .._epoch += 1
+          .._scope?.cancel()
+          .._scope = null
+          .._room = picked
+          .._site = siteOf(picked.platform)
+          .._stage = CellStage.resolving
+          .._failure = null
+          .._qualities = const []
+          .._volume = _roomVolume(picked)
+          .._interruptionNeedsReload = true;
+        _deferredAssignments.add(cell);
+        _notify();
+      }
+      return;
+    }
+    final wanted = preferredQuality ?? (cell.room?.identityKey == picked.identityKey ? cell._requestedQuality : null);
+    cell
+      .._requestedQuality = wanted
+      .._interruptionNeedsReload = false
+      .._autoSwitch.setRoom(picked, automatic: automatic);
     final volume = automatic ? cell._volume : _roomVolume(picked);
     final epoch = ++cell._epoch;
     cell._scope?.cancel();
@@ -649,6 +816,7 @@ class MultiviewController extends ChangeNotifier {
     final LiveRoom detail;
     try {
       detail = switch (site) {
+        final LiveSiteSelectedRoomResolver selected => await selected.getSelectedRoomDetail(picked),
         final LiveSiteRecordRoomResolver strict => await strict.getRoomDetailForRecording(roomId: picked.roomId),
         _ => await site.getRoomDetail(roomId: picked.roomId),
       };
@@ -669,7 +837,15 @@ class MultiviewController extends ChangeNotifier {
       unawaited(_save());
       return;
     }
-    await _play(cell, epoch, site, room, preserveAudioFocus: automatic, preservePause: automatic);
+    await _play(
+      cell,
+      epoch,
+      site,
+      room,
+      preserveAudioFocus: automatic,
+      preservePause: automatic,
+      preferredQuality: wanted,
+    );
   }
 
   /// A carousel cell's "播放轮播" (E06.2 c1, as the live room's): the video
@@ -698,6 +874,7 @@ class MultiviewController extends ChangeNotifier {
     LiveRoom room, {
     bool preserveAudioFocus = false,
     bool preservePause = false,
+    LivePlayQuality? preferredQuality,
   }) async {
     final scope = cell._scope = LiveQualityDiscoveryScope();
     final List<LivePlayQuality> found;
@@ -716,9 +893,15 @@ class MultiviewController extends ChangeNotifier {
       _fail(cell, StreamUnavailable(site.id, 'no qualities'));
       return;
     }
+    if (preferredQuality?.manualOnly == true && !found.any((q) => q.selectionId == preferredQuality!.selectionId)) {
+      found.add(preferredQuality!);
+    }
     cell._qualities = found;
     final small = _layout == MultiviewLayout.focus && _cells.indexOf(cell) != _focused;
-    final quality = _smallCellsLowQuality && small ? found.length - 1 : _normalQuality(cell);
+    final kept = preferredQuality == null ? -1 : found.indexWhere((q) => q.selectionId == preferredQuality.selectionId);
+    final quality = kept >= 0
+        ? kept
+        : (_smallCellsLowQuality && small ? defaultQualityIndex(found, '流畅') : _normalQuality(cell));
     final opened = await _openQuality(cell, quality, epoch, manual: false, preservePause: preservePause);
     if (!opened || !_current(cell, epoch)) return;
     final position = _cells.indexOf(cell);
@@ -735,7 +918,7 @@ class MultiviewController extends ChangeNotifier {
 
   int _normalQuality(MultiviewCell cell) => defaultQualityIndex(
     cell.qualities,
-    store.settings.get(Settings.preferResolution),
+    preferLowQuality && _layout != MultiviewLayout.single ? '流畅' : store.settings.get(Settings.preferResolution),
     codec: store.settings.get(Settings.preferredVideoCodec),
   );
 
@@ -813,6 +996,7 @@ class MultiviewController extends ChangeNotifier {
     cell
       .._qualities = List.unmodifiable(List.of(cell._qualities)..[playing] = applied)
       .._qualityIndex = playing
+      .._requestedQuality = applied
       .._stage = CellStage.playing
       .._failure = null;
     final opened = ++cell._opens;
@@ -861,7 +1045,8 @@ class MultiviewController extends ChangeNotifier {
       if (at != cell._qualityIndex ||
           shown.quality != served.quality ||
           '${shown.selectionId}' != '${served.selectionId}' ||
-          shown.isPlaybackUnconfirmed != served.isPlaybackUnconfirmed) {
+          shown.isPlaybackUnconfirmed != served.isPlaybackUnconfirmed ||
+          shown.gateway != served.gateway) {
         cell
           .._qualities = List.unmodifiable(List.of(cell._qualities)..[at] = served)
           .._qualityIndex = at;
@@ -927,7 +1112,21 @@ class MultiviewController extends ChangeNotifier {
   /// Pauses or resumes cell [index].
   Future<void> togglePlay(int index) async {
     if (index < 0 || index >= _cells.length) return;
-    final session = _cells[index]._session;
+    final cell = _cells[index];
+    final session = cell._session;
+    if (_interrupted) {
+      await session?.pause();
+      return;
+    }
+    if (cell._interruptionNeedsReload && cell.room != null) {
+      await assign(
+        index,
+        cell.room!,
+        automatic: true,
+        preferredQuality: cell.qualities.elementAtOrNull(cell.qualityIndex),
+      );
+      return;
+    }
     if (session == null || !_cells[index].playing) return;
     await session.togglePlayPause();
   }
@@ -935,7 +1134,7 @@ class MultiviewController extends ChangeNotifier {
   /// Plays cell [index] again: the stream when only playback failed, else
   /// the whole room (the retry and refresh buttons).
   Future<void> retry(int index, {bool reload = false}) async {
-    if (index < 0 || index >= _cells.length) return;
+    if (_interrupted || index < 0 || index >= _cells.length) return;
     final cell = _cells[index];
     final room = cell.room;
     if (room == null) return;
@@ -948,32 +1147,140 @@ class MultiviewController extends ChangeNotifier {
       await session.retry();
       return;
     }
-    await assign(index, room);
+    await assign(index, room, preferredQuality: cell.qualities.elementAtOrNull(cell.qualityIndex));
   }
 
-  /// Pauses every cell that plays (the live room opens on top); returns the
-  /// cells to resume with [resumeCells].
-  Future<Set<int>> pauseAll() async {
+  /// Fences resolving cells before awaiting any native release. The returned
+  /// lease restores only the same cell/room/session/generation, never bare IDs.
+  Future<PlaybackInterruptionRestore?> suspendPlayback() async {
+    if (_disposed || _interrupted) return null;
+    _interrupted = true;
+    final snapshots = <_CellInterruption>[];
+    final barriers = <Future<void>>[];
     for (final cell in _cells) {
       cell._autoSwitch.suspend(value: true);
-    }
-    final paused = <int>{};
-    for (final cell in _cells) {
+      final room = cell.room;
+      if (room == null) continue;
       final session = cell._session;
-      if (session == null || !cell.playing || !session.state.isActive) continue;
-      paused.add(cell.id);
-      await session.pause();
+      final stage = cell._stage;
+      final paused =
+          session?.state.status == PlaybackStatus.paused || session?.state.status == PlaybackStatus.completed;
+      final quality = cell._qualities.elementAtOrNull(cell._qualityIndex) ?? cell._requestedQuality;
+      final position = session?.state.position ?? Duration.zero;
+      final lineId = session?.state.line?.lineId;
+      cell
+        .._epoch += 1
+        .._opens += 1
+        .._switching = false
+        .._interruptionNeedsReload = true;
+      final hold = session?.beginInterruption();
+      snapshots.add(
+        _CellInterruption(
+          cell: cell,
+          epoch: cell._epoch,
+          key: room.identityKey,
+          session: session,
+          token: hold?.token,
+          room: room,
+          stage: stage,
+          paused: paused,
+          reload: stage == CellStage.resolving || cell.playing,
+          quality: quality,
+          position: position,
+          lineId: lineId,
+        ),
+      );
+      if (hold != null) barriers.add(hold.barrier);
+      if (cell._scope case final scope?) {
+        barriers.add(scope.close());
+        cell._scope = null;
+      }
     }
-    return paused;
+    final snapshot = _MultiviewInterruption(snapshots);
+    _interruptionSnapshot = snapshot;
+    for (final cell in _cells) {
+      barriers.add(cell._chat.suspend());
+    }
+    _notify();
+    try {
+      await Future.wait(barriers);
+    } on Object {
+      await _restoreInterruption(snapshot, false);
+      rethrow;
+    }
+    Future<void> restore(bool resume) => _restoreInterruption(snapshot, resume);
+    return restore;
   }
 
-  /// Resumes the cells [pauseAll] paused that still show the same stream.
-  Future<void> resumeCells(Set<int> ids) async {
-    for (final cell in _cells) {
-      cell._autoSwitch.suspend(value: false);
-      final session = cell._session;
-      if (session == null || !cell.playing || !ids.contains(cell.id)) continue;
-      if (session.state.status == PlaybackStatus.paused) await session.resume();
+  Future<void> _restoreInterruption(_MultiviewInterruption snapshot, bool resume) async {
+    if (!identical(_interruptionSnapshot, snapshot)) return;
+    final pending = <_CellInterruption>[];
+    for (final saved in snapshot.cells) {
+      final allowed = saved.token == null || saved.session!.endInterruption(saved.token!);
+      final cell = saved.cell;
+      final current =
+          !_disposed &&
+          _cells.contains(cell) &&
+          cell._epoch == saved.epoch &&
+          cell.room?.identityKey == saved.key &&
+          identical(cell._session, saved.session);
+      if (current && resume && allowed && saved.reload && (mayActInForeground?.call() ?? true)) {
+        pending.add(saved);
+        _interruptionVolumes[cell] = 0;
+        cell._stage = CellStage.resolving;
+      } else if (current && !saved.reload) {
+        cell._stage = saved.stage;
+      }
+    }
+    final deferred = _deferredAssignments.toList();
+    _deferredAssignments.clear();
+    _interruptionSnapshot = null;
+    _interrupted = false;
+    if (_disposed) return;
+    try {
+      for (final saved in pending) {
+        final cell = saved.cell;
+        final index = _cells.indexOf(cell);
+        if (index < 0 || cell._epoch != saved.epoch || cell.room?.identityKey != saved.key) continue;
+        _restoringMediaCells.add(cell);
+        await assign(index, saved.room, automatic: true, preferredQuality: saved.quality);
+        final session = cell._session;
+        if (_disposed ||
+            _interrupted ||
+            !_cells.contains(cell) ||
+            cell._epoch != saved.epoch + 1 ||
+            cell.room?.identityKey != saved.key ||
+            session == null ||
+            !(mayActInForeground?.call() ?? true)) {
+          continue;
+        }
+        if (saved.room.isRecord && saved.position > Duration.zero) await session.seek(saved.position);
+        if (saved.lineId case final id?) {
+          final sources = session.plan?.sources ?? const <PlaybackSource>[];
+          final line = sources.indexWhere((source) => source is LineSource && source.line.lineId == id);
+          if (line > 0) await session.selectLine(line);
+        }
+        if (saved.paused) await session.pause();
+        cell._interruptionNeedsReload = false;
+      }
+      if (resume) {
+        for (final cell in deferred) {
+          final index = _cells.indexOf(cell);
+          final room = cell.room;
+          if (index >= 0 && room != null) await assign(index, room);
+        }
+      }
+    } finally {
+      _restoringMediaCells.clear();
+      _interruptionVolumes.clear();
+      if (!_disposed && !_interrupted) {
+        for (final cell in _cells) {
+          cell._autoSwitch.suspend(value: false);
+        }
+        _applyVolumes();
+        _notify();
+        await _syncDanmaku();
+      }
     }
   }
 
@@ -992,12 +1299,16 @@ class MultiviewController extends ChangeNotifier {
 
   PlaybackSession? _clear(MultiviewCell cell) {
     cell._autoSwitch.clear();
+    unawaited(cell._chat.suspend());
     cell._cancelAutoPlayback();
     cell._epoch++;
     cell._scope?.cancel();
     cell._scope = null;
+    _deferredAssignments.remove(cell);
     final session = cell._session;
     cell
+      .._requestedQuality = null
+      .._interruptionNeedsReload = false
       .._session = null
       .._room = null
       .._site = null
@@ -1012,7 +1323,7 @@ class MultiviewController extends ChangeNotifier {
   Future<void> _release(MultiviewCell cell) async {
     final session = _clear(cell);
     cell._autoSwitch.dispose();
-    if (session != null) await session.dispose();
+    await Future.wait<void>([cell._chat.dispose(), if (session != null) session.dispose()]);
   }
 
   int? _firstPlaying() {
@@ -1049,7 +1360,7 @@ class MultiviewController extends ChangeNotifier {
   }
 
   double _audibleVolume(MultiviewCell cell) =>
-      !_allMuted && (_mixAudio || _cells.indexOf(cell) == _audio) ? cell._volume : 0;
+      _interruptionVolumes[cell] ?? (!_allMuted && (_mixAudio || _cells.indexOf(cell) == _audio) ? cell._volume : 0);
 
   void _updateMixAudio(bool enabled) {
     if (_disposed || enabled == _mixAudio) return;
@@ -1123,7 +1434,7 @@ class MultiviewController extends ChangeNotifier {
     for (var i = 0; i < _cells.length; i++) {
       final cell = _cells[i];
       if (i == _focused || !cell.playing || cell.qualities.isEmpty) continue;
-      final target = enabled ? cell.qualities.length - 1 : _normalQuality(cell);
+      final target = enabled ? defaultQualityIndex(cell.qualities, '流畅') : _normalQuality(cell);
       if (cell.qualityIndex != target) await _switchQuality(cell, target, manual: false);
     }
   }
@@ -1143,65 +1454,49 @@ class MultiviewController extends ChangeNotifier {
     unawaited(_syncDanmaku());
   }
 
-  LiveRoom? _danmakuTarget() {
-    if (!_danmakuEnabled || _disposed || _cells.isEmpty) return null;
-    final cell = _cells[selectedIndex];
+  LiveRoom? _danmakuTargetFor(MultiviewCell cell) {
+    if (!_danmakuEnabled ||
+        _disposed ||
+        _interrupted ||
+        !_cells.contains(cell) ||
+        !cell._danmakuEnabled ||
+        !(mayActInForeground?.call() ?? true)) {
+      return null;
+    }
+    if (_danmakuScope == MultiviewDanmakuScope.selected && !identical(cell, _cells[selectedIndex])) return null;
     final room = cell.room;
-    if (!cell.playing || room == null || room.danmakuData == null) return null;
-    if (!danmakuSupports(room.platform) || room.platform == SiteIds.iptv) return null;
+    if (!cell.playing ||
+        room == null ||
+        room.danmakuData == null ||
+        !danmakuSupports(room.platform) ||
+        room.platform == SiteIds.iptv) {
+      return null;
+    }
     return room;
   }
 
-  /// Connects the danmaku of the selected cell, or closes it (3.x
-  /// `_syncDanmakuSession`; idempotent).
-  Future<void> _syncDanmaku() async {
-    final target = _danmakuTarget();
-    final key = target?.identityKey;
-    if (key != null && key == _danmakuKey && _danmaku?.status != DanmakuStatus.closed) return;
-    final old = _danmaku;
-    final oldEvents = _danmakuEvents;
-    _danmaku = null;
-    _danmakuEvents = null;
-    _danmakuKey = null;
-    final epoch = ++_danmakuEpoch;
-    _giftFlights.clear();
-    if (old != null) {
-      unawaited(oldEvents?.cancel());
-      unawaited(_guard(old.close, 'danmaku close'));
-    }
-    if (target == null) return;
-    final connection = _danmaku = danmakuFor(target.platform);
-    _danmakuKey = key;
-    _filter = DanmakuMessageFilter(settings: _filter.settings, clock: _now)
-      ..shapeOf = chatTextShaper(emotes, target.platform);
-    _danmakuEvents = connection.events.listen((event) {
-      if (epoch == _danmakuEpoch && !_disposed) _onDanmaku(event);
-    });
-    try {
-      await connection.connect(target.danmakuData).timeout(danmakuStartTimeout);
-    } on Object catch (error, stackTrace) {
-      if (epoch != _danmakuEpoch) return;
-      developer.log('Danmaku start failed', name: 'Multiview', error: error, stackTrace: stackTrace);
-      _danmakuKey = null;
-      await _guard(connection.close, 'danmaku close');
-    }
-  }
+  /// Reconciles independent cell owners; same keys keep their live connection.
+  Future<void> _syncDanmaku() => Future.wait<void>([
+    for (final cell in _cells) _guard(() => cell._chat.sync(_danmakuTargetFor(cell)), 'cell danmaku synchronization'),
+  ]);
 
-  void _onDanmaku(DanmakuEvent event) {
+  void _onCellDanmaku(MultiviewCell cell, _CellDanmaku chat, DanmakuEvent event) {
     if (event is! DanmakuReceived) return;
     final message = event.message;
     switch (message.type) {
       case LiveMessageType.chat:
-        if (_filter.accepts(message)) _flying.add(message);
+        if (chat.filter.accepts(message)) chat.emit(message);
       case LiveMessageType.retraction:
-        if (message.data case final LiveRetraction retraction) _retractions.add(retraction);
+        if (message.data case final LiveRetraction retraction) {
+          chat.retractions.add(retraction);
+          if (identical(cell, _cells[selectedIndex])) _retractions.add(retraction);
+        }
       case LiveMessageType.gift:
-        // A08.12: the same switch, filters and gate as the room's picture.
-        if (store.settings.get(Settings.danmakuShowGifts) && _filter.accepts(message)) _giftFlights.add(message);
+        if (store.settings.get(Settings.danmakuShowGifts) && chat.filter.accepts(message)) chat.gifts.add(message);
       case LiveMessageType.roomInfo:
         if (message.data case final LiveRoomInfoUpdate update) {
-          final cell = _cells.where((cell) => cell.room?.identityKey == _danmakuKey).firstOrNull;
-          if (cell == null || cell.room == null) return;
+          final room = cell.room;
+          if (room == null) return;
           final key = '${update.broadcastId}:${update.section.name}';
           final previous = cell._roomInfoVersions[key];
           if (previous != null && update.version > 0 && update.version <= previous) return;
@@ -1209,7 +1504,7 @@ class MultiviewController extends ChangeNotifier {
             cell._roomInfoVersions.clear();
           }
           cell._roomInfoVersions[key] = update.version;
-          cell._room = cell.room!.copyWith(broadcastInfo: update.applyTo(cell.room!.broadcastInfo));
+          cell._room = room.copyWith(broadcastInfo: update.applyTo(room.broadcastInfo));
           _notify();
         }
       case LiveMessageType.online || LiveMessageType.superChat || LiveMessageType.notice:
@@ -1227,17 +1522,27 @@ class MultiviewController extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_disposed) return;
+    _unregisterInterruption?.call();
+    _unregisterInterruption = null;
+    final snapshot = _interruptionSnapshot;
+    _interruptionSnapshot = null;
+    _interrupted = false;
+    if (snapshot != null) {
+      for (final saved in snapshot.cells) {
+        if (saved.token case final token?) saved.session?.endInterruption(token);
+      }
+    }
+    _deferredAssignments.clear();
+    _interruptionVolumes.clear();
     _disposed = true;
     _autoRefresh?.cancel();
-    _danmakuEpoch++;
     for (final subscription in [..._subscriptions, ..._refusals.values]) {
       unawaited(subscription.cancel());
     }
-    unawaited(_danmakuEvents?.cancel());
-    final danmaku = _danmaku;
-    if (danmaku != null) unawaited(_guard(danmaku.close, 'danmaku close'));
     final releases = <Future<void>>[];
     for (final cell in _cells) {
+      releases.add(cell._chat.dispose());
       final session = _clear(cell);
       cell._autoSwitch.dispose();
       if (session != null) releases.add(session.dispose());
@@ -1245,7 +1550,6 @@ class MultiviewController extends ChangeNotifier {
     final retiring = Future.wait<void>(releases).then((_) {});
     _retirement = retiring;
     unawaited(_guard(() => retiring, 'decoder retirement'));
-    _giftFlights.dispose();
     unawaited(_flying.close());
     unawaited(_retractions.close());
     super.dispose();
@@ -1260,4 +1564,38 @@ List<LivePlayQuality> _normalizeQualities(List<LivePlayQuality> qualities) {
     for (final quality in qualities)
       if (quality.quality.trim().isNotEmpty && seen.add('${quality.selectionId}')) quality,
   ];
+}
+
+final class _MultiviewInterruption {
+  const new(this.cells);
+  final List<_CellInterruption> cells;
+}
+
+final class _CellInterruption {
+  const new({
+    required this.cell,
+    required this.epoch,
+    required this.key,
+    required this.session,
+    required this.token,
+    required this.room,
+    required this.stage,
+    required this.paused,
+    required this.reload,
+    required this.quality,
+    required this.position,
+    required this.lineId,
+  });
+  final MultiviewCell cell;
+  final int epoch;
+  final String key;
+  final PlaybackSession? session;
+  final Object? token;
+  final LiveRoom room;
+  final CellStage stage;
+  final bool paused;
+  final bool reload;
+  final LivePlayQuality? quality;
+  final Duration position;
+  final String? lineId;
 }
