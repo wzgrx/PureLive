@@ -551,16 +551,13 @@ final class DouyinDanmakuConnection extends DanmakuSocketConnection<DouyinDanmak
     // Douyin only sends binary frames.
     final broadcast = _of(session);
     if (data is! List<int> || broadcast == null) return;
-    final roomId = broadcast.args.roomId;
-    // D04.2 c1: one frame carries a batch of envelopes, gzip and a protobuf
-    // each; it is read off this isolate, and its acknowledgement and messages
-    // are answered here in the order the frames arrived.
-    session.decodeFrame(data, (bytes) => DouyinDanmakuProtocol.decode(bytes, roomId: roomId), (frame) {
+    final decoder = _DouyinFrameDecoder(broadcast.args.roomId);
+    session.decodeChatFrame(data, decoder.call, (frame, dispatch) async {
       if (frame.envelopes > 0) broadcast.heard = true;
       if (frame.ack case final ack?) session.send(ack);
-      for (final message in frame.messages) {
+      await dispatch.forEach(frame.messages, (message) {
         if (broadcast.gifts.accept(message)) session.message(message);
-      }
+      });
     });
   }
 
@@ -668,4 +665,10 @@ final class _Broadcast {
       return null;
     }
   }
+}
+
+final class _DouyinFrameDecoder {
+  const new(this.roomId);
+  final String roomId;
+  DouyinDanmakuFrame call(List<int> bytes) => DouyinDanmakuProtocol.decode(bytes, roomId: roomId);
 }

@@ -1,7 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_core/live_core.dart';
@@ -11,6 +16,8 @@ import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/app.dart';
+import 'package:pure_live/app/image_cache.dart';
+import 'package:pure_live/app/image_downloads.dart';
 import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/startup.dart';
@@ -176,6 +183,29 @@ Future<void> _openTab(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+/// Switches through a tab without settling it or allowing its 80 ms load.
+Future<void> _fastSwitch(WidgetTester tester, String through, String target) async {
+  final strip = find.byKey(const ValueKey('popular-platform-tabs'));
+  Finder tab(String label) => find.descendant(of: strip, matching: find.text(label)).hitTestable();
+  expect(tab(through), findsOneWidget);
+  expect(tab(target), findsOneWidget);
+  await tester.tap(tab(through));
+  await tester.pump();
+  await tester.tap(tab(target));
+  await tester.pump();
+}
+
+/// The socket/isolate runs on real async; the widget binding needs a frame
+/// between real-I/O turns to deliver futures, layout and decode notifications.
+Future<void> _waitForRealImage(WidgetTester tester, bool Function() condition, String reason) async {
+  for (var turn = 0; turn < 8 && !condition(); turn++) {
+    await tester.pump(const Duration(seconds: 1));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+    await tester.pump();
+  }
+  expect(condition(), isTrue, reason: reason);
+}
+
 void main() {
   final toasts = _toasts;
   setUp(toasts.clear);
@@ -336,6 +366,359 @@ void main() {
     expect(utf8.decode(bytes, allowMalformed: true), allOf(contains('pure_live'), contains('9999'), contains('标题')));
     expect(code, isNot(contains('=')));
     expect(encodeRoomShareCode(LiveRoom(platform: 'douyu', roomId: ' ')), isEmpty);
+  });
+
+  testWidgets('issue304: rapid A to B to C paints C through the real isolated image transport before A is released', (
+    tester,
+  ) async {
+    final previousManager = AppImageCache.manager;
+    final previousOverrides = HttpOverrides.current;
+    final previousToast = AppNavigator.toast;
+    final previousShowToast = AppNavigator.showToast;
+    final previousRoomOpen = AppNavigator.foregroundRoomOpen;
+    final previousRouter = AppNavigator.navigatorContext == null ? null : AppNavigator.router;
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    );
+    final aGate = Completer<void>();
+    final aStarted = Completer<void>();
+    final cStarted = Completer<void>();
+    final requests = <String, int>{};
+    HttpServer? server;
+    StreamSubscription<HttpRequest>? serving;
+    IsolateImageFileService? service;
+    BaseCacheManager? manager;
+    AppServices? services;
+
+    Future<void> answer(HttpRequest request) async {
+      // Client cancellation is expected. Handle done immediately, even while
+      // the handler is still gated, rather than leaking its socket error.
+      unawaited(request.response.done.then<void>((_) {}, onError: (Object _, StackTrace _) {}));
+      final path = request.uri.path;
+      requests.update(path, (n) => n + 1, ifAbsent: () => 1);
+      try {
+        request.response.headers
+          ..contentType = ContentType('image', 'png')
+          ..set(HttpHeaders.cacheControlHeader, 'max-age=3600');
+        request.response.contentLength = png.length;
+        if (path == '/a.png') {
+          request.response.add(png.take(1).toList());
+          await request.response.flush();
+          if (!aStarted.isCompleted) aStarted.complete();
+          await aGate.future;
+          request.response.add(png.skip(1).toList());
+        } else {
+          if (path == '/c.png' && !cStarted.isCompleted) cStarted.complete();
+          request.response.add(png);
+        }
+        await request.response.close();
+      } on Object {
+        // Aborting the obsolete A response is the successful production path.
+      }
+    }
+
+    try {
+      HttpOverrides.global = null;
+      expect(HttpOverrides.current, isNull, reason: 'This regression must use the real worker transport');
+      await tester.runAsync(() async {
+        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        serving = server!.listen((request) => unawaited(answer(request)));
+        service = IsolateImageFileService(
+          directiveFor: (_) => 'DIRECT',
+          maxConcurrentDownloads: 1,
+          connectTimeout: const Duration(seconds: 2),
+        );
+        AppImageCache.manager = null;
+        manager = AppImageCache.install(
+          () => Config(
+            'popular-real-images-${server!.port}',
+            fileService: service!,
+            repo: NonStoringObjectProvider(),
+            fileSystem: MemoryCacheSystem(),
+          ),
+        );
+      });
+      expect(AppImageCache.imageRequestFactory, isNotNull);
+      String url(String path) => 'http://127.0.0.1:${server!.port}$path';
+      final a = _FakeSite(SiteIds.huya, [
+        [_room(SiteIds.huya, 1).copyWith(cover: url('/a.png'))],
+      ]);
+      final b = _FakeSite(SiteIds.douyu, [
+        [_room(SiteIds.douyu, 1).copyWith(cover: url('/b.png'))],
+      ]);
+      final c = _FakeSite(SiteIds.douyin, [
+        [_room(SiteIds.douyin, 1).copyWith(cover: url('/c.png'))],
+      ]);
+      services = await _pump(
+        tester,
+        {SiteIds.huya: a, SiteIds.douyu: b, SiteIds.douyin: c},
+        platforms: [SiteIds.huya, SiteIds.douyu, SiteIds.douyin],
+        prefer: SiteIds.huya,
+        width: 600,
+      );
+      await _waitForRealImage(
+        tester,
+        () => aStarted.isCompleted,
+        'A must hold a real HTTP body after headers and one byte',
+      );
+      final aRequests = requests['/a.png'];
+      expect(aGate.isCompleted, isFalse);
+      await tester.runAsync(() => _fastSwitch(tester, '斗鱼', '抖音'));
+      bool cPaints() {
+        final card = find.byWidgetPredicate(
+          (widget) =>
+              widget is LiveRoomCard &&
+              widget.data.platformId == SiteIds.douyin &&
+              widget.data.coverUrl == url('/c.png'),
+        );
+        if (card.evaluate().isEmpty) return false;
+        final decoded = find.descendant(
+          of: card.first,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is RawImage && widget.image != null && widget.image!.width == 1 && widget.image!.height == 1,
+          ),
+        );
+        return decoded.evaluate().isNotEmpty && !tester.getSize(decoded.first).isEmpty;
+      }
+
+      String localUrl(String? value) {
+        final uri = Uri.tryParse(value ?? '');
+        if (uri == null || (uri.host != '127.0.0.1' && uri.host != 'localhost')) return '<non-loopback-url>';
+        return '${uri.scheme}://${uri.host}:${uri.port}${uri.path}';
+      }
+
+      Object renderSize(Finder finder) {
+        try {
+          final size = tester.getSize(finder);
+          return [size.width, size.height];
+        } on Object catch (error) {
+          return 'unavailable:${error.runtimeType}';
+        }
+      }
+
+      var cWaitTurns = 0;
+      Map<String, Object?> diagnostic() {
+        final cards = <Map<String, Object?>>[];
+        for (final element in find.byType(LiveRoomCard, skipOffstage: false).evaluate()) {
+          final card = element.widget as LiveRoomCard;
+          final scopeActive = <bool>[];
+          final tickerEnabled = <bool>[];
+          element.visitAncestorElements((ancestor) {
+            final widget = ancestor.widget;
+            if (widget is LiveImageRequestScope) scopeActive.add(widget.active);
+            if (widget is TickerMode) tickerEnabled.add(widget.enabled);
+            return true;
+          });
+          final cardFinder = find.byElementPredicate((candidate) => identical(candidate, element), skipOffstage: false);
+          final rawImages = find.descendant(
+            of: cardFinder,
+            matching: find.byType(RawImage, skipOffstage: false),
+            skipOffstage: false,
+          );
+          cards.add({
+            'platform': card.data.platformId,
+            'cover': localUrl(card.data.coverUrl),
+            'isExpectedC': card.data.platformId == SiteIds.douyin && card.data.coverUrl == url('/c.png'),
+            'scopeActive': scopeActive,
+            'effectiveScopeActive': scopeActive.every((active) => active),
+            'ancestorTickerEnabled': tickerEnabled,
+            'renderSize': renderSize(cardFinder),
+            'networkImages': [
+              for (final imageElement
+                  in find
+                      .descendant(
+                        of: cardFinder,
+                        matching: find.byType(LiveNetworkImage, skipOffstage: false),
+                        skipOffstage: false,
+                      )
+                      .evaluate())
+                {
+                  'url': localUrl((imageElement.widget as LiveNetworkImage).url),
+                  'routeIsCurrent': ModalRoute.isCurrentOf(imageElement),
+                },
+            ],
+            'cachedImages': [
+              for (final image in tester.widgetList<CachedNetworkImage>(
+                find.descendant(
+                  of: cardFinder,
+                  matching: find.byType(CachedNetworkImage, skipOffstage: false),
+                  skipOffstage: false,
+                ),
+              ))
+                {
+                  'url': localUrl(image.imageUrl),
+                  'cacheKey': image.cacheKey,
+                  'memWidth': image.memCacheWidth,
+                  'memHeight': image.memCacheHeight,
+                },
+            ],
+            'rawImages': [
+              for (final rawElement in rawImages.evaluate())
+                {
+                  'decodedWidth': (rawElement.widget as RawImage).image?.width,
+                  'decodedHeight': (rawElement.widget as RawImage).image?.height,
+                  'renderSize': renderSize(
+                    find.byElementPredicate((candidate) => identical(candidate, rawElement), skipOffstage: false),
+                  ),
+                },
+            ],
+          });
+        }
+        final currentManager = manager;
+        return {
+          'cStarted': cStarted.isCompleted,
+          'cRequests': requests['/c.png'] ?? 0,
+          'requests': Map<String, int>.of(requests),
+          'aStarted': aStarted.isCompleted,
+          'aReleased': aGate.isCompleted,
+          'cWaitTurns': cWaitTurns,
+          'siteRequested': {
+            'a': List<int>.of(a.requested),
+            'b': List<int>.of(b.requested),
+            'c': List<int>.of(c.requested),
+          },
+          'tabs': [
+            for (final tab in tester.widgetList<TabBar>(find.byType(TabBar, skipOffstage: false)))
+              {
+                'index': tab.controller?.index,
+                'previousIndex': tab.controller?.previousIndex,
+                'indexIsChanging': tab.controller?.indexIsChanging,
+                'animation': tab.controller?.animation?.value,
+              },
+          ],
+          'scopes': [
+            for (final scope in tester.widgetList<LiveImageRequestScope>(
+              find.byType(LiveImageRequestScope, skipOffstage: false),
+            ))
+              {'key': scope.key?.toString(), 'active': scope.active},
+          ],
+          'cCardCount': cards.where((card) => card['platform'] == SiteIds.douyin).length,
+          'cards': cards,
+          'manager': {
+            'type': currentManager.runtimeType.toString(),
+            'isInstalled': identical(AppImageCache.manager, currentManager),
+            'concurrentCalls': currentManager is CacheManager ? currentManager.webHelper.concurrentCalls : null,
+          },
+          'service': {'active': service?.activeDownloads, 'pending': service?.pendingRequests},
+          'imageCache': {
+            'pending': tester.binding.imageCache.pendingImageCount,
+            'live': tester.binding.imageCache.liveImageCount,
+            'size': tester.binding.imageCache.currentSize,
+          },
+          'fixtureBytes': png.length,
+          'expectedDecodedSize': [1, 1],
+          'normalizedCUrlMatches': normalizeImageUrl(url('/c.png')) == url('/c.png'),
+        };
+      }
+
+      Future<Map<String, Object?>> cacheDiagnostic() async {
+        final result = <String, Object?>{'canonical': localUrl(url('/c.png')), 'phase': 'cacheLookup'};
+        return (await tester.runAsync(() async {
+              ui.Codec? codec;
+              try {
+                final info = await manager!.getFileFromCache(url('/c.png')).timeout(const Duration(seconds: 2));
+                result['fileInfoPresent'] = info != null;
+                if (info == null) return result;
+                result['phase'] = 'fileExists';
+                result['fileExists'] = info.file.existsSync();
+                result['phase'] = 'readBytes';
+                final bytes = await info.file.readAsBytes().timeout(const Duration(seconds: 2));
+                result['bytesLength'] = bytes.length;
+                result['sha256'] = sha256.convert(bytes).toString();
+                result['phase'] = 'instantiateCodec';
+                codec = await ui.instantiateImageCodec(bytes).timeout(const Duration(seconds: 2));
+                result['phase'] = 'getNextFrame';
+                final frame = await codec.getNextFrame().timeout(const Duration(seconds: 2));
+                result['decodedWidth'] = frame.image.width;
+                result['decodedHeight'] = frame.image.height;
+                frame.image.dispose();
+                result['phase'] = 'complete';
+              } on Object catch (error) {
+                result['errorType'] = error.runtimeType.toString();
+              } finally {
+                codec?.dispose();
+              }
+              return result;
+            })) ??
+            result;
+      }
+
+      Future<void> waitForC(bool Function() condition, String reason) async {
+        // Share the original eight-turn budget across the two assertions.
+        while (cWaitTurns < 8 && !condition()) {
+          cWaitTurns++;
+          // C's first widget resolve and native image callbacks must share
+          // real async; a delay alone does not change the resolve's zone.
+          await tester.runAsync(() async {
+            await tester.pump(const Duration(seconds: 1));
+            await Future<void>.delayed(const Duration(seconds: 1));
+            await tester.pump();
+          });
+        }
+        final passed = condition();
+        // Freeze the original result and widget snapshot before an independent
+        // codec diagnostic gets any extra real event-loop turns.
+        final snapshot = passed ? null : diagnostic();
+        final cache = passed ? null : await cacheDiagnostic();
+        expect(
+          passed,
+          isTrue,
+          reason: passed
+              ? reason
+              : '$reason\n${jsonEncode({'beforeExtraDiagnostics': snapshot, 'independentCache': cache})}',
+        );
+      }
+
+      await waitForC(() => cStarted.isCompleted, 'C HTTP must start without releasing A');
+      await waitForC(cPaints, 'C HTTP started, but its actual 1x1 RawImage must also be drawable without releasing A');
+      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 2);
+      expect(aGate.isCompleted, isFalse, reason: 'Server A is not completed to make the assertion pass');
+      // Give C's unchanged 700 ms data warm-up a full turn. B may have rooms
+      // cached, but its inactive image scope must not acquire network work.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pump();
+      expect(b.requested, isNotEmpty, reason: 'The next feed is still allowed to warm');
+      expect(requests['/b.png'] ?? 0, 0);
+      expect(requests['/a.png'], aRequests, reason: 'A must not restart after it becomes inactive');
+      expect(cPaints(), isTrue, reason: 'C must remain drawable after feed warm-up\n${jsonEncode(diagnostic())}');
+      expect(tester.takeException(), isNull);
+    } finally {
+      if (!aGate.isCompleted) aGate.complete();
+      try {
+        await tester.pumpWidget(const SizedBox.shrink());
+        // The existing CacheStore schedules ten-second housekeeping even for
+        // a memory repository. Drive it before closing this test's store.
+        await tester.pump(const Duration(seconds: 10));
+      } finally {
+        try {
+          await tester.runAsync(() async {
+            try {
+              await manager?.dispose();
+            } finally {
+              try {
+                await service?.dispose();
+              } finally {
+                try {
+                  await serving?.cancel();
+                  await server?.close(force: true);
+                } finally {
+                  await services?.close();
+                }
+              }
+            }
+          });
+        } finally {
+          AppImageCache.manager = previousManager;
+          HttpOverrides.global = previousOverrides;
+          AppNavigator.router = previousRouter;
+          AppNavigator.toast = previousToast;
+          AppNavigator.showToast = previousShowToast;
+          AppNavigator.foregroundRoomOpen = previousRoomOpen;
+        }
+      }
+    }
   });
 
   testWidgets('V02.9 (issue #6): the IPTV tab switches between the built-in list and imported ones', (tester) async {

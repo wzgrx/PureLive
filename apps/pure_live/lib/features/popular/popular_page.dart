@@ -49,6 +49,7 @@ class PopularPage extends ConsumerStatefulWidget {
 class _PopularPageState extends ConsumerState<PopularPage> with TickerProviderStateMixin {
   late final PopularCatalog _catalog = ref.read(popularCatalogProvider);
   TabController? _tabs;
+  int? _imageIndex;
   List<String> _ids = const [];
   Timer? _settleTimer;
   Timer? _warmTimer;
@@ -69,6 +70,8 @@ class _PopularPageState extends ConsumerState<PopularPage> with TickerProviderSt
     if (_catalog.onRankingChanged == _refreshCurrent) _catalog.onRankingChanged = null;
     _settleTimer?.cancel();
     _warmTimer?.cancel();
+    _tabs?.animation?.removeListener(_imageTabChanged);
+    _tabs?.removeListener(_tabChanged);
     _tabs?.dispose();
     super.dispose();
   }
@@ -107,6 +110,7 @@ class _PopularPageState extends ConsumerState<PopularPage> with TickerProviderSt
     _ids = ids;
     if (ids.isEmpty) {
       _tabs = null;
+      _imageIndex = null;
       if (_watchFirstContent()) unawaited(_firstContentShown(null));
     } else {
       var index = oldPlatform == null ? -1 : ids.indexOf(oldPlatform);
@@ -121,17 +125,21 @@ class _PopularPageState extends ConsumerState<PopularPage> with TickerProviderSt
         animationDuration: pureLiveTabTransitionDuration,
       )..addListener(_tabChanged);
       _tabs = tabs;
+      _imageIndex = index;
+      tabs.animation?.addListener(_imageTabChanged);
       _catalog.currentPlatform = ids[index];
       WidgetsBinding.instance.addPostFrameCallback((_) => _load(index));
     }
     if (old != null) {
       old.removeListener(_tabChanged);
+      old.animation?.removeListener(_imageTabChanged);
       // The old bar lets go of it in this frame.
       WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
     }
   }
 
   void _tabChanged() {
+    _imageTabChanged();
     final tabs = _tabs;
     if (tabs == null || tabs.indexIsChanging) return;
     final settled = ((tabs.animation?.value ?? tabs.index.toDouble()) - tabs.index).abs() < 0.001;
@@ -143,6 +151,22 @@ class _PopularPageState extends ConsumerState<PopularPage> with TickerProviderSt
     _warmTimer?.cancel();
     final index = tabs.index;
     _settleTimer = Timer(const Duration(milliseconds: 80), () => _load(index));
+  }
+
+  /// A tab in transit, including the partly laid-out neighbour, cannot own
+  /// image work. The animation listener also covers drags before index changes.
+  void _imageTabChanged() {
+    final tabs = _tabs;
+    final int? next;
+    if (tabs == null ||
+        tabs.indexIsChanging ||
+        ((tabs.animation?.value ?? tabs.index.toDouble()) - tabs.index).abs() >= 0.001) {
+      next = null;
+    } else {
+      next = tabs.index;
+    }
+    if (!mounted || next == _imageIndex) return;
+    setState(() => _imageIndex = next);
   }
 
   Future<void> _load(int index) async {
@@ -262,7 +286,14 @@ class _PopularPageState extends ConsumerState<PopularPage> with TickerProviderSt
           : TabBarView(
               controller: tabs,
               physics: const PureLivePageScrollPhysics(),
-              children: [for (final id in ids) PopularPlatformView(key: ValueKey('popular-$id'), platform: id)],
+              children: [
+                for (var index = 0; index < ids.length; index++)
+                  LiveImageRequestScope(
+                    key: ValueKey('popular-image-${ids[index]}'),
+                    active: index == _imageIndex,
+                    child: PopularPlatformView(key: ValueKey('popular-${ids[index]}'), platform: ids[index]),
+                  ),
+              ],
             ),
     );
   }

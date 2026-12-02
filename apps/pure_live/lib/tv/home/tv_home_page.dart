@@ -665,11 +665,14 @@ class _TvHomePageState extends ConsumerState<TvHomePage> with WidgetsBindingObse
                   onReady: () {
                     if (_pendingEntry == pane) _queueEntry();
                   },
-                  child: TvHomeScope(
-                    host: this,
-                    pane: pane,
-                    shown: pane == _pane,
-                    child: KeyedSubtree(key: ValueKey('tv-pane-${pane.name}'), child: _content(pane)),
+                  child: LiveImageRequestScope(
+                    active: pane == _pane,
+                    child: TvHomeScope(
+                      host: this,
+                      pane: pane,
+                      shown: pane == _pane,
+                      child: KeyedSubtree(key: ValueKey('tv-pane-${pane.name}'), child: _content(pane)),
+                    ),
                   ),
                 ),
               )

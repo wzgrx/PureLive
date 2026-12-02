@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:live_ui/src/widgets/image_request_scope.dart';
 
 /// The words the shared widgets show (3.x translation keys in brackets).
 ///
@@ -228,6 +229,7 @@ final class LiveUiConfig {
     this.loadingColor,
     this.imageCacheManager,
     this.imageHeaders,
+    this.imageRequestFactory,
     this.imageCacheEpoch = 0,
   });
 
@@ -249,6 +251,9 @@ final class LiveUiConfig {
   /// Request headers per image address.
   final ImageHeadersResolver? imageHeaders;
 
+  /// Optional active-consumer acquisition; null preserves legacy image loading.
+  final LiveImageRequestFactory? imageRequestFactory;
+
   /// Bumped when the user clears the image cache, so cached entries are
   /// fetched again under a new key (`imageCacheEpoch`).
   final int imageCacheEpoch;
@@ -264,6 +269,7 @@ final class LiveUiConfig {
     Color? loadingColor,
     BaseCacheManager? imageCacheManager,
     ImageHeadersResolver? imageHeaders,
+    LiveImageRequestFactory? imageRequestFactory,
     int? imageCacheEpoch,
   }) => LiveUiConfig(
     strings: strings ?? this.strings,
@@ -271,6 +277,7 @@ final class LiveUiConfig {
     loadingColor: loadingColor ?? this.loadingColor,
     imageCacheManager: imageCacheManager ?? this.imageCacheManager,
     imageHeaders: imageHeaders ?? this.imageHeaders,
+    imageRequestFactory: imageRequestFactory ?? this.imageRequestFactory,
     imageCacheEpoch: imageCacheEpoch ?? this.imageCacheEpoch,
   );
 
@@ -282,11 +289,19 @@ final class LiveUiConfig {
       other.loadingColor == loadingColor &&
       other.imageCacheManager == imageCacheManager &&
       other.imageHeaders == imageHeaders &&
+      other.imageRequestFactory == imageRequestFactory &&
       other.imageCacheEpoch == imageCacheEpoch;
 
   @override
-  int get hashCode =>
-      Object.hash(strings, loadingStyle, loadingColor, imageCacheManager, imageHeaders, imageCacheEpoch);
+  int get hashCode => Object.hash(
+    strings,
+    loadingStyle,
+    loadingColor,
+    imageCacheManager,
+    imageHeaders,
+    imageRequestFactory,
+    imageCacheEpoch,
+  );
 }
 
 /// Hands a [LiveUiConfig] to the shared widgets below it; put it once above

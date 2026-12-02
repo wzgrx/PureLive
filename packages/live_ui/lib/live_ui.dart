@@ -42,6 +42,7 @@ export 'src/widgets/escape_back.dart';
 export 'src/widgets/focus_ring.dart';
 export 'src/widgets/follow_pill.dart';
 export 'src/widgets/glass.dart';
+export 'src/widgets/image_request_scope.dart';
 export 'src/widgets/json_tree.dart';
 export 'src/widgets/jump_buttons.dart';
 export 'src/widgets/keyboard_scroll_area.dart';
