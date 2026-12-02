@@ -142,7 +142,7 @@ final class WebViewTikTokGuest implements TikTokGuest {
       throw const RiskControl('tiktok', detail: 'Guest drawer refused');
     }
     if (response.status != 200) throw const NetworkFailure('tiktok', 'Guest drawer HTTP failure');
-    if (response.bytes.length > 2 * 1024 * 1024) throw const ApiChanged('tiktok', 'Guest drawer bounds');
+    if (response.bytes.length > 4 * 1024 * 1024) throw const ApiChanged('tiktok', 'Guest drawer bounds');
     Object? decoded;
     try {
       decoded = jsonDecode(response.text);
@@ -330,7 +330,7 @@ function failed(info){if(!info)return;
 }
 function received(info,status,text,logId){try{
  if(info){s.responseSeq++;s.lastHttp=status;}
- if(!info||status!==200||text.length>2097152)return;
+ if(!info||status!==200||text.length>4194304)return;
  const root=JSON.parse(text);if(root.status_code!==0||!Array.isArray(root.data))return;
  if(info.u.pathname==='/webcast/feed/drawer_tabs/'){
   if(info.u.searchParams.get('scene')==='2'){s.drawer=root;if(typeof logId==='string'&&logId&&logId.length<=128)s.drawer.__headers={log_id:logId};}
@@ -435,6 +435,20 @@ if(options.mode==='bootstrap'){
   return outcome('unavailable','sdk-open-timeout',{count:chat,bodyCharacters:characters,receivedFrames:frames});
  }catch(_){const fresh=state()?.freshNative;if(fresh?.signed)return{kind:'bootstrap',location:fresh.location,headers:visitorHeaders(),diagnostic:{category:'cancelled-sdk-native-transport',count:0,receivedFrames:0}};return outcome('unavailable','sdk-operation-error');}
  finally{if(originalSocket)window.WebSocket=originalSocket;if(sdk){if(listener)try{sdk.off(chatType,listener);}catch(_){}try{sdk.stop();}catch(_){}}}
+}
+// The default page owns its first recommendation request. A transient
+// browser rejection can precede its successful automatic retry. Observe it
+// before acquiring private runtime modules, preserving a bounded SDK budget.
+if(options.mode==='directory'&&!options.category){
+ const observationDeadline=Math.min(deadline-15000,Date.now()+20000);
+ while(Date.now()<observationDeadline){
+  const current=state()?.feeds?.get('87:')||state()?.natural;
+  if(current?.channel==='87'&&current.tag===''){
+   const projected=project(current.root);
+   if(projected)return{...projected,hasMore:false,finiteSnapshot:true};
+  }
+  await pause();
+ }
 }
 // Let the mounted official page complete its own drawer first. Runtime
 // acquisition can otherwise disturb its chunk initialization and signing.
