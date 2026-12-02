@@ -42,11 +42,31 @@ const req=id=>({x:async()=>{calls++;return undefined;}});req.m={msy:()=>{}};stat
   assert.equal(result.rooms.length, 1, 'A late official natural response may finish the original operation');
   assert.equal(vm.runInContext('calls', ctx), 1, 'No manual request loop after a missing transport result');
   ctx = context(visitor + `
+let calls=0;const req=()=>{calls++;throw Error('Natural category must not require module calls');};req.m={};
+const state=window.__pureLiveTiktokGuest={requestSeq:0,responseSeq:0,seeds:[],req:null};
+setTimeout=(fn,ms)=>{clock+=ms;if(clock>=10000)state.drawer={status_code:0,data:[{tab_type:'gaming',tab_name:'Gaming',sub_tabs:[{tab_type:'sample',tab_name:'Sample'}]}]};queueMicrotask(fn);return 0;};
+window.rspackChunk_tiktok_webapp_live={push:()=>{calls++;throw Error('Runtime acquisition preceded natural completion');}};`);
+  result = await execute(ctx, scripts.tt, {mode:'categories'});
+  assert.equal(result.kind,'categories');assert.equal(result.groups[0].items[0].id,'sample');
+  assert.equal(vm.runInContext('calls',ctx),0,'Natural category response must finish without acquiring or calling runtime modules');
+  ctx = context(visitor + `
 const req=id=>({p:async query=>{window.__pureLiveTiktokGuest.request={seq:9,location:'https://www.tiktok.com/webcast/feed/drawer_tabs/?scene=2',headers:{}};return{statusCode:-1};}});
 req.m={vf:()=>{}};window.__pureLiveTiktokGuest={requestSeq:0,responseSeq:0,seeds:[],req};`);
   result = await execute(ctx, scripts.tt, {mode: 'categories'});
   assert.equal(result.kind, 'refused');
   assert.equal(result.diagnostic.sdkStatusCode, -1, 'Official verification interruption must never become native_request');
+  ctx = context(visitor + `
+let nativeDials=0,starts=0,stops=0;const Original=class{constructor(){nativeDials++;}};WebSocket=Original;
+fetch=async()=>({status:200,text:async()=>JSON.stringify({statusCode:0,data:{user:{uniqueId:'creator',roomId:'7700000000000000001'},liveRoom:{status:2,liveSubOnly:0}}})});
+class SDK{setAcrawler(){}config(){}on(){}off(){}start(){starts++;new WebSocket('wss://webcast-ws.us.tiktok.com/webcast/im/ws_proxy/ws_reuse_supplement/?room_id=7700000000000000001&X-Gnarly=synthetic');}stop(){stops++;}}
+const req=id=>({'d3':{default:SDK,EnableSocketResume:{disable:0},RoomIdentityEnum:{Audience:1},IMMessageTypes:{ChatMessage:'chat'}},'tu':{tk:{clusterRegion:'us',language:'en'}},'hR':{$_:()=> 'https://webcast.us.tiktok.com',Z4:{Webcast:1}},'hU':{$C:{US_TTP:'us'}},'Mp':{aF:'tiktok_web'}}[id]);req.e=async()=>{};req.m={};byted_acrawler={};window.__pureLiveTiktokGuest={seeds:[],req};`);
+  result=await execute(ctx,scripts.tt,{mode:'bootstrap',username:'creator',roomId:'7700000000000000001'});
+  assert.equal(result.kind,'bootstrap');assert.ok(result.location.includes('X-Gnarly=synthetic'));
+  assert.equal(vm.runInContext('nativeDials',ctx),0,'SDK capability transfer cancels its transport before any browser dial');
+  assert.equal(vm.runInContext('starts===1&&stops===1&&WebSocket===Original',ctx),true,'The same owned SDK is stopped and the page constructor restored');
+  ctx = context(visitor+`let starts=0;window.__pureLiveTiktokGuest={seeds:[{roomId:'7700000000000000001',failed:true,closed:true}]};fetch=()=>{starts++;throw Error('Rejected natural session is terminal');};`);
+  result=await execute(ctx,scripts.tt,{mode:'bootstrap',username:'creator',roomId:'7700000000000000001'});
+  assert.equal(result.kind,'refused');assert.equal(vm.runInContext('starts',ctx),0);
   ctx = context(`window=globalThis;location={href:'https://www.xiaohongshu.com/explore'};
 class X{open(){}send(){}};XMLHttpRequest=X;
 fetch=async()=>new Response(JSON.stringify({code:0,success:true,data:{items:[{id:'000000000000000000000001'}]}}),{status:200});`);
@@ -80,6 +100,6 @@ fetch=async()=>new Response(JSON.stringify({status_code:0,data:[],extra:{has_mor
   for (let i = 0; i < 1000 && !vm.runInContext("__pureLiveTiktokGuest.feeds.has('87:')", ctx); i++) await new Promise(setImmediate);
   assert.equal(vm.runInContext("__pureLiveTiktokGuest.feeds.has('87:')", ctx), true, 'Official same-origin responses must be observed');
   assert.equal(vm.runInContext('__pureLiveTiktokGuest.responseSeq', ctx), 1);
-  console.log('Public guest contracts passed: four script syntax checks and seven offline behavior regressions');
+  console.log('Public guest contracts passed: four script syntax checks and ten offline behavior regressions');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

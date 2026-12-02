@@ -51,7 +51,19 @@ namespace {
   X(webkit_download_cancel) \
   X(webkit_script_dialog_close) \
   X(jsc_value_is_string) \
-  X(jsc_value_to_string)
+  X(jsc_value_to_string) \
+  X(jsc_value_is_object) \
+  X(jsc_value_get_context) \
+  X(jsc_value_new_from_json) \
+  X(jsc_value_object_get_property) \
+  X(jsc_value_object_set_property) \
+  X(jsc_value_new_string) \
+  X(jsc_value_to_json) \
+  X(webkit_web_context_get_cookie_manager) \
+  X(webkit_cookie_manager_get_cookies) \
+  X(webkit_cookie_manager_get_cookies_finish) \
+  X(soup_cookie_to_cookie_header) \
+  X(soup_cookie_free)
 
 struct Api {
 #define DECLARE(name) decltype(&::name) name = nullptr;
@@ -247,6 +259,81 @@ void Connect(const Lease& job, gpointer object, const char* name, GCallback call
 
 struct Execution { Lease job; unsigned document; };
 
+// The visitor context is ephemeral. CookieManager applies the target URI's
+// host/path rules, including HttpOnly cookies that JavaScript cannot export.
+struct CookieTransfer {
+  Lease job;
+  unsigned document;
+  JSCValue* envelope;
+  JSCValue* value;
+  ~CookieTransfer() { g_object_unref(value); g_object_unref(envelope); }
+};
+
+std::string JsonString(JSCValue* object, const char* key) {
+  auto& api = WebKit();
+  g_autoptr(JSCValue) value = api.jsc_value_object_get_property(object, key);
+  if (!value || !api.jsc_value_is_string(value)) return "";
+  g_autofree char* text = api.jsc_value_to_string(value);
+  return text ? text : "";
+}
+
+void CompleteScript(const Lease& job, unsigned document, JSCContext* context, const char* body) {
+  if (job->origin != "https://www.tiktok.com") { Finish(job, nullptr, body); return; }
+  auto& api = WebKit();
+  g_autoptr(JSCValue) envelope = api.jsc_value_new_from_json(context, body);
+  if (!envelope || !api.jsc_value_is_object(envelope)) { Finish(job, "invalid"); return; }
+  g_autoptr(JSCValue) value = api.jsc_value_object_get_property(envelope, "value");
+  if (!value || !api.jsc_value_is_object(value)) { Finish(job, nullptr, body); return; }
+  const auto kind = JsonString(value, "kind");
+  if (kind != "bootstrap" && kind != "native_request") { Finish(job, nullptr, body); return; }
+  const auto location = JsonString(value, "location");
+  g_autoptr(GUri) uri = location.size() <= 16384 ? g_uri_parse(location.c_str(), G_URI_FLAGS_NONE, nullptr) : nullptr;
+  if (!uri || g_uri_get_userinfo(uri) || g_uri_get_fragment(uri) ||
+      (g_uri_get_port(uri) != -1 && g_uri_get_port(uri) != 443) || !g_uri_get_host(uri)) { Finish(job, "invalid"); return; }
+  const std::string host = g_uri_get_host(uri), path = g_uri_get_path(uri) ? g_uri_get_path(uri) : "";
+  const bool socket = kind == "bootstrap" && !g_strcmp0(g_uri_get_scheme(uri), "wss") &&
+      std::set<std::string>{"webcast-ws.us.tiktok.com", "webcast-ws.eu.tiktok.com", "webcast-ws.tiktok.com"}.count(host) &&
+      path == "/webcast/im/ws_proxy/ws_reuse_supplement/";
+  const bool read = kind == "native_request" && !g_strcmp0(g_uri_get_scheme(uri), "https") &&
+      std::set<std::string>{"www.tiktok.com", "webcast.us.tiktok.com", "webcast.eu.tiktok.com", "webcast.tiktok.com"}.count(host) &&
+      (path == "/webcast/feed/" || path == "/webcast/feed/drawer_tabs/");
+  if (!socket && !read) { Finish(job, "invalid"); return; }
+  const std::string target = "https://" + host + path;
+  auto* transfer = new CookieTransfer{job, document,
+      reinterpret_cast<JSCValue*>(g_object_ref(envelope)), reinterpret_cast<JSCValue*>(g_object_ref(value))};
+  api.webkit_cookie_manager_get_cookies(api.webkit_web_context_get_cookie_manager(job->context), target.c_str(), job->operation,
+      [](GObject* source, GAsyncResult* result, gpointer data) {
+        std::unique_ptr<CookieTransfer> transfer(static_cast<CookieTransfer*>(data));
+        auto& api = WebKit();
+        g_autoptr(GError) error = nullptr;
+        GList* cookies = api.webkit_cookie_manager_get_cookies_finish(reinterpret_cast<WebKitCookieManager*>(source), result, &error);
+        std::string header;
+        unsigned count = 0;
+        for (GList* row = cookies; row; row = row->next) {
+          g_autofree char* part = api.soup_cookie_to_cookie_header(static_cast<SoupCookie*>(row->data));
+          if (part) { if (!header.empty()) header += "; "; header += part; }
+          ++count;
+          if (header.size() > 16384 || count > 256) break;
+        }
+        g_list_free_full(cookies, reinterpret_cast<GDestroyNotify>(api.soup_cookie_free));
+        const auto& job = transfer->job;
+        if (job->closing || transfer->document != job->document) return;
+        if (error || count > 256 || header.size() > 16384 || header.find_first_of("\r\n") != std::string::npos ||
+            g_regex_match_simple("(^|;)[ \\t]*(sessionid|sessionid_ss|sid_tt|sid_guard)[ \\t]*=", header.c_str(), G_REGEX_CASELESS, G_REGEX_MATCH_DEFAULT)) {
+          Finish(job, "invalid"); return;
+        }
+        g_autoptr(JSCValue) headers = api.jsc_value_object_get_property(transfer->value, "headers");
+        if (!headers || !api.jsc_value_is_object(headers)) { Finish(job, "invalid"); return; }
+        g_autoptr(JSCValue) cookie = api.jsc_value_new_string(api.jsc_value_get_context(transfer->envelope), header.c_str());
+        api.jsc_value_object_set_property(headers, "cookie", cookie);
+        g_autofree char* body = api.jsc_value_to_json(transfer->envelope, 0);
+        if (!body || std::strlen(body) > 2162688) { Finish(job, "invalid"); return; }
+        Finish(job, nullptr, body);
+      }, transfer);
+}
+
+
+
 void Execute(const Lease& job) {
   if (job->closing || !job->view) return;
   auto& api = WebKit();
@@ -267,11 +354,11 @@ void Execute(const Lease& job) {
           Finish(job, "failed"); return;
         }
         g_autofree char* text = WebKit().jsc_value_to_string(value);
-        g_object_unref(value);
         if (!text || std::strlen(text) > 2162688 || !g_utf8_validate(text, -1, nullptr)) {
-          Finish(job, "invalid"); return;
+          g_object_unref(value); Finish(job, "invalid"); return;
         }
-        Finish(job, nullptr, text);
+        CompleteScript(job, execution->document, WebKit().jsc_value_get_context(value), text);
+        g_object_unref(value);
       }, new Execution{job, job->document});
 }
 

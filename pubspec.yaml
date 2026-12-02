@@ -73,6 +73,11 @@ dependency_overrides:
   test_api: 0.7.15
   # The Linux build offers no in-app browser (InAppWeb.available is false);
   # this stand-in has no native code, so it does not need WPE WebKit (X02.1).
+  # Bind private visitor cookies to the selected nonpersistent Apple view.
+  flutter_inappwebview_ios:
+    path: third_party/flutter_inappwebview_ios
+  flutter_inappwebview_macos:
+    path: third_party/flutter_inappwebview_macos
   flutter_inappwebview_linux:
     path: third_party/flutter_inappwebview_linux_stub
   # The newest recorder hook needs code_assets 2.2.0. Keep one workspace

@@ -6,6 +6,7 @@ import 'package:live_core/live_core.dart';
 import 'package:live_danmaku/src/codec/protobuf.dart';
 import 'package:live_danmaku/src/connection.dart';
 import 'package:live_danmaku/src/connection_base.dart';
+import 'package:live_danmaku/src/exact_websocket.dart';
 import 'package:live_danmaku/src/socket_connection.dart';
 import 'package:live_net/live_net.dart';
 
@@ -157,13 +158,13 @@ final class TikTokDanmakuConnection extends DanmakuSocketConnection<TikTokDanmak
     required this.guest,
     this.startupBudget = const Duration(seconds: 80),
     super.proxy,
-    super.connector,
+    SocketConnector? connector,
     super.policy = const DanmakuSocketPolicy(
       heartbeatInterval: Duration(seconds: 10),
       joinTimeout: Duration(seconds: 20),
       maxReconnects: 3,
     ),
-  }) : super(site: 'tiktok');
+  }) : super(site: 'tiktok', connector: connector ?? connectExactWebSocketViaRoute);
 
   /// Current anonymous official SDK bootstrap.
   final TikTokGuest guest;

@@ -9,6 +9,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_net/live_net.dart';
 
+import 'package:pure_live/platform/public_guest_transport.dart';
 import 'package:pure_live/platform/twitch_webview_http.dart';
 
 /// The finite browser operation, isolated from platform plugins for testing.
@@ -370,7 +371,28 @@ final class InAppXiaohongshuGuestBrowser implements XiaohongshuGuestBrowser {
             final controller = await loaded.future;
             final result = await controller.callAsyncJavaScript(functionBody: script);
             if (result == null || result.error != null) throw StateError('Visitor script failed');
-            return result.value;
+            final value = result.value;
+            if (site != SiteIds.tiktok) return value;
+            final target = PublicGuestTransport.target(value);
+            if (target == null) return value;
+            Object? cookies;
+            if (Platform.isWindows) {
+              final response = await controller.callDevToolsProtocolMethod(
+                methodName: 'Network.getCookies',
+                parameters: {
+                  'urls': [target.toString()],
+                },
+              );
+              final decoded = response is String ? jsonDecode(response) : response;
+              cookies = decoded is Map ? decoded['cookies'] : null;
+            } else if (Platform.isMacOS || Platform.isIOS) {
+              cookies = await MethodChannel('com.pichillilorenzo/flutter_inappwebview_${controller.getViewId()}')
+                  .invokeMethod<Object?>('pureLivePrivateCookies', {'url': target.toString()});
+            } else {
+              throw StateError('Private visitor backend missing');
+            }
+            if (cancel?.isCancelled ?? false) throw TransportFailure(site, TransportReason.cancelled);
+            return PublicGuestTransport.attach(value as Map<Object?, Object?>, cookies);
           }
 
           try {

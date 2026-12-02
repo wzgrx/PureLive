@@ -30,6 +30,8 @@ path = [
   { glob = "apps/pure_live/linux/runner/", sub = "A16" },
   { glob = "apps/pure_live/lib/app/video_catalog.dart", sub = "L03" },
   { glob = "apps/pure_live/lib/platform/public_guest.dart", sub = "L03" },
+  { glob = "apps/pure_live/lib/platform/public_guest_transport.dart", sub = "L03" },
+  { glob = "apps/pure_live/android/**/PublicGuestTransport.kt", sub = "L03" },
   { glob = "apps/pure_live/lib/platform/tiktok_guest.dart", sub = "E03" },
   { glob = "apps/pure_live/tool/public_guest_probe.dart", sub = "L03" },
   { glob = "apps/pure_live/android/app/src/main/kotlin/com/mystyle/purelive/PublicGuestPagePolicy.kt", sub = "L03" },

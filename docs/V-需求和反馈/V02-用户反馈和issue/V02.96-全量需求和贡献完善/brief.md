@@ -2,14 +2,14 @@
 
 ## 背景和范围
 
-用户明确要求所有当前开放PR由维护者补充完善后合入，29条开放问题和需求全部实现，搜索栏支持直接粘贴链接跳转/使用，最后统一发布一个版本。清单见本任务README，基线提交为 `bc3415b33e54775abde347010bc2485f04b9cdab`。
+用户明确要求所有当前开放PR由维护者补充完善后合入，35条开放问题和需求全部实现，搜索栏支持直接粘贴链接跳转/使用，最后统一发布一个版本。清单见本任务README，基线提交为 `bc3415b33e54775abde347010bc2485f04b9cdab`。
 
 先读AGENTS.md、docs/PROCESS.md、docs/specs/ENGINEERING.md、docs/specs/UI.md，以及本任务README与record.md。搜索和系统输入先读apps/pure_live/lib/features/search/search_view.dart、tv/pages/tv_search_page.dart、app/intake/share_intake.dart、app/intake/clipboard_rooms.dart；平台读取packages/live_core/lib/src/sites，存储读取packages/live_store，回放读取packages/live_vod，弹幕读取apps/pure_live/lib/shared/danmaku。
 
 ## 阶段与验收
 
 1. 清点每条需求、当前代码、已有和缺失行为，形成可复查的矩阵及统一设计。
-2. 修正并合入3个PR原始提交；回退、取消、超时、编码真实性和动图资源预算有实际回归。
+2. 修正并合入6个PR原始提交；回退、取消、超时、编码真实性和动图资源预算有实际回归。
 3. 完成关注、搜索、标签、备注、关联、用户标记及交互增强，保证设置/数据迁移和已有行为。
 4. 完成回放、多画面、定时与平台能力，沿用原播放器与小窗，原生输入按现有确认方式处理。
 5. 完成跨布局、原生、稳定性与平台证据；修复必须含改前失败的用例，性能结论必须有测量。
