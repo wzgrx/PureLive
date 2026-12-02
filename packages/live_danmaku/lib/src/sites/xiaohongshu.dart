@@ -93,12 +93,24 @@ abstract final class XiaohongshuDanmakuProtocol {
   /// Reads only room pushes for [roomId]. One corrupt item cannot hide the
   /// next message in a batch. Names are exactly those the server supplies;
   /// masked names and missing names are never reconstructed.
-  static List<LiveMessage> messages(Map<Object?, Object?> frame, String roomId) {
+  ///
+  /// Viewer presence lines ("来了", "潜水观看直播", "为主播点赞了",
+  /// "关注了主播", "加入粉丝团") are paused: [presence] is false by default,
+  /// and the parser and builder stay for when they return. Gifts and chat
+  /// are not affected.
+  static List<LiveMessage> messages(
+    Map<Object?, Object?> frame,
+    String roomId, {
+    Map<String, String>? names,
+    bool presence = false,
+  }) {
     if (frame['t'] != 4) return const [];
     final data = _map(_map(frame['b'])['d']);
     final batch = data['b'];
     if (data['biz'] != 'room' || batch is! List || batch.length > 256) return const [];
+    final known = names ?? <String, String>{};
     final out = <LiveMessage>[];
+    final parsed = <({Map<Object?, Object?> payload, Map<Object?, Object?> custom})>[];
     for (final item in batch) {
       final encoded = _map(item)['d'];
       if (encoded is! String || encoded.length > 128 * 1024) continue;
@@ -106,72 +118,92 @@ abstract final class XiaohongshuDanmakuProtocol {
         final payload = _map(jsonDecode(utf8.decode(base64Decode(encoded))));
         if (_text(payload['roomId']) != roomId || payload['roomType'] != 'LIVE') continue;
         final raw = payload['customData'];
-        final custom = _map(raw is String ? jsonDecode(raw) : raw);
-        final type = _text(custom['type']);
-        final millis = _count(payload['ts']);
-        final sentAt = millis == null || millis > 8640000000000000
-            ? null
-            : DateTime.fromMillisecondsSinceEpoch(millis, isUtc: true);
-        switch (type) {
-          case 'text':
-            final text = custom['desc'] is String ? custom['desc']! as String : '';
-            if (text.trim().isEmpty || text.length > 8192) continue;
-            final profile = _map(custom['profile']);
-            final nick = profile['nickname'] is String ? profile['nickname']! as String : '';
-            if (nick.length > 512) continue;
-            final id = _text(payload['msgId']).isNotEmpty ? _text(payload['msgId']) : _text(custom['commentId']);
-            final fans = _fans(profile);
-            out.add(
-              LiveMessage(
-                type: LiveMessageType.chat,
-                userName: nick,
-                userId: _text(profile['user_id']),
-                message: text,
-                messageId: id,
-                color: LiveMessageColor.white,
-                fansName: fans.name,
-                fansLevel: fans.level,
-                sentAt: sentAt,
-              ),
-            );
-          case 'refresh':
-            final room = _map(custom['room_data']);
-            for (final metric in [
-              (room['member_count'], LiveAudienceMetricKind.onlineViewers),
-              (room['uv'], LiveAudienceMetricKind.totalViewers),
-            ]) {
-              final count = _count(metric.$1);
-              if (count == null) continue;
-              out.add(
-                LiveMessage(
-                  type: LiveMessageType.online,
-                  userName: '',
-                  message: '',
-                  color: LiveMessageColor.white,
-                  data: LiveAudienceUpdate(kind: metric.$2, value: count),
-                ),
-              );
-            }
-          case 'audience_join_v2':
-            out.add(_event(custom, 'audience_join_v2', '来了', sentAt));
-          case 'light':
-            out.add(_event(custom, 'light', '潜水观看直播', sentAt));
-          case 'praise':
-            out.add(_event(custom, 'praise', '为主播点赞了', sentAt));
-          case 'follow_emcee':
-            if (_count(custom['is_follow']) == 1) out.add(_event(custom, 'follow_emcee', '关注了主播', sentAt));
-          case 'join_fans_group':
-            out.add(_event(custom, 'join_fans_group', '加入粉丝团', sentAt));
-          case 'gift_comment':
-          case 'gift_dock_and_effect':
-            final gift = _gift(custom, sentAt);
-            if (gift != null) out.add(gift);
-        }
+        parsed.add((payload: payload, custom: _map(raw is String ? jsonDecode(raw) : raw)));
       } on FormatException {
         continue;
       }
     }
+    // A like carries only the viewer id. Take every name this batch has for
+    // that viewer before reading the events, so a join or light later in the
+    // same batch still names it.
+    for (final entry in parsed) {
+      _prescan(entry.custom, known);
+    }
+    for (final entry in parsed) {
+      final payload = entry.payload;
+      final custom = entry.custom;
+      final type = _text(custom['type']);
+      final millis = _count(payload['ts']);
+      final sentAt = millis == null || millis > 8640000000000000
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(millis, isUtc: true);
+      switch (type) {
+        case 'text':
+          final text = custom['desc'] is String ? custom['desc']! as String : '';
+          if (text.trim().isEmpty || text.length > 8192) continue;
+          final profile = _map(custom['profile']);
+          final nick = profile['nickname'] is String ? profile['nickname']! as String : '';
+          if (nick.length > 512) continue;
+          final id = _text(payload['msgId']).isNotEmpty ? _text(payload['msgId']) : _text(custom['commentId']);
+          _remember(known, profile, nick);
+          final fans = _fans(profile);
+          out.add(
+            LiveMessage(
+              type: LiveMessageType.chat,
+              userName: nick,
+              userId: _text(profile['user_id']),
+              message: text,
+              messageId: id,
+              color: LiveMessageColor.white,
+              fansName: fans.name,
+              fansLevel: fans.level,
+              sentAt: sentAt,
+            ),
+          );
+        case 'refresh':
+          final room = _map(custom['room_data']);
+          for (final metric in [
+            (room['member_count'], LiveAudienceMetricKind.onlineViewers),
+            (room['uv'], LiveAudienceMetricKind.totalViewers),
+          ]) {
+            final count = _count(metric.$1);
+            if (count == null) continue;
+            out.add(
+              LiveMessage(
+                type: LiveMessageType.online,
+                userName: '',
+                message: '',
+                color: LiveMessageColor.white,
+                data: LiveAudienceUpdate(kind: metric.$2, value: count),
+              ),
+            );
+          }
+        case 'audience_join_v2':
+          if (presence) out.add(_presence(custom, 'audience_join_v2', '来了', sentAt, known));
+        case 'light':
+          if (presence) out.add(_presence(custom, 'light', '潜水观看直播', sentAt, known));
+        case 'praise':
+          if (presence) out.add(_presence(custom, 'praise', '为主播点赞了', sentAt, known));
+        case 'follow_emcee':
+          if (presence && _count(custom['is_follow']) == 1) {
+            out.add(_presence(custom, 'follow_emcee', '关注了主播', sentAt, known));
+          }
+        case 'join_fans_group':
+          if (presence) out.add(_presence(custom, 'join_fans_group', '加入粉丝团', sentAt, known));
+        case 'gift_comment':
+        case 'gift_dock_and_effect':
+          final gift = _gift(custom, sentAt, known);
+          if (gift != null) out.add(gift);
+      }
+    }
     return out;
+  }
+
+  /// Every name this event supplies for a viewer: its `profile` and a gift's
+  /// `send_user_info`.
+  static void _prescan(Map<Object?, Object?> custom, Map<String, String> known) {
+    _remember(known, _map(custom['profile']));
+    _remember(known, _map(custom['send_user_info']));
   }
 
   /// A viewer's fan-club mark: `fans_group.fans_level` and its intimate name
@@ -186,30 +218,51 @@ abstract final class XiaohongshuDanmakuProtocol {
     return (name: name, level: '$level');
   }
 
-  /// A room event line the web page shows as the sender's name plus an
-  /// action ("来了", "为主播点赞了"). No ids are invented: the event's
-  /// timestamp makes its id within this room.
-  static LiveMessage _event(Map<Object?, Object?> custom, String type, String action, DateTime? sentAt) {
+  /// The name the server gave, remembered for the viewer id so a later event that
+  /// omits it (a like) can still name the viewer. Bounded.
+  static void _remember(Map<String, String> known, Map<Object?, Object?> profile, [String? fallback]) {
+    final id = _text(profile['user_id']);
+    final first = (fallback ?? _text(profile['nickname'])).trim();
+    final name = first.isNotEmpty ? first : _text(profile['nick_name']).trim();
+    if (id.isEmpty || name.isEmpty) return;
+    if (known.length >= 512 && !known.containsKey(id)) known.remove(known.keys.first);
+    known[id] = name;
+  }
+
+  /// A brief room notice, not a chat line: "青羽 来了", "净殊 潜水观看
+  /// 直播", "某人 为主播点赞了". A like carries only the viewer id, so its
+  /// name comes from an earlier event when one supplied it.
+  static LiveMessage _presence(
+    Map<Object?, Object?> custom,
+    String type,
+    String action,
+    DateTime? sentAt,
+    Map<String, String> known,
+  ) {
     final profile = _map(custom['profile']);
     final id = _text(profile['user_id']);
     final millis = _count(custom['current_time']);
-    final name = _text(profile['nickname']).trim();
-    final fans = _fans(profile);
+    final name = _text(profile['nickname']).trim().isNotEmpty
+        ? _text(profile['nickname']).trim()
+        : _text(profile['nick_name']).trim();
+    _remember(known, profile, name);
+    final shown = name.isNotEmpty ? name : (known[id] ?? '');
     return LiveMessage(
-      type: LiveMessageType.chat,
-      userName: name.isNotEmpty ? name : _text(profile['nick_name']).trim(),
+      type: LiveMessageType.notice,
+      userName: shown,
       userId: id,
-      message: action,
+      message: shown.isEmpty ? action : '$shown $action',
       messageId: id.isEmpty ? '' : 'xhs:$type:$id:${millis ?? 0}',
       color: LiveMessageColor.white,
-      fansName: fans.name,
-      fansLevel: fans.level,
+      data: LiveNoticeKind.presence,
       sentAt: sentAt,
     );
   }
 
-  /// A gift the web page shows as "送出 … ×N".
-  static LiveMessage? _gift(Map<Object?, Object?> custom, DateTime? sentAt) {
+  /// A gift the web page shows as "送出 … ×N". `coins` is Xiaohongshu's
+  /// 薯币, ten to a yuan: kept as fen so every line writes yuan and a
+  /// valuable gift ranks correctly.
+  static LiveMessage? _gift(Map<Object?, Object?> custom, DateTime? sentAt, Map<String, String> known) {
     final base = _map(custom['base_gift_info']);
     final action = _map(custom['gift_action_info']);
     final name = _text(base['name']).trim();
@@ -219,11 +272,28 @@ abstract final class XiaohongshuDanmakuProtocol {
     final transaction = _text(action['transaction_id']);
     final sender = _map(custom['send_user_info']);
     final senderId = _text(sender['id']);
+    final senderName = _text(sender['nick_name']).trim();
+    _remember(known, sender, senderName);
     final fans = _fans(sender);
-    final gift = LiveGift(id: id, name: name, count: count, iconUrl: Uri.tryParse(_text(base['icon'])));
+    final coins = _count(base['coins']);
+    final fen = coins != null && coins > 0 && coins <= 9000000000000 ? coins * 10 : null;
+    final total = fen == null || count > 9000000000000 ~/ fen ? null : fen * count;
+    final comboKey = _text(action['comb_key']);
+    final combo = _count(action['comb_count']);
+    final gift = LiveGift(
+      id: id,
+      name: name,
+      count: count,
+      comboKey: comboKey.length <= 1024 ? comboKey : '',
+      comboTotal: combo != null && combo <= 1000000 ? combo : null,
+      iconUrl: Uri.tryParse(_text(base['icon'])),
+      unitPrice: fen,
+      totalValue: total,
+      unit: fen == null ? LiveGiftUnit.other : LiveGiftUnit.fen,
+    );
     return LiveMessage(
       type: LiveMessageType.gift,
-      userName: _text(sender['nick_name']).trim(),
+      userName: senderName,
       userId: senderId,
       message: gift.plainText,
       messageId: transaction.isNotEmpty ? transaction : 'xhs:gift:$senderId:$id:$count',
@@ -260,6 +330,7 @@ final class XiaohongshuDanmakuConnection extends DanmakuSocketConnection<Xiaohon
   int _renewals = 0;
   String _expected = '';
   final LinkedHashSet<String> _seen = LinkedHashSet();
+  final Map<String, String> _names = <String, String>{};
   String _id() => 'pl-${DateTime.now().microsecondsSinceEpoch}-${_serial++}';
 
   DanmakuSocketTarget _target() => DanmakuSocketTarget(
@@ -331,7 +402,7 @@ final class XiaohongshuDanmakuConnection extends DanmakuSocketConnection<Xiaohon
       }
     }
     if (!session.isConnected) return;
-    for (final message in XiaohongshuDanmakuProtocol.messages(frame, _args.roomId)) {
+    for (final message in XiaohongshuDanmakuProtocol.messages(frame, _args.roomId, names: _names)) {
       if (message.messageId.isNotEmpty) {
         if (!_seen.add(message.messageId)) continue;
         if (_seen.length > 512) _seen.remove(_seen.first);
@@ -361,6 +432,7 @@ final class XiaohongshuDanmakuConnection extends DanmakuSocketConnection<Xiaohon
     _cancel?.cancel();
     _cancel = null;
     _seen.clear();
+    _names.clear();
     _renewals = 0;
     await super.stop();
   }

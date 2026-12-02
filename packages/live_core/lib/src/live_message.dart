@@ -85,6 +85,11 @@ enum LiveNoticeKind {
   /// YouTube's gift redemption): the giver's own [subscription] notice
   /// counts the gift, so this one is never a super chat card (D07.2).
   giftedSubscription,
+
+  /// A viewer's own room activity (arriving, starting to watch, liking or
+  /// following the streamer): a brief line, not a chat message. The list
+  /// shows it apart from chat and lets it go after a few seconds.
+  presence,
 }
 
 /// Which audience number an update carries.

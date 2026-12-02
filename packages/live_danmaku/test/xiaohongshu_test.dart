@@ -51,8 +51,13 @@ String _push(List<Object?> items, {String biz = 'room'}) => jsonEncode({
     'd': {'biz': biz, 'b': items},
   },
 });
-List<LiveMessage> _decode(String data) =>
-    XiaohongshuDanmakuProtocol.messages(XiaohongshuDanmakuProtocol.envelope(data) ?? {}, _room);
+List<LiveMessage> _decode(String data, {Map<String, String>? names, bool presence = false}) =>
+    XiaohongshuDanmakuProtocol.messages(
+      XiaohongshuDanmakuProtocol.envelope(data) ?? {},
+      _room,
+      names: names,
+      presence: presence,
+    );
 
 final class _Guest implements XiaohongshuPushApi {
   final requests = <({String room, bool refresh, CancelToken? cancel})>[];
@@ -182,46 +187,46 @@ void main() {
       final message = _decode(_push([_item(_chat(fansLevel: 35, fansName: '钟爱粉'))])).single;
       expect((message.fansName, message.fansLevel), ('钟爱粉', '35'));
     });
-    test('viewer join, light, praise and follow become the web action lines', () {
-      final messages = _decode(
-        _push([
-          _item({
-            'type': 'audience_join_v2',
-            'current_time': 1796179053452,
-            'profile': {'nickname': '青羽', 'user_id': 'join-1'},
-          }),
-          _item({
-            'type': 'light',
-            'current_time': 1796179066500,
-            'profile': {'nickname': '净殊', 'user_id': 'light-1'},
-          }),
-          _item({
-            'type': 'praise',
-            'current_time': 1796179066489,
-            'profile': {'user_id': 'praise-1'},
-            'praise_info': {'count': 16},
-          }),
-          _item({
-            'type': 'follow_emcee',
-            'current_time': 1796179070000,
-            'profile': {'nickname': '蜜语内衣铺', 'user_id': 'follow-1'},
-            'is_follow': 1,
-          }),
-          _item({
-            'type': 'join_fans_group',
-            'current_time': 1796179119476,
-            'profile': {'nick_name': '杉杉', 'user_id': 'fans-1'},
-            'desc': '加入粉丝团',
-            'gift_info': {'giftName': '粉丝团灯牌'},
-          }),
-        ]),
-      );
-      expect(messages.map((m) => (m.userName, m.message, m.type)), [
-        ('青羽', '来了', LiveMessageType.chat),
-        ('净殊', '潜水观看直播', LiveMessageType.chat),
-        ('', '为主播点赞了', LiveMessageType.chat),
-        ('蜜语内衣铺', '关注了主播', LiveMessageType.chat),
-        ('杉杉', '加入粉丝团', LiveMessageType.chat),
+    test('viewer presence lines are paused by default; the kept builder still renders them when asked', () {
+      final data = _push([
+        _item({
+          'type': 'audience_join_v2',
+          'current_time': 1796179053452,
+          'profile': {'nickname': '青羽', 'user_id': 'join-1'},
+        }),
+        _item({
+          'type': 'light',
+          'current_time': 1796179066500,
+          'profile': {'nickname': '净殊', 'user_id': 'light-1'},
+        }),
+        _item({
+          'type': 'praise',
+          'current_time': 1796179066489,
+          'profile': {'user_id': 'praise-1'},
+          'praise_info': {'count': 16},
+        }),
+        _item({
+          'type': 'follow_emcee',
+          'current_time': 1796179070000,
+          'profile': {'nickname': '蜜语内衣铺', 'user_id': 'follow-1'},
+          'is_follow': 1,
+        }),
+        _item({
+          'type': 'join_fans_group',
+          'current_time': 1796179119476,
+          'profile': {'nick_name': '杉杉', 'user_id': 'fans-1'},
+          'desc': '加入粉丝团',
+          'gift_info': {'giftName': '粉丝团灯牌'},
+        }),
+      ]);
+      expect(_decode(data), isEmpty, reason: 'presence lines are off');
+      final messages = _decode(data, presence: true);
+      expect(messages.map((m) => (m.userName, m.message, m.type, m.data)), [
+        ('青羽', '青羽 来了', LiveMessageType.notice, LiveNoticeKind.presence),
+        ('净殊', '净殊 潜水观看直播', LiveMessageType.notice, LiveNoticeKind.presence),
+        ('', '为主播点赞了', LiveMessageType.notice, LiveNoticeKind.presence),
+        ('蜜语内衣铺', '蜜语内衣铺 关注了主播', LiveMessageType.notice, LiveNoticeKind.presence),
+        ('杉杉', '杉杉 加入粉丝团', LiveMessageType.notice, LiveNoticeKind.presence),
       ]);
       expect(messages.map((m) => m.sourceRoomId), everyElement(isEmpty));
     });
@@ -233,15 +238,46 @@ void main() {
             'current_time': 1796179151321,
             'send_user_info': {'id': 'gift-1', 'nick_name': 'Moca'},
             'base_gift_info': {'id': '137092334271972480', 'name': '粉丝团灯牌', 'coins': 1},
-            'gift_action_info': {'count': 1, 'transaction_id': 'gift-transaction'},
+            'gift_action_info': {
+              'count': 2,
+              'transaction_id': 'gift-transaction',
+              'comb_key': 'combo-1',
+              'comb_count': 5,
+            },
           }),
         ]),
       ).single;
       expect(message.type, LiveMessageType.gift);
       expect(message.userName, 'Moca');
-      expect(message.message, '粉丝团灯牌 ×1');
+      expect(message.message, '粉丝团灯牌 ×2');
       expect(message.messageId, 'gift-transaction');
-      expect((message.data! as LiveGift).name, '粉丝团灯牌');
+      final gift = message.data! as LiveGift;
+      expect(gift.name, '粉丝团灯牌');
+      expect((gift.unit, gift.unitPrice, gift.totalValue), (LiveGiftUnit.fen, 10, 20));
+      expect((gift.comboKey, gift.comboTotal), ('combo-1', 5));
+    });
+    test('a like without a name is named from the same viewer later in the batch', () {
+      final names = <String, String>{};
+      final messages = _decode(
+        _push([
+          _item({
+            'type': 'praise',
+            'current_time': 1796179066489,
+            'profile': {'user_id': 'known-1'},
+            'praise_info': {'count': 16},
+          }),
+          _item({
+            'type': 'light',
+            'current_time': 1796179066500,
+            'profile': {'nickname': '净殊', 'user_id': 'known-1'},
+          }),
+        ]),
+        names: names,
+        presence: true,
+      );
+      expect(messages.first.message, '净殊 为主播点赞了');
+      expect(messages.last.message, '净殊 潜水观看直播');
+      expect(names['known-1'], '净殊');
     });
     test('unknown notifications are never fabricated chat', () {
       for (final type in ['live_banner_resource', 'goods_rank_entrance_im', 'letter_refresh']) {
