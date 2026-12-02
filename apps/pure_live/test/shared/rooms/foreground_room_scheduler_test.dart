@@ -6,6 +6,47 @@ import 'package:live_store/live_store.dart';
 import 'package:pure_live/shared/rooms/foreground_room_scheduler.dart';
 
 void main() {
+  testWidgets('a dispatch failure is persisted paused and never repeatedly reopens the room', (tester) async {
+    final now = DateTime.utc(2026, 12, 1, 8);
+    final task = RoomOpenSchedule.once(
+      id: 'failed',
+      room: LiveRoom(platform: SiteIds.douyu, roomId: '2'),
+      at: now,
+    );
+    final tasks = StreamController<List<RoomOpenSchedule>>.broadcast(sync: true);
+    var opened = 0;
+    var failed = 0;
+    var released = 0;
+    final scheduler =
+        ForegroundRoomScheduler(
+            schedules: tasks.stream,
+            claim: (_) async => task,
+            releaseClaim: (_, _) async {
+              released++;
+            },
+            failClaim: (value, _) async {
+              failed++;
+              tasks.add([value.copyWith(enabled: false, dispatchFailed: true)]);
+            },
+            canOpen: () => true,
+            openRoom: (_) async {
+              opened++;
+              throw StateError('synthetic dispatch failure');
+            },
+            now: () => now,
+          )
+          ..setForeground(value: true)
+          ..start();
+    tasks.add([task]);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 10));
+    expect((opened, failed, released), (1, 1, 0));
+    scheduler.dispose();
+    final closed = tasks.close();
+    await tester.pump();
+    await closed;
+  });
+
   testWidgets('a modal arriving during claim releases the occurrence for the next free route', (tester) async {
     final now = DateTime(2026, 11, 8, 19);
     final task = RoomOpenSchedule.once(

@@ -14,14 +14,20 @@ enum RoomScheduleInput {
 }
 
 /// Parses the numeric entry used by the standard and TV dialogs.
-RoomOpenSchedule? parseRoomAppointment(LiveRoom room, RoomScheduleInput kind, String input, DateTime now) {
+RoomOpenSchedule? parseRoomAppointment(
+  LiveRoom room,
+  RoomScheduleInput kind,
+  String input,
+  DateTime now, {
+  String? id,
+}) {
   final text = input.trim();
-  final id = '${now.microsecondsSinceEpoch}';
+  final taskId = id ?? '${now.microsecondsSinceEpoch}';
   if (kind == RoomScheduleInput.countdown) {
     final seconds = int.tryParse(text);
     if (seconds == null || seconds < 5 || seconds > 86400) return null;
     return RoomOpenSchedule.once(
-      id: id,
+      id: taskId,
       room: room,
       at: now.add(Duration(seconds: seconds)),
     );
@@ -31,7 +37,7 @@ RoomOpenSchedule? parseRoomAppointment(LiveRoom room, RoomScheduleInput kind, St
   final hour = int.parse(match[1]!);
   final minute = int.parse(match[2]!);
   if (hour > 23 || minute > 59) return null;
-  return RoomOpenSchedule.daily(id: id, room: room, minute: hour * 60 + minute);
+  return RoomOpenSchedule.daily(id: taskId, room: room, minute: hour * 60 + minute);
 }
 
 /// The current local deadline shown when managing an appointment.
@@ -43,6 +49,17 @@ String roomAppointmentLabel(RoomOpenSchedule item) {
   }
   final at = item.onceAt!.toLocal();
   return '${at.month}/${at.day} ${hhmm(at.hour * 60 + at.minute)}';
+}
+
+/// Describes saved execution state without pretending an expired countdown runs.
+String roomScheduleStateKey(RoomOpenSchedule task, DateTime now) {
+  if (task.dispatchFailed) return 'room_automation_failed';
+  if (!task.enabled) return 'room_automation_paused';
+  if (task.onceAt case final at?) {
+    if (task.lastOccurrence != null) return 'room_automation_completed';
+    if (now.difference(at) > const Duration(minutes: 2)) return 'room_automation_expired';
+  }
+  return 'room_automation_enabled';
 }
 
 /// Prompts before removing a stored room appointment.
@@ -92,7 +109,7 @@ Future<void> showRoomAppointmentMenu(BuildContext context, RoomScheduleStore sto
     );
     if (!context.mounted || action == null) return;
     if (action is RoomOpenSchedule) {
-      await confirmRemoveRoomAppointment(context, store, action);
+      await showRoomAppointmentActions(context, store, action);
       return;
     }
     if (action is! RoomScheduleInput) return;
@@ -141,5 +158,105 @@ Future<void> showRoomAppointmentMenu(BuildContext context, RoomScheduleStore sto
     if (context.mounted) AppNavigator.toast(i18n(stored ? 'room_schedule_saved' : 'room_schedule_edit_failed'));
   } on Object {
     if (context.mounted) AppNavigator.toast(i18n('room_schedule_edit_failed'));
+  }
+}
+
+/// Shared editor for one or many selected references; writes atomically.
+Future<bool> editRoomAppointments(
+  BuildContext context,
+  RoomScheduleStore store,
+  List<LiveRoom> rooms, {
+  RoomOpenSchedule? existing,
+}) async {
+  if (rooms.isEmpty) return false;
+  final kind = await showDialog<RoomScheduleInput>(
+    context: context,
+    builder: (dialog) => SimpleDialog(
+      title: Text(i18n('room_schedule_title')),
+      children: [
+        for (final kind in RoomScheduleInput.values)
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialog, kind),
+            child: Text(i18n(kind == RoomScheduleInput.daily ? 'room_schedule_daily' : 'room_schedule_countdown')),
+          ),
+      ],
+    ),
+  );
+  if (kind == null || !context.mounted) return false;
+  final daily = kind == RoomScheduleInput.daily;
+  final minute = existing?.dailyMinute ?? 480;
+  final initial = daily
+      ? '${(minute ~/ 60).toString().padLeft(2, '0')}${(minute % 60).toString().padLeft(2, '0')}'
+      : '60';
+  var input = initial;
+  var invalid = false;
+  final raw = await showDialog<String>(
+    context: context,
+    builder: (dialog) => StatefulBuilder(
+      builder: (dialog, change) => AlertDialog(
+        title: Text(i18n(daily ? 'room_schedule_daily_input' : 'room_schedule_countdown_input')),
+        content: TextFormField(
+          key: const ValueKey('automation-time-input'),
+          initialValue: initial,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(errorText: invalid ? i18n('room_schedule_invalid') : null),
+          onChanged: (value) {
+            input = value;
+            if (invalid) change(() => invalid = false);
+          },
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(i18n('cancel'))),
+          FilledButton(
+            onPressed: () {
+              if (parseRoomAppointment(rooms.first, kind, input, DateTime.now()) == null) {
+                change(() => invalid = true);
+                return;
+              }
+              Navigator.pop(dialog, input);
+            },
+            child: Text(i18n('confirm')),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (raw == null || !context.mounted) return false;
+  final now = DateTime.now();
+  final tasks = <RoomOpenSchedule>[];
+  for (final (index, room) in rooms.indexed) {
+    final task = parseRoomAppointment(room, kind, raw, now, id: existing?.id ?? '${now.microsecondsSinceEpoch}-$index');
+    if (task == null) return false;
+    tasks.add(task.copyWith(enabled: existing?.enabled ?? true));
+  }
+  return await store.putMany(tasks);
+}
+
+/// Manage a saved occurrence without losing its identity on edits.
+Future<void> showRoomAppointmentActions(BuildContext context, RoomScheduleStore store, RoomOpenSchedule task) async {
+  final action = await showDialog<String>(
+    context: context,
+    builder: (dialog) => SimpleDialog(
+      title: Text(roomAppointmentLabel(task)),
+      children: [
+        SimpleDialogOption(onPressed: () => Navigator.pop(dialog, 'edit'), child: Text(i18n('room_automation_edit'))),
+        SimpleDialogOption(
+          onPressed: () => Navigator.pop(dialog, 'toggle'),
+          child: Text(i18n(task.enabled ? 'room_automation_pause' : 'room_automation_enable')),
+        ),
+        SimpleDialogOption(onPressed: () => Navigator.pop(dialog, 'remove'), child: Text(i18n('room_schedule_remove'))),
+      ],
+    ),
+  );
+  if (!context.mounted) return;
+  if (action == 'edit') {
+    await editRoomAppointments(context, store, [task.room], existing: task);
+  }
+  if (action == 'toggle') {
+    await store.setEnabled(task.id, !task.enabled);
+  }
+  if (action == 'remove' && context.mounted) {
+    await confirmRemoveRoomAppointment(context, store, task);
   }
 }

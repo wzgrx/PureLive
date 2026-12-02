@@ -531,7 +531,7 @@ def check_code_paths() -> list[str]:
     files += [p for p in (ROOT / 'fixtures').rglob('*.md') if p.is_file()]
     for d in CODE_DIRS:
         for p in (ROOT / d).rglob('*'):
-            if p.is_file() and p.suffix in CODE_EXT and 'build' not in p.parts and '.dart_tool' not in p.parts and 'kit' not in p.parts:
+            if p.is_file() and p.suffix in CODE_EXT and 'build' not in p.parts and '.dart_tool' not in p.parts and 'kit' not in p.parts and 'node_modules' not in p.parts:
                 # This file names the old documents on purpose, its test made-up ones.
                 if p not in (Path(__file__).resolve(), ROOT / 'tools' / 'gate' / 'tests' / 'test_docs.py'):
                     files.append(p)

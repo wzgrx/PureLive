@@ -29,6 +29,10 @@ abstract final class AppNavigator {
   static bool _openingLiveRoom = false;
   static bool _openingOfficialCategory = false;
 
+  /// App-owned foreground interruption port; each window isolate has its own.
+  /// Features request navigation without importing another playback feature.
+  static Future<void> Function(LiveRoom room)? foregroundRoomOpen;
+
   /// Shows a short message; set by the app.
   static ToastPresenter toast = (message) => log(message, name: 'Toast');
 
@@ -81,7 +85,11 @@ abstract final class AppNavigator {
 
   /// Opens the rooms of [category] on [site] (3.x `toCategoryDetail`). CC's
   /// official entries are web pages and open in the browser.
-  static Future<void> toCategoryDetail({required LiveSite site, required LiveArea category}) async {
+  static Future<void> toCategoryDetail({
+    required LiveSite site,
+    required LiveArea category,
+    bool waitForReturn = false,
+  }) async {
     if (CcApi.isOfficialEntry(category)) {
       if (_openingOfficialCategory) return;
       final uri = site.id == SiteIds.cc ? CcApi.officialEntryUri(category) : null;
@@ -99,7 +107,12 @@ abstract final class AppNavigator {
       }
       return;
     }
-    unawaited(toNamed<void>(RoutePath.kAreaRooms, arguments: [site, category]));
+    final visit = toNamed<void>(RoutePath.kAreaRooms, arguments: [site, category]);
+    if (waitForReturn) {
+      await visit;
+    } else {
+      unawaited(visit);
+    }
   }
 
   /// Whether [room] has a usable platform and id.

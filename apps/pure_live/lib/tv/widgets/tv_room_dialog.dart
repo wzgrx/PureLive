@@ -7,14 +7,20 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/rooms/archive_navigation.dart';
 import 'package:pure_live/shared/rooms/broadcast_information.dart';
 import 'package:pure_live/shared/rooms/room_live_alert.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/rooms/saved_queue_add.dart';
+import 'package:pure_live/tv/tv_navigation.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
+import 'package:pure_live/tv/widgets/tv_related_rooms.dart';
 import 'package:pure_live/tv/widgets/tv_room_appointment.dart';
+import 'package:pure_live/tv/widgets/tv_room_automation.dart';
+import 'package:pure_live/tv/widgets/tv_room_notes.dart';
 
 /// A page's own action in the card dialog (history: "删除这条记录").
 @immutable
@@ -65,10 +71,12 @@ Future<void> showTvRoomDialog(
   required LiveStore store,
   required LiveRoom room,
   List<TvRoomAction> actions = const [],
+  List<LiveRoom> sourceRooms = const [],
 }) async {
+  final source = List<LiveRoom>.unmodifiable(sourceRooms.isEmpty ? [room] : sourceRooms);
   final picked = await showTvDialog<Object>(
     context,
-    builder: (_) => TvRoomDialog(store: store, room: room, actions: actions),
+    builder: (_) => TvRoomDialog(store: store, room: room, actions: actions, sourceRooms: source),
   );
   if (!context.mounted || picked is! TvRoomAction) return;
   if (picked.confirmTitle case final title?) {
@@ -87,13 +95,16 @@ Future<void> showTvRoomDialog(
 /// The content of [showTvRoomDialog].
 class TvRoomDialog extends StatelessWidget {
   /// Creates the dialog.
-  const new({required this.store, required this.room, this.actions = const [], super.key});
+  const new({required this.store, required this.room, this.actions = const [], this.sourceRooms = const [], super.key});
 
   /// Storage.
   final LiveStore store;
 
   /// The room.
   final LiveRoom room;
+
+  /// Immutable list snapshot from the owning browsing page.
+  final List<LiveRoom> sourceRooms;
 
   /// The page's own actions.
   final List<TvRoomAction> actions;
@@ -158,87 +169,166 @@ class TvRoomDialog extends StatelessWidget {
           },
         ),
       ],
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (room.platform == SiteIds.douyin || room.broadcastInfo != null)
-            BroadcastInformation(
-              selectable: false,
-              information: room.broadcastInfo,
-              style: scale.font(TvTextSize.body, color: palette.text, height: 1.55),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.symmetric(horizontal: scale.px(8), vertical: scale.px(6)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (room.platform == SiteIds.douyin || room.broadcastInfo != null)
+              BroadcastInformation(
+                selectable: false,
+                information: room.broadcastInfo,
+                style: scale.font(TvTextSize.body, color: palette.text, height: 1.55),
+              ),
+            Container(
+              margin: EdgeInsets.only(top: scale.px(16)),
+              padding: EdgeInsets.symmetric(horizontal: scale.px(16), vertical: scale.px(12)),
+              decoration: BoxDecoration(
+                color: palette.low,
+                borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
+              ),
+              child: Text(
+                title.isEmpty ? name : title,
+                key: const ValueKey('tv-room-dialog-title'),
+                style: scale.font(TvTextSize.body, color: palette.text, height: 1.55),
+              ),
             ),
-          Container(
-            margin: EdgeInsets.only(top: scale.px(16)),
-            padding: EdgeInsets.symmetric(horizontal: scale.px(16), vertical: scale.px(12)),
-            decoration: BoxDecoration(color: palette.low, borderRadius: BorderRadius.circular(scale.px(TvRadius.card))),
-            child: Text(
-              title.isEmpty ? name : title,
-              key: const ValueKey('tv-room-dialog-title'),
-              style: scale.font(TvTextSize.body, color: palette.text, height: 1.55),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.only(top: scale.px(16)),
-            child: Wrap(
-              spacing: scale.px(12),
-              runSpacing: scale.px(12),
-              children: [
-                TvButton(
-                  key: const ValueKey('tv-room-dialog-tags'),
-                  icon: TvIcons.tags,
-                  label: i18n('tv_set_tags'),
-                  autofocus: true,
-                  onTap: () => unawaited(tvEditRoomTags(context, store: store, room: room)),
-                ),
-                if (!SiteIds.isRetired(room.platform))
+            Padding(
+              padding: EdgeInsets.only(top: scale.px(16)),
+              child: Wrap(
+                spacing: scale.px(12),
+                runSpacing: scale.px(12),
+                children: [
                   TvButton(
-                    key: const ValueKey('tv-room-card-appointment'),
-                    icon: AppIcons.sleepTimer,
-                    label: i18n('room_schedule_title'),
-                    onTap: () => unawaited(showTvRoomAppointment(context, store.roomSchedules, room)),
+                    key: const ValueKey('tv-room-dialog-tags'),
+                    icon: TvIcons.tags,
+                    label: i18n('tv_set_tags'),
+                    autofocus: true,
+                    onTap: () => unawaited(tvEditRoomTags(context, store: store, room: room)),
                   ),
-                if (liveAlertsAvailable && room.platform != SiteIds.iptv && !SiteIds.isRetired(room.platform))
-                  StreamBuilder<bool>(
-                    stream: store.follows.watchContains(room),
-                    builder: (context, followed) => followed.data != true
-                        ? const SizedBox.shrink()
-                        : StreamBuilder<Setting<Object>>(
-                            stream: store.settings.changes,
-                            builder: (context, _) {
-                              final on = roomLiveAlertOn(store.settings, room);
-                              return TvButton(
-                                key: const ValueKey('tv-room-dialog-live-alert'),
-                                icon: on ? AppIcons.liveAlertOff : AppIcons.settingsLiveAlert,
-                                label: i18n(on ? 'room_live_alert_turn_off' : 'room_live_alert_turn_on'),
-                                onTap: () => unawaited(
-                                  toggleRoomLiveAlert(
-                                    context,
-                                    store: store,
-                                    room: room,
-                                    confirmNarrow: () => showTvConfirm(
+                  if (!SiteIds.isRetired(room.platform))
+                    TvButton(
+                      key: const ValueKey('tv-room-card-appointment'),
+                      icon: AppIcons.sleepTimer,
+                      label: i18n('room_schedule_title'),
+                      onTap: () => unawaited(showTvRoomAppointment(context, store.roomSchedules, room)),
+                    ),
+                  if (RoomToolsStore.reference(room) != null)
+                    TvButton(
+                      key: const ValueKey('tv-room-card-live-open'),
+                      icon: AppIcons.sleepTimer,
+                      label: i18n('room_live_open_title'),
+                      onTap: () => unawaited(
+                        showTvRoomAutomation(
+                          context,
+                          store,
+                          sourceRooms: sourceRooms.isEmpty ? [room] : sourceRooms,
+                          live: true,
+                        ),
+                      ),
+                    ),
+                  if (liveAlertsAvailable && room.platform != SiteIds.iptv && !SiteIds.isRetired(room.platform))
+                    StreamBuilder<bool>(
+                      stream: store.follows.watchContains(room),
+                      builder: (context, followed) => followed.data != true
+                          ? const SizedBox.shrink()
+                          : StreamBuilder<Setting<Object>>(
+                              stream: store.settings.changes,
+                              builder: (context, _) {
+                                final on = roomLiveAlertOn(store.settings, room);
+                                return TvButton(
+                                  key: const ValueKey('tv-room-dialog-live-alert'),
+                                  icon: on ? AppIcons.liveAlertOff : AppIcons.settingsLiveAlert,
+                                  label: i18n(on ? 'room_live_alert_turn_off' : 'room_live_alert_turn_on'),
+                                  onTap: () => unawaited(
+                                    toggleRoomLiveAlert(
                                       context,
-                                      title: i18n('room_live_alert_narrow_title'),
-                                      message: i18n('room_live_alert_narrow_message'),
-                                      confirmLabel: i18n('room_live_alert_narrow_confirm'),
+                                      store: store,
+                                      room: room,
+                                      confirmNarrow: () => showTvConfirm(
+                                        context,
+                                        title: i18n('room_live_alert_narrow_title'),
+                                        message: i18n('room_live_alert_narrow_message'),
+                                        confirmLabel: i18n('room_live_alert_narrow_confirm'),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              );
-                            },
+                                );
+                              },
+                            ),
+                    ),
+                  if (RoomToolsStore.reference(room) != null)
+                    TvButton(
+                      key: const ValueKey('tv-room-card-queue'),
+                      icon: AppIcons.add,
+                      label: i18n('room_queue_add_confirm'),
+                      onTap: () => Navigator.pop(
+                        context,
+                        TvRoomAction(
+                          key: const ValueKey('tv-add-queued-room'),
+                          icon: AppIcons.add,
+                          label: i18n('room_queue_add_confirm'),
+                          onSelected: () => unawaited(addSavedQueueRooms(store, [room])),
+                        ),
+                      ),
+                    ),
+                  if (supportsRoomArchives(room))
+                    TvButton(
+                      key: const ValueKey('tv-room-card-replay'),
+                      icon: AppIcons.play,
+                      label: i18n('replay_load'),
+                      onTap: () {
+                        final ownerContext = Navigator.of(context).context;
+                        Navigator.pop(
+                          context,
+                          TvRoomAction(
+                            key: const ValueKey('tv-open-room-replay'),
+                            icon: AppIcons.play,
+                            label: i18n('replay_load'),
+                            onSelected: () => unawaited(openReplayArchives(ownerContext, room: room)),
                           ),
-                  ),
-                for (final action in actions)
-                  TvButton(
-                    key: action.key,
-                    icon: action.icon,
-                    label: action.label,
-                    onTap: () => Navigator.pop(context, action),
-                  ),
-              ],
+                        );
+                      },
+                    ),
+                  for (final action in actions)
+                    TvButton(
+                      key: action.key,
+                      icon: action.icon,
+                      label: action.label,
+                      onTap: () => Navigator.pop(context, action),
+                    ),
+                  if (RoomToolsStore.reference(room) != null)
+                    TvButton(
+                      key: const ValueKey('tv-room-card-note'),
+                      icon: AppIcons.edit,
+                      label: i18n('room_note_title'),
+                      onTap: () => unawaited(showTvRoomNoteEditor(context, store: store, room: room)),
+                    ),
+                  if (RoomToolsStore.reference(room) != null)
+                    TvButton(
+                      key: const ValueKey('tv-room-card-related'),
+                      icon: AppIcons.openLink,
+                      label: i18n('room_related_title'),
+                      onTap: () async {
+                        final picked = await showTvRelatedRooms(context, store: store, room: room);
+                        if (picked == null || !context.mounted) return;
+                        Navigator.pop(
+                          context,
+                          TvRoomAction(
+                            key: const ValueKey('tv-open-related-room'),
+                            icon: AppIcons.play,
+                            label: i18n('switch_live_room'),
+                            onSelected: () => unawaited(openTvRoom(picked.room, playlist: picked.group)),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

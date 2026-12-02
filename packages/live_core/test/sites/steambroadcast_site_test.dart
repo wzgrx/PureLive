@@ -483,6 +483,7 @@ void main() {
           _ => setup.site.getRoomDetailForRecording(roomId: _live),
         };
         final refresh = depth == 'getRoomDetailForRefresh';
+        expect(room.areaId, SteamBroadcastApi.areaId, reason: 'the one area, trending, at every depth');
         // A refresh reads getbroadcastinfo's viewers (cached a minute),
         // room entry getbroadcastmpd's (3.x's).
         _expectParity(

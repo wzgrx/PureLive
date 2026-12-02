@@ -65,6 +65,16 @@ class _SuperChatListState extends State<SuperChatList> {
   Timer? _timer;
   bool _showHistory = false;
 
+  List<LiveSuperChatMessage> get _past => [
+    for (final card in widget.history ?? const <LiveSuperChatMessage>[])
+      if (!widget.messages.any(card.isSameEventAs)) card,
+  ];
+
+  void _toggleHistory() {
+    setState(() => _showHistory = !_showHistory);
+    _sync();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -79,8 +89,9 @@ class _SuperChatListState extends State<SuperChatList> {
 
   /// One clock while there is something to count down (c6).
   void _sync() {
+    if (_showHistory && _past.isEmpty) _showHistory = false;
     _clock.value = widget.now();
-    if (widget.messages.isEmpty) {
+    if (widget.messages.isEmpty || _showHistory) {
       _timer?.cancel();
       _timer = null;
       return;
@@ -97,12 +108,12 @@ class _SuperChatListState extends State<SuperChatList> {
 
   @override
   Widget build(BuildContext context) {
-    final history = widget.history;
-    final messages = _showHistory && history != null ? history : widget.messages;
+    final history = _past;
+    final messages = _showHistory ? history : widget.messages;
     final Widget body;
     if (messages.isEmpty) {
       body = _SuperChatEmpty(
-        subtitle: history != null && history.isNotEmpty && !_showHistory
+        subtitle: history.isNotEmpty && !_showHistory
             ? i18n('super_chat_history_available')
             : widget.platformHasSuperChats
             ? i18n('super_chat_empty_subtitle')
@@ -119,27 +130,32 @@ class _SuperChatListState extends State<SuperChatList> {
           final superChat = messages[messages.length - 1 - index];
           return Padding(
             padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-            child: SuperChatCard(key: ValueKey('super-chat-$index'), superChat: superChat, clock: _clock),
+            child: SuperChatCard(
+              key: ValueKey('super-chat-$index'),
+              superChat: superChat,
+              clock: _clock,
+              historical: _showHistory,
+            ),
           );
         },
       );
     }
-    if (history == null || history.isEmpty) return body;
+    if (history.isEmpty) return body;
     return Column(
       children: [
         Align(
           alignment: Alignment.centerRight,
-          child:
-              widget.historyControlBuilder?.call(
-                shown: _showHistory,
-                toggle: () => setState(() => _showHistory = !_showHistory),
-              ) ??
-              TextButton.icon(
-                key: const ValueKey('super-chat-history-toggle'),
-                onPressed: () => setState(() => _showHistory = !_showHistory),
-                icon: const Icon(AppIcons.watchHistory, size: 18),
-                label: Text(i18n(_showHistory ? 'super_chat_hide_history' : 'super_chat_show_history')),
-              ),
+          child: Tooltip(
+            message: i18n('super_chat_session_history_scope'),
+            child:
+                widget.historyControlBuilder?.call(shown: _showHistory, toggle: _toggleHistory) ??
+                TextButton.icon(
+                  key: const ValueKey('super-chat-history-toggle'),
+                  onPressed: _toggleHistory,
+                  icon: const Icon(AppIcons.watchHistory, size: 18),
+                  label: Text(i18n(_showHistory ? 'super_chat_hide_history' : 'super_chat_show_history')),
+                ),
+          ),
         ),
         Expanded(child: body),
       ],
@@ -187,13 +203,16 @@ class _SuperChatEmpty extends StatelessWidget {
 /// larger system text the head stacks (3.x).
 class SuperChatCard extends StatelessWidget {
   /// Creates the card.
-  const new({required this.superChat, required this.clock, super.key});
+  const new({required this.superChat, required this.clock, this.historical = false, super.key});
 
   /// The message.
   final LiveSuperChatMessage superChat;
 
   /// The list's clock.
   final ValueListenable<DateTime> clock;
+
+  /// A retained card is not a new active countdown.
+  final bool historical;
 
   /// The side of a paid picture ([LiveSuperChatMessage.image]).
   static const double stickerSize = 56;
@@ -251,7 +270,11 @@ class SuperChatCard extends StatelessWidget {
         ValueListenableBuilder<DateTime>(
           valueListenable: clock,
           builder: (context, now, _) => Text(
-            superChat.endTime.isAfter(now) ? superChatRemaining(superChat, now) : i18n('super_chat_ended'),
+            !superChat.endTime.isAfter(now)
+                ? i18n('super_chat_ended')
+                : historical
+                ? i18n('super_chat_history_label')
+                : superChatRemaining(superChat, now),
             key: const ValueKey('super-chat-time'),
             style: theme.textTheme.labelMedium?.regular.tabular.copyWith(fontSize: 12, color: ink),
           ),

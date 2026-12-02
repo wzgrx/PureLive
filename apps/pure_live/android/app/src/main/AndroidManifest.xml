@@ -124,6 +124,9 @@
       </intent-filter>
       <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
     </activity>
+    <!-- Finite anonymous jobs use a distinct process and independent WebView data. -->
+    <service android:name=".XiaohongshuVisitorService" android:exported="false"
+      android:process=":purelive_xhs_guest" android:stopWithTask="true" />
     <meta-data android:name="flutterEmbedding" android:value="2" />
     <!-- The live room's media notification (audio_service, 3.x; M13.14). -->
     <service android:name="com.ryanheise.audioservice.AudioService"

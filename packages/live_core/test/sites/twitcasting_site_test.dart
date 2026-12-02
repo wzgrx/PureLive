@@ -254,6 +254,14 @@ void main() {
       expect(all.map((room) => room.restriction).toSet(), {LiveRestriction.none});
     });
 
+    test('a room entered directly (no areaType) still opens its tab', () async {
+      final setup = _setup(['S02-top-game']);
+      final rooms = await setup.site.getCategoryRooms(
+        const LiveArea(platform: 'twitcasting', areaId: '_system_channel_12'),
+      );
+      expect(rooms, isNotEmpty);
+    });
+
     test("another platform's area, a bad key or a bad page are caller errors without a request (3.x)", () async {
       final setup = _setup([]);
       for (final area in [

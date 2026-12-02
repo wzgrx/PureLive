@@ -140,6 +140,9 @@ enum ApiFailureCode {
 
   /// The WebView cannot safely isolate a temporary visitor from account data.
   xiaohongshuVisitorIsolationUnavailable,
+
+  /// The optional platform website runtime is not installed or lacks its ABI.
+  publicBrowserRuntimeUnavailable,
 }
 
 /// The response does not match the platform spec.

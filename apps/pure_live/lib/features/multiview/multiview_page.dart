@@ -17,10 +17,10 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
 import 'package:pure_live/features/multiview/logic/multiview_geometry.dart';
 import 'package:pure_live/features/multiview/widgets/cell_controls.dart';
+import 'package:pure_live/features/multiview/widgets/cell_danmaku.dart';
 import 'package:pure_live/features/multiview/widgets/cell_view.dart';
 import 'package:pure_live/features/multiview/widgets/focus_bar.dart';
 import 'package:pure_live/features/multiview/widgets/level_gestures.dart';
-import 'package:pure_live/features/multiview/widgets/room_picker.dart';
 import 'package:pure_live/features/multiview/widgets/toolbar.dart';
 import 'package:pure_live/features/multiview/widgets/wall.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -29,16 +29,19 @@ import 'package:pure_live/platform/screen_orientation.dart';
 import 'package:pure_live/platform/system_ui.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
-import 'package:pure_live/routes/route_path.dart';
-import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
-import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
+import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/navigation/edge_swipe_back.dart';
 import 'package:pure_live/shared/panels/side_panel.dart';
+import 'package:pure_live/shared/record/record_button.dart';
 import 'package:pure_live/shared/remote/playback_remote.dart';
 import 'package:pure_live/shared/remote/playback_target.dart';
+import 'package:pure_live/shared/rooms/playback_interruption.dart';
+import 'package:pure_live/shared/rooms/room_navigation.dart';
+import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/rooms/video_fit.dart';
 
 /// Reads the current monitors without retaining native display handles.
 final Provider<List<DesktopDisplayGeometry> Function()> projectionDisplaysProvider = Provider(
@@ -111,12 +114,17 @@ const double _minColumnWidth = 256;
 
 class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   late final MultiviewController _controller;
+  VoidCallback? _unregisterPresentation;
+  bool _presentationHeld = false;
   final Map<int, GlobalKey> _cellKeys = {};
   _DisplayMode _mode = _DisplayMode.normal;
   _Arrangement _arrangement = _Arrangement.portrait;
   _Overlay _overlay = _Overlay.none;
   bool _exiting = false;
   bool _barVisible = false;
+  Timer? _chromeTimer;
+  bool _pointerOverChrome = false;
+  bool _autoHideControls = false;
   bool _folded = false;
   bool _columnPicker = false;
   int? _selectedId;
@@ -145,11 +153,19 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
       danmakuFor: danmaku.connectionFor,
       danmakuSupports: danmaku.supports,
       store: store,
+      interruptions: PlaybackInterruptionRegistry.instance,
+      mayActInForeground: () => mounted && !_appHidden && liveRouteObserver.isPageVisible(ModalRoute.of(context)),
+      mayAutomaticallySwitch: () => mounted && !_appHidden && (ModalRoute.isCurrentOf(context) ?? true),
       mobile: _mobile,
       maxCells: multiviewMaxCells(mobile: _mobile, processors: MultiviewPage.processors()),
       toast: (message) => AppNavigator.toast(message),
       emotes: ref.read(emoteLibraryProvider),
     )..addListener(_onControllerChanged);
+    _unregisterPresentation = PlaybackInterruptionRegistry.instance.register(
+      resource: this,
+      owner: this,
+      suspend: _suspendPresentation,
+    );
     _remote = services.remoteControl;
     _remoteTarget = playbackRemoteTarget(
       available: () => mounted && (ModalRoute.isCurrentOf(context) ?? true),
@@ -178,6 +194,8 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     HardwareKeyboard.instance.addHandler(_onKey);
     // No video is decoded while the app is out of sight (UI_PLAN §9.3).
     _lifecycle = AppLifecycleListener(onHide: () => _setAppHidden(true), onShow: () => _setAppHidden(false));
+    liveRouteObserver.topPage.addListener(_foregroundPolicyChanged);
+    liveRouteObserver.openPopups.addListener(_foregroundPolicyChanged);
   }
 
   /// The player settings (M9) as the engine's configuration (as the live
@@ -202,8 +220,14 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     if (!exists(_targetId)) _targetId = null;
   }
 
+  void _foregroundPolicyChanged() => _controller.reevaluateForegroundPolicy();
+
   @override
   void dispose() {
+    _chromeTimer?.cancel();
+    liveRouteObserver.topPage.removeListener(_foregroundPolicyChanged);
+    liveRouteObserver.openPopups.removeListener(_foregroundPolicyChanged);
+    _unregisterPresentation?.call();
     if (_remoteTarget case final target?) _remote?.unregister(target);
     unawaited(_projection?.close());
     _lifecycle.dispose();
@@ -352,9 +376,15 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
               if (_mode != _DisplayMode.normal) _barVisible = !_barVisible;
             });
           }
+          _armChromeTimer();
           return;
         }
-        _show(cell);
+        if (_mode != _DisplayMode.normal) {
+          setState(() => _selectedId = cell.id);
+          _setChromeVisible(!_barVisible);
+        } else {
+          _show(cell);
+        }
         unawaited(_controller.setAudioFocus(index));
       case CellStage.resolving:
         _show(cell);
@@ -481,12 +511,47 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   });
 
   Future<void> _openLiveRoom(LiveRoom room) async {
-    final paused = await _controller.pauseAll();
-    try {
-      await AppNavigator.toNamed<void>(RoutePath.kLivePlay, arguments: room);
-    } finally {
-      if (mounted) unawaited(_controller.resumeCells(paused));
+    if (AppNavigator.foregroundRoomOpen case final open?) {
+      await open(room);
+      return;
     }
+    final lease = await PlaybackInterruptionRegistry.instance.acquire();
+    try {
+      if (!mounted) return;
+      await navigateRoomWithRetirement(room).retired;
+    } finally {
+      await lease.release(resume: mounted && (ModalRoute.isCurrentOf(context) ?? true));
+    }
+  }
+
+  Future<PlaybackInterruptionRestore?> _suspendPresentation() async {
+    if (!mounted || _presentationHeld) return null;
+    _presentationHeld = true;
+    final mode = _mode;
+    final fullscreen = DesktopWindow.fullScreen.value;
+    final sideways = MediaQuery.orientationOf(context) == Orientation.landscape;
+    Future<void> restore(bool resume) async {
+      try {
+        bool current() => resume && mounted && !_appHidden && liveRouteObserver.isPageVisible(ModalRoute.of(context));
+        if (!current()) return;
+        if (_mode != mode) setState(() => _mode = mode);
+        if (!_mobile) {
+          await DesktopWindow.setFullScreen(on: fullscreen);
+          return;
+        }
+        if (mode == _DisplayMode.fullscreen) {
+          await SystemUiVisibility.fullscreen();
+          if (current()) await ScreenOrientation.landscape();
+        } else {
+          await SystemUiVisibility.restore();
+          if (current()) await ScreenOrientation.restore(sideways: sideways);
+        }
+      } finally {
+        _presentationHeld = false;
+      }
+    }
+
+    return restore;
   }
 
   void _setLayout(MultiviewLayout layout) {
@@ -508,6 +573,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   void _setAppHidden(bool hidden) {
     if (hidden == _appHidden) return;
     _appHidden = hidden;
+    _foregroundPolicyChanged();
     _setOffscreen(_railOffscreen);
   }
 
@@ -557,6 +623,70 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     return true;
   }
 
+  void _setChromeVisible(bool visible) {
+    if (!mounted) return;
+    setState(() => _barVisible = visible);
+    _armChromeTimer();
+  }
+
+  void _armChromeTimer() {
+    _chromeTimer?.cancel();
+    if (_mode == _DisplayMode.normal ||
+        !_barVisible ||
+        !ref.read(storeProvider).settings.get(Settings.multiviewAutoHideControls)) {
+      return;
+    }
+    _chromeTimer = Timer(const Duration(seconds: 5), () {
+      if (!mounted || _mode == _DisplayMode.normal) return;
+      if (_overlay != _Overlay.none || _pointerOverChrome) {
+        _armChromeTimer();
+        return;
+      }
+      final focused = FocusManager.instance.primaryFocus?.context;
+      if (focused?.findAncestorWidgetOfExactType<_ExitButton>() != null ||
+          focused?.findAncestorWidgetOfExactType<FocusControlBar>() != null ||
+          focused?.findAncestorWidgetOfExactType<RecordButton>() != null) {
+        _armChromeTimer();
+        return;
+      }
+      setState(() => _barVisible = false);
+    });
+  }
+
+  Widget _chromeOptions() {
+    final hide = watchSetting(ref, Settings.multiviewAutoHideControls);
+    final corner = watchSetting(ref, Settings.multiviewControlsCorner);
+    return PopupMenuButton<String>(
+      key: const ValueKey('multiview-chrome-options'),
+      tooltip: i18n('multiview_chrome_options'),
+      icon: const Icon(AppIcons.settingsVideo),
+      onSelected: (value) async {
+        final settings = ref.read(storeProvider).settings;
+        if (value == 'autoHide') {
+          await settings.set(Settings.multiviewAutoHideControls, !hide);
+        } else {
+          await settings.set(Settings.multiviewControlsCorner, value);
+        }
+      },
+      itemBuilder: (_) => [
+        CheckedPopupMenuItem(
+          key: const ValueKey('multiview-chrome-auto-hide'),
+          value: 'autoHide',
+          checked: hide,
+          child: Text(i18n('multiview_chrome_auto_hide'), maxLines: 2, overflow: TextOverflow.ellipsis),
+        ),
+        const PopupMenuDivider(),
+        for (final value in const ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'])
+          CheckedPopupMenuItem(
+            key: ValueKey('multiview-chrome-$value'),
+            value: value,
+            checked: corner == value,
+            child: Text(i18n('multiview_chrome_$value')),
+          ),
+      ],
+    );
+  }
+
   /// The screen was sideways when the fullscreen began (a tablet held so):
   /// leaving turns it back sideways, not upright (issue #5).
   bool _sidewaysBefore = false;
@@ -569,9 +699,11 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     }
     setState(() {
       _mode = mode;
+      _pointerOverChrome = false;
       _overlay = _Overlay.none;
-      _barVisible = false;
+      _barVisible = mode != _DisplayMode.normal && _controller.layout != MultiviewLayout.focus;
     });
+    _armChromeTimer();
     if (!_mobile) {
       // The whole window on desktops (window_manager).
       if (mode == _DisplayMode.fullscreen || previous == _DisplayMode.fullscreen) {
@@ -628,6 +760,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
 
   @override
   Widget build(BuildContext context) {
+    _autoHideControls = watchSetting(ref, Settings.multiviewAutoHideControls);
     final page = PopScope(
       canPop: _exiting,
       onPopInvokedWithResult: (didPop, _) => _onBack(didPop),
@@ -677,6 +810,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
               )
             : Text(i18n('multiview_title')),
         actions: [
+          _chromeOptions(),
           if (!_mobile)
             GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -871,7 +1005,8 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     } else if (wide) {
       child = _controlsAndPicker(compact: true);
     } else if (_columnPicker || !_hasSelection) {
-      child = MultiviewRoomPicker(
+      child = RoomPicker(
+        keyPrefix: 'multiview',
         shownIn: _shownIn,
         onPicked: _pick,
         header: _pickerHeader(onClose: _hasSelection ? () => setState(() => _columnPicker = false) : null),
@@ -906,7 +1041,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
           const Divider(height: 1),
         ],
         Expanded(
-          child: MultiviewRoomPicker(shownIn: _shownIn, onPicked: _pick, header: _pickerHeader()),
+          child: RoomPicker(keyPrefix: 'multiview', shownIn: _shownIn, onPicked: _pick, header: _pickerHeader()),
         ),
       ],
     ),
@@ -1006,7 +1141,10 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   /// (c12), and a panel on the right (landscape) or at the bottom (portrait)
   /// for a long-pressed cell, the picker or the danmaku settings (c13).
   bool get _bareChromeVisible {
-    if (_controller.layout != MultiviewLayout.focus || _barVisible) return true;
+    if (_barVisible) return true;
+    if (_controller.layout != MultiviewLayout.focus) {
+      return !_autoHideControls || !_controller.cells.any((cell) => cell.playing);
+    }
     final index = _controller.focusedIndex;
     final cells = _controller.cells;
     // Empty, failed and opening main cells keep an immediate exit route.
@@ -1016,11 +1154,21 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   Widget _bare(BuildContext context, Size size) {
     final fullscreen = _mode == _DisplayMode.fullscreen;
     final padding = MediaQuery.paddingOf(context);
-    // Keep the corner marks clear of both controls.
-    final exit = Rect.fromLTWH(padding.left + 12, padding.top + 12, kMinInteractiveDimension, kMinInteractiveDimension);
-    final mute = exit.shift(Offset(exit.width + 8, 0));
-    final mix = mute.shift(Offset(mute.width + 8, 0));
-    final controls = exit.expandToInclude(mix);
+    final room = _controller.cells[_selectedIndex].room;
+    final canRecord = room != null && (ref.watch(recordingProvider)?.available ?? false);
+    final corner = watchSetting(ref, Settings.multiviewControlsCorner);
+    final right = corner.endsWith('Right');
+    final bottom = corner.startsWith('bottom');
+    const button = kMinInteractiveDimension;
+    final width = button * (canRecord ? 5 : 4) + 8 * (canRecord ? 4 : 3);
+    final left = right ? math.max(padding.left + 12, size.width - padding.right - 12 - width) : padding.left + 12;
+    final top = bottom ? math.max(padding.top + 12, size.height - padding.bottom - 12 - button) : padding.top + 12;
+    final exit = Rect.fromLTWH(left, top, button, button);
+    final mute = exit.shift(const Offset(button + 8, 0));
+    final mix = mute.shift(const Offset(button + 8, 0));
+    final edit = mix.shift(const Offset(button + 8, 0));
+    final record = edit.shift(const Offset(button + 8, 0));
+    final controls = exit.expandToInclude(canRecord ? record : edit);
     final wall = fullscreen
         ? MediaQuery.removePadding(
             context: context,
@@ -1033,48 +1181,84 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
         : SafeArea(child: _wall(avoid: controls.shift(Offset(-padding.left, -padding.top))));
     return Scaffold(
       backgroundColor: OnVideoColors.ground,
-      body: Stack(
-        children: [
-          Positioned.fill(child: wall),
-          if (_bareChromeVisible) ...[
-            Positioned.fromRect(
-              rect: exit,
-              child: _ExitButton(
-                key: ValueKey(fullscreen ? 'multiview-fullscreen-exit' : 'multiview-immersive-exit'),
-                icon: fullscreen ? AppIcons.gridExitFullscreen : AppIcons.exitImmersive,
-                tooltip: i18n(fullscreen ? 'multiview_fullscreen_exit' : 'multiview_immersive_exit'),
-                onTap: () => unawaited(_setMode(_DisplayMode.normal)),
-              ),
-            ),
-            Positioned.fromRect(
-              rect: mute,
-              child: Semantics(
-                button: true,
-                toggled: _controller.allMuted,
+      body: MouseRegion(
+        onHover: (event) {
+          _pointerOverChrome = _bareChromeVisible && controls.contains(event.localPosition);
+          if (!_barVisible) {
+            _setChromeVisible(true);
+          } else {
+            _armChromeTimer();
+          }
+        },
+        onExit: (_) {
+          _pointerOverChrome = false;
+          _armChromeTimer();
+        },
+        child: Stack(
+          children: [
+            Positioned.fill(child: wall),
+            if (_bareChromeVisible) ...[
+              Positioned.fromRect(
+                rect: exit,
                 child: _ExitButton(
-                  key: const ValueKey('multiview-bare-mute-all'),
-                  icon: _controller.allMuted ? AppIcons.mutedAll : AppIcons.muteAll,
-                  tooltip: i18n(_controller.allMuted ? 'multiview_unmute_all' : 'multiview_mute_all'),
-                  onTap: _controller.toggleMuteAll,
+                  key: ValueKey(fullscreen ? 'multiview-fullscreen-exit' : 'multiview-immersive-exit'),
+                  icon: fullscreen ? AppIcons.gridExitFullscreen : AppIcons.exitImmersive,
+                  tooltip: i18n(fullscreen ? 'multiview_fullscreen_exit' : 'multiview_immersive_exit'),
+                  onTap: () => unawaited(_setMode(_DisplayMode.normal)),
                 ),
               ),
-            ),
-            Positioned.fromRect(
-              rect: mix,
-              child: Semantics(
-                button: true,
-                toggled: _controller.mixAudio,
-                child: _ExitButton(
-                  key: const ValueKey('multiview-bare-mix-audio'),
-                  icon: AppIcons.mixAudio,
-                  tooltip: i18n('multiview_mix_audio'),
-                  onTap: () => unawaited(_controller.setMixAudio(enabled: !_controller.mixAudio)),
+              Positioned.fromRect(
+                rect: mute,
+                child: Semantics(
+                  button: true,
+                  toggled: _controller.allMuted,
+                  child: _ExitButton(
+                    key: const ValueKey('multiview-bare-mute-all'),
+                    icon: _controller.allMuted ? AppIcons.mutedAll : AppIcons.muteAll,
+                    tooltip: i18n(_controller.allMuted ? 'multiview_unmute_all' : 'multiview_mute_all'),
+                    onTap: _controller.toggleMuteAll,
+                  ),
                 ),
               ),
-            ),
+              Positioned.fromRect(
+                rect: mix,
+                child: Semantics(
+                  button: true,
+                  toggled: _controller.mixAudio,
+                  child: _ExitButton(
+                    key: const ValueKey('multiview-bare-mix-audio'),
+                    icon: AppIcons.mixAudio,
+                    tooltip: i18n('multiview_mix_audio'),
+                    onTap: () => unawaited(_controller.setMixAudio(enabled: !_controller.mixAudio)),
+                  ),
+                ),
+              ),
+            ],
+            if (_bareChromeVisible) ...[
+              Positioned.fromRect(
+                rect: edit,
+                child: _ExitButton(
+                  key: const ValueKey('multiview-bare-cell-controls'),
+                  icon: AppIcons.settingsVideo,
+                  tooltip: i18n('multiview_cell_options'),
+                  onTap: () => setState(() => _overlay = _Overlay.cell),
+                ),
+              ),
+              if (canRecord)
+                Positioned.fromRect(
+                  rect: record,
+                  child: RecordButton(
+                    key: const ValueKey('multiview-bare-record'),
+                    room: room,
+                    latest: () => _controller.cells[_selectedIndex].room ?? room,
+                    onVideo: true,
+                    enabled: !room.isRecord,
+                  ),
+                ),
+            ],
+            if (_overlay != _Overlay.none) _overlayPanel(size),
           ],
-          if (_overlay != _Overlay.none) _overlayPanel(size),
-        ],
+        ),
       ),
     );
   }
@@ -1103,7 +1287,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
         dragToClose: !side,
         borderRadius: _panelRadius(side: side),
         onClose: close,
-        child: MultiviewRoomPicker(shownIn: _shownIn, onPicked: _pick),
+        child: RoomPicker(keyPrefix: 'multiview', shownIn: _shownIn, onPicked: _pick),
       ),
     };
     if (side) {
@@ -1123,11 +1307,11 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     final cells = _controller.cells;
     final cell = cells[index];
     final focusLayout = _controller.layout == MultiviewLayout.focus;
-    final showDanmaku = _controller.danmakuEnabled && index == _controller.selectedIndex && cell.playing;
     final bar = large && focusLayout && _mode != _DisplayMode.normal && _barVisible;
     return MultiviewCellView(
       key: _cellKeys.putIfAbsent(cell.id, () => GlobalKey(debugLabel: 'multiview_cell_${cell.id}')),
       cell: cell,
+      mirrored: watchSetting(ref, Settings.videoMirror),
       position: index + 1,
       audible: _controller.isCellAudible(index),
       mixAudio: _controller.mixAudio,
@@ -1143,38 +1327,8 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
       onLongPress: cell.stage == CellStage.empty ? null : () => _onCellLongPress(index),
       onRetry: () => unawaited(_controller.retry(index)),
       onPlayCarousel: () => unawaited(_controller.playCarousel(index)),
-      danmaku: showDanmaku
-          ? Consumer(
-              // B02 c3: they stand while the cell's video is paused, as
-              // "暂停时的弹幕" says (as on the room's picture).
-              builder: (context, ref, _) {
-                final look = danmakuLookOf(ref);
-                final pausedBehavior = watchSetting(ref, Settings.danmakuPausedBehavior);
-                // N01.2: the danmaku frame rate as in the room (c1, c2), and
-                // the selected cell's bundled emoticons as pictures (c3).
-                return DanmakuFrameRateBuilder(
-                  builder: (context, fps, refreshRate) => EmoteTableBuilder(
-                    platform: cell.room?.platform,
-                    builder: (context, emotes) => StreamBuilder<PlaybackState>(
-                      stream: cell.session?.states,
-                      initialData: cell.playback,
-                      builder: (context, snapshot) => DanmakuOverlay(
-                        messages: _controller.flying,
-                        retractions: _controller.retractions,
-                        look: look,
-                        // D05.2: the room's "同屏最大弹幕条数" (3.x's cells 48 too).
-                        maxVisible: watchSetting(ref, Settings.danmakuMaxVisibleCount),
-                        fps: fps,
-                        refreshRate: refreshRate,
-                        emotes: emotes,
-                        running: danmakuRunning((snapshot.data ?? cell.playback).status, pausedBehavior),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            )
-          : null,
+      danmaku: MultiviewCellDanmaku(controller: _controller, index: index),
+      fit: videoFits[_controller.fitIndexFor(index)],
       footer: bar
           ? FocusControlBar(
               controller: _controller,

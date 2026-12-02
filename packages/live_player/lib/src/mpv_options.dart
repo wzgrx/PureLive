@@ -36,6 +36,7 @@ final class MpvEngineConfig {
     this.rtxVideoSuperResolution = false,
     this.volumeGainDb = 0,
     this.liveRewindEnabled = false,
+    this.liveRewindDiskMiB = 1024,
   });
 
   /// The platform the defaults are for.
@@ -44,8 +45,15 @@ final class MpvEngineConfig {
   /// 3.x's "硬件解码" (`enableCodec`): `auto-safe` when on, `no` when off.
   final bool hardwareDecoding;
 
-  /// The room opted into a bounded in-memory back buffer.
+  /// The room opted into disk-backed history for this media open.
   final bool liveRewindEnabled;
+
+  /// Sampled disk target; immutable after the engine is created. The watcher
+  /// turns off further writes near this target without reopening playback.
+  final int liveRewindDiskMiB;
+
+  /// Validated resource target (256 MiB through 8 GiB).
+  int get liveRewindLimitBytes => liveRewindDiskMiB.clamp(256, 8192) * 1024 * 1024;
 
   /// 3.x's expert output overrides (`customPlayerOutput`): use
   /// [videoOutputDriver], [hardwareDecoder] and [audioOutputDriver].
@@ -100,7 +108,26 @@ final class MpvEngineConfig {
 
   /// The `hwdec` of a hardware open (3.x's `_preferredHardwareDecoder`).
   String get preferredHardwareDecoder {
-    if (platform == MpvPlatform.macos) return 'no';
+    if (platform == MpvPlatform.macos) {
+      if (!hardwareDecoding || customOutput && hardwareDecoder == 'no') return 'no';
+      // The compatible macOS renderer consumes software frames. VideoToolbox
+      // copy still decodes in hardware while returning frames to system RAM.
+      return 'videotoolbox-copy';
+    }
+    if (platform == MpvPlatform.linux) {
+      if (!customOutput) return hardwareDecoding ? 'auto-copy' : 'no';
+      // Copy decoding does not require the Flutter GL context to expose a
+      // matching VAAPI/VDPAU/CUDA interop device. Keep the user's stored choice.
+      return switch (hardwareDecoder) {
+        'no' => 'no',
+        'vaapi' || 'vaapi-copy' => 'vaapi-copy',
+        'nvdec' || 'nvdec-copy' => 'nvdec-copy',
+        'cuda' || 'cuda-copy' => 'cuda-copy',
+        'vdpau' || 'vdpau-copy' => 'vdpau-copy',
+        'vulkan' || 'vulkan-copy' => 'vulkan-copy',
+        _ => 'auto-copy',
+      };
+    }
     if (androidCompatibility && platform == MpvPlatform.android) return 'mediacodec';
     if (customOutput) {
       final known = platform == MpvPlatform.ios ? iosHardwareDecoders : hardwareDecoders;
@@ -114,6 +141,9 @@ final class MpvEngineConfig {
 
   /// The `vo` of the video controller, or null for media_kit's default.
   String? get videoOutput {
+    // External mpv outputs own another window and bypass the Flutter texture.
+    // Preserve explicit video disabling without advertising a detached player.
+    if (platform == MpvPlatform.linux) return customOutput && videoOutputDriver == 'null' ? 'null' : 'libmpv';
     if (androidCompatibility && platform == MpvPlatform.android) return 'mediacodec_embed';
     if (customOutput) {
       if (platform == MpvPlatform.ios) return 'libmpv';
@@ -121,6 +151,12 @@ final class MpvEngineConfig {
     }
     return null;
   }
+
+  /// Accelerated output interop is independent of hardware decoding. The
+  /// macOS compatibility renderer accepts VideoToolbox-copy frames in RAM.
+  bool get hardwareVideoOutput => platform == MpvPlatform.linux
+      ? videoOutput != 'null'
+      : platform != MpvPlatform.macos && preferredHardwareDecoder != 'no';
 
   /// The `ao` sent to mpv (3.x's `effectiveMpvAudioOutputDriverForPlatform`):
   /// Android prefers AudioTrack with AAudio and OpenSL ES as fallbacks.
@@ -155,9 +191,9 @@ final class MpvEngineConfig {
       // ([mpvProbeValues]).
       'demuxer-lavf-probesize': probe.probeSize,
       'demuxer-lavf-analyzeduration': probe.analyzeDuration,
-      // Bounded live buffer (3.x's LiveBufferPolicy): memory only, small
-      // forward and back windows, and the back cache may not borrow the
-      // unused forward reserve.
+      // Disk mode is enabled per live open, never for VOD. In disk mode these
+      // byte limits account for packet metadata, not file allocation. The
+      // per-open watcher separately measures file-cache-bytes.
       'cache': 'yes',
       'cache-on-disk': 'no',
       'cache-secs': '6',
@@ -170,7 +206,7 @@ final class MpvEngineConfig {
       'hwdec-software-fallback': '1',
       'ao': ?audioOutput,
       if (volumeGainDb > 0) 'volume-gain': '${volumeGainDb.clamp(0, maxVolumeGainDb)}',
-      if (platform == MpvPlatform.macos) 'hwdec': 'no',
+      if (platform == MpvPlatform.macos) 'hwdec': preferredHardwareDecoder,
       if (platform == MpvPlatform.windows && rtxVideoSuperResolution) ...{
         'hwdec': 'd3d11va',
         'vf': 'd3d11vpp=scale=2:scaling-mode=nvidia',

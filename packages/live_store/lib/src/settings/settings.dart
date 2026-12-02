@@ -81,14 +81,48 @@ abstract final class Settings {
   /// Switch an ended or unrecoverable live room to another online follow.
   static const autoSwitchLiveFollows = BoolSetting('autoSwitchLiveFollows', section: 'app', defaultValue: false);
 
+  /// Revalidate offline/unknown follows after the current live input fails.
+  static const autoSwitchProbeAllFollows = BoolSetting(
+    'autoSwitchProbeAllFollows',
+    section: 'app',
+    defaultValue: false,
+  );
+
+  /// Optional second-level candidate source; a new/updated install stops by default.
+  static const autoSwitchFallback = JsonSetting('autoSwitchFallback', section: 'app', defaultValue: {'mode': 'stop'});
+
   /// Opt-in simultaneous audio in multiview; each cell keeps its room volume.
   static const multiviewMixAudio = BoolSetting('multiviewMixAudio', section: 'app', defaultValue: false);
+
+  /// Optional full-screen multiview chrome hiding; upgrades retain visible controls.
+  static const multiviewAutoHideControls = BoolSetting(
+    'multiviewAutoHideControls',
+    section: 'app',
+    defaultValue: false,
+  );
+
+  /// Physical corner of the full-screen controls, independent of video layout.
+  static const multiviewControlsCorner = StringSetting(
+    'multiviewControlsCorner',
+    section: 'app',
+    defaultValue: 'topLeft',
+    allowed: {'topLeft', 'topRight', 'bottomLeft', 'bottomRight'},
+  );
 
   /// Remembered display, empty for the current screen, unset before selection.
   static const multiviewProjectionDisplay = StringSetting(
     'multiviewProjectionDisplay',
     section: 'app',
     defaultValue: 'unset',
+  );
+
+  /// TV view geometry is local to this device, independent from desktop state.
+  static const tvMultiviewLayout = StringSetting(
+    'tvMultiviewLayout',
+    section: 'app',
+    defaultValue: 'dual',
+    scope: SettingScope.internal,
+    allowed: {'single', 'dual', 'stacked', 'quad', 'focus', 'vertical'},
   );
 
   /// Show the splash page.
@@ -351,6 +385,9 @@ abstract final class Settings {
     resetOutOfRange: true,
   );
 
+  /// Horizontal reflection of playback video, independent of source decoding.
+  static const videoMirror = BoolSetting('videoMirror', section: 'player', defaultValue: false);
+
   /// 3.x's player engine; v4 plays everything with mpv, kept for backups.
   static const videoPlayerKey = StringSetting('videoPlayerKey', section: 'player', defaultValue: 'mpv');
 
@@ -575,8 +612,17 @@ abstract final class Settings {
   /// (docs/A-界面设计/A07-直播间界面/A07.46-画质线路移入画面开关; off by default).
   static const livePlayPickersInVideo = BoolSetting('livePlayPickersInVideo', section: 'player', defaultValue: false);
 
-  /// Enables a bounded cache window on the next single-room live open.
+  /// Enables disk-backed history on the next single-room live open.
   static const livePlayRewind = BoolSetting('livePlayRewind', section: 'player', defaultValue: false);
+
+  /// Disk allocation target in MiB, sampled independently of packet metadata.
+  static const livePlayRewindMiB = IntSetting(
+    'livePlayRewindMiB',
+    section: 'player',
+    defaultValue: 1024,
+    min: 256,
+    max: 8192,
+  );
 
   /// A long press on the live picture opens the room switch panel. A
   /// danmaku item still keeps its own long-press action.
@@ -584,6 +630,30 @@ abstract final class Settings {
     'livePlayLongPressSwitchRoom',
     section: 'player',
     defaultValue: false,
+  );
+
+  /// Opens the room panel after a deliberate leftward right-edge swipe.
+  static const livePlayRightEdgeSwitchRoom = BoolSetting(
+    'livePlayRightEdgeSwitchRoom',
+    section: 'player',
+    defaultValue: false,
+  );
+
+  /// Last chosen rotation interval; the active timer is never persisted.
+  static const roomRotationSeconds = IntSetting(
+    'roomRotationSeconds',
+    section: 'player',
+    defaultValue: 60,
+    min: 5,
+    max: 86400,
+  );
+
+  /// Last chosen order, independent of the saved queue itself.
+  static const roomRotationOrder = StringSetting(
+    'roomRotationOrder',
+    section: 'player',
+    defaultValue: 'ordered',
+    allowed: {'ordered', 'shuffled'},
   );
 
   /// New (docs/A-界面设计/A07-直播间界面/A07.13-切换直播间面板/brief.md, docs/A-界面设计/A07-直播间界面/A07.13-切换直播间面板 c4; 3.x has no such
@@ -1120,6 +1190,15 @@ abstract final class Settings {
     defaultValue: 'standard',
     allowed: {'smaller', 'small', 'standard', 'large', 'xlarge', 'xxlarge'},
     backupKey: 'cardSize',
+  );
+
+  /// Independent mobile card density; standard preserves existing layouts.
+  static const roomCardMobileSize = StringSetting(
+    'room_card_mobile_size',
+    section: 'roomCard',
+    defaultValue: 'standard',
+    allowed: {'standard', 'large'},
+    backupKey: 'mobileCardSize',
   );
 
   // ---- page (page_settings_controller.dart:14-19) ----
@@ -1991,6 +2070,25 @@ abstract final class Settings {
     scope: SettingScope.internal,
   );
 
+  /// The nickname last verified for the stored Xiaohongshu cookie ('' when
+  /// unknown). Only read when [xiaohongshuCookieTag] matches the cookie, so
+  /// a newly pasted login never shows the previous account's name.
+  static const xiaohongshuAccountName = StringSetting(
+    'xiaohongshuAccountName',
+    section: 'cookie',
+    defaultValue: '',
+    scope: SettingScope.internal,
+  );
+
+  /// SHA-256 of the Xiaohongshu cookie that [xiaohongshuAccountName] belongs
+  /// to; no cookie is stored in settings.
+  static const xiaohongshuCookieTag = StringSetting(
+    'xiaohongshuCookieTag',
+    section: 'cookie',
+    defaultValue: '',
+    scope: SettingScope.internal,
+  );
+
   /// When the Douyu cookie was saved (epoch seconds, 0 = unknown).
   static const douyuCookieSavedAt = IntSetting(
     'douyuCookieSavedAt',
@@ -2129,8 +2227,13 @@ abstract final class Settings {
     skippedUpdateVersion,
     enableFullScreenDefault,
     autoSwitchLiveFollows,
+    autoSwitchProbeAllFollows,
+    autoSwitchFallback,
     multiviewMixAudio,
+    multiviewAutoHideControls,
+    multiviewControlsCorner,
     multiviewProjectionDisplay,
+    tvMultiviewLayout,
     showSplashPage,
     refreshRateMode,
     matchVideoFrameRate,
@@ -2174,6 +2277,7 @@ abstract final class Settings {
     fontFamilyFileName,
     danmakuFontFamilyFileName,
     videoFitIndex,
+    videoMirror,
     videoPlayerKey,
     preferResolution,
     preferResolutionCellular,
@@ -2212,8 +2316,12 @@ abstract final class Settings {
     livePlayWideFooter,
     livePlayPickersInVideo,
     livePlayRewind,
+    livePlayRewindMiB,
     livePlayLongPressSwitchRoom,
+    livePlayRightEdgeSwitchRoom,
     roomSwitcherLayout,
+    roomRotationSeconds,
+    roomRotationOrder,
     hideDanmaku,
     noEmojiMode,
     danmakuTopArea,
@@ -2290,6 +2398,7 @@ abstract final class Settings {
     roomCardMobileConfig,
     roomCardDesktopConfig,
     roomCardSize,
+    roomCardMobileSize,
     pageShowSizeSelector,
     pageShowGotoButton,
     pageShowScrollTop,
@@ -2353,6 +2462,8 @@ abstract final class Settings {
     enableLocalLog,
     logLevel,
     bilibiliUid,
+    xiaohongshuAccountName,
+    xiaohongshuCookieTag,
     douyuCookieSavedAt,
     remoteSyncDeviceId,
     uiMode,

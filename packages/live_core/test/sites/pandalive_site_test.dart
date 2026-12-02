@@ -670,6 +670,7 @@ void main() {
       expect(master.url.queryParameters['token'], isNotEmpty, reason: 'the master as live/play gave it');
       _expectParity(_projection(room), outcome['value'] as Map<String, dynamic>);
       expect(room.restriction, LiveRestriction.none);
+      expect((room.area, room.areaId), ('个人直播', 'public'), reason: 'newBjYN N is the public directory');
       expect(room.startedAt, DateTime.utc(2026, 9, 27, 17, 0, 35), reason: '25-12');
       expect(room.totalViewers, '903', reason: '25-3');
       final data = room.data! as PandaLiveRoomData;

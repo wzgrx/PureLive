@@ -829,6 +829,7 @@ void main() {
     test('recovery asks the room again and plays the same quality; a quality gone is StreamUnavailable', () async {
       final (:site, :http) = _setup(['S02-room-live']);
       final detail = await site.getRoomDetail(roomId: _liveRoom);
+      expect((detail.area, detail.areaId), ('教育', null), reason: 'category is not a channel id');
       final recovery = _legacy('S02-room-live')['resolvePlayUrlsForRecoveryRaw'] as Map<String, dynamic>;
       for (final MapEntry(key: id, value: outcome as Map<String, dynamic>) in recovery.entries) {
         http.requests.clear();

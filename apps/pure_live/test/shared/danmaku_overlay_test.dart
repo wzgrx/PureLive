@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_core/live_core.dart';
@@ -13,6 +15,32 @@ import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
 
 // U.2h (docs/D-弹幕/D03-飞行弹幕引擎/D03.1-飞行弹幕渲染) c1-c10 and F.2a on the flying layer.
+
+/// Two frames, red then blue, 100 ms each: the animated emoticon played by
+/// the flying layer.
+final List<int> _animatedGif = base64Decode(
+  'R0lGODlhCAAIAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQICgAAACwAAAAACAAIAAAIDwABCBxIsKDB'
+  'gwgTKkwYEAAh+QQICgAAACwAAAAACAAIAIEAAP8AAAAAAAAAAAAIDwABCBxIsKDBgwgTKkwYEAA7',
+);
+
+/// Two frames with different delays: red for 50 ms, then blue for 250 ms.
+final List<int> _variableGif = base64Decode(
+  'R0lGODlhCAAIAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQABQAAACwAAAAACAAIAAAIDwABCBxIsKDB'
+  'gwgTKkwYEAAh+QQAGQAAACwAAAAACAAIAIEAAP8AAAAAAAAAAAAIDwABCBxIsKDBgwgTKkwYEAA7',
+);
+
+/// The colour at [offset] in the layer's last painted frame.
+Future<int> _colourAt(WidgetTester tester, Key key, Offset offset) async {
+  final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+  final image = (await tester.runAsync(boundary.toImage))!;
+  final data = (await tester.runAsync(image.toByteData))!;
+  final x = offset.dx.round().clamp(0, image.width - 1);
+  final y = offset.dy.round().clamp(0, image.height - 1);
+  final index = (y * image.width + x) * 4;
+  final colour = data.getUint8(index) << 16 | data.getUint8(index + 1) << 8 | data.getUint8(index + 2);
+  image.dispose();
+  return colour;
+}
 
 LiveMessage _chat(String text, {String id = ''}) =>
     LiveMessage(type: LiveMessageType.chat, userName: 'u', message: text, color: LiveMessageColor.white, messageId: id);
@@ -36,6 +64,19 @@ final class _ImageService extends FileService {
   @override
   Future<FileServiceResponse> get(String url, {Map<String, String>? headers}) async {
     urls.add(url);
+    return _ImageResponse(bytes);
+  }
+}
+
+final class _BlockedImageService extends FileService {
+  new(this.bytes);
+  final List<int> bytes;
+  final Completer<void> released = Completer();
+  int requests = 0;
+  @override
+  Future<FileServiceResponse> get(String url, {Map<String, String>? headers}) async {
+    requests++;
+    await released.future;
     return _ImageResponse(bytes);
   }
 }
@@ -82,6 +123,7 @@ final class _Layer {
     EmoteTable emotes = EmoteTable.empty,
     EdgeInsets giftClearance = EdgeInsets.zero,
     Color? color,
+    Key? boundaryKey,
   }) => tester.pumpWidget(
     Directionality(
       textDirection: TextDirection.ltr,
@@ -90,18 +132,21 @@ final class _Layer {
         child: SizedBox(
           width: 400,
           height: height,
-          child: DanmakuOverlay(
-            messages: messages.stream,
-            retractions: retractions.stream,
-            look: look,
-            fps: fps,
-            refreshRate: refreshRate,
-            running: running,
-            held: held,
-            maxVisible: maxVisible,
-            emotes: emotes,
-            giftClearance: giftClearance,
-            color: color,
+          child: RepaintBoundary(
+            key: boundaryKey,
+            child: DanmakuOverlay(
+              messages: messages.stream,
+              retractions: retractions.stream,
+              look: look,
+              fps: fps,
+              refreshRate: refreshRate,
+              running: running,
+              held: held,
+              maxVisible: maxVisible,
+              emotes: emotes,
+              giftClearance: giftClearance,
+              color: color,
+            ),
           ),
         ),
       ),
@@ -415,6 +460,246 @@ void main() {
     expect(layer.state.rectOf(picture), isNotNull, reason: 'the picture arrived and the danmaku flies');
     await layer.close();
     // flutter_cache_manager's clean-up after a lookup, 10 s later.
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets('review: a missing bundled emoticon still falls back to its network URL', (tester) async {
+    final previous = AppImageCache.manager;
+    addTearDown(() => AppImageCache.manager = previous);
+    final service = _ImageService(File('assets/emo/images/bilibili/dog.png').readAsBytesSync());
+    AppImageCache.manager = CacheManager(
+      Config(
+        'review-asset-fallback',
+        repo: NonStoringObjectProvider(),
+        fileSystem: MemoryCacheSystem(),
+        fileService: service,
+      ),
+    );
+    const url = 'https://emotes.example/review-fallback.png';
+    final layer = _Layer(tester);
+    try {
+      await layer.pump(
+        emotes: EmoteTable.of(const {'[fallback]': (asset: 'assets/emo/images/review-missing.png', url: url)}),
+      );
+      final message = _chat('[fallback]');
+      layer.messages.add(message);
+      for (var i = 0; i < 5 && service.urls.isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+        await tester.pump();
+      }
+      expect(service.urls, contains(url), reason: 'a failed bundled image must retain the existing network fallback');
+    } finally {
+      await layer.close();
+      await tester.pump(const Duration(seconds: 11));
+    }
+  });
+
+  testWidgets('c8: an animated emoticon plays its frames on the flying layer, from one download', (tester) async {
+    final previous = AppImageCache.manager;
+    addTearDown(() => AppImageCache.manager = previous);
+    final service = _ImageService(_animatedGif);
+    AppImageCache.manager = CacheManager(
+      Config('test-animated', repo: NonStoringObjectProvider(), fileSystem: MemoryCacheSystem(), fileService: service),
+    );
+    const url = 'https://emotes.example/anim.gif';
+    const boundary = Key('layer');
+    final layer = _Layer(tester);
+    await layer.pump(emotes: EmoteTable.of(const {'[动]': (asset: '', url: url)}), boundaryKey: boundary);
+    final picture = _chat('[动]');
+    layer.messages.add(picture);
+    for (var i = 0; i < 20 && layer.state.rectOf(picture) == null; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    expect(service.urls, [url], reason: 'one download: its bytes carry every frame');
+    expect(layer.state.rectOf(picture), isNotNull);
+
+    final first = await _colourAt(tester, boundary, layer.rect(picture).center);
+    await tester.pump(const Duration(milliseconds: 150));
+    final second = await _colourAt(tester, boundary, layer.rect(picture).center);
+    expect(first, isNot(second), reason: 'its second frame (100 ms each) plays');
+    await layer.close();
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets('V02.96: a long animation degrades to one still instead of looping a truncated sequence', (tester) async {
+    final previous = AppImageCache.manager;
+    addTearDown(() => AppImageCache.manager = previous);
+    final start = _animatedGif.indexOf(0x21, 25 + 19);
+    // Repeat both complete GIF image blocks, retaining one header/trailer.
+    final longGif = [
+      ..._animatedGif.take(start),
+      for (var i = 0; i < 65; i++) ..._animatedGif.sublist(start, _animatedGif.length - 1),
+      0x3b,
+    ];
+    final service = _ImageService(longGif);
+    AppImageCache.manager = CacheManager(
+      Config('long-animation', repo: NonStoringObjectProvider(), fileSystem: MemoryCacheSystem(), fileService: service),
+    );
+    final layer = _Layer(tester);
+    const boundary = Key('long-animation');
+    await layer.pump(
+      emotes: EmoteTable.of(const {'[long]': (asset: '', url: 'https://emotes.example/long.gif')}),
+      boundaryKey: boundary,
+    );
+    final message = _chat('[long]');
+    layer.messages.add(message);
+    for (var i = 0; i < 5 && layer.state.rectOf(message) == null; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pump();
+    }
+    expect(layer.state.rectOf(message), isNotNull);
+    expect(layer.state.emoteResources['frames'], 1);
+    await tester.pump(const Duration(milliseconds: 150));
+    final before = await _colourAt(tester, boundary, layer.rect(message).center);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(await _colourAt(tester, boundary, layer.rect(message).center), before);
+    await layer.close();
+    await tester.pump(const Duration(seconds: 11));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+  });
+
+  testWidgets('V02.96: a finite animation ends on its last frame and releases all reservations', (tester) async {
+    final previous = AppImageCache.manager;
+    addTearDown(() => AppImageCache.manager = previous);
+    final start = _animatedGif.indexOf(0x21, 25 + 19);
+    final once = [..._animatedGif.take(25), ..._animatedGif.skip(start)];
+    final service = _ImageService(once);
+    AppImageCache.manager = CacheManager(
+      Config(
+        'finite-animation',
+        repo: NonStoringObjectProvider(),
+        fileSystem: MemoryCacheSystem(),
+        fileService: service,
+      ),
+    );
+    final layer = _Layer(tester);
+    const boundary = Key('finite-animation');
+    await layer.pump(
+      emotes: EmoteTable.of(const {'[once]': (asset: '', url: 'https://emotes.example/once.gif')}),
+      boundaryKey: boundary,
+    );
+    final message = _chat('[once]');
+    layer.messages.add(message);
+    for (var i = 0; i < 5 && layer.state.rectOf(message) == null; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pump();
+    }
+    expect(layer.state.rectOf(message), isNotNull);
+    await tester.pump(const Duration(seconds: 1));
+    expect(await _colourAt(tester, boundary, layer.rect(message).center), 0x0000ff);
+    expect(layer.state.emoteResources['frames'], 2);
+    await layer.close();
+    await tester.pump(const Duration(seconds: 11));
+    // A new overlay exposes the same aggregate ledger after the first is gone.
+    await layer.pump();
+    expect(layer.state.emoteResources, {'active': 0, 'queued': 0, 'bytes': 0, 'frames': 0});
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('c8: each frame keeps its own duration (a GIF can mix fast and slow frames)', (tester) async {
+    final previous = AppImageCache.manager;
+    addTearDown(() => AppImageCache.manager = previous);
+    final service = _ImageService(_variableGif);
+    AppImageCache.manager = CacheManager(
+      Config('test-variable', repo: NonStoringObjectProvider(), fileSystem: MemoryCacheSystem(), fileService: service),
+    );
+    const url = 'https://emotes.example/variable.gif';
+    const boundary = Key('layer');
+    final layer = _Layer(tester);
+    await layer.pump(emotes: EmoteTable.of(const {'[动]': (asset: '', url: url)}), boundaryKey: boundary);
+    final picture = _chat('[动]');
+    layer.messages.add(picture);
+    for (var i = 0; i < 20 && layer.state.rectOf(picture) == null; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    expect(layer.state.rectOf(picture), isNotNull);
+
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(await _colourAt(tester, boundary, layer.rect(picture).center), 0x0000FF, reason: 'red lasts 50 ms');
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(await _colourAt(tester, boundary, layer.rect(picture).center), 0xFF0000, reason: 'blue lasts 250 ms');
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(await _colourAt(tester, boundary, layer.rect(picture).center), 0x0000FF, reason: 'the loop wraps');
+    await layer.close();
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets('c8: its frames outliving the emoticon cache keep drawing (no freed image handed to the canvas)', (
+    tester,
+  ) async {
+    final previous = AppImageCache.manager;
+    addTearDown(() => AppImageCache.manager = previous);
+    final service = _ImageService(_animatedGif);
+    AppImageCache.manager = CacheManager(
+      Config('test-churn', repo: NonStoringObjectProvider(), fileSystem: MemoryCacheSystem(), fileService: service),
+    );
+    const url = 'https://emotes.example/first.gif';
+    const boundary = Key('layer');
+    final layer = _Layer(tester);
+    // More pictures than the cache keeps (64), so the first one is dropped.
+    final emotes = {
+      for (var i = 0; i < 80; i++) '[k$i]': (asset: '', url: 'https://emotes.example/$i.gif'),
+      '[动]': (asset: '', url: url),
+    };
+    await layer.pump(emotes: EmoteTable.of(emotes), boundaryKey: boundary, height: 400);
+    final picture = _chat('[动]');
+    layer.messages.add(picture);
+    for (var i = 0; i < 20 && layer.state.rectOf(picture) == null; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    await tester.pump(const Duration(milliseconds: 200));
+    for (var i = 0; i < 80; i++) {
+      layer.messages.add(_chat('[k$i]'));
+    }
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(layer.state.rectOf(picture), isNotNull, reason: 'it flies on');
+    final colour = await _colourAt(tester, boundary, layer.rect(picture).center);
+    expect(colour & 0xFFFFFF, isNot(0), reason: 'its frame still draws, not a freed image');
+    expect(tester.takeException(), isNull);
+    expect(layer.state.emoteResources['active'], lessThanOrEqualTo(2));
+    expect(layer.state.emoteResources['queued'], lessThanOrEqualTo(64));
+    expect(layer.state.emoteResources['frames'], lessThanOrEqualTo(320));
+    expect(layer.state.emoteResources['bytes'], lessThanOrEqualTo(32 * 1024 * 1024));
+    await layer.close();
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets('V02.96: disposal cancels queued images while native work retains its shared slots', (tester) async {
+    final previous = AppImageCache.manager;
+    addTearDown(() => AppImageCache.manager = previous);
+    final service = _BlockedImageService(_animatedGif);
+    AppImageCache.manager = CacheManager(
+      Config('blocked-images', repo: NonStoringObjectProvider(), fileSystem: MemoryCacheSystem(), fileService: service),
+    );
+    final layer = _Layer(tester);
+    final emotes = {
+      for (var i = 0; i < 100; i++) '[blocked$i]': (asset: '', url: 'https://emotes.example/blocked$i.gif'),
+    };
+    await layer.pump(emotes: EmoteTable.of(emotes));
+    for (var i = 0; i < 100; i++) {
+      layer.messages.add(_chat('[blocked$i]'));
+    }
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+    await tester.pump();
+    expect(service.requests, 2);
+    expect(layer.state.emoteResources['active'], 2);
+    expect(layer.state.emoteResources['queued'], inInclusiveRange(1, 64));
+    await layer.close();
+    await layer.pump();
+    expect(layer.state.emoteResources['active'], 2, reason: 'an uninterruptible shared download still owns its slot');
+    expect(layer.state.emoteResources['queued'], 0);
+    service.released.complete();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+    await tester.pump();
+    expect(layer.state.emoteResources, {'active': 0, 'queued': 0, 'bytes': 0, 'frames': 0});
+    await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 11));
   });
 

@@ -296,11 +296,16 @@ abstract final class YyApi {
     if (list != null && list is! List) throw const ApiChanged(_site, 'page.action: data.data is not a list');
     return [
       for (final raw in _list(list))
-        if (_object(raw) case final item?) ?_card(item, area: area ?? _areaOf(item['biz'], areaNames)),
+        if (_object(raw) case final item?)
+          ?_card(
+            item,
+            area: area ?? _areaOf(item['biz'], areaNames),
+            areaId: area == null ? _areaIdOf(item['biz']) : null,
+          ),
     ];
   }
 
-  static LiveRoom? _card(Map<String, dynamic> item, {required String area}) {
+  static LiveRoom? _card(Map<String, dynamic> item, {required String area, String? areaId}) {
     final sid = _channel(item['sid']);
     if (sid == null) return null;
     final users = jsonString(item['users']) ?? '';
@@ -313,6 +318,7 @@ abstract final class YyApi {
       avatar: _image(item['avatar']),
       cover: _image(item['thumb2']).ifEmpty(() => _image(item['thumb'])),
       area: area,
+      areaId: areaId,
       watching: users,
       popularity: users,
       audienceMetricType: AudienceMetricType.popularity,
@@ -432,6 +438,7 @@ abstract final class YyApi {
       avatar: _image(item['avatar']),
       cover: _image(item['thumb2']).ifEmpty(() => _image(item['thumb'])),
       area: _areaOf(item['biz'], areaNames),
+      areaId: _areaIdOf(item['biz']),
       watching: users,
       popularity: users,
       audienceMetricType: AudienceMetricType.popularity,
@@ -877,6 +884,13 @@ abstract final class YyApi {
   /// The area named by [biz], learnt from an area page, else preset
   /// ([bizAreaNames]), else empty: the raw key (`chicken`) is no name, and
   /// `other`, the key of every recommendation, is no area.
+  /// The `biz` of a room as its area id: the key an area page's listing
+  /// module uses. `other` and an absent biz name no area, so no id.
+  static String? _areaIdOf(Object? biz) {
+    final key = jsonString(biz);
+    return key == null || key.isEmpty || key == otherBiz ? null : key;
+  }
+
   static String _areaOf(Object? biz, Map<String, String> areaNames) {
     final key = jsonString(biz) ?? '';
     if (key == otherBiz) return '';

@@ -263,6 +263,7 @@ abstract final class CcApi {
           _listRoom(
             item,
             area: _text(item['game_name']).ifEmpty(() => _text(item['gamename'])),
+            areaId: jsonString(item['gametype']),
             liveStatus: _onAirStatus(_status(item['status']), item['title']),
           ),
     ];
@@ -284,6 +285,7 @@ abstract final class CcApi {
           _listRoom(
             item,
             area: _text(item['gamename']).ifEmpty(() => _text(item['game_name'])),
+            areaId: jsonString(item['gametype']),
             liveStatus: _onAirStatus(LiveStatus.live, item['title']),
           ),
     ];
@@ -292,7 +294,12 @@ abstract final class CcApi {
   /// A room card of the directory lists: heat and concurrent viewers side by
   /// side (3.x's `parseRoomAudience`), the heat shown when there is one. On
   /// air, the start is `startat` and a tier list means no restriction.
-  static LiveRoom _listRoom(Map<String, dynamic> item, {required String area, required LiveStatus liveStatus}) {
+  static LiveRoom _listRoom(
+    Map<String, dynamic> item, {
+    required String area,
+    required LiveStatus liveStatus,
+    String? areaId,
+  }) {
     final audience = _audience(item);
     return LiveRoom(
       roomId: _cuteid(item['cuteid']),
@@ -302,6 +309,7 @@ abstract final class CcApi {
       avatar: normalizeImageUrl(item['purl']),
       cover: _image(item['cover'], item['poster']),
       area: area,
+      areaId: areaId,
       watching: audience.popularity.ifEmpty(() => audience.online),
       popularity: audience.popularity,
       onlineViewers: audience.online,
@@ -352,6 +360,7 @@ abstract final class CcApi {
       avatar: portrait,
       cover: onAir ? _image(item['cover'], item['poster']).ifEmpty(() => portrait) : portrait,
       area: _text(item['game_name']),
+      areaId: jsonString(item['gametype']),
       watching: heat.ifEmpty(() => followers),
       popularity: heat,
       followers: followers.ifEmpty(() => '0'),
@@ -416,6 +425,7 @@ abstract final class CcApi {
       avatar: normalizeImageUrl(room['purl']),
       cover: _image(room['cover'], room['poster']),
       area: jsonString(room['gamename']),
+      areaId: _text(room['gametype']),
       watching: audience.popularity.ifEmpty(() => audience.online.ifEmpty(() => followers)),
       popularity: audience.popularity,
       onlineViewers: audience.online,
@@ -510,6 +520,7 @@ abstract final class CcApi {
       nick: nick,
       avatar: _image(anchor['purl'], anchor['portraiturl']).ifEmpty(() => normalizeImageUrl(info['purl'])),
       area: jsonString(info['gamename']) ?? jsonString(live['gamename']),
+      areaId: _text(info['gametype']).ifEmpty(() => _text(live['gametype'])),
       watching: followers,
       followers: followers.ifEmpty(() => '0'),
       audienceMetricType: AudienceMetricType.followers,

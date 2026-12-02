@@ -91,7 +91,13 @@ class PartArchiveController<P extends ArchiveVideo, Q extends ArchiveQuality> ex
   @override
   Future<void> open(String id, {Duration? start}) async {
     if (_disposed) return;
-    final match = RegExp(r'^([1-9][0-9]{0,18})(?::([1-9][0-9]{0,5}))?$').firstMatch(id);
+    if (!RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(recordingId)) {
+      throw NotFound(site, 'Invalid recording identity');
+    }
+    final match = RegExp(
+      '^(${RegExp.escape(recordingId)})'
+      r'(?::([1-9][0-9]{0,5}))?$',
+    ).firstMatch(id);
     if (match == null || match[1] != recordingId) throw NotFound(site, 'Different recording selected');
     final volume = _ready ? session.state.volume : initialVolume;
     await record().catchError((Object _) {});

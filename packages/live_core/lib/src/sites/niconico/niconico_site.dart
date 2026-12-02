@@ -144,10 +144,12 @@ final class NiconicoSite extends LiveSite
 
   /// 3.x's one category, `niconico`, whose areas are the seven tabs (names
   /// in 3.x's Chinese; the interface translates them by area id). Only page
-  /// 1 has it; no request.
+  /// 1 has it; no request. The catalog is one native page, so a caller's
+  /// [pageSize] does not bound anything here: the tabs are returned whatever
+  /// size it asks for (3.x's size bounds are for the program lists).
   @override
   Future<List<LiveCategory>> getCategories(int page, int pageSize) async {
-    _checkPaging(page, pageSize);
+    _checkPaging(page);
     return page == 1 ? [NiconicoApi.category()] : const [];
   }
 
@@ -460,6 +462,7 @@ final class NiconicoSite extends LiveSite
     required LiveRoom detail,
     required LivePlayQuality quality,
     required int lineIndex,
+    String? codec,
   }) async {
     if (lineIndex != 0) return LivePlayUrlResolution(urls: const []);
     return await resolvePlayUrlsRaw(detail: detail, quality: quality);

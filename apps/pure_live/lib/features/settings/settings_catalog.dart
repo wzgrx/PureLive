@@ -460,6 +460,8 @@ List<SettingsEntry> _build() {
       page: (_) => const RoomCardSettingsPage(),
       desc: 'room_card_settings_subtitle',
       settings: [
+        Settings.roomCardMobileSize,
+        Settings.roomCardSize,
         Settings.roomCardMobilePreset,
         Settings.roomCardDesktopPreset,
         Settings.roomCardMobileConfig,
@@ -951,6 +953,14 @@ List<SettingsEntry> _build() {
       desc: 'settings_video_fit_desc',
       keywords: ['比例', '裁剪', 'fit', 'crop'],
     )
+    ..toggle(
+      'video_mirror',
+      'video_mirror',
+      Settings.videoMirror,
+      AppIcons.portraitDisplay,
+      desc: 'video_mirror_subtitle',
+      keywords: ['镜像', '翻转', '左右', 'mirror', 'flip'],
+    )
     ..group = 'playback_behavior_settings'
     ..toggle(
       'auto_switch_live_follows',
@@ -959,6 +969,23 @@ List<SettingsEntry> _build() {
       AppIcons.switchRoom,
       desc: 'auto_switch_live_follows_desc',
       keywords: ['自动换台', '下播', '播放失败', '关注', '多画面', 'auto', 'next'],
+    )
+    ..toggle(
+      'auto_switch_probe_all',
+      'auto_switch_probe_all',
+      Settings.autoSwitchProbeAllFollows,
+      AppIcons.switchRoom,
+      desc: 'auto_switch_probe_all_desc',
+      enabledBy: Settings.autoSwitchLiveFollows,
+      keywords: ['异常', '未开播', '全面检查', 'cookies', 'fallback'],
+    )
+    ..add(
+      'auto_switch_fallback',
+      'auto_switch_fallback_title',
+      (context, entry) => AutoRoomFallbackTile(entry: entry),
+      desc: 'auto_switch_fallback_desc',
+      settings: [Settings.autoSwitchFallback],
+      keywords: ['二级', '候播', '热门', '分区', '备用', 'fallback'],
     )
     ..toggle(
       'desktop_pause_when_minimized',
@@ -1018,12 +1045,33 @@ List<SettingsEntry> _build() {
       keywords: ['长按', '切换直播间', '手势', 'long press', 'switch room'],
     )
     ..toggle(
+      'live_play_right_edge_switch',
+      'enable_live_play_right_edge_switch',
+      Settings.livePlayRightEdgeSwitchRoom,
+      AppIcons.switchRoom,
+      desc: 'enable_live_play_right_edge_switch_subtitle',
+      keywords: ['右缘', '边缘', '手势', '切换直播间', 'edge', 'swipe', 'switch room'],
+    )
+    ..toggle(
       'live_play_rewind',
       'enable_live_play_rewind',
       Settings.livePlayRewind,
       AppIcons.settingsQuality,
       desc: 'enable_live_play_rewind_subtitle',
       keywords: ['直播回退', '直播缓存', '回到直播', 'rewind', 'cache'],
+    )
+    ..choice<int>(
+      'live_play_rewind_storage',
+      'live_rewind_storage_target',
+      Settings.livePlayRewindMiB,
+      AppIcons.settingsQuality,
+      () => [
+        for (final mib in [256, 512, 1024, 2048, 4096, 8192])
+          (value: mib, label: mib < 1024 ? '$mib MiB' : '${mib ~/ 1024} GiB', description: null),
+      ],
+      desc: 'live_rewind_storage_desc',
+      requires: () => [needsOn(Settings.livePlayRewind, 'enable_live_play_rewind')],
+      keywords: ['直播回看', '磁盘', '容量', 'rewind', 'storage'],
     )
     ..link(
       'audience',

@@ -99,6 +99,7 @@ _Setup _setup(
   List<ReplaySample> extra = const [],
   CookieVault? cookies,
   Map<String, List<Object>> script = const {},
+  String Function()? language,
 }) {
   final http = ReplayHttp([
     // Room entry asks for the signature emoticons (best effort); a setup that
@@ -115,6 +116,7 @@ _Setup _setup(
             for (final MapEntry(:key, :value) in script.entries) key: [...value],
           }),
     cookies: cookies,
+    language: language,
     now: () => _now,
     cdnCandidates: const [], // Frozen 3.x single-CDN contract; multi-CDN tested separately.
   );
@@ -141,6 +143,17 @@ Map<String, String> _legacyHeaders(String name) => {
 };
 
 void main() {
+  test('issue262: API language changes apply on the next request without account changes', () async {
+    final http = ReplayHttp([ReplaySample.load('$_root/S03-main-p1')]);
+    var language = 'zh-CN';
+    final site = SoopSite(http, language: () => language);
+    await site.getRecommendRooms();
+    expect(http.requests.last.headers['accept-language'], 'zh-CN,zh;q=0.9');
+    language = 'en';
+    await site.getRecommendRooms();
+    expect(http.requests.last.headers['accept-language'], 'en');
+  });
+
   group('catalog and lists', () {
     test("the catalog walks the five pages 3.x did, with 3.x's requests", () async {
       final setup = _setup(_catalog);
@@ -155,7 +168,7 @@ void main() {
       expect(setup.http.requests, hasLength(5));
       for (final (index, request) in setup.http.requests.indexed) {
         expect(request.url, Uri.parse(_legacyRequest(_catalog[index])['url'] as String));
-        expect(request.headers, _legacyHeaders(_catalog[index]));
+        expect(request.headers, {..._legacyHeaders(_catalog[index]), 'accept-language': 'ko-KR,ko;q=0.9'});
         expect(request.site, 'soop');
       }
     });
@@ -207,12 +220,24 @@ void main() {
       expect(setup.http.requests, hasLength(2));
     });
 
+    test('taxonomy alone stays Korean while area content follows the requested translation locale', () async {
+      final setup = _setup([..._catalog, 'S02-area-p1'], language: () => 'zh-CN');
+      await setup.site.getCategories(1, 20);
+      expect(setup.http.requests.map((r) => r.headers['accept-language']), everyElement('ko-KR,ko;q=0.9'));
+      await setup.site.getCategoryRooms(
+        const LiveArea(platform: 'soop', areaId: '00130000', areaName: '토크/캠방'),
+        pageSize: 999,
+      );
+      expect(setup.http.requests.last.headers['accept-language'], 'zh-CN,zh;q=0.9');
+    });
+
     test("area rooms: 3.x's request, page size limited to 60, the area's name on every card", () async {
       final setup = _setup(['S02-area-p1']);
       const area = LiveArea(platform: 'soop', areaType: '1', typeName: '热门', areaId: '00130000', areaName: '토크/캠방');
       final rooms = await setup.site.getCategoryRooms(area, pageSize: 999);
       expect(rooms, hasLength(60));
       expect(rooms.every((room) => room.area == '토크/캠방'), isTrue);
+      expect(rooms.every((room) => room.areaId == '00130000'), isTrue);
       expect(setup.http.requests.single.url, Uri.parse(_legacyRequest('S02-area-p1')['url'] as String));
     });
 
@@ -260,6 +285,7 @@ void main() {
       expect({...request.headers}..remove('content-type'), _legacyHeaders('S05-live-live'));
       expect(room.roomId, 'khm11903');
       expect(room.isLiveNow, isTrue);
+      expect((room.area, room.areaId), ('토크/캠방', '00130000'), reason: 'CHANNEL.CATE');
       expect(room.data, isA<SoopRoomData>());
       expect((room.danmakuData! as SoopDanmakuArgs).chatNo, '4172');
       expect(room.startedAt, DateTime.utc(2026, 9, 22, 10, 59, 31));

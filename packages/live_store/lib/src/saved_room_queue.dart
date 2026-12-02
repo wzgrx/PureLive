@@ -64,6 +64,103 @@ final class SavedRoomQueueStore {
     ]),
   ]);
 
+  /// Independent additive full-backup section; restoring never starts rotation.
+  static const backupSection = 'savedRoomQueue';
+
+  /// Strict parser run before any restore mutation.
+  static List<LiveRoom>? inBackup(Map<String, Object?> backup) {
+    if (!backup.containsKey(backupSection)) return null;
+    final section = backup[backupSection];
+    if (section is! Map || section['version'] != 1 || section['items'] is! List) {
+      throw const FormatException('Invalid room queue section');
+    }
+    final items = section['items']! as List;
+    if (items.length > maxRooms) throw const FormatException('Room queue exceeds capacity');
+    final result = <LiveRoom>[];
+    final seen = <String>{};
+    for (final item in items) {
+      if (item is! Map || item['platform'] is! String || item['roomId'] is! String || item['nick'] is! String) {
+        throw const FormatException('Invalid queued room');
+      }
+      final room = LiveRoom(
+        platform: item['platform']! as String,
+        roomId: item['roomId']! as String,
+        nick: item['nick']! as String,
+      );
+      if (!_eligible(room) ||
+          !SiteIds.isSupported(room.platform) ||
+          room.nick.runes.length > 100 ||
+          !seen.add(room.identityKey)) {
+        throw const FormatException('Invalid queued identity');
+      }
+      result.add(room);
+    }
+    return List.unmodifiable(result);
+  }
+
+  /// Public identity fields only; no resolved media or request state.
+  Future<Map<String, Object?>> exportBackup() async => {
+    'version': 1,
+    'items': [
+      for (final room in await all()) {'platform': room.platform, 'roomId': room.roomId, 'nick': _label(room.nick)},
+    ],
+  };
+
+  /// Appends a batch once in one transaction, reporting every skipped reason.
+  Future<({int added, int duplicates, int invalid, int full})> addMany(Iterable<LiveRoom> incoming) =>
+      _db.write(_tables, () async {
+        final current = (await all()).toList();
+        final seen = {for (final room in current) room.identityKey};
+        var added = 0;
+        var duplicates = 0;
+        var invalid = 0;
+        var full = 0;
+        for (final room in incoming) {
+          if (!_eligible(room) || !SiteIds.isSupported(room.platform)) {
+            invalid++;
+            continue;
+          }
+          if (!seen.add(room.identityKey)) {
+            duplicates++;
+            continue;
+          }
+          if (current.length >= maxRooms) {
+            full++;
+            continue;
+          }
+          current.add(room);
+          added++;
+        }
+        if (added > 0) await _save(current);
+        return (added: added, duplicates: duplicates, invalid: invalid, full: full);
+      });
+
+  /// Replaces an explicitly selected queue after strict, atomic validation.
+  Future<void> replaceAll(Iterable<LiveRoom> incoming) => _db.write(_tables, () async {
+    final rows = incoming.toList();
+    final parsed = inBackup({
+      backupSection: {
+        'version': 1,
+        'items': [
+          for (final room in rows) {'platform': room.platform, 'roomId': room.roomId, 'nick': _label(room.nick)},
+        ],
+      },
+    })!;
+    await _save(parsed);
+  });
+
+  /// Keeps local order and names and appends the imported identities.
+  Future<void> mergeAll(Iterable<LiveRoom> incoming) => _db.write(_tables, () async {
+    final current = await all();
+    final seen = {for (final room in current) room.identityKey};
+    final merged = [
+      ...current,
+      for (final room in incoming)
+        if (seen.add(room.identityKey)) room,
+    ];
+    await replaceAll(merged);
+  });
+
   /// Adds an eligible room once, at the end of the queue.
   Future<bool> add(LiveRoom room) => _db.write(_tables, () async {
     if (!_eligible(room)) return false;

@@ -160,6 +160,7 @@ void main() {
       expect(catalog.hasSameIdentity(tag), isFalse);
       expect(catalog.hasSameIdentity(team), isFalse);
       expect(MissevanApi.areaQuery(catalog), {'catalog_id': '104'});
+      expect(MissevanApi.areaQuery(const LiveArea(platform: 'missevan', areaId: '105')), {'catalog_id': '105'});
       expect(MissevanApi.areaQuery(tag), {'tag_id': '104'});
       expect(MissevanApi.areaQuery(team), {'type': '104'});
       final restored = LiveArea.fromJson(const {'platform': 'missevan', 'areaType': 'tag', 'areaId': '1'});
@@ -512,6 +513,7 @@ void main() {
       expect(room.followers, '2748');
       expect(room.introduction, endsWith('hlh6428'), reason: "the creator's, trimmed");
       expect(room.area, isEmpty, reason: 'the detail has no catalog_name');
+      expect(room.areaId, '105', reason: 'activity_catalog_id 105 is the page its list answers');
       expect(room.danmakuData, isNull, reason: 'only asked for on room entry');
     });
 

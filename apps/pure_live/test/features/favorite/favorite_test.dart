@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -82,6 +83,18 @@ final class UidBatchSite extends FakeSite implements LiveSiteFollowBatchRefreshe
   }
 }
 
+final class _FullBatchSite extends FakeSite implements LiveSiteFollowBatchRefresher, LiveSiteFollowBatchPolicy {
+  new(int count) : super('soop', {for (var i = 0; i < count; i++) '$i': room('soop', '$i', status: LiveStatus.live)});
+  final List<int> batchSizes = [];
+  @override
+  int? get maxFollowBatchSize => null;
+  @override
+  Future<Map<String, LiveRoom>> refreshFollowBatch(List<LiveRoom> rooms) async {
+    batchSizes.add(rooms.length);
+    return {for (final room in rooms) room.identityKey: details[room.roomId]!};
+  }
+}
+
 LiveRoom room(
   String platform,
   String id, {
@@ -106,6 +119,49 @@ const _order = FollowOrder(preferRealOnline: false, realOnlinePlatforms: {}, tag
 
 void main() {
   group('rules', () {
+    test('issue231: untagged filter keeps matching unassigned rooms instead of returning an empty grid', () {
+      final rooms = [
+        room('douyu', '1', status: LiveStatus.live),
+        room('douyu', '2', status: LiveStatus.live),
+        room('huya', '3', status: LiveStatus.live),
+      ];
+      final shown = roomsOf(
+        rooms,
+        group: FollowGroup.live,
+        platform: 'douyu',
+        tagId: untaggedTag,
+        assignments: {
+          'douyu:1': ['t1'],
+        },
+        order: const FollowOrder(
+          preferRealOnline: false,
+          realOnlinePlatforms: {},
+          tags: [StoreTag(id: 't1', name: 'A')],
+        ),
+      );
+      expect(shown.map((r) => r.roomId), ['2']);
+    });
+
+    test('issue231: tag counts respect the status/platform and ignore duplicate or deleted assignments', () {
+      final a = room('douyu', '1', status: LiveStatus.live);
+      final summary = tagSummaryOf(
+        [a, a, room('douyu', '2', status: LiveStatus.live), room('huya', '3', status: LiveStatus.live)],
+        group: FollowGroup.live,
+        platform: 'douyu',
+        tags: const [
+          StoreTag(id: 't1', name: 'A'),
+          StoreTag(id: 't2', name: 'B'),
+        ],
+        assignments: {
+          'douyu:1': ['t1', 't1', 'deleted'],
+          'douyu:2': ['deleted'],
+          'huya:3': ['t2'],
+        },
+      );
+      expect(summary.counts, {allTags: 2, untaggedTag: 1, 't1': 1});
+      expect(summary.tags.map((t) => t.id), ['t1']);
+    });
+
     test('tabs: live (restricted too), playable replays, everything else offline (UPGRADES 1-1, 3-1)', () {
       expect(groupOf(room('bilibili', '1', status: LiveStatus.live)), FollowGroup.live);
       expect(
@@ -188,6 +244,18 @@ void main() {
       expect(site.batchUids.last, ['101', '102']);
       expect(site.requested, unorderedEquals(['1', '2']), reason: 'no second per-room detail requests');
     });
+
+    for (final count in [1, 20, 21, 200]) {
+      test('issue260: one full snapshot serves $count rooms in a refresh generation', () async {
+        final site = _FullBatchSite(count);
+        final refresher = FollowRefresher(sites: SiteRegistry({'soop': () => site}));
+        final result = await refresher.refresh([for (var i = 0; i < count; i++) room('soop', '$i')], concurrency: 4);
+        expect(result.rooms, hasLength(count));
+        expect(result.failed, 0);
+        expect(site.batchSizes, count == 1 ? isEmpty : [count]);
+        expect(site.requested, count == 1 ? ['0'] : isEmpty);
+      });
+    }
 
     test('batch confirmation skips only the matching room, leaving detail fallback and progress intact', () async {
       final site = PartialBatchSite('bilibili', {'2': room('bilibili', '2', status: LiveStatus.live)});
@@ -559,6 +627,102 @@ void main() {
       return (services, controller, douyu);
     }
 
+    testWidgets('issue231: selection survives a filter and refresh, bulk tags preserve unrelated assignments', (
+      tester,
+    ) async {
+      final rooms = [
+        room('douyu', '1', nick: '甲', status: LiveStatus.live),
+        room('douyu', '2', nick: '乙', status: LiveStatus.live),
+      ];
+      final (services, controller, _) = await pumpPage(tester, follows: rooms, details: {'1': rooms[0], '2': rooms[1]});
+      final tags = (await tester.runAsync(() async {
+        final a = (await services.store.tags.add('A'))!;
+        final b = (await services.store.tags.add('B'))!;
+        await services.store.tags.setTagsOf(rooms[0], [a.id]);
+        return [a, b];
+      }))!;
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pumpAndSettle();
+      expect(find.text('未添加标签 1'), findsOneWidget);
+      expect(find.text('A 1'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('favorite-tag-@untagged')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('douyu:1')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('favorite-select-rooms')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('favorite-selection-douyu:2')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('favorite-selection-douyu:2')));
+      await tester.pump();
+      expect(find.text('已选择 1 个房间'), findsOneWidget);
+      await tester.runAsync(
+        () => services.store.follows.update([room('douyu', '2', nick: '更新乙', status: LiveStatus.live)]),
+      );
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pumpAndSettle();
+      expect(find.text('已选择 1 个房间'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('favorite-tag-all')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('favorite-select-all')));
+      await tester.pump();
+      expect(find.text('已选择 2 个房间'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('favorite-bulk-add-tags')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('B'));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('room-tags-save')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pumpAndSettle();
+      expect(await tester.runAsync(() => services.store.tags.tagsOf(rooms[0])), [tags[0].id, tags[1].id]);
+      expect(await tester.runAsync(() => services.store.tags.tagsOf(rooms[1])), [tags[1].id]);
+      await tester.scrollUntilVisible(
+        find.text('B 2'),
+        50,
+        scrollable: find.descendant(
+          of: find.byKey(const ValueKey('favorite-tag-strip')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(find.text('B 2'), findsOneWidget);
+      expect(controller.tagId, allTags);
+      await tester.tap(find.byKey(const ValueKey('favorite-select-rooms')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('favorite-selection-douyu:2')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('favorite-selection-douyu:2')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('favorite-bulk-remove-tags')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('B'));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('room-tags-save')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pumpAndSettle();
+      expect(await tester.runAsync(() => services.store.tags.tagsOf(rooms[0])), [tags[0].id, tags[1].id]);
+      expect(await tester.runAsync(() => services.store.tags.tagsOf(rooms[1])), isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    });
+
+    testWidgets('issue231: Escape cancels selection and never opens a selected room', (tester) async {
+      final one = room('douyu', '1', status: LiveStatus.live);
+      final opened = <Object?>[];
+      final (services, _, _) = await pumpPage(tester, follows: [one], details: {'1': one}, opened: opened);
+      await tester.tap(find.byKey(const ValueKey('favorite-select-rooms')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('douyu:1')));
+      await tester.pump();
+      expect(opened, isEmpty);
+      expect(find.text('已选择 1 个房间'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('favorite-selected-count')), findsNothing);
+      expect(opened, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    });
+
     testWidgets('desktop automatic pages fill the window and follow its size', (tester) async {
       final follows = [for (var i = 0; i < 30; i++) room('douyu', '$i', nick: '主播$i', status: LiveStatus.live)];
       final details = {for (var i = 0; i < 30; i++) '$i': follows[i]};
@@ -772,7 +936,8 @@ void main() {
           '2': room('douyu', '2', status: LiveStatus.live, popularity: '10'),
         },
       );
-      expect(find.byKey(const ValueKey('favorite-tag-strip')), findsNothing);
+      expect(find.byKey(const ValueKey('favorite-tag-strip')), findsOneWidget);
+      expect(find.text('未添加标签 2'), findsOneWidget);
 
       // Long press → tags → create "常看" → save.
       await tester.longPress(find.byKey(const ValueKey('douyu:1')));
@@ -789,7 +954,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('favorite-tag-strip')), findsOneWidget);
-      await tester.tap(find.text('常看'));
+      await tester.tap(find.text('常看 1'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('douyu:1')), findsOneWidget);
       expect(find.byKey(const ValueKey('douyu:2')), findsNothing);

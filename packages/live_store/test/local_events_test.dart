@@ -23,10 +23,10 @@ LocalEvent _chat(String text, {int minutes = 0, String roomId = '6', String plat
 );
 
 void main() {
-  test('a new database has the table (schema 2); entries newest first, ids never reused', () async {
+  test('a new database has the table (schema 3); entries newest first, ids never reused', () async {
     final store = await memoryStore();
     addTearDown(store.close);
-    expect(store.database.schemaVersion, 2);
+    expect(store.database.schemaVersion, 3);
     final events = store.localEvents;
     expect(await events.all(), isEmpty);
     final first = await events.add(_chat('一', minutes: 1));
@@ -129,7 +129,7 @@ void main() {
     expect([for (final e in few) e.text], ['c22', 'c23', 'c24']);
   });
 
-  test('a 4.0.0 database (schema 1, a real file) moves to 2; nothing in it is lost', () async {
+  test('a 4.0.0 database (schema 1, a real file) moves to 3; nothing in it is lost', () async {
     final temp = await Directory.systemTemp.createTemp('live_store_v1_');
     addTearDown(() => temp.delete(recursive: true));
     await File(p.join('test', 'fixtures', 'store_v1.db')).copy(p.join(temp.path, LiveStore.fileName));
@@ -152,13 +152,13 @@ void main() {
     expect(await store.meta.get(LocalEventStore.legacyAdoptedKey), '3');
     await store.close();
 
-    // Opened again: still schema 2, the entries and the key still there.
+    // Opened again: still schema 3, the entries and the key still there.
     final again = await LiveStore.open(temp, cipher: const FakeCipher());
     addTearDown(again.close);
     expect(await again.localEvents.all(), legacy);
     expect(again.settings.get(Settings.localInteractionHistory), lines);
     final version = await again.database.rows('PRAGMA user_version');
-    expect(version.single.read<int>('user_version'), 2);
+    expect(version.single.read<int>('user_version'), 3);
   });
 
   test('backup: the entries travel in "localEvents" and come back; no section without entries', () async {

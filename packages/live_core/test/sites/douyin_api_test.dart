@@ -237,6 +237,9 @@ void main() {
         final stats = raw['stats'] as Map<String, dynamic>?;
         // enter has no start time (no start_time or create_time): startedAt
         // stays null; a live room with video says it has no restriction.
+        // The real chat answer (room 50141210842) has game_tag_id 0 and an
+        // empty partition_road_map: no partition, no id.
+        expect(parsed.room.areaId, isNull, reason: name);
         switch (name) {
           case 'S04-enter-live':
             // The exact online count (stats.user_count_str "2665") instead of
@@ -409,6 +412,7 @@ void main() {
       final legacy = ((fixture.legacy as Map)['rooms'] as List).cast<Map<String, dynamic>>();
       _expectListRooms(rooms, legacy, fixture);
       expect(rooms.map((room) => room.area).toSet(), {'和平精英'});
+      expect(rooms.map((room) => room.areaId).toSet(), {'1010032,1'}, reason: 'id_str,partition_type');
     });
   });
 
@@ -661,6 +665,47 @@ void main() {
       );
       expect(qualities.map((quality) => quality.quality), ['原画', '高清']);
       expect(qualities.map((quality) => quality.selectionId), ['origin', 'hd']);
+    });
+
+    test('issue280: comparable server levels outrank historical quality names', () {
+      final qualities = DouyinApi.qualities(
+        streamUrl(
+          options: [
+            {'sdk_key': 'origin', 'name': '原画', 'level': 3, 'v_bit_rate': 9000000},
+            {'sdk_key': 'FULL_HD1', 'name': '蓝光', 'level': 5, 'v_bit_rate': 8000000},
+          ],
+          flv: {'origin': 'https://cdn.test/origin.flv', 'FULL_HD1': 'https://cdn.test/blue.flv'},
+        ),
+      );
+      expect(qualities.map((v) => v.selectionId), ['full_hd1', 'origin']);
+      expect(qualities.map((v) => v.quality), ['蓝光', '原画']);
+    });
+
+    test('issue280: same-codec dimensions and bitrate rank when levels are absent', () {
+      final qualities = DouyinApi.qualities(
+        streamUrl(
+          options: [
+            {'sdk_key': 'origin', 'name': '原画', 'resolution': '1280x720', 'v_bit_rate': 9000000},
+            {'sdk_key': 'FULL_HD1', 'name': '蓝光', 'resolution': '1920x1080', 'v_bit_rate': 8000000},
+          ],
+          flv: {'origin': 'https://cdn.test/origin.flv', 'FULL_HD1': 'https://cdn.test/blue.flv'},
+        ),
+      );
+      expect(qualities.first.selectionId, 'full_hd1');
+    });
+
+    test('issue280: same-codec bitrate can rank legacy keys, while unknown codecs cannot', () {
+      List<LivePlayQuality> qualities({required bool known}) => DouyinApi.qualities(
+        streamUrl(
+          options: [
+            {'sdk_key': 'origin', 'name': '原画', 'v_bit_rate': 3000000, if (known) 'v_codec': '264'},
+            {'sdk_key': 'FULL_HD1', 'name': '蓝光', 'v_bit_rate': 8000000, if (known) 'v_codec': '264'},
+          ],
+          flv: {'origin': 'https://cdn.test/origin.flv', 'FULL_HD1': 'https://cdn.test/blue.flv'},
+        ),
+      );
+      expect(qualities(known: true).first.selectionId, 'full_hd1');
+      expect(qualities(known: false).first.selectionId, 'origin');
     });
 
     test('tiers rank before the instantaneous bitrate; labels are localized (REG-DOUYIN-005)', () {
@@ -1085,8 +1130,8 @@ void main() {
       final fixture = _sample('S04-enter-live-game');
       final parsed = DouyinApi.enter(fixture.body, webRid: '128200725053');
       expect(
-        (parsed.room.area, parsed.room.isLiveNow, parsed.room.restriction),
-        ('英雄联盟手游', true, LiveRestriction.none),
+        (parsed.room.area, parsed.room.areaId, parsed.room.isLiveNow, parsed.room.restriction),
+        ('英雄联盟手游', '1010023,1', true, LiveRestriction.none),
       );
       expect(parsed.roomId, '7691363078381833000');
       expect(DouyinApi.qualities(parsed.streamUrl).map((quality) => quality.id), isNotEmpty);

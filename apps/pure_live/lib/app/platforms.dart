@@ -6,6 +6,7 @@ import 'package:live_iptv/live_iptv.dart';
 import 'package:live_media/live_media.dart';
 import 'package:live_net/live_net.dart';
 import 'package:live_store/live_store.dart';
+import 'package:pure_live/i18n/i18n.dart';
 
 /// The app proxy settings as live_net's [ProxyPolicy] (3.x
 /// `buildProxyDirective` over `enableAppProxy`, `appProxyHost`,
@@ -117,6 +118,8 @@ final class PlatformDeps {
     required this.store,
     this.twitchFallbacks = const [],
     this.xiaohongshuGuest,
+    this.xiaohongshuRoomApi,
+    this.tiktokGuest,
     this.kickApi,
     this.iptv,
     this.videoCodecs = _engineVideoCodecs,
@@ -143,6 +146,12 @@ final class PlatformDeps {
   /// Read-only Xiaohongshu visitor bootstrap, absent in background isolates
   /// and shells without a WebView backend.
   final XiaohongshuGuest? xiaohongshuGuest;
+
+  /// Optional direct HTTP live/account API, independent of the shared visitor browser.
+  final XiaohongshuRoomApi? xiaohongshuRoomApi;
+
+  /// Official anonymous TikTok discovery and socket bootstrap on app isolates.
+  final TikTokGuest? tiktokGuest;
 
   /// The transport of Kick's API: HTTP/2 (`Http2LiveHttp`), since kick.com
   /// refuses every HTTP/1.1 client from 2026-10 (S02.4; Android's system TLS
@@ -198,7 +207,15 @@ SiteRegistry buildSiteRegistry(PlatformDeps deps) {
       codecs: deps.videoCodecs,
       preferredCodec: () => settings.get(Settings.preferredVideoCodec),
     ),
-    SiteIds.soop: () => SoopSite(http, cookies: cookies),
+    SiteIds.soop: () => SoopSite(
+      http,
+      cookies: cookies,
+      language: () => switch (AppLanguage.fromName(settings.get(Settings.language)) ?? AppLanguage.zh) {
+        AppLanguage.zh => 'zh-CN',
+        AppLanguage.zhHant => 'zh-TW',
+        final language => language.locale.languageCode,
+      },
+    ),
     SiteIds.yy: () => YySite(http, cookies: cookies, flvFirst: yyFlvFirst),
     SiteIds.acfun: () => AcfunSite(http),
     SiteIds.picarto: () => PicartoSite(http),
@@ -206,14 +223,18 @@ SiteRegistry buildSiteRegistry(PlatformDeps deps) {
     SiteIds.missevan: () => MissevanSite(http),
     SiteIds.inke: () => InkeSite(http, preferH264: preferH264),
     SiteIds.kilakila: () => KilakilaSite(http),
-    SiteIds.xiaohongshu: () => XiaohongshuSite(http, guest: deps.xiaohongshuGuest),
+    SiteIds.xiaohongshu: () => XiaohongshuSite(
+      deps.xiaohongshuRoomApi?.http ?? http,
+      guest: deps.xiaohongshuGuest,
+      roomApi: deps.xiaohongshuRoomApi,
+    ),
     SiteIds.niconico: () => NiconicoSite(http, proxy: deps.proxy),
     SiteIds.weibo: () => WeiboSite(http),
     SiteIds.showroom: () => ShowroomSite(http),
     SiteIds.chzzk: () => ChzzkSite(http),
     if (deps.kickApi case final kickApi?) SiteIds.kick: () => KickSite(http, apiHttp: kickApi),
     SiteIds.liveMe: () => LiveMeSite(http),
-    SiteIds.tiktok: () => TikTokSite(http, preferH264: preferH264),
+    SiteIds.tiktok: () => TikTokSite(http, preferH264: preferH264, guest: deps.tiktokGuest),
     SiteIds.youtube: () => YouTubeSite(http),
     SiteIds.bigo: () => BigoSite(http),
     SiteIds.pandaLive: () => PandaLiveSite(http),
@@ -258,9 +279,14 @@ DanmakuRegistry buildDanmakuRegistry(PlatformDeps deps, SiteRegistry sites) {
     SiteIds.bilibili: () => BilibiliDanmakuConnection(proxy: proxy, connector: connector(SiteIds.bilibili)),
     SiteIds.douyu: () => DouyuDanmakuConnection(proxy: proxy, connector: connector(SiteIds.douyu)),
     SiteIds.huya: () => HuyaDanmakuConnection(proxy: proxy, connector: connector(SiteIds.huya)),
-    if (deps.xiaohongshuGuest case final guest?)
-      SiteIds.xiaohongshu: () =>
-          XiaohongshuDanmakuConnection(guest: guest, proxy: proxy, connector: connector(SiteIds.xiaohongshu)),
+    if (deps.tiktokGuest case final guest?)
+      SiteIds.tiktok: () => TikTokDanmakuConnection(guest: guest, proxy: proxy, connector: connector(SiteIds.tiktok)),
+    if (deps.xiaohongshuGuest != null || deps.xiaohongshuRoomApi != null)
+      SiteIds.xiaohongshu: () => XiaohongshuDanmakuConnection(
+        api: sites.of(SiteIds.xiaohongshu) as XiaohongshuSite,
+        proxy: proxy,
+        connector: connector(SiteIds.xiaohongshu),
+      ),
     // The room's DouyinDanmakuArgs carry `refresh` (B-5), set by DouyinSite.
     SiteIds.douyin: () => DouyinDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.douyin)),
     SiteIds.kuaishou: () => KuaishouDanmakuConnection(http: http),

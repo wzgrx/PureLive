@@ -322,6 +322,12 @@ void main() {
       // liveData.startTime is the last broadcast's; an offline room has no
       // start time and no restriction (M2.1).
       expect((profile.room.startedAt, profile.room.restriction, profile.replay), (null, null, null));
+      expect(profile.room.areaId, '1', reason: 'liveData.gid is the game id');
+    });
+
+    test('room areaId prefers gid over gameId and gameHostName', () {
+      final profile = HuyaApi.profile(_sample('S05-xingxiu').body, requestedId: '880351');
+      expect(profile.room.areaId, '1663', reason: 'gid, not gameId 820');
     });
 
     test('S06-replay is a replay as 3.x refreshed it, on every entry point, and plays its recording (3-1)', () {
@@ -333,6 +339,7 @@ void main() {
         (legacy['getRoomDetailForRefresh'] as Map)['value'] as Map<String, dynamic>,
         reason: 'S06-replay',
       );
+      expect(profile.room.areaId, '1', reason: 'gid, even when gameHostName is a slug');
       // 3.x's room entry gave an error room (unknown) and its recording
       // detail a FormatException for the same answer; both are the replay
       // room now.
@@ -805,15 +812,26 @@ void main() {
       );
     });
 
-    test('a captured ratio is replaced, the source removes it, a codec is kept (REG-HUYA-012)', () {
+    test('a captured ratio is replaced, the source removes it, a codec is kept in the query (REG-HUYA-012)', () {
       expect(HuyaApi.mediaQuery('a=1&codec=265&ratio=4000&ratio=9', bitRate: 2000), 'a=1&codec=265&ratio=2000');
       expect(HuyaApi.mediaQuery('a=1&ratio=500', bitRate: 0), 'a=1&codec=264');
-      // codec=265 only asks: a room without an HEVC transcode answers H.264.
-      expect(HuyaApi.codecOf(Uri.parse('https://x/y.flv?codec=265')), isNull);
+      // The URL itself always asks the codec its line stands for: the
+      // captured value cannot turn an AVC sibling into a second HEVC URL.
+      final flv = _line(StreamFormat.flv, 'https://al.flv.huya.com/src');
+      expect(HuyaApi.mediaUrl(flv, antiCode: 'a=1&codec=265', bitRate: 0).queryParameters['codec'], '264');
+      expect(HuyaApi.mediaUrl(flv, antiCode: 'a=1&codec=264', bitRate: 0, hevc: true).queryParameters['codec'], '265');
+      // codec=265 asks for HEVC; a room without an HEVC transcode may still
+      // answer H.264, but the URL itself says HEVC.
+      expect(
+        HuyaApi.codecOf(Uri.parse('https://x/y.flv?codec=265')),
+        isNull,
+        reason: 'a CDN request does not confirm the delivered codec',
+      );
       expect(HuyaApi.codecOf(Uri.parse('https://x/y.flv?codec=264')), 'avc');
+      expect(HuyaApi.codecOf(Uri.parse('https://x/y.flv?wsSecret=a')), isNull);
     });
 
-    test('with hevc (优先 H.264 off) an FLV line asks for codec=265, HLS stays on 264, a captured codec is kept', () {
+    test('with hevc (Prefer H.264 off) an FLV line asks for codec=265, HLS stays on 264', () {
       final flv = HuyaApi.mediaUrl(
         _line(StreamFormat.flv, 'https://al.flv.huya.com/src'),
         antiCode: 'a=1',
@@ -829,6 +847,33 @@ void main() {
       expect(flv.query, 'a=1&codec=265');
       expect(hls.query, 'a=1&codec=264');
       expect(HuyaApi.mediaQuery('a=1&codec=264', bitRate: 0, hevc: true), 'a=1&codec=264');
+      final capturedFlv = HuyaApi.mediaUrl(
+        _line(StreamFormat.flv, 'https://al.flv.huya.com/src'),
+        antiCode: 'a=1&codec=264',
+        bitRate: 0,
+        hevc: true,
+      );
+      expect(capturedFlv.query, 'a=1&codec=265');
+
+      // A playlist never leaves as HEVC: a captured codec=265 is replaced.
+      final captured = HuyaApi.mediaUrl(
+        _line(StreamFormat.hls, 'https://al.hls.huya.com/src'),
+        antiCode: 'a=1&codec=265&ratio=4000',
+        bitRate: 2000,
+        hevc: true,
+      );
+      expect(captured.query, 'a=1&codec=264&ratio=2000');
+      // ...and it reads as AVC even when a URL still says otherwise.
+      expect(HuyaApi.codecOf(captured, format: StreamFormat.hls), 'avc');
+      expect(
+        HuyaApi.codecOf(Uri.parse('https://al.hls.huya.com/src/x.m3u8?codec=265'), format: StreamFormat.hls),
+        'avc',
+      );
+      expect(
+        HuyaApi.codecOf(Uri.parse('https://al.hls.huya.com/src/x.m3u8?codec=265')),
+        isNull,
+        reason: 'a URL request cannot confirm the codec',
+      );
     });
 
     test('only http bases on huya.com become https', () {

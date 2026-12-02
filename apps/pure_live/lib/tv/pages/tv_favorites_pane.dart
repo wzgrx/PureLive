@@ -101,7 +101,7 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
         final platforms = platformTabs(controller.rooms, platformOrder);
         if (!platforms.contains(_platform)) _platform = allPlatforms;
         final tags = controller.tags;
-        if (_tag != allTags && !tags.any((tag) => tag.id == _tag)) _tag = allTags;
+        if (_tag != allTags && _tag != untaggedTag && !tags.any((tag) => tag.id == _tag)) _tag = allTags;
         final order = FollowOrder(preferRealOnline: preferReal, realOnlinePlatforms: realOnline, tags: tags);
         final counts = groupCounts(controller.rooms, _platform);
         List<LiveRoom> listOf(String platform) => roomsOf(
@@ -113,6 +113,18 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
           order: order,
         );
         final rooms = listOf(_platform);
+        final tagSummary = tagSummaryOf(
+          controller.rooms,
+          group: _group,
+          platform: _platform,
+          tags: tags,
+          assignments: controller.assignments,
+        );
+        final tagEntries = [
+          (id: allTags, label: i18n('tv_all_tags')),
+          (id: untaggedTag, label: i18n('favorite_untagged')),
+          for (final tag in tags) (id: tag.id, label: tag.name),
+        ];
         final key = '${_group.name}/$_platform/$_tag';
         final gridKey = _grid(key);
         final rowsKey = _rowsKey(key);
@@ -123,7 +135,9 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
             tvFocusFirst(_bodyFocus);
         bool enterFrom(GlobalKey<TvTabBarState> header) {
           _lastHeader = header;
-          if (_tagTabs.currentState?.focusRemembered() ?? false) return true;
+          // All/untagged remain available via Up from content. With no user
+          // tags they are equivalent, so keep the established one-Down entry.
+          if (tags.isNotEmpty && (_tagTabs.currentState?.focusRemembered() ?? false)) return true;
           return enter();
         }
 
@@ -132,7 +146,7 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
           _focusHeader();
         }
 
-        void refresh() => unawaited(controller.refreshVisible());
+        void refresh() => unawaited(controller.refreshVisible(platform: _platform, tagId: _tag));
         final Widget body;
         if (!controller.loaded) {
           body = const TvSkeletonGrid();
@@ -223,16 +237,16 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
                 ],
               ],
             ),
-            if (tags.isNotEmpty)
+            if (controller.rooms.isNotEmpty)
               TvTabBar(
                 key: _tagTabs,
                 small: true,
                 tabs: [
-                  TvTab(id: allTags, label: i18n('tv_all_tags')),
-                  for (final tag in tags) TvTab(id: tag.id, label: tag.name),
+                  for (final tag in tagEntries)
+                    TvTab(id: tag.id, label: tag.label, badge: tagSummary.counts[tag.id] ?? 0),
                 ],
-                selected: _tag == allTags ? 0 : tags.indexWhere((tag) => tag.id == _tag) + 1,
-                onSelect: (index) => setState(() => _tag = index == 0 ? allTags : tags[index - 1].id),
+                selected: tagEntries.indexWhere((tag) => tag.id == _tag).clamp(0, tagEntries.length - 1),
+                onSelect: (index) => setState(() => _tag = tagEntries[index].id),
                 onRefresh: refresh,
                 onDown: enter,
                 onUp: _focusHeader,

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
 import 'package:pure_live/features/multiview/widgets/cell_controls.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/record/record_button.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/playback_lines.dart';
 
@@ -113,7 +114,7 @@ class FocusControlBar extends StatelessWidget {
                             entryKey: 'multiview-bar-quality-item',
                             tooltip: i18n('select_quality'),
                             label: qualityLabel(qualities[cell.qualityIndex.clamp(0, qualities.length - 1)]),
-                            entries: [for (final quality in qualities) platformQualityName(quality.quality)],
+                            entries: [for (final quality in qualities) platformQualityLabel(quality)],
                             current: cell.qualityIndex,
                             busy: cell.switching,
                             enabled: !cell.switching,
@@ -138,6 +139,14 @@ class FocusControlBar extends StatelessWidget {
                             onSelected: (selected) {
                               if (selected != playback.lineIndex) unawaited(controller.selectLine(index, selected));
                             },
+                          ),
+                        if (cell.room case final room?)
+                          RecordButton(
+                            key: const ValueKey('multiview-bar-record'),
+                            room: room,
+                            latest: () => controller.cells[index].room ?? room,
+                            onVideo: true,
+                            enabled: !room.isRecord,
                           ),
                         button('volume', i18n('multiview_volume'), const Icon(AppIcons.cellVolume), onVolume),
                         button(

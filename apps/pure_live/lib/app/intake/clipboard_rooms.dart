@@ -39,7 +39,9 @@ Future<int?> iosClipboardStamp() async {
 /// (3.x `DesktopWindowMixin._checkShareCommand` with
 /// `ShareCommandHandler.checkClipboard`; M12.5 → F.0a).
 ///
-/// As 3.x: share codes of 3.x and this app only (not links, X2); the same
+/// Share codes retain 3.x behavior. Optional URL actions use the shared intake
+/// only after a separate explicit offer; no request is made to recognize them.
+/// The same
 /// text is offered once per run; the app's own codes are skipped
 /// ([OwnClipboardTexts]); "进入房间" opens the room. New: the switch
 /// `detectClipboardRooms` (on); with [stamp] (Android) the clipboard is
@@ -56,6 +58,9 @@ final class ClipboardRoomWatcher {
     this.read = readClipboardText,
     this.stamp,
     this.confirm,
+    this.supportsText,
+    this.promptText,
+    this.openText,
     this.resumeDelay = const Duration(seconds: 1),
   });
 
@@ -80,6 +85,15 @@ final class ClipboardRoomWatcher {
   /// Asks whether to read the clipboard's new text (iOS: "剪贴板里有新内容，要识别
   /// 分享口令吗？[识别]"); true reads it.
   final Future<bool> Function()? confirm;
+
+  /// Locally recognizes optional URL support; no network request is allowed.
+  final bool Function(String text)? supportsText;
+
+  /// Offers a recognized URL before any resolution, import or navigation.
+  final Future<bool> Function(String text)? promptText;
+
+  /// Handles the URL after explicit consent using the shared text intake.
+  final Future<void> Function(String text)? openText;
 
   /// The wait after the app comes back (3.x: one second, so the window has
   /// the focus Android needs to read the clipboard).
@@ -121,9 +135,18 @@ final class ClipboardRoomWatcher {
       if (_disposed || text.isEmpty || text.length > maxText || text == _lastOffered) return;
       if (OwnClipboardTexts.contains(text)) return;
       final room = decodeRoomShareCode(text);
-      if (room == null) return;
+      if (room != null) {
+        _lastOffered = text;
+        if (await prompt(room) == RoomPromptChoice.enter && !_disposed) {
+          unawaited(Future<void>.sync(() => open(room)).catchError((Object _) {}));
+        }
+        return;
+      }
+      final offer = promptText;
+      final handle = openText;
+      if (offer == null || handle == null || !(supportsText?.call(text) ?? false)) return;
       _lastOffered = text;
-      if (await prompt(room) == RoomPromptChoice.enter && !_disposed) await open(room);
+      if (await offer(text) && !_disposed) await handle(text);
     } on Object catch (error, stack) {
       log('Clipboard check failed', name: 'ClipboardRoomWatcher', error: error, stackTrace: stack);
     }

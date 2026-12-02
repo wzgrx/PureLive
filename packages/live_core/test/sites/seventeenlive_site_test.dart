@@ -579,6 +579,7 @@ void main() {
     test('an entered room: qualities and URLs without a request, as 3.x (33-2 order and names, 33-3 https)', () async {
       final setup = _setup(['S04-live-live']);
       final room = await setup.site.getRoomDetail(roomId: _live);
+      expect((room.area, room.areaId), ('日本', 'JP'), reason: 'the live answer region');
       setup.http.requests.clear();
       final qualities = await setup.site.getPlayQualities(detail: room);
       // changed: 3.x's order was enhanced, hd, h264, standard (33-2).

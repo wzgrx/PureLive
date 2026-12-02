@@ -644,10 +644,15 @@ void main() {
       final setup = _setup(['S01-user-live']);
       final entered = await setup.site.getRoomDetail(roomId: 'qvc');
       final ended = entered.mergeFrom(LiveRoom(roomId: 'qvc', platform: 'tiktok', liveStatus: LiveStatus.offline));
-      expect(ended.data, isA<TikTokRoomData>(), reason: 'mergeFrom keeps the old streams');
+      expect(ended.data, isNull, reason: 'the ended broadcast retires its old source context');
       setup.http.requests.clear();
       await expectLater(setup.site.getPlayQualities(detail: ended), throwsA(isA<StreamUnavailable>()));
       expect(setup.http.requests, isEmpty);
+      await expectLater(
+        setup.site.getPlayQualities(detail: ended.copyWith(data: entered.data)),
+        throwsA(isA<StreamUnavailable>()),
+      );
+      expect(setup.http.requests, isEmpty, reason: 'even a legacy stale payload cannot override the offline state');
     });
 
     test('restricted, live without a stream, a state 3.x did not know: typed reasons, no further request', () async {

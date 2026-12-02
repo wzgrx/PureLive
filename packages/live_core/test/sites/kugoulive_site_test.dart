@@ -121,7 +121,7 @@ void _expectLegacyRequests(List<LiveRequest> requests, Map<String, dynamic> outc
 /// longer says it cannot be seen). The new keys (`startedAt`,
 /// `restriction`) are not in 3.x's output; kugoulive_api_test.dart checks
 /// them.
-const _roomChanged = {'httpHeaders', 'notice'};
+const _roomChanged = {'httpHeaders', 'notice', 'area'};
 
 /// A room from the room info also leaves its title empty (29-2).
 const Set<String> _infoChanged = {..._roomChanged, 'title'};
@@ -336,6 +336,16 @@ void main() {
         await site.getCategoryRooms(_area7024, pageSize: 3),
         _legacyValue('S03-area-7024-p1', 'getCategoryRooms(7024, 1, 3)'),
       );
+    });
+
+    test("a card's own category is its room area and opens without an areaType", () async {
+      final (:site, :http) = _setup(['S02-recommend-p1']);
+      final rooms = (await site.getDirectoryPage()).rooms;
+      final classified = rooms.firstWhere((room) => room.areaId != null);
+      expect((classified.areaId, classified.area), ('7048', '唱歌'));
+      const direct = LiveArea(platform: 'kugoulive', areaId: '7048', areaName: '唱歌');
+      expect(KugouLiveApi.areaId(direct), '7048');
+      expect(http.requests, hasLength(1), reason: 'the page came from one list request');
     });
 
     test('calls answered without a request: page 0, sizes below 1; caller errors', () async {

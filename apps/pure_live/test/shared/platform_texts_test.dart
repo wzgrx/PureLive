@@ -84,6 +84,8 @@ void main() {
 
     await loadStrings();
     expect(platformNotice(notice), notice);
+    const unconfirmed = LivePlayQuality(quality: '原画', gateway: true, isPlaybackUnconfirmed: true);
+    expect(platformQualityLabel(unconfirmed), '原画 · 尝试免登录?', reason: 'the mark is added once, by this label');
     for (final (where, text, _) in _entries) {
       final shown = switch (where) {
         'line' => platformNotice(text),

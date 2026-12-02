@@ -23,11 +23,13 @@ import 'package:pure_live/features/iptv/iptv_data.dart';
 import 'package:pure_live/features/iptv/iptv_page.dart';
 import 'package:pure_live/features/live_play/logic/predictive_back.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
+import 'package:pure_live/features/multiview/widgets/cell_view.dart';
 import 'package:pure_live/features/remote_receiver/remote_receiver_page.dart';
 import 'package:pure_live/features/remote_receiver/remote_sync_service.dart';
 import 'package:pure_live/features/settings/settings_catalog.dart';
 import 'package:pure_live/features/settings/settings_model.dart';
 import 'package:pure_live/features/settings/settings_page.dart';
+import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
@@ -37,6 +39,7 @@ import 'package:pure_live/tv/home/tv_home_page.dart';
 import 'package:pure_live/tv/pages/tv_favorites_pane.dart';
 import 'package:pure_live/tv/pages/tv_history_pane.dart';
 import 'package:pure_live/tv/room/tv_live_play_page.dart';
+import 'package:pure_live/tv/room/tv_room_settings_panel.dart';
 import 'package:pure_live/tv/settings/tv_settings_catalog.dart';
 import 'package:pure_live/tv/settings/tv_settings_section_page.dart';
 import 'package:pure_live/tv/tv_theme.dart';
@@ -65,9 +68,20 @@ final class _LocalHttp extends HttpOverrides;
 
 /// A platform with [count] recommended rooms that all play.
 final class _TvSite extends LiveSite {
-  new(this.count, {this.offline = const {}, this.singleQuality = false});
+  new(
+    this.count, {
+    this.offline = const {},
+    this.singleQuality = false,
+    this.withDanmaku = false,
+    this.multipleLines = false,
+    this.withArea = false,
+  });
 
   final bool singleQuality;
+  final bool withDanmaku;
+  final bool multipleLines;
+  final bool withArea;
+  final List<LiveArea> areaVisits = [];
 
   final int count;
 
@@ -88,11 +102,24 @@ final class _TvSite extends LiveSite {
     popularity: '${1000 - n}',
     audienceMetricType: AudienceMetricType.popularity,
     liveStatus: offline.contains(n) ? LiveStatus.offline : LiveStatus.live,
+    danmakuData: withDanmaku ? 'args-$n' : null,
+    area: withArea ? 'Fixture area' : null,
+    areaId: withArea ? '86' : null,
+    areaReference: withArea
+        ? const LiveArea(platform: 'bilibili', areaType: '0', areaId: '86', areaName: 'Fixture area')
+        : null,
   );
 
   @override
   Future<List<LiveRoom>> getRecommendRooms({int page = 1, int pageSize = 30}) async =>
       page == 1 ? [for (var n = 0; n < count; n++) room(n)] : const [];
+
+  @override
+  Future<List<LiveRoom>> getCategoryRooms(LiveArea category, {int page = 1, int pageSize = 30}) async {
+    if (!withArea || category.areaId != '86') throw StateError('Unexpected fixture category');
+    if (page == 1) areaVisits.add(category);
+    return page == 1 ? [room(0)] : const [];
+  }
 
   @override
   Future<LiveRoom> getRoomDetail({required String roomId}) async => room(int.parse(roomId));
@@ -121,6 +148,7 @@ final class _TvSite extends LiveSite {
   @override
   Future<List<String>> getPlayUrls({required LiveRoom detail, required LivePlayQuality quality}) async => [
     'https://a.example/${detail.roomId}/${quality.id}.flv',
+    if (multipleLines) 'https://b.example/${detail.roomId}/${quality.id}.flv',
   ];
 }
 
@@ -225,6 +253,10 @@ Future<AppServices> _pumpApp(
   List<LiveRoom> extraFollows = const [],
   bool taggedFollows = false,
   bool singleQuality = false,
+  bool withDanmaku = false,
+  bool multipleLines = false,
+  bool withArea = false,
+  DanmakuRegistry? danmakuRegistry,
   bool liveRewind = false,
   FakeEngine Function()? engine,
   Stream<IptvOverview>? iptvOverview,
@@ -252,7 +284,14 @@ Future<AppServices> _pumpApp(
     await settings.set(Settings.textScaleFactor, textScale);
     if (noticeAccepted) await base.store.meta.set(TvHomePage.noticeKey, '1');
   });
-  final site = _TvSite(rooms, offline: offline, singleQuality: singleQuality);
+  final site = _TvSite(
+    rooms,
+    offline: offline,
+    singleQuality: singleQuality,
+    withDanmaku: withDanmaku,
+    multipleLines: multipleLines,
+    withArea: withArea,
+  );
   await tester.runAsync(() async {
     final rooms = [for (final n in follows) site.room(n), ...extraFollows];
     for (final room in rooms) {
@@ -300,7 +339,7 @@ Future<AppServices> _pumpApp(
         if (history != null) tvHistoryProvider.overrideWith((ref) => history),
         if (iptvOverview != null) iptvOverviewProvider.overrideWith((ref) => iptvOverview),
         televisionDeviceProvider.overrideWithValue(television),
-        danmakuProvider.overrideWithValue(DanmakuRegistry({SiteIds.bilibili: FakeDanmaku.new})),
+        danmakuProvider.overrideWithValue(danmakuRegistry ?? DanmakuRegistry({SiteIds.bilibili: FakeDanmaku.new})),
         playbackSessionFactoryProvider.overrideWithValue(({config}) => fakeSession(engine?.call() ?? FakeEngine())),
       ],
       child: RepaintBoundary(
@@ -337,7 +376,66 @@ Future<void> _press(WidgetTester tester, LogicalKeyboardKey key) async {
 
 String? get _focused => FocusManager.instance.primaryFocus?.debugLabel;
 
+Future<void> _openRoomTools(WidgetTester tester) async {
+  for (var i = 0; i < 4 && _focused != 'tab tools'; i++) {
+    await _press(tester, LogicalKeyboardKey.arrowRight);
+  }
+  expect(_focused, 'tab tools');
+  await _press(tester, LogicalKeyboardKey.select);
+}
+
 void main() {
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('native TV area action is reachable and owns one real category route at scale=$scale', (tester) async {
+      await prepareQaFonts(tester);
+      final services = await _pumpApp(tester, withArea: true, viewport: const Size(1280, 720), textScale: scale);
+      addTearDown(() => _close(tester, services));
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.select);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.arrowRight);
+      await _press(tester, LogicalKeyboardKey.select);
+      final state = tester.state<TvLivePlayPageState>(find.byType(TvLivePlayPage));
+      final session = state.controller!.session;
+      final site = services.sites.of(SiteIds.bilibili) as _TvSite;
+      for (var visit = 0; visit < 2; visit++) {
+        await _press(tester, LogicalKeyboardKey.contextMenu);
+        await _settle(tester, rounds: 8);
+        await _openRoomTools(tester);
+        expect(find.byKey(const ValueKey('tv-room-area')), findsOneWidget);
+        final panel = tester.getRect(find.byKey(const ValueKey('tv-room-settings')));
+        expect(panel.left, greaterThanOrEqualTo(0));
+        expect(panel.right, lessThanOrEqualTo(1280));
+        bool focused() {
+          var found = false;
+          FocusManager.instance.primaryFocus?.context?.visitAncestorElements((element) {
+            if (element.widget.key == const ValueKey('tv-room-area')) found = true;
+            return !found;
+          });
+          return found;
+        }
+
+        for (var n = 0; n < 40 && !focused(); n++) {
+          await _press(tester, LogicalKeyboardKey.arrowDown);
+        }
+        expect(focused(), isTrue, reason: 'the category entry must be reachable by the remote');
+        if (visit == 0) await captureQaFrame(tester, 'pr298-tv-room-tools-$scale');
+        final repeat = tester.widget<TvRoomSettingsPanel>(find.byType(TvRoomSettingsPanel)).onRoomArea!;
+        await tester.sendKeyEvent(LogicalKeyboardKey.select);
+        repeat();
+        await _settle(tester, rounds: 12);
+        expect(find.byKey(const ValueKey('tv-room-settings')), findsNothing);
+        expect(site.areaVisits, hasLength(visit + 1), reason: 'a repeated activation must not push twice');
+        expect(site.areaVisits.last.areaType, '0');
+        expect(tester.takeException(), isNull);
+        AppNavigator.back();
+        await _settle(tester, rounds: 12);
+        expect(find.byType(TvLivePlayPage), findsOneWidget);
+        expect(state.controller!.session, same(session));
+      }
+    });
+  }
+
   for (final id in ['live', 'replay', 'offline']) {
     for (final viewport in [const Size(1280, 720), const Size(1920, 1080)]) {
       for (final scale in [1.0, 1.5]) {
@@ -1195,6 +1293,40 @@ void main() {
     }
   });
 
+  testWidgets('issue231: virtual untagged filter stays reachable while the no-tag quick entry is preserved', (
+    tester,
+  ) async {
+    final services = await _pumpApp(tester, follows: [1, 2], offline: {2});
+    try {
+      await waitForFavorite(tester, find.byType(TvRoomCard));
+      await focusTab(tester, 'live');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(seconds: 1));
+      expect(_focused, 'cell 0');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump(const Duration(seconds: 1));
+      expect(_focused, 'tab ');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump(const Duration(seconds: 1));
+      expect(_focused, 'tab @untagged');
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(seconds: 1));
+      final tags = tester.widget<TvTabBar>(
+        find.byWidgetPredicate((w) => w is TvTabBar && w.tabs.any((t) => t.id == '@untagged')),
+      );
+      expect(tags.tabs[tags.selected].id, '@untagged');
+      expect(find.byType(TvRoomCard), findsOneWidget);
+      expect(await tester.runAsync(services.store.tags.all), isEmpty);
+      await pageBack(tester);
+      expect(_focused, 'tab live');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(seconds: 1));
+      expect(_focused, 'cell 0');
+    } finally {
+      await _close(tester, services);
+    }
+  });
+
   testWidgets('issue #35: tag and card Back restore the platform header while keeping the tag', (tester) async {
     final other = LiveRoom(
       platform: SiteIds.douyu,
@@ -1287,6 +1419,36 @@ void main() {
     await _settle(tester);
     expect(find.byKey(const ValueKey('panel-super-chats')), findsOneWidget);
     expect(find.text('电视也能查看'), findsOneWidget);
+    expect(find.byKey(const ValueKey('super-chat-history-toggle')), findsNothing);
+    final beforeHistoryIndex = room.index;
+    for (final key in [LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.select]) {
+      await _press(tester, key);
+      expect(room.index, beforeHistoryIndex);
+      expect(find.byKey(const ValueKey('panel-super-chats')), findsOneWidget);
+    }
+    (room.controller!.danmaku as FakeDanmaku).emit(
+      DanmakuReceived(
+        LiveMessage(
+          type: LiveMessageType.superChat,
+          userName: '历史观众',
+          message: '本次观看较早的留言',
+          color: LiveMessageColor.white,
+          data: LiveSuperChatMessage(
+            userName: '历史观众',
+            face: '',
+            message: '本次观看较早的留言',
+            price: 30,
+            startTime: now.subtract(const Duration(minutes: 2)),
+            endTime: now.subtract(const Duration(minutes: 1)),
+            backgroundColor: '#EDF5FF',
+            backgroundBottomColor: '#2A60B2',
+          ),
+        ),
+      ),
+    );
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('super-chat-history-toggle')), findsOneWidget);
+
     await captureQaFrame(tester, 'tv-super-chat-panel');
     for (final size in [const Size(3840, 2160), const Size(1280, 720)]) {
       tester.view.physicalSize = size;
@@ -1306,12 +1468,12 @@ void main() {
     await _press(tester, LogicalKeyboardKey.arrowUp);
     expect(_focused, 'tv super chat history');
     await _press(tester, LogicalKeyboardKey.select);
-    expect(find.text('隐藏历史'), findsOneWidget);
+    expect(find.text('返回当前留言'), findsOneWidget);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     expect(room.index, index);
     await _press(tester, LogicalKeyboardKey.arrowUp);
     await _press(tester, LogicalKeyboardKey.select);
-    expect(find.text('显示历史'), findsOneWidget);
+    expect(find.text('本次观看历史'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await _settle(tester);
     expect(find.byKey(const ValueKey('panel-super-chats')), findsNothing);
@@ -1672,6 +1834,170 @@ void main() {
     await _close(tester, services);
   });
 
+  testWidgets('TV four-view native controls keep cell ownership through full screen, quality, line and fit changes', (
+    tester,
+  ) async {
+    final engines = <FakeEngine>[];
+    final chats = <FakeDanmaku>[];
+    await prepareQaFonts(tester);
+    final services = await _pumpApp(
+      tester,
+      viewport: const Size(960, 540),
+      textScale: double.tryParse(Platform.environment['PURELIVE_TV_QUAD_QA_SCALE'] ?? '') ?? 1.5,
+      follows: [1, 2, 3, 4],
+      withDanmaku: true,
+      multipleLines: true,
+      engine: () {
+        final e = FakeEngine();
+        engines.add(e);
+        return e;
+      },
+      danmakuRegistry: DanmakuRegistry({
+        SiteIds.bilibili: () {
+          final c = FakeDanmaku();
+          chats.add(c);
+          return c;
+        },
+      }),
+    );
+    if (Platform.environment['PURELIVE_QA_DIR']?.isNotEmpty ?? false) {
+      await tester.runAsync(() => services.store.settings.set(Settings.danmakuFontFamilyName, 'Roboto'));
+    }
+    try {
+      Future<void> rail() async {
+        for (var i = 0; i < 5 && !(_focused?.startsWith('tv menu') ?? false); i++) {
+          await _press(tester, LogicalKeyboardKey.arrowLeft);
+        }
+        expect(_focused?.startsWith('tv menu') ?? false, isTrue);
+      }
+
+      await _openMenuWithRemote(tester, 'popular');
+      await rail();
+      await _openMenuWithRemote(tester, 'multiview');
+      await _settle(tester, rounds: 10);
+      await tester.tap(find.byKey(const ValueKey('tv-multiview-layout')));
+      await _settle(tester);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.select);
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('tv-multiview-cell-3')), findsOneWidget);
+      for (var i = 0; i < 4; i++) {
+        await tester.tap(find.byKey(ValueKey('tv-multiview-cell-$i')));
+        await _settle(tester, rounds: 8);
+        await _press(tester, LogicalKeyboardKey.arrowDown);
+        for (var row = 0; row < i; row++) {
+          await _press(tester, LogicalKeyboardKey.arrowDown);
+        }
+        await _press(tester, LogicalKeyboardKey.select);
+        await _settle(tester, rounds: 10);
+      }
+      expect(engines, hasLength(4));
+      expect(find.byType(LiveVideoView), findsNWidgets(4));
+      MultiviewCellView cell(int index) => tester.widget<MultiviewCellView>(
+        find.descendant(of: find.byKey(ValueKey('tv-multiview-cell-$index')), matching: find.byType(MultiviewCellView)),
+      );
+      expect(
+        cell(0).cell.qualities[cell(0).cell.qualityIndex].id,
+        80,
+        reason: 'TV starts with a lower tier without changing the global preference',
+      );
+      await tester.tap(find.byKey(const ValueKey('tv-multiview-chat')));
+      await _settle(tester);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.select);
+      await _settle(tester);
+      expect(chats.where((c) => c.isConnected), hasLength(4));
+      expect(find.byType(DanmakuOverlay), findsNWidgets(4));
+      for (var i = 0; i < 4; i++) {
+        chats.singleWhere((c) => c.isConnected && c.connects.contains('args-${i + 1}')).chat('View ${i + 1}');
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      for (var i = 0; i < 4; i++) {
+        final layer = tester.state<DanmakuOverlayState>(
+          find.descendant(of: find.byKey(ValueKey('tv-multiview-cell-$i')), matching: find.byType(DanmakuOverlay)),
+        );
+        expect(layer.debugFlying.map((v) => v.$1.message), ['View ${i + 1}']);
+      }
+      await captureQaFrame(tester, 'tv-quad-native-chat');
+      final sessions = [for (var i = 0; i < 4; i++) cell(i).cell.session];
+      await tester.tap(find.byKey(const ValueKey('tv-multiview-full')));
+      await _settle(tester, rounds: 12);
+      expect(find.byKey(const ValueKey('tv-multiview-fullscreen')), findsOneWidget);
+      expect(find.byType(LiveVideoView), findsNWidgets(4));
+      expect([for (var i = 0; i < 4; i++) cell(i).cell.session], sessions);
+      expect(engines.map((e) => e.opens.length), [1, 1, 1, 1]);
+      await captureQaFrame(tester, 'tv-quad-fullscreen-controls');
+      Future<void> actions(String label) async {
+        await tester.tap(find.byKey(const ValueKey('tv-multiview-cell-0')));
+        await _settle(tester);
+        final target = find.text(label);
+        await tester.ensureVisible(target);
+        await tester.tap(target.hitTestable());
+        await _settle(tester);
+      }
+
+      await actions(i18n('select_quality'));
+      await _press(tester, LogicalKeyboardKey.arrowUp);
+      await _press(tester, LogicalKeyboardKey.select);
+      await _settle(tester, rounds: 10);
+      expect(cell(0).cell.qualities[cell(0).cell.qualityIndex].id, 10000);
+      expect(engines.map((e) => e.opens.length), [2, 1, 1, 1]);
+      await actions(i18n('select_play_line'));
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.select);
+      await _settle(tester, rounds: 10);
+      expect(cell(0).cell.playback.lineIndex, 1);
+      expect(engines.map((e) => e.opens.length), [3, 1, 1, 1]);
+      await actions('画面设置');
+      await tester.tap(find.text('本画面比例').hitTestable());
+      await _settle(tester);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.select);
+      await _settle(tester);
+      expect(cell(0).fit, BoxFit.cover);
+      expect(engines.map((e) => e.opens.length), [3, 1, 1, 1]);
+      await actions('画面设置');
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.select);
+      await _settle(tester);
+      expect(find.byType(DanmakuOverlay), findsNWidgets(3));
+      expect(chats.where((c) => c.isConnected), hasLength(3));
+      await actions('放大本画面');
+      await _settle(tester);
+      expect(find.byType(LiveVideoView), findsOneWidget);
+      await captureQaFrame(tester, 'tv-quad-zoom-fit');
+      await _press(tester, LogicalKeyboardKey.escape);
+      expect(find.byKey(const ValueKey('tv-multiview-fullscreen')), findsOneWidget);
+      expect(find.byType(LiveVideoView), findsNWidgets(4));
+      await _press(tester, LogicalKeyboardKey.escape);
+      await _settle(tester, rounds: 12);
+      expect(find.byKey(const ValueKey('tv-multiview-fullscreen')), findsNothing);
+      expect(find.byType(LiveVideoView), findsNWidgets(4));
+      expect([for (var i = 0; i < 4; i++) cell(i).cell.session], sessions);
+      expect(engines.map((e) => e.opens.length), [3, 1, 1, 1]);
+      await captureQaFrame(tester, 'tv-quad-returned-pane');
+      expect(
+        _focused,
+        'tv multiview cell 0',
+        reason: 'Back restores the selected view target instead of resetting focus to the mode switch',
+      );
+      await rail();
+      for (var i = 0; i < 15 && _focused != 'tv menu favorites'; i++) {
+        await _press(tester, LogicalKeyboardKey.arrowUp);
+      }
+      expect(_focused, 'tv menu favorites');
+      await _press(tester, LogicalKeyboardKey.select);
+      await _settle(tester, rounds: 12);
+      expect(engines.every((e) => e.disposed), isTrue);
+    } finally {
+      await _close(tester, services);
+    }
+  });
+
   testWidgets('TV saved room rotation starts from the remote settings and advances past a room that is offline', (
     tester,
   ) async {
@@ -1691,6 +2017,7 @@ void main() {
     expect(room.controller!.room.roomId, '1');
     await _press(tester, LogicalKeyboardKey.arrowRight);
     await _settle(tester);
+    await _openRoomTools(tester);
     expect(find.byKey(const ValueKey('tv-room-saved-queue')), findsOneWidget);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.select);
@@ -1719,28 +2046,46 @@ void main() {
   testWidgets('TV remote rewinds to the actual cache boundary and goes back to live', (tester) async {
     final engine = FakeEngine()..liveSeekRanges = const [LiveRewindRange(Duration(seconds: 10), Duration(seconds: 30))];
     final services = await _pumpApp(tester, liveRewind: true, engine: () => engine);
+    addTearDown(() => _close(tester, services));
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.select);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.arrowRight);
     await _press(tester, LogicalKeyboardKey.select);
-    await _settle(tester);
+    await _settle(tester, rounds: 8);
     engine.emit(const EnginePosition(Duration(seconds: 24)));
     await _press(tester, LogicalKeyboardKey.arrowRight);
-    await _settle(tester);
+    await _settle(tester, rounds: 8);
+    await _openRoomTools(tester);
     await tester.tap(find.text('缓存回看'));
-    await _settle(tester);
+    await _settle(tester, rounds: 8);
     expect(find.text('回退最多 15 秒'), findsOneWidget);
     await _press(tester, LogicalKeyboardKey.select);
-    await _settle(tester);
+    await _settle(tester, rounds: 8);
     expect(engine.seeks, [const Duration(seconds: 10)]);
     await tester.tap(find.text('缓存回看'));
-    await _settle(tester);
+    await _settle(tester, rounds: 8);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.select);
-    await _settle(tester);
+    await _settle(tester, rounds: 8);
+    expect(engine.seeks.last, const Duration(seconds: 10));
+    await tester.tap(find.text('缓存回看'));
+    await _settle(tester, rounds: 8);
+    await tester.tap(find.text('回到直播'));
+    await _settle(tester, rounds: 8);
     expect(engine.seeks.last, const Duration(milliseconds: 29800));
-    await _close(tester, services);
+    for (final offset in ['21', '5']) {
+      final count = engine.seeks.length;
+      await tester.tap(find.text('缓存回看'));
+      await _settle(tester, rounds: 8);
+      await tester.tap(find.text('跳到缓存时间'));
+      await _settle(tester, rounds: 8);
+      await tester.enterText(find.byKey(const ValueKey('tv-text-input')), offset);
+      await tester.tap(find.byKey(const ValueKey('tv-input-confirm')));
+      await _settle(tester, rounds: 8);
+      expect(engine.seeks.length, offset == '21' ? count : count + 1);
+      if (offset == '5') expect(engine.seeks.last, const Duration(seconds: 15));
+    }
   });
 
   testWidgets('TV room card configures the same notification watch as the ordinary app', (tester) async {
@@ -1836,6 +2181,7 @@ void main() {
 
     await _press(tester, LogicalKeyboardKey.arrowRight);
     await _settle(tester);
+    await _openRoomTools(tester);
     await tester.tap(find.byKey(const ValueKey('tv-room-sleep-timer')));
     await _settle(tester);
     await tester.ensureVisible(find.text('自定义播放时长'));

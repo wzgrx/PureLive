@@ -538,6 +538,7 @@ void main() {
         );
       }
       expect(channel.room.followers, '653');
+      expect(channel.room.areaId, '8', reason: "the first entry of the channel's categories");
       expect(channel.room.cover, 'https://thumb-eu-west1.picarto.tv/thumbnail/allatir.jpg', reason: 'own stream');
       expect(channel.room.onlineViewers, '52');
       expect(channel.room.totalViewers, '61071');

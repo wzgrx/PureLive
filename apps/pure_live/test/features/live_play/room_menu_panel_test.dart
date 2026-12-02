@@ -401,6 +401,13 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(_key('room-menu-panel'), findsOneWidget);
     expect(tester.widget<Text>(_key('room-menu-videoFit-description')).data, videoFitName(1));
+    await _tap(tester, _key('room-menu-videoFit'));
+    await tester.ensureVisible(_key('video-fit-6'));
+    await _tap(tester, _key('video-fit-6'));
+    expect(room.services.store.settings.get(Settings.videoMirror), isTrue);
+    expect(room.services.store.settings.get(Settings.videoFitIndex), 1);
+    expect(_key('room-menu-panel'), findsNothing, reason: 'applying reflection closes the same picture menu');
+
     await _close(tester, room);
   });
 

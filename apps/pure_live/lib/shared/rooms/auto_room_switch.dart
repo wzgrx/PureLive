@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:live_core/live_core.dart';
 import 'package:live_media/live_media.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
+import 'package:pure_live/shared/rooms/auto_room_fallback.dart';
 
 /// Room reservations shared by the cells of one multi-view.
 final class AutoRoomSwitchGroup {
@@ -38,14 +40,23 @@ final class AutoRoomSwitch {
     this.onExhausted,
     AutoRoomSwitchGroup? group,
     this.lookupTimeout = const Duration(seconds: 10),
-  }) : _group = group ?? AutoRoomSwitchGroup() {
-    _settings = store.settings.watch(Settings.autoSwitchLiveFollows).skip(1).listen((_) {
+    math.Random? random,
+  }) : _group = group ?? AutoRoomSwitchGroup(),
+       _random = random ?? math.Random() {
+    _settings = store.settings.changes.listen((key) {
+      if (key != Settings.autoSwitchLiveFollows &&
+          key != Settings.autoSwitchProbeAllFollows &&
+          key != Settings.autoSwitchFallback) {
+        return;
+      }
       _cancel();
       _resetConfirmations();
       _attempted.clear();
       _exhausted = false;
       _evaluate();
     });
+    _followChanges = store.follows.watchAll().listen(_followsChanged, onError: (Object _, StackTrace _) {});
+    _queueChanges = store.savedRoomQueue.watch().listen(_queueChanged, onError: (Object _, StackTrace _) {});
   }
 
   /// Local follows and the opt-in preference.
@@ -70,10 +81,52 @@ final class AutoRoomSwitch {
   final Duration lookupTimeout;
 
   final AutoRoomSwitchGroup _group;
+  final math.Random _random;
   final Object _owner = Object();
   final Set<String> _attempted = {};
   String? _checking;
-  late final StreamSubscription<bool> _settings;
+  late final StreamSubscription<Setting<Object>> _settings;
+  late final StreamSubscription<List<LiveRoom>> _followChanges;
+  late final StreamSubscription<List<LiveRoom>> _queueChanges;
+  Set<String>? _knownOnline;
+  List<String>? _knownQueue;
+
+  /// Each level makes at most this many detail requests per round.
+  static const maxCandidateChecks = 20;
+  void _followsChanged(List<LiveRoom> rooms) {
+    final online = {
+      for (final room in rooms)
+        if (room.isLiveNow) room.identityKey,
+    };
+    final before = _knownOnline;
+    _knownOnline = online;
+    if (before == null || _disposed) return;
+    final fresh = online.difference(before);
+    if (fresh.isEmpty) return;
+    _attempted.removeAll(fresh);
+    _exhausted = false;
+    _evaluate();
+  }
+
+  void _queueChanged(List<LiveRoom> rooms) {
+    final keys = rooms.map((r) => r.identityKey).toList();
+    final before = _knownQueue;
+    _knownQueue = keys;
+    if (_disposed ||
+        before == null ||
+        AutoRoomFallback.fromJson(store.settings.get(Settings.autoSwitchFallback)).mode != AutoRoomFallbackMode.queue) {
+      return;
+    }
+    if (keys.length == before.length &&
+        List.generate(keys.length, (i) => keys[i] == before[i]).every((equal) => equal)) {
+      return;
+    }
+    _attempted.removeAll(keys.toSet().difference(before.toSet()));
+    _cancel();
+    _exhausted = false;
+    _evaluate();
+  }
+
   Timer? _pending;
   Timer? _healthy;
   Timer? _retryDelay;
@@ -239,42 +292,60 @@ final class AutoRoomSwitch {
       if (!_current(epoch)) return;
       final at = follows.indexWhere(current.hasSameIdentity);
       final ordered = at < 0 ? follows : [...follows.skip(at + 1), ...follows.take(at + 1)];
-      for (final candidate in ordered) {
+      final probeAll = store.settings.get(Settings.autoSwitchProbeAllFollows);
+      final fallback = AutoRoomFallback.fromJson(store.settings.get(Settings.autoSwitchFallback));
+      // Every source shares the same attempt/reservation identities. Secondary
+      // candidates are fetched only after primary follows actually run out.
+      for (final secondary in [false, true]) {
         if (!_current(epoch)) return;
-        if (!candidate.isLiveNow ||
-            _attempted.contains(candidate.identityKey) ||
-            !_group.available(_owner, candidate)) {
-          continue;
-        }
-        final site = siteOf(candidate.platform);
-        if (site == null) continue;
-        _attempted.add(candidate.identityKey);
-        _checking = candidate.identityKey;
-        LiveRoom detail;
-        try {
-          detail = await site.getRoomDetail(roomId: candidate.roomId).timeout(lookupTimeout);
-        } on TimeoutException {
-          if (epoch == _epoch) _checking = null;
-          // A slow or lost network must not produce a cascade of room opens.
-          break;
-        } on Object {
-          if (epoch == _epoch) _checking = null;
-          continue;
-        }
+        final candidates = secondary ? await _secondary(fallback) : ordered;
         if (!_current(epoch)) return;
-        if (!detail.isLiveNow || detail.isRestricted || !_group.available(_owner, detail)) {
+        var checked = 0;
+        for (final candidate in candidates) {
+          if (!_current(epoch)) return;
+          if ((!secondary && !probeAll && !candidate.isLiveNow) ||
+              _attempted.contains(candidate.identityKey) ||
+              !_group.available(_owner, candidate)) {
+            continue;
+          }
+          final site = siteOf(candidate.platform);
+          if (site == null) continue;
+          if (checked++ >= maxCandidateChecks) break;
+          _attempted.add(candidate.identityKey);
+          _checking = candidate.identityKey;
+          LiveRoom detail;
+          try {
+            detail = await site.getRoomDetail(roomId: candidate.roomId).timeout(lookupTimeout);
+          } on TimeoutException {
+            if (epoch == _epoch) _checking = null;
+            _finishRound(epoch);
+            return;
+          } on Object {
+            if (epoch == _epoch) _checking = null;
+            continue;
+          }
+          if (!_current(epoch)) return;
+          if (!detail.isLiveNow ||
+              detail.isRestricted ||
+              detail.platform != site.id ||
+              !_group.available(_owner, detail)) {
+            _checking = null;
+            continue;
+          }
+          // A deleted follow or queue reference cannot win a pending lookup.
+          final retained = !secondary
+              ? await store.follows.contains(candidate).timeout(lookupTimeout)
+              : fallback.mode != AutoRoomFallbackMode.queue ||
+                    (await store.savedRoomQueue.all().timeout(lookupTimeout)).any(candidate.hasSameIdentity);
+          if (!_current(epoch)) return;
           _checking = null;
-          continue;
+          if (!retained || !_group.available(_owner, detail)) continue;
+          detail = detail.fillFromDetail(candidate);
+          _attempted.add(detail.identityKey);
+          _group.claim(_owner, detail);
+          onSwitch(detail);
+          return;
         }
-        final followed = await store.follows.contains(candidate).timeout(lookupTimeout);
-        if (!_current(epoch)) return;
-        _checking = null;
-        if (!followed || !_group.available(_owner, detail)) continue;
-        detail = detail.fillFromDetail(candidate);
-        _attempted.add(detail.identityKey);
-        _group.claim(_owner, detail);
-        onSwitch(detail);
-        return;
       }
       if (_current(epoch)) {
         _exhausted = true;
@@ -293,12 +364,42 @@ final class AutoRoomSwitch {
     }
   }
 
+  Future<List<LiveRoom>> _secondary(AutoRoomFallback source) async {
+    switch (source.mode) {
+      case AutoRoomFallbackMode.stop:
+        return const [];
+      case AutoRoomFallbackMode.queue:
+        return await store.savedRoomQueue.all().timeout(lookupTimeout);
+      case AutoRoomFallbackMode.popular:
+        final found =
+            await (siteOf(source.platform)?.getRecommendRooms(pageSize: maxCandidateChecks) ??
+                    Future.value(<LiveRoom>[]))
+                .timeout(lookupTimeout);
+        return found.take(maxCandidateChecks).toList()..shuffle(_random);
+      case AutoRoomFallbackMode.category:
+        final site = siteOf(source.platform);
+        final area = source.area;
+        if (site == null || area == null) return const [];
+        final found = await site.getCategoryRooms(area, pageSize: maxCandidateChecks).timeout(lookupTimeout);
+        return found.take(maxCandidateChecks).toList()..shuffle(_random);
+    }
+  }
+
+  void _finishRound(int epoch) {
+    if (_current(epoch)) {
+      _exhausted = true;
+      onExhausted?.call();
+    }
+  }
+
   /// Cancels pending work; late platform responses cannot replace another room.
   void dispose() {
     _disposed = true;
     _cancel();
     _healthy?.cancel();
     unawaited(_settings.cancel());
+    unawaited(_followChanges.cancel());
+    unawaited(_queueChanges.cancel());
     _resetConfirmations();
     _group.release(_owner);
   }

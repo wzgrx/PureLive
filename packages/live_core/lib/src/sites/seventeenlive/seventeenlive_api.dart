@@ -94,6 +94,7 @@ final class _Stream {
     required this.status,
     required this.startedAt,
     required this.restriction,
+    required this.region,
   });
 
   final String roomId;
@@ -114,6 +115,10 @@ final class _Stream {
 
   /// From `premiumContent` while live; null otherwise or unreadable.
   final LiveRestriction? restriction;
+
+  /// The answer's `region` when it is one of [SeventeenLiveApi.regions]
+  /// (uppercase), else '' (section rows and searches may leave it out).
+  final String region;
 }
 
 /// A stream object 3.x refused (its `schema` and `identity` failures).
@@ -460,7 +465,14 @@ abstract final class SeventeenLiveApi {
       // reason to drop the row (33-7, unified rule on restrictions).
       startedAt: live ? startTime(data['beginTime']) : null,
       restriction: live ? restrictionOf(data['premiumContent']) : null,
+      region: _regionCode(data['region']),
     );
+  }
+
+  /// `region` as one of [regions] (uppercase), else ''.
+  static String _regionCode(Object? value) {
+    final code = _text(value, invalid: (_) => '').trim().toUpperCase();
+    return regions.containsKey(code) ? code : '';
   }
 
   /// `beginTime` (Unix seconds; the room answer and search rows have it,
@@ -531,7 +543,8 @@ abstract final class SeventeenLiveApi {
     title: stream.title,
     avatar: stream.avatar,
     cover: stream.cover,
-    area: stream.audioOnly ? audioRoom : '',
+    area: stream.region.isNotEmpty ? regions[stream.region]! : (stream.audioOnly ? audioRoom : ''),
+    areaId: stream.region.isEmpty ? null : stream.region,
     followers: stream.followers?.toString() ?? '',
     introduction: stream.bio,
     link: roomUrl(stream.roomId),

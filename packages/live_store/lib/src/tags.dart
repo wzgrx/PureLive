@@ -159,6 +159,34 @@ final class TagStore {
   Future<void> setTagsOf(LiveRoom room, List<String> tagIds) =>
       _db.write(_tables, () => _assign(room.identityKey, tagIds));
 
+  /// Adds or removes tags on the selected followed identities in one atomic
+  /// operation. Existing assignments and unselected rooms keep their order.
+  Future<int> changeTagsFor(Iterable<LiveRoom> rooms, List<String> tagIds, {bool remove = false}) => _db.write(
+    _tables,
+    () async {
+      final known = {for (final tag in await all()) tag.id};
+      final wanted = tagIds.map((id) => id.trim()).where(known.contains).toSet();
+      if (wanted.isEmpty) return 0;
+      final followed = {for (final row in await _db.rows('SELECT identity FROM follows')) row.read<String>('identity')};
+      final current = await assignments();
+      final seen = <String>{};
+      var changed = 0;
+      for (final room in rooms) {
+        final key = room.identityKey;
+        if (!followed.contains(key) || !seen.add(key)) continue;
+        final previous = current[key] ?? const <String>[];
+        final next = remove ? previous.where((id) => !wanted.contains(id)).toList() : {...previous, ...wanted}.toList();
+        if (previous.length == next.length &&
+            List.generate(previous.length, (index) => previous[index] == next[index]).every((equal) => equal)) {
+          continue;
+        }
+        await _assign(key, next, known: known);
+        changed++;
+      }
+      return changed;
+    },
+  );
+
   /// Replaces every tag and assignment (restore, migration). Tags without
   /// an id or with a repeated one get a new id (3.x `_normalizeTags`);
   /// [assignments] keys are identity keys.
@@ -195,8 +223,8 @@ final class TagStore {
     await _assign(to, [for (final row in rows) row.read<String>('tag_id')]);
   });
 
-  Future<void> _assign(String room, List<String> tagIds) async {
-    final known = {for (final tag in await all()) tag.id};
+  Future<void> _assign(String room, List<String> tagIds, {Set<String>? known}) async {
+    known ??= {for (final tag in await all()) tag.id};
     await _db.run('DELETE FROM room_tags WHERE room = ?', [room]);
     final seen = <String>{};
     var position = 0;

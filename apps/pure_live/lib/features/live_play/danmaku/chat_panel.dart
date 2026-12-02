@@ -163,13 +163,13 @@ class _ChatPanelState extends State<ChatPanel> with TickerProviderStateMixin {
             SuperChatReadScope(
               controller: widget.controller,
               visible: _tabs.index == (_archiveMode ? 2 : 1) && !widget.detailsOpen,
-              child: ListenableSelector<List<LiveSuperChatMessage>>(
+              child: ListenableSelector<(List<LiveSuperChatMessage>, List<LiveSuperChatMessage>)>(
                 listenable: widget.controller,
-                selector: () => widget.controller.superChats,
-                builder: (context, messages, _) => SuperChatList(
+                selector: () => (widget.controller.superChats, widget.controller.superChatHistory),
+                builder: (context, state, _) => SuperChatList(
                   key: ObjectKey(widget.controller),
-                  messages: messages,
-                  history: widget.controller.superChatHistory,
+                  messages: state.$1,
+                  history: state.$2,
                   now: widget.controller.now,
                   platformName: platformName(widget.controller.site.id, fallback: widget.controller.site.name),
                   platformHasSuperChats: widget.controller.site.hasSuperChats,

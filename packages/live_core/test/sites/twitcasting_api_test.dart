@@ -139,6 +139,38 @@ String _livePage({String telop = '', int movie = 42, int startedAt = 17905191940
 <div id="comment-list-app" data-movie-id="$movie" data-passcode=""></div></body>''');
 
 void main() {
+  test('a live-to-live restart drops the preceding movie time and chat arguments', () {
+    final page = TwitcastingApi.channelPage(_livePage(), roomId: 'fixture_artist', channel: 'fixture_artist');
+    final entered = TwitcastingApi.roomDetail(page, const TwitcastingRoomData(live: true, movieId: 42));
+    expect(entered.startedAt, isNotNull);
+    expect((entered.danmakuData! as TwitcastingDanmakuArgs).movieId, 42);
+    final fresh = TwitcastingApi.refreshRoom(
+      const TwitcastingRoomData(live: true, movieId: 43),
+      roomId: 'fixture_artist',
+      channel: 'fixture_artist',
+    );
+    final merged = entered.mergeFrom(fresh);
+    expect(merged.isLiveNow, isTrue);
+    expect((merged.data! as TwitcastingRoomData).movieId, 43);
+    expect(entered.broadcastId, '42');
+    expect(merged.broadcastId, '43');
+    final restored = LiveRoom.fromJson(entered.toJson());
+    expect(restored.broadcastId, '42');
+    expect(restored.mergeFrom(fresh).startedAt, isNull, reason: 'restart detection also survives a stored follow');
+    final unchanged = entered.mergeFrom(
+      TwitcastingApi.refreshRoom(
+        const TwitcastingRoomData(live: true, movieId: 42),
+        roomId: 'fixture_artist',
+        channel: 'fixture_artist',
+      ),
+    );
+    expect(unchanged.startedAt, entered.startedAt);
+    expect((unchanged.danmakuData! as TwitcastingDanmakuArgs).movieId, 42);
+
+    expect(merged.startedAt, isNull, reason: 'the new movie has not provided a start time');
+    expect(merged.danmakuData, isNull, reason: 'old-movie chat must not attach to the new movie');
+  });
+
   group('S01 catalog', () {
     test('the homepage tabs: one category, its areas in page order, as 3.x', () {
       final fixture = _sample('S01-home');
@@ -154,6 +186,15 @@ void main() {
         _expectParity(area.toJson(), areas[index], reason: 'S01[$index]');
       }
       expect(categories.single.children.first.areaName, 'Popular', reason: 'English without Accept-Language');
+    });
+
+    test('a tab or genre key: dot-separated segments are allowed, traversal is not', () {
+      for (final key in ['_system_channel_12', 'game.pc.other', 'game.pc.id000002']) {
+        expect(TwitcastingApi.areaIdPattern.hasMatch(key), isTrue, reason: key);
+      }
+      for (final key in ['../private', 'a..b', '.game', 'game.']) {
+        expect(TwitcastingApi.areaIdPattern.hasMatch(key), isFalse, reason: key);
+      }
     });
 
     test("3.x's keys and labels; a tab without a key is not an area", () {
@@ -560,6 +601,7 @@ void main() {
       );
       expect((legacy['getRoomDetail'] as Map)['title'], 'Live #841525457');
       expect(room.title, 'クラッシュバンディクー３', reason: '12-1, REG-TWITCASTING-004');
+      expect((room.area, room.areaId), ('PC Games', 'game.pc.other'), reason: "the page's category label");
       final data = room.data! as TwitcastingRoomData;
       expect(data.movieId, 841525457);
       expect(data.live, isTrue);
@@ -705,6 +747,7 @@ void main() {
       expect(room.watching, isEmpty);
       expect(room.liveStatus, isNull, reason: 'the state is streamserver.php');
       final requested = TwitcastingApi.channelPage(_roomHtml, roomId: 'Fixture_Artist', channel: 'fixture_artist').room;
+      expect((requested.area, requested.areaId), ('', null), reason: 'no category label');
       expect(requested.roomId, 'Fixture_Artist', reason: 'a follow keeps the id it was made with');
       expect(requested.userId, 'fixture_artist');
     });

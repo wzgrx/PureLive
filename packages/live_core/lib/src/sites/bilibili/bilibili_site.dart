@@ -46,7 +46,12 @@ final class BilibiliRoomData {
 /// Failures are `SiteError`s; nothing is disguised as an offline room.
 final class BilibiliSite extends LiveSite
     with LiveSiteLinks
-    implements LiveSiteRoomRefresher, LiveSiteFollowBatchRefresher, LiveSiteRecordRoomResolver, LivePlayUrlResolver {
+    implements
+        LiveSiteRoomRefresher,
+        LiveSiteFollowBatchRefresher,
+        LiveSiteRecordRoomResolver,
+        LivePlayUrlResolver,
+        LivePlayRecoveryResolver {
   /// Creates the adapter. [_cookies] holds the user's login cookie, if any;
   /// [storedUid] is the uid saved with it (the danmaku uid when the cookie
   /// has no `DedeUserID`). [now] and [sleep] are injectable for tests.
@@ -58,6 +63,7 @@ final class BilibiliSite extends LiveSite
     bool Function()? additionalCodecs,
     DateTime Function()? now,
     Future<void> Function(Duration)? sleep,
+    this.enrichmentTimeout = const Duration(seconds: 3),
   }) : _storedUid = storedUid ?? (() => 0),
        _preferRaw = preferRaw ?? (() => false),
        _additionalCodecs = additionalCodecs ?? (() => false),
@@ -73,6 +79,9 @@ final class BilibiliSite extends LiveSite
   final bool Function() _additionalCodecs;
   final DateTime Function() _now;
   final Future<void> Function(Duration) _sleep;
+
+  /// Shared limit for optional codec and guest gateway discovery.
+  final Duration enrichmentTimeout;
   _Session? _session;
   final Map<String, String> _longIds = {};
   ({BilibiliGiftCatalog catalog, DateTime at})? _gifts;
@@ -187,8 +196,15 @@ final class BilibiliSite extends LiveSite
     }
   }
 
-  Future<LiveResponse> _get(Uri url, String cookie) =>
-      _send(LiveRequest(site: _site, url: url, headers: _headers(cookie)));
+  Future<LiveResponse> _get(Uri url, String cookie, {_BilibiliEnrichment? budget}) => _send(
+    LiveRequest(
+      site: _site,
+      url: url,
+      headers: _headers(cookie),
+      cancel: budget?.cancel,
+      timeout: budget?.remaining ?? defaultRequestTimeout,
+    ),
+  );
 
   Future<LiveResponse> _unsigned(Uri url) async => await _get(url, await _cookie(_current()));
 
@@ -445,6 +461,7 @@ final class BilibiliSite extends LiveSite
             ? BilibiliApi.preferLiveKeyframe(row['keyframe'], normalizeImageUrl(row['cover_from_user']))
             : normalizeImageUrl(row['cover_from_user']),
         area: jsonString(row['area_v2_name']),
+        areaId: jsonString(row['area_v2_id']),
         liveStatus: state == 1 ? LiveStatus.live : LiveStatus.offline,
         audienceMetricType: AudienceMetricType.popularity,
         popularity: heat == null || heat < 0 ? '' : '$heat',
@@ -483,7 +500,9 @@ final class BilibiliSite extends LiveSite
   @override
   Future<List<LivePlayQuality>> getPlayQualities({required LiveRoom detail}) async {
     final data = (await _play(_longId(detail), 0)).data;
-    return data == null ? const [BilibiliApi.carouselQuality] : BilibiliApi.qualities(data);
+    if (data == null) return const [BilibiliApi.carouselQuality];
+    // Discovery does not establish which source will serve a selected tier.
+    return BilibiliApi.qualities(data);
   }
 
   @override
@@ -498,37 +517,136 @@ final class BilibiliSite extends LiveSite
   /// where the carousel is ([_carousel]).
   @override
   Future<LivePlayUrlResolution> resolvePlayUrlsRaw({required LiveRoom detail, required LivePlayQuality quality}) async {
+    return await _resolvePlayback(detail, quality, enrich: true);
+  }
+
+  /// Automatic recovery requests fresh ordinary media. A valid gateway master
+  /// does not prove its media is accessible; never repeat it in a failure loop.
+  /// A new explicit quality selection may try enrichment again independently.
+  @override
+  Future<LivePlayUrlResolution> resolvePlayUrlsForRecoveryRaw({
+    required LiveRoom detail,
+    required LivePlayQuality quality,
+  }) => _resolvePlayback(detail, quality, enrich: false);
+
+  Future<LivePlayUrlResolution> _resolvePlayback(
+    LiveRoom detail,
+    LivePlayQuality quality, {
+    required bool enrich,
+  }) async {
     final longId = _longId(detail);
     if (quality.data == BilibiliApi.carouselQualityId) return await _carousel(longId);
-    if (_additionalCodecs()) {
-      try {
-        final alternate = await _play(longId, quality.data, additionalCodecs: true);
-        if (alternate.data case final data?) {
-          final offered = BilibiliApi.resolution(
-            data,
-            requestedQn: quality.data,
-            roomId: longId,
-            issuedAt: alternate.issuedAt,
-            cookie: alternate.cookie,
-            preferRaw: _preferRaw(),
-            includeAlternateCodecs: true,
-          );
-          if (offered.lines.isNotEmpty) return offered;
-        }
-      } on SiteError {
-        // Retry the original public request; alternative codec metadata is optional.
-      }
-    }
+    final session = _current();
+    final preferRaw = _preferRaw();
+    final extraCodecs = _additionalCodecs();
+    final requested = jsonInt(quality.data);
+    final guestGateway = _uid(session) == 0 && requested != null && requested >= BilibiliApi.bluRayQn;
+    // This supported public request is mandatory; all discovery below is optional.
     final play = await _play(longId, quality.data);
+    _checkPlaybackSession(session);
     final data = play.data;
     if (data == null) return await _carousel(longId);
-    return BilibiliApi.resolution(
+    LivePlayUrlResolution ordinary() => BilibiliApi.resolution(
       data,
       requestedQn: quality.data,
       roomId: longId,
       issuedAt: play.issuedAt,
       cookie: play.cookie,
-      preferRaw: _preferRaw(),
+      preferRaw: preferRaw,
+    );
+    if (!enrich || (!guestGateway && !extraCodecs)) return ordinary();
+    final budget = _BilibiliEnrichment(enrichmentTimeout);
+    try {
+      var offeredData = data;
+      var issuedAt = play.issuedAt;
+      var cookie = play.cookie;
+      if (extraCodecs) {
+        try {
+          final alternate = await Future.any([
+            _play(longId, quality.data, additionalCodecs: true, budget: budget),
+            budget.cancel.whenCancelled.then((_) => null),
+          ]);
+          _checkPlaybackSession(session);
+          if (alternate?.data case final enriched?) {
+            offeredData = enriched;
+            issuedAt = alternate!.issuedAt;
+            cookie = alternate.cookie;
+          }
+        } on Object {
+          _checkPlaybackSession(session);
+          // Optional metadata must not hide working ordinary playback.
+        }
+      }
+      if (guestGateway && budget.active) {
+        final gateway = await _gateway(longId, offeredData, requested, play.cookie, budget);
+        _checkPlaybackSession(session);
+        if (gateway != null && gateway.lines.isNotEmpty) return gateway;
+      } else if (!guestGateway && extraCodecs && budget.active) {
+        final offered = BilibiliApi.resolution(
+          offeredData,
+          requestedQn: quality.data,
+          roomId: longId,
+          issuedAt: issuedAt,
+          cookie: cookie,
+          preferRaw: preferRaw,
+          includeAlternateCodecs: true,
+        );
+        if (offered.lines.isNotEmpty) return offered;
+      }
+    } on Object {
+      _checkPlaybackSession(session);
+    } finally {
+      budget.dispose();
+    }
+    _checkPlaybackSession(session);
+    return ordinary();
+  }
+
+  void _checkPlaybackSession(_Session session) {
+    if (!identical(session, _current())) throw const TransportFailure(_site, TransportReason.cancelled);
+  }
+
+  /// At most two calls in flight, six distinct names and 32 accepted variants.
+  /// Completed answers survive a hung sibling; late work cannot change the result.
+  Future<LivePlayUrlResolution?> _gateway(
+    String longId,
+    Map<String, dynamic> data,
+    int requestedQn,
+    String cookie,
+    _BilibiliEnrichment budget,
+  ) async {
+    final names = BilibiliApi.streamNames(data).take(6).toList();
+    if (names.isEmpty) return null;
+    final variants = <BilibiliGatewayVariant>[];
+    var next = 0;
+    Future<void> worker() async {
+      while (budget.active && next < names.length && variants.length < 32) {
+        final name = names[next++];
+        try {
+          final response = await _get(
+            BilibiliApi.playGatewayUrl(longId, name, qn: requestedQn),
+            cookie,
+            budget: budget,
+          );
+          if (!budget.active) return;
+          if (response.status != 200 || response.bytes.length > 256 * 1024) continue;
+          variants.addAll(BilibiliApi.gatewayVariants(response.text).take(32 - variants.length));
+        } on Object {
+          // A failed name is independent of every other pathway.
+        }
+      }
+    }
+
+    await Future.any([
+      Future.wait([worker(), worker()]),
+      budget.cancel.whenCancelled,
+    ]);
+    if (variants.isEmpty) return null;
+    return BilibiliApi.gatewayResolutionOf(
+      List.of(variants),
+      roomId: longId,
+      issuedAt: _now(),
+      requestedQn: requestedQn,
     );
   }
 
@@ -555,6 +673,7 @@ final class BilibiliSite extends LiveSite
     String longId,
     Object? qn, {
     bool additionalCodecs = false,
+    _BilibiliEnrichment? budget,
   }) async {
     final cookie = await _cookie(_current());
     final response = await _get(
@@ -572,6 +691,7 @@ final class BilibiliSite extends LiveSite
         'no_playurl': '0',
       }),
       cookie,
+      budget: budget,
     );
     final issuedAt = _now();
     if (BilibiliApi.carouselWithoutStream(response.text, status: response.status)) {
@@ -781,4 +901,26 @@ final class _Session {
   Future<String>? accessIdFetch;
 
   int verifiedUid = 0;
+}
+
+/// A monotonic, per-resolution optional-work budget; never shared across viewers.
+final class _BilibiliEnrichment {
+  new(this.limit) : watch = Stopwatch()..start() {
+    timer = Timer(limit, cancel.cancel);
+  }
+  final Duration limit;
+  final Stopwatch watch;
+  final CancelToken cancel = CancelToken();
+  late final Timer timer;
+  Duration get remaining {
+    final rest = limit - watch.elapsed;
+    return rest > Duration.zero ? rest : const Duration(microseconds: 1);
+  }
+
+  bool get active => !cancel.isCancelled && watch.elapsed < limit;
+  void dispose() {
+    timer.cancel();
+    cancel.cancel();
+    watch.stop();
+  }
 }

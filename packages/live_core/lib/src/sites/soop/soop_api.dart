@@ -212,8 +212,9 @@ abstract final class SoopApi {
 
   /// The headers 3.x sent with every API request (`getHeaders`), names in
   /// lower case; [cookie] only when there is one (3.x sent an empty one).
-  static Map<String, String> apiHeaders({String cookie = ''}) => {
+  static Map<String, String> apiHeaders({String cookie = '', String language = ''}) => {
     'accept': '*/*',
+    if (_acceptLanguage(language) case final value? when value.isNotEmpty) 'accept-language': value,
     'origin': _www,
     'referer': '$_www/',
     'sec-fetch-dest': 'empty',
@@ -248,12 +249,12 @@ abstract final class SoopApi {
     final list = _listField(data['list'], body, 'categoryList');
     final areas = [
       for (final raw in list)
-        if (_object(raw) case final item? when jsonString(item['category_no']) != null)
+        if (_object(raw) case final item? when _areaId(item['category_no']) != null)
           LiveArea(
             platform: _site,
             areaType: category.id,
             typeName: category.name,
-            areaId: jsonString(item['category_no'])!,
+            areaId: _areaId(item['category_no'])!,
             areaName: _text(item['category_name']),
             areaPic: normalizeImageUrl(item['cate_img']),
           ),
@@ -271,7 +272,13 @@ abstract final class SoopApi {
     return [
       for (final raw in _listField(data['list'], body, 'categoryContentsList'))
         if (_object(raw) case final item?)
-          ?_card(item, cover: item['thumbnail'], avatar: normalizeImageUrl(item['user_profile_img']), area: areaName),
+          ?_card(
+            item,
+            cover: item['thumbnail'],
+            avatar: normalizeImageUrl(item['user_profile_img']),
+            area: areaName,
+            areaId: _areaId(item['broad_cate_no'] ?? item['category_no']),
+          ),
     ];
   }
 
@@ -282,7 +289,12 @@ abstract final class SoopApi {
     return [
       for (final raw in _listField(root['broad'], body, 'main_broad_list'))
         if (_object(raw) case final item?)
-          ?_card(item, cover: item['broad_thumb'], area: item['category_name']?.toString()),
+          ?_card(
+            item,
+            cover: item['broad_thumb'],
+            area: item['category_name']?.toString(),
+            areaId: _areaId(item['category_no'] ?? item['broad_cate_no']),
+          ),
     ];
   }
 
@@ -306,8 +318,85 @@ abstract final class SoopApi {
             item,
             cover: item['broad_img'],
             area: _display(jsonString(item['broad_cate_name']) ?? item['standard_broad_cate_name']),
+            areaId: _areaId(item['broad_cate_no']),
           ),
     ];
+  }
+
+  /// Confirmed states from the account's read-only favorite snapshot. The
+  /// response can contain nested groups; missing or ambiguous rows remain
+  /// unresolved and never become offline merely because they were absent.
+  static Map<String, LiveRoom> favoriteBackfill(String body, {required DateTime now, int status = 200}) {
+    if (body.length > 8 * 1024 * 1024) throw const ApiChanged(_site, 'favorite: response exceeds limit');
+    final root = _root(body, status: status, what: 'favorite');
+    final code = jsonInt(root['code']);
+    if (code == -10000 || code == -6) throw const NeedsLogin(_site, 'favorite requires login');
+    if (code != null && code != 0 && code != 1) throw const ApiChanged(_site, 'favorite: refused response');
+    final data = root['data'];
+    if (data is! List) throw const ApiChanged(_site, 'favorite: data array missing');
+    final rows = <Object?>[];
+    for (final group in data) {
+      if (group is List) {
+        rows.addAll(group);
+      } else {
+        rows.add(group);
+      }
+      if (rows.length > 20000) throw const ApiChanged(_site, 'favorite: too many rows');
+    }
+    final result = <String, LiveRoom>{};
+    final broadcasts = <String, String>{};
+    final ambiguous = <String>{};
+    for (final raw in rows) {
+      final row = _object(raw);
+      final id = (jsonString(row?['user_id']) ?? '').trim().toLowerCase();
+      if (!RegExp(r'^[a-z0-9_-]+$').hasMatch(id) || row?['is_live'] is! bool) continue;
+      final live = row!['is_live'] == true;
+      final info = row['broad_info'];
+      final broad = info is List ? _object(info.firstOrNull) : _object(info);
+      final bno = live ? (jsonString(broad?['broad_no']) ?? '').trim() : '';
+      // A live flag without a current broadcast is insufficient evidence.
+      if (live && (broad == null || !RegExp(r'^[1-9]\d*$').hasMatch(bno))) continue;
+      final givenId = (jsonString(broad?['user_id']) ?? '').trim().toLowerCase();
+      if (givenId.isNotEmpty && givenId != id) continue;
+      final key = LiveRoom.identityKeyFor(platform: _site, roomId: id);
+      if (ambiguous.contains(key)) continue;
+      final prior = result[key];
+      if (prior != null) {
+        if (prior.isLiveNow != live || broadcasts[key] != bno) {
+          result.remove(key);
+          ambiguous.add(key);
+        }
+        continue;
+      }
+      final started = live ? koreanTime(broad?['broad_start']) : null;
+      final restricted = live && broad!.keys.any({'is_password', 'subscription_only', 'broad_grade', 'grade'}.contains);
+      final viewers = live ? onlineViewers(broad!) : onlineViewers(row);
+      final fresh = LiveRoom(
+        platform: _site,
+        roomId: id,
+        nick: _display(row['user_nick']),
+        title: live ? _translated(broad!['broad_title_translate'], broad['broad_title']) : '',
+        cover: live ? normalizeImageUrl(broad!['broad_img']) : '',
+        avatar: normalizeImageUrl(row['profile_image']),
+        liveStatus: live ? LiveStatus.live : LiveStatus.offline,
+        broadcastId: live ? bno : null,
+        areaId: live ? _areaId(broad!['broad_cate_no'] ?? broad['category_no']) : null,
+        watching: viewers,
+        onlineViewers: viewers,
+        audienceMetricType: AudienceMetricType.onlineViewers,
+        startedAt: started != null && !started.isAfter(now.toUtc()) ? started : null,
+        restriction: !restricted
+            ? null
+            : restrictionOf(
+                password: broad['is_password'],
+                subscribers: broad['subscription_only'],
+                grade: broad['broad_grade'] ?? broad['grade'],
+              ),
+      );
+      result[key] = fresh;
+      broadcasts[key] = bno;
+    }
+    return result;
   }
 
   // Audience ------------------------------------------------------------------
@@ -410,9 +499,11 @@ abstract final class SoopApi {
         return LiveRoom(
           roomId: id,
           platform: _site,
-          title: _display(fields['TITLE']),
+          title: _translated(fields['TITLE_TRANSLATE'], fields['TITLE']),
           liveStatus: LiveStatus.live,
           startedAt: startedBefore(fields['BTIME'], now),
+          broadcastId: jsonString(fields['BNO']),
+          areaId: _areaId(fields['CATE'] ?? fields['broad_cate_no']),
           restriction: switch (answer.result) {
             -6 => LiveRestriction.adult,
             -8 => LiveRestriction.password,
@@ -431,15 +522,17 @@ abstract final class SoopApi {
     return LiveRoom(
       roomId: id,
       platform: _site,
-      title: _display(fields['TITLE']),
+      title: _translated(fields['TITLE_TRANSLATE'], fields['TITLE']),
       nick: _display(fields['BJNICK']),
       avatar: bj.length < 2 ? '' : 'https://stimg.sooplive.co.kr/LOGO/${bj.substring(0, 2)}/$bj/$bj.jpg',
       cover: _cover(bno, now),
       area: tags is List && tags.isNotEmpty ? _text(tags.first) : '',
+      areaId: _areaId(fields['CATE'] ?? fields['broad_cate_no']),
       watching: viewers,
       onlineViewers: viewers,
       audienceMetricType: AudienceMetricType.onlineViewers,
       liveStatus: live ? LiveStatus.live : LiveStatus.offline,
+      broadcastId: live ? bno : null,
       startedAt: live ? startedBefore(fields['BTIME'], now) : null,
       restriction: live
           ? restrictionOf(password: fields['BPWD'], subscribers: fields['P_MIN_TIER'], grade: fields['GRADE'])
@@ -479,7 +572,7 @@ abstract final class SoopApi {
           ? null
           : SoopStationBroadcast(
               bno: jsonString(broad['broad_no']) ?? '',
-              title: _display(broad['broad_title']),
+              title: _translated(broad['broad_title_translate'], broad['broad_title']),
               viewers: switch (jsonCount(broad['current_sum_viewer'])) {
                 final int count => '$count',
                 null => '',
@@ -581,12 +674,19 @@ abstract final class SoopApi {
   /// list's latest start before its recording agree). Null when missing,
   /// malformed or not after 1970.
   static DateTime? koreanTime(Object? value) {
-    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?$')
+    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$')
         .firstMatch(jsonString(value) ?? '');
     if (match == null) return null;
-    final parts = [for (var i = 1; i <= 6; i++) int.parse(match.group(i)!)];
+    final parts = [for (var i = 1; i <= 6; i++) int.parse(match.group(i) ?? '0')];
     final local = DateTime.utc(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5]);
-    if (local.month != parts[1] || local.day != parts[2] || local.hour != parts[3]) return null;
+    if (local.year != parts[0] ||
+        local.month != parts[1] ||
+        local.day != parts[2] ||
+        local.hour != parts[3] ||
+        local.minute != parts[4] ||
+        local.second != parts[5]) {
+      return null;
+    }
     final utc = local.subtract(_kst);
     return utc.millisecondsSinceEpoch > 0 ? utc : null;
   }
@@ -868,23 +968,41 @@ abstract final class SoopApi {
   /// the start time (7-9); `is_password`, `subscription_only` and the grade
   /// (`broad_grade`, or `grade` in area lists) the restriction, the card
   /// staying live (restricted broadcasts are listed as 3.x listed them).
-  static LiveRoom? _card(Map<String, dynamic> item, {required Object? cover, String avatar = '', String? area}) {
+  /// SOOP shows area ids two ways: the catalog and the room page use the
+  /// 8-digit `category_no` (`00130000`), while list and player answers use
+  /// the unpadded `broad_cate_no` (`130000`). The area pages take the 8-digit
+  /// `szCateNo`, so every id is padded to it here.
+  static String? _areaId(Object? value) {
+    final text = jsonString(value)?.trim();
+    if (text == null || !RegExp(r'^[0-9]{1,8}$').hasMatch(text) || int.tryParse(text) == 0) return null;
+    return text.padLeft(8, '0');
+  }
+
+  static LiveRoom? _card(
+    Map<String, dynamic> item, {
+    required Object? cover,
+    String avatar = '',
+    String? area,
+    String? areaId,
+  }) {
     final id = jsonString(item['user_id']);
     if (id == null) return null;
     final viewers = onlineViewers(item);
     return LiveRoom(
       roomId: id,
       platform: _site,
-      title: _display(item['broad_title']),
+      title: _translated(item['broad_title_translate'], item['broad_title']),
       nick: _display(item['user_nick']),
       avatar: avatar.isEmpty ? SoopApi.avatar(id) : avatar,
       cover: normalizeImageUrl(cover),
       area: area,
+      areaId: areaId,
       watching: viewers,
       onlineViewers: viewers,
       audienceMetricType: AudienceMetricType.onlineViewers,
       liveStatus: LiveStatus.live,
       startedAt: koreanTime(item['broad_start']),
+      broadcastId: jsonString(item['broad_no']),
       restriction: restrictionOf(
         password: item['is_password'],
         subscribers: item['subscription_only'],
@@ -958,4 +1076,20 @@ Map<String, dynamic> _data(String body, {required int status, required String wh
   final data = _object(root['data']);
   if (data == null) throw ApiChanged(_site, '$what: no data object (${_snippet(body)})');
   return data;
+}
+
+/// Accept only a locale tag, never arbitrary header text.
+String? _acceptLanguage(String language) {
+  final value = language.trim();
+  if (!RegExp(r'^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,2}$').hasMatch(value)) return null;
+  final base = value.split('-').first;
+  return base == value ? value : '$value,$base;q=0.9';
+}
+
+String _translated(Object? translated, Object? original) {
+  if (translated is String) {
+    final text = decodeHtmlEntities(translated);
+    if (text.trim().isNotEmpty) return text;
+  }
+  return _display(original);
 }

@@ -6,7 +6,7 @@
 
 路径规则按 OWNERS.toml 里的顺序第一条匹配的生效，所以一条目录规则只管前面的规则没拿走的文件。本页只随归属表、设置、来源和通道变化，加删代码文件不用重新生成。
 
-路径规则 250 条；设置 309 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
+路径规则 268 条；设置 322 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
 
 | 子分类 | 路径规则 | 设置 | 播放 | 弹幕 | 通道 |
 |---|---:|---:|---:|---:|---:|
@@ -14,16 +14,16 @@
 | A02 组件 | 3 |  |  |  |  |
 | A03 动效和手感 | 3 |  |  |  |  |
 | A04 尺寸和适配 | 1 |  |  |  |  |
-| A06 首页和全局 | 3 |  |  |  |  |
-| A07 直播间界面 | 5 | 16 |  |  | 1 |
+| A06 首页和全局 | 4 |  |  |  |  |
+| A07 直播间界面 | 6 | 16 |  |  | 1 |
 | A08 弹幕界面 | 5 | 11 |  |  |  |
-| A09 浏览界面 | 9 | 12 |  |  |  |
+| A09 浏览界面 | 10 | 13 |  |  |  |
 | A10 录制界面 | 6 |  |  |  |  |
 | A11 设置界面 | 3 | 1 |  |  |  |
 | A12 账号和数据界面 | 6 |  |  |  |  |
 | A13 网络电视和多画面界面 | 2 | 1 |  |  |  |
 | A15 小页面 | 6 |  |  |  |  |
-| A16 桌面界面 | 2 | 13 |  |  | 1 |
+| A16 桌面界面 | 3 | 13 |  |  | 1 |
 | A17 电视界面 | 3 | 19 |  |  |  |
 | A18 苹果平台界面 | 3 | 1 |  |  | 1 |
 | C01 进房和房间逻辑 | 2 | 3 |  |  |  |
@@ -37,13 +37,13 @@
 | D07 礼物和付费消息 | 2 | 1 |  |  |  |
 | D08 本地互动 | 1 | 34 |  |  |  |
 | E01 国内五大平台 | 5 |  | 5 |  |  |
-| E02 其他国内平台 | 3 |  | 13 |  | 1 |
-| E03 海外平台 | 16 | 1 | 16 |  |  |
+| E02 其他国内平台 | 6 |  | 13 |  | 1 |
+| E03 海外平台 | 17 | 1 | 16 |  |  |
 | E04 链接解析和分享口令 | 2 |  |  |  |  |
-| E05 平台框架和模型 | 1 |  |  |  |  |
+| E05 平台框架和模型 | 2 |  |  |  |  |
 | E06 平台层升级 | 1 |  |  |  |  |
 | E07 平台巡检 | 1 |  |  |  |  |
-| G01 引擎 | 4 | 15 |  |  |  |
+| G01 引擎 | 4 | 20 |  |  |  |
 | G02 会话和恢复 | 1 |  |  |  |  |
 | G03 起播速度和弱网 | 1 |  |  |  |  |
 | G04 画面 |  | 3 |  |  |  |
@@ -60,17 +60,17 @@
 | I05 搜索 | 5 |  |  |  |  |
 | I06 观看历史 | 2 | 1 |  |  |  |
 | I08 小页面 | 1 | 1 |  |  |  |
-| J01 设置 | 4 | 6 |  |  |  |
+| J01 设置 | 4 | 11 |  |  |  |
 | J02 存储和加密 | 2 |  |  |  | 1 |
 | J03 备份恢复 | 2 | 2 |  |  |  |
 | J04 WebDAV | 5 | 6 |  |  |  |
 | J05 设备同步 | 5 | 1 |  |  |  |
 | J06 3.x 数据迁移 | 1 |  |  |  |  |
 | K01 账号和登录方式 | 4 |  |  |  |  |
-| K02 登录状态 | 1 | 3 |  |  |  |
+| K02 登录状态 | 1 | 5 |  |  |  |
 | L01 网络电视 | 4 | 8 | 1 |  | 1 |
 | L02 节目单和回看 | 3 |  |  |  |  |
-| L03 点播和音乐 | 1 |  |  |  |  |
+| L03 点播和音乐 | 10 |  |  |  |  |
 | N01 多画面 | 1 | 1 |  |  |  |
 | N02 投屏 | 4 | 1 |  |  | 2 |
 | O01 通知和前台服务 | 8 | 6 |  |  | 4 |
@@ -120,11 +120,11 @@
 
 ## A06 首页和全局
 
-- 代码：`apps/pure_live/lib/features/home/`、`apps/pure_live/lib/features/splash/`、`apps/pure_live/lib/shared/app_prompts.dart`
+- 代码：`apps/pure_live/lib/features/home/`、`apps/pure_live/lib/features/splash/`、`apps/pure_live/lib/shared/app_prompts.dart`、`apps/pure_live/lib/shared/navigation/page_back_handlers.dart`（首页可见子页先消费临时返回状态，防止取消操作同时后台化）
 
 ## A07 直播间界面
 
-- 代码：`apps/pure_live/lib/platform/overlay_window.dart`、`apps/pure_live/android/**/FloatingOverlay.kt`、`apps/pure_live/lib/features/live_play/`、`apps/pure_live/lib/shared/rooms/playback_hud*.dart`、`apps/pure_live/lib/shared/rooms/playback_lines.dart`
+- 代码：`apps/pure_live/lib/platform/overlay_window.dart`、`apps/pure_live/android/**/FloatingOverlay.kt`、`apps/pure_live/lib/features/live_play/`、`apps/pure_live/lib/shared/rooms/room_area.dart`、`apps/pure_live/lib/shared/rooms/playback_hud*.dart`、`apps/pure_live/lib/shared/rooms/playback_lines.dart`
 - 设置：`enablePortraitStreamAdaptation`、`portraitAdaptiveHeight`、`portraitLayoutMode`、`portraitFullscreenPolicy`、`portraitFullscreenDisplayMode`、`portraitPipFollowSource`、`portraitDanmakuMode`、`rememberPortraitRoomOverride`、`portraitFullscreenSwipeSwitch`、`portraitRoomOverrides`、`livePlayChatCollapsed`、`livePlayWideFooter`、`livePlayPickersInVideo`、`livePlayRewind`、`livePlayLongPressSwitchRoom`、`roomSwitcherLayout`
 - 通道：`pure_live/overlay`
 
@@ -135,8 +135,8 @@
 
 ## A09 浏览界面
 
-- 代码：`apps/pure_live/lib/features/areas/`、`apps/pure_live/lib/features/area_rooms/`、`apps/pure_live/lib/features/hot_areas/`、`apps/pure_live/lib/features/favorite/`、`apps/pure_live/lib/features/history/`、`apps/pure_live/lib/features/popular/`、`apps/pure_live/lib/features/search/`、`apps/pure_live/lib/features/tags/`、`apps/pure_live/lib/shared/rooms/`
-- 设置：`showCellularWarning`、`room_card_mobile_preset`、`room_card_desktop_preset`、`room_card_mobile_config`、`room_card_desktop_config`、`room_card_size`、`page_show_size_selector`、`page_show_goto_button`、`page_show_scroll_top`、`page_default_size`、`page_size_options_raw`、`liveAlertRoomKeys`
+- 代码：`apps/pure_live/lib/features/areas/`、`apps/pure_live/lib/features/area_rooms/`、`apps/pure_live/lib/features/hot_areas/`、`apps/pure_live/lib/features/favorite/`、`apps/pure_live/lib/features/history/`、`apps/pure_live/lib/features/popular/`、`apps/pure_live/lib/features/search/`、`apps/pure_live/lib/features/tags/`、`apps/pure_live/lib/shared/areas/`（各客户端共用的补充分区预览和管理）、`apps/pure_live/lib/shared/rooms/`
+- 设置：`showCellularWarning`、`room_card_mobile_preset`、`room_card_desktop_preset`、`room_card_mobile_config`、`room_card_desktop_config`、`room_card_size`、`room_card_mobile_size`、`page_show_size_selector`、`page_show_goto_button`、`page_show_scroll_top`、`page_default_size`、`page_size_options_raw`、`liveAlertRoomKeys`
 
 ## A10 录制界面
 
@@ -162,7 +162,7 @@
 
 ## A16 桌面界面
 
-- 代码：`apps/pure_live/lib/app/desktop/`、`apps/pure_live/lib/platform/playback_keyboard_scope.dart`（仅播放非编辑焦点的Windows窗口IME关联，文本编辑恢复原上下文）
+- 代码：`apps/pure_live/lib/app/desktop/`、`apps/pure_live/linux/runner/`、`apps/pure_live/lib/platform/playback_keyboard_scope.dart`（仅播放非编辑焦点的Windows窗口IME关联，文本编辑恢复原上下文）
 - 设置：`enableNewWindowPlay`、`rememberWindowGeometry`、`window_width`、`window_height`、`rememberPipPosition`、`windows_pip_display_id`、`windows_pip_width`、`windows_pip_height`、`windows_pip_x`、`windows_pip_y`、`dontAskExit`、`exitChoose`、`enableStartUp`
 - 通道：`pure_live/playback_keyboard`
 
@@ -234,13 +234,13 @@
 
 ## E02 其他国内平台
 
-- 代码：`apps/pure_live/lib/platform/xiaohongshu_guest.dart`、`apps/pure_live/android/**/XiaohongshuGuestChannel.kt`（小红书游客独立资料区及临时网页）、`packages/live_core/lib/src/sites/`（其余都是国内平台）
+- 代码：`tools/emoji/xhs/`、`apps/pure_live/lib/platform/xiaohongshu_guest.dart`、`apps/pure_live/android/**/XiaohongshuGuestChannel.kt`（小红书游客独立资料区及临时网页）、`apps/pure_live/android/**/ProcessXiaohongshuGuest.kt`（小红书独立游客进程通信与生命周期）、`apps/pure_live/android/**/XiaohongshuVisitorService.kt`（兼容旧WebView的独立游客服务与存储清理）、`packages/live_core/lib/src/sites/`（其余都是国内平台）
 - 播放：`cc`、`yy`、`acfun`、`missevan`、`inke`、`kilakila`、`xiaohongshu`、`weibo`、`jdlive`、`kugoulive`、`baidulive`、`sixroom`、`looklive`
 - 通道：`pure_live/xiaohongshu_guest`
 
 ## E03 海外平台
 
-- 代码：`packages/live_core/lib/src/sites/soop/`、`packages/live_core/lib/src/sites/twitch/`、`packages/live_core/lib/src/sites/picarto/`、`packages/live_core/lib/src/sites/twitcasting/`、`packages/live_core/lib/src/sites/niconico/`、`packages/live_core/lib/src/sites/showroom/`、`packages/live_core/lib/src/sites/chzzk/`、`packages/live_core/lib/src/sites/kick/`、`packages/live_core/lib/src/sites/liveme/`、`packages/live_core/lib/src/sites/tiktok/`、`packages/live_core/lib/src/sites/youtube/`、`packages/live_core/lib/src/sites/bigo/`、`packages/live_core/lib/src/sites/pandalive/`、`packages/live_core/lib/src/sites/fc2live/`、`packages/live_core/lib/src/sites/steambroadcast/`、`packages/live_core/lib/src/sites/seventeenlive/`
+- 代码：`apps/pure_live/lib/platform/tiktok_guest.dart`、`packages/live_core/lib/src/sites/soop/`、`packages/live_core/lib/src/sites/twitch/`、`packages/live_core/lib/src/sites/picarto/`、`packages/live_core/lib/src/sites/twitcasting/`、`packages/live_core/lib/src/sites/niconico/`、`packages/live_core/lib/src/sites/showroom/`、`packages/live_core/lib/src/sites/chzzk/`、`packages/live_core/lib/src/sites/kick/`、`packages/live_core/lib/src/sites/liveme/`、`packages/live_core/lib/src/sites/tiktok/`、`packages/live_core/lib/src/sites/youtube/`、`packages/live_core/lib/src/sites/bigo/`、`packages/live_core/lib/src/sites/pandalive/`、`packages/live_core/lib/src/sites/fc2live/`、`packages/live_core/lib/src/sites/steambroadcast/`、`packages/live_core/lib/src/sites/seventeenlive/`
 - 设置：`twitchLanguages`
 - 播放：`twitch`、`soop`、`picarto`、`twitcasting`、`niconico`、`showroom`、`chzzk`、`kick`、`liveme`、`tiktok`、`youtube`、`bigo`、`pandalive`、`fc2live`、`steambroadcast`、`17live`
 
@@ -250,7 +250,7 @@
 
 ## E05 平台框架和模型
 
-- 代码：`packages/live_core/`
+- 代码：`packages/live_core/lib/src/room_area_resolver.dart`、`packages/live_core/`
 
 ## E06 平台层升级
 
@@ -263,7 +263,7 @@
 ## G01 引擎
 
 - 代码：`apps/pure_live/lib/shared/rooms/playback_telemetry.dart`、`packages/live_media/`、`packages/live_player/lib/src/engine*.dart`、`packages/live_player/lib/src/mpv_*.dart`
-- 设置：`videoPlayerKey`、`enableCodec`、`preferredVideoCodec`、`bilibiliPreferRaw`、`playerCompatMode`、`customPlayerOutput`、`videoOutputDriver`、`audioOutputDriver`、`videoHardwareDecoder`、`floatWindowPosition`、`useSystemPip`、`floatOverlayTipShown`、`portraitFullscreenDanmakuLayout`、`playbackHud`、`playbackLineDetails`
+- 设置：`videoMirror`、`videoPlayerKey`、`enableCodec`、`preferredVideoCodec`、`bilibiliPreferRaw`、`playerCompatMode`、`customPlayerOutput`、`videoOutputDriver`、`audioOutputDriver`、`videoHardwareDecoder`、`floatWindowPosition`、`useSystemPip`、`floatOverlayTipShown`、`portraitFullscreenDanmakuLayout`、`livePlayRewindMiB`、`livePlayRightEdgeSwitchRoom`、`roomRotationSeconds`、`roomRotationOrder`、`playbackHud`、`playbackLineDetails`
 
 ## G02 会话和恢复
 
@@ -343,7 +343,7 @@
 ## J01 设置
 
 - 代码：`apps/pure_live/lib/features/settings/loading_style_names.dart`、`apps/pure_live/lib/features/settings/settings_catalog.dart`、`apps/pure_live/lib/features/settings/settings_model.dart`、`packages/live_store/lib/src/settings/`
-- 设置：`autoRefreshTime`、`desktopPauseWhenMinimized`、`autoSwitchLiveFollows`、`multiviewMixAudio`、`autoShutDownTime`、`enableAutoShutDownTime`
+- 设置：`autoRefreshTime`、`desktopPauseWhenMinimized`、`autoSwitchLiveFollows`、`autoSwitchProbeAllFollows`、`autoSwitchFallback`、`multiviewMixAudio`、`multiviewAutoHideControls`、`multiviewControlsCorner`、`tvMultiviewLayout`、`autoShutDownTime`、`enableAutoShutDownTime`
 
 ## J02 存储和加密
 
@@ -376,7 +376,7 @@
 ## K02 登录状态
 
 - 代码：`apps/pure_live/lib/features/account/account_state.dart`
-- 设置：`douyuForceRenew`、`bilibiliUid`、`douyuCookieSavedAt`
+- 设置：`douyuForceRenew`、`bilibiliUid`、`xiaohongshuAccountName`、`xiaohongshuCookieTag`、`douyuCookieSavedAt`
 
 ## L01 网络电视
 
@@ -391,7 +391,7 @@
 
 ## L03 点播和音乐
 
-- 代码：`packages/live_vod/`
+- 代码：`apps/pure_live/linux/runner/public_guest.*`、`apps/pure_live/lib/app/video_catalog.dart`、`apps/pure_live/lib/platform/public_guest.dart`、`apps/pure_live/lib/platform/public_guest_transport.dart`、`apps/pure_live/android/**/PublicGuestTransport.kt`、`apps/pure_live/tool/public_guest_probe.dart`、`apps/pure_live/android/app/src/main/kotlin/com/mystyle/purelive/PublicGuestPagePolicy.kt`、`apps/pure_live/lib/features/video_catalog/`、`apps/pure_live/lib/shared/video_catalog/`、`packages/live_vod/`
 
 ## N01 多画面
 

@@ -102,6 +102,12 @@ class RemoteSyncService extends ChangeNotifier {
   /// How long a send or receive waits (the other device asks its user first).
   final Duration requestTimeout;
 
+  final Map<String, Set<SyncPart>> _peerParts = {};
+
+  /// The exact recognized capability names from the last status request.
+  /// Null is a legacy or unqueried peer; this is not a device-data cache.
+  Set<SyncPart>? acceptedParts(String ip, int port) => _peerParts['$ip:$port'];
+
   final List<String>? Function()? _listIps;
   final Future<RawDatagramSocket> Function()? _bindDiscoverySocket;
   final MdnsPeers _mdns;
@@ -391,7 +397,18 @@ class RemoteSyncService extends ChangeNotifier {
       null,
       path: RemoteSyncProtocol.apiStatus,
     ).timeout(const Duration(seconds: 5));
-    return answer is Map && RemoteSyncProtocol.takesParts(answer['data']);
+
+    final key = '$ip:$port';
+    _peerParts.remove(key);
+    final data = answer is Map ? answer['data'] : null;
+    final names = switch (data) {
+      {RemoteSyncProtocol.partsKey: final List<Object?> values} => values,
+      _ => null,
+    };
+    if (names == null || names.length > 128 || names.any((value) => value is! String)) return false;
+    if (_peerParts.length >= 32) _peerParts.remove(_peerParts.keys.first);
+    _peerParts[key] = Set.unmodifiable(SyncPart.values.where((part) => names.contains(part.name)));
+    return true;
   });
 
   /// Sends this device's settings to `ip:port` with [code]; true when the

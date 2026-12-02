@@ -270,6 +270,11 @@ void main() {
       expect(PandaLiveApi.checkArea(public), 'public');
       expect(PandaLiveApi.checkArea(newcomers), 'newbj');
       expect(
+        PandaLiveApi.checkArea(const LiveArea(platform: 'pandalive', areaId: 'public')),
+        'public',
+        reason: "a room's own directory has no areaType",
+      );
+      expect(
         PandaLiveApi.checkArea(
           LiveArea.fromJson(_maps(_maps(_value('S01-index-hot', 'getCategores(1)')).single['children']).single),
         ),
@@ -393,6 +398,8 @@ void main() {
         expect(room.isLiveNow, isTrue, reason: '$changes: a restricted broadcast is live');
       }
       expect(card({'thumbUrl': null}).cover, 'https://cdn.pandalive.co.kr/ivs.jpg');
+      final etc = card({'category': 'etc'});
+      expect((etc.area, etc.areaId), ('其他', null), reason: 'category codes are not directory ids');
       expect(card({'thumbUrl': ''}).cover, '', reason: "3.x's `??`: an empty thumbUrl is kept");
     });
 
