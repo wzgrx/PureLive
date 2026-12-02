@@ -26,19 +26,19 @@ public class WebViewChannelDelegate: ChannelDelegate {
                   view.url?.host == "www.tiktok.com",
                   let raw = arguments?["url"] as? String, raw.count <= 16384,
                   let target = URL(string: raw), target.scheme == "https",
+                  let path = URLComponents(url: target, resolvingAgainstBaseURL: false)?.percentEncodedPath,
                   target.user == nil, target.password == nil, target.fragment == nil,
                   target.port == nil || target.port == 443,
                   let host = target.host,
                   ["www.tiktok.com", "webcast.us.tiktok.com", "webcast.eu.tiktok.com", "webcast.tiktok.com",
                    "webcast-ws.us.tiktok.com", "webcast-ws.eu.tiktok.com", "webcast-ws.tiktok.com"].contains(host),
-                  ["/webcast/feed/", "/webcast/feed/drawer_tabs/", "/webcast/im/ws_proxy/ws_reuse_supplement/"].contains(target.path)
+                  ["/webcast/feed/", "/webcast/feed/drawer_tabs/", "/webcast/im/ws_proxy/ws_reuse_supplement/"].contains(path)
             else { result(FlutterError(code:"private_profile", message:"Private visitor unavailable", details:nil)); return }
             view.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
                 let now = Date()
                 let applicable = cookies.filter { cookie in
                     let domain = cookie.domain.hasPrefix(".") ? String(cookie.domain.dropFirst()) : cookie.domain
                     let matches = cookie.domain.hasPrefix(".") ? host == domain || host.hasSuffix("." + domain) : host == domain
-                    let path = target.path.isEmpty ? "/" : target.path
                     let scope = cookie.path.isEmpty ? "/" : cookie.path
                     return matches && (cookie.expiresDate == nil || cookie.expiresDate! > now) &&
                         (path == scope || path.hasPrefix(scope) && (scope.hasSuffix("/") || path.dropFirst(scope.count).hasPrefix("/")))

@@ -427,3 +427,14 @@ Android独立匿名Profile被动官网对照两次得到54分类，原实现先�
 
 
 本轮完整门禁首次仅owners失败：新增共享访客传输Dart/Kotlin两文件未登记归属。其余13成员完整检查通过；新增两条L03所有权并生成清单后重新跑全量，不豁免该失败。
+
+
+## f21同源验收与Apple路径语义纠正
+
+f21完整14成员门禁通过，六个本地正常包完成。正常Windows最终包实际首页、搜索/返回、HLS移动帧与备份预览滚动、逐项取消选择均已观察；本次导出仅应用数据，未执行恢复。测试SQL沿用旧备份目录导致新增的一个合成备份落到旧任务输出路径，已核对并移回本次验收目录，只修正测试SQL的backupDirectory为空，不修改客户端默认或用户正式数据。
+
+f21的Android独立生成VM实际生产适配器、生产bootstrap脚本和默认Exact连接器得到104分类、5房间及6条聊天/110字符/6稳定发送者，未使用实验脚本覆盖。Mac run46798823656小红书13分类/20视频、同条目详情、960x720实际播放及seek通过；TikTok104分类通过，但目录在访客Cookie分支抛PlatformException，没有进入chat，不能计为完成。
+
+根因由两条只读交叉审查和官方Foundation源码确认：URL.path会剥掉尾斜杠，而新增Apple桥接的三个白名单路径均以/结尾，合法目标被private_profile拒绝；后续Cookie路径比较也误用同一属性。此错误来自本轮新增桥接，不归因于用户设备或网络。iOS/macOS仅改用URLComponents.percentEncodedPath并在校验与Cookie范围匹配间复用，原nonpersistent store/host/scheme限制保持。官方依据：https://developer.apple.com/documentation/foundation/nsurl/path?language=objc 及 swift-foundation URL_Swift.swift 的_droppingTrailingSlashes。
+
+加入只用合成固定URL的Apple原生合同检查：提取两个生产原生文件的实际路径表达式、allowlist与Cookie边界表达式，由Swift/Foundation执行16项，另运行旧URL.path负对照；普通Apple客户端及独立游客job都先执行本检查。WSL仅通过表达式提取与Python语法检查，不冒称Swift原生通过。手动平台报告只增加固定白名单nativeCode，不保留原始错误message/details或访客数据。f21所有包与门禁保留，旧Apple构建因源码需要修正而停止；没有客户端上传或发布。下一源码仍需完整门禁、全部客户端重建与实际原生复验。
