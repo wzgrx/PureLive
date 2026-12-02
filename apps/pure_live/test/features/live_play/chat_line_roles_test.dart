@@ -18,6 +18,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_feed.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_list.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_text.dart';
+import 'package:pure_live/features/live_play/danmaku/fan_badge.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
 import 'package:pure_live/features/live_play/local_interaction/local_chat_line.dart';
 import 'package:pure_live/features/live_play/local_interaction/logic/local_interaction.dart';
@@ -343,14 +344,65 @@ void main() {
       }
     });
 
-    testWidgets('other platforms keep the theme block and no Lv; hiding names hides the level too', (tester) async {
+    testWidgets('Xiaohongshu: the fan medal takes its own nine-band level colour in the Bilibili block', (
+      tester,
+    ) async {
+      final message = _chat(fans: '钟爱粉', level: '22');
+      for (final MapEntry(key: label, value: theme) in _themes.entries) {
+        for (final level in [1, 6, 11, 16, 21, 26, 31, 38, 41]) {
+          final fan = xiaohongshuFanBadgeColor(level, dark: theme.brightness == Brightness.dark);
+          await _pumpLine(
+            tester,
+            ChatLine.chat(_chat(fans: '钟爱粉', level: '$level')),
+            theme: theme,
+            platform: SiteIds.xiaohongshu,
+          );
+          final chip = tester.widget<ChatChip>(find.byKey(const ValueKey('live-play-chat-fans')));
+          final stops = (chip.gradient! as LinearGradient).colors;
+          expect(chip.background, stops.first, reason: '$label, level $level: the deep left stop');
+          expect(stops.first, isNot(fan), reason: '$label, level $level: a visible gradient');
+          expect(stops.last, fan, reason: '$label, level $level: the level colour at the light fill');
+          expect(chip.border, isNull, reason: '$label, level $level: the generic badge has no outline');
+          expect(
+            chip.style!.color,
+            level <= 40 ? const Color(0xFFFFFFFF) : const Color(0xFF000000),
+            reason: '$label, level $level: the band ink',
+          );
+          for (final stop in stops) {
+            expect(
+              contrastRatio(chip.style!.color!, stop),
+              greaterThanOrEqualTo(chatNameContrast),
+              reason: '$label, level $level: ${chip.style!.color} on $stop',
+            );
+          }
+        }
+      }
+      for (final style in ChatListStyle.values) {
+        await _pumpLine(tester, ChatLine.chat(message), style: style, platform: SiteIds.xiaohongshu);
+        expect(find.byKey(const ValueKey('live-play-chat-fans')), findsOneWidget, reason: '$style');
+      }
+    });
+
+    testWidgets('other platforms take the shared nine-band by level, Bilibili blue without one, and no Lv', (
+      tester,
+    ) async {
       final theme = const LiveTheme().light;
       final message = _chat(fans: '小僵尸', level: '22', userLevel: '42');
       await _pumpLine(tester, ChatLine.chat(message), theme: theme);
       final chip = tester.widget<ChatChip>(find.byKey(const ValueKey('live-play-chat-fans')));
-      expect(chip.background, theme.colorScheme.primary);
-      expect(chip.style?.color, theme.colorScheme.onPrimary);
+      final band = fanBadgeLevelColor(22);
+      expect((chip.gradient! as LinearGradient).colors.last, band);
+      expect(chip.background, (chip.gradient! as LinearGradient).colors.first);
+      expect(chip.border, isNull);
       expect(_span(tester, 'Lv.42 '), isNull);
+
+      await _pumpLine(tester, ChatLine.chat(_chat(fans: '小僵尸')), theme: theme);
+      final plain = tester.widget<ChatChip>(find.byKey(const ValueKey('live-play-chat-fans')));
+      expect(plain.background, FanBadgeView.defaultGradientStart);
+      expect((plain.gradient! as LinearGradient).colors, [
+        FanBadgeView.defaultGradientStart,
+        FanBadgeView.defaultGradientEnd,
+      ]);
 
       await _pumpLine(tester, ChatLine.chat(message), theme: theme, platform: SiteIds.douyu, showName: false);
       expect(find.byKey(const ValueKey('live-play-chat-fans')), findsNothing);
