@@ -373,6 +373,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
       loadingStyle: watchSetting(ref, Settings.loadingStyle),
       loadingColor: parseThemeColorOrNull(watchSetting(ref, Settings.loadingStyleColorSwitch)),
       imageCacheManager: AppImageCache.manager,
+      imageRequestFactory: AppImageCache.imageRequestFactory,
       imageHeaders: networkImageHeaders,
       imageCacheEpoch: imageCacheEpoch.value,
     );

@@ -273,11 +273,26 @@ final class DanmakuSocketSession {
   /// on it, and [dispatch] — the platform's messages, its acknowledgement —
   /// runs on this isolate, in the order the frames arrived, only while the
   /// run is current.
-  void decodeFrame<T>(List<int> data, T Function(List<int> data) decode, void Function(T result) dispatch) {
+  void decodeFrame<T>(List<int> data, T Function(List<int> data) decode, FutureOr<void> Function(T result) dispatch) {
     final epoch = _frameEpoch;
     _frames?.run(data, decode, (result) {
-      if (run.isActive && epoch == _frameEpoch) dispatch(result);
+      if (run.isActive && epoch == _frameEpoch) return dispatch(result);
     });
+  }
+
+  /// Decodes every costly chat frame in the session's worker, including small
+  /// compressed packets. A pure sendable [decode] never falls back to UI work.
+  /// The frame-bound [DanmakuFrameDispatch] remains stale after reconnect even
+  /// if the same run/session is still alive when an asynchronous chunk resumes.
+  void decodeChatFrame<T>(
+    List<int> data,
+    T Function(List<int> data) decode,
+    FutureOr<void> Function(T result, DanmakuFrameDispatch dispatch) dispatch,
+  ) {
+    final frame = DanmakuFrameDispatch._(this, _frameEpoch);
+    _frames?.run(data, decode, (result) {
+      if (frame.isActive) return dispatch(result, frame);
+    }, requireOffload: true);
   }
 
   void _retireFrames() {
@@ -428,6 +443,7 @@ final class DanmakuSocketSession {
         if (epoch == _frameEpoch) _socket?.setReadPaused(paused);
       },
       onOverflow: () => reconnect(notice: DanmakuInterruption.protocolError, detail: 'decode_backlog_limit'),
+      onFailure: () => reconnect(notice: DanmakuInterruption.protocolError, detail: 'chat_decode_failed'),
     );
     cancelJoinTimeout();
     final timeout = _connection.policy.joinTimeout;
@@ -446,5 +462,45 @@ final class DanmakuSocketSession {
     final socket = _socket;
     _socket = null;
     await socket?.close();
+  }
+}
+
+/// Ordered UI work belonging to one decoded frame and one transport epoch.
+/// A turn is limited both by callback count and actual synchronous consumer
+/// time: event listeners may filter/append/parse on this isolate themselves.
+final class DanmakuFrameDispatch {
+  new _(this._session, this._epoch);
+
+  /// Maximum callbacks before yielding the UI event queue.
+  static const int maxPerTurn = 32;
+
+  /// Synchronous consumer budget per turn, leaving space for the next frame.
+  static const Duration turnBudget = Duration(milliseconds: 2);
+
+  final DanmakuSocketSession _session;
+  final int _epoch;
+
+  /// False after close, reconnect, rejoin, or replacement of this room's run.
+  bool get isActive => _session.run.isActive && _session._frameEpoch == _epoch;
+
+  /// Dispatches in order without dropping entries. Returns false when retired.
+  /// A callback that exceeds the budget cannot be preempted, so the next entry
+  /// waits for a new event turn. No microtask loop can starve an already queued
+  /// frame; the Future constructor yields to the event queue instead.
+  Future<bool> forEach<T>(Iterable<T> values, void Function(T value) dispatch) async {
+    final watch = Stopwatch()..start();
+    var count = 0;
+    for (final value in values) {
+      if (!isActive) return false;
+      dispatch(value);
+      count++;
+      if (count >= maxPerTurn || watch.elapsed >= turnBudget) {
+        await Future<void>(() {});
+        if (!isActive) return false;
+        count = 0;
+        watch.reset();
+      }
+    }
+    return isActive;
   }
 }

@@ -542,6 +542,10 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       }
       return gone;
     });
+    // A layout transition may leave no lanes for several seconds. Expiry is
+    // independent of lane placement, so invisible stale work cannot keep the
+    // ticker running forever. The held clock remains frozen as before.
+    if (!widget.held) _pending.removeWhere((waiting) => _free - waiting.at > maxPendingAge);
     if (!widget.held && !_size.isEmpty) changed = _enter() || changed;
     final period = Duration.microsecondsPerSecond / (_refresh > 0 ? _refresh : 60);
     final interval = danmakuFrameDivisor(refreshRate: _refresh, cap: widget.fps) * period;
@@ -556,7 +560,6 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   /// Lets waiting messages in: the stale ones go, then at most [perFrame]
   /// enter, in their order.
   bool _enter() {
-    _pending.removeWhere((waiting) => _free - waiting.at > maxPendingAge);
     var entered = 0;
     var lanesFull = false;
     for (final waiting in [..._pending]) {

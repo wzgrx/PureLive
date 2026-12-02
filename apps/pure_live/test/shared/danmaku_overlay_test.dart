@@ -174,6 +174,38 @@ final class _Layer {
 }
 
 void main() {
+  testWidgets('D04.3: zero-size waiting messages expire and the ticker resumes with a new visible message', (
+    tester,
+  ) async {
+    final layer = _Layer(tester);
+    try {
+      await layer.pump(height: 0);
+      layer.messages.add(_chat('zero-size waiting'));
+      await tester.pump();
+      expect(layer.state.pendingCount, 1);
+      await layer.run(60, 6);
+      expect(
+        layer.state.pendingCount,
+        0,
+        reason: 'the documented five-second waiting limit also applies without lanes',
+      );
+      expect(
+        tester.binding.transientCallbackCount,
+        0,
+        reason: 'an expired invisible message must not keep a repaint ticker alive',
+      );
+      await layer.pump(height: 120);
+      final current = _chat('visible after restore');
+      layer.messages.add(current);
+      await tester.pump();
+      expect(layer.state.rectOf(current), isNotNull);
+      expect(layer.state.flyingCount, 1);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await layer.close();
+    }
+  });
+
   testWidgets('c1: 3.x lanes of 26 for 16 px, the text in the middle of its lane', (tester) async {
     expect(const DanmakuLook().lane, 26);
     expect(const DanmakuLook(fontSize: 30).lane, 46.5);
