@@ -114,6 +114,20 @@ final class MpvEngineConfig {
       // copy still decodes in hardware while returning frames to system RAM.
       return 'videotoolbox-copy';
     }
+    if (platform == MpvPlatform.linux) {
+      if (!customOutput) return hardwareDecoding ? 'auto-copy' : 'no';
+      // Copy decoding does not require the Flutter GL context to expose a
+      // matching VAAPI/VDPAU/CUDA interop device. Keep the user's stored choice.
+      return switch (hardwareDecoder) {
+        'no' => 'no',
+        'vaapi' || 'vaapi-copy' => 'vaapi-copy',
+        'nvdec' || 'nvdec-copy' => 'nvdec-copy',
+        'cuda' || 'cuda-copy' => 'cuda-copy',
+        'vdpau' || 'vdpau-copy' => 'vdpau-copy',
+        'vulkan' || 'vulkan-copy' => 'vulkan-copy',
+        _ => 'auto-copy',
+      };
+    }
     if (androidCompatibility && platform == MpvPlatform.android) return 'mediacodec';
     if (customOutput) {
       final known = platform == MpvPlatform.ios ? iosHardwareDecoders : hardwareDecoders;
@@ -127,6 +141,9 @@ final class MpvEngineConfig {
 
   /// The `vo` of the video controller, or null for media_kit's default.
   String? get videoOutput {
+    // External mpv outputs own another window and bypass the Flutter texture.
+    // Preserve explicit video disabling without advertising a detached player.
+    if (platform == MpvPlatform.linux) return customOutput && videoOutputDriver == 'null' ? 'null' : 'libmpv';
     if (androidCompatibility && platform == MpvPlatform.android) return 'mediacodec_embed';
     if (customOutput) {
       if (platform == MpvPlatform.ios) return 'libmpv';
@@ -137,7 +154,9 @@ final class MpvEngineConfig {
 
   /// Accelerated output interop is independent of hardware decoding. The
   /// macOS compatibility renderer accepts VideoToolbox-copy frames in RAM.
-  bool get hardwareVideoOutput => platform != MpvPlatform.macos && preferredHardwareDecoder != 'no';
+  bool get hardwareVideoOutput => platform == MpvPlatform.linux
+      ? videoOutput != 'null'
+      : platform != MpvPlatform.macos && preferredHardwareDecoder != 'no';
 
   /// The `ao` sent to mpv (3.x's `effectiveMpvAudioOutputDriverForPlatform`):
   /// Android prefers AudioTrack with AAudio and OpenSL ES as fallbacks.

@@ -396,3 +396,15 @@ TikTok曾漏掉www.tiktok.com同源/webcast响应，现与三个官方regional h
 可维护离线回归：node tools/release/check_public_guest_contracts.js（Node18+，无网络/账户），直接读取当前嵌入脚本，检查四份语法及五项行为：无自然请求时仍执行SDK、验证sentinel不回退、Request initial_load分类绑定、idle后官方替换、www同源响应。旧预算/Request/idle源码失败与新源码通过日志均保留。XHS领域回归10项、应用平台/视频组合35项通过，两成员分析均No issues found。首次组合命令误指不存在的test/app/video_catalog_test.dart，其加载失败保留；纠正为实际共享feed、页面和platforms测试后通过，不当作产品失败。
 
 Windows ede同源便携包实际显示首页卡片且能进入搜索。自动化焦点/元素绑定失败及非受控输入使键盘和视频验收未被接受；真实D:\Soft安装未操作。Windows2/Android3私有包、完整门禁、实际平台报告均按原SHA保留；不能将它们重标成下一源码。下一步完整14门禁后，用同源Mac复验官方游客响应、详情/播放/消息，再构建最终十包；未完成前不合并master、关闭issue或发布。
+
+## 新反馈300与Linux内核验收
+
+冻结期间新增300，现总计35条开放issue，六条贡献head无变化，关闭issue无新回复。报告未提供GPU厂商/型号/驱动，nvtop不能证明NVIDIA。确定原因：custom vo=gpu/gpu-next/dmabuf-wayland会退出libmpv纹理嵌入；原本库没有PipeWire AO，禁用autodetect也未显式启用NVDEC链。配置层Linux固定libmpv（保留显式null），默认auto-copy，解码关闭仍允许GL纹理渲染；原GL失败软件渲染回退已核对存在。两条新回归旧源码失败，修复后options全套通过，player分析无问题。
+
+复制原生工作目录到新的issue300目录，原缓存和发布字节保留。FFmpeg显式开启解码专用CUDA/NVDEC/CUVID，关闭NVENC；兼容API头n11.1.5.4仍受FFmpeg9.1和mpv0.42支持，保留470驱动API基线，不要求610。PipeWire使用0.3.57 headers-only及可选dlopen：pthread_once发布36函数表，缺库/符号/版本失败在init和hotplug之前返回；成功句柄保持至进程结束，清理路径有不可用守卫。独立交叉审查发现pw_core_get_registry在最低头文件中是inline，不应强制dlsym；移除后重建。当前新版运行时虽导出它，也不以新环境成功掩盖最低兼容问题。首次生成配置有多余加号，在configure阶段失败；错误日志保留，修复后完整构建，不豁免。
+
+新库最大GLIBC2.28、无必需PipeWire/CUDA/libnvcuvid DT_NEEDED、无未解析pw符号；不代表整个Flutter客户端最低glibc为2.28。实际五类回退通过：缺库、缺符号、低版本、真实库无daemon、真实库无sink，均继续私有Pulse播放且设备查询不崩溃。Ubuntu26.10隔离容器使用PipeWire1.6.8/WirePlumber0.5.17、仅policy的虚拟sink；强制和原生auto均current-ao=pipewire，捕获48kHz双声道PCM，RMS2895.85、频率440.0Hz，未启动pipewire-pulse、未用主机声卡或GPU。新二进制还通过未知TLS CA拒绝与显式测试CA接受；实际config确认CUDA/FFNVCODEC/NVDEC/H264/HEVC/AV1加速编译，NVENC关闭。原机GPU/Wayland性能与CPU降幅仍未验证。
+
+Linux依赖更新为新的不可变b3原生tag，仅linux_x64清单变更，其他Android/Apple/Windows条目和旧缓存全部保留；新ZIP按其SHA放进本任务Hook内容寻址缓存，仍须完整门禁后注册源码、发布并全字节回读原生依赖，再推候选分支并构建十包。
+
+ad04的Mac实测46769410158表明默认Explore已有30条store条目但没有刷新wire。现在仅在同一新文档、未切类、推荐默认、无SDK错误且具有真实ID/令牌的情况下接受官网预载；切类仍要求新响应，显式拒绝保持终止。TikTok为缺失传输结果保留等待官网自然响应的剩余时间，不重复人工请求；只有独立观察到同分类官方请求网络失败时，才允许原URL原头部的有界native读取，验证sentinel/业务拒绝不走回退。Native feed投影保持lossless room/broadcast ID，排除流地址与访客材料，不把缺少live身份当成功空表；十项app回归通过，分析零问题。当前嵌入JS四份语法与七项离线行为回归通过。官网详情/原生播放/聊天仍须下一同源码Mac报告确认，不将目录或harness完成当成功。

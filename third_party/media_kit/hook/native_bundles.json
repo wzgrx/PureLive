@@ -42,8 +42,8 @@
       "library": "libmpv-2.dll"
     },
     "linux_x64": {
-      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-b1/libmpv_x86_64.zip",
-      "sha256": "0ec1d8028215391c62134ddef4d6939f05e3e4b062cc2d7f6a432aeb0faf9ea6",
+      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-linux-b3/libmpv_x86_64.zip",
+      "sha256": "9b5516ca355e3a0f158e38f1c556c15dd2b00ad9e9b7cf7164314635a7257664",
       "format": "zip",
       "library": "libmpv.so.2"
     },

@@ -47,7 +47,7 @@ final class WebViewTikTokGuest implements TikTokGuest {
     final value = Map<String, dynamic>.from(raw);
     switch (value['kind']) {
       case 'native_request':
-        return await _nativeDrawer(value, cancel);
+        return await _nativeOfficialRead(value, options, cancel);
       case 'categories' || 'directory' || 'bootstrap':
         return value;
       case 'login':
@@ -63,7 +63,22 @@ final class WebViewTikTokGuest implements TikTokGuest {
 
   /// A fallback is not an unsigned or reconstructed request. The official
   /// SDK produced this exact URL and visitor headers in the owning page.
-  Future<Map<String, dynamic>> _nativeDrawer(Map<String, dynamic> value, CancelToken? cancel) async {
+  Future<Map<String, dynamic>> _nativeOfficialRead(
+    Map<String, dynamic> value,
+    Map<String, Object?> options,
+    CancelToken? cancel,
+  ) async {
+    final feed = options['mode'] == 'directory';
+    final context = options['category'];
+    final kind = context is Map ? context['kind'] : null;
+    final tag = context is Map ? context['tag'] : '';
+    final channel = switch (kind) {
+      'gaming' => '1111009',
+      'lifestyle' => '1222001',
+      'action' => '1111012',
+      null => '87',
+      _ => '',
+    };
     final location = value['location'];
     final uri = location is String && location.length <= 16384 ? Uri.tryParse(location) : null;
     if (uri == null ||
@@ -77,8 +92,16 @@ final class WebViewTikTokGuest implements TikTokGuest {
           'webcast.eu.tiktok.com',
           'webcast.tiktok.com',
         }.contains(uri.host) ||
-        uri.path != '/webcast/feed/drawer_tabs/' ||
-        uri.queryParameters['scene'] != '2') {
+        (feed
+            ? uri.path != '/webcast/feed/' ||
+                  channel.isEmpty ||
+                  uri.queryParametersAll['channel_id']?.length != 1 ||
+                  uri.queryParameters['channel_id'] != channel ||
+                  (uri.queryParametersAll['related_live_tag']?.length ?? 0) > 1 ||
+                  (uri.queryParameters['related_live_tag'] ?? '') != tag
+            : uri.path != '/webcast/feed/drawer_tabs/' ||
+                  uri.queryParametersAll['scene']?.length != 1 ||
+                  uri.queryParameters['scene'] != '2')) {
       throw const ApiChanged('tiktok', 'Invalid official guest directory request');
     }
     final headers = <String, String>{};
@@ -124,12 +147,77 @@ final class WebViewTikTokGuest implements TikTokGuest {
     try {
       decoded = jsonDecode(response.text);
     } on FormatException {
-      throw const RiskControl('tiktok', detail: 'Guest drawer verification response');
+      throw const RiskControl('tiktok', detail: 'Official guest verification response');
     }
-    if (decoded is! Map<String, dynamic> || jsonInt(decoded['status_code']) != 0 || decoded['data'] is! List) {
-      throw const ApiChanged('tiktok', 'Guest drawer contract changed');
+    if (decoded is! Map<String, dynamic>) throw const ApiChanged('tiktok', 'Official guest envelope changed');
+    final code = jsonInt(decoded['status_code']);
+    if (code != null && code != 0) throw const RiskControl('tiktok', detail: 'Official guest content refused');
+    if (code != 0 || decoded['data'] is! List) {
+      throw const ApiChanged('tiktok', 'Official guest content contract changed');
     }
-    return projectDrawer(decoded);
+    return feed ? projectFeed(decoded) : projectDrawer(decoded);
+  }
+
+  /// Current successful official feed only; streams and visitor capabilities
+  /// never enter room/history storage through this projection.
+  static Map<String, dynamic> projectFeed(Map<String, dynamic> response) {
+    final raw = response['data'];
+    if (jsonInt(response['status_code']) != 0 || raw is! List || raw.length > 100) {
+      throw const ApiChanged('tiktok', 'Official native feed contract changed');
+    }
+    final rows = <Object?>[];
+    for (final item in raw) {
+      if (item is List) {
+        rows.addAll(item.take(100 - rows.length));
+      } else {
+        rows.add(item);
+      }
+      if (rows.length >= 100) break;
+    }
+    final rooms = <Map<String, Object?>>[];
+    var liveCandidates = 0;
+    String image(Object? value) {
+      if (value is String) return value;
+      if (value is Map) {
+        final values = value['url_list'];
+        if (values is List) return values.whereType<String>().firstOrNull ?? '';
+      }
+      return '';
+    }
+
+    for (final item in rows) {
+      if (item is! Map || item['data'] is! Map) continue;
+      final data = item['data'] as Map;
+      if (jsonInt(data['status']) != 2) continue;
+      liveCandidates++;
+      final owner = data['owner'];
+      if (owner is! Map) continue;
+      final username = TikTokLink.normalizeUsername(jsonString(owner['display_id']) ?? '');
+      final ownRoom = owner['own_room'];
+      final ids = ownRoom is Map ? ownRoom['room_ids_str'] : null;
+      final id = data['id_str'] is String
+          ? data['id_str'] as String
+          : ids is List
+          ? ids.whereType<String>().firstOrNull
+          : null;
+      if (username == null || id == null || TikTokLink.normalizeLiveRoomId(id) == null) continue;
+      rooms.add({
+        'username': username,
+        'roomId': id,
+        'status': 2,
+        'title': jsonString(data['title']) ?? '',
+        'nickname': jsonString(owner['nickname']) ?? '',
+        'ownerId': owner['id_str'] is String ? owner['id_str'] : '',
+        'cover': image(data['cover']),
+        'avatar': image(owner['avatar_thumb'] ?? owner['avatar_medium']),
+        'online': jsonString(data['user_count']) ?? '',
+        'ageRestricted': data['age_restricted'] == true || data['age_restricted'] == 1,
+      });
+    }
+    if (liveCandidates > 0 && rooms.isEmpty) {
+      throw const ApiChanged('tiktok', 'Official native feed identities changed');
+    }
+    return {'kind': 'directory', 'rooms': rooms.take(60).toList(), 'hasMore': false, 'finiteSnapshot': true};
   }
 
   /// Actual scene-2 sub-tabs, preserving official namespace and tag.
@@ -227,14 +315,18 @@ final class WebViewTikTokGuest implements TikTokGuest {
 const _capture = '''
 (()=>{
 if(window.__pureLiveTiktokGuest)return;
-const s=window.__pureLiveTiktokGuest={request:null,natural:null,feeds:new Map(),drawer:null,responseSeq:0,lastHttp:null,requestSeq:0,seeds:[],req:null};
+const s=window.__pureLiveTiktokGuest={request:null,natural:null,feeds:new Map(),drawer:null,failedFeeds:new Map(),responseSeq:0,lastHttp:null,requestSeq:0,seeds:[],req:null};
 function requestInfo(url,init){try{const u=new URL(url,location.href);
  if(u.protocol!=='https:'||!['www.tiktok.com','webcast.us.tiktok.com','webcast.eu.tiktok.com','webcast.tiktok.com'].includes(u.hostname))return null;
  if(!['/webcast/feed/','/webcast/feed/drawer_tabs/'].includes(u.pathname))return null;
  return {u,init,seq:++s.requestSeq};}catch(_){return null;}}
-function failed(info){if(info?.u.pathname!=='/webcast/feed/drawer_tabs/')return;
+function failed(info){if(!info)return;
  const headers={};try{new Headers(info.init?.headers).forEach((value,key)=>{if(key!=='authorization'&&key!=='cookie'&&value.length<=4096)headers[key]=value;});}catch(_){}
- s.request={location:info.u.href,headers,seq:info.seq};
+ const request={location:info.u.href,headers,seq:info.seq};
+ if(info.u.pathname==='/webcast/feed/drawer_tabs/')s.request=request;
+ else{const key=(info.u.searchParams.get('channel_id')||'')+':'+(info.u.searchParams.get('related_live_tag')||'');
+  if(key.length<=150){s.failedFeeds.set(key,request);while(s.failedFeeds.size>8)s.failedFeeds.delete(s.failedFeeds.keys().next().value);}
+ }
 }
 function received(info,status,text,logId){try{
  if(info){s.responseSeq++;s.lastHttp=status;}
@@ -387,12 +479,20 @@ if(!context){
  const observationDeadline=Math.min(deadline,Date.now()+2000);
  while(Date.now()<observationDeadline){const current=state()?.feeds?.get('87:')||state()?.natural;if(current?.channel==='87'){firstResponse=current.root;break;}await pause();}
 }
-const moduleDeadline=Math.min(deadline,Date.now()+5000);
-while(typeof req.m?.msy!=='function'&&Date.now()<moduleDeadline)await pause();
+function naturalResponse(){const current=state()?.feeds?.get(String(channel)+':'+tag)||state()?.natural;
+ return current?.channel===String(channel)&&current.tag===tag?current.root:null;
+}
+async function awaitNatural(){while(Date.now()<deadline){const current=naturalResponse();if(current)return current;await pause();}return null;}
+function nativeFeed(){const request=state()?.failedFeeds?.get(String(channel)+':'+tag);
+ return request?{kind:'native_request',location:request.location,headers:visitorHeaders(request.headers)}:null;
+}
+// Registration and the website's own first request can finish after loadStop.
+// Observe their real result without inventing a cursor or repeating requests.
+while(typeof req.m?.msy!=='function'&&!firstResponse&&Date.now()<deadline){firstResponse=naturalResponse();if(!firstResponse)await pause();}
 if(typeof req.m?.msy!=='function'){
  const first=firstResponse&&project(firstResponse);
  if(first)return{kind:'directory',rooms:first.rooms.slice(0,60),hasMore:false,finiteSnapshot:true};
- return failed('feed-module');
+ return nativeFeed()||failed('feed-module');
 }
 if(typeof req('msy').x!=='function')return failed('feed-module');
 const rooms=[],seenRooms=new Set();
@@ -405,9 +505,21 @@ for(let batch=0;batch<3&&Date.now()<deadline;batch++){
   const observed=state()?.natural;
   if(observed?.deviceType)business.device_type=observed.deviceType;
   if(observed?.nonPersonalized==='0'||observed?.nonPersonalized==='1')business.is_non_personalized=Number(observed.nonPersonalized);
-  try{response=await req('msy').x(business);}catch(_){if(!rooms.length)return failed('feed-request');break;}
+  try{response=await req('msy').x(business);}catch(_){
+   if(!rooms.length&&!context)response=await awaitNatural();
+   if(!response){if(!rooms.length)return nativeFeed()||failed('feed-request');break;}
+  }
  }
- const projected=project(response);if(!projected){if(!rooms.length)return refusedOrChanged('feed-response',response);break;}
+ // A real verification or business refusal is terminal. A missing transport
+ // result may still be followed by the website's own permitted natural feed.
+ if(!rooms.length&&!context&&!project(response)&&response?.statusCode!==-1&&
+    !(typeof response?.status_code==='number'&&response.status_code!==0)){
+  response=await awaitNatural()||response;
+ }
+ const projected=project(response);if(!projected){if(!rooms.length){
+  if(response?.statusCode===-1||typeof response?.status_code==='number'&&response.status_code!==0)return refusedOrChanged('feed-response',response);
+  return nativeFeed()||refusedOrChanged('feed-response',response);
+ }break;}
  receivedResponse=true;
  let added=0;for(const room of projected.rooms)if(!seenRooms.has(room.username.toLowerCase())){seenRooms.add(room.username.toLowerCase());rooms.push(room);added++;}
  hasMore=projected.hasMore;

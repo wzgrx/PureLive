@@ -343,6 +343,7 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,100));
 let pinia=null,feed=null,noteStore=null;
 function unavailable(phase,kind='uninitialized'){const q=unref(feed?.query)||{},w=options.mode==='detail'?state()?.notes?.get(options.videoId):state()?.byCategory?.get(options.categoryId),rows=unref(feed?.feeds);
  return{kind,diagnostic:{phase,http:w?.http,statusCode:w?.statusCode,feedVersion:state()?.feedVersion||0,feedRows:Array.isArray(rows)?rows.length:0,
+  videoRows:Array.isArray(rows)?rows.filter(row=>row?.noteCard?.type==='video').length:0,tokenRows:Array.isArray(rows)?rows.filter(row=>typeof row?.xsecToken==='string'&&row.xsecToken).length:0,identityRows:Array.isArray(rows)?rows.filter(row=>/^[0-9a-f]{24}$/.test(String(row?.id||''))).length:0,
   fetching:!!unref(feed?.isFetching),queryMatched:q.category===options.categoryId,wireSeen:!!w,wireGood:!!w?.good,wireRefused:!!w?.refused}};
 }
 while(Date.now()<deadline){
@@ -438,7 +439,12 @@ if(switched){
 }
 let current=wireForCategory();
 if(current?.refused)return unavailable('official-refused','refused');
-const confirmed=()=>query().category===requested&&!unref(feed.isFetching)&&wireForCategory()?.good&&(!switched||wireForCategory().version>before);
+// A fresh default Explore document may already contain an official SSR or
+// prefetched list. It is not a switched category's stale replacement result.
+const defaultSnapshot=()=>!switched&&requested==='homefeed_recommend'&&!unref(feed.isError)&&rows().some(row=>
+ /^[0-9a-f]{24}$/.test(String(row?.id||''))&&row?.noteCard&&typeof row.xsecToken==='string'&&row.xsecToken);
+const confirmed=()=>query().category===requested&&!unref(feed.isFetching)&&
+ ((wireForCategory()?.good&&(!switched||wireForCategory().version>before))||defaultSnapshot());
 if(!confirmed()&&query().category===requested&&!unref(feed.isFetching)&&Date.now()+5000<deadline){
  // Trigger the same official replacement request once when automatic startup
  // supplied only prefetched/SSR state or an observation was missed.

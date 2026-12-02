@@ -34,6 +34,14 @@ req.m={msy:()=>{}};window.__pureLiveTiktokGuest={requestSeq:0,responseSeq:0,seed
   assert.equal(vm.runInContext('calls', ctx), 1, 'Startup observation must leave budget for the real SDK operation');
   assert.equal(result.rooms.length, 1);
   ctx = context(visitor + `
+let calls=0;const item={status_code:0,data:[{data:{status:2,id_str:'7700000000000000001',owner:{display_id:'creator',id_str:'7'},title:'Live'}}],extra:{has_more:false}};
+const state=window.__pureLiveTiktokGuest={requestSeq:0,responseSeq:0,seeds:[],natural:null,feeds:new Map(),req:null};
+setTimeout=(fn,ms)=>{clock+=ms;if(clock>=5000)state.feeds.set('87:',{channel:'87',tag:'',root:item});queueMicrotask(fn);return 0;};
+const req=id=>({x:async()=>{calls++;return undefined;}});req.m={msy:()=>{}};state.req=req;`);
+  result = await execute(ctx, scripts.tt, {mode: 'directory'});
+  assert.equal(result.rooms.length, 1, 'A late official natural response may finish the original operation');
+  assert.equal(vm.runInContext('calls', ctx), 1, 'No manual request loop after a missing transport result');
+  ctx = context(visitor + `
 const req=id=>({p:async query=>{window.__pureLiveTiktokGuest.request={seq:9,location:'https://www.tiktok.com/webcast/feed/drawer_tabs/?scene=2',headers:{}};return{statusCode:-1};}});
 req.m={vf:()=>{}};window.__pureLiveTiktokGuest={requestSeq:0,responseSeq:0,seeds:[],req};`);
   result = await execute(ctx, scripts.tt, {mode: 'categories'});
@@ -57,6 +65,13 @@ document={querySelector:()=>({__vue_app__:{config:{globalProperties:{$pinia:{_s:
   result = await execute(ctx, scripts.xhs, {mode: 'catalog', categoryId: 'homefeed.video_v3'});
   assert.equal(result.kind, 'catalog');assert.equal(result.items.length, 1);
   assert.equal(vm.runInContext('calls[0][0]===false&&calls[0][1]===true', ctx), true);
+  ctx = context(`window=globalThis;let clock=0;Date.now=()=>clock;setTimeout=(fn,ms)=>{clock+=ms;queueMicrotask(fn);return 0;};
+window.__pureLiveXhsVideos={feedVersion:0,byCategory:new Map(),categoryIds:new Map(),notes:new Map()};
+const feed={channels:{categories:[]},getHomefeedCategory:async()=>{},query:{category:'homefeed_recommend'},isFetching:false,isError:false,
+ feeds:[{id:'000000000000000000000001',xsecToken:'synthetic',noteCard:{type:'video',displayTitle:'Video',cover:{}}}],fetchFeeds:async()=>{throw Error('No additional fixture response');}};
+document={querySelector:()=>({__vue_app__:{config:{globalProperties:{$pinia:{_s:new Map([['feed',feed]])}}}}})};`);
+  result = await execute(ctx, scripts.xhs, {mode: 'catalog', categoryId: 'homefeed_recommend'});
+  assert.equal(result.kind, 'catalog');assert.equal(result.items.length, 1, 'Fresh official default prefetch must remain selectable');
   ctx = context(visitor + `
 class X{open(){}send(){}addEventListener(){}};XMLHttpRequest=X;WebSocket=class{};
 fetch=async()=>new Response(JSON.stringify({status_code:0,data:[],extra:{has_more:false}}),{status:200});`);
@@ -65,6 +80,6 @@ fetch=async()=>new Response(JSON.stringify({status_code:0,data:[],extra:{has_mor
   for (let i = 0; i < 1000 && !vm.runInContext("__pureLiveTiktokGuest.feeds.has('87:')", ctx); i++) await new Promise(setImmediate);
   assert.equal(vm.runInContext("__pureLiveTiktokGuest.feeds.has('87:')", ctx), true, 'Official same-origin responses must be observed');
   assert.equal(vm.runInContext('__pureLiveTiktokGuest.responseSeq', ctx), 1);
-  console.log('Public guest contracts passed: four script syntax checks and five offline behavior regressions');
+  console.log('Public guest contracts passed: four script syntax checks and seven offline behavior regressions');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
