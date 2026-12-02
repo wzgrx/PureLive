@@ -107,14 +107,14 @@ ChatList（chat_list.dart）听 ChatFeed：
 属于 [D 弹幕](../README.md)。
 
 - 代码：`features/live_play/danmaku/`、`logic/room_controller.dart`
-- 进度：`███████████░░░░░░░░░` 53%
+- 进度：`█████████████░░░░░░░` 63%
 
 
 | 编号 | 任务 | 类型 | 状态 | 日期 | 提交 | 资料 |
 |---|---|---|---|---|---|---|
 | D04.1 | 弹幕性能和可读性：每帧最多刷新一次、聊天列表反转、昵称对比度 | 性能 | 完成 | 2026-10-02 | 463115797 | [设计或说明](D04.1-弹幕性能和可读性/README.md)、[任务书](D04.1-弹幕性能和可读性/brief.md)、[记录](D04.1-弹幕性能和可读性/record.md)、[真机验证](D04.1-弹幕性能和可读性/verify.md) |
 | D04.2 | 弹幕高峰滚动卡顿：大帧解码移出界面线程（B站/斗鱼/抖音/虎牙） | 性能 | 开发中 | — | — | [设计或说明](D04.2-弹幕高峰滚动卡顿/README.md)、[任务书](D04.2-弹幕高峰滚动卡顿/brief.md)、[记录](D04.2-弹幕高峰滚动卡顿/record.md)、[真机验证](D04.2-弹幕高峰滚动卡顿/verify.md) |
-| D04.3 | 抖音虎牙主线程解码 | 性能 | 开发中 | — | — | [设计或说明](D04.3-抖音虎牙主线程解码/README.md)、[任务书](D04.3-抖音虎牙主线程解码/brief.md)、[记录](D04.3-抖音虎牙主线程解码/record.md)、[真机验证](D04.3-抖音虎牙主线程解码/verify.md)、[合并审查](D04.3-抖音虎牙主线程解码/review.md) |
+| D04.3 | 抖音虎牙主线程解码 | 性能 | 待真机 | 2026-12-03 | 68c75ff05cfef7ecbed5c1bde98971a46682fcb3 | [设计或说明](D04.3-抖音虎牙主线程解码/README.md)、[任务书](D04.3-抖音虎牙主线程解码/brief.md)、[记录](D04.3-抖音虎牙主线程解码/record.md)、[真机验证](D04.3-抖音虎牙主线程解码/verify.md)、[合并审查](D04.3-抖音虎牙主线程解码/review.md) |
 
 ## 还没完成的
 
@@ -124,11 +124,5 @@ ChatList（chat_list.dart）听 ChatFeed：
   - 分支：ai/D04.2
   - 说明：渲染器不是瓶颈（R01.2 真机 jank 0）；根因是大帧在界面线程同步解码（B 站纯 Dart brotli、抖音 gzip+protobuf 批量）。机制一份放在 DanmakuSocketSession.decodeFrame，四个平台 onData 各包一层；行为不变，不加设置
   - 来源：用户反馈（2026-11-09）：弹幕多的时候弹幕滚动明显很卡
-- **D04.3 抖音虎牙主线程解码**（开发中，第一档，规模 中）
-  - 阶段：✓ 实际caller和压缩帧红回归 → ✓ 纯任务worker与分块派发 → 包级整仓及成品复验
-  - 接着做：完成两平台现有协议全回归、真实成品与整仓14门禁
-  - 分支：ai/A09.15-card-name-duration
-  - 说明：接D04.2；基线646B展开126KB/1000消息全UI，两个大帧actualcaller均illegalSend后静默UI回退。新实际调用链证明后台执行、ACK/消息数/离房保留；不修改FPS偏好，不宣称原机FPS实测。
-  - 来源：https://github.com/wzgrx/PureLive/issues/306；https://github.com/wzgrx/PureLive/issues/307
 
 <!-- docs:生成结束 -->

@@ -8088,61 +8088,61 @@ note = "5.6.3+5142正式交付；完整门禁、同源包/匿名下载及分层�
 id = "E02.20"
 title = "小红书平台账号"
 type = "平台"
-status = "开发中"
+status = "待真机"
 size = "小"
 tier = 1
 stages = ["账号入口", "Cookie 注入签名请求", "回归"]
-done = 3
-branch = "ai/V02.96-complete-backlog"
-next = "接V02.96：完善安全边界后统一门禁、构建和原生验收，登录态不使用真实凭据"
 from = "用户要求：平台账号增加小红书；小红书 HTTP API 有 Cookie 可以带 Cookie"
-note = "通用 Cookie 页；签名请求合并登录 Cookie，-100 时回退访客并跳过该值；user/selfinfo 核验显示未登录、已登录、登录过期。见 E02.20。"
-
+done = 3
+date = "2026-12-03"
+commit = "68c75ff05cfef7ecbed5c1bde98971a46682fcb3"
+note = "实现随5.8.0构建5152交付；新包与原生验收按本轮源码记录，未变场景继承单列原实跑源码，原设备与账号边界保留待真机。"
+next = "按verify.md在获授权的原设备复验；不以其他机器或游客状态代替原硬件和账号验收。"
 
 [[task]]
 id = "E02.19"
 title = "小红书表情解析"
 type = "平台"
-status = "开发中"
+status = "待真机"
 size = "小"
 tier = 1
 stages = ["代码表与素材", "sharp 压缩", "内置列表接入"]
-done = 3
-branch = "ai/V02.96-complete-backlog"
-next = "接V02.96：完善安全边界后统一门禁、构建和原生验收，登录态不使用真实凭据"
 from = "用户要求：小红书支持 emoji 解析；通过官方 redmoji/detail 获取表情，PNG/JPG 用 sharp 转 WebP 不改名，GIF 帧数必须一致，否则保留原始 GIF"
-note = "官方 detail 166 条，本地图 + 真实 CDN url；CDN 原名不改，PNG/JPEG 为 WebP 字节；GIF 帧数不一致即保留原图。见 E02.19。"
-
+done = 3
+date = "2026-12-03"
+commit = "68c75ff05cfef7ecbed5c1bde98971a46682fcb3"
+note = "实现随5.8.0构建5152交付；新包与原生验收按本轮源码记录，未变场景继承单列原实跑源码，原设备与账号边界保留待真机。"
+next = "按verify.md在获授权的原设备复验；不以其他机器或游客状态代替原硬件和账号验收。"
 
 [[task]]
 id = "E02.18"
 title = "小红书关键词搜索"
 type = "平台"
-status = "开发中"
+status = "待真机"
 size = "小"
 tier = 1
 stages = ["调查搜索接口", "广场快照筛选", "能力与测试"]
-done = 3
-branch = "ai/V02.96-complete-backlog"
-next = "接V02.96：完善安全边界后统一门禁、构建和原生验收，登录态不使用真实凭据"
 from = "用户要求：搜索接口不可用，修复"
-note = "游客搜索接口统一 -104；改为公开广场快照按标题/昵称/房间号过滤，能力标为 showcaseSnapshot。见 E02.18。"
-
+done = 3
+date = "2026-12-03"
+commit = "68c75ff05cfef7ecbed5c1bde98971a46682fcb3"
+note = "实现随5.8.0构建5152交付；新包与原生验收按本轮源码记录，未变场景继承单列原实跑源码，原设备与账号边界保留待真机。"
+next = "按verify.md在获授权的原设备复验；不以其他机器或游客状态代替原硬件和账号验收。"
 
 [[task]]
 id = "E02.17"
 title = "小红书 Catbus 签名对齐"
 type = "平台"
-status = "开发中"
+status = "待真机"
 size = "中"
 tier = 1
 stages = ["签名和游客激活移植", "直播请求与 RWP 对齐", "真实网络验证"]
-done = 3
-branch = "ai/V02.96-complete-backlog"
-next = "接V02.96：完善安全边界后统一门禁、构建和原生验收，登录态不使用真实凭据"
 from = "用户要求：小红书除播放地址、多码率、FLV 外完全参照 Catbus"
-note = "纯 Dart 字节级移植 Catbus 签名；播放链路保留。完整安全链/websectiga/webprofile 未移植，隔离实验证明当前接口不依赖；见 E02.17。"
-
+done = 3
+date = "2026-12-03"
+commit = "68c75ff05cfef7ecbed5c1bde98971a46682fcb3"
+note = "实现随5.8.0构建5152交付；新包与原生验收按本轮源码记录，未变场景继承单列原实跑源码，原设备与账号边界保留待真机。"
+next = "按verify.md在获授权的原设备复验；不以其他机器或游客状态代替原硬件和账号验收。"
 
 [[task]]
 id = "D01.38"
@@ -8792,71 +8792,72 @@ note = "5.7.4四组升级、八条贡献PR和同源十包已交付；新增三�
 id = "V02.96"
 title = "全量需求和贡献完善"
 type = "功能"
-status = "开发中"
+status = "待真机"
 size = "大"
 tier = 1
 from = "维护者2026-12-01要求全部PR和开放需求完善实现，补搜索链接，最后统一发一个版本"
 stages = ["清单和统一设计", "贡献PR和平台能力", "关注搜索和互动管理", "回放多画面和定时", "稳定性与跨端验证", "同源单版本发布"]
-done = 0
-branch = "ai/V02.96-complete-backlog"
-next = "最终入口复验、严格14门禁和同源客户端；外部受限能力如实保留"
-note = "35条issue、8条贡献PR含新增302；原7与299已合并，旧十包证据完整归档，302补修后重新冻结验收，只公开一个5.8.0。"
+done = 6
+date = "2026-12-03"
+commit = "68c75ff05cfef7ecbed5c1bde98971a46682fcb3"
+note = "实现随5.8.0构建5152交付；新包与原生验收按本轮源码记录，未变场景继承单列原实跑源码，原设备与账号边界保留待真机。"
+next = "按verify.md在获授权的原设备复验；不以其他机器或游客状态代替原硬件和账号验收。"
 
 [[task]]
 id = "Y01.52"
 title = "5.8.0全量功能统一发布"
 type = "发布"
-status = "开发中"
+status = "完成"
 size = "大"
 tier = 1
 from = "维护者要求全部需求和贡献完善后一次发布"
 stages = ["严格完整门禁冻结", "同源十包和实际验收", "合并发布及更新通道"]
-done = 0
-branch = "ai/V02.96-complete-backlog"
-next = "严格14成员门禁通过后推候选源码并构建十包"
-note = "新增302纳入同一正式版本；原私有十包未公开且已归档撤下，新冻结完整14门禁、十包与35issue关闭后才发布。"
-
+done = 3
+date = "2026-12-03"
+commit = "68c75ff05cfef7ecbed5c1bde98971a46682fcb3"
+note = "5.8.0构建5152已完成实际同源交付与两仓更新源回读；原35项issue和8项贡献保留既有实际闭环；新3项已回复关闭，正式5152下载入口另行补充。"
 
 [[task]]
 id = "A09.15"
 title = "卡片名称和时长"
 type = "界面"
-status = "开发中"
+status = "待真机"
 size = "中"
 tier = 1
 from = "维护者反馈关注卡片名称被时长挤占，要求开关与分字段滚动，修复后才发布5.8.0"
 stages = ["根因与名称宽度红回归", "布局设置与滚动生命周期", "多尺寸和全量门禁验收"]
-done = 2
-branch = "ai/A09.15-card-name-duration"
-next = "专项和16张真实图通过；待完整14成员门禁及5152同源十包，发布仍暂停"
-note = "旧布局188px卡片名称实测33.8px；三个字体倍率红回归确认；不触碰物理设备和更新JSON。"
-
+done = 3
+date = "2026-12-03"
+commit = "68c75ff05cfef7ecbed5c1bde98971a46682fcb3"
+note = "实现随5.8.0构建5152交付；新包与原生验收按本轮源码记录，未变场景继承单列原实跑源码，原设备与账号边界保留待真机。"
+next = "按verify.md在获授权的原设备复验；不以其他机器或游客状态代替原硬件和账号验收。"
 
 [[task]]
 id = "A09.16"
 title = "切换站点图片加载"
 type = "性能"
-status = "开发中"
+status = "待真机"
 size = "中"
 tier = 1
 from = "https://github.com/wzgrx/PureLive/issues/304；维护者要求修复后与新issues统一发布"
 stages = ["慢图队列实际红回归与上游核对", "请求所有权与有界调度", "回归和新成品验证"]
-done = 2
-branch = "ai/A09.15-card-name-duration"
-next = "真实Popular快切、共享/缓存/徽章保护均通过；待完整14和新source正常成品验证"
-note = "基线T0=052e全14通过但因新304/306/307暂停发布；Apple旧候选已取消，本地包未启动。4个loopback场景实际红、2个保护绿。"
-
+done = 3
+date = "2026-12-03"
+commit = "68c75ff05cfef7ecbed5c1bde98971a46682fcb3"
+note = "#304页面图片所有权、有界调度与共享缓存保护已随5152交付；真实HTTP和热门快切回归、完整14及正常成品验证通过，原设备网络场景待复验。"
+next = "按verify.md在获授权的原设备复验；不以其他机器或游客状态代替原硬件和账号验收。"
 
 [[task]]
 id = "D04.3"
 title = "抖音虎牙主线程解码"
 type = "性能"
-status = "开发中"
+status = "待真机"
 size = "中"
 tier = 1
 from = "https://github.com/wzgrx/PureLive/issues/306；https://github.com/wzgrx/PureLive/issues/307"
 stages = ["实际caller和压缩帧红回归", "纯任务worker与分块派发", "包级整仓及成品复验"]
-done = 2
-branch = "ai/A09.15-card-name-duration"
-next = "完成两平台现有协议全回归、真实成品与整仓14门禁"
-note = "接D04.2；基线646B展开126KB/1000消息全UI，两个大帧actualcaller均illegalSend后静默UI回退。新实际调用链证明后台执行、ACK/消息数/离房保留；不修改FPS偏好，不宣称原机FPS实测。"
+done = 3
+date = "2026-12-03"
+commit = "68c75ff05cfef7ecbed5c1bde98971a46682fcb3"
+note = "#306/#307纯数据worker、分块派发和零尺寸过期清理已随5152交付；实际caller、1783弹幕/141协议回归、完整14及成品验证通过，原报告设备FPS未实测。"
+next = "按verify.md在获授权的原设备复验；不以其他机器或游客状态代替原硬件和账号验收。"
