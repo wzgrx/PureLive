@@ -21,7 +21,12 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.runAsync(services.close);
       });
+      final timeOn = RoomCardAppearance.standard.copyWith(showLiveDuration: true);
+      expect(RoomCardAppearance.standard.showLiveDuration, isFalse);
+      expect(RoomCardAppearance.standard.textScrollTarget, RoomCardTextScrollTarget.none);
       var columns = 0;
+      var itemWidth = 0.0;
+      var extent = 0.0;
       await prepareQaFonts(tester);
       await tester.pumpWidget(
         ProviderScope(
@@ -39,17 +44,20 @@ void main() {
                         ref,
                         width: constraints.maxWidth,
                         spacing: 6,
-                        appearance: RoomCardAppearance.fromPreset(RoomCardPreset.standard),
+                        appearance: timeOn,
                         follows: true,
                         phone: true,
                       );
                       columns = geometry.columns;
+                      itemWidth = geometry.itemWidth;
+                      extent = geometry.extent;
                       return GridView.builder(
                         padding: const EdgeInsets.all(6),
                         gridDelegate: geometry.delegate(spacing: 6, mainSpacing: 6),
                         itemCount: 8,
-                        itemBuilder: (_, i) => const LiveRoomCard(
-                          data: RoomCardData(
+                        itemBuilder: (_, i) => LiveRoomCard(
+                          appearance: timeOn,
+                          data: const RoomCardData(
                             platformId: 'douyin',
                             title: '很长的直播标题与比赛信息',
                             anchorName: '特别长的昵称主播 한국어',
@@ -67,6 +75,23 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      void checkConfiguredGeometry() {
+        final first = find.byType(LiveRoomCard).first;
+        Finder field(String key) => find.descendant(of: first, matching: find.byKey(ValueKey(key)));
+        final card = tester.getRect(first);
+        final name = tester.getRect(field('room-card-anchor-name'));
+        final duration = tester.getRect(field('room-card-duration'));
+        final cover = tester.getRect(find.descendant(of: first, matching: find.byType(AspectRatio)).first);
+        expect(tester.widget<LiveRoomCard>(first).appearance, timeOn);
+        expect(card.width, closeTo(itemWidth, 0.01));
+        expect(card.height, closeTo(extent, 0.01));
+        expect(name.width, greaterThanOrEqualTo(card.width - 64));
+        expect(duration.width, greaterThan(0));
+        expect(duration.bottom, lessThanOrEqualTo(cover.bottom));
+        expect(duration.overlaps(name), isFalse);
+      }
+
+      checkConfiguredGeometry();
       final standard = columns;
       expect(standard, greaterThanOrEqualTo(2));
       await captureQaFrame(tester, 'follow-card-standard-${viewport.width.toInt()}');
@@ -76,6 +101,7 @@ void main() {
       expect(columns, lessThan(standard));
       if (viewport.width < 600) expect(columns, 1);
       expect(find.text('已播 2:31:18'), findsWidgets);
+      checkConfiguredGeometry();
       expect(services.store.settings.get(Settings.roomCardSize), 'standard');
       await captureQaFrame(tester, 'follow-card-large-${viewport.width.toInt()}');
       expect(tester.takeException(), isNull);

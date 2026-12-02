@@ -33,6 +33,18 @@ Map<String, Object?> _versionJson() =>
 
 Object? _releasesJson() => jsonDecode(File('../../assets/releases.json').readAsStringSync());
 
+/// The declared install identity, independent of the production fallbacks.
+({String version, int build}) _declaredInstalled() {
+  final declaration = RegExp(
+    r'^version: ([^\s+]+)\+([0-9]+)$',
+    multiLine: true,
+  ).firstMatch(File('pubspec.yaml').readAsStringSync());
+  if (declaration == null) throw const FormatException('Missing pubspec version and build');
+  return (version: declaration.group(1)!, build: int.parse(declaration.group(2)!));
+}
+
+int get _offeredBuild => appBuild + 1;
+
 /// A feed with fixed answers; [latest] null means no source answered.
 final class _FakeFeed extends UpdateFeed {
   new({this.info, this.history}) : super(NoNetworkHttp(), githubOrigin: false, platform: 'android');
@@ -57,7 +69,7 @@ final class _FakeFeed extends UpdateFeed {
 UpdateInfo _newer() => UpdateInfo.fromJson({
   ..._versionJson(),
   'version': '9.0.0',
-  'build_number': appBuild + 1,
+  'build_number': _offeredBuild,
   'version_desc': '## 新功能\n- **更快**的播放',
   'platforms': const <String, Object?>{},
 }, platform: 'android');
@@ -66,17 +78,18 @@ List<ReleaseInfo> _historyWith9() => [
   ReleaseInfo(
     version: '9.0.0',
     date: '2027-01-01',
+    buildNumber: _offeredBuild,
     changelog: '# v9\n- 改进',
     files: [
       for (final abi in ['arm64-v8a', 'armeabi-v7a', 'x86_64'])
         ReleaseFile(
-          name: 'PureLive-9.0.0-${pubspecBuild + 1}-android-$abi-release.apk',
+          name: 'PureLive-9.0.0-$_offeredBuild-android-$abi-release.apk',
           size: '100mb',
           sizeBytes: 3000,
           sha256: '0f378acebd51c8b1fca222ee057b87b8de674e9aaaad845d7ff4a1e177117b36',
           downloads: 1,
           url:
-              'https://github.com/wzgrx/pure_live/releases/download/v9.0.0/PureLive-9.0.0-${pubspecBuild + 1}-android-$abi-release.apk',
+              'https://github.com/wzgrx/pure_live/releases/download/v9.0.0/PureLive-9.0.0-$_offeredBuild-android-$abi-release.apk',
         ),
     ],
   ),
@@ -146,10 +159,17 @@ Future<(AppServices, List<String>)> _pump(
 
 void main() {
   test("the installed version is pubspec.yaml's", () {
-    final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(RegExp(r'^version: (\S+)$', multiLine: true).firstMatch(pubspec)!.group(1), '$pubspecVersion+$pubspecBuild');
-    expect(appVersion, pubspecVersion);
-    expect(appBuild, pubspecBuild);
+    final expected = _declaredInstalled();
+    expect(
+      (pubspecVersion, pubspecBuild),
+      (expected.version, expected.build),
+      reason: 'fallback identity follows pubspec',
+    );
+    expect(
+      (appVersion, appBuild),
+      (expected.version, expected.build),
+      reason: 'Flutter compiled the declared identity',
+    );
   });
 
   // The update files offer the latest release: this tree's once its
@@ -158,8 +178,8 @@ void main() {
   test('reads the repository update files as 3.x does', () {
     final android = UpdateInfo.fromJson(_versionJson(), platform: 'android');
     final offered = android.version;
-    expect(isNewerVersion(offered, pubspecVersion), isFalse, reason: 'never ahead of this tree');
-    if (offered == pubspecVersion) expect(android.buildNumber, pubspecBuild);
+    final installed = _declaredInstalled();
+    expect(android.newerThan(installed.version, installed.build), isFalse, reason: 'never ahead of this tree');
     expect(android.androidAbis, {'arm64-v8a', 'armeabi-v7a', 'x86_64'});
     expect(android.isNewer, isFalse);
     // A platform block overrides the top level; the release is on Linux,
@@ -251,13 +271,9 @@ void main() {
     expect(find.byType(KeyboardScrollArea), findsNothing);
 
     // The mirrors are folded under "选择下载源" (U.12b c7).
-    final first = find.byKey(
-      const ValueKey('version-source-PureLive-9.0.0-${pubspecBuild + 1}-android-arm64-v8a-release.apk-0'),
-    );
+    final first = find.byKey(ValueKey('version-source-PureLive-9.0.0-$_offeredBuild-android-arm64-v8a-release.apk-0'));
     expect(first, findsNothing);
-    final sources = find.byKey(
-      const ValueKey('version-sources-PureLive-9.0.0-${pubspecBuild + 1}-android-arm64-v8a-release.apk'),
-    );
+    final sources = find.byKey(ValueKey('version-sources-PureLive-9.0.0-$_offeredBuild-android-arm64-v8a-release.apk'));
     await tester.ensureVisible(sources);
     await tester.tap(sources);
     await tester.pumpAndSettle();
@@ -293,7 +309,7 @@ void main() {
       ],
     );
     final download = find.byKey(
-      const ValueKey('version-download-PureLive-9.0.0-${pubspecBuild + 1}-android-arm64-v8a-release.apk'),
+      ValueKey('version-download-PureLive-9.0.0-$_offeredBuild-android-arm64-v8a-release.apk'),
     );
     await tester.ensureVisible(download);
     await tester.tap(download);
@@ -304,7 +320,7 @@ void main() {
       await tester.pump();
     }
     expect(install, findsOneWidget);
-    final file = File('${temp.path}/PureLive-9.0.0-${pubspecBuild + 1}-android-arm64-v8a-release.apk');
+    final file = File('${temp.path}/PureLive-9.0.0-$_offeredBuild-android-arm64-v8a-release.apk');
     expect(file.lengthSync(), 3000);
     expect(http.urls.single, startsWith('https://cdn.gh-proxy.org/'));
     await tester.tap(find.byKey(const ValueKey('update-download-install')));
@@ -317,7 +333,7 @@ void main() {
     final feed = _FakeFeed();
     await _pump(tester, const VersionPage(route: RouteArgs(RoutePath.kVersionPage)), feed);
     expect(find.text('更新信息获取失败'), findsOneWidget);
-    feed.info = const UpdateInfo(version: appVersion, buildNumber: pubspecBuild);
+    feed.info = UpdateInfo(version: appVersion, buildNumber: appBuild);
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
     expect(feed.checks, 2);
@@ -366,7 +382,7 @@ void main() {
     expect(tester.widget<IgnorePointer>(blocker).ignoring, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
     foundUpdate.value = null;
-    pending.complete(const UpdateInfo(version: '10.0.0', buildNumber: 6000));
+    pending.complete(UpdateInfo(version: '10.0.0', buildNumber: _offeredBuild + 1));
     await tester.pumpAndSettle();
     expect(foundUpdate.value, isNull);
   });
@@ -375,9 +391,9 @@ void main() {
     final feed = _FakeFeed(info: _newer(), history: _historyWith9());
     await _pump(tester, const VersionPage(route: RouteArgs(RoutePath.kVersionPage)), feed);
     expect(find.byKey(const ValueKey('version-packages')), findsOneWidget);
-    feed.info = const UpdateInfo(
+    feed.info = UpdateInfo(
       version: '10.0.0',
-      buildNumber: 6000,
+      buildNumber: _offeredBuild + 1,
       releaseUrl: 'https://github.com/o/r/releases/tag/v10.0.0',
     );
     await tester.tap(find.byKey(const ValueKey('version-refresh')));
@@ -526,29 +542,29 @@ void main() {
         overrides: [nativePackageTitleProvider.overrideWithValue('arch_arm32')],
       );
       expect(find.text('下载文件 · Android'), findsOneWidget);
-      const arm64 = 'PureLive-9.0.0-${pubspecBuild + 1}-android-arm64-v8a-release.apk';
-      const arm32 = 'PureLive-9.0.0-${pubspecBuild + 1}-android-armeabi-v7a-release.apk';
+      final arm64 = 'PureLive-9.0.0-$_offeredBuild-android-arm64-v8a-release.apk';
+      final arm32 = 'PureLive-9.0.0-$_offeredBuild-android-armeabi-v7a-release.apk';
       // Three packages in 3.x's order, each with its own button.
       final names = ['ARM64 (64位)', 'ARM32 (通用)', 'x86_64 (Arch)'];
       final tops = [for (final name in names) tester.getTopLeft(find.text(name)).dy];
       expect(tops, [...tops]..sort());
       expect(find.text('下载并安装'), findsNWidgets(3));
       final title = tester.getRect(find.text('ARM64 (64位)'));
-      final install = tester.getRect(find.byKey(const ValueKey('version-download-$arm64')));
+      final install = tester.getRect(find.byKey(ValueKey('version-download-$arm64')));
       expect(install.left, greaterThan(title.right));
       expect(install.height, greaterThanOrEqualTo(48));
       // "本机" only on this device's package.
-      expect(find.byKey(const ValueKey('version-native-$arm32')), findsOneWidget);
-      expect(find.byKey(const ValueKey('version-native-$arm64')), findsNothing);
+      expect(find.byKey(ValueKey('version-native-$arm32')), findsOneWidget);
+      expect(find.byKey(ValueKey('version-native-$arm64')), findsNothing);
       expect(find.text('本机'), findsOneWidget);
       // 18 mirrors and the address itself, folded.
       expect(find.text('选择下载源（18 个）'), findsNWidgets(3));
-      expect(find.byKey(const ValueKey('version-source-$arm64-0')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('version-sources-$arm64')));
+      expect(find.byKey(ValueKey('version-source-$arm64-0')), findsNothing);
+      await tester.tap(find.byKey(ValueKey('version-sources-$arm64')));
       await tester.pumpAndSettle();
       expect(find.text('下载源 1'), findsOneWidget);
       expect(find.text('GitHub 官方源'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('version-source-$arm64-2')));
+      await tester.tap(find.byKey(ValueKey('version-source-$arm64-2')));
       await tester.pumpAndSettle();
       // The mirror's dialog: which package and mirror, the file, then the
       // three ways in order, "取消" at the bottom.
@@ -673,7 +689,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('下载安装包'), findsOneWidget);
       expect(
-        find.text('是否下载“PureLive-9.0.0-${pubspecBuild + 1}-android-arm64-v8a-release.apk”（100mb）？下载完成后会打开安装。'),
+        find.text('是否下载“PureLive-9.0.0-$_offeredBuild-android-arm64-v8a-release.apk”（100mb）？下载完成后会打开安装。'),
         findsOneWidget,
       );
       final cancel = tester.getRect(find.byKey(const ValueKey('release-download-cancel')));
