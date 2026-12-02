@@ -589,6 +589,52 @@ void main() {
       expect(XiaohongshuApi.resolution(streams, qualities.last).lines.single.lineId, 'flv:live-source-play:hevc');
     });
 
+    test('backup_urls add every usable address as a line; invalid and repeated ones are left out', () {
+      final state = _state();
+      _editStreams(state, (config) {
+        final first = _row(config, 0);
+        first['backup_urls'] = [
+          'http://live-source-play-bak-a.xhscdn.com/live/$_live.flv',
+          'http://live-source-play-bak-b.xhscdn.com/live/$_live.flv',
+          'http://127.0.0.1/live/$_live.flv',
+          42,
+          'http://live-source-play-bak-a.xhscdn.com/live/$_live.flv',
+        ];
+      });
+      final streams = _streams(state);
+      expect(streams, hasLength(6));
+      final resolution = XiaohongshuApi.resolution(streams, XiaohongshuApi.qualities(streams).single);
+      expect(
+        resolution.lines.map((line) => line.url),
+        containsAll([
+          'http://live-source-play-bak-a.xhscdn.com/live/$_live.flv',
+          'http://live-source-play-bak-b.xhscdn.com/live/$_live.flv',
+        ]),
+      );
+      expect(resolution.lines, hasLength(6));
+    });
+
+    test('streams rows carry backup_urls too', () {
+      final state = _state();
+      _editStreams(state, (config) {
+        config['h264'] = <Object?>[];
+        config['h265'] = <Object?>[];
+        config['streams'] = [
+          {
+            'codec': 'h264',
+            'master_url': 'http://live-source-play.xhscdn.com/live/backup-stream.flv',
+            'quality_type': 'HD',
+            'quality_type_name': '原画',
+            'backup_urls': ['http://live-source-play-bak-tx.xhscdn.com/live/backup-stream.flv'],
+          },
+        ];
+      });
+      final streams = _streams(state);
+      expect(streams, hasLength(2));
+      final resolution = XiaohongshuApi.resolution(streams, XiaohongshuApi.qualities(streams).single);
+      expect(resolution.lines.map((line) => line.lineId), ['flv:live-source-play', 'flv:live-source-play-bak-tx']);
+    });
+
     test('repeated hosts get numbered line ids', () {
       final state = _state();
       _editStreams(state, (config) {

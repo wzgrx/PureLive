@@ -43,6 +43,77 @@ abstract final class XiaohongshuDirectory {
     return areas.isEmpty ? const [] : [LiveCategory(id: 'live', name: '小红书', children: areas)];
   }
 
+  /// Rooms of a feed snapshot whose title, streamer name or room id contains
+  /// [keyword] (case ignored), at most [limit]. The public feed is the only
+  /// guest-readable showcase; the keyword search endpoint requires a login.
+  static List<LiveRoom> matching(List<LiveRoom> rooms, String keyword, {int limit = 100}) {
+    final needle = keyword.trim().toLowerCase();
+    if (needle.isEmpty || limit < 1) return const [];
+    final result = <LiveRoom>[];
+    final seen = <String>{};
+    for (final room in rooms) {
+      if (!seen.add(room.roomId)) continue;
+      if ('${room.title}\n${room.nick}\n${room.roomId}'.toLowerCase().contains(needle)) {
+        result.add(room);
+        if (result.length >= limit) break;
+      }
+    }
+    return List.unmodifiable(result);
+  }
+
+  /// One page of the signed user search. Only live users become rooms:
+  /// `live_info.status == 2`, with `room_id`, `start_time` and the stream URL.
+  /// [limit] caps the rooms returned; the server's `has_more` is returned too.
+  static ({List<LiveRoom> rooms, bool hasMore}) searchUsers(String body, {int limit = 100}) {
+    if (body.length > 2 * 1024 * 1024) throw const ApiChanged('xiaohongshu', 'user search response too large');
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(body);
+    } on FormatException {
+      throw const ApiChanged('xiaohongshu', 'user search response is not JSON');
+    }
+    final root = _map(decoded);
+    final code = jsonInt(root['code']);
+    if (root['success'] != true || code != 1000 || root['data'] is! Map) {
+      throw ApiChanged('xiaohongshu', 'user search refused (${code ?? 'unknown'})');
+    }
+    final data = _map(root['data']);
+    final values = data['users'];
+    if (values is! List || values.length > 200) throw const ApiChanged('xiaohongshu', 'missing users');
+    final rooms = <LiveRoom>[];
+    final seen = <String>{};
+    for (final value in values) {
+      if (rooms.length >= limit) break;
+      final user = _map(value);
+      final live = _map(user['live_info']);
+      if (jsonInt(live['status']) != 2) continue;
+      final id = jsonString(live['room_id']) ?? '';
+      if (!XiaohongshuApi.isRoomId(id) || !seen.add(id)) continue;
+      final name = jsonString(user['name']) ?? '';
+      final image = normalizeImageUrl(jsonString(user['image']) ?? '');
+      final started = jsonInt(live['start_time']);
+      final startedAt = started != null && started > 0
+          ? DateTime.fromMillisecondsSinceEpoch(started, isUtc: true)
+          : null;
+      rooms.add(
+        LiveRoom(
+          platform: 'xiaohongshu',
+          roomId: id,
+          userId: jsonString(live['user_id']) ?? jsonString(user['id']),
+          title: name,
+          nick: name,
+          avatar: image,
+          cover: image,
+          link: XiaohongshuApi.roomUrl(id).toString(),
+          followers: jsonString(user['fans']) ?? '0',
+          startedAt: startedAt,
+          liveStatus: LiveStatus.live,
+        ),
+      );
+    }
+    return (rooms: List.unmodifiable(rooms), hasMore: data['has_more'] == true);
+  }
+
   /// A feed carries a score on each row. The endpoint is inclusive at the
   /// tail: a repeated final score terminates paging, even if it repeats a
   /// room. Never fabricate a page number or infer exhaustion from row count.

@@ -116,7 +116,7 @@ final class PlatformDeps {
     required this.cookies,
     required this.store,
     this.twitchFallbacks = const [],
-    this.xiaohongshuGuest,
+    this.xiaohongshuRoomApi,
     this.kickApi,
     this.iptv,
     this.videoCodecs = _engineVideoCodecs,
@@ -140,9 +140,9 @@ final class PlatformDeps {
   /// headless WebView).
   final List<LiveHttp> twitchFallbacks;
 
-  /// Read-only Xiaohongshu visitor bootstrap, absent in background isolates
-  /// and shells without a WebView backend.
-  final XiaohongshuGuest? xiaohongshuGuest;
+  /// The pure-HTTP Xiaohongshu API (room info, feed, categories, RWP token).
+  /// Absent only in background isolates that need no directory or chat.
+  final XiaohongshuRoomApi? xiaohongshuRoomApi;
 
   /// The transport of Kick's API: HTTP/2 (`Http2LiveHttp`), since kick.com
   /// refuses every HTTP/1.1 client from 2026-10 (S02.4; Android's system TLS
@@ -206,7 +206,9 @@ SiteRegistry buildSiteRegistry(PlatformDeps deps) {
     SiteIds.missevan: () => MissevanSite(http),
     SiteIds.inke: () => InkeSite(http, preferH264: preferH264),
     SiteIds.kilakila: () => KilakilaSite(http),
-    SiteIds.xiaohongshu: () => XiaohongshuSite(http, guest: deps.xiaohongshuGuest),
+    // The share page uses the same transport as the API: Android's system
+    // TLS when the room API has it, dart:io elsewhere.
+    SiteIds.xiaohongshu: () => XiaohongshuSite(deps.xiaohongshuRoomApi?.http ?? http, roomApi: deps.xiaohongshuRoomApi),
     SiteIds.niconico: () => NiconicoSite(http, proxy: deps.proxy),
     SiteIds.weibo: () => WeiboSite(http),
     SiteIds.showroom: () => ShowroomSite(http),
@@ -258,9 +260,9 @@ DanmakuRegistry buildDanmakuRegistry(PlatformDeps deps, SiteRegistry sites) {
     SiteIds.bilibili: () => BilibiliDanmakuConnection(proxy: proxy, connector: connector(SiteIds.bilibili)),
     SiteIds.douyu: () => DouyuDanmakuConnection(proxy: proxy, connector: connector(SiteIds.douyu)),
     SiteIds.huya: () => HuyaDanmakuConnection(proxy: proxy, connector: connector(SiteIds.huya)),
-    if (deps.xiaohongshuGuest case final guest?)
+    if (deps.xiaohongshuRoomApi case final api?)
       SiteIds.xiaohongshu: () =>
-          XiaohongshuDanmakuConnection(guest: guest, proxy: proxy, connector: connector(SiteIds.xiaohongshu)),
+          XiaohongshuDanmakuConnection(api: api, proxy: proxy, connector: connector(SiteIds.xiaohongshu)),
     // The room's DouyinDanmakuArgs carry `refresh` (B-5), set by DouyinSite.
     SiteIds.douyin: () => DouyinDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.douyin)),
     SiteIds.kuaishou: () => KuaishouDanmakuConnection(http: http),

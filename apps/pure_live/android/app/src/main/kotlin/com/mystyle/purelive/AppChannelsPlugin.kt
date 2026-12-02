@@ -39,14 +39,11 @@ import javax.crypto.spec.GCMParameterSpec
  * - `pure_live/text_codec`: GBK playlists (IPTV);
  * - `pure_live/multicast_lock`: the Wi-Fi multicast lock of DLNA discovery;
  * - `pure_live/live_alerts`: `post` "开播提醒" ([LiveAlerts], O01.1).
- * - `pure_live/xiaohongshu_guest`: isolated visitor initialization; this one
- *   needs the attached activity and is cancelled when it detaches.
  */
 internal class AppChannelsPlugin : FlutterPlugin, ActivityAware {
     private val channels = mutableListOf<MethodChannel>()
     private var executor: ExecutorService? = null
     private var multicastLock: WifiManager.MulticastLock? = null
-    private var xiaohongshuGuest: XiaohongshuGuestChannel? = null
     private var activity: Activity? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -54,9 +51,6 @@ internal class AppChannelsPlugin : FlutterPlugin, ActivityAware {
         executor = pool
         val context = binding.applicationContext
         val messenger = binding.binaryMessenger
-        val visitor = XiaohongshuGuestChannel { activity }
-        xiaohongshuGuest = visitor
-        channel(messenger, "pure_live/xiaohongshu_guest", visitor::handle)
         channel(messenger, "pure_live/secret_cipher") { call, result ->
             background(pool, result) { SecretCipherChannel.handle(call) }
         }
@@ -86,8 +80,6 @@ internal class AppChannelsPlugin : FlutterPlugin, ActivityAware {
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-        xiaohongshuGuest?.dispose()
-        xiaohongshuGuest = null
         channels.forEach { it.setMethodCallHandler(null) }
         channels.clear()
         executor?.shutdownNow()
@@ -98,7 +90,6 @@ internal class AppChannelsPlugin : FlutterPlugin, ActivityAware {
     override fun onAttachedToActivity(binding: ActivityPluginBinding) { activity = binding.activity }
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) = onAttachedToActivity(binding)
     override fun onDetachedFromActivity() {
-        xiaohongshuGuest?.dispose()
         activity = null
     }
     override fun onDetachedFromActivityForConfigChanges() = onDetachedFromActivity()
@@ -221,8 +212,19 @@ internal object SecretCipherChannel {
  * reachable, so the channel cannot be used to reach arbitrary addresses.
  */
 internal object NativeHttpChannel {
-    /** Twitch GraphQL (3.x) and Kick's API (UPGRADES X-1, M4.34: Cloudflare refuses dart:io's TLS there). */
-    private val ALLOWED_HOSTS = setOf("gql.twitch.tv", "kick.com")
+    /**
+     * Twitch GraphQL (3.x), Kick's API (UPGRADES X-1, M4.34: Cloudflare refuses dart:io's TLS
+     * there) and Xiaohongshu's web API (its gateway answers dart:io activation with 200 + code:-1).
+     */
+    private val ALLOWED_HOSTS =
+        setOf(
+            "gql.twitch.tv",
+            "kick.com",
+            "edith.xiaohongshu.com",
+            "as.xiaohongshu.com",
+            "live-room.xiaohongshu.com",
+            "www.xiaohongshu.com",
+        )
     private const val MAX_RESPONSE_BYTES = 8 * 1024 * 1024
     private val DISALLOWED_HEADERS = setOf(
         "accept-encoding",

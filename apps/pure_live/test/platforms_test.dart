@@ -17,17 +17,6 @@ import 'package:pure_live/platform/native_http.dart';
 
 import 'support.dart';
 
-final class _XiaohongshuVisitor implements XiaohongshuGuest {
-  @override
-  Future<String> categories({CancelToken? cancel}) => throw UnimplementedError();
-  @override
-  Future<String> directory({required String category, required String cursor, CancelToken? cancel}) =>
-      throw UnimplementedError();
-  @override
-  Future<XiaohongshuPushIdentity> pushIdentity(String roomId, {bool refresh = false, CancelToken? cancel}) =>
-      throw UnimplementedError();
-}
-
 /// A fake FC2 control socket replaying the recorded server frames of
 /// fixtures/fc2live/control/S04-control.
 final class _Fc2Socket implements SocketChannel {
@@ -60,24 +49,24 @@ final class _Fc2Socket implements SocketChannel {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('Xiaohongshu directory and chat share the injected visitor; isolates keep link playback', () async {
+  test('Xiaohongshu directory and chat share the injected HTTP API; isolates keep link playback', () async {
     final services = await testServices();
     addTearDown(services.close);
-    final guest = _XiaohongshuVisitor();
+    final api = XiaohongshuRoomApi(services.http);
     final deps = PlatformDeps(
       http: services.http,
       proxy: services.proxy,
       cookies: services.cookies,
       store: services.store,
-      xiaohongshuGuest: guest,
+      xiaohongshuRoomApi: api,
     );
     final sites = buildSiteRegistry(deps);
     final adapter = sites.of(SiteIds.xiaohongshu) as XiaohongshuSite;
     final registry = buildDanmakuRegistry(deps, sites);
     final connection = registry.connectionFor(SiteIds.xiaohongshu) as XiaohongshuDanmakuConnection;
     addTearDown(connection.close);
-    expect(adapter.guest, same(guest));
-    expect(connection.guest, same(guest));
+    expect(adapter.roomApi, same(api));
+    expect(connection.api, same(api));
     expect(registry.supports(SiteIds.xiaohongshu), isTrue);
     expect(services.danmaku.supports(SiteIds.xiaohongshu), isFalse);
   });

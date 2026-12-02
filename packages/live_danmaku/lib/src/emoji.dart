@@ -10,7 +10,7 @@ import 'package:meta/meta.dart';
 /// 3.x reads four platforms' lists: Bilibili, Douyin, Douyu and Huya.
 /// Kuaishou's list (keyed by the code like Bilibili's, with `url` and
 /// `local_file`) is read too since M13.16; 3.x bundled it without reading
-/// it. Other platforms (CC has a list file too, but no chat here) give
+/// it. Xiaohongshu's R/H codes use the same shape. Other platforms (CC has a list file too, but no chat here) give
 /// emoticons without keys or files, so none of them is shown.
 @immutable
 final class DanmakuEmoji {
@@ -45,6 +45,7 @@ final class DanmakuEmoji {
           localFile: text(json['local_file']),
         );
       case SiteIds.kuaishou:
+      case SiteIds.xiaohongshu:
         return DanmakuEmoji(
           primaryKey: fallbackKey,
           text: fallbackKey,
