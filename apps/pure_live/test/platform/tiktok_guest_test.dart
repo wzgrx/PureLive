@@ -47,6 +47,93 @@ Map<String, Object?> categories() => {
   ],
 };
 void main() {
+  test('native feed fallback preserves the exact observed request and public room identities', () async {
+    final http = _Http()
+      ..response = {
+        'status_code': 0,
+        'data': [
+          {
+            'data': {
+              'status': 2,
+              'id_str': room,
+              'title': 'Live',
+              'user_count': 42,
+              'owner': {'display_id': 'creator', 'id_str': '7700000000000000002', 'nickname': 'Creator'},
+              'stream_url': {'private': 'not-persisted'},
+            },
+          },
+        ],
+        'extra': {'has_more': true},
+      };
+    const url = 'https://www.tiktok.com/webcast/feed/?channel_id=87&related_live_tag=&msToken=synthetic%2Fvalue';
+    final guest = WebViewTikTokGuest(
+      http: http,
+      proxy: const FixedProxyPolicy(),
+      page: ({required site, required page, required capture, required script, cancel}) async => {
+        'kind': 'native_request',
+        'location': url,
+        'headers': {'origin': 'https://www.tiktok.com', 'cookie': 'ttwid=synthetic'},
+      },
+    );
+    final value = await guest.directory();
+    expect(value.rooms.single.roomId, 'creator');
+    expect(value.rooms.single.broadcastId, room);
+    expect(value.rooms.single.link, 'https://www.tiktok.com/@creator/live');
+    expect(value.hasMore, isFalse);
+    expect(http.requests.single.url.toString(), url);
+    expect(http.requests.single.followRedirects, isFalse);
+    expect(jsonEncode(WebViewTikTokGuest.projectFeed(http.response)), isNot(contains('not-persisted')));
+  });
+  test('native feed fallback rejects a different category or duplicate channel before HTTP', () async {
+    final http = _Http();
+    var location = 'https://www.tiktok.com/webcast/feed/?channel_id=87';
+    final guest = WebViewTikTokGuest(
+      http: http,
+      proxy: const FixedProxyPolicy(),
+      page: ({required site, required page, required capture, required script, cancel}) async => {
+        'kind': 'native_request',
+        'location': location,
+        'headers': {'origin': 'https://www.tiktok.com'},
+      },
+    );
+    const category = LiveArea(platform: 'tiktok', areaType: 'gaming', areaId: 'Example Game', areaName: 'Example Game');
+    await expectLater(guest.directory(category: category), throwsA(isA<ApiChanged>()));
+    expect(http.requests, isEmpty);
+    location = 'https://www.tiktok.com/webcast/feed/?channel_id=87&channel_id=87';
+    await expectLater(guest.directory(), throwsA(isA<ApiChanged>()));
+    expect(http.requests, isEmpty);
+  });
+  test('native feed projection distinguishes an actual empty feed from missing live identities', () {
+    expect(WebViewTikTokGuest.projectFeed({'status_code': 0, 'data': <Object?>[]})['rooms'], isEmpty);
+    expect(
+      () => WebViewTikTokGuest.projectFeed({
+        'status_code': 0,
+        'data': [
+          {
+            'data': {
+              'status': 2,
+              'owner': {'display_id': 'creator'},
+            },
+          },
+        ],
+      }),
+      throwsA(isA<ApiChanged>()),
+    );
+    final value = WebViewTikTokGuest.projectFeed({
+      'status_code': 0,
+      'data': [
+        {
+          'data': {
+            'status': 2,
+            'id_str': room,
+            'owner': {'display_id': 'creator'},
+            'age_restricted': 1,
+          },
+        },
+      ],
+    });
+    expect(TikTokGuestApi.directory(value, page: 1).rooms.single.danmakuData, isNull);
+  });
   test('native bridge object-keyed categories preserve the real official tags', () async {
     final guest = WebViewTikTokGuest(
       http: _Http(),

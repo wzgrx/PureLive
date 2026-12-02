@@ -12,10 +12,55 @@
   },
   "artifact": {
     "file": "libmpv_x86_64.zip",
-    "sha256": "0ec1d8028215391c62134ddef4d6939f05e3e4b062cc2d7f6a432aeb0faf9ea6"
+    "sha256": "9b5516ca355e3a0f158e38f1c556c15dd2b00ad9e9b7cf7164314635a7257664",
+    "library_sha256": "67dcb1a78635b916385130192999bf691065e91fad6e1359d5c2e056ccbf00ad",
+    "tag": "native-libmpv-0.42.0-ff9.1-linux-b3"
   },
   "mpv_license": "GPL-2.0-or-later",
   "ffmpeg_gpl_components": false,
   "maximum_glibc": "2.28",
-  "system_ca_patch_sha256": "02b1d236ed0551a224fe35a00aaa76f8b086e9d29b49e35b1de1caf69094990d"
+  "system_ca_patch_sha256": "02b1d236ed0551a224fe35a00aaa76f8b086e9d29b49e35b1de1caf69094990d",
+  "optional_runtime": {
+    "pipewire": {
+      "headers_tag": "0.3.57",
+      "headers_commit": "49f1c2038fb7b5249affa56709b117a2a8603b52",
+      "headers_url": "https://github.com/PipeWire/pipewire/archive/49f1c2038fb7b5249affa56709b117a2a8603b52.tar.gz",
+      "headers_archive_sha256": "83a444d896335bff577429c16f731439ab86e10ffba994016c937f02a138a3f4",
+      "runtime_minimum": "0.3.57",
+      "runtime_verified": "1.6.8",
+      "loading": "optional dlopen; 36 exported functions; header inline API retained",
+      "patch_sha256": "1efb73b8ac9bcb1fdcc2a198505596859afce11f4cfff5486bb5535fb0256aa6",
+      "runtime_library_bundled": false,
+      "hard_dependency": false,
+      "direct_pcm_frequency_hz": 440,
+      "pulse_fallback_cases": [
+        "missing-library",
+        "missing-symbols",
+        "old-version",
+        "no-daemon",
+        "no-sink"
+      ]
+    },
+    "nvdec": {
+      "headers_tag": "n11.1.5.4",
+      "headers_url": "https://github.com/FFmpeg/nv-codec-headers/releases/download/n11.1.5.4/nv-codec-headers-11.1.5.4.tar.gz",
+      "headers_archive_sha256": "3651b887e2ada1d71b579b3dea22a7fda74e44919cf70dcff79b5b17fadc2078",
+      "minimum_linux_driver": "470.57.02",
+      "decode_only": true,
+      "nvenc_enabled": false,
+      "driver_libraries_bundled": false,
+      "physical_gpu_execution_verified": false
+    }
+  },
+  "build_script_sha256": "c6694f41698708756ad72a042303eac9c9233823fa956957356dbda9e16410fb",
+  "header_preparation_sha256": "3aa3ed04bcff2f27ba88d6d0d50f2d7537f90503025560d4c07b25a8e89ec065",
+  "runtime_probe_sha256": "201e9b2891d62f7f5814d6e453011d299277d28ad2f2af6aa27594b2712392d5",
+  "verification": {
+    "maximum_glibc": "2.28",
+    "hard_pipewire_cuda_nvcuvid_dependencies": false,
+    "unresolved_pw_symbols": false,
+    "unknown_tls_ca_rejected": true,
+    "explicit_tls_ca_accepted": true,
+    "original_reporter_hardware_verified": false
+  }
 }

@@ -5,6 +5,55 @@ import 'package:live_player/live_player.dart';
 import 'package:media_kit/media_kit.dart';
 
 void main() {
+  test('issue300: Linux output remains embedded for every external output choice', () {
+    for (final driver in ['gpu', 'gpu-next', 'x11', 'xv', 'vdpau', 'vaapi', 'dmabuf-wayland', 'libmpv', 'invalid']) {
+      final config = MpvEngineConfig(platform: MpvPlatform.linux, customOutput: true, videoOutputDriver: driver);
+      expect(config.videoOutput, 'libmpv', reason: driver);
+    }
+    expect(const MpvEngineConfig(platform: MpvPlatform.linux).videoOutput, 'libmpv');
+    expect(
+      const MpvEngineConfig(platform: MpvPlatform.linux, customOutput: true, videoOutputDriver: 'null').videoOutput,
+      'null',
+    );
+  });
+  test('issue300: Linux copy decoders do not require native display interop', () {
+    expect(const MpvEngineConfig(platform: MpvPlatform.linux).preferredHardwareDecoder, 'auto-copy');
+    for (final pair in {
+      'auto': 'auto-copy',
+      'auto-safe': 'auto-copy',
+      'yes': 'auto-copy',
+      'auto-copy': 'auto-copy',
+      'vaapi': 'vaapi-copy',
+      'vaapi-copy': 'vaapi-copy',
+      'nvdec': 'nvdec-copy',
+      'nvdec-copy': 'nvdec-copy',
+      'cuda': 'cuda-copy',
+      'vdpau': 'vdpau-copy',
+      'vulkan': 'vulkan-copy',
+      'no': 'no',
+      'd3d11va': 'auto-copy',
+    }.entries) {
+      expect(
+        MpvEngineConfig(
+          platform: MpvPlatform.linux,
+          customOutput: true,
+          hardwareDecoder: pair.key,
+        ).preferredHardwareDecoder,
+        pair.value,
+      );
+    }
+    const software = MpvEngineConfig(platform: MpvPlatform.linux, hardwareDecoding: false);
+    expect(software.preferredHardwareDecoder, 'no');
+    expect(software.hardwareVideoOutput, isTrue, reason: 'software decoding may still use an embedded GL texture');
+    expect(
+      const MpvEngineConfig(
+        platform: MpvPlatform.linux,
+        customOutput: true,
+        videoOutputDriver: 'null',
+      ).hardwareVideoOutput,
+      isFalse,
+    );
+  });
   test('macOS permits compatible VideoToolbox decoding independently of its renderer', () {
     const enabled = MpvEngineConfig(platform: MpvPlatform.macos);
     expect(enabled.preferredHardwareDecoder, 'videotoolbox-copy');

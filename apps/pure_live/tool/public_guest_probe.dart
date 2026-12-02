@@ -288,6 +288,11 @@ void _decodeWire(Map<Object?, Object?> value) {
 }
 
 const _fixedProbeReasons = {
+  'Official guest verification response',
+  'Official guest content refused',
+  'Official native feed contract changed',
+  'Official native feed identities changed',
+  'Official guest content contract changed',
   'Public video payload missing',
   'Official public SDK unavailable',
   'Public video contract changed',
@@ -458,6 +463,9 @@ const _numericFields = {
   'height',
   'feedVersion',
   'feedRows',
+  'videoRows',
+  'tokenRows',
+  'identityRows',
   'backendStatusCode',
   'sdkStatusCode',
 };

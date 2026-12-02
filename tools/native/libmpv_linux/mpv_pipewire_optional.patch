@@ -1,0 +1,272 @@
+--- a/meson.build
++++ b/meson.build
+@@ -937,7 +937,7 @@
+ pipewire = dependency('libpipewire-0.3', version: '>= 0.3.57', required: get_option('pipewire'))
+ features += {'pipewire': pipewire.found()}
+ if features['pipewire']
+-    dependencies += pipewire
++    dependencies += pipewire.partial_dependency(compile_args: true, includes: true)
+     sources += files('audio/out/ao_pipewire.c')
+ endif
+ 
+--- a/audio/out/ao_pipewire.c
++++ b/audio/out/ao_pipewire.c
+@@ -43,6 +43,222 @@
+ #include "audio/format.h"
+ #include "internal.h"
+ #include "osdep/timer.h"
++
++// PipeWire stays optional: loading libmpv must not require this desktop service.
++// The fully resolved table is published once before playback or hotplug calls.
++#include <dlfcn.h>
++#include <pthread.h>
++
++static struct {
++    __typeof__(&pw_context_connect) pw_context_connect;
++    __typeof__(&pw_context_destroy) pw_context_destroy;
++    __typeof__(&pw_context_new) pw_context_new;
++    __typeof__(&pw_core_get_context) pw_core_get_context;
++    __typeof__(&pw_deinit) pw_deinit;
++    __typeof__(&pw_get_library_version) pw_get_library_version;
++    __typeof__(&pw_init) pw_init;
++    __typeof__(&pw_properties_free) pw_properties_free;
++    __typeof__(&pw_properties_new) pw_properties_new;
++    __typeof__(&pw_properties_set) pw_properties_set;
++    __typeof__(&pw_properties_setf) pw_properties_setf;
++    __typeof__(&pw_proxy_destroy) pw_proxy_destroy;
++    __typeof__(&pw_stream_add_listener) pw_stream_add_listener;
++    __typeof__(&pw_stream_connect) pw_stream_connect;
++    __typeof__(&pw_stream_dequeue_buffer) pw_stream_dequeue_buffer;
++    __typeof__(&pw_stream_destroy) pw_stream_destroy;
++    __typeof__(&pw_stream_flush) pw_stream_flush;
++    __typeof__(&pw_stream_get_time_n) pw_stream_get_time_n;
++    __typeof__(&pw_stream_new) pw_stream_new;
++    __typeof__(&pw_stream_queue_buffer) pw_stream_queue_buffer;
++    __typeof__(&pw_stream_set_active) pw_stream_set_active;
++    __typeof__(&pw_stream_set_control) pw_stream_set_control;
++    __typeof__(&pw_stream_state_as_string) pw_stream_state_as_string;
++    __typeof__(&pw_stream_update_params) pw_stream_update_params;
++    __typeof__(&pw_stream_update_properties) pw_stream_update_properties;
++    __typeof__(&pw_thread_loop_destroy) pw_thread_loop_destroy;
++    __typeof__(&pw_thread_loop_get_loop) pw_thread_loop_get_loop;
++    __typeof__(&pw_thread_loop_get_time) pw_thread_loop_get_time;
++    __typeof__(&pw_thread_loop_lock) pw_thread_loop_lock;
++    __typeof__(&pw_thread_loop_new) pw_thread_loop_new;
++    __typeof__(&pw_thread_loop_signal) pw_thread_loop_signal;
++    __typeof__(&pw_thread_loop_start) pw_thread_loop_start;
++    __typeof__(&pw_thread_loop_stop) pw_thread_loop_stop;
++    __typeof__(&pw_thread_loop_timed_wait_full) pw_thread_loop_timed_wait_full;
++    __typeof__(&pw_thread_loop_unlock) pw_thread_loop_unlock;
++    __typeof__(&pw_thread_loop_wait) pw_thread_loop_wait;
++} optional_pw;
++static pthread_once_t optional_pw_once = PTHREAD_ONCE_INIT;
++static bool optional_pw_available;
++static void *optional_pw_library;
++
++static void optional_pw_load(void)
++{
++    void *library = dlopen("libpipewire-0.3.so.0", RTLD_NOW | RTLD_LOCAL);
++    if (!library)
++        return;
++    optional_pw.pw_context_connect = (__typeof__(&pw_context_connect))dlsym(library, "pw_context_connect");
++    if (!optional_pw.pw_context_connect)
++        goto unavailable;
++    optional_pw.pw_context_destroy = (__typeof__(&pw_context_destroy))dlsym(library, "pw_context_destroy");
++    if (!optional_pw.pw_context_destroy)
++        goto unavailable;
++    optional_pw.pw_context_new = (__typeof__(&pw_context_new))dlsym(library, "pw_context_new");
++    if (!optional_pw.pw_context_new)
++        goto unavailable;
++    optional_pw.pw_core_get_context = (__typeof__(&pw_core_get_context))dlsym(library, "pw_core_get_context");
++    if (!optional_pw.pw_core_get_context)
++        goto unavailable;
++    optional_pw.pw_deinit = (__typeof__(&pw_deinit))dlsym(library, "pw_deinit");
++    if (!optional_pw.pw_deinit)
++        goto unavailable;
++    optional_pw.pw_get_library_version = (__typeof__(&pw_get_library_version))dlsym(library, "pw_get_library_version");
++    if (!optional_pw.pw_get_library_version)
++        goto unavailable;
++    optional_pw.pw_init = (__typeof__(&pw_init))dlsym(library, "pw_init");
++    if (!optional_pw.pw_init)
++        goto unavailable;
++    optional_pw.pw_properties_free = (__typeof__(&pw_properties_free))dlsym(library, "pw_properties_free");
++    if (!optional_pw.pw_properties_free)
++        goto unavailable;
++    optional_pw.pw_properties_new = (__typeof__(&pw_properties_new))dlsym(library, "pw_properties_new");
++    if (!optional_pw.pw_properties_new)
++        goto unavailable;
++    optional_pw.pw_properties_set = (__typeof__(&pw_properties_set))dlsym(library, "pw_properties_set");
++    if (!optional_pw.pw_properties_set)
++        goto unavailable;
++    optional_pw.pw_properties_setf = (__typeof__(&pw_properties_setf))dlsym(library, "pw_properties_setf");
++    if (!optional_pw.pw_properties_setf)
++        goto unavailable;
++    optional_pw.pw_proxy_destroy = (__typeof__(&pw_proxy_destroy))dlsym(library, "pw_proxy_destroy");
++    if (!optional_pw.pw_proxy_destroy)
++        goto unavailable;
++    optional_pw.pw_stream_add_listener = (__typeof__(&pw_stream_add_listener))dlsym(library, "pw_stream_add_listener");
++    if (!optional_pw.pw_stream_add_listener)
++        goto unavailable;
++    optional_pw.pw_stream_connect = (__typeof__(&pw_stream_connect))dlsym(library, "pw_stream_connect");
++    if (!optional_pw.pw_stream_connect)
++        goto unavailable;
++    optional_pw.pw_stream_dequeue_buffer = (__typeof__(&pw_stream_dequeue_buffer))dlsym(library, "pw_stream_dequeue_buffer");
++    if (!optional_pw.pw_stream_dequeue_buffer)
++        goto unavailable;
++    optional_pw.pw_stream_destroy = (__typeof__(&pw_stream_destroy))dlsym(library, "pw_stream_destroy");
++    if (!optional_pw.pw_stream_destroy)
++        goto unavailable;
++    optional_pw.pw_stream_flush = (__typeof__(&pw_stream_flush))dlsym(library, "pw_stream_flush");
++    if (!optional_pw.pw_stream_flush)
++        goto unavailable;
++    optional_pw.pw_stream_get_time_n = (__typeof__(&pw_stream_get_time_n))dlsym(library, "pw_stream_get_time_n");
++    if (!optional_pw.pw_stream_get_time_n)
++        goto unavailable;
++    optional_pw.pw_stream_new = (__typeof__(&pw_stream_new))dlsym(library, "pw_stream_new");
++    if (!optional_pw.pw_stream_new)
++        goto unavailable;
++    optional_pw.pw_stream_queue_buffer = (__typeof__(&pw_stream_queue_buffer))dlsym(library, "pw_stream_queue_buffer");
++    if (!optional_pw.pw_stream_queue_buffer)
++        goto unavailable;
++    optional_pw.pw_stream_set_active = (__typeof__(&pw_stream_set_active))dlsym(library, "pw_stream_set_active");
++    if (!optional_pw.pw_stream_set_active)
++        goto unavailable;
++    optional_pw.pw_stream_set_control = (__typeof__(&pw_stream_set_control))dlsym(library, "pw_stream_set_control");
++    if (!optional_pw.pw_stream_set_control)
++        goto unavailable;
++    optional_pw.pw_stream_state_as_string = (__typeof__(&pw_stream_state_as_string))dlsym(library, "pw_stream_state_as_string");
++    if (!optional_pw.pw_stream_state_as_string)
++        goto unavailable;
++    optional_pw.pw_stream_update_params = (__typeof__(&pw_stream_update_params))dlsym(library, "pw_stream_update_params");
++    if (!optional_pw.pw_stream_update_params)
++        goto unavailable;
++    optional_pw.pw_stream_update_properties = (__typeof__(&pw_stream_update_properties))dlsym(library, "pw_stream_update_properties");
++    if (!optional_pw.pw_stream_update_properties)
++        goto unavailable;
++    optional_pw.pw_thread_loop_destroy = (__typeof__(&pw_thread_loop_destroy))dlsym(library, "pw_thread_loop_destroy");
++    if (!optional_pw.pw_thread_loop_destroy)
++        goto unavailable;
++    optional_pw.pw_thread_loop_get_loop = (__typeof__(&pw_thread_loop_get_loop))dlsym(library, "pw_thread_loop_get_loop");
++    if (!optional_pw.pw_thread_loop_get_loop)
++        goto unavailable;
++    optional_pw.pw_thread_loop_get_time = (__typeof__(&pw_thread_loop_get_time))dlsym(library, "pw_thread_loop_get_time");
++    if (!optional_pw.pw_thread_loop_get_time)
++        goto unavailable;
++    optional_pw.pw_thread_loop_lock = (__typeof__(&pw_thread_loop_lock))dlsym(library, "pw_thread_loop_lock");
++    if (!optional_pw.pw_thread_loop_lock)
++        goto unavailable;
++    optional_pw.pw_thread_loop_new = (__typeof__(&pw_thread_loop_new))dlsym(library, "pw_thread_loop_new");
++    if (!optional_pw.pw_thread_loop_new)
++        goto unavailable;
++    optional_pw.pw_thread_loop_signal = (__typeof__(&pw_thread_loop_signal))dlsym(library, "pw_thread_loop_signal");
++    if (!optional_pw.pw_thread_loop_signal)
++        goto unavailable;
++    optional_pw.pw_thread_loop_start = (__typeof__(&pw_thread_loop_start))dlsym(library, "pw_thread_loop_start");
++    if (!optional_pw.pw_thread_loop_start)
++        goto unavailable;
++    optional_pw.pw_thread_loop_stop = (__typeof__(&pw_thread_loop_stop))dlsym(library, "pw_thread_loop_stop");
++    if (!optional_pw.pw_thread_loop_stop)
++        goto unavailable;
++    optional_pw.pw_thread_loop_timed_wait_full = (__typeof__(&pw_thread_loop_timed_wait_full))dlsym(library, "pw_thread_loop_timed_wait_full");
++    if (!optional_pw.pw_thread_loop_timed_wait_full)
++        goto unavailable;
++    optional_pw.pw_thread_loop_unlock = (__typeof__(&pw_thread_loop_unlock))dlsym(library, "pw_thread_loop_unlock");
++    if (!optional_pw.pw_thread_loop_unlock)
++        goto unavailable;
++    optional_pw.pw_thread_loop_wait = (__typeof__(&pw_thread_loop_wait))dlsym(library, "pw_thread_loop_wait");
++    if (!optional_pw.pw_thread_loop_wait)
++        goto unavailable;
++
++    int major = 0, minor = 0, micro = 0;
++    const char *version = optional_pw.pw_get_library_version();
++    if (!version || sscanf(version, "%d.%d.%d", &major, &minor, &micro) != 3 ||
++        major < 0 || (major == 0 && (minor < 3 || (minor == 3 && micro < 57))))
++        goto unavailable;
++    optional_pw_library = library;
++    optional_pw_available = true;
++    return;
++unavailable:
++    dlclose(library);
++}
++
++static bool optional_pw_ready(void)
++{
++    pthread_once(&optional_pw_once, optional_pw_load);
++    return optional_pw_available;
++}
++
++#define pw_context_connect optional_pw.pw_context_connect
++#define pw_context_destroy optional_pw.pw_context_destroy
++#define pw_context_new optional_pw.pw_context_new
++#define pw_core_get_context optional_pw.pw_core_get_context
++#define pw_deinit optional_pw.pw_deinit
++#define pw_get_library_version optional_pw.pw_get_library_version
++#define pw_init optional_pw.pw_init
++#define pw_properties_free optional_pw.pw_properties_free
++#define pw_properties_new optional_pw.pw_properties_new
++#define pw_properties_set optional_pw.pw_properties_set
++#define pw_properties_setf optional_pw.pw_properties_setf
++#define pw_proxy_destroy optional_pw.pw_proxy_destroy
++#define pw_stream_add_listener optional_pw.pw_stream_add_listener
++#define pw_stream_connect optional_pw.pw_stream_connect
++#define pw_stream_dequeue_buffer optional_pw.pw_stream_dequeue_buffer
++#define pw_stream_destroy optional_pw.pw_stream_destroy
++#define pw_stream_flush optional_pw.pw_stream_flush
++#define pw_stream_get_time_n optional_pw.pw_stream_get_time_n
++#define pw_stream_new optional_pw.pw_stream_new
++#define pw_stream_queue_buffer optional_pw.pw_stream_queue_buffer
++#define pw_stream_set_active optional_pw.pw_stream_set_active
++#define pw_stream_set_control optional_pw.pw_stream_set_control
++#define pw_stream_state_as_string optional_pw.pw_stream_state_as_string
++#define pw_stream_update_params optional_pw.pw_stream_update_params
++#define pw_stream_update_properties optional_pw.pw_stream_update_properties
++#define pw_thread_loop_destroy optional_pw.pw_thread_loop_destroy
++#define pw_thread_loop_get_loop optional_pw.pw_thread_loop_get_loop
++#define pw_thread_loop_get_time optional_pw.pw_thread_loop_get_time
++#define pw_thread_loop_lock optional_pw.pw_thread_loop_lock
++#define pw_thread_loop_new optional_pw.pw_thread_loop_new
++#define pw_thread_loop_signal optional_pw.pw_thread_loop_signal
++#define pw_thread_loop_start optional_pw.pw_thread_loop_start
++#define pw_thread_loop_stop optional_pw.pw_thread_loop_stop
++#define pw_thread_loop_timed_wait_full optional_pw.pw_thread_loop_timed_wait_full
++#define pw_thread_loop_unlock optional_pw.pw_thread_loop_unlock
++#define pw_thread_loop_wait optional_pw.pw_thread_loop_wait
+ 
+ #if !PW_CHECK_VERSION(1, 0, 4)
+ static uint64_t pw_stream_get_nsec(struct pw_stream *stream)
+@@ -325,6 +541,8 @@
+ 
+ static void uninit(struct ao *ao)
+ {
++    if (!optional_pw_available)
++        return;
+     struct priv *p = ao->priv;
+     if (p->loop)
+         pw_thread_loop_stop(p->loop);
+@@ -565,6 +783,8 @@
+ 
+ static int init(struct ao *ao)
+ {
++    if (!optional_pw_ready())
++        return -1;
+     struct priv *p = ao->priv;
+     uint8_t buffer[1024];
+     struct spa_pod_builder b = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
+@@ -838,6 +1058,8 @@
+ 
+ static int hotplug_init(struct ao *ao)
+ {
++    if (!optional_pw_ready())
++        return -1;
+     struct priv *priv = ao->priv;
+ 
+     int res = pipewire_init_boilerplate(ao);
+@@ -872,6 +1094,8 @@
+ static void hotplug_uninit(struct ao *ao)
+ {
+     struct priv *priv = ao->priv;
++    if (!optional_pw_available || !priv->loop)
++        return;
+ 
+     pw_thread_loop_lock(priv->loop);
+ 
