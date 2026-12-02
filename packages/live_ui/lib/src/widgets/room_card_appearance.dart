@@ -33,6 +33,18 @@ enum RoomCardLayout {
   compact,
 }
 
+/// The single card field allowed to scroll when its text overflows.
+enum RoomCardTextScrollTarget {
+  /// All card text stays still.
+  none,
+
+  /// The streamer's name, including a channel title that displays that name.
+  anchorName,
+
+  /// The live duration.
+  duration,
+}
+
 /// The presets of the card settings, with their stored keys.
 enum RoomCardPreset {
   /// [RoomCardAppearance.compact].
@@ -66,6 +78,8 @@ final class RoomCardAppearance {
     required this.showAudience,
     required this.showReplayBadge,
     required this.cornerRadius,
+    this.showLiveDuration = false,
+    this.textScrollTarget = RoomCardTextScrollTarget.none,
   });
 
   /// The appearance of [preset] ([RoomCardPreset.custom] gives the standard).
@@ -117,6 +131,30 @@ final class RoomCardAppearance {
       return legacy ? RoomCardLayout.compact : RoomCardLayout.cover;
     }
 
+    bool readLiveDuration() {
+      if (!json.containsKey('showLiveDuration')) return fallback.showLiveDuration;
+      final value = json['showLiveDuration'];
+      if (value is bool) return value;
+      if (strict) throw const FormatException('showLiveDuration must be a boolean');
+      return fallback.showLiveDuration;
+    }
+
+    RoomCardTextScrollTarget readScrollTarget() {
+      if (!json.containsKey('textScrollTarget')) return fallback.textScrollTarget;
+      final value = json['textScrollTarget'];
+      if (value is String) {
+        for (final target in RoomCardTextScrollTarget.values) {
+          if (target.name == value) return target;
+        }
+      }
+      if (strict) throw const FormatException('textScrollTarget must be none, anchorName or duration');
+      return fallback.textScrollTarget;
+    }
+
+    // Read before the legacy repair so explicit modern fields are never lost
+    // or allowed to bypass strict import validation.
+    final showLiveDuration = readLiveDuration();
+    final textScrollTarget = readScrollTarget();
     final hasExplicitPlatformValue = json.containsKey('showPlatformBadge') || json.containsKey('showPlatform');
     final showPlatformBadge = readBool('showPlatformBadge', 'showPlatform', orElse: fallback.showPlatformBadge);
     final automaticPlatformBadge = json.containsKey('automaticPlatformBadge')
@@ -136,7 +174,9 @@ final class RoomCardAppearance {
         readBool('showAudience', 'showAudience', orElse: fallback.showAudience) &&
         readBool('showReplayBadge', 'showRecordBadge', orElse: fallback.showReplayBadge) &&
         readRadius() == compact.cornerRadius;
-    if (isBrokenCompactPresetSnapshot) return compact;
+    if (isBrokenCompactPresetSnapshot) {
+      return compact.copyWith(showLiveDuration: showLiveDuration, textScrollTarget: textScrollTarget);
+    }
 
     return RoomCardAppearance(
       layout: readLayout(),
@@ -147,6 +187,8 @@ final class RoomCardAppearance {
       showAudience: readBool('showAudience', 'showAudience', orElse: fallback.showAudience),
       showReplayBadge: readBool('showReplayBadge', 'showRecordBadge', orElse: fallback.showReplayBadge),
       cornerRadius: readRadius(),
+      showLiveDuration: showLiveDuration,
+      textScrollTarget: textScrollTarget,
     );
   }
 
@@ -219,6 +261,12 @@ final class RoomCardAppearance {
   /// Corner radius.
   final double cornerRadius;
 
+  /// Opts into a verified live duration without taking width from the name.
+  final bool showLiveDuration;
+
+  /// Which overflowing field may scroll; hidden fields retain the preference.
+  final RoomCardTextScrollTarget textScrollTarget;
+
   /// The platform badge setting as one value.
   RoomCardPlatformBadgeMode get platformBadgeMode {
     if (automaticPlatformBadge) return RoomCardPlatformBadgeMode.automatic;
@@ -251,6 +299,8 @@ final class RoomCardAppearance {
     bool? showAudience,
     bool? showReplayBadge,
     double? cornerRadius,
+    bool? showLiveDuration,
+    RoomCardTextScrollTarget? textScrollTarget,
   }) => RoomCardAppearance(
     layout: layout ?? this.layout,
     showAvatar: showAvatar ?? this.showAvatar,
@@ -260,6 +310,8 @@ final class RoomCardAppearance {
     showAudience: showAudience ?? this.showAudience,
     showReplayBadge: showReplayBadge ?? this.showReplayBadge,
     cornerRadius: normalizeCornerRadius(cornerRadius ?? this.cornerRadius),
+    showLiveDuration: showLiveDuration ?? this.showLiveDuration,
+    textScrollTarget: textScrollTarget ?? this.textScrollTarget,
   );
 
   /// A copy showing the platform as [mode] says.
@@ -278,6 +330,8 @@ final class RoomCardAppearance {
     'showAudience': showAudience,
     'showReplayBadge': showReplayBadge,
     'cornerRadius': normalizeCornerRadius(cornerRadius),
+    'showLiveDuration': showLiveDuration,
+    'textScrollTarget': textScrollTarget.name,
   };
 
   @override
@@ -290,7 +344,9 @@ final class RoomCardAppearance {
       other.automaticPlatformBadge == automaticPlatformBadge &&
       other.showAudience == showAudience &&
       other.showReplayBadge == showReplayBadge &&
-      other.cornerRadius == cornerRadius;
+      other.cornerRadius == cornerRadius &&
+      other.showLiveDuration == showLiveDuration &&
+      other.textScrollTarget == textScrollTarget;
 
   @override
   int get hashCode => Object.hash(
@@ -302,6 +358,8 @@ final class RoomCardAppearance {
     showAudience,
     showReplayBadge,
     cornerRadius,
+    showLiveDuration,
+    textScrollTarget,
   );
 }
 
@@ -353,9 +411,17 @@ abstract final class RoomCardLayoutMetrics {
     required LiveFontSizes sizes,
   }) {
     // The card's styles: title t13/t15, streamer t12/t13 (dense/normal).
-    final titleHeight = textScaler.scale(dense ? sizes.bodyMedium : sizes.titleMedium) * 1.2;
-    if (!appearance.showAnchorName) return titleHeight;
-    final subtitleHeight = textScaler.scale(dense ? sizes.bodySmall : sizes.bodyMedium) * 1.2;
-    return titleHeight + (dense ? 2 : 3) + subtitleHeight;
+    // Text rounds each laid-out line up to a logical pixel. Round each
+    // budget separately too, rather than losing fractions across three rows.
+    final titleHeight = (textScaler.scale(dense ? sizes.bodyMedium : sizes.titleMedium) * 1.3).ceilToDouble();
+    final subtitleHeight = (textScaler.scale(dense ? sizes.bodySmall : sizes.bodyMedium) * 1.3).ceilToDouble();
+    final gap = dense ? 2.0 : 3.0;
+    var height = titleHeight;
+    if (appearance.showAnchorName) height += gap + subtitleHeight;
+    // Cover durations stay on the image. Only compact cards reserve a line.
+    if (appearance.layout == RoomCardLayout.compact && appearance.showLiveDuration) {
+      height += gap + subtitleHeight;
+    }
+    return height;
   }
 }

@@ -37,17 +37,19 @@ final class _OriginOnlyHttp implements LiveHttp {
 }
 
 void main() {
-  testWidgets('Y02.3: failed mirrors still reach canonical origin within six sources', (tester) async {
+  testWidgets('Y02.3: failed mirrors still reach the canonical +build origin within six sources', (tester) async {
     final folder = Directory.systemTemp.createTempSync('update_origin_');
     addTearDown(() => folder.deleteSync(recursive: true));
     final strings = (await tester.runAsync(loadStrings))!;
     final http = _OriginOnlyHttp();
-    final name = 'PureLive-9.0.0-${appBuild + 1}-android-arm64-v8a-release.apk';
+    final build = appBuild + 1;
+    final tag = 'v9.0.0+$build';
+    final name = 'PureLive-9.0.0-$build-android-arm64-v8a-release.apk';
     final file = ReleaseFile.fromJson({
       'name': name,
       'size': '3 bytes',
       'downloads': 0,
-      'url': 'https://github.com/wzgrx/PureLive/releases/download/v9.0.0/$name',
+      'url': 'https://github.com/wzgrx/PureLive/releases/download/$tag/$name',
       'size_bytes': 3,
       'sha256': '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81',
     });
@@ -87,7 +89,7 @@ void main() {
         tester.element(find.text('home')),
         file: file,
         sources: downloadSources(file.url, githubOrigin: false),
-        update: UpdateInfo(version: '9.0.0', buildNumber: appBuild + 1),
+        update: UpdateInfo(version: '9.0.0', buildNumber: build),
       ).whenComplete(() => completed = true);
       await Future<void>.delayed(const Duration(seconds: 1));
       await tester.pump();
