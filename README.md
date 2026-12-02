@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>下载 5.7.4</b></a>
-  &nbsp;·&nbsp; <a href="docs/Y-发布和运营/Y03-发布说明和README/releases/5.7.4.md">更新说明</a>
+  <a href="https://github.com/wzgrx/PureLive/releases/tag/v5.8.0+5152"><b>下载 5.8.0（构建 5152）</b></a>
+  &nbsp;·&nbsp; <a href="docs/Y-发布和运营/Y03-发布说明和README/releases/5.8.0.md">更新说明</a>
   &nbsp;·&nbsp; <a href="#功能详解">功能</a>
   &nbsp;·&nbsp; <a href="#支持的平台">支持的平台</a>
   &nbsp;·&nbsp; <a href="#从源码构建">从源码构建</a>
@@ -116,7 +116,7 @@
 
 5.7.4升级四组依赖，修复RTP、Cookie读取恢复与自动换台，改善卡片时间和电视回放，并纳入八项已复核的贡献，增强备份、编码偏好及SOOP表情。详情见[发布说明](docs/Y-发布和运营/Y03-发布说明和README/releases/5.7.4.md)。
 
-5.8.0新增房间工具、批量预设、磁盘会话回看、五平台视频目录及TV四画面，完善搜索粘贴和六项贡献。功能与验证边界见[发布说明](docs/Y-发布和运营/Y03-发布说明和README/releases/5.8.0.md)。
+5.8.0（构建5152）保留房间工具、批量预设、会话回看、六平台普通视频目录和TV四画面；修复切换平台后图片排队和抖音/虎牙弹幕处理阻塞；修复关注卡片长主播名被时长挤压，增加已播时长开关及“不滚动／主播名称／已播时长”三选一，默认不显示时长、文字不滚动；仅溢出时滚动，移动端与桌面端分别保存。详情见[发布说明](docs/Y-发布和运营/Y03-发布说明和README/releases/5.8.0.md)。
 
 ## 亮点
 
