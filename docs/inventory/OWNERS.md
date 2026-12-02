@@ -6,7 +6,7 @@
 
 路径规则按 OWNERS.toml 里的顺序第一条匹配的生效，所以一条目录规则只管前面的规则没拿走的文件。本页只随归属表、设置、来源和通道变化，加删代码文件不用重新生成。
 
-路径规则 267 条；设置 320 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
+路径规则 268 条；设置 322 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
 
 | 子分类 | 路径规则 | 设置 | 播放 | 弹幕 | 通道 |
 |---|---:|---:|---:|---:|---:|
@@ -37,7 +37,7 @@
 | D07 礼物和付费消息 | 2 | 1 |  |  |  |
 | D08 本地互动 | 1 | 34 |  |  |  |
 | E01 国内五大平台 | 5 |  | 5 |  |  |
-| E02 其他国内平台 | 5 |  | 13 |  | 1 |
+| E02 其他国内平台 | 6 |  | 13 |  | 1 |
 | E03 海外平台 | 17 | 1 | 16 |  |  |
 | E04 链接解析和分享口令 | 2 |  |  |  |  |
 | E05 平台框架和模型 | 2 |  |  |  |  |
@@ -67,7 +67,7 @@
 | J05 设备同步 | 5 | 1 |  |  |  |
 | J06 3.x 数据迁移 | 1 |  |  |  |  |
 | K01 账号和登录方式 | 4 |  |  |  |  |
-| K02 登录状态 | 1 | 3 |  |  |  |
+| K02 登录状态 | 1 | 5 |  |  |  |
 | L01 网络电视 | 4 | 8 | 1 |  | 1 |
 | L02 节目单和回看 | 3 |  |  |  |  |
 | L03 点播和音乐 | 10 |  |  |  |  |
@@ -234,7 +234,7 @@
 
 ## E02 其他国内平台
 
-- 代码：`apps/pure_live/lib/platform/xiaohongshu_guest.dart`、`apps/pure_live/android/**/XiaohongshuGuestChannel.kt`（小红书游客独立资料区及临时网页）、`apps/pure_live/android/**/ProcessXiaohongshuGuest.kt`（小红书独立游客进程通信与生命周期）、`apps/pure_live/android/**/XiaohongshuVisitorService.kt`（兼容旧WebView的独立游客服务与存储清理）、`packages/live_core/lib/src/sites/`（其余都是国内平台）
+- 代码：`tools/emoji/xhs/`、`apps/pure_live/lib/platform/xiaohongshu_guest.dart`、`apps/pure_live/android/**/XiaohongshuGuestChannel.kt`（小红书游客独立资料区及临时网页）、`apps/pure_live/android/**/ProcessXiaohongshuGuest.kt`（小红书独立游客进程通信与生命周期）、`apps/pure_live/android/**/XiaohongshuVisitorService.kt`（兼容旧WebView的独立游客服务与存储清理）、`packages/live_core/lib/src/sites/`（其余都是国内平台）
 - 播放：`cc`、`yy`、`acfun`、`missevan`、`inke`、`kilakila`、`xiaohongshu`、`weibo`、`jdlive`、`kugoulive`、`baidulive`、`sixroom`、`looklive`
 - 通道：`pure_live/xiaohongshu_guest`
 
@@ -376,7 +376,7 @@
 ## K02 登录状态
 
 - 代码：`apps/pure_live/lib/features/account/account_state.dart`
-- 设置：`douyuForceRenew`、`bilibiliUid`、`douyuCookieSavedAt`
+- 设置：`douyuForceRenew`、`bilibiliUid`、`xiaohongshuAccountName`、`xiaohongshuCookieTag`、`douyuCookieSavedAt`
 
 ## L01 网络电视
 

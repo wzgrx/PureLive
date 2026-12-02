@@ -60,7 +60,7 @@ CODE = [
     ('apps/pure_live/linux/runner', ('.cc', '.h')),
     ('apps/pure_live/ios/Runner', ('.swift',)),
     ('apps/pure_live/macos/Runner', ('.swift',)),
-    ('tools', ('.py', '.sh', '.dart', '.ps1', '.js', '.c')),
+    ('tools', ('.py', '.sh', '.dart', '.ps1', '.js', '.mjs', '.c')),
 ]
 SKIP = {'build', 'node_modules', '__pycache__'}
 # Where channel names are looked for.

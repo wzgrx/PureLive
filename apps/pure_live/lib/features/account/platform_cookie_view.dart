@@ -87,9 +87,13 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
   }
 
   Future<void> _runVerify(int run) async {
-    final result = await _verify(_actions.cookieOf(_id));
-    if (!mounted || run != _checkRun) return;
-    setState(() => _check = result);
+    final cookie = _actions.cookieOf(_id);
+    final result = await _verify(cookie);
+    if (!mounted || run != _checkRun || _actions.cookieOf(_id) != cookie) return;
+    if (result case AccountVerified(:final name) when _id == SiteIds.xiaohongshu) {
+      await _actions.rememberXiaohongshu(name, verifiedCookie: cookie);
+    }
+    if (mounted && run == _checkRun) setState(() => _check = result);
   }
 
   Future<AccountCheck> _verify(String cookie) async {
@@ -117,11 +121,16 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
     final previous = _check;
     setState(() => _check = const AccountChecking());
     final result = await _verify(cookie);
-    if (!mounted) return false;
+    if (!mounted || run != _checkRun) return false;
     if (result is AccountRejected) {
-      setState(() => _check = run == _checkRun ? previous : _check);
-      AppNavigator.toast(i18n('account_cookie_rejected'));
-      return false;
+      // Xiaohongshu's visitor cookie still opens room info and the square
+      // search; keep it and let the card say "not signed in · guest". Other
+      // platforms need a real sign-in, so theirs is not stored.
+      if (_id != SiteIds.xiaohongshu) {
+        setState(() => _check = run == _checkRun ? previous : _check);
+        AppNavigator.toast(i18n('account_cookie_rejected'));
+        return false;
+      }
     }
     try {
       await _actions.save(_id, cookie);
@@ -133,10 +142,14 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
     if (result case AccountVerified(:final uid?, :final name) when _id == SiteIds.bilibili) {
       await _actions.rememberBilibili(uid, name: name);
     }
+    if (result case AccountVerified(:final name) when _id == SiteIds.xiaohongshu) {
+      await _actions.rememberXiaohongshu(name, verifiedCookie: cookie);
+    }
     _cookie.text = cookie;
     if (mounted && run == _checkRun) setState(() => _check = result);
     AppNavigator.toast(switch (result) {
       AccountVerified(:final name) => i18n('account_saved_signed_in', args: {'name': name}),
+      AccountRejected() when _id == SiteIds.xiaohongshu => i18n('account_saved_not_signed_in'),
       _ => i18n('account_saved_unverified'),
     });
     return true;

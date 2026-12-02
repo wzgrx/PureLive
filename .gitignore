@@ -54,3 +54,5 @@ app.*.map.json
 
 # Agent worktrees (Claude Code)
 /.claude/worktrees/
+
+node_modules/

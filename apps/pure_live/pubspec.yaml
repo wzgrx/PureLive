@@ -132,6 +132,7 @@ flutter:
   # The shell and live_ui's widgets use Material icons.
   uses-material-design: true
   assets:
+    - assets/licenses/catbus-MIT.txt
     # The interface languages, one file each (AppLanguage.code).
     - assets/translations/
     - assets/icons/icon.png
@@ -151,6 +152,7 @@ flutter:
     - assets/emo/images/huya/
     - assets/emo/images/kuaishou/
     - assets/emo/images/soop/
+    - assets/emo/images/xiaohongshu/
     # The emoji font's licence and origin (U.2k), shown on the licences page.
     - assets/fonts/emoji/OFL.txt
   fonts:

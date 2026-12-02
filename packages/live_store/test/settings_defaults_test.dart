@@ -294,6 +294,8 @@ const Map<String, Object> newInV4 = {
   'showUnplayableInDiscover': false, // UPGRADES unified rule, J02.1
   'detectClipboardRooms': true, // O03.2 (3.x always looked)
   'douyuForceRenew': false, // UPGRADES 2-1
+  'xiaohongshuAccountName': '', // E02.20: nickname tied to the stored cookie.
+  'xiaohongshuCookieTag': '', // E02.20: SHA-256 of that cookie; no cookie stored here.
   'twitchLanguages': <String>[], // UPGRADES 8-3
   'pureBlackTheme': false, // A11.2 C-4
   'liquidGlass': true, // A01.6: liquid glass by default (A01.5 had the plain bar)

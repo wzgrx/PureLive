@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:developer';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
@@ -34,6 +37,7 @@ final Provider<AccountVerifier> accountVerifierProvider = Provider<AccountVerifi
   return (site, cookie) async => switch (sites.of(site)) {
     final BilibiliSite bilibili => await bilibili.account(cookie: cookie).then((a) => (name: a.name, uid: a.uid)),
     final DouyinSite douyin => (name: await douyin.account(cookie: cookie), uid: null),
+    final XiaohongshuSite xiaohongshu => (name: await xiaohongshu.account(cookie: cookie), uid: null),
     _ => throw UnsupportedError('$site has no account check'),
   };
 });
@@ -102,6 +106,15 @@ final class AccountActions {
 
   /// What is stored for [site].
   AccountSnapshot snapshot(String site) {
+    if (site == SiteIds.xiaohongshu) {
+      final cookie = cookieOf(site);
+      final name = store.settings.get(Settings.xiaohongshuAccountName).trim();
+      final known =
+          cookie.isNotEmpty &&
+          name.isNotEmpty &&
+          store.settings.get(Settings.xiaohongshuCookieTag) == _cookieTag(cookie);
+      return AccountSnapshot(cookie: cookie, unreadable: unreadable(site), name: known ? name : null);
+    }
     if (site != SiteIds.douyu) return AccountSnapshot(cookie: cookieOf(site), unreadable: unreadable(site));
     final login = douyuLogin;
     return AccountSnapshot(
@@ -120,7 +133,24 @@ final class AccountActions {
     final changed = value != cookieOf(site);
     await store.secrets.setCookie(site, value);
     if (changed && site == SiteIds.bilibili) await store.settings.set(Settings.bilibiliUid, 0);
+    if (changed && site == SiteIds.xiaohongshu) {
+      await store.settings.set(Settings.xiaohongshuAccountName, '');
+      await store.settings.set(Settings.xiaohongshuCookieTag, '');
+    }
   }
+
+  /// Remembers the nickname [name] the stored Xiaohongshu cookie was just
+  /// verified as, tied to that cookie's SHA-256. An expired cookie keeps the
+  /// name, so the page can still say whose login expired.
+  Future<void> rememberXiaohongshu(String name, {required String verifiedCookie}) async {
+    final value = name.trim();
+    final cookie = normalizeCookie(verifiedCookie);
+    if (value.isEmpty || cookie.isEmpty || normalizeCookie(cookieOf(SiteIds.xiaohongshu)) != cookie) return;
+    await store.settings.set(Settings.xiaohongshuCookieTag, _cookieTag(cookie));
+    await store.settings.set(Settings.xiaohongshuAccountName, value);
+  }
+
+  static String _cookieTag(String cookie) => sha256.convert(utf8.encode(normalizeCookie(cookie))).toString();
 
   /// Remembers who the stored Bilibili cookie signs in as, just checked:
   /// the uid (the danmaku uid when the cookie has no `DedeUserID`) and, in
@@ -209,6 +239,10 @@ final class AccountActions {
       }
     }
     if (site == SiteIds.douyu) await store.settings.set(Settings.douyuCookieSavedAt, 0);
+    if (site == SiteIds.xiaohongshu) {
+      await store.settings.set(Settings.xiaohongshuAccountName, '');
+      await store.settings.set(Settings.xiaohongshuCookieTag, '');
+    }
   }
 
   /// Douyu's renewal key, device id and save time.

@@ -2070,6 +2070,25 @@ abstract final class Settings {
     scope: SettingScope.internal,
   );
 
+  /// The nickname last verified for the stored Xiaohongshu cookie ('' when
+  /// unknown). Only read when [xiaohongshuCookieTag] matches the cookie, so
+  /// a newly pasted login never shows the previous account's name.
+  static const xiaohongshuAccountName = StringSetting(
+    'xiaohongshuAccountName',
+    section: 'cookie',
+    defaultValue: '',
+    scope: SettingScope.internal,
+  );
+
+  /// SHA-256 of the Xiaohongshu cookie that [xiaohongshuAccountName] belongs
+  /// to; no cookie is stored in settings.
+  static const xiaohongshuCookieTag = StringSetting(
+    'xiaohongshuCookieTag',
+    section: 'cookie',
+    defaultValue: '',
+    scope: SettingScope.internal,
+  );
+
   /// When the Douyu cookie was saved (epoch seconds, 0 = unknown).
   static const douyuCookieSavedAt = IntSetting(
     'douyuCookieSavedAt',
@@ -2443,6 +2462,8 @@ abstract final class Settings {
     enableLocalLog,
     logLevel,
     bilibiliUid,
+    xiaohongshuAccountName,
+    xiaohongshuCookieTag,
     douyuCookieSavedAt,
     remoteSyncDeviceId,
     uiMode,
