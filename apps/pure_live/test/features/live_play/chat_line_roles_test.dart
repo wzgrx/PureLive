@@ -18,6 +18,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_feed.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_list.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_text.dart';
+import 'package:pure_live/features/live_play/danmaku/fan_badge.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
 import 'package:pure_live/features/live_play/local_interaction/local_chat_line.dart';
 import 'package:pure_live/features/live_play/local_interaction/logic/local_interaction.dart';
@@ -165,6 +166,12 @@ Widget _inline(WidgetSpan span) => switch (span.child) {
   final child => child,
 };
 
+/// A shared badge keeps the mark's key on its rendered chip, not its wrapper.
+Key? _markKey(WidgetSpan span) => switch (_inline(span)) {
+  FanBadgeView(:final chipKey) => chipKey,
+  final child => child.key,
+};
+
 /// The span that says [text], or null.
 TextSpan? _span(WidgetTester tester, String text) {
   TextSpan? found;
@@ -187,8 +194,8 @@ TextStyle _words(WidgetTester tester) => tester.widget<EmoteText>(find.byType(Em
 List<String> _shape(WidgetTester tester) => [
   for (final span in _spans(tester))
     switch (span) {
-      final WidgetSpan span when _inline(span).key == const ValueKey('live-play-chat-other-room') => 'other',
-      final WidgetSpan span when _inline(span).key == const ValueKey('live-play-chat-fans') => 'fans',
+      final WidgetSpan span when _markKey(span) == const ValueKey('live-play-chat-other-room') => 'other',
+      final WidgetSpan span when _markKey(span) == const ValueKey('live-play-chat-fans') => 'fans',
       final WidgetSpan span when _inline(span) is ChatBadge => 'badge',
       final WidgetSpan span when _inline(span) is EmoteText => 'words',
       TextSpan(:final text) => text ?? '',
@@ -255,7 +262,15 @@ void main() {
       for (final style in ChatListStyle.values) {
         await _pumpLine(tester, ChatLine.chat(_marked()), style: style);
         expect(_shape(tester), ['other', 'badge', 'fans', '观众：', 'words'], reason: '$style');
-        final medal = find.byKey(const ValueKey('live-play-chat-fans'));
+        final badge = find.byType(FanBadgeView);
+        expect(badge, findsOneWidget, reason: '$style: the medal uses the shared view');
+        final medal = find.descendant(of: badge, matching: find.byKey(const ValueKey('live-play-chat-fans')));
+        expect(medal, findsOneWidget, reason: '$style: the key identifies the rendered chip');
+        expect(
+          find.byKey(const ValueKey('live-play-chat-fans')),
+          findsOneWidget,
+          reason: '$style: the wrapper must not duplicate the chip key',
+        );
         expect(find.descendant(of: medal, matching: find.text('小路泥 22')), findsOneWidget);
         // The medal is the same block as "对方".
         final chip = tester.widget<ChatChip>(medal);
@@ -343,14 +358,65 @@ void main() {
       }
     });
 
-    testWidgets('other platforms keep the theme block and no Lv; hiding names hides the level too', (tester) async {
+    testWidgets('Xiaohongshu: the fan medal takes its own nine-band level colour in the Bilibili block', (
+      tester,
+    ) async {
+      final message = _chat(fans: '钟爱粉', level: '22');
+      for (final MapEntry(key: label, value: theme) in _themes.entries) {
+        for (final level in [1, 6, 11, 16, 21, 26, 31, 38, 41]) {
+          final fan = xiaohongshuFanBadgeColor(level, dark: theme.brightness == Brightness.dark);
+          await _pumpLine(
+            tester,
+            ChatLine.chat(_chat(fans: '钟爱粉', level: '$level')),
+            theme: theme,
+            platform: SiteIds.xiaohongshu,
+          );
+          final chip = tester.widget<ChatChip>(find.byKey(const ValueKey('live-play-chat-fans')));
+          final stops = (chip.gradient! as LinearGradient).colors;
+          expect(chip.background, stops.first, reason: '$label, level $level: the deep left stop');
+          expect(stops.first, isNot(fan), reason: '$label, level $level: a visible gradient');
+          expect(stops.last, fan, reason: '$label, level $level: the level colour at the light fill');
+          expect(chip.border, isNull, reason: '$label, level $level: the generic badge has no outline');
+          expect(
+            chip.style!.color,
+            level <= 40 ? const Color(0xFFFFFFFF) : const Color(0xFF000000),
+            reason: '$label, level $level: the band ink',
+          );
+          for (final stop in stops) {
+            expect(
+              contrastRatio(chip.style!.color!, stop),
+              greaterThanOrEqualTo(chatNameContrast),
+              reason: '$label, level $level: ${chip.style!.color} on $stop',
+            );
+          }
+        }
+      }
+      for (final style in ChatListStyle.values) {
+        await _pumpLine(tester, ChatLine.chat(message), style: style, platform: SiteIds.xiaohongshu);
+        expect(find.byKey(const ValueKey('live-play-chat-fans')), findsOneWidget, reason: '$style');
+      }
+    });
+
+    testWidgets('other platforms take the shared nine-band by level, Bilibili blue without one, and no Lv', (
+      tester,
+    ) async {
       final theme = const LiveTheme().light;
       final message = _chat(fans: '小僵尸', level: '22', userLevel: '42');
       await _pumpLine(tester, ChatLine.chat(message), theme: theme);
       final chip = tester.widget<ChatChip>(find.byKey(const ValueKey('live-play-chat-fans')));
-      expect(chip.background, theme.colorScheme.primary);
-      expect(chip.style?.color, theme.colorScheme.onPrimary);
+      final band = fanBadgeLevelColor(22);
+      expect((chip.gradient! as LinearGradient).colors.last, band);
+      expect(chip.background, (chip.gradient! as LinearGradient).colors.first);
+      expect(chip.border, isNull);
       expect(_span(tester, 'Lv.42 '), isNull);
+
+      await _pumpLine(tester, ChatLine.chat(_chat(fans: '小僵尸')), theme: theme);
+      final plain = tester.widget<ChatChip>(find.byKey(const ValueKey('live-play-chat-fans')));
+      expect(plain.background, FanBadgeView.defaultGradientStart);
+      expect((plain.gradient! as LinearGradient).colors, [
+        FanBadgeView.defaultGradientStart,
+        FanBadgeView.defaultGradientEnd,
+      ]);
 
       await _pumpLine(tester, ChatLine.chat(message), theme: theme, platform: SiteIds.douyu, showName: false);
       expect(find.byKey(const ValueKey('live-play-chat-fans')), findsNothing);

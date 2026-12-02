@@ -50,9 +50,22 @@ bool giftIsComboSummary(LiveGift gift) => gift.comboKey.isNotEmpty && gift.combo
 
 /// The value of [count] gifts like [gift], in its unit: its unit price
 /// times [count], or its value scaled from its own count; null when it has
-/// neither.
+/// neither. Negative amounts and results beyond the exact JSON integer range
+/// remain unknown. Intermediate arithmetic stays exact even when the scaled
+/// result fits but its product would overflow a native integer.
 int? giftValueOfCount(LiveGift gift, int count) {
-  if (gift.unitPrice case final price?) return price * count;
+  if (count < 0) return null;
+  if (gift.unitPrice case final price?) return _scaledGiftValue(price, count, 1);
   final value = gift.totalValue;
-  return value == null ? null : (value * count / gift.count).round();
+  return value == null ? null : _scaledGiftValue(value, count, gift.count);
+}
+
+final _maxExactGiftValue = BigInt.from(0x1fffffffffffff);
+
+int? _scaledGiftValue(int value, int count, int divisor) {
+  if (value < 0 || divisor < 1) return null;
+  final denominator = BigInt.from(divisor);
+  final product = BigInt.from(value) * BigInt.from(count);
+  final rounded = (product + (denominator >> 1)) ~/ denominator;
+  return rounded > _maxExactGiftValue ? null : rounded.toInt();
 }

@@ -44,6 +44,23 @@ Map<String, Object?> _chat({String nick = '测试昵称', String text = '真实�
   },
   'desc': text,
 };
+Map<String, Object?> _giftEvent({
+  String senderId = 'gift-1',
+  String nickname = 'Moca',
+  Object? coins = 1,
+  Object? count = 2,
+  String type = 'gift_comment',
+}) => {
+  'type': type,
+  'send_user_info': {'id': senderId, 'nick_name': nickname},
+  'base_gift_info': {'id': 'synthetic-gift', 'name': '合成礼物', 'coins': coins},
+  'gift_action_info': {'count': count, 'transaction_id': 'synthetic-gift-transaction'},
+};
+Map<String, Object?> _praise(String userId) => {
+  'type': 'praise',
+  'current_time': 1796179066489,
+  'profile': {'user_id': userId},
+};
 String _push(List<Object?> items, {String biz = 'room'}) => jsonEncode({
   'v': 1,
   't': 4,
@@ -51,8 +68,13 @@ String _push(List<Object?> items, {String biz = 'room'}) => jsonEncode({
     'd': {'biz': biz, 'b': items},
   },
 });
-List<LiveMessage> _decode(String data) =>
-    XiaohongshuDanmakuProtocol.messages(XiaohongshuDanmakuProtocol.envelope(data) ?? {}, _room);
+List<LiveMessage> _decode(String data, {Map<String, String>? names, bool presence = false}) =>
+    XiaohongshuDanmakuProtocol.messages(
+      XiaohongshuDanmakuProtocol.envelope(data) ?? {},
+      _room,
+      names: names,
+      presence: presence,
+    );
 
 final class _Guest implements XiaohongshuPushApi {
   final requests = <({String room, bool refresh, CancelToken? cancel})>[];
@@ -182,46 +204,46 @@ void main() {
       final message = _decode(_push([_item(_chat(fansLevel: 35, fansName: '钟爱粉'))])).single;
       expect((message.fansName, message.fansLevel), ('钟爱粉', '35'));
     });
-    test('viewer join, light, praise and follow become the web action lines', () {
-      final messages = _decode(
-        _push([
-          _item({
-            'type': 'audience_join_v2',
-            'current_time': 1796179053452,
-            'profile': {'nickname': '青羽', 'user_id': 'join-1'},
-          }),
-          _item({
-            'type': 'light',
-            'current_time': 1796179066500,
-            'profile': {'nickname': '净殊', 'user_id': 'light-1'},
-          }),
-          _item({
-            'type': 'praise',
-            'current_time': 1796179066489,
-            'profile': {'user_id': 'praise-1'},
-            'praise_info': {'count': 16},
-          }),
-          _item({
-            'type': 'follow_emcee',
-            'current_time': 1796179070000,
-            'profile': {'nickname': '蜜语内衣铺', 'user_id': 'follow-1'},
-            'is_follow': 1,
-          }),
-          _item({
-            'type': 'join_fans_group',
-            'current_time': 1796179119476,
-            'profile': {'nick_name': '杉杉', 'user_id': 'fans-1'},
-            'desc': '加入粉丝团',
-            'gift_info': {'giftName': '粉丝团灯牌'},
-          }),
-        ]),
-      );
-      expect(messages.map((m) => (m.userName, m.message, m.type)), [
-        ('青羽', '来了', LiveMessageType.chat),
-        ('净殊', '潜水观看直播', LiveMessageType.chat),
-        ('', '为主播点赞了', LiveMessageType.chat),
-        ('蜜语内衣铺', '关注了主播', LiveMessageType.chat),
-        ('杉杉', '加入粉丝团', LiveMessageType.chat),
+    test('viewer presence lines are paused by default; the kept builder still renders them when asked', () {
+      final data = _push([
+        _item({
+          'type': 'audience_join_v2',
+          'current_time': 1796179053452,
+          'profile': {'nickname': '青羽', 'user_id': 'join-1'},
+        }),
+        _item({
+          'type': 'light',
+          'current_time': 1796179066500,
+          'profile': {'nickname': '净殊', 'user_id': 'light-1'},
+        }),
+        _item({
+          'type': 'praise',
+          'current_time': 1796179066489,
+          'profile': {'user_id': 'praise-1'},
+          'praise_info': {'count': 16},
+        }),
+        _item({
+          'type': 'follow_emcee',
+          'current_time': 1796179070000,
+          'profile': {'nickname': '蜜语内衣铺', 'user_id': 'follow-1'},
+          'is_follow': 1,
+        }),
+        _item({
+          'type': 'join_fans_group',
+          'current_time': 1796179119476,
+          'profile': {'nick_name': '杉杉', 'user_id': 'fans-1'},
+          'desc': '加入粉丝团',
+          'gift_info': {'giftName': '粉丝团灯牌'},
+        }),
+      ]);
+      expect(_decode(data), isEmpty, reason: 'presence lines are off');
+      final messages = _decode(data, presence: true);
+      expect(messages.map((m) => (m.userName, m.message, m.type, m.data)), [
+        ('青羽', '青羽 来了', LiveMessageType.notice, LiveNoticeKind.presence),
+        ('净殊', '净殊 潜水观看直播', LiveMessageType.notice, LiveNoticeKind.presence),
+        ('', '为主播点赞了', LiveMessageType.notice, LiveNoticeKind.presence),
+        ('蜜语内衣铺', '蜜语内衣铺 关注了主播', LiveMessageType.notice, LiveNoticeKind.presence),
+        ('杉杉', '杉杉 加入粉丝团', LiveMessageType.notice, LiveNoticeKind.presence),
       ]);
       expect(messages.map((m) => m.sourceRoomId), everyElement(isEmpty));
     });
@@ -233,15 +255,170 @@ void main() {
             'current_time': 1796179151321,
             'send_user_info': {'id': 'gift-1', 'nick_name': 'Moca'},
             'base_gift_info': {'id': '137092334271972480', 'name': '粉丝团灯牌', 'coins': 1},
-            'gift_action_info': {'count': 1, 'transaction_id': 'gift-transaction'},
+            'gift_action_info': {
+              'count': 2,
+              'transaction_id': 'gift-transaction',
+              'comb_key': 'combo-1',
+              'comb_count': 5,
+            },
           }),
         ]),
       ).single;
       expect(message.type, LiveMessageType.gift);
       expect(message.userName, 'Moca');
-      expect(message.message, '粉丝团灯牌 ×1');
+      expect(message.message, '粉丝团灯牌 ×2');
       expect(message.messageId, 'gift-transaction');
-      expect((message.data! as LiveGift).name, '粉丝团灯牌');
+      final gift = message.data! as LiveGift;
+      expect(gift.name, '粉丝团灯牌');
+      expect((gift.unit, gift.unitPrice, gift.totalValue), (LiveGiftUnit.other, 1, 2));
+      expect((gift.comboKey, gift.comboTotal), ('combo-1', 5));
+    });
+    test('a like without a name is named from the same viewer later in the batch', () {
+      final names = <String, String>{};
+      final messages = _decode(
+        _push([
+          _item({
+            'type': 'praise',
+            'current_time': 1796179066489,
+            'profile': {'user_id': 'known-1'},
+            'praise_info': {'count': 16},
+          }),
+          _item({
+            'type': 'light',
+            'current_time': 1796179066500,
+            'profile': {'nickname': '净殊', 'user_id': 'known-1'},
+          }),
+        ]),
+        names: names,
+        presence: true,
+      );
+      expect(messages.first.message, '净殊 为主播点赞了');
+      expect(messages.last.message, '净殊 潜水观看直播');
+      expect(names['known-1'], '净殊');
+    });
+    test('a gift names only its sender before or after a like in the same batch', () {
+      for (final type in ['gift_comment', 'gift_dock_and_effect']) {
+        for (final giftFirst in [false, true]) {
+          final names = <String, String>{};
+          final gift = _item(_giftEvent(type: type));
+          final praise = _item(_praise('gift-1'));
+          final messages = _decode(_push(giftFirst ? [gift, praise] : [praise, gift]), names: names, presence: true);
+          final notice = messages.singleWhere((message) => message.type == LiveMessageType.notice);
+          expect((notice.userId, notice.userName, notice.message), ('gift-1', 'Moca', 'Moca 为主播点赞了'));
+          expect(names, {'gift-1': 'Moca'});
+        }
+      }
+    });
+    test('gift names survive a batch boundary without naming a different viewer', () {
+      final names = <String, String>{};
+      _decode(_push([_item(_giftEvent())]), names: names);
+      final messages = _decode(
+        _push([_item(_praise('gift-1')), _item(_praise('another-viewer'))]),
+        names: names,
+        presence: true,
+      );
+      expect(messages.map((message) => (message.userId, message.userName)), [
+        ('gift-1', 'Moca'),
+        ('another-viewer', ''),
+      ]);
+      expect(messages.last.message, '为主播点赞了');
+    });
+    test("profile and gift identity fields cannot populate each other's cache keys", () {
+      final names = <String, String>{};
+      final gift = _giftEvent();
+      (gift['send_user_info']! as Map<String, Object?>)['user_id'] = 'wrong-gift-owner';
+      _decode(
+        _push([
+          _item({
+            'type': 'light',
+            'profile': {'user_id': 'profile-owner', 'id': 'wrong-profile-owner', 'nickname': 'Profile'},
+          }),
+          _item({
+            'type': 'light',
+            'profile': {'id': 'profile-id-only', 'nickname': 'Unowned'},
+          }),
+          _item(gift),
+        ]),
+        names: names,
+      );
+      expect(names, {'profile-owner': 'Profile', 'gift-1': 'Moca'});
+      final messages = _decode(
+        _push([
+          _item(_praise('gift-1')),
+          _item(_praise('wrong-gift-owner')),
+          _item(_praise('wrong-profile-owner')),
+          _item(_praise('profile-id-only')),
+        ]),
+        names: names,
+        presence: true,
+      );
+      expect(messages.map((message) => message.userName), ['Moca', '', '', '']);
+    });
+    test('empty gift names do not erase a masked name or invent a missing one', () {
+      final names = <String, String>{};
+      _decode(_push([_item(_giftEvent(nickname: '游****客'))]), names: names);
+      _decode(
+        _push([_item(_giftEvent(nickname: '   ')), _item(_giftEvent(senderId: 'empty-viewer', nickname: ''))]),
+        names: names,
+      );
+      final messages = _decode(
+        _push([_item(_praise('gift-1')), _item(_praise('empty-viewer'))]),
+        names: names,
+        presence: true,
+      );
+      expect(messages.map((message) => message.userName), ['游****客', '']);
+      expect(names, {'gift-1': '游****客'});
+    });
+    test('gift name memory is bounded and does not learn from another room', () {
+      final names = <String, String>{};
+      for (var i = 0; i < 513; i++) {
+        _decode(
+          _push([_item(_giftEvent(senderId: 'viewer-$i', nickname: 'Name $i'))]),
+          names: names,
+        );
+      }
+      expect(names, hasLength(512));
+      expect(names.containsKey('viewer-0'), isFalse);
+      expect(names['viewer-512'], 'Name 512');
+      _decode(
+        _push([_item(_giftEvent(senderId: 'other-room-viewer'), room: '570000000000000018')]),
+        names: names,
+      );
+      expect(names, hasLength(512));
+      expect(names.containsKey('other-room-viewer'), isFalse);
+    });
+    test('gift prices retain raw platform coins without claiming a fiat unit', () {
+      for (final coins in [0, 1, 17, 9007199254740991]) {
+        final message = _decode(_push([_item(_giftEvent(coins: coins, count: 1))])).single;
+        final gift = message.data! as LiveGift;
+        expect((gift.unit, gift.unitPrice, gift.totalValue), (LiveGiftUnit.other, coins, coins));
+      }
+      for (final coins in <Object?>[null, -1, 9007199254740992, 'invalid']) {
+        final gift = _decode(_push([_item(_giftEvent(coins: coins))])).single.data! as LiveGift;
+        expect((gift.unit, gift.unitPrice, gift.totalValue), (LiveGiftUnit.other, null, null));
+      }
+    });
+    test('zero gift count is normalized before its coin total is calculated', () {
+      final message = _decode(_push([_item(_giftEvent(coins: 7, count: 0))])).single;
+      final gift = message.data! as LiveGift;
+      expect((gift.count, gift.unitPrice, gift.totalValue), (1, 7, 7));
+      expect(message.message, '合成礼物 ×1');
+    });
+    test('coin multiplication stays exact and unknown beyond the safe integer limit', () {
+      for (final row in <({int coins, int count, int? total})>[
+        (coins: 9007199254740991, count: 1, total: 9007199254740991),
+        (coins: 1, count: 9007199254740991, total: 9007199254740991),
+        (coins: 3, count: 3002399751580330, total: 9007199254740990),
+        (coins: 3, count: 3002399751580331, total: null),
+        (coins: 9007199254740991, count: 2, total: null),
+        (coins: 9007199254740991, count: 9007199254740991, total: null),
+        (coins: 1000000, count: 1000000000000, total: null),
+        (coins: 0, count: 9007199254740991, total: 0),
+      ]) {
+        final gift = _decode(_push([_item(_giftEvent(coins: row.coins, count: row.count))])).single.data! as LiveGift;
+        expect((gift.count, gift.unitPrice, gift.totalValue), (row.count, row.coins, row.total), reason: '$row');
+        expect(gift.unit, LiveGiftUnit.other);
+      }
     });
     test('unknown notifications are never fabricated chat', () {
       for (final type in ['live_banner_resource', 'goods_rank_entrance_im', 'letter_refresh']) {

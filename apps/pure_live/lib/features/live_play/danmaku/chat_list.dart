@@ -13,6 +13,7 @@ import 'package:pure_live/app/image_cache.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_feed.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_text.dart';
+import 'package:pure_live/features/live_play/danmaku/fan_badge.dart';
 import 'package:pure_live/features/live_play/danmaku/gift_line.dart';
 import 'package:pure_live/features/live_play/danmaku/message_panel.dart';
 import 'package:pure_live/features/live_play/layout/room_view_memory.dart';
@@ -893,45 +894,31 @@ class ChatLineView extends StatelessWidget {
   ];
 
   /// B06 c2: the fan medal ("粉丝牌 等级"), in the same block as the other
-  /// marks (A08.10 G5; it was a highlighted run of text). Douyu's medal takes
-  /// its level's colour (3.x), the others the theme's block.
+  /// marks (A08.10 G5). The shared [FanBadgeView] owns the drawing; this line
+  /// supplies the site's native colours or level palette.
   List<InlineSpan> _fans(ThemeData theme, LiveMessage message, Color background) {
     final fans = message.fansName.trim();
     if (fans.isEmpty) return const [];
     final level = message.fansLevel.trim();
-    final scheme = theme.colorScheme;
+    final levelNumber = int.tryParse(level);
+    final dark = theme.brightness == Brightness.dark;
     final tierColor = platform == SiteIds.douyu
-        ? douyuFanBadgeColor(int.tryParse(level) ?? 0, dark: theme.brightness == Brightness.dark)
+        ? douyuFanBadgeColor(levelNumber ?? 0, dark: dark)
         : platform == SiteIds.huya
-        ? huyaFanBadgeColor(int.tryParse(level) ?? 0, dark: theme.brightness == Brightness.dark)
+        ? huyaFanBadgeColor(levelNumber ?? 0, dark: dark)
         : null;
-    Color native(LiveMessageColor color) => Color.fromARGB(255, color.r, color.g, color.b);
-    final colors = message.fansColors;
-    final nativeStart = colors == null ? null : native(colors.start);
-    final nativeEnd = colors?.end == null ? nativeStart : native(colors!.end!);
-    final chipBackground = nativeStart ?? tierColor?.withValues(alpha: 0.16) ?? scheme.primary;
-    final lightest = nativeStart == null
-        ? 0.0
-        : [nativeStart.computeLuminance(), nativeEnd!.computeLuminance()].reduce((a, b) => a > b ? a : b);
-    final darkest = nativeStart == null
-        ? 0.0
-        : [nativeStart.computeLuminance(), nativeEnd!.computeLuminance()].reduce((a, b) => a < b ? a : b);
-    final chipInk = nativeStart != null
-        ? ((darkest + 0.05) / 0.05 >= 1.05 / (lightest + 0.05) ? OnVideoColors.ground : OnVideoColors.foreground)
-        : tierColor == null
-        ? scheme.onPrimary
-        : _readableOn(tierColor, Color.alphaBlend(chipBackground, background));
     return [
       chatInline(
-        ChatChip(
-          key: const ValueKey('live-play-chat-fans'),
-          text: level.isEmpty ? fans : '$fans $level',
-          background: chipBackground,
-          gradient: nativeStart != null && nativeEnd != nativeStart
-              ? LinearGradient(colors: [nativeStart, nativeEnd!])
-              : null,
-          border: colors?.border == null ? null : Border.all(color: native(colors!.border!)),
-          style: ChatChip.styleOf(theme, sizing)?.copyWith(color: chipInk),
+        FanBadgeView(
+          chipKey: const ValueKey('live-play-chat-fans'),
+          theme: theme,
+          sizing: sizing,
+          name: fans,
+          level: level,
+          nativeColors: message.fansColors,
+          color: tierColor,
+          look: platform == SiteIds.douyu || platform == SiteIds.huya ? FanBadgeLook.tinted : FanBadgeLook.gradient,
+          background: background,
         ),
       ),
     ];

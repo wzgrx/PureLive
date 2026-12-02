@@ -405,6 +405,11 @@ class LiveRoomController extends ChangeNotifier {
   late final DanmakuMessageFilter _filter;
   final DanmakuNoticeThrottle _notices = DanmakuNoticeThrottle();
 
+  /// Viewer activity lines ("来了", "为主播点赞了") that leave the list by
+  /// themselves, as the website's notices do; their timers are cancelled
+  /// with the room.
+  final List<Timer> _presenceTimers = [];
+
   /// The app's own status lines: the same line twice within 3 s shows once
   /// (3.x `_addStatusMessage`).
   late final DanmakuNoticeThrottle _statusLines;
@@ -1877,7 +1882,9 @@ class LiveRoomController extends ChangeNotifier {
         }
       case LiveMessageType.notice:
         if (message.message.trim().isEmpty || !_notices.accepts(message.message)) return;
-        chat.add(ChatLine.notice(message));
+        final line = ChatLine.notice(message);
+        chat.add(line);
+        if (message.data == LiveNoticeKind.presence) _expirePresence(line);
         // D07.2: a subscription's notice stays the list's one line; with
         // "上舰和开会员进醒目留言" it is a card among the super chats too.
         _addMembershipCard(message);
@@ -1962,6 +1969,22 @@ class LiveRoomController extends ChangeNotifier {
           if (message.message.trim().isNotEmpty) ChatLine.chat(message),
       ])
       ..flush();
+  }
+
+  /// Takes a viewer activity line back after it has been read: the room's
+  /// website shows these briefly, not as chat history.
+  void _expirePresence(ChatLine line) {
+    late final Timer timer;
+    timer = Timer(const Duration(seconds: 6), () {
+      _presenceTimers.remove(timer);
+      if (!_disposed) {
+        // A paused list may retain a line after live-feed eviction. Its own
+        // tombstone survives the feed's bounded removal predicate history.
+        line.removed = true;
+        chat.removeWhere((shown) => identical(shown, line));
+      }
+    });
+    _presenceTimers.add(timer);
   }
 
   void _system(String text) {
@@ -2114,6 +2137,10 @@ class LiveRoomController extends ChangeNotifier {
     _disposed = true;
     _telemetry?.dispose();
     _nameHintTimer?.cancel();
+    for (final timer in _presenceTimers) {
+      timer.cancel();
+    }
+    _presenceTimers.clear();
     _epoch++;
     _refreshTimer?.cancel();
     _superChatTimer?.cancel();
