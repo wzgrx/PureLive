@@ -177,7 +177,13 @@ void main() {
         'roomInfo',
       ]);
       // D07.2 added giftedSubscription last.
-      expect(LiveNoticeKind.values.map((k) => k.name), ['system', 'subscription', 'raid', 'giftedSubscription']);
+      expect(LiveNoticeKind.values.map((k) => k.name), [
+        'system',
+        'subscription',
+        'raid',
+        'giftedSubscription',
+        'presence',
+      ]);
     });
   });
 
