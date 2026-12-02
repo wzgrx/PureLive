@@ -113,6 +113,11 @@ final List<AccountPlatform> accountPlatforms = [
     website: Uri.https('live.douyin.com', '/'),
   ),
   AccountPlatform(id: SiteIds.kuaishou, route: RoutePath.kKuaishouCookie, website: Uri.https('live.kuaishou.com', '/')),
+  AccountPlatform(
+    id: SiteIds.xiaohongshu,
+    website: Uri.https('www.xiaohongshu.com', '/'),
+    check: AccountCheckKind.online,
+  ),
   AccountPlatform(id: SiteIds.yy, route: RoutePath.kYyCookie, website: Uri.https('www.yy.com', '/')),
   AccountPlatform(
     id: SiteIds.cc,

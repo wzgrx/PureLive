@@ -10,6 +10,7 @@ resolution: workspace
 
 dependencies:
   crypto: 3.0.8
+  cryptography: ^2.9.0
   live_net: any
   meta: ^1.19.0
 

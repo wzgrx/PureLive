@@ -81,6 +81,18 @@ void main() {
     expect(danmakuEmojiAssets('kuaishou', emojis).single.asset, 'assets/emo/images/kuaishou/笑哭.png');
   });
 
+  test('Xiaohongshu: the R/H code, its local WebP (same shape as Kuaishou)', () {
+    final emojis = DanmakuEmoji.parseList(
+      jsonEncode({
+        '[微笑R]': {'url': '', 'local_file': '9366d16631e3e208689cbc95eefb7cfb0901001e.png'},
+      }),
+      'xiaohongshu',
+    );
+    expect(emojis.single.keys, ['[微笑R]']);
+    expect(emojis.single.localFile, '9366d16631e3e208689cbc95eefb7cfb0901001e.png');
+    expect(danmakuEmojiAssets('xiaohongshu', emojis).single.asset, 'assets/emo/images/xiaohongshu/9366d16631e3e208689cbc95eefb7cfb0901001e.png');
+  });
+
   test('other platforms give empty emoticons, so nothing is registered (3.x)', () {
     final emojis = DanmakuEmoji.parseList(jsonEncode(_bilibili), 'cc');
     expect(emojis, hasLength(2));

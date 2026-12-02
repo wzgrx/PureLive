@@ -1,0 +1,12 @@
+{
+  "name": "purelive-xhs-emoji",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test.mjs"
+  },
+  "dependencies": {
+    "sharp": "^0.34.4"
+  }
+}

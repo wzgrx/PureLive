@@ -92,6 +92,9 @@ class _AccountListViewState extends ConsumerState<AccountListView> {
     if (result case AccountVerified(:final uid?, :final name) when site == SiteIds.bilibili) {
       await _actions.rememberBilibili(uid, name: name);
     }
+    if (result case AccountVerified(:final name) when site == SiteIds.xiaohongshu) {
+      await _actions.rememberXiaohongshu(name);
+    }
     if (result is AccountRejected && site == SiteIds.bilibili) {
       // 3.x `BiliBiliAccountService`: an expired login is signed out.
       AppNavigator.toast(i18n('bilibili_login_expired'));

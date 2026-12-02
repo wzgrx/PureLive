@@ -7,7 +7,8 @@ import 'package:live_core/src/live_site.dart';
 import 'package:live_core/src/site_error.dart';
 import 'package:live_core/src/sites/xiaohongshu/xiaohongshu_api.dart';
 import 'package:live_core/src/sites/xiaohongshu/xiaohongshu_directory.dart';
-import 'package:live_core/src/sites/xiaohongshu/xiaohongshu_guest.dart';
+import 'package:live_core/src/sites/xiaohongshu/xiaohongshu_identity.dart';
+import 'package:live_core/src/sites/xiaohongshu/xiaohongshu_room_api.dart';
 import 'package:live_net/live_net.dart';
 
 const _site = 'xiaohongshu';
@@ -15,6 +16,9 @@ const _site = 'xiaohongshu';
 /// How long a search may spend on a short link, and each of its requests
 /// (3.x's search session).
 const _shortLinkTimeout = Duration(seconds: 12);
+
+/// Feed pages scanned for one keyword search result page.
+const _searchFeedPages = 5;
 
 /// The Xiaohongshu adapter (3.x's `XiaohongshuSite`, `XiaohongshuApi` and
 /// `XiaohongshuLink`; parsing in [XiaohongshuApi]).
@@ -32,15 +36,25 @@ final class XiaohongshuSite extends LiveSite
         LiveSiteRoomRefresher,
         LiveSiteRecordRoomResolver,
         LivePlayUrlResolver,
-        LivePlayRecoveryResolver {
+        LivePlayRecoveryResolver,
+        LiveSearchPaginationPolicy {
   /// Creates the adapter.
-  new(this.http, {this.guest});
+  new(this.http, {this.roomApi});
 
   /// Transport.
   final LiveHttp http;
 
-  /// Anonymous web session, injected only where the browser backend exists.
-  final XiaohongshuGuest? guest;
+  /// The pure-HTTP web API (activation, room info, feed, categories and the
+  /// RWP token). No browser session is involved.
+  final XiaohongshuRoomApi? roomApi;
+
+  /// Who [cookie] signs in as (the web profile's nickname). `NeedsLogin`
+  /// when the cookie expired; the cookie is checked, not stored.
+  Future<String> account({required String cookie}) async {
+    final api = roomApi;
+    if (api == null) throw UnsupportedError('Xiaohongshu account check needs the room API');
+    return await api.account(cookie: cookie);
+  }
 
   @override
   String get id => _site;
@@ -50,7 +64,13 @@ final class XiaohongshuSite extends LiveSite
 
   /// 3.x's `xiaohongshu_directory_scope` (text: [XiaohongshuApi.directoryScope]).
   @override
-  String get directoryNoticeKey => guest == null ? 'xiaohongshu_directory_scope' : 'xiaohongshu_guest_directory_scope';
+  String get directoryNoticeKey => 'xiaohongshu_directory_scope';
+
+  @override
+  bool supportsSearchPaginationFor(String keyword) {
+    final text = keyword.trim();
+    return text.isNotEmpty && XiaohongshuApi.roomIdFrom(text) == null && XiaohongshuApi.shortLink(text) == null;
+  }
 
   // Requests ------------------------------------------------------------------
 
@@ -77,7 +97,29 @@ final class XiaohongshuSite extends LiveSite
   Future<XiaohongshuPage> _read(String roomId) async {
     final id = roomId.trim();
     final response = await _page(id);
-    return XiaohongshuApi.room(response.text, requestedId: id, status: response.status);
+    final page = XiaohongshuApi.room(response.text, requestedId: id, status: response.status);
+    final api = roomApi;
+    if (api == null) return page;
+    XiaohongshuRoomData? data;
+    try {
+      data = await api.room(id);
+    } on TransportFailure {
+      // The share page already answered; the API is an enrichment.
+    } on SiteError {
+      // Same: a refused guest API never hides a readable page.
+    }
+    if (data == null || data.live != page.data.live) return page;
+    final restriction = data.restriction ?? page.data.restriction;
+    return (
+      room: page.room,
+      data: XiaohongshuRoomData(
+        roomId: id,
+        live: data.live,
+        restriction: restriction,
+        pullConfig: restriction == LiveRestriction.none ? data.pullConfig ?? page.data.pullConfig : null,
+        displayViewers: data.displayViewers ?? page.data.displayViewers,
+      ),
+    );
   }
 
   // Directory -----------------------------------------------------------------
@@ -86,8 +128,9 @@ final class XiaohongshuSite extends LiveSite
   /// in isolates and shells without a browser backend.
   @override
   Future<List<LiveCategory>> getCategories(int page, int pageSize) async {
-    if (page != 1 || guest == null) return const [];
-    return XiaohongshuDirectory.categories(await guest!.categories());
+    final api = roomApi;
+    if (page != 1 || api == null) return const [];
+    return XiaohongshuDirectory.categories(await api.categories());
   }
 
   String _category(LiveArea? area) {
@@ -110,14 +153,14 @@ final class XiaohongshuSite extends LiveSite
     if (cancel?.isCancelled ?? false) throw const TransportFailure(_site, TransportReason.cancelled);
     if (page < 1) throw RangeError.range(page, 1, null, 'page');
     if ((page == 1) != (cursor == null)) throw ArgumentError.value(cursor, 'cursor', 'Cursor does not match page');
-    final session = guest;
-    if (session == null) {
+    final api = roomApi;
+    if (api == null) {
       if (category != null) throw ArgumentError.value(category, 'category', 'Directory is unavailable in this shell');
       return LiveDirectoryPage(rooms: const [], page: page, hasMore: false);
     }
     final score = cursor ?? '0';
     if (score.isEmpty || score.length > 128) throw ArgumentError.value(cursor, 'cursor');
-    final body = await session.directory(category: _category(category), cursor: score, cancel: cancel);
+    final body = await api.directory(category: _category(category), cursor: score);
     if (cancel?.isCancelled ?? false) throw const TransportFailure(_site, TransportReason.cancelled);
     return XiaohongshuDirectory.page(body, page: page, cursor: score);
   }
@@ -128,7 +171,7 @@ final class XiaohongshuSite extends LiveSite
   Future<LiveDirectoryPage> getDirectoryPage({int page = 1, LiveArea? category, CancelToken? cancel}) async {
     if (cancel?.isCancelled ?? false) throw const TransportFailure(_site, TransportReason.cancelled);
     if (page < 1) throw RangeError.range(page, 1, null, 'page');
-    if (guest == null) {
+    if (roomApi == null) {
       if (category != null) throw ArgumentError.value(category, 'category', 'Directory is unavailable in this shell');
       return LiveDirectoryPage(rooms: const [], page: page, hasMore: false);
     }
@@ -170,7 +213,7 @@ final class XiaohongshuSite extends LiveSite
 
   @override
   Future<List<LiveRoom>> getCategoryRooms(LiveArea category, {int page = 1, int pageSize = 30}) async =>
-      guest == null ? const [] : (await getDirectoryPage(page: page, category: category)).rooms;
+      roomApi == null ? const [] : (await getDirectoryPage(page: page, category: category)).rooms;
 
   // Search --------------------------------------------------------------------
 
@@ -183,16 +226,66 @@ final class XiaohongshuSite extends LiveSite
   /// gives nothing; every other failure is thrown, as in 3.x.
   @override
   Future<List<LiveRoom>> searchRooms(String keyword, {int page = 1, int pageSize = 30}) async {
-    if (page != 1) return const [];
+    if (page < 1) throw RangeError.range(page, 1, null, 'page');
     final text = keyword.trim();
-    final roomId = XiaohongshuApi.roomIdFrom(text) ?? await _shortLinkRoom(text);
-    if (roomId == null) return const [];
-    final response = await _page(roomId);
-    try {
-      return [XiaohongshuApi.room(response.text, requestedId: roomId, status: response.status).room];
-    } on NotFound {
+    if (text.isEmpty) return const [];
+    if (page != 1 && (XiaohongshuApi.roomIdFrom(text) != null || XiaohongshuApi.shortLink(text) != null)) {
       return const [];
     }
+    final roomId = XiaohongshuApi.roomIdFrom(text) ?? await _shortLinkRoom(text);
+    if (roomId != null) {
+      if (page != 1) return const [];
+      final response = await _page(roomId);
+      try {
+        return [XiaohongshuApi.room(response.text, requestedId: roomId, status: response.status).room];
+      } on NotFound {
+        return const [];
+      }
+    }
+    if (page > 20) throw RangeError.range(page, 1, 20, 'page');
+    final api = roomApi;
+    if (api == null) return const [];
+    final wanted = pageSize.clamp(1, 100);
+    // With a stored login cookie the signed user search answers by keyword;
+    // without one it would only be refused, so go straight to the snapshot.
+    if (api.hasLoginCookie) {
+      try {
+        final body = await api.searchUsers(text, page: page, pageSize: wanted);
+        final rooms = XiaohongshuDirectory.searchUsers(body, limit: wanted).rooms;
+        // The user search indexes users, not room titles. An exact nickname
+        // answers here; a title with no matching user falls through to the
+        // square snapshot, which matches title, nickname and room id.
+        if (rooms.isNotEmpty) return rooms;
+      } on NeedsLogin {
+        // A visitor cookie or an expired login: snapshot only.
+      }
+    }
+    return await _searchShowcase(text, page: page, pageSize: wanted);
+  }
+
+  /// The guest search API refuses keywords (`code -104`, no permission), but
+  /// the square feed is public. The feed has no keyword parameter, so search
+  /// five feed pages per result page and filter by title, streamer name and
+  /// room id. This is a snapshot, not a complete index.
+  Future<List<LiveRoom>> _searchShowcase(String keyword, {required int page, required int pageSize}) async {
+    final wanted = pageSize.clamp(1, 100);
+    final needle = keyword.trim().toLowerCase();
+    final found = <LiveRoom>[];
+    String? cursor;
+    final lastPage = page * _searchFeedPages;
+    for (var current = 1; current <= lastPage; current++) {
+      final result = await getDirectoryPageAtCursor(page: current, cursor: cursor);
+      if (current <= (page - 1) * _searchFeedPages) {
+        if (!result.hasMore) return const [];
+        cursor = result.nextCursor;
+        continue;
+      }
+      found.addAll(XiaohongshuDirectory.matching(result.rooms, needle, limit: wanted - found.length));
+      if (found.length >= wanted) return List.unmodifiable(found);
+      if (!result.hasMore) break;
+      cursor = result.nextCursor;
+    }
+    return List.unmodifiable(found);
   }
 
   /// The room a short link [text] leads to, in a session of its own.
@@ -236,7 +329,7 @@ final class XiaohongshuSite extends LiveSite
     final page = await _read(roomId);
     return page.room.copyWith(
       data: page.data,
-      danmakuData: guest == null ? null : XiaohongshuDanmakuArgs(roomId: page.room.roomId),
+      danmakuData: roomApi == null ? null : XiaohongshuDanmakuArgs(roomId: page.room.roomId),
     );
   }
 

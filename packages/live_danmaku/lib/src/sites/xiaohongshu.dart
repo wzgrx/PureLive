@@ -41,6 +41,8 @@ abstract final class XiaohongshuDanmakuProtocol {
     },
     'serviceTag': '',
     'bizInfos': [
+      {'bizName': 'dqa_chatsearch', 'serializeType': 'protobuf'},
+      {'bizName': 'xhs_dots_pc', 'serializeType': 'protobuf'},
       {'bizName': 'push', 'serializeType': 'json'},
     ],
     'roomInfo': [],
@@ -59,38 +61,6 @@ abstract final class XiaohongshuDanmakuProtocol {
   /// Subscribes to exactly one broadcast.
   static String join(String id, String roomId) => control(id, 8, {
     'info': {'bizName': 'room', 'roomId': roomId, 'roomType': 'LIVE'},
-  });
-
-  /// A viewing heartbeat, carrying no chat content.
-  static String viewerHeart(String id, String roomId, String uid) => jsonEncode({
-    'v': 1,
-    't': 3,
-    'm': id,
-    'b': {
-      'd': {
-        'a': 0,
-        'c': 'liveHeartBeat',
-        'biz': 'room',
-        'b': base64Encode(
-          utf8.encode(
-            jsonEncode({
-              'roomId': roomId,
-              'roomType': 'LIVE',
-              'command': 1,
-              'customData': jsonEncode({
-                'type': 'viewer_heart',
-                'priority': 0,
-                'profile': {'nickname': '', 'avatar': '', 'user_id': uid, 'role': 0},
-                'source': 'web_live',
-                'desc': '',
-              }),
-            }),
-          ),
-        ),
-        'e': <String, Object?>{},
-        's': 'rrmp.o.l',
-      },
-    },
   });
 
   static Map<Object?, Object?> _map(Object? value) => value is Map ? value : const {};
@@ -137,53 +107,132 @@ abstract final class XiaohongshuDanmakuProtocol {
         if (_text(payload['roomId']) != roomId || payload['roomType'] != 'LIVE') continue;
         final raw = payload['customData'];
         final custom = _map(raw is String ? jsonDecode(raw) : raw);
-        final id = _text(payload['msgId']).isNotEmpty ? _text(payload['msgId']) : _text(custom['commentId']);
-        if (custom['type'] == 'text') {
-          final text = custom['desc'] is String ? custom['desc']! as String : '';
-          if (text.trim().isEmpty || text.length > 8192) continue;
-          final profile = _map(custom['profile']);
-          final nick = profile['nickname'] is String ? profile['nickname']! as String : '';
-          if (nick.length > 512) continue;
-          final millis = _count(payload['ts']);
-          out.add(
-            LiveMessage(
-              type: LiveMessageType.chat,
-              userName: nick,
-              userId: _text(profile['user_id']),
-              message: text,
-              messageId: id,
-              sourceRoomId: roomId,
-              color: LiveMessageColor.white,
-              sentAt: millis == null || millis > 8640000000000000
-                  ? null
-                  : DateTime.fromMillisecondsSinceEpoch(millis, isUtc: true),
-            ),
-          );
-        } else if (custom['type'] == 'refresh') {
-          final room = _map(custom['room_data']);
-          for (final metric in [
-            (room['member_count'], LiveAudienceMetricKind.onlineViewers),
-            (room['uv'], LiveAudienceMetricKind.totalViewers),
-          ]) {
-            final count = _count(metric.$1);
-            if (count == null) continue;
+        final type = _text(custom['type']);
+        final millis = _count(payload['ts']);
+        final sentAt = millis == null || millis > 8640000000000000
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(millis, isUtc: true);
+        switch (type) {
+          case 'text':
+            final text = custom['desc'] is String ? custom['desc']! as String : '';
+            if (text.trim().isEmpty || text.length > 8192) continue;
+            final profile = _map(custom['profile']);
+            final nick = profile['nickname'] is String ? profile['nickname']! as String : '';
+            if (nick.length > 512) continue;
+            final id = _text(payload['msgId']).isNotEmpty ? _text(payload['msgId']) : _text(custom['commentId']);
+            final fans = _fans(profile);
             out.add(
               LiveMessage(
-                type: LiveMessageType.online,
-                userName: '',
-                message: '',
+                type: LiveMessageType.chat,
+                userName: nick,
+                userId: _text(profile['user_id']),
+                message: text,
+                messageId: id,
                 color: LiveMessageColor.white,
-                sourceRoomId: roomId,
-                data: LiveAudienceUpdate(kind: metric.$2, value: count),
+                fansName: fans.name,
+                fansLevel: fans.level,
+                sentAt: sentAt,
               ),
             );
-          }
+          case 'refresh':
+            final room = _map(custom['room_data']);
+            for (final metric in [
+              (room['member_count'], LiveAudienceMetricKind.onlineViewers),
+              (room['uv'], LiveAudienceMetricKind.totalViewers),
+            ]) {
+              final count = _count(metric.$1);
+              if (count == null) continue;
+              out.add(
+                LiveMessage(
+                  type: LiveMessageType.online,
+                  userName: '',
+                  message: '',
+                  color: LiveMessageColor.white,
+                  data: LiveAudienceUpdate(kind: metric.$2, value: count),
+                ),
+              );
+            }
+          case 'audience_join_v2':
+            out.add(_event(custom, 'audience_join_v2', '来了', sentAt));
+          case 'light':
+            out.add(_event(custom, 'light', '潜水观看直播', sentAt));
+          case 'praise':
+            out.add(_event(custom, 'praise', '为主播点赞了', sentAt));
+          case 'follow_emcee':
+            if (_count(custom['is_follow']) == 1) out.add(_event(custom, 'follow_emcee', '关注了主播', sentAt));
+          case 'join_fans_group':
+            out.add(_event(custom, 'join_fans_group', '加入粉丝团', sentAt));
+          case 'gift_comment':
+          case 'gift_dock_and_effect':
+            final gift = _gift(custom, sentAt);
+            if (gift != null) out.add(gift);
         }
       } on FormatException {
         continue;
       }
     }
     return out;
+  }
+
+  /// A viewer's fan-club mark: `fans_group.fans_level` and its intimate name
+  /// (or the group's own name when it has one). A level of 0 is no mark.
+  static ({String name, String level}) _fans(Map<Object?, Object?> profile) {
+    final group = _map(profile['fans_group']);
+    final level = _count(group['fans_level']);
+    if (level == null || level <= 0) return (name: '', level: '');
+    final name = _text(group['group_name']).trim().isNotEmpty
+        ? _text(group['group_name']).trim()
+        : _text(group['intimate_name']).trim();
+    return (name: name, level: '$level');
+  }
+
+  /// A room event line the web page shows as the sender's name plus an
+  /// action ("来了", "为主播点赞了"). No ids are invented: the event's
+  /// timestamp makes its id within this room.
+  static LiveMessage _event(Map<Object?, Object?> custom, String type, String action, DateTime? sentAt) {
+    final profile = _map(custom['profile']);
+    final id = _text(profile['user_id']);
+    final millis = _count(custom['current_time']);
+    final name = _text(profile['nickname']).trim();
+    final fans = _fans(profile);
+    return LiveMessage(
+      type: LiveMessageType.chat,
+      userName: name.isNotEmpty ? name : _text(profile['nick_name']).trim(),
+      userId: id,
+      message: action,
+      messageId: id.isEmpty ? '' : 'xhs:$type:$id:${millis ?? 0}',
+      color: LiveMessageColor.white,
+      fansName: fans.name,
+      fansLevel: fans.level,
+      sentAt: sentAt,
+    );
+  }
+
+  /// A gift the web page shows as "送出 … ×N".
+  static LiveMessage? _gift(Map<Object?, Object?> custom, DateTime? sentAt) {
+    final base = _map(custom['base_gift_info']);
+    final action = _map(custom['gift_action_info']);
+    final name = _text(base['name']).trim();
+    if (name.isEmpty) return null;
+    final count = _count(action['count']) ?? 1;
+    final id = _text(base['id']);
+    final transaction = _text(action['transaction_id']);
+    final sender = _map(custom['send_user_info']);
+    final senderId = _text(sender['id']);
+    final fans = _fans(sender);
+    final gift = LiveGift(id: id, name: name, count: count, iconUrl: Uri.tryParse(_text(base['icon'])));
+    return LiveMessage(
+      type: LiveMessageType.gift,
+      userName: _text(sender['nick_name']).trim(),
+      userId: senderId,
+      message: gift.plainText,
+      messageId: transaction.isNotEmpty ? transaction : 'xhs:gift:$senderId:$id:$count',
+      color: LiveMessageColor.white,
+      fansName: fans.name,
+      fansLevel: fans.level,
+      data: gift,
+      sentAt: sentAt,
+    );
   }
 }
 
@@ -192,7 +241,7 @@ abstract final class XiaohongshuDanmakuProtocol {
 final class XiaohongshuDanmakuConnection extends DanmakuSocketConnection<XiaohongshuDanmakuArgs> {
   /// Creates the read-only connection.
   new({
-    required this.guest,
+    required this.api,
     super.proxy,
     super.connector,
     super.policy = const DanmakuSocketPolicy(
@@ -201,8 +250,8 @@ final class XiaohongshuDanmakuConnection extends DanmakuSocketConnection<Xiaohon
     ),
   }) : super(site: 'xiaohongshu');
 
-  /// Visitor bootstrap shared with the platform adapter.
-  final XiaohongshuGuest guest;
+  /// Pure-HTTP credential supplier shared with the platform adapter.
+  final XiaohongshuPushApi api;
   late XiaohongshuPushIdentity _identity;
   late XiaohongshuDanmakuArgs _args;
   CancelToken? _cancel;
@@ -215,7 +264,11 @@ final class XiaohongshuDanmakuConnection extends DanmakuSocketConnection<Xiaohon
 
   DanmakuSocketTarget _target() => DanmakuSocketTarget(
     endpoints: [XiaohongshuDanmakuProtocol.endpoint],
-    headers: {'Origin': 'https://www.xiaohongshu.com', 'User-Agent': _identity.userAgent},
+    headers: {
+      'Origin': 'https://www.xiaohongshu.com',
+      'User-Agent': _identity.userAgent,
+      if (_identity.cookie.isNotEmpty) 'Cookie': _identity.cookie,
+    },
   );
 
   @override
@@ -228,7 +281,7 @@ final class XiaohongshuDanmakuConnection extends DanmakuSocketConnection<Xiaohon
     _args = args;
     final XiaohongshuPushIdentity identity;
     try {
-      identity = await guest.pushIdentity(args.roomId, cancel: cancel);
+      identity = await api.pushIdentity(args.roomId, cancel: cancel);
     } on Object {
       throw const DanmakuStartFailure(DanmakuCloseReason.credentialsUnavailable);
     }
@@ -274,14 +327,12 @@ final class XiaohongshuDanmakuConnection extends DanmakuSocketConnection<Xiaohon
       } else if (_step == 2) {
         _step = 3;
         _renewals = 0;
-        session
-          ..ready()
-          ..send(XiaohongshuDanmakuProtocol.viewerHeart(_id(), _args.roomId, _identity.uid));
+        session.ready();
       }
     }
     if (!session.isConnected) return;
     for (final message in XiaohongshuDanmakuProtocol.messages(frame, _args.roomId)) {
-      if (message.type == LiveMessageType.chat && message.messageId.isNotEmpty) {
+      if (message.messageId.isNotEmpty) {
         if (!_seen.add(message.messageId)) continue;
         if (_seen.length > 512) _seen.remove(_seen.first);
       }
@@ -293,7 +344,7 @@ final class XiaohongshuDanmakuConnection extends DanmakuSocketConnection<Xiaohon
     final args = _args;
     final cancel = _cancel!;
     try {
-      final identity = await guest.pushIdentity(args.roomId, refresh: true, cancel: cancel);
+      final identity = await api.pushIdentity(args.roomId, refresh: true, cancel: cancel);
       if (!session.isActive || cancel.isCancelled) return;
       _identity = identity;
       await session.reopen(_target());
@@ -303,14 +354,7 @@ final class XiaohongshuDanmakuConnection extends DanmakuSocketConnection<Xiaohon
   }
 
   @override
-  Object? heartbeatFrame(DanmakuSocketSession session) {
-    if (session.isConnected) {
-      session
-        ..send(XiaohongshuDanmakuProtocol.control(_id(), 6, {}))
-        ..send(XiaohongshuDanmakuProtocol.viewerHeart(_id(), _args.roomId, _identity.uid));
-    }
-    return '{"v":1,"t":0}';
-  }
+  Object? heartbeatFrame(DanmakuSocketSession session) => '{"v":1,"t":0}';
 
   @override
   Future<void> stop() async {

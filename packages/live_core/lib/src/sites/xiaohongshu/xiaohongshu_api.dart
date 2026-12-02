@@ -70,7 +70,9 @@ final class XiaohongshuRoomData {
   };
 
   /// `roomInfo.pullConfig` as answered (a JSON string), kept only for a
-  /// live public room, as 3.x read it only then; null otherwise.
+  /// live public room, as 3.x read it only then; null otherwise. The page
+  /// writes the old `h264` / `h265` lists, the web player's multi-bitrate
+  /// `streams` list, or both.
   final Object? pullConfig;
 
   /// `roomInfo.displayViewerCount`: the platform's display text ("300万+"),
@@ -360,13 +362,19 @@ abstract final class XiaohongshuApi {
   }
 
   /// Whether [pullConfig] names any address row: false when it is missing,
-  /// empty, or a config whose `h264` and `h265` lists are empty. A config
-  /// that cannot be read counts as having rows; playing it tells why.
+  /// empty, or a config whose `h264`, `h265` and `streams` lists are empty.
+  /// A config that cannot be read counts as having rows; playing it tells
+  /// why.
   static bool _hasAddresses(Object? pullConfig) {
     if (pullConfig == null || pullConfig == '') return false;
     final decoded = pullConfig is String ? _decodeOrNull(pullConfig) : pullConfig;
     if (decoded is! Map) return true;
-    return [decoded['h264'], decoded['h265']].any((rows) => rows != null && (rows is! List || rows.isNotEmpty));
+    return [
+      decoded['h264'],
+      decoded['h265'],
+      decoded['streams'],
+      decoded['streams_list'],
+    ].any((rows) => rows != null && (rows is! List || rows.isNotEmpty));
   }
 
   // Streams -------------------------------------------------------------------
@@ -402,16 +410,25 @@ abstract final class XiaohongshuApi {
     return streams;
   }
 
-  /// 3.x's `pullConfig` rules: the `h264` rows, then the `h265` rows, at
+  /// The address rules: the old `h264` rows, then the `h265` rows, at
   /// most 32 each; every row has an address, a quality and a label; the
   /// address is http(s) on the default port, on a subdomain of
   /// `xhscdn.com`, without user or fragment, at `/live/<room>.m3u8` or
   /// `.flv`; the same codec, quality and address once. The JSON string 3.x
   /// read may also be the object itself.
   ///
+  /// The web player's multi-bitrate list (`pullConfig.streams`, or
+  /// `streams_list` after a snake-case rewrite) is read too, at most 64
+  /// rows: `master_url` / `masterUrl`, `quality_type` / `qualityType`,
+  /// `quality_type_name` / `qualityTypeName`, and `codec` / `codecV2`
+  /// (`h264`, `avc`, `EF4` or 264, `h265`, `hevc`, `EF5` or 265). Its
+  /// address is under `/live/` with any name, because the player names the
+  /// quality rows itself; the host and transport rules stay the same.
+  ///
   /// A row that breaks these rules is left out (16-4; 3.x failed the whole
-  /// room); a config that is not an object, a codec that is not a list of
-  /// at most 32, or rows of which none is usable is `ApiChanged`.
+  /// room); a config that is not an object, a list that is not one of at
+  /// most 32 (64 for `streams`), or rows of which none is usable is
+  /// `ApiChanged`.
   static List<XiaohongshuStream> _streams(Object? value, String roomId) {
     if (value == null || value == '') return const [];
     final Object? decoded;
@@ -431,42 +448,129 @@ abstract final class XiaohongshuApi {
       if (list is! List || list.length > 32) throw ApiChanged(_site, 'pullConfig: $codec is not a list of at most 32');
       rows += list.length;
       for (final row in list) {
-        final stream = _stream(row, codec, roomId);
-        if (stream != null && seen.add('$codec|${stream.quality}|${stream.url}')) result.add(stream);
+        for (final stream in _legacyStreams(row, codec, roomId)) {
+          if (seen.add('$codec|${stream.quality}|${stream.url}')) result.add(stream);
+        }
+      }
+    }
+    final multi = config['streams'] ?? config['streams_list'];
+    if (multi != null) {
+      if (multi is! List || multi.length > 64) {
+        throw const ApiChanged(_site, 'pullConfig: streams is not a list of at most 64');
+      }
+      rows += multi.length;
+      for (final row in multi) {
+        for (final stream in _multiStreams(row)) {
+          if (seen.add('${stream.codec}|${stream.quality}|${stream.url}')) result.add(stream);
+        }
       }
     }
     if (rows > 0 && result.isEmpty) throw ApiChanged(_site, 'pullConfig: none of $rows rows is usable');
     return List.unmodifiable(result);
   }
 
-  /// One `pullConfig` row of [codec], or null when it breaks 3.x's rules
-  /// (see [_streams]).
-  static XiaohongshuStream? _stream(Object? row, String codec, String roomId) {
-    if (row is! Map<String, dynamic>) return null;
-    final url = row['master_url'];
+  /// One `pullConfig` row of [codec] and its `backup_urls`: every usable
+  /// address, primary first. An invalid primary leaves the row out; invalid
+  /// backups are skipped. See [_streams].
+  static List<XiaohongshuStream> _legacyStreams(Object? row, String codec, String roomId) {
+    if (row is! Map<String, dynamic>) return const [];
     final quality = row['quality_type'];
     final label = row['quality_type_name'];
-    if (url is! String ||
-        url.length > 4096 ||
+    if (quality is! String ||
+        quality.isEmpty ||
+        quality.length > 64 ||
+        label is! String ||
+        label.isEmpty ||
+        label.length > 128) {
+      return const [];
+    }
+    final urls = _addresses(row, roomId: roomId);
+    if (urls == null) return const [];
+    return [for (final uri in urls) XiaohongshuStream(url: uri, codec: codec, quality: quality, label: label)];
+  }
+
+  /// One multi-bitrate `streams` row and its `backup_urls`, or no streams
+  /// when it has no usable codec, quality, label or primary address. See
+  /// [_streams].
+  static List<XiaohongshuStream> _multiStreams(Object? row) {
+    if (row is! Map) return const [];
+    final codec = _codec(row['codec'] ?? row['codec_v2'] ?? row['codecV2']);
+    final quality = row['quality_type'] ?? row['qualityType'];
+    final label = row['quality_type_name'] ?? row['qualityTypeName'];
+    if (codec == null ||
         quality is! String ||
         quality.isEmpty ||
         quality.length > 64 ||
         label is! String ||
         label.isEmpty ||
         label.length > 128) {
-      return null;
+      return const [];
     }
-    final uri = Uri.tryParse(url);
+    final urls = _addresses(row);
+    if (urls == null) return const [];
+    return [for (final uri in urls) XiaohongshuStream(url: uri, codec: codec, quality: quality, label: label)];
+  }
+
+  /// The primary address and every usable `backup_urls` entry of [row], or
+  /// null when the primary is missing or invalid. [roomId] keeps the legacy
+  /// page's exact `/live/<room>.ext` path; without it the multi-bitrate
+  /// `/live/<name>.ext` rule applies.
+  static List<Uri>? _addresses(Map<Object?, Object?> row, {String? roomId}) {
+    final primary = row['master_url'] ?? row['masterUrl'];
+    final uri = _address(primary, roomId: roomId);
+    if (uri == null) return null;
+    final result = <Uri>[uri];
+    final seen = <String>{uri.toString()};
+    final raw = row['backup_urls'] ?? row['backupUrls'] ?? row['backup_url'] ?? row['backupUrl'];
+    if (raw is List && raw.length <= 32) {
+      for (final item in raw) {
+        final backup = _address(item, roomId: roomId);
+        if (backup != null && seen.add(backup.toString())) result.add(backup);
+      }
+    }
+    return result;
+  }
+
+  /// One address under the XHS CDN and `/live/` contract, or null.
+  static Uri? _address(Object? raw, {String? roomId}) {
+    if (raw is! String || raw.length > 4096) return null;
+    final uri = Uri.tryParse(raw);
     if (uri == null ||
         !(uri.scheme == 'http' || uri.scheme == 'https') ||
         !(uri.host.endsWith('.xhscdn.com') && uri.host != '.xhscdn.com') ||
         uri.userInfo.isNotEmpty ||
         uri.hasFragment ||
-        uri.port != (uri.scheme == 'https' ? 443 : 80) ||
-        !(uri.path == '/live/$roomId.m3u8' || uri.path == '/live/$roomId.flv')) {
+        uri.port != (uri.scheme == 'https' ? 443 : 80)) {
       return null;
     }
-    return XiaohongshuStream(url: uri, codec: codec, quality: quality, label: label);
+    if (roomId != null) {
+      if (!(uri.path == '/live/$roomId.m3u8' || uri.path == '/live/$roomId.flv')) return null;
+      return uri;
+    }
+    final path = uri.pathSegments;
+    if (path.length != 2 ||
+        path.first != 'live' ||
+        !(path.last.endsWith('.m3u8') || path.last.endsWith('.flv')) ||
+        path.last.length > 128) {
+      return null;
+    }
+    return uri;
+  }
+
+  /// The normalized codec of a multi-bitrate row: `h264`, `avc`, `EF4` or
+  /// 264 → `h264`; `h265`, `hevc`, `EF5` or 265 → `h265`; anything else,
+  /// including the player's `unknown`, is null.
+  static String? _codec(Object? value) {
+    final name = switch (value) {
+      String text => text.trim().toLowerCase(),
+      num number => '${number.toInt()}',
+      _ => '',
+    };
+    return switch (name) {
+      'h264' || 'avc' || 'ef4' || '264' => 'h264',
+      'h265' || 'hevc' || 'ef5' || '265' => 'h265',
+      _ => null,
+    };
   }
 
   /// One quality per `quality_type`, in address order (16-3): the H.264
@@ -518,6 +622,53 @@ abstract final class XiaohongshuApi {
     ].join(':');
     final repeat = repeats[base] = (repeats[base] ?? 0) + 1;
     return repeat == 1 ? base : '$base#$repeat';
+  }
+
+  /// A successful `current_room_info` web answer, or null when it is not a
+  /// successful answer for [requestedId]. The web API returns `data.
+  /// room_info` with the same snake-case fields as the page's hydration.
+  /// Its `pull_config` is the player's multi-bitrate JSON, with `streams`.
+  static XiaohongshuRoomData? apiRoom(String body, {required String requestedId}) {
+    if (!isRoomId(requestedId) || body.length > responseLimit) return null;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(body);
+    } on FormatException {
+      return null;
+    }
+    if (decoded is! Map) return null;
+    if (decoded['success'] != true || _count(decoded['code']) != 0) return null;
+    final data = decoded['data'];
+    if (data is! Map) return null;
+    final rootInfo = data['room_info'] ?? data['roomInfo'] ?? data['room'];
+    if (rootInfo is! Map) return null;
+    final responseId = rootInfo['room_id'] ?? rootInfo['roomId'];
+    if (responseId != null && responseId != requestedId) return null;
+    final code = _count(rootInfo['status']);
+    if (code == null) return null;
+    final live = switch (code) {
+      2 => true,
+      3 => false,
+      _ => null,
+    };
+    LiveRestriction? restriction;
+    try {
+      restriction = _restriction(
+        rootInfo['monetize_type'] ?? rootInfo['monetizeType'],
+        rootInfo['join_limit_types'] ?? rootInfo['joinLimitTypes'],
+      );
+    } on SiteError {
+      return null;
+    }
+    return XiaohongshuRoomData(
+      roomId: requestedId,
+      live: live,
+      restriction: restriction,
+      pullConfig: live == true && restriction == LiveRestriction.none
+          ? rootInfo['pull_config'] ?? rootInfo['pullConfig']
+          : null,
+      displayViewers: jsonString(rootInfo['display_viewer_count'] ?? rootInfo['displayViewerCount']),
+    );
   }
 
   // Links ---------------------------------------------------------------------
