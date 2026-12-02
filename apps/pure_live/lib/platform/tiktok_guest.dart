@@ -387,11 +387,61 @@ function visitorHeaders(extra){const headers={};if(extra&&typeof extra==='object
 function guest(){return !document.cookie.split(';').some(pair=>/^(sessionid|sessionid_ss|sid_tt|sid_guard)\s*=/i.test(pair.trim()));}
 if(!guest())return{kind:'refused'};
 if(options.mode==='bootstrap'){
- if(!/^[1-9][0-9]{14,24}$/.test(options.roomId))return{kind:'unavailable'};
- while(Date.now()<deadline){const seed=state()?.seeds.slice().reverse().find(row=>row.roomId===options.roomId&&row.opened&&!row.failed&&!row.closed&&row.socket.readyState===1);
-  if(seed)return{kind:'bootstrap',location:seed.location,headers:visitorHeaders()};
-  await pause();
- }return{kind:'unavailable'};
+ const matching=()=>state()?.seeds.filter(row=>row.roomId===options.roomId)||[];
+ const opened=()=>matching().find(row=>row.opened&&!row.failed&&!row.closed&&row.socket.readyState===1);
+ const outcome=(kind,category,extra={})=>({kind,diagnostic:{category,...extra}});
+ const observeUntil=Math.min(deadline,Date.now()+10000);
+ while(Date.now()<observeUntil){const seed=opened();if(seed)return{kind:'bootstrap',location:seed.location,headers:visitorHeaders(),diagnostic:{category:'natural-sdk-open'}};
+  if(matching().some(row=>row.failed||row.closed))return outcome('refused','natural-sdk-rejected');await pause();
+ }
+ if(matching().length){while(Date.now()<deadline){const seed=opened();if(seed)return{kind:'bootstrap',location:seed.location,headers:visitorHeaders(),diagnostic:{category:'natural-sdk-open'}};if(matching().some(row=>row.failed||row.closed))return outcome('refused','natural-sdk-rejected');await pause();}return outcome('unavailable','natural-sdk-timeout');}
+ let sdk=null,listener=null,chatType=null,originalSocket=null,chat=0,characters=0,frames=0;
+ try{
+  const url=new URL('/api-live/user/room/',location.origin);for(const [key,value]of Object.entries({aid:'1988',sourceType:'54',staleTime:'600000',uniqueId:options.username}))url.searchParams.set(key,value);
+  const response=await fetch(url.href,{credentials:'include'});if(response.status!==200)return outcome('refused','admission-http');
+  const text=await response.text();if(text.length>1048576)return outcome('unavailable','admission-bounds');
+  let root;try{root=JSON.parse(text);}catch(_){return outcome('refused','admission-response');}
+  const data=root?.data,user=data?.user,live=data?.liveRoom;
+  if(root.statusCode!==0||typeof user?.uniqueId!=='string'||user.uniqueId.toLowerCase()!==options.username.toLowerCase()||typeof user.roomId!=='string'||user.roomId!==options.roomId||live?.status!==2)return outcome('unavailable','admission-identity');
+  const paid=live.paidEvent;if(user.secret===true||live.liveSubOnly===1||live.liveSubOnly==='1'||paid&&Number(paid.paid_type)>0)return outcome('refused','admission-restricted');
+  for(const object of [root,data,user,live])if(object&&(object.needLogin===true||object.need_login===true||object.canWatchLive===false||object.can_watch_live===false||object.ageRestricted===true||object.isAgeRestricted===true||object.regionRestricted===true))return outcome('refused','admission-restricted');
+  let req=null;while(Date.now()<deadline){req=runtime();if(req)break;await pause();}if(!req)return outcome('unavailable','sdk-runtime');
+  await Promise.race([Promise.all(['nb','p9','ds','i0','wlmu','y4','ma','bv','qz'].map(id=>req.e(id))),new Promise((_,reject)=>setTimeout(()=>reject(new Error('SDK chunk deadline')),10000))]);
+  if(Date.now()>=deadline||matching().length)return outcome('unavailable','sdk-late-natural');
+  while(!window.byted_acrawler&&Date.now()<deadline)await pause();if(!window.byted_acrawler)return outcome('unavailable','sdk-acrawler');
+  const mod=req('d3'),app=req('tu').tk,regional=req('hR'),cluster=req('hU').$C;
+  if(typeof mod.default!=='function')return outcome('unavailable','sdk-constructor');
+  const region=app.clusterRegion;const socketHost=[cluster.US_TTP,cluster.US_BOE,cluster.US_TTP2,cluster.TTP].includes(region)?'wss://webcast-ws.us.tiktok.com':region===cluster.EU_TTP?'wss://webcast-ws.eu.tiktok.com':'wss://webcast-ws.tiktok.com';
+  sdk=new mod.default();sdk.setAcrawler(window.byted_acrawler);sdk.config({host:regional.$_(regional.Z4.Webcast),socketHost,wsDirect:'1',fetchBeforeWsSuccess:'1',aid:'1988',appName:req('Mp').aF,liveId:'12',versionCode:'270000',appLanguage:app.language,clientEnter:mod.EnableSocketResume.disable,identity:mod.RoomIdentityEnum.Audience,roomId:options.roomId,filterByRoomId:'1',debug:false});
+  listener=payload=>{const id=payload?.common?.room_id??payload?.common?.roomId;if(String(id)!==options.roomId||typeof payload?.content!=='string'||payload.content.length>8192)return;chat++;characters+=Array.from(payload.content).length;};
+  chatType=mod.IMMessageTypes.ChatMessage;sdk.on(chatType,listener);
+  originalSocket=window.WebSocket;
+  window.WebSocket=new Proxy(originalSocket,{construct(target,args,newTarget){
+   let uri;try{uri=new URL(String(args[0]));}catch(_){return Reflect.construct(target,args,newTarget);}
+   if(uri.protocol==='wss:'&&['webcast-ws.us.tiktok.com','webcast-ws.eu.tiktok.com','webcast-ws.tiktok.com'].includes(uri.hostname)&&uri.pathname==='/webcast/im/ws_proxy/ws_reuse_supplement/'&&uri.searchParams.get('room_id')===options.roomId){
+    if(!state().freshNative)state().freshNative={location:String(args[0]),signed:uri.searchParams.has('X-Gnarly')||uri.searchParams.has('x-gnarly')};
+    throw new Error('Owned visitor transport transferred');
+   }
+   return Reflect.construct(target,args,newTarget);
+  }});
+  sdk.start();let observed=null;
+  while(Date.now()<deadline){const fresh=state()?.freshNative;
+   if(fresh){if(!fresh.signed)return outcome('unavailable','sdk-signer-unavailable');return{kind:'bootstrap',location:fresh.location,headers:visitorHeaders(),diagnostic:{category:'cancelled-sdk-native-transport',success:true,count:0,receivedFrames:0}};}
+   const all=matching();if(all.length>1)return outcome('unavailable','sdk-competing-sockets');if(all.some(row=>row.failed||row.closed))return outcome('refused','sdk-socket-rejected',{count:chat,bodyCharacters:characters,receivedFrames:frames});
+   const seed=opened();if(seed&&!observed){observed=seed;seed.socket.addEventListener('message',()=>{frames++;});}
+   if(seed&&(chat>0||frames>=3))return{kind:'bootstrap',location:seed.location,headers:visitorHeaders(),diagnostic:{category:'explicit-sdk-open',count:chat,bodyCharacters:characters,receivedFrames:frames}};
+   await pause();
+  }
+  return outcome('unavailable','sdk-open-timeout',{count:chat,bodyCharacters:characters,receivedFrames:frames});
+ }catch(_){const fresh=state()?.freshNative;if(fresh?.signed)return{kind:'bootstrap',location:fresh.location,headers:visitorHeaders(),diagnostic:{category:'cancelled-sdk-native-transport',count:0,receivedFrames:0}};return outcome('unavailable','sdk-operation-error');}
+ finally{if(originalSocket)window.WebSocket=originalSocket;if(sdk){if(listener)try{sdk.off(chatType,listener);}catch(_){}try{sdk.stop();}catch(_){}}}
+}
+// Let the mounted official page complete its own drawer first. Runtime
+// acquisition can otherwise disturb its chunk initialization and signing.
+if(options.mode==='categories'){
+ const observationDeadline=Math.min(deadline-10000,Date.now()+20000);
+ while(!state()?.drawer&&Date.now()<observationDeadline)await pause();
+ if(state()?.drawer)return categories(state().drawer);
 }
 let req=null;
 while(Date.now()<deadline){req=runtime();if(req&&typeof req.m==='object')break;await pause();}

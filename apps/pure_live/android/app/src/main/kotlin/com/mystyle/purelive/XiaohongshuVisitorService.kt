@@ -129,7 +129,7 @@ class XiaohongshuVisitorService : Service() {
                         if (current !== run || run.closing || !allowed(view.url, run.origin)) return@post
                         try {
                             val decoded = JSONObject(value)
-                            if (decoded.optBoolean("ok")) finish(run, null, value)
+                            if (decoded.optBoolean("ok")) finish(run, null, PublicGuestTransport.attach(value, run.origin, CookieManager.getInstance()))
                             else finish(run, "failed", null)
                         } catch (_: Exception) { finish(run, "invalid", null) }
                     }

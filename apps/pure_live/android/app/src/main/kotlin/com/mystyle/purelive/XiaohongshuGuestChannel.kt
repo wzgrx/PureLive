@@ -145,7 +145,7 @@ internal class XiaohongshuGuestChannel(private val activityProvider: () -> Activ
                     try {
                         val decoded = JSONObject(body)
                         if (decoded.optString("phase") == "script") run.stage = "script"
-                        else if (decoded.optBoolean("ok")) finish(null, body)
+                        else if (decoded.optBoolean("ok")) finish(null, PublicGuestTransport.attach(body, origin, ProfileStore.getInstance().getOrCreateProfile(PROFILE).cookieManager))
                         else finish("failed", null, mapOf("has_headers" to decoded.optBoolean("hasHeaders"), "has_identity" to decoded.optBoolean("hasIdentity"), "signer" to decoded.optBoolean("signer")))
                     } catch (_: Exception) { finish("invalid", null) }
                 }
