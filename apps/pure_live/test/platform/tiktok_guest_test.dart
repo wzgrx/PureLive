@@ -47,6 +47,38 @@ Map<String, Object?> categories() => {
   ],
 };
 void main() {
+  test('native feed accepts bounded official metadata without copying it to room DTO', () async {
+    final http = _Http()
+      ..response = {
+        'status_code': 0,
+        'data': [
+          {
+            'data': {
+              'status': 2,
+              'id_str': room,
+              'owner': {'display_id': 'creator', 'id_str': '7'},
+              'title': 'Live',
+            },
+          },
+        ],
+        'extra': {'has_more': true},
+        'padding': 'x' * (2 * 1024 * 1024),
+      };
+    final guest = WebViewTikTokGuest(
+      http: http,
+      proxy: const FixedProxyPolicy(),
+      page: ({required site, required page, required capture, required script, cancel}) async => {
+        'kind': 'native_request',
+        'location': 'https://www.tiktok.com/webcast/feed/?channel_id=87&related_live_tag=',
+        'headers': {'origin': 'https://www.tiktok.com'},
+      },
+    );
+    final feed = await guest.directory();
+    expect(feed.rooms.single.roomId, 'creator');
+    expect(jsonEncode(feed.rooms.single.toJson()).length, lessThan(4096));
+    http.response['padding'] = 'x' * (4 * 1024 * 1024);
+    await expectLater(guest.directory(), throwsA(isA<ApiChanged>()));
+  });
   test('native feed fallback preserves the exact observed request and public room identities', () async {
     final http = _Http()
       ..response = {
