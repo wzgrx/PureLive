@@ -152,7 +152,7 @@ final class FavoriteController extends ChangeNotifier {
     for (final r in _liveOpenRules)
       if (r.enabled) '${r.id}@${r.revision}',
   ].join('|');
-  bool get _watchesLive => store.settings.get(Settings.autoRefreshFavorite) && _liveOpenRules.any((r) => r.enabled);
+  bool get _watchesLive => _liveOpenRules.any((r) => r.enabled);
   ({List<LiveRoom> rooms, Map<String, List<RoomLiveOpenTicket>> tickets, String revision}) _withLiveOpenTargets(
     List<LiveRoom> base,
   ) {
@@ -174,7 +174,16 @@ final class FavoriteController extends ChangeNotifier {
         }
       }
     }
-    return (rooms: targets.values.toList(), tickets: tickets, revision: _watchesLive ? _ruleSignature : '');
+    final targetRevision =
+        tickets.entries
+            .map((entry) => '${entry.key}:${entry.value.map((ticket) => '${ticket.id}@${ticket.revision}').join(',')}')
+            .toList()
+          ..sort();
+    return (
+      rooms: targets.values.toList(),
+      tickets: tickets,
+      revision: _watchesLive ? '$_ruleSignature;${targetRevision.join(';')}' : '',
+    );
   }
 
   void _liveOpenTargetsChanged() {
@@ -216,6 +225,7 @@ final class FavoriteController extends ChangeNotifier {
       ..add(
         store.tags.watchAll().listen((value) {
           tags = value;
+          _liveOpenTargetsChanged();
           if (tagId != allTags && tagId != untaggedTag && !value.any((tag) => tag.id == tagId)) tagId = allTags;
           _notify();
         }, onError: _logError),

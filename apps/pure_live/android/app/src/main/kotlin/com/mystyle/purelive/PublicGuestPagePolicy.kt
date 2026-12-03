@@ -22,7 +22,7 @@ internal object PublicGuestPagePolicy {
                     }
                 live || video
             }
-            "www.tiktok.com" -> uri.query == null && (path == "/live" ||
+            "www.tiktok.com" -> uri.query == null && (path == "/explore" || path == "/live" ||
                 Regex("/live/category/[a-z0-9_-]{1,64}").matches(path) ||
                 Regex("/@[A-Za-z0-9_.]{1,24}/live").matches(path))
             "www.douyin.com" -> uri.query == null && (path in setOf("/discover", "/jingxuan") ||

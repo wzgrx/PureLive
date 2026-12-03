@@ -8861,3 +8861,81 @@ date = "2026-12-03"
 commit = "68c75ff05cfef7ecbed5c1bde98971a46682fcb3"
 note = "#306/#307纯数据worker、分块派发和零尺寸过期清理已随5152交付；实际caller、1783弹幕/141协议回归、完整14及成品验证通过，原报告设备FPS未实测。"
 next = "按verify.md在获授权的原设备复验；不以其他机器或游客状态代替原硬件和账号验收。"
+
+[[task]]
+id = "V02.97"
+title = "5.8.0后新反馈统一处理"
+type = "功能"
+status = "开发中"
+size = "大"
+tier = 1
+from = "维护者要求处理新issue；https://github.com/wzgrx/PureLive/issues/309；https://github.com/wzgrx/PureLive/issues/310；https://github.com/wzgrx/PureLive/issues/311；https://github.com/wzgrx/PureLive/issues/312；https://github.com/wzgrx/PureLive/issues/313；https://github.com/wzgrx/PureLive/issues/314；闭合后新复测229/248/226/270/293/234"
+stages = ["根因和设计", "实现和回归", "验收和交付"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "309至313五项新反馈：两项已有行为bug优先，三项需求按实际能力分阶段验证。"
+
+[[task]]
+id = "A09.17"
+title = "本地观看时间记录"
+type = "界面"
+status = "开发中"
+size = "大"
+tier = 1
+from = "维护者要求处理新issue；https://github.com/wzgrx/PureLive/issues/309；https://github.com/wzgrx/PureLive/issues/310；https://github.com/wzgrx/PureLive/issues/311；https://github.com/wzgrx/PureLive/issues/312；https://github.com/wzgrx/PureLive/issues/313"
+stages = ["根因和设计", "实现和回归", "验收和交付"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "接A09.9；本地观看开始和停止记录、日期筛选、房间与历史入口以及脱敏导出。"
+
+[[task]]
+id = "Y01.53"
+title = "5.9.0新反馈统一发布"
+type = "发布"
+status = "开发中"
+size = "大"
+tier = 1
+from = "维护者持续修复新issue、合并和发布委托；V02.97"
+stages = ["源码回归和冻结", "全平台正常成品验收", "公开交付和更新源同步"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "先完成本批12项实现与完整14门禁，再冻结同源正常客户端，验证后发布。"
+
+[[task]]
+id = "A07.49"
+title = "移动竖屏控制区精简"
+type = "界面"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/314；维护者持续授权处理新反馈"
+stages = ["现状与布局设计", "交互实现和回归", "正常客户端与交付"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "按已采纳局部设计实施；保留录制、回放、方向等操作，验证窄屏与非目标布局。"
+
+[[task]]
+id = "V02.98"
+title = "新增滚动反馈修复"
+type = "功能"
+status = "开发中"
+size = "大"
+tier = 1
+from = "维护者本次所有issue与PR同版交付指令；https://github.com/wzgrx/PureLive/issues/315；https://github.com/wzgrx/PureLive/issues/316；https://github.com/wzgrx/PureLive/issues/317；https://github.com/wzgrx/PureLive/issues/318；https://github.com/wzgrx/PureLive/issues/319"
+stages = ["分析与真实回归", "实现与专项验证", "完整门禁和正常成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "315至319五项反馈，加入同一5.9.0构建5153，不另发中间版本。"
+
+[[task]]
+id = "A07.50"
+title = "画面缩放与原帧截图"
+type = "界面"
+status = "开发中"
+size = "大"
+tier = 1
+from = "维护者本次所有issue与PR同版交付指令；https://github.com/wzgrx/PureLive/issues/315；https://github.com/wzgrx/PureLive/issues/316；https://github.com/wzgrx/PureLive/issues/317；https://github.com/wzgrx/PureLive/issues/318；https://github.com/wzgrx/PureLive/issues/319"
+stages = ["分析与真实回归", "实现与专项验证", "完整门禁和正常成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "316双指缩放/还原与317原始视频帧截图，沿用原播放器、小窗和菜单。"

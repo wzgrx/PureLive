@@ -18,8 +18,10 @@ import 'package:pure_live/shared/rooms/auto_room_switch.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/play_quality.dart';
 import 'package:pure_live/shared/rooms/playback_interruption.dart';
+import 'package:pure_live/shared/rooms/playback_preferences.dart';
 import 'package:pure_live/shared/rooms/room_gain.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/watch_history/watch_journal_recorder.dart';
 
 part 'multiview_chat.dart';
 
@@ -115,6 +117,9 @@ final class MultiviewCell {
   Object? _failure;
   LiveSite? _site;
   PlaybackSession? _session;
+  WatchJournalRecorder? _watchJournal;
+  PlaybackPreferenceCapture? _preferenceCapture;
+  String? _journalRoomKey;
   List<LivePlayQuality> _qualities = const [];
   int _qualityIndex = 0;
   bool _switching = false;
@@ -203,6 +208,7 @@ class MultiviewController extends ChangeNotifier {
     required this.store,
     this.mobile = false,
     this.persistSession = true,
+    this.cellOptionsKey,
     this.allowAudioMix = true,
     this.preferLowQuality = false,
     MultiviewLayout initialLayout = MultiviewLayout.quad,
@@ -250,6 +256,7 @@ class MultiviewController extends ChangeNotifier {
           .._stage = cell._session == null ? CellStage.failed : CellStage.playing;
         cell._scope?.cancel();
         cell._scope = null;
+        cell._watchJournal?.end(WatchStopReason.interrupted);
         if (cell._session case final session?) unawaited(session.stop());
       }
       _notify();
@@ -300,6 +307,22 @@ class MultiviewController extends ChangeNotifier {
 
   /// Whether this view restores or writes the ordinary desktop/phone layout.
   final bool persistSession;
+
+  /// Optional geometry/options persistence without saving TV rooms or focus.
+  final String? cellOptionsKey;
+
+  bool _fillAvailable = false;
+
+  /// Explicitly lets wall cells occupy their full available area.
+  bool get fillAvailable => _fillAvailable;
+
+  /// Changes only layout geometry; source scaling remains a per-cell choice.
+  void setFillAvailable({required bool enabled}) {
+    if (_disposed || _fillAvailable == enabled) return;
+    _fillAvailable = enabled;
+    _notify();
+    unawaited(_save());
+  }
 
   /// Whether the owner's audio policy permits concurrent audible cells.
   final bool allowAudioMix;
@@ -530,8 +553,9 @@ class MultiviewController extends ChangeNotifier {
     }
     _subscriptions.add(store.settings.watch(Settings.roomVolumeGains).skip(1).listen((_) => _syncRoomGains()));
     _subscriptions.add(store.settings.watch(Settings.volumeBoostDb).skip(1).listen((_) => _syncRoomGains()));
+    _subscriptions.add(store.settings.watch(Settings.videoFitIndex).skip(1).listen((_) => _notify()));
     await _reloadFilter();
-    if (persistSession) await _load();
+    if (persistSession || cellOptionsKey != null) await _load();
   }
 
   static const List<Setting<Object>> _filterSettings = [
@@ -582,15 +606,22 @@ class MultiviewController extends ChangeNotifier {
 
   Future<void> _load() async {
     try {
-      final raw = await store.meta.get(sessionKey);
+      final raw = await store.meta.get(persistSession ? sessionKey : cellOptionsKey!);
       if (raw == null || _disposed) return;
       final json = jsonDecode(raw);
       if (json is! Map<String, Object?>) return;
-      _smallCellsLowQuality = json['smallCellsLowQuality'] == true;
-      _danmakuEnabled = json['danmaku'] == true;
-      _danmakuScope = MultiviewDanmakuScope.values.asNameMap()[json['danmakuScope']] ?? MultiviewDanmakuScope.selected;
+      _fillAvailable = json['fillAvailable'] == true;
+      if (persistSession) {
+        _smallCellsLowQuality = json['smallCellsLowQuality'] == true;
+        _danmakuEnabled = json['danmaku'] == true;
+        _danmakuScope =
+            MultiviewDanmakuScope.values.asNameMap()[json['danmakuScope']] ?? MultiviewDanmakuScope.selected;
+      }
       final layout = MultiviewLayout.values.asNameMap()[json['layout']];
-      if (layout != null && layout != _layout && _cells.every((cell) => cell.stage == CellStage.empty)) {
+      if (persistSession &&
+          layout != null &&
+          layout != _layout &&
+          _cells.every((cell) => cell.stage == CellStage.empty)) {
         await setLayout(layout, save: false);
       }
       if (json['cellOptions'] case final List<Object?> options) {
@@ -603,7 +634,7 @@ class MultiviewController extends ChangeNotifier {
         }
       }
       final rooms = json['rooms'];
-      if (rooms is List<Object?> && _cells.every((cell) => cell.stage == CellStage.empty)) {
+      if (persistSession && rooms is List<Object?> && _cells.every((cell) => cell.stage == CellStage.empty)) {
         _savedRooms = [
           for (final item in rooms.take(maxCells))
             if (item is Map<String, Object?>) _roomOrNull(item) else null,
@@ -626,24 +657,26 @@ class MultiviewController extends ChangeNotifier {
   }
 
   Future<void> _save() async {
-    if (!persistSession || _disposed || _restoring) return;
+    if ((!persistSession && cellOptionsKey == null) || _disposed || _restoring) return;
     final json = {
-      'layout': _layout.name,
-      'smallCellsLowQuality': _smallCellsLowQuality,
-      'danmaku': _danmakuEnabled,
-      if (_danmakuScope != MultiviewDanmakuScope.selected) 'danmakuScope': _danmakuScope.name,
+      if (persistSession) 'layout': _layout.name,
+      if (persistSession) 'smallCellsLowQuality': _smallCellsLowQuality,
+      if (persistSession) 'danmaku': _danmakuEnabled,
+      if (_fillAvailable) 'fillAvailable': true,
+      if (persistSession && _danmakuScope != MultiviewDanmakuScope.selected) 'danmakuScope': _danmakuScope.name,
       if (_cells.any((cell) => !cell._danmakuEnabled || cell._fitIndex != null))
         'cellOptions': [
           for (final cell in _cells)
             {'danmaku': cell._danmakuEnabled, if (cell._fitIndex != null) 'fit': cell._fitIndex},
         ],
-      'rooms': [
-        for (final cell in _cells)
-          if (cell.room case final room? when cell.stage != CellStage.empty) _cardFields(room) else null,
-      ],
+      if (persistSession)
+        'rooms': [
+          for (final cell in _cells)
+            if (cell.room case final room? when cell.stage != CellStage.empty) _cardFields(room) else null,
+        ],
     };
     try {
-      await store.meta.set(sessionKey, jsonEncode(json));
+      await store.meta.set(persistSession ? sessionKey : cellOptionsKey!, jsonEncode(json));
     } on Object catch (error, stackTrace) {
       developer.log('Saving the multi-view failed', name: 'Multiview', error: error, stackTrace: stackTrace);
     }
@@ -765,6 +798,7 @@ class MultiviewController extends ChangeNotifier {
     final cell = _cells[index];
     if (_interrupted) {
       if (!automatic) {
+        if (cell._journalRoomKey != picked.identityKey) _closeWatchJournal(cell);
         cell
           .._epoch += 1
           .._scope?.cancel()
@@ -781,6 +815,7 @@ class MultiviewController extends ChangeNotifier {
       }
       return;
     }
+    if (cell._journalRoomKey != picked.identityKey) _closeWatchJournal(cell);
     final wanted = preferredQuality ?? (cell.room?.identityKey == picked.identityKey ? cell._requestedQuality : null);
     cell
       .._requestedQuality = wanted
@@ -811,7 +846,11 @@ class MultiviewController extends ChangeNotifier {
     _notify();
     final previous = cell._session;
     if (previous != null && previous.state.status != PlaybackStatus.idle) await previous.stop();
-    if (site == null || !_current(cell, epoch)) return;
+    if (site == null) {
+      cell._watchJournal?.end(WatchStopReason.failed);
+      return;
+    }
+    if (!_current(cell, epoch)) return;
 
     final LiveRoom detail;
     try {
@@ -832,6 +871,7 @@ class MultiviewController extends ChangeNotifier {
     unawaited(_guard(() => store.follows.update([room]), 'follow snapshot'));
     if (!room.isPlayableNow) {
       cell._stage = CellStage.offline;
+      cell._watchJournal?.end(WatchStopReason.offline);
       _notify();
       unawaited(_syncDanmaku());
       unawaited(_save());
@@ -899,9 +939,11 @@ class MultiviewController extends ChangeNotifier {
     cell._qualities = found;
     final small = _layout == MultiviewLayout.focus && _cells.indexOf(cell) != _focused;
     final kept = preferredQuality == null ? -1 : found.indexWhere((q) => q.selectionId == preferredQuality.selectionId);
-    final quality = kept >= 0
-        ? kept
-        : (_smallCellsLowQuality && small ? defaultQualityIndex(found, '流畅') : _normalQuality(cell));
+    final quality =
+        store.playbackPreferences.of(room).qualityIndex(found) ??
+        (kept >= 0 && store.settings.get(Settings.rememberRoomPlaybackSelection)
+            ? kept
+            : (_smallCellsLowQuality && small ? defaultQualityIndex(found, '流畅') : _normalQuality(cell)));
     final opened = await _openQuality(cell, quality, epoch, manual: false, preservePause: preservePause);
     if (!opened || !_current(cell, epoch)) return;
     final position = _cells.indexOf(cell);
@@ -916,11 +958,13 @@ class MultiviewController extends ChangeNotifier {
     unawaited(_save());
   }
 
-  int _normalQuality(MultiviewCell cell) => defaultQualityIndex(
-    cell.qualities,
-    preferLowQuality && _layout != MultiviewLayout.single ? '流畅' : store.settings.get(Settings.preferResolution),
-    codec: store.settings.get(Settings.preferredVideoCodec),
-  );
+  int _normalQuality(MultiviewCell cell) =>
+      (cell.room == null ? null : store.playbackPreferences.of(cell.room!).qualityIndex(cell.qualities)) ??
+      defaultQualityIndex(
+        cell.qualities,
+        preferLowQuality && _layout != MultiviewLayout.single ? '流畅' : store.settings.get(Settings.preferResolution),
+        codec: store.settings.get(Settings.preferredVideoCodec),
+      );
 
   void _fail(MultiviewCell cell, Object error) {
     cell
@@ -928,6 +972,7 @@ class MultiviewController extends ChangeNotifier {
       .._failure = error
       .._qualities = const []
       .._switching = false;
+    cell._watchJournal?.end(WatchStopReason.failed);
     final session = cell._session;
     if (session != null && session.state.status != PlaybackStatus.idle) unawaited(session.stop());
     _notify();
@@ -941,6 +986,7 @@ class MultiviewController extends ChangeNotifier {
     int epoch, {
     required bool manual,
     bool preservePause = false,
+    RoomPlaybackPreferenceToken? preferenceToken,
   }) async {
     final site = cell._site;
     final room = cell._room;
@@ -1001,20 +1047,33 @@ class MultiviewController extends ChangeNotifier {
       .._failure = null;
     final opened = ++cell._opens;
     final session = cell._session ??= newSession();
+    _bindWatchJournal(cell, session, room);
     cell._autoPlayback ??= session.states.listen((_) => _syncAutoSwitch(cell));
     _notify();
     final quality = cell._qualities[playing];
     session.setPresentationVisible(visible: !cell._offscreen);
+    final plan = _plan(room, resolution);
+    final capture = cell._preferenceCapture!;
+    if (manual) {
+      final token = preferenceToken ?? store.playbackPreferences.capture(room, quality: true);
+      capture.arm(
+        plan: plan,
+        save: () => store.playbackPreferences.rememberQuality(room, requested, token: token),
+      );
+    } else {
+      capture.cancel();
+    }
     await session.open(
       PlaybackRequest(
         site: site.id,
-        plan: _plan(room, resolution),
+        plan: plan,
         refresh: () => _refreshPlan(cell, epoch, opened, site, room, quality),
         audioOnly: cell._offscreen,
         volume: _audibleVolume(cell),
         volumeGainDb: RoomGain.effective(store.settings, room),
       ),
     );
+    capture.observeCurrent();
     return _current(cell, epoch);
   }
 
@@ -1074,11 +1133,15 @@ class MultiviewController extends ChangeNotifier {
 
   /// The plan of [resolution]; a carousel video starts where the loop is
   /// (1-1: `play_time`), also after a recovery took the next one.
-  PlaybackPlan _plan(LiveRoom room, LivePlayUrlResolution resolution) => PlaybackPlan.of(
-    resolution,
-    codec: store.settings.get(Settings.preferredVideoCodec),
-    onDemand: room.isRecord,
-    start: resolution.start,
+  PlaybackPlan _plan(LiveRoom room, LivePlayUrlResolution resolution) => preferredRoomPlaybackPlan(
+    store,
+    room,
+    PlaybackPlan.of(
+      resolution,
+      codec: store.settings.get(Settings.preferredVideoCodec),
+      onDemand: room.isRecord,
+      start: resolution.start,
+    ),
   );
 
   /// Plays quality [qualityIndex] in cell [index]; the old stream plays
@@ -1090,15 +1153,64 @@ class MultiviewController extends ChangeNotifier {
 
   Future<void> _switchQuality(MultiviewCell cell, int qualityIndex, {required bool manual}) async {
     if (!cell.playing || cell._switching) return;
-    if (qualityIndex < 0 || qualityIndex >= cell._qualities.length || qualityIndex == cell._qualityIndex) return;
+    if (qualityIndex < 0 || qualityIndex >= cell._qualities.length) return;
+    if (qualityIndex == cell._qualityIndex) {
+      if (manual && cell.playback.status == PlaybackStatus.playing && cell.room != null) {
+        await _writePlaybackPreference(
+          () => store.playbackPreferences.rememberQuality(cell.room!, cell._qualities[qualityIndex]),
+        );
+      }
+      return;
+    }
     cell._switching = true;
     _notify();
     try {
-      await _openQuality(cell, qualityIndex, cell._epoch, manual: manual);
+      final token = manual && cell.room != null ? store.playbackPreferences.capture(cell.room!, quality: true) : null;
+      await _openQuality(cell, qualityIndex, cell._epoch, manual: manual, preferenceToken: token);
     } finally {
       cell._switching = false;
       _notify();
     }
+  }
+
+  Future<bool> _writePlaybackPreference(Future<void> Function() write) async {
+    try {
+      await write();
+      return true;
+    } on Object catch (error) {
+      developer.log('Playback preference write failed: ${error.runtimeType}', name: 'PlaybackPreferences');
+      if (!_disposed) toast?.call(i18n('playback_room_preferences_failed'));
+      return false;
+    }
+  }
+
+  /// Restores this room's quality to the current global default.
+  Future<void> resetQualityPreference(int index) async {
+    if (_disposed || index < 0 || index >= _cells.length || _interrupted) return;
+    final cell = _cells[index];
+    final room = cell.room;
+    if (room == null) return;
+    final epoch = cell._epoch;
+    final opened = cell._opens;
+    cell._preferenceCapture?.cancel();
+    if (!await _writePlaybackPreference(() => store.playbackPreferences.resetQuality(room))) return;
+    if (!_current(cell, epoch) || cell._opens != opened || cell.room?.identityKey != room.identityKey) return;
+    cell._requestedQuality = null;
+    await assign(_cells.indexOf(cell), room);
+  }
+
+  /// Restores only this room's line to the platform/global ordering.
+  Future<void> resetLinePreference(int index) async {
+    if (_disposed || index < 0 || index >= _cells.length || _interrupted) return;
+    final cell = _cells[index];
+    final room = cell.room;
+    if (room == null) return;
+    final epoch = cell._epoch;
+    final opened = cell._opens;
+    cell._preferenceCapture?.cancel();
+    if (!await _writePlaybackPreference(() => store.playbackPreferences.resetLine(room))) return;
+    if (!_current(cell, epoch) || cell._opens != opened || cell.room?.identityKey != room.identityKey) return;
+    await retry(_cells.indexOf(cell), reload: true);
   }
 
   /// Plays line [line] of cell [index].
@@ -1106,7 +1218,27 @@ class MultiviewController extends ChangeNotifier {
     if (index < 0 || index >= _cells.length) return;
     final session = _cells[index]._session;
     if (session == null || !_cells[index].playing) return;
+    final cell = _cells[index];
+    final plan = session.plan;
+    if (plan == null || line < 0 || line >= plan.sources.length) return;
+    final source = plan.sources[line];
+    final room = cell.room;
+    if (line == session.state.lineIndex && cell.playback.status == PlaybackStatus.playing) {
+      if (source is LineSource && room != null) {
+        await _writePlaybackPreference(() => store.playbackPreferences.rememberLine(room, source.line));
+      }
+      return;
+    }
+    if (source is LineSource && room != null) {
+      final token = store.playbackPreferences.capture(room, quality: false);
+      cell._preferenceCapture?.arm(
+        plan: plan,
+        source: source,
+        save: () => store.playbackPreferences.rememberLine(room, source.line, token: token),
+      );
+    }
     await session.selectLine(line);
+    cell._preferenceCapture?.observeCurrent();
   }
 
   /// Pauses or resumes cell [index].
@@ -1174,6 +1306,14 @@ class MultiviewController extends ChangeNotifier {
         .._switching = false
         .._interruptionNeedsReload = true;
       final hold = session?.beginInterruption();
+      if (hold != null) {
+        final endObservation = cell._watchJournal?.captureEnd(WatchStopReason.interrupted);
+        if (endObservation != null) {
+          unawaited(
+            hold.barrier.then<void>((_) => endObservation(), onError: (Object _, StackTrace _) => endObservation()),
+          );
+        }
+      }
       snapshots.add(
         _CellInterruption(
           cell: cell,
@@ -1298,6 +1438,7 @@ class MultiviewController extends ChangeNotifier {
   }
 
   PlaybackSession? _clear(MultiviewCell cell) {
+    _closeWatchJournal(cell);
     cell._autoSwitch.clear();
     unawaited(cell._chat.suspend());
     cell._cancelAutoPlayback();
@@ -1318,6 +1459,44 @@ class MultiviewController extends ChangeNotifier {
       .._qualityIndex = 0
       .._switching = false;
     return session;
+  }
+
+  void _closeWatchJournal(MultiviewCell cell) {
+    cell._watchJournal?.close();
+    cell._preferenceCapture?.dispose();
+    cell
+      .._watchJournal = null
+      .._preferenceCapture = null
+      .._journalRoomKey = null;
+  }
+
+  void _bindWatchJournal(MultiviewCell cell, PlaybackSession session, LiveRoom room) {
+    if (identical(cell._watchJournal?.session, session) && cell._journalRoomKey == room.identityKey) return;
+    _closeWatchJournal(cell);
+    final key = cell._journalRoomKey = room.identityKey;
+    cell._preferenceCapture = PlaybackPreferenceCapture(
+      session: session,
+      current: () =>
+          !_disposed &&
+          !_interrupted &&
+          _cells.contains(cell) &&
+          identical(cell._session, session) &&
+          cell.room?.identityKey == key &&
+          cell.playing,
+    );
+    cell._watchJournal = WatchJournalRecorder(
+      store: store,
+      session: session,
+      room: () => cell.room,
+      now: _now,
+      mayStart: () =>
+          !_disposed &&
+          !_interrupted &&
+          _cells.contains(cell) &&
+          identical(cell._session, session) &&
+          cell.room?.identityKey == key &&
+          cell.playing,
+    );
   }
 
   Future<void> _release(MultiviewCell cell) async {

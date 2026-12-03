@@ -78,6 +78,8 @@ class PlayerGestureLayer extends StatefulWidget {
 
 /// The state of [PlayerGestureLayer]; [nudgeVolume] serves the mouse wheel.
 class PlayerGestureLayerState extends State<PlayerGestureLayer> {
+  final Set<int> _touches = {};
+  bool _multipleTouches = false;
   GestureLevel? _showing;
   double _level = 0;
   Timer? _hide;
@@ -129,7 +131,11 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
   void didUpdateWidget(covariant PlayerGestureLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.enabled != widget.enabled) _trace('enabled-changed');
-    if (oldWidget.enabled && !widget.enabled) _onDragCancel();
+    if (oldWidget.enabled && !widget.enabled) {
+      _touches.clear();
+      _multipleTouches = false;
+      _onDragCancel();
+    }
   }
 
   @override
@@ -216,6 +222,10 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
   }
 
   void _onDragStart(DragStartDetails details) {
+    if (_multipleTouches) {
+      _onDragCancel();
+      return;
+    }
     final size = context.size ?? Size.zero;
     final epoch = ++_dragEpoch;
     _reportedUpdate = false;
@@ -279,6 +289,10 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
   }
 
   void _onDragEnd(DragEndDetails details) {
+    if (_multipleTouches) {
+      _onDragCancel();
+      return;
+    }
     if (_switching) {
       _switching = false;
       widget.swipe?.end(details.primaryVelocity ?? 0);
@@ -293,6 +307,10 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
   }
 
   void _onDragUpdate(DragUpdateDetails details) {
+    if (_multipleTouches) {
+      _onDragCancel();
+      return;
+    }
     if (_switching) {
       widget.swipe?.update(details.delta.dy);
       return;
@@ -360,7 +378,20 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
       content = Listener(
         behavior: HitTestBehavior.translucent,
         // An accepted drag receives onEnd even for PointerCancelEvent.
-        onPointerCancel: (_) => _onDragCancel(),
+        onPointerDown: (event) {
+          if (event.kind != PointerDeviceKind.touch) return;
+          if (_touches.isEmpty) _multipleTouches = false;
+          _touches.add(event.pointer);
+          if (_touches.length > 1) {
+            _multipleTouches = true;
+            _onDragCancel();
+          }
+        },
+        onPointerUp: (event) => _touches.remove(event.pointer),
+        onPointerCancel: (event) {
+          _touches.remove(event.pointer);
+          _onDragCancel();
+        },
         // Raw coordinates still include horizontal displacement when a single
         // event crosses both recognizers' thresholds.
         onPointerMove: (event) => _pointerPosition = event.position,

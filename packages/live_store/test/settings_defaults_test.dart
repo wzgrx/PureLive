@@ -268,6 +268,14 @@ const List<String> _withKick = [
 
 /// Settings v4 added (no 3.x key) and their defaults, with the task.
 const Map<String, Object> newInV4 = {
+  'autoSwitchCandidateLimit': 20, // V02.98: zero is all current candidates, default remains bounded.
+  'roomLiveOpenPolicy': <String, Object?>{'order': 'forward', 'keyword': '', 'priorityTag': '', 'holdSeconds': 30},
+  'localWatchJournalEnabled': false, // A09.17: collection is opt-in and local.
+  'localWatchJournalStarts': true,
+  'localWatchJournalStops': true,
+  'rememberRoomPlaybackSelection': true, // No saved choice still follows global defaults.
+  'roomPlaybackPreferences': <String, Object?>{},
+  'roomPlaybackPreferenceEpochs': <String, Object?>{}, // Internal reset fences are not backed up.
   'videoMirror': false, // V02.96: opt-in horizontal reflection
   'portraitFullscreenDanmakuLayout': 'rolling', // A08.17: preserve existing layout
   'customBackground': <String, Object?>{}, // A11.11: no custom page background by default.
@@ -396,6 +404,7 @@ const Map<String, Object> newInV4 = {
 const Map<String, (num?, num?)> ranges = {
   'autoRefreshTime': (null, null), // 3.x never read it
   'asmrSleepMinutes': (1, 525600),
+  'autoSwitchCandidateLimit': (0, 10000),
   'roomRotationSeconds': (5, 86400),
   'livePlayRewindMiB': (256, 8192), // V02.96
   'historyLimit': (0, null), // 0 keeps everything

@@ -37,6 +37,7 @@ class RoomInfoBar extends ConsumerWidget {
     this.showTitle = true,
     this.showFigures = true,
     this.showPickers = true,
+    this.compactPortrait = false,
     super.key,
   });
 
@@ -62,65 +63,133 @@ class RoomInfoBar extends ConsumerWidget {
   /// them in the player's control bar instead).
   final bool showPickers;
 
+  /// A single details/audience row for mobile portrait, without repeated title/time.
+  final bool compactPortrait;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 4, 8, 2),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (showTitle)
-          Row(
-            children: [
-              Expanded(
-                child: _TitleLine(controller: controller, detailsOpen: detailsOpen, onTap: onToggleDetails),
-              ),
-              if ({
-                SiteIds.huya,
-                SiteIds.douyu,
-                SiteIds.bilibili,
-                SiteIds.soop,
-                SiteIds.chzzk,
-              }.contains(controller.room.platform))
-                TextButton.icon(
-                  key: const ValueKey('room-replay-entry'),
-                  onPressed: () => unawaited(RoomMenuButton.run(context, ref, controller, RoomMenuEntry.replayArchive)),
-                  icon: const Icon(AppIcons.vodCatalog, size: 18),
-                  label: Text(i18n('replay_load')),
-                ),
-            ],
-          ),
-        // U.2g: a room that is not on air (or could not be read) keeps only
-        // its title line; a restricted one keeps its figures, without the
-        // quality and line it cannot play.
-        if (showFigures)
-          ListenableSelector<RoomStage>(
-            listenable: controller,
-            selector: () => controller.stage,
-            builder: (context, stage, _) => switch (stage) {
-              RoomStage.offline || RoomStage.failed => const SizedBox.shrink(),
-              // A07.17 c1: one line of a fixed height in every room, the
-              // figures centred on the quality and line buttons.
-              RoomStage.unplayable || RoomStage.loading || RoomStage.playing => SizedBox(
-                key: const ValueKey('live-play-audience-row'),
-                height: roomFiguresRowHeight,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: AudienceStrip(controller: controller),
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (compactPortrait && showTitle) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
+        child: ListenableSelector<(RoomStage, String?)>(
+          listenable: controller,
+          selector: () => (controller.stage, offlineMark(controller.stage, controller.room)),
+          builder: (context, value, _) {
+            final (stage, offline) = value;
+            return SizedBox(
+              key: const ValueKey('live-play-audience-row'),
+              height: roomFiguresRowHeight,
+              child: Row(
+                children: [
+                  if (offline != null) ...[
+                    _Tag(
+                      key: const ValueKey('live-play-offline-tag'),
+                      text: offline,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  InkWell(
+                    key: const ValueKey('live-play-info'),
+                    onTap: onToggleDetails,
+                    borderRadius: BorderRadius.circular(8),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            i18n(detailsOpen ? 'live_play_details_fold' : 'live_play_details'),
+                            style: Theme.of(context).textTheme.bodyMedium?.regular
+                                .copyWith(color: Theme.of(context).colorScheme.primary),
+                          ),
+                          Icon(
+                            detailsOpen ? AppIcons.foldUp : AppIcons.dropDown,
+                            size: 18,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ],
                       ),
                     ),
-                    if (showPickers && stage != RoomStage.unplayable)
-                      StreamPickers(controller: controller, onReopen: onReopen),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: showFigures && stage != RoomStage.offline && stage != RoomStage.failed
+                        ? AudienceStrip(controller: controller, showClock: false)
+                        : const SizedBox.shrink(),
+                  ),
+                  if (showPickers && (stage == RoomStage.loading || stage == RoomStage.playing))
+                    StreamPickers(controller: controller, onReopen: onReopen),
+                ],
               ),
-            },
-          ),
-      ],
-    ),
+            );
+          },
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showTitle)
+            Row(
+              children: [
+                Expanded(
+                  child: _TitleLine(controller: controller, detailsOpen: detailsOpen, onTap: onToggleDetails),
+                ),
+                if (roomHasReplayCatalog(controller.room.platform)) RoomReplayEntryButton(controller: controller),
+              ],
+            ),
+          // U.2g: a room that is not on air (or could not be read) keeps only
+          // its title line; a restricted one keeps its figures, without the
+          // quality and line it cannot play.
+          if (showFigures)
+            ListenableSelector<RoomStage>(
+              listenable: controller,
+              selector: () => controller.stage,
+              builder: (context, stage, _) => switch (stage) {
+                RoomStage.offline || RoomStage.failed => const SizedBox.shrink(),
+                // A07.17 c1: one line of a fixed height in every room, the
+                // figures centred on the quality and line buttons.
+                RoomStage.unplayable || RoomStage.loading || RoomStage.playing => SizedBox(
+                  key: const ValueKey('live-play-audience-row'),
+                  height: roomFiguresRowHeight,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: AudienceStrip(controller: controller, showClock: !compactPortrait),
+                        ),
+                      ),
+                      if (showPickers && stage != RoomStage.unplayable)
+                        StreamPickers(controller: controller, onReopen: onReopen),
+                    ],
+                  ),
+                ),
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The same catalog action after moving it into compact portrait details.
+class RoomReplayEntryButton extends ConsumerWidget {
+  /// Preserves the stable pause/browse/resume route of the existing entry.
+  const new({required this.controller, super.key});
+
+  /// Current room owner.
+  final LiveRoomController controller;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => TextButton.icon(
+    key: const ValueKey('room-replay-entry'),
+    onPressed: () => unawaited(RoomMenuButton.run(context, ref, controller, RoomMenuEntry.replayArchive)),
+    icon: const Icon(AppIcons.vodCatalog, size: 18),
+    label: Text(i18n('replay_load')),
   );
 }
 
@@ -293,13 +362,16 @@ AudienceFit fitAudience({
 /// the picture (the title of a phone held sideways, c2).
 class AudienceStrip extends StatelessWidget {
   /// Creates the strip.
-  const new({required this.controller, this.onVideo = false, super.key});
+  const new({required this.controller, this.onVideo = false, this.showClock = true, super.key});
 
   /// The room.
   final LiveRoomController controller;
 
   /// Under the title on the picture.
   final bool onVideo;
+
+  /// Full time remains in details when compact portrait removes this duplicate.
+  final bool showClock;
 
   List<AudienceFigure> _figures() {
     final room = controller.room;
@@ -314,7 +386,7 @@ class AudienceStrip extends StatelessWidget {
       final room = controller.room;
       return (
         [for (final figure in _figures()) '${figure.type.name}=${figure.value}'].join('|'),
-        room.isLiveNow ? room.startedAt : null,
+        showClock && room.isLiveNow ? room.startedAt : null,
         controller.stage == RoomStage.loading && room.title.trim().isEmpty,
       );
     },
@@ -444,17 +516,22 @@ class _Figure extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: label,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: size, color: color, shadows: shadows),
-        const SizedBox(width: 4),
-        // The last resort of a narrow strip with large text cuts the figure
-        // short instead of overflowing (B09 c3).
-        Flexible(
-          child: Text(text, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ),
-      ],
+    child: LayoutBuilder(
+      builder: (context, box) {
+        // A compact localized strip may leave less room than even icon+gap.
+        // Keep the full numeric semantics while its visible value ellipsizes.
+        final cramped = box.maxWidth < size + 4;
+        final row = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!cramped) ...[Icon(icon, size: size, color: color, shadows: shadows), const SizedBox(width: 4)],
+            Flexible(
+              child: Text(text, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          ],
+        );
+        return cramped ? Semantics(label: text, excludeSemantics: true, child: row) : row;
+      },
     ),
   );
 }

@@ -1,5 +1,5 @@
-// These regressions use only the pre-Y02.2 public API, so they can also
-// demonstrate the behavioral failures against the unmodified baseline.
+// Real source races use injected synthetic alternatives; production defaults
+// never need third-party endpoints to exercise validation and cancellation.
 import 'dart:async';
 import 'dart:convert';
 
@@ -28,10 +28,33 @@ final class _Http implements LiveHttp {
 }
 
 bool _origin(LiveRequest request) => request.url.host == 'raw.githubusercontent.com';
-bool _mirror(LiveRequest request) => request.url.host == 'cdn.gh-proxy.org';
+bool _mirror(LiveRequest request) => request.url.host == 'metadata-alt.invalid';
+List<Uri> _raceSources(String path) => [updateRepository.raw(path), Uri.https('metadata-alt.invalid', path)];
 Map<String, Object?> _version(String version, [int build = 6000]) => {'version': version, 'build_number': build};
 
 void main() {
+  test('issue310: startup checks use only official metadata for both persisted source preferences', () async {
+    for (final githubOrigin in [false, true]) {
+      final http = _Http((request) async => request.url.path.endsWith('releases.json') ? [] : _version('9.0.0'));
+      await UpdateFeed(http, githubOrigin: githubOrigin).check();
+      expect(http.requests.map((request) => request.url.path).toSet(), {
+        '/wzgrx/PureLive/master/assets/version.json',
+        '/wzgrx/PureLive/master/assets/releases.json',
+      });
+      expect(http.requests, hasLength(2));
+      expect(
+        http.requests.every(
+          (request) =>
+              request.url.scheme == 'https' &&
+              request.url.host == 'raw.githubusercontent.com' &&
+              request.url.userInfo.isEmpty,
+        ),
+        isTrue,
+      );
+      expect(http.requests.every((request) => request.cancel!.isCancelled), isTrue);
+    }
+  });
+
   test('Y02.2: a fast stale version does not cancel the slower newer source', () async {
     final slower = Completer<Object?>();
     final http = _Http((request) async {
@@ -39,7 +62,7 @@ void main() {
       if (_mirror(request)) return await slower.future;
       return null;
     });
-    final pending = UpdateFeed(http, githubOrigin: false).latest();
+    final pending = UpdateFeed(http, githubOrigin: false, sourceUrls: _raceSources).latest();
     await pumpEventQueue();
     slower.complete(_version('9.1.0'));
     expect((await pending)?.version, '9.1.0');
@@ -53,7 +76,7 @@ void main() {
       if (_mirror(request)) return await slower.future;
       return null;
     });
-    final pending = UpdateFeed(http, githubOrigin: false).latest();
+    final pending = UpdateFeed(http, githubOrigin: false, sourceUrls: _raceSources).latest();
     // Attach before completing the source: baseline throws on the first map.
     final result = pending.then<Object?>((value) => value, onError: (Object error) => error);
     await pumpEventQueue();
@@ -69,7 +92,7 @@ void main() {
         if (_mirror(request)) return await slower.future;
         return null;
       });
-      final pending = UpdateFeed(http, githubOrigin: false).latest();
+      final pending = UpdateFeed(http, githubOrigin: false, sourceUrls: _raceSources).latest();
       await pumpEventQueue();
       slower.complete(_version('9.0.0', higherFirst ? 6000 : 6001));
       expect((await pending)?.buildNumber, 6001);
@@ -82,7 +105,7 @@ void main() {
       if (_mirror(request)) return _version('9.0.0');
       return null;
     });
-    expect((await UpdateFeed(http, githubOrigin: false).latest())?.version, '9.0.0');
+    expect((await UpdateFeed(http, githubOrigin: false, sourceUrls: _raceSources).latest())?.version, '9.0.0');
   });
 
   test('origin-only checks never ask mirrors and reject malformed version numbers', () async {
@@ -98,7 +121,11 @@ void main() {
       await request.cancel!.whenCancelled;
       return _version('99.0.0');
     });
-    final pending = UpdateFeed(http, githubOrigin: false).latest(timeout: const Duration(seconds: 1));
+    final pending = UpdateFeed(
+      http,
+      githubOrigin: false,
+      sourceUrls: _raceSources,
+    ).latest(timeout: const Duration(seconds: 1));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect((await pending)?.version, '9.0.0');

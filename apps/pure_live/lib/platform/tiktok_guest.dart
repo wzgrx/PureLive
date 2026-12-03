@@ -142,6 +142,9 @@ final class WebViewTikTokGuest implements TikTokGuest {
       throw const RiskControl('tiktok', detail: 'Guest drawer refused');
     }
     if (response.status != 200) throw const NetworkFailure('tiktok', 'Guest drawer HTTP failure');
+    if (response.bytes.isEmpty || response.text.trim().isEmpty) {
+      throw const NetworkFailure('tiktok', 'Official guest response body unavailable');
+    }
     if (response.bytes.length > 4 * 1024 * 1024) throw const ApiChanged('tiktok', 'Guest drawer bounds');
     Object? decoded;
     try {
@@ -342,11 +345,22 @@ function received(info,status,text,logId){try{
  if(key.length<=150){s.feeds.set(key,s.natural);while(s.feeds.size>8)s.feeds.delete(s.feeds.keys().next().value);}
 }catch(_){} }
 const fetch=window.fetch;
-window.fetch=async function(input,init){const info=requestInfo(typeof input==='string'?input:input.url,init);
+window.fetch=async function(input,init){
+ const inherited=typeof Request==='function'&&input instanceof Request?input.headers:undefined;
+ const effective={...init,headers:init?.headers===undefined?inherited:init.headers};
+ const url=typeof input==='string'||input instanceof URL?String(input):input?.url;
+ const info=requestInfo(url,effective);
  try{const result=await fetch.apply(this,arguments);if(info)result.clone().text().then(text=>received(info,result.status,text,result.headers.get('x-tt-logid'))).catch(()=>{});return result;}
  catch(error){failed(info);throw error;}};
-const open=XMLHttpRequest.prototype.open,send=XMLHttpRequest.prototype.send;
-XMLHttpRequest.prototype.open=function(method,url){this.__plTiktok=requestInfo(String(url),null);return open.apply(this,arguments);};
+const open=XMLHttpRequest.prototype.open,send=XMLHttpRequest.prototype.send,setHeader=XMLHttpRequest.prototype.setRequestHeader;
+XMLHttpRequest.prototype.open=function(method,url){this.__plTiktok=requestInfo(String(url),{headers:{}});return open.apply(this,arguments);};
+if(typeof setHeader==='function')XMLHttpRequest.prototype.setRequestHeader=function(name,value){
+ const result=setHeader.call(this,name,value),info=this.__plTiktok;
+ if(info&&typeof name==='string'&&typeof value==='string'&&value.length<=4096){
+  try{const headers=new Headers(info.init?.headers);headers.append(name,value);info.init={...info.init,headers};}catch(_){}
+ }
+ return result;
+};
 XMLHttpRequest.prototype.send=function(){const info=this.__plTiktok;
  this.addEventListener('error',()=>failed(info),{once:true});
  this.addEventListener('load',()=>{try{if(this.status===0)failed(info);received(info,this.status,this.responseType==='json'?JSON.stringify(this.response):this.responseText,this.getResponseHeader('x-tt-logid'));}catch(_){}},{once:true});return send.apply(this,arguments);
@@ -376,10 +390,16 @@ function refusedOrChanged(phase,root){
  if(root?.statusCode===-1)return failed('sdk-verification','refused',-1,root);
  return failed(phase,typeof root?.status_code==='number'&&root.status_code!==0?'refused':'uninitialized',root?.status_code,root);
 }
-function runtime(){const s=state();if(s?.req)return s.req;const chunks=window.rspackChunk_tiktok_webapp_live;
- if(Array.isArray(chunks)&&chunks.push!==Array.prototype.push){try{chunks.push([['purelive-read-'+Date.now()],{},req=>{s.req=req;}]);}catch(_){}}
- return s?.req;
+function runtime(){const s=state(),chunks=window.rspackChunk_tiktok_webapp_live;
+ if(!s)return null;
+ if(!Array.isArray(chunks)||chunks.push===Array.prototype.push){s.req=null;s.reqChunks=null;s.reqPush=null;return null;}
+ // LIVE and ordinary Explore have separate loader/state owners. The live
+ // prefetch loader may be replaced while the mounted official page starts.
+ if(s.req&&s.reqChunks===chunks&&s.reqPush===chunks.push)return s.req;
+ s.req=null;s.reqChunks=chunks;s.reqPush=chunks.push;
+ try{chunks.push([['purelive-read-'+Date.now()],{},req=>{s.req=req;}]);}catch(_){}return s.req;
 }
+
 function visitorHeaders(extra){const headers={};if(extra&&typeof extra==='object')for(const [key,value]of Object.entries(extra))if(typeof value==='string'&&value.length<=4096&&!/^(authorization|cookie)$/i.test(key))headers[key.toLowerCase()]=value;
  headers.origin='https://www.tiktok.com';headers.referer=location.origin+location.pathname;headers['user-agent']=navigator.userAgent;headers.cookie=document.cookie;
  return headers;
@@ -407,9 +427,13 @@ if(options.mode==='bootstrap'){
   for(const object of [root,data,user,live])if(object&&(object.needLogin===true||object.need_login===true||object.canWatchLive===false||object.can_watch_live===false||object.ageRestricted===true||object.isAgeRestricted===true||object.regionRestricted===true))return outcome('refused','admission-restricted');
   let req=null;while(Date.now()<deadline){req=runtime();if(req)break;await pause();}if(!req)return outcome('unavailable','sdk-runtime');
   await Promise.race([Promise.all(['nb','p9','ds','i0','wlmu','y4','ma','bv','qz'].map(id=>req.e(id))),new Promise((_,reject)=>setTimeout(()=>reject(new Error('SDK chunk deadline')),10000))]);
+  req=runtime();
+  if(!req)return outcome('unavailable','sdk-runtime-owner');
   if(Date.now()>=deadline||matching().length)return outcome('unavailable','sdk-late-natural');
   while(!window.byted_acrawler&&Date.now()<deadline)await pause();if(!window.byted_acrawler)return outcome('unavailable','sdk-acrawler');
-  const mod=req('d3'),app=req('tu').tk,regional=req('hR'),cluster=req('hU').$C;
+  req=runtime();if(!req)return outcome('unavailable','sdk-runtime-owner');
+  let mod,app,regional,cluster;
+  try{mod=req('d3');app=req('tu').tk;regional=req('hR');cluster=req('hU').$C;}catch(_){return outcome('unavailable','sdk-module-owner');}
   if(typeof mod.default!=='function')return outcome('unavailable','sdk-constructor');
   const region=app.clusterRegion;const socketHost=[cluster.US_TTP,cluster.US_BOE,cluster.US_TTP2,cluster.TTP].includes(region)?'wss://webcast-ws.us.tiktok.com':region===cluster.EU_TTP?'wss://webcast-ws.eu.tiktok.com':'wss://webcast-ws.tiktok.com';
   sdk=new mod.default();sdk.setAcrawler(window.byted_acrawler);sdk.config({host:regional.$_(regional.Z4.Webcast),socketHost,wsDirect:'1',fetchBeforeWsSuccess:'1',aid:'1988',appName:req('Mp').aF,liveId:'12',versionCode:'270000',appLanguage:app.language,clientEnter:mod.EnableSocketResume.disable,identity:mod.RoomIdentityEnum.Audience,roomId:options.roomId,filterByRoomId:'1',debug:false});
@@ -445,7 +469,8 @@ if(options.mode==='directory'&&!options.category){
   const current=state()?.feeds?.get('87:')||state()?.natural;
   if(current?.channel==='87'&&current.tag===''){
    const projected=project(current.root);
-   if(projected)return{...projected,hasMore:false,finiteSnapshot:true};
+   if(projected?.invalidIdentity)return failed('feed-identity');
+    if(projected)return{...projected,hasMore:false,finiteSnapshot:true};
   }
   await pause();
  }
@@ -482,7 +507,6 @@ function categories(root){
  return{kind:'categories',groups};
 }
 if(options.mode==='categories'){
- if(typeof req.m?.vf!=='function'||typeof req('vf').p!=='function')return failed('drawer-module');
  const visitorDeadline=Math.min(deadline,Date.now()+5000);while(!state()?.drawer&&Date.now()<visitorDeadline)await pause();
  const marker=state().requestSeq;
  function networkFallback(){const request=state().request;
@@ -490,7 +514,13 @@ if(options.mode==='categories'){
   return null;
  }
  try{
-  const first=state()?.drawer||await req('vf').p({scene:2});
+  let first=state()?.drawer;
+  if(!first){
+   req=runtime();if(!req)return failed('drawer-runtime-owner');
+   if(typeof req.m?.vf!=='function')return failed('drawer-module');
+   const module=req('vf');if(typeof module?.p!=='function')return failed('drawer-module');
+   first=await module.p({scene:2});
+  }
   // Some official callers settle undefined after a transport rejection. Only
   // an independently observed, exact failed SDK request permits fallback.
   if(first==null){const fallback=networkFallback();if(fallback)return fallback;}
@@ -498,7 +528,10 @@ if(options.mode==='categories'){
   const firstLog=first.__headers?.log_id;
   if((first.extra?.has_more===true||first.extra?.has_more===1)&&typeof firstLog==='string'&&firstLog&&firstLog.length<=128&&Date.now()+5000<deadline){
    try{
-    const next=await req('vf').p({scene:2,req_id:firstLog});
+    const current=runtime();
+    if(!current||current!==req||typeof current.m?.vf!=='function')return categories(first);
+    const module=current('vf');if(typeof module?.p!=='function')return categories(first);
+    const next=await module.p({scene:2,req_id:firstLog});
     if(next?.status_code===0&&Array.isArray(next.data)&&!next.extra?.if_expire){
      const game=first.data.find(row=>row?.tab_type==='gaming'),moreGames=next.data.find(row=>row?.tab_type==='gaming');
      if(game&&Array.isArray(game.sub_tabs)&&Array.isArray(moreGames?.sub_tabs)){
@@ -524,9 +557,10 @@ if(context){
  else return{kind:'uninitialized'};
 }
 function project(root){if(root?.status_code!==0||!Array.isArray(root.data)||root.data.length>100)return null;
- const rooms=[],seen=new Set();
+ const rooms=[],seen=new Set();let liveCandidates=0;
  for(const item of root.data.flat(1)){
   const data=item?.data,owner=data?.owner,username=owner?.display_id;
+  if(data?.status===2||data?.status==='2')liveCandidates++;
   const roomId=typeof data?.id_str==='string'?data.id_str:owner?.own_room?.room_ids_str?.[0];
   if(data?.status!==2||typeof username!=='string'||!/^[A-Za-z0-9_][A-Za-z0-9_.]{0,23}$/.test(username)||typeof roomId!=='string'||!/^[1-9][0-9]{14,24}$/.test(roomId)||seen.has(username.toLowerCase()))continue;
   seen.add(username.toLowerCase());const image=value=>typeof value==='string'?value:typeof value?.url_list?.[0]==='string'?value.url_list[0]:'';
@@ -534,6 +568,7 @@ function project(root){if(root?.status_code!==0||!Array.isArray(root.data)||root
    ownerId:typeof owner.id_str==='string'?owner.id_str:'',cover:image(data.cover),avatar:image(owner.avatar_thumb||owner.avatar_medium),online:String(data.user_count??''),ageRestricted:data.age_restricted===true});
   if(rooms.length>=40)break;
  }
+ if(liveCandidates>0&&!rooms.length)return{invalidIdentity:true};
  return{kind:'directory',rooms,hasMore:root.extra?.has_more===true||root.extra?.has_more===1};
 }
 let firstResponse=null;
@@ -552,13 +587,17 @@ function nativeFeed(){const request=state()?.failedFeeds?.get(String(channel)+':
 }
 // Registration and the website's own first request can finish after loadStop.
 // Observe their real result without inventing a cursor or repeating requests.
-while(typeof req.m?.msy!=='function'&&!firstResponse&&Date.now()<deadline){firstResponse=naturalResponse();if(!firstResponse)await pause();}
-if(typeof req.m?.msy!=='function'){
- const first=firstResponse&&project(firstResponse);
- if(first)return{kind:'directory',rooms:first.rooms.slice(0,60),hasMore:false,finiteSnapshot:true};
- return nativeFeed()||failed('feed-module');
+while(Date.now()<deadline&&!firstResponse){
+ const current=runtime();
+ if(current&&typeof current.m?.msy==='function'){req=current;break;}
+ req=null;firstResponse=naturalResponse();if(!firstResponse)await pause();
 }
-if(typeof req('msy').x!=='function')return failed('feed-module');
+if(!req||typeof req.m?.msy!=='function'){
+ const first=firstResponse&&project(firstResponse);
+ if(first?.invalidIdentity)return failed('feed-identity');
+ if(first)return{kind:'directory',rooms:first.rooms.slice(0,60),hasMore:false,finiteSnapshot:true};
+ return failed('feed-runtime-owner');
+}
 const rooms=[],seenRooms=new Set();
 let hasMore=true,receivedResponse=false;
 for(let batch=0;batch<3&&Date.now()<deadline;batch++){
@@ -569,7 +608,13 @@ for(let batch=0;batch<3&&Date.now()<deadline;batch++){
   const observed=state()?.natural;
   if(observed?.deviceType)business.device_type=observed.deviceType;
   if(observed?.nonPersonalized==='0'||observed?.nonPersonalized==='1')business.is_non_personalized=Number(observed.nonPersonalized);
-  try{response=await req('msy').x(business);}catch(_){
+  const current=runtime();
+  if(!current||typeof current.m?.msy!=='function'){if(rooms.length)break;return failed('feed-runtime-owner');}
+  if(current!==req&&rooms.length)break;
+  req=current;
+  let module;try{module=req('msy');}catch(_){if(rooms.length)break;return failed('feed-module');}
+  if(typeof module?.x!=='function'){if(rooms.length)break;return failed('feed-module');}
+  try{response=await module.x(business);}catch(_){
    if(!rooms.length&&!context)response=await awaitNatural();
    if(!response){if(!rooms.length)return nativeFeed()||failed('feed-request');break;}
   }
@@ -580,7 +625,7 @@ for(let batch=0;batch<3&&Date.now()<deadline;batch++){
     !(typeof response?.status_code==='number'&&response.status_code!==0)){
   response=await awaitNatural()||response;
  }
- const projected=project(response);if(!projected){if(!rooms.length){
+ const projected=project(response);if(projected?.invalidIdentity)return failed('feed-identity');if(!projected){if(!rooms.length){
   if(response?.statusCode===-1||typeof response?.status_code==='number'&&response.status_code!==0)return refusedOrChanged('feed-response',response);
   return nativeFeed()||refusedOrChanged('feed-response',response);
  }break;}

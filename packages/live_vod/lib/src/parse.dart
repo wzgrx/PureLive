@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:live_core/live_core.dart';
 import 'package:live_vod/src/models.dart';
 import 'package:live_vod/src/pgc_models.dart';
+import 'package:live_vod/src/storyboard.dart';
 import 'package:live_vod/src/streams.dart';
 
 /// Platform id of every Bilibili request (proxy route, throttle, cookie).
@@ -52,6 +53,50 @@ abstract final class VodParse {
   static String snippet(String body) {
     final text = body.trim().replaceAll(RegExp(r'\s+'), ' ');
     return text.length <= 80 ? text : '${text.substring(0, 80)}…';
+  }
+
+  /// Actual `x/player/videoshot` geometry and time index; absent data is optional.
+  static VodStoryboard? storyboard(String body, {int status = 200, Map<String, String> imageHeaders = const {}}) {
+    final value = data(body, status: status, what: 'storyboard');
+    if (value == null) return null;
+    final row = object(value);
+    if (row == null || row['image'] is! List || row['index'] is! List) {
+      throw const ApiChanged(vodSite, 'Storyboard index missing');
+    }
+    final images = row['image'] as List;
+    final times = row['index'] as List;
+    if (images.isEmpty && times.isEmpty) return null;
+    if (images.length > 128 ||
+        times.length > 20001 ||
+        times.any((value) => value is! int || value < 0 || value > 7 * 24 * 60 * 60) ||
+        images.any((value) => value is! String)) {
+      throw const ApiChanged(vodSite, 'Storyboard index changed');
+    }
+    // Bilibili's wire index has a leading zero sentinel, then one clock
+    // per image cell. The usual [0, 0, ...] therefore starts at cell zero,
+    // not cell one (PiliPlus controller.dart updatePreviewIndex, count - 2).
+    if (times.isEmpty || times.first != 0) throw const ApiChanged(vodSite, 'Storyboard sentinel missing');
+    if (times.length == 1) return null;
+    int dimension(String key) {
+      final value = row[key];
+      return value is num && value.isFinite && value >= 0 && value <= 8192 && value == value.roundToDouble()
+          ? value.toInt()
+          : 0;
+    }
+
+    try {
+      return VodStoryboard(
+        positions: [for (final seconds in times.skip(1)) Duration(seconds: seconds as int)],
+        images: [for (final image in images) normalizeImageUrl(image)],
+        columns: dimension('img_x_len'),
+        rows: dimension('img_y_len'),
+        width: dimension('img_x_size'),
+        height: dimension('img_y_size'),
+        headers: imageHeaders,
+      );
+    } on FormatException {
+      throw const ApiChanged(vodSite, 'Storyboard bounds changed');
+    }
   }
 
   // Archives ------------------------------------------------------------------

@@ -25,6 +25,7 @@ class MultiviewWall extends StatefulWidget {
     this.gap = 3,
     this.padding = 3,
     this.avoid,
+    this.fillAvailable = false,
     super.key,
   });
 
@@ -55,6 +56,9 @@ class MultiviewWall extends StatefulWidget {
   /// A button over the wall (its top-left exit) the cells' marks keep clear
   /// of, in the wall's coordinates.
   final Rect? avoid;
+
+  /// Explicitly stretches cell frames to the available wall, not video pixels.
+  final bool fillAvailable;
 
   @override
   State<MultiviewWall> createState() => _MultiviewWallState();
@@ -119,6 +123,7 @@ class _MultiviewWallState extends State<MultiviewWall> {
           height: constraints.maxHeight,
           gap: widget.gap,
           padding: widget.padding,
+          fillAvailable: widget.fillAvailable,
         );
         final count = widget.count;
         final children = <Widget>[];

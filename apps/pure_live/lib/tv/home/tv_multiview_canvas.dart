@@ -52,6 +52,7 @@ class TvMultiviewCanvas extends ConsumerWidget {
         final zoom = cells.indexWhere((cell) => cell.id == zoomedId);
         final zoomed = zoom >= 0;
         return MultiviewWall(
+          fillAvailable: controller.fillAvailable,
           layout: zoomed ? MultiviewLayout.single : controller.layout,
           count: zoomed ? 1 : cells.length,
           focused: zoomed ? 0 : controller.focusedIndex,

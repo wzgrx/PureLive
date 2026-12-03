@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/rooms/room_live_policy_dialog.dart';
 import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_schedule_dialog.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
@@ -118,6 +119,15 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  Future<void> _policy() => _guard(() async {
+    final policy = await editRoomLiveOpenPolicy(
+      context,
+      policy: RoomLiveOpenPolicy.fromJson(_store.settings.get(Settings.roomLiveOpenPolicy)),
+      tags: _tags,
+    );
+    if (policy != null) await _store.settings.set(Settings.roomLiveOpenPolicy, policy.toJson());
+  });
 
   Future<void> _add() => _guard(() async {
     await showAppDialog<void>(
@@ -255,8 +265,18 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
                         onChanged: _busy
                             ? null
                             : (value) => unawaited(_store.settings.set(Settings.autoRefreshFavorite, value)),
-                      )
-                    else
+                      ),
+                    if (_live)
+                      ListTile(
+                        key: const ValueKey('automation-live-policy'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(AppIcons.switchRoom),
+                        title: Text(i18n('room_live_policy_title')),
+                        subtitle: Text(i18n('room_live_policy_summary')),
+                        trailing: const Icon(AppIcons.navigate),
+                        onTap: _busy ? null : _policy,
+                      ),
+                    if (!_live)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Text(i18n('room_schedule_foreground_hint')),

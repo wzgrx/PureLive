@@ -267,6 +267,7 @@ final class PlaybackSession {
 
   int _session = 0;
   bool _disposed = false;
+  Object? _frameCapture;
   Object? _interruptionToken;
   bool _interruptionResumeAllowed = true;
   bool _wantPlaying = false;
@@ -368,6 +369,50 @@ final class PlaybackSession {
 
   /// The engine, once created; the video view renders it.
   PlayerEngine? get engine => _engine;
+
+  /// Current native source can supply a video frame without reopening playback.
+  bool get canCaptureVideoFrame =>
+      !_disposed &&
+      _interruptionToken == null &&
+      _frameCapture == null &&
+      _engine is VideoFrameCapture &&
+      _source != null &&
+      !_state.audioOnly &&
+      const {PlaybackStatus.playing, PlaybackStatus.paused, PlaybackStatus.buffering}.contains(_state.status);
+
+  /// Captures once from this exact session/engine/source generation. Late frames
+  /// from a room, line, decoder or ownership replacement cannot be exported.
+  Future<VideoFrame?> captureVideoFrame({Duration timeout = const Duration(seconds: 5)}) async {
+    if (!canCaptureVideoFrame) return null;
+    final engine = _engine;
+    final capture = switch (engine) {
+      final VideoFrameCapture value => value,
+      _ => null,
+    };
+    if (capture == null) return null;
+    final generation = _session;
+    final source = _source;
+    final token = Object();
+    _frameCapture = token;
+    final pending = Future.sync(capture.captureVideoFrame);
+    void completed() {
+      if (identical(_frameCapture, token)) _frameCapture = null;
+    }
+
+    // UI waiting is bounded, but a timeout cannot authorize another native
+    // command while the original capture/encoding Future still owns its slot.
+    unawaited(pending.then<void>((_) => completed(), onError: (Object _, StackTrace _) => completed()));
+    final bytes = await pending.timeout(timeout);
+    if (!_current(generation) ||
+        !identical(_engine, engine) ||
+        !identical(_source, source) ||
+        _interruptionToken != null ||
+        _state.audioOnly ||
+        bytes == null) {
+      return null;
+    }
+    return VideoFrame.fromPng(bytes);
+  }
 
   /// The input the engine plays.
   MediaInput? get input => _transport.active;

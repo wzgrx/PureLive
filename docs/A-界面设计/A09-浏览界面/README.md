@@ -147,7 +147,7 @@
 属于 [A 界面设计](../README.md)。
 
 - 代码：`shared/rooms/`、`features/popular/`、`favorite/`、`areas/`、`search/`、`history/`、`tags/`
-- 进度：`████████████████████` 99%
+- 进度：`█████████████████░░░` 87%
 
 
 | 编号 | 任务 | 类型 | 状态 | 日期 | 提交 | 资料 |
@@ -168,5 +168,14 @@
 | A09.14 | 分区平台标签补充图标 | 界面 | 完成 | 2026-10-27 | bf25cffced2050d27bb3db85aa0d62c47fbfd7ee | [设计或说明](A09.14-分区平台标签补充图标/README.md)、[任务书](A09.14-分区平台标签补充图标/brief.md)、[记录](A09.14-分区平台标签补充图标/record.md)、[真机验证](A09.14-分区平台标签补充图标/verify.md)、[合并审查](A09.14-分区平台标签补充图标/review.md) |
 | A09.15 | 卡片名称和时长 | 界面 | 待真机 | 2026-12-03 | 68c75ff05cfef7ecbed5c1bde98971a46682fcb3 | [设计或说明](A09.15-卡片名称和时长/README.md)、[任务书](A09.15-卡片名称和时长/brief.md)、[记录](A09.15-卡片名称和时长/record.md)、[真机验证](A09.15-卡片名称和时长/verify.md)、[合并审查](A09.15-卡片名称和时长/review.md) |
 | A09.16 | 切换站点图片加载 | 性能 | 待真机 | 2026-12-03 | 68c75ff05cfef7ecbed5c1bde98971a46682fcb3 | [设计或说明](A09.16-切换站点图片加载/README.md)、[任务书](A09.16-切换站点图片加载/brief.md)、[记录](A09.16-切换站点图片加载/record.md)、[真机验证](A09.16-切换站点图片加载/verify.md)、[合并审查](A09.16-切换站点图片加载/review.md) |
+| A09.17 | 本地观看时间记录 | 界面 | 开发中 | — | — | [设计或说明](A09.17-本地观看时间记录/README.md)、[任务书](A09.17-本地观看时间记录/brief.md)、[记录](A09.17-本地观看时间记录/record.md)、[真机验证](A09.17-本地观看时间记录/verify.md)、[合并审查](A09.17-本地观看时间记录/review.md) |
+
+## 还没完成的
+
+- **A09.17 本地观看时间记录**（开发中，第一档，规模 大）
+  - 阶段：根因和设计 → 实现和回归 → 验收和交付
+  - 接着做：接A09.9；本地观看开始和停止记录、日期筛选、房间与历史入口以及脱敏导出。
+  - 分支：ai/V02.97-feedback-309-313
+  - 来源：维护者要求处理新issue；https://github.com/wzgrx/PureLive/issues/309；https://github.com/wzgrx/PureLive/issues/310；https://github.com/wzgrx/PureLive/issues/311；https://github.com/wzgrx/PureLive/issues/312；https://github.com/wzgrx/PureLive/issues/313
 
 <!-- docs:生成结束 -->

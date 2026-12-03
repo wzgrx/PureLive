@@ -37,6 +37,7 @@ Map<String, Object?>? multiviewSessionOf(Object? value) {
     if (layout is String) 'layout': layout,
     'smallCellsLowQuality': value['smallCellsLowQuality'] == true,
     'danmaku': value['danmaku'] == true,
+    if (value['fillAvailable'] == true) 'fillAvailable': true,
     if (value['danmakuScope'] == 'all') 'danmakuScope': 'all',
     if (value['cellOptions'] case final List<Object?> options)
       'cellOptions': [

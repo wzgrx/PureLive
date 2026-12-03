@@ -14,6 +14,8 @@
 # - 加新文件时：落在已有目录规则下就不用改；新目录或者归属不同时加一条。
 
 path = [
+  { glob = "apps/pure_live/lib/shared/watch_history/watch_journal_page.dart", sub = "A09", note = "本地观看日志、筛选和显式导出" },
+  { glob = "apps/pure_live/lib/shared/watch_history/watch_journal_recorder.dart", sub = "C01", note = "实际播放所有权开始/结束观察" },
   { glob = "tools/emoji/xhs/", sub = "E02" },
   # ---- apps/pure_live/lib/app：应用入口和服务 ----
   { glob = "apps/pure_live/lib/app/desktop/mac_menu_bar.dart", sub = "A18" },

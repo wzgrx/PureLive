@@ -9,6 +9,55 @@ import 'package:pure_live/shared/rooms/foreground_room_open.dart';
 import '../support.dart';
 
 void main() {
+  test('issue293 simultaneously verified presets do not immediately replace each other', () async {
+    final store = await LiveStore.memory(cipher: FakeCipher());
+    final rooms = [
+      for (var i = 1; i <= 2; i++) LiveRoom(platform: SiteIds.bilibili, roomId: '$i', liveStatus: LiveStatus.live),
+    ];
+    for (final room in rooms) {
+      await store.roomLiveOpen.put(RoomLiveOpenRule.room(id: 'preset-${room.roomId}', target: room));
+      await store.roomLiveOpen.observeVerified(room, DateTime.now(), await store.roomLiveOpen.ticketsFor(room));
+    }
+    final opened = <String>[];
+    final consumer = ForegroundLiveOpen(
+      store: store,
+      foreground: () => true,
+      canOpen: () => true,
+      openRoom: (room, expected) async {
+        if (await expected()) opened.add(room.roomId);
+      },
+    )..start();
+    addTearDown(() async {
+      await consumer.dispose();
+      await store.close();
+    });
+    await Future<void>.delayed(const Duration(seconds: 2));
+    expect(opened, ['1']);
+  });
+
+  test('issue293 fresh armed receipt opens without enabling unrelated automatic favorites polling', () async {
+    final store = await LiveStore.memory(cipher: FakeCipher());
+    final room = LiveRoom(platform: SiteIds.bilibili, roomId: 'manual', liveStatus: LiveStatus.live);
+    await store.roomLiveOpen.put(RoomLiveOpenRule.room(id: 'manual', target: room));
+    var count = 0;
+    final consumer = ForegroundLiveOpen(
+      store: store,
+      foreground: () => true,
+      canOpen: () => true,
+      openRoom: (_, expected) async {
+        if (await expected()) count++;
+      },
+    )..start();
+    addTearDown(() async {
+      await consumer.dispose();
+      await store.close();
+    });
+    await store.roomLiveOpen.observeVerified(room, DateTime.now(), await store.roomLiveOpen.ticketsFor(room));
+    await Future<void>.delayed(const Duration(seconds: 2));
+    expect(store.settings.get(Settings.autoRefreshFavorite), isFalse);
+    expect(count, 1);
+  });
+
   test('modal/background windows do not consume verified events; one eligible owner consumes once', () async {
     final store = await LiveStore.memory(cipher: FakeCipher());
     await store.settings.set(Settings.autoRefreshFavorite, true);

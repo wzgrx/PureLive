@@ -52,6 +52,26 @@ List<RuntimeKeyRule> runtimeKeyRules() {
   };
   return [
     (
+      template: 'room_live_policy_*',
+      keys: [for (final order in RoomLiveOpenOrder.values) 'room_live_policy_${order.name}'],
+      optional: false,
+    ),
+    (
+      template: 'watch_journal_*',
+      keys: [for (final kind in WatchJournalKind.values) 'watch_journal_${kind.name}'],
+      optional: false,
+    ),
+    (
+      template: 'watch_journal_reason_*',
+      keys: [for (final reason in WatchStopReason.values) 'watch_journal_reason_${reason.name}'],
+      optional: false,
+    ),
+    (
+      template: 'watch_journal_period_*',
+      keys: [for (final period in WatchJournalPeriod.values) 'watch_journal_period_${period.name}'],
+      optional: false,
+    ),
+    (
       template: 'multiview_chrome_*',
       keys: [
         for (final corner in const ['topLeft', 'topRight', 'bottomLeft', 'bottomRight']) 'multiview_chrome_$corner',
@@ -246,6 +266,10 @@ const notTranslationKeyTemplates = {
 /// key that loses its last use must be added here (or deleted with the
 /// maintainer's consent, D-024); one that is used again must leave.
 const keptUnusedKeys = {
+  // The stored GitHub source preference remains import-compatible; its
+  // former toggle labels are intentionally retained from 3.x (D-024).
+  'use_github_origin_for_updates',
+  'use_github_origin_for_updates_desc',
   // A16.2: the room menu says "在新窗口打开" (open_in_new_window) now.
   'open_room_in_new_window',
   // D08.3: the panel's coin row ("本地体验币 +500 …") moved into the

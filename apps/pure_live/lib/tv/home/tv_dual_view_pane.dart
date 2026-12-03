@@ -97,6 +97,7 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
       maxCells: 4,
       initialLayout: layout,
       persistSession: false,
+      cellOptionsKey: 'tv.multiview.cellOptions',
       allowAudioMix: false,
       preferLowQuality: true,
       toast: (message) => AppNavigator.toast(message),

@@ -105,47 +105,49 @@ void main() {
       expect(() => HuyaVideoCatalog.parseCategories(injected), throwsA(isA<ApiChanged>()));
     }
   });
-  test('Douyu linked root categories are exact official tag targets', () {
-    final categories = DouyuVideoCatalog.parseCategories('''
-      <a href="/video/videotag/list?tagId=21">知识</a>
-      <a href="/video/videotag/list?tagId=21">duplicate</a>
-      <a href="https://example.test/video/videotag/list?tagId=4">foreign</a>
-      <a href="/video/videotag/list?tagId=4&amp;filterTagId=99">nested</a>
-      <a href="/video/videotag/list?tagId=4">游戏</a>
-    ''');
-    expect(categories.map((c) => c.id), ['21', '4']);
+  test('Douyu homepage RSC category identities retain recommendation namespace', () {
+    final model = jsonEncode({
+      'categories': [
+        {'id': '21', 'name': 'Game', 'isRecomTag': 2},
+        {'id': '21', 'name': 'Other namespace', 'isRecomTag': 1},
+      ],
+    });
+    final payload = '0:${jsonEncode({'model': model})}\n';
+    final source = '<script>self.__next_f.push(${jsonEncode([1, payload])});</script>';
+    final categories = DouyuVideoCatalog.parseCategories(source);
+    expect(categories.map((row) => row.key), ['douyu:2:21', 'douyu:1:21']);
+    expect(
+      () => DouyuVideoCatalog.parseCategories('<a href="/video/videotag/list?tagId=21">Misleading fallback</a>'),
+      throwsA(isA<ApiChanged>()),
+    );
   });
-  test('Douyu chooses hashVid, never numeric vid or an author name as id', () async {
+  test('Douyu current feed chooses hashId, never numeric point or author identity', () {
     final body = jsonEncode({
       'error': 0,
-      'data': jsonEncode({
-        'pageCount': 2,
+      'data': {
         'videoList': [
           {
-            'vid': 1234,
-            'hashVid': 'AbCdEf0123456789',
+            'pointId': '1234',
+            'hashId': 'AbCdEf0123456789',
             'title': 'Ordinary',
             'author': 'Someone',
-            'video_duration': '01:30',
+            'videoDuration': '01:30',
           },
-          {'vid': 9876, 'title': 'No hash'},
+          {'pointId': '9876', 'title': 'No hash'},
         ],
-      }),
+      },
     });
-    final http = _Http(body);
-    const category = VideoCatalogCategory(site: 'douyu', id: '21', name: '知识');
-    final result = await DouyuVideoCatalog(http).page(category, page: 2);
-    final v = result.items.single.video as DouyuVodVideo;
-    expect(v.id, 'AbCdEf0123456789');
-    expect(v.authorId, isEmpty);
-    expect(v.authorName, 'Someone');
-    expect(v.replay, isFalse);
-    expect(v.duration, const Duration(seconds: 90));
-    expect(result.hasMore, isFalse);
-    final request = http.requests.single;
-    expect(request.url.queryParameters, containsPair('isHideReplay', '1'));
-    expect(request.url.queryParameters, containsPair('page', '2'));
-    expect(request.headers.keys.map((k) => k.toLowerCase()), isNot(contains('cookie')));
+    final result = DouyuVideoCatalog.parsePage(body, page: 1);
+    final video = result.items.single.video as DouyuVodVideo;
+    expect(video.id, 'AbCdEf0123456789');
+    expect(video.authorName, 'Someone');
+    expect(video.duration, const Duration(seconds: 90));
+    expect(video.replay, isFalse);
+    expect(
+      result.hasMore,
+      isTrue,
+      reason: 'the official offset protocol advances by consumed rows until an empty response',
+    );
   });
   test('Huya MP4-only definitions are byte streams; HLS is preferred for the same quality', () {
     String body(List<Object?> values) => jsonEncode({
@@ -173,11 +175,10 @@ void main() {
     expect(mixed, hasLength(1));
     expect(mixed.single.format, StreamFormat.hls);
   });
-  test('missing server paging metadata is an error instead of an endless next page', () {
-    expect(
-      () => DouyuVideoCatalog.parsePage('{"error":0,"data":{"videoList":[]}}', page: 1),
-      throwsA(isA<ApiChanged>()),
-    );
+  test('explicit totals are required where offered; offset lists end on a successful empty batch', () {
+    final empty = DouyuVideoCatalog.parsePage('{"error":0,"data":{"videoList":[]}}', page: 1);
+    expect(empty.items, isEmpty);
+    expect(empty.hasMore, isFalse);
     expect(
       () => HuyaVideoCatalog.parsePage(
         huya({

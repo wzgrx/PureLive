@@ -9,6 +9,7 @@ import 'package:pure_live/features/live_play/buttons/room_menu_button.dart';
 import 'package:pure_live/features/live_play/dialogs/player_dialogs.dart';
 import 'package:pure_live/features/live_play/layout/room_panel.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
+import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/i18n/i18n.dart';
 
 // The room menu on the picture (docs/A-界面设计/A07-直播间界面/A07.23-横屏右上角菜单升级): the
@@ -42,6 +43,8 @@ class RoomMenuPanel extends ConsumerWidget {
     required this.onClose,
     this.onBars = const {},
     this.dragToClose = false,
+    this.recordInMenu = false,
+    this.orientation,
     super.key,
   });
 
@@ -57,10 +60,24 @@ class RoomMenuPanel extends ConsumerWidget {
   /// A downward drag on the header closes it (portrait fullscreen).
   final bool dragToClose;
 
+  /// Moved compact portrait recording action.
+  final bool recordInMenu;
+
+  /// The original direction choices, without changing saved preferences.
+  final RoomOrientationChoice? orientation;
+
   Future<void> _choose(BuildContext row, WidgetRef ref, RoomMenuEntry entry) async {
     if (roomMenuOpensPanel(entry)) {
       // Opens in this panel's place.
       await RoomMenuButton.run(row, ref, controller, entry);
+      return;
+    }
+    if (entry == RoomMenuEntry.orientation) {
+      final choice = orientation;
+      if (choice == null) return;
+      final before = choice.value;
+      await showRoomOrientationMenu(row, choice);
+      if (choice.value != before) onClose();
       return;
     }
     if (entry == RoomMenuEntry.videoFit) {
@@ -80,6 +97,7 @@ class RoomMenuPanel extends ConsumerWidget {
     watchSetting(ref, Settings.videoFitIndex);
     watchSetting(ref, Settings.localInteractionEnabled);
     final settings = ref.read(storeProvider).settings;
+    final canRecord = ref.watch(recordingProvider)?.available ?? false;
     return RoomSidePanel(
       key: const ValueKey('room-menu-panel'),
       title: i18n('menu'),
@@ -89,7 +107,13 @@ class RoomMenuPanel extends ConsumerWidget {
         // The stage (cast and the stream address) and the sleep timer.
         listenable: controller,
         builder: (context, _) {
-          final groups = roomMenuItems(controller, settings, onBars: onBars);
+          final groups = roomMenuItems(
+            controller,
+            settings,
+            onBars: onBars,
+            record: recordInMenu && canRecord,
+            orientation: orientation,
+          );
           return SingleChildScrollView(
             key: const ValueKey('room-menu-list'),
             padding: const EdgeInsets.only(top: 4, bottom: 8),

@@ -241,6 +241,12 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
 
   RoomPlatform get _platform => RoomPlatform.current();
 
+  // MediaQuery here belongs to this app window, not the underlying video area.
+  bool get _compactPortraitChrome =>
+      _platform.mobile &&
+      MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
+      MediaQuery.orientationOf(context) == Orientation.portrait;
+
   late final RoomCommands _commands = _RoomMenu(this);
   PlaybackRemote? _remote;
   RemotePlaybackTarget? _remoteTarget;
@@ -1554,6 +1560,8 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
       onBars: menuEntriesOnBars(landscape: !portrait, cast: castSupported(_platform.platform)),
       onClose: _panels.close,
       dragToClose: portrait,
+      recordInMenu: _compactPortraitChrome,
+      orientation: _compactPortraitChrome ? _orientation : null,
     ),
     null => const SizedBox.shrink(key: ValueKey('no-panel')),
   };
@@ -1762,6 +1770,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
           onToggleDetails: _toggleDetails,
           showFigures: showFigures,
           showPickers: showPickers,
+          compactPortrait: _compactPortraitChrome,
         );
 
   /// The details over [below] (the chat), sliding in unless the system asks
@@ -1791,6 +1800,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
               ? RoomDetailsPanel(
                   key: const ValueKey('details'),
                   controller: controller,
+                  showReplayEntry: _compactPortraitChrome,
                   onClose: _closeDetails,
                   onSwitchRoom: _pickRoom,
                 )
@@ -1864,7 +1874,12 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
             onPressed: () => Navigator.of(context).maybePop(),
             icon: const Icon(AppIcons.back),
           ),
-          title: RoomHeader(controller: controller, onDetails: _openDetails),
+          title: RoomHeader(
+            controller: controller,
+            onDetails: _openDetails,
+            compactPortrait: _compactPortraitChrome && page.maxHeight >= page.maxWidth,
+            orientation: _orientation,
+          ),
         ),
         body: SafeArea(
           child: LayoutBuilder(
@@ -2145,6 +2160,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
                         detailsOpen: _details,
                         onToggleDetails: _toggleDetails,
                         showTitle: false,
+                        compactPortrait: _compactPortraitChrome,
                         showPickers: !settings.pickersInVideo,
                       ),
                     ),

@@ -178,6 +178,25 @@ void main() {
   });
   test('official SDK categories retain namespace and exact game tag without native unsigned requests', () async {
     final http = _Http();
+    final drawer = {
+      'status_code': 0,
+      'data': [
+        {
+          'tab_type': 'gaming',
+          'tab_name': '游戏',
+          'sub_tabs': [
+            {'tab_type': 'Example Game', 'tab_name': 'Game display name'},
+          ],
+        },
+        {
+          'tab_type': 'lifestyle',
+          'tab_name': '生活',
+          'sub_tabs': [
+            {'tab_type': 'Example Game', 'tab_name': 'Lifestyle display name'},
+          ],
+        },
+      ],
+    };
     var calls = 0;
     final guest = WebViewTikTokGuest(
       http: http,
@@ -186,12 +205,19 @@ void main() {
         calls++;
         expect(site, 'tiktok');
         expect(page.toString(), 'https://www.tiktok.com/live/category/gaming');
-        expect(script, contains("req('vf').p({scene:2})"));
-        return categories();
+        // The Node contract suite executes the real SDK call; this checks its DTO boundary.
+        return WebViewTikTokGuest.projectDrawer(drawer);
       },
     );
     final groups = await guest.categories();
-    expect(groups.single.children.single.areaId, 'Example Game');
+    expect(groups.map((group) => group.id), ['gaming', 'lifestyle']);
+    expect(
+      groups
+          .expand((group) => group.children)
+          .map((area) => (area.platform, area.areaType, area.areaId, area.shortName)),
+      [('tiktok', 'gaming', 'Example Game', 'Example_Game'), ('tiktok', 'lifestyle', 'Example Game', 'Example Game')],
+    );
+    expect(groups.map((group) => group.children.single.areaName), ['Game display name', 'Lifestyle display name']);
     expect(calls, 1);
     expect(http.requests, isEmpty);
   });

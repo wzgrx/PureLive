@@ -12,6 +12,9 @@ final Provider<Map<String, VideoCatalogSource>> videoCatalogSourcesProvider = Pr
     'bilibili': BilibiliVideoCatalog(http),
     'huya': HuyaVideoCatalog(http),
     'douyu': DouyuVideoCatalog(http),
+    'youtube': YouTubeVideoCatalog(http),
+    if (ref.watch(publicGuestOperationProvider) case final guest?)
+      'tiktok': TikTokVideoCatalog(http: http, guest: guest),
     'kuaishou': KuaishouVideoCatalog(http, guest: ref.watch(publicGuestOperationProvider)),
     if (ref.watch(publicGuestOperationProvider) case final guest?)
       'douyin': DouyinVideoCatalog(guest: guest, http: http),

@@ -66,7 +66,8 @@ bool publicGuestPageAllowed(String site, Uri page) {
   if (page.hasQuery) return false;
   return switch (site) {
     SiteIds.tiktok =>
-      path == '/live' ||
+      path == '/explore' ||
+          path == '/live' ||
           RegExp(r'^/live/category/[a-z0-9_-]{1,64}$').hasMatch(path) ||
           RegExp(r'^/@[A-Za-z0-9_.]{1,24}/live$').hasMatch(path),
     SiteIds.douyin => const {'/discover', '/jingxuan'}.contains(path) || RegExp(r'^/video/[0-9]{1,20}$').hasMatch(path),

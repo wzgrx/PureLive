@@ -10,6 +10,7 @@ import 'package:pure_live/features/settings/data_tools.dart';
 import 'package:pure_live/features/settings/live_alert_tiles.dart';
 import 'package:pure_live/features/settings/playback_hud_page.dart';
 import 'package:pure_live/features/settings/playback_tiles.dart';
+import 'package:pure_live/features/settings/room_playback_preferences_tiles.dart';
 import 'package:pure_live/features/settings/settings_dialogs.dart';
 import 'package:pure_live/features/settings/settings_editors.dart';
 import 'package:pure_live/features/settings/settings_model.dart';
@@ -20,6 +21,7 @@ import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/danmaku/chat_list_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
+import 'package:pure_live/shared/watch_history/watch_journal_page.dart';
 
 /// "30 分钟", "1.5 小时", "2 小时" (3.x's refresh interval labels).
 String formatMinutes(int minutes) {
@@ -815,6 +817,15 @@ List<SettingsEntry> _build() {
       desc: 'settings_history_limit_desc',
       keywords: ['历史', 'history'],
     )
+    ..link(
+      'local_watch_journal',
+      'watch_journal_title',
+      AppIcons.settingsLog,
+      page: (_) => const WatchJournalPage(),
+      desc: 'watch_journal_enable_hint',
+      settings: [Settings.watchJournalEnabled, Settings.watchJournalStarts, Settings.watchJournalStops],
+      keywords: ['本地', '观看', '时间', 'watch', 'journal'],
+    )
     // ---- video (U.6c c2) ----
     ..section = SettingsSection.video
     ..group = 'playback_hud_title'
@@ -961,6 +972,22 @@ List<SettingsEntry> _build() {
       desc: 'video_mirror_subtitle',
       keywords: ['镜像', '翻转', '左右', 'mirror', 'flip'],
     )
+    ..toggle(
+      'remember_room_playback',
+      'playback_remember_room',
+      Settings.rememberRoomPlaybackSelection,
+      AppIcons.settingsVideoFit,
+      desc: 'playback_remember_room_hint',
+      keywords: ['房间', '画质', '线路', '记住', 'room', 'quality', 'line'],
+    )
+    ..add(
+      'reset_room_playback',
+      'playback_reset_all_rooms',
+      (context, entry) => RoomPlaybackPreferencesClearTile(entry: entry),
+      desc: 'playback_reset_all_rooms_hint',
+      settings: [Settings.roomPlaybackPreferences],
+      keywords: ['房间', '画质', '线路', '重置', 'clear'],
+    )
     ..group = 'playback_behavior_settings'
     ..toggle(
       'auto_switch_live_follows',
@@ -978,6 +1005,18 @@ List<SettingsEntry> _build() {
       desc: 'auto_switch_probe_all_desc',
       enabledBy: Settings.autoSwitchLiveFollows,
       keywords: ['异常', '未开播', '全面检查', 'cookies', 'fallback'],
+    )
+    ..number(
+      'auto_switch_candidate_limit',
+      'auto_switch_candidate_limit',
+      Settings.autoSwitchCandidateLimit,
+      AppIcons.switchRoom,
+      presets: const [20, 50, 100, 0],
+      label: (value) => value == 0 ? i18n('auto_switch_all_current') : '$value',
+      desc: 'auto_switch_candidate_limit_desc',
+      hint: 'auto_switch_candidate_limit_hint',
+      requires: () => [needsOn(Settings.autoSwitchLiveFollows, 'auto_switch_live_follows')],
+      keywords: ['检查', '数量', '全部', '备用', 'candidate'],
     )
     ..add(
       'auto_switch_fallback',
@@ -1840,12 +1879,20 @@ List<SettingsEntry> _build() {
       AppIcons.settingsAutoUpdate,
       keywords: ['更新', 'update'],
     )
-    ..toggle(
+    ..add(
       'github_updates',
-      'use_github_origin_for_updates',
-      Settings.useGitHubOriginForUpdates,
-      AppIcons.settingsGitHub,
-      desc: 'use_github_origin_for_updates_desc',
+      'github_official_source_title',
+      (context, entry) => SettingsLinkRow(
+        key: entry.rowKey,
+        title: entry.titleText,
+        subtitle: entry.descriptionText,
+        icon: AppIcons.settingsGitHub,
+        value: 'GitHub',
+        chevron: false,
+        onTap: null,
+      ),
+      desc: 'github_official_source_desc',
+      settings: [Settings.useGitHubOriginForUpdates],
       keywords: ['更新', 'update', 'GitHub'],
     )
     ..group = 'settings_group_window'

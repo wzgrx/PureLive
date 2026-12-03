@@ -205,6 +205,15 @@ Future<void> _controls(WidgetTester tester, Offset at) async {
 /// Taps the room's button [key], first bringing the controls with a tap
 /// at [at] when they are hidden.
 Future<void> _press(WidgetTester tester, String key, Offset at) async {
+  if (key == 'live-play-record' && find.byKey(ValueKey(key)).evaluate().isEmpty) {
+    // Portrait moved the real recording action into More; keep checking its full panel.
+    await _press(tester, 'live-play-menu', at);
+    final record = find.byKey(const ValueKey('room-menu-record')).hitTestable();
+    expect(record, findsOneWidget, reason: 'the existing recording panel remains reachable in portrait More');
+    await tester.tap(record);
+    await _settle(tester);
+    return;
+  }
   final button = find.byKey(ValueKey(key)).hitTestable();
   if (button.evaluate().isEmpty) await _controls(tester, at);
   await tester.tap(button.first);

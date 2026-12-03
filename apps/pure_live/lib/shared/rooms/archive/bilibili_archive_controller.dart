@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:live_core/live_core.dart';
 import 'package:live_media/live_media.dart';
+import 'package:live_net/live_net.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_vod/live_vod.dart';
 import 'package:pure_live/shared/rooms/archive/huya_archive_controller.dart';
@@ -235,6 +236,20 @@ final class BilibiliArchiveController extends ArchivePlaybackController {
         notifyListeners();
       }
     }
+  }
+
+  @override
+  Future<VodStoryboard?> loadStoryboard({CancelToken? cancel}) async {
+    final selected = video;
+    final provider = source;
+    if (_disposed || selected == null || provider is! BilibiliStoryboardSource) return null;
+    final generation = _generation;
+    final value = await (provider as BilibiliStoryboardSource).storyboard(
+      selected.archive.bvid,
+      selected.part.cid,
+      cancel: cancel,
+    );
+    return _current(generation) && video?.id == selected.id ? value : null;
   }
 
   @override

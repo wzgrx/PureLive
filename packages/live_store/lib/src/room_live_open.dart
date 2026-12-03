@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:live_core/live_core.dart';
 import 'package:live_store/src/database.dart';
+import 'package:live_store/src/room_live_open_policy.dart';
 
 /// A user-armed room or dynamic follow-tag rule, independent of notifications.
 final class RoomLiveOpenRule {
@@ -83,7 +84,7 @@ final class RoomLiveOpenTicket {
 
 /// One atomically claimed, short-lived verified opening event.
 final class RoomLiveOpenClaim {
-  const new _(this.room, this.generation, this.signature, this.observedAt);
+  const new _(this.room, this.generation, this.signature, this.observedAt, this.lease);
 
   /// Resolve the media address afresh when opening this identity.
   final LiveRoom room;
@@ -96,6 +97,9 @@ final class RoomLiveOpenClaim {
 
   /// Successful network observation time.
   final DateTime observedAt;
+
+  /// Unique dispatch lease; an old process callback cannot finish a newer claim.
+  final int lease;
 }
 
 /// Durable open-on-live rules and receipts. All read/modify/write operations
@@ -107,6 +111,7 @@ final class RoomLiveOpenStore {
   static const _rulesKey = 'rooms.live-open.rules.v1';
   static const _stateKey = 'rooms.live-open.observations.v1';
   static const _lockKey = 'rooms.live-open.writer.v1';
+  static const _dispatchKey = 'rooms.live-open.dispatch.v1';
 
   /// Independent backup section; runtime observations are never exported.
   static const backupSection = 'roomLiveOpen';
@@ -279,11 +284,22 @@ final class RoomLiveOpenStore {
     final stamp = checkedAt.millisecondsSinceEpoch;
     if ((old['checked'] as int? ?? 0) > stamp) return;
     final next = Map<String, Object?>.of(old)..['checked'] = stamp;
+    final claimedAt = old['claimedAt'] as int?;
+    if (old['claim'] != null && (claimedAt == null || stamp - claimedAt >= freshness.inMilliseconds)) {
+      // Only a fresh network result may recover a process-abandoned receipt.
+      next
+        ..['claim'] = null
+        ..['lease'] = null
+        ..['claimedAt'] = null;
+    }
     final live = room.effectiveLiveStatus == LiveStatus.live;
     if (!live) {
       next['offline'] ??= stamp;
       next['pending'] = null;
-      next['claim'] = null;
+      next
+        ..['claim'] = null
+        ..['lease'] = null
+        ..['claimedAt'] = null;
     } else {
       final start = room.startedAt;
       final trustedStart = start != null && !start.isAfter(checkedAt.add(const Duration(minutes: 1)))
@@ -318,17 +334,21 @@ final class RoomLiveOpenStore {
           ..['emitted'] = true
           ..['pending'] = stamp
           ..['claim'] = null
+          ..['lease'] = null
+          ..['claimedAt'] = null
           ..['room'] = {
             'platform': room.platform,
             'roomId': room.roomId,
             'nick': room.nick.runes.take(100).map(String.fromCharCode).join(),
+            'title': _plainTitle(room.title),
           };
-      } else if (old['pending'] != null && old['claim'] == null) {
+      } else if (old['pending'] != null && next['claim'] == null) {
         // Refresh only an UNDELIVERED event and only from this new network
         // observation. Returning to the foreground alone never freshens it.
         next['pending'] = stamp;
       }
     }
+    if (live && next['pending'] != null) next['room'] = _roomSnapshot(room);
     states[room.identityKey] = next;
     if (states.length > 10000) {
       final keys = states.keys.toList()
@@ -342,11 +362,100 @@ final class RoomLiveOpenStore {
     await _save(_stateKey, states);
   });
 
-  /// Claims one verified event once across independent database connections.
-  Future<RoomLiveOpenClaim?> claimPending(DateTime now) => _write(() async {
+  static Map<String, Object?> _roomSnapshot(LiveRoom room) => {
+    'platform': room.platform,
+    'roomId': room.roomId,
+    'nick': room.nick.runes.take(100).map(String.fromCharCode).join(),
+    'title': _plainTitle(room.title),
+  };
+
+  static String _plainTitle(String value) {
+    final clean = value.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ').trim();
+    if (RegExp(
+      r'(?:[a-z][a-z0-9+.-]*://|www\.|(?:^|\s)//|(?:cookie|authorization|password|token|secret)\s*[:=])',
+      caseSensitive: false,
+    ).hasMatch(clean)) {
+      return '';
+    }
+    return clean.runes.take(200).map(String.fromCharCode).join();
+  }
+
+  static DateTime? _dispatchWait(
+    DateTime now,
+    RoomLiveOpenPolicy policy,
+    Map<String, Object?> dispatch,
+    Map<String, Object?> states,
+    bool activeCurrent,
+  ) {
+    final stamp = now.millisecondsSinceEpoch;
+    int? until;
+    final last = dispatch['lastOpened'] as int?;
+    if (policy.hold > Duration.zero && last != null && last <= stamp + 60000) until = last + policy.hold.inMilliseconds;
+    final activeAt = dispatch['claimedAt'] as int?;
+    final active = states[dispatch['room']] as Map<String, Object?>?;
+    if (activeCurrent &&
+        activeAt != null &&
+        activeAt <= stamp + 60000 &&
+        active != null &&
+        active['claim'] != null &&
+        active['lease'] == dispatch['lease']) {
+      final leaseUntil = activeAt + freshness.inMilliseconds;
+      if (until == null || leaseUntil > until) until = leaseUntil;
+    }
+    return until != null && until > stamp ? DateTime.fromMillisecondsSinceEpoch(until, isUtc: now.isUtc) : null;
+  }
+
+  Future<bool> _activeDispatchCurrent(
+    Map<String, Object?> dispatch,
+    Map<String, Object?> states,
+    List<RoomLiveOpenRule> rules,
+  ) async {
+    final active = states[dispatch['room']];
+    if (active is! Map<String, Object?> || active['claim'] == null || active['lease'] != dispatch['lease']) {
+      return false;
+    }
+    final room = active['room'];
+    if (room is! Map<String, Object?>) return false;
+    final matching = await _matching(LiveRoom.fromJson(room), rules);
+    return matching.isNotEmpty && _signature(matching) == active['signature'];
+  }
+
+  /// Next durable cooldown/active-claim boundary; no background wake is armed here.
+  Future<DateTime?> nextDispatchAt(DateTime now, RoomLiveOpenPolicy policy) async {
+    final dispatch = await _read(_dispatchKey);
     final states = await _read(_stateKey);
+    return _dispatchWait(now, policy, dispatch, states, await _activeDispatchCurrent(dispatch, states, await all()));
+  }
+
+  /// Claims a fresh event once, in explicit preset/keyword/tag priority order.
+  /// The legacy direct API has no hold; the app supplies its saved policy.
+  Future<RoomLiveOpenClaim?> claimPending(
+    DateTime now, {
+    RoomLiveOpenPolicy policy = const RoomLiveOpenPolicy(holdSeconds: 0),
+  }) => _write(() async {
+    final states = await _read(_stateKey);
+    final dispatch = await _read(_dispatchKey);
     final rules = await all();
+    if (_dispatchWait(now, policy, dispatch, states, await _activeDispatchCurrent(dispatch, states, rules)) != null) {
+      return null;
+    }
+    final ranks = {
+      for (final (index, rule) in rules.indexed)
+        if (rule.enabled) '${rule.id}@${rule.revision}': index,
+    };
+    final tagged = policy.priorityTag.isEmpty
+        ? <String>{}
+        : {
+            for (final row in await _db.rows(
+              'SELECT rt.room FROM room_tags rt JOIN tags t ON t.id=rt.tag_id JOIN follows f ON f.identity=rt.room WHERE rt.tag_id=?',
+              [policy.priorityTag],
+            ))
+              row.read<String>('room'),
+          };
+    final keyword = policy.keyword.trim().toLowerCase();
+    final candidates = <({String key, Map<String, Object?> state, LiveRoom room, int rank, bool word, bool tag})>[];
     for (final entry in states.entries) {
+      if (entry.value is! Map<String, Object?>) continue;
       final state = entry.value! as Map<String, Object?>;
       final pending = state['pending'] as int?;
       if (pending == null ||
@@ -355,17 +464,53 @@ final class RoomLiveOpenStore {
           pending > now.millisecondsSinceEpoch + 60000) {
         continue;
       }
+      final signature = state['signature'] as String? ?? '';
+      final indexes = [for (final token in signature.split('|')) ?ranks[token]];
+      if (indexes.isEmpty) continue;
       final room = LiveRoom.fromJson(state['room']! as Map<String, Object?>);
-      final matching = await _matching(room, rules);
+      final rank = indexes.reduce(
+        (a, b) => policy.order == RoomLiveOpenOrder.reverse ? (a > b ? a : b) : (a < b ? a : b),
+      );
+      candidates.add((
+        key: entry.key,
+        state: state,
+        room: room,
+        rank: rank,
+        word: keyword.isNotEmpty && '${room.nick} ${room.title}'.toLowerCase().contains(keyword),
+        tag: tagged.contains(room.identityKey),
+      ));
+    }
+    candidates.sort((a, b) {
+      var order = (b.tag ? 1 : 0).compareTo(a.tag ? 1 : 0);
+      if (order == 0) order = (b.word ? 1 : 0).compareTo(a.word ? 1 : 0);
+      if (order == 0) {
+        order = policy.order == RoomLiveOpenOrder.reverse ? b.rank.compareTo(a.rank) : a.rank.compareTo(b.rank);
+      }
+      return order == 0 ? a.key.compareTo(b.key) : order;
+    });
+    for (final candidate in candidates) {
+      final state = candidate.state;
+      final matching = await _matching(candidate.room, rules);
       if (matching.isEmpty || _signature(matching) != state['signature']) continue;
       final generation = state['generation']! as int;
-      state['claim'] = generation;
+      final lease = (dispatch['serial'] as int? ?? 0) + 1;
+      state
+        ..['claim'] = generation
+        ..['lease'] = lease
+        ..['claimedAt'] = now.millisecondsSinceEpoch;
+      dispatch
+        ..['serial'] = lease
+        ..['lease'] = lease
+        ..['room'] = candidate.key
+        ..['claimedAt'] = now.millisecondsSinceEpoch;
       await _save(_stateKey, states);
+      await _save(_dispatchKey, dispatch);
       return RoomLiveOpenClaim._(
-        room,
+        candidate.room,
         generation,
         state['signature']! as String,
-        DateTime.fromMillisecondsSinceEpoch(pending, isUtc: true),
+        DateTime.fromMillisecondsSinceEpoch(state['pending']! as int, isUtc: true),
+        lease,
       );
     }
     return null;
@@ -378,6 +523,7 @@ final class RoomLiveOpenStore {
     if (state == null ||
         state['generation'] != claim.generation ||
         state['claim'] != claim.generation ||
+        state['lease'] != claim.lease ||
         state['signature'] != claim.signature ||
         state['offline'] != null) {
       return false;
@@ -393,34 +539,52 @@ final class RoomLiveOpenStore {
   }
 
   /// Conditional acknowledgement/rollback; never changes a newer event.
-  Future<void> finish(RoomLiveOpenClaim claim, {bool deferred = false, bool failed = false}) => _write(() async {
-    final states = await _read(_stateKey);
-    final state = states[claim.room.identityKey] as Map<String, Object?>?;
-    if (state == null ||
-        state['generation'] != claim.generation ||
-        state['claim'] != claim.generation ||
-        state['signature'] != claim.signature) {
-      return;
-    }
-    state['claim'] = null;
-    if (!deferred) state['pending'] = null;
-    await _save(_stateKey, states);
-    if (failed) {
-      final config = await _read(_rulesKey);
-      final rows = await _all(config);
-      final matching = await _matching(claim.room, rows);
-      final keys = matching.map((r) => '${r.id}@${r.revision}').toSet();
-      final revision = (config['revision'] as int? ?? 0) + 1;
-      await _saveRules(config, [
-        for (final row in rows)
-          if (keys.contains('${row.id}@${row.revision}') &&
-              claim.signature.split('|').contains('${row.id}@${row.revision}'))
-            row.copyWith(enabled: false, failed: true, revision: revision)
-          else
-            row,
-      ]);
-    }
-  });
+  Future<void> finish(RoomLiveOpenClaim claim, {bool deferred = false, bool failed = false, DateTime? finishedAt}) =>
+      _write(() async {
+        final states = await _read(_stateKey);
+        final state = states[claim.room.identityKey] as Map<String, Object?>?;
+        if (state == null ||
+            state['generation'] != claim.generation ||
+            state['claim'] != claim.generation ||
+            state['lease'] != claim.lease ||
+            state['signature'] != claim.signature) {
+          return;
+        }
+        state
+          ..['claim'] = null
+          ..['lease'] = null
+          ..['claimedAt'] = null;
+        if (!deferred) state['pending'] = null;
+        await _save(_stateKey, states);
+        final dispatch = await _read(_dispatchKey);
+        if (dispatch['lease'] == claim.lease) {
+          dispatch
+            ..remove('lease')
+            ..remove('room')
+            ..remove('claimedAt');
+        }
+        if (!deferred && !failed) {
+          final stamp = (finishedAt ?? DateTime.now()).millisecondsSinceEpoch;
+          final previous = dispatch['lastOpened'] as int?;
+          dispatch['lastOpened'] = previous != null && previous > stamp && previous <= stamp + 60000 ? previous : stamp;
+        }
+        await _save(_dispatchKey, dispatch);
+        if (failed) {
+          final config = await _read(_rulesKey);
+          final rows = await _all(config);
+          final matching = await _matching(claim.room, rows);
+          final keys = matching.map((r) => '${r.id}@${r.revision}').toSet();
+          final revision = (config['revision'] as int? ?? 0) + 1;
+          await _saveRules(config, [
+            for (final row in rows)
+              if (keys.contains('${row.id}@${row.revision}') &&
+                  claim.signature.split('|').contains('${row.id}@${row.revision}'))
+                row.copyWith(enabled: false, failed: true, revision: revision)
+              else
+                row,
+          ]);
+        }
+      });
 
   /// Changes pending events; configuration watchers remain separate.
   Stream<void> get changes => _db.watch(_tables, () => _read(_stateKey)).map(jsonEncode).distinct().map((_) {});
