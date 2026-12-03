@@ -12,6 +12,43 @@ Widget _app(Widget child) => MaterialApp(
 );
 
 void main() {
+  testWidgets('issue314: buffering spinner has no dark disc while paused controls keep their original surface', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: VideoCentreButton(tooltip: '加载', busy: true)),
+      ),
+    );
+    final busy = find.byKey(const ValueKey('video-centre-busy'));
+    expect(busy, findsOneWidget);
+    expect(
+      find.descendant(
+        of: busy,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color == OnVideoColors.button,
+        ),
+        matchRoot: true,
+      ),
+      findsNothing,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: VideoCentreButton(tooltip: '播放', onPressed: () {}),
+        ),
+      ),
+    );
+    expect(
+      tester.widget<IconButton>(find.byType(IconButton)).style!.backgroundColor!.resolve({}),
+      OnVideoColors.button,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   group('icons', () {
     test('every platform has a logo; other ids get the app logo instead of throwing', () {
       for (final id in PlatformLogos.ids) {
@@ -325,8 +362,19 @@ void main() {
       ),
     );
     expect(tester.getSize(find.byKey(const ValueKey('centre'))), const Size(58, 58));
-    final disc = tester.widget<DecoratedBox>(find.byKey(const ValueKey('video-centre-busy')));
-    expect((disc.decoration as BoxDecoration).color, OnVideoColors.button);
+    expect(find.byKey(const ValueKey('video-centre-busy')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-centre-busy')),
+        matching: find.byType(DecoratedBox),
+        matchRoot: true,
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.widget<DefaultLoadingIndicator>(find.byType(DefaultLoadingIndicator)).color,
+      Theme.of(tester.element(find.byType(VideoCentreButton))).colorScheme.primary,
+    );
     expect(find.byType(DefaultLoadingIndicator), findsOneWidget);
     expect(find.byIcon(AppIcons.play), findsNothing);
     await tester.tap(find.byKey(const ValueKey('centre')), warnIfMissed: false);

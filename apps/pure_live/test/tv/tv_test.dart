@@ -365,7 +365,30 @@ Future<void> _close(WidgetTester tester, AppServices services) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
   await tester.pump(const Duration(seconds: 5));
-  await tester.runAsync(services.close);
+  // Closing native resources may complete callbacks registered by fake-zone
+  // widgets. Start the original close in real time, then drive both event loops.
+  var done = false;
+  Object? failure;
+  StackTrace? failureStack;
+  await tester.runAsync(() async {
+    unawaited(
+      services.close().then<void>(
+        (_) => done = true,
+        onError: (Object error, StackTrace stack) {
+          failure = error;
+          failureStack = stack;
+          done = true;
+        },
+      ),
+    );
+  });
+  final closingClock = Stopwatch()..start();
+  while (!done && closingClock.elapsed < const Duration(seconds: 10)) {
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+  }
+  expect(done, isTrue, reason: 'the original close must complete within 10 seconds while both event loops advance');
+  if (failure != null) Error.throwWithStackTrace(failure!, failureStack!);
 }
 
 /// Presses [key] (down and up) and lets the app follow.
@@ -1774,6 +1797,51 @@ void main() {
     await _close(tester, services);
   });
 
+  testWidgets('issue270 first multiview entry after settings/popular retires an active wallpaper and still plays', (
+    tester,
+  ) async {
+    final engines = <FakeEngine>[];
+    final services = await _pumpApp(
+      tester,
+      engine: () {
+        final engine = FakeEngine();
+        engines.add(engine);
+        return engine;
+      },
+    );
+    addTearDown(() => _close(tester, services));
+    await tester.runAsync(() async {
+      await services.store.savedRoomQueue.add(LiveRoom(platform: SiteIds.bilibili, roomId: '1', nick: '后进多画面频道'));
+      await services.store.settings.set(Settings.tvWallpaperKind, 'video');
+      await services.store.settings.set(Settings.tvWallpaperValue, '/generated/issue270-wallpaper.mp4');
+    });
+    await _settle(tester, rounds: 10);
+    expect(engines, hasLength(1));
+    final background = engines.single;
+    for (final pane in ['settings', 'popular', 'multiview']) {
+      final menu = find.byKey(ValueKey('tv-menu-$pane'));
+      await tester.ensureVisible(menu);
+      await tester.tap(menu);
+      await _settle(tester, rounds: 10);
+    }
+    final first = find.byKey(const ValueKey('tv-multiview-cell-0'));
+    expect(first, findsOneWidget);
+    expect(background.disposed, isTrue);
+    expect(
+      find.descendant(of: find.byType(TvWallpaperLayer), matching: find.byType(LiveVideoView)),
+      findsNothing,
+      reason: 'A retired background must leave the rendered tree before foreground playback',
+    );
+    await tester.tap(first);
+    await _settle(tester);
+    await tester.tap(find.text('后进多画面频道'));
+    await _settle(tester, rounds: 10);
+    final video = tester.widget<LiveVideoView>(find.descendant(of: first, matching: find.byType(LiveVideoView)));
+    expect(video.session.state.status, PlaybackStatus.playing);
+    expect(engines.where((engine) => !engine.disposed), hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('TV dual view opens two selected rooms and retires both when leaving the pane', (tester) async {
     final services = await _pumpApp(tester);
     final baseline = TvWallpaperVideo.holds.value;
@@ -1961,7 +2029,11 @@ void main() {
       expect(cell(0).fit, BoxFit.cover);
       expect(engines.map((e) => e.opens.length), [3, 1, 1, 1]);
       await actions('画面设置');
-      await _press(tester, LogicalKeyboardKey.arrowDown);
+      final hideCellChat = i18n('multiview_cell_danmaku_off');
+      for (var i = 0; i < 6 && !_buttonFocused(tester, hideCellChat); i++) {
+        await _press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      expect(_buttonFocused(tester, hideCellChat), isTrue);
       await _press(tester, LogicalKeyboardKey.select);
       await _settle(tester);
       expect(find.byType(DanmakuOverlay), findsNWidgets(3));

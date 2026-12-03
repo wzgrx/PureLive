@@ -93,11 +93,19 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
     setState(() => _opening = true);
     final owner = _feed;
     final category = owner?.category?.key;
+    final generation = owner?.generation;
     final entries = [for (final item in owner?.items ?? <CatalogVideo>[]) _recording(item)];
     try {
       await ref.read(beforeArchivePlaybackProvider)();
       await _retirement;
-      if (!mounted || !identical(owner, _feed) || category != _feed?.category?.key) return;
+      if (!mounted ||
+          owner == null ||
+          !identical(owner, _feed) ||
+          category != _feed?.category?.key ||
+          generation != owner.generation ||
+          !owner.items.any((current) => current.site == item.site && current.id == item.id)) {
+        return;
+      }
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => ArchivePlayerPage(
@@ -200,6 +208,8 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
                     'kuaishou' => i18n('video_catalog_site_kuaishou'),
                     'douyin' => i18n('video_catalog_site_douyin'),
                     'xiaohongshu' => i18n('video_catalog_site_xiaohongshu'),
+                    'youtube' => i18n('video_catalog_site_youtube'),
+                    'tiktok' => i18n('video_catalog_site_tiktok'),
                     _ => ref.read(appServicesProvider).sites.of(site).name,
                   },
               ],

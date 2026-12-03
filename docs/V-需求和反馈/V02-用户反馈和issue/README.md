@@ -83,7 +83,7 @@
 属于 [V 需求和反馈](../README.md)。
 
 - 代码：—
-- 进度：`██████████████████░░` 91%
+- 进度：`█████████████████░░░` 86%
 
 
 | 编号 | 任务 | 类型 | 状态 | 日期 | 提交 | 资料 |
@@ -183,6 +183,8 @@
 | V02.94 | Linux音频输出升级回归 | 原生 | 完成 | 2026-11-27 | a18749e3483280771ba58d59dbe4f286fb260f79 | [设计或说明](V02.94-Linux音频回归/README.md)、[任务书](V02.94-Linux音频回归/brief.md)、[记录](V02.94-Linux音频回归/record.md)、[真机验证](V02.94-Linux音频回归/verify.md)、[合并审查](V02.94-Linux音频回归/review.md) |
 | V02.95 | 四组依赖升级和反馈贡献复核 | 验证 | 待真机 | 2026-12-01 | bc2f3b362f0fccf26c6a36438102675086301205 | [设计或说明](V02.95-升级和反馈复核/README.md)、[任务书](V02.95-升级和反馈复核/brief.md)、[记录](V02.95-升级和反馈复核/record.md)、[真机验证](V02.95-升级和反馈复核/verify.md)、[合并审查](V02.95-升级和反馈复核/review.md) |
 | V02.96 | 全量需求和贡献完善 | 功能 | 待真机 | 2026-12-03 | 68c75ff05cfef7ecbed5c1bde98971a46682fcb3 | [设计或说明](V02.96-全量需求和贡献完善/README.md)、[任务书](V02.96-全量需求和贡献完善/brief.md)、[记录](V02.96-全量需求和贡献完善/record.md)、[真机验证](V02.96-全量需求和贡献完善/verify.md)、[合并审查](V02.96-全量需求和贡献完善/review.md) |
+| V02.97 | 5.8.0后新反馈统一处理 | 功能 | 开发中 | — | — | [设计或说明](V02.97-5.8.0后新反馈统一处理/README.md)、[任务书](V02.97-5.8.0后新反馈统一处理/brief.md)、[记录](V02.97-5.8.0后新反馈统一处理/record.md)、[真机验证](V02.97-5.8.0后新反馈统一处理/verify.md)、[合并审查](V02.97-5.8.0后新反馈统一处理/review.md) |
+| V02.98 | 新增滚动反馈修复 | 功能 | 开发中 | — | — | [设计或说明](V02.98-新增滚动反馈修复/README.md)、[任务书](V02.98-新增滚动反馈修复/brief.md)、[记录](V02.98-新增滚动反馈修复/record.md)、[真机验证](V02.98-新增滚动反馈修复/verify.md)、[合并审查](V02.98-新增滚动反馈修复/review.md) |
 
 ## 还没完成的
 
@@ -222,5 +224,15 @@
   - 分支：ai/V02.92-complete-open-scope
   - 说明：5.6.6 早期较小范围门禁已通过，只作为回归基线。扩大范围后停止远端合并、标签、发布和更新源同步。继续复核原始设备现象和协议；#201、#206 保持待修改，#220 含贡献者精确提交在本地。
   - 来源：GitHub #177 #207 #208 #210 #215 #221–#226；PR #201 #206 #220
+- **V02.97 5.8.0后新反馈统一处理**（开发中，第一档，规模 大）
+  - 阶段：根因和设计 → 实现和回归 → 验收和交付
+  - 接着做：309至313五项新反馈：两项已有行为bug优先，三项需求按实际能力分阶段验证。
+  - 分支：ai/V02.97-feedback-309-313
+  - 来源：维护者要求处理新issue；https://github.com/wzgrx/PureLive/issues/309；https://github.com/wzgrx/PureLive/issues/310；https://github.com/wzgrx/PureLive/issues/311；https://github.com/wzgrx/PureLive/issues/312；https://github.com/wzgrx/PureLive/issues/313；https://github.com/wzgrx/PureLive/issues/314；闭合后新复测229/248/226/270/293/234
+- **V02.98 新增滚动反馈修复**（开发中，第一档，规模 大）
+  - 阶段：分析与真实回归 → 实现与专项验证 → 完整门禁和正常成品
+  - 接着做：315至319五项反馈，加入同一5.9.0构建5153，不另发中间版本。
+  - 分支：ai/V02.97-feedback-309-313
+  - 来源：维护者本次所有issue与PR同版交付指令；https://github.com/wzgrx/PureLive/issues/315；https://github.com/wzgrx/PureLive/issues/316；https://github.com/wzgrx/PureLive/issues/317；https://github.com/wzgrx/PureLive/issues/318；https://github.com/wzgrx/PureLive/issues/319
 
 <!-- docs:生成结束 -->

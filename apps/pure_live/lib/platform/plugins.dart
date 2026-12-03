@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:android_intent_plus/android_intent.dart';
@@ -27,6 +28,7 @@ import 'package:pure_live/shared/background/custom_background.dart';
 import 'package:pure_live/shared/in_app_web.dart';
 import 'package:pure_live/shared/qr_scan.dart';
 import 'package:pure_live/shared/rooms/share_code.dart';
+import 'package:pure_live/shared/watch_history/watch_journal_page.dart';
 import 'package:share_plus/share_plus.dart' hide XFile;
 
 /// Hands the plugins to the places that wait for them (M12.3); `main` calls
@@ -68,7 +70,20 @@ List<Override> pluginOverrides() => [
   recordDirectoryPickerProvider.overrideWithValue(pickRecordDirectory),
   downloadDirectoryPickerProvider.overrideWithValue(pickDownloadDirectory),
   if (Platform.isAndroid || Platform.isIOS) logSharerProvider.overrideWithValue(shareFile),
+  if (Platform.isAndroid) watchJournalSaverProvider.overrideWithValue(saveWatchJournalWithPicker),
 ];
+
+/// Saves the explicitly exported text through Android's system document picker.
+/// A canceled picker returns null and never reports a successful export.
+Future<String?> saveWatchJournalWithPicker(String text) async {
+  final uri = await FilePicker.saveFile(
+    fileName: 'purelive-watch-${DateTime.now().microsecondsSinceEpoch}.txt',
+    bytes: Uint8List.fromList(utf8.encode(text)),
+    mimeType: 'text/plain',
+    dialogTitle: i18n('watch_journal_export'),
+  );
+  return uri?.toString();
+}
 
 /// The system share sheet with [file] (share_plus).
 Future<bool> shareFile(File file) async {

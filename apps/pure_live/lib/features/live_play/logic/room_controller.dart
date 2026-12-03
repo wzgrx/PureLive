@@ -27,9 +27,11 @@ import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/play_quality.dart';
 import 'package:pure_live/shared/rooms/playback_diagnostics.dart';
 import 'package:pure_live/shared/rooms/playback_interruption.dart';
+import 'package:pure_live/shared/rooms/playback_preferences.dart';
 import 'package:pure_live/shared/rooms/playback_telemetry.dart';
 import 'package:pure_live/shared/rooms/room_gain.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/watch_history/watch_journal_recorder.dart';
 
 /// Where the room page is (3.x kept `isLoading`, `success`, `isLiving` and
 /// `loadError` as four flags that could contradict each other).
@@ -129,6 +131,17 @@ class LiveRoomController extends ChangeNotifier {
     _archiveSelection = initialArchive;
     _filter = DanmakuMessageFilter(clock: _now)..shapeOf = chatTextShaper(emotes, _room.platform);
     _statusLines = DanmakuNoticeThrottle(clock: _now);
+    _watchJournal = WatchJournalRecorder(
+      store: store,
+      session: session,
+      room: () => room,
+      now: _now,
+      mayStart: () => !_disposed && !_interrupted && _stage == RoomStage.playing,
+    );
+    _preferenceCapture = PlaybackPreferenceCapture(
+      session: session,
+      current: () => !_disposed && !_interrupted && !isArchive && _stage == RoomStage.playing,
+    );
     _unregisterInterruption = interruptions?.register(resource: session, owner: this, suspend: _suspendForInterruption);
   }
 
@@ -145,6 +158,8 @@ class LiveRoomController extends ChangeNotifier {
   }
 
   VoidCallback? _unregisterInterruption;
+  late final WatchJournalRecorder _watchJournal;
+  late final PlaybackPreferenceCapture _preferenceCapture;
   bool _interrupted = false;
   bool _initialized = false;
   Future<void>? _startFuture;
@@ -184,6 +199,8 @@ class LiveRoomController extends ChangeNotifier {
     _superChatTimer?.cancel();
     _superChatTimer = null;
     final hold = session.beginInterruption();
+    final endObservation = _watchJournal.captureEnd(WatchStopReason.interrupted);
+    unawaited(hold.barrier.then<void>((_) => endObservation(), onError: (Object _, StackTrace _) => endObservation()));
     final snapshot = _RoomInterruption(
       token: hold.token,
       epoch: _epoch,
@@ -309,6 +326,7 @@ class LiveRoomController extends ChangeNotifier {
     _archiveGeneration++;
     _qualityScope.cancel();
     _interruptionNeedsReload = true;
+    _watchJournal.end(WatchStopReason.interrupted);
     unawaited(session.stop());
     unawaited(_releaseArchive());
   }
@@ -579,6 +597,7 @@ class LiveRoomController extends ChangeNotifier {
         .indexWhere((q) => '${q.id}' == archive.qualityId)
         .clamp(0, _qualities.isEmpty ? 0 : _qualities.length - 1);
     _switching = archive.busy;
+    _watchJournal.observeCurrent();
     _notify();
   }
 
@@ -606,6 +625,7 @@ class LiveRoomController extends ChangeNotifier {
   /// Stops live traffic and switches media on the same native playback owner.
   Future<void> playArchive(ArchiveSelection selection, {String? partId, Duration? start}) {
     if (_interrupted) return Future.value();
+    _watchJournal.end(WatchStopReason.closed);
     final generation = ++_archiveGeneration;
     _archiveSelection = selection;
     _filter.shapeOf = chatTextShaper(emotes, selection.recording.platform);
@@ -646,6 +666,7 @@ class LiveRoomController extends ChangeNotifier {
   /// Saves the recording and restores the original room's live resolver.
   Future<void> leaveArchive() async {
     if (!isArchive || _disposed) return;
+    _watchJournal.end(WatchStopReason.closed);
     final generation = ++_archiveGeneration;
     await _archiveTransition.catchError((Object _) {});
     if (_disposed || generation != _archiveGeneration) return;
@@ -1068,6 +1089,7 @@ class LiveRoomController extends ChangeNotifier {
       _stage = RoomStage.failed;
       _failure = error;
       _startup = null;
+      _watchJournal.end(WatchStopReason.failed);
       await _stopStream();
       _notify();
       return;
@@ -1080,6 +1102,7 @@ class LiveRoomController extends ChangeNotifier {
     if (!_room.isPlayableNow) {
       _stage = RoomStage.offline;
       _startup = null;
+      _watchJournal.end(WatchStopReason.offline);
       await _stopStream();
       _notify();
       return;
@@ -1160,12 +1183,16 @@ class LiveRoomController extends ChangeNotifier {
       found.add(previous);
     }
     final kept = previous == null ? -1 : found.indexWhere((q) => q.selectionId == previous.selectionId);
-    final preferred = kept >= 0 ? null : await _preferredQuality();
+    final remembered = store.playbackPreferences.of(_room).qualityIndex(found);
+    final keepCurrent = store.settings.get(Settings.rememberRoomPlaybackSelection) && kept >= 0;
+    final preferred = remembered != null || keepCurrent ? null : await _preferredQuality();
     if (!_current(epoch)) return;
     _qualities = found;
-    _qualityIndex = kept >= 0
-        ? kept
-        : defaultQualityIndex(found, preferred!, codec: store.settings.get(Settings.preferredVideoCodec));
+    _qualityIndex =
+        remembered ??
+        (keepCurrent
+            ? kept
+            : defaultQualityIndex(found, preferred!, codec: store.settings.get(Settings.preferredVideoCodec)));
     _notify();
     final opened = await _openQuality(_qualityIndex, epoch, userChoice: false, preservePause: preservePause);
     if (!opened || !_current(epoch)) return;
@@ -1182,6 +1209,7 @@ class LiveRoomController extends ChangeNotifier {
     _stage = RoomStage.unplayable;
     _failure = error;
     _startup = null;
+    _watchJournal.end(WatchStopReason.failed);
     unawaited(session.stop());
     _notify();
     // U.2g c11: the room is on air, so its danmaku and super chats show
@@ -1194,7 +1222,13 @@ class LiveRoomController extends ChangeNotifier {
   }
 
   /// Resolves quality [index] and opens it. Returns whether a stream opened.
-  Future<bool> _openQuality(int index, int epoch, {required bool userChoice, bool preservePause = false}) async {
+  Future<bool> _openQuality(
+    int index,
+    int epoch, {
+    required bool userChoice,
+    bool preservePause = false,
+    RoomPlaybackPreferenceToken? preferenceToken,
+  }) async {
     final requested = _qualities[index];
     final LivePlayUrlResolution resolution;
     try {
@@ -1259,10 +1293,21 @@ class LiveRoomController extends ChangeNotifier {
     // the first decoder open, rather than adding that cost after playback.
     if (!userChoice) unawaited(_syncDanmaku(force: true));
     if (!_current(epoch)) return false;
+    final plan = _plan(resolution);
+    if (userChoice) {
+      final room = _room;
+      final token = preferenceToken ?? store.playbackPreferences.capture(room, quality: true);
+      _preferenceCapture.arm(
+        plan: plan,
+        save: () => store.playbackPreferences.rememberQuality(room, requested, token: token),
+      );
+    } else {
+      _preferenceCapture.cancel();
+    }
     await session.open(
       PlaybackRequest(
         site: site.id,
-        plan: _plan(resolution),
+        plan: plan,
         refresh: () => _refreshPlan(opened, quality),
         audioOnly: _audioOnly,
         volume: _volume(),
@@ -1271,16 +1316,21 @@ class LiveRoomController extends ChangeNotifier {
         onTiming: startup == null ? null : _logTiming,
       ),
     );
+    _preferenceCapture.observeCurrent();
     return _current(epoch);
   }
 
   /// The plan of [resolution]; a carousel video starts where the platform's
   /// loop is (1-1: `play_time`), also after a recovery took the next one.
-  PlaybackPlan _plan(LivePlayUrlResolution resolution) => PlaybackPlan.of(
-    site.id == SiteIds.iptv ? _withIptvHeaders(resolution) : resolution,
-    codec: store.settings.get(Settings.preferredVideoCodec),
-    onDemand: _room.isRecord,
-    start: resolution.start,
+  PlaybackPlan _plan(LivePlayUrlResolution resolution) => preferredRoomPlaybackPlan(
+    store,
+    _room,
+    PlaybackPlan.of(
+      site.id == SiteIds.iptv ? _withIptvHeaders(resolution) : resolution,
+      codec: store.settings.get(Settings.preferredVideoCodec),
+      onDemand: _room.isRecord,
+      start: resolution.start,
+    ),
   );
 
   /// IPTV lines with the user's agent (`customIptvUserAgent`) under the
@@ -1598,26 +1648,87 @@ class LiveRoomController extends ChangeNotifier {
       }
       return;
     }
-    if (_switching || _switchingLine || index < 0 || index >= _qualities.length || index == _qualityIndex) return;
+    if (_switching || _switchingLine || index < 0 || index >= _qualities.length) return;
     if (_stage != RoomStage.playing) return;
+    if (index == _qualityIndex) {
+      if (session.state.status == PlaybackStatus.playing) {
+        await _writePlaybackPreference(() => store.playbackPreferences.rememberQuality(_room, _qualities[index]));
+      }
+      return;
+    }
     _switching = true;
     _notify();
     try {
-      await _openQuality(index, _epoch, userChoice: true);
+      final token = store.playbackPreferences.capture(_room, quality: true);
+      await _openQuality(index, _epoch, userChoice: true, preferenceToken: token);
     } finally {
       _switching = false;
       _notify();
     }
   }
 
+  Future<bool> _writePlaybackPreference(Future<void> Function() write) async {
+    try {
+      await write();
+      return true;
+    } on Object catch (error) {
+      developer.log('Playback preference write failed: ${error.runtimeType}', name: 'PlaybackPreferences');
+      if (!_disposed) toast?.call(i18n('playback_room_preferences_failed'));
+      return false;
+    }
+  }
+
+  /// Clears this room's tier override and resolves the current global default.
+  Future<void> resetQualityPreference() async {
+    if (_disposed || isArchive || _interrupted || _switching || _switchingLine) return;
+    _preferenceCapture.cancel();
+    final room = _room;
+    final epoch = _epoch;
+    final opened = _opens;
+    if (!await _writePlaybackPreference(() => store.playbackPreferences.resetQuality(room))) return;
+    if (!_current(epoch) || _opens != opened || _room.identityKey != room.identityKey) return;
+    _qualities = const [];
+    await load();
+  }
+
+  /// Clears only the stable-line override, retaining the selected tier.
+  Future<void> resetLinePreference() async {
+    if (_disposed || isArchive || _interrupted || _switching || _switchingLine) return;
+    _preferenceCapture.cancel();
+    final room = _room;
+    final epoch = _epoch;
+    final opened = _opens;
+    if (!await _writePlaybackPreference(() => store.playbackPreferences.resetLine(room))) return;
+    if (_current(epoch) && _opens == opened && _room.identityKey == room.identityKey) await load();
+  }
+
   /// Plays line [index] of the current quality; the old line plays until
   /// the new one opens.
   Future<void> selectLine(int index) async {
     if (_switching || _switchingLine) return;
+    final plan = session.plan;
+    if (plan == null || index < 0 || index >= plan.sources.length) return;
+    final source = plan.sources[index];
+    if (index == session.state.lineIndex && session.state.status == PlaybackStatus.playing) {
+      if (source is LineSource && !isArchive) {
+        await _writePlaybackPreference(() => store.playbackPreferences.rememberLine(_room, source.line));
+      }
+      return;
+    }
+    if (source is LineSource && !isArchive) {
+      final room = _room;
+      final token = store.playbackPreferences.capture(room, quality: false);
+      _preferenceCapture.arm(
+        plan: plan,
+        source: source,
+        save: () => store.playbackPreferences.rememberLine(room, source.line, token: token),
+      );
+    }
     _switchingLine = true;
     _notify();
     try {
       await session.selectLine(index);
+      _preferenceCapture.observeCurrent();
     } finally {
       _switchingLine = false;
       _notify();
@@ -2119,6 +2230,8 @@ class LiveRoomController extends ChangeNotifier {
   @override
   void dispose() {
     if (_disposed) return;
+    _watchJournal.close();
+    _preferenceCapture.dispose();
     _unregisterInterruption?.call();
     _unregisterInterruption = null;
     if (_interruptionSnapshot case final snapshot?) session.endInterruption(snapshot.token);

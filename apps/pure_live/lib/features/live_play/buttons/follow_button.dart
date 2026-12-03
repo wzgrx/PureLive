@@ -234,6 +234,19 @@ class _FollowButtonState extends ConsumerState<FollowButton> {
     final scheme = theme.colorScheme;
     final background = followed ? OnVideoColors.followChip : scheme.primary;
     final foreground = followed ? OnVideoColors.foreground : scheme.onPrimary;
+    if (widget.compact) {
+      return IconButton.filled(
+        key: const ValueKey('live-play-video-follow'),
+        tooltip: i18n(followed ? 'unfollow' : 'follow'),
+        style: IconButton.styleFrom(
+          backgroundColor: background,
+          foregroundColor: foreground,
+          minimumSize: const Size.square(kMinInteractiveDimension),
+        ),
+        onPressed: onPressed,
+        icon: _mark(followed ? AppIcons.followed : AppIcons.follow, foreground),
+      );
+    }
     return Tooltip(
       message: i18n(followed ? 'unfollow' : 'follow'),
       child: InkWell(

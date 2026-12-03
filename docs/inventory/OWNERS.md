@@ -6,7 +6,7 @@
 
 路径规则按 OWNERS.toml 里的顺序第一条匹配的生效，所以一条目录规则只管前面的规则没拿走的文件。本页只随归属表、设置、来源和通道变化，加删代码文件不用重新生成。
 
-路径规则 269 条；设置 322 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
+路径规则 271 条；设置 330 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
 
 | 子分类 | 路径规则 | 设置 | 播放 | 弹幕 | 通道 |
 |---|---:|---:|---:|---:|---:|
@@ -17,7 +17,7 @@
 | A06 首页和全局 | 4 |  |  |  |  |
 | A07 直播间界面 | 6 | 16 |  |  | 1 |
 | A08 弹幕界面 | 5 | 11 |  |  |  |
-| A09 浏览界面 | 10 | 13 |  |  |  |
+| A09 浏览界面 | 11 | 13 |  |  |  |
 | A10 录制界面 | 6 |  |  |  |  |
 | A11 设置界面 | 3 | 1 |  |  |  |
 | A12 账号和数据界面 | 6 |  |  |  |  |
@@ -26,7 +26,7 @@
 | A16 桌面界面 | 3 | 13 |  |  | 1 |
 | A17 电视界面 | 3 | 19 |  |  |  |
 | A18 苹果平台界面 | 3 | 1 |  |  | 1 |
-| C01 进房和房间逻辑 | 2 | 3 |  |  |  |
+| C01 进房和房间逻辑 | 3 | 3 |  |  |  |
 | C02 小窗、画中画、后台播放 | 3 | 8 |  |  | 1 |
 | C03 直播间工具 | 3 | 2 |  |  |  |
 | D01 平台弹幕协议 | 1 | 1 |  | 31 |  |
@@ -43,7 +43,7 @@
 | E05 平台框架和模型 | 2 |  |  |  |  |
 | E06 平台层升级 | 1 |  |  |  |  |
 | E07 平台巡检 | 1 |  |  |  |  |
-| G01 引擎 | 4 | 20 |  |  |  |
+| G01 引擎 | 4 | 23 |  |  |  |
 | G02 会话和恢复 | 1 |  |  |  |  |
 | G03 起播速度和弱网 | 1 |  |  |  |  |
 | G04 画面 |  | 3 |  |  |  |
@@ -58,9 +58,9 @@
 | I03 分区 | 2 | 1 |  |  |  |
 | I04 关注 | 3 | 7 |  |  |  |
 | I05 搜索 | 5 |  |  |  |  |
-| I06 观看历史 | 2 | 1 |  |  |  |
+| I06 观看历史 | 2 | 4 |  |  |  |
 | I08 小页面 | 1 | 1 |  |  |  |
-| J01 设置 | 4 | 11 |  |  |  |
+| J01 设置 | 4 | 13 |  |  |  |
 | J02 存储和加密 | 2 |  |  |  | 1 |
 | J03 备份恢复 | 2 | 2 |  |  |  |
 | J04 WebDAV | 5 | 6 |  |  |  |
@@ -135,7 +135,7 @@
 
 ## A09 浏览界面
 
-- 代码：`apps/pure_live/lib/features/areas/`、`apps/pure_live/lib/features/area_rooms/`、`apps/pure_live/lib/features/hot_areas/`、`apps/pure_live/lib/features/favorite/`、`apps/pure_live/lib/features/history/`、`apps/pure_live/lib/features/popular/`、`apps/pure_live/lib/features/search/`、`apps/pure_live/lib/features/tags/`、`apps/pure_live/lib/shared/areas/`（各客户端共用的补充分区预览和管理）、`apps/pure_live/lib/shared/rooms/`
+- 代码：`apps/pure_live/lib/shared/watch_history/watch_journal_page.dart`（本地观看日志、筛选和显式导出）、`apps/pure_live/lib/features/areas/`、`apps/pure_live/lib/features/area_rooms/`、`apps/pure_live/lib/features/hot_areas/`、`apps/pure_live/lib/features/favorite/`、`apps/pure_live/lib/features/history/`、`apps/pure_live/lib/features/popular/`、`apps/pure_live/lib/features/search/`、`apps/pure_live/lib/features/tags/`、`apps/pure_live/lib/shared/areas/`（各客户端共用的补充分区预览和管理）、`apps/pure_live/lib/shared/rooms/`
 - 设置：`showCellularWarning`、`room_card_mobile_preset`、`room_card_desktop_preset`、`room_card_mobile_config`、`room_card_desktop_config`、`room_card_size`、`room_card_mobile_size`、`page_show_size_selector`、`page_show_goto_button`、`page_show_scroll_top`、`page_default_size`、`page_size_options_raw`、`liveAlertRoomKeys`
 
 ## A10 录制界面
@@ -179,7 +179,7 @@
 
 ## C01 进房和房间逻辑
 
-- 代码：`apps/pure_live/lib/features/live_play/logic/`、`apps/pure_live/lib/shared/rooms/play_quality.dart`
+- 代码：`apps/pure_live/lib/shared/watch_history/watch_journal_recorder.dart`（实际播放所有权开始/结束观察）、`apps/pure_live/lib/features/live_play/logic/`、`apps/pure_live/lib/shared/rooms/play_quality.dart`
 - 设置：`enableFullScreenDefault`、`preferResolution`、`preferResolutionCellular`
 
 ## C02 小窗、画中画、后台播放
@@ -263,7 +263,7 @@
 ## G01 引擎
 
 - 代码：`apps/pure_live/lib/shared/rooms/playback_telemetry.dart`、`packages/live_media/`、`packages/live_player/lib/src/engine*.dart`、`packages/live_player/lib/src/mpv_*.dart`
-- 设置：`videoMirror`、`videoPlayerKey`、`enableCodec`、`preferredVideoCodec`、`bilibiliPreferRaw`、`playerCompatMode`、`customPlayerOutput`、`videoOutputDriver`、`audioOutputDriver`、`videoHardwareDecoder`、`floatWindowPosition`、`useSystemPip`、`floatOverlayTipShown`、`portraitFullscreenDanmakuLayout`、`livePlayRewindMiB`、`livePlayRightEdgeSwitchRoom`、`roomRotationSeconds`、`roomRotationOrder`、`playbackHud`、`playbackLineDetails`
+- 设置：`videoMirror`、`rememberRoomPlaybackSelection`、`roomPlaybackPreferences`、`roomPlaybackPreferenceEpochs`、`videoPlayerKey`、`enableCodec`、`preferredVideoCodec`、`bilibiliPreferRaw`、`playerCompatMode`、`customPlayerOutput`、`videoOutputDriver`、`audioOutputDriver`、`videoHardwareDecoder`、`floatWindowPosition`、`useSystemPip`、`floatOverlayTipShown`、`portraitFullscreenDanmakuLayout`、`livePlayRewindMiB`、`livePlayRightEdgeSwitchRoom`、`roomRotationSeconds`、`roomRotationOrder`、`playbackHud`、`playbackLineDetails`
 
 ## G02 会话和恢复
 
@@ -333,7 +333,7 @@
 ## I06 观看历史
 
 - 代码：`apps/pure_live/lib/features/history/history_refresh.dart`、`apps/pure_live/lib/features/history/history_sections.dart`
-- 设置：`historyLimit`
+- 设置：`historyLimit`、`localWatchJournalEnabled`、`localWatchJournalStarts`、`localWatchJournalStops`
 
 ## I08 小页面
 
@@ -343,7 +343,7 @@
 ## J01 设置
 
 - 代码：`apps/pure_live/lib/features/settings/loading_style_names.dart`、`apps/pure_live/lib/features/settings/settings_catalog.dart`、`apps/pure_live/lib/features/settings/settings_model.dart`、`packages/live_store/lib/src/settings/`
-- 设置：`autoRefreshTime`、`desktopPauseWhenMinimized`、`autoSwitchLiveFollows`、`autoSwitchProbeAllFollows`、`autoSwitchFallback`、`multiviewMixAudio`、`multiviewAutoHideControls`、`multiviewControlsCorner`、`tvMultiviewLayout`、`autoShutDownTime`、`enableAutoShutDownTime`
+- 设置：`autoRefreshTime`、`desktopPauseWhenMinimized`、`autoSwitchLiveFollows`、`autoSwitchProbeAllFollows`、`autoSwitchFallback`、`autoSwitchCandidateLimit`、`roomLiveOpenPolicy`、`multiviewMixAudio`、`multiviewAutoHideControls`、`multiviewControlsCorner`、`tvMultiviewLayout`、`autoShutDownTime`、`enableAutoShutDownTime`
 
 ## J02 存储和加密
 

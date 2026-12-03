@@ -21,6 +21,15 @@ Future<void> showMultiviewCellOptions(BuildContext context, MultiviewController 
         description: videoFitName(controller.fitIndexFor(index)),
       ),
       AppDialogOption(
+        value: 'wall',
+        label: i18n('multiview_wall_geometry'),
+        description: i18n(controller.fillAvailable ? 'multiview_wall_fill' : 'multiview_wall_fit'),
+      ),
+      if (cell.room != null) ...[
+        AppDialogOption(value: 'resetQuality', label: i18n('playback_reset_room_quality')),
+        AppDialogOption(value: 'resetLine', label: i18n('playback_reset_room_line')),
+      ],
+      AppDialogOption(
         value: 'chat',
         label: i18n(
           controller.danmakuEnabled && cell.danmakuEnabled ? 'multiview_cell_danmaku_off' : 'multiview_cell_danmaku_on',
@@ -36,6 +45,28 @@ Future<void> showMultiviewCellOptions(BuildContext context, MultiviewController 
     ],
   );
   if (!context.mounted || !same() || choice == null) return;
+  if (choice == 'resetQuality') {
+    await controller.resetQualityPreference(controller.cells.indexOf(cell));
+    return;
+  }
+  if (choice == 'resetLine') {
+    await controller.resetLinePreference(controller.cells.indexOf(cell));
+    return;
+  }
+  if (choice == 'wall') {
+    final value = await showAppOptionDialog<bool>(
+      context: context,
+      title: i18n('multiview_wall_geometry'),
+      message: i18n('multiview_wall_hint'),
+      selected: controller.fillAvailable,
+      options: [
+        AppDialogOption(value: false, label: i18n('multiview_wall_fit')),
+        AppDialogOption(value: true, label: i18n('multiview_wall_fill')),
+      ],
+    );
+    if (context.mounted && same() && value != null) controller.setFillAvailable(enabled: value);
+    return;
+  }
   if (choice == 'chat') {
     final enable = !(controller.danmakuEnabled && cell.danmakuEnabled);
     if (enable && !controller.danmakuEnabled) controller.setDanmakuEnabled(enabled: true);

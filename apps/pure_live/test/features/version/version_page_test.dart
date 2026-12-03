@@ -244,9 +244,8 @@ void main() {
     expect(const UpdateInfo(version: '3.9.9', buildNumber: 9999).newerThan('4.0.0', 5001), isFalse);
     expect(compareVersions('3.2.10', '3.2.9'), greaterThan(0));
     expect(downloadSources('https://github.com/a/b.apk', githubOrigin: true), ['https://github.com/a/b.apk']);
-    final mirrors = downloadSources('https://github.com/a/b.apk', githubOrigin: false);
-    expect(mirrors.first, 'https://cdn.gh-proxy.org/https://github.com/a/b.apk');
-    expect(mirrors.last, 'https://github.com/a/b.apk');
+    expect(downloadSources('https://github.com/a/b.apk', githubOrigin: false), ['https://github.com/a/b.apk']);
+    expect(downloadMirrorPrefixes, isEmpty);
     expect(downloadSources('https://user:pw@github.com/a.apk', githubOrigin: false), isEmpty);
   });
 
@@ -270,7 +269,7 @@ void main() {
     expect(updateScroll.controller, isNull);
     expect(find.byType(KeyboardScrollArea), findsNothing);
 
-    // The mirrors are folded under "选择下载源" (U.12b c7).
+    // The canonical source remains folded under "选择下载源" (U.12b c7).
     final first = find.byKey(ValueKey('version-source-PureLive-9.0.0-$_offeredBuild-android-arm64-v8a-release.apk-0'));
     expect(first, findsNothing);
     final sources = find.byKey(ValueKey('version-sources-PureLive-9.0.0-$_offeredBuild-android-arm64-v8a-release.apk'));
@@ -282,7 +281,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('version-source-copy')));
     await tester.pumpAndSettle();
-    expect(copied.single, startsWith('https://cdn.gh-proxy.org/https://github.com/wzgrx/pure_live/releases/download/'));
+    expect(copied.single, startsWith('https://github.com/wzgrx/pure_live/releases/download/'));
     expect(toasts.last, '已复制到剪贴板');
   });
 
@@ -322,7 +321,7 @@ void main() {
     expect(install, findsOneWidget);
     final file = File('${temp.path}/PureLive-9.0.0-$_offeredBuild-android-arm64-v8a-release.apk');
     expect(file.lengthSync(), 3000);
-    expect(http.urls.single, startsWith('https://cdn.gh-proxy.org/'));
+    expect(http.urls.single, startsWith('https://github.com/'));
     await tester.tap(find.byKey(const ValueKey('update-download-install')));
     await tester.pumpAndSettle();
     expect(opened, [file.path]);
@@ -557,18 +556,18 @@ void main() {
       expect(find.byKey(ValueKey('version-native-$arm32')), findsOneWidget);
       expect(find.byKey(ValueKey('version-native-$arm64')), findsNothing);
       expect(find.text('本机'), findsOneWidget);
-      // 18 mirrors and the address itself, folded.
-      expect(find.text('选择下载源（18 个）'), findsNWidgets(3));
+      // One canonical source per package, still folded.
+      expect(find.text('选择下载源（1 个）'), findsNWidgets(3));
       expect(find.byKey(ValueKey('version-source-$arm64-0')), findsNothing);
       await tester.tap(find.byKey(ValueKey('version-sources-$arm64')));
       await tester.pumpAndSettle();
-      expect(find.text('下载源 1'), findsOneWidget);
+      expect(find.text('下载源 1'), findsNothing);
       expect(find.text('GitHub 官方源'), findsOneWidget);
-      await tester.tap(find.byKey(ValueKey('version-source-$arm64-2')));
+      await tester.tap(find.byKey(ValueKey('version-source-$arm64-0')));
       await tester.pumpAndSettle();
-      // The mirror's dialog: which package and mirror, the file, then the
+      // The source dialog: package and official source, the file, then the
       // three ways in order, "取消" at the bottom.
-      expect(find.text('ARM64 (64位) · 下载源 3'), findsOneWidget);
+      expect(find.text('ARM64 (64位) · GitHub 官方源'), findsOneWidget);
       expect(find.text(arm64), findsOneWidget);
       final ways = [
         for (final key in ['version-source-download', 'version-source-browser', 'version-source-copy'])

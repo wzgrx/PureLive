@@ -865,16 +865,25 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   Future<void> _pickQuality() async {
     final controller = _controller;
     if (controller == null || controller.qualities.isEmpty) return;
+    final roomKey = controller.room.identityKey;
+    final qualities = controller.qualities;
     _hideControls?.cancel();
     final picked = await showTvChoice<int>(
       context,
       title: i18n('tv_quality'),
       current: controller.qualityIndex,
       options: [
-        for (final (index, quality) in controller.qualities.indexed) TvChoice(value: index, label: quality.quality),
+        for (final (index, quality) in qualities.indexed) TvChoice(value: index, label: quality.quality),
+        if (!controller.isArchive) TvChoice(value: -1, label: i18n('playback_reset_room_quality')),
       ],
     );
-    if (picked != null && picked != controller.qualityIndex) unawaited(controller.selectQuality(picked));
+    if (!mounted || !identical(controller, _controller) || controller.room.identityKey != roomKey) return;
+    if (picked == -1) {
+      unawaited(controller.resetQualityPreference());
+    } else if (picked != null && picked >= 0 && picked < qualities.length) {
+      final at = controller.qualities.indexWhere((quality) => quality.selectionId == qualities[picked].selectionId);
+      if (at >= 0) unawaited(controller.selectQuality(at));
+    }
     if (mounted && _controls) _touch();
   }
 
@@ -883,6 +892,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     if (controller == null) return;
     final state = controller.session.state;
     if (state.lineCount < 2) return;
+    final roomKey = controller.room.identityKey;
+    final plan = controller.session.plan;
     final lines = PlaybackLineChoices(
       controller.session,
       detailed: ref.read(storeProvider).settings.get(Settings.playbackLineDetails),
@@ -896,9 +907,15 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       options: [
         for (var index = 0; index < state.lineCount; index++)
           TvChoice(value: index, label: lines.name(index), description: lines.detailed ? lines.origins[index] : null),
+        if (!controller.isArchive) TvChoice(value: -1, label: i18n('playback_reset_room_line')),
       ],
     );
-    if (picked != null && picked != state.lineIndex) unawaited(controller.selectLine(picked));
+    if (!mounted || !identical(controller, _controller) || controller.room.identityKey != roomKey) return;
+    if (picked == -1) {
+      unawaited(controller.resetLinePreference());
+    } else if (picked != null && identical(controller.session.plan, plan)) {
+      unawaited(controller.selectLine(picked));
+    }
     if (mounted && _controls) _touch();
   }
 

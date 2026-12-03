@@ -12,23 +12,28 @@ import 'package:live_core/live_core.dart';
 import 'package:live_danmaku/live_danmaku.dart';
 import 'package:live_media/live_media.dart';
 import 'package:live_player/live_player.dart';
+import 'package:live_record/live_record.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/app_log.dart';
+import 'package:pure_live/app/recording.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/layout/room_details.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
 import 'package:pure_live/features/live_play/logic/area_lookup.dart';
 import 'package:pure_live/features/live_play/logic/reconnect_watch.dart';
 import 'package:pure_live/features/live_play/logic/room_backdrop.dart';
+import 'package:pure_live/features/live_play/logic/room_layout.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/features/live_play/logic/room_status.dart';
 import 'package:pure_live/features/live_play/player/player_controls.dart';
 import 'package:pure_live/features/live_play/player/player_view.dart';
+import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
 import '../../qa_capture.dart';
@@ -49,13 +54,19 @@ class _SlowSite extends FakeSite {
   }
 }
 
+final class _UiOnlyRecordRunner implements FfmpegRunner {
+  @override
+  Future<FfmpegExecution> start(List<String> arguments) => throw UnsupportedError('No recording process in UI tests');
+}
+
 final class _Room {
-  new(this.services, this.engine, this.danmaku, this.toasts);
+  new(this.services, this.engine, this.danmaku, this.toasts, {this.recording});
 
   final AppServices services;
   final FakeEngine engine;
   final FakeDanmaku danmaku;
   final List<String> toasts;
+  final AppRecording? recording;
 }
 
 Future<_Room> _pump(
@@ -65,6 +76,7 @@ Future<_Room> _pump(
   double height = 900,
   LiveRoom? room,
   BaseCacheManager? images,
+  bool withRecording = false,
 }) async {
   tester.view
     ..physicalSize = Size(width, height)
@@ -80,34 +92,67 @@ Future<_Room> _pump(
   AppNavigator.toast = toasts.add;
   addTearDown(() => AppNavigator.toast = previous);
   final platform = site ?? FakeSite(liveRoom(startedAt: DateTime.now().subtract(const Duration(minutes: 30))));
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        appServicesProvider.overrideWithValue(services),
-        sitesProvider.overrideWithValue(SiteRegistry({SiteIds.bilibili: () => platform})),
-        danmakuProvider.overrideWithValue(DanmakuRegistry({SiteIds.bilibili: () => danmaku})),
-        playbackSessionFactoryProvider.overrideWithValue(({config}) => fakeSession(engine)),
-      ],
-      child: MaterialApp(
-        theme: const LiveTheme().light,
-        // With [images], pictures ask that cache (and get none).
-        builder: images == null
-            ? null
-            : (context, child) => LiveUiScope(
-                config: LiveUiConfig(imageCacheManager: images),
-                child: child!,
-              ),
-        home: LivePlayPage(
-          route: RouteArgs(
-            RoutePath.kLivePlay,
-            arguments: room ?? LiveRoom(platform: SiteIds.bilibili, roomId: '6', nick: '主播'),
+  AppRecording? recording;
+  if (withRecording) {
+    recording = await tester.runAsync(() async {
+      final value = buildAppRecording(
+        store: services.store,
+        sites: services.sites,
+        proxy: services.proxy,
+        dataRoot: services.dataRoot,
+        ffmpeg: _UiOnlyRecordRunner(),
+      );
+      await value.loadSettings();
+      return value;
+    });
+  }
+  await prepareQaFonts(tester);
+  String? reviewFamily;
+  final font = Platform.environment['PURELIVE_QA_FONT'];
+  if (Platform.environment['PURELIVE_QA_DIR']?.isNotEmpty == true && font?.isNotEmpty == true) {
+    await tester.runAsync(() async {
+      final bytes = ByteData.sublistView(await File(font!).readAsBytes());
+      await (FontLoader('PureLiveQa314')..addFont(Future.value(bytes))).load();
+    });
+    reviewFamily = 'PureLiveQa314';
+  }
+  // Native SQLite listeners must originate in the real async zone; frame-only
+  // pumping cannot finish a queued write registered in FakeAsync at teardown.
+  await tester.runAsync(() async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appServicesProvider.overrideWithValue(services),
+          if (recording != null) recordingProvider.overrideWithValue(recording),
+          sitesProvider.overrideWithValue(SiteRegistry({SiteIds.bilibili: () => platform})),
+          danmakuProvider.overrideWithValue(DanmakuRegistry({SiteIds.bilibili: () => danmaku})),
+          playbackSessionFactoryProvider.overrideWithValue(({config}) => fakeSession(engine)),
+        ],
+        child: MaterialApp(
+          theme: LiveTheme(fontFamily: reviewFamily).light,
+          debugShowCheckedModeBanner: false,
+          // With [images], pictures ask that cache (and get none).
+          builder: images == null
+              ? null
+              : (context, child) => LiveUiScope(
+                  config: LiveUiConfig(imageCacheManager: images),
+                  child: child!,
+                ),
+          home: LivePlayPage(
+            route: RouteArgs(
+              RoutePath.kLivePlay,
+              arguments: room ?? LiveRoom(platform: SiteIds.bilibili, roomId: '6', nick: '主播'),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+    await tester.pump();
+    await Future<void>.delayed(const Duration(seconds: 1));
+    await tester.pump();
+  });
   await _settle(tester);
-  return _Room(services, engine, danmaku, toasts);
+  return _Room(services, engine, danmaku, toasts, recording: recording);
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -121,6 +166,7 @@ Future<void> _close(WidgetTester tester, _Room room) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
   await tester.pump(const Duration(seconds: 5));
+  if (room.recording != null) await tester.runAsync(room.recording!.dispose);
   await tester.runAsync(room.services.close);
 }
 
@@ -139,6 +185,228 @@ List<String> _order(WidgetTester tester, Finder scope, List<String> keys) {
 Finder _in(String key, Finder finder) => find.descendant(of: find.byKey(ValueKey(key)), matching: finder);
 
 void main() {
+  testWidgets('issue316 baseline: two touch pointers enlarge only the existing video surface', (tester) async {
+    final room = await _pump(tester, width: 393, height: 852);
+    try {
+      room.engine.emit(const EngineVideoSize(1280, 720));
+      await _settle(tester);
+      final picture = find.byType(LiveVideoView);
+      double span() {
+        final box = tester.renderObject<RenderBox>(picture);
+        return (box.localToGlobal(const Offset(100, 0)) - box.localToGlobal(Offset.zero)).distance;
+      }
+
+      expect(span(), closeTo(100, 0.01));
+      final header = tester.getRect(find.byType(AppBar));
+      final danmaku = tester.renderObject<RenderBox>(find.byType(DanmakuOverlay));
+      double danmakuSpan() =>
+          (danmaku.localToGlobal(const Offset(100, 0)) - danmaku.localToGlobal(Offset.zero)).distance;
+      final center = tester.getCenter(find.byType(RoomPlayer));
+      final first = await tester.startGesture(center - const Offset(50, 0), pointer: 41);
+      final second = await tester.startGesture(center + const Offset(50, 0), pointer: 42);
+      try {
+        await first.moveBy(const Offset(-45, 0));
+        await second.moveBy(const Offset(45, 0));
+        await tester.pump();
+        expect(span(), greaterThan(150));
+      } finally {
+        await first.up();
+        await second.up();
+      }
+      await _settle(tester);
+      expect(tester.getRect(find.byType(AppBar)), header);
+      expect(
+        danmakuSpan(),
+        closeTo(100, 0.01),
+        reason: 'only video scales; flying text and controls retain their geometry',
+      );
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pump();
+        final label = i18n('video_zoom_value', args: {'percent': '190'});
+        final reset = find.bySemanticsLabel(label);
+        expect(reset, findsOneWidget, reason: 'the real zoom button exposes a localized percentage');
+        expect(tester.getSemantics(reset).getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      } finally {
+        semantics.dispose();
+      }
+      await captureQaFrame(tester, 'issue316-zoomed-picture-only');
+      await tester.tap(find.byKey(const ValueKey('video-zoom-reset')));
+      await _settle(tester);
+      expect(span(), closeTo(100, 0.01));
+      expect(find.byKey(const ValueKey('video-zoom-reset')), findsNothing);
+      expect(room.engine.opens, hasLength(1));
+      expect(tester.widget<RoomPlayer>(find.byType(RoomPlayer)).arrangement, ControlsArrangement.inline);
+    } finally {
+      await _close(tester, room);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('issue316: cancelled touch zoom restores the starting frame without a tap or new session', (
+    tester,
+  ) async {
+    final room = await _pump(tester, width: 393, height: 852);
+    try {
+      room.engine.emit(const EngineVideoSize(1280, 720));
+      await _settle(tester);
+      final center = tester.getCenter(find.byType(RoomPlayer));
+      final first = await tester.startGesture(center - const Offset(40, 0), pointer: 51);
+      final second = await tester.startGesture(center + const Offset(40, 0), pointer: 52);
+      await first.moveBy(const Offset(-50, 0));
+      await second.moveBy(const Offset(50, 0));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('video-zoom-reset')), findsOneWidget);
+      await first.cancel();
+      await second.up();
+      await _settle(tester);
+      final box = tester.renderObject<RenderBox>(find.byType(LiveVideoView));
+      expect((box.localToGlobal(const Offset(100, 0)) - box.localToGlobal(Offset.zero)).distance, closeTo(100, 0.01));
+      expect(find.byKey(const ValueKey('video-zoom-reset')), findsNothing);
+      expect(tester.widget<RoomPlayer>(find.byType(RoomPlayer)).arrangement, ControlsArrangement.inline);
+      expect(room.engine.opens, hasLength(1));
+    } finally {
+      await _close(tester, room);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('issue316: locking disables pinch while the original unlock and reset remain reachable', (tester) async {
+    final room = await _pump(tester, width: 393, height: 852);
+    try {
+      room.engine.emit(const EngineVideoSize(720, 1280));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('live-play-fullscreen')));
+      await tester.pump(const Duration(seconds: 1));
+      await _settle(tester);
+      Future<void> pinch() async {
+        final center = tester.getCenter(find.byType(RoomPlayer));
+        final one = await tester.startGesture(center - const Offset(40, 0), pointer: 61);
+        final two = await tester.startGesture(center + const Offset(40, 0), pointer: 62);
+        try {
+          await one.moveBy(const Offset(-30, 0));
+          await two.moveBy(const Offset(30, 0));
+          await tester.pump();
+        } finally {
+          await one.up();
+          await two.up();
+        }
+        await _settle(tester);
+      }
+
+      double scale() =>
+          tester.widget<Transform>(find.byKey(const ValueKey('video-zoom-transform'))).transform.entry(0, 0);
+      await pinch();
+      final zoomed = scale();
+      expect(zoomed, greaterThan(1));
+      await tester.tap(find.byKey(const ValueKey('live-play-lock')));
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('video-zoom-reset')), findsNothing);
+      await pinch();
+      expect(scale(), zoomed);
+      await tester.tap(find.byKey(const ValueKey('live-play-unlock')));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('video-zoom-reset')));
+      await _settle(tester);
+      expect(scale(), 1);
+      expect(room.engine.opens, hasLength(1));
+    } finally {
+      await _close(tester, room);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('issue317 baseline: the existing room menu exposes native video-frame capture', (tester) async {
+    final room = await _pump(tester, width: 393, height: 852);
+    try {
+      await tester.tap(find.byKey(const ValueKey('live-play-menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('room-menu-captureFrame')), findsOneWidget);
+    } finally {
+      await _close(tester, room);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('issue314: portrait follows use an accessible icon and the sole live title stays in the header', (
+    tester,
+  ) async {
+    final room = await _pump(tester, width: 393, height: 852);
+    try {
+      final follow = find.byKey(const ValueKey('live-play-follow'));
+      expect(find.descendant(of: follow, matching: find.text('关注')), findsNothing);
+      expect(tester.getSize(follow).width, greaterThanOrEqualTo(48));
+      final title = find.byKey(const ValueKey('live-play-title'));
+      expect(find.descendant(of: title, matching: find.text('今晚开黑')), findsOneWidget);
+      expect(find.text('今晚开黑'), findsOneWidget, reason: 'the inline picture does not repeat the header topic');
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('live-play-info')), matching: find.text('今晚开黑')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('room-replay-entry')), findsNothing);
+      expect(find.byKey(const ValueKey('live-play-orientation')), findsNothing);
+      await captureQaFrame(tester, 'issue314-portrait-room');
+      await tester.tap(find.byKey(const ValueKey('live-play-info')));
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('live-play-details-title')), findsOneWidget);
+      expect(find.byKey(const ValueKey('room-replay-entry')), findsOneWidget);
+    } finally {
+      await _close(tester, room);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('issue314: onVideo portrait More retains recording and original direction choices', (tester) async {
+    final room = await _pump(tester, width: 393, height: 852, withRecording: true);
+    Future<void> settlePanel() async {
+      await _settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      await _settle(tester);
+    }
+
+    try {
+      room.engine.emit(const EngineVideoSize(720, 1280));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('live-play-fullscreen')));
+      await settlePanel();
+      expect(tester.widget<RoomPlayer>(find.byType(RoomPlayer)).arrangement, ControlsArrangement.portraitFullscreen);
+      expect(find.byKey(const ValueKey('live-play-record')), findsNothing);
+      expect(find.byKey(const ValueKey('live-play-orientation')), findsNothing);
+      final follow = find.byKey(const ValueKey('live-play-video-follow'));
+      expect(find.descendant(of: follow, matching: find.text('关注')), findsNothing);
+      expect(tester.getSize(follow).width, greaterThanOrEqualTo(48));
+      await captureQaFrame(tester, 'issue314-portrait-fullscreen');
+      await tester.tap(find.byKey(const ValueKey('live-play-menu')));
+      await settlePanel();
+      expect(find.byKey(const ValueKey('room-menu-record')), findsOneWidget);
+      expect(find.byKey(const ValueKey('room-menu-orientation')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('room-menu-record')));
+      await settlePanel();
+      expect(find.byKey(const ValueKey('panel-record')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settlePanel();
+      await tester.tap(find.byKey(const ValueKey('live-play-menu')));
+      await settlePanel();
+      await tester.tap(find.byKey(const ValueKey('room-menu-orientation')));
+      await settlePanel();
+      expect(find.byKey(const ValueKey('room-orientation-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('room-orientation-remember')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settlePanel();
+      expect(room.engine.opens, hasLength(1));
+    } finally {
+      await _close(tester, room);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('issue314: landscape retains labeled follow and direct direction control', (tester) async {
+    final room = await _pump(tester, width: 852, height: 393);
+    try {
+      final follow = find.byKey(const ValueKey('live-play-follow'));
+      expect(find.descendant(of: follow, matching: find.text('关注')), findsOneWidget);
+      expect(find.byKey(const ValueKey('live-play-orientation')), findsOneWidget);
+      await captureQaFrame(tester, 'issue314-landscape-unchanged');
+      expect(room.engine.opens, hasLength(1));
+    } finally {
+      await _close(tester, room);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   for (final kind in ['Brightness', 'Volume']) {
     testWidgets('issue 41 integration: iPhone fullscreen $kind reaches the gesture and native channel', (tester) async {
       final writes = <double>[];
@@ -328,11 +596,11 @@ void main() {
     expect(find.descendant(of: bar, matching: find.byIcon(AppIcons.back)), findsOneWidget);
     expect(_in('live-play-menu', find.byIcon(AppIcons.roomMenu)), findsOneWidget);
 
-    // Change 1: the name 15 semi-bold, "平台 · 分区" 12 in the secondary colour.
-    final name = tester.widget<Text>(_in('live-play-title', find.text('主播')));
+    // The one topic is 15 semi-bold; presenter and platform/area stay secondary.
+    final name = tester.widget<Text>(_in('live-play-title', find.text('今晚开黑')));
     expect(name.style?.fontSize, 15);
     expect(name.style?.fontWeight, FontWeight.w600);
-    final area = tester.widget<Text>(find.text('哔哩哔哩 · 英雄联盟'));
+    final area = tester.widget<Text>(find.text('主播 · 哔哩哔哩 · 英雄联盟'));
     expect(area.style?.fontSize, 12);
     final scheme = Theme.of(tester.element(bar)).colorScheme;
     expect(area.style?.color, scheme.onSurfaceVariant);
@@ -353,12 +621,13 @@ void main() {
 
     // Change 12: "＋ 关注" filled, then "✓ 已关注" grey; unfollowing asks.
     expect(_in('live-play-follow', find.byIcon(AppIcons.follow)), findsOneWidget);
-    expect(_in('live-play-follow', find.text('关注')), findsOneWidget);
+    expect(tester.widget<IconButton>(find.byKey(const ValueKey('live-play-follow'))).tooltip, '关注');
+    expect(tester.getSize(find.byKey(const ValueKey('live-play-follow'))).width, greaterThanOrEqualTo(48));
     await tester.tap(find.byKey(const ValueKey('live-play-follow')));
     await _settle(tester);
     expect(_in('live-play-follow', find.byIcon(AppIcons.followed)), findsOneWidget);
-    expect(_in('live-play-follow', find.text('已关注')), findsOneWidget);
-    final followed = tester.widget<FilledButton>(find.byKey(const ValueKey('live-play-follow')));
+    expect(tester.widget<IconButton>(find.byKey(const ValueKey('live-play-follow'))).tooltip, '已关注');
+    final followed = tester.widget<IconButton>(find.byKey(const ValueKey('live-play-follow')));
     expect(followed.style?.backgroundColor?.resolve({}), scheme.surfaceContainerHighest);
     // U.2n c8: unfollowing asks in a small menu under the button; a tap
     // outside keeps the follow.
@@ -373,15 +642,17 @@ void main() {
     await _close(tester, room);
   });
 
-  testWidgets('portrait video bars: top title, audio, cast; bottom play to fullscreen', (tester) async {
+  testWidgets('portrait video bars: one header topic, audio and cast; direction remains reachable in More', (
+    tester,
+  ) async {
     final room = await _pump(tester);
     final top = find.byKey(const ValueKey('live-play-top-bar'));
     expect(top, findsOneWidget, reason: 'change 2: the top bar shows in the portrait room too');
-    expect(_in('live-play-top-bar', find.text('今晚开黑')), findsOneWidget);
+    expect(_in('live-play-top-bar', find.text('今晚开黑')), findsNothing);
+    expect(_in('live-play-title', find.text('今晚开黑')), findsOneWidget);
     // Picture-in-picture joins on Android devices that offer it (the host
     // running the tests is not one, see topBarSlots below).
     expect(_order(tester, top, ['live-play-video-title', 'live-play-audio-only', 'live-play-cast', 'live-play-pip']), [
-      'live-play-video-title',
       'live-play-audio-only',
       'live-play-cast',
     ]);
@@ -407,7 +678,6 @@ void main() {
       'live-play-refresh',
       'live-play-danmaku-toggle',
       'live-play-danmaku-settings',
-      'live-play-orientation',
       'live-play-fullscreen',
     ]);
     expect(_in('live-play-pause', find.byIcon(AppIcons.pause)), findsOneWidget);
@@ -420,7 +690,7 @@ void main() {
       tester.widget<DanmakuIcon>(_in('live-play-danmaku-settings', find.byType(DanmakuIcon))).kind,
       DanmakuIconKind.settings,
     );
-    expect(_in('live-play-orientation', find.byIcon(AppIcons.orientationAuto)), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-play-orientation')), findsNothing);
     expect(_in('live-play-fullscreen', find.byIcon(AppIcons.fullscreen)), findsOneWidget);
     // Change 3: 60 % black at the edge, reaching into the picture; taps on
     // the shade reach the picture.
@@ -444,14 +714,15 @@ void main() {
     await _settle(tester);
     expect(room.toasts, hasLength(1));
 
-    // E6: a fixed orientation turns the button yellow; the tooltip says it.
-    // U.2n c6: the orientation is a small menu over the button.
-    await tester.tap(find.byKey(const ValueKey('live-play-orientation')));
+    // The original picker and its saved choice are reached through the room menu.
+    await tester.tap(find.byKey(const ValueKey('live-play-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('room-menu-orientation')));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
     // The compact menu uses whichever side fits, with the same 4px gap as
     // quality/line selection; the removed visual title is not a locator.
-    final button = tester.getRect(find.byKey(const ValueKey('live-play-orientation')));
+    final button = tester.getRect(find.byKey(const ValueKey('live-play-menu')));
     final menu = tester.getRect(
       find.ancestor(of: find.byKey(const ValueKey('room-orientation-0')), matching: find.byType(Material)).first,
     );
@@ -462,11 +733,14 @@ void main() {
     }
     await tester.tap(find.byKey(const ValueKey('room-orientation-2')));
     await _settle(tester);
-    final orientation = tester.widget<VideoIconButton>(find.byKey(const ValueKey('live-play-orientation')));
-    expect(orientation.color, OnVideoColors.active);
-    expect(orientation.tooltip, '画面方向：强制横屏');
-    expect(_in('live-play-orientation', find.byIcon(AppIcons.orientationLandscape)), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-play-orientation')), findsNothing);
     expect(room.services.store.settings.get(Settings.portraitRoomOverrides), {'bilibili:6': 'landscape'});
+    await tester.tap(find.byKey(const ValueKey('live-play-menu')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('room-menu-orientation')), matching: find.text('强制横屏')),
+      findsOneWidget,
+    );
     await _close(tester, room);
   });
 
@@ -519,30 +793,31 @@ void main() {
     await _close(tester, room);
   });
 
-  testWidgets('room strip: title and 详情, audience with steady digits, time on air, quality and line buttons', (
-    tester,
-  ) async {
-    final room = await _pump(tester);
-    expect(_in('live-play-info', find.text('今晚开黑')), findsOneWidget);
-    expect(_in('live-play-info', find.text('详情')), findsOneWidget);
-    expect(_in('live-play-info', find.byIcon(AppIcons.dropDown)), findsOneWidget);
-    final heat = tester.widget<Text>(_in('live-play-audience', find.text('12.0万')));
-    expect(heat.style?.fontFeatures, contains(const FontFeature.tabularFigures()));
-    expect(_in('live-play-audience', find.byIcon(AppIcons.audienceHeat)), findsOneWidget);
-    expect(_in('live-play-audience', find.byIcon(AppIcons.liveDuration)), findsOneWidget);
-    expect(_in('live-play-audience', find.text('30 分钟')), findsOneWidget);
-    // Change 8: drop-down buttons, 32 high, 48 to touch.
-    expect(_in('live-play-quality', find.text('原画')), findsOneWidget);
-    expect(_in('live-play-line', find.text('线路1')), findsOneWidget);
-    expect(_in('live-play-quality', find.byIcon(AppIcons.dropDown)), findsOneWidget);
-    expect(tester.getSize(find.byKey(const ValueKey('live-play-quality'))).height, greaterThanOrEqualTo(48));
-    final box = find.descendant(
-      of: find.byKey(const ValueKey('live-play-quality')),
-      matching: find.byType(DecoratedBox),
-    );
-    expect(tester.getSize(box.first).height, 32);
-    await _close(tester, room);
-  });
+  testWidgets(
+    'room strip: details and steady audience figures share one row with the existing quality and line buttons',
+    (tester) async {
+      final room = await _pump(tester);
+      expect(_in('live-play-info', find.text('今晚开黑')), findsNothing);
+      expect(_in('live-play-info', find.text('详情')), findsOneWidget);
+      expect(_in('live-play-info', find.byIcon(AppIcons.dropDown)), findsOneWidget);
+      final heat = tester.widget<Text>(_in('live-play-audience', find.text('12.0万')));
+      expect(heat.style?.fontFeatures, contains(const FontFeature.tabularFigures()));
+      expect(_in('live-play-audience', find.byIcon(AppIcons.audienceHeat)), findsOneWidget);
+      expect(_in('live-play-audience', find.byIcon(AppIcons.liveDuration)), findsNothing);
+      expect(_in('live-play-audience', find.text('30 分钟')), findsNothing);
+      // Change 8: drop-down buttons, 32 high, 48 to touch.
+      expect(_in('live-play-quality', find.text('原画')), findsOneWidget);
+      expect(_in('live-play-line', find.text('线路1')), findsOneWidget);
+      expect(_in('live-play-quality', find.byIcon(AppIcons.dropDown)), findsOneWidget);
+      expect(tester.getSize(find.byKey(const ValueKey('live-play-quality'))).height, greaterThanOrEqualTo(48));
+      final box = find.descendant(
+        of: find.byKey(const ValueKey('live-play-quality')),
+        matching: find.byType(DecoratedBox),
+      );
+      expect(tester.getSize(box.first).height, 32);
+      await _close(tester, room);
+    },
+  );
 
   testWidgets('E2: names, strip and audience wait as grey bars until the room answers', (tester) async {
     final site = _SlowSite(liveRoom());
@@ -552,12 +827,13 @@ void main() {
       room: LiveRoom(platform: SiteIds.bilibili, roomId: '6'),
     );
     expect(find.byKey(const ValueKey('live-play-title-placeholder')), findsOneWidget);
-    expect(find.byKey(const ValueKey('live-play-info-placeholder')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-play-info-placeholder')), findsNothing);
+    expect(_in('live-play-info', find.text('详情')), findsOneWidget);
     expect(find.byKey(const ValueKey('live-play-audience-placeholder')), findsOneWidget);
     site.gate.complete();
     await _settle(tester);
     expect(find.byKey(const ValueKey('live-play-title-placeholder')), findsNothing);
-    expect(find.text('哔哩哔哩 · 英雄联盟'), findsOneWidget);
+    expect(find.text('主播 · 哔哩哔哩 · 英雄联盟'), findsOneWidget);
     await _close(tester, room);
   });
 
@@ -597,7 +873,7 @@ void main() {
     await tester.scrollUntilVisible(find.byKey(const ValueKey('live-play-details-follow')), -100, scrollable: list);
     await tester.tap(find.byKey(const ValueKey('live-play-details-follow')));
     await _settle(tester);
-    expect(_in('live-play-follow', find.text('已关注')), findsOneWidget);
+    expect(tester.widget<IconButton>(find.byKey(const ValueKey('live-play-follow'))).tooltip, '已关注');
     expect(_in('live-play-details-follow', find.text('已关注')), findsOneWidget);
 
     // Back closes the details first and stays in the room.

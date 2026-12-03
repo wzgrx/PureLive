@@ -209,12 +209,13 @@ void main() {
       ..execute('DROP TABLE room_notes')
       ..execute('DROP TABLE room_associations')
       ..execute('DROP TABLE marked_chat_users')
+      ..execute('DROP TABLE watch_journal')
       ..execute('PRAGMA user_version = 2')
       ..close();
     final original = await File(path).copy(p.join(directory.path, 'retained-v2.db'));
     final originalBytes = await original.readAsBytes();
     store = await LiveStore.open(directory, cipher: const FakeCipher());
-    expect(store.database.schemaVersion, 3);
+    expect(store.database.schemaVersion, 4);
     expect((await store.follows.all()).single.roomId, '6');
     expect(await store.tags.tagsOf(_room('6')), [tag.id]);
     expect(store.secrets.read('fixture'), 'fixture-encrypted-value');

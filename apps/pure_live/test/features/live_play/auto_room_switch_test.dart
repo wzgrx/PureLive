@@ -47,6 +47,54 @@ Future<void> _tick(WidgetTester tester, [int seconds = 1]) async {
 }
 
 void main() {
+  testWidgets('issue234 all candidates can reach a valid room beyond the old twenty-room limit', (tester) async {
+    final store = await _store(tester, rooms: ['a', for (var i = 1; i <= 21; i++) 'r$i']);
+    await tester.runAsync(
+      () => store.settings.set(
+        const IntSetting('autoSwitchCandidateLimit', section: 'app', defaultValue: 20, min: 0, max: 10000),
+        0,
+      ),
+    );
+    final site = _Site()..offline.addAll([for (var i = 1; i <= 20; i++) 'r$i']);
+    final switched = <LiveRoom>[];
+    final automatic = AutoRoomSwitch(store: store, siteOf: (_) => site, onSwitch: switched.add, maySwitch: () => true)
+      ..setRoom(pickRoom('a'));
+    addTearDown(() async {
+      automatic.dispose();
+      await tester.runAsync(store.close);
+    });
+    _ended(automatic, 'a');
+    await _tick(tester);
+    expect(site.asked, hasLength(21));
+    expect(switched.map((r) => r.roomId), ['r21']);
+  });
+
+  testWidgets('issue234 a timed-out candidate cannot prevent the next finite candidate from being checked', (
+    tester,
+  ) async {
+    final store = await _store(tester);
+    final gate = Completer<LiveRoom>();
+    final site = _Site()..held['b'] = gate;
+    final switched = <LiveRoom>[];
+    final automatic = AutoRoomSwitch(
+      store: store,
+      siteOf: (_) => site,
+      onSwitch: switched.add,
+      maySwitch: () => true,
+      lookupTimeout: const Duration(seconds: 1),
+    )..setRoom(pickRoom('a'));
+    addTearDown(() async {
+      automatic.dispose();
+      if (!gate.isCompleted) gate.complete(pickRoom('b'));
+      await tester.runAsync(store.close);
+    });
+    _ended(automatic, 'a');
+    await _tick(tester);
+    await _tick(tester);
+    expect(site.asked, ['b', 'c']);
+    expect(switched.map((r) => r.roomId), ['c']);
+  });
+
   testWidgets('suspending a lookup does not blacklist an untried room on return', (tester) async {
     final store = await _store(tester, rooms: ['a', 'b']);
     final gate = Completer<LiveRoom>();
@@ -234,7 +282,7 @@ void main() {
     await tester.runAsync(store.close);
   });
 
-  testWidgets('lookup timeout exhausts once and its eventual response is ignored', (tester) async {
+  testWidgets('lookup timeout continues once and its eventual stale response is ignored', (tester) async {
     final store = await _store(tester);
     final gate = Completer<LiveRoom>();
     final site = _Site()..held['b'] = gate;
@@ -244,11 +292,12 @@ void main() {
     _ended(automatic, 'a');
     await _tick(tester);
     await _tick(tester, 10);
-    expect(automatic.exhausted, isTrue);
+    expect(automatic.exhausted, isFalse);
+    expect(switched.map((room) => room.roomId), ['c']);
     gate.complete(pickRoom('b'));
     await _tick(tester, 60);
-    expect(switched, isEmpty);
-    expect(site.asked, ['b']);
+    expect(switched.map((room) => room.roomId), ['c']);
+    expect(site.asked, ['b', 'c']);
     automatic.dispose();
     await tester.runAsync(store.close);
   });

@@ -204,7 +204,7 @@ void main() {
       await _close(tester, wide);
     });
 
-    testWidgets('a long time on air beside two short figures is not cut short', (tester) async {
+    testWidgets('a long time on air remains complete at the actual portrait details entry', (tester) async {
       // K90 2026-10-08 (Bilibili, 68.6万 热度, 577 看过, 2 h 5 min): the
       // parts flexed equally, so the time on air read "2 小..." although
       // the whole line fitted.
@@ -221,15 +221,26 @@ void main() {
         link: 'https://live.bilibili.com/7',
         danmakuData: 'args-7',
       );
-      // 480 wide: the long words fit the line, but not an equal third of it.
+      // Issue314 keeps the full duration in Details; the portrait viewport stays 480 wide.
       final phone = await _pump(tester, room: room, width: 480);
-      final clock = tester.renderObject<RenderParagraph>(
-        find.descendant(
-          of: find.descendant(of: _key('live-play-on-air'), matching: find.byType(Text)),
-          matching: find.byType(RichText),
-        ),
+      expect(_key('live-play-on-air'), findsNothing, reason: 'portrait no longer repeats time in the compact strip');
+      await _tap(tester, _key('live-play-info'));
+      final fullTime = find.descendant(
+        of: _key('live-play-details-state'),
+        matching: find.textContaining('已播 2 小时 5 分'),
       );
-      expect(clock.didExceedMaxLines, isFalse, reason: 'the time on air is never cut short when the line fits');
+      expect(
+        fullTime,
+        findsOneWidget,
+        reason: 'the full elapsed value remains available through the actual details action',
+      );
+      await tester.ensureVisible(fullTime);
+      await tester.pump();
+      final clock = tester.renderObject<RenderParagraph>(
+        find.descendant(of: fullTime, matching: find.byType(RichText)),
+      );
+      expect(clock.text.toPlainText(), contains('已播 2 小时 5 分'));
+      expect(clock.didExceedMaxLines, isFalse, reason: 'Details renders the complete time without truncation');
       await _close(tester, phone);
     });
 

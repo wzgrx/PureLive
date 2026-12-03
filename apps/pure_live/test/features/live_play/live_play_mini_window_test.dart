@@ -250,6 +250,45 @@ final class _FakeHost implements MiniWindowHost {
 }
 
 void main() {
+  testWidgets('issue316: a zoomed room floats at original scale and returns on its original session', (tester) async {
+    final app = await _app(tester);
+    try {
+      await _openRoom(tester);
+      final owner = FloatingRoomProbe.controllerOf(tester);
+      final session = owner.session;
+      app.engine.emit(const EngineVideoSize(1280, 720));
+      await _settle(tester);
+      final center = tester.getCenter(find.byType(RoomPlayer));
+      final one = await tester.startGesture(center - const Offset(45, 0), pointer: 81);
+      final two = await tester.startGesture(center + const Offset(45, 0), pointer: 82);
+      try {
+        await one.moveBy(const Offset(-40, 0));
+        await two.moveBy(const Offset(40, 0));
+        await tester.pump();
+      } finally {
+        await one.up();
+        await two.up();
+      }
+      expect(find.byKey(const ValueKey('video-zoom-reset')), findsOneWidget);
+      await _leaveRoom(tester, app);
+      expect(_window, findsOneWidget);
+      expect(FloatingRoom.instance.runtime?.session, same(session));
+      expect(
+        find.byKey(const ValueKey('video-zoom-transform')),
+        findsNothing,
+        reason: 'mini view uses the original video plane',
+      );
+      await _openRoom(tester);
+      expect(FloatingRoomProbe.controllerOf(tester), same(owner));
+      expect(owner.session, same(session));
+      expect(find.byKey(const ValueKey('video-zoom-reset')), findsNothing);
+      expect(app.engines, hasLength(1));
+      expect(app.engine.opens, hasLength(1));
+    } finally {
+      await _close(tester, app);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('issue 194: keep the engine-owning notification until native video retirement completes', (tester) async {
     final gate = Completer<void>();
     final engine = FakeEngine()..onDispose = () => gate.future;

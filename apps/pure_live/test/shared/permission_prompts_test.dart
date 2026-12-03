@@ -203,8 +203,11 @@ void main() {
   group('recording (c14)', () {
     testWidgets('notifications explained once, only in front; recording never waits', (tester) async {
       await pumpApp(tester);
-      final store = await LiveStore.memory(cipher: FakeCipher());
-      addTearDown(store.close);
+      final store = (await tester.runAsync(() => LiveStore.memory(cipher: FakeCipher())))!;
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(store.close);
+      });
       final permissions = _Permissions(state: NotificationPermission.askable);
       var front = false;
       final prompts = RecordingPermissionPrompts(
@@ -230,8 +233,11 @@ void main() {
 
     testWidgets('given there and then, it says so (the recording notification is posted again)', (tester) async {
       await pumpApp(tester);
-      final store = await LiveStore.memory(cipher: FakeCipher());
-      addTearDown(store.close);
+      final store = (await tester.runAsync(() => LiveStore.memory(cipher: FakeCipher())))!;
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(store.close);
+      });
       final permissions = _Permissions(state: NotificationPermission.askable);
       final prompts = RecordingPermissionPrompts(
         permissions: permissions,
@@ -267,8 +273,11 @@ void main() {
 
     testWidgets('all-files access is explained before the system page; cancel opens nothing', (tester) async {
       await pumpApp(tester);
-      final store = await LiveStore.memory(cipher: FakeCipher());
-      addTearDown(store.close);
+      final store = (await tester.runAsync(() => LiveStore.memory(cipher: FakeCipher())))!;
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(store.close);
+      });
       final prompts = RecordingPermissionPrompts(
         permissions: _Permissions(),
         meta: store.meta,

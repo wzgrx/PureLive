@@ -47,7 +47,7 @@ final class BackupService {
     final sections = <String, Map<String, Object?>>{};
     if (includeSettings) {
       for (final setting in Settings.all) {
-        if (setting.scope == SettingScope.internal) continue;
+        if (setting.scope != SettingScope.synced) continue;
         final value = _store.settings.get(setting);
         sections.putIfAbsent(setting.section, () => {})[setting.backupKey] = setting == Settings.pageSizeOptions
             ? [for (final part in (value as String).split(',')) ?int.tryParse(part.trim())]

@@ -17,6 +17,7 @@ import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/watch_history/watch_journal_page.dart';
 
 /// The history, newest first, again after every change.
 final StreamProvider<List<LiveRoom>> historyRoomsProvider = StreamProvider.autoDispose<List<LiveRoom>>(
@@ -277,44 +278,63 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
             ],
             bottom: _filtering ? _filterBar(context, shown.length) : null,
           ),
-          body: Stack(
+          body: Column(
             children: [
-              Positioned.fill(
-                child: switch (rooms) {
-                  AsyncValue(value: final _?) when all.isEmpty => AppStatusView(
-                    key: const ValueKey('history-empty'),
-                    type: AppStatusType.empty,
-                    icon: AppIcons.historyEmpty,
-                    title: i18n('empty_history'),
-                    subtitle: i18n('history_empty_hint'),
-                  ),
-                  AsyncValue(value: final _?) when shown.isEmpty => AppStatusView(
-                    key: const ValueKey('history-filter-empty'),
-                    type: AppStatusType.empty,
-                    icon: AppIcons.noResults,
-                    title: i18n('history_filter_empty'),
-                    subtitle: '',
-                  ),
-                  AsyncValue(value: final _?) => _grid(context, shown, mixed: mixesPlatforms(all)),
-                  AsyncValue(error: final error?) => AppStatusView(
-                    type: AppStatusType.error,
-                    details: '$error',
-                    buttonText: i18n('status_retry_button'),
-                    onButtonPressed: () => ref.invalidate(historyRoomsProvider),
-                  ),
-                  // A list's first load is a static skeleton (U.1c c3).
-                  _ => const RoomGridSkeleton(key: ValueKey('history-skeleton')),
-                },
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  key: const ValueKey('history-watch-journal'),
+                  icon: const Icon(AppIcons.settingsLog),
+                  label: Text(i18n('watch_journal_title')),
+                  onPressed: () => unawaited(showWatchJournal(context, store: _store)),
+                ),
               ),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: ValueListenableBuilder(
-                  valueListenable: _progress,
-                  builder: (context, progress, _) => progress == null
-                      ? const SizedBox.shrink()
-                      : LinearProgressIndicator(key: const ValueKey('history-progress'), value: progress, minHeight: 2),
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: switch (rooms) {
+                        AsyncValue(value: final _?) when all.isEmpty => AppStatusView(
+                          key: const ValueKey('history-empty'),
+                          type: AppStatusType.empty,
+                          icon: AppIcons.historyEmpty,
+                          title: i18n('empty_history'),
+                          subtitle: i18n('history_empty_hint'),
+                        ),
+                        AsyncValue(value: final _?) when shown.isEmpty => AppStatusView(
+                          key: const ValueKey('history-filter-empty'),
+                          type: AppStatusType.empty,
+                          icon: AppIcons.noResults,
+                          title: i18n('history_filter_empty'),
+                          subtitle: '',
+                        ),
+                        AsyncValue(value: final _?) => _grid(context, shown, mixed: mixesPlatforms(all)),
+                        AsyncValue(error: final error?) => AppStatusView(
+                          type: AppStatusType.error,
+                          details: '$error',
+                          buttonText: i18n('status_retry_button'),
+                          onButtonPressed: () => ref.invalidate(historyRoomsProvider),
+                        ),
+                        // A list's first load is a static skeleton (U.1c c3).
+                        _ => const RoomGridSkeleton(key: ValueKey('history-skeleton')),
+                      },
+                    ),
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: ValueListenableBuilder(
+                        valueListenable: _progress,
+                        builder: (context, progress, _) => progress == null
+                            ? const SizedBox.shrink()
+                            : LinearProgressIndicator(
+                                key: const ValueKey('history-progress'),
+                                value: progress,
+                                minHeight: 2,
+                              ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -374,11 +394,13 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     final spacing = watchSetting(ref, Settings.crossAxisSpacing);
     final mainSpacing = watchSetting(ref, Settings.mainAxisSpacing);
     final sections = historySections(rooms, ref.read(historyClockProvider)());
+    final showJournal = watchSetting(ref, Settings.watchJournalEnabled);
     final scheme = Theme.of(context).colorScheme;
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final geometry = RoomGridGeometry.ofGrid(
+        var journal = showJournal ? watchJournalCaptionMetrics(context) : (height: 0.0, width: 0.0);
+        var geometry = RoomGridGeometry.ofGrid(
           context,
           ref,
           width: constraints.maxWidth,
@@ -386,6 +408,25 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           appearance: appearance,
           fontSizes: fontSizes,
         );
+        final availableWidth = constraints.maxWidth - roomGridPadding * 2;
+        final itemWidth = (availableWidth - spacing * (geometry.columns - 1)) / geometry.columns;
+        if (showJournal && journal.width > itemWidth) {
+          final columns = ((availableWidth + spacing) / (journal.width + spacing)).floor().clamp(1, geometry.columns);
+          geometry = RoomGridGeometry.of(
+            context,
+            width: constraints.maxWidth,
+            spacing: spacing,
+            appearance: appearance,
+            fontSizes: fontSizes,
+            minColumns: columns,
+            maxColumns: columns,
+          );
+        }
+        if (showJournal) {
+          final captionWidth = (availableWidth - spacing * (geometry.columns - 1)) / geometry.columns;
+          journal = watchJournalCaptionMetrics(context, maxWidth: captionWidth > 0 ? captionWidth : 1);
+        }
+        final journalHeight = journal.height;
         return AppRefreshView(
           key: _refreshView,
           onRefresh: _refresh,
@@ -407,11 +448,18 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                 SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: roomGridPadding),
                   sliver: SliverGrid.builder(
-                    gridDelegate: geometry.delegate(spacing: spacing, mainSpacing: mainSpacing),
+                    gridDelegate: showJournal
+                        ? SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: geometry.columns,
+                            crossAxisSpacing: spacing,
+                            mainAxisSpacing: mainSpacing,
+                            mainAxisExtent: geometry.extent + journalHeight,
+                          )
+                        : geometry.delegate(spacing: spacing, mainSpacing: mainSpacing),
                     itemCount: sectionRooms.length,
                     itemBuilder: (context, index) {
                       final room = sectionRooms[index];
-                      return LiveRoomCard(
+                      final card = LiveRoomCard(
                         key: ValueKey('history-card-${room.identityKey}'),
                         data: policy.cardOf(room),
                         appearance: appearance,
@@ -423,6 +471,17 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                         onDelete: _mutating ? null : () => unawaited(_remove(room)),
                         onTap: () => unawaited(AppNavigator.toLiveRoomDetail(liveRoom: room)),
                         onLongPress: () => _openMenu(room),
+                      );
+                      if (!showJournal) return card;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: card),
+                          SizedBox(
+                            height: journalHeight,
+                            child: WatchJournalSummary(store: _store, room: room, compact: true),
+                          ),
+                        ],
                       );
                     },
                   ),

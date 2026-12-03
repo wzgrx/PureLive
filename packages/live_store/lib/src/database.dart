@@ -12,6 +12,9 @@ abstract final class StoreTables {
   /// Watch history.
   static const history = 'history';
 
+  /// Opt-in local watching observations.
+  static const watchJournal = 'watch_journal';
+
   /// Followed areas.
   static const followAreas = 'follow_areas';
 
@@ -68,6 +71,7 @@ const List<String> _schema = [
   'CREATE TABLE legacy_values (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)',
   ..._localEventsSchema,
   ..._roomToolsSchema,
+  ..._watchJournalSchema,
 ];
 
 /// Schema 2 (D08.1): the local interaction's history. `id` never comes back
@@ -89,6 +93,12 @@ const List<String> _roomToolsSchema = [
   'CREATE TABLE room_associations (identity TEXT NOT NULL PRIMARY KEY, group_id TEXT NOT NULL, position INTEGER NOT NULL, room TEXT NOT NULL)',
   'CREATE INDEX room_associations_group ON room_associations (group_id, position)',
   'CREATE TABLE marked_chat_users (platform TEXT NOT NULL, user_id TEXT NOT NULL, name TEXT NOT NULL, style TEXT NOT NULL, PRIMARY KEY (platform, user_id))',
+];
+
+const List<String> _watchJournalSchema = [
+  'CREATE TABLE watch_journal (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, room_key TEXT NOT NULL, platform TEXT NOT NULL, label TEXT NOT NULL, session TEXT NOT NULL, reason TEXT NOT NULL)',
+  'CREATE INDEX watch_journal_time ON watch_journal(at,id)',
+  'CREATE INDEX watch_journal_room_time ON watch_journal(room_key,at,id)',
 ];
 
 /// The SQLite database behind `LiveStore`, written with drift's raw SQL API
@@ -117,9 +127,9 @@ final class StoreDatabase extends GeneratedDatabase {
   /// process's.
   static const Duration busyTimeout = Duration(seconds: 5);
 
-  /// 1: 4.0.0; 2: local events; 3: independent room annotations.
+  /// 1: 4.0.0; 2: local events; 3: room annotations; 4: opt-in watch journal.
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -139,6 +149,11 @@ final class StoreDatabase extends GeneratedDatabase {
       }
       if (from < 3) {
         for (final statement in _roomToolsSchema) {
+          await customStatement(statement);
+        }
+      }
+      if (from < 4) {
+        for (final statement in _watchJournalSchema) {
           await customStatement(statement);
         }
       }

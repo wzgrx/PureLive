@@ -57,7 +57,7 @@ abstract final class Settings {
   /// Check for updates on start.
   static const enableAutoCheckUpdate = BoolSetting('enableAutoCheckUpdate', section: 'app', defaultValue: true);
 
-  /// Download updates from GitHub instead of the mirror.
+  /// Legacy preference retained for backup compatibility; updates now always use GitHub.
   static const useGitHubOriginForUpdates = BoolSetting(
     'useGitHubOriginForUpdates',
     section: 'app',
@@ -90,6 +90,22 @@ abstract final class Settings {
 
   /// Optional second-level candidate source; a new/updated install stops by default.
   static const autoSwitchFallback = JsonSetting('autoSwitchFallback', section: 'app', defaultValue: {'mode': 'stop'});
+
+  /// Per-source finite candidate budget; zero checks the entire current list.
+  static const autoSwitchCandidateLimit = IntSetting(
+    'autoSwitchCandidateLimit',
+    section: 'app',
+    defaultValue: 20,
+    min: 0,
+    max: 10000,
+  );
+
+  /// Verified open-on-live ordering and stable-view preferences, without arming rules.
+  static const roomLiveOpenPolicy = JsonSetting(
+    'roomLiveOpenPolicy',
+    section: 'app',
+    defaultValue: {'order': 'forward', 'keyword': '', 'priorityTag': '', 'holdSeconds': 30},
+  );
 
   /// Opt-in simultaneous audio in multiview; each cell keeps its room volume.
   static const multiviewMixAudio = BoolSetting('multiviewMixAudio', section: 'app', defaultValue: false);
@@ -214,6 +230,30 @@ abstract final class Settings {
     defaultValue: 50,
     min: 0,
     resetOutOfRange: true,
+  );
+
+  /// Explicit device-local opt-in; backups cannot enable watching records.
+  static const watchJournalEnabled = BoolSetting(
+    'localWatchJournalEnabled',
+    section: 'history',
+    defaultValue: false,
+    scope: SettingScope.local,
+  );
+
+  /// Collect successful playback starts when the local journal is enabled.
+  static const watchJournalStarts = BoolSetting(
+    'localWatchJournalStarts',
+    section: 'history',
+    defaultValue: true,
+    scope: SettingScope.local,
+  );
+
+  /// Collect local playback ownership stops when the journal is enabled.
+  static const watchJournalStops = BoolSetting(
+    'localWatchJournalStops',
+    section: 'history',
+    defaultValue: true,
+    scope: SettingScope.local,
   );
 
   // ---- theme (theme_settings_controller.dart:17-24) ----
@@ -387,6 +427,24 @@ abstract final class Settings {
 
   /// Horizontal reflection of playback video, independent of source decoding.
   static const videoMirror = BoolSetting('videoMirror', section: 'player', defaultValue: false);
+
+  /// Explicit room quality/line choices override the existing global defaults.
+  static const rememberRoomPlaybackSelection = BoolSetting(
+    'rememberRoomPlaybackSelection',
+    section: 'player',
+    defaultValue: true,
+  );
+
+  /// Bounded opaque room and option digests; never contains source requests.
+  static const roomPlaybackPreferences = JsonSetting('roomPlaybackPreferences', section: 'player', defaultValue: {});
+
+  /// Reset intent generations; local bookkeeping never enters a backup.
+  static const roomPlaybackPreferenceEpochs = JsonSetting(
+    'roomPlaybackPreferenceEpochs',
+    section: 'player',
+    defaultValue: {},
+    scope: SettingScope.internal,
+  );
 
   /// 3.x's player engine; v4 plays everything with mpv, kept for backups.
   static const videoPlayerKey = StringSetting('videoPlayerKey', section: 'player', defaultValue: 'mpv');
@@ -2229,6 +2287,8 @@ abstract final class Settings {
     autoSwitchLiveFollows,
     autoSwitchProbeAllFollows,
     autoSwitchFallback,
+    autoSwitchCandidateLimit,
+    roomLiveOpenPolicy,
     multiviewMixAudio,
     multiviewAutoHideControls,
     multiviewControlsCorner,
@@ -2250,6 +2310,9 @@ abstract final class Settings {
     hotAreasList,
     preferPlatform,
     historyLimit,
+    watchJournalEnabled,
+    watchJournalStarts,
+    watchJournalStops,
     themeMode,
     enableDynamicTheme,
     liquidGlass,
@@ -2278,6 +2341,9 @@ abstract final class Settings {
     danmakuFontFamilyFileName,
     videoFitIndex,
     videoMirror,
+    rememberRoomPlaybackSelection,
+    roomPlaybackPreferences,
+    roomPlaybackPreferenceEpochs,
     videoPlayerKey,
     preferResolution,
     preferResolutionCellular,

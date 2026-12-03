@@ -159,10 +159,15 @@ final class BilibiliVodClient {
     ),
   );
 
-  /// A GET without any cookie but the login one (streams, see the class
-  /// note).
-  Future<LiveResponse> stream(Uri url, {required String referer, Map<String, Object?> query = const {}}) =>
-      _send(LiveRequest.get(site: vodSite, url: url, query: query, headers: mediaHeaders(referer)));
+  /// A player GET with only the current login cookie, never a visitor pair.
+  /// Optional public player metadata uses the same path without an unnecessary
+  /// fingerprint bootstrap; cancellation and platform/proxy identity are kept.
+  Future<LiveResponse> stream(
+    Uri url, {
+    required String referer,
+    Map<String, Object?> query = const {},
+    CancelToken? cancel,
+  }) => _send(LiveRequest.get(site: vodSite, url: url, query: query, headers: mediaHeaders(referer), cancel: cancel));
 
   /// A GET of an absolute file (subtitles, lyrics, danmaku XML): UA and
   /// Referer, no cookie.

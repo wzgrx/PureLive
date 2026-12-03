@@ -25,6 +25,7 @@ import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
 import 'package:pure_live/features/multiview/multiview_page.dart';
 import 'package:pure_live/features/multiview/widgets/cell_controls.dart';
 import 'package:pure_live/features/multiview/widgets/cell_view.dart';
+import 'package:pure_live/features/multiview/widgets/focus_bar.dart';
 import 'package:pure_live/features/multiview/widgets/toolbar.dart';
 import 'package:pure_live/platform/display_mode.dart';
 import 'package:pure_live/routes/app_navigator.dart';
@@ -140,9 +141,18 @@ Future<void> _wait(WidgetTester tester) async {
   }
 }
 
-Future<void> _pick(WidgetTester tester, String id) async {
+Future<void> _pick(WidgetTester tester, String id, {bool realNativeOwner = false}) async {
   await tester.ensureVisible(_key('multiview-pick-bilibili:$id'));
-  await tester.tap(_key('multiview-pick-bilibili:$id'));
+  if (realNativeOwner) {
+    await tester.runAsync(() async {
+      await tester.tap(_key('multiview-pick-bilibili:$id'));
+      await tester.pump();
+      await Future<void>.delayed(const Duration(seconds: 1));
+      await tester.pump();
+    });
+  } else {
+    await tester.tap(_key('multiview-pick-bilibili:$id'));
+  }
   await _wait(tester);
 }
 
@@ -179,7 +189,135 @@ void _expectLeftToRight(WidgetTester tester, List<String> keys) {
   }
 }
 
+Future<AppServices> _focusChrome(
+  WidgetTester tester, {
+  String mode = 'immersive',
+  PointerDeviceKind kind = PointerDeviceKind.mouse,
+}) async {
+  final (services, _) = await _pump(tester, const Size(1280, 800));
+  await _pick(tester, '1');
+  await tester.tap(_key('multiview-layout-focus'));
+  await _wait(tester);
+  await tester.tap(_key('multiview-$mode'));
+  await _wait(tester);
+  expect(_key('multiview-control-bar'), findsNothing);
+  await tester.tap(_key('multiview-cell-1'), kind: kind);
+  await _wait(tester);
+  expect(_key('multiview-control-bar'), findsOneWidget);
+  return services;
+}
+
 void main() {
+  for (final mode in ['immersive', 'fullscreen']) {
+    testWidgets('issue313: $mode main controls hide after three seconds with the default preference', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final services = await _focusChrome(tester, mode: mode);
+      final session = _cellView(tester, 1).cell.session;
+      expect(services.store.settings.get(Settings.multiviewAutoHideControls), isFalse);
+      await captureQaFrame(tester, 'issue313-$mode-focus-shown');
+      await tester.pump(const Duration(seconds: 2));
+      expect(_key('multiview-control-bar'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(_key('multiview-control-bar'), findsNothing);
+      await captureQaFrame(tester, 'issue313-$mode-focus-hidden');
+      await tester.tap(_key('multiview-cell-1'), kind: PointerDeviceKind.mouse);
+      await tester.pump();
+      expect(_key('multiview-control-bar'), findsOneWidget);
+      expect(_cellView(tester, 1).cell.session, same(session));
+      await tester.pump(const Duration(seconds: 3));
+      expect(_key('multiview-control-bar'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _wait(tester);
+      expect(_key('multiview-immersive'), findsOneWidget);
+      expect(_cellView(tester, 1).cell.session, same(session));
+      await _close(tester, services);
+    });
+  }
+
+  testWidgets('issue313: pointer input does not pin chrome through a retained control focus', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final services = await _focusChrome(tester, kind: PointerDeviceKind.touch);
+    await tester.runAsync(() => services.store.settings.set(Settings.multiviewAutoHideControls, true));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final button = tester.getCenter(_key('multiview-bar-danmaku'));
+    await mouse.addPointer(location: button);
+    try {
+      await mouse.down(button);
+      await mouse.up();
+      // Desktop focus policies may keep the clicked control focused. Retain
+      // that state explicitly instead of depending on this host's policy.
+      final icon = find.descendant(of: _key('multiview-bar-danmaku'), matching: find.byType(DanmakuIcon));
+      Focus.of(tester.element(icon)).requestFocus();
+      await mouse.moveTo(tester.getCenter(_key('multiview-cell-1')));
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<FocusControlBar>(), isNotNull);
+      await tester.pump(const Duration(seconds: 6));
+      expect(_key('multiview-control-bar'), findsNothing);
+      expect(services.store.settings.get(Settings.multiviewAutoHideControls), isTrue);
+    } finally {
+      await mouse.removePointer();
+      await _close(tester, services);
+    }
+  });
+
+  testWidgets('issue313: real control hover and a held drag suspend hiding until release', (tester) async {
+    final services = await _focusChrome(tester, kind: PointerDeviceKind.touch);
+    final bar = tester.getRect(_key('multiview-control-bar'));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: bar.center);
+    await mouse.moveTo(bar.center);
+    await tester.pump(const Duration(seconds: 4));
+    expect(_key('multiview-control-bar'), findsOneWidget);
+    await mouse.down(bar.center);
+    final picture = tester.getRect(_key('multiview-cell-1'));
+    await mouse.moveTo(picture.center);
+    await tester.pump(const Duration(seconds: 4));
+    expect(_key('multiview-control-bar'), findsOneWidget);
+    await mouse.up();
+    await mouse.removePointer();
+    await tester.pump(const Duration(seconds: 2));
+    expect(_key('multiview-control-bar'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(_key('multiview-control-bar'), findsNothing);
+    await _close(tester, services);
+  });
+
+  testWidgets('issue313: quality menus hold main controls and closing restarts the full hide delay', (tester) async {
+    final services = await _focusChrome(tester);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(_key('multiview-bar-quality'));
+    await tester.pumpAndSettle();
+    expect(_key('multiview-bar-quality-item-0'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    expect(_key('multiview-control-bar'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    expect(_key('multiview-control-bar'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(_key('multiview-control-bar'), findsNothing);
+    await _close(tester, services);
+  });
+
+  testWidgets('issue313: keyboard traversal keeps focused controls until focus leaves chrome', (tester) async {
+    final services = await _focusChrome(tester);
+    bool barHasFocus() =>
+        FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<FocusControlBar>() != null;
+    for (var i = 0; i < 20 && !barHasFocus(); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(barHasFocus(), isTrue);
+    await tester.pump(const Duration(seconds: 4));
+    expect(_key('multiview-control-bar'), findsOneWidget);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    expect(_key('multiview-control-bar'), findsNothing);
+    await _close(tester, services);
+  });
   testWidgets('issue223: optional chrome hides and wakes, corner placement retains the same sessions', (tester) async {
     final (services, _) = await _pump(tester, const Size(1280, 800));
     await _pick(tester, '1');
@@ -710,7 +848,7 @@ void main() {
     );
 
     // Picking fills the cell, the next empty one becomes the target.
-    await _pick(tester, '1');
+    await _pick(tester, '1', realNativeOwner: true);
     expect(_inCell(1, find.text('主播1')), findsOneWidget);
     expect(_inCell(1, _key('multiview-audio-badge')), findsOneWidget);
     expect(_inCell(1, _key('multiview-audio-outline')), findsOneWidget);
@@ -760,13 +898,13 @@ void main() {
       tester.getTopLeft(_key('multiview-pick-bilibili:1')).dy,
       greaterThan(tester.getTopLeft(_key('multiview-pick-bilibili:3')).dy),
     );
-    await _pick(tester, '1');
+    await _pick(tester, '1', realNativeOwner: true);
     expect(toasts, ['这个直播间已在第 1 格播放']);
     expect(_inCell(2, find.text('点击选台')), findsNothing, reason: 'still the target');
 
     // A 13: the new cell takes the sound; a tap gives it back; a long press
     // shows a cell's controls without moving the sound.
-    await _pick(tester, '2');
+    await _pick(tester, '2', realNativeOwner: true);
     expect(_inCell(2, _key('multiview-audio-badge')), findsOneWidget);
     expect(_key('multiview-cell-controls-2'), findsOneWidget);
     await tester.tap(_key('multiview-cell-1'));
@@ -844,7 +982,7 @@ void main() {
 
   testWidgets('B02 c3: the danmaku stand while their cell is paused, or fly on as "暂停时的弹幕" says', (tester) async {
     final (services, _) = await _pump(tester, const Size(393, 852));
-    await _pick(tester, '1');
+    await _pick(tester, '1', realNativeOwner: true);
     await tester.tap(_key('multiview-danmaku'));
     await _wait(tester);
     DanmakuOverlay overlay() => tester.widget<DanmakuOverlay>(_inCell(1, find.byType(DanmakuOverlay)));

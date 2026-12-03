@@ -7,6 +7,9 @@ enum SettingScope {
   /// Carried by backups (3.x exported the same keys).
   synced,
 
+  /// Device-local user choices: resettable, never imported or exported.
+  local,
+
   /// Bookkeeping such as 3.x's migration counters: never exported, never
   /// reset by the user.
   internal,

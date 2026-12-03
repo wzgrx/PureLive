@@ -77,6 +77,7 @@ void main() {
   test('official guest entries exclude accounts, foreign origins, ports and duplicate page tokens', () {
     final valid = {
       'tiktok': [
+        'https://www.tiktok.com/explore',
         'https://www.tiktok.com/live',
         'https://www.tiktok.com/live/category/gaming',
         'https://www.tiktok.com/@creator/live',
@@ -114,5 +115,14 @@ void main() {
       isFalse,
     );
     expect(publicGuestPageAllowed('douyin', Uri.parse('https://www.kuaishou.com/brilliant')), isFalse);
+    for (final path in [
+      '/explore/account',
+      '/explore/',
+      '/explore?categoryType=104',
+      '/@creator/video/1234567890123456789',
+      '/api/explore/item_list/',
+    ]) {
+      expect(publicGuestPageAllowed('tiktok', Uri.parse('https://www.tiktok.com$path')), isFalse, reason: path);
+    }
   });
 }

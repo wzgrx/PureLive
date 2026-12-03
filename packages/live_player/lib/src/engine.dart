@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:live_media/live_media.dart';
 import 'package:live_player/src/rewind_budget.dart';
@@ -102,6 +103,49 @@ typedef ExternalAudioFor = ExternalAudio? Function(PlaybackSource source);
 abstract interface class VolumeGainControl {
   /// Applies a room's gain or restores the configured default.
   Future<void> setVolumeGainDb(int? decibels);
+}
+
+/// Optional native-frame capture; existing engine implementations remain valid.
+abstract interface class VideoFrameCapture {
+  /// Returns Dart-owned PNG bytes of the current unscaled video, without UI/subtitles.
+  /// Null means no native video frame is currently available.
+  Future<Uint8List?> captureVideoFrame();
+}
+
+/// One bounded native PNG snapshot, independent of any Flutter texture lifetime.
+@immutable
+final class VideoFrame {
+  const new _(this.pngBytes, this.width, this.height);
+
+  /// Reject truncated/non-PNG replies before a platform picker sees them.
+  static VideoFrame? fromPng(Uint8List bytes) {
+    const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+    const end = [0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130];
+    if (bytes.length < 57 || bytes.length > 64 * 1024 * 1024) return null;
+    for (var i = 0; i < signature.length; i++) {
+      if (bytes[i] != signature[i]) return null;
+    }
+    for (var i = 0; i < end.length; i++) {
+      if (bytes[bytes.length - end.length + i] != end[i]) return null;
+    }
+    final header = ByteData.sublistView(bytes);
+    if (header.getUint32(8) != 13 || header.getUint32(12) != 0x49484452) return null;
+    final width = header.getUint32(16);
+    final height = header.getUint32(20);
+    if (width == 0 || height == 0 || width > 16384 || height > 16384 || width * height > 64 * 1024 * 1024) {
+      return null;
+    }
+    return VideoFrame._(Uint8List.fromList(bytes).asUnmodifiableView(), width, height);
+  }
+
+  /// Complete encoded frame, never a pointer into mpv memory.
+  final Uint8List pngBytes;
+
+  /// Native PNG width, independent of the displayed player size/zoom.
+  final int width;
+
+  /// Native PNG height.
+  final int height;
 }
 
 /// One event of the engine, in arrival order.

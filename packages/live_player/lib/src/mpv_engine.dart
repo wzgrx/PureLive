@@ -50,7 +50,14 @@ MpvPlatform? mpvPlatformOf(TargetPlatform platform) => switch (platform) {
 ///   `vid=no`; Android does not re-send `vid=auto` after an open.
 /// - Windows reports presented frames (the fork's `frameRevision`).
 final class MpvEngine
-    implements PlayerEngine, PlaybackRate, PlaybackStatsSource, VolumeGainControl, LiveRewindCache, LiveRewindStorage {
+    implements
+        PlayerEngine,
+        PlaybackRate,
+        PlaybackStatsSource,
+        VolumeGainControl,
+        LiveRewindCache,
+        LiveRewindStorage,
+        VideoFrameCapture {
   new _(
     this.player,
     this.controller,
@@ -205,6 +212,7 @@ final class MpvEngine
   VoidCallback? _frameListener;
   late final NativeBufferingProbe _bufferingProbe;
   bool _hasSource = false;
+  bool _capturingFrame = false;
   var _audioOnly = false;
   var _externalAudio = false;
   var _disposed = false;
@@ -473,6 +481,25 @@ final class MpvEngine
       await picture.future.timeout(const Duration(milliseconds: 2800), onTimeout: () {});
     } finally {
       unawaited(subscription.cancel());
+    }
+  }
+
+  @override
+  Future<Uint8List?> captureVideoFrame() async {
+    if (_disposed || !_hasSource || _capturingFrame) return null;
+    _capturingFrame = true;
+    final generation = _diagnosticOpens;
+    try {
+      final native = player.platform;
+      // This is the existing asynchronous screenshot-raw 'video' path. It
+      // copies owned pixels before encoding, with no Flutter/OSD capture.
+      // Do not hold the player mutex while waiting for a snapshot reply:
+      // source replacement/disposal must remain able to retire this request.
+      if (native is! NativePlayer) return null;
+      final bytes = await native.safeScreenshot(format: 'image/png', synchronized: false);
+      return !_disposed && _hasSource && generation == _diagnosticOpens ? bytes : null;
+    } finally {
+      _capturingFrame = false;
     }
   }
 

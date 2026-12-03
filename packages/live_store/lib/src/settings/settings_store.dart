@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:live_store/src/database.dart';
 import 'package:live_store/src/settings/setting.dart';
@@ -81,6 +82,65 @@ final class SettingsStore {
   int _writing = 0;
   Future<void> _lastWrite = Future.value();
 
+  /// Independent reset nonce, without wall-clock assumptions or user data.
+  static String playbackPreferenceEpoch() {
+    final random = Random.secure();
+    return List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  Future<T> _databaseValue<T extends Object>(Setting<T> setting) async {
+    final rows = await _db.rows('SELECT value FROM settings WHERE key = ?', [setting.key]);
+    if (rows.isEmpty) return setting.defaultValue;
+    try {
+      return setting.read(jsonDecode(rows.single.read<String>('value')));
+    } on FormatException {
+      return setting.defaultValue;
+    }
+  }
+
+  Future<Map<String, Object?>> _newPlaybackEpoch() async => {
+    ...await _databaseValue(Settings.roomPlaybackPreferenceEpochs),
+    'global': playbackPreferenceEpoch(),
+  };
+
+  void _publish(Map<Setting<Object>, Object> values) {
+    for (final entry in values.entries) {
+      final changed = jsonEncode(_values[entry.key.key]) != jsonEncode(entry.value);
+      _values[entry.key.key] = entry.value;
+      if (changed) _changes.add(entry.key);
+    }
+  }
+
+  /// Narrow transactional room-choice mutation. The callback sees current DB
+  /// values, so another desktop window's room edit or reset cannot be lost.
+  Future<void> updatePlaybackPreferences(
+    Map<Setting<Object>, Object> Function(Map<String, Object?> values, Map<String, Object?> epochs, bool enabled)
+    update,
+  ) => _tracked(() async {
+    final observed = <Setting<Object>, Object>{};
+    await _db.write({StoreTables.settings}, () async {
+      // The native drift transaction already starts with BEGIN IMMEDIATE.
+      final values = await _databaseValue(Settings.roomPlaybackPreferences);
+      final epochs = await _databaseValue(Settings.roomPlaybackPreferenceEpochs);
+      final enabled = await _databaseValue(Settings.rememberRoomPlaybackSelection);
+      observed.addAll({
+        Settings.roomPlaybackPreferences: values,
+        Settings.roomPlaybackPreferenceEpochs: epochs,
+        Settings.rememberRoomPlaybackSelection: enabled,
+      });
+      final changes = update(values, epochs, enabled);
+      for (final entry in changes.entries) {
+        if (entry.key != Settings.roomPlaybackPreferences && entry.key != Settings.roomPlaybackPreferenceEpochs) {
+          throw ArgumentError('Only playback choices and reset epochs may change');
+        }
+        final value = _encode(entry.key, entry.value);
+        await _db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [entry.key.key, jsonEncode(value)]);
+        observed[entry.key] = value;
+      }
+    });
+    _publish(observed);
+  });
+
   Future<void> _tracked(Future<void> Function() write) async {
     _generation++;
     _writing++;
@@ -139,6 +199,9 @@ final class SettingsStore {
       for (final entry in values.entries) entry.key: _encode(entry.key, entry.value),
     };
     await _db.write({StoreTables.settings}, () async {
+      if (encoded.containsKey(Settings.rememberRoomPlaybackSelection)) {
+        encoded[Settings.roomPlaybackPreferenceEpochs] = await _newPlaybackEpoch();
+      }
       for (final entry in encoded.entries) {
         await _db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [
           entry.key.key,
@@ -146,31 +209,50 @@ final class SettingsStore {
         ]);
       }
     });
-    for (final entry in encoded.entries) {
-      final changed = jsonEncode(_values[entry.key.key]) != jsonEncode(entry.value);
-      _values[entry.key.key] = entry.value;
-      if (changed) _changes.add(entry.key);
-    }
+    _publish(encoded);
   });
 
   /// Back to the default.
   Future<void> reset(Setting<Object> setting) => _tracked(() async {
-    await _db.write({StoreTables.settings}, () => _db.run('DELETE FROM settings WHERE key = ?', [setting.key]));
+    Map<String, Object?>? epoch;
+    await _db.write({StoreTables.settings}, () async {
+      await _db.run('DELETE FROM settings WHERE key = ?', [setting.key]);
+      if (setting == Settings.rememberRoomPlaybackSelection || setting == Settings.roomPlaybackPreferences) {
+        epoch = await _newPlaybackEpoch();
+        await _db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [
+          Settings.roomPlaybackPreferenceEpochs.key,
+          jsonEncode(epoch),
+        ]);
+      }
+    });
+    if (epoch != null) _publish({Settings.roomPlaybackPreferenceEpochs: epoch!});
     if (_values.remove(setting.key) != null) _changes.add(setting);
   });
 
-  /// Every user setting back to its default ([SettingScope.internal] ones
-  /// stay).
+  /// Resets registered user keys in the cache or the current DB transaction.
+  /// Unknown legacy rows and internal data stay; reset intent advances.
   Future<void> resetAll() => _tracked(() async {
-    final user = [
+    late final Map<String, Object?> epoch;
+    final user = <Setting<Object>>{
       for (final setting in Settings.all)
         if (setting.scope != SettingScope.internal && _values.containsKey(setting.key)) setting,
-    ];
+    };
     await _db.write({StoreTables.settings}, () async {
+      final stored = {for (final row in await _db.rows('SELECT key FROM settings')) row.read<String>('key')};
+      user.addAll([
+        for (final setting in Settings.all)
+          if (setting.scope != SettingScope.internal && stored.contains(setting.key)) setting,
+      ]);
       for (final setting in user) {
         await _db.run('DELETE FROM settings WHERE key = ?', [setting.key]);
       }
+      epoch = await _newPlaybackEpoch();
+      await _db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [
+        Settings.roomPlaybackPreferenceEpochs.key,
+        jsonEncode(epoch),
+      ]);
     });
+    _publish({Settings.roomPlaybackPreferenceEpochs: epoch});
     for (final setting in user) {
       _values.remove(setting.key);
       _changes.add(setting);

@@ -34,6 +34,9 @@ import 'package:pure_live/features/live_play/player/portrait_diagnostics.dart';
 import 'package:pure_live/features/live_play/player/recording_badge.dart';
 import 'package:pure_live/features/live_play/player/room_swipe.dart';
 import 'package:pure_live/features/live_play/player/room_switch_edge_gesture.dart';
+import 'package:pure_live/features/live_play/player/video_zoom.dart';
+import 'package:pure_live/features/live_play/replay/replay_scrub.dart';
+import 'package:pure_live/features/live_play/replay/replay_seek_gestures.dart';
 import 'package:pure_live/features/live_play/replay/room_replay_controls.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/platform/display_mode.dart';
@@ -199,6 +202,12 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   bool _locked = false;
   int _hintEpoch = 0;
   Timer? _hide;
+  late final ReplayScrubController _replayScrub;
+  final VideoZoomController _zoom = VideoZoomController();
+  String _zoomRoomKey = '';
+  bool _disposing = false;
+  final Set<int> _touchPointers = {};
+  bool _suppressMultiTouchTap = false;
 
   /// The stream is paused: the controls stay on (B02 c1).
   bool _paused = false;
@@ -284,10 +293,13 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   @override
   void initState() {
     super.initState();
+    _zoomRoomKey = _room.room.identityKey;
     if (widget.entryHint) _hintEpoch++;
     _paused = _room.session.state.status == PlaybackStatus.paused;
     _volume = _room.session.state.volume;
     _playback = _room.session.states.listen(_onPlayback);
+    _replayScrub = ReplayScrubController(archive: () => _room.archive, onInteract: _touch, onHolding: _holdControls);
+    _room.addListener(_syncReplayScrub);
     _scheduleHide();
     // The bundled emoticons, read once per platform (as the chat list).
     final library = ref.read(emoteLibraryProvider);
@@ -308,6 +320,19 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     // The lock is a fullscreen control: leaving fullscreen (Back works while
     // locked) releases it, or its unlock button stayed on the normal picture
     // with the gestures off (M13.16).
+    if (oldWidget.display != widget.display ||
+        oldWidget.arrangement != widget.arrangement ||
+        oldWidget.pip != widget.pip) {
+      _replayScrub.cancel();
+      _zoom.reset();
+    }
+    if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller.removeListener(_syncReplayScrub);
+      _room.addListener(_syncReplayScrub);
+      _replayScrub.syncOwner();
+      _zoomRoomKey = _room.room.identityKey;
+      _zoom.reset();
+    }
     if (widget.arrangement == ControlsArrangement.inline) _locked = false;
     if (widget.entryHint && !oldWidget.entryHint) _hintEpoch++;
     // Entering or leaving fullscreen shows the controls for a while, as a
@@ -336,13 +361,63 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final panels = RoomPanelScope.maybeOf(context);
+    if (panels?.value != null) _replayScrub.cancel();
     if (identical(panels, _panels)) return;
     _panels?.removeListener(_scheduleHide);
     _panels = panels?..addListener(_scheduleHide);
   }
 
+  void _syncReplayScrub() {
+    _replayScrub.syncOwner();
+    final identity = _room.room.identityKey;
+    if (_zoomRoomKey != identity) {
+      _zoomRoomKey = identity;
+      _zoom.reset();
+      _unpin();
+      _closeDoubleTap();
+    }
+  }
+
+  void _zoomHolding(bool holding) {
+    if (_disposing || !mounted) return;
+    _unpin();
+    _closeDoubleTap();
+    _holdTimer?.cancel();
+    _heldPastLongPress = true;
+    if (holding) _replayScrub.cancel();
+    _holdControls(holding);
+  }
+
+  Widget _zoomGestures(Widget child) {
+    final (top, bottom) = _bars();
+    return VideoZoomGestureLayer(
+      key: ValueKey('video-zoom-input-$_zoomRoomKey'),
+      controller: _zoom,
+      enabled:
+          widget.platform.mobile &&
+          MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
+          !_locked &&
+          !widget.pip &&
+          _panels?.value == null,
+      canStart: () =>
+          !_room.audioOnly &&
+          _room.stage == RoomStage.playing &&
+          (_room.session.state.videoWidth ?? 0) > 32 &&
+          (_room.session.state.videoHeight ?? 0) > 32,
+      protectedInsets: _controls
+          ? EdgeInsets.only(top: top, bottom: bottom + (_room.isArchive ? 48 : 0))
+          : EdgeInsets.zero,
+      onHolding: _zoomHolding,
+      child: child,
+    );
+  }
+
   @override
   void dispose() {
+    _disposing = true;
+    _zoom.dispose();
+    _room.removeListener(_syncReplayScrub);
+    _replayScrub.dispose();
     _hide?.cancel();
     _doubleTapWindow?.cancel();
     _holdTimer?.cancel();
@@ -378,6 +453,12 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
 
   void _onMenu(bool open) {
     if (!mounted) return;
+    if (open) _replayScrub.cancel();
+    _holdControls(open);
+  }
+
+  void _holdControls(bool open) {
+    if (!mounted) return;
     _menus = (_menus + (open ? 1 : -1)).clamp(0, 8);
     _scheduleHide();
   }
@@ -411,6 +492,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   /// not while locked): it takes the first tap back and toggles the
   /// fullscreen.
   void _onTap() {
+    if (_suppressMultiTouchTap) return;
     final held = _heldPastLongPress;
     _heldPastLongPress = false;
     final hit = held ? null : _tapHit;
@@ -502,11 +584,14 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   }
 
   void _toggleLock() {
+    _replayScrub.cancel();
     setState(() => _locked = !_locked);
     _scheduleHide();
   }
 
   Future<void> _enterPip() async {
+    _zoom.reset();
+    _replayScrub.cancel();
     await RoomMiniScope.maybeOf(context)?.enter(context);
   }
 
@@ -528,6 +613,20 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   /// press opens the pinned one's actions, which stand everything (the
   /// finger is still on it, so it is the one hit).
   void _onPointerDown(PointerDownEvent event) {
+    if (event.kind == PointerDeviceKind.touch) {
+      if (_touchPointers.isEmpty) _suppressMultiTouchTap = false;
+      _touchPointers.add(event.pointer);
+      if (_touchPointers.length > 1) {
+        _suppressMultiTouchTap = true;
+        _unpin();
+        _closeDoubleTap();
+        _holdTimer?.cancel();
+        _heldPastLongPress = true;
+        _tapHit = null;
+        _tapAt = null;
+        return;
+      }
+    }
     if (event.buttons == kPrimaryButton) {
       _holdPointer = event.pointer;
       _heldPastLongPress = false;
@@ -559,6 +658,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   }
 
   void _onPointerEnd(PointerEvent event) {
+    _touchPointers.remove(event.pointer);
     if (event.pointer == _holdPointer) {
       _holdTimer?.cancel();
       _holdTimer = null;
@@ -755,32 +855,37 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   String get _cover => roomBackdropOf(_room.room);
 
   /// The picture as [PicturePresentation] says.
-  Widget _picture(BoxFit fit) {
+  Widget _picture(BoxFit fit, {required bool zoom}) {
+    Widget transformed(Widget child) => zoom ? VideoZoomView(controller: _zoom, child: child) : child;
     final presentation = widget.presentation;
     // F.1a: the screen stays on while it plays only with "屏幕常亮" on.
     final keepOn = watchSetting(ref, Settings.enableScreenKeepOn);
     if (presentation == PicturePresentation.plain) {
-      return LiveVideoView(
-        key: _video,
-        session: _room.session,
-        mirrored: watchSetting(ref, Settings.videoMirror),
-        fit: fit,
-        keepScreenOn: keepOn,
-        alignment: widget.alignment,
+      return transformed(
+        LiveVideoView(
+          key: _video,
+          session: _room.session,
+          mirrored: watchSetting(ref, Settings.videoMirror),
+          fit: fit,
+          keepScreenOn: keepOn,
+          alignment: widget.alignment,
+        ),
       );
     }
     final mode = presentation == PicturePresentation.ambient
         ? PortraitDisplayMode.ambient
         : PortraitDisplayMode.of(watchSetting(ref, Settings.portraitFullscreenDisplayMode));
-    final video = LiveVideoView(
-      key: _video,
-      session: _room.session,
-      mirrored: watchSetting(ref, Settings.videoMirror),
-      fit: mode == PortraitDisplayMode.cover ? BoxFit.cover : BoxFit.contain,
-      // The ambient background shows around the picture.
-      fill: OnVideoColors.clear,
-      keepScreenOn: keepOn,
-      alignment: widget.alignment,
+    final video = transformed(
+      LiveVideoView(
+        key: _video,
+        session: _room.session,
+        mirrored: watchSetting(ref, Settings.videoMirror),
+        fit: mode == PortraitDisplayMode.cover ? BoxFit.cover : BoxFit.contain,
+        // The ambient background shows around the picture.
+        fill: OnVideoColors.clear,
+        keepScreenOn: keepOn,
+        alignment: widget.alignment,
+      ),
     );
     return Stack(
       key: ValueKey('live-play-picture-${mode.name}'),
@@ -834,7 +939,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     final diagnostics = watchSetting(ref, Settings.showPortraitDiagnostics);
     final pausedBehavior = watchSetting(ref, Settings.danmakuPausedBehavior);
     final maxVisible = watchSetting(ref, Settings.danmakuMaxVisibleCount);
-    final video = RepaintBoundary(child: _picture(fit));
+    final video = RepaintBoundary(child: _picture(fit, zoom: !pip));
     if (pip) {
       // U.2j: the same surface as the in-app floating window; the picture
       // keeps its element.
@@ -915,249 +1020,279 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
         ),
       ),
     );
-    final overlay = Stack(
-      fit: StackFit.expand,
-      children: [
-        // The status layer sits inside the gestures: its views take taps
-        // (their buttons), and a drag over them still reaches the gestures,
-        // so a room still loading or off the air can be swiped past (U.2b2).
-        PlayerGestureLayer(
-          controller: _room,
-          enabled: !_locked,
-          onSwipeUp: portraitRows ? widget.onSwipeUp : null,
-          swipe: portraitRows ? widget.swipe : null,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // Only the picture takes the double tap; a tap acts at once
-              // and a second one takes it back (B09 c1, [_onTap]). A screen
-              // reader names it and says what a tap does (A05.1).
-              Semantics(
-                container: true,
-                label: i18n('live_play_picture'),
-                onTapHint: i18n('live_play_picture_tap_hint'),
-                // V01.3 (D03.4): raw pointers, outside the gesture arena, so
-                // pinning a danmaku never takes a tap, a long press or a drag.
-                child: Listener(
-                  onPointerDown: _onPointerDown,
-                  onPointerMove: _onPointerMove,
-                  onPointerUp: _onPointerEnd,
-                  onPointerCancel: _onPointerEnd,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (details) {
-                      _tapAt = details.globalPosition;
-                      _tapHit = _danmakuAt(details.globalPosition, longPress: false);
-                    },
-                    onTap: _onTap,
-                    onSecondaryTapUp: widget.platform.desktop ? _onSecondaryTap : null,
-                    onSecondaryTapCancel: widget.platform.desktop ? _cancelSecondary : null,
-                    onTertiaryTapUp: widget.platform.platform == TargetPlatform.windows ? _onMiddleTap : null,
-                    onTertiaryTapCancel: widget.platform.platform == TargetPlatform.windows ? _cancelMiddle : null,
-                    // An explicit danmaku hit owns the long press. Only a
-                    // blank part of an unlocked live picture can switch rooms.
-                    onLongPressStart: longPress || longPressSwitch
-                        ? (details) {
-                            final hit = longPress ? _danmakuAt(details.globalPosition, longPress: true) : null;
-                            if (hit != null) {
-                              unawaited(_openMessage(hit));
-                            } else if (longPressSwitch) {
-                              RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.switchRoom);
-                            }
-                          }
-                        : null,
-                    child: RoomSwitchEdgeGesture(
-                      enabled: edgeSwitch,
-                      onOpen: () => RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.switchRoom),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          // E5 audio only, and A07.20 a stream without a real
-                          // picture (a placeholder track, a voice platform): the
-                          // room's cover over the picture, which keeps decoding.
-                          StreamBuilder<PlaybackState>(
-                            stream: _room.session.states,
-                            initialData: _room.session.state,
-                            builder: (context, snapshot) {
-                              final playback = snapshot.data ?? _room.session.state;
-                              return ListenableSelector<bool>(
-                                listenable: _room,
-                                selector: () => _room.audioOnly,
-                                builder: (context, audioOnly, _) {
-                                  final voice =
-                                      !audioOnly && pictureIsPlaceholder(playback, voiceLive: _room.site.isVoiceLive);
-                                  if (!audioOnly && !voice) return const SizedBox.shrink();
-                                  return IgnorePointer(
-                                    // B-9: "纯音频已暂停" under the play mark.
-                                    child: AudioOnlyCover(
-                                      room: _room.room,
-                                      paused: playback.status == PlaybackStatus.paused,
-                                      voiceLive: voice,
-                                    ),
-                                  );
-                                },
-                              );
-                            },
+    final overlay = LayoutBuilder(
+      builder: (context, picture) {
+        final previewBudget =
+            (picture.maxHeight -
+                    padding.vertical -
+                    (portraitRows ? portraitRowHeight * 4 + 16 : controlBarHeight * 2) -
+                    48 -
+                    (arrangement != ControlsArrangement.inline || widget.replayActionsInBar ? 48 : 0))
+                .clamp(28.0, 128.0);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            // The status layer sits inside the gestures: its views take taps
+            // (their buttons), and a drag over them still reaches the gestures,
+            // so a room still loading or off the air can be swiped past (U.2b2).
+            PlayerGestureLayer(
+              controller: _room,
+              enabled: !_locked,
+              onSwipeUp: portraitRows ? widget.onSwipeUp : null,
+              swipe: portraitRows ? widget.swipe : null,
+              child: ReplaySeekGestureLayer(
+                scrub: _replayScrub,
+                enabled: !_locked && _panels?.value == null,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Only the picture takes the double tap; a tap acts at once
+                    // and a second one takes it back (B09 c1, [_onTap]). A screen
+                    // reader names it and says what a tap does (A05.1).
+                    Semantics(
+                      container: true,
+                      label: i18n('live_play_picture'),
+                      onTapHint: i18n('live_play_picture_tap_hint'),
+                      // V01.3 (D03.4): raw pointers, outside the gesture arena, so
+                      // pinning a danmaku never takes a tap, a long press or a drag.
+                      child: Listener(
+                        onPointerDown: _onPointerDown,
+                        onPointerMove: _onPointerMove,
+                        onPointerUp: _onPointerEnd,
+                        onPointerCancel: _onPointerEnd,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapDown: (details) {
+                            _tapAt = details.globalPosition;
+                            _tapHit = _danmakuAt(details.globalPosition, longPress: false);
+                          },
+                          onTap: _onTap,
+                          onSecondaryTapUp: widget.platform.desktop ? _onSecondaryTap : null,
+                          onSecondaryTapCancel: widget.platform.desktop ? _cancelSecondary : null,
+                          onTertiaryTapUp: widget.platform.platform == TargetPlatform.windows ? _onMiddleTap : null,
+                          onTertiaryTapCancel: widget.platform.platform == TargetPlatform.windows
+                              ? _cancelMiddle
+                              : null,
+                          // An explicit danmaku hit owns the long press. Only a
+                          // blank part of an unlocked live picture can switch rooms.
+                          onLongPressStart: longPress || longPressSwitch
+                              ? (details) {
+                                  final hit = longPress ? _danmakuAt(details.globalPosition, longPress: true) : null;
+                                  if (hit != null) {
+                                    unawaited(_openMessage(hit));
+                                  } else if (longPressSwitch) {
+                                    RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.switchRoom);
+                                  }
+                                }
+                              : null,
+                          child: RoomSwitchEdgeGesture(
+                            enabled: edgeSwitch,
+                            onOpen: () => RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.switchRoom),
+                            child: _zoomGestures(
+                              Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  // E5 audio only, and A07.20 a stream without a real
+                                  // picture (a placeholder track, a voice platform): the
+                                  // room's cover over the picture, which keeps decoding.
+                                  StreamBuilder<PlaybackState>(
+                                    stream: _room.session.states,
+                                    initialData: _room.session.state,
+                                    builder: (context, snapshot) {
+                                      final playback = snapshot.data ?? _room.session.state;
+                                      return ListenableSelector<bool>(
+                                        listenable: _room,
+                                        selector: () => _room.audioOnly,
+                                        builder: (context, audioOnly, _) {
+                                          final voice =
+                                              !audioOnly &&
+                                              pictureIsPlaceholder(playback, voiceLive: _room.site.isVoiceLive);
+                                          if (!audioOnly && !voice) return const SizedBox.shrink();
+                                          return IgnorePointer(
+                                            // B-9: "纯音频已暂停" under the play mark.
+                                            child: AudioOnlyCover(
+                                              room: _room.room,
+                                              paused: playback.status == PlaybackStatus.paused,
+                                              voiceLive: voice,
+                                            ),
+                                          );
+                                        },
+                                      );
+                                    },
+                                  ),
+                                  _danmaku(
+                                    look: widget.portraitStream ? _portraitLook(look, portraitDanmaku) : look,
+                                    visible: showDanmaku && !(widget.portraitStream && portraitDanmaku == 'hidden'),
+                                    fps: fps,
+                                    pausedBehavior: pausedBehavior,
+                                    maxVisible: maxVisible,
+                                    stacked: portraitRows && portraitChatLayout == 'stacked',
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
-                          _danmaku(
-                            look: widget.portraitStream ? _portraitLook(look, portraitDanmaku) : look,
-                            visible: showDanmaku && !(widget.portraitStream && portraitDanmaku == 'hidden'),
-                            fps: fps,
-                            pausedBehavior: pausedBehavior,
-                            maxVisible: maxVisible,
-                            stacked: portraitRows && portraitChatLayout == 'stacked',
-                          ),
-                        ],
+                        ),
+                      ),
+                    ),
+                    status,
+                  ],
+                ),
+              ),
+            ),
+            if (!pip)
+              PlaybackHud(
+                telemetry: _room.telemetry,
+                controls: _controls && !_locked,
+                clearance: _giftClearance(),
+                fullscreen: !_inline,
+                phone: widget.platform.mobile,
+                compactHeader: arrangement == ControlsArrangement.landscape && !_inline,
+                compactLeading: const PlayerBattery(),
+              ),
+            // U.2k c9: the local gift banner, on its own layer in the middle of
+            // the picture, clear of the bars (D08.4).
+            if (LocalRoomScope.maybeOf(context) case final local?)
+              LocalGiftLayer(session: local, fullscreen: !_inline, clearance: _bannerClearance()),
+            // U.2g c18: the replay mark stays whether the controls show or not.
+            Positioned(
+              left: 10 + (_inline ? 0 : padding.left),
+              top: arrangement == ControlsArrangement.inline ? 52 : badgeTop,
+              child: CatchupBadge(controller: _room, onOpenGuide: widget.onOpenGuide),
+            ),
+            // F.1d: "显示识别状态" (3.x: 12 from the left, 62 from the top).
+            if (!_inline && !pip && !_locked && _controls)
+              Positioned(
+                right: 12 + padding.right,
+                top: badgeTop,
+                child: FullscreenSuperChatButton(controller: _room),
+              ),
+            if (diagnostics)
+              Positioned(
+                left: 12 + (_inline ? 0 : padding.left),
+                top: arrangement == ControlsArrangement.inline ? 62 : badgeTop + 30,
+                child: PortraitDiagnosticsBadge(session: _room.session, orientation: widget.orientation),
+              ),
+            // The recording mark: in the inline title bar while the controls
+            // show; under the fullscreen bars (U.2c), where the landscape bar's
+            // record button carries a recording's time itself (U.2a2 c8); mark
+            // and figure alone in the corner while they are hidden.
+            if (!_controls || _locked)
+              Positioned(
+                key: const ValueKey('live-play-recording-corner'),
+                // B09 c2 (audit B-10): clear of a cut-out on the left in
+                // landscape, like the marks under the bars.
+                left: 12 + (_inline ? 0 : padding.left),
+                top: 10 + (_inline ? 0 : padding.top),
+                child: IgnorePointer(child: RoomRecordingBadge(room: _room.room, compact: true)),
+              )
+            else if (arrangement != ControlsArrangement.inline)
+              Positioned(
+                left: 16 + padding.left,
+                top: badgeTop,
+                child: GestureDetector(
+                  key: const ValueKey('live-play-recording-mark'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.record),
+                  child: RoomRecordingBadge(
+                    room: _room.room,
+                    showsRecording: arrangement != ControlsArrangement.landscape || _room.site.id == SiteIds.iptv,
+                  ),
+                ),
+              ),
+            RepaintBoundary(
+              child: AnimatedOpacity(
+                opacity: _controls ? 1 : 0,
+                duration: const Duration(milliseconds: 200),
+                child: IgnorePointer(
+                  ignoring: !_controls || _controlsSettling,
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.3,
+                    child: IconTheme(
+                      data: OnVideoColors.icons,
+                      // U.2g c5, c6: no bars while nothing plays (the state's
+                      // buttons are the way on); fullscreen keeps a reduced top
+                      // bar to leave it.
+                      child: ListenableSelector<bool>(
+                        listenable: _room,
+                        selector: () => pictureHasControls(_room.stage),
+                        builder: (context, controls, _) => Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            // The bars on the edges: on a picture lower than the
+                            // two (a 16:9 picture under 285 wide) their shades
+                            // overlap instead of overflowing (B09 c3).
+                            if (!_locked && (controls || arrangement != ControlsArrangement.inline))
+                              Positioned(
+                                left: 0,
+                                top: 0,
+                                right: 0,
+                                child: PlayerTopBar(
+                                  actions: controls ? actions : actions.reducedCopy(),
+                                  showStatus: _controls && !_locked,
+                                ),
+                              ),
+                            if (!_locked && controls) Positioned(left: 0, right: 0, bottom: 0, child: bottomBar),
+                            if (!_locked && controls)
+                              Positioned(
+                                right: 16 + padding.right,
+                                top: (portraitRows ? portraitRowHeight * 2 + 8 : controlBarHeight + 4) + padding.top,
+                                child: VideoZoomResetButton(controller: _zoom),
+                              ),
+                            if (!_locked && controls && _room.isArchive)
+                              Positioned(
+                                left: padding.left,
+                                right: padding.right,
+                                bottom: padding.bottom + (portraitRows ? portraitRowHeight * 2 + 12 : controlBarHeight),
+                                child: RoomReplayTransport(
+                                  controller: _room,
+                                  immersive: arrangement != ControlsArrangement.inline || widget.replayActionsInBar,
+                                  onInteract: _touch,
+                                  scrub: _replayScrub,
+                                  maxPreviewHeight: previewBudget,
+                                ),
+                              ),
+                            if (!_locked && controls && !_room.isArchive && rewind)
+                              Positioned(
+                                left: padding.left,
+                                right: padding.right,
+                                bottom: padding.bottom + (portraitRows ? portraitRowHeight * 2 + 12 : controlBarHeight),
+                                child: RoomLiveRewindBar(
+                                  key: ValueKey('live-rewind-${_room.room.identityKey}'),
+                                  session: _room.session,
+                                  onInteract: _touch,
+                                ),
+                              ),
+                            if (!_locked && widget.edge != null)
+                              Positioned(right: 0, top: 0, bottom: 0, child: Center(child: widget.edge)),
+                            // B-4: while locked the unlock button stays whatever
+                            // the room does (off the air, failed), or nothing
+                            // on screen could unlock it.
+                            if (lockable && (controls || _locked))
+                              Positioned(
+                                right: 20 + padding.right,
+                                top: 0,
+                                bottom: 0,
+                                child: Center(
+                                  child: LockButton(locked: _locked, onPressed: _toggleLock),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-              status,
-            ],
-          ),
-        ),
-        if (!pip)
-          PlaybackHud(
-            telemetry: _room.telemetry,
-            controls: _controls && !_locked,
-            clearance: _giftClearance(),
-            fullscreen: !_inline,
-            phone: widget.platform.mobile,
-            compactHeader: arrangement == ControlsArrangement.landscape && !_inline,
-            compactLeading: const PlayerBattery(),
-          ),
-        // U.2k c9: the local gift banner, on its own layer in the middle of
-        // the picture, clear of the bars (D08.4).
-        if (LocalRoomScope.maybeOf(context) case final local?)
-          LocalGiftLayer(session: local, fullscreen: !_inline, clearance: _bannerClearance()),
-        // U.2g c18: the replay mark stays whether the controls show or not.
-        Positioned(
-          left: 10 + (_inline ? 0 : padding.left),
-          top: arrangement == ControlsArrangement.inline ? 52 : badgeTop,
-          child: CatchupBadge(controller: _room, onOpenGuide: widget.onOpenGuide),
-        ),
-        // F.1d: "显示识别状态" (3.x: 12 from the left, 62 from the top).
-        if (!_inline && !pip && !_locked && _controls)
-          Positioned(
-            right: 12 + padding.right,
-            top: badgeTop,
-            child: FullscreenSuperChatButton(controller: _room),
-          ),
-        if (diagnostics)
-          Positioned(
-            left: 12 + (_inline ? 0 : padding.left),
-            top: arrangement == ControlsArrangement.inline ? 62 : badgeTop + 30,
-            child: PortraitDiagnosticsBadge(session: _room.session, orientation: widget.orientation),
-          ),
-        // The recording mark: in the inline title bar while the controls
-        // show; under the fullscreen bars (U.2c), where the landscape bar's
-        // record button carries a recording's time itself (U.2a2 c8); mark
-        // and figure alone in the corner while they are hidden.
-        if (!_controls || _locked)
-          Positioned(
-            key: const ValueKey('live-play-recording-corner'),
-            // B09 c2 (audit B-10): clear of a cut-out on the left in
-            // landscape, like the marks under the bars.
-            left: 12 + (_inline ? 0 : padding.left),
-            top: 10 + (_inline ? 0 : padding.top),
-            child: IgnorePointer(child: RoomRecordingBadge(room: _room.room, compact: true)),
-          )
-        else if (arrangement != ControlsArrangement.inline)
-          Positioned(
-            left: 16 + padding.left,
-            top: badgeTop,
-            child: GestureDetector(
-              key: const ValueKey('live-play-recording-mark'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.record),
-              child: RoomRecordingBadge(
-                room: _room.room,
-                showsRecording: arrangement != ControlsArrangement.landscape || _room.site.id == SiteIds.iptv,
-              ),
             ),
-          ),
-        RepaintBoundary(
-          child: AnimatedOpacity(
-            opacity: _controls ? 1 : 0,
-            duration: const Duration(milliseconds: 200),
-            child: IgnorePointer(
-              ignoring: !_controls || _controlsSettling,
-              child: MediaQuery.withClampedTextScaling(
-                maxScaleFactor: 1.3,
-                child: IconTheme(
-                  data: OnVideoColors.icons,
-                  // U.2g c5, c6: no bars while nothing plays (the state's
-                  // buttons are the way on); fullscreen keeps a reduced top
-                  // bar to leave it.
-                  child: ListenableSelector<bool>(
-                    listenable: _room,
-                    selector: () => pictureHasControls(_room.stage),
-                    builder: (context, controls, _) => Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        // The bars on the edges: on a picture lower than the
-                        // two (a 16:9 picture under 285 wide) their shades
-                        // overlap instead of overflowing (B09 c3).
-                        if (!_locked && (controls || arrangement != ControlsArrangement.inline))
-                          Positioned(
-                            left: 0,
-                            top: 0,
-                            right: 0,
-                            child: PlayerTopBar(
-                              actions: controls ? actions : actions.reducedCopy(),
-                              showStatus: _controls && !_locked,
-                            ),
-                          ),
-                        if (!_locked && controls) Positioned(left: 0, right: 0, bottom: 0, child: bottomBar),
-                        if (!_locked && controls && _room.isArchive)
-                          Positioned(
-                            left: padding.left,
-                            right: padding.right,
-                            bottom: padding.bottom + (portraitRows ? portraitRowHeight * 2 + 12 : controlBarHeight),
-                            child: RoomReplayTransport(
-                              controller: _room,
-                              immersive: arrangement != ControlsArrangement.inline || widget.replayActionsInBar,
-                              onInteract: _touch,
-                              onHolding: _onMenu,
-                            ),
-                          ),
-                        if (!_locked && controls && !_room.isArchive && rewind)
-                          Positioned(
-                            left: padding.left,
-                            right: padding.right,
-                            bottom: padding.bottom + (portraitRows ? portraitRowHeight * 2 + 12 : controlBarHeight),
-                            child: RoomLiveRewindBar(
-                              key: ValueKey('live-rewind-${_room.room.identityKey}'),
-                              session: _room.session,
-                              onInteract: _touch,
-                            ),
-                          ),
-                        if (!_locked && widget.edge != null)
-                          Positioned(right: 0, top: 0, bottom: 0, child: Center(child: widget.edge)),
-                        // B-4: while locked the unlock button stays whatever
-                        // the room does (off the air, failed), or nothing
-                        // on screen could unlock it.
-                        if (lockable && (controls || _locked))
-                          Positioned(
-                            right: 20 + padding.right,
-                            top: 0,
-                            bottom: 0,
-                            child: Center(
-                              child: LockButton(locked: _locked, onPressed: _toggleLock),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+            if (portraitRows && widget.entryHint && _hintEpoch > 0)
+              PortraitEntryHint(
+                key: ValueKey('hint-$_hintEpoch'),
+                bottom: padding.bottom + 8 + portraitRowHeight * 2 + 16,
               ),
-            ),
-          ),
-        ),
-        if (portraitRows && widget.entryHint && _hintEpoch > 0)
-          PortraitEntryHint(key: ValueKey('hint-$_hintEpoch'), bottom: padding.bottom + 8 + portraitRowHeight * 2 + 16),
-      ],
+          ],
+        );
+      },
     );
     return ColoredBox(
       color: OnVideoColors.ground,

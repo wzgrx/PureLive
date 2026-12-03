@@ -137,7 +137,7 @@ bool Entry(const std::string& value, std::string* origin) {
     return true;
   }
   if (query) return false;
-  if (*origin == "https://www.tiktok.com") return path == "/live" ||
+  if (*origin == "https://www.tiktok.com") return path == "/explore" || path == "/live" ||
       std::regex_match(path, std::regex("/live/category/[a-z0-9_-]{1,64}")) ||
       std::regex_match(path, std::regex("/@[A-Za-z0-9_.]{1,24}/live"));
   if (*origin == "https://www.douyin.com") return path == "/jingxuan" || path == "/discover" ||

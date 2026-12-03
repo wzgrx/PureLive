@@ -52,9 +52,32 @@ final class WallGeometry {
     double height = double.infinity,
     double gap = 3,
     double padding = 3,
+    bool fillAvailable = false,
   }) {
     if (layout == MultiviewLayout.focus) {
-      return WallGeometry.focus(width: width, height: height, gap: gap, padding: padding);
+      final fitted = WallGeometry.focus(width: width, height: height, gap: gap, padding: padding);
+      if (!fillAvailable || !height.isFinite) return fitted;
+      final innerWidth = math.max<double>(0, width - padding * 2);
+      final innerHeight = math.max<double>(0, height - padding * 2);
+      if (fitted.railVertical) {
+        final mainWidth = math.max<double>(0, innerWidth - gap) * 3 / 4;
+        final railWidth = math.max<double>(0, innerWidth - gap - mainWidth);
+        return WallGeometry(
+          size: Size(width, height),
+          cells: [Rect.fromLTWH(padding, padding, mainWidth, innerHeight)],
+          rail: Rect.fromLTWH(padding + mainWidth + gap, padding, railWidth, innerHeight),
+          railVertical: true,
+          railExtent: (innerHeight + gap) / 3,
+        );
+      }
+      final mainHeight = math.max<double>(0, innerHeight - gap) * 3 / 4;
+      final railHeight = math.max<double>(0, innerHeight - gap - mainHeight);
+      return WallGeometry(
+        size: Size(width, height),
+        cells: [Rect.fromLTWH(padding, padding, innerWidth, mainHeight)],
+        rail: Rect.fromLTWH(padding, padding + mainHeight + gap, innerWidth, railHeight),
+        railExtent: (innerWidth + gap) / 3,
+      );
     }
     final shapes = switch (layout) {
       MultiviewLayout.single => const [(1, 1)],
@@ -63,6 +86,24 @@ final class WallGeometry {
       MultiviewLayout.vertical => const [(1, 4)],
       _ => const [(2, 2)],
     };
+    if (fillAvailable && height.isFinite) {
+      final (columns, rows) = shapes.first;
+      final cellWidth = math.max<double>(0, (width - padding * 2 - gap * (columns - 1)) / columns);
+      final cellHeight = math.max<double>(0, (height - padding * 2 - gap * (rows - 1)) / rows);
+      return WallGeometry(
+        size: Size(width, height),
+        cells: [
+          for (var row = 0; row < rows; row++)
+            for (var column = 0; column < columns; column++)
+              Rect.fromLTWH(
+                padding + column * (cellWidth + gap),
+                padding + row * (cellHeight + gap),
+                cellWidth,
+                cellHeight,
+              ),
+        ],
+      );
+    }
     (double, int, int)? best;
     for (final (columns, rows) in shapes) {
       final byWidth = (width - padding * 2 - gap * (columns - 1)) / columns;

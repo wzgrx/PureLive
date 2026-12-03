@@ -416,37 +416,16 @@ enum PackageKind {
   }
 }
 
-/// Download mirrors put in front of a GitHub download address (3.x
-/// `plugins/update.dart`; resumable ones first).
-const List<String> downloadMirrorPrefixes = [
-  'https://cdn.gh-proxy.org/',
-  'https://edgeone.gh-proxy.org/',
-  'https://hk.gh-proxy.org/',
-  'https://gh.noki.eu.org/',
-  'https://gh-proxy.com/',
-  'https://slink.ltd/',
-  'https://gh.catmak.name/',
-  'https://proxy.gitwarp.top/',
-  'https://github.ednovas.xyz/',
-  'https://ghproxy.monkeyray.net/',
-  'https://fastgit.cc/',
-  'https://ghfile.geekertao.top/',
-  'https://gh-proxy.org/',
-  'https://ghproxy.net/',
-  'https://wget.la/',
-  'https://git.yylx.win/',
-  'https://g.blfrp.cn/',
-];
+/// Retained API compatibility; built-in third-party download proxies are gone.
+const List<String> downloadMirrorPrefixes = [];
 
-/// The download sources of [url]: only the address itself with
-/// [githubOrigin], else every mirror and then the address (3.x
-/// `getMirrorUrls`).
+/// The canonical download source, for either stored [githubOrigin] value.
+/// The legacy preference remains readable without enabling removed proxies.
 List<String> downloadSources(String url, {required bool githubOrigin}) {
   final uri = updateDownloadUri(url);
   if (uri == null) return const [];
   final plain = uri.toString();
-  if (githubOrigin) return [plain];
-  return List.unmodifiable({for (final prefix in downloadMirrorPrefixes) '$prefix$plain', plain});
+  return List.unmodifiable([plain]);
 }
 
 /// At most [limit] distinct allowed attempts, retaining the canonical origin.
@@ -474,25 +453,26 @@ String currentUpdatePlatform() {
   return 'default';
 }
 
-/// Reads the update files from the repository through the mirrors (3.x
-/// `VersionUtil.checkUpdate` and `ReleaseHistoryRepository`).
+/// Reads update files from their official GitHub repository.
 class UpdateFeed {
-  /// A feed over [http]; [githubOrigin] reads GitHub only (setting
-  /// `useGitHubOriginForUpdates`), [now] stamps the addresses past caches.
-  new(this.http, {required this.githubOrigin, String? platform, DateTime Function()? now})
+  /// [githubOrigin] retains the stored preference's identity; both values use
+  /// official sources. `sourceUrls` injects deterministic offline source races
+  /// without adding automatic production mirrors. [now] bypasses stale caches.
+  new(this.http, {required this.githubOrigin, String? platform, DateTime Function()? now, this._sourceUrls})
     : platform = platform ?? currentUpdatePlatform(),
       _now = now ?? DateTime.now;
 
   /// Transport.
   final LiveHttp http;
 
-  /// Whether only GitHub itself is asked.
+  /// Legacy source preference, kept for persisted settings compatibility.
   final bool githubOrigin;
 
   /// The `platforms` key of `version.json`.
   final String platform;
 
   final DateTime Function() _now;
+  final List<Uri> Function(String path)? _sourceUrls;
   UpdateSnapshot? _lastSnapshot;
   int _generation = 0;
   bool _active = true;
@@ -519,7 +499,7 @@ class UpdateFeed {
 
   List<Uri> _sources(String path) {
     final stamp = '${_now().millisecondsSinceEpoch}';
-    final urls = githubOrigin ? [updateRepository.raw(path)] : updateRepository.mirrors(path);
+    final urls = _sourceUrls?.call(path) ?? updateRepository.mirrors(path);
     return [
       for (final url in urls) url.replace(queryParameters: {...url.queryParameters, 'ts': stamp}),
     ];
