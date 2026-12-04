@@ -76,12 +76,19 @@ final class ProtoMessage {
   /// The singular message [number]: every occurrence merged, or null when
   /// there is none.
   ProtoMessage? message(int number) {
-    final parts = [
-      for (final field in fields)
-        if (field.number == number && field.wireType == lengthDelimitedType) field.value as Uint8List,
-    ];
-    if (parts.isEmpty) return null;
-    return ProtoMessage.decode(parts.length == 1 ? parts.single : [for (final part in parts) ...part]);
+    Uint8List? single;
+    List<Uint8List>? parts;
+    for (final field in fields) {
+      if (field.number != number || field.wireType != lengthDelimitedType) continue;
+      final value = field.value as Uint8List;
+      if (single == null && parts == null) {
+        single = value;
+      } else {
+        (parts ??= [single!]).add(value);
+      }
+    }
+    if (single == null) return null;
+    return ProtoMessage.decode(parts == null ? single : [for (final part in parts) ...part]);
   }
 
   /// The repeated message [number], one per occurrence.

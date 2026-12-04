@@ -123,6 +123,7 @@ final class _Layer {
     EmoteTable emotes = EmoteTable.empty,
     EdgeInsets giftClearance = EdgeInsets.zero,
     Color? color,
+    Color? Function(LiveMessage message)? markedUserColor,
     Key? boundaryKey,
   }) => tester.pumpWidget(
     Directionality(
@@ -146,6 +147,7 @@ final class _Layer {
               emotes: emotes,
               giftClearance: giftClearance,
               color: color,
+              markedUserColor: markedUserColor,
             ),
           ),
         ),
@@ -200,6 +202,128 @@ void main() {
       await tester.pump();
       expect(layer.state.rectOf(current), isNotNull);
       expect(layer.state.flyingCount, 1);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await layer.close();
+    }
+  });
+
+  testWidgets('D04.4: a waiting emoticon keeps no ticker until it loads, then it enters at once', (tester) async {
+    final previous = AppImageCache.manager;
+    addTearDown(() => AppImageCache.manager = previous);
+    final service = _BlockedImageService(_animatedGif);
+    AppImageCache.manager = CacheManager(
+      Config('waiting-emote', repo: NonStoringObjectProvider(), fileSystem: MemoryCacheSystem(), fileService: service),
+    );
+    const url = 'https://emotes.example/waiting.gif';
+    final layer = _Layer(tester);
+    try {
+      await layer.pump(emotes: EmoteTable.of(const {'[wait]': (asset: '', url: url)}));
+      final message = _chat('好[wait]');
+      layer.messages.add(message);
+      await tester.pump();
+      expect(layer.state.pendingCount, 1);
+      expect(
+        tester.binding.transientCallbackCount,
+        0,
+        reason: 'an emoticon still downloading must not keep the layer painting at 60 Hz',
+      );
+      expect(layer.state.rectOf(message), isNull);
+      await layer.run(60, 1);
+      expect(
+        layer.state.pendingCount,
+        1,
+        reason: 'the message waits for its picture, it does not expire inside a second',
+      );
+      expect(tester.binding.transientCallbackCount, 0, reason: 'no picture, no frames');
+      service.released.complete();
+      for (var i = 0; i < 20 && layer.state.rectOf(message) == null; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+      expect(layer.state.rectOf(message), isNotNull, reason: 'the picture arrived and the danmaku flies at once');
+      expect(layer.state.pendingCount, 0);
+      expect(service.requests, 1);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await layer.close();
+      await tester.pump(const Duration(seconds: 11));
+    }
+  });
+
+  testWidgets('3.x lanes: a slow chat stacks up in its lane instead of stepping down diagonally', (tester) async {
+    final layer = _Layer(tester);
+    try {
+      await layer.pump();
+      final first = _chat('第一条');
+      layer.messages.add(first);
+      await tester.pump();
+      final firstRect = layer.rect(first);
+      // A lane takes another one once its last is its own width plus
+      // `laneGap` in, and that takes `room / speed` seconds.
+      final room = (firstRect.width + DanmakuOverlayState.laneGap) / const DanmakuLook().speed;
+      await layer.run(60, room + 0.2);
+      final second = _chat('第二条');
+      layer.messages.add(second);
+      await tester.pump();
+      expect(layer.rect(second).top, firstRect.top, reason: 'the second goes right behind the first, in the same lane');
+      expect(layer.rect(second).left, greaterThan(layer.rect(first).left), reason: 'and behind it, not over it');
+      expect(layer.state.flyingCount, 2);
+      await layer.close();
+    } finally {
+      await layer.close();
+    }
+  });
+
+  testWidgets('3.x lanes: a lane takes the next one only after its last is its width plus laneGap in', (tester) async {
+    final layer = _Layer(tester);
+    try {
+      await layer.pump();
+      final first = _chat('第一条');
+      layer.messages.add(first);
+      await tester.pump();
+      final firstRect = layer.rect(first);
+      final second = _chat('第二条');
+      layer.messages.add(second);
+      await tester.pump();
+      expect(
+        layer.rect(second).top,
+        closeTo(firstRect.top + const DanmakuLook().lane, 0.5),
+        reason: 'right behind the first in time, the lane is still taken: the next one goes below',
+      );
+      final room = (firstRect.width + DanmakuOverlayState.laneGap) / const DanmakuLook().speed;
+      await layer.run(60, room + 0.1);
+      final third = _chat('第三条');
+      layer.messages.add(third);
+      await tester.pump();
+      expect(layer.rect(third).top, closeTo(firstRect.top, 0.5), reason: 'now the first lane has room again');
+      await layer.close();
+    } finally {
+      await layer.close();
+    }
+  });
+
+  testWidgets('D04.5: a standing danmaku paints once, then only when it expires', (tester) async {
+    final layer = _Layer(tester);
+    try {
+      await layer.pump();
+      final gift = _flyingGift('丁 送出 火箭 ×1', tier: LiveGiftTier.precious);
+      layer.messages.add(gift);
+      await tester.pump();
+      final rect = layer.rect(gift);
+      final paints = layer.state.paintCount;
+      await layer.run(60, 3.5);
+      expect(
+        layer.state.paintCount,
+        paints,
+        reason: 'a standing danmaku paints the same picture; 60 times a second it must not',
+      );
+      expect(layer.rect(gift), rect, reason: 'it stands still, so its frame is the same');
+      await layer.run(60, 1);
+      expect(layer.state.rectOf(gift), isNull, reason: 'gone after 4 s');
+      expect(layer.state.paintCount, paints + 1, reason: 'one frame clears it');
+      expect(layer.state.flyingCount, 0);
+      expect(tester.binding.transientCallbackCount, 0, reason: 'nothing is left, so no ticker runs');
       expect(tester.takeException(), isNull);
     } finally {
       await layer.close();
@@ -618,7 +742,9 @@ void main() {
       await tester.pump();
     }
     expect(layer.state.rectOf(message), isNotNull);
-    await tester.pump(const Duration(seconds: 1));
+    // One second of display frames, not one frame a second later: a gap
+    // that size is a stall now, and the clocks pause through it (D04.6).
+    await layer.run(60, 1);
     expect(await _colourAt(tester, boundary, layer.rect(message).center), 0x0000ff);
     expect(layer.state.emoteResources['frames'], 2);
     await layer.close();
@@ -1023,6 +1149,231 @@ void main() {
 
     test('the frame: thicker for a precious gift, so the tiers differ without their colour', () {
       expect(giftFrameWidth(LiveGiftTier.precious), greaterThan(giftFrameWidth(LiveGiftTier.valuable)));
+    });
+  });
+
+  testWidgets('a new look lays the lanes out again: no lane index carried over', (tester) async {
+    final layer = _Layer(tester);
+    try {
+      await layer.pump(height: 260);
+      layer.messages.add(_chat('原来的字号'));
+      await tester.pump();
+      final builds = layer.state.laneBuilds;
+      expect(builds, 1);
+      // 260 / 25 and 260 / 26 are both ten lanes: the count alone would not
+      // take the index again, the look has to.
+      await layer.pump(height: 260, look: const DanmakuLook(laneHeight: 25));
+      final next = _chat('新的字号');
+      layer.messages.add(next);
+      await tester.pump();
+      expect(layer.state.laneBuilds, builds + 1, reason: 'the lanes are worked out for the look in force');
+      expect(layer.state.rectOf(next), isNotNull);
+      final tall = const DanmakuLook(laneHeight: 25).lane;
+      expect(layer.rect(next).top % tall, lessThan(tall), reason: 'laid out on the new lanes');
+    } finally {
+      await layer.close();
+    }
+  });
+
+  group('A08.14: the counters that decide whether anything enters', () {
+    testWidgets('a retraction that empties the waiting queue does not stop the next ones entering', (tester) async {
+      final previous = AppImageCache.manager;
+      addTearDown(() => AppImageCache.manager = previous);
+      final service = _BlockedImageService(_animatedGif);
+      AppImageCache.manager = CacheManager(
+        Config(
+          'unready-retract',
+          repo: NonStoringObjectProvider(),
+          fileSystem: MemoryCacheSystem(),
+          fileService: service,
+        ),
+      );
+      const url = 'https://emotes.example/blocked.gif';
+      final layer = _Layer(tester);
+      try {
+        await layer.pump(emotes: EmoteTable.of(const {'[wait]': (asset: '', url: url)}));
+        final blocked = _chat('好[wait]', id: 'b1');
+        layer.messages.add(blocked);
+        await tester.pump();
+        expect(layer.state.pendingCount, 1);
+        expect(layer.state.rectOf(blocked), isNull);
+        layer.retractions.add(const LiveRetraction.message('b1'));
+        await tester.pump();
+        expect(layer.state.pendingCount, 0);
+        final next = _chat('撤回之后来的');
+        layer.messages.add(next);
+        await tester.pump();
+        await layer.run(60, 0.1);
+        expect(layer.state.rectOf(next), isNotNull, reason: 'one unready left counted blocks every entry for good');
+        service.released.complete();
+      } finally {
+        await layer.close();
+        await tester.pump(const Duration(seconds: 11));
+      }
+    });
+
+    testWidgets('pausing empties the waiting queue; playing again still lets the next one in', (tester) async {
+      final previous = AppImageCache.manager;
+      addTearDown(() => AppImageCache.manager = previous);
+      final service = _BlockedImageService(_animatedGif);
+      AppImageCache.manager = CacheManager(
+        Config(
+          'unready-pause',
+          repo: NonStoringObjectProvider(),
+          fileSystem: MemoryCacheSystem(),
+          fileService: service,
+        ),
+      );
+      const url = 'https://emotes.example/blocked.gif';
+      final layer = _Layer(tester);
+      try {
+        await layer.pump(emotes: EmoteTable.of(const {'[wait]': (asset: '', url: url)}));
+        layer.messages.add(_chat('好[wait]'));
+        await tester.pump();
+        expect(layer.state.pendingCount, 1);
+        await layer.pump(running: false);
+        expect(layer.state.pendingCount, 0);
+        await layer.pump();
+        final next = _chat('继续播放之后来的');
+        layer.messages.add(next);
+        await tester.pump();
+        await layer.run(60, 0.1);
+        expect(layer.state.rectOf(next), isNotNull, reason: 'the pause dropped its unready count too');
+        service.released.complete();
+      } finally {
+        await layer.close();
+        await tester.pump(const Duration(seconds: 11));
+      }
+    });
+
+    testWidgets('the marked user is looked up once per message, not once per use', (tester) async {
+      var calls = 0;
+      final layer = _Layer(tester);
+      try {
+        await layer.pump(
+          markedUserColor: (message) {
+            calls++;
+            return const Color(0xFF00FF00);
+          },
+        );
+        layer.messages.add(_chat('标记的用户'));
+        await tester.pump();
+        expect(calls, 1, reason: 'the star and the ink share the one lookup');
+        expect(layer.state.lastTextStyle!.color, const Color(0xFF00FF00));
+      } finally {
+        await layer.close();
+      }
+    });
+  });
+
+  group('A08.13: the recorded pictures: two generations, sized by the setting', () {
+    /// Feeds [count] never-seen messages, a busy chat, then the hot one again.
+    Future<void> burst(WidgetTester tester, _Layer layer, int count) async {
+      for (var i = 0; i < count; i++) {
+        layer.messages.add(_chat('一句话$i'));
+        await tester.pump();
+        await layer.run(60, 0.12);
+      }
+    }
+
+    testWidgets('"同屏最大弹幕条数" 96 keeps twice as many (192): 150 never-seen words do not drop the hot one', (
+      tester,
+    ) async {
+      final layer = _Layer(tester);
+      try {
+        await layer.pump(maxVisible: 96);
+        layer.messages.add(_chat('666'));
+        await tester.pump();
+        expect(layer.state.recordCount, 1);
+        await burst(tester, layer, 150);
+        final records = layer.state.recordCount;
+        expect(records, greaterThanOrEqualTo(151), reason: 'each never-seen one is recorded once');
+        layer.messages.add(_chat('666'));
+        await tester.pump();
+        expect(layer.state.recordCount, records, reason: '192 kept = 2 × 96 on screen: still there');
+      } finally {
+        await layer.close();
+      }
+    });
+
+    testWidgets('a small setting keeps at least 96: 70 never-seen words do not drop the hot one', (tester) async {
+      final layer = _Layer(tester);
+      try {
+        await layer.pump(maxVisible: 20);
+        layer.messages.add(_chat('666'));
+        await tester.pump();
+        await burst(tester, layer, 70);
+        final records = layer.state.recordCount;
+        layer.messages.add(_chat('666'));
+        await tester.pump();
+        expect(layer.state.recordCount, records, reason: '2 × 20 is under the 96 floor');
+      } finally {
+        await layer.close();
+      }
+    });
+
+    testWidgets('turning the setting down drops pictures, never one the screen still draws', (tester) async {
+      final layer = _Layer(tester);
+      try {
+        await layer.pump(maxVisible: 120);
+        for (var i = 0; i < 80; i++) {
+          layer.messages.add(_chat('条目$i'));
+          await tester.pump();
+          await layer.run(60, 0.06);
+        }
+        expect(layer.state.flyingCount, greaterThan(20));
+        await layer.pump(maxVisible: 10);
+        await layer.run(60, 0.3);
+        await layer.pump(maxVisible: 120);
+        await layer.run(60, 0.1);
+        expect(tester.takeException(), isNull, reason: 'a freed picture must not reach the canvas');
+        expect(layer.state.flyingCount, greaterThan(20));
+      } finally {
+        await layer.close();
+      }
+    });
+  });
+
+  group('D04.6: a window that loses focus', () {
+    testWidgets('a frame this late is a stall: the clocks pause instead of leaping', (tester) async {
+      final layer = _Layer(tester);
+      try {
+        await layer.pump();
+        final message = _chat('窗口失焦');
+        layer.messages.add(message);
+        await tester.pump();
+        await layer.run(60, 0.1);
+        final before = layer.rect(message);
+        final paints = layer.state.paintCount;
+        // The engine draws nothing for two seconds (an unfocused window), then
+        // one frame comes: 120 px/s would carry it 240 px to the right.
+        await tester.pump(const Duration(seconds: 2));
+        final after = layer.rect(message);
+        expect(after, isNotNull, reason: 'the two seconds did not expire it');
+        expect((after.left - before.left).abs(), lessThan(4), reason: 'the gap is not a step of the animation');
+        expect(layer.state.paintCount, greaterThan(paints), reason: 'the frame after the stall paints');
+      } finally {
+        await layer.close();
+      }
+    });
+
+    testWidgets('a window that comes back is painted again, whatever the gate says', (tester) async {
+      final layer = _Layer(tester);
+      try {
+        await layer.pump();
+        layer.messages.add(_flyingGift('礼物 x1', tier: LiveGiftTier.precious));
+        await tester.pump();
+        await layer.run(60, 0.2);
+        final paints = layer.state.paintCount;
+        // Only a standing gift is left: nothing moves, nothing enters, so the
+        // gate alone would keep the last raster — the trail a focus loss leaves.
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        expect(layer.state.paintCount, paints + 1, reason: 'coming back paints once');
+      } finally {
+        await layer.close();
+      }
     });
   });
 }

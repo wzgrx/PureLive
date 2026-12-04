@@ -189,6 +189,16 @@ void main() {
       expect(gate.accepts(_message(messageId: 'a'), now: now), isTrue);
     });
 
+    test('a rejected duplicate does not become the newest key', () {
+      final gate = DanmakuMessageGate(maxEntries: 2)
+        ..accepts(_message(messageId: 'a'), now: now)
+        ..accepts(_message(messageId: 'b'), now: now);
+      expect(gate.accepts(_message(messageId: 'a'), now: now), isFalse);
+      expect(gate.accepts(_message(messageId: 'c'), now: now), isTrue);
+      expect(gate.accepts(_message(messageId: 'b'), now: now), isFalse, reason: 'a, the oldest, went first');
+      expect(gate.accepts(_message(messageId: 'a'), now: now), isTrue);
+    });
+
     test('clear forgets everything (another room)', () {
       final message = _message(messageId: 'x');
       final gate = DanmakuMessageGate();

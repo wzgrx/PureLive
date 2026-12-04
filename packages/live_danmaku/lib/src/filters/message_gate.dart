@@ -82,11 +82,13 @@ final class DanmakuMessageGate {
                 null => '',
               }}';
     final window = hasStableId ? stableIdWindow : fallbackDuplicateWindow;
-    final previous = _seen.remove(key);
+    final previous = _seen[key];
     if (previous != null && receivedAt.difference(previous) <= window) {
-      _seen[key] = previous;
+      // A rejected duplicate keeps its first time and its place: the window
+      // does not slide, and it does not become the newest key.
       return false;
     }
+    _seen.remove(key);
     _seen[key] = receivedAt;
     final oldest = receivedAt.subtract(stableIdWindow);
     while (_seen.isNotEmpty && _seen.values.first.isBefore(oldest)) {

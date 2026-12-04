@@ -80,6 +80,9 @@ class PlayerGestureLayer extends StatefulWidget {
 class PlayerGestureLayerState extends State<PlayerGestureLayer> {
   GestureLevel? _showing;
   double _level = 0;
+
+  /// The level the bar shows; the drag writes it several times a frame.
+  final ValueNotifier<double> _levelShown = ValueNotifier(0);
   Timer? _hide;
   Timer? _save;
 
@@ -138,6 +141,7 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
     if (_sending case final id?) SchedulerBinding.instance.cancelFrameCallbackWithId(id);
     if (_unsent case final kind?) unawaited(_send(kind, _level));
     _hide?.cancel();
+    _levelShown.dispose();
     if (_save?.isActive ?? false) {
       _save!.cancel();
       unawaited(widget.controller.saveVolume());
@@ -147,10 +151,20 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
 
   void _show(GestureLevel kind, double level) {
     _hide?.cancel();
-    setState(() {
-      _showing = kind;
-      _level = level.clamp(0.0, 1.0);
-    });
+    final shown = level.clamp(0.0, 1.0);
+    // A drag moves several times a frame: only the level bar rebuilds then,
+    // through its own notifier, rather than the whole layer (the picture
+    // comes along for every setState otherwise).
+    if (_showing == kind) {
+      _level = shown;
+      _levelShown.value = shown;
+    } else {
+      setState(() {
+        _showing = kind;
+        _level = shown;
+      });
+      _levelShown.value = shown;
+    }
     _hide = Timer(const Duration(seconds: 1), () {
       if (mounted) setState(() => _showing = null);
     });
@@ -380,35 +394,44 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
         if (showing != null)
           IgnorePointer(
             child: Center(
-              child: DecoratedBox(
-                key: ValueKey('gesture-level-${showing.name}'),
-                decoration: BoxDecoration(color: OnVideoColors.panel, borderRadius: BorderRadius.circular(10)),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(gestureLevelIcon(showing, _level), color: OnVideoColors.foreground),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 100,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: _level,
-                            minHeight: 6,
-                            backgroundColor: OnVideoColors.track,
-                            color: OnVideoColors.foreground,
+              // Its own layer, and its only moving part is the level itself:
+              // a drag repaints this card, not the picture behind it.
+              child: RepaintBoundary(
+                key: const ValueKey('gesture-level-paint'),
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _levelShown,
+                  builder: (context, level, _) => DecoratedBox(
+                    key: ValueKey('gesture-level-${showing.name}'),
+                    decoration: BoxDecoration(color: OnVideoColors.panel, borderRadius: BorderRadius.circular(10)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(gestureLevelIcon(showing, level), color: OnVideoColors.foreground),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 100,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: LinearProgressIndicator(
+                                value: level,
+                                minHeight: 6,
+                                backgroundColor: OnVideoColors.track,
+                                color: OnVideoColors.foreground,
+                              ),
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${(level * 100).round()}%',
+                            key: const ValueKey('gesture-level-percent'),
+                            style: Theme.of(context).textTheme.bodyMedium?.emphasis.tabular
+                                .copyWith(color: OnVideoColors.foreground),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${(_level * 100).round()}%',
-                        style: Theme.of(context).textTheme.bodyMedium?.emphasis.tabular
-                            .copyWith(color: OnVideoColors.foreground),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),

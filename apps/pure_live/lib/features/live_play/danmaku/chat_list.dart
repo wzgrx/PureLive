@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
@@ -121,7 +122,14 @@ bool chatLineActionable(ChatLine line) =>
 /// when a scroll ends at the bottom or "N 条新弹幕" is pressed.
 class ChatList extends ConsumerStatefulWidget {
   /// Creates the list.
-  const new({required this.controller, this.onTouched, this.memory, this.buttonInset = 0, super.key});
+  const new({
+    required this.controller,
+    this.onTouched,
+    this.memory,
+    this.buttonInset = 0,
+    this.active = true,
+    super.key,
+  });
 
   /// The room.
   final LiveRoomController controller;
@@ -138,6 +146,13 @@ class ChatList extends ConsumerStatefulWidget {
   /// the newest line.
   final RoomViewMemory? memory;
 
+  /// Whether the list is on screen (its tab is the one shown, no details
+  /// cover it, the column is not folded away). Off screen it keeps the
+  /// feed's lines for the moment it comes back, but does not rebuild: a
+  /// busy room's list used to be rebuilt and repainted in frames nobody
+  /// looked at, in the budget the flying danmaku needed.
+  final bool active;
+
   @override
   ConsumerState<ChatList> createState() => _ChatListState();
 }
@@ -145,6 +160,17 @@ class ChatList extends ConsumerStatefulWidget {
 class _ChatListState extends ConsumerState<ChatList> {
   /// This close to the newest line the list is at the bottom.
   static const double _bottomSlack = 24;
+
+  /// The most often a burst hands the list the feed's lines (15 times a
+  /// second): a room sending 200 messages a second used to rebuild, lay out
+  /// and repaint the whole list in every frame, against the frame the flying
+  /// danmaku needed. Two lines or fewer since the last batch still show at
+  /// once, so a quiet room reads exactly as before.
+  static const Duration _leastBetween = Duration(milliseconds: 66);
+
+  /// Lines since the last batch from which the room counts as busy (two a
+  /// frame is already 120 a second at 60 Hz).
+  static const int _burst = 2;
 
   late final ScrollController _scroll;
 
@@ -166,6 +192,15 @@ class _ChatListState extends ConsumerState<ChatList> {
   int _seen = 0;
   int _removals = 0;
   EmoteTable _emotes = EmoteTable.empty;
+
+  /// Whether the list is on screen ([ChatList.active]).
+  late bool _active = widget.active;
+
+  /// The feed changed and the list has not been handed the lines yet.
+  bool _stale = false;
+
+  /// Waits out [_leastBetween] after a busy batch.
+  Timer? _flush;
 
   /// What the list shows of the room besides its lines.
   late _RoomFacts _facts;
@@ -200,14 +235,28 @@ class _ChatListState extends ConsumerState<ChatList> {
   @override
   void didUpdateWidget(ChatList oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (identical(oldWidget.controller, widget.controller)) return;
-    _detach(oldWidget.controller);
-    _following = true;
-    _attach(widget.controller);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      _detach(oldWidget.controller);
+      _following = true;
+      _attach(widget.controller);
+    }
+    if (widget.active != _active) {
+      _active = widget.active;
+      // Back on screen: the lines it missed in one batch, not one per frame.
+      if (_active && _stale) {
+        _flush?.cancel();
+        _flush = null;
+        // After the frame: the lines are the list's to show, not the build's.
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _active) _show();
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
+    _flush?.cancel();
     _detach(widget.controller);
     _scroll.dispose();
     _unseen.dispose();
@@ -259,12 +308,41 @@ class _ChatListState extends ConsumerState<ChatList> {
     if (facts != _facts) setState(() => _facts = facts);
   }
 
-  /// The feed changed (at most once a frame).
+  /// The feed changed (at most once a frame): the lines are handed to the
+  /// list now while the room is quiet, or in the next slice while it is
+  /// busy (see [_leastBetween]), and never while the list is off screen.
   void _onLines() {
     if (!mounted) return;
+    _stale = true;
+    _flushSoon();
+  }
+
+  /// Hands the list the feed's lines as soon as its budget allows: at once
+  /// while the room is quiet, in the next slice while it is busy.
+  void _flushSoon() {
+    if (!mounted || !_active || !_stale || _flush != null) return;
+    if (_feed.added - _seen < _burst) {
+      _show();
+      return;
+    }
+    // A busy room: one batch every [_leastBetween], between frames, while
+    // the flying danmaku is drawn — the list's rebuild and repaint land in
+    // frames of their own. The timer's own batch always shows, so the lines
+    // never wait behind a room that keeps sending.
+    _flush = Timer(_leastBetween, () {
+      _flush = null;
+      if (mounted && _active) _show();
+    });
+  }
+
+  /// Hands the list the lines of the feed (or of what it held).
+  void _show() {
+    if (!mounted || !_active) return;
+    _stale = false;
     final feed = _feed;
     if (_following) {
-      _shown.value = feed.lines;
+      final lines = feed.lines;
+      if (!identical(lines, _shown.value)) _shown.value = lines;
       _seen = feed.added;
       return;
     }
@@ -362,6 +440,9 @@ class _ChatListState extends ConsumerState<ChatList> {
   void _follow() {
     if (_following) return;
     setState(() => _following = true);
+    _flush?.cancel();
+    _flush = null;
+    _stale = false;
     _shown.value = _feed.lines;
     _seen = _feed.added;
     _unseen.value = 0;
@@ -479,15 +560,63 @@ class _ChatListState extends ConsumerState<ChatList> {
         ?hint,
         Expanded(
           key: const ValueKey('live-play-chat-body'),
-          child: ValueListenableBuilder<List<ChatLine>>(
-            valueListenable: _shown,
-            builder: (context, lines, _) =>
-                _content(style, lines, names: names, yuan: yuan, sizing: sizing, marks: marks),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ValueListenableBuilder<List<ChatLine>>(
+                  valueListenable: _shown,
+                  builder: (context, lines, _) =>
+                      _content(style, lines, names: names, yuan: yuan, sizing: sizing, marks: marks),
+                ),
+              ),
+              // Beside the list rather than inside it: a batch of lines
+              // rebuilds and repaints the list, and the button (a layer of
+              // its own) is left alone; the count alone updates it.
+              if (!_following)
+                Positioned(
+                  right: 12 + widget.buttonInset,
+                  bottom: 12,
+                  child: ValueListenableBuilder<List<ChatLine>>(
+                    valueListenable: _shown,
+                    builder: (context, lines, button) =>
+                        _showsList(lines) ? (button ?? const SizedBox.shrink()) : const SizedBox.shrink(),
+                    child: _newMessages(Theme.of(context).colorScheme),
+                  ),
+                ),
+            ],
           ),
         ),
       ],
     );
   }
+
+  /// Whether [lines] leave the list itself on screen; only then is the way
+  /// back to its bottom worth offering (the empty states replace it).
+  bool _showsList(List<ChatLine> lines) =>
+      lines.any((line) => line.kind != ChatLineKind.system) || _emptyState(lines) == null;
+
+  /// "N 条新弹幕" / "回到底部", the way back to the newest line.
+  Widget _newMessages(ColorScheme scheme) => RepaintBoundary(
+    // Its own layer, and its own text: the count changes with every batch of
+    // lines while nothing else about the button does.
+    key: const ValueKey('live-play-new-messages-paint'),
+    child: FilledButton.icon(
+      key: const ValueKey('live-play-new-messages'),
+      style: FilledButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      icon: const Icon(AppIcons.newMessages, size: 18),
+      label: ValueListenableBuilder<int>(
+        valueListenable: _unseen,
+        builder: (context, unseen, _) =>
+            Text(unseen > 0 ? i18n('danmaku_new_messages', args: {'count': '$unseen'}) : i18n('scroll_to_bottom')),
+      ),
+      onPressed: _toBottom,
+    ),
+  );
 
   Widget _content(
     ChatListStyle style,
@@ -504,67 +633,48 @@ class _ChatListState extends ConsumerState<ChatList> {
       if (empty != null) return empty;
     }
     final count = lines.length;
-    final scheme = Theme.of(context).colorScheme;
     final controller = widget.controller;
     final room = GiftLineRoom(platform: controller.site.id, streamer: controller.room.nick);
     return Listener(
       onPointerDown: (_) => widget.onTouched?.call(),
-      child: Stack(
-        children: [
-          NotificationListener<ScrollNotification>(
-            onNotification: _onScrollNotification,
-            child: ListView.builder(
-              key: const ValueKey('live-play-chat'),
-              controller: _scroll,
-              // B08: the newest line is index 0 at the bottom; new lines
-              // come in under the others without a jump.
-              reverse: true,
-              padding: EdgeInsets.symmetric(horizontal: style == ChatListStyle.card ? 6 : 16, vertical: 6),
-              itemCount: count,
-              // Nothing in a line is worth keeping off screen, and the
-              // keep-alive wrappers were built again for every line on
-              // every new batch (3.x turned them off too).
-              addAutomaticKeepAlives: false,
-              // A line keeps its element when lines come in under it.
-              findChildIndexCallback: (key) {
-                if (key is! ValueKey<int>) return null;
-                final at = _indexOfId(lines, key.value);
-                return at < 0 ? null : count - 1 - at;
-              },
-              itemBuilder: (context, index) => _view(
-                lines[count - 1 - index],
-                style,
-                names: names,
-                room: room,
-                yuan: yuan,
-                sizing: sizing,
-                marks: marks,
-              ),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScrollNotification,
+        // Its own layer: a line coming in repaints this list, not the
+        // picture, the flying danmaku and the strip above it.
+        child: RepaintBoundary(
+          key: const ValueKey('live-play-chat-paint'),
+          child: ListView.builder(
+            key: const ValueKey('live-play-chat'),
+            controller: _scroll,
+            // B08: the newest line is index 0 at the bottom; new lines
+            // come in under the others without a jump.
+            reverse: true,
+            // No line off screen is worth building or laying out: the
+            // default 250 px built four to eight lines nobody saw.
+            scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+            padding: EdgeInsets.symmetric(horizontal: style == ChatListStyle.card ? 6 : 16, vertical: 6),
+            itemCount: count,
+            // Nothing in a line is worth keeping off screen, and the
+            // keep-alive wrappers were built again for every line on
+            // every new batch (3.x turned them off too).
+            addAutomaticKeepAlives: false,
+            // A line keeps its element when lines come in under it.
+            findChildIndexCallback: (key) {
+              if (key is! ValueKey<int>) return null;
+              final at = _indexOfId(lines, key.value);
+              return at < 0 ? null : count - 1 - at;
+            },
+            itemBuilder: (context, index) => _view(
+              lines[count - 1 - index],
+              style,
+              names: names,
+              room: room,
+              yuan: yuan,
+              sizing: sizing,
+              marks: marks,
             ),
           ),
-          if (!_following)
-            Positioned(
-              right: 12 + widget.buttonInset,
-              bottom: 12,
-              child: FilledButton.icon(
-                key: const ValueKey('live-play-new-messages'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  backgroundColor: scheme.primary,
-                  foregroundColor: scheme.onPrimary,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-                icon: const Icon(AppIcons.newMessages, size: 18),
-                label: ValueListenableBuilder<int>(
-                  valueListenable: _unseen,
-                  builder: (context, unseen, _) => Text(
-                    unseen > 0 ? i18n('danmaku_new_messages', args: {'count': '$unseen'}) : i18n('scroll_to_bottom'),
-                  ),
-                ),
-                onPressed: _toBottom,
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
