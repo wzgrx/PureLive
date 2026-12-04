@@ -274,6 +274,17 @@ const List<String> _withKick = [
 
 /// Settings v4 added (no 3.x key) and their defaults, with the task.
 const Map<String, Object> newInV4 = {
+  'danmakuConnectionManaged': false,
+  'danmakuConnectionRetryEnabled': false,
+  'danmakuConnectionRetryCount': 3,
+  'danmakuConnectionRetrySeconds': 15,
+  'danmakuConnectionPeriodicEnabled': false,
+  'danmakuConnectionPeriodicSeconds': 600,
+  'danmakuConnectionCountdownEnabled': false,
+  'danmakuConnectionCountdownSeconds': 600,
+  'danmakuConnectionDailyEnabled': false,
+  'danmakuConnectionDailyMinute': 0,
+
   'autoSwitchCandidateLimit': 20, // V02.98: zero is all current candidates, default remains bounded.
   'roomLiveOpenPolicy': <String, Object?>{'order': 'forward', 'keyword': '', 'priorityTag': '', 'holdSeconds': 30},
   'localWatchJournalEnabled': false, // A09.17: collection is opt-in and local.
@@ -408,6 +419,11 @@ const Map<String, Object> newInV4 = {
 /// The range of every number setting: 3.x's clamps on start and on a backup
 /// import, which are also its settings pages' sliders. Null: no bound.
 const Map<String, (num?, num?)> ranges = {
+  'danmakuConnectionRetryCount': (1, 20),
+  'danmakuConnectionRetrySeconds': (5, 300),
+  'danmakuConnectionPeriodicSeconds': (60, 86400),
+  'danmakuConnectionCountdownSeconds': (10, 86400),
+  'danmakuConnectionDailyMinute': (0, 1439),
   'autoRefreshTime': (null, null), // 3.x never read it
   'asmrSleepMinutes': (1, 525600),
   'autoSwitchCandidateLimit': (0, 10000),

@@ -11,6 +11,7 @@ import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_focusable.dart';
 import 'package:pure_live/tv/widgets/tv_room_card.dart';
+import 'package:pure_live/tv/widgets/tv_video_frame_capture.dart';
 
 /// The room's state over the picture: entering, buffering, offline, failed
 /// or restricted, with what OK does (pure_live_TV's placeholders).
@@ -176,6 +177,10 @@ class TvRoomControls extends StatelessWidget {
     required this.onList,
     this.onSuperChat,
     this.onGain,
+    this.captureAction,
+    this.captureFocus,
+    this.onCapture,
+    this.onCaptureFocus,
     this.firstButton,
     super.key,
   });
@@ -213,6 +218,18 @@ class TvRoomControls extends StatelessWidget {
 
   /// Opens the room's persistent signed gain setting.
   final VoidCallback? onGain;
+
+  /// Page-owned original-frame command; absent in old standalone previews.
+  final TvVideoFrameCaptureAction? captureAction;
+
+  /// Stable remote target for the capture action.
+  final FocusNode? captureFocus;
+
+  /// Captures through the page's current-source fence.
+  final VoidCallback? onCapture;
+
+  /// Renews the page's controls timeout when the action is focused.
+  final ValueChanged<bool>? onCaptureFocus;
 
   /// Opens active super chats; null when there are none or the entry is off.
   final VoidCallback? onSuperChat;
@@ -338,6 +355,20 @@ class TvRoomControls extends StatelessWidget {
                     onTap: onRefresh,
                   ),
                 ),
+                if (captureAction != null && onCapture != null)
+                  _gap(
+                    scale,
+                    TvVideoFrameCaptureButton(
+                      buttonKey: const ValueKey('tv-room-capture-frame'),
+                      action: captureAction!,
+                      session: controller.session,
+                      ready:
+                          controller.stage == RoomStage.playing && !controller.switching && !controller.switchingLine,
+                      focusNode: captureFocus,
+                      onFocusChange: onCaptureFocus,
+                      onCapture: onCapture!,
+                    ),
+                  ),
                 if (onGain != null)
                   _gap(
                     scale,

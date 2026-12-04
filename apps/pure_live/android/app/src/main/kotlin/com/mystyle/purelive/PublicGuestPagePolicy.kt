@@ -29,9 +29,21 @@ internal object PublicGuestPagePolicy {
                 Regex("/video/[0-9]{1,20}").matches(path))
             "www.kuaishou.com" -> uri.query == null && (path == "/brilliant" ||
                 Regex("/short-video/[A-Za-z0-9_-]{1,64}").matches(path))
+            "www.instagram.com" -> uri.query == null && instagramPathAllowed(path)
             else -> false
         }
         return if (allowed) "https://${uri.host}" else null
+    }
+
+    private fun instagramPathAllowed(path: String): Boolean {
+        val normalized = path.removeSuffix("/")
+        if (normalized == "/explore" || normalized == "/popular") return true
+        if (normalized.startsWith("/reel/")) return Regex("[A-Za-z0-9_-]{1,64}").matches(normalized.removePrefix("/reel/"))
+        if (!normalized.startsWith("/popular/")) return false
+        val keyword = normalized.removePrefix("/popular/")
+        return keyword.isNotEmpty() && keyword.trim() == keyword && keyword.codePointCount(0, keyword.length) <= 128 &&
+            keyword != "." && keyword != ".." && keyword.first().code != 0xfeff && keyword.last().code != 0xfeff &&
+            keyword.none { it.code < 32 || it.code == 127 || it.code == 0xfeff || it.code in setOf(35, 37, 47, 63, 92) }
     }
 
     fun sameOrigin(value: String?, origin: String): Boolean {

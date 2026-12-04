@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
@@ -32,11 +33,15 @@ class TvRoomGrid extends ConsumerStatefulWidget {
     this.onOpen,
     this.actions,
     this.detail,
+    this.captionBuilder,
+    this.captionExtentFor,
+    this.minCaptionWidth = 0,
     this.numbered = false,
     this.showPlatform = false,
     this.showFollowed = true,
     super.key,
-  });
+  }) : assert(captionBuilder == null || captionExtentFor != null, 'A caption requires its measured extent'),
+       assert(minCaptionWidth >= 0, 'Caption width cannot be negative');
 
   /// The rooms, in order.
   final List<LiveRoom> rooms;
@@ -59,6 +64,15 @@ class TvRoomGrid extends ConsumerStatefulWidget {
 
   /// The detail of a card (history: when it was watched).
   final String? Function(LiveRoom room)? detail;
+
+  /// Optional per-room caption below the original card metadata.
+  final Widget Function(LiveRoom room)? captionBuilder;
+
+  /// Measures [captionBuilder] at its actual padded content width.
+  final double Function(double contentWidth)? captionExtentFor;
+
+  /// Preferred unwrapped caption width; only caption grids may reduce columns.
+  final double minCaptionWidth;
 
   /// Numbers the cards (IPTV channel lists).
   final bool numbered;
@@ -110,18 +124,29 @@ class TvRoomGridState extends ConsumerState<TvRoomGrid> {
     final scale = TvScale.of(context);
     final policy = watchAudiencePolicy(ref);
     final followed = ref.watch(followKeysProvider).value ?? const <String>{};
-    final columns = tvRoomColumns(watchSetting(ref, Settings.textScaleFactor));
+    final maxColumns = tvRoomColumns(watchSetting(ref, Settings.textScaleFactor));
     final crossSpacing = scale(watchSetting(ref, Settings.crossAxisSpacing) + 26);
     final mainSpacing = scale(watchSetting(ref, Settings.mainAxisSpacing) + 26);
     return LayoutBuilder(
       builder: (context, constraints) {
-        // The card's 16:9 cover over its two lines sets the cell's shape.
+        // Keep the original card when no caption is requested. Local history
+        // reserves independently measured room timestamps instead of title space.
+        var columns = maxColumns;
+        if (widget.captionBuilder != null && widget.minCaptionWidth > 0) {
+          final minimumWidth = widget.minCaptionWidth + scale.px(24);
+          columns = ((constraints.maxWidth - scale.px(24) + crossSpacing) / (minimumWidth + crossSpacing))
+              .floor()
+              .clamp(1, maxColumns);
+        }
         final width = (constraints.maxWidth - scale.px(24) - crossSpacing * (columns - 1)) / columns;
+        final captionExtent = widget.captionBuilder == null
+            ? 0.0
+            : widget.captionExtentFor!(math.max(1, width - scale.px(24)));
         return TvGrid(
           key: _grid,
           itemCount: widget.rooms.length,
           columns: columns,
-          aspectRatio: width > 0 ? width / TvRoomCard.heightFor(width, scale) : 1.2,
+          aspectRatio: width > 0 ? width / TvRoomCard.heightFor(width, scale, captionExtent: captionExtent) : 1.2,
           crossSpacing: crossSpacing,
           mainSpacing: mainSpacing,
           onEndReached: widget.onEndReached,
@@ -138,6 +163,8 @@ class TvRoomGridState extends ConsumerState<TvRoomGrid> {
               showPlatform: widget.showPlatform,
               channelNumber: widget.numbered ? index + 1 : null,
               detail: widget.detail?.call(room),
+              caption: widget.captionBuilder?.call(room),
+              captionExtent: captionExtent,
               onTap: () => unawaited(_open(room, index)),
               onLongPress: () => _menu(room),
             );

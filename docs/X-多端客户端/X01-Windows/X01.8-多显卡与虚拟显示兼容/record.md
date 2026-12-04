@@ -1,0 +1,7 @@
+# 开发记录
+
+2026-12-04：最终freeze前读到新327，暂停启动新的完整门禁，先拆分数据库和多显卡反馈。两原附件已下载核hash，源码范围仍在原独立分支；原已审源码收据保留。
+
+原发布源5149/5152已按Flutter返回的IDXGIAdapter创建播放器device，相关renderer/mailbox源码相同。Root/A核发布portable、SDK DLL字节与PDB GUID/age，偏移仅到abort.cpp77；缺原始栈，不能据此认定特定GPU/驱动故障。另针对Signal HRESULT/UINT64_MAX完成值的已知同步契约缺口授权最小故障状态保护及真实WARP注入，未操作用户驱动或全局GPU偏好。
+
+WARP故障三条真实red和正常pending控制后，同生产ProducerCommit四模式实际全绿。私有旧正控先缺utils.h、后缺正式UNICODE宏的编译错误均原样保留，不冒产品失败；按正式配置修正后无testing宏的mailbox resize、renderer dimensions、release hooks三项实际0，当前VideoOutput对象单独新编译且记录hash。未链接完整Flutter正常客户端、未操作原GPU/VDD，后续成品仍须fresh重编。

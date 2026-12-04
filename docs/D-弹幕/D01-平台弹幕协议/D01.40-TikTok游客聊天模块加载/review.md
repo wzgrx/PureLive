@@ -1,0 +1,3 @@
+# 合并审查
+
+Root已回读同realm证据与loader，并指出等待acrawler后不得把旧descriptor用于新runtime，源码已补owner校验和相应回归。尚待当前安全诊断、真实文字消息正例及新完整门禁，不把订阅拒绝或失败提示当功能恢复。

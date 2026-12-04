@@ -15,6 +15,7 @@ import 'package:pure_live/app/platforms.dart';
 import 'package:pure_live/app/recording.dart';
 import 'package:pure_live/platform/native_http.dart';
 import 'package:pure_live/platform/xiaohongshu_guest.dart';
+import 'package:pure_live/shared/danmaku/managed_connection.dart';
 
 import 'support.dart';
 
@@ -47,6 +48,18 @@ final class _Fc2Socket implements SocketChannel {
   String? get closeReason => null;
 }
 
+// Production registries add the app policy; the native factory still has
+// exactly the original protocol/configuration and is checked below.
+DanmakuConnection _originalConnection(DanmakuRegistry registry, String platform) {
+  final connection = registry.connectionFor(platform);
+  if (connection is EmptyDanmakuConnection) return connection;
+  expect(connection, isA<ManagedDanmakuConnection>());
+  addTearDown(connection.close);
+  final original = (connection as ManagedDanmakuConnection).factory();
+  addTearDown(original.close);
+  return original;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -64,7 +77,10 @@ void main() {
     final sites = buildSiteRegistry(deps);
     final adapter = sites.of(SiteIds.xiaohongshu) as XiaohongshuSite;
     final registry = buildDanmakuRegistry(deps, sites);
-    final connection = registry.connectionFor(SiteIds.xiaohongshu) as XiaohongshuDanmakuConnection;
+    final managed = registry.connectionFor(SiteIds.xiaohongshu);
+    expect(managed, isA<ManagedDanmakuConnection>());
+    addTearDown(managed.close);
+    final connection = (managed as ManagedDanmakuConnection).factory() as XiaohongshuDanmakuConnection;
     addTearDown(connection.close);
     expect(adapter.roomApi, same(api));
     expect(connection.api, isA<XiaohongshuSite>());
@@ -197,7 +213,7 @@ void main() {
     final kick = sites.of(SiteIds.kick) as KickSite;
     expect(identical(kick.apiHttp, api), isTrue);
     expect(identical(kick.http, services.http), isTrue);
-    expect(services.danmaku.connectionFor(SiteIds.kick), isA<KickDanmakuConnection>());
+    expect(_originalConnection(services.danmaku, SiteIds.kick), isA<KickDanmakuConnection>());
   });
 
   test('danmaku: every platform with a connection, none for the blocked ones', () async {
@@ -217,12 +233,12 @@ void main() {
         if (!without.contains(id)) id,
     ]);
     expect(
-      danmaku.connectionFor(SiteIds.tiktok),
+      _originalConnection(danmaku, SiteIds.tiktok),
       WebViewXiaohongshuGuest.isAvailable ? isA<TikTokDanmakuConnection>() : isA<EmptyDanmakuConnection>(),
     );
-    expect(danmaku.connectionFor(SiteIds.cc), isA<CcDanmakuConnection>());
-    expect(danmaku.connectionFor(SiteIds.soop), isA<SoopDanmakuConnection>());
-    expect(danmaku.connectionFor(SiteIds.niconico), isA<NiconicoDanmakuConnection>());
+    expect(_originalConnection(danmaku, SiteIds.cc), isA<CcDanmakuConnection>());
+    expect(_originalConnection(danmaku, SiteIds.soop), isA<SoopDanmakuConnection>());
+    expect(_originalConnection(danmaku, SiteIds.niconico), isA<NiconicoDanmakuConnection>());
   });
 
   test('the proxy follows the app proxy settings at every request', () async {

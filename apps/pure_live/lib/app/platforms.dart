@@ -7,6 +7,8 @@ import 'package:live_media/live_media.dart';
 import 'package:live_net/live_net.dart';
 import 'package:live_store/live_store.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/danmaku/connection_health.dart';
+import 'package:pure_live/shared/danmaku/managed_connection.dart';
 
 /// The app proxy settings as live_net's [ProxyPolicy] (3.x
 /// `buildProxyDirective` over `enableAppProxy`, `appProxyHost`,
@@ -275,56 +277,65 @@ DanmakuRegistry buildDanmakuRegistry(PlatformDeps deps, SiteRegistry sites) {
   final generic = danmakuHandshake();
   // Only the platforms on dart:io's handshake take the plain one (Q03.1).
   SocketConnector? connector(String site) => genericDanmakuHandshakeSites.contains(site) ? generic : null;
-  return DanmakuRegistry({
-    SiteIds.bilibili: () => BilibiliDanmakuConnection(proxy: proxy, connector: connector(SiteIds.bilibili)),
-    SiteIds.douyu: () => DouyuDanmakuConnection(proxy: proxy, connector: connector(SiteIds.douyu)),
-    SiteIds.huya: () => HuyaDanmakuConnection(proxy: proxy, connector: connector(SiteIds.huya)),
-    if (deps.tiktokGuest case final guest?)
-      SiteIds.tiktok: () => TikTokDanmakuConnection(guest: guest, proxy: proxy, connector: connector(SiteIds.tiktok)),
-    if (deps.xiaohongshuGuest != null || deps.xiaohongshuRoomApi != null)
-      SiteIds.xiaohongshu: () => XiaohongshuDanmakuConnection(
-        api: sites.of(SiteIds.xiaohongshu) as XiaohongshuSite,
-        proxy: proxy,
-        connector: connector(SiteIds.xiaohongshu),
-      ),
-    // The room's DouyinDanmakuArgs carry `refresh` (B-5), set by DouyinSite.
-    SiteIds.douyin: () => DouyinDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.douyin)),
-    SiteIds.kuaishou: () => KuaishouDanmakuConnection(http: http),
-    SiteIds.twitch: () => TwitchDanmakuConnection(proxy: proxy, connector: connector(SiteIds.twitch)),
-    // B-6: SOOP's chat follows the app proxy (CONNECT tunnel). Its own
-    // case-preserving handshake: its edge does not answer dart:io's
-    // lower-case headers (Q03.1), so never the generic connector.
-    SiteIds.cc: () => CcDanmakuConnection(proxy: proxy, connector: generic),
-    SiteIds.soop: () => SoopDanmakuConnection(proxy: proxy),
-    SiteIds.yy: YyDanmakuConnection.new,
-    SiteIds.acfun: () => AcfunDanmakuConnection(proxy: proxy, connector: connector(SiteIds.acfun)),
-    SiteIds.picarto: () => PicartoDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.picarto)),
-    SiteIds.twitcasting: () =>
-        TwitcastingDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.twitcasting)),
-    SiteIds.missevan: () => MissevanDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.missevan)),
-    SiteIds.kilakila: () => KilakilaDanmakuConnection(proxy: proxy, connector: connector(SiteIds.kilakila)),
-    SiteIds.niconico: () => NiconicoDanmakuConnection(site: sites.of(SiteIds.niconico) as NiconicoSite),
-    SiteIds.showroom: () => ShowroomDanmakuConnection(proxy: proxy, connector: connector(SiteIds.showroom)),
-    SiteIds.chzzk: () => ChzzkDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.chzzk)),
-    // M5.34: Kick's Pusher socket is not behind Kick's Cloudflare; dart:io works.
-    SiteIds.kick: () => KickDanmakuConnection(proxy: proxy, connector: connector(SiteIds.kick)),
-    // B-13: "显示全部聊天" is read at every connect (C01.6: a change reconnects).
-    SiteIds.youtube: () =>
-        YouTubeDanmakuConnection(http: http, allChatOf: () => settings.get(Settings.youtubeShowAllChat)),
-    SiteIds.bigo: () => BigoDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.bigo)),
-    SiteIds.pandaLive: () =>
-        PandaLiveDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.pandaLive)),
-    SiteIds.fc2Live: () => Fc2LiveDanmakuConnection(http: http, proxy: proxy),
-    SiteIds.steamBroadcast: () => SteamBroadcastDanmakuConnection(http: http),
-    SiteIds.jdLive: () => JdLiveDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.jdLive)),
-    SiteIds.kugouLive: () =>
-        KugouLiveDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.kugouLive)),
-    SiteIds.baiduLive: () => BaiduLiveDanmakuConnection(http: http),
-    SiteIds.sixRoom: () => SixRoomDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.sixRoom)),
-    SiteIds.lookLive: () => LookLiveDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.lookLive)),
-    SiteIds.seventeenLive: () =>
-        SeventeenLiveDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.seventeenLive)),
-  });
+  final hub = DanmakuConnectionHub();
+  final registry = DanmakuRegistry(
+    {
+      SiteIds.bilibili: () => BilibiliDanmakuConnection(proxy: proxy, connector: connector(SiteIds.bilibili)),
+      SiteIds.douyu: () => DouyuDanmakuConnection(proxy: proxy, connector: connector(SiteIds.douyu)),
+      SiteIds.huya: () => HuyaDanmakuConnection(proxy: proxy, connector: connector(SiteIds.huya)),
+      if (deps.tiktokGuest case final guest?)
+        SiteIds.tiktok: () => TikTokDanmakuConnection(guest: guest, proxy: proxy, connector: connector(SiteIds.tiktok)),
+      if (deps.xiaohongshuGuest != null || deps.xiaohongshuRoomApi != null)
+        SiteIds.xiaohongshu: () => XiaohongshuDanmakuConnection(
+          api: sites.of(SiteIds.xiaohongshu) as XiaohongshuSite,
+          proxy: proxy,
+          connector: connector(SiteIds.xiaohongshu),
+        ),
+      // The room's DouyinDanmakuArgs carry `refresh` (B-5), set by DouyinSite.
+      SiteIds.douyin: () => DouyinDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.douyin)),
+      SiteIds.kuaishou: () => KuaishouDanmakuConnection(http: http),
+      SiteIds.twitch: () => TwitchDanmakuConnection(proxy: proxy, connector: connector(SiteIds.twitch)),
+      // B-6: SOOP's chat follows the app proxy (CONNECT tunnel). Its own
+      // case-preserving handshake: its edge does not answer dart:io's
+      // lower-case headers (Q03.1), so never the generic connector.
+      SiteIds.cc: () => CcDanmakuConnection(proxy: proxy, connector: generic),
+      SiteIds.soop: () => SoopDanmakuConnection(proxy: proxy),
+      SiteIds.yy: YyDanmakuConnection.new,
+      SiteIds.acfun: () => AcfunDanmakuConnection(proxy: proxy, connector: connector(SiteIds.acfun)),
+      SiteIds.picarto: () => PicartoDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.picarto)),
+      SiteIds.twitcasting: () =>
+          TwitcastingDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.twitcasting)),
+      SiteIds.missevan: () =>
+          MissevanDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.missevan)),
+      SiteIds.kilakila: () => KilakilaDanmakuConnection(proxy: proxy, connector: connector(SiteIds.kilakila)),
+      SiteIds.niconico: () => NiconicoDanmakuConnection(site: sites.of(SiteIds.niconico) as NiconicoSite),
+      SiteIds.showroom: () => ShowroomDanmakuConnection(proxy: proxy, connector: connector(SiteIds.showroom)),
+      SiteIds.chzzk: () => ChzzkDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.chzzk)),
+      // M5.34: Kick's Pusher socket is not behind Kick's Cloudflare; dart:io works.
+      SiteIds.kick: () => KickDanmakuConnection(proxy: proxy, connector: connector(SiteIds.kick)),
+      // B-13: "显示全部聊天" is read at every connect (C01.6: a change reconnects).
+      SiteIds.youtube: () =>
+          YouTubeDanmakuConnection(http: http, allChatOf: () => settings.get(Settings.youtubeShowAllChat)),
+      SiteIds.bigo: () => BigoDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.bigo)),
+      SiteIds.pandaLive: () =>
+          PandaLiveDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.pandaLive)),
+      SiteIds.fc2Live: () => Fc2LiveDanmakuConnection(http: http, proxy: proxy),
+      SiteIds.steamBroadcast: () => SteamBroadcastDanmakuConnection(http: http),
+      SiteIds.jdLive: () => JdLiveDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.jdLive)),
+      SiteIds.kugouLive: () =>
+          KugouLiveDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.kugouLive)),
+      SiteIds.baiduLive: () => BaiduLiveDanmakuConnection(http: http),
+      SiteIds.sixRoom: () => SixRoomDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.sixRoom)),
+      SiteIds.lookLive: () =>
+          LookLiveDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.lookLive)),
+      SiteIds.seventeenLive: () =>
+          SeventeenLiveDanmakuConnection(http: http, proxy: proxy, connector: connector(SiteIds.seventeenLive)),
+    },
+    decorate: (platform, factory) =>
+        ManagedDanmakuConnection(platform: platform, factory: factory, settings: settings, hub: hub),
+  );
+  attachDanmakuConnectionHub(registry, hub);
+  return registry;
 }
 
 /// UPGRADES B-2: send the danmaku handshake's User-Agent without dart:io's

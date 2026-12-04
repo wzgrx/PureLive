@@ -206,6 +206,8 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
                     'huya' => i18n('video_catalog_site_huya'),
                     'douyu' => i18n('video_catalog_site_douyu'),
                     'kuaishou' => i18n('video_catalog_site_kuaishou'),
+                    'kwai' => i18n('video_catalog_site_kwai'),
+                    'instagram' => i18n('video_catalog_site_instagram'),
                     'douyin' => i18n('video_catalog_site_douyin'),
                     'xiaohongshu' => i18n('video_catalog_site_xiaohongshu'),
                     'youtube' => i18n('video_catalog_site_youtube'),
@@ -220,7 +222,16 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
           if (categories.isNotEmpty)
             tabs(
               [for (final c in categories) c.key],
-              [for (final c in categories) c.name],
+              [
+                for (final c in categories)
+                  switch ((c.site, c.id)) {
+                    ('kwai', 'Film&TV') => i18n('video_catalog_kwai_film'),
+                    ('kwai', 'Comedy') => i18n('video_catalog_kwai_comedy'),
+                    ('kwai', 'Liferecord') => i18n('video_catalog_kwai_liferecord'),
+                    ('kwai', 'Sports') => i18n('video_catalog_kwai_sports'),
+                    _ => c.name,
+                  },
+              ],
               categories.indexWhere((c) => c.key == feed?.category?.key),
               (index) => _selectCategory(categories[index]),
               secondary: true,

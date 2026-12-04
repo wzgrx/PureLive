@@ -217,4 +217,42 @@ void main() {
     ByteData.sublistView(huge).setUint32(16, 0x7fffffff);
     expect(VideoFrame.fromPng(huge), isNull);
   });
+
+  test('capture release never replays a terminal completion notification', () {
+    fakeAsync((async) {
+      final engine = _CaptureEngine();
+      final session = PlaybackSession(engine: () async => engine, opener: MediaOpener());
+      unawaited(
+        session.open(
+          PlaybackRequest(
+            site: SiteIds.bilibili,
+            plan: PlaybackPlan.of(
+              LivePlayUrlResolution.lines(const [LivePlayLine('https://generated.invalid/finite.mp4')]),
+              onDemand: true,
+            ),
+          ),
+        ),
+      );
+      async.flushMicrotasks();
+      final states = <PlaybackStatus>[];
+      final subscription = session.states.listen((state) => states.add(state.status));
+      unawaited(session.captureVideoFrame());
+      async.flushMicrotasks();
+      engine.inner.emit(const EngineCompleted());
+      async.flushMicrotasks();
+      expect(states.where((state) => state == PlaybackStatus.completed), hasLength(1));
+      engine.pending.single.complete(_png);
+      async.flushMicrotasks();
+      expect(session.state.status, PlaybackStatus.completed);
+      expect(session.canCaptureVideoFrame, isFalse);
+      expect(
+        states.where((state) => state == PlaybackStatus.completed),
+        hasLength(1),
+        reason: 'capability refresh must not advance an episode or close its journal twice',
+      );
+      unawaited(subscription.cancel());
+      unawaited(session.dispose());
+      async.flushMicrotasks();
+    });
+  });
 }

@@ -13,6 +13,7 @@ import 'package:pure_live/shared/rooms/room_live_alert.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/shared/rooms/saved_queue_add.dart';
+import 'package:pure_live/shared/watch_history/watch_journal_page.dart';
 import 'package:pure_live/tv/tv_navigation.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
@@ -21,6 +22,8 @@ import 'package:pure_live/tv/widgets/tv_related_rooms.dart';
 import 'package:pure_live/tv/widgets/tv_room_appointment.dart';
 import 'package:pure_live/tv/widgets/tv_room_automation.dart';
 import 'package:pure_live/tv/widgets/tv_room_notes.dart';
+
+enum _TvRoomDialogChoice { journal }
 
 /// A page's own action in the card dialog (history: "删除这条记录").
 @immutable
@@ -74,10 +77,20 @@ Future<void> showTvRoomDialog(
   List<LiveRoom> sourceRooms = const [],
 }) async {
   final source = List<LiveRoom>.unmodifiable(sourceRooms.isEmpty ? [room] : sourceRooms);
+  ModalRoute<dynamic>? ownRoute;
   final picked = await showTvDialog<Object>(
     context,
-    builder: (_) => TvRoomDialog(store: store, room: room, actions: actions, sourceRooms: source),
+    builder: (dialog) {
+      ownRoute = ModalRoute.of(dialog);
+      return TvRoomDialog(store: store, room: room, actions: actions, sourceRooms: source);
+    },
   );
+  if (picked == _TvRoomDialogChoice.journal) {
+    final route = ownRoute;
+    if (route != null) await route.completed;
+    if (context.mounted) await showWatchJournal(context, store: store, room: room);
+    return;
+  }
   if (!context.mounted || picked is! TvRoomAction) return;
   if (picked.confirmTitle case final title?) {
     final confirmed = await showTvConfirm(
@@ -193,6 +206,23 @@ class TvRoomDialog extends StatelessWidget {
                 key: const ValueKey('tv-room-dialog-title'),
                 style: scale.font(TvTextSize.body, color: palette.text, height: 1.55),
               ),
+            ),
+            StreamBuilder<Setting<Object>>(
+              stream: store.settings.changes,
+              builder: (context, _) => !store.settings.get(Settings.watchJournalEnabled)
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      key: const ValueKey('tv-room-journal-clock'),
+                      padding: EdgeInsets.only(top: scale.px(8)),
+                      child: WatchJournalSummary(
+                        store: store,
+                        room: room,
+                        compact: true,
+                        captionStyle: DefaultTextStyle.of(context).style
+                            .merge(scale.font(TvTextSize.small, color: palette.textSecondary, height: 1.35))
+                            .tabular,
+                      ),
+                    ),
             ),
             Padding(
               padding: EdgeInsets.only(top: scale.px(16)),
@@ -324,6 +354,12 @@ class TvRoomDialog extends StatelessWidget {
                         );
                       },
                     ),
+                  TvButton(
+                    key: const ValueKey('tv-room-dialog-watch-journal'),
+                    icon: AppIcons.settingsLog,
+                    label: i18n('watch_journal_title'),
+                    onTap: () => Navigator.pop(context, _TvRoomDialogChoice.journal),
+                  ),
                 ],
               ),
             ),
