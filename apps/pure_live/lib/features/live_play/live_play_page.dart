@@ -16,6 +16,7 @@ import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/ui_mode.dart';
+import 'package:pure_live/app/video_catalog.dart';
 import 'package:pure_live/app/vod.dart';
 import 'package:pure_live/features/live_play/buttons/room_menu_button.dart';
 import 'package:pure_live/features/live_play/buttons/room_menu_panel.dart';
@@ -70,6 +71,7 @@ import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/remote/playback_remote.dart';
 import 'package:pure_live/shared/remote/playback_target.dart';
+import 'package:pure_live/shared/rooms/archive/archive_public_site.dart';
 import 'package:pure_live/shared/rooms/archive/archive_rate_dialog.dart';
 import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
 import 'package:pure_live/shared/rooms/archive/bilibili_archive_controller.dart';
@@ -278,7 +280,15 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
       _problem = i18n('get_room_info_failed_retry');
       return;
     }
-    final site = ref.read(sitesProvider).maybeOf(room.platform);
+    final site =
+        ref.read(sitesProvider).maybeOf(room.platform) ??
+        switch (widget.route.arguments) {
+          ArchiveRoomArguments(:final selection) => PublicVideoArchiveSite.forSelection(
+            selection,
+            ref.read(publicVideoSourcesProvider),
+          ),
+          _ => null,
+        };
     if (site == null) {
       _problem = i18n('platform_retired');
       return;

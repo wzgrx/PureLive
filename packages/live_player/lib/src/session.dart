@@ -409,7 +409,11 @@ final class PlaybackSession {
     _frameCapture = token;
     final pending = Future.sync(capture.captureVideoFrame);
     void completed() {
-      if (identical(_frameCapture, token)) _frameCapture = null;
+      if (!identical(_frameCapture, token)) return;
+      _frameCapture = null;
+      // A timed-out UI waiter has already rebuilt while this native slot was
+      // busy. Notify its newly available capability, never a terminal replay.
+      if (canCaptureVideoFrame) _emit(_state);
     }
 
     // UI waiting is bounded, but a timeout cannot authorize another native

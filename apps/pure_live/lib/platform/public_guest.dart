@@ -51,6 +51,7 @@ bool publicGuestPageAllowed(String site, Uri page) {
     SiteIds.douyin => 'www.douyin.com',
     SiteIds.kuaishou => 'www.kuaishou.com',
     SiteIds.xiaohongshu => 'www.xiaohongshu.com',
+    'instagram' => 'www.instagram.com',
     _ => '',
   };
   if (expected.isEmpty || page.host != expected) return false;
@@ -72,6 +73,27 @@ bool publicGuestPageAllowed(String site, Uri page) {
           RegExp(r'^/@[A-Za-z0-9_.]{1,24}/live$').hasMatch(path),
     SiteIds.douyin => const {'/discover', '/jingxuan'}.contains(path) || RegExp(r'^/video/[0-9]{1,20}$').hasMatch(path),
     SiteIds.kuaishou => path == '/brilliant' || RegExp(r'^/short-video/[A-Za-z0-9_-]{1,64}$').hasMatch(path),
+    'instagram' => _instagramGuestPathAllowed(page),
     _ => false,
   };
+}
+
+bool _instagramGuestPathAllowed(Uri page) {
+  // Per-segment UTF-8 decoding can discard an initial BOM. Check its encoded form first.
+  if (page.toString().toLowerCase().contains('%ef%bb%bf')) return false;
+  if (const {'/explore', '/explore/', '/popular', '/popular/'}.contains(page.path)) return true;
+  final parts = page.pathSegments.toList();
+  if (parts.isNotEmpty && parts.last.isEmpty) parts.removeLast();
+  if (parts.length != 2) return false;
+  if (parts[0] == 'reel') return RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(parts[1]);
+  final keyword = parts[1];
+  return parts[0] == 'popular' &&
+      keyword.isNotEmpty &&
+      keyword.trim() == keyword &&
+      keyword.runes.length <= 128 &&
+      keyword != '.' &&
+      keyword != '..' &&
+      !keyword.runes.any(
+        (rune) => rune < 32 || rune == 127 || rune == 0xfeff || const {35, 37, 47, 63, 92}.contains(rune),
+      );
 }

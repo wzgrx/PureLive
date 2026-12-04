@@ -400,6 +400,75 @@ function runtime(){const s=state(),chunks=window.rspackChunk_tiktok_webapp_live;
  try{chunks.push([['purelive-read-'+Date.now()],{},req=>{s.req=req;}]);}catch(_){}return s.req;
 }
 
+function chatId(value){return typeof value==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(value)||typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<=2147483647;}
+function chatLiteral(text){const value=/^["']/.test(text)?text.slice(1,-1):Number(text);return chatId(value)?value:null;}
+function chatEscape(text){return text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+function chatDescriptor(source){
+ const markers=['setAcrawler','EnableSocketResume','clusterRegion','clientEnter','wsDirect','fetchBeforeWsSuccess'];
+ if(!markers.every(marker=>source.includes(marker)))return null;
+ if(source.length>262144)return{invalid:true};
+ const formal=source.slice(0,source.indexOf('{')).match(/\(([^)]*)\)/),loader=formal?.[1].split(',').map(x=>x.trim())[2];
+ if(!loader||!/^[A-Za-z_$][\w$]*$/.test(loader))return{invalid:true};
+ const name=chatEscape(loader),literal='(?:"[A-Za-z0-9_-]{1,64}"|\'[A-Za-z0-9_-]{1,64}\'|[0-9]{1,10})';
+ const pattern=new RegExp('Promise\\.all\\(\\s*\\[([^\\]]{1,4096})\\]\\s*\\)\\.then\\(\\s*'+name+'\\.bind\\(\\s*'+name+'\\s*,\\s*('+literal+')\\s*\\)\\s*\\)','g');
+ const imports=Array.from(source.matchAll(pattern));if(imports.length!==1)return{invalid:true};
+ const calls=new RegExp(name+'\\.e\\(\\s*('+literal+')\\s*\\)','g'),inner=imports[0][1];
+ const chunks=Array.from(inner.matchAll(calls)).map(m=>chatLiteral(m[1])),sdk=chatLiteral(imports[0][2]);
+ if(!chatId(sdk)||!chunks.length||chunks.length>16||chunks.some(x=>!chatId(x))||new Set(chunks.map(String)).size!==chunks.length||inner.replace(calls,'').replace(/[,\s]/g,''))return{invalid:true};
+ const aliases=new Map(Array.from(source.matchAll(new RegExp('([A-Za-z_$][\\w$]*)\\s*=\\s*'+name+'\\(\\s*('+literal+')\\s*\\)','g'))).map(m=>[m[1],chatLiteral(m[2])]));
+ function binding(matches){const rows=Array.from(new Map(matches.filter(m=>aliases.has(m[1])).map(m=>{const x={module:aliases.get(m[1]),key:m[2]};return[JSON.stringify(x),x];})).values());return rows.length===1?rows[0]:null;}
+ const app=binding(Array.from(source.matchAll(/([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)\.clusterRegion\b/g)));
+ const cluster=binding(Array.from(source.matchAll(/([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)\.(?:US_TTP|EU_TTP)\b/g)));
+ const host=Array.from(source.matchAll(/host\s*:\s*\(\s*0\s*,\s*([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)\s*\)\s*\(\s*\1\.([A-Za-z_$][\w$]*)\.Webcast\s*\)/g));
+ const names=Array.from(source.matchAll(/appName\s*:\s*(?:String\(\s*)?([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)/g));
+ const appName=binding(names);
+ if(!app||!cluster||!appName||host.length!==1||!aliases.has(host[0][1]))return{invalid:true};
+ return{sdk,chunks,app,cluster,appName,regional:{module:aliases.get(host[0][1]),resolve:host[0][2],kind:host[0][3]}};
+}
+async function chatContract(req){
+ const pageState=state(),manifest=window._MODERNJS_ROUTE_MANIFEST,assets=manifest?.routeAssets;
+ const bad=phase=>({ok:false,phase});
+ if(!assets||typeof assets!=='object')return bad('sdk-semantic-manifest');
+ const routes=Object.entries(assets).filter(([key])=>key.endsWith('___live-container/layout')||key.endsWith('___live-container/(anchorName).live/page'));
+ if(routes.length!==2||routes.some(([,row])=>!Array.isArray(row?.chunkIds)||!row.chunkIds.length||row.chunkIds.length>16||!row.chunkIds.every(chatId)))return bad('sdk-semantic-manifest');
+ const routeStamp=JSON.stringify(routes.map(([key,row])=>[key,row.chunkIds]));
+ const owned=()=>state()===pageState&&guest()&&runtime()===req&&window._MODERNJS_ROUTE_MANIFEST===manifest&&JSON.stringify(routes.map(([key])=>[key,assets[key]?.chunkIds]))===routeStamp;
+ async function scan(){
+  const table=req.m,keys=Object.keys(table||{});if(keys.length>4096)return bad('sdk-semantic-scan-bounds');
+  let chars=0,batch=0;const found=[],refs=[];
+  for(let i=0;i<keys.length;i++){
+   if(!owned())return bad('sdk-runtime-owner');
+   if(Date.now()>=deadline-5000)return bad('sdk-semantic-scan-deadline');
+   const fn=table[keys[i]];refs.push(fn);if(typeof fn!=='function')continue;
+   const source=Function.prototype.toString.call(fn);chars+=source.length;batch+=source.length;
+   if(chars>33554432)return bad('sdk-semantic-scan-bounds');
+   const descriptor=chatDescriptor(source);if(descriptor)found.push({...descriptor,owner:keys[i],factory:fn});
+   if(i%64===63||batch>=8388608){await new Promise(resolve=>setTimeout(resolve,0));batch=0;}
+  }
+  if(!owned()||req.m!==table||Object.keys(table).length!==keys.length||keys.some((key,i)=>table[key]!==refs[i]))return bad('sdk-semantic-table-changed');
+  if(found.length!==1||found[0].invalid)return bad('sdk-semantic-ambiguous');
+  return{ok:true,...found[0],table};
+ }
+ let plan=await scan();
+ // Wait for the page's own route registration; never require its React/video entry.
+ if(!plan.ok)return plan;
+ if(typeof req.e!=='function'||typeof req.u!=='function')return bad('sdk-semantic-loader');
+ for(const chunk of plan.chunks){let file;try{file=req.u(chunk);}catch(_){return bad('sdk-semantic-chunk-map');}
+  if(typeof file!=='string'||!file.endsWith('.js')||file.includes('undefined')||/[?#]/.test(file))return bad('sdk-semantic-chunk-map');}
+ const limit=Math.min(25000,deadline-Date.now()-5000);if(limit<=0)return bad('sdk-semantic-chunk-deadline');
+ let hitDeadline=false,timer;const failures=[],loaded=new Set();
+ const safeName=value=>typeof value==='string'&&/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(value)?value:'Error';
+ const jobs=plan.chunks.map(async id=>{try{await req.e(id);loaded.add(String(id));}
+  catch(error){failures.push({id:String(id),errorName:safeName(error?.name),errorType:safeName(error?.type)});}});
+ try{await Promise.race([Promise.all(jobs),new Promise(resolve=>{timer=setTimeout(()=>{hitDeadline=true;resolve();},limit);})]);}
+ finally{if(typeof clearTimeout==='function'&&timer!==undefined)clearTimeout(timer);}
+ if(hitDeadline||failures.length)return{...bad('sdk-semantic-chunk-load'),diagnostic:{chunkDeadline:hitDeadline,chunkBudgetMs:limit,
+  failedChunks:failures.slice(0,16),pendingChunkIds:plan.chunks.map(String).filter(id=>!loaded.has(id)&&!failures.some(row=>row.id===id)),
+  loadedChunkCount:loaded.size,overallRemainingMs:Math.max(0,deadline-Date.now())}};
+ if(!owned()||req.m[plan.owner]!==plan.factory)return bad('sdk-runtime-owner');
+ return{...plan,req,stillOwned:()=>owned()&&req.m===plan.table&&req.m[plan.owner]===plan.factory};
+}
+
 function visitorHeaders(extra){const headers={};if(extra&&typeof extra==='object')for(const [key,value]of Object.entries(extra))if(typeof value==='string'&&value.length<=4096&&!/^(authorization|cookie)$/i.test(key))headers[key.toLowerCase()]=value;
  headers.origin='https://www.tiktok.com';headers.referer=location.origin+location.pathname;headers['user-agent']=navigator.userAgent;headers.cookie=document.cookie;
  return headers;
@@ -426,17 +495,18 @@ if(options.mode==='bootstrap'){
   const paid=live.paidEvent;if(user.secret===true||live.liveSubOnly===1||live.liveSubOnly==='1'||paid&&Number(paid.paid_type)>0)return outcome('refused','admission-restricted');
   for(const object of [root,data,user,live])if(object&&(object.needLogin===true||object.need_login===true||object.canWatchLive===false||object.can_watch_live===false||object.ageRestricted===true||object.isAgeRestricted===true||object.regionRestricted===true))return outcome('refused','admission-restricted');
   let req=null;while(Date.now()<deadline){req=runtime();if(req)break;await pause();}if(!req)return outcome('unavailable','sdk-runtime');
-  await Promise.race([Promise.all(['nb','p9','ds','i0','wlmu','y4','ma','bv','qz'].map(id=>req.e(id))),new Promise((_,reject)=>setTimeout(()=>reject(new Error('SDK chunk deadline')),10000))]);
+   const contract=await chatContract(req);if(!contract.ok)return outcome('uninitialized',contract.phase,contract.diagnostic||{});
   req=runtime();
-  if(!req)return outcome('unavailable','sdk-runtime-owner');
+   if(req!==contract.req||!contract.stillOwned())return outcome('uninitialized','sdk-runtime-owner');
   if(Date.now()>=deadline||matching().length)return outcome('unavailable','sdk-late-natural');
-  while(!window.byted_acrawler&&Date.now()<deadline)await pause();if(!window.byted_acrawler)return outcome('unavailable','sdk-acrawler');
-  req=runtime();if(!req)return outcome('unavailable','sdk-runtime-owner');
-  let mod,app,regional,cluster;
-  try{mod=req('d3');app=req('tu').tk;regional=req('hR');cluster=req('hU').$C;}catch(_){return outcome('unavailable','sdk-module-owner');}
-  if(typeof mod.default!=='function')return outcome('unavailable','sdk-constructor');
+   while(!window.byted_acrawler&&Date.now()<deadline){if(!contract.stillOwned())return outcome('uninitialized','sdk-runtime-owner');await pause();}if(!window.byted_acrawler)return outcome('unavailable','sdk-acrawler');
+   req=runtime();if(req!==contract.req||!contract.stillOwned())return outcome('uninitialized','sdk-runtime-owner');
+   let mod,app,regional,cluster,appName;
+   try{mod=req(contract.sdk);app=req(contract.app.module)[contract.app.key];regional=req(contract.regional.module);cluster=req(contract.cluster.module)[contract.cluster.key];appName=req(contract.appName.module)[contract.appName.key];}catch(_){return outcome('uninitialized','sdk-module-owner');}
+   if(typeof mod?.default!=='function'||typeof mod?.EnableSocketResume!=='object'||mod.EnableSocketResume.disable===undefined||mod?.RoomIdentityEnum?.Audience===undefined||mod?.IMMessageTypes?.ChatMessage===undefined||typeof app?.clusterRegion!=='string'||typeof app?.language!=='string'||typeof regional?.[contract.regional.resolve]!=='function'||regional?.[contract.regional.kind]?.Webcast===undefined||!cluster||typeof appName!=='string')return outcome('uninitialized','sdk-constructor');
   const region=app.clusterRegion;const socketHost=[cluster.US_TTP,cluster.US_BOE,cluster.US_TTP2,cluster.TTP].includes(region)?'wss://webcast-ws.us.tiktok.com':region===cluster.EU_TTP?'wss://webcast-ws.eu.tiktok.com':'wss://webcast-ws.tiktok.com';
-  sdk=new mod.default();sdk.setAcrawler(window.byted_acrawler);sdk.config({host:regional.$_(regional.Z4.Webcast),socketHost,wsDirect:'1',fetchBeforeWsSuccess:'1',aid:'1988',appName:req('Mp').aF,liveId:'12',versionCode:'270000',appLanguage:app.language,clientEnter:mod.EnableSocketResume.disable,identity:mod.RoomIdentityEnum.Audience,roomId:options.roomId,filterByRoomId:'1',debug:false});
+   sdk=new mod.default();if(!['setAcrawler','config','start','stop','on','off'].every(key=>typeof sdk[key]==='function'))return outcome('uninitialized','sdk-instance');
+   sdk.setAcrawler(window.byted_acrawler);sdk.config({host:regional[contract.regional.resolve](regional[contract.regional.kind].Webcast),socketHost,wsDirect:'1',fetchBeforeWsSuccess:'1',aid:'1988',appName,liveId:'12',versionCode:'270000',appLanguage:app.language,clientEnter:mod.EnableSocketResume.disable,identity:mod.RoomIdentityEnum.Audience,roomId:options.roomId,filterByRoomId:'1',debug:false});
   listener=payload=>{const id=payload?.common?.room_id??payload?.common?.roomId;if(String(id)!==options.roomId||typeof payload?.content!=='string'||payload.content.length>8192)return;chat++;characters+=Array.from(payload.content).length;};
   chatType=mod.IMMessageTypes.ChatMessage;sdk.on(chatType,listener);
   originalSocket=window.WebSocket;

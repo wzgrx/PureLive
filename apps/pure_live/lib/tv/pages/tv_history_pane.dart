@@ -14,6 +14,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/watch_history/watch_journal_page.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
@@ -146,6 +147,8 @@ class _TvHistoryPaneState extends ConsumerState<TvHistoryPane> {
     final palette = TvTheme.of(context);
     final history = ref.watch(tvHistoryProvider);
     final limit = watchSetting(ref, Settings.historyLimit);
+    final showJournal = watchSetting(ref, Settings.watchJournalEnabled);
+    final journalStyle = TvScale.of(context).font(TvTextSize.small, color: palette.textSecondary, height: 1.35).tabular;
     final rooms = history.value ?? const <LiveRoom>[];
     final now = DateTime.now();
     if (!history.hasValue) return const TvSkeletonGrid();
@@ -258,6 +261,18 @@ class _TvHistoryPaneState extends ConsumerState<TvHistoryPane> {
             onLeaveUp: () => _dayTabs.currentState?.focusRemembered(),
             showPlatform: _platform == _all,
             detail: (room) => historyWatchedLabel(room.lastWatchedAt, now),
+            minCaptionWidth: showJournal ? watchJournalCaptionMetrics(context, style: journalStyle).width : 0,
+            captionExtentFor: showJournal
+                ? (width) => watchJournalCaptionMetrics(context, maxWidth: width, style: journalStyle).height
+                : null,
+            captionBuilder: showJournal
+                ? (room) => WatchJournalSummary(
+                    store: ref.read(storeProvider),
+                    room: room,
+                    compact: true,
+                    captionStyle: journalStyle,
+                  )
+                : null,
             actions: (room) => [
               TvRoomAction(
                 key: const ValueKey('tv-history-delete'),

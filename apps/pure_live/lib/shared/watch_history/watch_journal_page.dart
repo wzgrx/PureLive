@@ -68,15 +68,19 @@ TextStyle watchJournalCaptionStyle(BuildContext context) =>
     DefaultTextStyle.of(context).style.merge(context.textStyles.t11).copyWith(height: 1.35).tabular;
 
 /// Measures two caption lines only when the user enabled journal details.
-({double height, double width}) watchJournalCaptionMetrics(BuildContext context, {double maxWidth = double.infinity}) {
+({double height, double width}) watchJournalCaptionMetrics(
+  BuildContext context, {
+  double maxWidth = double.infinity,
+  TextStyle? style,
+}) {
   var lineHeight = 0.0;
   var width = 0.0;
+  final captionStyle = style == null
+      ? watchJournalCaptionStyle(context)
+      : DefaultTextStyle.of(context).style.merge(style);
   for (final kind in WatchJournalKind.values) {
     final painter = TextPainter(
-      text: TextSpan(
-        text: '${i18n('watch_journal_${kind.name}')} 88-88 88:88',
-        style: watchJournalCaptionStyle(context),
-      ),
+      text: TextSpan(text: '${i18n('watch_journal_${kind.name}')} 88-88 88:88', style: captionStyle),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout(maxWidth: maxWidth);
@@ -464,7 +468,7 @@ String _exportText(List<Map<String, Object?>> rows, Map<String, String> words) {
 /// Compact local timestamps for the ordinary room information panel.
 class WatchJournalSummary extends StatefulWidget {
   /// Watches only two latest indexed observations for [room].
-  const new({required this.store, required this.room, this.compact = false, super.key});
+  const new({required this.store, required this.room, this.compact = false, this.captionStyle, super.key});
 
   /// The local database.
   final LiveStore store;
@@ -474,6 +478,9 @@ class WatchJournalSummary extends StatefulWidget {
 
   /// Two reserved caption lines under a history card, without another button.
   final bool compact;
+
+  /// Optional host caption role; ordinary history retains its existing style.
+  final TextStyle? captionStyle;
 
   @override
   State<WatchJournalSummary> createState() => _WatchJournalSummaryState();
@@ -498,7 +505,7 @@ class _WatchJournalSummaryState extends State<WatchJournalSummary> {
     builder: (context, snapshot) {
       final entries = snapshot.data ?? const <WatchJournalEntry>[];
       if (widget.compact) {
-        final style = watchJournalCaptionStyle(context);
+        final style = widget.captionStyle ?? watchJournalCaptionStyle(context);
         return Padding(
           padding: const EdgeInsets.only(top: 4),
           child: Column(

@@ -183,6 +183,7 @@ void VideoOutput::Render() {
     bool completed_frame_available = false;
     // H/W
     if (d3d11_renderer_ != nullptr) {
+      if (d3d11_renderer_->HasFailed()) return;
       // mpv renders into the mailbox slot owned by the producer and flushes
       // its work to the immediate context before returning.
       mpv_d3d11_fbo fbo = {d3d11_renderer_->render_target()};
@@ -195,6 +196,9 @@ void VideoOutput::Render() {
         mpv_render_context_report_swap(render_context_);
         completed_frame_available = d3d11_renderer_->ProducerCommit();
       }
+      // A known bad device must produce neither a surface notification nor a
+      // successful-frame pulse. A normal pending fence is not a failure.
+      if (d3d11_renderer_->HasFailed()) return;
     }
     // S/W
     if (pixel_buffer_ != nullptr) {
@@ -303,6 +307,9 @@ void VideoOutput::CheckAndResize() {
 }
 
 void VideoOutput::Resize(int64_t required_width, int64_t required_height) {
+  // Reusing dimensions cannot revive a failed D3D device. Keep resources alive
+  // until normal unregister/disposal; recovery requires a distinct output.
+  if (d3d11_renderer_ && d3d11_renderer_->HasFailed()) return;
   std::cout << required_width << " " << required_height << std::endl;
   // Flutter can still sample/import the old descriptor until asynchronous
   // unregister completes. Do not resize its shared mailbox while it is live.
@@ -359,7 +366,11 @@ void VideoOutput::Resize(int64_t required_width, int64_t required_height) {
                 // d3d11_renderer_ is valid: UnregisterTexture guarantees that
                 // Flutter stops invoking this callback before the destructor
                 // resets d3d11_renderer_.
-                desc->handle = d3d11_renderer_->ConsumerAcquire();
+                const auto handle = d3d11_renderer_->ConsumerAcquire();
+                // Flutter requires the whole descriptor to be absent when no
+                // valid shared surface is available, not a null handle in it.
+                if (!handle) return (FlutterDesktopGpuSurfaceDescriptor*)nullptr;
+                desc->handle = handle;
                 return desc;
               }
               return (FlutterDesktopGpuSurfaceDescriptor*)nullptr;

@@ -16,6 +16,7 @@ import 'package:pure_live/features/live_play/layout/room_panel.dart';
 import 'package:pure_live/features/live_play/logic/background_playback.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/player/player_view.dart' show videoFits;
+import 'package:pure_live/features/live_play/player/video_frame_export.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
@@ -47,6 +48,7 @@ import 'package:pure_live/tv/widgets/tv_room_appointment.dart';
 import 'package:pure_live/tv/widgets/tv_room_dialog.dart';
 import 'package:pure_live/tv/widgets/tv_saved_queue_add.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
+import 'package:pure_live/tv/widgets/tv_video_frame_capture.dart';
 
 /// The player settings (M9) as the engine's configuration (the phone room's
 /// rule, M13.3).
@@ -117,6 +119,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
 
   final FocusNode _keys = FocusNode(debugLabel: 'tv room keys');
   final FocusNode _firstControl = FocusNode(debugLabel: 'tv room first control');
+  final FocusNode _captureFocus = FocusNode(debugLabel: 'tv room frame capture');
+  final _frameCapture = TvVideoFrameCaptureAction();
   final FocusNode _superChatFocus = FocusNode(debugLabel: 'tv room super chats');
   List<LiveRoom> _playlist = const [];
   int _index = 0;
@@ -644,6 +648,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     );
     _keys.dispose();
     _firstControl.dispose();
+    _captureFocus.dispose();
+    _frameCapture.dispose();
     _superChatFocus.dispose();
     super.dispose();
   }
@@ -666,6 +672,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   /// Restarts the controls' timeout (a key or a choice in them).
   void _touch() {
     _hideControls?.cancel();
+    if (_frameCapture.busy) return;
     _hideControls = Timer(controlsTimeout, () {
       if (mounted && _controls) _hide();
     });
@@ -919,6 +926,43 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     if (mounted && _controls) _touch();
   }
 
+  Future<void> _captureFrame() async {
+    final controller = _controller;
+    if (controller == null) return;
+    final session = controller.session;
+    final roomKey = controller.room.identityKey;
+    final broadcast = controller.room.broadcastId;
+    final index = _index;
+    final input = session.inputGeneration;
+    bool current() =>
+        mounted &&
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        identical(controller, _controller) &&
+        !controller.isDisposed &&
+        identical(session, _session) &&
+        index == _index &&
+        controller.room.identityKey == roomKey &&
+        controller.room.broadcastId == broadcast &&
+        !controller.switching &&
+        !controller.switchingLine &&
+        controller.stage == RoomStage.playing &&
+        session.inputGeneration == input;
+    _hideControls?.cancel();
+    final result = await _frameCapture.run(session: session, save: ref.read(videoFrameSaverProvider), current: current);
+    if (!mounted) return;
+    if (current()) {
+      showTvVideoFrameExportResult(result);
+      if (_controls) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (current() && _controls) {
+            restoreTvVideoFrameFocus(_captureFocus, _keys);
+          }
+        });
+      }
+    }
+    if (_controls) _touch();
+  }
+
   Future<void> _pickGain() async {
     final room = _room;
     if (room == null) return;
@@ -1053,6 +1097,12 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                                       controller.superChats.isNotEmpty
                                   ? _showSuperChats
                                   : null,
+                              captureAction: _frameCapture,
+                              captureFocus: _captureFocus,
+                              onCapture: () => unawaited(_captureFrame()),
+                              onCaptureFocus: (focused) {
+                                if (focused) _touch();
+                              },
                               firstButton: _firstControl,
                             ),
                           ),

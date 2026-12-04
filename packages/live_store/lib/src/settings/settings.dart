@@ -727,6 +727,87 @@ abstract final class Settings {
 
   // ---- danmaku (danmaku_settings_controller.dart:58-111) ----
 
+  // Opt-in app-owned connection plans. Protocol-native recovery is independent.
+  /// Optional connection policy: Managed.
+  static const danmakuConnectionManaged = BoolSetting(
+    'danmakuConnectionManaged',
+    section: 'danmaku',
+    defaultValue: false,
+  );
+
+  /// Optional connection policy: RetryEnabled.
+  static const danmakuConnectionRetryEnabled = BoolSetting(
+    'danmakuConnectionRetryEnabled',
+    section: 'danmaku',
+    defaultValue: false,
+  );
+
+  /// Optional connection policy: RetryCount.
+  static const danmakuConnectionRetryCount = IntSetting(
+    'danmakuConnectionRetryCount',
+    section: 'danmaku',
+    defaultValue: 3,
+    min: 1,
+    max: 20,
+  );
+
+  /// Optional connection policy: RetrySeconds.
+  static const danmakuConnectionRetrySeconds = IntSetting(
+    'danmakuConnectionRetrySeconds',
+    section: 'danmaku',
+    defaultValue: 15,
+    min: 5,
+    max: 300,
+  );
+
+  /// Optional connection policy: PeriodicEnabled.
+  static const danmakuConnectionPeriodicEnabled = BoolSetting(
+    'danmakuConnectionPeriodicEnabled',
+    section: 'danmaku',
+    defaultValue: false,
+  );
+
+  /// Optional connection policy: PeriodicSeconds.
+  static const danmakuConnectionPeriodicSeconds = IntSetting(
+    'danmakuConnectionPeriodicSeconds',
+    section: 'danmaku',
+    defaultValue: 600,
+    min: 60,
+    max: 86400,
+  );
+
+  /// Optional connection policy: CountdownEnabled.
+  static const danmakuConnectionCountdownEnabled = BoolSetting(
+    'danmakuConnectionCountdownEnabled',
+    section: 'danmaku',
+    defaultValue: false,
+  );
+
+  /// Optional connection policy: CountdownSeconds.
+  static const danmakuConnectionCountdownSeconds = IntSetting(
+    'danmakuConnectionCountdownSeconds',
+    section: 'danmaku',
+    defaultValue: 600,
+    min: 10,
+    max: 86400,
+  );
+
+  /// Optional connection policy: DailyEnabled.
+  static const danmakuConnectionDailyEnabled = BoolSetting(
+    'danmakuConnectionDailyEnabled',
+    section: 'danmaku',
+    defaultValue: false,
+  );
+
+  /// Optional connection policy: DailyMinute.
+  static const danmakuConnectionDailyMinute = IntSetting(
+    'danmakuConnectionDailyMinute',
+    section: 'danmaku',
+    defaultValue: 0,
+    min: 0,
+    max: 1439,
+  );
+
   /// Hide danmaku.
   static const hideDanmaku = BoolSetting('hideDanmaku', section: 'danmaku', defaultValue: false);
 
@@ -2429,6 +2510,16 @@ abstract final class Settings {
     roomSwitcherLayout,
     roomRotationSeconds,
     roomRotationOrder,
+    danmakuConnectionManaged,
+    danmakuConnectionRetryEnabled,
+    danmakuConnectionRetryCount,
+    danmakuConnectionRetrySeconds,
+    danmakuConnectionPeriodicEnabled,
+    danmakuConnectionPeriodicSeconds,
+    danmakuConnectionCountdownEnabled,
+    danmakuConnectionCountdownSeconds,
+    danmakuConnectionDailyEnabled,
+    danmakuConnectionDailyMinute,
     hideDanmaku,
     noEmojiMode,
     danmakuTopArea,

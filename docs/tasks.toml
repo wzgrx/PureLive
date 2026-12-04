@@ -9069,3 +9069,146 @@ stages = ["实际键盘大字红与原默认对照", "共享可滚动回退与�
 done = 0
 branch = "ai/V02.97-feedback-309-313"
 next = "740×320/2x/键盘120实际错误元素不可见；修复极短空间回退，保留原字号、动作与正常高度固定标题。"
+
+[[task]]
+id = "V02.103"
+title = "交付矩阵与电视缺口收尾"
+type = "功能"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/309；https://github.com/wzgrx/PureLive/issues/317；维护者全部需求交付指令"
+stages = ["原文与真实跨端入口复核", "共享能力接线和实际回归", "完整门禁与正常客户端"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "按任务书补必须TV入口；R8通过的5769e0a仅已审代码检查点，未构建或公开发布，后续使用新源描述及收据。"
+
+[[task]]
+id = "A17.30"
+title = "电视历史本地观看时间"
+type = "界面"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/309；维护者全部需求交付指令"
+stages = ["原文与真实跨端入口复核", "共享能力接线和实际回归", "完整门禁与正常客户端"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "按任务书补必须TV入口；R8通过的5769e0a仅已审代码检查点，未构建或公开发布，后续使用新源描述及收据。"
+
+[[task]]
+id = "A17.31"
+title = "电视原帧截图入口"
+type = "界面"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/317；维护者全部需求交付指令"
+stages = ["原文与真实跨端入口复核", "共享能力接线和实际回归", "完整门禁与正常客户端"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "按任务书补必须TV入口；R8通过的5769e0a仅已审代码检查点，未构建或公开发布，后续使用新源描述及收据。"
+
+[[task]]
+id = "E03.25"
+title = "海外Kwai公开视频目录"
+type = "平台"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/312；官方海外站独立匿名合同正例"
+stages = ["官方真实目录媒体和同ID合同", "纯HTTP源及正常入口注册", "完整门禁与普通客户端"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "按Native无Cookie正例实现独立Kwai视频源，不以国内快手或关键词live视频充作实时直播。"
+
+[[task]]
+id = "E03.26"
+title = "Instagram匿名公开视频目录"
+type = "平台"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/312；维护者全部需求交付指令"
+stages = ["真实接口或现有行为分析", "共享实现和针对性回归", "完整门禁与正常客户端"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "官方Explore、Popular分类与同项Reel读源；复用受控访客浏览器和正常视频播放，绝不注册未验证的Live能力。"
+
+[[task]]
+id = "A08.19"
+title = "弹幕连接状态和可控重连"
+type = "功能"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/326；维护者全部需求交付指令"
+stages = ["真实接口或现有行为分析", "共享实现和针对性回归", "完整门禁与正常客户端"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "共享弹幕连接包装层，覆盖普通、TV、多画面；设置沿用现有弹幕面板。新增行为默认关闭，原协议自带重连不变。"
+
+[[task]]
+id = "D01.40"
+title = "TikTok游客聊天模块加载"
+type = "平台"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/229；当前Windows真实访客同realm被动证据"
+stages = ["实际官网和原生边界复现", "语义加载合同和独立回归", "同源正常客户端文字消息"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "当前运行时已证旧wlmu和tu失效；按官方同factory加载合同修复并区分真实块加载失败，保身份与拒绝门禁。"
+
+[[task]]
+id = "V02.104"
+title = "Windows新反馈分层处理"
+type = "功能"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/327；维护者新反馈同时解决后统一发布要求"
+stages = ["原始证据与实际源码复现", "最小兼容修复和反例", "完整门禁和正常客户端"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "将327启动迁移与GPU/VDD分开处理，不把报告者归因当已证根因。"
+
+[[task]]
+id = "J02.2"
+title = "降级再升级的数据迁移"
+type = "功能"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/327；维护者新反馈同时解决后统一发布要求"
+stages = ["原始证据与实际源码复现", "最小兼容修复和反例", "完整门禁和正常客户端"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "真实SQLite重现已发布旧版noop降级回写version、保留已有表；兼容结构幂等补缺并保留所有行。"
+
+[[task]]
+id = "X01.8"
+title = "多显卡与虚拟显示兼容"
+type = "原生"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/327；维护者新反馈同时解决后统一发布要求"
+stages = ["原始证据与实际源码复现", "最小兼容修复和反例", "完整门禁和正常客户端"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "核已发布DLL/源码、实际adapter与device-lost路径、上游和报告证据，先定位再最小修复，不改用户驱动或全局GPU设置。"
+
+[[task]]
+id = "A17.32"
+title = "电视高卡焦点安全边距"
+type = "界面"
+status = "开发中"
+size = "小"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/309；候选r9完整门禁TV大字末行失败"
+stages = ["真实焦点外伸几何反例", "最小滚动留白和定向回归", "新完整门禁和正常客户端"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "按卡片真实高度和既有焦点缩放计算默认上下滚动空间，保水平/显式padding、字号和严格可见性检查。"

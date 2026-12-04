@@ -16,6 +16,9 @@ final Provider<Map<String, VideoCatalogSource>> videoCatalogSourcesProvider = Pr
     if (ref.watch(publicGuestOperationProvider) case final guest?)
       'tiktok': TikTokVideoCatalog(http: http, guest: guest),
     'kuaishou': KuaishouVideoCatalog(http, guest: ref.watch(publicGuestOperationProvider)),
+    'kwai': KwaiVideoCatalog(http),
+    if (ref.watch(publicGuestOperationProvider) case final guest?)
+      'instagram': InstagramVideoCatalog(http: http, guest: guest),
     if (ref.watch(publicGuestOperationProvider) case final guest?)
       'douyin': DouyinVideoCatalog(guest: guest, http: http),
     if (ref.watch(publicGuestOperationProvider) case final guest?) 'xiaohongshu': XiaohongshuVideoCatalog(guest: guest),

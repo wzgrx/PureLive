@@ -11,6 +11,7 @@ import 'package:live_vod/live_vod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/music_player.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/live_play/player/video_frame_export.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
@@ -26,6 +27,7 @@ import 'package:pure_live/tv/wallpaper/tv_wallpaper_layer.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_focusable.dart';
+import 'package:pure_live/tv/widgets/tv_video_frame_capture.dart';
 
 /// The steps ←→ seek by while held or pressed again soon (pure_live_TV:
 /// 10 s, faster to 60 s).
@@ -119,6 +121,8 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
   StreamSubscription<PlaybackState>? _states;
   final FocusNode _surface = FocusNode(debugLabel: 'tv video surface');
   final FocusNode _play = FocusNode(debugLabel: 'tv video play');
+  final FocusNode _captureFocus = FocusNode(debugLabel: 'tv video frame capture');
+  final _frameCapture = TvVideoFrameCaptureAction();
   final StreamController<LiveMessage> _flying = StreamController.broadcast();
   final StreamController<LiveRetraction> _retractions = StreamController.broadcast();
   List<VodDanmaku> _danmaku = const [];
@@ -159,6 +163,8 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
     unawaited(_retractions.close());
     _surface.dispose();
     _play.dispose();
+    _captureFocus.dispose();
+    _frameCapture.dispose();
     super.dispose();
   }
 
@@ -316,11 +322,11 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _panel == _Panel.none && !_play.hasFocus) _play.requestFocus();
     });
-    _hide = Timer(const Duration(seconds: 5), _hideControls);
+    if (!_frameCapture.busy) _hide = Timer(const Duration(seconds: 5), _hideControls);
   }
 
   void _hideControls() {
-    if (!mounted || _panel != _Panel.none) return;
+    if (!mounted || _panel != _Panel.none || _frameCapture.busy) return;
     if (_session.state.status != PlaybackStatus.playing) return;
     setState(() => _controls = false);
     _surface.requestFocus();
@@ -402,6 +408,36 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
     _qn = qn;
     unawaited(_store.setPrefs(_store.prefs.copyWith(quality: qn)));
     unawaited(_open(start: _session.state.position));
+  }
+
+  Future<void> _captureFrame() async {
+    final revision = _openRevision;
+    final item = _item;
+    final input = _session.inputGeneration;
+    bool current() =>
+        mounted &&
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        revision == _openRevision &&
+        item == _item &&
+        _session.inputGeneration == input;
+    _hide?.cancel();
+    final result = await _frameCapture.run(
+      session: _session,
+      save: ref.read(videoFrameSaverProvider),
+      current: current,
+    );
+    if (!mounted) return;
+    if (current()) {
+      showTvVideoFrameExportResult(result);
+      if (_controls) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (current() && _controls) {
+            restoreTvVideoFrameFocus(_captureFocus, _surface);
+          }
+        });
+      }
+    }
+    if (_controls && _panel == _Panel.none) _hide = Timer(const Duration(seconds: 5), _hideControls);
   }
 
   void _cycleRate() {
@@ -613,7 +649,9 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
                                   child: SingleChildScrollView(
                                     scrollDirection: Axis.horizontal,
                                     reverse: true,
-                                    clipBehavior: Clip.none,
+                                    // Keep scrolled controls out of the fixed play/
+                                    // episode group, with room for the focus ring.
+                                    padding: EdgeInsets.symmetric(horizontal: scale.px(16), vertical: scale.px(8)),
                                     child: Row(
                                       children: [
                                         TvButton(
@@ -673,6 +711,22 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
                                             onTap: () => _openPanel(_Panel.parts),
                                           ),
                                         ],
+                                        SizedBox(width: scale.px(8)),
+                                        TvVideoFrameCaptureButton(
+                                          buttonKey: const ValueKey('tv-video-capture-frame'),
+                                          action: _frameCapture,
+                                          session: _session,
+                                          ready: _streams != null && _error == null,
+                                          small: true,
+                                          focusNode: _captureFocus,
+                                          onFocusChange: (focused) {
+                                            if (focused && !_frameCapture.busy) {
+                                              _hide?.cancel();
+                                              _hide = Timer(const Duration(seconds: 5), _hideControls);
+                                            }
+                                          },
+                                          onCapture: () => unawaited(_captureFrame()),
+                                        ),
                                       ],
                                     ),
                                   ),

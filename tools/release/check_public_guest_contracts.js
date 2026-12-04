@@ -31,6 +31,36 @@ function execute(ctx, code, options = {}) {
 const visitor = `globalThis.window=globalThis;globalThis.navigator={userAgent:'Synthetic browser'};
 globalThis.document={cookie:'ttwid=synthetic'};globalThis.location={origin:'https://www.tiktok.com',pathname:'/live',href:'https://www.tiktok.com/live'};
 let clock=0;Date.now=()=>clock;globalThis.setTimeout=(fn,ms)=>{clock+=ms;queueMicrotask(fn);return 0;};`;
+function chatFixture(mode = '', minified = false) {
+  return context(visitor + `
+let nativeDials=0,starts=0,stops=0,entryExecutions=0;const imports=[],loads=[],chunkBudgets=[];
+const Original=class{constructor(){nativeDials++;}};WebSocket=Original;
+fetch=async()=>{if(${JSON.stringify(mode)}==='limited-budget')clock+=12000;return{status:200,text:async()=>JSON.stringify({statusCode:0,data:{user:{uniqueId:'creator',roomId:'7700000000000000001'},liveRoom:{status:2,liveSubOnly:${mode === 'refused' ? 1 : 0}}}})}};
+class SDK{setAcrawler(){}config(value){this.settings=value;}on(){}off(){}start(){starts++;new WebSocket('wss://webcast-ws.us.tiktok.com/webcast/im/ws_proxy/ws_reuse_supplement/?room_id=7700000000000000001&X-Gnarly=synthetic');}stop(){stops++;}}
+function semantic(e,t,load){entryExecutions++;
+ const app=load('app-current'),regional=load('region-current'),cluster=load('cluster-current'),name=load('name-current');
+ async function init(){const {default:Chat,EnableSocketResume:Resume}=await Promise.all([load.e('chat-one'),load.e('chat-two')]).then(load.bind(load,'sdk-current'));
+ const sdk=new Chat();sdk.setAcrawler(window.byted_acrawler);sdk.config({host:(0,regional.resolve)(regional.kind.Webcast),socketHost:[cluster.codes.US_TTP,cluster.codes.EU_TTP].includes(app.ctx.clusterRegion)?'owned':'other',appName:String(name.value),appLanguage:app.ctx.language,clientEnter:Resume.disable,wsDirect:'1',fetchBeforeWsSuccess:'1'});}
+ return init;}
+function common(e,t,s){entryExecutions++;var l=s('t'),o=s('hR'),_=s('hU'),n=s('Mp');async function init(){let region,{default:r,EnableSocketResume:d}=await Promise.all([s.e('nb'),s.e('p9'),s.e('ds'),s.e('i0'),s.e('wlm'),s.e('y4'),s.e('ma'),s.e('bv'),s.e('qz')]).then(s.bind(s,'d3'));const u=new r;u.setAcrawler(window.byted_acrawler);u.config({host:(0,o.$_)(o.Z4.Webcast),socketHost:[_.$C.US_TTP,_.$C.EU_TTP].includes(l.tk.clusterRegion)?'owned':'other',appName:String(n.aF),clientEnter:d.disable,wsDirect:'1',fetchBeforeWsSuccess:'1'});}return init;}
+const modules={'sdk-current':{default:SDK,EnableSocketResume:{disable:0},RoomIdentityEnum:{Audience:1},IMMessageTypes:{ChatMessage:'chat'}},'app-current':{ctx:{clusterRegion:'us',language:'en'}},'region-current':{resolve:()=> 'https://webcast.us.tiktok.com',kind:{Webcast:1}},'cluster-current':{codes:{US_TTP:'us',EU_TTP:'eu'}},'name-current':{value:'tiktok_web'}};
+if(${minified})Object.assign(modules,{d3:modules['sdk-current'],t:{tk:modules['app-current'].ctx},hR:{$_:modules['region-current'].resolve,Z4:modules['region-current'].kind},hU:{$C:modules['cluster-current'].codes},Mp:{aF:modules['name-current'].value}});
+const requiredChunks=${JSON.stringify(minified ? ['nb','p9','ds','i0','wlm','y4','ma','bv','qz'] : ['chat-one','chat-two'])};
+const req=id=>{imports.push(id);if(!(id in modules))throw Error('Must not execute route/video factories');return modules[id];};
+req.m=Object.fromEntries(Object.keys(modules).map(id=>[id,()=>{}]));req.m['route-chat']=${minified} ? common : semantic;
+req.u=id=>[...requiredChunks,'route-base','route-watch'].includes(id)?'static/js/async/'+id+'.abcdef.js':String(id)+'.undefined.js';
+req.e=async id=>{loads.push(id);if(${JSON.stringify(mode)}==='chunk-error'||!requiredChunks.includes(id)){const error=Error('Synthetic chunk failure');error.name='ChunkLoadError';throw error;}
+ if(${JSON.stringify(mode)}==='owner-change'){byted_acrawler=null;swapOnPause=true;}};
+const chunks=window.rspackChunk_tiktok_webapp_live=[];chunks.push=row=>row[2](req);
+window.__pureLiveTiktokGuest={requestSeq:0,responseSeq:0,seeds:[],req,reqChunks:chunks,reqPush:chunks.push};
+window._MODERNJS_ROUTE_MANIFEST={routeAssets:{'main___live-container/layout':{chunkIds:['route-base']},'main___live-container/(anchorName).live/page':{chunkIds:['route-watch']}}};
+let swapOnPause=false;setTimeout=(fn,ms)=>{if(ms>=1000)chunkBudgets.push({ms,at:clock});if(ms<1000){clock+=ms;if(swapOnPause){const other=()=>{throw Error('Foreign owner must not be required');};other.m={};chunks.push=row=>row[2](other);byted_acrawler={};swapOnPause=false;}queueMicrotask(fn);}return 0;};
+byted_acrawler={};
+if(${JSON.stringify(mode)}==='ambiguous')req.m['another-route-chat']=semantic;
+if(${JSON.stringify(mode)}==='manifest-missing')delete window._MODERNJS_ROUTE_MANIFEST;
+if(${JSON.stringify(mode)}==='scan-bounds')for(let i=0;i<4097;i++)req.m['extra-'+i]=()=>{};
+`);
+}
 async function main() {
   for (const code of Object.values(scripts)) new vm.Script('(async()=>{\n' + code.replace('__PURELIVE_OPTIONS__', '{}') + '\n})()');
   let ctx = context(visitor + `
@@ -99,15 +129,29 @@ req.m={vf:()=>{}};window.__pureLiveTiktokGuest={requestSeq:0,responseSeq:0,seeds
   assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(sdkQuery)',ctx)),{scene:2},'The real SDK call receives exactly official scene 2');
   assert.equal(result.kind, 'refused');
   assert.equal(result.diagnostic.sdkStatusCode, -1, 'Official verification interruption must never become native_request');
-  ctx = context(visitor + `
-let nativeDials=0,starts=0,stops=0;const Original=class{constructor(){nativeDials++;}};WebSocket=Original;
-fetch=async()=>({status:200,text:async()=>JSON.stringify({statusCode:0,data:{user:{uniqueId:'creator',roomId:'7700000000000000001'},liveRoom:{status:2,liveSubOnly:0}}})});
-class SDK{setAcrawler(){}config(){}on(){}off(){}start(){starts++;new WebSocket('wss://webcast-ws.us.tiktok.com/webcast/im/ws_proxy/ws_reuse_supplement/?room_id=7700000000000000001&X-Gnarly=synthetic');}stop(){stops++;}}
-const req=id=>({'d3':{default:SDK,EnableSocketResume:{disable:0},RoomIdentityEnum:{Audience:1},IMMessageTypes:{ChatMessage:'chat'}},'tu':{tk:{clusterRegion:'us',language:'en'}},'hR':{$_:()=> 'https://webcast.us.tiktok.com',Z4:{Webcast:1}},'hU':{$C:{US_TTP:'us'}},'Mp':{aF:'tiktok_web'}}[id]);req.e=async()=>{};req.m={};byted_acrawler={};window.__pureLiveTiktokGuest={seeds:[],req};`);
+  ctx = chatFixture('',true);
   result=await execute(ctx,scripts.tt,{mode:'bootstrap',username:'creator',roomId:'7700000000000000001'});
   assert.equal(result.kind,'bootstrap');assert.ok(result.location.includes('X-Gnarly=synthetic'));
   assert.equal(vm.runInContext('nativeDials',ctx),0,'SDK capability transfer cancels its transport before any browser dial');
   assert.equal(vm.runInContext('starts===1&&stops===1&&WebSocket===Original',ctx),true,'The same owned SDK is stopped and the page constructor restored');
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(loads)',ctx)),['nb','p9','ds','i0','wlm','y4','ma','bv','qz'],'The observed common contract uses its mapped wlm, never stale wlmu');
+  assert.equal(vm.runInContext('entryExecutions',ctx),0,'Discovery must not execute a React/video route factory');
+  assert.equal(vm.runInContext('chunkBudgets[0].ms',ctx),25000,'A cold official dependency set may use25s when the same overall deadline has room');
+  assert.equal(vm.runInContext("imports.includes('d3')&&imports.includes('t')&&!imports.includes('tu')",ctx),true,'The observed app alias belongs to the same factory');
+  ctx=chatFixture();result=await execute(ctx,scripts.tt,{mode:'bootstrap',username:'creator',roomId:'7700000000000000001'});
+  assert.equal(result.kind,'bootstrap');
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(loads)',ctx)),['chat-one','chat-two'],'A renamed build derives its own literal import contract');
+  assert.equal(vm.runInContext("imports.includes('sdk-current')&&imports.includes('app-current')&&entryExecutions===0",ctx),true);
+  ctx=chatFixture('limited-budget');result=await execute(ctx,scripts.tt,{mode:'bootstrap',username:'creator',roomId:'7700000000000000001'});
+  assert.equal(result.kind,'bootstrap');
+  assert.equal(vm.runInContext('chunkBudgets[0].at+chunkBudgets[0].ms',ctx),35000,'A delayed admission still reserves the final5s of the original40s operation');
+  assert.equal(vm.runInContext('chunkBudgets[0].ms',ctx),13000,'A short remaining budget is never expanded to25s');
+  for(const mode of ['ambiguous','manifest-missing','scan-bounds','chunk-error','owner-change','refused']){
+    ctx=chatFixture(mode);result=await execute(ctx,scripts.tt,{mode:'bootstrap',username:'creator',roomId:'7700000000000000001'});
+    assert.equal(result.kind,mode==='refused'?'refused':'uninitialized',mode+' must fail closed');
+    assert.equal(vm.runInContext('starts+nativeDials+entryExecutions',ctx),0,mode+' cannot start a SDK, player or foreign route');
+    if(mode==='owner-change')assert.equal(vm.runInContext('imports.length',ctx),0,'Changing owner while acrawler initializes rejects all old-plan requires');
+  }
   ctx = context(visitor+`let starts=0;window.__pureLiveTiktokGuest={seeds:[{roomId:'7700000000000000001',failed:true,closed:true}]};fetch=()=>{starts++;throw Error('Rejected natural session is terminal');};`);
   result=await execute(ctx,scripts.tt,{mode:'bootstrap',username:'creator',roomId:'7700000000000000001'});
   assert.equal(result.kind,'refused');assert.equal(vm.runInContext('starts',ctx),0);
@@ -166,6 +210,10 @@ fetch=async()=>new Response(JSON.stringify(payload),{status:200});`);
   assert.equal(vm.runInContext("__pureLiveTiktokGuest.feeds.has('87:')",ctx),true,'Bounded in-page feed must match the verified 4MiB official observation limit');
   result=await execute(ctx,scripts.tt,{mode:'directory'});
   assert.equal(result.rooms.length,1);assert.ok(JSON.stringify(result).length<4096,'Only the projected room DTO crosses the bridge, never the raw SDK feed');
-  console.log('Public guest contracts passed: four script syntax checks and twenty offline behavior regressions');
+  console.log('Public guest contracts passed: four script syntax checks and twenty-eight offline behavior regressions');
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+main().then(() => {
+  // Keep the additional fixed public source under the existing offline gate.
+  require('node:child_process').execFileSync(process.execPath,
+    [path.join(__dirname, 'check_instagram_public_contracts.js')], {stdio: 'inherit'});
+}).catch(error => { console.error(error); process.exitCode = 1; });
