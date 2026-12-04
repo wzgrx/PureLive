@@ -23,6 +23,10 @@ enum WatchStopReason {
   /// The owner was closed or replaced.
   closed,
 
+  /// An approved app-exit attempt ended this local observation span.
+  /// Native refusal may resume observing the same still-playing session.
+  exitRequested,
+
   /// A scheduled interruption retired the current stream.
   interrupted,
 
@@ -99,7 +103,8 @@ final class WatchJournalEntry {
   /// Local-only display name, excluded from exports.
   final String label;
 
-  /// Process-generated correlation token, excluded from exports.
+  /// Process-generated observation-span token, excluded from exports.
+  /// A span is not a native player or media-session identity.
   final String session;
 
   /// A fixed reason code for stop observations.
@@ -123,6 +128,10 @@ final class WatchJournalStore {
   static const retention = Duration(days: 366);
 
   static const Set<String> _tables = {StoreTables.watchJournal};
+
+  // Video-only catalog sources are local journal identities, never LiveSite ids.
+  static bool _journalPlatform(String id) =>
+      SiteIds.isSupported(id) || const {'kwai', 'instagram'}.contains(id.trim().toLowerCase());
 
   /// Opaque local lookup key, including when a source's room id is a URL.
   static String keyOf(LiveRoom room) => sha256.convert(utf8.encode(room.identityKey)).toString();
@@ -164,7 +173,7 @@ final class WatchJournalStore {
     bool allowed() =>
         enabled &&
         _settings.get(kind == WatchJournalKind.started ? Settings.watchJournalStarts : Settings.watchJournalStops);
-    if (!allowed() || !isStorableRoom(room) || !SiteIds.isSupported(room.platform)) return Future.value();
+    if (!allowed() || !isStorableRoom(room) || !_journalPlatform(room.platform)) return Future.value();
     if (session.isEmpty || session.length > 128 || at.millisecondsSinceEpoch <= 0) return Future.value();
     final key = keyOf(room);
     final platform = room.platform.trim().toLowerCase();
@@ -176,6 +185,50 @@ final class WatchJournalStore {
           'INSERT INTO watch_journal(at,kind,room_key,platform,label,session,reason) VALUES(?,?,?,?,?,?,?)',
           [at.millisecondsSinceEpoch, kind.name, key, platform, label, session, reason?.name ?? ''],
         );
+        await _deleteExpiredAndOverflow();
+      });
+    });
+  }
+
+  /// Atomically ends only observations supplied by this app process.
+  /// The returned Future is the original write, unlike the recovered drain tail.
+  Future<void> finishObservedExit(
+    Iterable<({LiveRoom room, DateTime at, String session, bool Function()? stillOwned})> observations,
+  ) {
+    final rows = observations
+        .where(
+          (row) =>
+              isStorableRoom(row.room) &&
+              _journalPlatform(row.room.platform) &&
+              row.session.isNotEmpty &&
+              row.session.length <= 128 &&
+              row.at.millisecondsSinceEpoch > 0,
+        )
+        .toList();
+    if (rows.isEmpty) return Future.value();
+    return _queue(() async {
+      if (!enabled || !_settings.get(Settings.watchJournalStops)) return;
+      await _db.write(_tables, () async {
+        for (final row in rows) {
+          if (!enabled || !_settings.get(Settings.watchJournalStops) || row.stillOwned?.call() == false) continue;
+          final key = keyOf(row.room);
+          await _db.run(
+            'INSERT INTO watch_journal(at,kind,room_key,platform,label,session,reason) '
+            'SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM watch_journal '
+            "WHERE kind='stopped' AND room_key=? AND session=?)",
+            [
+              row.at.millisecondsSinceEpoch,
+              WatchJournalKind.stopped.name,
+              key,
+              row.room.platform.trim().toLowerCase(),
+              _safeLabel(row.room.nick.isNotEmpty ? row.room.nick : row.room.title),
+              row.session,
+              WatchStopReason.exitRequested.name,
+              key,
+              row.session,
+            ],
+          );
+        }
         await _deleteExpiredAndOverflow();
       });
     });
@@ -293,7 +346,7 @@ final class WatchJournalStore {
       for (final entry in entries.take(limit))
         {
           'at': entry.at.toIso8601String(),
-          'platform': SiteIds.isSupported(entry.platform) ? entry.platform : 'other',
+          'platform': _journalPlatform(entry.platform) ? entry.platform : 'other',
           'room': aliases.putIfAbsent(entry.roomKey, () => aliases.length + 1),
           'kind': entry.kind.name,
           'reason': entry.reason?.name,

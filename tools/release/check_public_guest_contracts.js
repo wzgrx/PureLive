@@ -216,4 +216,6 @@ main().then(() => {
   // Keep the additional fixed public source under the existing offline gate.
   require('node:child_process').execFileSync(process.execPath,
     [path.join(__dirname, 'check_instagram_public_contracts.js')], {stdio: 'inherit'});
+  require('node:child_process').execFileSync(process.execPath,
+    [path.join(__dirname, 'check_douyin_cover_contracts.js')], {stdio: 'inherit'});
 }).catch(error => { console.error(error); process.exitCode = 1; });

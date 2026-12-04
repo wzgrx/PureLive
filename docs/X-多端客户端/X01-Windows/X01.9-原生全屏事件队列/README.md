@@ -1,0 +1,9 @@
+# X01.9 原生全屏事件队列
+
+普通Windows候选的TV回放自动全屏使SchedulerBinding.handleDrawFrame解引用空帧时间戳；同页手动全屏未新增异常。
+
+AppWindowApi.setFullScreen同步FFI可在LivePlayPage的post-frame回调中执行；外部真实旧API反例记录postFrameCallbacks和microtaskSawNative=true。
+
+Windows所有原生全屏请求FIFO并跨真实事件轮；旧窗口退休、错误传播、快速进退和重入保留；非Windows时序不改。
+
+当前仍开发中；没有合并、关闭或正式发布。私有正常包和SDK诊断记录不进仓库，也不重绑定旧成品。

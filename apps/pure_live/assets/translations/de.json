@@ -4143,6 +4143,7 @@
     "watch_journal_period_week": "This week",
     "watch_journal_reason_closed": "The viewing owner was closed or replaced",
     "watch_journal_reason_completed": "Replay playback completed",
+    "watch_journal_reason_exitRequested": "Beenden der App angefordert",
     "watch_journal_reason_failed": "Playback recovery was exhausted",
     "watch_journal_reason_interrupted": "An interruption temporarily retired playback",
     "watch_journal_reason_offline": "The current live source went offline",
