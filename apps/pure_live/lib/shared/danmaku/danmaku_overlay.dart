@@ -549,8 +549,19 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     if (!widget.held && !_size.isEmpty) changed = _enter() || changed;
     final period = Duration.microsecondsPerSecond / (_refresh > 0 ? _refresh : 60);
     final interval = danmakuFrameDivisor(refreshRate: _refresh, cap: widget.fps) * period;
+    // A visible view can receive fewer ticks than the display reports. Once
+    // delivered ticks already meet the user's cap, do not halve them again.
+    final cap = widget.fps;
+    final deliveredAtCap =
+        cap != null &&
+        cap > 0 &&
+        delta > Duration.zero &&
+        delta.inMicroseconds >= (Duration.microsecondsPerSecond / cap).floor();
     final painted = _paintedAt;
-    if (painted == null || (elapsed - painted).inMicroseconds >= interval - period / 2 || (changed && _items.isEmpty)) {
+    if (painted == null ||
+        deliveredAtCap ||
+        (elapsed - painted).inMicroseconds >= interval - period / 2 ||
+        (changed && _items.isEmpty)) {
       _paintedAt = elapsed;
       _frame.value++;
     }

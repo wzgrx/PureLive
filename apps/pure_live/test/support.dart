@@ -51,9 +51,9 @@ final class NoNetworkHttp implements LiveHttp {
 }
 
 /// Services over an in-memory store, without background work.
-Future<AppServices> testServices({LaunchArgs launch = const LaunchArgs()}) async {
+Future<AppServices> testServices({LaunchArgs launch = const LaunchArgs(), DateTime Function()? now}) async {
   final cipher = FakeCipher();
-  final store = await LiveStore.memory(cipher: cipher);
+  final store = await LiveStore.memory(cipher: cipher, now: now);
   return AppBootstrap.wire(
     store: store,
     cipher: cipher,

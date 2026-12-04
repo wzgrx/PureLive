@@ -40,6 +40,10 @@ class D3D11Renderer {
  public:
   int32_t width() const { return width_; }
   int32_t height() const { return height_; }
+  // Query only cached state; the Flutter consumer never polls the GPU.
+  bool HasFailed() const {
+    return !mailbox_swap_chain_ || mailbox_swap_chain_->HasFailed();
+  }
 
   // Raw device pointer used by VideoOutput to populate mpv_d3d11_init_params.
   ID3D11Device* device() const { return d3d_11_device_.Get(); }

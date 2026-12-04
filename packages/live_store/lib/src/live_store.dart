@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:live_store/src/accounts.dart';
 import 'package:live_store/src/block_lists.dart';
 import 'package:live_store/src/database.dart';
+import 'package:live_store/src/follow_refresh.dart';
 import 'package:live_store/src/legacy/legacy_rules.dart';
 import 'package:live_store/src/local_events.dart';
+import 'package:live_store/src/playback_preferences.dart';
 import 'package:live_store/src/room_live_open.dart';
 import 'package:live_store/src/room_schedule.dart';
 import 'package:live_store/src/room_tools.dart';
@@ -15,6 +17,7 @@ import 'package:live_store/src/secrets.dart';
 import 'package:live_store/src/settings/settings.dart';
 import 'package:live_store/src/settings/settings_store.dart';
 import 'package:live_store/src/tags.dart';
+import 'package:live_store/src/watch_journal.dart';
 import 'package:live_store/src/webdav.dart';
 import 'package:path/path.dart' as p;
 
@@ -100,6 +103,8 @@ final class LiveStore {
   new _(this.database, this.settings, this.secrets, {DateTime Function()? now})
     : follows = FollowStore(database),
       history = HistoryStore(database, settings),
+      watchJournal = WatchJournalStore(database, settings, now: now),
+      playbackPreferences = RoomPlaybackPreferences(settings),
       followAreas = FollowAreaStore(database),
       tags = TagStore(database, now: now),
       blockLists = BlockListStore(database),
@@ -119,9 +124,14 @@ final class LiveStore {
   /// [shared]: other processes open the same folder (desktop windows,
   /// docs/A-界面设计/A16-桌面界面/A16.1-桌面窗口 c14); their writes are waited for, and
   /// [syncExternal] picks them up.
-  static Future<LiveStore> open(Directory directory, {required SecretCipher cipher, bool shared = false}) async {
+  static Future<LiveStore> open(
+    Directory directory, {
+    required SecretCipher cipher,
+    bool shared = false,
+    DateTime Function()? now,
+  }) async {
     await directory.create(recursive: true);
-    return await _load(StoreDatabase.file(File(p.join(directory.path, fileName)), shared: shared), cipher);
+    return await _load(StoreDatabase.file(File(p.join(directory.path, fileName)), shared: shared), cipher, now: now);
   }
 
   int? _dataVersion;
@@ -168,7 +178,9 @@ final class LiveStore {
     final secrets = await SecretStore.load(db, cipher);
     await _upgradeThemeColor(settings);
     await _adoptGiftSwitch(settings, MetaStore(db));
-    return LiveStore._(db, settings, secrets, now: now).._dataVersion = version;
+    final store = LiveStore._(db, settings, secrets, now: now).._dataVersion = version;
+    await store.watchJournal.prune();
+    return store;
   }
 
   /// The meta key the room kept "在聊天列表显示礼物" under before it became
@@ -219,6 +231,12 @@ final class LiveStore {
   /// Watch history.
   final HistoryStore history;
 
+  /// Device-local watching observations, independent of ordinary recent rooms.
+  final WatchJournalStore watchJournal;
+
+  /// Explicit quality and line choices, independent of room refreshes.
+  final RoomPlaybackPreferences playbackPreferences;
+
   /// Followed areas.
   final FollowAreaStore followAreas;
 
@@ -241,6 +259,10 @@ final class LiveStore {
   final SavedRoomQueueStore savedRoomQueue;
 
   /// Scheduled room opens and reminders.
+  /// Independent local follow views and refresh jobs over the existing metadata table.
+  FollowRefreshStore get followRefresh => FollowRefreshStore(database);
+
+  /// Durable room-open appointments (independent from follow refresh plans).
   final RoomScheduleStore roomSchedules;
 
   /// Explicit open-on-live configuration and verified event receipts.
@@ -251,6 +273,8 @@ final class LiveStore {
 
   /// Closes the database.
   Future<void> close() async {
+    await playbackPreferences.drained;
+    await watchJournal.drained;
     await settings.close();
     await secrets.close();
     await database.close();

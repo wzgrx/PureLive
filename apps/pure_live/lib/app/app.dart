@@ -23,6 +23,7 @@ import 'package:pure_live/app/startup.dart';
 import 'package:pure_live/app/system_bars.dart';
 import 'package:pure_live/app/ui_mode.dart';
 import 'package:pure_live/features/favorite/favorite_controller.dart';
+import 'package:pure_live/features/favorite/favorite_refresh_schedule_manager.dart';
 import 'package:pure_live/features/home/home_menu.dart';
 import 'package:pure_live/features/live_play/mini/floating_window.dart';
 import 'package:pure_live/features/live_play/switch_room/room_switch_panel.dart';
@@ -90,6 +91,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
   late final FontLibrary _fonts;
   VoidCallback? _stopHomeWatch;
   ForegroundRoomScheduler? _roomScheduler;
+  FavoriteRefreshScheduleManager? _followRefreshSchedules;
   ForegroundRoomOpener? _roomOpener;
   Future<void> Function(LiveRoom)? _roomOpenPort;
   ForegroundLiveOpen? _liveOpen;
@@ -152,6 +154,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
       if (!mounted) return;
       ref.read(appStartupProvider).start();
       _startRoomSchedules();
+      _startFollowRefreshSchedules();
       unawaited(TvDevice.detect());
     });
     _stopHomeWatch = _watchHome(_router);
@@ -215,6 +218,26 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
     await timing.firstContent(tab: first?.id ?? 'tv', content: 'home');
   }
 
+  void _startFollowRefreshSchedules() {
+    _followRefreshSchedules?.dispose();
+    _followRefreshSchedules =
+        FavoriteRefreshScheduleManager(
+            store: ref.read(storeProvider),
+            refresh: (rooms, {cancelled, whenCancelled, admit, canStart}) => ref
+                .read(favoriteControllerProvider)
+                .refreshExact(
+                  rooms,
+                  bypassCooldown: false,
+                  cancelled: cancelled,
+                  whenCancelled: whenCancelled,
+                  admit: admit,
+                  canStart: canStart,
+                ),
+          )
+          ..start()
+          ..setLifecycleState(WidgetsBinding.instance.lifecycleState);
+  }
+
   void _startRoomSchedules() {
     unawaited(_liveOpen?.dispose());
     _roomScheduler?.dispose();
@@ -239,6 +262,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
             claim: store.claimDue,
             releaseClaim: store.releaseClaim,
             failClaim: store.failClaim,
+            completeClaim: store.completeClaim,
             canOpen: _mayOpenRoom,
             openRoom: opener.open,
             openClaimed: (task, at) =>
@@ -260,6 +284,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
     if (identical(AppNavigator.foregroundRoomOpen, _roomOpenPort)) AppNavigator.foregroundRoomOpen = null;
     unawaited(_liveOpen?.dispose());
     _roomScheduler?.dispose();
+    _followRefreshSchedules?.dispose();
     unawaited(_roomOpener?.dispose());
     liveRouteObserver.topPage.removeListener(_roomConditionsChanged);
     liveRouteObserver.openPopups.removeListener(_roomConditionsChanged);
@@ -282,6 +307,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _followRefreshSchedules?.setLifecycleState(state);
     _roomScheduler?.setForeground(value: state == AppLifecycleState.resumed);
     _roomConditionsChanged();
     if (state == AppLifecycleState.resumed) unawaited(TvDevice.detect());

@@ -8,6 +8,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/platform/display_mode.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/danmaku/connection_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_templates.dart';
 import 'package:pure_live/shared/danmaku/setting_rows.dart';
@@ -299,6 +300,7 @@ class DanmakuSettingsContent extends ConsumerWidget {
             ),
           ],
         ),
+        const DanmakuConnectionSettings(),
         ...extra,
       ],
     );

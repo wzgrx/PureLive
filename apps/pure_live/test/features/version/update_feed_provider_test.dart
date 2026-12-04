@@ -77,7 +77,7 @@ Future<AppServices> _pump(WidgetTester tester, LiveHttp http) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('origin policy changes affect the next check, but unchanged initial emission preserves the feed', () async {
+  test('legacy source preference changes retain official URLs and unchanged emission preserves the feed', () async {
     final http = _Http((_) async => _current());
     final services = await _services(http);
     addTearDown(services.close);
@@ -89,9 +89,10 @@ void main() {
     await pumpEventQueue();
     expect(container.read(updateFeedProvider), same(first));
     await first.latest();
-    // raceFirst schedules each source on the event queue in the baseline.
+    // A stored false preference must not restore the retired proxy list.
     await pumpEventQueue();
-    expect(http.requests.any((request) => request.url.host != 'raw.githubusercontent.com'), isTrue);
+    expect(http.requests, hasLength(1));
+    expect(http.requests.single.url.host, 'raw.githubusercontent.com');
     await services.store.settings.set(Settings.useGitHubOriginForUpdates, true);
     await pumpEventQueue();
     final origin = container.read(updateFeedProvider);
@@ -125,7 +126,7 @@ void main() {
     expect(await old, isNull);
   });
 
-  testWidgets('an offline origin-only refresh labels the previous mirror snapshot last-known', (tester) async {
+  testWidgets('an offline refresh labels the previous official snapshot last-known', (tester) async {
     var offline = false;
     final http = _Http((_) async => offline ? null : _current());
     final services = await _pump(tester, http);
@@ -144,7 +145,7 @@ void main() {
     expect(find.byKey(const ValueKey('version-latest')), findsNothing);
   });
 
-  testWidgets('late mirror metadata cannot overwrite the page or badge after an origin-only check', (tester) async {
+  testWidgets('late metadata cannot overwrite the page or badge after a legacy preference change', (tester) async {
     final delayed = Completer<Object?>();
     var waiting = true;
     final http = _Http((_) async => waiting ? await delayed.future : _current());

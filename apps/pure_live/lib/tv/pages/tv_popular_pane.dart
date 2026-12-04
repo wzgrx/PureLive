@@ -11,6 +11,7 @@ import 'package:pure_live/features/popular/popular_catalog.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/tv_theme.dart';
@@ -173,32 +174,39 @@ class _TvPopularPaneState extends ConsumerState<TvPopularPane> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListenableBuilder(
-          listenable: feed,
-          builder: (context, _) => TvTabBar(
-            key: _tabs,
-            tabs: [
-              for (final id in ids)
-                TvTab(
-                  id: id,
-                  label: platformName(id, fallback: sites.of(id).name),
-                  logo: id,
+        Row(
+          children: [
+            Expanded(
+              child: ListenableBuilder(
+                listenable: feed,
+                builder: (context, _) => TvTabBar(
+                  key: _tabs,
+                  tabs: [
+                    for (final id in ids)
+                      TvTab(
+                        id: id,
+                        label: platformName(id, fallback: sites.of(id).name),
+                        logo: id,
+                      ),
+                    // c5: "全部平台" at the end opens the panel of every platform.
+                    TvTab(id: TvPopularPane.allPlatforms, label: i18n('tv_all_platforms'), icon: TvIcons.allPlatforms),
+                  ],
+                  selected: ids.indexOf(current!),
+                  busy: feed.busy,
+                  onSelect: (index) {
+                    if (index < ids.length) {
+                      _select(ids[index]);
+                    } else {
+                      unawaited(_platformPanel(ids));
+                    }
+                  },
+                  onRefresh: () => unawaited(feed.refresh(count: tvPageSize)),
+                  onDown: () => _grid(current!).currentState?.enter() ?? false,
                 ),
-              // c5: "全部平台" at the end opens the panel of every platform.
-              TvTab(id: TvPopularPane.allPlatforms, label: i18n('tv_all_platforms'), icon: TvIcons.allPlatforms),
-            ],
-            selected: ids.indexOf(current!),
-            busy: feed.busy,
-            onSelect: (index) {
-              if (index < ids.length) {
-                _select(ids[index]);
-              } else {
-                unawaited(_platformPanel(ids));
-              }
-            },
-            onRefresh: () => unawaited(feed.refresh(count: tvPageSize)),
-            onDown: () => _grid(current!).currentState?.enter() ?? false,
-          ),
+              ),
+            ),
+            FollowBatchButton(key: const ValueKey('tv-popular-batch-follow'), rooms: () => feed.rooms, nativeTv: true),
+          ],
         ),
         Expanded(
           child: TvFeedGrid(

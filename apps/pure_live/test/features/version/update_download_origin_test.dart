@@ -13,7 +13,7 @@ import 'package:pure_live/features/version/update_feed.dart';
 
 import '../../support.dart';
 
-/// Uses only the pre-Y02.3 public API so the old six-mirror cap fails behaviorally.
+/// Exercises the canonical installer through the actual public download flow.
 final class _OriginOnlyHttp implements LiveHttp {
   final List<Uri> opened = [];
 
@@ -37,7 +37,7 @@ final class _OriginOnlyHttp implements LiveHttp {
 }
 
 void main() {
-  testWidgets('Y02.3: failed mirrors still reach the canonical +build origin within six sources', (tester) async {
+  testWidgets('issue310: a stored mirror preference still downloads only the canonical +build origin', (tester) async {
     final folder = Directory.systemTemp.createTempSync('update_origin_');
     addTearDown(() => folder.deleteSync(recursive: true));
     final strings = (await tester.runAsync(loadStrings))!;
@@ -102,9 +102,7 @@ void main() {
       });
       if (find.byKey(const ValueKey('update-download-retry')).evaluate().isNotEmpty) break;
     }
-    expect(http.opened.map((url) => url.host), contains('github.com'));
-    expect(http.opened.toSet(), hasLength(6));
-    expect(http.opened.last, Uri.parse(file.url));
+    expect(http.opened, [Uri.parse(file.url)]);
     expect(install, findsOneWidget);
     expect(File('${folder.path}/$name').readAsBytesSync(), [1, 2, 3]);
     await tester.runAsync(() async {

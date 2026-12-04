@@ -14,6 +14,7 @@ import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
 import 'package:pure_live/features/multiview/widgets/cell_options.dart';
+import 'package:pure_live/features/multiview/widgets/overlay_controls.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_observer.dart';
@@ -97,6 +98,7 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
       maxCells: 4,
       initialLayout: layout,
       persistSession: false,
+      cellOptionsKey: 'tv.multiview.cellOptions',
       allowAudioMix: false,
       preferLowQuality: true,
       toast: (message) => AppNavigator.toast(message),
@@ -247,14 +249,38 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
     }
   }
 
+  Future<void> _overlay(BuildContext from) async {
+    final owner = _controller;
+    if (!await _ready || !mounted || !from.mounted || !_visible || !identical(owner, _controller)) return;
+    await showMultiviewOverlayControls(
+      from,
+      owner,
+      nativeTv: true,
+      onPick: (index) async {
+        if (!mounted || !from.mounted || !_visible || !identical(owner, _controller)) return;
+        if (index < 0 || index >= owner.cells.length) return;
+        await _choose(from, index);
+      },
+    );
+  }
+
   Future<void> _layout(BuildContext from) async {
-    final layout = await showTvChoice<MultiviewLayout>(
+    final value = await showTvChoice<String>(
       from,
       title: i18n('tv_multiview_layout'),
-      current: _controller.layout,
-      options: [for (final layout in MultiviewLayout.values) TvChoice(value: layout, label: _layoutName(layout))],
+      current: _controller.overlayConfig.enabled ? 'overlay' : _controller.layout.name,
+      options: [
+        for (final layout in MultiviewLayout.values) TvChoice(value: layout.name, label: _layoutName(layout)),
+        TvChoice(value: 'overlay', label: i18n('multiview_overlay')),
+      ],
     );
-    if (!mounted || !from.mounted || layout == null || !_visible) return;
+    if (!mounted || !from.mounted || value == null || !_visible) return;
+    if (value == 'overlay') {
+      await _overlay(from);
+      return;
+    }
+    final layout = MultiviewLayout.values.asNameMap()[value];
+    if (layout == null) return;
     await _perform(_controller.setLayout(layout));
     await ref.read(storeProvider).settings.set(Settings.tvMultiviewLayout, layout.name);
   }
@@ -319,8 +345,11 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
             TvChoice(value: _Action.record, label: i18n('tv_multiview_record')),
           TvChoice(value: _Action.zoom, label: i18n('tv_multiview_zoom')),
           TvChoice(value: _Action.enter, label: i18n('multiview_enter_room')),
-          if (owner.layout == MultiviewLayout.focus)
-            TvChoice(value: _Action.promote, label: i18n('tv_multiview_promote')),
+          if (owner.overlayConfig.enabled || owner.layout == MultiviewLayout.focus)
+            TvChoice(
+              value: _Action.promote,
+              label: i18n(owner.overlayConfig.enabled ? 'multiview_overlay_promote' : 'tv_multiview_promote'),
+            ),
           TvChoice(value: _Action.clear, label: i18n('tv_multiview_clear')),
         ],
       );
@@ -397,7 +426,7 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
           }
         }
       case _Action.promote:
-        await _perform(owner.promote(at));
+        await _perform(owner.overlayConfig.enabled ? owner.setOverlayMain(at) : owner.promote(at));
       case _Action.clear:
         await _perform(owner.remove(at));
     }
@@ -482,6 +511,12 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
         small: true,
         label: i18n('tv_multiview_layout'),
         onTap: () => unawaited(_layout(from)),
+      ),
+      TvButton(
+        key: const ValueKey('tv-multiview-overlay'),
+        small: true,
+        label: i18n('multiview_overlay'),
+        onTap: () => unawaited(_overlay(from)),
       ),
       TvButton(
         key: const ValueKey('tv-multiview-chat'),
@@ -667,6 +702,12 @@ class _FullState extends State<_FullView> {
                           label: i18n('tv_multiview_layout'),
                           small: true,
                           onTap: () => unawaited(widget.host._layout(context)),
+                        ),
+                        TvButton(
+                          key: const ValueKey('tv-multiview-overlay-full'),
+                          label: i18n('multiview_overlay'),
+                          small: true,
+                          onTap: () => unawaited(widget.host._overlay(context)),
                         ),
                         TvButton(
                           label: i18n('multiview_danmaku_scope'),

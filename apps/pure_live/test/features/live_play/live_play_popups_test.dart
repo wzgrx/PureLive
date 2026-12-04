@@ -151,30 +151,41 @@ Future<_Room> _pump(
   AppNavigator.toast = toasts.add;
   addTearDown(() => AppNavigator.toast = previous);
   final platform = site ?? FakeSite(liveRoom(startedAt: DateTime.now().subtract(const Duration(minutes: 30))));
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        appServicesProvider.overrideWithValue(services),
-        if (recording != null) recordingProvider.overrideWithValue(recording),
-        if (recording != null) recorderProvider.overrideWithValue(recording.recorder),
-        sitesProvider.overrideWithValue(SiteRegistry({SiteIds.bilibili: () => platform})),
-        danmakuProvider.overrideWithValue(DanmakuRegistry({SiteIds.bilibili: () => danmaku})),
-        playbackSessionFactoryProvider.overrideWithValue(({config}) => fakeSession(engine)),
-      ],
-      child: MaterialApp(
-        theme: const LiveTheme().light,
-        // The recording dot holds still, so the frames settle.
-        builder: (context, child) =>
-            MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!),
-        home: LivePlayPage(
-          route: RouteArgs(
-            RoutePath.kLivePlay,
-            arguments: LiveRoom(platform: SiteIds.bilibili, roomId: '6', nick: '主播'),
+  Future<void> mount() async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appServicesProvider.overrideWithValue(services),
+          if (recording != null) recordingProvider.overrideWithValue(recording),
+          if (recording != null) recorderProvider.overrideWithValue(recording.recorder),
+          sitesProvider.overrideWithValue(SiteRegistry({SiteIds.bilibili: () => platform})),
+          danmakuProvider.overrideWithValue(DanmakuRegistry({SiteIds.bilibili: () => danmaku})),
+          playbackSessionFactoryProvider.overrideWithValue(({config}) => fakeSession(engine)),
+        ],
+        child: MaterialApp(
+          theme: const LiveTheme().light,
+          // The recording dot holds still, so the frames settle.
+          builder: (context, child) =>
+              MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!),
+          home: LivePlayPage(
+            route: RouteArgs(
+              RoutePath.kLivePlay,
+              arguments: LiveRoom(platform: SiteIds.bilibili, roomId: '6', nick: '主播'),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
+
+  // Register the room's native-backed owner and its subscriptions in the real
+  // zone. Menu actions and the recorder/panel clocks below still use fake time.
+  await tester.runAsync(() async {
+    await mount();
+    await tester.pump();
+    await Future<void>.delayed(const Duration(seconds: 1));
+    await tester.pump();
+  });
   await _settle(tester);
   return _Room(services, engine, danmaku, toasts, recording, folder);
 }
@@ -673,7 +684,9 @@ void main() {
     ) async {
       final room = await _pump(tester, withRecorder: true);
       final video = tester.getRect(find.byKey(const ValueKey('live-play-video-box')));
-      await tester.tap(find.byKey(const ValueKey('live-play-record')));
+      await tester.tap(find.byKey(const ValueKey('live-play-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('room-menu-record')));
       await tester.pumpAndSettle();
       final panel = find.byKey(const ValueKey('live-play-record-panel'));
       expect(panel, findsOneWidget);

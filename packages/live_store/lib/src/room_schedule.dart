@@ -12,7 +12,11 @@ final class RoomOpenSchedule {
     required this.room,
     required DateTime at,
     this.enabled = true,
+    this.revision = 0,
     this.lastOccurrence,
+    this.pendingOccurrence,
+    this.claimToken,
+    this.pendingSince,
     this.dispatchFailed = false,
   }) : onceAt = at,
        dailyMinute = null;
@@ -23,7 +27,11 @@ final class RoomOpenSchedule {
     required this.room,
     required int minute,
     this.enabled = true,
+    this.revision = 0,
     this.lastOccurrence,
+    this.pendingOccurrence,
+    this.claimToken,
+    this.pendingSince,
     this.dispatchFailed = false,
   }) : dailyMinute = minute,
        onceAt = null;
@@ -43,15 +51,37 @@ final class RoomOpenSchedule {
   /// False for schedules explicitly paused.
   final bool enabled;
 
+  /// Local configuration generation, assigned by the store and never imported.
+  final int revision;
+
   /// The last consumed date/deadline, to avoid reopening after restarts.
   final String? lastOccurrence;
+
+  /// A reserved occurrence which has not yet been accepted by navigation.
+  final String? pendingOccurrence;
+
+  /// Unique local claim identity, never a portable backup field.
+  final int? claimToken;
+
+  /// When this pending reservation began; completed occurrences are separate.
+  final DateTime? pendingSince;
 
   /// A failed dispatch pauses this task until the user reviews it.
   final bool dispatchFailed;
 
   /// Copies execution state without changing its time or room identity.
-  RoomOpenSchedule copyWith({bool? enabled, bool? dispatchFailed, bool clearClaim = false}) {
-    final claim = clearClaim ? null : lastOccurrence;
+  RoomOpenSchedule copyWith({
+    bool? enabled,
+    bool? dispatchFailed,
+    bool clearClaim = false,
+    int? revision,
+    String? lastOccurrence,
+    String? pendingOccurrence,
+    int? claimToken,
+    DateTime? pendingSince,
+    bool clearPending = false,
+  }) {
+    final claim = clearClaim ? null : lastOccurrence ?? this.lastOccurrence;
     final at = onceAt;
     return at != null
         ? RoomOpenSchedule.once(
@@ -59,16 +89,24 @@ final class RoomOpenSchedule {
             room: room,
             at: at,
             enabled: enabled ?? this.enabled,
+            revision: revision ?? this.revision,
             dispatchFailed: dispatchFailed ?? this.dispatchFailed,
             lastOccurrence: claim,
+            pendingOccurrence: clearPending || clearClaim ? null : pendingOccurrence ?? this.pendingOccurrence,
+            claimToken: clearPending || clearClaim ? null : claimToken ?? this.claimToken,
+            pendingSince: clearPending || clearClaim ? null : pendingSince ?? this.pendingSince,
           )
         : RoomOpenSchedule.daily(
             id: id,
             room: room,
             minute: dailyMinute!,
             enabled: enabled ?? this.enabled,
+            revision: revision ?? this.revision,
             dispatchFailed: dispatchFailed ?? this.dispatchFailed,
             lastOccurrence: claim,
+            pendingOccurrence: clearPending || clearClaim ? null : pendingOccurrence ?? this.pendingOccurrence,
+            claimToken: clearPending || clearClaim ? null : claimToken ?? this.claimToken,
+            pendingSince: clearPending || clearClaim ? null : pendingSince ?? this.pendingSince,
           );
   }
 
@@ -87,32 +125,15 @@ final class RoomOpenSchedule {
     final due = dueAt(now);
     return !now.isBefore(due) &&
         now.difference(due) <= const Duration(minutes: 2) &&
-        lastOccurrence != _occurrence(due);
+        lastOccurrence != _occurrence(due) &&
+        pendingOccurrence != _occurrence(due);
   }
 
   String _occurrence(DateTime due) =>
       onceAt != null ? 'once:${due.millisecondsSinceEpoch}' : 'day:${due.year}-${due.month}-${due.day}';
 
-  RoomOpenSchedule _claimed(String? occurrence) {
-    if (onceAt case final at?) {
-      return RoomOpenSchedule.once(
-        id: id,
-        room: room,
-        at: at,
-        enabled: enabled,
-        lastOccurrence: occurrence,
-        dispatchFailed: dispatchFailed,
-      );
-    }
-    return RoomOpenSchedule.daily(
-      id: id,
-      room: room,
-      minute: dailyMinute!,
-      enabled: enabled,
-      lastOccurrence: occurrence,
-      dispatchFailed: dispatchFailed,
-    );
-  }
+  RoomOpenSchedule _pending(String occurrence, int token, DateTime now) =>
+      copyWith(pendingOccurrence: occurrence, claimToken: token, pendingSince: now);
 }
 
 /// Durable appointments with a transactional consume step so multiple app
@@ -123,6 +144,8 @@ final class RoomScheduleStore {
 
   final StoreDatabase _db;
   static const _key = 'rooms.open-schedules.v1';
+  static const _revisionKey = 'rooms.open-schedules.revision.v1';
+  static const _claimSerialKey = 'rooms.open-schedules.claim-serial.v1';
   static const Set<String> _tables = {StoreTables.meta};
 
   /// A bounded practical capacity for independent room appointments.
@@ -155,11 +178,13 @@ final class RoomScheduleStore {
   /// Commits multiple explicit appointments without overwriting concurrent edits.
   Future<bool> putMany(List<RoomOpenSchedule> incoming) => _write(() async {
     if (incoming.any((s) => !_valid(s)) || incoming.map((s) => s.id).toSet().length != incoming.length) return false;
-    final rows = {for (final s in await all()) s.id: s};
+    final current = await all();
+    final rows = {for (final s in current) s.id: s};
+    if ({...rows.keys, ...incoming.map((s) => s.id)}.length > maxSchedules) return false;
+    final revision = await _nextRevision(current);
     for (final s in incoming) {
-      rows[s.id] = s;
+      rows[s.id] = s.copyWith(revision: revision, clearPending: true);
     }
-    if (rows.length > maxSchedules) return false;
     await _writeRows(rows.values.toList());
     return true;
   });
@@ -185,26 +210,47 @@ final class RoomScheduleStore {
           'claimed': final String? last,
         }) {
           final data = item as Map<String, Object?>;
+          final revision = data['revision'] is int && (data['revision']! as int) >= 0 ? data['revision']! as int : 0;
           final room = LiveRoom(platform: site, roomId: rid, nick: nick);
           final once = data['at'];
           final minute = data['minute'];
           final lastOccurrence = last != null && last.length <= 32 ? last : null;
+          final pending = data['pending'];
+          final token = data['pendingToken'];
+          final since = data['pendingSince'];
+          final validPending =
+              pending is String &&
+              pending.length <= 32 &&
+              token is int &&
+              token > 0 &&
+              since is int &&
+              since > 0 &&
+              since < 4102444800000;
+
           final schedule = switch ((once, minute)) {
             (final int at, null) when at > 0 && at < 4102444800000 => RoomOpenSchedule.once(
               id: id,
               room: room,
               at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
               enabled: enabled,
+              revision: revision,
               dispatchFailed: data['failed'] == true,
               lastOccurrence: lastOccurrence,
+              pendingOccurrence: validPending ? pending : null,
+              claimToken: validPending ? token : null,
+              pendingSince: validPending ? DateTime.fromMillisecondsSinceEpoch(since, isUtc: true) : null,
             ),
             (null, final int minutes) => RoomOpenSchedule.daily(
               id: id,
               room: room,
               minute: minutes,
               enabled: enabled,
+              revision: revision,
               dispatchFailed: data['failed'] == true,
               lastOccurrence: lastOccurrence,
+              pendingOccurrence: validPending ? pending : null,
+              claimToken: validPending ? token : null,
+              pendingSince: validPending ? DateTime.fromMillisecondsSinceEpoch(since, isUtc: true) : null,
             ),
             _ => null,
           };
@@ -231,13 +277,87 @@ final class RoomScheduleStore {
               'roomId': s.room.roomId,
               'nick': s.room.nick.runes.take(100).map(String.fromCharCode).join(),
               'enabled': s.enabled,
+              'revision': s.revision,
               'failed': s.dispatchFailed,
               'at': s.onceAt?.millisecondsSinceEpoch,
               'minute': s.dailyMinute,
               'claimed': s.lastOccurrence,
+              'pending': s.pendingOccurrence,
+              'pendingToken': s.claimToken,
+              'pendingSince': s.pendingSince?.millisecondsSinceEpoch,
             },
         ]),
       ]);
+
+  Future<int> _nextRevision(List<RoomOpenSchedule> current) async {
+    final rows = await _db.rows('SELECT value FROM meta WHERE key=?', [_revisionKey]);
+    var serial = rows.isEmpty ? 0 : int.tryParse(rows.single.read<String>('value')) ?? 0;
+    for (final row in current) {
+      if (row.revision > serial) serial = row.revision;
+    }
+    final next = serial + 1;
+    await _db.run('INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)', [_revisionKey, '$next']);
+    return next;
+  }
+
+  static bool _matches(List<RoomOpenSchedule> rows, List<RoomOpenSchedule> expected) {
+    if (expected.isEmpty || expected.length > maxSchedules) return false;
+    final revisions = {for (final row in expected) row.id: row.revision};
+    return revisions.length == expected.length &&
+        rows.where((row) => revisions[row.id] == row.revision).length == expected.length;
+  }
+
+  /// Updates only existing, unchanged selections in one writer transaction.
+  /// Missing or concurrently edited items reject the entire batch.
+  Future<bool> setEnabledMany(List<RoomOpenSchedule> expected, bool enabled) => _write(() async {
+    final rows = await all();
+    if (!_matches(rows, expected)) return false;
+    final ids = expected.map((row) => row.id).toSet();
+    final revision = await _nextRevision(rows);
+    await _writeRows([
+      for (final row in rows)
+        if (ids.contains(row.id))
+          row.copyWith(enabled: enabled, dispatchFailed: enabled ? false : null, revision: revision, clearPending: true)
+        else
+          row,
+    ]);
+    return true;
+  });
+
+  /// Cancels the exact selected generations without recreating removed rows.
+  Future<bool> removeMany(List<RoomOpenSchedule> expected) => _write(() async {
+    final rows = await all();
+    if (!_matches(rows, expected)) return false;
+    final ids = expected.map((row) => row.id).toSet();
+    await _nextRevision(rows);
+    await _writeRows(rows.where((row) => !ids.contains(row.id)).toList());
+    return true;
+  });
+
+  /// Gives every selected appointment one shared time, preserving identity and
+  /// its enabled state. Changing the deadline clears only its old occurrence.
+  Future<bool> rescheduleMany(List<RoomOpenSchedule> expected, {int? dailyMinute, DateTime? onceAt}) =>
+      _write(() async {
+        final rows = await all();
+        if (!_matches(rows, expected) || (dailyMinute == null) == (onceAt == null)) return false;
+        final ids = expected.map((row) => row.id).toSet();
+        final changed = [
+          for (final row in rows)
+            if (!ids.contains(row.id))
+              row
+            else if (dailyMinute != null)
+              RoomOpenSchedule.daily(id: row.id, room: row.room, minute: dailyMinute, enabled: row.enabled)
+            else
+              RoomOpenSchedule.once(id: row.id, room: row.room, at: onceAt!, enabled: row.enabled),
+        ];
+        if (changed.any((row) => !_valid(row))) return false;
+        final revision = await _nextRevision(rows);
+        await _writeRows([
+          for (final row in changed)
+            if (ids.contains(row.id)) row.copyWith(revision: revision) else row,
+        ]);
+        return true;
+      });
 
   /// Strict additive parser. Imported schedules are always paused and unclaimed.
   static List<RoomOpenSchedule>? inBackup(Map<String, Object?> backup) {
@@ -313,18 +433,23 @@ final class RoomScheduleStore {
     if (rows.length > maxSchedules || rows.any((s) => !_valid(s) || !seen.add(s.id))) {
       throw const FormatException('Invalid appointment list');
     }
-    await _writeRows(rows);
+    final revision = await _nextRevision(await all());
+    await _writeRows([for (final row in rows) row.copyWith(revision: revision, clearPending: true)]);
   });
 
   /// Keeps local IDs and execution state; newly imported items remain paused.
   Future<void> mergeAll(Iterable<RoomOpenSchedule> incoming) => _write(() async {
     final rows = await all();
     final ids = {for (final s in rows) s.id};
-    await replaceAll([
-      ...rows,
+    final added = [
       for (final s in incoming)
         if (ids.add(s.id)) s.copyWith(enabled: false, clearClaim: true, dispatchFailed: false),
-    ]);
+    ];
+    if (rows.length + added.length > maxSchedules || added.any((row) => !_valid(row))) {
+      throw const FormatException('Invalid appointment list');
+    }
+    final revision = await _nextRevision(rows);
+    await _writeRows([...rows, for (final row in added) row.copyWith(revision: revision, clearPending: true)]);
   });
 
   /// Changes an existing task without accidentally clearing a consumed occurrence.
@@ -332,7 +457,12 @@ final class RoomScheduleStore {
     final rows = (await all()).toList();
     final index = rows.indexWhere((s) => s.id == id);
     if (index < 0) return false;
-    rows[index] = rows[index].copyWith(enabled: enabled, dispatchFailed: enabled ? false : null);
+    rows[index] = rows[index].copyWith(
+      enabled: enabled,
+      dispatchFailed: enabled ? false : null,
+      revision: await _nextRevision(rows),
+      clearPending: true,
+    );
     await _writeRows(rows);
     return true;
   });
@@ -340,34 +470,19 @@ final class RoomScheduleStore {
   /// Stops repeated dispatch failures while keeping the task for review/retry.
   Future<void> failClaim(RoomOpenSchedule task, DateTime claimedAt) => _write(() async {
     final rows = (await all()).toList();
-    final occurrence = task._occurrence(task.dueAt(claimedAt));
-    final index = rows.indexWhere(
-      (s) =>
-          s.id == task.id &&
-          s.room.hasSameIdentity(task.room) &&
-          s.onceAt == task.onceAt &&
-          s.dailyMinute == task.dailyMinute &&
-          s.lastOccurrence == occurrence,
-    );
+    final index = rows.indexWhere((saved) => _samePending(saved, task, claimedAt));
     if (index < 0) return;
-    rows[index] = rows[index].copyWith(enabled: false, clearClaim: true, dispatchFailed: true);
+    rows[index] = rows[index].copyWith(
+      enabled: false,
+      clearPending: true,
+      dispatchFailed: true,
+      revision: await _nextRevision(rows),
+    );
     await _writeRows(rows);
   });
 
   /// Creates or edits an appointment without storing media credentials.
-  Future<bool> put(RoomOpenSchedule schedule) => _write(() async {
-    if (!_valid(schedule)) return false;
-    final schedules = (await all()).toList();
-    final index = schedules.indexWhere((item) => item.id == schedule.id);
-    if (index < 0) {
-      if (schedules.length >= _limit) return false;
-      schedules.add(schedule);
-    } else {
-      schedules[index] = schedule;
-    }
-    await _writeRows(schedules);
-    return true;
-  });
+  Future<bool> put(RoomOpenSchedule schedule) => putMany([schedule]);
 
   /// Removes an appointment without altering the room or saved queue.
   Future<bool> remove(String id) => _write(() async {
@@ -375,6 +490,7 @@ final class RoomScheduleStore {
     final before = schedules.length;
     schedules.removeWhere((item) => item.id == id);
     if (schedules.length == before) return false;
+    await _nextRevision(schedules);
     await _writeRows(schedules);
     return true;
   });
@@ -396,9 +512,17 @@ final class RoomScheduleStore {
     }
     if (index < 0 || earliest == null) return null;
     final winner = schedules[index];
-    schedules[index] = winner._claimed(winner._occurrence(earliest));
+    final serialRows = await _db.rows('SELECT value FROM meta WHERE key=?', [_claimSerialKey]);
+    var serial = serialRows.isEmpty ? 0 : int.tryParse(serialRows.single.read<String>('value')) ?? 0;
+    for (final saved in schedules) {
+      if ((saved.claimToken ?? 0) > serial) serial = saved.claimToken!;
+    }
+    final token = serial + 1;
+    await _db.run('INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)', [_claimSerialKey, '$token']);
+    final pending = winner._pending(winner._occurrence(earliest), token, now);
+    schedules[index] = pending;
     await _writeRows(schedules);
-    return winner;
+    return pending;
   });
 
   /// A task can be removed/edited while native media is stopping. Revalidate
@@ -406,35 +530,37 @@ final class RoomScheduleStore {
   Future<bool> isCurrentClaim(RoomOpenSchedule task, DateTime claimedAt, DateTime now) async {
     final due = task.dueAt(claimedAt);
     if (now.isBefore(due) || now.difference(due) > const Duration(minutes: 2)) return false;
-    final occurrence = task._occurrence(due);
-    return (await all()).any(
-      (saved) =>
-          saved.id == task.id &&
-          saved.room.hasSameIdentity(task.room) &&
-          saved.onceAt == task.onceAt &&
-          saved.dailyMinute == task.dailyMinute &&
-          saved.enabled &&
-          !saved.dispatchFailed &&
-          saved.lastOccurrence == occurrence,
-    );
+    return (await all()).any((saved) => saved.enabled && !saved.dispatchFailed && _samePending(saved, task, claimedAt));
   }
 
-  /// Releases a claim that could not start while the app was foregrounded.
-  /// A concurrently removed or edited appointment is not recreated.
-  Future<void> releaseClaim(RoomOpenSchedule task, DateTime claimedAt) => _write(() async {
-    final schedules = (await all()).toList();
-    final occurrence = task._occurrence(task.dueAt(claimedAt));
-    final index = schedules.indexWhere(
-      (saved) =>
-          saved.id == task.id &&
-          saved.room.hasSameIdentity(task.room) &&
-          saved.onceAt == task.onceAt &&
-          saved.dailyMinute == task.dailyMinute &&
-          saved.enabled == task.enabled &&
-          saved.lastOccurrence == occurrence,
+  static bool _samePending(RoomOpenSchedule saved, RoomOpenSchedule task, DateTime claimedAt) =>
+      task.claimToken != null &&
+      saved.id == task.id &&
+      saved.revision == task.revision &&
+      saved.room.hasSameIdentity(task.room) &&
+      saved.onceAt == task.onceAt &&
+      saved.dailyMinute == task.dailyMinute &&
+      saved.claimToken == task.claimToken &&
+      saved.pendingOccurrence == task._occurrence(task.dueAt(claimedAt));
+
+  /// Records actual accepted navigation, not queueing or a route-close future.
+  /// A cancelled, edited or newer claim cannot be consumed by an old callback.
+  Future<void> completeClaim(RoomOpenSchedule task, DateTime claimedAt) => _write(() async {
+    final rows = (await all()).toList();
+    final index = rows.indexWhere(
+      (saved) => saved.enabled && !saved.dispatchFailed && _samePending(saved, task, claimedAt),
     );
     if (index < 0) return;
-    schedules[index] = schedules[index]._claimed(task.lastOccurrence);
-    await _writeRows(schedules);
+    rows[index] = rows[index].copyWith(lastOccurrence: rows[index].pendingOccurrence, clearPending: true);
+    await _writeRows(rows);
+  });
+
+  /// Releases only this pending reservation; successful consumption is retained.
+  Future<void> releaseClaim(RoomOpenSchedule task, DateTime claimedAt) => _write(() async {
+    final rows = (await all()).toList();
+    final index = rows.indexWhere((saved) => _samePending(saved, task, claimedAt));
+    if (index < 0) return;
+    rows[index] = rows[index].copyWith(clearPending: true);
+    await _writeRows(rows);
   });
 }

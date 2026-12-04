@@ -11,6 +11,26 @@ void _expect16by9(Iterable<Rect> rects) {
 }
 
 void main() {
+  test('issue270 explicitly filling frames reaches every wall edge while untouched layouts remain 16:9', () {
+    for (final layout in MultiviewLayout.values) {
+      for (final size in [const Size(740, 360), const Size(800, 1280)]) {
+        final fitted = WallGeometry.of(layout, width: size.width, height: size.height);
+        _expect16by9(fitted.cells);
+        final filled = WallGeometry.of(layout, width: size.width, height: size.height, fillAvailable: true);
+        final rects = [...filled.cells, if (filled.rail != null) filled.rail!];
+        final bounds = rects.reduce((a, b) => a.expandToInclude(b));
+        expect(bounds.left, closeTo(3, 0.001));
+        expect(bounds.top, closeTo(3, 0.001));
+        expect(bounds.right, closeTo(size.width - 3, 0.001));
+        expect(bounds.bottom, closeTo(size.height - 3, 0.001));
+        for (final rect in rects) {
+          expect(rect.width, greaterThan(0));
+          expect(rect.height, greaterThan(0));
+        }
+      }
+    }
+  });
+
   test('issue #32: four ordered 16:9 pictures in one column at every window size', () {
     final vertical =
         MultiviewLayout.values.where((value) => value.name == 'vertical').firstOrNull ?? MultiviewLayout.quad;

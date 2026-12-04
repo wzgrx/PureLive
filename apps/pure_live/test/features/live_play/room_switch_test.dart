@@ -639,7 +639,7 @@ void main() {
         onBars: menuEntriesOnBars(landscape: true, cast: true),
       );
       expect(landscape, [
-        [RoomMenuEntry.timer, RoomMenuEntry.volume],
+        [RoomMenuEntry.timer, RoomMenuEntry.volume, RoomMenuEntry.captureFrame],
         [RoomMenuEntry.streamLink, RoomMenuEntry.playbackInfo, RoomMenuEntry.share, RoomMenuEntry.external],
         <RoomMenuEntry>[],
       ]);
@@ -1003,6 +1003,7 @@ void main() {
       await _tap(tester, 'live-play-fullscreen');
       await _tap(tester, 'live-play-menu');
       expect(_menuEntries(), [
+        'captureFrame',
         'replayArchive',
         'timer',
         'volume',
@@ -1023,6 +1024,8 @@ void main() {
       await _tap(tester, 'live-play-fullscreen');
       await _tap(tester, 'live-play-menu');
       expect(_menuEntries(), [
+        'captureFrame',
+        'orientation',
         'replayArchive',
         'timer',
         'volume',

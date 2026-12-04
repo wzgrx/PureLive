@@ -43,6 +43,29 @@ class _Batch extends _Site implements LiveSiteFollowBatchRefresher {
 }
 
 void main() {
+  test('issue293 manual verified refresh triggers armed presets with automatic favorites refresh off', () async {
+    final store = await LiveStore.memory(cipher: FakeCipher());
+    final site = _Site(SiteIds.bilibili);
+    await store.roomLiveOpen.put(RoomLiveOpenRule.room(id: 'manual', target: room(site.id, '1')));
+    await store.follows.add(room(site.id, '1'));
+    final controller = FavoriteController(
+      store: store,
+      refresher: FollowRefresher(sites: SiteRegistry({site.id: () => site})),
+    )..start();
+    addTearDown(() async {
+      controller.dispose();
+      await controller.verifiedObservationsSettled();
+      await store.close();
+    });
+    await controller.firstCheck;
+    await pumpEventQueue();
+    await controller.refreshAll(visible: false);
+    await controller.verifiedObservationsSettled();
+    expect(store.settings.get(Settings.autoRefreshFavorite), isFalse);
+    expect(site.requested, contains('1'));
+    expect((await store.roomLiveOpen.claimPending(DateTime.now()))?.room.roomId, '1');
+  });
+
   setUpAll(loadStrings);
   test('verified batch rooms arrive while an independent slow platform is still resolving', () async {
     final fast = _Batch();

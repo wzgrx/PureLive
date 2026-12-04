@@ -10,6 +10,7 @@ import 'package:pure_live/features/settings/data_tools.dart';
 import 'package:pure_live/features/settings/live_alert_tiles.dart';
 import 'package:pure_live/features/settings/playback_hud_page.dart';
 import 'package:pure_live/features/settings/playback_tiles.dart';
+import 'package:pure_live/features/settings/room_playback_preferences_tiles.dart';
 import 'package:pure_live/features/settings/settings_dialogs.dart';
 import 'package:pure_live/features/settings/settings_editors.dart';
 import 'package:pure_live/features/settings/settings_model.dart';
@@ -20,6 +21,7 @@ import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/danmaku/chat_list_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
+import 'package:pure_live/shared/watch_history/watch_journal_page.dart';
 
 /// "30 分钟", "1.5 小时", "2 小时" (3.x's refresh interval labels).
 String formatMinutes(int minutes) {
@@ -718,12 +720,16 @@ List<SettingsEntry> _build() {
       desc: 'auto_refresh_follow_subtitle',
       keywords: ['刷新', 'refresh'],
     )
-    ..choice<int>(
+    ..number(
       'refresh_interval',
       'auto_refresh_interval',
       Settings.autoRefreshInterval,
       AppIcons.settingsInterval,
-      () => _minutes(followRefreshMinutes),
+      presets: followRefreshMinutes,
+      label: formatMinutes,
+      unit: 'minute',
+      inputLabel: 'favorite_refresh_custom_interval',
+      rangeText: 'favorite_refresh_interval_range',
       requires: () => [needsOn(Settings.autoRefreshFavorite, 'auto_refresh_follow')],
       keywords: ['刷新', 'refresh'],
     )
@@ -748,6 +754,58 @@ List<SettingsEntry> _build() {
       desc: 'settings_refresh_concurrency_desc',
       settings: [Settings.maxConcurrentRefresh],
       keywords: ['刷新', 'refresh', '并发'],
+    )
+    ..choice<String>(
+      'favorite_paging_mode',
+      'favorite_paging_mode_title',
+      Settings.favoritePagingMode,
+      AppIcons.pageSizeOptions,
+      () => _keyed({'auto': 'favorite_paging_auto', 'on': 'favorite_paging_on', 'off': 'favorite_paging_off'}),
+      desc: 'favorite_paging_mode_desc',
+      keywords: ['关注', '分页', 'favorite', 'page'],
+    )
+    ..number(
+      'favorite_page_size',
+      'favorite_page_size_title',
+      Settings.favoritePageSize,
+      AppIcons.pageDefaultSize,
+      presets: const [0, 12, 20, 30, 50, 100],
+      label: (value) => value == 0 ? i18n('favorite_page_size_inherit') : '$value',
+      unit: 'items_per_page',
+      desc: 'favorite_page_size_desc',
+      keywords: ['关注', '分页', 'favorite', 'page'],
+    )
+    ..toggle(
+      'refresh_on_start',
+      'favorite_refresh_on_start',
+      Settings.refreshFavoriteOnStart,
+      AppIcons.settingsAutoRefresh,
+      desc: 'favorite_refresh_on_start_desc',
+      keywords: ['关注', '启动', '刷新', 'refresh'],
+    )
+    ..toggle(
+      'refresh_on_reselect',
+      'favorite_refresh_on_reselect',
+      Settings.refreshFavoriteOnReselect,
+      AppIcons.refresh,
+      desc: 'favorite_refresh_on_reselect_desc',
+      keywords: ['关注', '导航', '刷新', 'refresh'],
+    )
+    ..toggle(
+      'refresh_on_page_change',
+      'favorite_refresh_on_page_change',
+      Settings.refreshFavoriteOnPageChange,
+      AppIcons.pageSizeOptions,
+      desc: 'favorite_refresh_on_page_change_desc',
+      keywords: ['关注', '分页', '刷新', 'refresh'],
+    )
+    ..toggle(
+      'refresh_on_category_change',
+      'favorite_refresh_on_category_change',
+      Settings.refreshFavoriteOnCategoryChange,
+      AppIcons.settingsAutoRefresh,
+      desc: 'favorite_refresh_on_category_change_desc',
+      keywords: ['关注', '标签', '分类', '刷新', 'refresh'],
     )
     // O01.1 (V01.1): "开播提醒", a system notification, so Android only.
     ..group = 'settings_group_live_alert'
@@ -814,6 +872,15 @@ List<SettingsEntry> _build() {
       label: (value) => value == 0 ? i18n('settings_no_limit') : '$value',
       desc: 'settings_history_limit_desc',
       keywords: ['历史', 'history'],
+    )
+    ..link(
+      'local_watch_journal',
+      'watch_journal_title',
+      AppIcons.settingsLog,
+      page: (_) => const WatchJournalPage(),
+      desc: 'watch_journal_enable_hint',
+      settings: [Settings.watchJournalEnabled, Settings.watchJournalStarts, Settings.watchJournalStops],
+      keywords: ['本地', '观看', '时间', 'watch', 'journal'],
     )
     // ---- video (U.6c c2) ----
     ..section = SettingsSection.video
@@ -961,6 +1028,22 @@ List<SettingsEntry> _build() {
       desc: 'video_mirror_subtitle',
       keywords: ['镜像', '翻转', '左右', 'mirror', 'flip'],
     )
+    ..toggle(
+      'remember_room_playback',
+      'playback_remember_room',
+      Settings.rememberRoomPlaybackSelection,
+      AppIcons.settingsVideoFit,
+      desc: 'playback_remember_room_hint',
+      keywords: ['房间', '画质', '线路', '记住', 'room', 'quality', 'line'],
+    )
+    ..add(
+      'reset_room_playback',
+      'playback_reset_all_rooms',
+      (context, entry) => RoomPlaybackPreferencesClearTile(entry: entry),
+      desc: 'playback_reset_all_rooms_hint',
+      settings: [Settings.roomPlaybackPreferences],
+      keywords: ['房间', '画质', '线路', '重置', 'clear'],
+    )
     ..group = 'playback_behavior_settings'
     ..toggle(
       'auto_switch_live_follows',
@@ -978,6 +1061,18 @@ List<SettingsEntry> _build() {
       desc: 'auto_switch_probe_all_desc',
       enabledBy: Settings.autoSwitchLiveFollows,
       keywords: ['异常', '未开播', '全面检查', 'cookies', 'fallback'],
+    )
+    ..number(
+      'auto_switch_candidate_limit',
+      'auto_switch_candidate_limit',
+      Settings.autoSwitchCandidateLimit,
+      AppIcons.switchRoom,
+      presets: const [20, 50, 100, 0],
+      label: (value) => value == 0 ? i18n('auto_switch_all_current') : '$value',
+      desc: 'auto_switch_candidate_limit_desc',
+      hint: 'auto_switch_candidate_limit_hint',
+      requires: () => [needsOn(Settings.autoSwitchLiveFollows, 'auto_switch_live_follows')],
+      keywords: ['检查', '数量', '全部', '备用', 'candidate'],
     )
     ..add(
       'auto_switch_fallback',
@@ -1840,12 +1935,20 @@ List<SettingsEntry> _build() {
       AppIcons.settingsAutoUpdate,
       keywords: ['更新', 'update'],
     )
-    ..toggle(
+    ..add(
       'github_updates',
-      'use_github_origin_for_updates',
-      Settings.useGitHubOriginForUpdates,
-      AppIcons.settingsGitHub,
-      desc: 'use_github_origin_for_updates_desc',
+      'github_official_source_title',
+      (context, entry) => SettingsLinkRow(
+        key: entry.rowKey,
+        title: entry.titleText,
+        subtitle: entry.descriptionText,
+        icon: AppIcons.settingsGitHub,
+        value: 'GitHub',
+        chevron: false,
+        onTap: null,
+      ),
+      desc: 'github_official_source_desc',
+      settings: [Settings.useGitHubOriginForUpdates],
       keywords: ['更新', 'update', 'GitHub'],
     )
     ..group = 'settings_group_window'

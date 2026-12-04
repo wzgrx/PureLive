@@ -168,12 +168,11 @@ class TvGridState extends State<TvGrid> {
     final position = _scroll.position;
     final top = _padding.top + (index ~/ _columns) * _rowExtent;
     final bottom = top + _cellHeight;
-    final margin = _padding.top;
     var offset = position.pixels;
-    if (top - margin < offset) {
-      offset = top - margin;
-    } else if (bottom + margin > offset + position.viewportDimension) {
-      offset = bottom + margin - position.viewportDimension;
+    if (top - _padding.top < offset) {
+      offset = top - _padding.top;
+    } else if (bottom + _padding.bottom > offset + position.viewportDimension) {
+      offset = bottom + _padding.bottom - position.viewportDimension;
     }
     offset = offset.clamp(position.minScrollExtent, math.max(position.minScrollExtent, position.maxScrollExtent));
     // Snap, like pure_live_TV's dpad scrolling: an animated scroll races
@@ -248,13 +247,27 @@ class TvGridState extends State<TvGrid> {
   @override
   Widget build(BuildContext context) {
     final scale = TvScale.of(context);
-    final padding = widget.padding ?? EdgeInsets.all(scale(24));
+    final basePadding = widget.padding ?? EdgeInsets.all(scale(24));
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth - padding.horizontal;
+        // Horizontal spacing determines the cell first. Vertical focus room
+        // cannot feed back into its dimensions through _padding.
+        final width = constraints.maxWidth - basePadding.horizontal;
         final cellWidth = (width - widget.crossSpacing * (_columns - 1)) / _columns;
-        _padding = padding;
         _cellHeight = cellWidth / widget.aspectRatio;
+        final zoom = TvTheme.zoomOf(context) ? tvFocusZoom : 1.0;
+        final focusOutset = _cellHeight * (zoom - 1) / 2 + scale.px(tvFocusRingWidth) * zoom;
+        // End rows need real scroll extent for the transformed card and its
+        // outside ring. Explicit caller padding keeps its existing contract.
+        final padding =
+            widget.padding ??
+            EdgeInsets.fromLTRB(
+              basePadding.left,
+              math.max(basePadding.top, focusOutset),
+              basePadding.right,
+              math.max(basePadding.bottom, focusOutset),
+            );
+        _padding = padding;
         _rowExtent = _cellHeight + widget.mainSpacing;
         return GridView.builder(
           controller: _scroll,

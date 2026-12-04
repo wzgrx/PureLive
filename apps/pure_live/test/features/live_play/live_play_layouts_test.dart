@@ -861,7 +861,6 @@ void main() {
         'live-play-refresh',
         'live-play-danmaku-toggle',
         'live-play-danmaku-settings',
-        'live-play-orientation',
         'live-play-fullscreen',
       ]);
       // Change 4: the strip, the tabs and the chat in the panel.
@@ -1003,7 +1002,6 @@ void main() {
           'live-play-danmaku-toggle',
           'live-play-danmaku-settings',
           'live-play-portrait-mode',
-          'live-play-orientation',
           'live-play-fullscreen',
         ],
       );
@@ -1068,7 +1066,7 @@ void main() {
           expect(scroll, findsOneWidget, reason: '$width');
         }
         if (width < 340) {
-          // What does not fit is a sideways drag away: the orientation.
+          // The remaining picture mode stays reachable by a sideways drag.
           final bottom = tester.state<ScrollableState>(
             find.descendant(of: rows.last, matching: find.byType(Scrollable)),
           );
@@ -1076,7 +1074,7 @@ void main() {
           await tester.drag(rows.last, const Offset(-200, 0));
           await tester.pump();
           await tester.pump(const Duration(seconds: 1));
-          expect(tester.getRect(_key('live-play-orientation')).right, lessThanOrEqualTo(exit.left + 1));
+          expect(tester.getRect(_key('live-play-portrait-mode')).right, lessThanOrEqualTo(exit.left + 1));
         }
         await _close(tester, room);
       }
@@ -1118,7 +1116,8 @@ void main() {
       tester,
     ) async {
       final room = await _pump(tester, portrait: true);
-      await _tap(tester, 'live-play-orientation');
+      await _tap(tester, 'live-play-menu');
+      await _tap(tester, 'room-menu-orientation');
       // U.2n c6: next to the button like the picture mode, not a dialog.
       expect(find.byType(Dialog), findsNothing);
       expect(_key('small-menu-title'), findsNothing);

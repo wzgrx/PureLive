@@ -8,6 +8,16 @@ export 'src/accounts.dart' show AccountRoster, SavedAccount;
 export 'src/backup/backup_service.dart' show BackupService;
 export 'src/block_lists.dart' show BlockKind, BlockListStore;
 export 'src/database.dart' show StoreDatabase, StoreTables;
+export 'src/follow_refresh.dart'
+    show
+        FollowRefreshClaim,
+        FollowRefreshCompletion,
+        FollowRefreshJob,
+        FollowRefreshScope,
+        FollowRefreshSnapshot,
+        FollowRefreshStore,
+        FollowRefreshStoreException,
+        FollowRefreshView;
 export 'src/legacy/hive_reader.dart' show HiveBoxReader;
 export 'src/legacy/legacy_import.dart'
     show IdentityMigration, LegacyImportReport, LegacyLocations, LegacyMigration, RoomIdentityResolver;
@@ -15,7 +25,10 @@ export 'src/legacy/legacy_rules.dart' show LegacyRules;
 export 'src/legacy/legacy_snapshot.dart' show LegacySnapshot;
 export 'src/live_store.dart' show LiveStore, MetaStore;
 export 'src/local_events.dart' show LocalEvent, LocalEventKind, LocalEventStore;
+export 'src/playback_preferences.dart'
+    show RoomPlaybackPreference, RoomPlaybackPreferenceToken, RoomPlaybackPreferences;
 export 'src/room_live_open.dart' show RoomLiveOpenClaim, RoomLiveOpenRule, RoomLiveOpenStore, RoomLiveOpenTicket;
+export 'src/room_live_open_policy.dart' show RoomLiveOpenOrder, RoomLiveOpenPolicy;
 export 'src/room_schedule.dart' show RoomOpenSchedule, RoomScheduleStore;
 export 'src/room_tools.dart' show MarkedChatUser, RoomAssociationGroup, RoomNote, RoomToolsStore, UserMarkStyle;
 export 'src/rooms.dart' show FollowAreaStore, FollowStore, HistoryStore, fillEmptyFields, isStorableRoom, uniqueRooms;
@@ -26,4 +39,6 @@ export 'src/settings/setting.dart'
 export 'src/settings/settings.dart' show Settings;
 export 'src/settings/settings_store.dart' show SettingsStore;
 export 'src/tags.dart' show StoreTag, TagNameValidation, TagStore;
+export 'src/watch_journal.dart'
+    show WatchJournalEntry, WatchJournalKind, WatchJournalPeriod, WatchJournalStore, WatchStopReason;
 export 'src/webdav.dart' show WebDavConfig, WebDavStore;

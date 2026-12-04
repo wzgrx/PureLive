@@ -116,13 +116,82 @@ Future<FakeEngine> page(
   return engine;
 }
 
+Future<void> openCatalogEntry(WidgetTester tester) async {
+  final entry = find.byKey(const ValueKey('room-replay-entry'));
+  if (entry.evaluate().isEmpty) {
+    // #314 moved mobile portrait's replay action into the same details panel.
+    await tester.tap(find.byKey(const ValueKey('live-play-info')));
+    await settle(tester);
+  }
+  await tester.tap(entry);
+  await settle(tester);
+}
+
 void main() {
+  testWidgets('issue311 actual room picture seeks through the shared player gesture stack', (tester) async {
+    final engine = await page(tester, returnReplay: true);
+    final controller = tester.widget<ChatList>(find.byType(ChatList).first).controller;
+    final session = controller.session;
+    await openCatalogEntry(tester);
+    await tester.tap(find.text('回放目录测试页'));
+    await settle(tester);
+    expect(controller.isArchive, isTrue);
+    tester.view.physicalSize = const Size(852, 393);
+    await settle(tester);
+    final opens = engine.opens.length;
+    final seeks = engine.seeks.length;
+    final picture = tester.getRect(find.byType(RoomPlayer));
+    final start = Offset(picture.left + picture.width * .35, picture.top + picture.height * .4);
+    final drag = await tester.startGesture(start);
+    await drag.moveBy(Offset(picture.width * .15, 2));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsOneWidget);
+    expect(engine.seeks.length, seeks);
+    await drag.up();
+    await tester.pump();
+    expect(engine.seeks.length, seeks + 1);
+    expect(controller.session, same(session));
+    expect(engine.opens.length, opens);
+    final cancel = await tester.startGesture(start);
+    await cancel.moveBy(Offset(-picture.width * .1, 2));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsOneWidget);
+    await cancel.cancel();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsNothing);
+    expect(engine.seeks.length, seeks + 1);
+    expect(controller.session, same(session));
+    expect(engine.opens.length, opens);
+    // A genuine two-touch zoom must cancel rather than commit replay scrubbing.
+    engine.emit(const EngineVideoSize(1280, 720));
+    await settle(tester);
+    final center = tester.getCenter(find.byType(RoomPlayer));
+    final one = await tester.startGesture(center - const Offset(35, 0), pointer: 71);
+    final two = await tester.startGesture(center + const Offset(35, 0), pointer: 72);
+    try {
+      await one.moveBy(const Offset(-35, 0));
+      await two.moveBy(const Offset(35, 0));
+      await tester.pump();
+    } finally {
+      await one.up();
+      await two.up();
+    }
+    await settle(tester);
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsNothing);
+    expect(engine.seeks.length, seeks + 1, reason: 'pinch cannot finish an old or new one-finger seek');
+    expect(controller.session, same(session));
+    expect(engine.opens.length, opens);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
   testWidgets('issue242: TV replay remote seeks, pauses and selects a segment on the same player', (tester) async {
     final engine = await page(tester, returnReplay: true, remote: true);
     final controller = tester.widget<ChatList>(find.byType(ChatList).first).controller;
     final session = controller.session;
-    await tester.tap(find.byKey(const ValueKey('room-replay-entry')));
-    await settle(tester);
+    await openCatalogEntry(tester);
     await tester.tap(find.text('回放目录测试页'));
     await settle(tester);
     final archive = controller.archive!;
@@ -173,8 +242,7 @@ void main() {
     final engine = await page(tester, returnReplay: true);
     final controller = tester.widget<ChatList>(find.byType(ChatList).first).controller;
     final session = controller.session;
-    await tester.tap(find.byKey(const ValueKey('room-replay-entry')));
-    await settle(tester);
+    await openCatalogEntry(tester);
     await tester.tap(find.text('回放目录测试页'));
     await settle(tester);
     expect(controller.isArchive, isTrue);
@@ -201,8 +269,7 @@ void main() {
       final engine = await page(tester);
       final controller = tester.widget<ChatList>(find.byType(ChatList).first).controller;
       expect(controller.session.state.status, PlaybackStatus.playing);
-      await tester.tap(find.byKey(const ValueKey('room-replay-entry')));
-      await settle(tester);
+      await openCatalogEntry(tester);
       expect(find.text('回放目录测试页'), findsOneWidget);
       expect(controller.session.state.status, PlaybackStatus.paused);
       await tester.tap(find.text('回放目录测试页'));

@@ -57,7 +57,7 @@ abstract final class Settings {
   /// Check for updates on start.
   static const enableAutoCheckUpdate = BoolSetting('enableAutoCheckUpdate', section: 'app', defaultValue: true);
 
-  /// Download updates from GitHub instead of the mirror.
+  /// Legacy preference retained for backup compatibility; updates now always use GitHub.
   static const useGitHubOriginForUpdates = BoolSetting(
     'useGitHubOriginForUpdates',
     section: 'app',
@@ -90,6 +90,22 @@ abstract final class Settings {
 
   /// Optional second-level candidate source; a new/updated install stops by default.
   static const autoSwitchFallback = JsonSetting('autoSwitchFallback', section: 'app', defaultValue: {'mode': 'stop'});
+
+  /// Per-source finite candidate budget; zero checks the entire current list.
+  static const autoSwitchCandidateLimit = IntSetting(
+    'autoSwitchCandidateLimit',
+    section: 'app',
+    defaultValue: 20,
+    min: 0,
+    max: 10000,
+  );
+
+  /// Verified open-on-live ordering and stable-view preferences, without arming rules.
+  static const roomLiveOpenPolicy = JsonSetting(
+    'roomLiveOpenPolicy',
+    section: 'app',
+    defaultValue: {'order': 'forward', 'keyword': '', 'priorityTag': '', 'holdSeconds': 30},
+  );
 
   /// Opt-in simultaneous audio in multiview; each cell keeps its room volume.
   static const multiviewMixAudio = BoolSetting('multiviewMixAudio', section: 'app', defaultValue: false);
@@ -214,6 +230,30 @@ abstract final class Settings {
     defaultValue: 50,
     min: 0,
     resetOutOfRange: true,
+  );
+
+  /// Explicit device-local opt-in; backups cannot enable watching records.
+  static const watchJournalEnabled = BoolSetting(
+    'localWatchJournalEnabled',
+    section: 'history',
+    defaultValue: false,
+    scope: SettingScope.local,
+  );
+
+  /// Collect successful playback starts when the local journal is enabled.
+  static const watchJournalStarts = BoolSetting(
+    'localWatchJournalStarts',
+    section: 'history',
+    defaultValue: true,
+    scope: SettingScope.local,
+  );
+
+  /// Collect local playback ownership stops when the journal is enabled.
+  static const watchJournalStops = BoolSetting(
+    'localWatchJournalStops',
+    section: 'history',
+    defaultValue: true,
+    scope: SettingScope.local,
   );
 
   // ---- theme (theme_settings_controller.dart:17-24) ----
@@ -387,6 +427,24 @@ abstract final class Settings {
 
   /// Horizontal reflection of playback video, independent of source decoding.
   static const videoMirror = BoolSetting('videoMirror', section: 'player', defaultValue: false);
+
+  /// Explicit room quality/line choices override the existing global defaults.
+  static const rememberRoomPlaybackSelection = BoolSetting(
+    'rememberRoomPlaybackSelection',
+    section: 'player',
+    defaultValue: true,
+  );
+
+  /// Bounded opaque room and option digests; never contains source requests.
+  static const roomPlaybackPreferences = JsonSetting('roomPlaybackPreferences', section: 'player', defaultValue: {});
+
+  /// Reset intent generations; local bookkeeping never enters a backup.
+  static const roomPlaybackPreferenceEpochs = JsonSetting(
+    'roomPlaybackPreferenceEpochs',
+    section: 'player',
+    defaultValue: {},
+    scope: SettingScope.internal,
+  );
 
   /// 3.x's player engine; v4 plays everything with mpv, kept for backups.
   static const videoPlayerKey = StringSetting('videoPlayerKey', section: 'player', defaultValue: 'mpv');
@@ -668,6 +726,87 @@ abstract final class Settings {
   );
 
   // ---- danmaku (danmaku_settings_controller.dart:58-111) ----
+
+  // Opt-in app-owned connection plans. Protocol-native recovery is independent.
+  /// Optional connection policy: Managed.
+  static const danmakuConnectionManaged = BoolSetting(
+    'danmakuConnectionManaged',
+    section: 'danmaku',
+    defaultValue: false,
+  );
+
+  /// Optional connection policy: RetryEnabled.
+  static const danmakuConnectionRetryEnabled = BoolSetting(
+    'danmakuConnectionRetryEnabled',
+    section: 'danmaku',
+    defaultValue: false,
+  );
+
+  /// Optional connection policy: RetryCount.
+  static const danmakuConnectionRetryCount = IntSetting(
+    'danmakuConnectionRetryCount',
+    section: 'danmaku',
+    defaultValue: 3,
+    min: 1,
+    max: 20,
+  );
+
+  /// Optional connection policy: RetrySeconds.
+  static const danmakuConnectionRetrySeconds = IntSetting(
+    'danmakuConnectionRetrySeconds',
+    section: 'danmaku',
+    defaultValue: 15,
+    min: 5,
+    max: 300,
+  );
+
+  /// Optional connection policy: PeriodicEnabled.
+  static const danmakuConnectionPeriodicEnabled = BoolSetting(
+    'danmakuConnectionPeriodicEnabled',
+    section: 'danmaku',
+    defaultValue: false,
+  );
+
+  /// Optional connection policy: PeriodicSeconds.
+  static const danmakuConnectionPeriodicSeconds = IntSetting(
+    'danmakuConnectionPeriodicSeconds',
+    section: 'danmaku',
+    defaultValue: 600,
+    min: 60,
+    max: 86400,
+  );
+
+  /// Optional connection policy: CountdownEnabled.
+  static const danmakuConnectionCountdownEnabled = BoolSetting(
+    'danmakuConnectionCountdownEnabled',
+    section: 'danmaku',
+    defaultValue: false,
+  );
+
+  /// Optional connection policy: CountdownSeconds.
+  static const danmakuConnectionCountdownSeconds = IntSetting(
+    'danmakuConnectionCountdownSeconds',
+    section: 'danmaku',
+    defaultValue: 600,
+    min: 10,
+    max: 86400,
+  );
+
+  /// Optional connection policy: DailyEnabled.
+  static const danmakuConnectionDailyEnabled = BoolSetting(
+    'danmakuConnectionDailyEnabled',
+    section: 'danmaku',
+    defaultValue: false,
+  );
+
+  /// Optional connection policy: DailyMinute.
+  static const danmakuConnectionDailyMinute = IntSetting(
+    'danmakuConnectionDailyMinute',
+    section: 'danmaku',
+    defaultValue: 0,
+    min: 0,
+    max: 1439,
+  );
 
   /// Hide danmaku.
   static const hideDanmaku = BoolSetting('hideDanmaku', section: 'danmaku', defaultValue: false);
@@ -1247,6 +1386,47 @@ abstract final class Settings {
   );
 
   // ---- refresh (refresh_config_controller.dart:21-30) ----
+
+  /// Follow pages keep their existing device policy unless explicitly chosen.
+  static const favoritePagingMode = StringSetting(
+    'favoritePagingMode',
+    section: 'refresh',
+    defaultValue: 'auto',
+    allowed: {'auto', 'on', 'off'},
+  );
+
+  /// Zero keeps the established automatic/global size; explicit sizes are local pages.
+  static const favoritePageSize = IntSetting(
+    'favoritePageSize',
+    section: 'refresh',
+    defaultValue: 0,
+    min: 0,
+    max: 1000,
+  );
+
+  /// Keeps the existing first-session verification on by default.
+  static const refreshFavoriteOnStart = BoolSetting('refreshFavoriteOnStart', section: 'refresh', defaultValue: true);
+
+  /// Keeps the existing refresh on reselecting follows on by default.
+  static const refreshFavoriteOnReselect = BoolSetting(
+    'refreshFavoriteOnReselect',
+    section: 'refresh',
+    defaultValue: true,
+  );
+
+  /// Optional exact-page refresh after explicit pagination.
+  static const refreshFavoriteOnPageChange = BoolSetting(
+    'refreshFavoriteOnPageChange',
+    section: 'refresh',
+    defaultValue: false,
+  );
+
+  /// Optional refresh after an explicit platform/tag/view change, never each search keystroke.
+  static const refreshFavoriteOnCategoryChange = BoolSetting(
+    'refreshFavoriteOnCategoryChange',
+    section: 'refresh',
+    defaultValue: false,
+  );
 
   /// Refresh follows on a timer.
   static const autoRefreshFavorite = BoolSetting('autoRefreshFavorite', section: 'refresh', defaultValue: false);
@@ -2229,6 +2409,8 @@ abstract final class Settings {
     autoSwitchLiveFollows,
     autoSwitchProbeAllFollows,
     autoSwitchFallback,
+    autoSwitchCandidateLimit,
+    roomLiveOpenPolicy,
     multiviewMixAudio,
     multiviewAutoHideControls,
     multiviewControlsCorner,
@@ -2250,6 +2432,9 @@ abstract final class Settings {
     hotAreasList,
     preferPlatform,
     historyLimit,
+    watchJournalEnabled,
+    watchJournalStarts,
+    watchJournalStops,
     themeMode,
     enableDynamicTheme,
     liquidGlass,
@@ -2278,6 +2463,9 @@ abstract final class Settings {
     danmakuFontFamilyFileName,
     videoFitIndex,
     videoMirror,
+    rememberRoomPlaybackSelection,
+    roomPlaybackPreferences,
+    roomPlaybackPreferenceEpochs,
     videoPlayerKey,
     preferResolution,
     preferResolutionCellular,
@@ -2322,6 +2510,16 @@ abstract final class Settings {
     roomSwitcherLayout,
     roomRotationSeconds,
     roomRotationOrder,
+    danmakuConnectionManaged,
+    danmakuConnectionRetryEnabled,
+    danmakuConnectionRetryCount,
+    danmakuConnectionRetrySeconds,
+    danmakuConnectionPeriodicEnabled,
+    danmakuConnectionPeriodicSeconds,
+    danmakuConnectionCountdownEnabled,
+    danmakuConnectionCountdownSeconds,
+    danmakuConnectionDailyEnabled,
+    danmakuConnectionDailyMinute,
     hideDanmaku,
     noEmojiMode,
     danmakuTopArea,
@@ -2404,6 +2602,12 @@ abstract final class Settings {
     pageShowScrollTop,
     pageDefaultSize,
     pageSizeOptions,
+    favoritePagingMode,
+    favoritePageSize,
+    refreshFavoriteOnStart,
+    refreshFavoriteOnReselect,
+    refreshFavoriteOnPageChange,
+    refreshFavoriteOnCategoryChange,
     autoRefreshFavorite,
     refreshFavoriteOnResume,
     autoRefreshInterval,

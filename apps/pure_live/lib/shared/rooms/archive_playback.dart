@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:live_core/live_core.dart';
+import 'package:live_net/live_net.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_vod/live_vod.dart';
 
@@ -82,6 +83,12 @@ abstract class ArchivePlaybackController extends ChangeNotifier {
 
   /// Selects a permitted quality without losing position.
   Future<void> selectQuality(String id);
+
+  /// Optional, transient actual thumbnail index of the current recording part.
+  ///
+  /// Unsupported sources return null. Loading this metadata never changes
+  /// playback, saves progress or exposes credentials to image requests.
+  Future<VodStoryboard?> loadStoryboard({CancelToken? cancel}) async => null;
 
   /// Seeks within the current recording.
   Future<void> seek(Duration position);

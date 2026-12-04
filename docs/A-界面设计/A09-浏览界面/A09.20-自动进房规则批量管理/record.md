@@ -1,0 +1,9 @@
+# 开发记录
+
+2026-12-04：实际复现旧claim在暂停/恢复后仍有效，增加本地配置revision与事务内按ID/revision比较的批量修改、启停、取消和目标集合替换。旧单条编辑、导入/合并也一致分配本地代次，陈旧快照整批拒绝，不用upsert复活已删规则。
+
+Root独立检查又发现领取被当作完成：旧claim失效后无法合法释放，未打开的一次预设会显示已完成并搁置。新增真实Store与带媒体屏障的ForegroundScheduler改前失败，修为pendingOccurrence/token/pendingSince与lastOccurrence分别持久化；只有实际导航applied并验证新路由后才精确complete。release/fail/complete均比较token+revision，旧回调不清新任务。暂停、编辑、导入撤销pending但保留已成功消费；legacy claimed按原已消费解释，昨日pending不阻塞新日期。
+
+App只在既有Scheduler成功accepted返回点接completeClaim，保留293现有前台、全局租约、epoch和串行屏障。默认未引入后台唤醒或账号存储。
+
+实际Store39、App37回归通过（组间重测不累加）；4个viewport QA含于原场景，不另增唯一数。App9个与Store3个归属文件分析0，8张中文/真实图标组件图已逐张查看。Root复核Store与scheduler因果及全部图，未发现剩余源码阻断；正常最终包和全14尚待本轮统一执行。

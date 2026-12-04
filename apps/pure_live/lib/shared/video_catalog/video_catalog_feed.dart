@@ -33,6 +33,10 @@ final class VideoCatalogFeed extends ChangeNotifier {
   int _page = 0;
   String? _cursor;
   int _generation = 0;
+
+  /// Current discovery intent; refresh/reselection retires pending navigation.
+  int get generation => _generation;
+
   bool _disposed = false;
   CancelToken? _cancel;
   Duration get _deadline => source is PublicVideoSource ? const Duration(seconds: 75) : const Duration(seconds: 30);
@@ -49,6 +53,7 @@ final class VideoCatalogFeed extends ChangeNotifier {
     _categoryError = false;
     notifyListeners();
     try {
+      if (source case final RefreshableVideoCatalogSource refreshable) refreshable.invalidate();
       final offered = await source
           .categories(cancel: cancel)
           .timeout(

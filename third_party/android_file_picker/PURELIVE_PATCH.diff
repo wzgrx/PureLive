@@ -53,3 +53,14 @@
    path: ^1.9.0
  
  dev_dependencies:
+--- a/android/src/main/kotlin/com/mr/flutter/plugin/filepicker/FilePickerDelegate.kt
++++ b/android/src/main/kotlin/com/mr/flutter/plugin/filepicker/FilePickerDelegate.kt
+@@ -85,7 +85,7 @@
+                     mimeType = saveMimeType
+                 )
+                 Handler(Looper.getMainLooper()).post {
+-                    finishWithSuccess(renamedUri.path)
++                    finishWithSuccess(renamedUri.toString())
+                 }
+             } catch (e: Exception) {
+                 // Not only IOException: a SecurityException from the provider

@@ -16,6 +16,7 @@ import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/ui_mode.dart';
+import 'package:pure_live/app/video_catalog.dart';
 import 'package:pure_live/app/vod.dart';
 import 'package:pure_live/features/live_play/buttons/room_menu_button.dart';
 import 'package:pure_live/features/live_play/buttons/room_menu_panel.dart';
@@ -70,6 +71,7 @@ import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/remote/playback_remote.dart';
 import 'package:pure_live/shared/remote/playback_target.dart';
+import 'package:pure_live/shared/rooms/archive/archive_public_site.dart';
 import 'package:pure_live/shared/rooms/archive/archive_rate_dialog.dart';
 import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
 import 'package:pure_live/shared/rooms/archive/bilibili_archive_controller.dart';
@@ -241,6 +243,12 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
 
   RoomPlatform get _platform => RoomPlatform.current();
 
+  // MediaQuery here belongs to this app window, not the underlying video area.
+  bool get _compactPortraitChrome =>
+      _platform.mobile &&
+      MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
+      MediaQuery.orientationOf(context) == Orientation.portrait;
+
   late final RoomCommands _commands = _RoomMenu(this);
   PlaybackRemote? _remote;
   RemotePlaybackTarget? _remoteTarget;
@@ -272,7 +280,15 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
       _problem = i18n('get_room_info_failed_retry');
       return;
     }
-    final site = ref.read(sitesProvider).maybeOf(room.platform);
+    final site =
+        ref.read(sitesProvider).maybeOf(room.platform) ??
+        switch (widget.route.arguments) {
+          ArchiveRoomArguments(:final selection) => PublicVideoArchiveSite.forSelection(
+            selection,
+            ref.read(publicVideoSourcesProvider),
+          ),
+          _ => null,
+        };
     if (site == null) {
       _problem = i18n('platform_retired');
       return;
@@ -1554,6 +1570,8 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
       onBars: menuEntriesOnBars(landscape: !portrait, cast: castSupported(_platform.platform)),
       onClose: _panels.close,
       dragToClose: portrait,
+      recordInMenu: _compactPortraitChrome,
+      orientation: _compactPortraitChrome ? _orientation : null,
     ),
     null => const SizedBox.shrink(key: ValueKey('no-panel')),
   };
@@ -1762,6 +1780,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
           onToggleDetails: _toggleDetails,
           showFigures: showFigures,
           showPickers: showPickers,
+          compactPortrait: _compactPortraitChrome,
         );
 
   /// The details over [below] (the chat), sliding in unless the system asks
@@ -1791,6 +1810,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
               ? RoomDetailsPanel(
                   key: const ValueKey('details'),
                   controller: controller,
+                  showReplayEntry: _compactPortraitChrome,
                   onClose: _closeDetails,
                   onSwitchRoom: _pickRoom,
                 )
@@ -1864,7 +1884,12 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
             onPressed: () => Navigator.of(context).maybePop(),
             icon: const Icon(AppIcons.back),
           ),
-          title: RoomHeader(controller: controller, onDetails: _openDetails),
+          title: RoomHeader(
+            controller: controller,
+            onDetails: _openDetails,
+            compactPortrait: _compactPortraitChrome && page.maxHeight >= page.maxWidth,
+            orientation: _orientation,
+          ),
         ),
         body: SafeArea(
           child: LayoutBuilder(
@@ -2145,6 +2170,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
                         detailsOpen: _details,
                         onToggleDetails: _toggleDetails,
                         showTitle: false,
+                        compactPortrait: _compactPortraitChrome,
                         showPickers: !settings.pickersInVideo,
                       ),
                     ),

@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,7 @@ import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
+import '../../qa_capture.dart';
 import '../../scroll_support.dart';
 import '../../support.dart';
 
@@ -51,19 +53,31 @@ Future<_Harness> _pump(
   HistoryRoomLoader? load,
   double width = 400,
   double height = 900,
+  double scale = 1,
+  bool journalEnabled = false,
+  Future<void> Function(LiveStore store)? seedJournal,
+  DateTime Function()? now,
 }) async {
   tester.view
     ..physicalSize = Size(width, height)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  await prepareQaFonts(tester);
+  final clock = now ?? () => _now;
   final services = (await tester.runAsync(() async {
-    final services = await testServices();
+    final services = await testServices(now: clock);
+    if (journalEnabled) await services.store.settings.set(Settings.watchJournalEnabled, true);
+    if (seedJournal != null) await seedJournal(services.store);
     for (final (room, at) in rooms.reversed) {
       await services.store.history.record(room, now: at);
     }
     return services;
   }))!;
-  addTearDown(() => tester.runAsync(services.close));
+  addTearDown(() async {
+    // Close routes, timers and subscriptions before their backing database.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => services.close().timeout(const Duration(seconds: 15)));
+  });
   final strings = (await tester.runAsync(loadStrings))!;
   final toasts = <String>[];
   final previousToast = AppNavigator.toast;
@@ -85,25 +99,35 @@ Future<_Harness> _pump(
   );
   AppNavigator.router = router;
   addTearDown(() => AppNavigator.router = null);
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        appServicesProvider.overrideWithValue(services),
-        historyClockProvider.overrideWithValue(() => _now),
-        historyLoaderProvider.overrideWithValue((room) async {
-          loaded.add(room.roomId);
-          return await (load ?? (room) async => room)(room);
-        }),
-      ],
-      child: LiveUiScope(
-        config: LiveUiConfig(strings: strings.ui),
-        child: MaterialApp.router(
-          theme: const LiveTheme(primaryColor: Colors.blue).light,
-          routerConfig: router,
+  await tester.runAsync(() async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appServicesProvider.overrideWithValue(services),
+          historyClockProvider.overrideWithValue(clock),
+          historyLoaderProvider.overrideWithValue((room) async {
+            loaded.add(room.roomId);
+            return await (load ?? (room) async => room)(room);
+          }),
+        ],
+        child: LiveUiScope(
+          config: LiveUiConfig(strings: strings.ui),
+          child: MaterialApp.router(
+            debugShowCheckedModeBanner: false,
+            theme: const LiveTheme(primaryColor: Colors.blue).light,
+            routerConfig: router,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+          ),
         ),
       ),
-    ),
-  );
+    );
+    await tester.pump();
+    await Future<void>.delayed(const Duration(seconds: 1));
+    await tester.pump();
+  });
   await _settle(tester);
   return _Harness(services, toasts, loaded);
 }
@@ -121,6 +145,34 @@ Future<List<String>> _ids(WidgetTester tester, HistoryStore history) async => [
 ];
 
 void main() {
+  testWidgets('issue321: history batch preview uses the current filter without following or playing', (tester) async {
+    final h = await _pump(
+      tester,
+      rooms: [
+        (_room('1', title: 'Football'), _now),
+        (_room('2', title: 'Music'), _now.subtract(const Duration(minutes: 1))),
+      ],
+    );
+    await tester.tap(find.byKey(const ValueKey('history-filter')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('history-filter-field')), 'football');
+    await tester.pumpAndSettle();
+    await captureQaFrame(tester, 'issue321-history-filtered-entry');
+    await tester.tap(find.byKey(const ValueKey('history-batch-follows')));
+    await tester.pumpAndSettle();
+    await tester.tap(findWords('选择本页房间'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('follow-batch-source-pick-douyu:1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('follow-batch-source-pick-douyu:2')), findsNothing);
+    await captureQaFrame(tester, 'issue321-history-batch-preview');
+    expect(await tester.runAsync(h.services.store.follows.all), isEmpty);
+    expect(h.loaded, isEmpty, reason: 'preview must not refresh details or start playback');
+    await tester.tap(find.byType(DialogCancelButton));
+    await tester.pumpAndSettle();
+    expect(await tester.runAsync(h.services.store.follows.all), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('shows the empty state', (tester) async {
     await _pump(tester);
     expect(find.text('0 / 50 条'), findsOneWidget);
@@ -429,6 +481,8 @@ void main() {
       left = rect.right;
     }
 
+    await captureQaFrame(tester, 'history-toolbar-and-journal');
+
     // The cards: 3.x's delete button, and the platform for a mixed list.
     final card = tester.widget<LiveRoomCard>(find.byType(LiveRoomCard).first);
     expect(card.showDelete, isTrue);
@@ -448,6 +502,150 @@ void main() {
       expect(tester.getTopLeft(find.byType(LiveRoomCard).first).dx, 6);
     });
   }
+
+  testWidgets('issue309: history captions read actual SQL times and missing observations stay blank', (tester) async {
+    final room = _room('1');
+    final missing = _room('2');
+    final startAt = _now.subtract(const Duration(minutes: 15));
+    final stopAt = _now.subtract(const Duration(minutes: 5));
+    final h = await _pump(
+      tester,
+      journalEnabled: true,
+      rooms: [(room, _now), (missing, _now)],
+      seedJournal: (store) async {
+        await store.watchJournal.record(room: room, at: startAt, kind: WatchJournalKind.started, session: 'generated');
+        await store.watchJournal.record(
+          room: room,
+          at: stopAt,
+          kind: WatchJournalKind.stopped,
+          session: 'generated',
+          reason: WatchStopReason.closed,
+        );
+      },
+    );
+    Text caption(LiveRoom target, String kind) =>
+        tester.widget<Text>(find.byKey(ValueKey('history-journal-${WatchJournalStore.keyOf(target)}-$kind')));
+    expect(caption(room, 'started').data, '开始观看 10-01 19:45');
+    expect(caption(room, 'stopped').data, '停止观看 10-01 19:55');
+    expect(caption(room, 'started').semanticsLabel, contains('2026-10-01 19:45:00'));
+    expect(caption(missing, 'started').data, '开始观看 —');
+    expect(caption(missing, 'stopped').data, '停止观看 —');
+    expect(
+      await tester.runAsync(h.services.store.watchJournal.list),
+      hasLength(2),
+      reason: 'Showing a history card cannot invent an actual playback observation',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('issue309: two scaled caption lines stay below the card and opting out restores original extent', (
+    tester,
+  ) async {
+    final room = _room('1', nick: '本机生成的长主播名称');
+    final h = await _pump(
+      tester,
+      width: 360,
+      scale: 2,
+      rooms: [(room, _now)],
+      seedJournal: (store) async {
+        await store.settings.set(Settings.watchJournalEnabled, true);
+        await store.watchJournal.record(room: room, at: _now, kind: WatchJournalKind.started, session: 'generated');
+        await store.watchJournal.record(
+          room: room,
+          at: _now,
+          kind: WatchJournalKind.stopped,
+          session: 'generated',
+          reason: WatchStopReason.closed,
+        );
+        await store.settings.set(Settings.watchJournalEnabled, false);
+      },
+    );
+    final card = find.byKey(ValueKey('history-card-${room.identityKey}'));
+    final start = find.byKey(ValueKey('history-journal-${WatchJournalStore.keyOf(room)}-started'));
+    final stop = find.byKey(ValueKey('history-journal-${WatchJournalStore.keyOf(room)}-stopped'));
+    final originalCard = tester.getRect(card);
+    final originalDelegate =
+        tester.widget<SliverGrid>(find.byType(SliverGrid).first).gridDelegate
+            as SliverGridDelegateWithFixedCrossAxisCount;
+    expect(start, findsNothing);
+    await tester.runAsync(() async {
+      await h.services.store.settings.set(Settings.watchJournalEnabled, true);
+      await tester.pump();
+      await Future<void>.delayed(const Duration(seconds: 1));
+      await tester.pump();
+    });
+    await _settle(tester);
+    final cardOn = tester.getRect(card);
+    final startRect = tester.getRect(start);
+    final stopRect = tester.getRect(stop);
+    final delegateOn =
+        tester.widget<SliverGrid>(find.byType(SliverGrid).first).gridDelegate
+            as SliverGridDelegateWithFixedCrossAxisCount;
+    expect(startRect.top, greaterThanOrEqualTo(cardOn.bottom));
+    expect(stopRect.top, greaterThanOrEqualTo(startRect.bottom));
+    expect(delegateOn.mainAxisExtent, isNotNull);
+    expect(stopRect.bottom, lessThanOrEqualTo(cardOn.top + delegateOn.mainAxisExtent!));
+    for (final rect in [startRect, stopRect]) {
+      expect(rect.left, greaterThanOrEqualTo(cardOn.left));
+      expect(rect.right, lessThanOrEqualTo(cardOn.right));
+    }
+    for (final finder in [start, stop]) {
+      final text = tester.widget<Text>(finder).data!;
+      final offset = text.lastIndexOf('20:00');
+      expect(offset, greaterThanOrEqualTo(0));
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: finder, matching: find.byType(RichText)),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse, reason: 'Actual caption layout must not ellipsize away HH:mm');
+      final glyphs = paragraph.getBoxesForSelection(TextSelection(baseOffset: offset, extentOffset: offset + 5));
+      expect(glyphs, isNotEmpty, reason: 'The rendered paragraph must expose actual HH:mm glyph boxes');
+      for (final glyph in glyphs) {
+        final left = paragraph.localToGlobal(Offset(glyph.left, glyph.top)).dx;
+        final right = paragraph.localToGlobal(Offset(glyph.right, glyph.bottom)).dx;
+        expect(left, greaterThanOrEqualTo(cardOn.left));
+        expect(right, lessThanOrEqualTo(cardOn.right));
+      }
+    }
+    expect(delegateOn.mainAxisExtent, closeTo(cardOn.height + startRect.height + stopRect.height + 8, 0.1));
+    await captureQaFrame(tester, 'history-journal-two-lines-2x');
+    await tester.runAsync(() async {
+      await h.services.store.settings.set(Settings.watchJournalEnabled, false);
+      await tester.pump();
+      await Future<void>.delayed(const Duration(seconds: 1));
+      await tester.pump();
+    });
+    await _settle(tester);
+    expect(start, findsNothing);
+    expect(stop, findsNothing);
+    final delegateOff =
+        tester.widget<SliverGrid>(find.byType(SliverGrid).first).gridDelegate
+            as SliverGridDelegateWithFixedCrossAxisCount;
+    expect(delegateOff.mainAxisExtent, originalDelegate.mainAxisExtent);
+    expect(tester.getRect(card), originalCard);
+    expect(
+      await tester.runAsync(h.services.store.watchJournal.list),
+      hasLength(2),
+      reason: 'Opting out preserves retained local observations for the full journal',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('local journal remains reachable without crowding the history toolbar', (tester) async {
+    await _pump(tester, width: 360);
+    expect(find.byKey(const ValueKey('history-watch-journal')), findsOneWidget);
+    expect(find.text('观看记录'), findsOneWidget);
+    await captureQaFrame(tester, 'history-empty-journal-entry');
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('history-watch-journal')));
+      await tester.pump();
+      await Future<void>.delayed(const Duration(seconds: 1));
+      await tester.pump();
+    });
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('watch-journal-enabled')), findsOneWidget);
+    expect(find.text('本地观看记录'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('U.5c: Esc and Back close the filter before leaving', (tester) async {
     await _pump(tester, rooms: [(_room('1'), _now), (_room('2'), _now)]);

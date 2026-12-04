@@ -8,6 +8,8 @@ import 'package:pure_live/features/live_play/buttons/stream_menu.dart';
 import 'package:pure_live/features/live_play/layout/room_panel.dart';
 import 'package:pure_live/features/live_play/local_interaction/local_composer.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
+import 'package:pure_live/features/live_play/replay/replay_scrub.dart';
+import 'package:pure_live/features/live_play/replay/replay_seek_preview.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/rooms/archive/archive_rate_dialog.dart';
 import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
@@ -21,7 +23,8 @@ class RoomReplayTransport extends StatefulWidget {
     required this.controller,
     required this.immersive,
     required this.onInteract,
-    required this.onHolding,
+    required this.scrub,
+    this.maxPreviewHeight = 128,
     super.key,
   });
 
@@ -35,15 +38,16 @@ class RoomReplayTransport extends StatefulWidget {
   /// Uses the original control-layer hide policy.
   final VoidCallback onInteract;
 
-  /// Prevents hiding during a seek drag.
-  final ValueChanged<bool> onHolding;
+  /// Shared with picture dragging; holds and commits through the same owner.
+  final ReplayScrubController scrub;
+
+  /// Preview budget measured inside the picture above its other controls.
+  final double maxPreviewHeight;
   @override
   State<RoomReplayTransport> createState() => _RoomReplayTransportState();
 }
 
 class _RoomReplayTransportState extends State<RoomReplayTransport> {
-  double? _scrub;
-  bool _dragging = false;
   void _changed() {
     if (mounted) setState(() {});
   }
@@ -52,11 +56,16 @@ class _RoomReplayTransportState extends State<RoomReplayTransport> {
   void initState() {
     super.initState();
     widget.controller.addListener(_changed);
+    widget.scrub.addListener(_changed);
   }
 
   @override
   void didUpdateWidget(RoomReplayTransport oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.scrub, widget.scrub)) {
+      oldWidget.scrub.removeListener(_changed);
+      widget.scrub.addListener(_changed);
+    }
     if (!identical(oldWidget.controller, widget.controller)) {
       oldWidget.controller.removeListener(_changed);
       widget.controller.addListener(_changed);
@@ -66,7 +75,7 @@ class _RoomReplayTransportState extends State<RoomReplayTransport> {
   @override
   void dispose() {
     widget.controller.removeListener(_changed);
-    if (_dragging) scheduleMicrotask(() => widget.onHolding(false));
+    widget.scrub.removeListener(_changed);
     super.dispose();
   }
 
@@ -79,7 +88,8 @@ class _RoomReplayTransportState extends State<RoomReplayTransport> {
       if (archive == null) return const SizedBox.shrink();
       final duration = archive.duration;
       final max = duration.inMilliseconds.toDouble();
-      final value = (_scrub ?? archive.position.inMilliseconds.toDouble()).clamp(0.0, max > 0 ? max : 1.0);
+      final preview = widget.scrub.preview;
+      final value = (preview?.target ?? archive.position).inMilliseconds.toDouble().clamp(0.0, max > 0 ? max : 1.0);
       final ink = context.textStyles.t12.copyWith(color: OnVideoColors.foreground);
       return DecoratedBox(
         key: const ValueKey('room-replay-transport'),
@@ -95,17 +105,20 @@ class _RoomReplayTransportState extends State<RoomReplayTransport> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  Text(
-                    vodTime(Duration(milliseconds: value.round())),
-                    key: const ValueKey('archive-video-clock'),
-                    style: ink,
-                  ),
-                  const Spacer(),
-                  Text(vodTime(duration), style: ink),
-                ],
-              ),
+              if (preview != null)
+                ReplaySeekPreview(preview: preview, maxHeight: widget.maxPreviewHeight)
+              else
+                Row(
+                  children: [
+                    Text(
+                      vodTime(Duration(milliseconds: value.round())),
+                      key: const ValueKey('archive-video-clock'),
+                      style: ink,
+                    ),
+                    const Spacer(),
+                    Text(vodTime(duration), style: ink),
+                  ],
+                ),
               SizedBox(
                 height: 48,
                 child: Row(
@@ -116,31 +129,46 @@ class _RoomReplayTransportState extends State<RoomReplayTransport> {
                       onPressed: archive.busy
                           ? null
                           : () {
+                              widget.scrub.cancel();
                               widget.onInteract();
                               unawaited(archive.seek(archive.position - const Duration(seconds: 10)));
                             },
                     ),
                     Expanded(
-                      child: Slider(
-                        key: const ValueKey('vod-seek'),
-                        padding: EdgeInsets.zero,
-                        value: value,
-                        max: max > 0 ? max : 1,
-                        onChangeStart: archive.busy || max <= 0
-                            ? null
-                            : (v) {
-                                _dragging = true;
-                                widget.onHolding(true);
-                                setState(() => _scrub = v);
+                      child: LayoutBuilder(
+                        builder: (context, box) => MouseRegion(
+                          onHover: (event) {
+                            if (!widget.scrub.dragging && box.maxWidth > 0) {
+                              final fraction = (event.localPosition.dx / box.maxWidth).clamp(0.0, 1.0);
+                              widget.scrub.hover(Duration(milliseconds: (max * fraction).round()));
+                            }
+                          },
+                          onExit: (_) {
+                            if (widget.scrub.preview?.input == ReplayScrubInput.hover) widget.scrub.cancel();
+                          },
+                          child: Listener(
+                            onPointerCancel: (_) => widget.scrub.cancel(),
+                            child: Slider(
+                              key: const ValueKey('vod-seek'),
+                              padding: EdgeInsets.zero,
+                              value: value,
+                              max: max > 0 ? max : 1,
+                              onChangeStart: !widget.scrub.available
+                                  ? null
+                                  : (value) => widget.scrub.begin(
+                                      input: ReplayScrubInput.slider,
+                                      target: Duration(milliseconds: value.round()),
+                                    ),
+                              onChanged: !widget.scrub.available
+                                  ? null
+                                  : (value) => widget.scrub.update(Duration(milliseconds: value.round())),
+                              onChangeEnd: (value) {
+                                widget.scrub.update(Duration(milliseconds: value.round()));
+                                unawaited(widget.scrub.commit());
                               },
-                        onChanged: archive.busy || max <= 0 ? null : (v) => setState(() => _scrub = v),
-                        onChangeEnd: (v) {
-                          _dragging = false;
-                          widget.onHolding(false);
-                          setState(() => _scrub = null);
-                          unawaited(archive.seek(Duration(milliseconds: v.round())));
-                          widget.onInteract();
-                        },
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                     IconButton(
@@ -149,6 +177,7 @@ class _RoomReplayTransportState extends State<RoomReplayTransport> {
                       onPressed: archive.busy
                           ? null
                           : () {
+                              widget.scrub.cancel();
                               widget.onInteract();
                               unawaited(archive.seek(archive.position + const Duration(seconds: 10)));
                             },

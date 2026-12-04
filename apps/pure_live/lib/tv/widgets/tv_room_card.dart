@@ -35,6 +35,8 @@ class TvRoomCard extends StatelessWidget {
     this.showPlatform = false,
     this.channelNumber,
     this.detail,
+    this.caption,
+    this.captionExtent = 0,
     super.key,
   });
 
@@ -69,9 +71,15 @@ class TvRoomCard extends StatelessWidget {
   /// A line after the streamer (history: when it was watched).
   final String? detail;
 
-  /// The height of a card [width] wide: a 16:9 cover over the two lines.
-  static double heightFor(double width, TvScale scale) =>
-      width * 9 / 16 + scale.px(16) + scale.pxText((TvTextSize.body + TvTextSize.small) * 1.4) + 1;
+  /// Optional full-width information below the unchanged title/streamer row.
+  final Widget? caption;
+
+  /// Measured space for [caption], independent from the cover and title.
+  final double captionExtent;
+
+  /// A 16:9 cover and the original two lines, plus an optional measured caption.
+  static double heightFor(double width, TvScale scale, {double captionExtent = 0}) =>
+      width * 9 / 16 + scale.px(16) + scale.pxText((TvTextSize.body + TvTextSize.small) * 1.4) + 1 + captionExtent;
 
   @override
   Widget build(BuildContext context) {
@@ -204,6 +212,14 @@ class TvRoomCard extends StatelessWidget {
                 ],
               ),
             ),
+            if (caption != null)
+              SizedBox(
+                height: captionExtent,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: scale.px(12)),
+                  child: caption,
+                ),
+              ),
           ],
         ),
       ),

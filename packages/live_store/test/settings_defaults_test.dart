@@ -161,6 +161,12 @@ const Map<String, Object> v3Defaults = {
   'page_default_size': 12,
   'page_size_options_raw': '',
   'autoRefreshFavorite': false,
+  'favoritePagingMode': 'auto',
+  'favoritePageSize': 0,
+  'refreshFavoriteOnStart': true,
+  'refreshFavoriteOnReselect': true,
+  'refreshFavoriteOnPageChange': false,
+  'refreshFavoriteOnCategoryChange': false,
   'refreshFavoriteOnResume': true,
   'autoRefreshInterval': 30,
   'maxConcurrentRefresh': 4,
@@ -268,6 +274,25 @@ const List<String> _withKick = [
 
 /// Settings v4 added (no 3.x key) and their defaults, with the task.
 const Map<String, Object> newInV4 = {
+  'danmakuConnectionManaged': false,
+  'danmakuConnectionRetryEnabled': false,
+  'danmakuConnectionRetryCount': 3,
+  'danmakuConnectionRetrySeconds': 15,
+  'danmakuConnectionPeriodicEnabled': false,
+  'danmakuConnectionPeriodicSeconds': 600,
+  'danmakuConnectionCountdownEnabled': false,
+  'danmakuConnectionCountdownSeconds': 600,
+  'danmakuConnectionDailyEnabled': false,
+  'danmakuConnectionDailyMinute': 0,
+
+  'autoSwitchCandidateLimit': 20, // V02.98: zero is all current candidates, default remains bounded.
+  'roomLiveOpenPolicy': <String, Object?>{'order': 'forward', 'keyword': '', 'priorityTag': '', 'holdSeconds': 30},
+  'localWatchJournalEnabled': false, // A09.17: collection is opt-in and local.
+  'localWatchJournalStarts': true,
+  'localWatchJournalStops': true,
+  'rememberRoomPlaybackSelection': true, // No saved choice still follows global defaults.
+  'roomPlaybackPreferences': <String, Object?>{},
+  'roomPlaybackPreferenceEpochs': <String, Object?>{}, // Internal reset fences are not backed up.
   'videoMirror': false, // V02.96: opt-in horizontal reflection
   'portraitFullscreenDanmakuLayout': 'rolling', // A08.17: preserve existing layout
   'customBackground': <String, Object?>{}, // A11.11: no custom page background by default.
@@ -394,8 +419,14 @@ const Map<String, Object> newInV4 = {
 /// The range of every number setting: 3.x's clamps on start and on a backup
 /// import, which are also its settings pages' sliders. Null: no bound.
 const Map<String, (num?, num?)> ranges = {
+  'danmakuConnectionRetryCount': (1, 20),
+  'danmakuConnectionRetrySeconds': (5, 300),
+  'danmakuConnectionPeriodicSeconds': (60, 86400),
+  'danmakuConnectionCountdownSeconds': (10, 86400),
+  'danmakuConnectionDailyMinute': (0, 1439),
   'autoRefreshTime': (null, null), // 3.x never read it
   'asmrSleepMinutes': (1, 525600),
+  'autoSwitchCandidateLimit': (0, 10000),
   'roomRotationSeconds': (5, 86400),
   'livePlayRewindMiB': (256, 8192), // V02.96
   'historyLimit': (0, null), // 0 keeps everything
@@ -447,6 +478,7 @@ const Map<String, (num?, num?)> ranges = {
   'volumeBoostDb': (0, 12),
   'page_default_size': (0, 100), // 0 = by width (J02.1); 3.x 1..100
   'autoRefreshInterval': (5, 360),
+  'favoritePageSize': (0, 1000), // 0 retains the existing automatic page size.
   'maxConcurrentRefresh': (1, 20),
   'thumbnailRefreshInterval': (5, 360),
   'autoSyncHoursInterval': (2, 72),

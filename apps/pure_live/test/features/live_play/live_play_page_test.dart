@@ -193,10 +193,13 @@ void main() {
     AppNavigator.toast = (_) {};
 
     expect(find.byKey(const ValueKey('live-play-portrait-stack')), findsOneWidget);
-    expect(find.text('主播'), findsWidgets);
-    // U.2a change 1: "平台 · 分区" under the name (3.x wrote "平台 / 分区").
-    expect(find.text('哔哩哔哩 · 英雄联盟'), findsOneWidget);
-    expect(find.text('今晚开黑'), findsWidgets);
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('live-play-title')), matching: find.text('今晚开黑')),
+      findsOneWidget,
+    );
+    // Compact portrait has one topic; presenter/platform/area stay in its secondary line.
+    expect(find.text('主播 · 哔哩哔哩 · 英雄联盟'), findsOneWidget);
+    expect(find.text('今晚开黑'), findsOneWidget);
     // U.2a change 7: the figure is an icon and the number; its name is the
     // tooltip (3.x wrote "热度 12.0万").
     expect(find.text('12.0万'), findsOneWidget);
@@ -229,7 +232,10 @@ void main() {
     await tester.pump();
     expect((await tester.runAsync(services.store.follows.all))!.single.title, '今晚开黑');
     // U.2a change 12: "✓ 已关注" instead of 3.x's filled heart.
-    expect(find.descendant(of: find.byKey(const ValueKey('live-play-follow')), matching: find.text('已关注')), findsOne);
+    final followed = find.byKey(const ValueKey('live-play-follow'));
+    expect(tester.widget<IconButton>(followed).tooltip, '已关注');
+    expect(tester.getSize(followed).width, greaterThanOrEqualTo(48));
+    expect(tester.getSize(followed).height, greaterThanOrEqualTo(48));
     expect(find.byIcon(AppIcons.followed), findsOneWidget);
 
     // U.2n c8 (B-15): a small menu under the button says who and offers
@@ -269,9 +275,8 @@ void main() {
       site: FakeSite(liveRoom(startedAt: started)),
       danmaku: FakeDanmaku(),
     );
-    // U.2a change 7: the time on air on the strip (was "已开播 30 分钟"); B09
-    // c5 (audit B-16): in words, not "0:30".
-    expect(find.text('30 分钟'), findsOneWidget);
+    // Issue314 keeps elapsed time behind the actual Details action.
+    expect(find.byKey(const ValueKey('live-play-on-air')), findsNothing);
 
     // U.2a: the details open over the chat instead of the old bottom sheet.
     await tester.tap(find.byKey(const ValueKey('live-play-info')));

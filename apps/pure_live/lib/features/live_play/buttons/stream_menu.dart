@@ -58,11 +58,13 @@ class StreamPickers extends StatelessWidget {
       final qualities = controller.qualities;
       final index = controller.qualityIndex.clamp(0, qualities.length - 1);
       final current = qualities[index];
+      final roomKey = controller.room.identityKey;
       final switching = switchingQuality || switchingLine;
       return PlaybackLineBuilder(
         session: controller.session,
         telemetry: controller.telemetry,
         builder: (context, playback, lines) {
+          final plan = controller.session.plan;
           return Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -72,7 +74,10 @@ class StreamPickers extends StatelessWidget {
                   entryKey: 'live-play-quality-item',
                   tooltip: i18n('select_quality'),
                   label: platformQualityLabel(current),
-                  entries: [for (final quality in qualities) platformQualityLabel(quality)],
+                  entries: [
+                    for (final quality in qualities) platformQualityLabel(quality),
+                    if (!controller.isArchive) i18n('playback_reset_room_quality'),
+                  ],
                   current: index,
                   busy: switchingQuality,
                   enabled: !switching,
@@ -80,9 +85,16 @@ class StreamPickers extends StatelessWidget {
                   preferAbove: preferAbove,
                   onMenu: onMenu,
                   onSelected: (selected) {
-                    if (selected == index) return;
-                    onReopen?.call();
-                    unawaited(controller.selectQuality(selected));
+                    if (controller.room.identityKey != roomKey) return;
+                    if (selected == qualities.length) {
+                      unawaited(controller.resetQualityPreference());
+                      return;
+                    }
+                    if (selected != index) onReopen?.call();
+                    final at = controller.qualities.indexWhere(
+                      (quality) => quality.selectionId == qualities[selected].selectionId,
+                    );
+                    if (at >= 0) unawaited(controller.selectQuality(at));
                   },
                 ),
               ),
@@ -94,8 +106,10 @@ class StreamPickers extends StatelessWidget {
                     entryKey: 'live-play-line-item',
                     tooltip: i18n('select_play_line'),
                     label: lines.name(playback.lineIndex),
-                    entries: lines.labels,
-                    descriptions: lines.origins.any((host) => host.isNotEmpty) ? lines.origins : null,
+                    entries: [...lines.labels, if (!controller.isArchive) i18n('playback_reset_room_line')],
+                    descriptions: lines.origins.any((host) => host.isNotEmpty)
+                        ? [...lines.origins, if (!controller.isArchive) '']
+                        : null,
                     current: playback.lineIndex,
                     busy: switchingLine,
                     enabled: !switching,
@@ -103,8 +117,13 @@ class StreamPickers extends StatelessWidget {
                     preferAbove: preferAbove,
                     onMenu: onMenu,
                     onSelected: (selected) {
-                      if (selected == playback.lineIndex) return;
-                      onReopen?.call();
+                      if (controller.room.identityKey != roomKey) return;
+                      if (selected == playback.lineCount) {
+                        unawaited(controller.resetLinePreference());
+                        return;
+                      }
+                      if (selected != playback.lineIndex) onReopen?.call();
+                      if (!identical(controller.session.plan, plan)) return;
                       unawaited(controller.selectLine(selected));
                     },
                   ),

@@ -2,7 +2,9 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
 import 'package:pure_live/features/multiview/logic/multiview_geometry.dart';
+import 'package:pure_live/features/multiview/logic/multiview_overlay.dart';
 import 'package:pure_live/features/multiview/widgets/cell_view.dart';
+import 'package:pure_live/features/multiview/widgets/overlay_cell_frame.dart';
 
 /// Builds cell [index]; [nameInset] moves its corner marks right.
 typedef CellBuilder = Widget Function(int index, {required bool large, required double nameInset});
@@ -25,6 +27,10 @@ class MultiviewWall extends StatefulWidget {
     this.gap = 3,
     this.padding = 3,
     this.avoid,
+    this.fillAvailable = false,
+    this.visibilityToken,
+    this.overlayProjection,
+    this.overlayMainFooter,
     super.key,
   });
 
@@ -56,6 +62,18 @@ class MultiviewWall extends StatefulWidget {
   /// of, in the wall's coordinates.
   final Rect? avoid;
 
+  /// Explicitly stretches cell frames to the available wall, not video pixels.
+  final bool fillAvailable;
+
+  /// Changes whenever the caller maps presentation positions to different owners.
+  final Object? visibilityToken;
+
+  /// Null preserves the original grid/focus layout and geometry.
+  final MultiviewOverlayProjection? overlayProjection;
+
+  /// Existing main controls paint above auxiliary windows without cloning a cell.
+  final Widget? overlayMainFooter;
+
   @override
   State<MultiviewWall> createState() => _MultiviewWallState();
 }
@@ -64,8 +82,21 @@ class _MultiviewWallState extends State<MultiviewWall> {
   final ScrollController _rail = ScrollController();
   List<int> _railCells = const [];
   double _railExtent = 0;
-  Set<int> _reported = const {};
+  Set<int>? _reported;
+  Set<int> _presentationHidden = const {};
   bool _checkScheduled = false;
+
+  @override
+  void didUpdateWidget(MultiviewWall oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.visibilityToken != widget.visibilityToken ||
+        oldWidget.layout != widget.layout ||
+        oldWidget.count != widget.count ||
+        oldWidget.focused != widget.focused ||
+        oldWidget.overlayProjection?.revision != widget.overlayProjection?.revision) {
+      _reported = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -83,7 +114,7 @@ class _MultiviewWallState extends State<MultiviewWall> {
   }
 
   void _check() {
-    var offscreen = <int>{};
+    var offscreen = {..._presentationHidden};
     if (_railCells.isNotEmpty && _rail.hasClients && _rail.position.hasContentDimensions) {
       final position = _rail.position;
       final (first, end) = visibleRailRange(
@@ -93,11 +124,13 @@ class _MultiviewWallState extends State<MultiviewWall> {
         extent: _railExtent,
       );
       offscreen = {
+        ...offscreen,
         for (var i = 0; i < _railCells.length; i++)
           if (i < first || i >= end) _railCells[i],
       };
     }
-    if (offscreen.length == _reported.length && offscreen.containsAll(_reported)) return;
+    final reported = _reported;
+    if (reported != null && offscreen.length == reported.length && offscreen.containsAll(reported)) return;
     _reported = offscreen;
     widget.onOffscreen(offscreen);
   }
@@ -113,17 +146,75 @@ class _MultiviewWallState extends State<MultiviewWall> {
     color: OnVideoColors.ground,
     child: LayoutBuilder(
       builder: (context, constraints) {
+        final projection = widget.overlayProjection;
         final geometry = WallGeometry.of(
-          widget.layout,
+          projection == null ? widget.layout : MultiviewLayout.single,
           width: constraints.maxWidth,
           height: constraints.maxHeight,
           gap: widget.gap,
           padding: widget.padding,
+          fillAvailable: widget.fillAvailable,
         );
         final count = widget.count;
         final children = <Widget>[];
         final rail = geometry.rail;
-        if (rail == null) {
+        final visible = projection?.visibleIndices.toSet();
+        _presentationHidden = visible == null
+            ? const {}
+            : {
+                for (var i = 0; i < count; i++)
+                  if (!visible.contains(i)) i,
+              };
+        if (projection != null) {
+          _railCells = const [];
+          final main = geometry.cells.first;
+          final overlay = MultiviewOverlayGeometry.of(mainRect: main, projection: projection);
+          var mainInset = _inset(overlay.main);
+          var mainRightInset = 0.0;
+          for (final frame in overlay.auxiliaries) {
+            if (frame.placement.anchor == MultiviewOverlayAnchor.topLeft) {
+              final beyondFrame = frame.rect.right - overlay.main.left + 8;
+              if (beyondFrame > mainInset) mainInset = beyondFrame;
+            } else if (frame.placement.anchor == MultiviewOverlayAnchor.topRight) {
+              final beforeFrame = overlay.main.right - frame.rect.left + 8;
+              if (beforeFrame > mainRightInset) mainRightInset = beforeFrame;
+            }
+          }
+          if (projection.mainIndex >= 0 && projection.mainIndex < count) {
+            children.add(
+              Positioned.fromRect(
+                rect: overlay.main,
+                child: MultiviewMainCaptionScope(
+                  rightInset: mainRightInset,
+                  child: widget.cellBuilder(projection.mainIndex, large: true, nameInset: mainInset),
+                ),
+              ),
+            );
+          }
+          for (final frame in overlay.auxiliaries) {
+            final slot = frame.placement;
+            if (slot.cellIndex < 0 || slot.cellIndex >= count) continue;
+            children.add(
+              Positioned.fromRect(
+                rect: frame.rect,
+                child: MultiviewOverlayCellFrame(
+                  style: slot.style,
+                  child: widget.cellBuilder(slot.cellIndex, large: false, nameInset: _inset(frame.rect)),
+                ),
+              ),
+            );
+          }
+          if (widget.overlayMainFooter case final footer?) {
+            children.add(
+              Positioned(
+                left: overlay.main.left + 8,
+                width: overlay.main.width <= 16 ? 0 : overlay.main.width - 16,
+                bottom: constraints.maxHeight - overlay.main.bottom + 8,
+                child: footer,
+              ),
+            );
+          }
+        } else if (rail == null) {
           _railCells = const [];
           for (var i = 0; i < count && i < geometry.cells.length; i++) {
             final rect = geometry.cells[i];

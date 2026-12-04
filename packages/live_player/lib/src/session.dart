@@ -267,9 +267,23 @@ final class PlaybackSession {
 
   int _session = 0;
   bool _disposed = false;
+  Object? _frameCapture;
   Object? _interruptionToken;
   bool _interruptionResumeAllowed = true;
   bool _wantPlaying = false;
+  int _playIntentRevision = 0;
+
+  /// Explicit playback intent, independent from native buffering or pause events.
+  bool get wantsPlayback => _wantPlaying;
+
+  /// Synchronous user/control intent stamp. Presentation owners use it to avoid
+  /// resuming after a later manual pause, stop, seek or source replacement.
+  int get playIntentRevision => _playIntentRevision;
+
+  /// Identity of the current input generation. A delayed presentation command
+  /// may quiesce its own input, never a newer load on the same session object.
+  ({int session, int source}) get inputGeneration => (session: _session, source: _fence.generation);
+
   bool _playing = false;
   int? _volumeGainDb;
   bool _buffering = false;
@@ -369,6 +383,54 @@ final class PlaybackSession {
   /// The engine, once created; the video view renders it.
   PlayerEngine? get engine => _engine;
 
+  /// Current native source can supply a video frame without reopening playback.
+  bool get canCaptureVideoFrame =>
+      !_disposed &&
+      _interruptionToken == null &&
+      _frameCapture == null &&
+      _engine is VideoFrameCapture &&
+      _source != null &&
+      !_state.audioOnly &&
+      const {PlaybackStatus.playing, PlaybackStatus.paused, PlaybackStatus.buffering}.contains(_state.status);
+
+  /// Captures once from this exact session/engine/source generation. Late frames
+  /// from a room, line, decoder or ownership replacement cannot be exported.
+  Future<VideoFrame?> captureVideoFrame({Duration timeout = const Duration(seconds: 5)}) async {
+    if (!canCaptureVideoFrame) return null;
+    final engine = _engine;
+    final capture = switch (engine) {
+      final VideoFrameCapture value => value,
+      _ => null,
+    };
+    if (capture == null) return null;
+    final generation = _session;
+    final source = _source;
+    final token = Object();
+    _frameCapture = token;
+    final pending = Future.sync(capture.captureVideoFrame);
+    void completed() {
+      if (!identical(_frameCapture, token)) return;
+      _frameCapture = null;
+      // A timed-out UI waiter has already rebuilt while this native slot was
+      // busy. Notify its newly available capability, never a terminal replay.
+      if (canCaptureVideoFrame) _emit(_state);
+    }
+
+    // UI waiting is bounded, but a timeout cannot authorize another native
+    // command while the original capture/encoding Future still owns its slot.
+    unawaited(pending.then<void>((_) => completed(), onError: (Object _, StackTrace _) => completed()));
+    final bytes = await pending.timeout(timeout);
+    if (!_current(generation) ||
+        !identical(_engine, engine) ||
+        !identical(_source, source) ||
+        _interruptionToken != null ||
+        _state.audioOnly ||
+        bytes == null) {
+      return null;
+    }
+    return VideoFrame.fromPng(bytes);
+  }
+
   /// The input the engine plays.
   MediaInput? get input => _transport.active;
 
@@ -442,6 +504,7 @@ final class PlaybackSession {
   Future<void> open(PlaybackRequest request) async {
     _checkAlive();
     if (interruptionHeld) return;
+    _playIntentRevision++;
     final session = _begin();
     if (request.onTiming case final sink?) {
       _timing = OpenTiming(site: request.site, startup: request.startup, sink: sink);
@@ -485,6 +548,7 @@ final class PlaybackSession {
     if (interruptionHeld) return;
     final plan = _plan;
     if (plan == null || index < 0 || index >= plan.sources.length) return;
+    _playIntentRevision++;
     final session = _begin();
     _refreshAttempts = 0;
     _retryRounds = 0;
@@ -500,6 +564,7 @@ final class PlaybackSession {
     if (interruptionHeld) return;
     final plan = _plan;
     if (plan == null || plan.isEmpty) return;
+    _playIntentRevision++;
     final session = _begin();
     _lines.reset();
     _decoders.resetAll();
@@ -516,6 +581,8 @@ final class PlaybackSession {
   /// Pauses (a user pause: no watchdog reverses it).
   Future<void> pause() async {
     if (_disposed) return;
+    final intent = ++_playIntentRevision;
+    final input = inputGeneration;
     if (interruptionHeld) _interruptionResumeAllowed = false;
     _wantPlaying = false;
     _cancelWatchdogs();
@@ -527,6 +594,7 @@ final class PlaybackSession {
     _awaitingMove = false;
     final engine = _engine;
     if (engine != null && _transport.active != null) await engine.pause();
+    if (_disposed || inputGeneration != input || !identical(engine, _engine) || _playIntentRevision != intent) return;
     if (_state.status != PlaybackStatus.error && _state.status != PlaybackStatus.stopped) {
       _emit(_state.copyWith(status: PlaybackStatus.paused, recovery: 0));
     }
@@ -536,6 +604,7 @@ final class PlaybackSession {
   /// an error) or an on-demand source ended.
   Future<void> resume() async {
     if (_disposed || interruptionHeld || _plan == null) return;
+    _playIntentRevision++;
     final engine = _engine;
     if (engine == null || !_transport.activeInputIsUsable || _state.status == PlaybackStatus.error) {
       await retry();
@@ -557,7 +626,10 @@ final class PlaybackSession {
   Future<void> seek(Duration position) async {
     final engine = _engine;
     if (_disposed || interruptionHeld || engine == null || !(_plan?.onDemand ?? false)) return;
+    final intent = ++_playIntentRevision;
+    final input = inputGeneration;
     await engine.seek(position);
+    if (_disposed || inputGeneration != input || !identical(engine, _engine) || _playIntentRevision != intent) return;
     if (_state.status == PlaybackStatus.completed) {
       _wantPlaying = true;
       _emit(_state.copyWith(status: PlaybackStatus.buffering, position: position));
@@ -672,7 +744,10 @@ final class PlaybackSession {
   /// [SessionTimings.idleRelease] (3.x's `close`/`softStop`). Only the
   /// latest stop arms that release, and only while nothing was opened since;
   /// it checks again that the session is still idle when it fires.
-  Future<void> stop() => _stop();
+  Future<void> stop() {
+    if (!_disposed) _playIntentRevision++;
+    return _stop();
+  }
 
   /// A hard gate for a retained playback owner; all old input is retired.
   bool get interruptionHeld => _interruptionToken != null;

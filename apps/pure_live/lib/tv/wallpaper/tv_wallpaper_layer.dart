@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_media/live_media.dart';
@@ -200,7 +201,18 @@ class _VideoWallpaperState extends ConsumerState<_VideoWallpaper> {
         ),
       ),
       onSessionChanged: (session) {
-        if (mounted && !_closing) setState(() => _session = session);
+        void apply() {
+          if (mounted && !_closing && identical(_player.session, session)) setState(() => _session = session);
+        }
+
+        // A foreground pane can take ownership while its sibling is building.
+        // Update the old background's view after this frame, before allocating
+        // any replacement, rather than losing setState inside _notify's guard.
+        if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => apply());
+        } else {
+          apply();
+        }
       },
     );
     TvWallpaperVideo._register(_player);

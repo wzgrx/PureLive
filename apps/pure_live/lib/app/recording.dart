@@ -11,6 +11,7 @@ import 'package:live_record/live_record.dart';
 import 'package:live_store/live_store.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:pure_live/shared/danmaku/managed_connection.dart';
 
 /// Where the recording centre's tasks are kept (3.x `recorder_tasks`; the
 /// import left 3.x's list in `legacy_values`).
@@ -63,9 +64,24 @@ RecordChatConnector recordChatConnector({
     ),
   );
   final connection = danmaku.connectionFor(task.platform);
+  final managed = connection is ManagedDanmakuConnection ? connection : null;
   var joined = false;
+  var stopped = false;
+  var ended = false;
+  bool recoveryPending() => managed?.health.value.recoveryPending ?? false;
+  void finishOnce() {
+    if (!joined || stopped || ended || recoveryPending()) return;
+    ended = true;
+    onEnded();
+  }
+
+  void recoveryChanged() {
+    if (managed?.health.value.status == DanmakuStatus.closed) finishOnce();
+  }
+
   bool gifts() => store.settings.get(Settings.recordDanmakuGifts);
   final events = connection.events.listen((event) {
+    if (stopped || ended) return;
     switch (event) {
       case DanmakuReceived(:final message)
           when message.type == LiveMessageType.chat &&
@@ -82,26 +98,39 @@ RecordChatConnector recordChatConnector({
       case DanmakuReceived(:final message) when message.type == LiveMessageType.superChat && gifts():
         onMessage(message);
       case DanmakuClosed() when joined:
-        onEnded();
+        finishOnce();
       case _:
     }
   });
-  Future<void> stop() async {
-    await events.cancel();
-    await connection.close();
+  managed?.health.addListener(recoveryChanged);
+  Future<void>? stopping;
+  Future<void> stop() {
+    final pending = stopping;
+    if (pending != null) return pending;
+    stopped = true;
+    managed?.health.removeListener(recoveryChanged);
+    return stopping = () async {
+      await events.cancel();
+      await connection.close();
+    }();
   }
 
   try {
-    await connection.connect(room.danmakuData).timeout(timeout);
+    final budget = switch (connection) {
+      final DanmakuStartupBudget source when source.startupBudget > timeout => source.startupBudget,
+      _ => timeout,
+    };
+    await connection.connect(room.danmakuData).timeout(budget);
   } on Object {
     await stop();
     rethrow;
   }
-  if (connection.status == DanmakuStatus.closed) {
+  if (connection.status == DanmakuStatus.closed && !recoveryPending()) {
     await stop();
     return null;
   }
   joined = true;
+  recoveryChanged();
   return RecordChatConnection(stop: stop);
 };
 

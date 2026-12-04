@@ -1,0 +1,9 @@
+# 开发记录
+
+2026-12-04：核对关闭后的实际复测，重新打开300并回复7393573713。检查实际producer配置、ELF、原生和播放器策略，记录VAAPI/VDPAU/NVDEC及ASM/SIMD/O3实际能力；当前5.9沿用5152原生二进制，并未完成原设备硬解根治。
+
+确定2条Vulkan选项业务红、2条VO选择业务红后窄修。Player相关23例、App新10及旧Kernel4共14例实际通过；5个Player、3个App及loader real/stub2个文件分析均零。后续仅App VO变化，复用Player/loader证据前已回读精确SHA一致。
+
+真实选中库SHA67dcb1a78635b916385130192999bf691065e91fad6e1359d5c2e056ccbf00ad，实例初始化门控、构造配置与open实际请求auto-copy经过验证。普通Linux测试按真实库推导期望，合法自定义/系统库不因固定family假设失败。该测试捕获VideoController配置，未创建真实视频/GPU；原有默认构造保持真实路径。
+
+早期renderer耦合测试失败与中断日志保留，其中一次SIGTERM反常0明确无效，未当通过。Root已读实现与实际最终日志并逐文件核哈希；源码专项接受，完整现代门禁、正常包和原GPU复测分别待执行。issue继续开放，未合并发布。

@@ -7,6 +7,7 @@ import 'package:live_player/src/buffering_probe.dart';
 import 'package:live_player/src/diagnostics.dart';
 import 'package:live_player/src/engine.dart';
 import 'package:live_player/src/frame_rate.dart';
+import 'package:live_player/src/hardware_capabilities.dart';
 import 'package:live_player/src/mpv_input.dart';
 import 'package:live_player/src/mpv_options.dart';
 import 'package:live_player/src/playback_stats.dart';
@@ -50,13 +51,21 @@ MpvPlatform? mpvPlatformOf(TargetPlatform platform) => switch (platform) {
 ///   `vid=no`; Android does not re-send `vid=auto` after an open.
 /// - Windows reports presented frames (the fork's `frameRevision`).
 final class MpvEngine
-    implements PlayerEngine, PlaybackRate, PlaybackStatsSource, VolumeGainControl, LiveRewindCache, LiveRewindStorage {
+    implements
+        PlayerEngine,
+        PlaybackRate,
+        PlaybackStatsSource,
+        VolumeGainControl,
+        LiveRewindCache,
+        LiveRewindStorage,
+        VideoFrameCapture {
   new _(
     this.player,
     this.controller,
     this.config,
     this._diagnosticEngine,
     this._trace, {
+    this._capabilities = const MpvHardwareCapabilities.unknown(),
     void Function(String)? onBufferingSnapshot,
   }) {
     _bufferingProbe = NativeBufferingProbe(
@@ -79,6 +88,8 @@ final class MpvEngine
     MpvEngineConfig? config,
     void Function(String)? onBufferingSnapshot,
     @visibleForTesting FutureOr<Player> Function()? createPlayer,
+    @visibleForTesting
+    VideoController Function(Player player, VideoControllerConfiguration configuration)? createVideoController,
   }) async {
     final resolved = config ?? MpvEngineConfig(platform: mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux);
     final id = ++_nextDiagnosticEngine;
@@ -98,10 +109,14 @@ final class MpvEngine
     final player = await (createPlayer?.call() ?? Player(configuration: const PlayerConfiguration(title: 'Pure Live')));
     try {
       final native = player.platform;
+      var capabilities = const MpvHardwareCapabilities.unknown();
       if (native is NativePlayer) {
         native.lifecycleListener = report;
         report('native-wait');
         await native.waitForPlayerInitialization;
+        if (resolved.platform == MpvPlatform.linux) {
+          capabilities = refreshMpvHardwareCapabilitiesForLibrary(native.nativeLibraryPath);
+        }
         report('configure-live');
         for (final MapEntry(:key, :value) in resolved.liveProperties.entries) {
           await native.setPropertyAsync(key, value);
@@ -111,22 +126,28 @@ final class MpvEngine
       if (probe != mpvProbeDefaults) {
         debugPrint('mpv probe override: probesize=${probe.probeSize} analyzeduration=${probe.analyzeDuration}');
       }
-      final controller = VideoController(
-        player,
-        configuration: VideoControllerConfiguration(
-          vo: resolved.videoOutput,
-          hwdec: resolved.preferredHardwareDecoder,
-          enableHardwareAcceleration: resolved.hardwareVideoOutput,
-          androidAttachSurfaceAfterVideoParameters: resolved.customOutput || resolved.androidCompatibility
-              ? null
-              : false,
-        ),
+      final videoConfiguration = VideoControllerConfiguration(
+        vo: resolved.videoOutput,
+        hwdec: resolved.hwdecFor(software: false, capabilities: capabilities),
+        enableHardwareAcceleration: resolved.hardwareVideoOutput,
+        androidAttachSurfaceAfterVideoParameters: resolved.customOutput || resolved.androidCompatibility ? null : false,
       );
+      final controller =
+          createVideoController?.call(player, videoConfiguration) ??
+          VideoController(player, configuration: videoConfiguration);
       report('engine-ready');
-      return MpvEngine._(player, controller, resolved, id, (phase) {
-        if (phase == 'open-request') open++;
-        report(phase);
-      }, onBufferingSnapshot: onBufferingSnapshot);
+      return MpvEngine._(
+        player,
+        controller,
+        resolved,
+        id,
+        (phase) {
+          if (phase == 'open-request') open++;
+          report(phase);
+        },
+        capabilities: capabilities,
+        onBufferingSnapshot: onBufferingSnapshot,
+      );
     } on Object {
       report('create-failed');
       // The caller never received an engine, so this factory still owns Player.
@@ -150,6 +171,7 @@ final class MpvEngine
 
   /// Configuration.
   final MpvEngineConfig config;
+  final MpvHardwareCapabilities _capabilities;
   int? _roomGainDb;
   late final RewindDiskBudget _rewindBudget;
   bool _diskRewindUsable = true;
@@ -205,6 +227,7 @@ final class MpvEngine
   VoidCallback? _frameListener;
   late final NativeBufferingProbe _bufferingProbe;
   bool _hasSource = false;
+  bool _capturingFrame = false;
   var _audioOnly = false;
   var _externalAudio = false;
   var _disposed = false;
@@ -307,7 +330,7 @@ final class MpvEngine
     _gate.beginOpen(decoderStartupWindow: mpvDecoderStartupWindow(media.uri));
     try {
       _trace('configure-open');
-      final decoder = config.hwdecFor(software: media.decoder == DecoderMode.software);
+      final decoder = config.hwdecFor(software: media.decoder == DecoderMode.software, capabilities: _capabilities);
       if (config.platform == MpvPlatform.android) {
         _trace('video-policy hwdec=$decoder vo=${config.videoOutput ?? 'default'}');
       }
@@ -473,6 +496,25 @@ final class MpvEngine
       await picture.future.timeout(const Duration(milliseconds: 2800), onTimeout: () {});
     } finally {
       unawaited(subscription.cancel());
+    }
+  }
+
+  @override
+  Future<Uint8List?> captureVideoFrame() async {
+    if (_disposed || !_hasSource || _capturingFrame) return null;
+    _capturingFrame = true;
+    final generation = _diagnosticOpens;
+    try {
+      final native = player.platform;
+      // This is the existing asynchronous screenshot-raw 'video' path. It
+      // copies owned pixels before encoding, with no Flutter/OSD capture.
+      // Do not hold the player mutex while waiting for a snapshot reply:
+      // source replacement/disposal must remain able to retire this request.
+      if (native is! NativePlayer) return null;
+      final bytes = await native.safeScreenshot(format: 'image/png', synchronized: false);
+      return !_disposed && _hasSource && generation == _diagnosticOpens ? bytes : null;
+    } finally {
+      _capturingFrame = false;
     }
   }
 

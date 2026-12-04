@@ -21,6 +21,7 @@ import 'package:pure_live/features/multiview/widgets/cell_danmaku.dart';
 import 'package:pure_live/features/multiview/widgets/cell_view.dart';
 import 'package:pure_live/features/multiview/widgets/focus_bar.dart';
 import 'package:pure_live/features/multiview/widgets/level_gestures.dart';
+import 'package:pure_live/features/multiview/widgets/overlay_controls.dart';
 import 'package:pure_live/features/multiview/widgets/toolbar.dart';
 import 'package:pure_live/features/multiview/widgets/wall.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -124,6 +125,10 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   bool _barVisible = false;
   Timer? _chromeTimer;
   bool _pointerOverChrome = false;
+  bool _pointerOverFocusControls = false;
+  final Set<int> _chromePointers = {};
+  int _chromeMenus = 0;
+  bool _keyboardChromeFocus = false;
   bool _autoHideControls = false;
   bool _folded = false;
   bool _columnPicker = false;
@@ -192,6 +197,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     _remote!.register(_remoteTarget!);
     unawaited(_controller.start());
     HardwareKeyboard.instance.addHandler(_onKey);
+    FocusManager.instance.addListener(_armChromeTimer);
     // No video is decoded while the app is out of sight (UI_PLAN §9.3).
     _lifecycle = AppLifecycleListener(onHide: () => _setAppHidden(true), onShow: () => _setAppHidden(false));
     liveRouteObserver.topPage.addListener(_foregroundPolicyChanged);
@@ -216,15 +222,20 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     final cells = _controller.cells;
     bool exists(int? id) => cells.any((cell) => cell.id == id);
     _cellKeys.removeWhere((id, _) => !exists(id));
-    if (!exists(_selectedId)) _selectedId = null;
-    if (!exists(_targetId)) _targetId = null;
+    bool visible(int? id) => cells.indexed.any((entry) => entry.$2.id == id && _controller.isCellPresented(entry.$1));
+    if (!exists(_selectedId) || !visible(_selectedId)) _selectedId = null;
+    if (!exists(_targetId) || !visible(_targetId)) _targetId = null;
   }
 
-  void _foregroundPolicyChanged() => _controller.reevaluateForegroundPolicy();
+  void _foregroundPolicyChanged() {
+    _controller.reevaluateForegroundPolicy();
+    _armChromeTimer();
+  }
 
   @override
   void dispose() {
     _chromeTimer?.cancel();
+    FocusManager.instance.removeListener(_armChromeTimer);
     liveRouteObserver.topPage.removeListener(_foregroundPolicyChanged);
     liveRouteObserver.openPopups.removeListener(_foregroundPolicyChanged);
     _unregisterPresentation?.call();
@@ -246,7 +257,10 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   /// else the controller's (the large cell in 1+3, else the audible one).
   int get _selectedIndex {
     final cells = _controller.cells;
-    final index = cells.indexWhere((cell) => cell.id == _selectedId && cell.stage != CellStage.empty);
+    final index = cells.indexWhere(
+      (cell) =>
+          cell.id == _selectedId && cell.stage != CellStage.empty && _controller.isCellPresented(cells.indexOf(cell)),
+    );
     return index >= 0 ? index : _controller.selectedIndex;
   }
 
@@ -265,10 +279,12 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     if (_cellPickerVisible) return _selectedIndex;
     final cells = _controller.cells;
     final chosen = cells.indexWhere((cell) => cell.id == _targetId);
-    if (chosen >= 0) return chosen;
-    final empty = cells.indexWhere((cell) => cell.stage == CellStage.empty);
+    if (chosen >= 0 && _controller.isCellPresented(chosen)) return chosen;
+    final empty = cells.indexWhere(
+      (cell) => cell.stage == CellStage.empty && _controller.isCellPresented(cells.indexOf(cell)),
+    );
     if (empty >= 0) return empty;
-    final assignable = cells.indexWhere((cell) => cell.assignable);
+    final assignable = cells.indexWhere((cell) => cell.assignable && _controller.isCellPresented(cells.indexOf(cell)));
     if (assignable >= 0) return assignable;
     return _selectedIndex;
   }
@@ -324,7 +340,9 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
       if (_overlay == _Overlay.picker || _cellPickerVisible) _overlay = _Overlay.none;
     });
     if (!cell.playing) return;
-    if (_controller.layout == MultiviewLayout.focus) {
+    if (_controller.overlayConfig.enabled) {
+      unawaited(_controller.setAudioFocus(index));
+    } else if (_controller.layout == MultiviewLayout.focus) {
       unawaited(_controller.promote(index));
     } else {
       unawaited(_controller.setAudioFocus(index));
@@ -332,7 +350,10 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   }
 
   bool _remoteSelect(int delta) {
-    final playing = _controller.cells.indexed.where((entry) => entry.$2.playing).map((entry) => entry.$1).toList();
+    final playing = _controller.cells.indexed
+        .where((entry) => entry.$2.playing && _controller.isCellPresented(entry.$1))
+        .map((entry) => entry.$1)
+        .toList();
     if (playing.length < 2) return false;
     final at = playing.indexOf(_selectedIndex);
     final target = playing[(at + delta) % playing.length];
@@ -360,6 +381,14 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     if (cell.stage == CellStage.playing && cell.room != null) _project(cell.room!);
     switch (cell.stage) {
       case CellStage.playing:
+        final overlay = _controller.overlayProjection;
+        if (overlay != null) {
+          _show(cell);
+          if (_mode != _DisplayMode.normal && index == overlay.mainIndex) _setChromeVisible(!_barVisible);
+          unawaited(_controller.setAudioFocus(index));
+          _armChromeTimer();
+          return;
+        }
         if (_controller.layout == MultiviewLayout.focus) {
           if (_controller.focusedIndex != index) {
             setState(() {
@@ -556,6 +585,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
 
   void _setLayout(MultiviewLayout layout) {
     setState(() => _barVisible = false);
+    _armChromeTimer();
     unawaited(_controller.setLayout(layout));
   }
 
@@ -584,7 +614,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   /// nothing was open.
   bool _stepBack() {
     if (_overlay != _Overlay.none) {
-      setState(() => _overlay = _Overlay.none);
+      _closeOverlay();
       return true;
     }
     if (_mode == _DisplayMode.normal && _arrangement == _Arrangement.landscape && _columnPicker && _hasSelection) {
@@ -611,6 +641,18 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     if (focused?.widget is EditableText || focused?.findAncestorWidgetOfExactType<EditableText>() != null) {
       return false;
     }
+    if (const [
+      LogicalKeyboardKey.tab,
+      LogicalKeyboardKey.arrowLeft,
+      LogicalKeyboardKey.arrowRight,
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.space,
+    ].contains(event.logicalKey)) {
+      _keyboardChromeFocus = true;
+      _armChromeTimer();
+    }
     if (event.logicalKey == LogicalKeyboardKey.keyM) {
       _controller.toggleMuteAll();
     } else if (event.logicalKey == LogicalKeyboardKey.keyF || event.logicalKey == LogicalKeyboardKey.f11) {
@@ -629,27 +671,80 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     _armChromeTimer();
   }
 
+  void _closeOverlay() {
+    if (!mounted) return;
+    setState(() => _overlay = _Overlay.none);
+    _armChromeTimer();
+  }
+
+  Future<void> _showOverlayControls() async {
+    _onChromeMenu(true);
+    try {
+      await showMultiviewOverlayControls(
+        context,
+        _controller,
+        onPick: (index) async {
+          if (!mounted) return;
+          setState(() {
+            _selectedId = _controller.cells[index].id;
+            _overlay = _Overlay.picker;
+          });
+          _openPicker(index);
+        },
+      );
+    } finally {
+      _onChromeMenu(false);
+    }
+  }
+
+  void _onChromeMenu(bool open) {
+    if (!mounted) return;
+    _chromeMenus = (_chromeMenus + (open ? 1 : -1)).clamp(0, 8);
+    _armChromeTimer();
+  }
+
+  void _onChromePointer(int pointer, {required bool down}) {
+    _keyboardChromeFocus = false;
+    if (down) {
+      _chromePointers.add(pointer);
+    } else {
+      _chromePointers.remove(pointer);
+    }
+    _armChromeTimer();
+  }
+
+  bool get _holdingChrome {
+    if (_overlay != _Overlay.none ||
+        _pointerOverChrome ||
+        _pointerOverFocusControls ||
+        _chromePointers.isNotEmpty ||
+        _chromeMenus > 0 ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return true;
+    }
+    // A mouse click may leave a button focused after the pointer leaves.
+    // Only actual keyboard navigation should pin controls through focus.
+    if (!_keyboardChromeFocus) return false;
+    final focused = FocusManager.instance.primaryFocus?.context;
+    return focused?.findAncestorWidgetOfExactType<_ExitButton>() != null ||
+        focused?.findAncestorWidgetOfExactType<FocusControlBar>() != null ||
+        focused?.findAncestorWidgetOfExactType<RecordButton>() != null;
+  }
+
   void _armChromeTimer() {
     _chromeTimer?.cancel();
-    if (_mode == _DisplayMode.normal ||
-        !_barVisible ||
-        !ref.read(storeProvider).settings.get(Settings.multiviewAutoHideControls)) {
-      return;
-    }
-    _chromeTimer = Timer(const Duration(seconds: 5), () {
-      if (!mounted || _mode == _DisplayMode.normal) return;
-      if (_overlay != _Overlay.none || _pointerOverChrome) {
-        _armChromeTimer();
-        return;
-      }
-      final focused = FocusManager.instance.primaryFocus?.context;
-      if (focused?.findAncestorWidgetOfExactType<_ExitButton>() != null ||
-          focused?.findAncestorWidgetOfExactType<FocusControlBar>() != null ||
-          focused?.findAncestorWidgetOfExactType<RecordButton>() != null) {
-        _armChromeTimer();
-        return;
-      }
-      setState(() => _barVisible = false);
+    _chromeTimer = null;
+    if (!_barVisible) _pointerOverFocusControls = false;
+    if (_mode == _DisplayMode.normal || !_barVisible) return;
+    final focus = _controller.layout == MultiviewLayout.focus || _controller.overlayConfig.enabled;
+    if (!focus && !ref.read(storeProvider).settings.get(Settings.multiviewAutoHideControls)) return;
+    if (_holdingChrome) return;
+    // The main picture's transport is transient even when the optional
+    // corner controls keep their original, default-visible preference.
+    _chromeTimer = Timer(Duration(seconds: focus ? 3 : 5), () {
+      _chromeTimer = null;
+      if (!mounted || _mode == _DisplayMode.normal || _holdingChrome) return;
+      _setChromeVisible(false);
     });
   }
 
@@ -700,8 +795,15 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     setState(() {
       _mode = mode;
       _pointerOverChrome = false;
+      _pointerOverFocusControls = false;
+      _chromePointers.clear();
+      _chromeMenus = 0;
+      _keyboardChromeFocus = false;
       _overlay = _Overlay.none;
-      _barVisible = mode != _DisplayMode.normal && _controller.layout != MultiviewLayout.focus;
+      _barVisible =
+          mode != _DisplayMode.normal &&
+          _controller.layout != MultiviewLayout.focus &&
+          !_controller.overlayConfig.enabled;
     });
     _armChromeTimer();
     if (!_mobile) {
@@ -801,7 +903,11 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
                         children: [
                           LayoutSegments(controller: _controller, onChanged: _setLayout),
                           const SizedBox(width: 8 - toolbarToggleInset),
-                          ToolbarToggles(controller: _controller, onDanmakuSettings: _toggleDanmakuSettings),
+                          ToolbarToggles(
+                            controller: _controller,
+                            onDanmakuSettings: _toggleDanmakuSettings,
+                            onOverlaySettings: () => unawaited(_showOverlayControls()),
+                          ),
                         ],
                       ),
                     ),
@@ -885,7 +991,11 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
           ),
         ),
         const SizedBox(width: 8 - toolbarToggleInset),
-        ToolbarToggles(controller: _controller, onDanmakuSettings: _toggleDanmakuSettings),
+        ToolbarToggles(
+          controller: _controller,
+          onDanmakuSettings: _toggleDanmakuSettings,
+          onOverlaySettings: () => unawaited(_showOverlayControls()),
+        ),
       ],
     ),
   );
@@ -893,7 +1003,10 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   /// c2: the 16:9 cells above, as tall as the width wants (at most half the
   /// page), the selected cell's controls and the picker below.
   Widget _portraitBody(BoxConstraints box) {
-    final natural = WallGeometry.of(_controller.layout, width: box.maxWidth).size.height;
+    final natural = WallGeometry.of(
+      _controller.overlayConfig.enabled ? MultiviewLayout.single : _controller.layout,
+      width: box.maxWidth,
+    ).size.height;
     final height = math.min(natural, box.maxHeight * 0.5);
     return Column(
       children: [
@@ -925,7 +1038,8 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     var wallWidth = box.maxWidth;
     if (!_folded) {
       final geometry = WallGeometry.of(
-        _controller.layout,
+        _controller.overlayConfig.enabled ? MultiviewLayout.single : _controller.layout,
+        fillAvailable: _controller.fillAvailable,
         width: box.maxWidth - _minColumnWidth,
         height: box.maxHeight - (restore ? 52 : 0),
       );
@@ -972,6 +1086,12 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     selectedIndex: _selectedIndex,
     enabled: _mobile && MediaQuery.orientationOf(context) == Orientation.landscape && _overlay == _Overlay.none,
     child: MultiviewWall(
+      fillAvailable: _controller.fillAvailable,
+      overlayProjection: _controller.overlayProjection,
+      visibilityToken: _controller.presentationRevision,
+      overlayMainFooter: _controller.overlayProjection != null && _mode != _DisplayMode.normal && _barVisible
+          ? _mainControlBar(_controller.overlayProjection!.mainIndex)
+          : null,
       layout: _controller.layout,
       count: _controller.cells.length,
       focused: _controller.focusedIndex,
@@ -1084,7 +1204,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
       title: i18n('danmaku_settings'),
       dragToClose: dragToClose,
       borderRadius: radius,
-      onClose: () => setState(() => _overlay = _Overlay.none),
+      onClose: _closeOverlay,
       actions: [
         Flexible(
           flex: 3,
@@ -1142,10 +1262,10 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   /// for a long-pressed cell, the picker or the danmaku settings (c13).
   bool get _bareChromeVisible {
     if (_barVisible) return true;
-    if (_controller.layout != MultiviewLayout.focus) {
+    if (_controller.layout != MultiviewLayout.focus && !_controller.overlayConfig.enabled) {
       return !_autoHideControls || !_controller.cells.any((cell) => cell.playing);
     }
-    final index = _controller.focusedIndex;
+    final index = _controller.overlayProjection?.mainIndex ?? _controller.focusedIndex;
     final cells = _controller.cells;
     // Empty, failed and opening main cells keep an immediate exit route.
     return index < 0 || index >= cells.length || !cells[index].playing;
@@ -1181,83 +1301,89 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
         : SafeArea(child: _wall(avoid: controls.shift(Offset(-padding.left, -padding.top))));
     return Scaffold(
       backgroundColor: OnVideoColors.ground,
-      body: MouseRegion(
-        onHover: (event) {
-          _pointerOverChrome = _bareChromeVisible && controls.contains(event.localPosition);
-          if (!_barVisible) {
-            _setChromeVisible(true);
-          } else {
+      body: Listener(
+        onPointerDown: (event) => _onChromePointer(event.pointer, down: true),
+        onPointerUp: (event) => _onChromePointer(event.pointer, down: false),
+        onPointerCancel: (event) => _onChromePointer(event.pointer, down: false),
+        child: MouseRegion(
+          onHover: (event) {
+            _keyboardChromeFocus = false;
+            _pointerOverChrome = _bareChromeVisible && controls.contains(event.localPosition);
+            if (!_barVisible) {
+              _setChromeVisible(true);
+            } else {
+              _armChromeTimer();
+            }
+          },
+          onExit: (_) {
+            _pointerOverChrome = false;
             _armChromeTimer();
-          }
-        },
-        onExit: (_) {
-          _pointerOverChrome = false;
-          _armChromeTimer();
-        },
-        child: Stack(
-          children: [
-            Positioned.fill(child: wall),
-            if (_bareChromeVisible) ...[
-              Positioned.fromRect(
-                rect: exit,
-                child: _ExitButton(
-                  key: ValueKey(fullscreen ? 'multiview-fullscreen-exit' : 'multiview-immersive-exit'),
-                  icon: fullscreen ? AppIcons.gridExitFullscreen : AppIcons.exitImmersive,
-                  tooltip: i18n(fullscreen ? 'multiview_fullscreen_exit' : 'multiview_immersive_exit'),
-                  onTap: () => unawaited(_setMode(_DisplayMode.normal)),
-                ),
-              ),
-              Positioned.fromRect(
-                rect: mute,
-                child: Semantics(
-                  button: true,
-                  toggled: _controller.allMuted,
-                  child: _ExitButton(
-                    key: const ValueKey('multiview-bare-mute-all'),
-                    icon: _controller.allMuted ? AppIcons.mutedAll : AppIcons.muteAll,
-                    tooltip: i18n(_controller.allMuted ? 'multiview_unmute_all' : 'multiview_mute_all'),
-                    onTap: _controller.toggleMuteAll,
-                  ),
-                ),
-              ),
-              Positioned.fromRect(
-                rect: mix,
-                child: Semantics(
-                  button: true,
-                  toggled: _controller.mixAudio,
-                  child: _ExitButton(
-                    key: const ValueKey('multiview-bare-mix-audio'),
-                    icon: AppIcons.mixAudio,
-                    tooltip: i18n('multiview_mix_audio'),
-                    onTap: () => unawaited(_controller.setMixAudio(enabled: !_controller.mixAudio)),
-                  ),
-                ),
-              ),
-            ],
-            if (_bareChromeVisible) ...[
-              Positioned.fromRect(
-                rect: edit,
-                child: _ExitButton(
-                  key: const ValueKey('multiview-bare-cell-controls'),
-                  icon: AppIcons.settingsVideo,
-                  tooltip: i18n('multiview_cell_options'),
-                  onTap: () => setState(() => _overlay = _Overlay.cell),
-                ),
-              ),
-              if (canRecord)
+          },
+          child: Stack(
+            children: [
+              Positioned.fill(child: wall),
+              if (_bareChromeVisible) ...[
                 Positioned.fromRect(
-                  rect: record,
-                  child: RecordButton(
-                    key: const ValueKey('multiview-bare-record'),
-                    room: room,
-                    latest: () => _controller.cells[_selectedIndex].room ?? room,
-                    onVideo: true,
-                    enabled: !room.isRecord,
+                  rect: exit,
+                  child: _ExitButton(
+                    key: ValueKey(fullscreen ? 'multiview-fullscreen-exit' : 'multiview-immersive-exit'),
+                    icon: fullscreen ? AppIcons.gridExitFullscreen : AppIcons.exitImmersive,
+                    tooltip: i18n(fullscreen ? 'multiview_fullscreen_exit' : 'multiview_immersive_exit'),
+                    onTap: () => unawaited(_setMode(_DisplayMode.normal)),
                   ),
                 ),
+                Positioned.fromRect(
+                  rect: mute,
+                  child: Semantics(
+                    button: true,
+                    toggled: _controller.allMuted,
+                    child: _ExitButton(
+                      key: const ValueKey('multiview-bare-mute-all'),
+                      icon: _controller.allMuted ? AppIcons.mutedAll : AppIcons.muteAll,
+                      tooltip: i18n(_controller.allMuted ? 'multiview_unmute_all' : 'multiview_mute_all'),
+                      onTap: _controller.toggleMuteAll,
+                    ),
+                  ),
+                ),
+                Positioned.fromRect(
+                  rect: mix,
+                  child: Semantics(
+                    button: true,
+                    toggled: _controller.mixAudio,
+                    child: _ExitButton(
+                      key: const ValueKey('multiview-bare-mix-audio'),
+                      icon: AppIcons.mixAudio,
+                      tooltip: i18n('multiview_mix_audio'),
+                      onTap: () => unawaited(_controller.setMixAudio(enabled: !_controller.mixAudio)),
+                    ),
+                  ),
+                ),
+              ],
+              if (_bareChromeVisible) ...[
+                Positioned.fromRect(
+                  rect: edit,
+                  child: _ExitButton(
+                    key: const ValueKey('multiview-bare-cell-controls'),
+                    icon: AppIcons.settingsVideo,
+                    tooltip: i18n('multiview_cell_options'),
+                    onTap: () => setState(() => _overlay = _Overlay.cell),
+                  ),
+                ),
+                if (canRecord)
+                  Positioned.fromRect(
+                    rect: record,
+                    child: RecordButton(
+                      key: const ValueKey('multiview-bare-record'),
+                      room: room,
+                      latest: () => _controller.cells[_selectedIndex].room ?? room,
+                      onVideo: true,
+                      enabled: !room.isRecord,
+                    ),
+                  ),
+              ],
+              if (_overlay != _Overlay.none) _overlayPanel(size),
             ],
-            if (_overlay != _Overlay.none) _overlayPanel(size),
-          ],
+          ),
         ),
       ),
     );
@@ -1265,7 +1391,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
 
   Widget _overlayPanel(Size size) {
     final side = size.width > size.height;
-    void close() => setState(() => _overlay = _Overlay.none);
+    void close() => _closeOverlay();
     final panel = switch (_overlay) {
       _Overlay.danmaku => _danmakuPanel(
         dragToClose: !side,
@@ -1306,7 +1432,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   Widget _cell(int index, {required bool large, required double nameInset}) {
     final cells = _controller.cells;
     final cell = cells[index];
-    final focusLayout = _controller.layout == MultiviewLayout.focus;
+    final focusLayout = _controller.layout == MultiviewLayout.focus || _controller.overlayConfig.enabled;
     final bar = large && focusLayout && _mode != _DisplayMode.normal && _barVisible;
     return MultiviewCellView(
       key: _cellKeys.putIfAbsent(cell.id, () => GlobalKey(debugLabel: 'multiview_cell_${cell.id}')),
@@ -1316,7 +1442,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
       audible: _controller.isCellAudible(index),
       mixAudio: _controller.mixAudio,
       pickTarget: _pickerVisible && index == _targetIndex && cell.assignable,
-      saver: focusLayout && _controller.smallCellsLowQuality && !large,
+      saver: !_controller.overlayConfig.enabled && focusLayout && _controller.smallCellsLowQuality && !large,
       showVideo: !_exiting,
       // N01.2 c4 (D-035): "屏幕常亮" as in the room (3.x's cells always kept
       // the screen on).
@@ -1329,20 +1455,34 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
       onPlayCarousel: () => unawaited(_controller.playCarousel(index)),
       danmaku: MultiviewCellDanmaku(controller: _controller, index: index),
       fit: videoFits[_controller.fitIndexFor(index)],
-      footer: bar
-          ? FocusControlBar(
-              controller: _controller,
-              index: index,
-              fullscreen: _mode == _DisplayMode.fullscreen,
-              onDanmakuSettings: () => setState(() => _overlay = _Overlay.danmaku),
-              onVolume: () => setState(() {
-                _selectedId = cell.id;
-                _overlay = _Overlay.cell;
-              }),
-              onFullscreen: () =>
-                  unawaited(_setMode(_mode == _DisplayMode.fullscreen ? _DisplayMode.normal : _DisplayMode.fullscreen)),
-            )
-          : null,
+      footer: bar && !_controller.overlayConfig.enabled ? _mainControlBar(index) : null,
+    );
+  }
+
+  Widget _mainControlBar(int index) {
+    final cell = _controller.cells[index];
+    return MouseRegion(
+      onEnter: (_) {
+        _pointerOverFocusControls = true;
+        _armChromeTimer();
+      },
+      onExit: (_) {
+        _pointerOverFocusControls = false;
+        _armChromeTimer();
+      },
+      child: FocusControlBar(
+        controller: _controller,
+        index: index,
+        fullscreen: _mode == _DisplayMode.fullscreen,
+        onMenu: _onChromeMenu,
+        onDanmakuSettings: () => setState(() => _overlay = _Overlay.danmaku),
+        onVolume: () => setState(() {
+          _selectedId = cell.id;
+          _overlay = _Overlay.cell;
+        }),
+        onFullscreen: () =>
+            unawaited(_setMode(_mode == _DisplayMode.fullscreen ? _DisplayMode.normal : _DisplayMode.fullscreen)),
+      ),
     );
   }
 }

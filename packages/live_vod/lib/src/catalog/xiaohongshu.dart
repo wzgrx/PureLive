@@ -8,7 +8,8 @@ import 'package:live_vod/src/catalog/source.dart';
 
 /// Video-only projections of the official anonymous Explore SDK.
 /// The browser owns signing and cursor state; note access context is transient.
-final class XiaohongshuVideoCatalog implements VideoCatalogSource, PublicVideoSource, LiveDirectoryNotice {
+final class XiaohongshuVideoCatalog
+    implements VideoCatalogSource, PublicVideoSource, LiveDirectoryNotice, RefreshableVideoCatalogSource {
   /// Creates an independent catalog over a finite isolated guest operation.
   new({required this.guest, DateTime Function()? now}) : _now = now ?? DateTime.now;
 
@@ -17,17 +18,29 @@ final class XiaohongshuVideoCatalog implements VideoCatalogSource, PublicVideoSo
   final DateTime Function() _now;
   final _snapshots = <String, _Snapshot>{};
   final _latest = <String, String>{};
+  int _cacheEpoch = 0;
   int _generation = 0;
   static final _id = RegExp(r'^[0-9a-f]{24}$');
   static final _category = RegExp(r'^[A-Za-z0-9_.-]{1,64}$');
+
+  /// A manual reload retires discovery snapshots, never current playback.
+  @override
+  void invalidate() {
+    _cacheEpoch++;
+    _snapshots.clear();
+    _latest.clear();
+  }
+
   @override
   String get site => SiteIds.xiaohongshu;
 
   @override
   String get directoryNoticeKey => 'video_catalog_snapshot_scope';
 
-  void _check(CancelToken? cancel) {
-    if (cancel?.isCancelled ?? false) throw const TransportFailure('xiaohongshu', TransportReason.cancelled);
+  void _check(CancelToken? cancel, {int? epoch}) {
+    if ((cancel?.isCancelled ?? false) || epoch != null && epoch != _cacheEpoch) {
+      throw const TransportFailure('xiaohongshu', TransportReason.cancelled);
+    }
   }
 
   Future<Map<String, dynamic>> _visit(Map<String, Object?> options, {CancelToken? cancel, Uri? page}) async {
@@ -93,7 +106,8 @@ final class XiaohongshuVideoCatalog implements VideoCatalogSource, PublicVideoSo
     String? cursor,
     CancelToken? cancel,
   }) async {
-    _check(cancel);
+    final epoch = _cacheEpoch;
+    _check(cancel, epoch: epoch);
     if (category.site != site || !_category.hasMatch(category.id) || page < 1 || page > 10000) {
       throw const FormatException('Invalid public video page');
     }
@@ -121,7 +135,7 @@ final class XiaohongshuVideoCatalog implements VideoCatalogSource, PublicVideoSo
           throw const ApiChanged('xiaohongshu', 'Selected public category changed');
         }
         final items = parseItems(value, category.id);
-        _check(cancel);
+        _check(cancel, epoch: epoch);
         final key = 'xhs-${++_generation}';
         snapshot = _Snapshot(key, category.id, items, _now());
         _snapshots[key] = snapshot;
@@ -132,7 +146,7 @@ final class XiaohongshuVideoCatalog implements VideoCatalogSource, PublicVideoSo
         }
       }
     }
-    _check(cancel);
+    _check(cancel, epoch: epoch);
     final end = (offset + 20).clamp(0, snapshot.items.length);
     final items = offset >= end ? const <CatalogVideo>[] : snapshot.items.sublist(offset, end);
     return VideoCatalogPage(

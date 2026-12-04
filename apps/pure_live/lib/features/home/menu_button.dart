@@ -6,6 +6,7 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/home/home_menu.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
@@ -54,6 +55,34 @@ class MenuButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final newWindow = DesktopWindow.canOpenNewWindow && watchSetting(ref, Settings.enableNewWindowPlay);
+    if (compactHomeBarActions(context)) {
+      final multiView = watchSetting(ref, Settings.enableMultiView);
+      return AppMenuButton<Object>(
+        key: const ValueKey('home-menu'),
+        tooltip: i18n('menu'),
+        icon: const Icon(AppIcons.appMenu),
+        entries: () => [
+          for (final action in homeActions(multiView: multiView))
+            AppMenuEntry(
+              key: ValueKey('home-menu-${action.name}'),
+              value: action,
+              icon: action.icon,
+              label: i18n(action.labelKey),
+            ),
+          for (final item in appMenuItems(newWindow: newWindow))
+            AppMenuEntry(
+              key: ValueKey('home-menu-${item.name}'),
+              value: item,
+              icon: item.icon,
+              label: i18n(item.labelKey),
+            ),
+        ],
+        onSelected: (entry) {
+          if (entry case final HomeAction action) unawaited(action.run());
+          if (entry case final AppMenuItem item) unawaited(_run(ref, item));
+        },
+      );
+    }
     return AppMenuButton<AppMenuItem>(
       key: const ValueKey('home-menu'),
       tooltip: i18n('menu'),
@@ -134,6 +163,7 @@ class CommonAppBarActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (compactHomeBarActions(context)) return const SizedBox.shrink();
     final multiView = watchSetting(ref, Settings.enableMultiView);
     return Row(
       mainAxisSize: MainAxisSize.min,
