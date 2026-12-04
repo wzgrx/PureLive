@@ -54,6 +54,7 @@ class AppDialog extends StatelessWidget {
     this.busy = false,
     this.autofocus = true,
     this.scrollable = true,
+    this.allowShortViewportScroll = false,
     this.contentPadding,
     this.selectable = false,
     super.key,
@@ -94,6 +95,11 @@ class AppDialog extends StatelessWidget {
   /// itself: a long list, a file browser).
   final bool scrollable;
 
+  /// Allows the whole frame to scroll when a short viewport cannot leave a
+  /// usable body below pinned chrome. Off by default; ignored when the content
+  /// owns its own scroll view ([scrollable] is false).
+  final bool allowShortViewportScroll;
+
   /// The padding of the middle; by default 24 on the sides.
   final EdgeInsetsGeometry? contentPadding;
 
@@ -127,14 +133,7 @@ class AppDialog extends StatelessWidget {
       ],
     );
     final padding = (contentPadding ?? const EdgeInsets.symmetric(horizontal: 24)).add(EdgeInsets.only(top: top));
-    final middle = scrollable
-        ? SingleChildScrollView(
-            key: const ValueKey('app-dialog-body'),
-            physics: const ClampingScrollPhysics(),
-            padding: padding,
-            child: body,
-          )
-        : Padding(padding: padding, child: body);
+    final paddedBody = Padding(padding: padding, child: body);
     final buttons = actions.isEmpty && leading == null
         ? const SizedBox(height: 24)
         : Padding(
@@ -155,6 +154,28 @@ class AppDialog extends StatelessWidget {
               ],
             ),
           );
+    final titleStyle = theme.textTheme.titleLarge?.emphasis.copyWith(color: scheme.onSurface);
+    final heading = title == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (icon case final icon?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2, right: 12),
+                    child: Icon(icon, size: 24, color: scheme.primary),
+                  ),
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(title, key: const ValueKey('app-dialog-title'), style: titleStyle),
+                  ),
+                ),
+              ],
+            ),
+          );
     final maxWidth = wide ? appDialogWideMaxWidth : appDialogMaxWidth;
     return DialogButtonsTheme(
       child: DialogKeys(
@@ -168,43 +189,146 @@ class AppDialog extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: SizedBox(
               width: maxWidth,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (title != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (icon case final icon?)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2, right: 12),
-                              child: Icon(icon, size: 24, color: scheme.primary),
-                            ),
-                          Expanded(
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                title,
-                                key: const ValueKey('app-dialog-title'),
-                                style: theme.textTheme.titleLarge?.emphasis.copyWith(color: scheme.onSurface),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (hasBody) Flexible(child: middle),
-                  buttons,
-                ],
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  var compact = false;
+                  if (allowShortViewportScroll && scrollable && hasBody && constraints.hasBoundedHeight) {
+                    final scaler = MediaQuery.textScalerOf(context);
+                    var headerHeight = 0.0;
+                    if (title != null) {
+                      final painter = TextPainter(
+                        text: TextSpan(text: title, style: DefaultTextStyle.of(context).style.merge(titleStyle)),
+                        textDirection: Directionality.of(context),
+                        textScaler: scaler,
+                        locale: Localizations.maybeLocaleOf(context),
+                      )..layout(maxWidth: math.max(1, constraints.maxWidth - 48 - (icon == null ? 0 : 36)));
+                      headerHeight = 24 + math.max(painter.height, icon == null ? 0 : 24);
+                      painter.dispose();
+                    }
+                    final bodyStyle = theme.textTheme.bodyLarge;
+                    final minimumBody =
+                        math.max(
+                          kMinInteractiveDimension,
+                          2 * scaler.scale(bodyStyle?.fontSize ?? 16) * (bodyStyle?.height ?? 1.5),
+                        ) +
+                        top;
+                    final labelStyle = theme.textTheme.labelLarge?.copyWith(
+                      fontSize: theme.textTheme.bodyLarge?.fontSize,
+                    );
+                    final actionHeight = math.max(
+                      kMinInteractiveDimension,
+                      scaler.scale(labelStyle?.fontSize ?? 14) * (labelStyle?.height ?? 1.5) + 16,
+                    );
+                    var actionWidth = math.max(0, actions.length - 1) * 8.0;
+                    var labelsKnown = leading == null;
+                    for (final action in actions) {
+                      final child = action is ButtonStyleButton ? action.child : null;
+                      final label = child is _ActionLabel
+                          ? child.label
+                          : action is DialogCancelButton
+                          ? action.label ?? LiveUiScope.of(context).strings.cancel
+                          : child is Text
+                          ? child.data
+                          : null;
+                      if (label == null) {
+                        labelsKnown = false;
+                        break;
+                      }
+                      final painter = TextPainter(
+                        text: TextSpan(text: label, style: DefaultTextStyle.of(context).style.merge(labelStyle)),
+                        textDirection: Directionality.of(context),
+                        textScaler: scaler,
+                        locale: Localizations.maybeLocaleOf(context),
+                      )..layout();
+                      actionWidth += math.max(kMinInteractiveDimension, painter.width + 48);
+                      if (action is DialogActionButton && action.busy) actionWidth += 22;
+                      painter.dispose();
+                    }
+                    // OverflowBar stacks all actions when their labelled touch
+                    // targets do not fit. Unknown custom actions reserve rows.
+                    final rows = labelsKnown && actionWidth <= constraints.maxWidth - 32
+                        ? 1
+                        : math.max(1, actions.length);
+                    final actionBudget = actions.isEmpty && leading == null
+                        ? 24.0
+                        : 36 + rows * actionHeight + math.max(0, rows - 1) * 8;
+                    compact = constraints.maxHeight < headerHeight + minimumBody + actionBudget;
+                  }
+                  return _DialogSections(
+                    heading: heading,
+                    body: hasBody ? paddedBody : null,
+                    buttons: buttons,
+                    compact: compact,
+                    scrollable: scrollable,
+                  );
+                },
               ),
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+// Stable subtrees retain editing/focus state when an IME changes the layout
+// between pinned chrome and whole-frame scrolling in the same open route.
+class _DialogSections extends StatefulWidget {
+  const new({
+    required this.heading,
+    required this.body,
+    required this.buttons,
+    required this.compact,
+    required this.scrollable,
+  });
+  final Widget? heading;
+  final Widget? body;
+  final Widget buttons;
+  final bool compact;
+  final bool scrollable;
+
+  @override
+  State<_DialogSections> createState() => _DialogSectionsState();
+}
+
+class _DialogSectionsState extends State<_DialogSections> {
+  final GlobalKey<State<StatefulWidget>> _headerKey = GlobalKey();
+  final GlobalKey<State<StatefulWidget>> _bodyKey = GlobalKey();
+  final GlobalKey<State<StatefulWidget>> _buttonsKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final heading = widget.heading;
+    final body = widget.body;
+    final content = body == null ? null : KeyedSubtree(key: _bodyKey, child: body);
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (heading != null) KeyedSubtree(key: _headerKey, child: heading),
+        if (content != null)
+          if (widget.compact)
+            content
+          else
+            Flexible(
+              child: widget.scrollable
+                  ? SingleChildScrollView(
+                      key: const ValueKey('app-dialog-body'),
+                      physics: const ClampingScrollPhysics(),
+                      child: content,
+                    )
+                  : content,
+            ),
+        KeyedSubtree(key: _buttonsKey, child: widget.buttons),
+      ],
+    );
+    return widget.compact
+        ? SingleChildScrollView(
+            key: const ValueKey('app-dialog-compact-scroll'),
+            physics: const ClampingScrollPhysics(),
+            child: column,
+          )
+        : column;
   }
 }
 

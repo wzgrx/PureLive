@@ -1,6 +1,7 @@
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
+import 'package:pure_live/features/multiview/widgets/overlay_controls.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/rooms/video_fit.dart';
 
@@ -15,6 +16,9 @@ Future<void> showMultiviewCellOptions(BuildContext context, MultiviewController 
     context: context,
     title: i18n('multiview_cell_options'),
     options: [
+      AppDialogOption(value: 'overlay', label: i18n('multiview_overlay')),
+      if (controller.overlayConfig.enabled && controller.overlayProjection?.mainIndex != index)
+        AppDialogOption(value: 'overlayMain', label: i18n('multiview_overlay_promote')),
       AppDialogOption(
         value: 'fit',
         label: i18n('multiview_cell_fit'),
@@ -45,6 +49,15 @@ Future<void> showMultiviewCellOptions(BuildContext context, MultiviewController 
     ],
   );
   if (!context.mounted || !same() || choice == null) return;
+  if (choice == 'overlay') {
+    await showMultiviewOverlayControls(context, controller);
+    return;
+  }
+  if (choice == 'overlayMain') {
+    await controller.setOverlayMain(controller.cells.indexOf(cell));
+    return;
+  }
+
   if (choice == 'resetQuality') {
     await controller.resetQualityPreference(controller.cells.indexOf(cell));
     return;

@@ -8,6 +8,16 @@ export 'src/accounts.dart' show AccountRoster, SavedAccount;
 export 'src/backup/backup_service.dart' show BackupService;
 export 'src/block_lists.dart' show BlockKind, BlockListStore;
 export 'src/database.dart' show StoreDatabase, StoreTables;
+export 'src/follow_refresh.dart'
+    show
+        FollowRefreshClaim,
+        FollowRefreshCompletion,
+        FollowRefreshJob,
+        FollowRefreshScope,
+        FollowRefreshSnapshot,
+        FollowRefreshStore,
+        FollowRefreshStoreException,
+        FollowRefreshView;
 export 'src/legacy/hive_reader.dart' show HiveBoxReader;
 export 'src/legacy/legacy_import.dart'
     show IdentityMigration, LegacyImportReport, LegacyLocations, LegacyMigration, RoomIdentityResolver;

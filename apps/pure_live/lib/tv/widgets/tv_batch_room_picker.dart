@@ -18,6 +18,7 @@ Future<List<LiveRoom>?> pickTvStoredRooms(
   PickerSource initialSource = PickerSource.follows,
   Set<String> excludedKeys = const {},
   int maxSelected = 100,
+  Set<PickerSource>? allowedSources,
 }) => showTvDialog<List<LiveRoom>>(
   context,
   builder: (_) => _TvBatchPicker(
@@ -25,6 +26,7 @@ Future<List<LiveRoom>?> pickTvStoredRooms(
     excludedKeys: excludedKeys,
     maxSelected: maxSelected,
     initialSource: initialSource,
+    allowedSources: allowedSources,
   ),
 );
 
@@ -54,8 +56,10 @@ class _TvBatchPicker extends StatefulWidget {
     required this.maxSelected,
     required this.initialSource,
     this.single = false,
+    this.allowedSources,
   });
   final bool single;
+  final Set<PickerSource>? allowedSources;
   final PickerSource initialSource;
   final List<LiveRoom> sourceRooms;
   final Set<String> excludedKeys;
@@ -181,6 +185,7 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
           child: RoomPicker(
             keyPrefix: 'tv-batch',
             initialSource: widget.initialSource,
+            allowedSources: widget.allowedSources,
             sourceRooms: widget.sourceRooms,
             excludedKeys: widget.excludedKeys,
             maxSelected: widget.maxSelected,

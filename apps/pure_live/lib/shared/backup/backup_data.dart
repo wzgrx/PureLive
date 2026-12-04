@@ -245,7 +245,7 @@ Future<void> clearRestoredParts(
 /// The multi-view arrangement of a backup, or null when the file has none.
 Map<String, Object?>? multiviewSessionIn(Map<String, Object?> json) {
   final section = json[multiviewSection];
-  return section is Map ? multiviewSessionOf(section['session']) : null;
+  return section is Map ? multiviewSessionOf(section['session'], strictOverlay: true) : null;
 }
 
 /// The rooms of an arrangement, by identity (empty cells left out).

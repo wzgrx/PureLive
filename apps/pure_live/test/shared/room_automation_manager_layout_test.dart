@@ -79,11 +79,11 @@ void main() {
         expect(find.byKey(const ValueKey('automation-rule-live')), findsOneWidget);
       }
       if (tv) {
-        for (var i = 0; i < 3; i++) {
+        for (var i = 0; i < 4; i++) {
           await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
           await tester.pumpAndSettle();
         }
-        final target = find.byKey(const ValueKey('tv-choice-3'));
+        final target = find.byKey(const ValueKey('tv-choice-4'));
         expect(target.hitTestable(), findsOneWidget);
         final viewport = tester.getRect(find.ancestor(of: target, matching: find.byType(SingleChildScrollView)).first);
         final row = tester.getRect(target);

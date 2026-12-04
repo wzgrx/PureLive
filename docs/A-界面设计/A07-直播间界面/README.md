@@ -235,7 +235,7 @@ RoomPlayer（player/player_view.dart:67）——同一个组件，三种排法�
 属于 [A 界面设计](../README.md)。
 
 - 代码：`features/live_play/`
-- 进度：`█████████████████░░░` 86%
+- 进度：`█████████████████░░░` 83%
 
 
 | 编号 | 任务 | 类型 | 状态 | 日期 | 提交 | 资料 |
@@ -290,6 +290,7 @@ RoomPlayer（player/player_view.dart:67）——同一个组件，三种排法�
 | A07.48 | 长按画面切房及醒目留言 | 界面 | 开发中 | — | — | [设计或说明](A07.48-长按画面切房及醒目留言/README.md) |
 | A07.49 | 移动竖屏控制区精简 | 界面 | 开发中 | — | — | [设计或说明](A07.49-移动竖屏控制区精简/README.md)、[任务书](A07.49-移动竖屏控制区精简/brief.md)、[记录](A07.49-移动竖屏控制区精简/record.md)、[真机验证](A07.49-移动竖屏控制区精简/verify.md)、[合并审查](A07.49-移动竖屏控制区精简/review.md) |
 | A07.50 | 画面缩放与原帧截图 | 界面 | 开发中 | — | — | [设计或说明](A07.50-画面缩放与原帧截图/README.md)、[任务书](A07.50-画面缩放与原帧截图/brief.md)、[记录](A07.50-画面缩放与原帧截图/record.md)、[真机验证](A07.50-画面缩放与原帧截图/verify.md)、[合并审查](A07.50-画面缩放与原帧截图/review.md) |
+| A07.51 | 多画面主辅叠加布局 | 界面 | 开发中 | — | — | [设计或说明](A07.51-多画面主辅叠加布局/README.md)、[任务书](A07.51-多画面主辅叠加布局/brief.md)、[记录](A07.51-多画面主辅叠加布局/record.md)、[真机验证](A07.51-多画面主辅叠加布局/verify.md)、[合并审查](A07.51-多画面主辅叠加布局/review.md) |
 
 ## 还没完成的
 
@@ -323,5 +324,10 @@ RoomPlayer（player/player_view.dart:67）——同一个组件，三种排法�
   - 接着做：316双指缩放/还原与317原始视频帧截图，沿用原播放器、小窗和菜单。
   - 分支：ai/V02.97-feedback-309-313
   - 来源：维护者本次所有issue与PR同版交付指令；https://github.com/wzgrx/PureLive/issues/315；https://github.com/wzgrx/PureLive/issues/316；https://github.com/wzgrx/PureLive/issues/317；https://github.com/wzgrx/PureLive/issues/318；https://github.com/wzgrx/PureLive/issues/319
+- **A07.51 多画面主辅叠加布局**（开发中，第一档，规模 大）
+  - 阶段：原实现与布局设计 → 会话投影与交互回归 → 完整门禁和正常成品
+  - 接着做：复用既有多画面会话，默认保持grid；主辅先稳1主1辅，五锚/样式/弹幕控制与资源停车、TV stableID/zoom可见性一并验证。
+  - 分支：ai/V02.97-feedback-309-313
+  - 来源：https://github.com/wzgrx/PureLive/issues/325；维护者全部需求同版交付授权
 
 <!-- docs:生成结束 -->

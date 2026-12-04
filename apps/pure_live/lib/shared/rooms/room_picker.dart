@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
@@ -175,6 +176,7 @@ class RoomPicker extends ConsumerStatefulWidget {
     this.shownIn,
     this.header,
     this.initialSource = PickerSource.follows,
+    this.allowedSources,
     this.keyPrefix = 'room',
     this.excludedKeys = const {},
     this.sourceRooms = const [],
@@ -199,6 +201,9 @@ class RoomPicker extends ConsumerStatefulWidget {
 
   /// The requested source on first opening; later changes keep their editor.
   final PickerSource initialSource;
+
+  /// Optional destination policy; null keeps every established source and initial choice.
+  final Set<PickerSource>? allowedSources;
 
   /// Namespaces keys when a picker is opened over another picker.
   final String keyPrefix;
@@ -235,7 +240,29 @@ class RoomPicker extends ConsumerStatefulWidget {
 }
 
 class _RoomPickerState extends ConsumerState<RoomPicker> {
-  late PickerSource _source = widget.initialSource;
+  List<PickerSource> get _sources => widget.allowedSources == null
+      ? [PickerSource.follows, PickerSource.history, if (widget.sourceRooms.isNotEmpty) PickerSource.source]
+      : [
+          for (final value in PickerSource.values)
+            if (widget.allowedSources!.contains(value)) value,
+        ];
+  PickerSource _initialSource() =>
+      widget.allowedSources == null || widget.allowedSources!.contains(widget.initialSource)
+      ? widget.initialSource
+      : (_sources.isEmpty ? PickerSource.source : _sources.first);
+  late PickerSource _source = _initialSource();
+
+  @override
+  void didUpdateWidget(RoomPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!setEquals(oldWidget.allowedSources, widget.allowedSources)) {
+      _source = _initialSource();
+      _rooms = _streamFor(_source);
+      _visibleRooms = const [];
+      _selected.clear();
+    }
+  }
+
   String _query = '';
   final Map<String, LiveRoom> _selected = {};
   bool _committing = false;
@@ -293,6 +320,9 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
   late Stream<List<LiveRoom>> _rooms = _streamFor(_source);
 
   Stream<List<LiveRoom>> _streamFor(PickerSource source) {
+    if (widget.allowedSources != null && !widget.allowedSources!.contains(source)) {
+      return Stream.value(const <LiveRoom>[]);
+    }
     final store = ref.read(storeProvider);
     return switch (source) {
       PickerSource.follows => store.follows.watchAll(),
@@ -302,7 +332,7 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
   }
 
   void _select(PickerSource source) {
-    if (source == _source) return;
+    if (source == _source || !_sources.contains(source)) return;
     setState(() {
       _source = source;
       _visibleRooms = const [];
@@ -356,17 +386,19 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
           child:
-              widget.sourcesBuilder?.call(context, _source, [
-                PickerSource.follows,
-                PickerSource.history,
-                if (widget.sourceRooms.isNotEmpty) PickerSource.source,
-              ], _select) ??
+              widget.sourcesBuilder?.call(context, _source, _sources, _select) ??
               Wrap(
                 spacing: 8,
                 children: [
-                  tab(PickerSource.follows, i18n('favorites_title')),
-                  tab(PickerSource.history, i18n('history')),
-                  if (widget.sourceRooms.isNotEmpty) tab(PickerSource.source, i18n('room_picker_source')),
+                  for (final source in _sources)
+                    tab(
+                      source,
+                      i18n(switch (source) {
+                        PickerSource.follows => 'favorites_title',
+                        PickerSource.history => 'history',
+                        PickerSource.source => 'room_picker_source',
+                      }),
+                    ),
                 ],
               ),
         ),
@@ -697,6 +729,7 @@ Future<List<LiveRoom>?> pickStoredRooms(
   Set<String> excludedKeys = const {},
   int maxSelected = 100,
   String keyPrefix = 'room-batch',
+  Set<PickerSource>? allowedSources,
 }) => showAppDialog<List<LiveRoom>>(
   context: context,
   builder: (dialog) => AppDialog(
@@ -708,6 +741,7 @@ Future<List<LiveRoom>?> pickStoredRooms(
       child: RoomPicker(
         keyPrefix: keyPrefix,
         initialSource: initialSource,
+        allowedSources: allowedSources,
         sourceRooms: sourceRooms,
         excludedKeys: excludedKeys,
         maxSelected: maxSelected,

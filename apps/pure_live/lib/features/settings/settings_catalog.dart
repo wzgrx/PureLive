@@ -720,12 +720,16 @@ List<SettingsEntry> _build() {
       desc: 'auto_refresh_follow_subtitle',
       keywords: ['刷新', 'refresh'],
     )
-    ..choice<int>(
+    ..number(
       'refresh_interval',
       'auto_refresh_interval',
       Settings.autoRefreshInterval,
       AppIcons.settingsInterval,
-      () => _minutes(followRefreshMinutes),
+      presets: followRefreshMinutes,
+      label: formatMinutes,
+      unit: 'minute',
+      inputLabel: 'favorite_refresh_custom_interval',
+      rangeText: 'favorite_refresh_interval_range',
       requires: () => [needsOn(Settings.autoRefreshFavorite, 'auto_refresh_follow')],
       keywords: ['刷新', 'refresh'],
     )
@@ -750,6 +754,58 @@ List<SettingsEntry> _build() {
       desc: 'settings_refresh_concurrency_desc',
       settings: [Settings.maxConcurrentRefresh],
       keywords: ['刷新', 'refresh', '并发'],
+    )
+    ..choice<String>(
+      'favorite_paging_mode',
+      'favorite_paging_mode_title',
+      Settings.favoritePagingMode,
+      AppIcons.pageSizeOptions,
+      () => _keyed({'auto': 'favorite_paging_auto', 'on': 'favorite_paging_on', 'off': 'favorite_paging_off'}),
+      desc: 'favorite_paging_mode_desc',
+      keywords: ['关注', '分页', 'favorite', 'page'],
+    )
+    ..number(
+      'favorite_page_size',
+      'favorite_page_size_title',
+      Settings.favoritePageSize,
+      AppIcons.pageDefaultSize,
+      presets: const [0, 12, 20, 30, 50, 100],
+      label: (value) => value == 0 ? i18n('favorite_page_size_inherit') : '$value',
+      unit: 'items_per_page',
+      desc: 'favorite_page_size_desc',
+      keywords: ['关注', '分页', 'favorite', 'page'],
+    )
+    ..toggle(
+      'refresh_on_start',
+      'favorite_refresh_on_start',
+      Settings.refreshFavoriteOnStart,
+      AppIcons.settingsAutoRefresh,
+      desc: 'favorite_refresh_on_start_desc',
+      keywords: ['关注', '启动', '刷新', 'refresh'],
+    )
+    ..toggle(
+      'refresh_on_reselect',
+      'favorite_refresh_on_reselect',
+      Settings.refreshFavoriteOnReselect,
+      AppIcons.refresh,
+      desc: 'favorite_refresh_on_reselect_desc',
+      keywords: ['关注', '导航', '刷新', 'refresh'],
+    )
+    ..toggle(
+      'refresh_on_page_change',
+      'favorite_refresh_on_page_change',
+      Settings.refreshFavoriteOnPageChange,
+      AppIcons.pageSizeOptions,
+      desc: 'favorite_refresh_on_page_change_desc',
+      keywords: ['关注', '分页', '刷新', 'refresh'],
+    )
+    ..toggle(
+      'refresh_on_category_change',
+      'favorite_refresh_on_category_change',
+      Settings.refreshFavoriteOnCategoryChange,
+      AppIcons.settingsAutoRefresh,
+      desc: 'favorite_refresh_on_category_change_desc',
+      keywords: ['关注', '标签', '分类', '刷新', 'refresh'],
     )
     // O01.1 (V01.1): "开播提醒", a system notification, so Android only.
     ..group = 'settings_group_live_alert'

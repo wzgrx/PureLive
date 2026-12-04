@@ -84,7 +84,11 @@ void main() {
 
     await _add(tester, r'/^[0-9]+$/');
     expect(await _keywords(tester, store), [r'/^[0-9]+$/']);
-    expect(find.byKey(const ValueKey(r'block-chip-keyword-/^[0-9]+$/')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('block-manage-keyword')));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey(r'block-entry-keyword-/^[0-9]+$/')), findsOneWidget);
+    await tester.tap(find.byType(DialogCancelButton));
+    await _settle(tester);
     expect(tester.widget<TextField>(_input).controller!.text, isEmpty);
   });
 

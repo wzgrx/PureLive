@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:live_store/src/accounts.dart';
 import 'package:live_store/src/block_lists.dart';
 import 'package:live_store/src/database.dart';
+import 'package:live_store/src/follow_refresh.dart';
 import 'package:live_store/src/legacy/legacy_rules.dart';
 import 'package:live_store/src/local_events.dart';
 import 'package:live_store/src/playback_preferences.dart';
@@ -258,6 +259,10 @@ final class LiveStore {
   final SavedRoomQueueStore savedRoomQueue;
 
   /// Scheduled room opens and reminders.
+  /// Independent local follow views and refresh jobs over the existing metadata table.
+  FollowRefreshStore get followRefresh => FollowRefreshStore(database);
+
+  /// Durable room-open appointments (independent from follow refresh plans).
   final RoomScheduleStore roomSchedules;
 
   /// Explicit open-on-live configuration and verified event receipts.

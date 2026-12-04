@@ -758,7 +758,11 @@ void main() {
         find.descendant(of: find.byKey(const ValueKey('status-button')), matching: find.byIcon(AppIcons.search)),
         findsOneWidget,
       );
-      expect(find.byIcon(Icons.refresh_rounded), findsNothing);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('status-button')), matching: find.byIcon(Icons.refresh_rounded)),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('favorite-refresh-tools')), findsOneWidget);
       await tester.runAsync(services.close);
     });
 

@@ -161,6 +161,12 @@ const Map<String, Object> v3Defaults = {
   'page_default_size': 12,
   'page_size_options_raw': '',
   'autoRefreshFavorite': false,
+  'favoritePagingMode': 'auto',
+  'favoritePageSize': 0,
+  'refreshFavoriteOnStart': true,
+  'refreshFavoriteOnReselect': true,
+  'refreshFavoriteOnPageChange': false,
+  'refreshFavoriteOnCategoryChange': false,
   'refreshFavoriteOnResume': true,
   'autoRefreshInterval': 30,
   'maxConcurrentRefresh': 4,
@@ -456,6 +462,7 @@ const Map<String, (num?, num?)> ranges = {
   'volumeBoostDb': (0, 12),
   'page_default_size': (0, 100), // 0 = by width (J02.1); 3.x 1..100
   'autoRefreshInterval': (5, 360),
+  'favoritePageSize': (0, 1000), // 0 retains the existing automatic page size.
   'maxConcurrentRefresh': (1, 20),
   'thumbnailRefreshInterval': (5, 360),
   'autoSyncHoursInterval': (2, 72),

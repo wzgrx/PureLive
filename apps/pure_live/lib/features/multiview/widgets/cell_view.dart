@@ -4,6 +4,7 @@ import 'package:live_player/live_player.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
+import 'package:pure_live/features/multiview/widgets/overlay_cell_frame.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/rooms/play_quality.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
@@ -34,6 +35,7 @@ class MultiviewCellView extends StatelessWidget {
     this.fit = BoxFit.contain,
     this.mirrored = false,
     this.footer,
+    this.presentationFocused = false,
     super.key,
   });
 
@@ -94,12 +96,17 @@ class MultiviewCellView extends StatelessWidget {
   /// Along the bottom of a playing cell (the large cell's controls).
   final Widget? footer;
 
+  /// Shape-aware native focus feedback when an auxiliary owns an outer mask.
+  final bool presentationFocused;
+
   @override
   Widget build(BuildContext context) {
     final session = cell.session;
     final video = cell.playing && session != null && showVideo;
     final accent = OnVideoColors.accent(Theme.of(context).colorScheme);
-    return ClipRect(
+    final frame = MultiviewOverlayFrameScope.maybeOf(context);
+    final captionRightInset = MultiviewMainCaptionScope.rightInsetOf(context);
+    final content = ClipRect(
       child: ColoredBox(
         color: OnVideoColors.ground,
         child: Material(
@@ -143,19 +150,20 @@ class MultiviewCellView extends StatelessWidget {
                         onRetry: onRetry,
                         onPlayCarousel: onPlayCarousel,
                       ),
-                    if (showCornerMarks)
+                    if (showCornerMarks && !(frame?.circular ?? false))
                       Positioned(
                         key: ValueKey('multiview-corner-marks-$position'),
                         top: 6,
                         left: 6 + nameInset,
-                        right: 6,
+                        right: 6 + captionRightInset,
                         child: _CornerMarks(
                           position: position,
                           room: cell.stage == CellStage.empty ? null : cell.room,
                           audible: audible,
                           mixAudio: mixAudio,
                           compact:
-                              constraints.maxWidth - nameInset - 12 < 160 * MediaQuery.textScalerOf(context).scale(1),
+                              constraints.maxWidth - nameInset - captionRightInset - 12 <
+                              160 * MediaQuery.textScalerOf(context).scale(1),
                         ),
                       ),
                     if (saver && video)
@@ -170,14 +178,26 @@ class MultiviewCellView extends StatelessWidget {
                     if (footer case final bar? when video) Positioned(left: 8, right: 8, bottom: 8, child: bar),
                     if (audible)
                       IgnorePointer(
-                        child: DecoratedBox(
-                          key: const ValueKey('multiview-audio-outline'),
-                          decoration: BoxDecoration(border: Border.all(color: accent, width: 2)),
-                        ),
+                        child: frame == null
+                            ? DecoratedBox(
+                                key: const ValueKey('multiview-audio-outline'),
+                                decoration: BoxDecoration(border: Border.all(color: accent, width: 2)),
+                              )
+                            : MultiviewOverlayOutline(key: const ValueKey('multiview-audio-outline'), color: accent),
+                      ),
+                    if (presentationFocused && frame != null)
+                      const Positioned.fill(
+                        child: IgnorePointer(child: MultiviewOverlayOutline(color: OnVideoColors.foreground, width: 3)),
                       ),
                     if (pickTarget)
                       IgnorePointer(
-                        child: CustomPaint(key: const ValueKey('multiview-pick-frame'), painter: _DashedFrame(accent)),
+                        child: frame == null
+                            ? CustomPaint(key: const ValueKey('multiview-pick-frame'), painter: _DashedFrame(accent))
+                            : MultiviewOverlayOutline(
+                                key: const ValueKey('multiview-pick-frame'),
+                                color: accent,
+                                dashed: true,
+                              ),
                       ),
                   ],
                 );
@@ -187,6 +207,14 @@ class MultiviewCellView extends StatelessWidget {
         ),
       ),
     );
+    if (frame?.circular ?? false) {
+      final room = cell.room;
+      return Semantics(
+        label: room == null ? '$position' : '$position · ${room.displayNick(platformName(room.platform))}',
+        child: content,
+      );
+    }
+    return content;
   }
 }
 
@@ -325,6 +353,37 @@ class _Placeholder extends StatelessWidget {
     final title = _markStyle(context, body: true);
     final muted = _markStyle(context, weight: FontWeight.w400).copyWith(color: OnVideoColors.secondary);
     final room = cell.room;
+    if (small && (MultiviewOverlayFrameScope.maybeOf(context)?.circular ?? false)) {
+      return switch (cell.stage) {
+        CellStage.empty => _CellStateSymbol(
+          icon: AppIcons.addCell,
+          label: i18n(pickTarget ? 'multiview_pick_target_short' : 'multiview_empty_cell_hint'),
+          color: OnVideoColors.foreground,
+        ),
+        CellStage.resolving || CellStage.playing => Semantics(
+          label: i18n('multiview_opening'),
+          child: const Center(
+            child: SizedBox.square(
+              dimension: 24,
+              child: CircularProgressIndicator(strokeWidth: 2.5, color: OnVideoColors.foreground),
+            ),
+          ),
+        ),
+        CellStage.offline => _CellStateSymbol(
+          icon: AppIcons.roomOffline,
+          label: switch (room?.effectiveLiveStatus) {
+            LiveStatus.banned || LiveStatus.carousel || LiveStatus.unknown => offlineText(room!),
+            _ => i18n('multiview_room_offline'),
+          },
+          color: OnVideoColors.secondary,
+        ),
+        CellStage.failed => _CellStateSymbol(
+          icon: AppIcons.cellFailed,
+          label: i18n('multiview_play_failed'),
+          color: OnVideoColors.error,
+        ),
+      };
+    }
     if (small && cell.stage == CellStage.empty) {
       // A small empty cell puts the + beside its words, so both keep their
       // size (12 and 20) instead of shrinking to fit (A01.4 c5: the column
@@ -433,6 +492,20 @@ class _Placeholder extends StatelessWidget {
   }
 }
 
+/// Small round frames expose the full state to assistive technology while
+/// retaining a readable symbol instead of scaling complete rows below legibility.
+class _CellStateSymbol extends StatelessWidget {
+  const new({required this.icon, required this.label, required this.color});
+  final IconData icon;
+  final String label;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: label,
+    child: Center(child: Icon(icon, size: 26, color: color)),
+  );
+}
+
 /// "重试" on a failed cell; "播放轮播" on a carousel (E06.2 c1).
 class _RetryButton extends StatelessWidget {
   const new({required this.onPressed, this.label = 'retry', this.icon = AppIcons.cellRefresh, super.key});
@@ -479,6 +552,25 @@ class _PlaybackLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final circular = small && (MultiviewOverlayFrameScope.maybeOf(context)?.circular ?? false);
+    if (circular && state.status == PlaybackStatus.error) {
+      return ColoredBox(
+        color: OnVideoColors.dim,
+        child: _CellStateSymbol(icon: AppIcons.cellFailed, label: failureText(state.error), color: OnVideoColors.error),
+      );
+    }
+    if (circular && state.status == PlaybackStatus.paused) {
+      return IgnorePointer(
+        child: ColoredBox(
+          color: OnVideoColors.scrimMid,
+          child: _CellStateSymbol(
+            icon: AppIcons.cellPause,
+            label: i18n('multiview_paused'),
+            color: OnVideoColors.foreground,
+          ),
+        ),
+      );
+    }
     if (state.status == PlaybackStatus.error) {
       return ColoredBox(
         color: OnVideoColors.dim,

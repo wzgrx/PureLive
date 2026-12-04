@@ -30,6 +30,9 @@ final class RoomLiveOpenRule {
   /// Dynamic tag target.
   final String? tagId;
 
+  /// Identity of the configured target, independent of a rule's local ID.
+  String get targetKey => room != null ? 'room:${room!.identityKey}' : 'tag:$tagId';
+
   /// Explicitly armed; restored rules are always paused.
   final bool enabled;
 
@@ -248,6 +251,69 @@ final class RoomLiveOpenStore {
     rows.removeWhere((r) => r.id == id);
     await _saveRules(config, rows);
   });
+  static bool _matches(List<RoomLiveOpenRule> rows, List<RoomLiveOpenRule> expected) {
+    if (expected.isEmpty || expected.length > maxRules) return false;
+    final revisions = {for (final row in expected) row.id: row.revision};
+    return revisions.length == expected.length &&
+        rows.where((row) => revisions[row.id] == row.revision).length == expected.length;
+  }
+
+  /// Changes the exact selected generations atomically; stale editors cannot
+  /// restore deleted rules or rearm a rule changed in another window.
+  Future<bool> setEnabledMany(List<RoomLiveOpenRule> expected, bool enabled) => _write(() async {
+    final config = await _read(_rulesKey);
+    final rows = await _all(config);
+    if (!_matches(rows, expected)) return false;
+    final ids = expected.map((row) => row.id).toSet();
+    final revision = (config['revision'] as int? ?? 0) + 1;
+    await _saveRules(config, [
+      for (final row in rows)
+        if (ids.contains(row.id)) row.copyWith(enabled: enabled, failed: false, revision: revision) else row,
+    ]);
+    return true;
+  });
+
+  /// Cancels only unchanged selected rules in one transaction.
+  Future<bool> removeMany(List<RoomLiveOpenRule> expected) => _write(() async {
+    final config = await _read(_rulesKey);
+    final rows = await _all(config);
+    if (!_matches(rows, expected)) return false;
+    final ids = expected.map((row) => row.id).toSet();
+    await _saveRules(config, rows.where((row) => !ids.contains(row.id)).toList());
+    return true;
+  });
+
+  /// Replaces only the selected target set. Kept targets retain their IDs and
+  /// pause state; new targets are explicitly enabled. Targets already owned by
+  /// an unselected rule are kept unchanged instead of duplicated.
+  Future<bool> replaceTargets(List<RoomLiveOpenRule> expected, List<RoomLiveOpenRule> targets) => _write(() async {
+    if (targets.length > maxRules ||
+        targets.any((row) => !_valid(row)) ||
+        targets.map((row) => row.targetKey).toSet().length != targets.length) {
+      return false;
+    }
+    final config = await _read(_rulesKey);
+    final rows = await _all(config);
+    if (!_matches(rows, expected)) return false;
+    final selected = expected.map((row) => row.id).toSet();
+    final wanted = targets.map((row) => row.targetKey).toSet();
+    final kept = [
+      for (final row in rows)
+        if (!selected.contains(row.id) || wanted.contains(row.targetKey)) row,
+    ];
+    final keys = kept.map((row) => row.targetKey).toSet();
+    final ids = rows.map((row) => row.id).toSet();
+    final revision = (config['revision'] as int? ?? 0) + 1;
+    for (final target in targets) {
+      if (!keys.add(target.targetKey)) continue;
+      if (!ids.add(target.id)) return false;
+      kept.add(target.copyWith(enabled: true, failed: false, revision: revision));
+    }
+    if (kept.length > maxRules) return false;
+    await _saveRules(config, kept);
+    return true;
+  });
+
   Future<List<RoomLiveOpenRule>> _matching(LiveRoom room, List<RoomLiveOpenRule> rules) async {
     final tags = {
       for (final row in await _db.rows(

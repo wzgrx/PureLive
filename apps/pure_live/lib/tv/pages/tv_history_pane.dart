@@ -12,6 +12,7 @@ import 'package:pure_live/features/history/history_refresh.dart';
 import 'package:pure_live/features/history/history_sections.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
@@ -214,6 +215,8 @@ class _TvHistoryPaneState extends ConsumerState<TvHistoryPane> {
                   kind: TvButtonKind.danger,
                   onTap: () => unawaited(_clearAll(shown)),
                 ),
+                SizedBox(width: scale.px(12)),
+                FollowBatchButton(key: const ValueKey('tv-history-batch-follow'), rooms: () => shown, nativeTv: true),
               ],
             ),
           ),

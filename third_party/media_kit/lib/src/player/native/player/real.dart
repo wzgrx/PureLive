@@ -51,6 +51,15 @@ void nativeEnsureInitialized({String? libmpv}) {
 ///
 /// {@endtemplate}
 class NativePlayer extends PlatformPlayer {
+  /// Selected library path, only after initialization; this does not load one.
+  static String? get initializedLibraryPath {
+    try {
+      return NativeLibrary.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// {@macro native_player}
   NativePlayer({required super.configuration})
     : nativeLibraryPath = NativeLibrary.path,

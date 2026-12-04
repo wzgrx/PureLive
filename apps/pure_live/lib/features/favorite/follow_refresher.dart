@@ -8,7 +8,7 @@ import 'package:live_core/live_core.dart';
 /// requests failed.
 final class FollowRefreshResult {
   /// Creates the result.
-  const new({required this.rooms, required this.failed});
+  const new({required this.rooms, required this.failed, this.failedKeys = const {}, this.cancelled = false});
 
   /// Rooms for `FollowStore.update`, which merges each into the stored one
   /// (`LiveRoom.mergeFrom`: an empty or placeholder name, title or cover
@@ -17,6 +17,12 @@ final class FollowRefreshResult {
 
   /// Requests that failed or timed out.
   final int failed;
+
+  /// Exact failed identities for a caller joining a larger pass.
+  final Set<String> failedKeys;
+
+  /// No further requests or observations were admitted after cancellation.
+  final bool cancelled;
 }
 
 /// Refreshes followed rooms (3.x `FavoriteController._refreshRoomDetails`):
@@ -59,6 +65,7 @@ final class FollowRefresher {
     bool bypassCooldown = false,
     void Function(int done, int total)? onProgress,
     bool Function()? cancelled,
+    bool Function(String identity)? admit,
     void Function(LiveRoom room, DateTime checkedAt)? onVerified,
   }) async {
     final now = _now();
@@ -66,6 +73,7 @@ final class FollowRefresher {
     final queue = [
       for (final room in rooms)
         if (seen.add(room.identityKey) &&
+            (admit?.call(room.identityKey) ?? true) &&
             !SiteIds.isRetired(room.platform) &&
             sites.maybeOf(room.platform) != null &&
             (bypassCooldown || !(now.difference(_failedAt[room.identityKey] ?? DateTime(0)) < cooldown)))
@@ -91,12 +99,14 @@ final class FollowRefresher {
     jobs.addAll(grouped.values);
     final results = <LiveRoom>[];
     var failed = 0;
+    final failedKeys = <String>{};
     var done = 0;
     var next = 0;
     void report(LiveRoom requested, LiveRoom? fresh) {
-      if (cancelled?.call() ?? false) return;
+      if ((cancelled?.call() ?? false) || !(admit?.call(requested.identityKey) ?? true)) return;
       if (fresh == null) {
         failed++;
+        failedKeys.add(requested.identityKey);
         results.add(requested.pendingAfterError());
       } else {
         _failedAt.remove(requested.identityKey);
@@ -108,7 +118,8 @@ final class FollowRefresher {
 
     Future<void> worker() async {
       while (next < jobs.length && !(cancelled?.call() ?? false)) {
-        final group = jobs[next++];
+        final group = jobs[next++].where((room) => admit?.call(room.identityKey) ?? true).toList();
+        if (group.isEmpty) continue;
         final site = sites.maybeOf(group.first.platform);
         if (group.length > 1 && site is LiveSiteFollowBatchRefresher) {
           var answers = const <String, LiveRoom>{};
@@ -119,6 +130,7 @@ final class FollowRefresher {
           }
           if (cancelled?.call() ?? false) return;
           for (final room in group) {
+            if (!(admit?.call(room.identityKey) ?? true)) continue;
             final answer = answers[room.identityKey];
             if (answer != null && answer.hasSameIdentity(room)) {
               report(room, answer.withAudienceFallbackFrom(room));
@@ -128,16 +140,27 @@ final class FollowRefresher {
           }
         } else {
           final room = group.single;
-          report(room, await _load(room));
+          report(
+            room,
+            await _load(
+              room,
+              cancelled: () => (cancelled?.call() ?? false) || !(admit?.call(room.identityKey) ?? true),
+            ),
+          );
         }
       }
     }
 
     await Future.wait([for (var i = 0; i < concurrency.clamp(1, 20); i++) worker()]);
-    return FollowRefreshResult(rooms: results, failed: failed);
+    return FollowRefreshResult(
+      rooms: results,
+      failed: failed,
+      failedKeys: failedKeys,
+      cancelled: cancelled?.call() ?? false,
+    );
   }
 
-  Future<LiveRoom?> _load(LiveRoom room) async {
+  Future<LiveRoom?> _load(LiveRoom room, {bool Function()? cancelled}) async {
     final site = sites.maybeOf(room.platform);
     if (site == null) return null;
     try {
@@ -145,9 +168,11 @@ final class FollowRefresher {
           ? (site as LiveSiteRoomRefresher).getRoomDetailForRefresh(roomId: room.roomId)
           : site.getRoomDetail(roomId: room.roomId);
       final detail = await operation.timeout(timeout);
+      if (cancelled?.call() ?? false) return null;
       _failedAt.remove(room.identityKey);
       return bindToFollow(room, detail).withAudienceFallbackFrom(room);
     } on Object catch (error) {
+      if (cancelled?.call() ?? false) return null;
       _failedAt[room.identityKey] = _now();
       log('Follow refresh failed: ${room.identityKey}', name: 'FavoritePage', error: error);
       return null;

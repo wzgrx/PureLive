@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:cross_file/cross_file.dart';
@@ -27,6 +28,8 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/background/custom_background.dart';
 import 'package:pure_live/shared/in_app_web.dart';
 import 'package:pure_live/shared/qr_scan.dart';
+import 'package:pure_live/shared/rooms/follow_batch.dart';
+import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/share_code.dart';
 import 'package:pure_live/shared/watch_history/watch_journal_page.dart';
 import 'package:share_plus/share_plus.dart' hide XFile;
@@ -63,6 +66,8 @@ void installPluginHooks(AppServices services) {
 /// the system pickers of the IPTV import, the backups, the record folder and
 /// the download folder; sharing the log file on phones.
 List<Override> pluginOverrides() => [
+  followBatchFilePickerProvider.overrideWithValue(pickFollowBatchFile),
+  followBatchSaverProvider.overrideWithValue(saveFollowBatchWithPicker),
   localFontPickerProvider.overrideWithValue(pickLocalFont),
   iptvFilePickerProvider.overrideWithValue(pickIptvFile),
   customBackgroundPickerProvider.overrideWithValue(pickBackgroundImage),
@@ -72,6 +77,34 @@ List<Override> pluginOverrides() => [
   if (Platform.isAndroid || Platform.isIOS) logSharerProvider.overrideWithValue(shareFile),
   if (Platform.isAndroid) watchJournalSaverProvider.overrideWithValue(saveWatchJournalWithPicker),
 ];
+
+/// Explicit, size-bounded room-list selection; Android returns an app-cache copy.
+Future<({String name, Uint8List bytes})?> pickFollowBatchFile(int maxBytes) async {
+  final picked = await FilePicker.pickFile(dialogTitle: i18n('follow_batch_file'));
+  final path = picked?.path;
+  if (path == null) return null;
+  final file = File(path);
+  if (await file.length() > maxBytes) throw const FollowBatchException('follow_batch_too_large');
+  final bytes = BytesBuilder(copy: false);
+  var length = 0;
+  await for (final chunk in file.openRead()) {
+    length += chunk.length;
+    if (length > maxBytes) throw const FollowBatchException('follow_batch_too_large');
+    bytes.add(chunk);
+  }
+  return (name: picked!.name, bytes: bytes.takeBytes());
+}
+
+/// Saves the room-only document; a canceled system picker remains cancellation.
+Future<String?> saveFollowBatchWithPicker(String name, Uint8List bytes) async {
+  final uri = await FilePicker.saveFile(
+    fileName: name,
+    bytes: bytes,
+    mimeType: 'application/json',
+    dialogTitle: i18n('follow_batch_export'),
+  );
+  return uri?.toString();
+}
 
 /// Saves the explicitly exported text through Android's system document picker.
 /// A canceled picker returns null and never reports a successful export.

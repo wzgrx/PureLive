@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +16,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/paging.dart';
 import 'package:pure_live/shared/rooms/platform_picker.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
@@ -224,6 +226,12 @@ class _PopularPageState extends ConsumerState<PopularPage> with TickerProviderSt
     if (picked != null && mounted && _tabs == tabs) tabs.animateTo(picked);
   }
 
+  List<LiveRoom> _batchRooms() {
+    final tabs = _tabs;
+    if (tabs == null || tabs.index >= _ids.length) return const [];
+    return _catalog.feedOf(_ids[tabs.index]).rooms;
+  }
+
   @override
   Widget build(BuildContext context) {
     final sites = ref.read(sitesProvider);
@@ -273,28 +281,38 @@ class _PopularPageState extends ConsumerState<PopularPage> with TickerProviderSt
                       ],
                     ),
             ),
-      body: tabs == null
-          ? AppStatusView(
-              type: AppStatusType.empty,
-              icon: AppIcons.coverPlaceholder,
-              title: i18n('popular_no_platforms'),
-              subtitle: i18n('popular_no_platforms_hint'),
-              buttonText: i18n('platform_display'),
-              buttonIcon: AppIcons.platformSettings,
-              onButtonPressed: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kSettingsHotAreas)),
-            )
-          : TabBarView(
-              controller: tabs,
-              physics: const PureLivePageScrollPhysics(),
-              children: [
-                for (var index = 0; index < ids.length; index++)
-                  LiveImageRequestScope(
-                    key: ValueKey('popular-image-${ids[index]}'),
-                    active: index == _imageIndex,
-                    child: PopularPlatformView(key: ValueKey('popular-${ids[index]}'), platform: ids[index]),
+      body: Column(
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: FollowBatchButton(key: const ValueKey('popular-batch-follows'), rooms: _batchRooms),
+          ),
+          Expanded(
+            child: tabs == null
+                ? AppStatusView(
+                    type: AppStatusType.empty,
+                    icon: AppIcons.coverPlaceholder,
+                    title: i18n('popular_no_platforms'),
+                    subtitle: i18n('popular_no_platforms_hint'),
+                    buttonText: i18n('platform_display'),
+                    buttonIcon: AppIcons.platformSettings,
+                    onButtonPressed: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kSettingsHotAreas)),
+                  )
+                : TabBarView(
+                    controller: tabs,
+                    physics: const PureLivePageScrollPhysics(),
+                    children: [
+                      for (var index = 0; index < ids.length; index++)
+                        LiveImageRequestScope(
+                          key: ValueKey('popular-image-${ids[index]}'),
+                          active: index == _imageIndex,
+                          child: PopularPlatformView(key: ValueKey('popular-${ids[index]}'), platform: ids[index]),
+                        ),
+                    ],
                   ),
-              ],
-            ),
+          ),
+        ],
+      ),
     );
   }
 }

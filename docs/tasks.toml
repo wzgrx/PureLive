@@ -8873,7 +8873,7 @@ from = "维护者要求处理新issue；https://github.com/wzgrx/PureLive/issues
 stages = ["根因和设计", "实现和回归", "验收和交付"]
 done = 0
 branch = "ai/V02.97-feedback-309-313"
-next = "309至313五项新反馈：两项已有行为bug优先，三项需求按实际能力分阶段验证。"
+next = "本轮扩至309至321及六项重开反馈；所有可复现修复和采纳需求统一最终源码验证，318等待原设备与场景信息。"
 
 [[task]]
 id = "A09.17"
@@ -8899,7 +8899,7 @@ from = "维护者持续修复新issue、合并和发布委托；V02.97"
 stages = ["源码回归和冻结", "全平台正常成品验收", "公开交付和更新源同步"]
 done = 0
 branch = "ai/V02.97-feedback-309-313"
-next = "先完成本批12项实现与完整14门禁，再冻结同源正常客户端，验证后发布。"
+next = "补齐截至324的21项范围后重新冻结最终源码；旧addd29fe仅为中间正常包验收。318仍待原设备场景；完整门禁和最终正常包通过后再公开交付。"
 
 [[task]]
 id = "A07.49"
@@ -8939,3 +8939,133 @@ stages = ["分析与真实回归", "实现与专项验证", "完整门禁和正�
 done = 0
 branch = "ai/V02.97-feedback-309-313"
 next = "316双指缩放/还原与317原始视频帧截图，沿用原播放器、小窗和菜单。"
+
+[[task]]
+id = "V02.99"
+title = "新增关注和屏蔽需求"
+type = "功能"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/320；https://github.com/wzgrx/PureLive/issues/321；维护者本次全部需求同版交付授权"
+stages = ["分析与设计", "实现与回归", "完整门禁和正常成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "以同一最终源码重新完成完整14门禁、各平台正常包验证，再合并和公开交付。"
+
+[[task]]
+id = "A08.18"
+title = "屏蔽列表收起和搜索"
+type = "界面"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/320；维护者本次全部需求同版交付授权"
+stages = ["分析与设计", "实现与回归", "完整门禁和正常成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "复用现有AppDialog与屏蔽存储；字面搜索、完整索引删除撤销、读取和写入失败、showUsers直达、窄屏大字号与焦点验证。"
+
+[[task]]
+id = "A09.18"
+title = "批量关注和跨格式导入"
+type = "界面"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/321；维护者本次全部需求同版交付授权"
+stages = ["分析与设计", "实现与回归", "完整门禁和正常成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "各端接线复用RoomPicker与事务合并；未知平台不得猜测，支持明确平台或受支持前缀，限制输入、并发和超时并支持取消，不导入凭据或自动播放。"
+
+[[task]]
+id = "V02.100"
+title = "关注刷新和规则批量管理"
+type = "功能"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/323；https://github.com/wzgrx/PureLive/issues/324；维护者全部需求同版交付授权"
+stages = ["分析与设计", "实现与回归", "完整门禁和正常成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "统一范围与独立评审，保留318未复现、原设备与平台游客网络限制，不提前公开发布。"
+
+[[task]]
+id = "A09.19"
+title = "关注分类分页与刷新"
+type = "界面"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/323；维护者全部需求同版交付授权"
+stages = ["分析与设计", "实现与回归", "完整门禁和正常成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "复用当前受限刷新器与事务设置，保持既有默认行为；明确范围、自动开关与运行时机，避免重叠派发、过期回调或后台无限抓取。"
+
+[[task]]
+id = "A09.20"
+title = "自动进房规则批量管理"
+type = "界面"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/324；维护者全部需求同版交付授权"
+stages = ["分析与设计", "实现与回归", "完整门禁和正常成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "规则按id与revision在单一writer事务校验；暂停/恢复不得使旧claim有效，取消和修改不得复活已删项。定时改时间保留room/id/paused，开播规则真实编辑所选目标集合，不修改未选规则或冒充全局策略。"
+
+[[task]]
+id = "V02.101"
+title = "主辅画面需求统一处理"
+type = "功能"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/325；维护者全部需求同版交付授权"
+stages = ["原实现与布局设计", "会话投影与交互回归", "完整门禁和正常成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "复用既有多画面会话，默认保持grid；主辅先稳1主1辅，五锚/样式/弹幕控制与资源停车、TV stableID/zoom可见性一并验证。"
+
+[[task]]
+id = "A07.51"
+title = "多画面主辅叠加布局"
+type = "界面"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/325；维护者全部需求同版交付授权"
+stages = ["原实现与布局设计", "会话投影与交互回归", "完整门禁和正常成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "复用既有多画面会话，默认保持grid；主辅先稳1主1辅，五锚/样式/弹幕控制与资源停车、TV stableID/zoom可见性一并验证。"
+
+[[task]]
+id = "V02.102"
+title = "Linux硬解复测失败重新跟进"
+type = "功能"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/300#issuecomment-7386356635"
+stages = ["实际解码路径与上游复核", "针对性修复和可验证回归", "正常包和报告环境复测"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "独立区分libmpv嵌入输出与真正硬解，检查copy链/原生构建/驱动证据，不以当前WSL软解验证冒充原KDE Wayland通过。"
+
+[[task]]
+id = "A02.5"
+title = "极短视口弹窗错误可见性"
+type = "界面"
+status = "开发中"
+size = "中"
+tier = 1
+from = "V02.101/#325实际组件图审发现；维护者本轮稳定性与全部反馈交付授权"
+stages = ["实际键盘大字红与原默认对照", "共享可滚动回退与输入校验", "完整门禁和正常客户端"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "740×320/2x/键盘120实际错误元素不可见；修复极短空间回退，保留原字号、动作与正常高度固定标题。"

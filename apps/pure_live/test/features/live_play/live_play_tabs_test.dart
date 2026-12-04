@@ -547,9 +547,17 @@ void main() {
         '平台弹幕过滤',
         '相似弹幕过滤',
       ]);
+      await tester.tap(find.byKey(const ValueKey('block-manage-keyword')));
+      await _settle(tester);
       expect(find.text('暂无屏蔽关键词'), findsOneWidget);
-      expect(find.text('添加关键词后，包含该内容的弹幕将被自动过滤'), findsOneWidget);
+      expect(findWords('添加关键词后，包含该内容的弹幕将被自动过滤'), findsOneWidget);
+      await tester.tap(find.byType(DialogCancelButton));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('block-manage-user')));
+      await _settle(tester);
       expect(find.text('还没有屏蔽的用户；长按弹幕可屏蔽发送者'), findsOneWidget);
+      await tester.tap(find.byType(DialogCancelButton));
+      await _settle(tester);
       // c16: the similarity sliders are greyed out while it is off.
       final slider = tester.widget<Slider>(find.byKey(const ValueKey('danmaku-slider-similarityThreshold')));
       expect(slider.onChanged, isNull);
@@ -561,7 +569,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('live-play-block-add')));
       await _settle(tester);
       expect(await tester.runAsync(() => store.blockLists.list(BlockKind.keyword)), ['剧透']);
-      expect(find.byKey(const ValueKey('block-chip-keyword-剧透')), findsOneWidget);
+      expect(find.byKey(const ValueKey('block-manage-keyword')), findsOneWidget);
       expect(find.text('已添加1个关键词'), findsOneWidget);
 
       await tester.enterText(find.byKey(const ValueKey('live-play-block-input')), '剧透');
@@ -570,12 +578,14 @@ void main() {
       expect(find.text('“剧透”已经在屏蔽列表里'), findsOneWidget);
       expect(tester.widget<TextField>(find.byKey(const ValueKey('live-play-block-input'))).controller?.text, '剧透');
 
+      await tester.tap(find.byKey(const ValueKey('block-manage-keyword')));
+      await _settle(tester);
       // Only the × removes (a 48-high target), and it can be undone.
-      expect(tester.getSize(find.byKey(const ValueKey('block-chip-remove-剧透'))).height, 48);
+      expect(tester.getSize(find.byKey(const ValueKey('block-entry-remove-keyword-剧透'))).height, 48);
       await tester.tap(find.text('剧透').last);
       await _settle(tester);
       expect(await tester.runAsync(() => store.blockLists.list(BlockKind.keyword)), ['剧透']);
-      await tester.tap(find.byKey(const ValueKey('block-chip-remove-剧透')));
+      await tester.tap(find.byKey(const ValueKey('block-entry-remove-keyword-剧透')));
       await _settle(tester);
       expect(await tester.runAsync(() => store.blockLists.list(BlockKind.keyword)), isEmpty);
       expect(find.text('已移除“剧透”'), findsOneWidget);
@@ -583,6 +593,8 @@ void main() {
       await tester.tap(find.text('撤销'));
       await _settle(tester);
       expect(await tester.runAsync(() => store.blockLists.list(BlockKind.keyword)), ['剧透']);
+      await tester.tap(find.byType(DialogCancelButton));
+      await _settle(tester);
     });
   });
 
