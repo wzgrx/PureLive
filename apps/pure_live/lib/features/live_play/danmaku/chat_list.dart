@@ -928,7 +928,7 @@ class ChatLineView extends StatelessWidget {
   /// level's colour; nothing on other platforms.
   List<InlineSpan> _level(ThemeData theme, LiveMessage message, Color background) {
     final level = message.userLevel.trim();
-    if (platform != SiteIds.douyu || level.isEmpty) return const [];
+    if (level.isEmpty) return const [];
     final color = _readableOn(
       douyuUserLevelColor(int.tryParse(level) ?? 0, dark: theme.brightness == Brightness.dark),
       background,
