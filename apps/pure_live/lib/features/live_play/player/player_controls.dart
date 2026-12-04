@@ -470,33 +470,64 @@ class PlayerTopBar extends ConsumerWidget {
               icon: const Icon(AppIcons.cast),
             ),
           ),
-          TopBarSlot.pip => FutureBuilder<bool>(
-            future: actions.pipSupported,
-            builder: (context, snapshot) {
-              // Only where the platform has a mini window (U.2j); a spinner
-              // while it opens or closes.
-              if (!(snapshot.data ?? false)) return const SizedBox.shrink();
-              final preparing = RoomMiniScope.maybeOf(context)?.preparing ?? ValueNotifier(false);
-              return ValueListenableBuilder<bool>(
-                valueListenable: preparing,
-                builder: (context, busy, _) => VideoIconButton(
-                  key: const ValueKey('live-play-pip'),
-                  tooltip: i18n('float_window_play'),
-                  iconSize: 22,
-                  onPressed: busy ? null : actions.onPip,
-                  icon: busy
-                      ? const SizedBox.square(
-                          key: ValueKey('live-play-pip-busy'),
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: OnVideoColors.foreground),
-                        )
-                      : const Icon(AppIcons.floatWindow),
-                ),
-              );
-            },
-          ),
+          TopBarSlot.pip => _PipSlot(actions: actions),
         },
     ];
+  }
+}
+
+/// The mini window's button, with the space it will take kept from the first
+/// frame (U.2j).
+///
+/// Asking the platform is asynchronous, and the bars used to draw nothing in
+/// its place until the answer came back: the button then popped in and
+/// pushed every icon beside it (and the title) sideways, which read as the
+/// top-right corner jumping as a room opened. The answer is now got at once
+/// wherever the platform can give it, and the slot holds its footprint while
+/// the system is still deciding.
+class _PipSlot extends StatelessWidget {
+  const new({required this.actions});
+
+  final PlayerBarActions actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = RoomMiniScope.maybeOf(context)?.supportedNow;
+    if (now == false) return const SizedBox.shrink();
+    if (now != null) return _button(context);
+    return FutureBuilder<bool>(
+      future: actions.pipSupported,
+      builder: (context, snapshot) {
+        // Only where the platform has a mini window (U.2j).
+        if (!(snapshot.data ?? false)) {
+          return snapshot.hasData
+              ? const SizedBox.shrink()
+              : const SizedBox(width: kMinInteractiveDimension, height: kMinInteractiveDimension);
+        }
+        return _button(context);
+      },
+    );
+  }
+
+  Widget _button(BuildContext context) {
+    // A spinner while it opens or closes.
+    final preparing = RoomMiniScope.maybeOf(context)?.preparing ?? ValueNotifier(false);
+    return ValueListenableBuilder<bool>(
+      valueListenable: preparing,
+      builder: (context, busy, _) => VideoIconButton(
+        key: const ValueKey('live-play-pip'),
+        tooltip: i18n('float_window_play'),
+        iconSize: 22,
+        onPressed: busy ? null : actions.onPip,
+        icon: busy
+            ? const SizedBox.square(
+                key: ValueKey('live-play-pip-busy'),
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2, color: OnVideoColors.foreground),
+              )
+            : const Icon(AppIcons.floatWindow),
+      ),
+    );
   }
 }
 
@@ -1013,18 +1044,23 @@ class _ShadedBar extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      Positioned.fill(
-        child: IgnorePointer(
-          child: DecoratedBox(
-            key: shadeKey,
-            decoration: BoxDecoration(gradient: OnVideoColors.shade(edge: edge)),
+  Widget build(BuildContext context) => RepaintBoundary(
+    // Its own layer: a bar that fades in or out, a volume slider dragged or
+    // a title that changes its words repaints the bar, not the picture and
+    // the flying danmaku under it.
+    child: Stack(
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              key: shadeKey,
+              decoration: BoxDecoration(gradient: OnVideoColors.shade(edge: edge)),
+            ),
           ),
         ),
-      ),
-      child,
-    ],
+        child,
+      ],
+    ),
   );
 }
 

@@ -61,6 +61,10 @@ abstract final class DouyinDanmakuProtocol {
 
   static const int _maxEpochMilliseconds = 8640000000000000;
 
+  /// `onlineUserForAnchor` is read only when it has a digit; one pattern for
+  /// all frames instead of one per message.
+  static final RegExp _digit = RegExp('[0-9]');
+
   /// The endpoints of [args]'s broadcast: every host with the same query
   /// (3.x `start` and `buildServerUrls`). The cursor carries [now]; the
   /// [signature] (`DouyinSigner.danmakuSignature`) is a query value, so its
@@ -166,13 +170,15 @@ abstract final class DouyinDanmakuProtocol {
     for (final envelope in envelopes) {
       try {
         final payload = envelope.bytes(2) ?? Uint8List(0);
-        if (envelope.string(1) == 'WebcastRoomIntroMessage') {
+        final method = envelope.string(1);
+        final envelopeId = envelope.integer(3) ?? 0;
+        if (method == 'WebcastRoomIntroMessage') {
           messages.addAll(_roomIntro(payload, roomId));
           continue;
         }
-        final message = switch (envelope.string(1)) {
-          'WebcastChatMessage' => _chat(payload, envelope.integer(3) ?? 0, roomId),
-          'WebcastGiftMessage' => _gift(payload, envelope.integer(3) ?? 0, roomId),
+        final message = switch (method) {
+          'WebcastChatMessage' => _chat(payload, envelopeId, roomId),
+          'WebcastGiftMessage' => _gift(payload, envelopeId, roomId),
           'WebcastRoomUserSeqMessage' => _online(payload),
           'WebcastRoomDataSyncMessage' => _broadcastInfo(payload, roomId),
           _ => null,
@@ -428,7 +434,7 @@ abstract final class DouyinDanmakuProtocol {
       value = total;
     } else {
       final text = message.string(10) ?? '';
-      if (!text.contains(RegExp('[0-9]'))) return null;
+      if (!text.contains(_digit)) return null;
       value = parseAudienceNumber(text);
     }
     return LiveMessage(

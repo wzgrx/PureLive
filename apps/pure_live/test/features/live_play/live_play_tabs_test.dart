@@ -179,6 +179,9 @@ void main() {
       expect(find.text('弹幕服务器连接正常，新弹幕会显示在这里'), findsOneWidget);
       (room.danmaku as FakeDanmaku).chat('前排', user: '星河');
       await tester.pump();
+      // A batch that arrived with another in the same frame shows in the next
+      // slice (66 ms), not twice in one frame.
+      await tester.pump(const Duration(milliseconds: 80));
       expect(find.text('还没有弹幕'), findsNothing);
       expect(find.byKey(const ValueKey('live-play-system-line')), findsWidgets);
       expect(find.byKey(const ValueKey('live-play-chat-line')), findsOneWidget);
@@ -209,7 +212,9 @@ void main() {
       for (var i = 0; i < 30; i++) {
         danmaku.chat('第 $i 条');
       }
+      // A busy room's lines come in one batch, in the next slice (66 ms).
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
       await tester.drag(find.byKey(const ValueKey('live-play-chat')), const Offset(0, 300));
       await tester.pump();
       danmaku.chat('新的');

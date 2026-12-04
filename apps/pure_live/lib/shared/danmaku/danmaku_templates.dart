@@ -225,8 +225,11 @@ final class DanmakuTemplate {
 
 /// The danmaku frame rate in use (3.x `resolvedDanmakuFps`): the manual
 /// [configured] rate, or with [automatic] the display's highest rate capped
-/// by the refresh rate [mode] (`powerSaving` 60, `balanced` 60,
-/// `performance` the display's).
+/// by the refresh rate [mode] (60 under `powerSaving` and `balanced`, the
+/// display's under `performance`). The mini windows ask the same rule with
+/// [pip], which only lowers the manual floor to 15: they paint what the room
+/// paints, so a small window does not look choppier than the picture it
+/// stands in (3.x capped it at 30 and its flying text stuttered).
 int resolvedDanmakuFps({
   required bool automatic,
   required int configured,
@@ -235,8 +238,7 @@ int resolvedDanmakuFps({
   double? currentRefreshRate,
   bool pip = false,
 }) {
-  // The picture-in-picture danmaku goes down to 15 and saves power at 30
-  // (3.x `resolveAdaptiveDanmakuFps(pip: true)`).
+  // A picture-in-picture may be set as low as 15 by hand.
   final floor = pip ? 15 : 30;
   if (!automatic) return configured.clamp(floor, 240);
   final maximum = maxRefreshRate ?? 0;
@@ -246,6 +248,6 @@ int resolvedDanmakuFps({
   return switch (mode) {
     'performance' => device,
     'balanced' => device.clamp(floor, 60),
-    _ => device.clamp(floor, pip ? 30 : 60),
+    _ => device.clamp(floor, 60),
   };
 }

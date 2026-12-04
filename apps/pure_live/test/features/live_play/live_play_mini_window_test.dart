@@ -38,6 +38,7 @@ import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
+import 'package:pure_live/shared/danmaku/danmaku_templates.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
 
@@ -606,13 +607,22 @@ void main() {
       expect((fixed.fontSize, fixed.speed), (12, 90));
     });
 
-    test('the danmaku frame rate: 30, 60 or the display; a manual rate stays', () {
-      int fps(String mode, {bool automatic = true}) =>
-          compactDanmakuFps(automatic: automatic, configured: 45, mode: mode, maxRefreshRate: 120);
-      expect(fps('powerSaving'), 30);
+    test("the danmaku frame rate: the room's rule, a manual rate down to 15", () {
+      int fps(String mode, {bool automatic = true, int? configured}) =>
+          compactDanmakuFps(automatic: automatic, configured: configured ?? 45, mode: mode, maxRefreshRate: 120);
+      // 3.x capped the small window at 30 in power saving and its flying text
+      // stuttered; it paints what the room paints now.
+      expect(fps('powerSaving'), 60);
       expect(fps('balanced'), 60);
       expect(fps('performance'), 120);
       expect(fps('performance', automatic: false), 45);
+      expect(fps('powerSaving', automatic: false, configured: 20), 20);
+      expect(fps('powerSaving', automatic: false, configured: 10), 15, reason: 'a picture-in-picture may go to 15');
+      expect(
+        resolvedDanmakuFps(automatic: false, configured: 10, mode: 'powerSaving'),
+        30,
+        reason: 'the room keeps 30',
+      );
     });
 
     test('c8: the status a mini window shows', () {
@@ -833,7 +843,7 @@ void main() {
       await _close(tester, app);
     });
 
-    testWidgets("c7: the floating window's danmaku is 10 high in three lanes, six at most, 30 frames", (tester) async {
+    testWidgets("c7: the floating window's danmaku is 10 high in three lanes, six at most, 60 frames", (tester) async {
       final app = await _app(tester);
       await _openRoom(tester);
       await _leaveRoom(tester, app);
@@ -841,7 +851,9 @@ void main() {
       expect(overlay.look.fontSize, 10);
       expect(overlay.look.laneHeight, 20);
       expect(overlay.maxVisible, 6);
-      expect(overlay.fps, 30);
+      // The room's rule: 60 under the default refresh-rate policy, as the
+      // picture it stands in paints (3.x capped the small window at 30).
+      expect(overlay.fps, 60);
       expect(overlay.color, isNull, reason: "the platform's colours by default");
       await tester.runAsync(() => app.services.store.settings.set(Settings.enablePipDanmaku, false));
       await _settle(tester);
