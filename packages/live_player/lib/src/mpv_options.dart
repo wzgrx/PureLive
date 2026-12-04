@@ -1,3 +1,4 @@
+import 'package:live_player/src/hardware_capabilities.dart';
 import 'package:meta/meta.dart';
 
 /// The platforms mpv runs on, for option defaults.
@@ -137,7 +138,21 @@ final class MpvEngineConfig {
   }
 
   /// The `hwdec` of an open; software decoding is `no`.
-  String hwdecFor({required bool software}) => software ? 'no' : preferredHardwareDecoder;
+  String hwdecFor({
+    required bool software,
+    MpvHardwareCapabilities capabilities = const MpvHardwareCapabilities.unknown(),
+  }) {
+    if (software) return 'no';
+    final requested = preferredHardwareDecoder;
+    if (platform == MpvPlatform.linux &&
+        (requested == 'vulkan' || requested == 'vulkan-copy') &&
+        capabilities.supports('vulkan') == false) {
+      // A compiled-family negative is different from an unavailable GPU. Keep
+      // hardware probing enabled, and leave the user's persisted choice alone.
+      return 'auto-copy';
+    }
+    return requested;
+  }
 
   /// The `vo` of the video controller, or null for media_kit's default.
   String? get videoOutput {

@@ -1306,6 +1306,47 @@ abstract final class Settings {
 
   // ---- refresh (refresh_config_controller.dart:21-30) ----
 
+  /// Follow pages keep their existing device policy unless explicitly chosen.
+  static const favoritePagingMode = StringSetting(
+    'favoritePagingMode',
+    section: 'refresh',
+    defaultValue: 'auto',
+    allowed: {'auto', 'on', 'off'},
+  );
+
+  /// Zero keeps the established automatic/global size; explicit sizes are local pages.
+  static const favoritePageSize = IntSetting(
+    'favoritePageSize',
+    section: 'refresh',
+    defaultValue: 0,
+    min: 0,
+    max: 1000,
+  );
+
+  /// Keeps the existing first-session verification on by default.
+  static const refreshFavoriteOnStart = BoolSetting('refreshFavoriteOnStart', section: 'refresh', defaultValue: true);
+
+  /// Keeps the existing refresh on reselecting follows on by default.
+  static const refreshFavoriteOnReselect = BoolSetting(
+    'refreshFavoriteOnReselect',
+    section: 'refresh',
+    defaultValue: true,
+  );
+
+  /// Optional exact-page refresh after explicit pagination.
+  static const refreshFavoriteOnPageChange = BoolSetting(
+    'refreshFavoriteOnPageChange',
+    section: 'refresh',
+    defaultValue: false,
+  );
+
+  /// Optional refresh after an explicit platform/tag/view change, never each search keystroke.
+  static const refreshFavoriteOnCategoryChange = BoolSetting(
+    'refreshFavoriteOnCategoryChange',
+    section: 'refresh',
+    defaultValue: false,
+  );
+
   /// Refresh follows on a timer.
   static const autoRefreshFavorite = BoolSetting('autoRefreshFavorite', section: 'refresh', defaultValue: false);
 
@@ -2470,6 +2511,12 @@ abstract final class Settings {
     pageShowScrollTop,
     pageDefaultSize,
     pageSizeOptions,
+    favoritePagingMode,
+    favoritePageSize,
+    refreshFavoriteOnStart,
+    refreshFavoriteOnReselect,
+    refreshFavoriteOnPageChange,
+    refreshFavoriteOnCategoryChange,
     autoRefreshFavorite,
     refreshFavoriteOnResume,
     autoRefreshInterval,

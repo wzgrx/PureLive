@@ -10,6 +10,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/areas/areas_common.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/route_args.dart';
+import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
 import 'package:pure_live/tv/pages/tv_popular_pane.dart';
@@ -109,6 +110,11 @@ class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
                         title: areaDisplayName(area),
                         subtitle: areaPlatformAndCategory(area),
                         actions: [
+                          FollowBatchButton(
+                            key: const ValueKey('tv-area-batch-follow'),
+                            rooms: () => feed.rooms,
+                            nativeTv: true,
+                          ),
                           TvButton(
                             key: const ValueKey('tv-area-follow'),
                             focusNode: _follow,

@@ -271,6 +271,19 @@ final class PlaybackSession {
   Object? _interruptionToken;
   bool _interruptionResumeAllowed = true;
   bool _wantPlaying = false;
+  int _playIntentRevision = 0;
+
+  /// Explicit playback intent, independent from native buffering or pause events.
+  bool get wantsPlayback => _wantPlaying;
+
+  /// Synchronous user/control intent stamp. Presentation owners use it to avoid
+  /// resuming after a later manual pause, stop, seek or source replacement.
+  int get playIntentRevision => _playIntentRevision;
+
+  /// Identity of the current input generation. A delayed presentation command
+  /// may quiesce its own input, never a newer load on the same session object.
+  ({int session, int source}) get inputGeneration => (session: _session, source: _fence.generation);
+
   bool _playing = false;
   int? _volumeGainDb;
   bool _buffering = false;
@@ -487,6 +500,7 @@ final class PlaybackSession {
   Future<void> open(PlaybackRequest request) async {
     _checkAlive();
     if (interruptionHeld) return;
+    _playIntentRevision++;
     final session = _begin();
     if (request.onTiming case final sink?) {
       _timing = OpenTiming(site: request.site, startup: request.startup, sink: sink);
@@ -530,6 +544,7 @@ final class PlaybackSession {
     if (interruptionHeld) return;
     final plan = _plan;
     if (plan == null || index < 0 || index >= plan.sources.length) return;
+    _playIntentRevision++;
     final session = _begin();
     _refreshAttempts = 0;
     _retryRounds = 0;
@@ -545,6 +560,7 @@ final class PlaybackSession {
     if (interruptionHeld) return;
     final plan = _plan;
     if (plan == null || plan.isEmpty) return;
+    _playIntentRevision++;
     final session = _begin();
     _lines.reset();
     _decoders.resetAll();
@@ -561,6 +577,8 @@ final class PlaybackSession {
   /// Pauses (a user pause: no watchdog reverses it).
   Future<void> pause() async {
     if (_disposed) return;
+    final intent = ++_playIntentRevision;
+    final input = inputGeneration;
     if (interruptionHeld) _interruptionResumeAllowed = false;
     _wantPlaying = false;
     _cancelWatchdogs();
@@ -572,6 +590,7 @@ final class PlaybackSession {
     _awaitingMove = false;
     final engine = _engine;
     if (engine != null && _transport.active != null) await engine.pause();
+    if (_disposed || inputGeneration != input || !identical(engine, _engine) || _playIntentRevision != intent) return;
     if (_state.status != PlaybackStatus.error && _state.status != PlaybackStatus.stopped) {
       _emit(_state.copyWith(status: PlaybackStatus.paused, recovery: 0));
     }
@@ -581,6 +600,7 @@ final class PlaybackSession {
   /// an error) or an on-demand source ended.
   Future<void> resume() async {
     if (_disposed || interruptionHeld || _plan == null) return;
+    _playIntentRevision++;
     final engine = _engine;
     if (engine == null || !_transport.activeInputIsUsable || _state.status == PlaybackStatus.error) {
       await retry();
@@ -602,7 +622,10 @@ final class PlaybackSession {
   Future<void> seek(Duration position) async {
     final engine = _engine;
     if (_disposed || interruptionHeld || engine == null || !(_plan?.onDemand ?? false)) return;
+    final intent = ++_playIntentRevision;
+    final input = inputGeneration;
     await engine.seek(position);
+    if (_disposed || inputGeneration != input || !identical(engine, _engine) || _playIntentRevision != intent) return;
     if (_state.status == PlaybackStatus.completed) {
       _wantPlaying = true;
       _emit(_state.copyWith(status: PlaybackStatus.buffering, position: position));
@@ -717,7 +740,10 @@ final class PlaybackSession {
   /// [SessionTimings.idleRelease] (3.x's `close`/`softStop`). Only the
   /// latest stop arms that release, and only while nothing was opened since;
   /// it checks again that the session is still idle when it fires.
-  Future<void> stop() => _stop();
+  Future<void> stop() {
+    if (!_disposed) _playIntentRevision++;
+    return _stop();
+  }
 
   /// A hard gate for a retained playback owner; all old input is retired.
   bool get interruptionHeld => _interruptionToken != null;

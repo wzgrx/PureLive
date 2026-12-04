@@ -420,6 +420,8 @@
 
 Linux游客网页能力可选安装 WebKitGTK4.1（Debian/Ubuntu：`sudo apt install libwebkit2gtk-4.1-0`）。未安装时普通直播与应用启动保持可用，相关官网入口会给出能力提示。浏览器运行时不保证网站开放所有游客内容；平台风控、地区和登录限制仍按实际反馈。
 
+Linux文件与目录选择需要可用的用户会话D-Bus、`xdg-desktop-portal`以及桌面对应的后端（如GTK或KDE）。精简WSL/Xvfb环境需自行配置这些会话服务；相关接口见[XDG File Chooser](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html)与[后端配置](https://flatpak.github.io/xdg-desktop-portal/docs/portals.conf.html)。
+
 - Android 安装时如果提示“安装未知应用”，在弹出的设置里允许当前的浏览器或文件管理器即可。
 - Linux 版没有应用内网页登录（官方登录、哔哩哔哩网页登录），可以填写 Cookie，或在手机、Windows 上登录后用“设备同步”带过来。
 

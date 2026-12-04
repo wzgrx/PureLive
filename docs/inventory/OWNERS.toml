@@ -14,6 +14,11 @@
 # - 加新文件时：落在已有目录规则下就不用改；新目录或者归属不同时加一条。
 
 path = [
+  { glob = "apps/pure_live/lib/shared/settings/value_dialogs.dart", sub = "A02", note = "共享数值颜色选项弹窗及TV呈现桥接" },
+  { glob = "apps/pure_live/lib/features/favorite/favorite_refresh_schedule_manager.dart", sub = "I04", note = "关注刷新计划前台调度与精确派发" },
+  { glob = "apps/pure_live/lib/features/favorite/favorite_refresh_scope.dart", sub = "I04", note = "关注精确刷新范围" },
+  { glob = "packages/live_store/lib/src/follow_refresh.dart", sub = "I04", note = "关注分类视图和刷新任务持久化" },
+  { glob = "apps/pure_live/lib/shared/rooms/follow_batch.dart", sub = "I04", note = "批量关注识别、事务合并与可移植导出" },
   { glob = "apps/pure_live/lib/shared/watch_history/watch_journal_page.dart", sub = "A09", note = "本地观看日志、筛选和显式导出" },
   { glob = "apps/pure_live/lib/shared/watch_history/watch_journal_recorder.dart", sub = "C01", note = "实际播放所有权开始/结束观察" },
   { glob = "tools/emoji/xhs/", sub = "E02" },

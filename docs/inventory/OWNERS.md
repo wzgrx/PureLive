@@ -6,12 +6,12 @@
 
 路径规则按 OWNERS.toml 里的顺序第一条匹配的生效，所以一条目录规则只管前面的规则没拿走的文件。本页只随归属表、设置、来源和通道变化，加删代码文件不用重新生成。
 
-路径规则 271 条；设置 330 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
+路径规则 276 条；设置 336 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
 
 | 子分类 | 路径规则 | 设置 | 播放 | 弹幕 | 通道 |
 |---|---:|---:|---:|---:|---:|
 | A01 设计系统 | 4 | 24 |  |  |  |
-| A02 组件 | 3 |  |  |  |  |
+| A02 组件 | 4 |  |  |  |  |
 | A03 动效和手感 | 3 |  |  |  |  |
 | A04 尺寸和适配 | 1 |  |  |  |  |
 | A06 首页和全局 | 4 |  |  |  |  |
@@ -56,7 +56,7 @@
 | I01 首页外壳和全局 | 6 | 3 |  |  |  |
 | I02 热门 | 4 | 4 |  |  |  |
 | I03 分区 | 2 | 1 |  |  |  |
-| I04 关注 | 3 | 7 |  |  |  |
+| I04 关注 | 7 | 13 |  |  |  |
 | I05 搜索 | 5 |  |  |  |  |
 | I06 观看历史 | 2 | 4 |  |  |  |
 | I08 小页面 | 1 | 1 |  |  |  |
@@ -108,7 +108,7 @@
 
 ## A02 组件
 
-- 代码：`apps/pure_live/lib/shared/panels/`、`apps/pure_live/lib/shared/under_construction.dart`、`packages/live_ui/`
+- 代码：`apps/pure_live/lib/shared/settings/value_dialogs.dart`（共享数值颜色选项弹窗及TV呈现桥接）、`apps/pure_live/lib/shared/panels/`、`apps/pure_live/lib/shared/under_construction.dart`、`packages/live_ui/`
 
 ## A03 动效和手感
 
@@ -323,8 +323,8 @@
 
 ## I04 关注
 
-- 代码：`apps/pure_live/lib/features/favorite/favorite_controller.dart`、`apps/pure_live/lib/features/favorite/favorite_rules.dart`、`apps/pure_live/lib/features/favorite/follow_refresher.dart`
-- 设置：`enableDenseFavorites`、`autoRefreshFavorite`、`refreshFavoriteOnResume`、`autoRefreshInterval`、`maxConcurrentRefresh`、`autoRefreshThumbnails`、`thumbnailRefreshInterval`
+- 代码：`apps/pure_live/lib/features/favorite/favorite_refresh_schedule_manager.dart`（关注刷新计划前台调度与精确派发）、`apps/pure_live/lib/features/favorite/favorite_refresh_scope.dart`（关注精确刷新范围）、`packages/live_store/lib/src/follow_refresh.dart`（关注分类视图和刷新任务持久化）、`apps/pure_live/lib/shared/rooms/follow_batch.dart`（批量关注识别、事务合并与可移植导出）、`apps/pure_live/lib/features/favorite/favorite_controller.dart`、`apps/pure_live/lib/features/favorite/favorite_rules.dart`、`apps/pure_live/lib/features/favorite/follow_refresher.dart`
+- 设置：`enableDenseFavorites`、`favoritePagingMode`、`favoritePageSize`、`refreshFavoriteOnStart`、`refreshFavoriteOnReselect`、`refreshFavoriteOnPageChange`、`refreshFavoriteOnCategoryChange`、`autoRefreshFavorite`、`refreshFavoriteOnResume`、`autoRefreshInterval`、`maxConcurrentRefresh`、`autoRefreshThumbnails`、`thumbnailRefreshInterval`
 
 ## I05 搜索
 

@@ -8,6 +8,7 @@ import 'package:live_iptv/live_iptv.dart';
 import 'package:live_store/live_store.dart';
 import 'package:pure_live/app/iptv_library.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/multiview/logic/multiview_overlay.dart';
 import 'package:pure_live/features/multiview/logic/multiview_session.dart';
 import 'package:pure_live/shared/backup/backup_data.dart';
 import 'package:pure_live/shared/backup/backup_iptv.dart';
@@ -157,6 +158,66 @@ void main() {
     });
     return library;
   }
+
+  test('V02.101 malformed portable overlay rejects before replacing any existing data', () async {
+    await fill(target.store);
+    await target.store.follows.replaceAll([LiveRoom(platform: 'douyu', roomId: 'kept')]);
+    await target.store.settings.set(Settings.themeMode, 'Dark');
+    final beforeSession = await target.store.meta.get(multiviewSessionKey);
+    final valid = MultiviewOverlayConfig(enabled: true).toJson();
+    for (final invalid in <Map<String, Object?>>[
+      {
+        'overlay': {'v': 99},
+      },
+      {'overlay': valid, 'ownedCellCount': 0},
+      {'overlay': valid, 'ownedCellCount': 10},
+      {'overlay': valid, 'ownedCellCount': '4'},
+    ]) {
+      final file = _roundTrip(await exportBackup(BackupService(source.store), source.store, BackupScope.all));
+      file[multiviewSection] = {
+        'session': {'layout': 'quad', 'rooms': <Object?>[], ...invalid},
+      };
+      await expectLater(
+        restoreBackup(BackupService(target.store), target.store, file, BackupScope.all, mode: RestoreMode.replace),
+        throwsFormatException,
+      );
+      expect(target.store.settings.get(Settings.themeMode), 'Dark');
+      expect((await target.store.follows.all()).map((room) => room.roomId), ['kept']);
+      expect(await target.store.meta.get(multiviewSessionKey), beforeSession);
+      expect((await StoreIptvLibrary(target.store).playlists()).map((entry) => entry.id), contains('p1'));
+    }
+  });
+
+  test('V02.101 portable overlay round-trips while old rooms remain intact', () async {
+    await fill(source.store);
+    final stored = (await readMultiviewSession(source.store.meta))!;
+    final overlay = MultiviewOverlayConfig(enabled: true).toJson();
+    await writeMultiviewSession(source.store.meta, {...stored, 'overlay': overlay, 'ownedCellCount': 4});
+    final file = _roundTrip(await exportBackup(BackupService(source.store), source.store, BackupScope.all));
+    await restoreBackup(BackupService(target.store), target.store, file, BackupScope.all);
+    final restored = (await readMultiviewSession(target.store.meta))!;
+    expect(restored['overlay'], overlay);
+    expect(restored['ownedCellCount'], 4);
+    expect(restored['rooms'], stored['rooms']);
+  });
+
+  test('V02.101 corrupt local overlay drops only new fields and keeps legacy rooms', () async {
+    await fill(target.store);
+    final original = (await readMultiviewSession(target.store.meta))!;
+    await target.store.meta.set(
+      multiviewSessionKey,
+      jsonEncode({
+        ...original,
+        'overlay': {'v': 99},
+        'ownedCellCount': 10,
+      }),
+    );
+    final recovered = (await readMultiviewSession(target.store.meta))!;
+    expect(recovered['rooms'], original['rooms']);
+    expect(recovered['layout'], 'quad');
+    expect(recovered.containsKey('overlay'), isFalse);
+    expect(recovered.containsKey('ownedCellCount'), isFalse);
+  });
 
   test('data-only replacement applies extra data without resetting preferences', () async {
     await fill(source.store);

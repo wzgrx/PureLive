@@ -13,6 +13,7 @@ import 'package:pure_live/features/history/history_sections.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
+import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
@@ -282,11 +283,19 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
             children: [
               Align(
                 alignment: AlignmentDirectional.centerEnd,
-                child: TextButton.icon(
-                  key: const ValueKey('history-watch-journal'),
-                  icon: const Icon(AppIcons.settingsLog),
-                  label: Text(i18n('watch_journal_title')),
-                  onPressed: () => unawaited(showWatchJournal(context, store: _store)),
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  children: [
+                    FollowBatchButton(key: const ValueKey('history-batch-follows'), rooms: () => _shown),
+                    TextButton.icon(
+                      key: const ValueKey('history-watch-journal'),
+                      icon: const Icon(AppIcons.settingsLog),
+                      label: Text(i18n('watch_journal_title')),
+                      onPressed: () => unawaited(showWatchJournal(context, store: _store)),
+                    ),
+                  ],
                 ),
               ),
               Expanded(

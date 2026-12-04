@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -332,6 +333,29 @@ class PlayerProxyLinkTile extends ConsumerWidget {
   );
 }
 
+/// Metadata only: no player or GPU device is initialized by the settings UI.
+final StreamProvider<MpvHardwareCapabilities> mpvHardwareCapabilitiesProvider =
+    StreamProvider.autoDispose<MpvHardwareCapabilities>((ref) {
+      if (defaultTargetPlatform != TargetPlatform.linux) return Stream.value(const MpvHardwareCapabilities.unknown());
+      return watchMpvHardwareCapabilities();
+    });
+
+/// The current library's proven absent Vulkan family, never a GPU inference.
+bool mpvVulkanFallback(
+  MpvOptionKind kind,
+  String stored,
+  TargetPlatform platform,
+  MpvHardwareCapabilities capabilities,
+) =>
+    kind == MpvOptionKind.decoder &&
+    platform == TargetPlatform.linux &&
+    (stored == 'vulkan' || stored == 'vulkan-copy') &&
+    capabilities.supports('vulkan') == false;
+
+/// Linux's external VO preferences are retained but cannot own this Flutter view.
+bool mpvEmbeddedOutputFallback(MpvOptionKind kind, String stored, TargetPlatform platform) =>
+    kind == MpvOptionKind.video && platform == TargetPlatform.linux && stored != 'libmpv' && stored != 'null';
+
 /// One expert mpv option: the value in use, a tap opens its page; usable
 /// only with "custom drivers" on (3.x, U.6c c5).
 class MpvOptionTile extends ConsumerWidget {
@@ -348,6 +372,15 @@ class MpvOptionTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final setting = mpvOptionSetting(kind);
     final value = watchSetting(ref, setting);
+    final capabilities =
+        ref.watch(mpvHardwareCapabilitiesProvider).asData?.value ?? const MpvHardwareCapabilities.unknown();
+    final fallback = mpvVulkanFallback(kind, value, defaultTargetPlatform, capabilities);
+    final embeddedFallback = mpvEmbeddedOutputFallback(kind, value, defaultTargetPlatform);
+    final explanation = fallback
+        ? i18n('settings_mpv_vulkan_unavailable')
+        : embeddedFallback
+        ? i18n('settings_mpv_linux_embedded_output')
+        : null;
     final unmet = watchUnmet(ref, [
       ..._customOutputTaken(),
       needsOn(Settings.customPlayerOutput, 'custom_output_hwdec'),
@@ -360,8 +393,13 @@ class MpvOptionTile extends ConsumerWidget {
         MpvOptionKind.decoder => AppIcons.settingsDecoder,
       },
       title: entry.titleText,
-      subtitle: entry.descriptionText,
-      value: mpvOptionName(effectiveMpvOption(kind, value, defaultTargetPlatform), kind: kind),
+      subtitle: explanation == null
+          ? entry.descriptionText
+          : [if (entry.descriptionText != null) entry.descriptionText!, explanation].join('\n'),
+      value: mpvOptionName(
+        effectiveMpvOption(kind, value, defaultTargetPlatform, capabilities: capabilities),
+        kind: kind,
+      ),
       enabled: unmet == null,
       disabledReason: unmetReason(unmet),
       onTap: () => openOrReveal(
@@ -391,8 +429,13 @@ StringSetting mpvOptionSetting(MpvOptionKind kind) => switch (kind) {
 
 /// The value in use: [stored] when this platform offers it, otherwise the
 /// default (3.x fell back the same way, U.6c c11).
-String effectiveMpvOption(MpvOptionKind kind, String stored, TargetPlatform platform) {
-  final options = mpvOptionsFor(kind, platform);
+String effectiveMpvOption(
+  MpvOptionKind kind,
+  String stored,
+  TargetPlatform platform, {
+  MpvHardwareCapabilities capabilities = const MpvHardwareCapabilities.unknown(),
+}) {
+  final options = mpvOptionsFor(kind, platform, capabilities: capabilities);
   if (options.contains(stored)) return stored;
   final fallback = mpvOptionSetting(kind).defaultValue;
   return options.contains(fallback) ? fallback : options.first;
@@ -414,7 +457,12 @@ class MpvOptionPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final setting = mpvOptionSetting(kind);
-    final current = effectiveMpvOption(kind, watchSetting(ref, setting), defaultTargetPlatform);
+    final stored = watchSetting(ref, setting);
+    final capabilities =
+        ref.watch(mpvHardwareCapabilitiesProvider).asData?.value ?? const MpvHardwareCapabilities.unknown();
+    final fallback = mpvVulkanFallback(kind, stored, defaultTargetPlatform, capabilities);
+    final embeddedFallback = mpvEmbeddedOutputFallback(kind, stored, defaultTargetPlatform);
+    final current = effectiveMpvOption(kind, stored, defaultTargetPlatform, capabilities: capabilities);
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       key: ValueKey('settings-mpv-${kind.name}'),
@@ -423,9 +471,19 @@ class MpvOptionPage extends ConsumerWidget {
         start: SettingsPane.of(context),
         children: [
           SettingsNote(i18n('settings_mpv_option_intro'), padding: const EdgeInsets.fromLTRB(8, 8, 8, 12)),
+          if (fallback)
+            KeyedSubtree(
+              key: const ValueKey('settings-mpv-vulkan-unavailable'),
+              child: SettingsNote(i18n('settings_mpv_vulkan_unavailable')),
+            ),
+          if (embeddedFallback)
+            KeyedSubtree(
+              key: const ValueKey('settings-mpv-embedded-output'),
+              child: SettingsNote(i18n('settings_mpv_linux_embedded_output')),
+            ),
           SettingsGroup(
             children: [
-              for (final option in mpvOptionsFor(kind, defaultTargetPlatform))
+              for (final option in mpvOptionsFor(kind, defaultTargetPlatform, capabilities: capabilities))
                 SettingsRow(
                   key: ValueKey('settings-mpv-option-$option'),
                   title: mpvOptionName(option, kind: kind),

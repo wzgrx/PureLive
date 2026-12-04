@@ -145,6 +145,34 @@ Future<List<String>> _ids(WidgetTester tester, HistoryStore history) async => [
 ];
 
 void main() {
+  testWidgets('issue321: history batch preview uses the current filter without following or playing', (tester) async {
+    final h = await _pump(
+      tester,
+      rooms: [
+        (_room('1', title: 'Football'), _now),
+        (_room('2', title: 'Music'), _now.subtract(const Duration(minutes: 1))),
+      ],
+    );
+    await tester.tap(find.byKey(const ValueKey('history-filter')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('history-filter-field')), 'football');
+    await tester.pumpAndSettle();
+    await captureQaFrame(tester, 'issue321-history-filtered-entry');
+    await tester.tap(find.byKey(const ValueKey('history-batch-follows')));
+    await tester.pumpAndSettle();
+    await tester.tap(findWords('选择本页房间'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('follow-batch-source-pick-douyu:1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('follow-batch-source-pick-douyu:2')), findsNothing);
+    await captureQaFrame(tester, 'issue321-history-batch-preview');
+    expect(await tester.runAsync(h.services.store.follows.all), isEmpty);
+    expect(h.loaded, isEmpty, reason: 'preview must not refresh details or start playback');
+    await tester.tap(find.byType(DialogCancelButton));
+    await tester.pumpAndSettle();
+    expect(await tester.runAsync(h.services.store.follows.all), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('shows the empty state', (tester) async {
     await _pump(tester);
     expect(find.text('0 / 50 条'), findsOneWidget);

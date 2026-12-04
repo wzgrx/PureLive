@@ -18,6 +18,7 @@ final class ForegroundRoomScheduler {
     required this.canOpen,
     required this.openRoom,
     this.failClaim,
+    this.completeClaim,
     this.openClaimed,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
@@ -33,6 +34,9 @@ final class ForegroundRoomScheduler {
 
   /// Persists a paused failure for explicit review. Older owners may release.
   final Future<void> Function(RoomOpenSchedule task, DateTime now)? failClaim;
+
+  /// Acknowledges a claim only after navigation has actually been accepted.
+  final Future<void> Function(RoomOpenSchedule task, DateTime now)? completeClaim;
 
   /// Whether the window and navigation state allow an explicit room open.
   final bool Function() canOpen;
@@ -123,6 +127,7 @@ final class ForegroundRoomScheduler {
           } else {
             await openRoom(task.room);
           }
+          await completeClaim?.call(task, now);
         } else {
           await releaseClaim(task, now);
         }
