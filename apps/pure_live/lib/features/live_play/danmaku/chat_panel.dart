@@ -27,6 +27,7 @@ class ChatPanel extends StatefulWidget {
     this.detailsOpen = false,
     this.memory,
     this.composerCollapsed = false,
+    this.visible = true,
     super.key,
   });
 
@@ -39,6 +40,10 @@ class ChatPanel extends StatefulWidget {
 
   /// Whether the room details cover the panel.
   final bool detailsOpen;
+
+  /// Whether the column itself is on screen: the wide room folds it away to
+  /// nothing (U.2d change 7), and a folded list is not rebuilt either.
+  final bool visible;
 
   /// The tab and the chat list's place, kept while the page builds the
   /// panel anew (leaving the fullscreen, B09 c4).
@@ -155,6 +160,9 @@ class _ChatPanelState extends State<ChatPanel> with TickerProviderStateMixin {
                       controller: widget.controller,
                       onTouched: _seen,
                       memory: widget.memory,
+                      // Off screen on another tab, or under the room details:
+                      // it keeps its place, not its rebuilds.
+                      active: widget.visible && _tabs.index == (_archiveMode ? 1 : 0) && !widget.detailsOpen,
                       buttonInset: widget.composerCollapsed ? LocalComposerBelow.starInset : 0,
                     ),
             ),

@@ -27,6 +27,7 @@ DanmakuTextShape danmakuTextShape(String text, {int emotes = 0}) {
 DanmakuTextShape danmakuMessageShape(LiveMessage message) {
   var text = message.message;
   var emotes = 0;
+  if (message.emotes.isEmpty) return danmakuTextShape(text);
   final codes = {
     for (final emote in message.emotes)
       if (emote.code.isNotEmpty) emote.code,

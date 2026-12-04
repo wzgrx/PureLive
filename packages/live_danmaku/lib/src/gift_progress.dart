@@ -18,12 +18,14 @@ final class GiftSnapshotGate {
     final gift = message.gift;
     if (message.type != LiveMessageType.gift || gift == null || gift.comboKey.isEmpty) return true;
     final total = gift.comboTotal ?? gift.count;
-    final before = _totals.remove(gift.comboKey);
-    _totals[gift.comboKey] = before != null && before > total ? before : total;
+    final before = _totals[gift.comboKey];
+    if (before != null && total <= before) return false;
+    _totals.remove(gift.comboKey);
+    _totals[gift.comboKey] = total;
     while (_totals.length > capacity) {
       _totals.remove(_totals.keys.first);
     }
-    return before == null || total > before;
+    return true;
   }
 
   /// A new broadcast must never inherit the previous one's groups.

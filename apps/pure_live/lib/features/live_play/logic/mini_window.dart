@@ -5,6 +5,7 @@ import 'package:live_player/live_player.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/logic/room_status.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/danmaku/danmaku_templates.dart';
 
 // The rules of the room's mini windows (docs/A-界面设计/A07-直播间界面/A07.8-小窗): the in-app
 // floating window, Android's picture-in-picture and the desktop mini window
@@ -530,28 +531,23 @@ final class CompactDanmakuMetrics {
   final double laneHeight;
 }
 
-/// The mini windows' danmaku frame rate (3.x `resolvedDanmakuFps(pip:
-/// true)`): the manual [configured] rate (15–240), or with [automatic] the
-/// display's highest rate capped by the refresh-rate [mode]: `powerSaving`
-/// 30, `balanced` 60, `performance` the display's.
+/// The mini windows' danmaku frame rate: the room's own rule
+/// (`resolvedDanmakuFps`) with its `pip` floor, so the small window paints as
+/// often as the picture it stands in — a manual rate may go down to 15 there.
 int compactDanmakuFps({
   required bool automatic,
   required int configured,
   required String mode,
   double? maxRefreshRate,
   double? currentRefreshRate,
-}) {
-  if (!automatic) return configured.clamp(15, 240);
-  final maximum = maxRefreshRate ?? 0;
-  final current = currentRefreshRate ?? 0;
-  final detected = maximum > 0 ? maximum : (current > 0 ? current : 60.0);
-  final device = detected.round().clamp(15, 240);
-  return switch (mode) {
-    'performance' => device,
-    'balanced' => device.clamp(15, 60),
-    _ => device.clamp(15, 30),
-  };
-}
+}) => resolvedDanmakuFps(
+  automatic: automatic,
+  configured: configured,
+  mode: mode,
+  maxRefreshRate: maxRefreshRate,
+  currentRefreshRate: currentRefreshRate,
+  pip: true,
+);
 
 /// [text] without the codes the platform names as pictures ([codes]): the
 /// mini windows' "纯文字" (3.x `pipDanmakuNoEmojiMode` left the pictures out).

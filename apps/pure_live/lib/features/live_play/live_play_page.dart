@@ -1808,6 +1808,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     bool composerCollapsed = false,
     bool figuresBelowVideo = false,
     bool pickersInVideo = false,
+    bool onScreen = true,
   }) => ListenableSelector<bool>(
     listenable: controller,
     selector: () => controller.isArchive,
@@ -1823,6 +1824,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
               detailsOpen: _details,
               memory: _memory,
               composerCollapsed: composerCollapsed,
+              visible: onScreen,
             ),
           ),
         ),
@@ -2060,7 +2062,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
                   selector: () => controller.isArchive,
                   builder: (context, archive, _) => archive
                       ? RoomReplayLibrary(controller: controller)
-                      : ChatList(controller: controller, memory: _memory),
+                      : ChatList(controller: controller, memory: _memory, active: !_details),
                 ),
               ),
             ),
@@ -2175,6 +2177,9 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
                   controller,
                   figuresBelowVideo: settings.wideFooter,
                   pickersInVideo: settings.pickersInVideo,
+                  // Folded to nothing (width 0): the list keeps its place and
+                  // its lines, and stops rebuilding until it is unfolded.
+                  onScreen: !collapsed,
                 ),
               ),
             ),

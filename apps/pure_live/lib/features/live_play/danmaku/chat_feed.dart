@@ -144,8 +144,11 @@ final class ChatFeed extends ChangeNotifier {
   bool _pending = false;
   bool _disposed = false;
 
-  /// Lines, oldest first.
-  List<ChatLine> get lines => List.unmodifiable(_lines);
+  List<ChatLine>? _view;
+
+  /// Lines, oldest first: one unchangeable snapshot per change (B08: the
+  /// list asked for it on every flush, and every ask copied all 500 lines).
+  List<ChatLine> get lines => _view ??= List.unmodifiable(_lines);
 
   /// Number of lines.
   int get length => _lines.length;
@@ -308,6 +311,7 @@ final class ChatFeed extends ChangeNotifier {
   void flush() => _deliver();
 
   void _changed() {
+    _view = null;
     if (_pending || _disposed) return;
     _pending = true;
     _schedule(_deliver);

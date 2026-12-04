@@ -206,6 +206,11 @@ class _CompactDanmakuLayerState extends ConsumerState<CompactDanmakuLayer> {
                     maxRefreshRate: display?.maxRefreshRate,
                     currentRefreshRate: display?.currentRefreshRate,
                   ),
+                  // The same source the rate came from (the room passes it
+                  // too): the layer's own fallback read the display's rate,
+                  // which a mini window on a high-refresh display reports
+                  // differently from the rate it actually gets.
+                  refreshRate: (display?.currentRefreshRate ?? 0) > 0 ? display!.currentRefreshRate : null,
                   look: DanmakuLook(
                     fontSize: metrics.fontSize,
                     fontWeight: weight.clamp(100, 900),
