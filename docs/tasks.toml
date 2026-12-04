@@ -9212,3 +9212,68 @@ stages = ["真实焦点外伸几何反例", "最小滚动留白和定向回归",
 done = 0
 branch = "ai/V02.97-feedback-309-313"
 next = "按卡片真实高度和既有焦点缩放计算默认上下滚动空间，保水平/显式padding、字号和严格可见性检查。"
+
+[[task]]
+id = "X01.9"
+title = "原生全屏事件队列"
+type = "工程"
+status = "开发中"
+size = "中"
+tier = 1
+from = "维护者统一修复再发布要求；5.9.0正常候选验收"
+stages = ["正常包和源码反例", "最小修复及专项回归", "完整门禁和同源正常成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "Windows所有原生全屏请求FIFO并跨真实事件轮；旧窗口退休、错误传播、快速进退和重入保留；非Windows时序不改。"
+
+[[task]]
+id = "X01.10"
+title = "正常退出观看记录"
+type = "工程"
+status = "开发中"
+size = "中"
+tier = 1
+from = "维护者统一修复再发布要求；5.9.0正常候选验收"
+stages = ["正常包和源码反例", "最小修复及专项回归", "完整门禁和同源正常成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "只结束本进程当前Store所拥有的观看记录并在销毁前确认写入；保取消、隐藏、最小化和失败恢复边界；IG/Kwai仅放行本地观看记录，不注册Live能力。"
+
+[[task]]
+id = "V02.105"
+title = "正常成品验收缺口收尾"
+type = "工程"
+status = "开发中"
+size = "中"
+tier = 1
+from = "维护者统一修复再发布要求；5.9.0正常候选验收"
+stages = ["正常包和源码反例", "最小修复及专项回归", "完整门禁和同源正常成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "修复有真实反例的内部缺口，完成新门禁和同源正常成品复验；300/318/327显卡部分及328未确认项如实保持开放，不凭测试替原机结论。"
+
+[[task]]
+id = "E03.27"
+title = "抖音分类封面字段兼容"
+type = "平台"
+status = "开发中"
+size = "小"
+tier = 1
+from = "正常Windows候选抖音非默认分类空封面；原生同ID投影实证"
+stages = ["正常包与字段形状反例", "最窄投影和离线合同", "完整门禁与正常封面绘制"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "兼容有界string/object封面候选，仅同ID卡片DOM补空，保媒体和身份拒绝边界。"
+
+[[task]]
+id = "X05.3"
+title = "正常包标题栏拖动核对"
+type = "工程"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/328；正常Mac成品拖动证据缺口"
+stages = ["报告与原生保护分层", "正常包诊断工具和静态审查", "同源Mac成品实际事件观察"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "最小正常包正反两次真实CG拖动，按身份/权限/原生frame分层记录，不冒原M5验收。"

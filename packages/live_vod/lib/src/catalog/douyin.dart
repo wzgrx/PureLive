@@ -395,6 +395,25 @@ const _capture = r'''
   const text = (v, limit) => typeof v === 'string' ? Array.from(v).slice(0, limit).join('') : '';
   const urls = v => Array.isArray(v) ? Array.from(new Set(v.filter(x => typeof x === 'string' &&
     x.length <= 4096 && (x.startsWith('https://') || x.startsWith('http://'))))).slice(0, 3) : [];
+  // The official card model uses strings; detail responses use URL objects.
+  // Keep media renditions untouched and adopt only bounded public image URLs.
+  function coverUrl(value) {
+    const candidates = typeof value === 'string' ? [value] :
+      [...(Array.isArray(value?.url_list) ? value.url_list.slice(0, 8) : []),
+       ...(Array.isArray(value?.urlList) ? value.urlList.slice(0, 8) : [])];
+    for (const raw of candidates) {
+      if (typeof raw !== 'string' || !raw || raw.length > 4096 || raw !== raw.trim() ||
+          /[\u0000-\u0020\u007f\\]/.test(raw)) continue;
+      const candidate = raw.startsWith('//') ? 'https:' + raw : raw;
+      if (!/^https?:\/\/[^/\\?#]+(?:[/?#]|$)/i.test(candidate)) continue;
+      try {
+        const url = new URL(candidate);
+        if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return candidate;
+      } catch (_) {}
+    }
+    return '';
+  }
+  state.coverUrl = coverUrl;
   function project(v) {
     if (!v || typeof v !== 'object' || !v.video || v.is_ads === true || v.is_ads === 1) return null;
     const rawId = v.aweme_id ?? v.awemeId;
@@ -424,7 +443,7 @@ const _capture = r'''
       if (list.length) qualities.push({ id: 'default', width: Number(video.width || 0), height: Number(video.height || 0),
         bitrate: 0, codec: video.play_addr_h264 ? 'h264' : '', urls: list });
     }
-    const cover = urls((video.origin_cover || video.originCover || video.cover)?.url_list || (video.originCover || video.cover)?.urlList)[0] || '';
+    const cover = [video.origin_cover, video.originCover, video.cover].map(coverUrl).find(Boolean) || '';
     return { id, title: text(v.desc, 512), author: text(v.author?.nickname || v.author?.nickName, 100),
       authorId: text(v.author?.uid, 128), cover, durationMs: Number(video.duration || 0),
       publishedSeconds: Number(v.create_time || v.createTime || 0), userAgent: navigator.userAgent, qualities: qualities.slice(0, 16) };
@@ -595,12 +614,16 @@ if (options.categoryId && chosen.id !== categories[0].id) {
 const visible = visibleLinks(), items = [];
 for (const [id, anchor] of visible) {
   const known = state().videos.get(id);
-  if (known) items.push(known);
+  if (known) {
+    const image = anchor.querySelector('img');
+    const cover = known.cover || state().coverUrl(image?.currentSrc) || state().coverUrl(image?.src);
+    items.push(cover === known.cover ? known : {...known, cover});
+  }
   else {
     const image = anchor.querySelector('img');
     const title = anchor.getAttribute('title') || image?.alt || anchor.textContent.trim();
     if (title) items.push({ id, title: Array.from(title).slice(0, 512).join(''), author: '', authorId: '',
-      cover: image?.currentSrc || image?.src || '', durationMs: 0, publishedSeconds: 0, qualities: [] });
+      cover: state().coverUrl(image?.currentSrc) || state().coverUrl(image?.src), durationMs: 0, publishedSeconds: 0, qualities: [] });
   }
   if (items.length >= 40) break;
 }

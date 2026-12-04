@@ -4143,6 +4143,7 @@
     "watch_journal_period_week": "本週",
     "watch_journal_reason_closed": "離開或切換了觀看畫面",
     "watch_journal_reason_completed": "回放已播放完畢",
+    "watch_journal_reason_exitRequested": "準備退出客戶端",
     "watch_journal_reason_failed": "播放恢復已耗盡",
     "watch_journal_reason_interrupted": "插播暫時切斷了當前觀看",
     "watch_journal_reason_offline": "當前直播源已離線",
