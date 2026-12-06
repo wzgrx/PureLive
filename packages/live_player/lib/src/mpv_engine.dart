@@ -117,9 +117,9 @@ final class MpvEngine
           vo: resolved.videoOutput,
           hwdec: resolved.preferredHardwareDecoder,
           enableHardwareAcceleration: resolved.hardwareVideoOutput,
-          androidAttachSurfaceAfterVideoParameters: resolved.customOutput || resolved.androidCompatibility
-              ? null
-              : false,
+          useAndroidSurfaceView: resolved.useAndroidSurfaceView,
+          androidAttachSurfaceAfterVideoParameters:
+              resolved.customOutput || resolved.androidCompatibility || resolved.useAndroidSurfaceView ? null : false,
         ),
       );
       report('engine-ready');
@@ -307,9 +307,16 @@ final class MpvEngine
     _gate.beginOpen(decoderStartupWindow: mpvDecoderStartupWindow(media.uri));
     try {
       _trace('configure-open');
-      final decoder = config.hwdecFor(software: media.decoder == DecoderMode.software);
-      if (config.platform == MpvPlatform.android) {
-        _trace('video-policy hwdec=$decoder vo=${config.videoOutput ?? 'default'}');
+      final software = media.decoder == DecoderMode.software;
+      final decoder = config.hwdecFor(software: software);
+      if (config.useAndroidSurfaceView) {
+        // `mediacodec_embed` only displays hardware MediaCodec frames; switch
+        // to `gpu` on the same SurfaceView when falling back to software.
+        final targetVo = software ? 'gpu' : 'mediacodec_embed';
+        await controller.setVideoOutputDriver(targetVo);
+        _trace('video-policy hwdec=$decoder vo=$targetVo surfaceView=true');
+      } else if (config.platform == MpvPlatform.android) {
+        _trace('video-policy hwdec=$decoder vo=${config.videoOutput ?? 'default'} surfaceView=false');
       }
       // A reused engine must not carry a previous live cache into VOD.
       // Keep receiving a live source while its viewer is behind the live

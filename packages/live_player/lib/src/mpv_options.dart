@@ -33,6 +33,7 @@ final class MpvEngineConfig {
     this.hardwareDecoder = 'auto',
     this.audioOutputDriver = 'auto',
     this.androidCompatibility = false,
+    this.androidSurfaceView = false,
     this.rtxVideoSuperResolution = false,
     this.volumeGainDb = 0,
     this.liveRewindEnabled = false,
@@ -71,6 +72,21 @@ final class MpvEngineConfig {
   /// Android compatibility mode (`playerCompatMode`): `mediacodec_embed`
   /// output with `mediacodec` decoding.
   final bool androidCompatibility;
+
+  /// Android native `SurfaceView` direct hardware overlay: pairs a real
+  /// underlay `SurfaceView` with `mediacodec_embed` + `mediacodec` so TV SoCs
+  /// (e.g. MediaTek MT9655) enter `hwRender:1` / `DispLink` instead of
+  /// deadlocking on Flutter `ImageReader` (`SurfaceProducer`).
+  final bool androidSurfaceView;
+
+  /// Whether native Android `SurfaceView` direct hardware overlay is active for
+  /// this configuration. Software decoding or custom non-`mediacodec_embed`
+  /// output drivers fall back to Flutter `SurfaceProducer`.
+  bool get useAndroidSurfaceView =>
+      platform == MpvPlatform.android &&
+      androidSurfaceView &&
+      hardwareDecoding &&
+      (!customOutput || videoOutputDriver == 'mediacodec_embed');
 
   /// Windows RTX Video Super Resolution (`enableRtxVsr`).
   final bool rtxVideoSuperResolution;
@@ -128,6 +144,7 @@ final class MpvEngineConfig {
         _ => 'auto-copy',
       };
     }
+    if (useAndroidSurfaceView) return 'mediacodec';
     if (androidCompatibility && platform == MpvPlatform.android) return 'mediacodec';
     if (customOutput) {
       final known = platform == MpvPlatform.ios ? iosHardwareDecoders : hardwareDecoders;
@@ -144,6 +161,7 @@ final class MpvEngineConfig {
     // External mpv outputs own another window and bypass the Flutter texture.
     // Preserve explicit video disabling without advertising a detached player.
     if (platform == MpvPlatform.linux) return customOutput && videoOutputDriver == 'null' ? 'null' : 'libmpv';
+    if (useAndroidSurfaceView) return 'mediacodec_embed';
     if (androidCompatibility && platform == MpvPlatform.android) return 'mediacodec_embed';
     if (customOutput) {
       if (platform == MpvPlatform.ios) return 'libmpv';

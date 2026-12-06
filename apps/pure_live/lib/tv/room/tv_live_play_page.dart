@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/music_player.dart';
 import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/app/ui_mode.dart';
 import 'package:pure_live/features/live_play/dialogs/room_dialogs.dart' show sleepTimerMaxMinutes, sleepTimerPresets;
 import 'package:pure_live/features/live_play/layout/room_panel.dart';
 import 'package:pure_live/features/live_play/logic/background_playback.dart';
@@ -49,8 +50,16 @@ import 'package:pure_live/tv/widgets/tv_saved_queue_add.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
 
 /// The player settings (M9) as the engine's configuration (the phone room's
-/// rule, M13.3).
-MpvEngineConfig tvEngineConfig(SettingsStore settings, {bool allowLiveRewind = true}) => MpvEngineConfig(
+/// rule, M13.3). Single-view Android TV playback enables native `SurfaceView`
+/// direct hardware overlay when hardware decoding is on and video mirroring is
+/// off; software decoding, mirroring, or custom non-`mediacodec_embed` outputs
+/// stay on Flutter's `SurfaceProducer`.
+MpvEngineConfig tvEngineConfig(
+  SettingsStore settings, {
+  bool allowLiveRewind = true,
+  bool allowNativeSurfaceView = true,
+  bool television = true,
+}) => MpvEngineConfig(
   platform: mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux,
   hardwareDecoding: settings.get(Settings.enableCodec),
   customOutput: settings.get(Settings.customPlayerOutput),
@@ -58,6 +67,14 @@ MpvEngineConfig tvEngineConfig(SettingsStore settings, {bool allowLiveRewind = t
   hardwareDecoder: settings.get(Settings.videoHardwareDecoder),
   audioOutputDriver: settings.get(Settings.audioOutputDriver),
   androidCompatibility: settings.get(Settings.playerCompatMode),
+  androidSurfaceView:
+      allowNativeSurfaceView &&
+      television &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      settings.get(Settings.tvNativeSurfaceView) &&
+      settings.get(Settings.enableCodec) &&
+      !settings.get(Settings.videoMirror) &&
+      (!settings.get(Settings.customPlayerOutput) || settings.get(Settings.videoOutputDriver) == 'mediacodec_embed'),
   rtxVideoSuperResolution: settings.get(Settings.enableRtxVsr),
   volumeGainDb: settings.get(Settings.volumeBoostDb),
   liveRewindEnabled: allowLiveRewind && settings.get(Settings.livePlayRewind),
@@ -248,7 +265,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   void _open(LiveRoom room, {bool automatic = false}) {
     final audioOnly = automatic && (_controller?.audioOnly ?? false);
     _autoRoomSwitch?.setRoom(room, automatic: automatic);
-    TvWallpaperVideo.trackCleanup(_closeRoom());
+    final previousClose = _closeRoom();
+    TvWallpaperVideo.trackCleanup(previousClose);
     final site = ref.read(sitesProvider).maybeOf(room.platform);
     if (site == null) {
       _problem = i18n('platform_retired');
@@ -258,7 +276,9 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _shown?.value = room;
     final store = ref.read(storeProvider);
     final danmaku = ref.read(danmakuProvider);
-    final session = _session = ref.read(playbackSessionFactoryProvider)(config: tvEngineConfig(store.settings));
+    final session = _session = ref.read(playbackSessionFactoryProvider)(
+      config: tvEngineConfig(store.settings, television: ref.read(televisionDeviceProvider)),
+    );
     final controller = _controller = LiveRoomController(
       room: room,
       site: site,
@@ -279,10 +299,13 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _background = RoomBackgroundPolicy(controller: controller, settings: store.settings)..start();
     controller.addListener(_syncAutoRoomSwitch);
     _autoRoomStates = session.states.listen((_) => _syncAutoRoomSwitch());
+    // Wait for both wallpaper teardown and the previous room's hardware
+    // decoder/DispLink release (bounded) before starting the replacement room.
     unawaited(
-      _wallpaperReady.then((_) {
-        if (mounted && identical(_controller, controller)) unawaited(controller.start());
-      }),
+      Future.wait<void>([_wallpaperReady, previousClose.timeout(const Duration(milliseconds: 1500), onTimeout: () {})])
+          .then((_) {
+            if (mounted && identical(_controller, controller)) unawaited(controller.start());
+          }),
     );
   }
 
@@ -944,9 +967,11 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _hide();
       },
-      child: Scaffold(
-        backgroundColor: OnVideoColors.ground,
-        body: Focus(
+      child: ValueListenableBuilder<bool>(
+        valueListenable: AndroidSurfaceViewOverlay.active,
+        builder: (context, underlayActive, child) =>
+            Scaffold(backgroundColor: underlayActive ? OnVideoColors.clear : OnVideoColors.ground, body: child),
+        child: Focus(
           focusNode: _keys,
           autofocus: true,
           onKeyEvent: _onKey,

@@ -14,6 +14,7 @@ import 'package:media_kit_video/media_kit_video_controls/media_kit_video_control
 import 'package:media_kit_video/src/subtitle/subtitle_view.dart';
 import 'package:media_kit_video/src/utils/dispose_safe_notifer.dart';
 import 'package:media_kit_video/src/utils/wakelock.dart';
+import 'package:media_kit_video/src/video/android_surface_view_overlay.dart';
 import 'package:media_kit_video/src/video_controller/platform_video_controller.dart';
 import 'package:media_kit_video/src/video_controller/video_controller.dart';
 import 'package:media_kit_video/src/video_view_parameters.dart';
@@ -362,92 +363,115 @@ class VideoState extends State<Video> with WidgetsBindingObserver {
       child: ValueListenableBuilder<VideoViewParameters>(
         valueListenable: videoViewParametersNotifier,
         builder: (context, videoViewParameters, _) {
-          return Container(
-            clipBehavior: Clip.none,
-            width: videoViewParameters.width,
-            height: videoViewParameters.height,
-            color: videoViewParameters.fill,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                ClipRect(
-                  child: FittedBox(
-                    fit: videoViewParameters.fit,
-                    alignment: videoViewParameters.alignment,
-                    child: ValueListenableBuilder<PlatformVideoController?>(
-                      valueListenable: widget.controller.notifier,
-                      builder: (context, notifier, _) => notifier == null
-                          ? const SizedBox.shrink()
-                          : ValueListenableBuilder<int?>(
-                              valueListenable: notifier.id,
-                              builder: (context, id, _) {
-                                return ValueListenableBuilder<Rect?>(
-                                  valueListenable: notifier.rect,
-                                  builder: (context, rect, _) {
-                                    if (id != null &&
-                                        rect != null &&
-                                        _visible) {
-                                      return SizedBox(
-                                        // Apply aspect ratio if provided.
-                                        width:
-                                            videoViewParameters.aspectRatio ==
-                                                null
-                                            ? rect.width
-                                            : rect.height *
-                                                  videoViewParameters
-                                                      .aspectRatio!,
-                                        height: rect.height,
-                                        child: Stack(
-                                          children: [
-                                            const SizedBox(),
-                                            Positioned.fill(
-                                              child: Texture(
-                                                textureId: id,
-                                                filterQuality:
-                                                    videoViewParameters
-                                                        .filterQuality,
-                                              ),
-                                            ),
-                                            // Keep the |Texture| hidden before the first frame renders. In native implementation, if no default frame size is passed (through VideoController), a starting 1 pixel sized texture/surface is created to initialize the render context & check for H/W support.
-                                            // This is then resized based on the video dimensions & accordingly texture ID, texture, EGLDisplay, EGLSurface etc. (depending upon platform) are also changed. Just don't show that 1 pixel texture to the UI.
-                                            // NOTE: Unmounting |Texture| causes the |MarkTextureFrameAvailable| to not do anything on GNU/Linux.
-                                            if (rect.width <= 1.0 &&
-                                                rect.height <= 1.0)
-                                              Positioned.fill(
-                                                child: Container(
-                                                  color:
-                                                      videoViewParameters.fill,
+          return ValueListenableBuilder<PlatformVideoController?>(
+            valueListenable: widget.controller.notifier,
+            builder: (context, notifier, _) {
+              final usesSurfaceView = notifier?.usesAndroidSurfaceView ?? false;
+              return Container(
+                clipBehavior: Clip.none,
+                width: videoViewParameters.width,
+                height: videoViewParameters.height,
+                color: usesSurfaceView
+                    ? const Color(0x00000000)
+                    : videoViewParameters.fill,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (usesSurfaceView && notifier != null)
+                      ValueListenableBuilder<Rect?>(
+                        valueListenable: notifier.rect,
+                        builder: (context, rect, _) => _AndroidSurfaceViewSlot(
+                          controller: notifier,
+                          fit: videoViewParameters.fit,
+                          alignment: videoViewParameters.alignment,
+                          aspectRatio: videoViewParameters.aspectRatio,
+                          videoRect: rect,
+                        ),
+                      )
+                    else
+                      ClipRect(
+                        child: FittedBox(
+                          fit: videoViewParameters.fit,
+                          alignment: videoViewParameters.alignment,
+                          child: notifier == null
+                              ? const SizedBox.shrink()
+                              : ValueListenableBuilder<int?>(
+                                  valueListenable: notifier.id,
+                                  builder: (context, id, _) {
+                                    return ValueListenableBuilder<Rect?>(
+                                      valueListenable: notifier.rect,
+                                      builder: (context, rect, _) {
+                                        if (id != null &&
+                                            rect != null &&
+                                            _visible) {
+                                          return SizedBox(
+                                            // Apply aspect ratio if provided.
+                                            width:
+                                                videoViewParameters
+                                                        .aspectRatio ==
+                                                    null
+                                                ? rect.width
+                                                : rect.height *
+                                                      videoViewParameters
+                                                          .aspectRatio!,
+                                            height: rect.height,
+                                            child: Stack(
+                                              children: [
+                                                const SizedBox(),
+                                                Positioned.fill(
+                                                  child: Texture(
+                                                    textureId: id,
+                                                    filterQuality:
+                                                        videoViewParameters
+                                                            .filterQuality,
+                                                  ),
                                                 ),
-                                              ),
-                                          ],
-                                        ),
-                                      );
-                                    }
-                                    return const SizedBox.shrink();
+                                                // Keep the |Texture| hidden before the first frame renders. In native implementation, if no default frame size is passed (through VideoController), a starting 1 pixel sized texture/surface is created to initialize the render context & check for H/W support.
+                                                // This is then resized based on the video dimensions & accordingly texture ID, texture, EGLDisplay, EGLSurface etc. (depending upon platform) are also changed. Just don't show that 1 pixel texture to the UI.
+                                                // NOTE: Unmounting |Texture| causes the |MarkTextureFrameAvailable| to not do anything on GNU/Linux.
+                                                if (rect.width <= 1.0 &&
+                                                    rect.height <= 1.0)
+                                                  Positioned.fill(
+                                                    child: Container(
+                                                      color: videoViewParameters
+                                                          .fill,
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          );
+                                        }
+                                        return const SizedBox.shrink();
+                                      },
+                                    );
                                   },
-                                );
-                              },
-                            ),
-                    ),
-                  ),
+                                ),
+                        ),
+                      ),
+                    if (videoViewParameters.subtitleViewConfiguration.visible &&
+                        !(widget
+                                .controller
+                                .player
+                                .platform
+                                ?.configuration
+                                .libass ??
+                            false))
+                      Positioned.fill(
+                        child: SubtitleView(
+                          controller: widget.controller,
+                          key: _subtitleViewKey,
+                          configuration:
+                              videoViewParameters.subtitleViewConfiguration,
+                        ),
+                      ),
+                    if (videoViewParameters.controls != null)
+                      Positioned.fill(
+                        child: videoViewParameters.controls!.call(this),
+                      ),
+                  ],
                 ),
-                if (videoViewParameters.subtitleViewConfiguration.visible &&
-                    !(widget.controller.player.platform?.configuration.libass ??
-                        false))
-                  Positioned.fill(
-                    child: SubtitleView(
-                      controller: widget.controller,
-                      key: _subtitleViewKey,
-                      configuration:
-                          videoViewParameters.subtitleViewConfiguration,
-                    ),
-                  ),
-                if (videoViewParameters.controls != null)
-                  Positioned.fill(
-                    child: videoViewParameters.controls!.call(this),
-                  ),
-              ],
-            ),
+              );
+            },
           );
         },
       ),
@@ -456,6 +480,135 @@ class VideoState extends State<Video> with WidgetsBindingObserver {
 }
 
 typedef VideoControlsBuilder = Widget Function(VideoState state);
+
+/// Transparent placeholder that synchronizes the Android native `SurfaceView`
+/// underlay's viewport geometry and notifies [AndroidSurfaceViewOverlay] while
+/// this video slot is visible on screen.
+class _AndroidSurfaceViewSlot extends StatefulWidget {
+  final PlatformVideoController controller;
+  final BoxFit fit;
+  final Alignment alignment;
+  final double? aspectRatio;
+  final Rect? videoRect;
+
+  const _AndroidSurfaceViewSlot({
+    required this.controller,
+    required this.fit,
+    required this.alignment,
+    required this.aspectRatio,
+    required this.videoRect,
+  });
+
+  @override
+  State<_AndroidSurfaceViewSlot> createState() =>
+      _AndroidSurfaceViewSlotState();
+}
+
+class _AndroidSurfaceViewSlotState extends State<_AndroidSurfaceViewSlot> {
+  bool _overlayAcquired = false;
+  bool _syncScheduled = false;
+  (int, int, int, int)? _lastViewport;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible && !_overlayAcquired) {
+      _overlayAcquired = true;
+      AndroidSurfaceViewOverlay.acquire();
+    } else if (!visible && _overlayAcquired) {
+      _overlayAcquired = false;
+      AndroidSurfaceViewOverlay.release();
+    }
+    _scheduleSync();
+  }
+
+  @override
+  void didUpdateWidget(_AndroidSurfaceViewSlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      _lastViewport = null;
+    }
+    _scheduleSync();
+  }
+
+  @override
+  void dispose() {
+    if (_overlayAcquired) {
+      _overlayAcquired = false;
+      AndroidSurfaceViewOverlay.release();
+    }
+    super.dispose();
+  }
+
+  void _scheduleSync() {
+    if (_syncScheduled) return;
+    _syncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncScheduled = false;
+      _syncViewport();
+    });
+  }
+
+  void _syncViewport() {
+    if (!mounted) return;
+    final renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox ||
+        !renderObject.hasSize ||
+        renderObject.size.isEmpty) {
+      return;
+    }
+    final containerSize = renderObject.size;
+    final origin = renderObject.localToGlobal(Offset.zero);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+
+    final Rect destination;
+    final videoRect = widget.videoRect;
+    if (videoRect != null && videoRect.width > 1.0 && videoRect.height > 1.0) {
+      final rawWidth = widget.aspectRatio == null
+          ? videoRect.width
+          : videoRect.height * widget.aspectRatio!;
+      final fitted = applyBoxFit(
+        widget.fit,
+        Size(rawWidth, videoRect.height),
+        containerSize,
+      );
+      destination = widget.alignment.inscribe(
+        fitted.destination,
+        Offset.zero & containerSize,
+      );
+    } else {
+      destination = Offset.zero & containerSize;
+    }
+
+    final left = ((origin.dx + destination.left) * dpr).round();
+    final top = ((origin.dy + destination.top) * dpr).round();
+    final width = (destination.width * dpr).round().clamp(1, 16384);
+    final height = (destination.height * dpr).round().clamp(1, 16384);
+    final viewport = (left, top, width, height);
+    if (viewport == _lastViewport) return;
+    _lastViewport = viewport;
+
+    unawaited(
+      widget.controller.setSurfaceViewport(
+        left: left,
+        top: top,
+        width: width,
+        height: height,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, _) {
+        _scheduleSync();
+        return const SizedBox.expand();
+      },
+    );
+  }
+}
 
 // --------------------------------------------------
 

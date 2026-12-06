@@ -3495,6 +3495,8 @@
     "tv_music_synced": "Synced",
     "tv_music_unlike": "Unlike",
     "tv_music_with_picture": "With picture",
+    "tv_native_surface_view": "TV Native Hardware Surface (SurfaceView)",
+    "tv_native_surface_view_desc": "Render single-room TV playback through an Android SurfaceView with direct hardware overlay to avoid 2K high-fps freezes on TV SoCs; software decoding, mirroring, and multiview fall back to texture output",
     "tv_no_areas": "No areas",
     "tv_no_followed_areas": "Hold OK (or press Menu) on an area in Areas to follow it, or open the area and press \"Follow\" at the top",
     "tv_no_history": "Nothing watched yet",
