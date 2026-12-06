@@ -89,6 +89,7 @@ const Map<String, Object> v3Defaults = {
   'preferResolutionCellular': '原画',
   'enableCodec': true,
   'playerCompatMode': false,
+  'tvNativeSurfaceView': true,
   'customPlayerOutput': false,
   'videoOutputDriver': 'gpu',
   'audioOutputDriver': 'auto',

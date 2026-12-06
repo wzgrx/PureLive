@@ -1697,6 +1697,15 @@ List<SettingsEntry> _build() {
       when: _android,
     )
     ..toggle(
+      'tv_native_surface_view',
+      'tv_native_surface_view',
+      Settings.tvNativeSurfaceView,
+      AppIcons.settingsHardwareDecoding,
+      desc: 'tv_native_surface_view_desc',
+      keywords: ['电视', 'SurfaceView', '硬解', '直通', '2K', 'MT9655'],
+      when: _android,
+    )
+    ..toggle(
       'rtx_vsr',
       'enable_rtx_vsr',
       Settings.enableRtxVsr,
@@ -2362,6 +2371,7 @@ const List<Setting<Object>> portraitSettings = [
 const List<Setting<Object>> kernelSettings = [
   Settings.enableCodec,
   Settings.playerCompatMode,
+  Settings.tvNativeSurfaceView,
   Settings.useHardStopOnExit,
   Settings.customPlayerOutput,
   Settings.videoOutputDriver,

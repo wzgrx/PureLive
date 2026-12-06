@@ -43,6 +43,22 @@ class AndroidVideoController extends PlatformVideoController {
   // Keep those values, but do not apply them ahead of the initial mpv options.
   bool _initialized = false;
 
+  /// Active mpv `vo` driver; may switch from `mediacodec_embed` to `gpu` when
+  /// playback falls back to software decoding.
+  late String _configuredVo = configuration.vo!;
+
+  /// Whether the native plugin created a genuine `SurfaceView` underlay for
+  /// this controller instead of a `SurfaceProducer`/`SurfaceTexture`.
+  bool _usingSurfaceView = false;
+
+  /// Physical size of the native `SurfaceView` when [_usingSurfaceView] is true.
+  /// Kept distinct from [rect] (decoded video display size) so aspect ratio
+  /// is preserved for `BoxFit`.
+  Size? _surfacePhysicalSize;
+
+  @override
+  bool get usesAndroidSurfaceView => _usingSurfaceView;
+
   NativePlayer get platform => player.platform as NativePlayer;
 
   /// Pure Live: asynchronous, so the UI isolate keeps drawing while mpv
@@ -71,15 +87,59 @@ class AndroidVideoController extends PlatformVideoController {
   /// Applies the latest binding while [lock] is held. Initialization also
   /// reconciles it: an early callback will not necessarily be emitted again.
   Future<void> _applySurface() async {
+    final surfaceWidth = _usingSurfaceView
+        ? (_surfacePhysicalSize?.width.toInt() ??
+              rect.value?.width.toInt() ??
+              1)
+        : (rect.value?.width.toInt() ?? 1);
+    final surfaceHeight = _usingSurfaceView
+        ? (_surfacePhysicalSize?.height.toInt() ??
+              rect.value?.height.toInt() ??
+              1)
+        : (rect.value?.height.toInt() ?? 1);
     final properties = resolveAndroidSurfaceProperties(
-      width: rect.value?.width.toInt() ?? 1,
-      height: rect.value?.height.toInt() ?? 1,
+      width: surfaceWidth,
+      height: surfaceHeight,
       wid: wid.value,
-      configuredVo: configuration.vo!,
+      configuredVo: _configuredVo,
       videoOutputEnabled: _videoOutputEnabled,
     );
     await setProperty('vo', 'null');
     await setProperties(properties);
+  }
+
+  @override
+  Future<void> setVideoOutputDriver(String vo) {
+    return lock.synchronized(() async {
+      if (_configuredVo == vo) return;
+      _configuredVo = vo;
+      if (!_initialized || _videoParamsDisposed) return;
+      await _applySurface();
+    });
+  }
+
+  @override
+  Future<void> setSurfaceViewport({
+    required int left,
+    required int top,
+    required int width,
+    required int height,
+  }) async {
+    if (!_usingSurfaceView || _videoParamsDisposed) return;
+    try {
+      final handle = await player.handle;
+      if (_videoParamsDisposed) return;
+      await _channel.invokeMethod('VideoOutputManager.SetSurfaceViewport', {
+        'handle': handle.toString(),
+        'left': left.toString(),
+        'top': top.toString(),
+        'width': width.toString(),
+        'height': height.toString(),
+      });
+    } catch (error, stackTrace) {
+      debugPrint('media_kit: SurfaceView viewport update failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
   }
 
   /// Updates dimensions without resetting the output driver when Flutter kept
@@ -155,6 +215,21 @@ class AndroidVideoController extends PlatformVideoController {
           height == rect.value?.height.toInt();
       if (isSame) return;
 
+      if (_usingSurfaceView) {
+        // MediaCodec directly owns the SurfaceView BufferQueue dimensions.
+        // Only publish decoded video dimensions for Flutter BoxFit geometry.
+        rect.value = Rect.fromLTWH(
+          0.0,
+          0.0,
+          width.toDouble(),
+          height.toDouble(),
+        );
+        if (!waitUntilFirstFrameRenderedCompleter.isCompleted) {
+          waitUntilFirstFrameRenderedCompleter.complete();
+        }
+        return;
+      }
+
       // Surface-size IPC is independent from mpv's WID/vo/vid transaction.
       // Keeping this vendor MethodChannel await inside [lock] meant one delayed
       // Android reply could prevent the headphone action from ever acquiring
@@ -229,10 +304,13 @@ class AndroidVideoController extends PlatformVideoController {
     // Store the [VideoController] in the [_controllers].
     _controllers[handle] = controller;
 
-    await _channel.invokeMethod('VideoOutputManager.Create', {
-      'handle': handle.toString(),
-      'enableSurfaceProducer': configuration.enableAndroidSurfaceProducer,
-    });
+    final createdSurfaceView = await _channel
+        .invokeMethod<bool>('VideoOutputManager.Create', {
+          'handle': handle.toString(),
+          'enableSurfaceProducer': configuration.enableAndroidSurfaceProducer,
+          'useSurfaceView': configuration.useAndroidSurfaceView,
+        });
+    controller._usingSurfaceView = createdSurfaceView == true;
 
     await controller.lock.synchronized(() async {
       await controller.setProperties({
@@ -276,7 +354,23 @@ class AndroidVideoController extends PlatformVideoController {
     _videoParamsDisposed = true;
     await videoParamsSubscription?.cancel();
     await _videoParamsResizeQueue;
-    await lock.synchronized(() => _initialized = false);
+    try {
+      await lock
+          .synchronized(() async {
+            final wasInitialized = _initialized;
+            _initialized = false;
+            if (wasInitialized) {
+              // Detach vo and wid before releasing the Android Surface so
+              // hardware decoders (MediaCodec / DispLink) never outlive the
+              // BufferQueue and leak VDEC resources.
+              await setProperty('vo', 'null');
+              await setProperty('wid', '0');
+            }
+          })
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {
+      _initialized = false;
+    }
     wid.removeListener(widListener);
     super.dispose();
     wid.dispose();
@@ -313,8 +407,20 @@ class AndroidVideoController extends PlatformVideoController {
                 final int wid = call.arguments['wid'];
                 final controller = _controllers[handle];
                 if (controller == null) break;
-                final previousRect = controller.rect.value;
                 final bindingChanged = controller.wid.value != wid;
+                if (controller._usingSurfaceView) {
+                  final previousSurfaceSize = controller._surfacePhysicalSize;
+                  controller._surfacePhysicalSize = rect.size;
+                  controller.rect.value ??= rect;
+                  controller.id.value = id;
+                  if (bindingChanged) {
+                    controller.wid.value = wid;
+                  } else if (previousSurfaceSize != rect.size) {
+                    await controller._updateSurfaceGeometry(rect);
+                  }
+                  break;
+                }
+                final previousRect = controller.rect.value;
                 final geometryChanged = previousRect != rect;
                 controller.rect.value = rect;
                 controller.id.value = id;

@@ -143,3 +143,32 @@ mailbox先完整分配替换槽再提交；失败保留旧槽、fence和尺寸�
 ### 实际纹理尺寸与描述符一致
 
 失败分配保留要求先用请求width/height分配替换mailbox，成功后才提交renderer尺寸；不能用旧width_/height_分配却向Flutter报告新尺寸。windows/tests/renderer_dimensions_test.cc以D3D11 WARP读取真实texture GetDesc，覆盖成功resize、非法尺寸失败保留、再次resize。保留GPU输出及原硬件解码偏好；不含私有软件输出强制实验或直接纹理指针实验。Flutter GetGraphicsAdapter的自有引用由ComPtr::Attach接管并释放。
+
+## Android native SurfaceView underlay (TV direct hardware overlay)
+
+On Android TV SoCs such as MediaTek MT9655 (Android 14), binding MediaCodec
+(`vo=mediacodec_embed`) to Flutter's `SurfaceProducer` (`ImageReader`, `maxImages=7`)
+or `SurfaceTexture` forces `C2MtkVdecTv` onto `hwRender:0, gdec:1`, which deadlocks
+on 2K high-fps streams (e.g. 2560×1440@90fps) when all 7 BufferQueue slots fill and
+leaks VDEC instances (`ENOMEM / -12`) until force-stop.
+
+`VideoControllerConfiguration.useAndroidSurfaceView` (opt-in, default `false`)
+adds an Android `NativeSurfaceViewHost` managed via `ActivityAware` in
+`MediaKitVideoPlugin`:
+
+- Places an opaque black underlay `FrameLayout` at index 0 of `android.R.id.content`
+  behind a transparent `FlutterSurfaceView` (`TransparencyMode.transparent` on TV),
+  with an independent `SurfaceView` per active player handle so room switches never
+  collide on `ANativeWindow` producer ownership.
+- Passes the real `SurfaceView` `Surface` JNI global ref directly as mpv `--wid`
+  with `vo=mediacodec_embed` + `hwdec=mediacodec`, enabling `hwRender:1, gdec:0`
+  and `DispLinkClient` hardware direct overlay while Flutter UI and danmaku
+  composite transparently above via `FlutterSurfaceView`.
+- Synchronizes `BoxFit` viewport bounds in physical pixels via
+  `VideoOutputManager.SetSurfaceViewport`, tracks visibility through
+  `AndroidSurfaceViewOverlay` (deferring ancestor notifications to post-frame
+  callbacks when called during build/dispose passes) + `TickerMode`, supports
+  dynamic `setVideoOutputDriver` (`mediacodec_embed` → `gpu`) for software
+  fallback, and explicitly detaches `vo=null` / `wid=0` before
+  `VideoOutputManager.Dispose`.
+

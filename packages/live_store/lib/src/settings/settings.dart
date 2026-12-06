@@ -434,6 +434,10 @@ abstract final class Settings {
   /// Compatibility output.
   static const playerCompatMode = BoolSetting('playerCompatMode', section: 'player', defaultValue: false);
 
+  /// Android TV native `SurfaceView` direct hardware overlay (`mediacodec_embed`
+  /// on a dedicated underlay `SurfaceView` behind transparent `FlutterSurfaceView`).
+  static const tvNativeSurfaceView = BoolSetting('tvNativeSurfaceView', section: 'player', defaultValue: true);
+
   /// Custom mpv outputs.
   static const customPlayerOutput = BoolSetting('customPlayerOutput', section: 'player', defaultValue: false);
 
@@ -2285,6 +2289,7 @@ abstract final class Settings {
     preferredVideoCodec,
     bilibiliPreferRaw,
     playerCompatMode,
+    tvNativeSurfaceView,
     customPlayerOutput,
     videoOutputDriver,
     audioOutputDriver,

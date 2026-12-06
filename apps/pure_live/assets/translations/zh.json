@@ -3494,6 +3494,8 @@
     "tv_music_synced": "已同步",
     "tv_music_unlike": "取消喜欢",
     "tv_music_with_picture": "显示画面",
+    "tv_native_surface_view": "电视原生硬解直通（SurfaceView）",
+    "tv_native_surface_view_desc": "电视单画面播放时使用原生 SurfaceView 与硬件直通输出，避免部分芯片（如 MT9655）2K 高帧率卡死；软解、镜像与多画面自动回退纹理模式",
     "tv_no_areas": "没有分区",
     "tv_no_followed_areas": "在分区页对分区长按 OK（或按菜单键）关注，或打开分区后按顶上的“关注”",
     "tv_no_history": "暂无观看记录",
