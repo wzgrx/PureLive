@@ -91,6 +91,10 @@ class _RoomReplayTransportState extends State<RoomReplayTransport> {
       final preview = widget.scrub.preview;
       final value = (preview?.target ?? archive.position).inMilliseconds.toDouble().clamp(0.0, max > 0 ? max : 1.0);
       final ink = context.textStyles.t12.copyWith(color: OnVideoColors.foreground);
+      final directional = MediaQuery.navigationModeOf(context) == NavigationMode.directional;
+      Widget focusWrap(Widget child) => directional
+          ? FocusRing(color: OnVideoColors.foreground, gap: 0, borderRadius: BorderRadius.circular(18), child: child)
+          : child;
       return DecoratedBox(
         key: const ValueKey('room-replay-transport'),
         decoration: BoxDecoration(
@@ -123,16 +127,18 @@ class _RoomReplayTransportState extends State<RoomReplayTransport> {
                 height: 48,
                 child: Row(
                   children: [
-                    IconButton(
-                      tooltip: i18n('archive_rewind'),
-                      icon: const Icon(AppIcons.vodRewind, color: OnVideoColors.foreground),
-                      onPressed: archive.busy
-                          ? null
-                          : () {
-                              widget.scrub.cancel();
-                              widget.onInteract();
-                              unawaited(archive.seek(archive.position - const Duration(seconds: 10)));
-                            },
+                    focusWrap(
+                      IconButton(
+                        tooltip: i18n('archive_rewind'),
+                        icon: const Icon(AppIcons.vodRewind, color: OnVideoColors.foreground),
+                        onPressed: archive.busy
+                            ? null
+                            : () {
+                                widget.scrub.cancel();
+                                widget.onInteract();
+                                unawaited(archive.seek(archive.position - const Duration(seconds: 10)));
+                              },
+                      ),
                     ),
                     Expanded(
                       child: LayoutBuilder(
@@ -171,16 +177,18 @@ class _RoomReplayTransportState extends State<RoomReplayTransport> {
                         ),
                       ),
                     ),
-                    IconButton(
-                      tooltip: i18n('archive_forward'),
-                      icon: const Icon(AppIcons.vodForward, color: OnVideoColors.foreground),
-                      onPressed: archive.busy
-                          ? null
-                          : () {
-                              widget.scrub.cancel();
-                              widget.onInteract();
-                              unawaited(archive.seek(archive.position + const Duration(seconds: 10)));
-                            },
+                    focusWrap(
+                      IconButton(
+                        tooltip: i18n('archive_forward'),
+                        icon: const Icon(AppIcons.vodForward, color: OnVideoColors.foreground),
+                        onPressed: archive.busy
+                            ? null
+                            : () {
+                                widget.scrub.cancel();
+                                widget.onInteract();
+                                unawaited(archive.seek(archive.position + const Duration(seconds: 10)));
+                              },
+                      ),
                     ),
                   ],
                 ),
@@ -211,27 +219,38 @@ class RoomReplayActions extends StatelessWidget {
   Widget _content(BuildContext context) {
     final archive = controller.archive;
     final style = onVideo ? context.textStyles.t12.copyWith(color: OnVideoColors.foreground) : context.textStyles.t12;
+    final directional = MediaQuery.navigationModeOf(context) == NavigationMode.directional;
+    final ringColor = onVideo ? OnVideoColors.foreground : Theme.of(context).colorScheme.primary;
+    Widget focusWrap(Widget child) => directional
+        ? FocusRing(color: ringColor, gap: 0, borderRadius: BorderRadius.circular(18), child: child)
+        : child;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          TextButton(
-            key: const ValueKey('archive-rate'),
-            onPressed: archive == null || archive.busy
-                ? null
-                : () => RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.archiveRate),
-            child: Text('${i18n('archive_rate_short')} ${archiveRateLabel(archive?.rate ?? 1)}', style: style),
+          focusWrap(
+            TextButton(
+              key: const ValueKey('archive-rate'),
+              onPressed: archive == null || archive.busy
+                  ? null
+                  : () => RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.archiveRate),
+              child: Text('${i18n('archive_rate_short')} ${archiveRateLabel(archive?.rate ?? 1)}', style: style),
+            ),
           ),
-          TextButton(
-            key: const ValueKey('archive-catalog'),
-            onPressed: () => RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.archiveCatalog),
-            child: Text(i18n('archive_scenes'), style: style),
+          focusWrap(
+            TextButton(
+              key: const ValueKey('archive-catalog'),
+              onPressed: () => RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.archiveCatalog),
+              child: Text(i18n('archive_scenes'), style: style),
+            ),
           ),
           if (controller.canReturnToLive)
-            TextButton(
-              key: const ValueKey('archive-return-live'),
-              onPressed: archive?.busy == true ? null : () => unawaited(controller.leaveArchive()),
-              child: Text(i18n('archive_return_live'), style: style),
+            focusWrap(
+              TextButton(
+                key: const ValueKey('archive-return-live'),
+                onPressed: archive?.busy == true ? null : () => unawaited(controller.leaveArchive()),
+                child: Text(i18n('archive_return_live'), style: style),
+              ),
             ),
         ],
       ),
@@ -339,6 +358,11 @@ class RoomReplayLibrary extends StatelessWidget {
     if (selection == null) return const SizedBox.shrink();
     final tv = MediaQuery.navigationModeOf(context) == NavigationMode.directional;
     final parts = archive?.segments ?? const <ArchiveVideo>[];
+    final activePart = parts.indexWhere((part) => part.id == archive?.video?.id);
+    final autofocusPart = activePart >= 0 ? activePart : 0;
+    final recordings = selection.recordings.isEmpty ? [selection.recording] : selection.recordings;
+    final firstSwitchable = recordings.indexWhere((item) => item.id != selection.recording.id);
+    final autofocusRecording = firstSwitchable >= 0 ? firstSwitchable : 0;
     final list = ListView(
       key: const ValueKey('room-replay-library'),
       padding: const EdgeInsets.all(16),
@@ -348,7 +372,7 @@ class RoomReplayLibrary extends StatelessWidget {
           for (var i = 0; i < parts.length; i++)
             ListTile(
               key: ValueKey('archive-part-${parts[i].id}'),
-              autofocus: tv && parts[i].id == archive?.video?.id,
+              autofocus: tv && i == autofocusPart,
               selected: parts[i].id == archive?.video?.id,
               leading: Text('${i + 1}'.padLeft(2, '0'), style: context.textStyles.t14),
               title: Text(
@@ -367,11 +391,13 @@ class RoomReplayLibrary extends StatelessWidget {
           const SizedBox(height: 16),
         ],
         Text(i18n('archive_creator_replays'), style: context.textStyles.t14),
-        for (final item in selection.recordings.isEmpty ? [selection.recording] : selection.recordings)
+        for (final (i, item) in recordings.indexed)
           ArchiveRecordingTile(
             key: ValueKey('archive-related-${item.id}'),
             recording: item,
             tv: tv,
+            autofocus: tv && parts.length <= 1 && i == autofocusRecording,
+            selected: item.id == selection.recording.id,
             onTap: archive?.busy == true || item.id == selection.recording.id
                 ? null
                 : () {

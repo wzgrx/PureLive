@@ -1,7 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:live_core/live_core.dart';
+import 'package:live_media/live_media.dart';
 import 'package:live_player/live_player.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -108,7 +110,7 @@ void main() {
       expect(ignored.preferredHardwareDecoder, old.preferredHardwareDecoder);
     }
     expect(const MpvEngineConfig(platform: MpvPlatform.linux).videoOutput, 'libmpv');
-    expect(const MpvEngineConfig(platform: MpvPlatform.linux).preferredHardwareDecoder, 'auto-copy');
+    expect(const MpvEngineConfig(platform: MpvPlatform.linux).preferredHardwareDecoder, 'vaapi,auto-copy');
     expect(
       const MpvEngineConfig(platform: MpvPlatform.linux, standaloneWindow: true).preferredHardwareDecoder,
       'auto-safe',
@@ -129,5 +131,39 @@ void main() {
       ).reportsEmbeddedFrames,
       isFalse,
     );
+  });
+
+  testWidgets('337 LiveVideoView renders standalone mpv placeholder when standalone window is active', (tester) async {
+    final controller = _Controller();
+    final engine = await MpvEngine.create(
+      config: const MpvEngineConfig(platform: MpvPlatform.linux, standaloneWindow: true),
+      createPlayer: _Player.new,
+      createVideoController: (_, _) => controller,
+    );
+    final session = PlaybackSession(engine: () async => engine, opener: MediaOpener());
+    addTearDown(() async {
+      await session.dispose();
+      controller.frameRevision.dispose();
+    });
+    await session.open(
+      PlaybackRequest(
+        site: SiteIds.bilibili,
+        plan: PlaybackPlan.of(LivePlayUrlResolution.lines(const [LivePlayLine('https://example.invalid/live.flv')])),
+      ),
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: LiveVideoView(session: session),
+      ),
+    );
+    expect(find.byKey(const ValueKey('standalone-mpv-placeholder')), findsOneWidget);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: LiveVideoView(session: session, standalonePlaceholder: (_) => const Text('custom-standalone-ui')),
+      ),
+    );
+    expect(find.text('custom-standalone-ui'), findsOneWidget);
   });
 }

@@ -64,6 +64,7 @@ class _ArchiveRateDialogState extends State<ArchiveRateDialog> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final size = MediaQuery.sizeOf(context);
+      final tv = MediaQuery.navigationModeOf(context) == NavigationMode.directional;
       final available = widget.embedded && constraints.hasBoundedHeight
           ? constraints.maxHeight
           : size.height - MediaQuery.viewInsetsOf(context).vertical - 48;
@@ -114,6 +115,7 @@ class _ArchiveRateDialogState extends State<ArchiveRateDialog> {
                               selected: rate == widget.rate,
                               child: OutlinedButton(
                                 key: ValueKey('archive-rate-$rate'),
+                                autofocus: tv && rate == widget.rate,
                                 style: OutlinedButton.styleFrom(
                                   textStyle: labelStyle,
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
@@ -214,7 +216,12 @@ class _ArchiveRateDialogState extends State<ArchiveRateDialog> {
                 footer,
               ],
             );
-      if (widget.embedded) return SizedBox.expand(child: panel);
+      if (widget.embedded) {
+        return FocusScope(
+          autofocus: tv,
+          child: SizedBox.expand(child: panel),
+        );
+      }
       return Dialog(
         insetPadding: const EdgeInsets.all(12),
         child: ConstrainedBox(

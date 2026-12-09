@@ -118,7 +118,7 @@ final class MpvEngine
           capabilities = refreshMpvHardwareCapabilitiesForLibrary(native.nativeLibraryPath);
         }
         report('configure-live');
-        for (final MapEntry(:key, :value) in resolved.liveProperties.entries) {
+        for (final MapEntry(:key, :value) in resolved.livePropertiesFor(capabilities: capabilities).entries) {
           await native.setPropertyAsync(key, value);
         }
       }
@@ -183,7 +183,7 @@ final class MpvEngine
     bool stillCurrent() => !_disposed && _hasSource && current == _diagnosticOpens;
     try {
       await _setProperty('cache-on-disk', enabled ? 'yes' : 'no');
-      if (!enabled && stillCurrent()) await _setProperty('cache-secs', '6');
+      if (!enabled && stillCurrent()) await _setProperty('cache-secs', '${config.effectiveCacheSecs}');
     } on Object {
       if (!enabled && stillCurrent()) {
         // If the native write guard cannot be applied, stop this file before
@@ -334,19 +334,32 @@ final class MpvEngine
       _trace('configure-open');
       final software = media.decoder == DecoderMode.software;
       final decoder = config.hwdecFor(software: software, capabilities: _capabilities);
-      if (config.useAndroidSurfaceView) {
-        // `mediacodec_embed` only displays hardware MediaCodec frames; switch
-        // to `gpu` on the same SurfaceView when falling back to software.
-        final targetVo = software ? 'gpu' : 'mediacodec_embed';
-        await controller.setVideoOutputDriver(targetVo);
-        _trace('video-policy hwdec=$decoder vo=$targetVo surfaceView=true');
-      } else if (config.platform == MpvPlatform.android) {
-        _trace('video-policy hwdec=$decoder vo=${config.videoOutput ?? 'default'} surfaceView=false');
+      if (_android) {
+        final native = player.platform;
+        if (native is NativePlayer) {
+          await native.waitForPlayerInitialization;
+          await native.waitForVideoControllerInitializationIfAttached;
+        }
+        if (controller.usesAndroidSurfaceView) {
+          // `mediacodec_embed` only displays hardware MediaCodec frames; switch
+          // to `gpu` on the same SurfaceView when falling back to software.
+          final targetVo = software ? 'gpu' : 'mediacodec_embed';
+          if (software) {
+            await _setProperty('gpu-context', 'android');
+            await _setProperty('gpu-api', 'opengl');
+          }
+          await controller.setVideoOutputDriver(targetVo);
+          _trace('video-policy hwdec=$decoder vo=$targetVo surfaceView=true');
+        } else {
+          final fallback = config.useAndroidSurfaceView ? ' fallback=true' : '';
+          final effectiveVo = config.useAndroidSurfaceView ? 'gpu' : (config.videoOutput ?? 'default');
+          _trace('video-policy hwdec=$decoder vo=$effectiveVo surfaceView=false$fallback');
+        }
       }
       // A reused engine must not carry a previous live cache into VOD.
       // Keep receiving a live source while its viewer is behind the live
       // edge. A short forward window would stop ingest during a long rewind.
-      await _setProperty('cache-secs', diskRewind ? '86400' : '6');
+      await _setProperty('cache-secs', diskRewind ? '86400' : '${config.effectiveCacheSecs}');
       await _setProperty('cache-on-disk', diskRewind ? 'yes' : 'no');
       if (diskRewind) {
         await _setProperty('demuxer-cache-dir', Directory.systemTemp.path);

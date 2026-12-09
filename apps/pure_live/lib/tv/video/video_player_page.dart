@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
@@ -20,6 +19,7 @@ import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
 import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/tv/room/tv_live_play_page.dart' show tvEngineConfig;
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/video/video_comments.dart';
 import 'package:pure_live/tv/video/video_source.dart';
@@ -102,30 +102,52 @@ class TvVideoPlayerPage extends ConsumerStatefulWidget {
 }
 
 class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
-  late final PlaybackSession _session = ref.read(playbackSessionFactoryProvider)(
-    config: _videoEngineConfig(ref.read(storeProvider).settings, television: ref.read(televisionDeviceProvider)),
-  );
+  late PlaybackSession _session;
+  MpvEngineConfig? _sessionConfig;
+  StreamSubscription<bool>? _mirrorSubscription;
+  Future<void> _previousClose = Future<void>.value();
 
-  static MpvEngineConfig _videoEngineConfig(SettingsStore settings, {required bool television}) => MpvEngineConfig(
-    platform: mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux,
-    hardwareDecoding: settings.get(Settings.enableCodec),
-    customOutput: settings.get(Settings.customPlayerOutput),
-    standaloneWindow: settings.get(Settings.standaloneMpvWindow),
-    videoOutputDriver: settings.get(Settings.videoOutputDriver),
-    hardwareDecoder: settings.get(Settings.videoHardwareDecoder),
-    audioOutputDriver: settings.get(Settings.audioOutputDriver),
-    androidCompatibility: settings.get(Settings.playerCompatMode),
-    androidSurfaceView:
-        television &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        settings.get(Settings.tvNativeSurfaceView) &&
-        settings.get(Settings.enableCodec) &&
-        (!settings.get(Settings.customPlayerOutput) || settings.get(Settings.videoHardwareDecoder) != 'no') &&
-        !settings.get(Settings.videoMirror) &&
-        (!settings.get(Settings.customPlayerOutput) || settings.get(Settings.videoOutputDriver) == 'mediacodec_embed'),
-    rtxVideoSuperResolution: settings.get(Settings.enableRtxVsr),
-    volumeGainDb: settings.get(Settings.volumeBoostDb),
-  );
+  PlaybackSession _createSession() {
+    final config = _sessionConfig = tvEngineConfig(
+      ref.read(storeProvider).settings,
+      allowLiveRewind: false,
+      television: ref.read(televisionDeviceProvider),
+    );
+    return ref.read(playbackSessionFactoryProvider)(config: config);
+  }
+
+  static bool _sessionUsesAndroidSurfaceView(PlaybackSession session, MpvEngineConfig? config) {
+    if (config == null || !config.useAndroidSurfaceView) return false;
+    final engine = session.engine;
+    return engine is! MpvEngine || engine.controller.usesAndroidSurfaceView;
+  }
+
+  void _recreateSessionAtCurrentPosition() {
+    final resume = _session.state.position;
+    final previous = _session;
+    unawaited(_states?.cancel());
+    final release = previous.waitForResourceRelease().catchError((Object _) {});
+    _previousClose = release;
+    TvWallpaperVideo.trackCleanup(release);
+    setState(() {
+      _session = _createSession();
+      _states = _session.states.listen(_stateChanged);
+    });
+    unawaited(_open(start: resume > Duration.zero ? resume : null));
+  }
+
+  void _onVideoMirrorChanged(bool mirrored) {
+    if (!mounted || !mirrored || !_sessionUsesAndroidSurfaceView(_session, _sessionConfig)) return;
+    _recreateSessionAtCurrentPosition();
+  }
+
+  Future<void> _switchToEmbeddedPlayback() async {
+    if (!mounted) return;
+    await ref.read(storeProvider).settings.set(Settings.standaloneMpvWindow, false);
+    if (!mounted) return;
+    _recreateSessionAtCurrentPosition();
+  }
+
   late final VideoSource _source = ref.read(videoSourceProvider);
   late final VideoStore _store = ref.read(videoStoreProvider);
   late int _index = widget.index;
@@ -165,11 +187,18 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
   @override
   void initState() {
     super.initState();
+    _session = _createSession();
     _wallpaperReady = TvWallpaperVideo.hold();
     unawaited(yieldMusicToOtherPlayback(ref));
     _danmakuOn = _store.prefs.danmaku;
     _subtitlesOn = _store.prefs.subtitles;
     _states = _session.states.listen(_stateChanged);
+    _mirrorSubscription = ref
+        .read(storeProvider)
+        .settings
+        .watch(Settings.videoMirror)
+        .distinct()
+        .listen(_onVideoMirrorChanged);
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _onTick());
     _report = Timer.periodic(tvVideoReportEvery, (_) => unawaited(_record()));
     unawaited(_open(start: widget.start));
@@ -182,6 +211,8 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
     _hide?.cancel();
     _tick?.cancel();
     _report?.cancel();
+    unawaited(_mirrorSubscription?.cancel());
+    _mirrorSubscription = null;
     unawaited(_states?.cancel());
     unawaited(TvWallpaperVideo.releaseAfter(_session.waitForResourceRelease()));
     unawaited(_flying.close());
@@ -195,7 +226,10 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
 
   Future<void> _open({Duration? start}) async {
     final revision = ++_openRevision;
-    await _wallpaperReady;
+    await Future.wait<void>([
+      _wallpaperReady,
+      _previousClose.catchError((Object _) {}).timeout(const Duration(milliseconds: 1500), onTimeout: () {}),
+    ]);
     if (!mounted || revision != _openRevision) return;
     final item = _item;
     setState(() {
@@ -209,15 +243,16 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
     });
     try {
       final streams = await _source.streams(item, qn: _qn);
-      if (!mounted || item != _item) return;
+      if (!mounted || revision != _openRevision || item != _item) return;
       final resume = start ?? _resumeOf(item);
       final (:plan, :audio) = videoPlanOf(streams, _qn, start: resume);
       setState(() => _streams = streams);
       await _session.open(PlaybackRequest(site: vodSite, plan: plan, audio: audio));
+      if (!mounted || revision != _openRevision) return;
       if (_rate != 1) await _session.setRate(_rate);
       unawaited(_loadInfo(item));
     } on Object catch (error) {
-      if (mounted) setState(() => _error = error);
+      if (mounted && revision == _openRevision) setState(() => _error = error);
     }
   }
 
@@ -521,7 +556,57 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              LiveVideoView(session: _session, mirrored: watchSetting(ref, Settings.videoMirror)),
+              LiveVideoView(
+                session: _session,
+                mirrored: watchSetting(ref, Settings.videoMirror),
+                standalonePlaceholder: (context) => Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(scale.px(24)),
+                    child: DecoratedBox(
+                      key: const ValueKey('standalone-mpv-placeholder'),
+                      decoration: BoxDecoration(
+                        color: OnVideoColors.panel,
+                        borderRadius: BorderRadius.circular(scale.px(14)),
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: scale.px(24), vertical: scale.px(20)),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              i18nOr(
+                                'standalone_mpv_active_title',
+                                i18nChinese ? '已在独立 mpv 窗口中播放' : 'Playing in standalone mpv window',
+                              ),
+                              textAlign: TextAlign.center,
+                              style: scale.font(TvTextSize.heading, color: OnVideoColors.foreground),
+                            ),
+                            SizedBox(height: scale.px(8)),
+                            Text(
+                              i18nOr(
+                                'standalone_mpv_active_hint',
+                                i18nChinese ? '视频画面由独立 mpv 窗口渲染；应用内控制与弹幕列表仍可正常使用。' : 'Video is rendered in the standalone mpv window. In-app controls and chat remain available.',
+                              ),
+                              textAlign: TextAlign.center,
+                              style: scale.font(TvTextSize.small, color: OnVideoColors.secondary),
+                            ),
+                            SizedBox(height: scale.px(16)),
+                            TvButton(
+                              key: const ValueKey('standalone-mpv-switch-embedded'),
+                              small: true,
+                              label: i18nOr(
+                                'standalone_mpv_switch_embedded',
+                                i18nChinese ? '切回内嵌播放' : 'Switch back to embedded',
+                              ),
+                              onTap: () => unawaited(_switchToEmbeddedPlayback()),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               StyledDanmakuOverlay(
                 messages: _flying.stream,
                 retractions: _retractions.stream,
