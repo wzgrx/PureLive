@@ -108,16 +108,20 @@ public class NativeSurfaceViewHost {
             Log.w(TAG, "Cannot create SurfaceView output without an active Activity; falling back.");
             return false;
         }
+        final SurfaceViewOutput output;
         synchronized (lock) {
             if (outputs.containsKey(handle)) {
                 return true;
             }
             Log.i(TAG, String.format(Locale.ENGLISH, "Android video output rendering path: SurfaceView (handle=%d)", handle));
-            final SurfaceViewOutput output = new SurfaceViewOutput(this, handle, callback);
+            output = new SurfaceViewOutput(this, handle, callback);
             outputs.put(handle, output);
-            runOnMainThread(() -> attachOutput(activity, output));
-            return true;
         }
+        // Always post asynchronously outside locks so VideoOutputManager.Create
+        // resolves on Dart's MethodChannel before SurfaceHolder callbacks can
+        // emit VideoOutput.Resize.
+        mainHandler.post(() -> attachOutput(activity, output));
+        return true;
     }
 
     public boolean hasOutput(long handle) {
@@ -314,7 +318,6 @@ public class NativeSurfaceViewHost {
         private int lastHeight = 1;
 
         private boolean visible = true;
-        private boolean mirrored = false;
         private boolean hasViewport = false;
         private int viewportLeft = 0;
         private int viewportTop = 0;
@@ -341,7 +344,10 @@ public class NativeSurfaceViewHost {
             view.setFocusable(false);
             view.setFocusableInTouchMode(false);
             view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            view.setScaleX(mirrored ? -1.0f : 1.0f);
+            // Do not call SurfaceView.setScaleX(-1f): Android hardware punch-hole
+            // SurfaceView layers do not flip MediaCodec video pixels reliably and
+            // can misalign/clip on TV SoCs. Runtime mirroring falls back to the
+            // Flutter SurfaceProducer path at the session layer.
             view.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
             view.getHolder().addCallback(this);
             surfaceView = view;
@@ -352,6 +358,19 @@ public class NativeSurfaceViewHost {
             if (disposed) {
                 return;
             }
+            if (!visible) {
+                // Preserve the last valid viewport geometry while hidden so returning
+                // to the route restores directly without 1x1 surface churn.
+                if (!this.visible) {
+                    return;
+                }
+                this.visible = false;
+                final SurfaceView view = surfaceView;
+                if (view != null) {
+                    view.setVisibility(View.INVISIBLE);
+                }
+                return;
+            }
             final int clampedWidth = Math.max(1, width);
             final int clampedHeight = Math.max(1, height);
             if (hasViewport
@@ -359,12 +378,10 @@ public class NativeSurfaceViewHost {
                     && viewportTop == top
                     && viewportWidth == clampedWidth
                     && viewportHeight == clampedHeight
-                    && this.visible == visible
-                    && this.mirrored == mirrored) {
+                    && this.visible) {
                 return;
             }
-            this.visible = visible;
-            this.mirrored = mirrored;
+            this.visible = true;
             hasViewport = true;
             viewportLeft = left;
             viewportTop = top;
@@ -373,8 +390,7 @@ public class NativeSurfaceViewHost {
             final SurfaceView view = surfaceView;
             if (view != null) {
                 view.setLayoutParams(buildLayoutParams());
-                view.setScaleX(mirrored ? -1.0f : 1.0f);
-                view.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+                view.setVisibility(View.VISIBLE);
             }
         }
 

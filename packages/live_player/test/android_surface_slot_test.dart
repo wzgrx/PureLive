@@ -209,4 +209,57 @@ void main() {
       await tester.pump();
     }
   });
+
+  testWidgets('339 caches devicePixelRatio in didChangeDependencies and stops re-arming while hidden', (tester) async {
+    final controller = _Controller();
+    addTearDown(controller.dispose);
+    final dpr = ValueNotifier<double>(2);
+    final visible = ValueNotifier<bool>(true);
+    final tick = ValueNotifier<int>(0);
+    addTearDown(dpr.dispose);
+    addTearDown(visible.dispose);
+    addTearDown(tick.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: ValueListenableBuilder<double>(
+          valueListenable: dpr,
+          builder: (_, ratio, _) => MediaQuery(
+            data: MediaQueryData(size: const Size(800, 600), devicePixelRatio: ratio),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: visible,
+              builder: (_, enabled, _) => TickerMode(
+                enabled: enabled,
+                child: ValueListenableBuilder<int>(
+                  valueListenable: tick,
+                  builder: (_, _, _) => Center(child: SizedBox(width: 200, height: 100, child: _slot(controller))),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(controller.calls.last.width, 400);
+    expect(controller.calls.last.height, 200);
+    dpr.value = 3;
+    await tester.pump();
+    await tester.pump();
+    expect(controller.calls.last.width, 600);
+    expect(controller.calls.last.height, 300);
+    visible.value = false;
+    await tester.pump();
+    await tester.pump();
+    final hiddenCount = controller.calls.length;
+    expect(controller.calls.last.visible, isFalse);
+    // Subsequent unrelated frames while hidden must not re-arm viewport publishing.
+    tick.value = 1;
+    await tester.pump();
+    tick.value = 2;
+    await tester.pump();
+    expect(controller.calls.length, hiddenCount);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }

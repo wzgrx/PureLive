@@ -109,9 +109,79 @@ class _PlaybackInfoPanelState extends State<PlaybackInfoPanel> {
     downloadBytesPerSecond: _stats == null ? null : _downloadAverage,
   );
 
+  String _copyText(PlaybackInfo info) {
+    final stats = _stats;
+    final audioOnly = _room.session.state.audioOnly;
+    final requested = stats?.requestedHardwareDecoder;
+    final lines = <String>[
+      info.copyText,
+      if (stats?.videoOutput case final vo?)
+        '${i18nOr('playback_info_video_output', i18nChinese ? '视频输出' : 'Video output')}: $vo',
+      if (stats?.gpuContext case final gpuContext?)
+        '${i18nOr('playback_info_gpu_context', i18nChinese ? '图形上下文' : 'GPU context')}: $gpuContext',
+      if (!audioOnly && stats?.hardwareDecodeStatus == HardwareDecodeStatus.fallbackToSoftware && requested != null)
+        i18nOr(
+          'playback_info_hwdec_fallback',
+          i18nChinese
+              ? '硬件解码已回退为软件解码（请求：$requested）'
+              : 'Hardware decoding fell back to software (requested: $requested)',
+          args: {'requested': requested},
+        ),
+    ];
+    return lines.join('\n');
+  }
+
+  List<({String text, bool warning})> _diagnosticLines(PlaybackStats? stats) {
+    if (stats == null) return const [];
+    final audioOnly = _room.session.state.audioOnly;
+    final outputParts = <String>[
+      if (stats.videoOutput case final vo?)
+        '${i18nOr('playback_info_video_output', i18nChinese ? '视频输出' : 'Video output')} $vo',
+      ?stats.gpuContext,
+    ];
+    final requested = stats.requestedHardwareDecoder;
+    final statusLine = audioOnly
+        ? null
+        : switch (stats.hardwareDecodeStatus) {
+            HardwareDecodeStatus.zeroCopy => (
+              text: i18nOr('playback_info_hwdec_zero_copy', i18nChinese ? '硬件直通（零拷贝）' : 'Hardware direct (zero-copy)'),
+              warning: false,
+            ),
+            HardwareDecodeStatus.copy => (
+              text: i18nOr('playback_info_hwdec_copy', i18nChinese ? '硬件解码（回读复制）' : 'Hardware decode (copy-back)'),
+              warning: false,
+            ),
+            HardwareDecodeStatus.fallbackToSoftware => (
+              text: i18nOr(
+                'playback_info_hwdec_fallback',
+                i18nChinese
+                    ? '硬件解码已回退为软件解码（请求：${requested ?? 'auto'}）'
+                    : 'Hardware decoding fell back to software (requested: ${requested ?? 'auto'})',
+                args: {'requested': requested ?? 'auto'},
+              ),
+              warning: true,
+            ),
+            HardwareDecodeStatus.unknown || HardwareDecodeStatus.software => null,
+          };
+    final hasExtra =
+        outputParts.isNotEmpty ||
+        requested != null ||
+        stats.hardwareInterop != null ||
+        (!audioOnly && stats.hardwareDecodeStatus == HardwareDecodeStatus.fallbackToSoftware);
+    if (!hasExtra) return const [];
+    return [
+      if (outputParts.isNotEmpty) (text: outputParts.join(' · '), warning: false),
+      ?statusLine,
+      if (requested != null && (audioOnly || stats.hardwareDecodeStatus != HardwareDecodeStatus.fallbackToSoftware))
+        (text: '${i18n('playback_info_requested_decoder')} · $requested', warning: false),
+      if (stats.hardwareInterop case final interop?)
+        (text: '${i18n('playback_info_decoder_interop')} · $interop', warning: false),
+    ];
+  }
+
   Future<void> _copy() async {
     try {
-      await Clipboard.setData(ClipboardData(text: _info.copyText));
+      await Clipboard.setData(ClipboardData(text: _copyText(_info)));
       AppNavigator.toast(i18n('playback_info_copied'));
     } on Object {
       AppNavigator.toast(i18n('toolbox_copy_failed'));
@@ -121,6 +191,7 @@ class _PlaybackInfoPanelState extends State<PlaybackInfoPanel> {
   @override
   Widget build(BuildContext context) {
     final info = _info;
+    final diagnostics = _diagnosticLines(_stats);
     final theme = Theme.of(context);
     return RoomSidePanel(
       key: const ValueKey('panel-playback-info'),
@@ -144,6 +215,27 @@ class _PlaybackInfoPanelState extends State<PlaybackInfoPanel> {
               for (final (index, row) in info.rows.indexed) ...[
                 _PlaybackInfoRowView(row),
                 if (index < info.rows.length - 1) const _PlaybackInfoDivider(),
+              ],
+              if (diagnostics.isNotEmpty) ...[
+                const _PlaybackInfoDivider(),
+                Padding(
+                  key: const ValueKey('playback-info-hwdec-diagnostics'),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final (index, line) in diagnostics.indexed) ...[
+                        Text(
+                          line.text,
+                          style: context.textStyles.t12.copyWith(
+                            color: line.warning ? theme.colorScheme.error : theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        if (index < diagnostics.length - 1) const SizedBox(height: 2),
+                      ],
+                    ],
+                  ),
+                ),
               ],
               if (info.playerCore != null) ...[
                 const _PlaybackInfoDivider(),

@@ -44,6 +44,7 @@ class LiveVideoView extends StatefulWidget {
     this.fill = const Color(0xFF000000),
     this.keepScreenOn = true,
     this.alignment = Alignment.center,
+    this.standalonePlaceholder,
     super.key,
   });
 
@@ -69,6 +70,10 @@ class LiveVideoView extends StatefulWidget {
   /// Where the video sits in a box of another shape: the middle, or the top
   /// where a panel covers the lower part (the portrait room, A07.17 c3).
   final Alignment alignment;
+
+  /// Optional custom placeholder rendered inside the room frame when mpv is
+  /// displaying video in its own standalone OS window (`usesStandaloneWindow`).
+  final WidgetBuilder? standalonePlaceholder;
 
   @override
   State<LiveVideoView> createState() => _LiveVideoViewState();
@@ -145,6 +150,12 @@ class _LiveVideoViewState extends State<LiveVideoView> {
   Widget build(BuildContext context) {
     final engine = widget.session.engine;
     if (engine is! MpvEngine) return ColoredBox(color: widget.fill, child: const SizedBox.expand());
+    if (engine.config.usesStandaloneWindow) {
+      return ColoredBox(
+        color: widget.fill,
+        child: widget.standalonePlaceholder?.call(context) ?? const _StandaloneWindowPlaceholder(),
+      );
+    }
     final video = VideoReflection(
       mirrored: widget.mirrored,
       child: Video(
@@ -168,6 +179,60 @@ class _LiveVideoViewState extends State<LiveVideoView> {
         _scheduleResize(engine.controller, constraints.biggest, ratio);
         return video;
       },
+    );
+  }
+}
+
+/// Default in-room placeholder while mpv renders into an independent desktop window.
+class _StandaloneWindowPlaceholder extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    final chinese = (Localizations.maybeLocaleOf(context)?.languageCode ?? 'zh').toLowerCase().startsWith('zh');
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: DecoratedBox(
+          key: const ValueKey('standalone-mpv-placeholder'),
+          decoration: BoxDecoration(
+            color: const Color(0xCC181A1F),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0x33FFFFFF)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  chinese ? '已在独立 mpv 窗口中播放' : 'Playing in standalone mpv window',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Color(0xFFF5F7FA),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  chinese
+                      ? '视频画面由独立 mpv 窗口渲染；可在播放器内核设置中切回内嵌播放。'
+                      : 'Video renders in the standalone mpv window; switch back in player kernel settings.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Color(0xB8E6EBF2),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

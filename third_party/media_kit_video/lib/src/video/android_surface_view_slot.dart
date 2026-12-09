@@ -28,6 +28,7 @@ class AndroidSurfaceViewSlot extends StatefulWidget {
 
 class _AndroidSurfaceViewSlotState extends State<AndroidSurfaceViewSlot> {
   late Object _owner;
+  double _dpr = 1.0;
   bool _visible = false;
   bool _overlayAcquired = false;
   bool _syncScheduled = false;
@@ -42,6 +43,10 @@ class _AndroidSurfaceViewSlotState extends State<AndroidSurfaceViewSlot> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _dpr =
+        MediaQuery.maybeDevicePixelRatioOf(context) ??
+        View.maybeOf(context)?.devicePixelRatio ??
+        1.0;
     final wasVisible = _visible;
     _visible = TickerMode.valuesOf(context).enabled;
     // A hidden keep-alive must not steal an active route's lease; when it
@@ -51,7 +56,10 @@ class _AndroidSurfaceViewSlotState extends State<AndroidSurfaceViewSlot> {
       _lastViewport = null;
     }
     _reconcileOverlay();
-    if (!_visible) _publish(0, 0, 1, 1, false, false);
+    if (!_visible) {
+      _publish(0, 0, 1, 1, false, false);
+      return;
+    }
     _scheduleSync();
   }
 
@@ -103,16 +111,30 @@ class _AndroidSurfaceViewSlotState extends State<AndroidSurfaceViewSlot> {
   }
 
   void _scheduleSync() {
-    if (_syncScheduled || !mounted) return;
+    if (_syncScheduled ||
+        !mounted ||
+        !_visible ||
+        !widget.controller.ownsSurfaceViewport(_owner)) {
+      return;
+    }
     _syncScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _syncScheduled = false;
       if (!mounted) return;
+      if (!_visible) {
+        _publish(0, 0, 1, 1, false, false);
+        return;
+      }
+      if (!widget.controller.ownsSurfaceViewport(_owner)) {
+        _reconcileOverlay();
+        return;
+      }
       _syncViewport();
       // Observe transforms on frames Flutter already renders, without forcing
       // a continuous ticker or requesting idle frames just to sample geometry.
-      if (_visible && widget.controller.ownsSurfaceViewport(_owner))
+      if (_visible && widget.controller.ownsSurfaceViewport(_owner)) {
         _scheduleSync();
+      }
     });
   }
 
@@ -145,8 +167,12 @@ class _AndroidSurfaceViewSlotState extends State<AndroidSurfaceViewSlot> {
   }
 
   void _syncViewport() {
-    if (!_visible) {
+    if (!mounted || !_visible) {
       _publish(0, 0, 1, 1, false, false);
+      return;
+    }
+    if (!widget.controller.ownsSurfaceViewport(_owner)) {
+      _reconcileOverlay();
       return;
     }
     final render = context.findRenderObject();
@@ -177,7 +203,7 @@ class _AndroidSurfaceViewSlotState extends State<AndroidSurfaceViewSlot> {
     final transform = render.getTransformTo(null);
     final determinant = transform.determinant();
     final bounds = MatrixUtils.transformRect(transform, destination);
-    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final dpr = _dpr;
     if (!determinant.isFinite ||
         determinant == 0 ||
         !bounds.isFinite ||

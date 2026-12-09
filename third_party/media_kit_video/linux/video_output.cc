@@ -190,13 +190,32 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
     // all EGLImage/EGLSync sharing requires (mpv's context is non-shared).
     GdkDisplay* display = gdk_display_get_default();
     EGLDisplay egl_display = EGL_NO_DISPLAY;
-    if (epoxy_has_egl_extension(EGL_NO_DISPLAY, "EGL_EXT_platform_base")) {
+    if (display != NULL) {
+      const gboolean has_platform_base =
+          epoxy_has_egl_extension(EGL_NO_DISPLAY, "EGL_EXT_platform_base");
+      const gboolean has_egl_15 = epoxy_egl_version(EGL_NO_DISPLAY) >= 15;
       if (GDK_IS_WAYLAND_DISPLAY(display)) {
-        egl_display = eglGetPlatformDisplayEXT(
-            EGL_PLATFORM_WAYLAND_EXT, gdk_wayland_display_get_wl_display(display), NULL);
+        void* native_display = gdk_wayland_display_get_wl_display(display);
+        if (has_platform_base) {
+          egl_display = eglGetPlatformDisplayEXT(
+              EGL_PLATFORM_WAYLAND_EXT, native_display, NULL);
+        }
+        // Fallback to EGL 1.5 core eglGetPlatformDisplay when EGL_EXT_platform_base
+        // is not advertised before dropping to CPU TextureSW.
+        if (egl_display == EGL_NO_DISPLAY && has_egl_15) {
+          egl_display = eglGetPlatformDisplay(
+              EGL_PLATFORM_WAYLAND_KHR, native_display, NULL);
+        }
       } else if (GDK_IS_X11_DISPLAY(display)) {
-        egl_display = eglGetPlatformDisplayEXT(
-            EGL_PLATFORM_X11_EXT, gdk_x11_display_get_xdisplay(display), NULL);
+        void* native_display = gdk_x11_display_get_xdisplay(display);
+        if (has_platform_base) {
+          egl_display = eglGetPlatformDisplayEXT(
+              EGL_PLATFORM_X11_EXT, native_display, NULL);
+        }
+        if (egl_display == EGL_NO_DISPLAY && has_egl_15) {
+          egl_display = eglGetPlatformDisplay(
+              EGL_PLATFORM_X11_KHR, native_display, NULL);
+        }
       }
     }
 
