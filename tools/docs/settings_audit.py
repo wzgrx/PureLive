@@ -34,6 +34,7 @@ CATALOG = ROOT / 'apps/pure_live/lib/features/settings/settings_catalog.dart'
 TASK = next((ROOT / 'docs').glob('*/*/J01.2-*'))
 OUT = TASK / 'settings.md'
 TAG = 'v3.2.11'
+PART = re.compile(r"""^\s*part\s+['"]([^'"]+)['"]\s*;""", re.M)
 
 # ---- a little Dart reading -------------------------------------------------
 
@@ -185,8 +186,35 @@ def show(value: object) -> str:
 # ---- v4 --------------------------------------------------------------------
 
 
+def read_dart_library(path: Path) -> tuple[str, list[Path]]:
+    """Reads [path] followed by every `part '...';` file it declares."""
+    root_text = path.read_text(encoding='utf-8')
+    files = [path]
+    chunks = [root_text]
+    stripped = re.sub(r'//[^\n]*', '', root_text)
+    for rel in PART.findall(stripped):
+        part_path = path.parent / rel
+        if part_path.exists():
+            files.append(part_path)
+            chunks.append(part_path.read_text(encoding='utf-8'))
+    return '\n'.join(chunks), files
+
+
+def _class_blocks(text: str) -> list[tuple[str | None, str]]:
+    """[(class name, body)] for each top-level `class Name { ... }` in [text]."""
+    blocks: list[tuple[str | None, str]] = []
+    pos = 0
+    for m in re.finditer(r'\bclass\s+(\w+)\s*\{', text):
+        if m.start() < pos:
+            continue
+        end = closing(text, m.end() - 1)
+        blocks.append((m.group(1), text[m.end() : end]))
+        pos = end + 1
+    return blocks or [(None, text)]
+
+
 def v4_settings() -> list[dict]:
-    text = REGISTRY.read_text(encoding='utf-8')
+    text, _ = read_dart_library(REGISTRY)
     sites = SITES.read_text(encoding='utf-8')
     consts: dict[str, object] = {}
     for m in re.finditer(r"static const (?:String )?(\w+) = '([^']*)';", sites):
@@ -194,42 +222,84 @@ def v4_settings() -> list[dict]:
     m = re.search(r'static const List<String> supported = \[', sites)
     end = closing(sites, m.end() - 1)
     consts['SiteIds.supported'] = [consts[f'SiteIds.{n}'] for n in split_args(sites[m.end() : end])]
-    for m in re.finditer(r"static const String (\w+) = '([^']*)';", text):
-        consts[m.group(1)] = m.group(2)
-    for m in re.finditer(r'static const Set<String> (\w+) = \{', text):
-        end = closing(text, m.end() - 1)
-        consts[m.group(1)] = sorted(literal(a) for a in split_args(text[m.end() : end]))
+
+    blocks = _class_blocks(text)
+    for cls, body in blocks:
+        for m in re.finditer(r"static const String (\w+) = '([^']*)';", body):
+            consts[m.group(1)] = m.group(2)
+            if cls:
+                consts[f'{cls}.{m.group(1)}'] = m.group(2)
+        for m in re.finditer(r'static const Set<String> (\w+) = \{', body):
+            end = closing(body, m.end() - 1)
+            val = sorted(literal(a) for a in split_args(body[m.end() : end]))
+            consts[m.group(1)] = val
+            if cls:
+                consts[f'{cls}.{m.group(1)}'] = val
 
     found: dict[str, dict] = {}
-    for m in re.finditer(r'static const (\w+) = (\w+Setting)\(', text):
-        end = closing(text, m.end() - 1)
-        positional, args = named(split_args(text[m.end() : end]))
-        allowed = None
-        if 'allowed' in args:
-            raw = args['allowed']
-            allowed = consts[raw] if raw in consts else [literal(a) for a in split_args(raw.strip('{}'))]
-        found[m.group(1)] = {
-            'name': m.group(1),
-            'type': m.group(2).removesuffix('Setting'),
-            'key': literal(positional[0]),
-            'line': line_of(text, m.start()),
-            'section': literal(args['section']),
-            'default': literal(args['defaultValue'], consts),
-            'min': literal(args['min']) if 'min' in args else None,
-            'max': literal(args['max']) if 'max' in args else None,
-            'allowed': allowed,
-            'internal': args.get('scope') == 'SettingScope.internal',
-        }
+    lists: dict[str, tuple[str | None, list[str]]] = {}
+    unqualified_lists: dict[str, list[str]] = {}
+    for cls, body in blocks:
+        for m in re.finditer(r'static const (\w+) = (\w+Setting)\(', body):
+            end = closing(body, m.end() - 1)
+            positional, args = named(split_args(body[m.end() : end]))
+            allowed = None
+            if 'allowed' in args:
+                raw = args['allowed']
+                allowed = consts[raw] if raw in consts else [literal(a) for a in split_args(raw.strip('{}'))]
+            entry = {
+                'name': m.group(1),
+                'type': m.group(2).removesuffix('Setting'),
+                'key': literal(positional[0]),
+                'line': line_of(body, m.start()),
+                'section': literal(args['section']),
+                'default': literal(args['defaultValue'], consts),
+                'min': literal(args['min']) if 'min' in args else None,
+                'max': literal(args['max']) if 'max' in args else None,
+                'allowed': allowed,
+                'internal': args.get('scope') == 'SettingScope.internal',
+            }
+            found[m.group(1)] = entry
+            if cls:
+                found[f'{cls}.{m.group(1)}'] = entry
+        for m in re.finditer(r'static const List<Setting<Object>> (\w+) = \[', body):
+            end = closing(body, m.end() - 1)
+            qname = f'{cls}.{m.group(1)}' if cls else m.group(1)
+            lists[qname] = (cls, split_args(body[m.end() : end]))
+            unqualified_lists.setdefault(m.group(1), []).append(qname)
+        for m in re.finditer(
+            r'static const List<Setting<Object>> (\w+) = ([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*;',
+            body,
+        ):
+            qname = f'{cls}.{m.group(1)}' if cls else m.group(1)
+            lists[qname] = (cls, [f'...{m.group(2)}'])
+            unqualified_lists.setdefault(m.group(1), []).append(qname)
 
-    def expand(list_name: str) -> list[str]:
-        m = re.search(rf'static const List<Setting<Object>> {list_name} = \[', text)
-        end = closing(text, m.end() - 1)
-        names = []
-        for item in split_args(text[m.end() : end]):
-            names.extend(expand(item[3:]) if item.startswith('...') else [item])
-        return names
+    def resolve_list(ref: str, cur_cls: str | None) -> str:
+        if ref in lists:
+            return ref
+        if '.' not in ref and cur_cls and f'{cur_cls}.{ref}' in lists:
+            return f'{cur_cls}.{ref}'
+        tail = ref.rsplit('.', 1)[-1]
+        candidates = unqualified_lists.get(tail, [])
+        if len(candidates) == 1:
+            return candidates[0]
+        raise KeyError(f'unknown settings list: {ref}')
 
-    return [found[n] for n in expand('all')]
+    def expand(qname: str) -> list[dict]:
+        cur_cls, items = lists[qname]
+        out_entries: list[dict] = []
+        for item in items:
+            if item.startswith('...'):
+                out_entries.extend(expand(resolve_list(item[3:].strip(), cur_cls)))
+            elif '.' in item:
+                out_entries.append(found.get(item) or found[item.rsplit('.', 1)[1]])
+            else:
+                out_entries.append((found.get(f'{cur_cls}.{item}') if cur_cls else None) or found[item])
+        return out_entries
+
+    root_list = 'Settings.all' if 'Settings.all' in lists else unqualified_lists['all'][0]
+    return expand(root_list)
 
 
 def v4_range(s: dict) -> str:
@@ -308,10 +378,12 @@ def v3_defaults(files: dict[str, str]) -> dict[str, dict]:
 def readers() -> dict[str, list[tuple[str, int, str]]]:
     """Setting name -> [(path, line, text)] outside the registry."""
     out: dict[str, list[tuple[str, int, str]]] = {}
+    _, registry_files = read_dart_library(REGISTRY)
+    skip = set(registry_files)
     roots = [ROOT / 'apps/pure_live/lib', *sorted((ROOT / 'packages').glob('*/lib'))]
     for root in roots:
         for path in sorted(root.rglob('*.dart')):
-            if path == REGISTRY:
+            if path in skip:
                 continue
             rel = str(path.relative_to(ROOT))
             for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
@@ -336,7 +408,7 @@ WATCHES = ('watchSetting(', '.watch(', '== Settings.', 'case Settings.')
 
 def catalog() -> tuple[dict[str, str], dict[str, str]]:
     """Setting name -> catalogue entry id, and -> the row's range."""
-    text = CATALOG.read_text(encoding='utf-8')
+    text, _ = read_dart_library(CATALOG)
     lists: dict[str, list[str]] = {}
     for m in re.finditer(r'const List<Setting<Object>> (\w+) = \[', text):
         end = closing(text, m.end() - 1)
