@@ -72,21 +72,22 @@ class _LayoutSegmentsState extends State<LayoutSegments> {
           },
           segments: [
             for (final (value, icon, label) in LayoutSegments._layouts)
-              ButtonSegment(
-                value: value,
-                icon: widget.icons ? Icon(icon, size: 18) : null,
-                label: Builder(
-                  builder: (labelContext) {
-                    if (value == layout && _revealed != layout) {
-                      _revealed = layout;
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (labelContext.mounted) Scrollable.ensureVisible(labelContext, alignment: 0.5);
-                      });
-                    }
-                    return Text(label, key: ValueKey('multiview-layout-${value.name}'));
-                  },
+              if (value.capacity <= widget.controller.maxCells)
+                ButtonSegment(
+                  value: value,
+                  icon: widget.icons ? Icon(icon, size: 18) : null,
+                  label: Builder(
+                    builder: (labelContext) {
+                      if (value == layout && _revealed != layout) {
+                        _revealed = layout;
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (labelContext.mounted) Scrollable.ensureVisible(labelContext, alignment: 0.5);
+                        });
+                      }
+                      return Text(label, key: ValueKey('multiview-layout-${value.name}'));
+                    },
+                  ),
                 ),
-              ),
           ],
         );
       },

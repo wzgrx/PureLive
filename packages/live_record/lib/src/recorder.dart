@@ -109,6 +109,7 @@ final class _Runtime {
   Future<void>? recovering;
   bool starting = false;
   bool removing = false;
+  bool mergeAttempted = false;
   Object? keepAliveOwner;
 
   /// This recording already said its quality was limited.
@@ -189,6 +190,7 @@ final class Recorder {
   Timer? _persistTimer;
   var _persistDirty = false;
   Future<void>? _persistInFlight;
+  Future<void> _mergeQueue = Future<void>.value();
   var _closing = false;
   var _cacheCheck = false;
 
@@ -322,7 +324,8 @@ final class Recorder {
       ..base = (bytes: 0, seconds: 0)
       ..rapidRecovery = false
       ..prefetched = null
-      ..qualityNoticed = false;
+      ..qualityNoticed = false
+      ..mergeAttempted = false;
     _cancelLease(rt);
     await _start(task);
     return _owns(task) && task.status != RecordStatus.failed;
@@ -349,6 +352,7 @@ final class Recorder {
       if (!_owns(task) || task.wasStoppedByUser || rt.removing) return;
       _stopPolling(rt);
       rt.retryTimer?.cancel();
+      rt.retryTimer = null;
       task.status = RecordStatus.queued;
       _update(task);
       scheduler.enqueue(task.taskId, (token) => _run(task, token));
@@ -381,7 +385,9 @@ final class Recorder {
   Future<void> _run(RecordTask task, RecordCancelToken token) async {
     final rt = _rt(task);
     final previousUrl = task.currentUrl;
-    rt.base = (bytes: task.fileSize, seconds: task.recordedSeconds);
+    rt
+      ..base = (bytes: task.fileSize, seconds: task.recordedSeconds)
+      ..mergeAttempted = false;
     task
       ..beginNewAttempt(now: clock.now())
       ..outputDir = null
@@ -536,7 +542,10 @@ final class Recorder {
       _completeLifecycle(rt);
     } finally {
       await discovery.close();
-      if (token.isCancelled && task.status != RecordStatus.stopped && _owns(task)) {
+      if (token.isCancelled &&
+          task.status != RecordStatus.stopped &&
+          task.status != RecordStatus.failed &&
+          _owns(task)) {
         task.status = RecordStatus.stopped;
         _update(task);
       }
@@ -764,6 +773,13 @@ final class Recorder {
   }) async {
     final rt = _rt(task);
     try {
+      final capture = rt.capture;
+      if (capture != null && !capture.isDone) {
+        await capture.done;
+      }
+      // Allow native capture teardown to settle before reading segment files or
+      // launching a follow-up FFmpeg remux session.
+      await Future<void>.delayed(Duration.zero);
       await _queueCurrentAttempt(task, damaged: damaged, openTail: openTail);
       if (_closing) return;
       final stopped = manual || task.wasStoppedByUser;
@@ -781,9 +797,19 @@ final class Recorder {
       }
       var merged = true;
       if (task.pendingAttempts.isNotEmpty) {
+        rt.mergeAttempted = true;
         task.status = RecordStatus.processing;
         _update(task);
-        merged = await _mergePending(task);
+        try {
+          merged = await _mergePending(task);
+        } on Object catch (error) {
+          if (!_owns(task)) return;
+          task
+            ..markFailure(stage: 'merge', error: error, now: clock.now())
+            ..status = RecordStatus.failed;
+          _update(task);
+          return;
+        }
         if (!_owns(task)) return;
       }
       if (!merged) {
@@ -915,11 +941,27 @@ final class Recorder {
     discardEmptyAttempt(directory, prefix);
   }
 
+  Future<T> _serializeMerge<T>(Future<T> Function() action) {
+    final previous = _mergeQueue;
+    final gate = Completer<void>();
+    _mergeQueue = gate.future;
+    return () async {
+      await previous;
+      try {
+        return await action();
+      } finally {
+        if (!gate.isCompleted) gate.complete();
+      }
+    }();
+  }
+
   /// Joins [task]'s attempts. [RecordTask.mergeProgress] follows the join,
   /// the attempts weighted by their source bytes; the interface hears of
   /// the first value and of each whole percent after it, never the store.
-  Future<bool> _mergePending(RecordTask task, {bool allowLegacy = false}) async {
+  Future<bool> _mergePending(RecordTask task, {bool allowLegacy = false}) => _serializeMerge(() async {
+    if (!_owns(task)) return false;
     final attempts = List.of(task.pendingAttempts);
+    if (attempts.isEmpty) return true;
     final sizes = [for (final attempt in attempts) SegmentMeter.measure(attempt.directoryPath, attempt.filePrefix)];
     final total = sizes.fold(0, (sum, size) => sum + size);
     var joined = 0.0;
@@ -936,7 +978,7 @@ final class Recorder {
     } finally {
       task.mergeProgress = null;
     }
-  }
+  });
 
   Future<bool> _mergeAttempts(
     RecordTask task,
@@ -1097,33 +1139,44 @@ final class Recorder {
       ..nextRetryAt = null;
     _stopPolling(rt);
     rt.retryTimer?.cancel();
+    rt.retryTimer = null;
     _cancelLease(rt);
     return rt.stop ??= _userStop(task).whenComplete(() => rt.stop = null);
   }
 
   Future<void> _userStop(RecordTask task) async {
     final rt = _rt(task);
-    await scheduler.cancel(task.taskId);
-    await scheduler.waitFor(task.taskId);
-    await rt.recovering;
-    await rt.finalizing;
-    if (!_owns(task)) return;
-    _stopMonitor(rt);
-    rt
-      ..base = (bytes: 0, seconds: 0)
-      ..rapidRecovery = false;
-    if (task.pendingAttempts.isNotEmpty) {
-      task.status = RecordStatus.processing;
-      _update(task);
-      final merged = await _mergePending(task);
+    try {
+      await scheduler.cancel(task.taskId);
+      await scheduler.waitFor(task.taskId);
+      await rt.recovering;
+      await rt.finalizing;
       if (!_owns(task)) return;
-      task.status = merged ? RecordStatus.stopped : RecordStatus.failed;
-      if (!merged) _markMergeFailure(task);
-    } else {
-      task.status = RecordStatus.stopped;
+      _stopMonitor(rt);
+      rt
+        ..base = (bytes: 0, seconds: 0)
+        ..rapidRecovery = false;
+      if (!rt.mergeAttempted && task.pendingAttempts.isNotEmpty) {
+        task.status = RecordStatus.processing;
+        _update(task);
+        try {
+          final merged = await _mergePending(task);
+          if (!_owns(task)) return;
+          task.status = merged ? RecordStatus.stopped : RecordStatus.failed;
+          if (!merged) _markMergeFailure(task);
+        } on Object catch (error) {
+          if (!_owns(task)) return;
+          task
+            ..markFailure(stage: 'merge', error: error, now: clock.now())
+            ..status = RecordStatus.failed;
+        }
+      } else if (task.pendingAttempts.isEmpty) {
+        task.status = RecordStatus.stopped;
+      }
+      _update(task);
+    } finally {
+      await _releaseKeepAlive(rt);
     }
-    _update(task);
-    await _releaseKeepAlive(rt);
   }
 
   /// The platform ended the keep-alive (Android's foreground-service time
@@ -1460,9 +1513,13 @@ final class Recorder {
     _closing = true;
     for (final rt in _runtime.values) {
       rt.pollTimer?.cancel();
+      rt.pollTimer = null;
       rt.retryTimer?.cancel();
+      rt.retryTimer = null;
       rt.leaseTimer?.cancel();
+      rt.leaseTimer = null;
       rt.monitor?.cancel();
+      rt.monitor = null;
     }
     await scheduler.clear();
     await Future.wait([for (final rt in _runtime.values) ?rt.finalizing]);

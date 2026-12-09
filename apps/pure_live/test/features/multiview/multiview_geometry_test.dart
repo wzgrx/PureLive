@@ -55,6 +55,24 @@ void main() {
     expect(multiviewMaxCells(mobile: false, processors: 4), 4);
   });
 
+  test('low and moderate device memory cap multiviewMaxCells and clamp layouts', () {
+    const gib = 1024 * 1024 * 1024;
+    expect(multiviewMaxCells(mobile: true, processors: 8, totalMemoryBytes: 2 * gib), 2);
+    expect(multiviewMaxCells(mobile: false, processors: 16, totalMemoryBytes: (1.5 * gib).round()), 2);
+    expect(multiviewMaxCells(mobile: true, processors: 8, totalMemoryBytes: 4 * gib), 4);
+    expect(multiviewMaxCells(mobile: false, processors: 16, totalMemoryBytes: 4 * gib), 4);
+    expect(multiviewMaxCells(mobile: true, processors: 8, totalMemoryBytes: 8 * gib), 4);
+    expect(multiviewMaxCells(mobile: false, processors: 8, totalMemoryBytes: 8 * gib), 9);
+    expect(multiviewMaxCells(mobile: false, processors: 8, totalMemoryBytes: 0), 9);
+
+    expect(MultiviewLayout.quad.clampedTo(2), MultiviewLayout.dual);
+    expect(MultiviewLayout.focus.clampedTo(2), MultiviewLayout.dual);
+    expect(MultiviewLayout.vertical.clampedTo(2), MultiviewLayout.dual);
+    expect(MultiviewLayout.stacked.clampedTo(2), MultiviewLayout.stacked);
+    expect(MultiviewLayout.dual.clampedTo(1), MultiviewLayout.single);
+    expect(MultiviewLayout.focus.clampedTo(4), MultiviewLayout.focus);
+  });
+
   test('rail items in sight (3.x focus_rail_visibility)', () {
     expect(visibleRailRange(count: 5, offset: 0, viewport: 300, extent: 100), (0, 3));
     expect(visibleRailRange(count: 5, offset: 150, viewport: 300, extent: 100), (1, 5));

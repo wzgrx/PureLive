@@ -531,6 +531,83 @@ void main() {
     controller.dispose();
     await store.close();
   });
+
+  test('start() is idempotent, dispose() clears subscriptions/timers, and post-dispose calls are no-ops', () async {
+    final store = await memoryStore();
+    final site = _RefusingRooms();
+    final controller = multiviewController(store, site);
+    await controller.start();
+    final afterFirstStart = controller.activeSubscriptionCount;
+    expect(afterFirstStart, greaterThan(0));
+    expect(controller.hasAutoRefreshTimer, isTrue);
+
+    await controller.start();
+    expect(controller.activeSubscriptionCount, afterFirstStart, reason: 'second start() must not duplicate subs');
+    expect(controller.hasAutoRefreshTimer, isTrue);
+
+    await controller.assign(0, pickRoom('1'));
+    expect(controller.activeSubscriptionCount, afterFirstStart + 1);
+
+    controller.dispose();
+    expect(controller.activeSubscriptionCount, 0);
+    expect(controller.hasAutoRefreshTimer, isFalse);
+
+    // Late calls after dispose must remain safe no-ops.
+    await controller.start();
+    await controller.promote(0);
+    await controller.selectQuality(0, 0);
+    await controller.selectLine(0, 0);
+    await controller.togglePlay(0);
+    await controller.retry(0);
+    await controller.setAudioFocus(0);
+    await controller.setVolume(0, 0.5);
+    await controller.setSmallCellsLowQuality(enabled: true);
+    controller
+      ..toggleMuteAll()
+      ..setDanmakuEnabled(enabled: true)
+      ..setOffscreen({0});
+    await controller.remove(0);
+    expect(controller.activeSubscriptionCount, 0);
+    expect(controller.hasAutoRefreshTimer, isFalse);
+    await controller.retirement;
+    await store.close();
+  });
+
+  test('low-RAM maxCells clamps constructor initialLayout and restored 4-cell sessions', () async {
+    final store = await memoryStore();
+    await store.meta.set(
+      MultiviewController.sessionKey,
+      jsonEncode({
+        'layout': MultiviewLayout.focus.name,
+        'rooms': [
+          for (final id in ['1', '2', '3', '4']) pickRoom(id).toJson(),
+        ],
+      }),
+    );
+    final controller = MultiviewController(
+      siteOf: (id) => id == SiteIds.bilibili ? RoomsSite() : null,
+      newSession: () => fakeSession(FakeEngine()),
+      danmakuFor: (_) => FakeDanmaku(),
+      danmakuSupports: (_) => true,
+      store: store,
+      mobile: true,
+      maxCells: 2,
+    );
+    expect(controller.layout, MultiviewLayout.dual);
+    expect(controller.cells, hasLength(2));
+
+    await controller.start();
+    expect(controller.layout, MultiviewLayout.dual);
+    expect(controller.cells, hasLength(2));
+    expect(controller.savedRooms, hasLength(2));
+
+    await controller.setLayout(MultiviewLayout.quad);
+    expect(controller.layout, MultiviewLayout.dual);
+
+    controller.dispose();
+    await controller.retirement;
+    await store.close();
+  });
 }
 
 /// Rooms whose every request is served at 250 (a Bilibili guest).

@@ -10,6 +10,7 @@ import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/bootstrap.dart';
 import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/desktop/display_geometry.dart';
 import 'package:pure_live/app/desktop/projection_channel.dart';
@@ -66,6 +67,10 @@ class MultiviewPage extends ConsumerStatefulWidget {
   /// The processors of this device (the cells it may decode, UI_PLAN §9.3).
   @visibleForTesting
   static int Function() processors = () => Platform.numberOfProcessors;
+
+  /// The memory of this device in bytes (null when unknown).
+  @visibleForTesting
+  static int? Function() totalMemoryBytes = () => deviceMemoryBytes;
 
   @override
   ConsumerState<MultiviewPage> createState() => _MultiviewPageState();
@@ -162,7 +167,11 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
       mayActInForeground: () => mounted && !_appHidden && liveRouteObserver.isPageVisible(ModalRoute.of(context)),
       mayAutomaticallySwitch: () => mounted && !_appHidden && (ModalRoute.isCurrentOf(context) ?? true),
       mobile: _mobile,
-      maxCells: multiviewMaxCells(mobile: _mobile, processors: MultiviewPage.processors()),
+      maxCells: multiviewMaxCells(
+        mobile: _mobile,
+        processors: MultiviewPage.processors(),
+        totalMemoryBytes: MultiviewPage.totalMemoryBytes(),
+      ),
       toast: (message) => AppNavigator.toast(message),
       emotes: ref.read(emoteLibraryProvider),
     )..addListener(_onControllerChanged);
@@ -239,6 +248,9 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   @override
   void dispose() {
     _chromeTimer?.cancel();
+    _chromeTimer = null;
+    _chromePointers.clear();
+    _cellKeys.clear();
     FocusManager.instance.removeListener(_armChromeTimer);
     liveRouteObserver.topPage.removeListener(_foregroundPolicyChanged);
     liveRouteObserver.openPopups.removeListener(_foregroundPolicyChanged);
@@ -688,7 +700,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
         context,
         _controller,
         onPick: (index) async {
-          if (!mounted) return;
+          if (!mounted || index < 0 || index >= _controller.cells.length) return;
           setState(() {
             _selectedId = _controller.cells[index].id;
             _overlay = _Overlay.picker;
@@ -738,6 +750,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   void _armChromeTimer() {
     _chromeTimer?.cancel();
     _chromeTimer = null;
+    if (!mounted) return;
     if (!_barVisible) _pointerOverFocusControls = false;
     if (_mode == _DisplayMode.normal || !_barVisible) return;
     final focus = _controller.layout == MultiviewLayout.focus || _controller.overlayConfig.enabled;
@@ -1172,9 +1185,11 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   );
 
   Widget _controls({required bool compact}) {
+    final cells = _controller.cells;
     final index = _selectedIndex;
+    if (index < 0 || index >= cells.length) return const SizedBox.shrink();
     return MultiviewCellControls(
-      key: ValueKey('multiview-controls-${_controller.cells[index].id}'),
+      key: ValueKey('multiview-controls-${cells[index].id}'),
       controller: _controller,
       index: index,
       compact: compact,
@@ -1278,7 +1293,8 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   Widget _bare(BuildContext context, Size size) {
     final fullscreen = _mode == _DisplayMode.fullscreen;
     final padding = MediaQuery.paddingOf(context);
-    final room = _controller.cells[_selectedIndex].room;
+    final cells = _controller.cells;
+    final room = cells.isEmpty ? null : cells[_selectedIndex].room;
     final canRecord = room != null && (ref.watch(recordingProvider)?.available ?? false);
     final corner = watchSetting(ref, Settings.multiviewControlsCorner);
     final right = corner.endsWith('Right');
@@ -1379,7 +1395,11 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
                     child: RecordButton(
                       key: const ValueKey('multiview-bare-record'),
                       room: room,
-                      latest: () => _controller.cells[_selectedIndex].room ?? room,
+                      latest: () {
+                        final current = _controller.cells;
+                        final selected = _selectedIndex;
+                        return selected >= 0 && selected < current.length ? current[selected].room ?? room : room;
+                      },
                       onVideo: true,
                       enabled: !room.isRecord,
                     ),
@@ -1464,7 +1484,9 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   }
 
   Widget _mainControlBar(int index) {
-    final cell = _controller.cells[index];
+    final cells = _controller.cells;
+    if (index < 0 || index >= cells.length) return const SizedBox.shrink();
+    final cell = cells[index];
     return MouseRegion(
       onEnter: (_) {
         _pointerOverFocusControls = true;
