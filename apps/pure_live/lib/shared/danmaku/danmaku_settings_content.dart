@@ -113,8 +113,14 @@ class DanmakuSettingsContent extends ConsumerWidget {
               child: SegmentedButton<bool>(
                 key: const ValueKey('danmaku-scroll-direction'),
                 segments: [
-                  ButtonSegment(value: false, label: Text(i18n('danmaku_style_direction_default'))),
-                  ButtonSegment(value: true, label: Text(i18n('danmaku_style_direction_reverse'))),
+                  ButtonSegment(
+                    value: false,
+                    label: Text(i18n('danmaku_style_direction_default'), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    label: Text(i18n('danmaku_style_direction_reverse'), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
                 ],
                 selected: {reverse},
                 onSelectionChanged: scrollEnabled ? (selection) => set(Settings.danmakuReverse, selection.first) : null,
@@ -203,8 +209,14 @@ class DanmakuSettingsContent extends ConsumerWidget {
               child: SegmentedButton<String>(
                 key: const ValueKey('danmaku-paused-behavior'),
                 segments: [
-                  ButtonSegment(value: DanmakuPausedBehavior.pause, label: Text(i18n('danmaku_paused_pause'))),
-                  ButtonSegment(value: DanmakuPausedBehavior.fly, label: Text(i18n('danmaku_paused_fly'))),
+                  ButtonSegment(
+                    value: DanmakuPausedBehavior.pause,
+                    label: Text(i18n('danmaku_paused_pause'), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                  ButtonSegment(
+                    value: DanmakuPausedBehavior.fly,
+                    label: Text(i18n('danmaku_paused_fly'), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
                 ],
                 selected: {paused},
                 onSelectionChanged: (selection) => set(Settings.danmakuPausedBehavior, selection.first),

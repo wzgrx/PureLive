@@ -194,7 +194,8 @@ class RoomGridCard extends ConsumerWidget {
     final card = LiveRoomCard(
       data: policy.cardOf(room, now: now ?? ref.read(roomClockProvider)()),
       // Issue #10: on every other page a followed room has its heart.
-      followed: !follow && (ref.watch(followKeysProvider).value?.contains(room.identityKey) ?? false),
+      followed:
+          !follow && ref.watch(followKeysProvider.select((keys) => keys.value?.contains(room.identityKey) ?? false)),
       appearance: appearance,
       dense: dense,
       mixedPlatforms: mixedPlatforms,
@@ -264,6 +265,7 @@ class RoomGridSkeleton extends ConsumerWidget {
           child: GridView.builder(
             physics: const NeverScrollableScrollPhysics(),
             padding: const EdgeInsets.all(roomGridPadding),
+            addAutomaticKeepAlives: false,
             gridDelegate: geometry.delegate(spacing: spacing, mainSpacing: mainSpacing),
             itemCount: rows * geometry.columns,
             itemBuilder: (context, _) => RoomCardSkeleton(appearance: appearance, dense: dense),
@@ -738,31 +740,34 @@ class _RoomFeedViewState extends ConsumerState<RoomFeedView> {
             // they were (A11.6).
             return KeepScrollPosition(
               id: '$prefix:${_feed.platform}',
-              child: CustomScrollView(
-                key: ValueKey('$prefix-grid'),
-                controller: _scroll,
-                physics: physics,
-                semanticChildCount: rooms.length,
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.all(roomGridPadding).withGlassBar(context),
-                    sliver: SliverGrid.builder(
-                      gridDelegate: geometry.delegate(spacing: spacing, mainSpacing: mainSpacing),
-                      itemCount: rooms.length,
-                      itemBuilder: (context, index) => RoomGridCard(
-                        key: ValueKey(rooms[index].identityKey),
-                        room: rooms[index],
-                        sourceRooms: rooms,
-                        // The feed's rooms go along: the portrait fullscreen
-                        // swipes through them (U.2b2).
-                        onOpen: () =>
-                            unawaited(AppNavigator.toLiveRoomDetail(liveRoom: rooms[index], playlist: ordered)),
+              child: RepaintBoundary(
+                child: CustomScrollView(
+                  key: ValueKey('$prefix-grid'),
+                  controller: _scroll,
+                  physics: physics,
+                  semanticChildCount: rooms.length,
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.all(roomGridPadding).withGlassBar(context),
+                      sliver: SliverGrid.builder(
+                        gridDelegate: geometry.delegate(spacing: spacing, mainSpacing: mainSpacing),
+                        addAutomaticKeepAlives: false,
+                        itemCount: rooms.length,
+                        itemBuilder: (context, index) => RoomGridCard(
+                          key: ValueKey(rooms[index].identityKey),
+                          room: rooms[index],
+                          sourceRooms: rooms,
+                          // The feed's rooms go along: the portrait fullscreen
+                          // swipes through them (U.2b2).
+                          onOpen: () =>
+                              unawaited(AppNavigator.toLiveRoomDetail(liveRoom: rooms[index], playlist: ordered)),
+                        ),
                       ),
                     ),
-                  ),
-                  if (desktop ? _hiddenNote(context) : _phoneFooter(context) case final footer?)
-                    SliverToBoxAdapter(child: footer),
-                ],
+                    if (desktop ? _hiddenNote(context) : _phoneFooter(context) case final footer?)
+                      SliverToBoxAdapter(child: footer),
+                  ],
+                ),
               ),
             );
           },
