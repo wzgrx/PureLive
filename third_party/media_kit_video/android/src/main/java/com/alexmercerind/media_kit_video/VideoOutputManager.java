@@ -41,6 +41,7 @@ public class VideoOutputManager {
             boolean useSurfaceView,
             TextureUpdateCallback textureUpdateCallback
     ) {
+        final boolean trySurfaceView;
         synchronized (lock) {
             if (disposed) return false;
             Log.i(TAG, String.format(
@@ -49,9 +50,23 @@ public class VideoOutputManager {
                     handle,
                     useSurfaceView
             ));
-            if (useSurfaceView && surfaceViewHost.create(handle, textureUpdateCallback)) {
-                return true;
+            trySurfaceView = useSurfaceView;
+        }
+        // Create SurfaceView outside VideoOutputManager.lock so View attachment
+        // and NativeSurfaceViewHost locks never nest inside VideoOutputManager.
+        if (trySurfaceView && surfaceViewHost.create(handle, textureUpdateCallback)) {
+            final boolean alreadyDisposed;
+            synchronized (lock) {
+                alreadyDisposed = disposed;
             }
+            if (alreadyDisposed) {
+                surfaceViewHost.dispose(handle);
+                return false;
+            }
+            return true;
+        }
+        synchronized (lock) {
+            if (disposed) return false;
             if (!videoOutputs.containsKey(handle)) {
                 final VideoOutput videoOutput = new VideoOutput(textureRegistryReference, enableSurfaceProducer, textureUpdateCallback);
                 videoOutputs.put(handle, videoOutput);
@@ -61,11 +76,11 @@ public class VideoOutputManager {
     }
 
     public void dispose(long handle) {
+        Log.i(TAG, String.format(Locale.ENGLISH, "com.alexmercerind.media_kit_video.VideoOutputManager.dispose: %d", handle));
+        if (surfaceViewHost.dispose(handle)) {
+            return;
+        }
         synchronized (lock) {
-            Log.i(TAG, String.format(Locale.ENGLISH, "com.alexmercerind.media_kit_video.VideoOutputManager.dispose: %d", handle));
-            if (surfaceViewHost.dispose(handle)) {
-                return;
-            }
             if (videoOutputs.containsKey(handle)) {
                 Objects.requireNonNull(videoOutputs.get(handle)).dispose();
                 videoOutputs.remove(handle);
@@ -75,27 +90,29 @@ public class VideoOutputManager {
 
     /** Releases all textures and native SurfaceViews before Flutter detaches its JNI. */
     public void disposeAll() {
+        final VideoOutput[] snapshot;
         synchronized (lock) {
             if (disposed) return;
             disposed = true;
             Log.i(TAG, "VideoOutputManager.disposeAll: " + videoOutputs.size());
-            surfaceViewHost.disposeAll();
-            for (VideoOutput output : videoOutputs.values()) {
-                try {
-                    output.dispose();
-                } catch (Throwable error) {
-                    Log.e(TAG, "Unable to release detached video output", error);
-                }
-            }
+            snapshot = videoOutputs.values().toArray(new VideoOutput[0]);
             videoOutputs.clear();
+        }
+        surfaceViewHost.disposeAll();
+        for (VideoOutput output : snapshot) {
+            try {
+                output.dispose();
+            } catch (Throwable error) {
+                Log.e(TAG, "Unable to release detached video output", error);
+            }
         }
     }
 
     public void setSurfaceSize(long handle, int width, int height) {
+        if (surfaceViewHost.hasOutput(handle)) {
+            return;
+        }
         synchronized (lock) {
-            if (surfaceViewHost.hasOutput(handle)) {
-                return;
-            }
             Log.i(TAG, String.format(Locale.ENGLISH, "com.alexmercerind.media_kit_video.VideoOutputManager.setSurfaceSize: %d %d %d", handle, width, height));
             if (videoOutputs.containsKey(handle)) {
                 Objects.requireNonNull(videoOutputs.get(handle)).setSurfaceSize(width, height);

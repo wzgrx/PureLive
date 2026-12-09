@@ -78,6 +78,7 @@ class ArchiveRecordingTile extends StatelessWidget {
     this.position,
     this.tv = false,
     this.autofocus = false,
+    this.selected = false,
     this.showAuthor = false,
     super.key,
   });
@@ -96,6 +97,9 @@ class ArchiveRecordingTile extends StatelessWidget {
 
   /// Initial remote target.
   final bool autofocus;
+
+  /// Whether this recording is currently active in the player.
+  final bool selected;
 
   /// Includes the public author in a mixed-creator ordinary video catalog.
   final bool showAuthor;
@@ -154,9 +158,21 @@ class ArchiveRecordingTile extends StatelessWidget {
         ],
       ),
     );
-    return tv
-        ? TvFocusable(autofocus: autofocus, zoom: false, onTap: onTap, builder: (_, _) => content)
-        : InkWell(onTap: onTap, borderRadius: BorderRadius.circular(8), child: content);
+    final decorated = selected
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: content,
+          )
+        : content;
+    return Semantics(
+      selected: selected,
+      child: tv
+          ? TvFocusable(autofocus: autofocus, zoom: false, onTap: onTap, builder: (_, _) => decorated)
+          : InkWell(onTap: onTap, borderRadius: BorderRadius.circular(8), child: decorated),
+    );
   }
 }
 

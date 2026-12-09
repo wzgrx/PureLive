@@ -157,7 +157,9 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   bool _rotationForeground = true;
   StreamSubscription<List<LiveRoom>>? _queueRotationEdits;
   StreamSubscription<PlaybackState>? _autoRoomStates;
+  StreamSubscription<bool>? _mirrorSubscription;
   PlaybackSession? _session;
+  MpvEngineConfig? _sessionConfig;
   final _retired = Completer<void>();
   final Set<Future<void>> _pendingRetirements = {};
   late final Future<void> _wallpaperReady;
@@ -271,7 +273,28 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     );
     liveRouteObserver.topPage.addListener(_syncAutoRoomSwitch);
     liveRouteObserver.openPopups.addListener(_syncAutoRoomSwitch);
+    _mirrorSubscription = ref
+        .read(storeProvider)
+        .settings
+        .watch(Settings.videoMirror)
+        .distinct()
+        .listen(_onVideoMirrorChanged);
     _open(_playlist[_index]);
+  }
+
+  static bool _sessionUsesAndroidSurfaceView(PlaybackSession? session, MpvEngineConfig? config) {
+    if (session == null || config == null || !config.useAndroidSurfaceView) return false;
+    final engine = session.engine;
+    return engine is! MpvEngine || engine.controller.usesAndroidSurfaceView;
+  }
+
+  void _onVideoMirrorChanged(bool mirrored) {
+    if (!mounted || !mirrored) return;
+    final room = _room;
+    if (room == null || !_sessionUsesAndroidSurfaceView(_session, _sessionConfig)) return;
+    // Native SurfaceView underlay cannot mirror MediaCodec pixels via View.setScaleX(-1f);
+    // reopen cleanly on Flutter's SurfaceProducer path so VideoReflection applies.
+    setState(() => _open(room));
   }
 
   void _open(LiveRoom room, {bool automatic = false}) {
@@ -288,9 +311,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _shown?.value = room;
     final store = ref.read(storeProvider);
     final danmaku = ref.read(danmakuProvider);
-    final session = _session = ref.read(playbackSessionFactoryProvider)(
-      config: tvEngineConfig(store.settings, television: ref.read(televisionDeviceProvider)),
-    );
+    final config = _sessionConfig = tvEngineConfig(store.settings, television: ref.read(televisionDeviceProvider));
+    final session = _session = ref.read(playbackSessionFactoryProvider)(config: config);
     final controller = _controller = LiveRoomController(
       room: room,
       site: site,
@@ -314,10 +336,12 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     // Wait for both wallpaper teardown and the previous room's hardware
     // decoder/DispLink release (bounded) before starting the replacement room.
     unawaited(
-      Future.wait<void>([_wallpaperReady, previousClose.timeout(const Duration(milliseconds: 1500), onTimeout: () {})])
-          .then((_) {
-            if (mounted && identical(_controller, controller)) unawaited(controller.start());
-          }),
+      Future.wait<void>([
+        _wallpaperReady,
+        previousClose.catchError((Object _) {}).timeout(const Duration(milliseconds: 1500), onTimeout: () {}),
+      ]).then((_) {
+        if (mounted && identical(_controller, controller)) unawaited(controller.start());
+      }),
     );
   }
 
@@ -643,12 +667,13 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _controller = null;
     final session = _session;
     _session = null;
+    _sessionConfig = null;
     final pending = session?.waitForResourceRelease() ?? Future<void>.value();
     _pendingRetirements.add(pending);
     unawaited(
-      pending.then<void>((_) {
+      pending.catchError((Object _) {}).whenComplete(() {
         _pendingRetirements.remove(pending);
-      }, onError: (Object _, StackTrace _) {}),
+      }),
     );
     return pending;
   }
@@ -657,6 +682,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   void dispose() {
     _roomAreaVisit.dispose();
     _rotationLifecycle.dispose();
+    unawaited(_mirrorSubscription?.cancel());
+    _mirrorSubscription = null;
     unawaited(_queueRotationEdits?.cancel());
     _rotation.dispose();
     if (_remoteTarget case final target?) _remote?.unregister(target);
@@ -1052,6 +1079,17 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     if (mounted && _controls) _touch();
   }
 
+  Future<void> _switchToEmbeddedPlayback() async {
+    final room = _room;
+    if (!mounted || room == null) return;
+    await ref.read(storeProvider).settings.set(Settings.standaloneMpvWindow, false);
+    if (!mounted) return;
+    final current = _room;
+    if (current != null && current.hasSameIdentity(room)) {
+      setState(() => _open(current));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
@@ -1095,6 +1133,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                       child: _Picture(
                         key: ObjectKey(controller),
                         controller: controller,
+                        onSwitchEmbedded: () => unawaited(_switchToEmbeddedPlayback()),
                         clearance: EdgeInsets.only(
                           top: TvScale.of(context).px(_banner ? 110 : 12),
                           bottom: TvScale.of(context).px(_controls ? 240 : 52),
@@ -1219,10 +1258,11 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
 
 /// The picture and the flying danmaku.
 class _Picture extends ConsumerWidget {
-  const new({required this.controller, required this.clearance, super.key});
+  const new({required this.controller, required this.clearance, required this.onSwitchEmbedded, super.key});
 
   final LiveRoomController controller;
   final EdgeInsets clearance;
+  final VoidCallback onSwitchEmbedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1231,7 +1271,12 @@ class _Picture extends ConsumerWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        LiveVideoView(session: controller.session, fit: fit, mirrored: watchSetting(ref, Settings.videoMirror)),
+        LiveVideoView(
+          session: controller.session,
+          fit: fit,
+          mirrored: watchSetting(ref, Settings.videoMirror),
+          standalonePlaceholder: (context) => _StandaloneMpvPlaceholder(onSwitchEmbedded: onSwitchEmbedded),
+        ),
         StreamBuilder<PlaybackState>(
           stream: controller.session.states,
           initialData: controller.session.state,
@@ -1250,6 +1295,62 @@ class _Picture extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// In-room placeholder with a one-tap switch back to embedded rendering.
+class _StandaloneMpvPlaceholder extends StatelessWidget {
+  const new({required this.onSwitchEmbedded});
+
+  final VoidCallback onSwitchEmbedded;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = TvScale.of(context);
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(scale.px(24)),
+        child: DecoratedBox(
+          key: const ValueKey('standalone-mpv-placeholder'),
+          decoration: BoxDecoration(color: OnVideoColors.panel, borderRadius: BorderRadius.circular(scale.px(14))),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: scale.px(24), vertical: scale.px(20)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  i18nOr(
+                    'standalone_mpv_active_title',
+                    i18nChinese ? '已在独立 mpv 窗口中播放' : 'Playing in standalone mpv window',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: scale.font(TvTextSize.heading, color: OnVideoColors.foreground),
+                ),
+                SizedBox(height: scale.px(8)),
+                Text(
+                  i18nOr(
+                    'standalone_mpv_active_hint',
+                    i18nChinese
+                        ? '视频画面由独立 mpv 窗口渲染；应用内控制与弹幕列表仍可正常使用。'
+                        : 'Video is rendered in the standalone mpv window. In-app controls and chat remain available.',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: scale.font(TvTextSize.small, color: OnVideoColors.secondary),
+                ),
+                SizedBox(height: scale.px(16)),
+                OutlinedButton(
+                  key: const ValueKey('standalone-mpv-switch-embedded'),
+                  onPressed: onSwitchEmbedded,
+                  child: Text(
+                    i18nOr('standalone_mpv_switch_embedded', i18nChinese ? '切回内嵌播放' : 'Switch back to embedded'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

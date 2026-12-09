@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:live_core/live_core.dart';
 import 'package:live_media/live_media.dart';
@@ -371,7 +372,7 @@ final class HuyaArchiveController extends ArchivePlaybackController {
 
   void _changed(PlaybackState state) {
     if (_disposed) return;
-    final tolerance = Duration(milliseconds: 1000 + (rate * 1000).round());
+    final tolerance = Duration(milliseconds: math.max(2000, 1000 + (rate * 1000).round()));
     final actual = _timelineOffset + state.position;
     bool acknowledged(Duration target) => _usesAnchor
         ? actual >= target - const Duration(milliseconds: 250) && actual <= target + tolerance
@@ -379,6 +380,7 @@ final class HuyaArchiveController extends ArchivePlaybackController {
     if (_pending != null && acknowledged(_pending!)) {
       _pending = null;
       _seekDeadline?.cancel();
+      _seekDeadline = null;
       error = null;
     }
     if (_failedSeekTarget != null && error is TimeoutException && acknowledged(_failedSeekTarget!)) {

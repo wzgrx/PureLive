@@ -186,5 +186,61 @@ void main() {
       expect(stats.encoder, isNull);
       expect(stats.mpvVersion, isNull);
     });
+
+    test('issue300: parses comma-separated hwdec requests, current-vo, gpu-context and fallback status', () async {
+      final zeroCopy = await readPlaybackStats(
+        (name) async => switch (name) {
+          'current-vo' => 'libmpv',
+          'gpu-context' => 'wayland',
+          'hwdec-current' => 'vaapi',
+          'hwdec' => 'vaapi,auto-copy',
+          'hwdec-interop' => 'vaapi-egl',
+          _ => '',
+        },
+      );
+      expect(zeroCopy.videoOutput, 'libmpv');
+      expect(zeroCopy.gpuContext, 'wayland');
+      expect(zeroCopy.hardwareDecoder, 'vaapi');
+      expect(zeroCopy.requestedHardwareDecoder, 'vaapi,auto-copy');
+      expect(zeroCopy.hardwareDecodeStatus, HardwareDecodeStatus.zeroCopy);
+      expect(
+        zeroCopy.hardwareDiagnosticSummary,
+        'vo=libmpv gpu-context=wayland hwdec=vaapi requested=vaapi,auto-copy interop=vaapi-egl',
+      );
+
+      final copyBack = await readPlaybackStats(
+        (name) async => switch (name) {
+          'vo' => 'libmpv',
+          'hwdec-current' => 'vaapi-copy',
+          'hwdec' => 'vaapi,vaapi-copy',
+          _ => '',
+        },
+      );
+      expect(copyBack.videoOutput, 'libmpv', reason: 'falls back to vo when current-vo is empty');
+      expect(copyBack.hardwareDecodeStatus, HardwareDecodeStatus.copy);
+
+      final fallback = await readPlaybackStats(
+        (name) async => switch (name) {
+          'current-vo' => 'gpu-next',
+          'gpu-context' => 'waylandvk',
+          'hwdec-current' => 'no',
+          'hwdec' => 'vaapi,auto-copy',
+          _ => '',
+        },
+      );
+      expect(fallback.hardwareDecodeStatus, HardwareDecodeStatus.fallbackToSoftware);
+      expect(fallback.hardwareDiagnosticSummary, contains('fallback=software'));
+
+      final explicitSw = await readPlaybackStats(
+        (name) async => switch (name) {
+          'hwdec-current' => 'no',
+          'hwdec' => 'no',
+          _ => '',
+        },
+      );
+      expect(explicitSw.hardwareDecodeStatus, HardwareDecodeStatus.software);
+      expect(const PlaybackStats().hardwareDecodeStatus, HardwareDecodeStatus.unknown);
+      expect(const PlaybackStats().hardwareDiagnosticSummary, isNull);
+    });
   });
 }

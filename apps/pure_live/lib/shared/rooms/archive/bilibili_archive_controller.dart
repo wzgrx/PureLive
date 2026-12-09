@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:live_core/live_core.dart';
 import 'package:live_media/live_media.dart';
@@ -255,13 +256,14 @@ final class BilibiliArchiveController extends ArchivePlaybackController {
   @override
   Future<void> seek(Duration at) async {
     if (_disposed || !_ready || busy) return;
-    final duration = session.state.duration > Duration.zero ? session.state.duration : video!.duration;
+    final duration = this.duration;
     final bounded = at < Duration.zero
         ? Duration.zero
         : duration > Duration.zero && at > duration
         ? duration
         : at;
     _pending = bounded;
+    error = null;
     notifyListeners();
     final serial = ++_seekSerial;
     final generation = _generation;
@@ -277,6 +279,8 @@ final class BilibiliArchiveController extends ArchivePlaybackController {
       await session.seek(bounded).timeout(const Duration(seconds: 10));
     } on Object catch (failure) {
       if (current()) {
+        _seekDeadline?.cancel();
+        _seekDeadline = null;
         _pending = null;
         error = failure;
         notifyListeners();
@@ -286,7 +290,14 @@ final class BilibiliArchiveController extends ArchivePlaybackController {
 
   void _changed(PlaybackState state) {
     if (_disposed) return;
-    if (_pending != null && (state.position - _pending!).abs() < const Duration(seconds: 1)) _pending = null;
+    final tolerance = Duration(milliseconds: math.max(2000, 1000 + (rate * 1000).round()));
+    if (_pending case final target?
+        when state.status == PlaybackStatus.completed ||
+            state.status != PlaybackStatus.opening && (state.position - target).abs() <= tolerance) {
+      _pending = null;
+      _seekDeadline?.cancel();
+      _seekDeadline = null;
+    }
     if (_ready &&
         !busy &&
         ((position - _lastSaved).abs() >= const Duration(seconds: 5) || state.status == PlaybackStatus.completed)) {

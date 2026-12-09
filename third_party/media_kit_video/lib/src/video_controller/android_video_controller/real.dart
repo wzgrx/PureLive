@@ -53,6 +53,15 @@ class AndroidVideoController extends PlatformVideoController {
   /// this controller instead of a `SurfaceProducer`/`SurfaceTexture`.
   bool _usingSurfaceView = false;
 
+  /// Whether `VideoOutputManager.Create` has returned so [_usingSurfaceView]
+  /// is authoritative.
+  bool _createCompleted = false;
+
+  /// An early `VideoOutput.Resize` with `id == 0` that arrived before
+  /// `VideoOutputManager.Create` resolved while `useAndroidSurfaceView` was
+  /// requested; reconciled once the create reply arrives.
+  ({int id, int wid, Rect rect})? _pendingEarlyResize;
+
   /// Physical size of the native `SurfaceView` when [_usingSurfaceView] is true.
   /// Kept distinct from [rect] (decoded video display size) so aspect ratio
   /// is preserved for `BoxFit`.
@@ -322,6 +331,22 @@ class AndroidVideoController extends PlatformVideoController {
           'useSurfaceView': configuration.useAndroidSurfaceView,
         });
     controller._usingSurfaceView = createdSurfaceView == true;
+    controller._createCompleted = true;
+    if (!controller._usingSurfaceView &&
+        configuration.useAndroidSurfaceView &&
+        controller._configuredVo == 'mediacodec_embed') {
+      // SurfaceView creation fell back to SurfaceProducer; restore `gpu` vo so
+      // texture output and software fallback do not stay pinned to mediacodec_embed.
+      controller._configuredVo = 'gpu';
+    }
+    final earlyResize = controller._pendingEarlyResize;
+    controller._pendingEarlyResize = null;
+    if (earlyResize != null && !controller._usingSurfaceView) {
+      // Create fell back to SurfaceProducer whose first texture had id == 0;
+      // restore the texture rect instead of keeping SurfaceView physical size.
+      controller._surfacePhysicalSize = null;
+      controller.rect.value = earlyResize.rect;
+    }
 
     await controller.lock.synchronized(() async {
       if (controller._retiring) return;
@@ -417,7 +442,18 @@ class AndroidVideoController extends PlatformVideoController {
                 final controller = _controllers[handle];
                 if (controller == null || controller._retiring) break;
                 final bindingChanged = controller.wid.value != wid;
-                if (controller._usingSurfaceView) {
+                final pendingSurfaceView =
+                    !controller._createCompleted &&
+                    controller.configuration.useAndroidSurfaceView &&
+                    id == 0;
+                if (controller._usingSurfaceView || pendingSurfaceView) {
+                  if (pendingSurfaceView) {
+                    controller._pendingEarlyResize = (
+                      id: id,
+                      wid: wid,
+                      rect: rect,
+                    );
+                  }
                   final previousSurfaceSize = controller._surfacePhysicalSize;
                   controller._surfacePhysicalSize = rect.size;
                   controller.rect.value ??= rect;

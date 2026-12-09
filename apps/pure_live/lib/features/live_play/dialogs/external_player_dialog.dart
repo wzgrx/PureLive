@@ -21,10 +21,13 @@ final localPlayerSelectorProvider = Provider<LocalPlayerSelector>(
 /// Tests replace both probes and process launch; no real executable is run.
 final localPlayerInspectorProvider = Provider<LocalPlayerInspector>((ref) => inspectLocalPlayer);
 
-/// Never receives shell text or raw headers.
+/// Auto-discovers supported installed players on desktop platforms.
+final localPlayerDetectorProvider = Provider<LocalPlayerDetector>((ref) => detectLocalPlayers);
+
+/// Never receives shell text or raw credential headers.
 final localPlayerLauncherProvider = Provider<LocalPlayerLauncher>((ref) => startLocalPlayer);
 
-/// Opens only for a deliberate room-menu action on Windows/Linux.
+/// Opens only for a deliberate room-menu action on desktop platforms.
 Future<void> showExternalPlayerDialog(
   BuildContext context,
   LiveRoomController controller,
@@ -76,7 +79,7 @@ class ExternalPlayerDialog extends ConsumerStatefulWidget {
   /// Reads the exact current input immediately before dispatch.
   final ExternalPlayerSource Function() current;
 
-  /// Windows or Linux only.
+  /// Desktop platform (Windows, Linux, or macOS).
   final TargetPlatform platform;
 
   /// Returns to the existing built-in standalone-player setting.
@@ -88,6 +91,7 @@ class ExternalPlayerDialog extends ConsumerStatefulWidget {
 
 class _ExternalPlayerDialogState extends ConsumerState<ExternalPlayerDialog> {
   LocalPlayerExecutable? _program;
+  List<LocalPlayerExecutable> _detected = const [];
   String? _error;
   bool _busy = false;
 
@@ -99,6 +103,37 @@ class _ExternalPlayerDialogState extends ConsumerState<ExternalPlayerDialog> {
       widget.platform,
     );
     if (program?.kind.name == widget.settings.get(Settings.externalPlayerKind)) _program = program;
+    if (widget.selected.ready) unawaited(_detect());
+  }
+
+  Future<void> _detect() async {
+    try {
+      final found = await ref.read(localPlayerDetectorProvider)(widget.platform);
+      if (mounted) setState(() => _detected = found);
+    } on Object {
+      // Auto-detection is best-effort; manual selection always remains available.
+    }
+  }
+
+  Future<void> _selectDetected(LocalPlayerExecutable program) async {
+    if (_busy || !widget.selected.ready) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (!widget.selected.matches(widget.current())) {
+        setState(() => _error = 'external_player_changed');
+        return;
+      }
+      await widget.settings.set(Settings.externalPlayerExecutablePath, program.path);
+      await widget.settings.set(Settings.externalPlayerKind, program.kind.name);
+      if (mounted) setState(() => _program = program);
+    } on Object {
+      if (mounted) setState(() => _error = 'external_player_invalid');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _choose() async {
@@ -171,42 +206,122 @@ class _ExternalPlayerDialogState extends ConsumerState<ExternalPlayerDialog> {
     });
   }
 
+  String _unavailableMessage() => switch (widget.selected.unavailableReason) {
+    ExternalPlayerUnavailableReason.localRelay => i18nOr(
+      'external_player_unavailable_relay',
+      i18nChinese ? '当前源使用本机代理中继，无法直接移交第三方播放器，建议使用内置独立 mpv 窗口。' : 'This stream uses a local relay and cannot be handed off directly. Use the built-in standalone mpv window instead.',
+    ),
+    ExternalPlayerUnavailableReason.proxyConfigured => i18nOr(
+      'external_player_unavailable_proxy',
+      i18nChinese ? '当前源启用了网络代理，为保护代理凭据无法移交第三方播放器，建议使用内置独立 mpv 窗口。' : 'This stream uses a network proxy and cannot be handed off to protect proxy credentials. Use the built-in standalone mpv window instead.',
+    ),
+    ExternalPlayerUnavailableReason.separateAudio => i18nOr(
+      'external_player_unavailable_separate_audio',
+      i18nChinese ? '当前源采用音视频分离流，单链接无法移交第三方播放器，建议使用内置独立 mpv 窗口。' : 'This stream uses separate audio and video tracks and cannot be handed off as a single URL. Use the built-in standalone mpv window instead.',
+    ),
+    ExternalPlayerUnavailableReason.privateSource => i18nOr(
+      'external_player_unavailable_private',
+      i18nChinese ? '当前源包含受保护的私有流信息，无法移交第三方播放器，建议使用内置独立 mpv 窗口。' : 'This stream is private and cannot be handed off to an external player. Use the built-in standalone mpv window instead.',
+    ),
+    _ => i18n('external_player_unavailable'),
+  };
+
   @override
-  Widget build(BuildContext context) => AppDialog(
-    title: i18n('external_player_open'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(i18n('external_player_hint')),
-        const SizedBox(height: 12),
-        if (!widget.selected.ready)
-          Text(i18n('external_player_unavailable'), key: const ValueKey('external-player-unavailable')),
-        OutlinedButton(
-          key: const ValueKey('external-player-choose'),
-          onPressed: _busy || !widget.selected.ready ? null : _choose,
-          child: Text(_program?.kind.name ?? i18n('external_player_choose')),
-        ),
-        if (_error != null) Text(i18n(_error!), key: const ValueKey('external-player-error')),
-        TextButton(
-          key: const ValueKey('external-player-builtin'),
-          onPressed: _busy
-              ? null
-              : () {
-                  Navigator.of(context).pop();
-                  widget.onBuiltin();
-                },
-          child: Text(i18n('player_standalone_mpv_window')),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final selected = widget.selected;
+    final headerWarning =
+        selected.ready && selected.safeHeaders.isNotEmpty && _program != null && !_program!.kind.supportsSafeHeaders;
+    return AppDialog(
+      title: i18n('external_player_open'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(i18n('external_player_hint')),
+          const SizedBox(height: 12),
+          if (!selected.ready)
+            Text(
+              _unavailableMessage(),
+              key: const ValueKey('external-player-unavailable'),
+              style: context.textStyles.t12.copyWith(color: theme.colorScheme.error),
+            ),
+          if (selected.ready && _detected.isNotEmpty) ...[
+            Text(
+              i18nOr('external_player_detected', i18nChinese ? '已检测到本机播放器' : 'Detected local players'),
+              style: context.textStyles.t12.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final candidate in _detected)
+                  ChoiceChip(
+                    key: ValueKey('external-player-detected-${candidate.kind.name}'),
+                    label: Text(candidate.kind.displayName),
+                    selected: _program == candidate,
+                    onSelected: _busy ? null : (_) => unawaited(_selectDetected(candidate)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
+          OutlinedButton(
+            key: const ValueKey('external-player-choose'),
+            onPressed: _busy || !selected.ready ? null : _choose,
+            child: Text(_program?.kind.displayName ?? i18n('external_player_choose')),
+          ),
+          if (selected.ready && (selected.safeHeaders.isNotEmpty || selected.safeHeaders.strippedSensitiveHeaders)) ...[
+            const SizedBox(height: 8),
+            Text(
+              i18nOr(
+                'external_player_headers_stripped',
+                i18nChinese ? '移交时仅传递基础来源请求头，不会向第三方播放器暴露 Cookie 或登录凭据。' : 'Only basic playback headers (User-Agent/Referer/Origin) are forwarded; cookies and credentials are never passed.',
+              ),
+              key: const ValueKey('external-player-headers-note'),
+              style: context.textStyles.t12.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ],
+          if (headerWarning) ...[
+            const SizedBox(height: 6),
+            Text(
+              i18nOr(
+                'external_player_no_header_support',
+                i18nChinese ? '所选播放器不支持通过命令行传递请求头，如无法播放可改选 mpv/VLC/PotPlayer 或内置独立 mpv 窗口。' : 'The selected player does not support CLI HTTP headers. Try mpv, VLC, PotPlayer, or the built-in standalone mpv window if playback fails.',
+              ),
+              key: const ValueKey('external-player-header-warning'),
+              style: context.textStyles.t12.copyWith(color: theme.colorScheme.error),
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              i18n(_error!),
+              key: const ValueKey('external-player-error'),
+              style: context.textStyles.t12.copyWith(color: theme.colorScheme.error),
+            ),
+          ],
+          TextButton(
+            key: const ValueKey('external-player-builtin'),
+            onPressed: _busy
+                ? null
+                : () {
+                    Navigator.of(context).pop();
+                    widget.onBuiltin();
+                  },
+            child: Text(i18n('player_standalone_mpv_window')),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(i18n('cancel'))),
+        FilledButton(
+          key: const ValueKey('external-player-confirm'),
+          onPressed: _busy || _program == null || !selected.ready ? null : _confirm,
+          child: Text(i18n('confirm')),
         ),
       ],
-    ),
-    actions: [
-      TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(i18n('cancel'))),
-      FilledButton(
-        key: const ValueKey('external-player-confirm'),
-        onPressed: _busy || _program == null || !widget.selected.ready ? null : _confirm,
-        child: Text(i18n('confirm')),
-      ),
-    ],
-  );
+    );
+  }
 }
