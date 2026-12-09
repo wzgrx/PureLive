@@ -47,7 +47,11 @@ class FlutterWindow : public Win32Window {
 
   void ArmStartupNextFrameCallback();
   // The frame callback may outlive the HWND/controller. It owns only this token.
-  struct StartupCallback { HWND window = nullptr; };
+  struct StartupCallback {
+    HWND window = nullptr;
+    bool armed = false;
+    bool rearm_requested = false;
+  };
   std::shared_ptr<StartupCallback> startup_callback_;
   std::unique_ptr<StartupSurfaceRecovery> startup_recovery_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> startup_channel_;

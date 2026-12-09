@@ -26,7 +26,7 @@ inline std::pair<int64_t, int64_t> ClampSoftwareVideoDimensions(
       static_cast<double>(max_width) / static_cast<double>(width);
   const double scale_h =
       static_cast<double>(max_height) / static_cast<double>(height);
-  const double scale = std::min(scale_w, scale_h);
+  const double scale = (std::min)(scale_w, scale_h);
   const int64_t clamped_w = std::clamp<int64_t>(
       static_cast<int64_t>(std::llround(static_cast<double>(width) * scale)), 1,
       max_width);

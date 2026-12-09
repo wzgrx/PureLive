@@ -120,7 +120,17 @@ jobs:
           mkdir -p "$stage"
           ditto "$app" "$stage/PureLive.app"
           ln -s /Applications "$stage/Applications"
-          hdiutil create -volname "纯粹直播" -srcfolder "$stage" -ov -format UDZO "out/$name-macos-universal.dmg"
+          for attempt in 1 2 3; do
+            rm -f "out/$name-macos-universal.dmg"
+            hdiutil detach "/Volumes/纯粹直播" -force 2>/dev/null || true
+            if hdiutil create -volname "纯粹直播" -srcfolder "$stage" -ov -format UDZO "out/$name-macos-universal.dmg"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 5
+          done
 
       - name: Start macOS app
         if: ${{ inputs.macos }}
