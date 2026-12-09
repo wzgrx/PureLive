@@ -17,12 +17,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:pure_live/app/recording.dart';
 import 'package:pure_live/app/services.dart';
-import 'package:pure_live/features/home/menu_button.dart';
 import 'package:pure_live/features/recorder/logic/recorder_view.dart';
 import 'package:pure_live/features/recorder/recorder_page.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/navigation/home_menu_button.dart';
 import 'package:pure_live/shared/record/record_state.dart';
 
 import '../../scroll_support.dart';

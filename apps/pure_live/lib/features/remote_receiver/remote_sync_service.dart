@@ -6,13 +6,13 @@ import 'package:flutter/foundation.dart';
 import 'package:live_store/live_store.dart';
 import 'package:pure_live/features/remote_receiver/mdns_peers.dart';
 import 'package:pure_live/features/remote_receiver/remote_sync_protocol.dart';
-import 'package:pure_live/features/version/app_version.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/platform/platform_services.dart';
 import 'package:pure_live/platform/system_access.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/backup/sync_parts.dart';
 import 'package:pure_live/shared/net/lan_address.dart';
+import 'package:pure_live/shared/version/app_version.dart';
 
 /// Another device on the network, from its announcement.
 @immutable

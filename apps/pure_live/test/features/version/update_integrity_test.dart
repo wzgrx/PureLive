@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pure_live/features/version/update_feed.dart';
+import 'package:pure_live/shared/version/update_feed.dart';
 
 const _digest = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 const _version = '5.4.18';

@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pure_live/features/version/app_version.dart';
-import 'package:pure_live/features/version/update_feed.dart';
 import 'package:pure_live/features/version/version_page.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/version/app_version.dart';
+import 'package:pure_live/shared/version/update_feed.dart';
 
 /// About (3.x `lib/modules/about`, docs/A-界面设计/A15-小页面/A15.2-关于和版本).
 ///

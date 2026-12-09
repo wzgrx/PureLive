@@ -18,9 +18,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/startup.dart';
 import 'package:pure_live/features/areas/areas_page.dart';
 import 'package:pure_live/features/favorite/favorite_page.dart';
-import 'package:pure_live/features/home/home_menu.dart';
 import 'package:pure_live/features/home/home_page.dart';
-import 'package:pure_live/features/home/menu_button.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
 import 'package:pure_live/features/popular/popular_page.dart';
 import 'package:pure_live/features/recorder/recorder_page.dart';
@@ -31,6 +29,8 @@ import 'package:pure_live/routes/app_router.dart';
 import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/images.dart';
+import 'package:pure_live/shared/navigation/home_menu.dart';
+import 'package:pure_live/shared/navigation/home_menu_button.dart';
 
 import '../../qa_capture.dart';
 import '../../support.dart';
