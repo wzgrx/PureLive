@@ -51,7 +51,9 @@ class FocusControlBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cell = controller.cells[index];
+    final cells = controller.cells;
+    if (index < 0 || index >= cells.length) return const SizedBox.shrink();
+    final cell = cells[index];
     final session = cell.session;
     final accent = OnVideoColors.accent(Theme.of(context).colorScheme);
     Widget button(String key, String tooltip, Widget icon, VoidCallback onPressed) => IconButton(
@@ -144,7 +146,7 @@ class FocusControlBar extends StatelessWidget {
                           RecordButton(
                             key: const ValueKey('multiview-bar-record'),
                             room: room,
-                            latest: () => controller.cells[index].room ?? room,
+                            latest: () => index < controller.cells.length ? controller.cells[index].room ?? room : room,
                             onVideo: true,
                             enabled: !room.isRecord,
                           ),

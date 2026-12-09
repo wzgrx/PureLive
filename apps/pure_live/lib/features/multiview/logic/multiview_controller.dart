@@ -64,6 +64,13 @@ enum MultiviewLayout {
     MultiviewLayout.quad || MultiviewLayout.focus || MultiviewLayout.stacked => 2,
     _ => 1,
   };
+
+  /// Returns this layout when it fits [maxCells], else the largest fitting fallback.
+  MultiviewLayout clampedTo(int maxCells) {
+    if (capacity <= maxCells) return this;
+    if (MultiviewLayout.dual.capacity <= maxCells) return MultiviewLayout.dual;
+    return MultiviewLayout.single;
+  }
 }
 
 /// Which independently owned cells receive visible flying messages.
@@ -223,10 +230,10 @@ class MultiviewController extends ChangeNotifier {
     this.mayAutomaticallySwitch,
     DateTime Function()? now,
   }) : maxCells = maxCells ?? (mobile ? MultiviewLayout.focus.capacity : desktopMaxCells),
-       _layout = initialLayout,
+       _layout = initialLayout.clampedTo(maxCells ?? (mobile ? MultiviewLayout.focus.capacity : desktopMaxCells)),
        _now = now ?? DateTime.now {
-    if (this.maxCells < initialLayout.capacity || this.maxCells > desktopMaxCells) {
-      throw ArgumentError.value(this.maxCells, 'maxCells', 'must fit the initial layout and the decoder cap');
+    if (this.maxCells < 1 || this.maxCells > desktopMaxCells) {
+      throw ArgumentError.value(this.maxCells, 'maxCells', 'must fit the decoder cap');
     }
     _mixAudio = allowAudioMix && store.settings.get(Settings.multiviewMixAudio);
     _filter = DanmakuMessageFilter(clock: _now);
@@ -411,9 +418,19 @@ class MultiviewController extends ChangeNotifier {
   bool _smallCellsLowQuality = false;
   bool _danmakuEnabled = false;
   MultiviewDanmakuScope _danmakuScope = MultiviewDanmakuScope.selected;
+  bool _started = false;
+  Future<void>? _startFuture;
   bool _disposed = false;
   bool _restoring = false;
   List<LiveRoom?> _savedRooms = const [];
+
+  /// Active stream subscriptions retained by this controller.
+  @visibleForTesting
+  int get activeSubscriptionCount => _subscriptions.length + _refusals.length;
+
+  /// Whether the periodic automatic-refresh timer is currently active.
+  @visibleForTesting
+  bool get hasAutoRefreshTimer => _autoRefresh?.isActive ?? false;
 
   /// The cookie refusals heard, one per platform however many cells show
   /// it (B-7, E06.2 c4).
@@ -590,8 +607,17 @@ class MultiviewController extends ChangeNotifier {
       (!_restoringMediaCells.contains(cell) || (mayActInForeground?.call() ?? true));
 
   /// Reads the last arrangement and follows the danmaku filters.
-  Future<void> start() async {
+  Future<void> start() {
+    if (_disposed) return Future<void>.value();
+    if (_started) return _startFuture ?? Future<void>.value();
+    _started = true;
+    return _startFuture = _start();
+  }
+
+  Future<void> _start() async {
+    _autoRefresh?.cancel();
     _autoRefresh = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (_disposed) return;
       for (final cell in _cells) {
         unawaited(_refreshAutoRoom(cell));
       }
@@ -609,6 +635,7 @@ class MultiviewController extends ChangeNotifier {
     _subscriptions.add(store.settings.watch(Settings.volumeBoostDb).skip(1).listen((_) => _syncRoomGains()));
     _subscriptions.add(store.settings.watch(Settings.videoFitIndex).skip(1).listen((_) => _notify()));
     await _reloadFilter();
+    if (_disposed) return;
     if (persistSession || cellOptionsKey != null) await _load();
   }
 
@@ -682,7 +709,8 @@ class MultiviewController extends ChangeNotifier {
           }
         }
       }
-      final layout = MultiviewLayout.values.asNameMap()[json['layout']];
+      final savedLayout = MultiviewLayout.values.asNameMap()[json['layout']];
+      final layout = savedLayout?.clampedTo(maxCells);
       if (persistSession &&
           layout != null &&
           layout != _layout &&
@@ -798,7 +826,8 @@ class MultiviewController extends ChangeNotifier {
           }
           await _overlay.reconcile();
         } else {
-          if (_layout != MultiviewLayout.focus) await setLayout(MultiviewLayout.focus, save: false);
+          final target = MultiviewLayout.focus.clampedTo(maxCells);
+          if (_layout != target) await setLayout(target, save: false);
           while (_cells.length < rooms.length && canAddCell) {
             addCell();
           }
@@ -868,7 +897,7 @@ class MultiviewController extends ChangeNotifier {
   /// [smallCellsLowQuality] the new large cell gets the normal quality and
   /// the previous one the lowest (3.x `promoteCell`).
   Future<void> promote(int index) async {
-    if (index < 0 || index >= _cells.length) return;
+    if (_disposed || index < 0 || index >= _cells.length) return;
     if (_overlay.config.enabled) {
       await _overlay.setMain(index);
       return;
@@ -876,11 +905,11 @@ class MultiviewController extends ChangeNotifier {
     final previous = _focused;
     _focused = index;
     await setAudioFocus(index);
-    if (!_smallCellsLowQuality || _layout != MultiviewLayout.focus) return;
+    if (_disposed || !_smallCellsLowQuality || _layout != MultiviewLayout.focus || index >= _cells.length) return;
     final promoted = _cells[index];
     final normal = _normalQuality(promoted);
     if (promoted.playing && promoted.qualityIndex != normal) await _switchQuality(promoted, normal, manual: false);
-    if (previous == index || previous >= _cells.length) return;
+    if (_disposed || previous == index || previous < 0 || previous >= _cells.length) return;
     final demoted = _cells[previous];
     if (demoted.playing && demoted.qualityIndex != demoted.qualities.length - 1) {
       await _switchQuality(demoted, demoted.qualities.length - 1, manual: false);
@@ -1249,6 +1278,7 @@ class MultiviewController extends ChangeNotifier {
   /// stops decoding its video and its stalled-picture watchdog (UI_PLAN
   /// §9.3, 3.x `focus_rail_visibility.dart`); its sound, if any, goes on.
   void setOffscreen(Set<int> ids) {
+    if (_disposed) return;
     for (final cell in _cells) {
       final offscreen = ids.contains(cell.id);
       if (offscreen == cell._offscreen) continue;
@@ -1277,12 +1307,12 @@ class MultiviewController extends ChangeNotifier {
   /// Plays quality [qualityIndex] in cell [index]; the old stream plays
   /// until the new one resolves.
   Future<void> selectQuality(int index, int qualityIndex) async {
-    if (index < 0 || index >= _cells.length) return;
+    if (_disposed || index < 0 || index >= _cells.length) return;
     await _switchQuality(_cells[index], qualityIndex, manual: true);
   }
 
   Future<void> _switchQuality(MultiviewCell cell, int qualityIndex, {required bool manual}) async {
-    if (!cell.playing || cell._switching) return;
+    if (_disposed || !cell.playing || cell._switching) return;
     if (qualityIndex < 0 || qualityIndex >= cell._qualities.length) return;
     if (qualityIndex == cell._qualityIndex) {
       if (manual && cell.playback.status == PlaybackStatus.playing && cell.room != null) {
@@ -1345,7 +1375,7 @@ class MultiviewController extends ChangeNotifier {
 
   /// Plays line [line] of cell [index].
   Future<void> selectLine(int index, int line) async {
-    if (index < 0 || index >= _cells.length) return;
+    if (_disposed || index < 0 || index >= _cells.length) return;
     final session = _cells[index]._session;
     if (session == null || !_cells[index].playing) return;
     final cell = _cells[index];
@@ -1373,7 +1403,7 @@ class MultiviewController extends ChangeNotifier {
 
   /// Pauses or resumes cell [index].
   Future<void> togglePlay(int index) async {
-    if (index < 0 || index >= _cells.length) return;
+    if (_disposed || index < 0 || index >= _cells.length) return;
     final cell = _cells[index];
     final session = cell._session;
     if (_overlay.isHidden(cell)) {
@@ -1401,7 +1431,7 @@ class MultiviewController extends ChangeNotifier {
   /// Plays cell [index] again: the stream when only playback failed, else
   /// the whole room (the retry and refresh buttons).
   Future<void> retry(int index, {bool reload = false}) async {
-    if (_interrupted || index < 0 || index >= _cells.length) return;
+    if (_disposed || _interrupted || index < 0 || index >= _cells.length) return;
     final cell = _cells[index];
     final room = cell.room;
     if (room == null) return;
@@ -1711,7 +1741,7 @@ class MultiviewController extends ChangeNotifier {
 
   /// Selects cell [index]; other cells stay audible only in mixed audio mode.
   Future<void> setAudioFocus(int index) async {
-    if (index < 0 || index >= _cells.length) return;
+    if (_disposed || index < 0 || index >= _cells.length) return;
     _audio = index;
     _applyVolumes();
     _notify();
@@ -1720,6 +1750,7 @@ class MultiviewController extends ChangeNotifier {
 
   /// Silences every cell, or restores the chosen single/multiple audio mode.
   void toggleMuteAll() {
+    if (_disposed) return;
     _allMuted = !_allMuted;
     _applyVolumes();
     _notify();
@@ -1730,7 +1761,7 @@ class MultiviewController extends ChangeNotifier {
   /// page is not told: the slider shows its own value, so the cells and the
   /// picker do not rebuild on every step (docs/A-界面设计/A13-网络电视和多画面界面/A13.2-多画面 性能要点).
   Future<void> setVolume(int index, double volume, {bool save = false}) async {
-    if (index < 0 || index >= _cells.length) return;
+    if (_disposed || index < 0 || index >= _cells.length) return;
     final cell = _cells[index].._volume = volume.isFinite ? volume.clamp(0, 1).toDouble() : 1;
     final session = cell._session;
     if (session != null && cell.playing) await session.setVolume(_audibleVolume(cell));
@@ -1750,12 +1781,13 @@ class MultiviewController extends ChangeNotifier {
   /// Turns the small-cell saver on or off (focus layout); playing small
   /// cells switch at once (3.x `_reconcileSmallCellQualities`).
   Future<void> setSmallCellsLowQuality({required bool enabled}) async {
-    if (enabled == _smallCellsLowQuality) return;
+    if (_disposed || enabled == _smallCellsLowQuality) return;
     _smallCellsLowQuality = enabled;
     _notify();
     unawaited(_save());
     if (_layout != MultiviewLayout.focus || _overlay.config.enabled) return;
     for (var i = 0; i < _cells.length; i++) {
+      if (_disposed) return;
       final cell = _cells[i];
       if (i == _focused || !cell.playing || cell.qualities.isEmpty) continue;
       final target = enabled ? defaultQualityIndex(cell.qualities, '流畅') : _normalQuality(cell);
@@ -1767,7 +1799,7 @@ class MultiviewController extends ChangeNotifier {
 
   /// Shows or hides the danmaku of the selected cell.
   void setDanmakuEnabled({required bool enabled}) {
-    if (enabled == _danmakuEnabled) return;
+    if (_disposed || enabled == _danmakuEnabled) return;
     _danmakuEnabled = enabled;
     _notify();
     unawaited(_save());
@@ -1806,15 +1838,17 @@ class MultiviewController extends ChangeNotifier {
   ]);
 
   void _onCellDanmaku(MultiviewCell cell, _CellDanmaku chat, DanmakuEvent event) {
-    if (event is! DanmakuReceived) return;
+    if (_disposed || event is! DanmakuReceived) return;
     final message = event.message;
     switch (message.type) {
       case LiveMessageType.chat:
         if (chat.filter.accepts(message)) chat.emit(message);
       case LiveMessageType.retraction:
         if (message.data case final LiveRetraction retraction) {
-          chat.retractions.add(retraction);
-          if (identical(cell, _cells[selectedIndex])) _retractions.add(retraction);
+          if (!chat.retractions.isClosed) chat.retractions.add(retraction);
+          if (_cells.isNotEmpty && identical(cell, _cells[selectedIndex]) && !_retractions.isClosed) {
+            _retractions.add(retraction);
+          }
         }
       case LiveMessageType.gift:
         if (store.settings.get(Settings.danmakuShowGifts) && chat.filter.accepts(message)) chat.gifts.add(message);
@@ -1860,11 +1894,15 @@ class MultiviewController extends ChangeNotifier {
     }
     _deferredAssignments.clear();
     _interruptionVolumes.clear();
+    _restoringMediaCells.clear();
     _disposed = true;
     _autoRefresh?.cancel();
+    _autoRefresh = null;
     for (final subscription in [..._subscriptions, ..._refusals.values]) {
       unawaited(subscription.cancel());
     }
+    _subscriptions.clear();
+    _refusals.clear();
     final releases = <Future<void>>[];
     for (final cell in _cells) {
       releases.add(cell._chat.dispose());
@@ -1872,6 +1910,7 @@ class MultiviewController extends ChangeNotifier {
       cell._autoSwitch.dispose();
       if (session != null) releases.add(session.dispose());
     }
+    _overlay.clear();
     final retiring = Future.wait<void>(releases).then((_) {});
     _retirement = retiring;
     unawaited(_guard(() => retiring, 'decoder retirement'));

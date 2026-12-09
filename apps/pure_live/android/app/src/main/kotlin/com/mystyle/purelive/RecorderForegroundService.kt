@@ -96,6 +96,7 @@ class RecorderForegroundService : Service() {
         fun onStartFailed(message: String)
         fun onEnded(reason: String)
         fun onStopRequested()
+        fun onDeferredStopCompleted()
     }
 
     companion object {
@@ -108,25 +109,45 @@ class RecorderForegroundService : Service() {
         private val mainHandler = Handler(Looper.getMainLooper())
         internal var listener: Listener? = null
         private var running: RecorderForegroundService? = null
+        private var pendingStartCommands = 0
+        private var stopRequestedWhileStarting = false
         private var words = RecordWords.from(null)
+
+        private fun runOnMain(block: () -> Unit) {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                block()
+            } else {
+                mainHandler.post(block)
+            }
+        }
 
         internal fun start(context: Context, words: RecordWords) {
             this.words = words
+            stopRequestedWhileStarting = false
+            val service = running
+            if (service != null && service.foreground && !service.stoppedOnRequest && pendingStartCommands == 0) {
+                update(context, words)
+                post { it.onReady() }
+                return
+            }
             val intent = Intent(context, RecorderForegroundService::class.java).apply { action = ACTION_START }
             context.startForegroundService(intent)
+            pendingStartCommands++
         }
 
         /** New words for the notification while it shows. */
         internal fun update(context: Context, words: RecordWords) {
-            this.words = words
-            val service = running ?: return
-            if (!service.foreground) return
-            try {
-                channels(context, words)
-                context.getSystemService(NotificationManager::class.java)
-                    .notify(NOTIFICATION_ID, service.buildNotification(words))
-            } catch (_: Exception) {
-                // Notifications are off; the service keeps running.
+            runOnMain {
+                this.words = words
+                val service = running ?: return@runOnMain
+                if (!service.foreground || service.stoppedOnRequest) return@runOnMain
+                try {
+                    channels(context, words)
+                    context.getSystemService(NotificationManager::class.java)
+                        ?.notify(NOTIFICATION_ID, service.buildNotification(words))
+                } catch (_: Exception) {
+                    // Notifications are off; the service keeps running.
+                }
             }
         }
 
@@ -149,7 +170,7 @@ class RecorderForegroundService : Service() {
                     .setAutoCancel(true)
                     .build()
                 context.getSystemService(NotificationManager::class.java)
-                    .notify("record_alert:$id", NOTIFICATION_ID + 1, notification)
+                    ?.notify("record_alert:$id", NOTIFICATION_ID + 1, notification)
             } catch (_: Exception) {
                 // Notifications are off.
             }
@@ -157,7 +178,7 @@ class RecorderForegroundService : Service() {
 
         /** Creates (or renames: 3.x's English "Recording") the two channels. */
         private fun channels(context: Context, words: RecordWords) {
-            val manager = context.getSystemService(NotificationManager::class.java)
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, words.channel, NotificationManager.IMPORTANCE_LOW).apply {
                     description = words.channelDescription
@@ -193,16 +214,45 @@ class RecorderForegroundService : Service() {
          */
         private fun taskRequest(task: String): Int = 0x1000 + (task.hashCode() and 0x0FFFFFFF)
 
-        /** Stops the service on request (not reported as an interruption). */
-        internal fun stop(context: Context) {
+        /**
+         * Stops the service on request (not reported as an interruption).
+         *
+         * Returns `true` when a [startForegroundService] call is still in flight
+         * and the stop has been deferred until [onStartCommand] satisfies
+         * Android's mandatory `startForeground()` contract (avoiding
+         * `ForegroundServiceDidNotStartInTimeException` on Android 12-17).
+         */
+        internal fun stop(context: Context): Boolean {
+            if (Looper.myLooper() != Looper.getMainLooper()) {
+                mainHandler.post { stop(context) }
+                return pendingStartCommands > 0
+            }
+            if (pendingStartCommands > 0) {
+                stopRequestedWhileStarting = true
+                running?.stoppedOnRequest = true
+                return true
+            }
             val service = running
             if (service != null) {
                 service.stoppedOnRequest = true
-                service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
-                service.stopSelf()
+                service.releaseLocks()
+                try {
+                    if (service.foreground) {
+                        service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
+                        service.foreground = false
+                    }
+                    service.stopSelf()
+                } catch (_: Exception) {
+                    // The service is already tearing down.
+                }
             } else {
-                context.stopService(Intent(context, RecorderForegroundService::class.java))
+                try {
+                    context.stopService(Intent(context, RecorderForegroundService::class.java))
+                } catch (_: Exception) {
+                    // Stopping an inactive service may throw on background limits.
+                }
             }
+            return false
         }
 
         private fun post(action: (Listener) -> Unit) {
@@ -231,14 +281,25 @@ class RecorderForegroundService : Service() {
         // "停止录制" on the notification: Dart stops the recordings, then
         // releases the service.
         if (intent?.action == ACTION_STOP_ALL) {
-            if (foreground) post { it.onStopRequested() }
+            if (foreground && !stoppedOnRequest) post { it.onStopRequested() }
             return START_NOT_STICKY
         }
         if (intent?.action != ACTION_START) {
-            stopSelf(startId)
+            if (!foreground) {
+                try {
+                    stopSelf(startId)
+                } catch (_: Exception) {
+                    // Already stopping.
+                }
+            }
             return START_NOT_STICKY
         }
+        val shouldStopImmediately = stopRequestedWhileStarting
+        pendingStartCommands = (pendingStartCommands - 1).coerceAtLeast(0)
+        if (pendingStartCommands == 0) stopRequestedWhileStarting = false
+        stoppedOnRequest = shouldStopImmediately
         try {
+            channels(this, words)
             val notification = buildNotification(words)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -246,53 +307,102 @@ class RecorderForegroundService : Service() {
                 startForeground(NOTIFICATION_ID, notification)
             }
             foreground = true
+            if (shouldStopImmediately) {
+                try {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                } catch (_: Exception) {
+                    // Already leaving foreground.
+                }
+                foreground = false
+                if (pendingStartCommands == 0) post { it.onDeferredStopCompleted() }
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
             acquireLocks()
             holdMediaService()
             post { it.onReady() }
         } catch (exception: Exception) {
             stoppedOnRequest = true
-            post { it.onStartFailed(exception.localizedMessage ?: "Foreground service startup failed") }
-            stopSelf(startId)
+            foreground = false
+            if (shouldStopImmediately) {
+                if (pendingStartCommands == 0) post { it.onDeferredStopCompleted() }
+            } else {
+                post { it.onStartFailed(exception.localizedMessage ?: "Foreground service startup failed") }
+            }
+            try {
+                stopSelf(startId)
+            } catch (_: Exception) {
+                // Already stopping.
+            }
         }
         return START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    // Android 15 limits background data-sync services to six hours a day and
-    // requires a prompt stop here.
+    // Android 15-17 limit background data-sync services to six hours a day and
+    // require a prompt stop here.
     override fun onTimeout(startId: Int, fgsType: Int) {
-        if (fgsType != ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC || stoppedOnRequest) return
+        if (fgsType != ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) return
+        val notify = !stoppedOnRequest
         stoppedOnRequest = true
-        post { it.onEnded("timeout") }
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        if (notify) post { it.onEnded("timeout") }
+        releaseMediaService()
+        releaseLocks()
+        try {
+            if (foreground) stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (_: Exception) {
+            // Already leaving foreground.
+        }
+        foreground = false
+        try {
+            stopSelf()
+        } catch (_: Exception) {
+            // Already stopping.
+        }
     }
 
     override fun onDestroy() {
         releaseMediaService()
         releaseLocks()
-        if (running === this) running = null
-        if (foreground && !stoppedOnRequest) post { it.onEnded("service_stopped") }
+        val wasForeground = foreground
         foreground = false
+        if (running === this) {
+            running = null
+            if (pendingStartCommands == 0) stopRequestedWhileStarting = false
+        }
+        if (wasForeground && !stoppedOnRequest) post { it.onEnded("service_stopped") }
         super.onDestroy()
     }
 
     private fun acquireLocks() {
-        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:recording").apply {
-            setReferenceCounted(false)
-            acquire()
-        }
-        try {
-            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            @Suppress("DEPRECATION")
-            wifiLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "$packageName:recording").apply {
-                setReferenceCounted(false)
-                acquire()
+        if (wakeLock?.isHeld != true) {
+            try {
+                val power = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                wakeLock = power?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:recording")?.apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            } catch (_: Exception) {
+                // Recording continues without the wake lock.
             }
-        } catch (_: Exception) {
-            // Recording continues without the Wi-Fi lock.
+        }
+        if (wifiLock?.isHeld != true) {
+            try {
+                val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    @Suppress("DEPRECATION")
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wifi?.createWifiLock(mode, "$packageName:recording")?.apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            } catch (_: Exception) {
+                // Recording continues without the Wi-Fi lock.
+            }
         }
     }
 
@@ -321,10 +431,24 @@ class RecorderForegroundService : Service() {
     }
 
     private fun releaseLocks() {
-        wifiLock?.let { if (it.isHeld) it.release() }
+        val wifi = wifiLock
         wifiLock = null
-        wakeLock?.let { if (it.isHeld) it.release() }
+        if (wifi != null) {
+            try {
+                if (wifi.isHeld) wifi.release()
+            } catch (_: Exception) {
+                // Already released or under-locked by the system.
+            }
+        }
+        val wake = wakeLock
         wakeLock = null
+        if (wake != null) {
+            try {
+                if (wake.isHeld) wake.release()
+            } catch (_: Exception) {
+                // Already released or under-locked by the system.
+            }
+        }
     }
 
     private fun buildNotification(words: RecordWords): Notification {

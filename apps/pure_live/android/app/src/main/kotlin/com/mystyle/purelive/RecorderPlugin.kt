@@ -49,11 +49,18 @@ internal class RecorderPlugin :
         private const val STORAGE_REQUEST = 20260907
     }
 
+    private enum class ServiceState {
+        IDLE,
+        STARTING,
+        ACTIVE,
+        STOPPING_WHILE_STARTING,
+    }
+
     private var channel: MethodChannel? = null
     private var context: Context? = null
     private var activity: ActivityPluginBinding? = null
     private val handler = Handler(Looper.getMainLooper())
-    private var active = false
+    private var serviceState = ServiceState.IDLE
     private var pendingStart: MethodChannel.Result? = null
     private var storageResult: MethodChannel.Result? = null
     private val startTimeout = Runnable { failStart("Timed out while starting the recording service") }
@@ -69,8 +76,10 @@ internal class RecorderPlugin :
         handler.removeCallbacks(startTimeout)
         pendingStart?.error(ERROR, "Recorder engine detached", null)
         pendingStart = null
-        if (active) context?.let(RecorderForegroundService::stop)
-        active = false
+        if (serviceState != ServiceState.IDLE) {
+            context?.let(RecorderForegroundService::stop)
+        }
+        serviceState = ServiceState.IDLE
         channel?.setMethodCallHandler(null)
         channel = null
         context = null
@@ -110,20 +119,34 @@ internal class RecorderPlugin :
             handler.removeCallbacks(startTimeout)
             pendingStart?.error(ERROR, "Superseded by a stop request", null)
             pendingStart = null
-            if (active) RecorderForegroundService.stop(context)
-            active = false
+            serviceState = when (serviceState) {
+                ServiceState.IDLE -> ServiceState.IDLE
+                ServiceState.STARTING, ServiceState.ACTIVE, ServiceState.STOPPING_WHILE_STARTING -> {
+                    val deferred = RecorderForegroundService.stop(context)
+                    if (deferred) ServiceState.STOPPING_WHILE_STARTING else ServiceState.IDLE
+                }
+            }
             result.success(null)
             return
         }
-        if (active && pendingStart == null) return result.success(null)
-        if (pendingStart != null) return result.error(ERROR, "The recording service is already starting", null)
-        pendingStart = result
-        active = true
-        handler.postDelayed(startTimeout, START_TIMEOUT_MILLIS)
-        try {
-            RecorderForegroundService.start(context, RecordWords.from(call.arguments))
-        } catch (exception: Exception) {
-            failStart(exception.localizedMessage ?: "Foreground service startup failed")
+        when (serviceState) {
+            ServiceState.ACTIVE -> {
+                RecorderForegroundService.update(context, RecordWords.from(call.arguments))
+                return result.success(null)
+            }
+
+            ServiceState.STARTING -> return result.error(ERROR, "The recording service is already starting", null)
+
+            ServiceState.IDLE, ServiceState.STOPPING_WHILE_STARTING -> {
+                pendingStart = result
+                serviceState = ServiceState.STARTING
+                handler.postDelayed(startTimeout, START_TIMEOUT_MILLIS)
+                try {
+                    RecorderForegroundService.start(context, RecordWords.from(call.arguments))
+                } catch (exception: Exception) {
+                    failStart(exception.localizedMessage ?: "Foreground service startup failed")
+                }
+            }
         }
     }
 
@@ -131,33 +154,68 @@ internal class RecorderPlugin :
         handler.removeCallbacks(startTimeout)
         val result = pendingStart ?: return
         pendingStart = null
-        if (active) context?.let(RecorderForegroundService::stop)
-        active = false
+        val deferred = context?.let(RecorderForegroundService::stop) ?: false
+        serviceState = if (deferred) ServiceState.STOPPING_WHILE_STARTING else ServiceState.IDLE
         result.error(ERROR, message.replace(Regex("[\\r\\n\\t]+"), " ").take(240), null)
     }
 
     override fun onReady() {
         handler.removeCallbacks(startTimeout)
-        pendingStart?.success(null)
-        pendingStart = null
+        when (serviceState) {
+            ServiceState.STARTING -> {
+                serviceState = ServiceState.ACTIVE
+                val result = pendingStart
+                pendingStart = null
+                result?.success(null)
+            }
+
+            ServiceState.STOPPING_WHILE_STARTING -> {
+                val deferred = context?.let(RecorderForegroundService::stop) ?: false
+                serviceState = if (deferred) ServiceState.STOPPING_WHILE_STARTING else ServiceState.IDLE
+            }
+
+            ServiceState.ACTIVE, ServiceState.IDLE -> Unit
+        }
     }
 
-    override fun onStartFailed(message: String) = failStart(message)
+    override fun onStartFailed(message: String) {
+        if (serviceState == ServiceState.STARTING) {
+            failStart(message)
+        } else if (serviceState == ServiceState.STOPPING_WHILE_STARTING) {
+            serviceState = ServiceState.IDLE
+        }
+    }
+
+    override fun onDeferredStopCompleted() {
+        if (serviceState == ServiceState.STOPPING_WHILE_STARTING) {
+            serviceState = ServiceState.IDLE
+        }
+    }
 
     override fun onEnded(reason: String) {
-        if (!active) return
-        if (pendingStart != null) {
-            failStart("The recording service stopped during startup")
-            return
+        when (serviceState) {
+            ServiceState.IDLE -> return
+            ServiceState.STOPPING_WHILE_STARTING -> {
+                serviceState = ServiceState.IDLE
+                return
+            }
+
+            ServiceState.STARTING -> {
+                failStart("The recording service stopped during startup")
+                return
+            }
+
+            ServiceState.ACTIVE -> {
+                serviceState = ServiceState.IDLE
+                channel?.invokeMethod("interrupted", mapOf("reason" to reason))
+            }
         }
-        active = false
-        channel?.invokeMethod("interrupted", mapOf("reason" to reason))
     }
 
     // The notification's "停止录制" (U.14 c4): the recorder stops its tasks
     // and then releases the service.
     override fun onStopRequested() {
-        if (active) channel?.invokeMethod("stopAll", null)
+        if (serviceState == ServiceState.ACTIVE) channel?.invokeMethod("stopAll", null)
     }
 
     private fun storageGranted(): Boolean {

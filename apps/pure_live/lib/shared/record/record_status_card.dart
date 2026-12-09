@@ -148,6 +148,7 @@ class _TickingState extends State<_Ticking> {
   @override
   void dispose() {
     _timer?.cancel();
+    _timer = null;
     super.dispose();
   }
 

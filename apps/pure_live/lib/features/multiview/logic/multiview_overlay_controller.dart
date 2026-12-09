@@ -460,4 +460,10 @@ final class _MultiviewOverlayOwner {
     parks.remove(cell);
     unawaited(_tails.remove(cell));
   }
+
+  void clear() {
+    hidden.clear();
+    parks.clear();
+    _tails.clear();
+  }
 }
