@@ -96,6 +96,7 @@ final class SearchModel extends ChangeNotifier {
   bool _hasMore = false;
   int _pending = 0;
   List<String> _failed = const [];
+  Map<String, Object> _errors = const {};
   LiveSite? _unsupported;
   List<LiveRoom> _results = const [];
   List<AnchorResult> _anchors = const [];
@@ -144,6 +145,21 @@ final class SearchModel extends ChangeNotifier {
 
   /// Ids of the platforms whose last page failed.
   List<String> get failed => _failed;
+
+  /// Last failure object of each failed platform, by platform id.
+  Map<String, Object> get failureErrors => _errors;
+
+  /// The failure recorded for [platform], if any.
+  Object? failureOf(String platform) => _errors[platform];
+
+  /// Failed platforms whose last error was a sign-in or risk-control refusal.
+  List<String> get authOrRiskFailed => [
+    for (final id in _failed)
+      if (_errors[id] case NeedsLogin() || RiskControl()) id,
+  ];
+
+  /// Whether any failed platform refused the search due to login or risk control.
+  bool get hasAuthOrRiskFailure => _errors.values.any((error) => error is NeedsLogin || error is RiskControl);
 
   /// The chosen platform when it cannot search in [mode].
   LiveSite? get unsupported => _unsupported;
@@ -311,6 +327,7 @@ final class SearchModel extends ChangeNotifier {
     _hasMore = false;
     _searched = searched;
     _failed = const [];
+    _errors = const {};
     _unsupported = null;
     _rawRooms.clear();
     _rawAnchors.clear();
@@ -361,6 +378,7 @@ final class SearchModel extends ChangeNotifier {
     _pending = searchable.length;
     _notify();
     final failures = <String>[];
+    final errors = <String, Object>{};
     var completed = 0;
     // Show each platform's answer as it arrives instead of waiting for the
     // slowest one.
@@ -376,7 +394,10 @@ final class SearchModel extends ChangeNotifier {
         _rawAnchors[result.key] = result;
       }
       final added = _rawRooms.length + _rawAnchors.length - before;
-      if (batch.failed) failures.add(batch.site.id);
+      if (batch.failed) {
+        failures.add(batch.site.id);
+        if (batch.error case final error?) errors[batch.site.id] = error;
+      }
       _more[batch.site.id] = _canLoadAnother(batch, word, mode, added);
       completed++;
       _pending = searchable.length - completed;
@@ -389,6 +410,7 @@ final class SearchModel extends ChangeNotifier {
     _page = page;
     _hasMore = chosen.any((site) => _more[site.id] ?? false);
     _failed = List.unmodifiable(failures);
+    _errors = Map.unmodifiable(errors);
     _loading = false;
     _loadingMore = false;
     _pending = 0;
@@ -467,7 +489,7 @@ final class SearchModel extends ChangeNotifier {
       return batch;
     } on Object catch (error) {
       if (!cancel.isCancelled) log('Search failed on ${site.id}: $error', name: 'Search');
-      return _Batch(site, failed: true);
+      return _Batch(site, failed: true, error: error);
     } finally {
       timer.cancel();
     }
@@ -520,12 +542,13 @@ final class SearchModel extends ChangeNotifier {
 }
 
 final class _Batch {
-  new(this.site, {this.rooms = const [], this.anchors = const [], this.failed = false});
+  new(this.site, {this.rooms = const [], this.anchors = const [], this.failed = false, this.error});
 
   final LiveSite site;
   final List<LiveRoom> rooms;
   final List<LiveAnchorItem> anchors;
   final bool failed;
+  final Object? error;
 
   bool get isEmpty => rooms.isEmpty && anchors.isEmpty;
 }

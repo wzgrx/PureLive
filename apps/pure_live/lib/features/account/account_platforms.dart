@@ -17,6 +17,10 @@ enum AccountCheckKind {
   /// Huya's account id (`yyuid`).
   huya,
 
+  /// SOOP's login ticket (`AuthTicket`, `UserTicket`, `PdboxTicket`) and
+  /// online session check (`myapi.sooplive.com/api/favorite`).
+  soop,
+
   /// Nothing to check: the cookie is stored as it is.
   none,
 }
@@ -137,11 +141,12 @@ final List<AccountPlatform> accountPlatforms = [
   AccountPlatform(
     id: SiteIds.soop,
     route: RoutePath.kSoop,
+    check: AccountCheckKind.soop,
     nameKey: 'account_site_soop',
     overseas: true,
     hintKey: 'soop_cookie_hint',
     tipKey: 'soop_cookie_tip',
-    website: Uri.https('www.sooplive.co.kr', '/'),
+    website: Uri.https('www.sooplive.com', '/'),
   ),
 ];
 

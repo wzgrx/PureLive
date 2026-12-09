@@ -339,4 +339,70 @@ void main() {
     expect(groups, hasLength(1));
     expect(groups.single.children.map((item) => item.areaId), ['chatting']);
   });
+
+  test('issue229: regional webcast*.tiktok.com hosts are allowed while spoofed hosts are refused', () async {
+    for (final host in [
+      'www.tiktok.com',
+      'webcast.tiktok.com',
+      'webcast.us.tiktok.com',
+      'webcast.eu.tiktok.com',
+      'webcast.sg.tiktok.com',
+      'webcast.jp.tiktok.com',
+      'webcast.ap.tiktok.com',
+      'webcast-sg.tiktok.com',
+      'webcast16-normal-c-useast2a.tiktok.com',
+    ]) {
+      expect(WebViewTikTokGuest.isAllowedWebcastHost(host), isTrue, reason: host);
+    }
+    for (final host in [
+      'webcast.tiktok.com.evil.com',
+      'evilwebcast.tiktok.com',
+      'webcasttiktok.com',
+      'webcast-.tiktok.com',
+      'webcast..tiktok.com',
+      'webcast.a.b.tiktok.com',
+      'api.tiktok.com',
+      'foreign.test',
+    ]) {
+      expect(WebViewTikTokGuest.isAllowedWebcastHost(host), isFalse, reason: host);
+    }
+    final http = _Http();
+    const apacUrl = 'https://webcast.sg.tiktok.com/webcast/feed/drawer_tabs/?scene=2&msToken=synthetic';
+    final guest = WebViewTikTokGuest(
+      http: http,
+      proxy: const FixedProxyPolicy(),
+      page: ({required site, required page, required capture, required script, cancel}) async => {
+        'kind': 'native_request',
+        'location': apacUrl,
+        'headers': {'origin': 'https://www.tiktok.com', 'cookie': 'ttwid=synthetic'},
+      },
+    );
+    expect((await guest.categories()).single.children.single.areaId, 'Example Game');
+    expect(http.requests.single.url.toString(), apacUrl);
+  });
+
+  test('issue229: HTTP 451 and region_blocked map to RegionBlocked; HTTP 429 maps to RateLimited', () async {
+    final http = _Http()..status = 451;
+    final guest = WebViewTikTokGuest(
+      http: http,
+      proxy: const FixedProxyPolicy(),
+      page: ({required site, required page, required capture, required script, cancel}) async => {
+        'kind': 'native_request',
+        'location': 'https://webcast.jp.tiktok.com/webcast/feed/drawer_tabs/?scene=2',
+        'headers': {'origin': 'https://www.tiktok.com', 'cookie': 'ttwid=synthetic'},
+      },
+    );
+    await expectLater(guest.categories(), throwsA(isA<RegionBlocked>()));
+    http.status = 429;
+    await expectLater(guest.categories(), throwsA(isA<RateLimited>()));
+
+    final regionGuest = WebViewTikTokGuest(
+      http: _Http(),
+      proxy: const FixedProxyPolicy(),
+      page: ({required site, required page, required capture, required script, cancel}) async => {
+        'kind': 'region_blocked',
+      },
+    );
+    await expectLater(regionGuest.directory(), throwsA(isA<RegionBlocked>()));
+  });
 }

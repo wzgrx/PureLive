@@ -20,6 +20,17 @@ final class WebViewTikTokGuest implements TikTokGuest {
   new({required this.http, required ProxyPolicy proxy, TikTokOfficialPage? page})
     : _page = page ?? PublicGuestBrowser(proxy).run;
 
+  static final RegExp _webcastHostPattern = RegExp(
+    r'^webcast(?:[a-z0-9-]{0,48}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?)?\.tiktok\.com$',
+  );
+
+  /// Whether [host] is an official TikTok webcast feed/drawer HTTPS host
+  /// (`www.tiktok.com` or a regional `webcast*.tiktok.com` host).
+  static bool isAllowedWebcastHost(String host) {
+    final normalized = host.trim().toLowerCase();
+    return normalized == 'www.tiktok.com' || _webcastHostPattern.hasMatch(normalized);
+  }
+
   /// Anonymous app transport; only an actual SDK-produced read request may
   /// cross this boundary when a browser cannot expose the response.
   final LiveHttp http;
@@ -52,6 +63,8 @@ final class WebViewTikTokGuest implements TikTokGuest {
         return value;
       case 'login':
         throw const NeedsLogin('tiktok', 'This room requires login');
+      case 'region_blocked':
+        throw const RegionBlocked('tiktok', 'TikTok LIVE is unavailable in this region');
       case 'refused':
         throw const RiskControl('tiktok', detail: 'Official guest operation refused');
       case 'unavailable':
@@ -86,12 +99,7 @@ final class WebViewTikTokGuest implements TikTokGuest {
         uri.userInfo.isNotEmpty ||
         uri.hasFragment ||
         uri.port != 443 ||
-        !const {
-          'www.tiktok.com',
-          'webcast.us.tiktok.com',
-          'webcast.eu.tiktok.com',
-          'webcast.tiktok.com',
-        }.contains(uri.host) ||
+        !isAllowedWebcastHost(uri.host) ||
         (feed
             ? uri.path != '/webcast/feed/' ||
                   channel.isEmpty ||
@@ -138,7 +146,13 @@ final class WebViewTikTokGuest implements TikTokGuest {
       LiveRequest(site: 'tiktok', url: uri, headers: headers, cancel: cancel, followRedirects: false),
     );
     _check(cancel);
-    if (const {401, 403, 429, 451}.contains(response.status)) {
+    if (response.status == 451) {
+      throw const RegionBlocked('tiktok', 'Guest directory unavailable in this region');
+    }
+    if (response.status == 429) {
+      throw const RateLimited('tiktok', detail: 'Guest directory rate-limited');
+    }
+    if (const {401, 403}.contains(response.status)) {
       throw const RiskControl('tiktok', detail: 'Guest drawer refused');
     }
     if (response.status != 200) throw const NetworkFailure('tiktok', 'Guest drawer HTTP failure');
@@ -315,12 +329,13 @@ final class WebViewTikTokGuest implements TikTokGuest {
   }
 }
 
-const _capture = '''
+const _capture = r'''
 (()=>{
 if(window.__pureLiveTiktokGuest)return;
 const s=window.__pureLiveTiktokGuest={request:null,natural:null,feeds:new Map(),drawer:null,failedFeeds:new Map(),responseSeq:0,lastHttp:null,requestSeq:0,seeds:[],req:null};
+function isWebcastHost(host){const h=String(host||'').toLowerCase();return h==='www.tiktok.com'||/^webcast(?:[a-z0-9-]{0,48}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?)?\.tiktok\.com$/.test(h);}
 function requestInfo(url,init){try{const u=new URL(url,location.href);
- if(u.protocol!=='https:'||!['www.tiktok.com','webcast.us.tiktok.com','webcast.eu.tiktok.com','webcast.tiktok.com'].includes(u.hostname))return null;
+ if(u.protocol!=='https:'||!isWebcastHost(u.hostname))return null;
  if(!['/webcast/feed/','/webcast/feed/drawer_tabs/'].includes(u.pathname))return null;
  return {u,init,seq:++s.requestSeq};}catch(_){return null;}}
 function failed(info){if(!info)return;
@@ -493,7 +508,7 @@ if(options.mode==='bootstrap'){
   const data=root?.data,user=data?.user,live=data?.liveRoom;
   if(root.statusCode!==0||typeof user?.uniqueId!=='string'||user.uniqueId.toLowerCase()!==options.username.toLowerCase()||typeof user.roomId!=='string'||user.roomId!==options.roomId||live?.status!==2)return outcome('unavailable','admission-identity');
   const paid=live.paidEvent;if(user.secret===true||live.liveSubOnly===1||live.liveSubOnly==='1'||paid&&Number(paid.paid_type)>0)return outcome('refused','admission-restricted');
-  for(const object of [root,data,user,live])if(object&&(object.needLogin===true||object.need_login===true||object.canWatchLive===false||object.can_watch_live===false||object.ageRestricted===true||object.isAgeRestricted===true||object.regionRestricted===true))return outcome('refused','admission-restricted');
+  for(const object of [root,data,user,live]){if(!object)continue;if(object.regionRestricted===true)return outcome('region_blocked','admission-region-restricted');if(object.needLogin===true||object.need_login===true)return outcome('login','admission-login-required');if(object.canWatchLive===false||object.can_watch_live===false||object.ageRestricted===true||object.isAgeRestricted===true)return outcome('refused','admission-restricted');}
   let req=null;while(Date.now()<deadline){req=runtime();if(req)break;await pause();}if(!req)return outcome('unavailable','sdk-runtime');
    const contract=await chatContract(req);if(!contract.ok)return outcome('uninitialized',contract.phase,contract.diagnostic||{});
   req=runtime();

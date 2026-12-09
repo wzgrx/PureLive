@@ -112,4 +112,37 @@ void main() {
     expect(feed.error, isNull);
     expect(source.requests, hasLength(2));
   });
+
+  test('issue248: nextBatch rotates unseen pages, invalidates on wrap, and reports unchanged repeats', () async {
+    var batchCalls = 0;
+    final source = _Source()
+      ..answer = (c, page) async {
+        batchCalls++;
+        return switch (page) {
+          1 => VideoCatalogPage([video('p1-a'), video('p1-b')], hasMore: true, nextCursor: 'c1'),
+          2 => VideoCatalogPage([video('p2-a'), video('p2-b')], hasMore: false),
+          _ => const VideoCatalogPage([], hasMore: false),
+        };
+      };
+    final feed = VideoCatalogFeed(source);
+    addTearDown(feed.dispose);
+    await feed.initialize();
+    expect(feed.items.map((v) => v.id), ['p1-a', 'p1-b']);
+
+    // Advances to page 2 and replaces visible list with fresh batch.
+    expect(await feed.nextBatch(), isTrue);
+    expect(feed.items.map((v) => v.id), ['p2-a', 'p2-b']);
+    expect(feed.hasMore, isFalse);
+
+    // At end of pagination, wraps back to page 1 (differs from page 2).
+    expect(await feed.nextBatch(), isTrue);
+    expect(feed.items.map((v) => v.id), ['p1-a', 'p1-b']);
+    expect(batchCalls, 3);
+
+    // When upstream repeats the exact same single-page snapshot, reports false honestly.
+    source.answer = (c, page) async => VideoCatalogPage([video('p1-a'), video('p1-b')], hasMore: false);
+    await feed.select(b);
+    expect(await feed.nextBatch(), isFalse);
+    expect(feed.items.map((v) => v.id), ['p1-a', 'p1-b']);
+  });
 }

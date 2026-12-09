@@ -433,14 +433,13 @@ abstract final class BigoDanmakuProtocol {
     var userId = _scalar(payload['uid']);
     if (!_digits.hasMatch(userId)) userId = _scalar(frame['from_uid']);
     if (!_digits.hasMatch(userId)) userId = '';
-    final level = _scalar(payload['grade']);
     final seq = _scalar(frame['seqId']);
     return LiveMessage(
       type: LiveMessageType.chat,
       userName: _scalar(decoded['n']).trim(),
       userId: userId,
       message: text,
-      userLevel: _digits.hasMatch(level) ? level : '',
+      userLevel: _level(payload['grade']),
       messageId: userId.isNotEmpty && _digits.hasMatch(seq) ? '$userId:$seq' : '',
       color: LiveMessageColor.white,
     );
@@ -505,8 +504,14 @@ abstract final class BigoDanmakuProtocol {
         // A line without a name that reads.
       }
     }
-    final level = _scalar(payload['grade']);
-    return (userId: userId, name: name, level: _digits.hasMatch(level) ? level : '');
+    return (userId: userId, name: name, level: _level(payload['grade']));
+  }
+
+  static String _level(Object? value) {
+    final text = _scalar(value);
+    if (!_digits.hasMatch(text)) return '';
+    final number = int.tryParse(text);
+    return number != null && number > 0 ? '$number' : '';
   }
 
   /// A whole number of at least 1 written as digits, or null.
