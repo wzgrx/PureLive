@@ -12,7 +12,6 @@ import 'package:pure_live/app/app_log.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/account/account_services.dart';
 import 'package:pure_live/features/favorite/favorite_controller.dart';
-import 'package:pure_live/features/home/home_menu.dart';
 import 'package:pure_live/features/settings/data_tools.dart';
 import 'package:pure_live/features/settings/settings_editors.dart';
 import 'package:pure_live/features/web_dav/web_dav_auto_backup.dart';
@@ -22,6 +21,7 @@ import 'package:pure_live/platform/display_mode.dart';
 import 'package:pure_live/platform/system_access.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/danmaku/masked_blocks.dart';
+import 'package:pure_live/shared/navigation/home_menu.dart';
 
 /// How long the splash page waits for the first follow check before home
 /// (3.x `app_pages.dart`: a bounded part of the launch transition).

@@ -4,9 +4,9 @@ import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
-import 'package:pure_live/features/areas/area_artwork.dart';
-import 'package:pure_live/features/areas/areas_common.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/areas/area_artwork.dart';
+import 'package:pure_live/shared/areas/areas_common.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
 /// What an area card says under its name (docs/A-界面设计/A09-浏览界面/A09.4-分区 c3, U.4f c3).

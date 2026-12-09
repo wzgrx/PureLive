@@ -6,10 +6,10 @@ import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
-import 'package:pure_live/features/home/home_menu.dart';
-import 'package:pure_live/features/home/menu_button.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/background/custom_background.dart';
+import 'package:pure_live/shared/navigation/home_menu.dart';
+import 'package:pure_live/shared/navigation/home_menu_button.dart';
 
 /// The phone layout (3.x `HomeMobileView`): the page and a bottom bar; the
 /// bar is hidden with one destination.
