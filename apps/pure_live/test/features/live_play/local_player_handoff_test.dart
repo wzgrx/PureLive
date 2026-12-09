@@ -96,6 +96,8 @@ void main() {
       LocalPlayerExecutable.parse('/Applications/IINA.app/Contents/MacOS/iina-cli', TargetPlatform.macOS)?.kind,
       LocalPlayerKind.iina,
     );
+    expect(LocalPlayerExecutable.parse('/opt/homebrew/bin/iina', TargetPlatform.macOS)?.kind, LocalPlayerKind.iina);
+    expect(LocalPlayerExecutable.parse('/Applications/IINA.app/Contents/MacOS/IINA', TargetPlatform.macOS), isNull);
     expect(
       LocalPlayerExecutable.parse('/Applications/VLC.app/Contents/MacOS/VLC', TargetPlatform.macOS)?.kind,
       LocalPlayerKind.vlc,
@@ -224,10 +226,10 @@ void main() {
         '/Applications/IINA.app/Contents/MacOS/iina-cli',
         TargetPlatform.macOS,
         [
+          '--no-stdin',
           '--mpv-user-agent=PureLiveUA/1.0',
           '--mpv-referrer=https://live.bilibili.com/',
           '--mpv-http-header-fields=Origin: https://live.bilibili.com',
-          '--',
           withHeaders.uri.toString(),
         ],
       ),
@@ -287,10 +289,23 @@ void main() {
     final macFound = await detectLocalPlayers(
       TargetPlatform.macOS,
       environment: const {'PATH': ''},
-      fileExists: (path) => path == '/Applications/IINA.app/Contents/MacOS/iina-cli',
+      fileExists: (path) => const {
+        '/Applications/IINA.app/Contents/MacOS/iina-cli',
+        '/Applications/IINA.app/Contents/MacOS/IINA',
+      }.contains(path),
       inspect: (_, _) async => true,
     );
-    expect(macFound.map((p) => p.kind).toList(), [LocalPlayerKind.iina]);
+    expect(macFound.map((p) => (p.kind, p.path)).toList(), [
+      (LocalPlayerKind.iina, '/Applications/IINA.app/Contents/MacOS/iina-cli'),
+    ]);
+
+    final macGuiOnly = await detectLocalPlayers(
+      TargetPlatform.macOS,
+      environment: const {'PATH': ''},
+      fileExists: (path) => path == '/Applications/IINA.app/Contents/MacOS/IINA',
+      inspect: (_, _) async => true,
+    );
+    expect(macGuiOnly, isEmpty);
   });
 
   test('337 delayed inspection and duplicate confirmations cannot start stale media', () async {

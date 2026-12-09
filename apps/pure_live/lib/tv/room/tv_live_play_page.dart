@@ -44,6 +44,7 @@ import 'package:pure_live/tv/room/tv_super_chat_panel.dart';
 import 'package:pure_live/tv/tv_navigation.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/wallpaper/tv_wallpaper_layer.dart';
+import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_focusable.dart';
 import 'package:pure_live/tv/widgets/tv_room_appointment.dart';
@@ -1339,12 +1340,11 @@ class _StandaloneMpvPlaceholder extends StatelessWidget {
                   style: scale.font(TvTextSize.small, color: OnVideoColors.secondary),
                 ),
                 SizedBox(height: scale.px(16)),
-                OutlinedButton(
+                TvButton(
                   key: const ValueKey('standalone-mpv-switch-embedded'),
-                  onPressed: onSwitchEmbedded,
-                  child: Text(
-                    i18nOr('standalone_mpv_switch_embedded', i18nChinese ? '切回内嵌播放' : 'Switch back to embedded'),
-                  ),
+                  small: true,
+                  label: i18nOr('standalone_mpv_switch_embedded', i18nChinese ? '切回内嵌播放' : 'Switch back to embedded'),
+                  onTap: onSwitchEmbedded,
                 ),
               ],
             ),

@@ -83,7 +83,7 @@ final class LocalPlayerExecutable {
       'celluloid' when platform == TargetPlatform.linux => LocalPlayerKind.celluloid,
       'haruna' when platform == TargetPlatform.linux => LocalPlayerKind.haruna,
       'smplayer' when platform == TargetPlatform.linux => LocalPlayerKind.smplayer,
-      'iina' || 'iina-cli' when macos => LocalPlayerKind.iina,
+      'iina' || 'iina-cli' when macos && (rawName == 'iina' || rawName == 'iina-cli') => LocalPlayerKind.iina,
       _ => null,
     };
     return kind == null ? null : LocalPlayerExecutable._(path, kind);
@@ -430,7 +430,6 @@ Future<List<LocalPlayerExecutable>> detectLocalPlayers(
       '/opt/homebrew/bin/mpv',
       '/usr/local/bin/mpv',
       '/Applications/IINA.app/Contents/MacOS/iina-cli',
-      '/Applications/IINA.app/Contents/MacOS/IINA',
       '/Applications/VLC.app/Contents/MacOS/VLC',
     ].forEach(addCandidate);
     for (final dir in pathDirs) {
@@ -492,11 +491,18 @@ List<String> buildLocalPlayerArguments(LocalPlayerExecutable program, ExternalPl
       '--',
       uri,
     ],
-    LocalPlayerKind.celluloid || LocalPlayerKind.iina => [
+    LocalPlayerKind.celluloid => [
       if (headers.userAgent case final ua?) '--mpv-user-agent=$ua',
       if (headers.referer case final referer?) '--mpv-referrer=$referer',
       if (headers.origin case final origin?) '--mpv-http-header-fields=Origin: $origin',
       '--',
+      uri,
+    ],
+    LocalPlayerKind.iina => [
+      '--no-stdin',
+      if (headers.userAgent case final ua?) '--mpv-user-agent=$ua',
+      if (headers.referer case final referer?) '--mpv-referrer=$referer',
+      if (headers.origin case final origin?) '--mpv-http-header-fields=Origin: $origin',
       uri,
     ],
     LocalPlayerKind.vlc => [
