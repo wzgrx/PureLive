@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_list.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
+import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
@@ -253,5 +254,123 @@ void main() {
     await tester.pump();
     expect(find.textContaining('第 ${_sent - 1} 条'), findsOneWidget);
     await _close(tester, room);
+  });
+
+  testWidgets('PR330: sustained 1-2 msg/frame stream still obeys the 15 Hz paint budget', (tester) async {
+    final room = await _pump(tester);
+    try {
+      // Seed snapshot content and let the cooldown elapse so we start clean.
+      _chat(room.danmaku, 1);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      var listBuilds = 0;
+      debugOnRebuildDirtyWidget = (element, _) {
+        if (element.widget.key == const ValueKey('live-play-chat')) {
+          listBuilds++;
+        }
+      };
+      try {
+        // 60 frames at 60 Hz with 1-2 messages each (60-120 msg/s) used to
+        // satisfy `added - _seen <= 2` every frame and bypass the 66 ms cap.
+        for (var f = 0; f < 60; f++) {
+          _chat(room.danmaku, f.isEven ? 1 : 2);
+          await tester.pump(const Duration(microseconds: 16667));
+        }
+      } finally {
+        debugOnRebuildDirtyWidget = null;
+      }
+      expect(
+        listBuilds,
+        lessThanOrEqualTo(20),
+        reason: 'sustained 1-2 msg/frame arrivals must obey the 66 ms paint budget (~15 Hz), not rebuild 60 times',
+      );
+      // Pending lines land on the next slice, and after >= 66 ms a quiet arrival
+      // is still immediate.
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.pump();
+      expect(find.textContaining('第 ${_sent - 1} 条', findRichText: true), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 80));
+      _chat(room.danmaku, 1);
+      await tester.pump();
+      expect(
+        find.textContaining('第 ${_sent - 1} 条', findRichText: true),
+        findsOneWidget,
+        reason: 'quiet arrival after cooldown still shows on the very next frame',
+      );
+    } finally {
+      await _close(tester, room);
+    }
+  });
+
+  testWidgets('PR330: switching inactive mid-burst cancels pending flush timer cleanly', (tester) async {
+    final services = (await tester.runAsync(testServices))!;
+    await tester.runAsync(loadStrings);
+    final platform = FakeSite(liveRoom(startedAt: DateTime.now().subtract(const Duration(minutes: 30))));
+    final danmaku = FakeDanmaku();
+    final session = fakeSession(FakeEngine());
+    final controller = LiveRoomController(
+      room: LiveRoom(platform: platform.id, roomId: '6', nick: '主播'),
+      site: platform,
+      session: session,
+      danmaku: danmaku,
+      danmakuSupported: true,
+      store: services.store,
+      toast: (_) {},
+      refreshInterval: Duration.zero,
+      minuteLength: const Duration(seconds: 1),
+    );
+    final active = ValueNotifier<bool>(true);
+    try {
+      await tester.runAsync(controller.start);
+      danmaku.emit(const DanmakuReady());
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appServicesProvider.overrideWithValue(services)],
+          child: MaterialApp(
+            theme: const LiveTheme().light,
+            home: Scaffold(
+              body: ValueListenableBuilder<bool>(
+                valueListenable: active,
+                builder: (context, isActive, _) => ChatList(controller: controller, active: isActive),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      _chat(danmaku, 1);
+      await tester.pump();
+      // Trigger a throttled burst that arms the 66 ms _flush timer.
+      _chat(danmaku, 5);
+      await tester.pump(const Duration(microseconds: 16667));
+      // Flip active true -> false before the 66 ms timer fires.
+      active.value = false;
+      await tester.pump();
+      var listBuilds = 0;
+      debugOnRebuildDirtyWidget = (element, _) {
+        if (element.widget.key == const ValueKey('live-play-chat')) {
+          listBuilds++;
+        }
+      };
+      try {
+        // Advance past the 66 ms timer window; cancelled timer must not rebuild.
+        await tester.pump(const Duration(milliseconds: 120));
+        _chat(danmaku, 4);
+        await tester.pump(const Duration(milliseconds: 120));
+      } finally {
+        debugOnRebuildDirtyWidget = null;
+      }
+      expect(listBuilds, 0, reason: 'inactive chat list must cancel pending flush timer and stay quiet');
+      active.value = true;
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('第 ${_sent - 1} 条', findRichText: true), findsOneWidget);
+    } finally {
+      active.dispose();
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await tester.runAsync(session.dispose);
+      await tester.runAsync(services.close);
+    }
   });
 }

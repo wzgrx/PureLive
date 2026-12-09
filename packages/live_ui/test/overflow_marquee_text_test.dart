@@ -355,4 +355,49 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets('issue318 active drag pauses running marquee tickers and resumes after scrolling settles', (
+    tester,
+  ) async {
+    _prepare(tester);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      _host(
+        SizedBox(
+          height: 200,
+          child: ListView(
+            controller: scroll,
+            children: const [
+              SizedBox(width: 120, height: 40, child: OverflowMarqueeText(_long, key: _fieldKey, enabled: true)),
+              SizedBox(height: 800),
+            ],
+          ),
+        ),
+      ),
+    );
+    await _advance(tester);
+    final movedBeforeDrag = _left(tester, _long);
+    expect(movedBeforeDrag, lessThan(-10));
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+
+    // Start an active finger drag: isScrollingNotifier becomes true and the
+    // marquee ticker stops immediately while the finger is dragging.
+    final gesture = await tester.startGesture(const Offset(60, 100));
+    await gesture.moveBy(const Offset(0, -10));
+    await tester.pump();
+    expect(scroll.position.isScrollingNotifier.value, isTrue);
+    final duringDrag = _left(tester, _long);
+    await tester.pump(const Duration(seconds: 2));
+    expect(_left(tester, _long), closeTo(duringDrag, 0.5), reason: 'marquee must pause while actively scrolling');
+    expect(tester.binding.transientCallbackCount, 0, reason: 'no marquee ticker runs during active drag');
+
+    // Release and settle: marquee resumes cleanly once scrolling stops.
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(scroll.position.isScrollingNotifier.value, isFalse);
+    await _advance(tester);
+    expect(_left(tester, _long), lessThan(-10), reason: 'marquee resumes once scrolling finishes');
+    expect(tester.takeException(), isNull);
+  });
 }

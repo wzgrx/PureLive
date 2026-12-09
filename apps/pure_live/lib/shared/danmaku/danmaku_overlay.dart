@@ -519,6 +519,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     if (state != AppLifecycleState.resumed) return;
     _paintedAt = null;
     _paintedSize = null;
+    if (!widget.visible || (_items.isEmpty && _pending.isEmpty)) return;
     _frame.value++;
     _wake();
   }
@@ -791,6 +792,13 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       final item = _items[i];
       if (item.gone(_clockOf(item), _size.width)) {
         _forget(item);
+        if (!item.local && item.fixed == null) {
+          final lane = item.lane;
+          if (lane >= 0 && lane < _laneLast.length && identical(_laneLast[lane], item)) {
+            _laneLast[lane] = null;
+            _laneFreeAt[lane] = Duration.zero;
+          }
+        }
         changed = true;
         continue;
       }
@@ -810,7 +818,6 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       if (expired > 0) _dropPending((waiting) => _free - waiting.at > maxPendingAge);
     }
     _refreshPending();
-    if (changed) _lanesStale = true;
     if (!widget.held && !_size.isEmpty) changed = _enter() || changed;
     final moving = _moving;
     // A visible view can receive fewer ticks than the display reports. Once
@@ -862,8 +869,29 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     final top = look.topMargin.clamp(0, _size.height).toDouble();
     final usable = (_size.height * look.area.clamp(0, 1)).clamp(0, _size.height - top - look.bottomMargin).toDouble();
     final lanes = (usable / lane).floor();
-    // The lanes a standing gift holds; only a precious one asks for them.
+    // The top lanes held by standing gifts or top-fixed remote messages.
     Set<int>? held;
+    // Scrolling lanes overlapped by remote fixed items, computed once per frame
+    // when top/bottom fixed styles are active.
+    List<bool>? blockedFixedLanes;
+    void markBlockedLanes(_Flying item) {
+      final blocked = blockedFixedLanes;
+      if (blocked == null || lanes <= 0) return;
+      final first = math.max(0, ((item.y - top) / lane).floor() - 1);
+      final last = math.min(lanes - 1, ((item.y + item.picture.height - top) / lane).ceil());
+      for (var i = first; i <= last; i++) {
+        if (item.y < top + (i + 1) * lane && item.y + item.picture.height > top + i * lane) {
+          blocked[i] = true;
+        }
+      }
+    }
+
+    if ((look.topEnabled || look.bottomEnabled) && lanes > 0) {
+      blockedFixedLanes = List<bool>.filled(lanes, false);
+      for (final item in _items) {
+        if (!item.local && item.fixed != null) markBlockedLanes(item);
+      }
+    }
     final placed = <_Waiting>{};
     var entered = 0;
     var lanesFull = false;
@@ -875,15 +903,22 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       if (!waiting.ready) continue;
       if (waiting.local) {
         if (!_placeLocal(waiting)) {
-          lanesFull = true;
           continue;
         }
       } else {
         held ??= {
           for (final item in _items)
-            if (!item.local && item.fixed != null) item.lane,
+            if (!item.local && item.fixed == LiveMessagePlacement.top) item.lane,
         };
-        final shown = _place(waiting, lanes: lanes, lane: lane, top: top, held: held);
+        final shown = _place(
+          waiting,
+          lanes: lanes,
+          lane: lane,
+          top: top,
+          held: held,
+          blockedFixedLanes: blockedFixedLanes,
+          onRemoteFixedPlaced: markBlockedLanes,
+        );
         if (!shown) {
           if (waiting.placement == LiveMessagePlacement.scroll) lanesFull = true;
           continue;
@@ -897,22 +932,27 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   }
 
   /// [lanes], [lane] and [top] are the frame's spine (worked out once in
-  /// [_enter]); [held] the lanes a standing gift holds.
+  /// [_enter]); [held] the top lanes held by standing gifts or top-fixed
+  /// messages.
   bool _place(
     _Waiting waiting, {
     required int lanes,
     required double lane,
     required double top,
     required Set<int> held,
+    required List<bool>? blockedFixedLanes,
+    required void Function(_Flying item) onRemoteFixedPlaced,
   }) {
     final look = widget.look;
     if (widget.maxVisible case final limit? when _remotes >= limit) return false;
     if (lanes <= 0) return false;
     _syncLanes(lanes);
     final gift = waiting.gift;
-    if (gift == LiveGiftTier.precious) return _placeHeld(waiting, top: top, lanes: lanes, held: held);
+    if (gift == LiveGiftTier.precious) {
+      return _placeHeld(waiting, top: top, lanes: lanes, held: held, onPlaced: onRemoteFixedPlaced);
+    }
     if (gift == null && waiting.placement != LiveMessagePlacement.scroll) {
-      return _placeRemoteFixed(waiting, top: top, lanes: lanes);
+      return _placeRemoteFixed(waiting, top: top, lanes: lanes, held: held, onPlaced: onRemoteFixedPlaced);
     }
     // A08.12: a gift takes the lanes clear of the bars while there are any.
     var firstLane = 0;
@@ -938,16 +978,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       if (i == pinnedLane) continue;
       // Newly enabled fixed styles keep a readable lane clear of scrolling.
       // The legacy gift-only allocation remains unchanged by default.
-      if ((look.topEnabled || look.bottomEnabled) &&
-          _items.any(
-            (item) =>
-                !item.local &&
-                item.fixed != null &&
-                item.y < top + (i + 1) * lane &&
-                item.y + item.picture.height > top + i * lane,
-          )) {
-        continue;
-      }
+      if (blockedFixedLanes != null && blockedFixedLanes[i]) continue;
       final last = _laneLast[i];
       if (last == null) {
         chosen = i;
@@ -991,7 +1022,13 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
 
   /// Fixed remote styles share capacity, pause, retraction and hit testing
   /// with flying chat, without changing the original message or local style.
-  bool _placeRemoteFixed(_Waiting waiting, {required double top, required int lanes}) {
+  bool _placeRemoteFixed(
+    _Waiting waiting, {
+    required double top,
+    required int lanes,
+    required Set<int> held,
+    required void Function(_Flying item) onPlaced,
+  }) {
     final look = widget.look;
     final laneHeight = look.lane;
     final lower = math.max(top, widget.giftClearance.top);
@@ -1018,20 +1055,20 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
         Color.fromARGB(255, waiting.message.color.r, waiting.message.color.g, waiting.message.color.b);
     final picture = _render(waiting.segments, _Ink.of(look, color), look.emoteSize);
     final y = rowTop! + (laneHeight - picture.height) / 2;
-    _items.add(
-      _Flying(
-        waiting.message,
-        picture,
-        chosen,
-        y,
-        0,
-        _media,
-        fixed: waiting.placement,
-        stay: Duration(seconds: look.fixedSeconds.clamp(3, 15)),
-      ),
+    final item = _Flying(
+      waiting.message,
+      picture,
+      chosen,
+      y,
+      0,
+      _media,
+      fixed: waiting.placement,
+      stay: Duration(seconds: look.fixedSeconds.clamp(3, 15)),
     );
+    _items.add(item);
     _remotes++;
-    _lanesStale = true;
+    if (waiting.placement == LiveMessagePlacement.top) held.add(chosen);
+    onPlaced(item);
     return true;
   }
 
@@ -1065,7 +1102,13 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   /// from the top, below the top bar ([DanmakuOverlay.giftClearance]) while
   /// that leaves a place, for [giftHold]; it waits while every place is
   /// taken. The places are the lanes' height, inside the display range.
-  bool _placeHeld(_Waiting waiting, {required double top, required int lanes, required Set<int> held}) {
+  bool _placeHeld(
+    _Waiting waiting, {
+    required double top,
+    required int lanes,
+    required Set<int> held,
+    required void Function(_Flying item) onPlaced,
+  }) {
     final lane = widget.look.lane;
     final end = top + lanes * lane;
     var start = math.max(top, widget.giftClearance.top);
@@ -1084,11 +1127,19 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     if (chosen == null) return false;
     final picture = _renderGift(waiting);
     final y = start + chosen * lane + (lane - picture.height) / 2;
-    _items.add(
-      _Flying(waiting.message, picture, chosen, y, widget.look.speed, _media, fixed: LiveMessagePlacement.top),
+    final item = _Flying(
+      waiting.message,
+      picture,
+      chosen,
+      y,
+      widget.look.speed,
+      _media,
+      fixed: LiveMessagePlacement.top,
     );
+    _items.add(item);
     _remotes++;
     held.add(chosen);
+    onPlaced(item);
     return true;
   }
 

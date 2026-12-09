@@ -12,11 +12,11 @@ import 'package:flutter/widgets.dart';
 ///
 /// Motion is local to this label, with one semantic copy of [text]. It stops
 /// for reduced motion, accessibility bold text, disabled tickers, a covered
-/// route, a background app or a label outside its ancestor scroll viewports.
-/// An [Offstage] container should also supply [TickerMode] for prompt stop and
-/// recovery; arbitrary offstage changes do not notify a scroll viewport.
-/// No gesture or focus handler is installed, so a containing card keeps its
-/// normal interactions.
+/// route, a background app, an active ancestor scroll/fling, or a label
+/// outside its ancestor scroll viewports. An [Offstage] container should also
+/// supply [TickerMode] for prompt stop and recovery; arbitrary offstage
+/// changes do not notify a scroll viewport. No gesture or focus handler is
+/// installed, so a containing card keeps its normal interactions.
 class OverflowMarqueeText extends StatelessWidget {
   /// Creates an opt-in overflow label; scrolling is off by default.
   const new(this.text, {super.key, this.style, this.enabled = false, this.textAlign = TextAlign.start});
@@ -38,7 +38,7 @@ class OverflowMarqueeText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!enabled) return _still();
+    if (!enabled || text.isEmpty) return _still();
     final media = MediaQuery.maybeOf(context);
     if ((media?.disableAnimations ?? false) ||
         (media?.boldText ?? false) ||
@@ -51,98 +51,80 @@ class OverflowMarqueeText extends StatelessWidget {
     final scaler = media?.textScaler ?? TextScaler.noScaling;
     final direction = Directionality.of(context);
     final locale = Localizations.maybeLocaleOf(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        if (!width.isFinite || width <= 0 || text.isEmpty) return _still();
-        final painter = TextPainter(
-          text: TextSpan(text: text, style: effectiveStyle),
-          textAlign: textAlign,
-          textDirection: direction,
-          textScaler: scaler,
-          locale: locale,
-          maxLines: 1,
-          textWidthBasis: TextWidthBasis.longestLine,
-          textHeightBehavior: defaults.textHeightBehavior,
-        );
-        late final double textWidth;
-        late final double height;
-        try {
-          painter.layout();
-          textWidth = painter.width;
-          height = painter.height;
-        } finally {
-          painter.dispose();
-        }
-        if (!textWidth.isFinite || !height.isFinite || textWidth <= width + 0.5 || height <= 0) return _still();
-        return _PanningLabel(
-          text: text,
-          style: effectiveStyle,
-          textAlign: textAlign,
-          direction: direction,
-          scaler: scaler,
-          locale: locale,
-          textHeightBehavior: defaults.textHeightBehavior,
-          width: width,
-          textWidth: textWidth,
-          height: height,
-        );
-      },
+    return _OverflowMarqueeHost(
+      text: text,
+      style: effectiveStyle,
+      rawStyle: style,
+      textAlign: textAlign,
+      direction: direction,
+      scaler: scaler,
+      locale: locale,
+      textHeightBehavior: defaults.textHeightBehavior,
     );
   }
 }
 
-class _PanningLabel extends StatefulWidget {
+final class _OverflowMarqueeHost extends StatefulWidget {
   const new({
     required this.text,
     required this.style,
+    required this.rawStyle,
     required this.textAlign,
     required this.direction,
     required this.scaler,
     required this.locale,
     required this.textHeightBehavior,
-    required this.width,
-    required this.textWidth,
-    required this.height,
   });
 
   final String text;
   final TextStyle style;
+  final TextStyle? rawStyle;
   final TextAlign textAlign;
   final TextDirection direction;
   final TextScaler scaler;
   final Locale? locale;
   final TextHeightBehavior? textHeightBehavior;
-  final double width;
-  final double textWidth;
-  final double height;
-
-  double get distance => textWidth - width;
-  double get firstEndpoint => switch (textAlign) {
-    TextAlign.left => 0,
-    TextAlign.right => 1,
-    TextAlign.center => 0.5,
-    TextAlign.start || TextAlign.justify => direction == TextDirection.rtl ? 1 : 0,
-    TextAlign.end => direction == TextDirection.rtl ? 0 : 1,
-  };
 
   @override
-  State<_PanningLabel> createState() => _PanningLabelState();
+  State<_OverflowMarqueeHost> createState() => _OverflowMarqueeHostState();
 }
 
-class _PanningLabelState extends State<_PanningLabel> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  static const _hold = Duration(seconds: 1);
-  static const _pixelsPerSecond = 18.0;
+final class _OverflowMarqueeHostState extends State<_OverflowMarqueeHost>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  static const Duration _hold = Duration(seconds: 1);
+  static const double _pixelsPerSecond = 18;
+
   AnimationController? _controller;
   Timer? _holdTimer;
   final Set<ScrollPosition> _positions = {};
+
   bool _foreground = true;
   bool _visible = false;
+  bool _scrolling = false;
   bool _inTree = true;
   bool _checking = false;
   bool _running = false;
   bool _towardEnd = true;
   int _generation = 0;
+
+  // Cached single-line measurement so rebuilds at the same width/style do not
+  // rerun TextPainter, and cards entering during active scroll defer measuring
+  // until scrolling settles.
+  Object? _measureKey;
+  double _width = 0;
+  double _textWidth = 0;
+  double _height = 0;
+  bool _overflows = false;
+
+  double get _distance => _textWidth - _width;
+
+  double get _firstEndpoint => switch (widget.textAlign) {
+    TextAlign.left => 0,
+    TextAlign.right => 1,
+    TextAlign.center => 0.5,
+    TextAlign.start || TextAlign.justify => widget.direction == TextDirection.rtl ? 1 : 0,
+    TextAlign.end => widget.direction == TextDirection.rtl ? 0 : 1,
+  };
 
   @override
   void initState() {
@@ -156,11 +138,11 @@ class _PanningLabelState extends State<_PanningLabel> with SingleTickerProviderS
   void didChangeDependencies() {
     super.didChangeDependencies();
     _listenToScrollers();
-    _scheduleVisibility();
+    if (!_scrolling) _scheduleVisibility();
   }
 
   @override
-  void didUpdateWidget(_PanningLabel oldWidget) {
+  void didUpdateWidget(_OverflowMarqueeHost oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.text != oldWidget.text ||
         widget.style != oldWidget.style ||
@@ -168,14 +150,13 @@ class _PanningLabelState extends State<_PanningLabel> with SingleTickerProviderS
         widget.textAlign != oldWidget.textAlign ||
         widget.locale != oldWidget.locale ||
         widget.textHeightBehavior != oldWidget.textHeightBehavior ||
-        (widget.width - oldWidget.width).abs() > 0.5 ||
-        (widget.textWidth - oldWidget.textWidth).abs() > 0.5 ||
-        (widget.height - oldWidget.height).abs() > 0.5) {
+        widget.scaler != oldWidget.scaler) {
+      _measureKey = null;
       _pause();
-      _controller?.value = widget.firstEndpoint;
+      _controller?.value = _firstEndpoint;
     }
     _listenToScrollers();
-    _scheduleVisibility();
+    if (!_scrolling) _scheduleVisibility();
   }
 
   void _listenToScrollers() {
@@ -191,22 +172,72 @@ class _PanningLabelState extends State<_PanningLabel> with SingleTickerProviderS
       return true;
     });
     for (final position in _positions.difference(next)) {
-      position.removeListener(_scheduleVisibility);
+      position.removeListener(_onPositionChanged);
+      position.isScrollingNotifier.removeListener(_onScrollingChanged);
     }
     for (final position in next.difference(_positions)) {
-      position.addListener(_scheduleVisibility);
+      position.addListener(_onPositionChanged);
+      position.isScrollingNotifier.addListener(_onScrollingChanged);
     }
     _positions
       ..clear()
       ..addAll(next);
+    final scrolling = _isAncestorScrolling();
+    if (scrolling != _scrolling) {
+      _scrolling = scrolling;
+      if (_scrolling) _pause();
+    }
+  }
+
+  bool _isAncestorScrolling() {
+    for (final position in _positions) {
+      if (position.isScrollingNotifier.value) return true;
+    }
+    return Scrollable.recommendDeferredLoadingForContext(context);
+  }
+
+  void _onScrollingChanged() {
+    if (!mounted || !_inTree) return;
+    final scrolling = _isAncestorScrolling();
+    if (scrolling == _scrolling) return;
+    _scrolling = scrolling;
+    if (_scrolling) {
+      // Immediately pause running marquee tickers so dense grids do not run
+      // dozens of simultaneous text animations on top of scroll frames.
+      _pause();
+      return;
+    }
+    // Scrolling settled: measure deferred labels once and resume visible ones.
+    if (_measureKey == null) {
+      setState(() {});
+    }
+    _scheduleVisibility();
+  }
+
+  void _onPositionChanged() {
+    // Active drags/flings are handled once on start/end by isScrollingNotifier;
+    // ignore per-frame scroll offsets while actively scrolling.
+    if (_scrolling) return;
+    // Programmatic jumpTo() moves the viewport without toggling isScrollingNotifier.
+    _scheduleVisibility();
   }
 
   void _scheduleVisibility() {
-    if (_checking || !_inTree || !mounted) return;
+    if (_checking || !_inTree || !mounted || _scrolling) return;
     _checking = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checking = false;
       if (!mounted || !_inTree) return;
+      if (_isAncestorScrolling()) {
+        _scrolling = true;
+        _pause();
+        return;
+      }
+      if (!_overflows) {
+        if (_visible) _visible = false;
+        _pause();
+        return;
+      }
       final visible = _onScreen();
       if (visible != _visible) setState(() => _visible = visible);
       _syncMotion();
@@ -231,13 +262,13 @@ class _PanningLabelState extends State<_PanningLabel> with SingleTickerProviderS
   }
 
   void _syncMotion() {
-    if (!_foreground || !_visible || !_inTree) {
+    if (!_foreground || !_visible || !_inTree || _scrolling || !_overflows) {
       _pause();
       return;
     }
     if (_running) return;
-    (_controller ??= AnimationController(vsync: this, value: widget.firstEndpoint)).value = widget.firstEndpoint;
-    _towardEnd = widget.firstEndpoint < 1;
+    (_controller ??= AnimationController(vsync: this, value: _firstEndpoint)).value = _firstEndpoint;
+    _towardEnd = _firstEndpoint < 1;
     _running = true;
     _wait();
   }
@@ -251,14 +282,14 @@ class _PanningLabelState extends State<_PanningLabel> with SingleTickerProviderS
   }
 
   void _move() {
-    if (!_running || !mounted || !_inTree || !_foreground || !_onScreen()) {
-      if (mounted && _inTree && _visible) setState(() => _visible = false);
+    if (!_running || !mounted || !_inTree || !_foreground || _scrolling || !_overflows || !_onScreen()) {
+      if (mounted && _inTree && _visible && !_scrolling) setState(() => _visible = false);
       _pause();
       return;
     }
     final controller = _controller!;
     final target = _towardEnd ? 1.0 : 0.0;
-    final distance = (target - controller.value).abs() * widget.distance;
+    final distance = (target - controller.value).abs() * _distance;
     final micros = (distance / _pixelsPerSecond * Duration.microsecondsPerSecond).ceil();
     final generation = _generation;
     unawaited(
@@ -287,11 +318,13 @@ class _PanningLabelState extends State<_PanningLabel> with SingleTickerProviderS
       _foreground = foreground;
       _visible = false;
     });
-    if (foreground) _scheduleVisibility();
+    if (foreground && !_scrolling) _scheduleVisibility();
   }
 
   @override
-  void didChangeMetrics() => _scheduleVisibility();
+  void didChangeMetrics() {
+    if (!_scrolling) _scheduleVisibility();
+  }
 
   @override
   void deactivate() {
@@ -305,20 +338,84 @@ class _PanningLabelState extends State<_PanningLabel> with SingleTickerProviderS
   void activate() {
     super.activate();
     _inTree = true;
-    _scheduleVisibility();
+    if (!_scrolling) _scheduleVisibility();
   }
 
   @override
   void dispose() {
     _pause();
     for (final position in _positions) {
-      position.removeListener(_scheduleVisibility);
+      position.removeListener(_onPositionChanged);
+      position.isScrollingNotifier.removeListener(_onScrollingChanged);
     }
     _positions.clear();
     WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
     super.dispose();
   }
+
+  void _measure(double width) {
+    final key = (
+      widget.text,
+      widget.style,
+      widget.textAlign,
+      widget.direction,
+      widget.scaler,
+      widget.locale,
+      widget.textHeightBehavior,
+      (width * 2).round(),
+    );
+    if (_measureKey == key) return;
+    final previousWidth = _width;
+    final previousTextWidth = _textWidth;
+    final previousHeight = _height;
+    final painter = TextPainter(
+      text: TextSpan(text: widget.text, style: widget.style),
+      textAlign: widget.textAlign,
+      textDirection: widget.direction,
+      textScaler: widget.scaler,
+      locale: widget.locale,
+      maxLines: 1,
+      textWidthBasis: TextWidthBasis.longestLine,
+      textHeightBehavior: widget.textHeightBehavior,
+    );
+    late final double textWidth;
+    late final double height;
+    try {
+      painter.layout();
+      textWidth = painter.width;
+      height = painter.height;
+    } finally {
+      painter.dispose();
+    }
+    final overflows = textWidth.isFinite && height.isFinite && textWidth > width + 0.5 && height > 0;
+    _measureKey = key;
+    _width = width;
+    _textWidth = textWidth;
+    _height = height;
+    final wasOverflowing = _overflows;
+    _overflows = overflows;
+    if (!overflows) {
+      _pause();
+      _visible = false;
+    } else if (!wasOverflowing ||
+        (width - previousWidth).abs() > 0.5 ||
+        (textWidth - previousTextWidth).abs() > 0.5 ||
+        (height - previousHeight).abs() > 0.5) {
+      _pause();
+      _controller?.value = _firstEndpoint;
+      if (!_scrolling) _scheduleVisibility();
+    }
+  }
+
+  Widget _still() => Text(
+    widget.text,
+    style: widget.rawStyle,
+    textAlign: widget.textAlign,
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+  );
 
   Widget _text({required bool moving}) => Text(
     widget.text,
@@ -335,31 +432,44 @@ class _PanningLabelState extends State<_PanningLabel> with SingleTickerProviderS
 
   @override
   Widget build(BuildContext context) {
-    final controller = _controller;
-    final moving = _foreground && _visible && controller != null;
-    return Semantics(
-      label: widget.text,
-      excludeSemantics: true,
-      child: SizedBox(
-        width: widget.width,
-        height: widget.height,
-        child: ClipRect(
-          child: !moving
-              ? _text(moving: false)
-              : AnimatedBuilder(
-                  animation: controller,
-                  builder: (context, child) => OverflowBox(
-                    alignment: Alignment.topLeft,
-                    minWidth: widget.textWidth,
-                    maxWidth: widget.textWidth,
-                    minHeight: widget.height,
-                    maxHeight: widget.height,
-                    child: Transform.translate(offset: Offset(-widget.distance * controller.value, 0), child: child),
-                  ),
-                  child: _text(moving: true),
-                ),
-        ),
-      ),
+    // Cards newly entering the viewport during active scroll skip TextPainter
+    // overflow measurement until scrolling settles.
+    if (_scrolling && _measureKey == null) return _still();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        if (!width.isFinite || width <= 0) return _still();
+        if (!_scrolling || _measureKey == null) _measure(width);
+        if (!_overflows) return _still();
+        final controller = _controller;
+        final moving = _foreground && _visible && controller != null;
+        return Semantics(
+          label: widget.text,
+          excludeSemantics: true,
+          child: SizedBox(
+            width: _width,
+            height: _height,
+            child: ClipRect(
+              child: !moving
+                  ? _text(moving: false)
+                  : RepaintBoundary(
+                      child: AnimatedBuilder(
+                        animation: controller,
+                        builder: (context, child) => OverflowBox(
+                          alignment: Alignment.topLeft,
+                          minWidth: _textWidth,
+                          maxWidth: _textWidth,
+                          minHeight: _height,
+                          maxHeight: _height,
+                          child: Transform.translate(offset: Offset(-_distance * controller.value, 0), child: child),
+                        ),
+                        child: _text(moving: true),
+                      ),
+                    ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

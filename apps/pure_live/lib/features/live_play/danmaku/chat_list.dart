@@ -108,6 +108,23 @@ String chatSenderName(LiveMessage message) =>
 bool chatLineActionable(ChatLine line) =>
     line.message != null && (line.kind == ChatLineKind.chat || line.kind == ChatLineKind.gift);
 
+final RegExp _chatLevelPrefix = RegExp(r'^lv\.?\s*', caseSensitive: false);
+
+/// Normalized display level for [message] without a leading `Lv.` prefix, or
+/// empty when absent or non-positive (`<= 0`).
+String chatUserLevel(LiveMessage message) {
+  var raw = message.userLevel.trim();
+  if (raw.isEmpty) {
+    final value = message.userLevelValue;
+    return value != null && value > 0 ? '$value' : '';
+  }
+  raw = raw.replaceFirst(_chatLevelPrefix, '').trim();
+  if (raw.isEmpty) return '';
+  final parsed = int.tryParse(raw);
+  if (parsed != null) return parsed > 0 ? '$parsed' : '';
+  return raw;
+}
+
 /// The chat list (3.x `DanmakuListView`): follows new lines while at the
 /// bottom; scrolled up it stays put and offers "N 条新弹幕" (3.x's button).
 /// A long press or right click on a message opens copy and block; a double
@@ -203,6 +220,12 @@ class _ChatListState extends ConsumerState<ChatList> {
   /// Waits out [_leastBetween] after a busy batch.
   Timer? _flush;
 
+  /// Frame timestamp and monotonic stopwatch of the last live-following push,
+  /// enforcing [_leastBetween] even on sustained 1–2 msg/frame rooms while
+  /// keeping quiet rooms instant.
+  Duration? _lastShownAt;
+  Stopwatch? _sinceShown;
+
   /// What the list shows of the room besides its lines.
   late _RoomFacts _facts;
 
@@ -243,8 +266,11 @@ class _ChatListState extends ConsumerState<ChatList> {
     }
     if (widget.active != _active) {
       _active = widget.active;
-      // Back on screen: the lines it missed in one batch, not one per frame.
-      if (_active && _stale) {
+      if (!_active) {
+        _flush?.cancel();
+        _flush = null;
+      } else if (_stale) {
+        // Back on screen: the lines it missed in one batch, not one per frame.
         _flush?.cancel();
         _flush = null;
         // After the frame: the lines are the list's to show, not the build's.
@@ -268,6 +294,9 @@ class _ChatListState extends ConsumerState<ChatList> {
   void _attach(LiveRoomController controller, {ChatListMemory? held}) {
     controller.addListener(_onRoom);
     controller.chat.addListener(_onLines);
+    _stale = false;
+    _lastShownAt = null;
+    _sinceShown = null;
     _replacements = held == null ? controller.chat.replacements : -1;
     if (held != null) {
       // Holding the lines it showed: removals since apply, new lines count.
@@ -299,6 +328,10 @@ class _ChatListState extends ConsumerState<ChatList> {
   }
 
   void _detach(LiveRoomController controller) {
+    _flush?.cancel();
+    _flush = null;
+    _lastShownAt = null;
+    _sinceShown = null;
     controller.removeListener(_onRoom);
     controller.chat.removeListener(_onLines);
   }
@@ -324,18 +357,8 @@ class _ChatListState extends ConsumerState<ChatList> {
   void _flushSoon() {
     if (!mounted || !_active || !_stale) return;
     final feed = _feed;
-    // First content, history/quiet updates, redactions and gift revisions keep
-    // their original next-frame semantics. Only live-arrival bursts wait.
-    if (!_hasSnapshotContent ||
-        feed.removals != _removals ||
-        feed.replacements != _replacements ||
-        feed.added - _seen <= _burst) {
-      _flush?.cancel();
-      _flush = null;
-      _show();
-      return;
-    }
-    if (!_following) {
+    final mustShowNow = !_hasSnapshotContent || feed.removals != _removals || feed.replacements != _replacements;
+    if (!mustShowNow && !_following) {
       // New arrivals do not change held rows: only their independent label.
       _flush?.cancel();
       _flush = null;
@@ -343,14 +366,35 @@ class _ChatListState extends ConsumerState<ChatList> {
       _unseen.value = feed.added - _seen;
       return;
     }
+    final frameNow = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final last = _lastShownAt;
+    final elapsed = last == null ? null : frameNow - last;
+    final wallElapsed = _sinceShown?.elapsed;
+    final cooledDown =
+        elapsed == null ||
+        elapsed >= _leastBetween ||
+        (elapsed == Duration.zero && wallElapsed != null && wallElapsed >= _leastBetween);
+    // First content, redactions, gift revisions, and quiet arrivals after
+    // [_leastBetween] keep their original next-frame semantics. Sustained
+    // streams (even 1-2 msgs/frame) wait out the 15 Hz paint budget.
+    if (mustShowNow || (feed.added - _seen <= _burst && cooledDown)) {
+      _flush?.cancel();
+      _flush = null;
+      _show();
+      return;
+    }
     if (_flush != null) return;
+    final wait = elapsed != null && elapsed > Duration.zero && elapsed < _leastBetween
+        ? _leastBetween - elapsed
+        : _leastBetween;
+    final target = (last != null && elapsed != null && elapsed < _leastBetween ? last : frameNow) + _leastBetween;
     // A busy room: one batch every [_leastBetween], between frames, while
     // the flying danmaku is drawn — the list's rebuild and repaint land in
     // frames of their own. The timer's own batch always shows, so the lines
     // never wait behind a room that keeps sending.
-    _flush = Timer(_leastBetween, () {
+    _flush = Timer(wait, () {
       _flush = null;
-      if (mounted && _active) _show();
+      if (mounted && _active) _show(shownAt: target);
     });
   }
 
@@ -361,12 +405,17 @@ class _ChatListState extends ConsumerState<ChatList> {
   }
 
   /// Hands the list the lines of the feed (or of what it held).
-  void _show() {
+  void _show({Duration? shownAt}) {
     if (!mounted || !_active) return;
     _stale = false;
     final feed = _feed;
     _replacements = feed.replacements;
     if (_following) {
+      final frameNow = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+      _lastShownAt = shownAt != null && shownAt > frameNow ? shownAt : frameNow;
+      (_sinceShown ??= Stopwatch())
+        ..reset()
+        ..start();
       final lines = feed.lines;
       _setShown(lines);
       _removals = feed.removals;
@@ -470,6 +519,8 @@ class _ChatListState extends ConsumerState<ChatList> {
     _flush?.cancel();
     _flush = null;
     _stale = false;
+    _lastShownAt = null;
+    _sinceShown = null;
     _setShown(_feed.lines);
     _replacements = _feed.replacements;
     _removals = _feed.removals;
@@ -681,9 +732,9 @@ class _ChatListState extends ConsumerState<ChatList> {
             // B08: the newest line is index 0 at the bottom; new lines
             // come in under the others without a jump.
             reverse: true,
-            // No line off screen is worth building or laying out: the
-            // default 250 px built four to eight lines nobody saw.
-            scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+            // No line off screen is worth building or laying out while following
+            // live bursts; restore default cache extent during manual scrollback.
+            scrollCacheExtent: _following ? const ScrollCacheExtent.pixels(0) : null,
             padding: EdgeInsets.symmetric(horizontal: style == ChatListStyle.card ? 6 : 16, vertical: 6),
             itemCount: count,
             // Nothing in a line is worth keeping off screen, and the
@@ -1069,7 +1120,7 @@ class ChatLineView extends StatelessWidget {
   /// The provided sender level before the name. Douyu keeps its native
   /// palette; other platforms use the readable neutral text role.
   List<InlineSpan> _level(ThemeData theme, LiveMessage message, Color background) {
-    final level = message.userLevel.trim();
+    final level = chatUserLevel(message);
     if (level.isEmpty) return const [];
     final color = _readableOn(
       platform == SiteIds.douyu
@@ -1081,7 +1132,13 @@ class ChatLineView extends StatelessWidget {
       theme.textTheme.labelSmall?.copyWith(fontSize: 11, height: 1.2, fontWeight: FontWeight.w600, color: color),
       theme,
     );
-    return [TextSpan(text: 'Lv.$level ', style: style)];
+    return [
+      TextSpan(
+        text: 'Lv.$level ',
+        semanticsLabel: '${i18n('danmaku_user_level', args: {'level': level})} ',
+        style: style,
+      ),
+    ];
   }
 
   /// The name ("用户名：") in the name role, or nothing.
