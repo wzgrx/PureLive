@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 /// Table names, used for change notifications.
 abstract final class StoreTables {
@@ -11,6 +13,9 @@ abstract final class StoreTables {
 
   /// Watch history.
   static const history = 'history';
+
+  /// Opt-in local watching observations.
+  static const watchJournal = 'watch_journal';
 
   /// Followed areas.
   static const followAreas = 'follow_areas';
@@ -68,6 +73,7 @@ const List<String> _schema = [
   'CREATE TABLE legacy_values (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)',
   ..._localEventsSchema,
   ..._roomToolsSchema,
+  ..._watchJournalSchema,
 ];
 
 /// Schema 2 (D08.1): the local interaction's history. `id` never comes back
@@ -89,6 +95,12 @@ const List<String> _roomToolsSchema = [
   'CREATE TABLE room_associations (identity TEXT NOT NULL PRIMARY KEY, group_id TEXT NOT NULL, position INTEGER NOT NULL, room TEXT NOT NULL)',
   'CREATE INDEX room_associations_group ON room_associations (group_id, position)',
   'CREATE TABLE marked_chat_users (platform TEXT NOT NULL, user_id TEXT NOT NULL, name TEXT NOT NULL, style TEXT NOT NULL, PRIMARY KEY (platform, user_id))',
+];
+
+const List<String> _watchJournalSchema = [
+  'CREATE TABLE watch_journal (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, room_key TEXT NOT NULL, platform TEXT NOT NULL, label TEXT NOT NULL, session TEXT NOT NULL, reason TEXT NOT NULL)',
+  'CREATE INDEX watch_journal_time ON watch_journal(at,id)',
+  'CREATE INDEX watch_journal_room_time ON watch_journal(room_key,at,id)',
 ];
 
 /// The SQLite database behind `LiveStore`, written with drift's raw SQL API
@@ -117,34 +129,75 @@ final class StoreDatabase extends GeneratedDatabase {
   /// process's.
   static const Duration busyTimeout = Duration(seconds: 5);
 
-  /// 1: 4.0.0; 2: local events; 3: independent room annotations.
+  /// 1: 4.0.0; 2: local events; 3: room annotations; 4: opt-in watch journal.
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (_) async {
-      for (final statement in _schema) {
-        await customStatement(statement);
-      }
-    },
-    onUpgrade: (_, from, to) async {
-      if (from < 2) {
-        for (final statement in _localEventsSchema) {
-          await customStatement(statement);
-        }
-      }
-      if (from < 3) {
-        for (final statement in _roomToolsSchema) {
-          await customStatement(statement);
-        }
-      }
-    },
+    onCreate: (_) => _migrateSchema(schemaVersion),
+    onUpgrade: (_, from, to) => _migrateSchema(to),
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
+
+  // Only opening callbacks use a raw IMMEDIATE transaction: Drift has not
+  // admitted ordinary queries yet. Re-read the stamp after acquiring the
+  // cross-connection writer lock; the callback's `from` may already be stale.
+  Future<void> _migrateSchema(int target) async {
+    final reference = await (_reference ??= _referenceSchema());
+    final timeout = (await rows('PRAGMA busy_timeout')).single.data.values.single! as int;
+    final temporaryWait = timeout < busyTimeout.inMilliseconds;
+    if (temporaryWait) await customStatement('PRAGMA busy_timeout = ${busyTimeout.inMilliseconds}');
+    var began = false;
+    try {
+      await customStatement('BEGIN IMMEDIATE');
+      began = true;
+      final version = (await rows('PRAGMA user_version')).single.read<int>('user_version');
+      if (version < 0 || version > target || target > schemaVersion) {
+        throw StateError('Database schema is newer than or incompatible with this application');
+      }
+      final expected = reference.where((object) => object.version <= target).toList();
+      final existing = <String, Map<String, Object?>>{
+        for (final row in await rows("SELECT name,type,tbl_name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'"))
+          row.read<String>('name').toLowerCase(): row.data,
+      };
+      // Inspect every existing target object before creating even one missing
+      // table/index. A matching name alone does not establish compatibility.
+      for (final object in expected) {
+        final row = existing[object.name];
+        if (row == null) {
+          if (version != 0 && object.kind == 'table' && object.version <= version) {
+            throw StateError('Persisted database is missing required table ${object.name}');
+          }
+          continue;
+        }
+        if (row['type'] != object.kind ||
+            await _schemaShape((query) async => [for (final r in await rows(query)) r.data], row) != object.shape) {
+          throw StateError('Incompatible persisted schema for ${object.name}');
+        }
+      }
+      for (final object in expected) {
+        if (!existing.containsKey(object.name)) await customStatement(object.statement);
+      }
+      // Drift also writes this after its callback. Writing it here closes the
+      // DDL/stamp gap for this same-target migration. Drift still repeats its
+      // version write outside this callback; this does not serialize arbitrary
+      // mixed-version binaries. Matching old downgrade footprints are adopted.
+      await customStatement('PRAGMA user_version = $target');
+      await customStatement('COMMIT');
+      began = false;
+    } on Object {
+      if (began) await customStatement('ROLLBACK');
+      rethrow;
+    } finally {
+      if (temporaryWait) await customStatement('PRAGMA busy_timeout = $timeout');
+    }
+  }
+
+  static Future<List<_SchemaObject>>? _reference;
 
   /// Rows of [sql].
   Future<List<QueryRow>> rows(String sql, [List<Object?> args = const []]) =>
@@ -209,4 +262,87 @@ final class StoreDatabase extends GeneratedDatabase {
       return updates.cancel();
     };
   });
+}
+
+// The existing DDL is the single source of truth. An isolated empty in-memory
+// SQLite builds its structural signatures once per isolate, without inspecting
+// user rows or maintaining a second handwritten column definition.
+final class _SchemaObject {
+  const new(this.name, this.kind, this.version, this.statement, this.shape);
+  final String name;
+  final String kind;
+  final int version;
+  final String statement;
+  final String shape;
+}
+
+typedef _SchemaReader = Future<List<Map<String, Object?>>> Function(String sql);
+String _literal(String name) => "'${name.replaceAll("'", "''")}'";
+Future<List<_SchemaObject>> _referenceSchema() async {
+  final database = sqlite.sqlite3.openInMemory();
+  try {
+    _schema.forEach(database.execute);
+    Future<List<Map<String, Object?>>> read(String query) async => [
+      for (final row in database.select(query)) Map<String, Object?>.from(row),
+    ];
+    final objects = <_SchemaObject>[];
+    for (final statement in _schema) {
+      final match = RegExp('^CREATE (TABLE|INDEX) ([a-z_]+)').firstMatch(statement)!;
+      final name = match[2]!;
+      final row = (await read('SELECT name,type,tbl_name,sql FROM sqlite_schema WHERE name=${_literal(name)}')).single;
+      final version = _watchJournalSchema.contains(statement)
+          ? 4
+          : _roomToolsSchema.contains(statement)
+          ? 3
+          : _localEventsSchema.contains(statement)
+          ? 2
+          : 1;
+      objects.add(_SchemaObject(name, match[1]!.toLowerCase(), version, statement, await _schemaShape(read, row)));
+    }
+    return List.unmodifiable(objects);
+  } finally {
+    database.close();
+  }
+}
+
+Future<String> _schemaShape(_SchemaReader read, Map<String, Object?> object) async {
+  final name = object['name']! as String;
+  final table = object['tbl_name']! as String;
+  Future<List<Object?>> indexColumns(String index) async => [
+    for (final row in await read('PRAGMA main.index_xinfo(${_literal(index)})'))
+      if (row['key'] == 1) [row['name'], row['desc'], row['coll']],
+  ];
+  if (object['type'] == 'index') {
+    final info = (await read('PRAGMA main.index_list(${_literal(table)})')).singleWhere((row) => row['name'] == name);
+    return jsonEncode([table.toLowerCase(), info['unique'], info['partial'], await indexColumns(name)]);
+  }
+  final tableInfo = (await read('PRAGMA main.table_list')).singleWhere((row) => row['name'] == name);
+  final columns = [
+    for (final row in await read('PRAGMA main.table_xinfo(${_literal(name)})'))
+      <Object?>[
+        row['name'],
+        (row['type']! as String).toUpperCase(),
+        row['notnull'],
+        row['dflt_value'],
+        row['pk'],
+        row['hidden'],
+      ],
+  ]..sort((a, b) => (a.first! as String).compareTo(b.first! as String));
+  final unique = <String>[];
+  for (final row in await read('PRAGMA main.index_list(${_literal(name)})')) {
+    if (row['unique'] == 1) {
+      unique.add(jsonEncode([row['origin'], row['partial'], await indexColumns(row['name']! as String)]));
+    }
+  }
+  unique.sort();
+  final sql = (object['sql']! as String).toUpperCase();
+  return jsonEncode([
+    columns,
+    tableInfo['wr'],
+    tableInfo['strict'],
+    unique,
+    await read('PRAGMA main.foreign_key_list(${_literal(name)})'),
+    RegExp(r'\bAUTOINCREMENT\b').hasMatch(sql),
+    RegExp(r'\bCHECK\s*\(').hasMatch(sql),
+  ]);
 }

@@ -1,6 +1,7 @@
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
+import 'package:pure_live/features/multiview/widgets/overlay_controls.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/rooms/video_fit.dart';
 
@@ -15,11 +16,23 @@ Future<void> showMultiviewCellOptions(BuildContext context, MultiviewController 
     context: context,
     title: i18n('multiview_cell_options'),
     options: [
+      AppDialogOption(value: 'overlay', label: i18n('multiview_overlay')),
+      if (controller.overlayConfig.enabled && controller.overlayProjection?.mainIndex != index)
+        AppDialogOption(value: 'overlayMain', label: i18n('multiview_overlay_promote')),
       AppDialogOption(
         value: 'fit',
         label: i18n('multiview_cell_fit'),
         description: videoFitName(controller.fitIndexFor(index)),
       ),
+      AppDialogOption(
+        value: 'wall',
+        label: i18n('multiview_wall_geometry'),
+        description: i18n(controller.fillAvailable ? 'multiview_wall_fill' : 'multiview_wall_fit'),
+      ),
+      if (cell.room != null) ...[
+        AppDialogOption(value: 'resetQuality', label: i18n('playback_reset_room_quality')),
+        AppDialogOption(value: 'resetLine', label: i18n('playback_reset_room_line')),
+      ],
       AppDialogOption(
         value: 'chat',
         label: i18n(
@@ -36,6 +49,37 @@ Future<void> showMultiviewCellOptions(BuildContext context, MultiviewController 
     ],
   );
   if (!context.mounted || !same() || choice == null) return;
+  if (choice == 'overlay') {
+    await showMultiviewOverlayControls(context, controller);
+    return;
+  }
+  if (choice == 'overlayMain') {
+    await controller.setOverlayMain(controller.cells.indexOf(cell));
+    return;
+  }
+
+  if (choice == 'resetQuality') {
+    await controller.resetQualityPreference(controller.cells.indexOf(cell));
+    return;
+  }
+  if (choice == 'resetLine') {
+    await controller.resetLinePreference(controller.cells.indexOf(cell));
+    return;
+  }
+  if (choice == 'wall') {
+    final value = await showAppOptionDialog<bool>(
+      context: context,
+      title: i18n('multiview_wall_geometry'),
+      message: i18n('multiview_wall_hint'),
+      selected: controller.fillAvailable,
+      options: [
+        AppDialogOption(value: false, label: i18n('multiview_wall_fit')),
+        AppDialogOption(value: true, label: i18n('multiview_wall_fill')),
+      ],
+    );
+    if (context.mounted && same() && value != null) controller.setFillAvailable(enabled: value);
+    return;
+  }
   if (choice == 'chat') {
     final enable = !(controller.danmakuEnabled && cell.danmakuEnabled);
     if (enable && !controller.danmakuEnabled) controller.setDanmakuEnabled(enabled: true);

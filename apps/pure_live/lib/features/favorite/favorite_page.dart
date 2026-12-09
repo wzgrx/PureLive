@@ -9,18 +9,23 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/favorite/favorite_controller.dart';
+import 'package:pure_live/features/favorite/favorite_refresh_scope.dart';
+import 'package:pure_live/features/favorite/favorite_refresh_tools.dart';
 import 'package:pure_live/features/favorite/favorite_rules.dart';
-import 'package:pure_live/features/home/home_menu.dart';
-import 'package:pure_live/features/home/menu_button.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/navigation/home_menu.dart';
+import 'package:pure_live/shared/navigation/home_menu_button.dart';
 import 'package:pure_live/shared/navigation/page_back_handlers.dart';
+import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/paging.dart';
+import 'package:pure_live/shared/rooms/platform_picker.dart';
 import 'package:pure_live/shared/rooms/room_card_size_dialog.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
+import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_live_alert.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_selection.dart';
@@ -63,6 +68,15 @@ class FavoritePage extends ConsumerStatefulWidget {
 }
 
 class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProviderStateMixin {
+  final Map<String, ({String stamp, List<LiveRoom> rooms})> _pageSnapshots = {};
+  List<LiveRoom> _currentListRooms() => _controller.roomsFor(_controller.group, _controller.platform);
+  List<LiveRoom> _currentPageRooms() {
+    final item = _pageSnapshots[_controller.platform];
+    if (item == null || item.stamp != _controller.categoryStamp(_controller.platform)) return const [];
+    if (_controller.viewId != null && !_controller.selectedViewAvailable) return const [];
+    return item.rooms;
+  }
+
   late final FavoriteController _controller = ref.read(favoriteControllerProvider);
   late final TabController _status = TabController(
     length: FollowGroup.values.length,
@@ -171,8 +185,14 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
   }
 
   Future<void> _refresh() async {
-    await _controller.refreshVisible();
-    final failed = _controller.lastFailed;
+    final int failed;
+    if (_controller.viewId != null) {
+      final result = await _controller.refreshExact(_currentListRooms());
+      failed = result.failedKeys.length;
+    } else {
+      await _controller.refreshVisible();
+      failed = _controller.lastFailed;
+    }
     if (failed > 0) AppNavigator.toast(i18n('favorite_refresh_failed', args: {'count': '$failed'}));
   }
 
@@ -197,27 +217,75 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
     );
   }
 
+  Future<void> _pickPlatform() async {
+    final tabs = _platformTabs;
+    if (tabs == null) return;
+    final ids = List<String>.of(_platforms);
+    final screen = MediaQuery.sizeOf(context);
+    final side = screen.width >= 600;
+    final tall =
+        !side &&
+        PlatformPicker.heightOf(ids.length, width: screen.width, textScaler: MediaQuery.textScalerOf(context)) >
+            screen.height * platformPickerOpenHeight;
+    final picked = await showAdaptivePanel<int>(
+      context,
+      side: side,
+      openHeight: tall ? platformPickerOpenHeight : null,
+      builder: (_) => PlatformPicker(
+        ids: ids,
+        current: tabs.index,
+        keyPrefix: 'favorite',
+        showSettings: false,
+        title: i18n('favorite_platform_picker'),
+        hint: i18n('favorite_platform_picker_hint'),
+      ),
+    );
+    if (picked != null && mounted && _platformTabs == tabs && picked >= 0 && picked < ids.length) {
+      tabs.animateTo(picked);
+    }
+  }
+
   Widget _platformTabBar() {
     final sites = ref.read(sitesProvider);
     final group = _controller.group;
-    int countOf(String id) => [
-      for (final room in _controller.rooms)
-        if (groupOf(room) == group && onPlatform(room, id)) room,
-    ].length;
-    return ScrollableTabBar(
-      key: const ValueKey('favorite-platform-tabs'),
-      controller: _platformTabs,
-      isScrollable: true,
-      tabAlignment: TabAlignment.start,
-      dividerHeight: 0,
-      labelPadding: const EdgeInsets.symmetric(horizontal: 12),
-      physics: const PureLiveBoundedScrollPhysics(),
-      tabs: [
-        for (final id in _platforms)
-          TabLabel(
-            label: id == allPlatforms ? i18n('site_all') : platformName(id, fallback: sites.maybeOf(id)?.name),
-            count: countOf(id),
+    int countOf(String id) => _controller.listPreferences.hideEmptyFavoritePlatforms
+        ? _controller
+              .roomsForCategory(group, id, tagId: _controller.tagId, viewId: _controller.viewId, ordered: false)
+              .length
+        : [
+            for (final room in _controller.rooms)
+              if (groupOf(room) == group && onPlatform(room, id)) room,
+          ].length;
+    return Row(
+      children: [
+        Expanded(
+          child: ScrollableTabBar(
+            key: const ValueKey('favorite-platform-tabs'),
+            controller: _platformTabs,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            dividerHeight: 0,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 12),
+            physics: const PureLiveBoundedScrollPhysics(),
+            endFade: tabStripEndFade,
+            tabs: [
+              for (final id in _platforms)
+                TabLabel(
+                  leading: id == allPlatforms
+                      ? const Icon(AppIcons.allPlatforms, size: 20)
+                      : PlatformLogo(id, size: 20),
+                  label: id == allPlatforms ? i18n('site_all') : platformName(id, fallback: sites.maybeOf(id)?.name),
+                  count: countOf(id),
+                ),
+            ],
           ),
+        ),
+        IconButton(
+          key: const ValueKey('favorite-all-platforms'),
+          tooltip: i18n('favorite_platform_picker'),
+          icon: const Icon(AppIcons.dropDown, size: 22),
+          onPressed: _pickPlatform,
+        ),
       ],
     );
   }
@@ -393,14 +461,52 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
                           )
                         : null,
                   ),
-            body: _selecting
-                ? Column(
-                    children: [
-                      Expanded(child: GlassBarInset(inset: 0, child: _body(context))),
-                      _selectionBar(),
-                    ],
-                  )
-                : _body(context),
+            body: Column(
+              children: [
+                if (!_selecting)
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 4,
+                      children: [
+                        RoomListSortButton(
+                          key: const ValueKey('favorite-sort'),
+                          store: _controller.store,
+                          surface: RoomListSurface.favorites,
+                          rooms: _currentListRooms,
+                          scopeIdentity: () => _controller.categoryStamp(_controller.platform),
+                        ),
+                        FavoriteRefreshToolsButton(
+                          key: const ValueKey('favorite-refresh-tools'),
+                          controller: _controller,
+                          currentPage: _currentPageRooms,
+                          currentList: _currentListRooms,
+                          resolveScope: (scope) => resolveFollowRefreshScope(ref.read(storeProvider), scope),
+                          platform: _controller.platform == allPlatforms ? '' : _controller.platform,
+                          group: _controller.group.name,
+                          onViewSelected: _controller.selectView,
+                        ),
+                        FollowBatchButton(
+                          key: const ValueKey('favorite-batch-follows'),
+                          rooms: _currentPageRooms,
+                          export: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                Expanded(
+                  child: _selecting
+                      ? Column(
+                          children: [
+                            Expanded(child: GlassBarInset(inset: 0, child: _body(context))),
+                            _selectionBar(),
+                          ],
+                        )
+                      : _body(context),
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -440,6 +546,9 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
                     key: ValueKey('favorite-grid-$id'),
                     controller: controller,
                     platform: id,
+                    categoryStamp: _controller.categoryStamp(id),
+                    onPageRooms: (stamp, pageRooms) =>
+                        _pageSnapshots[id] = (stamp: stamp, rooms: List.unmodifiable(pageRooms)),
                     onRefresh: _refresh,
                     selecting: _selecting,
                     selected: _selected,
@@ -514,7 +623,7 @@ class _TagStrip extends ConsumerWidget {
         child: AppChip(
           key: ValueKey('favorite-tag-${id.isEmpty ? 'all' : id}'),
           label: label,
-          selected: controller.tagId == id,
+          selected: controller.viewId == null && controller.tagId == id,
           onSelected: () => controller.selectTag(id),
         ),
       ),
@@ -534,6 +643,32 @@ class _TagStrip extends ConsumerWidget {
                 chip(allTags, '${i18n('recorder_tab_all')} ${counts[allTags] ?? 0}'),
                 chip(untaggedTag, '${i18n('favorite_untagged')} ${counts[untaggedTag] ?? 0}'),
                 for (final tag in tags) chip(tag.id, '${tag.name} ${counts[tag.id] ?? 0}'),
+                for (final view in controller.views.where((view) => view.enabled))
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: Center(
+                      child: AppChip(
+                        key: ValueKey('favorite-view-${view.id}'),
+                        label:
+                            '${view.name} ${controller.roomsForCategory(controller.group, controller.platform, viewId: view.id).length}',
+                        selected: controller.viewId == view.id,
+                        onSelected: () => controller.selectView(view.id),
+                      ),
+                    ),
+                  ),
+                if (controller.viewId != null &&
+                    !controller.views.any((view) => view.id == controller.viewId && view.enabled))
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: Center(
+                      child: AppChip(
+                        key: const ValueKey('favorite-view-unavailable'),
+                        label: i18n('favorite_view_unavailable'),
+                        selected: true,
+                        onSelected: () => controller.selectView(null),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -567,10 +702,14 @@ class _FollowGrid extends ConsumerStatefulWidget {
     required this.selecting,
     required this.selected,
     required this.onToggle,
+    this.categoryStamp = '',
+    this.onPageRooms,
     super.key,
   });
 
   final FavoriteController controller;
+  final String categoryStamp;
+  final void Function(String stamp, List<LiveRoom> rooms)? onPageRooms;
   final String platform;
   final Future<void> Function() onRefresh;
   final bool selecting;
@@ -585,6 +724,32 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
   final ScrollController _scroll = createPureLiveScrollController();
   final PageFillScheduler _fillScheduler = PageFillScheduler();
   int _page = 1;
+  int? _configuredPageSize;
+  List<LiveRoom> _renderedRooms = const [];
+  Completer<void>? _pageStop;
+  @override
+  void didUpdateWidget(_FollowGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.categoryStamp != widget.categoryStamp) {
+      _page = 1;
+      _autoCapacity = null;
+      _pendingAnchor = null;
+      _fillScheduler.reset();
+      final stop = _pageStop;
+      if (stop != null && !stop.isCompleted) stop.complete();
+    }
+  }
+
+  Future<Object?> _refreshPage() async {
+    final result = await _controller.refreshExact(_renderedRooms);
+    if (!mounted) return null;
+    if (result.busy || result.cancelled || !result.persisted) return const AppRefreshFailure();
+    if (result.failedKeys.isNotEmpty) {
+      AppNavigator.toast(i18n('favorite_refresh_failed', args: {'count': '${result.failedKeys.length}'}));
+    }
+    return null;
+  }
+
   int? _pageSize;
   int? _autoCapacity;
   int? _pendingAnchor;
@@ -593,6 +758,8 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
 
   @override
   void dispose() {
+    final stop = _pageStop;
+    if (stop != null && !stop.isCompleted) stop.complete();
     _scroll.dispose();
     super.dispose();
   }
@@ -600,17 +767,44 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
   void _goTo(int page) {
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() => _page = page);
+    final old = _pageStop;
+    if (old != null && !old.isCompleted) old.complete();
+    _pageStop = null;
+    if (ref.read(storeProvider).settings.get(Settings.refreshFavoriteOnPageChange)) {
+      final owner = _pageStop = Completer<void>();
+      final stamp = widget.categoryStamp;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _pageStop != owner || widget.categoryStamp != stamp) return;
+        unawaited(
+          _controller
+              .refreshExact(
+                _renderedRooms,
+                bypassCooldown: false,
+                cancelled: () => !mounted || _pageStop != owner,
+                whenCancelled: owner.future,
+              )
+              .whenComplete(() {
+                if (identical(_pageStop, owner)) _pageStop = null;
+                if (!owner.isCompleted) owner.complete();
+              }),
+        );
+      });
+    }
   }
 
   bool get _autoPage {
     final sizes = pageSizesOf(ref.read(storeProvider).settings, MediaQuery.sizeOf(context).width);
-    return _pageSize == autoPageSize || (_pageSize == null && sizes.auto);
+    final preferred = ref.read(storeProvider).settings.get(Settings.favoritePageSize);
+    return _pageSize == autoPageSize || (_pageSize == null && preferred == 0 && sizes.auto);
   }
 
   int get _currentPageSize {
     final sizes = pageSizesOf(ref.read(storeProvider).settings, MediaQuery.sizeOf(context).width);
-    if (_pageSize == autoPageSize || (_pageSize == null && sizes.auto)) return _autoCapacity ?? sizes.size;
-    return _pageSize ?? sizes.size;
+    final preferred = ref.read(storeProvider).settings.get(Settings.favoritePageSize);
+    if (_pageSize == autoPageSize || (_pageSize == null && preferred == 0 && sizes.auto)) {
+      return _autoCapacity ?? sizes.size;
+    }
+    return _pageSize ?? (preferred > 0 ? preferred : sizes.size);
   }
 
   /// A measured capacity: keep the page that holds the room that led the old
@@ -653,6 +847,16 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
     final showJumps = watchSetting(ref, Settings.pageShowScrollTop);
     final showSizes = watchSetting(ref, Settings.pageShowSizeSelector);
     final showGoto = watchSetting(ref, Settings.pageShowGotoButton);
+    final pagingMode = watchSetting(ref, Settings.favoritePagingMode);
+    final preferred = watchSetting(ref, Settings.favoritePageSize);
+    if (_configuredPageSize != preferred) {
+      _configuredPageSize = preferred;
+      _pageSize = null;
+      _page = 1;
+      _autoCapacity = null;
+      _fillScheduler.reset();
+    }
+
     final store = ref.read(storeProvider);
     final group = _controller.group;
     final all = _controller.roomsFor(group, widget.platform);
@@ -660,11 +864,14 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
     final windowWidth = MediaQuery.sizeOf(context).width;
     final desktop = usesDesktopPages(windowWidth);
     final sizes = pageSizesOf(store.settings, windowWidth);
-    final auto = _pageSize == autoPageSize || (_pageSize == null && sizes.auto);
-    final pageSize = auto ? (_autoCapacity ?? sizes.size) : (_pageSize ?? sizes.size);
+    final paged = pagingMode == 'on' || pagingMode == 'auto' && desktop;
+    final auto = _pageSize == autoPageSize || (_pageSize == null && preferred == 0 && sizes.auto);
+    final pageSize = auto ? (_autoCapacity ?? sizes.size) : (_pageSize ?? (preferred > 0 ? preferred : sizes.size));
     final lastPage = all.isEmpty ? 1 : (all.length / pageSize).ceil();
     final page = _page.clamp(1, lastPage);
-    final rooms = desktop ? all.sublist((page - 1) * pageSize, (page * pageSize).clamp(0, all.length)) : all;
+    final rooms = paged ? all.sublist((page - 1) * pageSize, (page * pageSize).clamp(0, all.length)) : all;
+    _renderedRooms = List.unmodifiable(rooms);
+    widget.onPageRooms?.call(widget.categoryStamp, _renderedRooms);
     final mixed = widget.platform == allPlatforms;
 
     return LayoutBuilder(
@@ -689,7 +896,7 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
                 );
                 final rowHeight = RoomRow.height - 16 + MediaQuery.textScalerOf(context).scale(15 + 13) * 1.4;
                 final extent = rowHeight < RoomRow.height ? RoomRow.height : rowHeight;
-                if (desktop) {
+                if (paged) {
                   _fillScheduler.report(
                     pageFillCount(
                       height: gridConstraints.maxHeight,
@@ -755,7 +962,7 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
                   minColumns: dense ? 2 : 1,
                   follows: true,
                 );
-                if (desktop) {
+                if (paged) {
                   _fillScheduler.report(
                     pageFillCount(
                       height: gridConstraints.maxHeight,
@@ -813,7 +1020,10 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
               ),
           ],
         );
-        if (!desktop) return AppRefreshView(onRefresh: widget.onRefresh, builder: (context, physics) => list(physics));
+        if (!paged) {
+          if (desktop) return list(const PureLiveScrollPhysics(parent: AlwaysScrollableScrollPhysics()));
+          return AppRefreshView(onRefresh: widget.onRefresh, builder: (context, physics) => list(physics));
+        }
         return CallbackShortcuts(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
@@ -827,7 +1037,11 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
             autofocus: true,
             child: Column(
               children: [
-                Expanded(child: list(const PureLiveScrollPhysics(parent: AlwaysScrollableScrollPhysics()))),
+                Expanded(
+                  child: !desktop
+                      ? AppRefreshView(onRefresh: _refreshPage, builder: (context, physics) => list(physics))
+                      : list(const PureLiveScrollPhysics(parent: AlwaysScrollableScrollPhysics())),
+                ),
                 ValueListenableBuilder<double?>(
                   valueListenable: _controller.progress,
                   builder: (context, progress, _) => PaginationBar(
@@ -836,7 +1050,7 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
                     canNext: page < lastPage,
                     busy: progress != null,
                     pageSize: pageSize,
-                    pageSizes: showSizes ? sizes.options : null,
+                    pageSizes: showSizes ? ({...sizes.options, pageSize}.toList()..sort()) : null,
                     showGoto: showGoto,
                     auto: auto,
                     allowAuto: true,
@@ -854,7 +1068,7 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
                         }
                       });
                     },
-                    onRefresh: () => unawaited(widget.onRefresh()),
+                    onRefresh: () => unawaited(_refreshPage()),
                   ),
                 ),
               ],

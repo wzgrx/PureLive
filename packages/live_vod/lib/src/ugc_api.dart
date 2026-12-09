@@ -1,10 +1,12 @@
 import 'dart:convert';
 
 import 'package:live_core/live_core.dart';
+import 'package:live_net/live_net.dart';
 import 'package:live_vod/src/client.dart';
 import 'package:live_vod/src/danmaku.dart';
 import 'package:live_vod/src/models.dart';
 import 'package:live_vod/src/parse.dart';
+import 'package:live_vod/src/storyboard.dart';
 import 'package:live_vod/src/streams.dart';
 
 const String _api = 'api.bilibili.com';
@@ -87,6 +89,28 @@ final class BilibiliUgcApi {
       referer: page,
     );
     return VodParse.streams(r.text, headers: client.mediaHeaders(page), status: r.status);
+  }
+
+  /// Optional official videoshot index, bound to the exact BVID and part CID.
+  ///
+  /// The HTTP contract is also used by PiliPlus `lib/http/video.dart` videoshot:
+  /// `bvid`, `cid`, `index=1`, public browser UA and the video's Referer.
+  Future<VodStoryboard?> storyboard({required String bvid, required int cid, CancelToken? cancel}) async {
+    if (!RegExp(r'^BV[0-9A-Za-z]{10}$').hasMatch(bvid) || cid <= 0) {
+      throw const FormatException('Invalid storyboard identity');
+    }
+    final referer = 'https://www.bilibili.com/video/$bvid/';
+    final response = await client.stream(
+      Uri.https(_api, '/x/player/videoshot'),
+      query: {'bvid': bvid, 'cid': cid, 'index': 1},
+      referer: referer,
+      cancel: cancel,
+    );
+    return VodParse.storyboard(
+      response.text,
+      status: response.status,
+      imageHeaders: {'user-agent': BilibiliApi.userAgent, 'referer': referer},
+    );
   }
 
   /// Subtitles, BGM, resume point and viewers of one part (`player/wbi/v2`).

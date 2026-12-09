@@ -8,13 +8,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/area_rooms/follow_area_button.dart';
-import 'package:pure_live/features/areas/areas_common.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/route_args.dart';
+import 'package:pure_live/shared/areas/areas_common.dart';
+import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
+import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
 /// The rooms of an area (3.x `lib/modules/area_rooms`).
@@ -139,18 +141,43 @@ class _AreaRoomsViewState extends ConsumerState<AreaRoomsView> {
         ),
         actions: [FollowAreaButton(area: area)],
       ),
-      body: RoomFeedView(
-        feed: _feed,
-        keyPrefix: 'area-rooms',
-        notice: _notice,
-        openOnShow: true,
-        empty: (
-          icon: AppIcons.coverPlaceholder,
-          title: i18n('empty_areas_room_title'),
-          subtitle: ({required desktop}) => i18n('area_rooms_empty_hint'),
-        ),
-        hiddenNote: (count) => i18n('area_rooms_hidden_unplayable', args: {'count': '$count'}),
-        onShowHidden: _showHidden,
+      body: Column(
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              children: [
+                RoomListSortButton(
+                  key: const ValueKey('area-sort-loaded'),
+                  store: ref.read(storeProvider),
+                  surface: RoomListSurface.category,
+                  rooms: () => _feed.rooms,
+                  scopeIdentity: () => widget.area,
+                ),
+                FollowBatchButton(key: const ValueKey('area-batch-follows'), rooms: () => _feed.rooms),
+              ],
+            ),
+          ),
+          Expanded(
+            child: RoomFeedView(
+              feed: _feed,
+              keyPrefix: 'area-rooms',
+              sortingSurface: RoomListSurface.category,
+              notice: _notice,
+              openOnShow: true,
+              empty: (
+                icon: AppIcons.coverPlaceholder,
+                title: i18n('empty_areas_room_title'),
+                subtitle: ({required desktop}) => i18n('area_rooms_empty_hint'),
+              ),
+              hiddenNote: (count) => i18n('area_rooms_hidden_unplayable', args: {'count': '$count'}),
+              onShowHidden: _showHidden,
+            ),
+          ),
+        ],
       ),
     );
   }

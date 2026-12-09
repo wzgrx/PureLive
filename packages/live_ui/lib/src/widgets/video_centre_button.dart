@@ -11,8 +11,8 @@ const double videoCentreButtonSize = 64;
 /// audit A-01): a white glyph on a 45 % black disc ([OnVideoColors.button],
 /// as the mini windows' buttons), so it reads on a bright picture. Paused it
 /// is the play mark ([AppIcons.play], what a tap does) and stays on; while
-/// the stream waits for data ([busy]) a spinner in the "加载样式" takes the
-/// glyph's place on the same disc and taps go through.
+/// the stream waits for data ([busy]) a spinner in the "加载样式" stands on
+/// its own without the disc and taps go through.
 ///
 /// The live room and the in-app floating window draw this same button; the
 /// floating window passes its smaller [size] and its other glyphs (pause,
@@ -52,19 +52,16 @@ class VideoCentreButton extends StatelessWidget {
         label: tooltip,
         child: SizedBox.square(
           dimension: size,
-          child: DecoratedBox(
-            key: const ValueKey('video-centre-busy'),
-            decoration: const BoxDecoration(color: OnVideoColors.button, shape: BoxShape.circle),
-            child: Center(
-              child: SizedBox.square(
-                dimension: spinner,
-                child: Center(
-                  child: LoadingStyles.build(
-                    LoadingStyles.normalize(config.loadingStyle),
-                    color: config.loadingColor ?? OnVideoColors.foreground,
-                    size: spinner,
-                    colors: Theme.of(context).colorScheme,
-                  ),
+          key: const ValueKey('video-centre-busy'),
+          child: Center(
+            child: SizedBox.square(
+              dimension: spinner,
+              child: Center(
+                child: LoadingStyles.build(
+                  LoadingStyles.normalize(config.loadingStyle),
+                  color: config.loadingColor ?? Theme.of(context).colorScheme.primary,
+                  size: spinner,
+                  colors: Theme.of(context).colorScheme,
                 ),
               ),
             ),

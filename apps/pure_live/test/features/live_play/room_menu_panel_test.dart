@@ -138,6 +138,7 @@ const _all = [
   'timer',
   'volume',
   'videoFit',
+  'captureFrame',
   'cast',
   'streamLink',
   'playbackInfo',
@@ -199,7 +200,7 @@ void main() {
           onBars: menuEntriesOnBars(landscape: true, cast: true),
         ),
         [
-          [RoomMenuEntry.timer, RoomMenuEntry.volume],
+          [RoomMenuEntry.timer, RoomMenuEntry.volume, RoomMenuEntry.captureFrame],
           [RoomMenuEntry.streamLink, RoomMenuEntry.playbackInfo, RoomMenuEntry.share, RoomMenuEntry.external],
           [RoomMenuEntry.localInteraction],
         ],
@@ -221,6 +222,7 @@ void main() {
       const icons = {
         'timer': AppIcons.sleepTimer,
         'volume': AppIcons.roomVolume,
+        'captureFrame': AppIcons.captureVideoFrame,
         'streamLink': AppIcons.streamLink,
         'playbackInfo': AppIcons.playbackInfo,
         'share': AppIcons.share,
@@ -230,7 +232,7 @@ void main() {
       for (final MapEntry(key: entry, value: icon) in icons.entries) {
         await reveal(entry);
         expect(_in('room-menu-$entry', find.byIcon(icon)), findsOneWidget, reason: entry);
-        final opens = entry != 'share' && entry != 'external';
+        final opens = entry != 'share' && entry != 'external' && entry != 'captureFrame';
         expect(_in('room-menu-$entry', find.byIcon(AppIcons.forward)), opens ? findsOneWidget : findsNothing);
         final row = tester.getRect(_key('room-menu-$entry'));
         expect(row.height, greaterThanOrEqualTo(52), reason: '$entry: a 52 row (48 to tap and more)');
@@ -249,7 +251,7 @@ void main() {
       expect(
         _key('room-menu-localInteraction'),
         findsOneWidget,
-        reason: '7 rows now; the panel scrolls on the K90 on its side',
+        reason: 'the added native frame row keeps every original action scroll-reachable',
       );
       expect(
         tester.getRect(_key('room-menu-localInteraction')).bottom,
@@ -278,7 +280,7 @@ void main() {
     await _openFullscreenMenu(tester);
     expect(tester.getRect(_key('live-play-side-panel')), const Rect.fromLTWH(2608 - 360.0, 0, 360, 1200));
     expect(_groups(tester), [
-      ['timer', 'volume'],
+      ['timer', 'volume', 'captureFrame'],
       ['streamLink', 'playbackInfo', 'share', 'external'],
       ['localInteraction'],
     ]);
@@ -297,6 +299,7 @@ void main() {
         'timer',
         'volume',
         'videoFit',
+        'captureFrame',
         'cast',
         'streamLink',
         'playbackInfo',
@@ -314,7 +317,7 @@ void main() {
       expect(panel.bottom, 852);
       expect(panel.width, 393);
       expect(_groups(tester), [
-        ['timer', 'volume', 'videoFit'],
+        ['timer', 'volume', 'videoFit', 'captureFrame'],
         ['streamLink', 'playbackInfo', 'share', 'external'],
         ['localInteraction'],
       ]);

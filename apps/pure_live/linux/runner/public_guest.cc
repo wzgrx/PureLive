@@ -111,6 +111,27 @@ std::string Origin(const char* value) {
   return std::string("https://") + g_uri_get_host(uri);
 }
 
+bool InstagramPath(const std::string& path) {
+  std::string normalized = path;
+  if (!normalized.empty() && normalized.back() == '/') normalized.pop_back();
+  if (normalized == "/explore" || normalized == "/popular") return true;
+  if (normalized.rfind("/reel/", 0) == 0)
+    return std::regex_match(normalized.substr(6), std::regex("[A-Za-z0-9_-]{1,64}"));
+  if (normalized.rfind("/popular/", 0) != 0) return false;
+  const auto keyword = normalized.substr(9);
+  if (keyword.empty() || keyword == "." || keyword == ".." ||
+      !g_utf8_validate(keyword.c_str(), keyword.size(), nullptr) ||
+      g_utf8_strlen(keyword.c_str(), keyword.size()) > 128 ||
+      g_utf8_strchr(keyword.c_str(), -1, 0xfeff)) return false;
+  const auto first = g_utf8_get_char(keyword.c_str());
+  const auto last = g_utf8_get_char(g_utf8_find_prev_char(keyword.c_str(), keyword.c_str() + keyword.size()));
+  if (g_unichar_isspace(first) || g_unichar_isspace(last) || first == 0xfeff || last == 0xfeff) return false;
+  for (const unsigned char character : keyword)
+    if (character < 32 || character == 127 || character == 35 || character == 37 ||
+        character == 47 || character == 63 || character == 92) return false;
+  return true;
+}
+
 bool Entry(const std::string& value, std::string* origin) {
   if (value.size() > 4096 || !g_utf8_validate(value.c_str(), -1, nullptr)) return false;
   g_autoptr(GUri) uri = g_uri_parse(value.c_str(), G_URI_FLAGS_NONE, nullptr);
@@ -137,7 +158,8 @@ bool Entry(const std::string& value, std::string* origin) {
     return true;
   }
   if (query) return false;
-  if (*origin == "https://www.tiktok.com") return path == "/live" ||
+  if (*origin == "https://www.instagram.com") return InstagramPath(path);
+  if (*origin == "https://www.tiktok.com") return path == "/explore" || path == "/live" ||
       std::regex_match(path, std::regex("/live/category/[a-z0-9_-]{1,64}")) ||
       std::regex_match(path, std::regex("/@[A-Za-z0-9_.]{1,24}/live"));
   if (*origin == "https://www.douyin.com") return path == "/jingxuan" || path == "/discover" ||

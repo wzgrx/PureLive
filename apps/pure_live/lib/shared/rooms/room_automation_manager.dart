@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/rooms/room_automation_targets.dart';
+import 'package:pure_live/shared/rooms/room_live_policy_dialog.dart';
 import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_schedule_dialog.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
@@ -68,6 +70,61 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
   bool _ready = false;
   String _query = '';
   bool _busy = false;
+  bool _batch = false;
+  final Map<String, Object> _selected = {};
+
+  void _tab(bool live) {
+    if (_live == live) return;
+    setState(() {
+      _live = live;
+      _selected.clear();
+    });
+  }
+
+  void _pick(String id, Object item) => setState(() {
+    if (_selected.remove(id) == null) _selected[id] = item;
+  });
+
+  Future<void> _batchAction(String action) => _guard(() async {
+    if (_selected.isEmpty) return;
+    final schedules = _selected.values.whereType<RoomOpenSchedule>().toList();
+    final rules = _selected.values.whereType<RoomLiveOpenRule>().toList();
+    bool saved;
+    if (action == 'edit') {
+      if (_live) {
+        final targets = await editRoomAutomationTargets(context, _store, rules, sourceRooms: widget.sourceRooms);
+        if (targets == null || !mounted) return;
+        saved = await _store.roomLiveOpen.replaceTargets(rules, targets);
+      } else {
+        saved = await editRoomAppointments(
+          context,
+          _store.roomSchedules,
+          schedules.map((row) => row.room).toList(),
+          selected: schedules,
+        );
+        // The editor reports a stale commit separately; cancelling keeps selection.
+        if (!saved) return;
+      }
+    } else if (action == 'remove') {
+      final yes = await showAppConfirmDialog(
+        context: context,
+        title: i18n('room_automation_batch_cancel'),
+        danger: true,
+        confirmLabel: i18n('delete'),
+        message: i18n('room_automation_batch_cancel_confirm', args: {'count': '${_selected.length}'}),
+      );
+      if (!yes || !mounted) return;
+      saved = _live ? await _store.roomLiveOpen.removeMany(rules) : await _store.roomSchedules.removeMany(schedules);
+    } else {
+      final enabled = action == 'enable';
+      saved = _live
+          ? await _store.roomLiveOpen.setEnabledMany(rules, enabled)
+          : await _store.roomSchedules.setEnabledMany(schedules, enabled);
+    }
+    if (!mounted) return;
+    AppNavigator.toast(i18n(saved ? 'room_automation_batch_applied' : 'room_automation_batch_changed'));
+    setState(_selected.clear);
+  });
   LiveStore get _store => ref.read(storeProvider);
   @override
   void initState() {
@@ -118,6 +175,15 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  Future<void> _policy() => _guard(() async {
+    final policy = await editRoomLiveOpenPolicy(
+      context,
+      policy: RoomLiveOpenPolicy.fromJson(_store.settings.get(Settings.roomLiveOpenPolicy)),
+      tags: _tags,
+    );
+    if (policy != null) await _store.settings.set(Settings.roomLiveOpenPolicy, policy.toJson());
+  });
 
   Future<void> _add() => _guard(() async {
     await showAppDialog<void>(
@@ -190,7 +256,10 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
       ),
     );
     if (!mounted) return;
-    if (action == 'toggle') await _store.roomLiveOpen.setEnabled(rule.id, !rule.enabled);
+    if (action == 'toggle') {
+      final saved = await _store.roomLiveOpen.setEnabledMany([rule], !rule.enabled);
+      if (!saved && mounted) AppNavigator.toast(i18n('room_automation_batch_changed'));
+    }
     if (action == 'remove' && mounted) {
       final yes = await showAppConfirmDialog(
         context: context,
@@ -198,7 +267,10 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
         confirmLabel: i18n('delete'),
         message: liveOpenRuleLabel(rule, {for (final t in _tags) t.id: t.name}),
       );
-      if (yes) await _store.roomLiveOpen.remove(rule.id);
+      if (yes) {
+        final saved = await _store.roomLiveOpen.removeMany([rule]);
+        if (!saved && mounted) AppNavigator.toast(i18n('room_automation_batch_changed'));
+      }
     }
   });
   @override
@@ -213,6 +285,22 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
         .where((r) => '${liveOpenRuleLabel(r, tagNames)} ${r.room?.roomId ?? ''}'.toLowerCase().contains(words))
         .toList();
     final count = _live ? rules.length : schedules.length;
+    final visible = <String, Object>{
+      if (_live)
+        for (final row in rules) row.id: row,
+      if (!_live)
+        for (final row in schedules) row.id: row,
+    };
+    void selectAll() => setState(() {
+      for (final entry in visible.entries) {
+        _selected.putIfAbsent(entry.key, () => entry.value);
+      }
+    });
+    void invert() => setState(() {
+      for (final entry in visible.entries) {
+        if (_selected.remove(entry.key) == null) _selected[entry.key] = entry.value;
+      }
+    });
     return PopScope(
       canPop: !_busy,
       child: AppDialog(
@@ -235,13 +323,13 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
                           key: const ValueKey('automation-schedules'),
                           label: Text(i18n('room_schedule_title')),
                           selected: !_live,
-                          onSelected: _busy ? null : (_) => setState(() => _live = false),
+                          onSelected: _busy ? null : (_) => _tab(false),
                         ),
                         ChoiceChip(
                           key: const ValueKey('automation-live'),
                           label: Text(i18n('room_live_open_title')),
                           selected: _live,
-                          onSelected: _busy ? null : (_) => setState(() => _live = true),
+                          onSelected: _busy ? null : (_) => _tab(true),
                         ),
                       ],
                     ),
@@ -255,8 +343,18 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
                         onChanged: _busy
                             ? null
                             : (value) => unawaited(_store.settings.set(Settings.autoRefreshFavorite, value)),
-                      )
-                    else
+                      ),
+                    if (_live)
+                      ListTile(
+                        key: const ValueKey('automation-live-policy'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(AppIcons.switchRoom),
+                        title: Text(i18n('room_live_policy_title')),
+                        subtitle: Text(i18n('room_live_policy_summary')),
+                        trailing: const Icon(AppIcons.navigate),
+                        onTap: _busy ? null : _policy,
+                      ),
+                    if (!_live)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Text(i18n('room_schedule_foreground_hint')),
@@ -271,6 +369,39 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
                       ),
                     ),
                     const SizedBox(height: 8),
+                    if (_batch) ...[
+                      Text(i18n('room_automation_batch_scope')),
+                      if (_selected.isEmpty) Text(i18n('room_automation_batch_empty')),
+                      Text(i18n('room_picker_selected_short', args: {'count': '${_selected.length}'})),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          TextButton(
+                            key: const ValueKey('automation-select-all'),
+                            onPressed: _busy ? null : selectAll,
+                            child: Text(i18n('room_picker_select_all')),
+                          ),
+                          TextButton(
+                            key: const ValueKey('automation-invert'),
+                            onPressed: _busy ? null : invert,
+                            child: Text(i18n('room_picker_invert')),
+                          ),
+                          for (final action in ['edit', 'pause', 'enable', 'remove'])
+                            TextButton(
+                              key: ValueKey('automation-batch-$action'),
+                              onPressed: _busy || _selected.isEmpty ? null : () => unawaited(_batchAction(action)),
+                              child: Text(
+                                i18n(switch (action) {
+                                  'edit' => 'room_automation_batch_edit',
+                                  'pause' => 'room_automation_pause',
+                                  'enable' => 'room_automation_enable',
+                                  _ => 'room_automation_batch_cancel',
+                                }),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -284,6 +415,16 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
                   delegate: SliverChildBuilderDelegate((context, index) {
                     if (_live) {
                       final rule = rules[index];
+                      if (_batch) {
+                        return CheckboxListTile(
+                          key: ValueKey('automation-rule-${rule.id}'),
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(liveOpenRuleLabel(rule, tagNames)),
+                          subtitle: Text(i18n(rule.enabled ? 'room_automation_enabled' : 'room_automation_paused')),
+                          value: _selected.containsKey(rule.id),
+                          onChanged: _busy ? null : (_) => _pick(rule.id, rule),
+                        );
+                      }
                       return ListTile(
                         key: ValueKey('automation-rule-${rule.id}'),
                         title: Text(liveOpenRuleLabel(rule, tagNames)),
@@ -301,6 +442,18 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
                       );
                     }
                     final task = schedules[index];
+                    if (_batch) {
+                      return CheckboxListTile(
+                        key: ValueKey('automation-task-${task.id}'),
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(task.room.displayNick(platformName(task.room.platform))),
+                        subtitle: Text(
+                          '${roomAppointmentLabel(task)} · ${i18n(roomScheduleStateKey(task, DateTime.now()))}',
+                        ),
+                        value: _selected.containsKey(task.id),
+                        onChanged: _busy ? null : (_) => _pick(task.id, task),
+                      );
+                    }
                     return ListTile(
                       key: ValueKey('automation-task-${task.id}'),
                       title: Text(task.room.displayNick(platformName(task.room.platform))),
@@ -320,6 +473,16 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
         ),
         actions: [
           DialogCancelButton(label: i18n('close'), enabled: !_busy),
+          DialogActionButton(
+            key: const ValueKey('automation-batch'),
+            label: i18n(_batch ? 'cancel' : 'room_automation_batch'),
+            onPressed: _busy
+                ? null
+                : () => setState(() {
+                    _batch = !_batch;
+                    _selected.clear();
+                  }),
+          ),
           if (_tags.isNotEmpty)
             DialogActionButton(label: i18n('room_automation_tag'), onPressed: _busy ? null : () => unawaited(_tag())),
           DialogActionButton(

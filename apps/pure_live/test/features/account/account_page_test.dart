@@ -32,6 +32,11 @@ final DateTime _now = DateTime(2026, 10, 1, 20);
 /// `SESSDATA=bob` Bob (uid 7), `SESSDATA=bad` signs in nobody, anything
 /// else cannot be checked.
 Future<AccountIdentity> _verifier(String site, String cookie) async {
+  if (site == SiteIds.soop) {
+    if (cookie.contains('AuthTicket=ok') || cookie.contains('UserTicket=ok')) return (name: '', uid: null);
+    if (cookie.contains('=bad')) throw NeedsLogin(site, 'test');
+    throw NetworkFailure(site, 'test');
+  }
   if (cookie.contains('=bob')) return (name: 'Bob', uid: site == SiteIds.bilibili ? 7 : null);
   if (cookie.contains('=ok')) return (name: 'Alice', uid: site == SiteIds.bilibili ? 42 : null);
   if (cookie.contains('=bad')) throw NeedsLogin(site, 'test');
@@ -253,7 +258,7 @@ void main() {
           SiteIds.twitch: 'auth-token=abc; login=Viewer',
           SiteIds.huya: 'udb_uid=1; yyuid=1234',
           SiteIds.cc: 'a=b',
-          SiteIds.soop: 'x=y',
+          SiteIds.soop: 'AuthTicket=ok',
           SiteIds.xiaohongshu: 'web_session=ok',
         },
       );
@@ -1228,5 +1233,30 @@ void main() {
       }
     }
     await loadStrings();
+  });
+
+  group('issue343 SOOP account check', () {
+    testWidgets('warns when stored SOOP cookie lacks AuthTicket, flags expired sessions, and refuses incomplete save', (
+      tester,
+    ) async {
+      final missing = await _pump(tester, cookies: {SiteIds.soop: 'AbroadChk=OK'});
+      expect(_status(tester, SiteIds.soop), i18n('soop_cookie_missing_ticket'));
+      expect(accountPlatformOf(SiteIds.soop)!.website, Uri.https('www.sooplive.com', '/'));
+      expect(missing.store.secrets.cookieFor(SiteIds.soop), 'AbroadChk=OK');
+
+      await _pump(tester, cookies: {SiteIds.soop: 'AuthTicket=bad'});
+      expect(_status(tester, SiteIds.soop), '登录已失效，请重新登录或更换 Cookie');
+
+      final page = await _pump(tester, path: RoutePath.kSoop);
+      await _enter(tester, 'AbroadChk=OK');
+      await _tap(tester, find.byKey(const ValueKey('account-cookie-save')));
+      expect(page.toasts.last, i18n('soop_cookie_missing_ticket'));
+      expect(page.store.secrets.cookieFor(SiteIds.soop), isNull);
+
+      await _enter(tester, 'AuthTicket=ok');
+      await _tap(tester, find.byKey(const ValueKey('account-cookie-save')));
+      expect(page.store.secrets.cookieFor(SiteIds.soop), 'AuthTicket=ok');
+      expect(_cardStatus(tester), '已保存');
+    });
   });
 }

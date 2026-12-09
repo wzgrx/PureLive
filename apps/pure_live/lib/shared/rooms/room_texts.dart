@@ -13,8 +13,13 @@ import 'package:pure_live/i18n/i18n.dart';
 
 /// The platform's display name (3.x's `site_<id>` strings), else [fallback],
 /// else the id.
-String platformName(String platform, {String? fallback}) =>
-    i18nOr('site_${platform.trim().toLowerCase()}', fallback ?? platform);
+String platformName(String platform, {String? fallback}) {
+  final site = platform.trim().toLowerCase();
+  // Video-only Kwai has a brand label without claiming a live-site adapter.
+  if (site == 'kwai') return i18n('video_catalog_site_kwai');
+  if (site == 'instagram') return i18n('video_catalog_site_instagram');
+  return i18nOr('site_$site', fallback ?? platform);
+}
 
 /// A count for people: `5.6万` in Chinese, `5.6K` in English (3.x
 /// `readableCount`, which only read plain integers; counts the platforms

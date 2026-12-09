@@ -19,6 +19,7 @@ import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_notes.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/shared/rooms/share_code.dart';
+import 'package:pure_live/shared/watch_history/watch_journal_page.dart';
 
 /// When a broadcast started, said the short way: `今天 19:18 开播`,
 /// `昨天 23:05 开播`, else `10-01 19:18 开播` (with the year when it is not
@@ -49,13 +50,22 @@ String startedText(DateTime startedAt, DateTime now) {
 /// down or Back.
 class RoomDetailsPanel extends StatefulWidget {
   /// Creates the panel.
-  const new({required this.controller, required this.onClose, this.onSwitchRoom, super.key});
+  const new({
+    required this.controller,
+    required this.onClose,
+    this.onSwitchRoom,
+    this.showReplayEntry = false,
+    super.key,
+  });
 
   /// The room.
   final LiveRoomController controller;
 
   /// Closes the panel.
   final VoidCallback onClose;
+
+  /// Compact portrait moved its catalog action out of the persistent info strip.
+  final bool showReplayEntry;
 
   /// Reuses the current page/player for an explicitly associated destination.
   final void Function(LiveRoom room, List<LiveRoom> group)? onSwitchRoom;
@@ -209,7 +219,11 @@ class _RoomDetailsPanelState extends State<RoomDetailsPanel> with SingleTickerPr
               child: ListenableSelector<int>(
                 listenable: _controller,
                 selector: _signature,
-                builder: (context, _, _) => _Content(controller: _controller, onSwitchRoom: widget.onSwitchRoom),
+                builder: (context, _, _) => _Content(
+                  controller: _controller,
+                  onSwitchRoom: widget.onSwitchRoom,
+                  showReplayEntry: widget.showReplayEntry,
+                ),
               ),
             ),
           ),
@@ -228,9 +242,10 @@ class _RoomDetailsPanelState extends State<RoomDetailsPanel> with SingleTickerPr
 }
 
 class _Content extends StatelessWidget {
-  const new({required this.controller, this.onSwitchRoom});
+  const new({required this.controller, this.onSwitchRoom, this.showReplayEntry = false});
 
   final LiveRoomController controller;
+  final bool showReplayEntry;
   final void Function(LiveRoom room, List<LiveRoom> group)? onSwitchRoom;
 
   @override
@@ -262,6 +277,12 @@ class _Content extends StatelessWidget {
           ),
         ],
         _Figures(controller: controller),
+        if (showReplayEntry && roomHasReplayCatalog(room.platform))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: RoomReplayEntryButton(controller: controller),
+          ),
+        WatchJournalSummary(store: controller.store, room: room),
         if (RoomToolsStore.reference(room) != null) RoomNoteSummary(store: controller.store, room: room),
         if (RoomToolsStore.reference(room) != null)
           RelatedRoomSummary(store: controller.store, room: room, onOpen: onSwitchRoom),

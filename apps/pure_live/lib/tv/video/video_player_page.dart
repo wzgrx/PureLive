@@ -11,12 +11,15 @@ import 'package:live_vod/live_vod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/music_player.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/app/ui_mode.dart';
+import 'package:pure_live/features/live_play/player/video_frame_export.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
-import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
+import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/tv/room/tv_live_play_page.dart' show tvEngineConfig;
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/video/video_comments.dart';
 import 'package:pure_live/tv/video/video_source.dart';
@@ -26,6 +29,7 @@ import 'package:pure_live/tv/wallpaper/tv_wallpaper_layer.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_focusable.dart';
+import 'package:pure_live/tv/widgets/tv_video_frame_capture.dart';
 
 /// The steps ←→ seek by while held or pressed again soon (pure_live_TV:
 /// 10 s, faster to 60 s).
@@ -98,7 +102,52 @@ class TvVideoPlayerPage extends ConsumerStatefulWidget {
 }
 
 class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
-  late final PlaybackSession _session = ref.read(playbackSessionFactoryProvider)();
+  late PlaybackSession _session;
+  MpvEngineConfig? _sessionConfig;
+  StreamSubscription<bool>? _mirrorSubscription;
+  Future<void> _previousClose = Future<void>.value();
+
+  PlaybackSession _createSession() {
+    final config = _sessionConfig = tvEngineConfig(
+      ref.read(storeProvider).settings,
+      allowLiveRewind: false,
+      television: ref.read(televisionDeviceProvider),
+    );
+    return ref.read(playbackSessionFactoryProvider)(config: config);
+  }
+
+  static bool _sessionUsesAndroidSurfaceView(PlaybackSession session, MpvEngineConfig? config) {
+    if (config == null || !config.useAndroidSurfaceView) return false;
+    final engine = session.engine;
+    return engine is! MpvEngine || engine.controller.usesAndroidSurfaceView;
+  }
+
+  void _recreateSessionAtCurrentPosition() {
+    final resume = _session.state.position;
+    final previous = _session;
+    unawaited(_states?.cancel());
+    final release = previous.waitForResourceRelease().catchError((Object _) {});
+    _previousClose = release;
+    TvWallpaperVideo.trackCleanup(release);
+    setState(() {
+      _session = _createSession();
+      _states = _session.states.listen(_stateChanged);
+    });
+    unawaited(_open(start: resume > Duration.zero ? resume : null));
+  }
+
+  void _onVideoMirrorChanged(bool mirrored) {
+    if (!mounted || !mirrored || !_sessionUsesAndroidSurfaceView(_session, _sessionConfig)) return;
+    _recreateSessionAtCurrentPosition();
+  }
+
+  Future<void> _switchToEmbeddedPlayback() async {
+    if (!mounted) return;
+    await ref.read(storeProvider).settings.set(Settings.standaloneMpvWindow, false);
+    if (!mounted) return;
+    _recreateSessionAtCurrentPosition();
+  }
+
   late final VideoSource _source = ref.read(videoSourceProvider);
   late final VideoStore _store = ref.read(videoStoreProvider);
   late int _index = widget.index;
@@ -119,6 +168,8 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
   StreamSubscription<PlaybackState>? _states;
   final FocusNode _surface = FocusNode(debugLabel: 'tv video surface');
   final FocusNode _play = FocusNode(debugLabel: 'tv video play');
+  final FocusNode _captureFocus = FocusNode(debugLabel: 'tv video frame capture');
+  final _frameCapture = TvVideoFrameCaptureAction();
   final StreamController<LiveMessage> _flying = StreamController.broadcast();
   final StreamController<LiveRetraction> _retractions = StreamController.broadcast();
   List<VodDanmaku> _danmaku = const [];
@@ -136,11 +187,18 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
   @override
   void initState() {
     super.initState();
+    _session = _createSession();
     _wallpaperReady = TvWallpaperVideo.hold();
     unawaited(yieldMusicToOtherPlayback(ref));
     _danmakuOn = _store.prefs.danmaku;
     _subtitlesOn = _store.prefs.subtitles;
     _states = _session.states.listen(_stateChanged);
+    _mirrorSubscription = ref
+        .read(storeProvider)
+        .settings
+        .watch(Settings.videoMirror)
+        .distinct()
+        .listen(_onVideoMirrorChanged);
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _onTick());
     _report = Timer.periodic(tvVideoReportEvery, (_) => unawaited(_record()));
     unawaited(_open(start: widget.start));
@@ -153,18 +211,25 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
     _hide?.cancel();
     _tick?.cancel();
     _report?.cancel();
+    unawaited(_mirrorSubscription?.cancel());
+    _mirrorSubscription = null;
     unawaited(_states?.cancel());
     unawaited(TvWallpaperVideo.releaseAfter(_session.waitForResourceRelease()));
     unawaited(_flying.close());
     unawaited(_retractions.close());
     _surface.dispose();
     _play.dispose();
+    _captureFocus.dispose();
+    _frameCapture.dispose();
     super.dispose();
   }
 
   Future<void> _open({Duration? start}) async {
     final revision = ++_openRevision;
-    await _wallpaperReady;
+    await Future.wait<void>([
+      _wallpaperReady,
+      _previousClose.catchError((Object _) {}).timeout(const Duration(milliseconds: 1500), onTimeout: () {}),
+    ]);
     if (!mounted || revision != _openRevision) return;
     final item = _item;
     setState(() {
@@ -178,15 +243,16 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
     });
     try {
       final streams = await _source.streams(item, qn: _qn);
-      if (!mounted || item != _item) return;
+      if (!mounted || revision != _openRevision || item != _item) return;
       final resume = start ?? _resumeOf(item);
       final (:plan, :audio) = videoPlanOf(streams, _qn, start: resume);
       setState(() => _streams = streams);
       await _session.open(PlaybackRequest(site: vodSite, plan: plan, audio: audio));
+      if (!mounted || revision != _openRevision) return;
       if (_rate != 1) await _session.setRate(_rate);
       unawaited(_loadInfo(item));
     } on Object catch (error) {
-      if (mounted) setState(() => _error = error);
+      if (mounted && revision == _openRevision) setState(() => _error = error);
     }
   }
 
@@ -316,11 +382,11 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _panel == _Panel.none && !_play.hasFocus) _play.requestFocus();
     });
-    _hide = Timer(const Duration(seconds: 5), _hideControls);
+    if (!_frameCapture.busy) _hide = Timer(const Duration(seconds: 5), _hideControls);
   }
 
   void _hideControls() {
-    if (!mounted || _panel != _Panel.none) return;
+    if (!mounted || _panel != _Panel.none || _frameCapture.busy) return;
     if (_session.state.status != PlaybackStatus.playing) return;
     setState(() => _controls = false);
     _surface.requestFocus();
@@ -404,6 +470,36 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
     unawaited(_open(start: _session.state.position));
   }
 
+  Future<void> _captureFrame() async {
+    final revision = _openRevision;
+    final item = _item;
+    final input = _session.inputGeneration;
+    bool current() =>
+        mounted &&
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        revision == _openRevision &&
+        item == _item &&
+        _session.inputGeneration == input;
+    _hide?.cancel();
+    final result = await _frameCapture.run(
+      session: _session,
+      save: ref.read(videoFrameSaverProvider),
+      current: current,
+    );
+    if (!mounted) return;
+    if (current()) {
+      showTvVideoFrameExportResult(result);
+      if (_controls) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (current() && _controls) {
+            restoreTvVideoFrameFocus(_captureFocus, _surface);
+          }
+        });
+      }
+    }
+    if (_controls && _panel == _Panel.none) _hide = Timer(const Duration(seconds: 5), _hideControls);
+  }
+
   void _cycleRate() {
     final next = tvVideoRates[(tvVideoRates.indexOf(_rate) + 1) % tvVideoRates.length];
     setState(() => _rate = next);
@@ -446,23 +542,84 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
-      child: Scaffold(
-        key: const ValueKey('tv-video-player'),
-        backgroundColor: OnVideoColors.ground,
-        body: Focus(
+      child: ValueListenableBuilder<bool>(
+        valueListenable: AndroidSurfaceViewOverlay.active,
+        builder: (context, underlayActive, child) => Scaffold(
+          key: const ValueKey('tv-video-player'),
+          backgroundColor: underlayActive ? OnVideoColors.clear : OnVideoColors.ground,
+          body: child,
+        ),
+        child: Focus(
           focusNode: _surface,
           autofocus: true,
           onKeyEvent: _controls ? null : _surfaceKey,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              LiveVideoView(session: _session, mirrored: watchSetting(ref, Settings.videoMirror)),
-              DanmakuOverlay(
+              LiveVideoView(
+                session: _session,
+                mirrored: watchSetting(ref, Settings.videoMirror),
+                standalonePlaceholder: (context) => Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(scale.px(24)),
+                    child: DecoratedBox(
+                      key: const ValueKey('standalone-mpv-placeholder'),
+                      decoration: BoxDecoration(
+                        color: OnVideoColors.panel,
+                        borderRadius: BorderRadius.circular(scale.px(14)),
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: scale.px(24), vertical: scale.px(20)),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              i18nOr(
+                                'standalone_mpv_active_title',
+                                i18nChinese ? '已在独立 mpv 窗口中播放' : 'Playing in standalone mpv window',
+                              ),
+                              textAlign: TextAlign.center,
+                              style: scale.font(TvTextSize.heading, color: OnVideoColors.foreground),
+                            ),
+                            SizedBox(height: scale.px(8)),
+                            Text(
+                              i18nOr(
+                                'standalone_mpv_active_hint',
+                                i18nChinese ? '视频画面由独立 mpv 窗口渲染；应用内控制与弹幕列表仍可正常使用。' : 'Video is rendered in the standalone mpv window. In-app controls and chat remain available.',
+                              ),
+                              textAlign: TextAlign.center,
+                              style: scale.font(TvTextSize.small, color: OnVideoColors.secondary),
+                            ),
+                            SizedBox(height: scale.px(16)),
+                            TvButton(
+                              key: const ValueKey('standalone-mpv-switch-embedded'),
+                              small: true,
+                              label: i18nOr(
+                                'standalone_mpv_switch_embedded',
+                                i18nChinese ? '切回内嵌播放' : 'Switch back to embedded',
+                              ),
+                              onTap: () => unawaited(_switchToEmbeddedPlayback()),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              StyledDanmakuOverlay(
                 messages: _flying.stream,
                 retractions: _retractions.stream,
                 look: danmakuLookOf(ref),
-                visible: _danmakuOn,
-                running: playing,
+                visible:
+                    _danmakuOn &&
+                    watchSetting(ref, Settings.enableDanmakuDisplay) &&
+                    !watchSetting(ref, Settings.hideDanmaku),
+                running: danmakuRunning(state.status, watchSetting(ref, Settings.danmakuPausedBehavior)),
+                giftClearance: EdgeInsets.only(
+                  top: scale.px(_controls ? 96 : 0),
+                  bottom: scale.px(_controls ? 220 : 64),
+                ),
                 maxVisible: watchSetting(ref, Settings.danmakuMaxVisibleCount),
               ),
               if (_cue.isNotEmpty)
@@ -613,7 +770,9 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
                                   child: SingleChildScrollView(
                                     scrollDirection: Axis.horizontal,
                                     reverse: true,
-                                    clipBehavior: Clip.none,
+                                    // Keep scrolled controls out of the fixed play/
+                                    // episode group, with room for the focus ring.
+                                    padding: EdgeInsets.symmetric(horizontal: scale.px(16), vertical: scale.px(8)),
                                     child: Row(
                                       children: [
                                         TvButton(
@@ -673,6 +832,22 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
                                             onTap: () => _openPanel(_Panel.parts),
                                           ),
                                         ],
+                                        SizedBox(width: scale.px(8)),
+                                        TvVideoFrameCaptureButton(
+                                          buttonKey: const ValueKey('tv-video-capture-frame'),
+                                          action: _frameCapture,
+                                          session: _session,
+                                          ready: _streams != null && _error == null,
+                                          small: true,
+                                          focusNode: _captureFocus,
+                                          onFocusChange: (focused) {
+                                            if (focused && !_frameCapture.busy) {
+                                              _hide?.cancel();
+                                              _hide = Timer(const Duration(seconds: 5), _hideControls);
+                                            }
+                                          },
+                                          onCapture: () => unawaited(_captureFrame()),
+                                        ),
                                       ],
                                     ),
                                   ),

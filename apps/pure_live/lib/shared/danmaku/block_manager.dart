@@ -45,7 +45,7 @@ const Duration blockUndoDuration = Duration(seconds: 4);
 /// The block list (3.x `KeywordBlockPage`, docs/A-界面设计/A08-弹幕界面/A08.1-弹幕列表和弹幕设置页 c11–c16):
 /// the keyword field and the blocked words, the blocked viewers, then the
 /// platform's filter and the similarity filter ([showFilters]). Words and
-/// viewers are chips removed only by their ×, each removal undoable for
+/// viewers open separate counted lists, removed only by their ×, each removal undoable for
 /// [blockUndoDuration]; a word already blocked is said under the field,
 /// which keeps it; empty sections say what goes there. The live room's
 /// "屏蔽管理" tab and the settings page "弹幕屏蔽" (U.12d, E4) use this
@@ -71,8 +71,8 @@ class DanmakuBlockManager extends ConsumerStatefulWidget {
   /// The room's "本场已屏蔽 N 条" (D02.2 c4); null outside a room.
   final ValueListenable<int>? blockedCount;
 
-  /// Scrolls to "已屏蔽用户" when it opens (the settings page opened for the
-  /// blocked users, U.12d).
+  /// Opens the blocked-user list once when this manager first appears
+  /// (the settings route opened for users, U.12d).
   final bool showUsers;
 
   /// Blocks a word and says whether it was new; the room also takes the
@@ -93,7 +93,7 @@ class _DanmakuBlockManagerState extends ConsumerState<DanmakuBlockManager> {
   final TextEditingController _input = TextEditingController();
   late final Stream<List<String>> _keywords;
   late final Stream<List<String>> _users;
-  final GlobalKey _usersSection = GlobalKey();
+  bool _entryDialogOpen = false;
   String? _error;
 
   /// The field's limit for what is typed ([blockKeywordMaxLengthOf]).
@@ -110,7 +110,7 @@ class _DanmakuBlockManagerState extends ConsumerState<DanmakuBlockManager> {
     final lists = store.blockLists;
     _keywords = lists.watch(BlockKind.keyword);
     _users = lists.watch(BlockKind.user);
-    if (widget.showUsers) unawaited(_revealUsers(lists));
+    if (widget.showUsers) unawaited(_revealUsers());
     unawaited(_takeMaskedNotice(store.meta));
   }
 
@@ -174,18 +174,24 @@ class _DanmakuBlockManagerState extends ConsumerState<DanmakuBlockManager> {
     );
   }
 
-  /// Brings "已屏蔽用户" into view once the lists have arrived.
-  Future<void> _revealUsers(BlockListStore lists) async {
-    await lists.list(BlockKind.keyword);
-    await lists.list(BlockKind.user);
-    // Two frames: the lists build, then the section has its place.
-    for (var i = 0; i < 2; i++) {
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return;
+  /// A route opened for users goes straight to that bounded list once.
+  Future<void> _revealUsers() async {
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
+    await _manage(BlockKind.user);
+  }
+
+  Future<void> _manage(BlockKind kind) async {
+    if (!mounted || _entryDialogOpen) return;
+    _entryDialogOpen = true;
+    try {
+      await showAppDialog<void>(
+        context: context,
+        builder: (_) => _BlockEntriesDialog(kind: kind),
+      );
+    } finally {
+      _entryDialogOpen = false;
     }
-    final section = _usersSection.currentContext;
-    if (section == null || !section.mounted) return;
-    await Scrollable.ensureVisible(section, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
   }
 
   @override
@@ -220,56 +226,23 @@ class _DanmakuBlockManagerState extends ConsumerState<DanmakuBlockManager> {
     });
   }
 
-  Future<void> _remove(BlockKind kind, String value, int index) async {
-    final lists = ref.read(storeProvider).blockLists;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    await lists.remove(kind, value);
-    final message = i18n('shield_removed', args: {'value': value});
-    if (messenger == null) {
-      AppNavigator.toast(message);
-      return;
-    }
-    showAppToastOn(
-      messenger,
-      AppToast(
-        message,
-        key: const ValueKey('block-undo-snack'),
-        actionLabel: i18n('room_undo'),
-        onAction: () => unawaited(restoreBlockEntry(lists, kind, value, index)),
+  Widget _entry(BlockKind kind, AsyncSnapshot<List<String>> snapshot) => Material(
+    type: MaterialType.transparency,
+    child: ListTile(
+      key: ValueKey('block-manage-${kind.name}'),
+      leading: Icon(kind == BlockKind.keyword ? AppIcons.blockKeyword : AppIcons.blockUser),
+      title: Text(
+        !snapshot.hasData
+            ? i18n(snapshot.hasError ? 'block_list_read_failed' : 'loading')
+            : i18n(
+                kind == BlockKind.keyword ? 'keyword_added_count' : 'blocked_danmaku_users',
+                args: {'count': '${snapshot.data!.length}'},
+              ),
       ),
-    );
-  }
-
-  Widget _chips(List<String> values, BlockKind kind) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-    child: Wrap(
-      spacing: 8,
-      children: [
-        for (final (index, value) in values.indexed)
-          BlockChip(
-            key: ValueKey('block-chip-${kind.name}-$value'),
-            label: value,
-            icon: kind == BlockKind.user ? AppIcons.blockUser : null,
-            onRemove: () => unawaited(_remove(kind, value, index)),
-          ),
-      ],
+      trailing: const Icon(AppIcons.navigate),
+      onTap: () => unawaited(_manage(kind)),
     ),
   );
-
-  Widget _note(String text, {String? title}) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (title != null) Text(title, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
-          Text(text, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant, height: 1.5)),
-        ],
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -284,8 +257,7 @@ class _DanmakuBlockManagerState extends ConsumerState<DanmakuBlockManager> {
     final size = watchSetting(ref, Settings.danmakuSimilarityMaxCacheSize);
     final blockLong = watchSetting(ref, Settings.blockLongDanmaku);
     final longLength = watchSetting(ref, Settings.blockLongDanmakuLength);
-    // A short page of four groups, built at once so the users' group can
-    // be scrolled to (showUsers).
+    // Only two counted entries live here; their rows are built on demand.
     return SingleChildScrollView(
       key: const ValueKey('live-play-block-list'),
       padding: widget.padding,
@@ -301,7 +273,7 @@ class _DanmakuBlockManagerState extends ConsumerState<DanmakuBlockManager> {
             trailing: Text('$markedCount'),
             onTap: () => unawaited(showUserMarkManager(context)),
           ),
-          // c11 (E3): adding a word comes first, its list right under it.
+          // c11 (E3): adding comes first, with its counted list entry below.
           PanelGroupTitle(i18n('danmaku_keyword_block')),
           PanelCard(
             children: [
@@ -352,8 +324,8 @@ class _DanmakuBlockManagerState extends ConsumerState<DanmakuBlockManager> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    SizedBox(
-                      height: 48,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
                       child: FilledButton.icon(
                         key: const ValueKey('live-play-block-add'),
                         onPressed: () => unawaited(_add()),
@@ -366,57 +338,17 @@ class _DanmakuBlockManagerState extends ConsumerState<DanmakuBlockManager> {
               ),
               StreamBuilder<List<String>>(
                 stream: _keywords,
-                builder: (context, snapshot) {
-                  final values = snapshot.data ?? const <String>[];
-                  if (values.isEmpty) {
-                    // c14: 3.x hid the section.
-                    return KeyedSubtree(
-                      key: const ValueKey('block-keywords-empty'),
-                      child: _note(i18n('empty_shield_subtitle'), title: i18n('empty_shield_title')),
-                    );
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                        child: Text(
-                          i18n('keyword_added_count', args: {'count': '${values.length}'}),
-                          style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      ),
-                      _chips(values, BlockKind.keyword),
-                    ],
-                  );
-                },
+                builder: (context, snapshot) => _entry(BlockKind.keyword, snapshot),
               ),
             ],
           ),
-          StreamBuilder<List<String>>(
-            stream: _users,
-            builder: (context, snapshot) {
-              final values = snapshot.data ?? const <String>[];
-              return Column(
-                key: _usersSection,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PanelGroupTitle(i18n('blocked_danmaku_users', args: {'count': '${values.length}'})),
-                  PanelCard(
-                    children: [
-                      if (values.isEmpty)
-                        KeyedSubtree(
-                          key: const ValueKey('block-users-empty'),
-                          child: _note(i18n('live_play_no_blocked_users')),
-                        )
-                      else ...[
-                        const SizedBox(height: 8),
-                        _chips(values, BlockKind.user),
-                      ],
-                    ],
-                  ),
-                ],
-              );
-            },
+          PanelCard(
+            children: [
+              StreamBuilder<List<String>>(
+                stream: _users,
+                builder: (context, snapshot) => _entry(BlockKind.user, snapshot),
+              ),
+            ],
           ),
           if (widget.showFilters) ...[
             // D02.2 c3: off by default; the length greys out while off.
@@ -545,6 +477,231 @@ class _DanmakuBlockManagerState extends ConsumerState<DanmakuBlockManager> {
       ),
     );
   }
+}
+
+/// A separate subscription and viewport for one kind of block entry.
+class _BlockEntriesDialog extends ConsumerStatefulWidget {
+  const new({required this.kind});
+  final BlockKind kind;
+  @override
+  ConsumerState<_BlockEntriesDialog> createState() => _BlockEntriesDialogState();
+}
+
+class _BlockEntriesDialogState extends ConsumerState<_BlockEntriesDialog> {
+  late Stream<List<String>> _entries = ref.read(storeProvider).blockLists.watch(widget.kind);
+  final TextEditingController _query = TextEditingController();
+  final ScrollController _scroll = ScrollController();
+  final GlobalKey<ScaffoldMessengerState> _messenger = GlobalKey<ScaffoldMessengerState>();
+  final Set<String> _busy = {};
+  String? _error;
+  double _width = 0;
+
+  @override
+  void dispose() {
+    _query.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _write(String value, Future<void> Function() action, {VoidCallback? done}) async {
+    if (!mounted || !_busy.add(value)) return;
+    setState(() => _error = null);
+    try {
+      await action();
+      if (mounted) done?.call();
+    } on Object {
+      if (mounted) setState(() => _error = i18n('block_list_update_failed'));
+    } finally {
+      if (mounted) setState(() => _busy.remove(value));
+    }
+  }
+
+  Future<void> _remove(String value, int index) {
+    final lists = ref.read(storeProvider).blockLists;
+    return _write(
+      value,
+      () => lists.remove(widget.kind, value),
+      done: () {
+        final messenger = _messenger.currentState;
+        if (messenger == null) return;
+        final toast = AppToast(
+          i18n('shield_removed', args: {'value': value}),
+          key: const ValueKey('block-undo-snack'),
+          actionLabel: i18n('room_undo'),
+          onAction: () => unawaited(_write(value, () => restoreBlockEntry(lists, widget.kind, value, index))),
+        );
+        messenger
+          ..clearSnackBars()
+          ..showSnackBar(
+            toast.snackBar(width: appToastWidth(_width), accessible: MediaQuery.accessibleNavigationOf(context)),
+          );
+      },
+    );
+  }
+
+  void _filter(String _) {
+    setState(() {});
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<String>>(
+    stream: _entries,
+    builder: (context, snapshot) {
+      final all = snapshot.data ?? const <String>[];
+      final query = _query.text.trim().toLowerCase();
+      final rows = <({int index, String value})>[
+        for (final (index, value) in all.indexed)
+          if (query.isEmpty || value.toLowerCase().contains(query)) (index: index, value: value),
+      ];
+      final theme = Theme.of(context);
+      return AppDialog(
+        key: ValueKey('block-entry-dialog-${widget.kind.name}'),
+        title: i18n(
+          widget.kind == BlockKind.keyword ? 'keyword_added_count' : 'blocked_danmaku_users',
+          args: {'count': snapshot.hasData ? '${all.length}' : '…'},
+        ),
+        wide: true,
+        scrollable: false,
+        content: SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.6,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              _width = constraints.maxWidth;
+              return ScaffoldMessenger(
+                key: _messenger,
+                child: Scaffold(
+                  backgroundColor: theme.colorScheme.surfaceContainerHigh,
+                  resizeToAvoidBottomInset: false,
+                  body: CustomScrollView(
+                    key: ValueKey('block-entry-list-${widget.kind.name}'),
+                    controller: _scroll,
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TextField(
+                              key: ValueKey('block-entry-search-${widget.kind.name}'),
+                              controller: _query,
+                              maxLength: 120,
+                              textInputAction: TextInputAction.search,
+                              onChanged: _filter,
+                              decoration:
+                                  dialogFieldDecoration(
+                                    context,
+                                    hint: i18n(
+                                      widget.kind == BlockKind.keyword ? 'block_keywords_search' : 'block_users_search',
+                                    ),
+                                  ).copyWith(
+                                    suffixIcon: query.isEmpty
+                                        ? null
+                                        : IconButton(
+                                            tooltip: i18n('clear'),
+                                            onPressed: () {
+                                              _query.clear();
+                                              _filter('');
+                                            },
+                                            icon: const Icon(AppIcons.close),
+                                          ),
+                                  ),
+                            ),
+                            if (snapshot.hasData)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                child: Text(
+                                  i18n(
+                                    'block_search_count',
+                                    args: {'shown': '${rows.length}', 'total': '${all.length}'},
+                                  ),
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ),
+                            if (_error != null || snapshot.hasError && snapshot.hasData)
+                              Text(
+                                _error ?? i18n('block_list_read_failed'),
+                                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (!snapshot.hasData && snapshot.hasError)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: AppStatusView(
+                            type: AppStatusType.error,
+                            title: i18n('block_list_read_failed'),
+                            buttonText: i18n('retry'),
+                            onButtonPressed: () =>
+                                setState(() => _entries = ref.read(storeProvider).blockLists.watch(widget.kind)),
+                          ),
+                        )
+                      else if (!snapshot.hasData)
+                        const SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (rows.isEmpty)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: AppStatusView(
+                            key: ValueKey(
+                              query.isEmpty
+                                  ? (widget.kind == BlockKind.keyword ? 'block-keywords-empty' : 'block-users-empty')
+                                  : 'block-search-empty',
+                            ),
+                            type: AppStatusType.empty,
+                            title: i18n(
+                              query.isNotEmpty
+                                  ? 'block_search_no_matches'
+                                  : (widget.kind == BlockKind.keyword
+                                        ? 'empty_shield_title'
+                                        : 'live_play_no_blocked_users'),
+                            ),
+                            subtitle: query.isEmpty && widget.kind == BlockKind.keyword
+                                ? i18n('empty_shield_subtitle')
+                                : null,
+                          ),
+                        )
+                      else
+                        SliverList.builder(
+                          itemCount: rows.length,
+                          itemBuilder: (context, index) {
+                            final row = rows[index];
+                            return ListTile(
+                              key: ValueKey('block-entry-${widget.kind.name}-${row.value}'),
+                              contentPadding: EdgeInsets.zero,
+                              title: Tooltip(
+                                message: row.value,
+                                excludeFromSemantics: true,
+                                child: Text(row.value, maxLines: 2, overflow: TextOverflow.ellipsis),
+                              ),
+                              trailing: IconButton(
+                                key: ValueKey('block-entry-remove-${widget.kind.name}-${row.value}'),
+                                constraints: const BoxConstraints(
+                                  minWidth: kMinInteractiveDimension,
+                                  minHeight: kMinInteractiveDimension,
+                                ),
+                                tooltip: '${i18n('click_to_remove')}: ${row.value}',
+                                onPressed: _busy.contains(row.value)
+                                    ? null
+                                    : () => unawaited(_remove(row.value, row.index)),
+                                icon: const Icon(AppIcons.chipRemove),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [DialogCancelButton(label: i18n('close'))],
+      );
+    },
+  );
 }
 
 /// Undoes the removal of [value] from [kind]'s list: it goes back at

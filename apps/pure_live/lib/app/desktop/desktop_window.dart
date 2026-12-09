@@ -24,6 +24,7 @@ import 'package:pure_live/app/recording.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_observer.dart';
+import 'package:pure_live/shared/watch_history/watch_journal_recorder.dart';
 
 export 'package:pure_live/app/desktop/mini_window.dart' show MiniWindowHost;
 
@@ -408,6 +409,9 @@ final class DesktopShell with AppWindowListener {
       _uninstall = WindowsUninstallHandler(exit);
       await _uninstall!.connect();
     }
+    // _closer and every startup handler now exist. main awaits this method
+    // before runApp can create any watching owner. Other platforms are inert.
+    await appWindow.enableNormalClose(requestClose);
   }
 
   void _showTray() {
@@ -483,16 +487,29 @@ final class DesktopShell with AppWindowListener {
 
   /// Closes this window's app: stops its recordings (what was recorded is
   /// kept), saves the window and leaves (3.x `exitDesktopApplication`).
-  Future<void> exit() async {
-    await _beforeExit();
-    await appWindow.setPreventClose(false);
-    await appWindow.destroy();
+  Future<void>? _exiting;
+
+  /// Saves current observations and leaves this addressed host once.
+  Future<void> exit() => _exiting ??= _exit().whenComplete(() => _exiting = null);
+
+  Future<void> _exit() async {
+    await _saveGeometry();
+    await finishDesktopWindowExit(
+      store: _store,
+      setPreventClose: appWindow.setPreventClose,
+      destroy: appWindow.destroy,
+      beforeDestroy: _finishRecordingAndTrayExit,
+    );
   }
 
   /// macOS is asked to quit (⌘Q, the Dock's or the menu bar icon's "退出",
   /// A18.2 c6): while recording it asks first; then the same as [exit]
   /// before the system ends the app.
-  Future<AppExitResponse> _exitRequested() async {
+  Future<AppExitResponse>? _exitRequest;
+  Future<AppExitResponse> _exitRequested() =>
+      _exitRequest ??= _finishExitRequest().whenComplete(() => _exitRequest = null);
+
+  Future<AppExitResponse> _finishExitRequest() async {
     if (_quitting) return AppExitResponse.exit;
     final count = _activeRecordings;
     if (count > 0) {
@@ -503,12 +520,31 @@ final class DesktopShell with AppWindowListener {
       }
     }
     _quitting = true;
-    await _beforeExit();
-    return AppExitResponse.exit;
+    try {
+      final journal = await _beforeExit();
+      journal.commit();
+      return AppExitResponse.exit;
+    } on Object catch (error, stack) {
+      _quitting = false;
+      log('Watch exit cleanup failed', name: 'Desktop', error: error.runtimeType, stackTrace: stack);
+      AppNavigator.toast(i18n('window_close_action_failed'));
+      return AppExitResponse.cancel;
+    }
   }
 
-  Future<void> _beforeExit() async {
+  Future<WatchJournalExitAttempt> _beforeExit() async {
     await _saveGeometry();
+    final journal = await WatchJournalRecorder.finishForAppExit(_store);
+    try {
+      await _finishRecordingAndTrayExit();
+      return journal;
+    } on Object {
+      journal.resumeAfterRefusedExit();
+      rethrow;
+    }
+  }
+
+  Future<void> _finishRecordingAndTrayExit() async {
     try {
       await _recording?.dispose().timeout(const Duration(seconds: 3));
     } on Object catch (error, stack) {
@@ -719,4 +755,44 @@ enum StartupEntryState {
 
   /// The last write failed.
   failed,
+}
+
+/// Finishes this process's observations before the approved native close.
+/// The native actions are the same addressed window's operations in production;
+/// tests can gate them while using a real journal/database, without a host UI.
+Future<void> finishDesktopWindowExit({
+  required LiveStore store,
+  required Future<void> Function(bool) setPreventClose,
+  required Future<void> Function() destroy,
+  Future<void> Function()? beforeDestroy,
+}) async {
+  final journal = await WatchJournalRecorder.finishForAppExit(store);
+  try {
+    if (beforeDestroy != null) await beforeDestroy();
+    await setPreventClose(false);
+    await destroy();
+    journal.commit();
+  } on Object catch (error, stack) {
+    try {
+      journal.resumeAfterRefusedExit();
+    } on Object catch (restoreError, restoreStack) {
+      log(
+        'Watch observation restore failed',
+        name: 'Desktop',
+        error: restoreError.runtimeType,
+        stackTrace: restoreStack,
+      );
+    }
+    try {
+      await setPreventClose(true);
+    } on Object catch (restoreError, restoreStack) {
+      log(
+        'Close interception restore failed',
+        name: 'Desktop',
+        error: restoreError.runtimeType,
+        stackTrace: restoreStack,
+      );
+    }
+    Error.throwWithStackTrace(error, stack);
+  }
 }

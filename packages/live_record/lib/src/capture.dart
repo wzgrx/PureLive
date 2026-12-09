@@ -168,6 +168,7 @@ final class RecordCapture {
   Future<void>? _stopping;
   var _manualStop = false;
   var _cancelledExecution = false;
+  var _executionFinished = false;
   var _leaseRefresh = false;
   var _mediaStarted = false;
   var _packetError = false;
@@ -208,6 +209,7 @@ final class RecordCapture {
   }
 
   Future<void> _stop() => _stopping ??= () async {
+    if (_done.isCompleted) return;
     // Only a relayed input can end cleanly; a direct one (RTMP, files) has
     // nothing to drain, so FFmpeg is cancelled at once.
     if (input.private) {
@@ -219,9 +221,11 @@ final class RecordCapture {
         // Not drained in time.
       }
     }
-    if (_execution case final execution?) {
-      _cancelledExecution = true;
-      execution.cancel();
+    if (!_executionFinished && !_cancelledExecution) {
+      if (_execution case final execution?) {
+        _cancelledExecution = true;
+        execution.cancel();
+      }
     }
     await _done.future.timeout(const Duration(seconds: 10), onTimeout: () {});
   }();
@@ -290,41 +294,43 @@ final class RecordCapture {
   Future<void> _run(FfmpegRunner runner, List<String> arguments) async {
     StreamSubscription<String>? logs;
     StreamSubscription<FfmpegStatistics>? statistics;
+    late final CaptureEnded ended;
     try {
       final execution = await runner.start(arguments);
       _execution = execution;
-      if (_stopRequested) {
+      logs = execution.logs.listen(_log);
+      statistics = execution.statistics.listen(_statistics);
+      if (_stopRequested && !_cancelledExecution) {
         _cancelledExecution = true;
         execution.cancel();
       }
-      logs = execution.logs.listen(_log);
-      statistics = execution.statistics.listen(_statistics);
       _emit(CaptureAcknowledged(session));
       final code = await execution.exitCode;
+      _executionFinished = true;
       await Future<void>.delayed(Duration.zero);
-      _emit(_ended(code));
+      ended = _ended(code);
     } on Object catch (error) {
+      _executionFinished = true;
       final text = sanitizeFfmpegLog('$error').toLowerCase();
       final failure = classifyFfmpegFailure(text);
-      _emit(
-        CaptureEnded(
-          session,
-          complete: false,
-          code: -1,
-          manualStop: _manualStop,
-          openTail: _cancelledExecution,
-          kind: failure.kind,
-          retryable: failure.retryable,
-          diagnostic: text,
-        ),
+      ended = CaptureEnded(
+        session,
+        complete: false,
+        code: -1,
+        manualStop: _manualStop,
+        openTail: _cancelledExecution,
+        kind: failure.kind,
+        retryable: failure.retryable,
+        diagnostic: text,
       );
     } finally {
       await logs?.cancel();
       await statistics?.cancel();
       await input.close();
       _reservation?.release();
-      _done.complete();
+      if (!_done.isCompleted) _done.complete();
     }
+    _emit(ended);
   }
 
   void _noteStreams(String message) {

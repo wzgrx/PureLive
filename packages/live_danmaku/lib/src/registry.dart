@@ -4,6 +4,9 @@ import 'package:live_danmaku/src/connection.dart';
 /// Builds a new connection for one platform.
 typedef DanmakuConnectionFactory = DanmakuConnection Function();
 
+/// Optionally decorates a supported factory without sharing its run objects.
+typedef DanmakuConnectionDecorator = DanmakuConnection Function(String platform, DanmakuConnectionFactory factory);
+
 /// The connection of a platform without danmaku (3.x `EmptyDanmaku`): it
 /// never connects and never reports, and [close] is harmless. The UI tells
 /// "this platform has no danmaku" from [DanmakuRegistry.supports] (or this
@@ -48,13 +51,14 @@ final class DanmakuRegistry {
   /// A registry of [factories] keyed by platform id (`SiteIds`). Throws
   /// [ArgumentError] for an id that is not a supported platform, or given
   /// twice.
-  new(Map<String, DanmakuConnectionFactory> factories) : _factories = _normalize(factories);
+  new(Map<String, DanmakuConnectionFactory> factories, {this._decorate}) : _factories = _normalize(factories);
 
   /// A registry without platforms: every platform gets
   /// [EmptyDanmakuConnection].
-  new empty() : _factories = const {};
+  new empty() : _factories = const {}, _decorate = null;
 
   final Map<String, DanmakuConnectionFactory> _factories;
+  final DanmakuConnectionDecorator? _decorate;
 
   static Map<String, DanmakuConnectionFactory> _normalize(Map<String, DanmakuConnectionFactory> factories) {
     final normalized = <String, DanmakuConnectionFactory>{};
@@ -78,6 +82,10 @@ final class DanmakuRegistry {
 
   /// A new connection for [platform] (case and spaces ignored), or an
   /// [EmptyDanmakuConnection] when it has none.
-  DanmakuConnection connectionFor(String platform) =>
-      _factories[platform.trim().toLowerCase()]?.call() ?? EmptyDanmakuConnection();
+  DanmakuConnection connectionFor(String platform) {
+    final id = platform.trim().toLowerCase();
+    final factory = _factories[id];
+    if (factory == null) return EmptyDanmakuConnection();
+    return _decorate?.call(id, factory) ?? factory();
+  }
 }

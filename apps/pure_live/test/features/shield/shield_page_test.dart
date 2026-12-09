@@ -71,6 +71,19 @@ Future<List<String>> _list(WidgetTester tester, LiveStore store, BlockKind kind)
 List<String> _topDown(WidgetTester tester, List<String> texts) =>
     [...texts]..sort((a, b) => tester.getTopLeft(find.text(a)).dy.compareTo(tester.getTopLeft(find.text(b)).dy));
 
+Future<void> _manage(WidgetTester tester, BlockKind kind) async {
+  final entry = find.byKey(ValueKey('block-manage-${kind.name}'));
+  await tester.ensureVisible(entry);
+  await tester.pumpAndSettle();
+  await tester.tap(entry);
+  await _settle(tester);
+}
+
+Future<void> _closeManager(WidgetTester tester) async {
+  await tester.tap(find.byType(DialogCancelButton));
+  await _settle(tester);
+}
+
 void main() {
   testWidgets('one page: "弹幕屏蔽", keywords, users, the platform and similarity filters (c2, c5)', (tester) async {
     await _pump(tester, size: const Size(393, 2000));
@@ -78,10 +91,14 @@ void main() {
     expect(find.byType(TabBar), findsNothing);
     final order = ['弹幕关键词屏蔽', '已屏蔽用户（0）', '平台弹幕过滤', '相似弹幕过滤'];
     expect(_topDown(tester, order), order);
-    // Empty: both lists say what goes there.
+    // The counted entries open each empty list and its existing guidance.
+    await _manage(tester, BlockKind.keyword);
     expect(find.text('暂无屏蔽关键词'), findsOneWidget);
-    expect(find.text('添加关键词后，包含该内容的弹幕将被自动过滤'), findsOneWidget);
+    expect(findWords('添加关键词后，包含该内容的弹幕将被自动过滤'), findsOneWidget);
+    await _closeManager(tester);
+    await _manage(tester, BlockKind.user);
     expect(find.text('还没有屏蔽的用户；长按弹幕可屏蔽发送者'), findsOneWidget);
+    await _closeManager(tester);
     expect(find.text('过滤斗鱼疑似自动弹幕'), findsOneWidget);
     // The similarity sliders are greyed out while the filter is off.
     expect(tester.widget<Slider>(find.byKey(const ValueKey('danmaku-slider-similarityThreshold'))).onChanged, isNull);
@@ -111,7 +128,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await _settle(tester);
     expect(await _list(tester, store, BlockKind.keyword), ['剧透']);
-    expect(find.byKey(const ValueKey('block-chip-keyword-剧透')), findsOneWidget);
+    expect(find.byKey(const ValueKey('block-manage-keyword')), findsOneWidget);
     expect(find.text('已添加1个关键词'), findsOneWidget);
 
     // 3.x dropped a repeated keyword silently and cleared the input.
@@ -125,13 +142,14 @@ void main() {
 
   testWidgets('only the × removes; undo puts it back where it was (c3)', (tester) async {
     final store = await _pump(tester, keywords: ['a', 'b', 'c'], users: ['Alice']);
+    await _manage(tester, BlockKind.keyword);
     // A tap on the word itself does nothing (3.x removed on any tap).
     await tester.tap(find.text('b'));
     await _settle(tester);
     expect(await _list(tester, store, BlockKind.keyword), ['a', 'b', 'c']);
-    expect(tester.getSize(find.byKey(const ValueKey('block-chip-remove-b'))).height, 48);
+    expect(tester.getSize(find.byKey(const ValueKey('block-entry-remove-keyword-b'))).height, 48);
 
-    await tester.tap(find.byKey(const ValueKey('block-chip-remove-b')));
+    await tester.tap(find.byKey(const ValueKey('block-entry-remove-keyword-b')));
     await _settle(tester);
     expect(await _list(tester, store, BlockKind.keyword), ['a', 'c']);
     expect(find.text('已移除“b”'), findsOneWidget);
@@ -139,16 +157,19 @@ void main() {
     await _settle(tester);
     expect(await _list(tester, store, BlockKind.keyword), ['a', 'b', 'c']);
 
+    await _closeManager(tester);
+    await _manage(tester, BlockKind.user);
     // Blocked viewers the same way.
-    await tester.tap(find.byKey(const ValueKey('block-chip-remove-Alice')));
+    await tester.tap(find.byKey(const ValueKey('block-entry-remove-user-Alice')));
     await _settle(tester);
     expect(await _list(tester, store, BlockKind.user), isEmpty);
     await tester.tap(find.text('撤销'));
     await _settle(tester);
     expect(await _list(tester, store, BlockKind.user), ['Alice']);
+    await _closeManager(tester);
   });
 
-  testWidgets('opened for the blocked users, it scrolls to them', (tester) async {
+  testWidgets('opened for the blocked users, it opens that managed list directly', (tester) async {
     await _pump(
       tester,
       keywords: [for (var i = 0; i < 40; i++) '关键词$i'],
@@ -156,9 +177,12 @@ void main() {
       arguments: BlockKind.user,
       size: const Size(393, 600),
     );
-    final title = tester.getTopLeft(find.text('已屏蔽用户（2）'));
+    final dialog = find.byKey(const ValueKey('block-entry-dialog-user'));
+    expect(dialog, findsOneWidget);
+    final title = tester.getTopLeft(find.descendant(of: dialog, matching: find.text('已屏蔽用户（2）')));
     expect(title.dy, lessThan(600));
-    expect(find.byKey(const ValueKey('block-chip-user-Alice')).hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('block-entry-user-Alice')).hitTestable(), findsOneWidget);
+    await _closeManager(tester);
   });
 
   testWidgets('B01 c2: after the one-time cleanup the page says how many masked names went, once', (tester) async {
@@ -171,8 +195,14 @@ void main() {
     expect(find.text(text), findsOneWidget);
     expect(_topDown(tester, [text, '弹幕关键词屏蔽']), [text, '弹幕关键词屏蔽'], reason: 'at the top');
     expect(find.text('已屏蔽用户（2）'), findsOneWidget);
-    expect(find.byKey(const ValueKey('block-chip-user-观***')), findsNothing);
+    await _manage(tester, BlockKind.user);
+    expect(find.byKey(const ValueKey('block-entry-user-观***')), findsNothing);
+    expect(find.byKey(const ValueKey('block-entry-user-路人')), findsOneWidget);
+    expect(find.byKey(const ValueKey('block-entry-user-Alice')), findsOneWidget);
+    await _closeManager(tester);
     expect(await _list(tester, store, BlockKind.user), ['路人', 'Alice']);
+    await tester.ensureVisible(find.byKey(const ValueKey('block-masked-cleaned-close')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('block-masked-cleaned-close')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('block-masked-cleaned')), findsNothing);

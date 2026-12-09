@@ -13,22 +13,24 @@ import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/app.dart';
+import 'package:pure_live/app/fonts.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/startup.dart';
 import 'package:pure_live/features/areas/areas_page.dart';
 import 'package:pure_live/features/favorite/favorite_page.dart';
-import 'package:pure_live/features/home/home_menu.dart';
 import 'package:pure_live/features/home/home_page.dart';
-import 'package:pure_live/features/home/menu_button.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
 import 'package:pure_live/features/popular/popular_page.dart';
 import 'package:pure_live/features/recorder/recorder_page.dart';
+import 'package:pure_live/features/search/search_page.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/app_router.dart';
 import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/images.dart';
+import 'package:pure_live/shared/navigation/home_menu.dart';
+import 'package:pure_live/shared/navigation/home_menu_button.dart';
 
 import '../../qa_capture.dart';
 import '../../support.dart';
@@ -40,6 +42,7 @@ Future<AppServices> _pump(
   List<String>? menus,
   bool bottomBarOnWide = false,
   bool compactBar = false,
+  bool qaFont = false,
 }) async {
   tester.view
     ..physicalSize = Size(width, height)
@@ -54,6 +57,7 @@ Future<AppServices> _pump(
     return services;
   }))!;
   final strings = (await tester.runAsync(loadStrings))!;
+  await prepareQaFonts(tester);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [appServicesProvider.overrideWithValue(services)],
@@ -61,10 +65,95 @@ Future<AppServices> _pump(
     ),
   );
   await tester.pumpAndSettle();
+  final font = Platform.environment['PURELIVE_QA_FONT'];
+  if (qaFont && Platform.environment['PURELIVE_QA_DIR']?.isNotEmpty == true && font?.isNotEmpty == true) {
+    final fonts = ProviderScope.containerOf(tester.element(find.byType(PureLiveApp))).read(fontLibraryProvider);
+    await tester.runAsync(() async {
+      final folder = Directory('${fonts.root.path}/PureLiveQa314');
+      await folder.create(recursive: true);
+      await File(font!).copy('${folder.path}/review.ttf');
+      expect(await fonts.load('PureLiveQa314'), isTrue);
+      await services.store.settings.set(Settings.fontFamilyName, 'PureLiveQa314');
+    });
+    await tester.pumpAndSettle();
+  }
   return services;
 }
 
 void main() {
+  testWidgets('issue314: mobile portrait moves search and more into the original menu without shrinking the header', (
+    tester,
+  ) async {
+    final services = await _pump(
+      tester,
+      width: 393,
+      height: 852,
+      menus: ['popular', 'favorites', 'areas', 'record'],
+      qaFont: true,
+    );
+    try {
+      await tester.runAsync(() => services.store.settings.set(Settings.enableMultiView, true));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('home-search')), findsNothing);
+      expect(find.byKey(const ValueKey('home-more')), findsNothing);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('popular-platform-tabs'))).width,
+        greaterThanOrEqualTo(250),
+        reason: 'the category strip receives the reclaimed action space on a 393-wide phone',
+      );
+      await captureQaFrame(tester, 'issue314-portrait-home');
+      await tester.tap(find.byKey(const ValueKey('home-menu')));
+      await tester.pumpAndSettle();
+      for (final id in ['search', 'history', 'openLink', 'multiview', 'settings', 'about', 'backup']) {
+        expect(find.byKey(ValueKey('home-menu-$id')), findsOneWidget, reason: id);
+      }
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  for (final desktop in [false, true]) {
+    testWidgets('issue314: landscape phone and narrow desktop retain their original header actions, desktop=$desktop', (
+      tester,
+    ) async {
+      final services = await _pump(
+        tester,
+        width: desktop ? 393 : 852,
+        height: desktop ? 852 : 393,
+        bottomBarOnWide: !desktop,
+      );
+      try {
+        expect(find.byKey(const ValueKey('home-search')), findsOneWidget);
+        expect(find.byKey(const ValueKey('home-more')), findsOneWidget);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(services.close);
+      }
+    }, variant: TargetPlatformVariant.only(desktop ? TargetPlatform.windows : TargetPlatform.android));
+  }
+  testWidgets('issue314: single custom home destination keeps search while disabled multiview stays hidden', (
+    tester,
+  ) async {
+    final services = await _pump(tester, width: 393, height: 852, menus: ['favorites']);
+    try {
+      await tester.runAsync(() => services.store.settings.set(Settings.enableMultiView, false));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('home-menu')));
+      await tester.pumpAndSettle();
+      for (final id in ['search', 'history', 'openLink', 'settings', 'about', 'backup']) {
+        expect(find.byKey(ValueKey('home-menu-$id')), findsOneWidget);
+      }
+      expect(find.byKey(const ValueKey('home-menu-multiview')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('home-menu-search')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SearchPage>(find.byType(SearchPage)).route.path, RoutePath.kSearch);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   for (final dark in [false, true]) {
     testWidgets('issue 200: custom tablet wallpaper joins rail safe areas and app bar, dark=$dark', (tester) async {
       final services = await _pump(tester, width: 1024, height: 768);
@@ -458,31 +547,27 @@ void main() {
     await tester.runAsync(services.close);
   });
 
-  testWidgets('phone bar: menu at the left; search and more at the right, in this order (U.3a c4)', (tester) async {
+  testWidgets('phone bar: one original menu keeps search reachable and leaves the right side to the title', (
+    tester,
+  ) async {
     final services = await _pump(tester, width: 393);
     final bar = find.widgetWithText(AppBar, '已开播');
     final menu = find.descendant(of: bar, matching: find.byTooltip('菜单'));
-    final search = find.descendant(of: bar, matching: find.byTooltip('搜索直播'));
-    final more = find.descendant(of: bar, matching: find.byTooltip('更多'));
     expect(menu, findsOneWidget);
-    expect(search, findsOneWidget);
-    expect(more, findsOneWidget);
+    expect(find.descendant(of: bar, matching: find.byTooltip('搜索直播')), findsNothing);
+    expect(find.descendant(of: bar, matching: find.byTooltip('更多')), findsNothing);
     expect(find.descendant(of: menu, matching: find.byIcon(AppIcons.appMenu)), findsOneWidget);
-    expect(find.descendant(of: search, matching: find.byIcon(AppIcons.search)), findsOneWidget);
-    expect(find.descendant(of: more, matching: find.byIcon(AppIcons.more)), findsOneWidget);
-    // 3.x's menu-and-magnifier button is gone.
     expect(find.byIcon(Remix.menu_search_line), findsNothing);
     expect(tester.getCenter(menu).dx, lessThan(60));
-    expect(tester.getCenter(search).dx, lessThan(tester.getCenter(more).dx));
-    expect(tester.getRect(more).right, greaterThan(380));
-    // Touch targets of at least 48.
-    for (final button in [menu, search, more]) {
-      final target = find.ancestor(of: button, matching: find.byType(IconButton)).first;
-      expect(tester.getSize(target).width, greaterThanOrEqualTo(48));
-      expect(tester.getSize(target).height, greaterThanOrEqualTo(48));
-    }
+    final target = find.ancestor(of: menu, matching: find.byType(IconButton)).first;
+    expect(tester.getSize(target).width, greaterThanOrEqualTo(48));
+    expect(tester.getSize(target).height, greaterThanOrEqualTo(48));
 
-    // Search is one tap.
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('home-menu-search'));
+    expect(find.descendant(of: search, matching: find.byIcon(AppIcons.search)), findsOneWidget);
+    expect(tester.getSize(search).height, greaterThanOrEqualTo(48));
     await tester.tap(search);
     await tester.pumpAndSettle();
     expect(liveRouteObserver.currentRoute.value, RoutePath.kSearch);
@@ -519,91 +604,82 @@ void main() {
     await tester.runAsync(services.close);
   });
 
-  testWidgets(
-    'phone menus: the same small menu; settings, about, backup at the left, history, link, multi-view in more',
-    (tester) async {
-      final services = await _pump(tester, width: 393);
-      final scheme = Theme.of(tester.element(find.byType(HomePage))).colorScheme;
-      final bar = find.widgetWithText(AppBar, '已开播');
+  testWidgets('phone menu: search, history, link and multi-view join the original settings, about and backup', (
+    tester,
+  ) async {
+    final services = await _pump(tester, width: 393);
+    final scheme = Theme.of(tester.element(find.byType(HomePage))).colorScheme;
+    final bar = find.widgetWithText(AppBar, '已开播');
 
-      Future<void> checkMenu(Finder button, List<(String, String, IconData)> rows, {required bool right}) async {
-        await tester.tap(button);
-        await tester.pumpAndSettle();
-        final buttonRect = tester.getRect(find.ancestor(of: button, matching: find.byType(IconButton)).first);
-        double? top;
-        for (final (key, label, icon) in rows) {
-          final row = find.byKey(ValueKey(key));
-          expect(row, findsOneWidget, reason: label);
-          final rect = tester.getRect(row);
-          expect(rect.height, 48, reason: label);
-          if (top != null) expect(rect.top, greaterThan(top), reason: label);
-          top = rect.top;
-          final text = tester.widget<Text>(find.descendant(of: row, matching: find.text(label)));
-          expect(text.style?.fontSize, 14, reason: label);
-          final iconWidget = tester.widget<Icon>(find.descendant(of: row, matching: find.byIcon(icon)));
-          expect(iconWidget.size, 24, reason: label);
-          expect(iconWidget.color, scheme.onSurfaceVariant, reason: label);
-          // Next to the button, below it.
-          expect(rect.top, greaterThan(buttonRect.bottom), reason: label);
-          // Lined up with the button, but Material keeps menus 8 from the
-          // screen's edge.
-          if (right) {
-            expect(rect.right, closeTo(math.min(buttonRect.right, 393 - 8), 1), reason: label);
-          } else {
-            expect(rect.left, closeTo(math.max(buttonRect.left, 8), 1), reason: label);
-          }
-        }
-        final menuMaterial = tester.widget<Material>(
-          find.ancestor(of: find.byKey(ValueKey(rows.first.$1)), matching: find.byType(Material)).first,
-        );
-        expect(menuMaterial.color, scheme.surfaceContainerHighest);
-        expect((menuMaterial.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(8));
-        await tester.tapAt(const Offset(200, 600));
-        await tester.pumpAndSettle();
-      }
-
-      await checkMenu(find.descendant(of: bar, matching: find.byTooltip('菜单')), [
-        ('home-menu-settings', '设置', AppIcons.settings),
-        ('home-menu-about', '关于', AppIcons.about),
-        ('home-menu-backup', '备份与恢复', AppIcons.backup),
-      ], right: false);
-      // The watch history moved to "more" (U.3a c3) and is called 观看记录 (U.5c).
-      await tester.tap(find.descendant(of: bar, matching: find.byTooltip('菜单')));
+    Future<void> checkMenu(Finder button, List<(String, String, IconData)> rows, {required bool right}) async {
+      await tester.tap(button);
       await tester.pumpAndSettle();
-      expect(find.text('历史记录'), findsNothing);
-      expect(find.text('观看记录'), findsNothing);
+      final buttonRect = tester.getRect(find.ancestor(of: button, matching: find.byType(IconButton)).first);
+      double? top;
+      for (final (key, label, icon) in rows) {
+        final row = find.byKey(ValueKey(key));
+        expect(row, findsOneWidget, reason: label);
+        final rect = tester.getRect(row);
+        expect(rect.height, 48, reason: label);
+        if (top != null) expect(rect.top, greaterThan(top), reason: label);
+        top = rect.top;
+        final text = tester.widget<Text>(find.descendant(of: row, matching: find.text(label)));
+        expect(text.style?.fontSize, 14, reason: label);
+        final iconWidget = tester.widget<Icon>(find.descendant(of: row, matching: find.byIcon(icon)));
+        expect(iconWidget.size, 24, reason: label);
+        expect(iconWidget.color, scheme.onSurfaceVariant, reason: label);
+        // Next to the button, below it.
+        expect(rect.top, greaterThan(buttonRect.bottom), reason: label);
+        // Lined up with the button, but Material keeps menus 8 from the
+        // screen's edge.
+        if (right) {
+          expect(rect.right, closeTo(math.min(buttonRect.right, 393 - 8), 1), reason: label);
+        } else {
+          expect(rect.left, closeTo(math.max(buttonRect.left, 8), 1), reason: label);
+        }
+      }
+      final menuMaterial = tester.widget<Material>(
+        find.ancestor(of: find.byKey(ValueKey(rows.first.$1)), matching: find.byType(Material)).first,
+      );
+      expect(menuMaterial.color, scheme.surfaceContainerHighest);
+      expect((menuMaterial.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(8));
       await tester.tapAt(const Offset(200, 600));
       await tester.pumpAndSettle();
+    }
 
-      await checkMenu(find.descendant(of: bar, matching: find.byTooltip('更多')), [
-        ('home-more-history', '观看记录', AppIcons.watchHistory),
-        ('home-more-openLink', '链接解析', AppIcons.openLink),
-        ('home-more-multiview', '多画面', AppIcons.multiview),
-      ], right: true);
-      expect(find.text('链接访问'), findsNothing);
+    await checkMenu(find.descendant(of: bar, matching: find.byTooltip('菜单')), [
+      ('home-menu-search', '搜索直播', AppIcons.search),
+      ('home-menu-history', '观看记录', AppIcons.watchHistory),
+      ('home-menu-openLink', '链接解析', AppIcons.openLink),
+      ('home-menu-multiview', '多画面', AppIcons.multiview),
+      ('home-menu-settings', '设置', AppIcons.settings),
+      ('home-menu-about', '关于', AppIcons.about),
+      ('home-menu-backup', '备份与恢复', AppIcons.backup),
+    ], right: false);
+    expect(find.text('历史记录'), findsNothing);
+    expect(find.text('链接访问'), findsNothing);
 
-      // Multi-view off: two rows.
-      await tester.runAsync(() => services.store.settings.set(Settings.enableMultiView, false));
-      await tester.pumpAndSettle();
-      await tester.tap(find.descendant(of: bar, matching: find.byTooltip('更多')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('home-more-multiview')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('home-more-history')));
-      await tester.pumpAndSettle();
-      expect(liveRouteObserver.currentRoute.value, RoutePath.kHistory);
-      AppNavigator.back();
-      await tester.pumpAndSettle();
+    // Multi-view off leaves all other merged actions reachable.
+    await tester.runAsync(() => services.store.settings.set(Settings.enableMultiView, false));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: bar, matching: find.byTooltip('菜单')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-menu-multiview')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('home-menu-history')));
+    await tester.pumpAndSettle();
+    expect(liveRouteObserver.currentRoute.value, RoutePath.kHistory);
+    AppNavigator.back();
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.descendant(of: bar, matching: find.byTooltip('菜单')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('home-menu-about')));
-      await tester.pumpAndSettle();
-      expect(liveRouteObserver.currentRoute.value, RoutePath.kAbout);
-      AppNavigator.back();
-      await tester.pumpAndSettle();
-      await tester.runAsync(services.close);
-    },
-  );
+    await tester.tap(find.descendant(of: bar, matching: find.byTooltip('菜单')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-menu-about')));
+    await tester.pumpAndSettle();
+    expect(liveRouteObserver.currentRoute.value, RoutePath.kAbout);
+    AppNavigator.back();
+    await tester.pumpAndSettle();
+    await tester.runAsync(services.close);
+  });
 
   test('the app menu: Windows with the setting adds the independent window last', () {
     expect(appMenuItems(newWindow: false), [AppMenuItem.settings, AppMenuItem.about, AppMenuItem.backup]);
@@ -613,7 +689,9 @@ void main() {
     expect(homeActions(multiView: false), [HomeAction.search, HomeAction.history, HomeAction.openLink]);
   });
 
-  testWidgets('phone recording tab: folder and settings, then search and more (U.3a c6)', (tester) async {
+  testWidgets('phone recording tab: folder and settings stay visible, search remains in the merged menu', (
+    tester,
+  ) async {
     final services = await _pump(tester, width: 393);
     await tester.tap(find.byKey(const ValueKey('home-nav-record')));
     await tester.pumpAndSettle();
@@ -622,10 +700,13 @@ void main() {
     final settings = tester.getCenter(
       find.descendant(of: bar, matching: find.byKey(const ValueKey('recorder-settings'))),
     );
-    final search = tester.getCenter(find.descendant(of: bar, matching: find.byTooltip('搜索直播')));
-    final more = tester.getCenter(find.descendant(of: bar, matching: find.byTooltip('更多')));
-    expect(settings.dx, lessThan(search.dx));
-    expect(search.dx, lessThan(more.dx));
+    expect(settings.dx, greaterThan(300));
+    expect(find.descendant(of: bar, matching: find.byTooltip('搜索直播')), findsNothing);
+    expect(find.descendant(of: bar, matching: find.byTooltip('更多')), findsNothing);
+    await tester.tap(find.descendant(of: bar, matching: find.byTooltip('菜单')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-menu-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-menu-history')), findsOneWidget);
     await tester.runAsync(services.close);
   });
 
@@ -933,8 +1014,9 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     services = await _pump(tester, width: 393);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byTooltip('更多'));
+    await tester.tap(find.byTooltip('菜单'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-menu-search')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tapAt(const Offset(200, 600));
     await tester.pumpAndSettle();

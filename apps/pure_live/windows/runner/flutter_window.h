@@ -12,6 +12,8 @@
 
 #include "win32_window.h"
 #include "playback_keyboard.h"
+#include "normal_close_barrier.h"
+#include "startup_surface_recovery.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -43,22 +45,16 @@ class FlutterWindow : public Win32Window {
   void RememberDisplayMode(const DisplayModeSnapshot& snapshot);
   void NotifyDisplayModeChanged(bool force = false);
 
-  void StartStartupRecovery();
-  void RecoverStartupSurface();
+  void ArmStartupNextFrameCallback();
   // The frame callback may outlive the HWND/controller. It owns only this token.
   struct StartupCallback { HWND window = nullptr; };
   std::shared_ptr<StartupCallback> startup_callback_;
+  std::unique_ptr<StartupSurfaceRecovery> startup_recovery_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> startup_channel_;
-  bool startup_layout_ready_ = false;
-  bool startup_content_ready_ = false;
   bool uninstall_ready_ = false;
   bool uninstall_requested_ = false;
   bool uninstall_sent_ = false;
   void DispatchUninstallShutdown();
-  bool startup_frame_seen_ = false;
-  bool startup_recovery_started_ = false;
-  int startup_recovery_attempts_ = 0;
-  ULONGLONG startup_recovery_deadline_ = 0;
 
   // The project to run.
   flutter::DartProject project_;
@@ -68,6 +64,8 @@ class FlutterWindow : public Win32Window {
   // Prevents re-entrant parent-window messages from reaching a controller
   // whose internal FlutterWindowsView is already being destroyed.
   bool flutter_controller_destroying_ = false;
+  std::unique_ptr<NormalCloseBarrier> normal_close_barrier_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> normal_close_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       display_mode_channel_;
   std::unique_ptr<PlaybackKeyboard> playback_keyboard_;

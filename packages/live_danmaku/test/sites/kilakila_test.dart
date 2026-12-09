@@ -806,6 +806,10 @@ void main() {
         (full.type, full.userName, full.userId, full.userLevel, full.messageId, full.color),
         (LiveMessageType.gift, '观众3', '7300000000003', '46', '1047671760008977409', LiveMessageColor.white),
       );
+      for (final level in [0, -1, '0', '00', '-5']) {
+        expect(one({...giftContent(), 'l': level})!.userLevel, '', reason: '$level');
+      }
+      expect(one({...giftContent(), 'l': '08'})!.userLevel, '8');
       expect(full.sentAt, DateTime.fromMillisecondsSinceEpoch(1790782866386));
       expect(read(message(giftContent(), created: null)).single.sentAt, isNull);
       expect(const KilakilaGift(id: '1', name: 'a', count: 1, price: 0).free, isTrue);

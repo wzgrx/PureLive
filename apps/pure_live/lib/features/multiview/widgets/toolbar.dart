@@ -49,41 +49,48 @@ class _LayoutSegmentsState extends State<LayoutSegments> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final text = textTheme.bodyMedium?.copyWith(fontSize: textTheme.bodyLarge?.fontSize).emphasis.tabular;
-    return ListenableSelector<MultiviewLayout>(
+    return ListenableSelector<(MultiviewLayout, bool)>(
       listenable: widget.controller,
-      selector: () => widget.controller.layout,
-      builder: (context, layout, _) => SegmentedButton<MultiviewLayout>(
-        key: const ValueKey('multiview-layouts'),
-        showSelectedIcon: false,
-        style: SegmentedButton.styleFrom(
-          // Dense: each segment 48 wide instead of 56 (the segments' buttons
-          // keep the text buttons' 64 less the density).
-          visualDensity: VisualDensity(horizontal: widget.dense ? VisualDensity.minimumDensity : -2, vertical: -1),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          textStyle: text,
-          selectedForegroundColor: Theme.of(context).colorScheme.onSecondaryContainer,
-        ),
-        selected: {layout},
-        onSelectionChanged: (selection) => widget.onChanged(selection.first),
-        segments: [
-          for (final (value, icon, label) in LayoutSegments._layouts)
-            ButtonSegment(
-              value: value,
-              icon: widget.icons ? Icon(icon, size: 18) : null,
-              label: Builder(
-                builder: (labelContext) {
-                  if (value == layout && _revealed != layout) {
-                    _revealed = layout;
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (labelContext.mounted) Scrollable.ensureVisible(labelContext, alignment: 0.5);
-                    });
-                  }
-                  return Text(label, key: ValueKey('multiview-layout-${value.name}'));
-                },
-              ),
-            ),
-        ],
-      ),
+      selector: () => (widget.controller.layout, widget.controller.overlayConfig.enabled),
+      builder: (context, value, _) {
+        final (layout, overlay) = value;
+        return SegmentedButton<MultiviewLayout>(
+          key: const ValueKey('multiview-layouts'),
+          showSelectedIcon: false,
+          style: SegmentedButton.styleFrom(
+            // Dense: each segment 48 wide instead of 56 (the segments' buttons
+            // keep the text buttons' 64 less the density).
+            visualDensity: VisualDensity(horizontal: widget.dense ? VisualDensity.minimumDensity : -2, vertical: -1),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            textStyle: text,
+            selectedForegroundColor: Theme.of(context).colorScheme.onSecondaryContainer,
+          ),
+          selected: overlay ? const <MultiviewLayout>{} : {layout},
+          emptySelectionAllowed: overlay,
+          onSelectionChanged: (selection) {
+            if (selection.isNotEmpty) widget.onChanged(selection.first);
+          },
+          segments: [
+            for (final (value, icon, label) in LayoutSegments._layouts)
+              if (value.capacity <= widget.controller.maxCells)
+                ButtonSegment(
+                  value: value,
+                  icon: widget.icons ? Icon(icon, size: 18) : null,
+                  label: Builder(
+                    builder: (labelContext) {
+                      if (value == layout && _revealed != layout) {
+                        _revealed = layout;
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (labelContext.mounted) Scrollable.ensureVisible(labelContext, alignment: 0.5);
+                        });
+                      }
+                      return Text(label, key: ValueKey('multiview-layout-${value.name}'));
+                    },
+                  ),
+                ),
+          ],
+        );
+      },
     );
   }
 }
@@ -94,7 +101,7 @@ class _LayoutSegmentsState extends State<LayoutSegments> {
 /// background.
 class ToolbarToggles extends StatelessWidget {
   /// Creates the switches.
-  const new({required this.controller, required this.onDanmakuSettings, super.key});
+  const new({required this.controller, required this.onDanmakuSettings, this.onOverlaySettings, super.key});
 
   /// The page's controller.
   final MultiviewController controller;
@@ -102,17 +109,21 @@ class ToolbarToggles extends StatelessWidget {
   /// Opens (or closes) the danmaku settings panel.
   final VoidCallback onDanmakuSettings;
 
+  /// Opens the layout-only main/auxiliary presentation settings.
+  final VoidCallback? onOverlaySettings;
+
   @override
-  Widget build(BuildContext context) => ListenableSelector<(bool, bool, bool, bool)>(
+  Widget build(BuildContext context) => ListenableSelector<(bool, bool, bool, bool, bool)>(
     listenable: controller,
     selector: () => (
       controller.danmakuEnabled,
       controller.allMuted,
-      controller.layout == MultiviewLayout.focus,
+      controller.layout == MultiviewLayout.focus && !controller.overlayConfig.enabled,
       controller.smallCellsLowQuality,
+      controller.overlayConfig.enabled,
     ),
     builder: (context, value, _) {
-      final (danmaku, muted, focus, saver) = value;
+      final (danmaku, muted, focus, saver, overlay) = value;
       // Side by side: the 48-point targets leave 10 between the circles.
       return Row(
         mainAxisSize: MainAxisSize.min,
@@ -138,6 +149,14 @@ class ToolbarToggles extends StatelessWidget {
             onPressed: controller.toggleMuteAll,
             child: Icon(muted ? AppIcons.mutedAll : AppIcons.muteAll, size: 22),
           ),
+          if (onOverlaySettings != null)
+            ToolbarToggle(
+              key: const ValueKey('multiview-overlay-options'),
+              tooltip: i18n('multiview_overlay'),
+              on: overlay,
+              onPressed: onOverlaySettings,
+              child: const Icon(AppIcons.layoutFocus, size: 22),
+            ),
           if (focus)
             ToolbarToggle(
               key: const ValueKey('multiview-saver'),

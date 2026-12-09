@@ -5,6 +5,24 @@ import 'package:meta/meta.dart';
 /// How long one native property may take in [readPlaybackStats].
 const Duration playbackStatsTimeout = Duration(milliseconds: 500);
 
+/// Classification of active mpv hardware decoding relative to the request.
+enum HardwareDecodeStatus {
+  /// `hwdec-current` is unavailable or not yet reported.
+  unknown,
+
+  /// Active direct/zero-copy hardware decoding (e.g. `vaapi`, `d3d11va`, `mediacodec`).
+  zeroCopy,
+
+  /// Active hardware decoding with frame copy-back to system RAM (`*-copy`).
+  copy,
+
+  /// Software decoding was explicitly requested (`hwdec=no` or no hardware request).
+  software,
+
+  /// Hardware decoding was requested (`hwdec != no`) but mpv fell back to software (`hwdec-current=no`).
+  fallbackToSoftware,
+}
+
 /// One read-only snapshot of what mpv plays, for the live room's playback
 /// information panel. Every value is optional: a property the platform or
 /// the mpv build does not provide is null, and the panel shows “—”.
@@ -30,6 +48,8 @@ final class PlaybackStats {
     this.hardwareDecoder,
     this.requestedHardwareDecoder,
     this.hardwareInterop,
+    this.videoOutput,
+    this.gpuContext,
   });
 
   /// Coded video width (`video-params/w`), pixels.
@@ -84,11 +104,48 @@ final class PlaybackStats {
   /// Current requested option (`hwdec`), for comparing a native fallback.
   final String? requestedHardwareDecoder;
 
-  /// Output interop (`hwdec-interop`); absent in compatible copy rendering.
+  /// Comma-separated output interop drivers (`hwdec-interop`); unavailable
+  /// when the active output does not expose an interop driver.
   final String? hardwareInterop;
+
+  /// Active mpv video output driver (`current-vo`, falling back to `vo`).
+  final String? videoOutput;
+
+  /// Active mpv GPU context (`gpu-context`, e.g. `wayland`, `waylandvk`, `x11egl`).
+  final String? gpuContext;
 
   /// The FFmpeg build (`ffmpeg-version`).
   final String? ffmpegVersion;
+
+  /// Compares [hardwareDecoder] against [requestedHardwareDecoder] so callers
+  /// can distinguish zero-copy hardware, copy-back hardware, deliberate software,
+  /// and an unexpected fallback from requested hardware to software.
+  HardwareDecodeStatus get hardwareDecodeStatus {
+    final actual = hardwareDecoder;
+    if (actual == null) return HardwareDecodeStatus.unknown;
+    if (actual == 'no') {
+      final requested = requestedHardwareDecoder;
+      return requested != null && requested != 'no'
+          ? HardwareDecodeStatus.fallbackToSoftware
+          : HardwareDecodeStatus.software;
+    }
+    return actual.endsWith('-copy') ? HardwareDecodeStatus.copy : HardwareDecodeStatus.zeroCopy;
+  }
+
+  /// Sanitized single-line diagnostic summary of active VO/hwdec/interop, or
+  /// null when none of those properties are populated. Contains no URLs, paths,
+  /// or credentials.
+  String? get hardwareDiagnosticSummary {
+    final parts = <String>[
+      if (videoOutput != null) 'vo=$videoOutput',
+      if (gpuContext != null) 'gpu-context=$gpuContext',
+      if (hardwareDecoder != null) 'hwdec=$hardwareDecoder',
+      if (requestedHardwareDecoder != null) 'requested=$requestedHardwareDecoder',
+      if (hardwareInterop != null) 'interop=$hardwareInterop',
+      if (hardwareDecodeStatus == HardwareDecodeStatus.fallbackToSoftware) 'fallback=software',
+    ];
+    return parts.isEmpty ? null : parts.join(' ');
+  }
 }
 
 /// An engine that can take a [PlaybackStats] snapshot on demand. The live
@@ -137,6 +194,9 @@ Future<PlaybackStats> readPlaybackStats(
     value('hwdec-current'),
     value('hwdec'),
     value('hwdec-interop'),
+    value('current-vo'),
+    value('vo'),
+    value('gpu-context'),
   ]);
   String? at(int index) => values[index];
   return PlaybackStats(
@@ -156,8 +216,10 @@ Future<PlaybackStats> readPlaybackStats(
     mpvVersion: at(14),
     ffmpegVersion: at(15),
     hardwareDecoder: _decoderName(at(17)),
-    requestedHardwareDecoder: _decoderName(at(18)),
-    hardwareInterop: _decoderName(at(19)),
+    requestedHardwareDecoder: _interopNames(at(18)),
+    hardwareInterop: _interopNames(at(19)),
+    videoOutput: _decoderName(at(20)) ?? _decoderName(at(21)),
+    gpuContext: _decoderName(at(22)),
   );
 }
 
@@ -204,4 +266,20 @@ double? _number(String? text) {
 String? _decoderName(String? value) {
   final text = value?.trim().toLowerCase();
   return text != null && RegExp(r'^[a-z0-9_-]{1,64}$').hasMatch(text) ? text : null;
+}
+
+String? _interopNames(String? value) {
+  final text = value?.trim().toLowerCase();
+  if (text == null || text.isEmpty || text.length > 512 || RegExp(r'[\x00-\x1f\x7f]').hasMatch(text)) {
+    return null;
+  }
+  final tokens = text.split(',');
+  if (tokens.length > 8) return null;
+  final names = <String>[];
+  for (final token in tokens) {
+    final name = _decoderName(token);
+    if (name == null) return null;
+    names.add(name);
+  }
+  return names.join(',');
 }

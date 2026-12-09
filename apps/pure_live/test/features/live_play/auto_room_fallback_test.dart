@@ -179,7 +179,9 @@ void main() {
     automatic.dispose();
     await tester.runAsync(store.close);
   });
-  testWidgets('a timed out primary check stops before fetching another platform source', (tester) async {
+  testWidgets('a timed out primary candidate permits one bounded fallback and ignores its late response', (
+    tester,
+  ) async {
     final store = await storeFor(tester);
     final site = _Site();
     final gate = Completer<LiveRoom>();
@@ -196,15 +198,23 @@ void main() {
       maySwitch: () => true,
       lookupTimeout: const Duration(seconds: 2),
     )..setRoom(pickRoom('a'));
+    addTearDown(() async {
+      automatic.dispose();
+      if (!gate.isCompleted) gate.complete(pickRoom('b'));
+      await tester.runAsync(store.close);
+    });
     ended(automatic);
     await tick(tester);
     await tick(tester, 3);
-    expect(site.popular, 0);
-    expect(automatic.exhausted, isTrue);
-    expect(switched, isEmpty);
+    expect(site.popular, 1);
+    expect(site.asked, ['b', 'popular']);
+    expect(automatic.exhausted, isFalse);
+    expect(switched.map((room) => room.roomId), ['popular']);
     gate.complete(pickRoom('b'));
-    automatic.dispose();
-    await tester.runAsync(store.close);
+    await tick(tester, 60);
+    expect(site.popular, 1);
+    expect(site.asked, ['b', 'popular']);
+    expect(switched.map((room) => room.roomId), ['popular']);
   });
   testWidgets('explicitly readding a failed queue reference permits one fresh check', (tester) async {
     final store = await storeFor(tester);

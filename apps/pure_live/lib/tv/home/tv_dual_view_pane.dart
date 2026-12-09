@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -10,10 +11,13 @@ import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/bootstrap.dart';
 import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
+import 'package:pure_live/features/multiview/logic/multiview_geometry.dart';
 import 'package:pure_live/features/multiview/widgets/cell_options.dart';
+import 'package:pure_live/features/multiview/widgets/overlay_controls.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_observer.dart';
@@ -40,6 +44,15 @@ import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 final class TvDualViewPane extends ConsumerStatefulWidget {
   /// Home removes this owner when leaving the destination.
   const new({super.key});
+
+  /// The processors of this device.
+  @visibleForTesting
+  static int Function() processors = () => Platform.numberOfProcessors;
+
+  /// The memory of this device in bytes (null when unknown).
+  @visibleForTesting
+  static int? Function() totalMemoryBytes = () => deviceMemoryBytes;
+
   @override
   ConsumerState<TvDualViewPane> createState() => _TvDualViewPaneState();
 }
@@ -81,11 +94,27 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
     final sites = ref.read(sitesProvider);
     final danmaku = ref.read(danmakuProvider);
     final create = ref.read(playbackSessionFactoryProvider);
-    final layout =
+    final memoryBytes = TvDualViewPane.totalMemoryBytes();
+    final maxCells = multiviewMaxCells(
+      mobile: true,
+      processors: TvDualViewPane.processors(),
+      totalMemoryBytes: memoryBytes,
+    );
+    final savedLayout =
         MultiviewLayout.values.asNameMap()[store.settings.get(Settings.tvMultiviewLayout)] ?? MultiviewLayout.dual;
+    final layout = savedLayout.clampedTo(maxCells);
     return MultiviewController(
       siteOf: sites.maybeOf,
-      newSession: () => create(config: tvEngineConfig(store.settings, allowLiveRewind: false)),
+      newSession: () => create(
+        config: tvEngineConfig(
+          store.settings,
+          allowLiveRewind: false,
+          allowStandaloneWindow: false,
+          allowNativeSurfaceView: false,
+          concurrentCells: maxCells,
+          totalMemoryBytes: memoryBytes,
+        ),
+      ),
       danmakuFor: danmaku.connectionFor,
       danmakuSupports: danmaku.supports,
       store: store,
@@ -94,9 +123,10 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
       mayActInForeground: () => _visible,
       mayAutomaticallySwitch: () => _visible && (_presentationRoute?.isCurrent ?? true),
       mobile: true,
-      maxCells: 4,
+      maxCells: maxCells,
       initialLayout: layout,
       persistSession: false,
+      cellOptionsKey: 'tv.multiview.cellOptions',
       allowAudioMix: false,
       preferLowQuality: true,
       toast: (message) => AppNavigator.toast(message),
@@ -170,7 +200,7 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
   }
 
   Future<void> _choose(BuildContext from, int index) async {
-    if (_choosing || !_visible) return;
+    if (_choosing || !_visible || index < 0 || index >= _controller.cells.length) return;
     _choosing = true;
     final owner = _controller;
     final cell = owner.cells[index];
@@ -200,7 +230,7 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
   }
 
   Future<void> _link(BuildContext from, int index) async {
-    if (_choosing || !_visible) return;
+    if (_choosing || !_visible || index < 0 || index >= _controller.cells.length) return;
     _choosing = true;
     final cell = _controller.cells[index];
     final epoch = ++_inputEpoch;
@@ -247,14 +277,39 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
     }
   }
 
+  Future<void> _overlay(BuildContext from) async {
+    final owner = _controller;
+    if (!await _ready || !mounted || !from.mounted || !_visible || !identical(owner, _controller)) return;
+    await showMultiviewOverlayControls(
+      from,
+      owner,
+      nativeTv: true,
+      onPick: (index) async {
+        if (!mounted || !from.mounted || !_visible || !identical(owner, _controller)) return;
+        if (index < 0 || index >= owner.cells.length) return;
+        await _choose(from, index);
+      },
+    );
+  }
+
   Future<void> _layout(BuildContext from) async {
-    final layout = await showTvChoice<MultiviewLayout>(
+    final value = await showTvChoice<String>(
       from,
       title: i18n('tv_multiview_layout'),
-      current: _controller.layout,
-      options: [for (final layout in MultiviewLayout.values) TvChoice(value: layout, label: _layoutName(layout))],
+      current: _controller.overlayConfig.enabled ? 'overlay' : _controller.layout.name,
+      options: [
+        for (final layout in MultiviewLayout.values)
+          if (layout.capacity <= _controller.maxCells) TvChoice(value: layout.name, label: _layoutName(layout)),
+        TvChoice(value: 'overlay', label: i18n('multiview_overlay')),
+      ],
     );
-    if (!mounted || !from.mounted || layout == null || !_visible) return;
+    if (!mounted || !from.mounted || value == null || !_visible) return;
+    if (value == 'overlay') {
+      await _overlay(from);
+      return;
+    }
+    final layout = MultiviewLayout.values.asNameMap()[value];
+    if (layout == null) return;
     await _perform(_controller.setLayout(layout));
     await ref.read(storeProvider).settings.set(Settings.tvMultiviewLayout, layout.name);
   }
@@ -282,7 +337,7 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
   }
 
   Future<void> _actions(BuildContext from, int index) async {
-    if (_menuOpen || !_visible || index >= _controller.cells.length) return;
+    if (_menuOpen || !_visible || index < 0 || index >= _controller.cells.length) return;
     final owner = _controller;
     unawaited(owner.setAudioFocus(index));
     final cell = owner.cells[index];
@@ -319,8 +374,11 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
             TvChoice(value: _Action.record, label: i18n('tv_multiview_record')),
           TvChoice(value: _Action.zoom, label: i18n('tv_multiview_zoom')),
           TvChoice(value: _Action.enter, label: i18n('multiview_enter_room')),
-          if (owner.layout == MultiviewLayout.focus)
-            TvChoice(value: _Action.promote, label: i18n('tv_multiview_promote')),
+          if (owner.overlayConfig.enabled || owner.layout == MultiviewLayout.focus)
+            TvChoice(
+              value: _Action.promote,
+              label: i18n(owner.overlayConfig.enabled ? 'multiview_overlay_promote' : 'tv_multiview_promote'),
+            ),
           TvChoice(value: _Action.clear, label: i18n('tv_multiview_clear')),
         ],
       );
@@ -397,7 +455,7 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
           }
         }
       case _Action.promote:
-        await _perform(owner.promote(at));
+        await _perform(owner.overlayConfig.enabled ? owner.setOverlayMain(at) : owner.promote(at));
       case _Action.clear:
         await _perform(owner.remove(at));
     }
@@ -461,15 +519,20 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
   void dispose() {
     _inputEpoch++;
     _inputCancel?.cancel();
+    _inputCancel = null;
     _lifecycle.dispose();
     liveRouteObserver.topPage.removeListener(_policyChanged);
     liveRouteObserver.openPopups.removeListener(_policyChanged);
     _controller.dispose();
-    final cleanup = Future.wait<void>([..._pending, _controller.retirement, _wallpaperReady]).then((_) {});
+    final pending = [..._pending];
+    _pending.clear();
+    final cleanup = Future.wait<void>([...pending, _controller.retirement, _wallpaperReady]).then((_) {});
     unawaited(TvWallpaperVideo.releaseAfter(cleanup));
     for (final node in _focusNodes.values) {
       node.dispose();
     }
+    _focusNodes.clear();
+    _cellKeys.clear();
     super.dispose();
   }
 
@@ -482,6 +545,12 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
         small: true,
         label: i18n('tv_multiview_layout'),
         onTap: () => unawaited(_layout(from)),
+      ),
+      TvButton(
+        key: const ValueKey('tv-multiview-overlay'),
+        small: true,
+        label: i18n('multiview_overlay'),
+        onTap: () => unawaited(_overlay(from)),
       ),
       TvButton(
         key: const ValueKey('tv-multiview-chat'),
@@ -607,6 +676,7 @@ class _FullState extends State<_FullView> {
   @override
   void dispose() {
     _hide?.cancel();
+    _hide = null;
     widget.onDisposed();
     super.dispose();
   }
@@ -667,6 +737,12 @@ class _FullState extends State<_FullView> {
                           label: i18n('tv_multiview_layout'),
                           small: true,
                           onTap: () => unawaited(widget.host._layout(context)),
+                        ),
+                        TvButton(
+                          key: const ValueKey('tv-multiview-overlay-full'),
+                          label: i18n('multiview_overlay'),
+                          small: true,
+                          onTap: () => unawaited(widget.host._overlay(context)),
                         ),
                         TvButton(
                           label: i18n('multiview_danmaku_scope'),

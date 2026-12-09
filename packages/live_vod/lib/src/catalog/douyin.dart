@@ -8,7 +8,8 @@ import 'package:live_vod/src/catalog/source.dart';
 
 /// The anonymous official selected-video page, with its actual UI categories.
 /// Category selection uses the page's own tabs rather than invented API ids.
-final class DouyinVideoCatalog implements VideoCatalogSource, PublicVideoSource, LiveDirectoryNotice {
+final class DouyinVideoCatalog
+    implements VideoCatalogSource, PublicVideoSource, LiveDirectoryNotice, RefreshableVideoCatalogSource {
   /// No account state or copied signature implementation is accepted.
   new({required this.guest, this.http, DateTime Function()? now}) : _now = now ?? DateTime.now;
 
@@ -20,13 +21,29 @@ final class DouyinVideoCatalog implements VideoCatalogSource, PublicVideoSource,
   final DateTime Function() _now;
   List<VideoCatalogCategory> _categories = const [];
   String? _lastCategory;
+  int _cacheEpoch = 0;
   final Map<String, ({DateTime at, List<CatalogVideo> items})> _snapshots = {};
   final Map<String, ({DateTime at, PublicVideoPart part})> _readyParts = {};
+
+  /// A manual reload retires discovery snapshots, never current playback.
+  @override
+  void invalidate() {
+    _cacheEpoch++;
+    _snapshots.clear();
+    _readyParts.clear();
+  }
+
   @override
   String get site => SiteIds.douyin;
 
   @override
   String get directoryNoticeKey => 'video_catalog_snapshot_scope';
+  void _checkEpoch(int epoch, CancelToken? cancel) {
+    if (epoch != _cacheEpoch || (cancel?.isCancelled ?? false)) {
+      throw TransportFailure(site, TransportReason.cancelled);
+    }
+  }
+
   bool _fresh(DateTime at) {
     final age = _now().difference(at);
     return !age.isNegative && age < const Duration(minutes: 2);
@@ -56,10 +73,12 @@ final class DouyinVideoCatalog implements VideoCatalogSource, PublicVideoSource,
 
   @override
   Future<List<VideoCatalogCategory>> categories({CancelToken? cancel}) async {
+    final epoch = _cacheEpoch;
     final payload = await _visit(categoryId: _lastCategory, cancel: cancel);
     if (_lastCategory != null && payload['selected'] != _lastCategory) {
       throw ApiChanged(site, 'Selected category changed');
     }
+    _checkEpoch(epoch, cancel);
     _remember(payload, replace: true);
     return _categories;
   }
@@ -139,6 +158,7 @@ final class DouyinVideoCatalog implements VideoCatalogSource, PublicVideoSource,
     String? cursor,
     CancelToken? cancel,
   }) async {
+    final epoch = _cacheEpoch;
     if (cancel?.isCancelled ?? false) throw TransportFailure(site, TransportReason.cancelled);
     if (category.site != site || page < 1 || !_categories.any((c) => c.key == category.key)) {
       throw const FormatException('Invalid selected video category');
@@ -149,8 +169,10 @@ final class DouyinVideoCatalog implements VideoCatalogSource, PublicVideoSource,
     if (existing == null || !_fresh(existing.at)) {
       final payload = await _visit(categoryId: category.id, cancel: cancel);
       if (payload['selected'] != category.id) throw ApiChanged(site, 'Selected category changed');
+      _checkEpoch(epoch, cancel);
       _remember(payload);
     }
+    _checkEpoch(epoch, cancel);
     _lastCategory = category.id;
     return VideoCatalogPage(_snapshots[category.id]!.items, hasMore: false);
   }
@@ -373,6 +395,25 @@ const _capture = r'''
   const text = (v, limit) => typeof v === 'string' ? Array.from(v).slice(0, limit).join('') : '';
   const urls = v => Array.isArray(v) ? Array.from(new Set(v.filter(x => typeof x === 'string' &&
     x.length <= 4096 && (x.startsWith('https://') || x.startsWith('http://'))))).slice(0, 3) : [];
+  // The official card model uses strings; detail responses use URL objects.
+  // Keep media renditions untouched and adopt only bounded public image URLs.
+  function coverUrl(value) {
+    const candidates = typeof value === 'string' ? [value] :
+      [...(Array.isArray(value?.url_list) ? value.url_list.slice(0, 8) : []),
+       ...(Array.isArray(value?.urlList) ? value.urlList.slice(0, 8) : [])];
+    for (const raw of candidates) {
+      if (typeof raw !== 'string' || !raw || raw.length > 4096 || raw !== raw.trim() ||
+          /[\u0000-\u0020\u007f\\]/.test(raw)) continue;
+      const candidate = raw.startsWith('//') ? 'https:' + raw : raw;
+      if (!/^https?:\/\/[^/\\?#]+(?:[/?#]|$)/i.test(candidate)) continue;
+      try {
+        const url = new URL(candidate);
+        if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return candidate;
+      } catch (_) {}
+    }
+    return '';
+  }
+  state.coverUrl = coverUrl;
   function project(v) {
     if (!v || typeof v !== 'object' || !v.video || v.is_ads === true || v.is_ads === 1) return null;
     const rawId = v.aweme_id ?? v.awemeId;
@@ -402,7 +443,7 @@ const _capture = r'''
       if (list.length) qualities.push({ id: 'default', width: Number(video.width || 0), height: Number(video.height || 0),
         bitrate: 0, codec: video.play_addr_h264 ? 'h264' : '', urls: list });
     }
-    const cover = urls((video.origin_cover || video.originCover || video.cover)?.url_list || (video.originCover || video.cover)?.urlList)[0] || '';
+    const cover = [video.origin_cover, video.originCover, video.cover].map(coverUrl).find(Boolean) || '';
     return { id, title: text(v.desc, 512), author: text(v.author?.nickname || v.author?.nickName, 100),
       authorId: text(v.author?.uid, 128), cover, durationMs: Number(video.duration || 0),
       publishedSeconds: Number(v.create_time || v.createTime || 0), userAgent: navigator.userAgent, qualities: qualities.slice(0, 16) };
@@ -573,12 +614,16 @@ if (options.categoryId && chosen.id !== categories[0].id) {
 const visible = visibleLinks(), items = [];
 for (const [id, anchor] of visible) {
   const known = state().videos.get(id);
-  if (known) items.push(known);
+  if (known) {
+    const image = anchor.querySelector('img');
+    const cover = known.cover || state().coverUrl(image?.currentSrc) || state().coverUrl(image?.src);
+    items.push(cover === known.cover ? known : {...known, cover});
+  }
   else {
     const image = anchor.querySelector('img');
     const title = anchor.getAttribute('title') || image?.alt || anchor.textContent.trim();
     if (title) items.push({ id, title: Array.from(title).slice(0, 512).join(''), author: '', authorId: '',
-      cover: image?.currentSrc || image?.src || '', durationMs: 0, publishedSeconds: 0, qualities: [] });
+      cover: state().coverUrl(image?.currentSrc) || state().coverUrl(image?.src), durationMs: 0, publishedSeconds: 0, qualities: [] });
   }
   if (items.length >= 40) break;
 }

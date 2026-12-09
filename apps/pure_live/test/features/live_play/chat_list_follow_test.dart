@@ -41,29 +41,31 @@ Future<_Room> _pump(WidgetTester tester) async {
   // Douyu: no Bilibili names hint above the list.
   final platform = _DouyuSite(liveRoom(startedAt: DateTime.now().subtract(const Duration(minutes: 30))));
   final danmaku = FakeDanmaku();
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        appServicesProvider.overrideWithValue(services),
-        sitesProvider.overrideWithValue(SiteRegistry({platform.id: () => platform})),
-        danmakuProvider.overrideWithValue(DanmakuRegistry({platform.id: () => danmaku})),
-        playbackSessionFactoryProvider.overrideWithValue(({config}) => fakeSession(FakeEngine())),
-      ],
-      child: MaterialApp(
-        theme: const LiveTheme().light,
-        home: LivePlayPage(
-          route: RouteArgs(
-            RoutePath.kLivePlay,
-            arguments: LiveRoom(platform: platform.id, roomId: '6', nick: '主播'),
+  await tester.runAsync(() async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appServicesProvider.overrideWithValue(services),
+          sitesProvider.overrideWithValue(SiteRegistry({platform.id: () => platform})),
+          danmakuProvider.overrideWithValue(DanmakuRegistry({platform.id: () => danmaku})),
+          playbackSessionFactoryProvider.overrideWithValue(({config}) => fakeSession(FakeEngine())),
+        ],
+        child: MaterialApp(
+          theme: const LiveTheme().light,
+          home: LivePlayPage(
+            route: RouteArgs(
+              RoutePath.kLivePlay,
+              arguments: LiveRoom(platform: platform.id, roomId: '6', nick: '主播'),
+            ),
           ),
         ),
       ),
-    ),
-  );
-  for (var i = 0; i < 5; i++) {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    );
     await tester.pump();
-  }
+    await Future<void>.delayed(const Duration(seconds: 1));
+    await tester.pump();
+  });
+  await tester.pump();
   return _Room(services, danmaku);
 }
 
@@ -76,7 +78,7 @@ class _DouyuSite extends FakeSite {
 
 Future<void> _close(WidgetTester tester, _Room room) async {
   await tester.pumpWidget(const SizedBox.shrink());
-  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+  await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
   await tester.pump(const Duration(seconds: 5));
   await tester.runAsync(room.services.close);
 }
@@ -165,6 +167,9 @@ void main() {
       _chats(room, 40 + batch * 4, 44 + batch * 4);
       await _frames(tester, 1);
     }
+    // The final live-arrival burst is allowed its66ms display slice.
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.pump();
     debugOnRebuildDirtyWidget = null;
     position.removeListener(onMove);
     expect(moves, 0, reason: 'no jumpTo: the reversed list keeps 0 at the newest line');
@@ -336,6 +341,9 @@ void main() {
     expect(controller.chat.added, added, reason: 'a merge is not a new message');
 
     _chats(room, 44, 52);
+    await tester.pump();
+    // First show this eight-line burst; then freeze that exact viewport.
+    await tester.pump(const Duration(milliseconds: 80));
     await tester.pump();
     await tester.drag(_list, const Offset(0, 120));
     await _frames(tester, 3);

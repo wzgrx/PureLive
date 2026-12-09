@@ -131,6 +131,9 @@
 | E03.22 | SOOP多CDN播放线路 | 平台 | 待真机 | 2026-11-05 | e10e50f4f7c6be46fbc9e475235e91acbef62c7e | [设计或说明](E03.22-SOOP多CDN播放线路/README.md)、[任务书](E03.22-SOOP多CDN播放线路/brief.md)、[记录](E03.22-SOOP多CDN播放线路/record.md)、[真机验证](E03.22-SOOP多CDN播放线路/verify.md)、[合并审查](E03.22-SOOP多CDN播放线路/review.md) |
 | E03.23 | SOOP公开直播回放 | 平台 | 待真机 | 2026-11-05 | e10e50f4f7c6be46fbc9e475235e91acbef62c7e | [设计或说明](E03.23-SOOP公开直播回放/README.md)、[任务书](E03.23-SOOP公开直播回放/brief.md)、[记录](E03.23-SOOP公开直播回放/record.md)、[真机验证](E03.23-SOOP公开直播回放/verify.md)、[合并审查](E03.23-SOOP公开直播回放/review.md) |
 | E03.24 | CHZZK公开回放播放验证 | 平台 | 开发中 | — | — | [设计或说明](E03.24-CHZZK公开回放播放验证/README.md)、[任务书](E03.24-CHZZK公开回放播放验证/brief.md)、[记录](E03.24-CHZZK公开回放播放验证/record.md)、[真机验证](E03.24-CHZZK公开回放播放验证/verify.md)、[合并审查](E03.24-CHZZK公开回放播放验证/review.md) |
+| E03.25 | 海外Kwai公开视频目录 | 平台 | 待真机 | 2026-12-09 | — | [设计或说明](E03.25-海外Kwai公开视频目录/README.md)、[任务书](E03.25-海外Kwai公开视频目录/brief.md)、[记录](E03.25-海外Kwai公开视频目录/record.md)、[真机验证](E03.25-海外Kwai公开视频目录/verify.md)、[合并审查](E03.25-海外Kwai公开视频目录/review.md) |
+| E03.26 | Instagram匿名公开视频目录 | 平台 | 待真机 | 2026-12-09 | — | [设计或说明](E03.26-Instagram公开视频/README.md)、[任务书](E03.26-Instagram公开视频/brief.md)、[记录](E03.26-Instagram公开视频/record.md)、[真机验证](E03.26-Instagram公开视频/verify.md)、[合并审查](E03.26-Instagram公开视频/review.md) |
+| E03.27 | 抖音分类封面字段兼容 | 平台 | 待真机 | 2026-12-09 | — | [设计或说明](E03.27-抖音分类封面字段兼容/README.md)、[任务书](E03.27-抖音分类封面字段兼容/brief.md)、[记录](E03.27-抖音分类封面字段兼容/record.md)、[真机验证](E03.27-抖音分类封面字段兼容/verify.md)、[合并审查](E03.27-抖音分类封面字段兼容/review.md) |
 
 ## 还没完成的
 

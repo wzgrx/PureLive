@@ -47,10 +47,11 @@ class ArchivePlayerPage extends StatelessWidget {
   final void Function(String id, int? part, Duration position)? onProgress;
   @override
   Widget build(BuildContext context) {
-    final video = bilibiliVideo ?? archiveVideo ?? DouyuVodVideo(id: videoId, title: i18n('replay_title'));
+    final id = videoId.trim();
+    final video = bilibiliVideo ?? archiveVideo ?? DouyuVodVideo(id: id, title: i18n('replay_title'));
     final selected =
         recording ??
-        recordings.where((r) => r.id == videoId).firstOrNull ??
+        recordings.where((r) => r.id == id).firstOrNull ??
         ArchiveRecording(
           video,
           title: video is VodArchive

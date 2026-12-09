@@ -53,20 +53,49 @@ void main() {
     expect(counts.containsKey(SyncPart.accounts), isFalse);
   });
 
-  test('picking follows keeps only the followed rooms; restoring it leaves the rest alone', () async {
-    final source = await _filled(room: '2', word: 'noise');
+  test('picking follows carries only rooms and their real dates; restoring it leaves settings alone', () async {
+    final source = await _filled(room: '2', word: 'noise', splash: true);
     final target = await _filled();
+    // _filled starts from a legacy import; an explicit new follow has a real date.
+    await source.follows.replaceAll([]);
+    await source.follows.add(_room('2'));
+    await source.roomListPreferences.setOrder(RoomListSurface.favorites, RoomListOrder.nameAscending);
+    await target.roomListPreferences.setOrder(RoomListSurface.history, RoomListOrder.nameDescending);
+    await target.secrets.setCookie('douyu', 'target-fixture-cookie');
+    final dates = await source.roomListPreferences.followedAt();
+    final targetPreferences = (await target.roomListPreferences.read()).toJson();
+    expect(dates[_room('2').identityKey], isPositive);
     final picked = pickSyncParts(await BackupService(source).exportAll(), {SyncPart.follows});
-    expect(picked.keys.toSet(), {'backupVersion', 'sensitiveDataIncluded', 'settingsIncluded', 'favorite'});
+    expect(picked.keys.toSet(), {
+      'backupVersion',
+      'sensitiveDataIncluded',
+      'settingsIncluded',
+      'favorite',
+      RoomListPreferencesStore.backupSection,
+    });
     expect((picked['favorite']! as Map).keys, ['favoriteRooms']);
-    expect(syncSectionsOf(picked), ['favorite']);
+    expect(picked[RoomListPreferencesStore.backupSection], {'version': 1, 'followAddedAt': dates});
+    expect(syncSectionsOf(picked), unorderedEquals(['favorite', RoomListPreferencesStore.backupSection]));
+    expect(withinSyncSections(picked, syncSectionsOf(picked)), picked);
     expect(syncPartsIn(picked), [SyncPart.follows]);
+    expect(syncPartCounts(picked), {SyncPart.follows: 1}, reason: 'follow dates are not a settings selection');
+    expect(LegacySnapshot.fromBackup(picked).settings, isEmpty, reason: 'legacy readers ignore the new section');
 
     await BackupService(target).restoreAll(picked);
     expect([for (final room in await target.follows.all()) room.roomId], ['2']);
+    expect(await target.roomListPreferences.followedAt(), dates);
+    expect((await target.roomListPreferences.read()).toJson(), targetPreferences);
     expect(await target.blockLists.list(BlockKind.keyword), ['spoiler'], reason: 'keywords not picked');
     expect([for (final room in await target.history.all()) room.roomId], ['h1'], reason: 'history not picked');
     expect(target.settings.get(Settings.showSplashPage), isFalse, reason: 'settings not picked');
+    expect(target.secrets.cookieFor('douyu'), 'target-fixture-cookie', reason: 'accounts and secrets not picked');
+    await BackupService(target).restoreAll({'backupVersion': 3, 'favorite': picked['favorite']});
+    expect(
+      await target.roomListPreferences.followedAt(),
+      dates,
+      reason: 'old packets preserve known retained-room dates',
+    );
+    expect((await target.roomListPreferences.read()).toJson(), targetPreferences);
   });
 
   test('picking settings and keywords splits the favorite section by key', () async {
@@ -105,10 +134,16 @@ void main() {
       'backupVersion': 4,
       'app': {'showSplashPage': true},
       'favorite': {'favoriteRooms': <Object?>[]},
+      RoomListPreferencesStore.backupSection: {'version': 1, 'followAddedAt': <String, int>{}},
     };
     expect(withinSyncSections(data, null), same(data));
     expect(withinSyncSections(data, const []), same(data));
     expect(withinSyncSections(data, const ['favorite']).keys, ['backupVersion', 'favorite']);
+    expect(withinSyncSections(data, const ['favorite', RoomListPreferencesStore.backupSection]).keys, [
+      'backupVersion',
+      'favorite',
+      RoomListPreferencesStore.backupSection,
+    ]);
   });
 
   test('K01.2: the remembered sign-ins travel with the account part only and are counted once', () async {

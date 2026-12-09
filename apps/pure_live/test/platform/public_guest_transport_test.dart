@@ -25,6 +25,31 @@ void main() {
       'https://webcast.eu.tiktok.com/webcast/feed/',
     );
   });
+  test('regional webcast feed and socket hosts are accepted while spoofed hosts are refused', () {
+    expect(
+      PublicGuestTransport.target(
+        capability(kind: 'native_request', location: 'https://webcast-va.tiktok.com/webcast/feed/?channel_id=87'),
+      ).toString(),
+      'https://webcast-va.tiktok.com/webcast/feed/',
+    );
+    expect(
+      PublicGuestTransport.target(
+        capability(
+          location:
+              'wss://webcast16-ws-sg.tiktok.com/webcast/im/ws_proxy/ws_reuse_supplement/?room_id=7700000000000000001',
+        ),
+      ).toString(),
+      'https://webcast16-ws-sg.tiktok.com/webcast/im/ws_proxy/ws_reuse_supplement/',
+    );
+    expect(
+      () => PublicGuestTransport.target(
+        capability(
+          location: 'wss://www.tiktok.com/webcast/im/ws_proxy/ws_reuse_supplement/?room_id=7700000000000000001',
+        ),
+      ),
+      throwsA(isA<ApiChanged>()),
+    );
+  });
   test('nontransport values need no cookie access', () {
     expect(PublicGuestTransport.target({'kind': 'categories', 'groups': <Object?>[]}), isNull);
   });

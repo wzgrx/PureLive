@@ -14,6 +14,13 @@
 # - 加新文件时：落在已有目录规则下就不用改；新目录或者归属不同时加一条。
 
 path = [
+  { glob = "apps/pure_live/lib/shared/settings/value_dialogs.dart", sub = "A02", note = "共享数值颜色选项弹窗及TV呈现桥接" },
+  { glob = "apps/pure_live/lib/features/favorite/favorite_refresh_schedule_manager.dart", sub = "I04", note = "关注刷新计划前台调度与精确派发" },
+  { glob = "apps/pure_live/lib/features/favorite/favorite_refresh_scope.dart", sub = "I04", note = "关注精确刷新范围" },
+  { glob = "packages/live_store/lib/src/follow_refresh.dart", sub = "I04", note = "关注分类视图和刷新任务持久化" },
+  { glob = "apps/pure_live/lib/shared/rooms/follow_batch.dart", sub = "I04", note = "批量关注识别、事务合并与可移植导出" },
+  { glob = "apps/pure_live/lib/shared/watch_history/watch_journal_page.dart", sub = "A09", note = "本地观看日志、筛选和显式导出" },
+  { glob = "apps/pure_live/lib/shared/watch_history/watch_journal_recorder.dart", sub = "C01", note = "实际播放所有权开始/结束观察" },
   { glob = "tools/emoji/xhs/", sub = "E02" },
   # ---- apps/pure_live/lib/app：应用入口和服务 ----
   { glob = "apps/pure_live/lib/app/desktop/mac_menu_bar.dart", sub = "A18" },
@@ -109,8 +116,6 @@ path = [
   { glob = "apps/pure_live/lib/features/account/bilibili_web_cookies.dart", sub = "K01" },
   { glob = "apps/pure_live/lib/features/account/", sub = "A12" },
   { glob = "apps/pure_live/lib/features/auth/", sub = "A12" },
-  { glob = "apps/pure_live/lib/features/areas/area_catalog.dart", sub = "I03" },
-  { glob = "apps/pure_live/lib/features/areas/areas_common.dart", sub = "I03" },
   { glob = "apps/pure_live/lib/features/areas/", sub = "A09" },
   { glob = "apps/pure_live/lib/features/area_rooms/", sub = "A09" },
   { glob = "apps/pure_live/lib/features/hot_areas/", sub = "A09" },
@@ -123,7 +128,6 @@ path = [
   { glob = "apps/pure_live/lib/features/history/history_refresh.dart", sub = "I06" },
   { glob = "apps/pure_live/lib/features/history/history_sections.dart", sub = "I06" },
   { glob = "apps/pure_live/lib/features/history/", sub = "A09" },
-  { glob = "apps/pure_live/lib/features/home/home_menu.dart", sub = "I01" },
   { glob = "apps/pure_live/lib/features/home/", sub = "A06" },
   { glob = "apps/pure_live/lib/features/splash/", sub = "A06" },
   { glob = "apps/pure_live/lib/features/iptv/iptv_data.dart", sub = "L01" },
@@ -154,8 +158,6 @@ path = [
   { glob = "apps/pure_live/lib/features/tags/", sub = "A09" },
   { glob = "apps/pure_live/lib/features/toolbox/toolbox_actions.dart", sub = "I08" },
   { glob = "apps/pure_live/lib/features/toolbox/", sub = "A15" },
-  { glob = "apps/pure_live/lib/features/version/app_version.dart", sub = "Y01" },
-  { glob = "apps/pure_live/lib/features/version/update_feed.dart", sub = "Y02" },
   { glob = "apps/pure_live/lib/features/version/", sub = "A15" },
   { glob = "apps/pure_live/lib/features/web_dav/web_dav_auth.dart", sub = "J04" },
   { glob = "apps/pure_live/lib/features/web_dav/web_dav_client.dart", sub = "J04" },
@@ -165,9 +167,11 @@ path = [
 
   # ---- apps/pure_live/lib/shared：各功能共用 ----
   { glob = "apps/pure_live/lib/shared/app_prompts.dart", sub = "A06" },
+  { glob = "apps/pure_live/lib/shared/areas/area_catalog.dart", sub = "I03" },
+  { glob = "apps/pure_live/lib/shared/areas/areas_common.dart", sub = "I03" },
   { glob = "apps/pure_live/lib/shared/areas/", sub = "A09", note = "各客户端共用的补充分区预览和管理" },
   { glob = "apps/pure_live/lib/shared/backup/", sub = "J03" },
-  { glob = "apps/pure_live/lib/shared/danmaku/danmaku_overlay.dart", sub = "D03" },
+  { glob = "apps/pure_live/lib/shared/danmaku/danmaku_overlay*.dart", sub = "D03" },
   { glob = "apps/pure_live/lib/shared/danmaku/emotes.dart", sub = "D03" },
   { glob = "apps/pure_live/lib/shared/danmaku/danmaku_settings.dart", sub = "D05" },
   { glob = "apps/pure_live/lib/shared/danmaku/danmaku_templates.dart", sub = "D05" },
@@ -176,6 +180,8 @@ path = [
   { glob = "apps/pure_live/lib/shared/images.dart", sub = "R03" },
   { glob = "apps/pure_live/lib/shared/in_app_web.dart", sub = "I05", note = "网页搜索和哔哩哔哩网页登录共用" },
   { glob = "apps/pure_live/lib/shared/links/", sub = "A15" },
+  { glob = "apps/pure_live/lib/shared/navigation/home_menu.dart", sub = "I01" },
+  { glob = "apps/pure_live/lib/shared/navigation/home_menu_button.dart", sub = "A06" },
   { glob = "apps/pure_live/lib/shared/navigation/page_back_handlers.dart", sub = "A06", note = "首页可见子页先消费临时返回状态，防止取消操作同时后台化" },
   { glob = "apps/pure_live/lib/shared/navigation/", sub = "A18" },
   { glob = "apps/pure_live/lib/shared/panels/", sub = "A02" },
@@ -198,6 +204,8 @@ path = [
   { glob = "apps/pure_live/lib/shared/rooms/playback_lines.dart", sub = "A07" },
   { glob = "apps/pure_live/lib/shared/rooms/", sub = "A09" },
   { glob = "apps/pure_live/lib/shared/under_construction.dart", sub = "A02" },
+  { glob = "apps/pure_live/lib/shared/version/app_version.dart", sub = "Y01" },
+  { glob = "apps/pure_live/lib/shared/version/update_feed.dart", sub = "Y02" },
 
   # ---- 原生：Android（Kotlin）、Windows、iOS 和 macOS 运行器 ----
   { glob = "apps/pure_live/android/**/ScreenCapturePlugin.kt", sub = "N02" },
@@ -354,6 +362,7 @@ channel = [
   { name = "pure_live/display_mode", sub = "O05" },
   { name = "pure_live/playback_keyboard", sub = "A16" },
   { name = "pure_live/window_startup", sub = "X01" },
+  { name = "pure_live/window_close", sub = "X01" },
   { name = "pure_live/multicast_lock", sub = "N02" },
   { name = "pure_live/native_http", sub = "Q03" },
   { name = "pure_live/xiaohongshu_guest", sub = "E02" },

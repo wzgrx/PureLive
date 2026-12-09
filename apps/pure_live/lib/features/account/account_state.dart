@@ -208,6 +208,24 @@ AccountStatus accountStatus(
       return uid == null
           ? AccountStatus(i18n('account_status_huya_no_uid'), tone: AccountTone.warning, signedIn: true)
           : AccountStatus(i18n('account_status_huya_uid', args: {'uid': '$uid'}), tone: AccountTone.ok, signedIn: true);
+    case AccountCheckKind.soop:
+      if (!SoopApi.hasAuthTicket(cookie)) {
+        return AccountStatus(i18n('soop_cookie_missing_ticket'), tone: AccountTone.warning, signedIn: true);
+      }
+      return switch (check) {
+        null || AccountChecking() => AccountStatus(i18n('account_verifying'), tone: AccountTone.busy, signedIn: true),
+        AccountVerified(:final name) => AccountStatus(
+          name.trim().isEmpty ? i18n('account_status_saved') : i18n('account_status_signed_in', args: {'name': name}),
+          tone: AccountTone.ok,
+          signedIn: true,
+        ),
+        AccountRejected() => AccountStatus(i18n('account_status_rejected'), tone: AccountTone.error, signedIn: true),
+        AccountCheckFailed() => AccountStatus(
+          i18n('account_status_check_failed'),
+          tone: AccountTone.warning,
+          signedIn: true,
+        ),
+      };
     case AccountCheckKind.none:
       return platform.usedByRequests
           ? AccountStatus(i18n('account_status_saved'), tone: AccountTone.ok, signedIn: true)

@@ -64,6 +64,19 @@ void main() {
       expect(heard, 2);
     });
 
+    test('the lines are one snapshot per change, not a copy for every ask', () {
+      final feed = ChatFeed(schedule: (_) {});
+      addTearDown(feed.dispose);
+      feed.add(ChatLine.chat(_chat('a')));
+      final snapshot = feed.lines;
+      expect(identical(feed.lines, snapshot), isTrue, reason: 'the list asks on every flush');
+      expect(feed.length, 1);
+      feed.add(ChatLine.chat(_chat('b')));
+      expect(identical(feed.lines, snapshot), isFalse);
+      expect(snapshot.map((line) => line.text), ['a'], reason: 'the snapshot of before stands');
+      expect(() => snapshot.add(ChatLine.chat(_chat('c'))), throwsUnsupportedError);
+    });
+
     test('a line composed here is heard at once; the frame then has nothing left', () {
       final frames = _Frames();
       final feed = ChatFeed(schedule: frames.schedule);

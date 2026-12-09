@@ -1,13 +1,19 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/room_automation_manager.dart';
+import 'package:pure_live/shared/rooms/room_automation_targets.dart';
 import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_schedule_dialog.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/widgets/tv_batch_room_picker.dart';
+import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_saved_queue_add.dart';
 
@@ -17,6 +23,7 @@ Future<bool> editTvRoomAppointments(
   RoomScheduleStore store,
   List<LiveRoom> rooms, {
   RoomOpenSchedule? existing,
+  List<RoomOpenSchedule>? selected,
 }) async {
   if (rooms.isEmpty) return false;
   final kind = await showTvChoice<RoomScheduleInput>(
@@ -57,6 +64,13 @@ Future<bool> editTvRoomAppointments(
     }
     tasks.add(task.copyWith(enabled: existing?.enabled ?? true));
   }
+  final expected = selected ?? (existing == null ? null : [existing]);
+  if (expected != null) {
+    final first = tasks.first;
+    final saved = await store.rescheduleMany(expected, dailyMinute: first.dailyMinute, onceAt: first.onceAt);
+    if (!saved && context.mounted) AppNavigator.toast(i18n('room_automation_batch_changed'));
+    return saved;
+  }
   return await store.putMany(tasks);
 }
 
@@ -77,7 +91,8 @@ Future<void> showTvRoomAppointmentActions(BuildContext context, RoomScheduleStor
     return;
   }
   if (action == 'toggle') {
-    await store.setEnabled(task.id, !task.enabled);
+    final saved = await store.setEnabledMany([task], !task.enabled);
+    if (!saved && context.mounted) AppNavigator.toast(i18n('room_automation_batch_changed'));
     return;
   }
   if (action == 'remove') {
@@ -88,7 +103,10 @@ Future<void> showTvRoomAppointmentActions(BuildContext context, RoomScheduleStor
       confirmLabel: i18n('delete'),
       danger: true,
     );
-    if (yes) await store.remove(task.id);
+    if (yes) {
+      final saved = await store.removeMany([task]);
+      if (!saved && context.mounted) AppNavigator.toast(i18n('room_automation_batch_changed'));
+    }
   }
 }
 
@@ -120,6 +138,7 @@ Future<void> showTvRoomAutomation(
           TvChoice(value: 'add', label: i18n('room_automation_add')),
           if (showingLive) TvChoice(value: 'refresh', label: '${refresh ? '✓ ' : ''}${i18n('room_live_open_refresh')}'),
           if (tags.isNotEmpty) TvChoice(value: 'tag', label: i18n('room_automation_tag')),
+          TvChoice(value: 'batch', label: i18n('room_automation_batch')),
           if (showingLive)
             for (final rule in rules)
               TvChoice(
@@ -143,6 +162,10 @@ Future<void> showTvRoomAutomation(
         ],
       );
       if (!context.mounted || choice == null) return;
+      if (choice == 'batch') {
+        await showTvRoomAutomationBatch(context, store, live: showingLive, sourceRooms: sourceRooms);
+        continue;
+      }
       if (choice == 'tab') {
         showingLive = !showingLive;
         continue;
@@ -218,7 +241,10 @@ Future<void> showTvRoomAutomation(
           ],
         );
         if (!context.mounted) return;
-        if (action == 'toggle') await store.roomLiveOpen.setEnabled(choice.id, !choice.enabled);
+        if (action == 'toggle') {
+          final saved = await store.roomLiveOpen.setEnabledMany([choice], !choice.enabled);
+          if (!saved && context.mounted) AppNavigator.toast(i18n('room_automation_batch_changed'));
+        }
         if (action == 'remove') {
           if (!context.mounted) return;
           final yes = await showTvConfirm(
@@ -228,11 +254,271 @@ Future<void> showTvRoomAutomation(
             confirmLabel: i18n('delete'),
             danger: true,
           );
-          if (yes) await store.roomLiveOpen.remove(choice.id);
+          if (yes) {
+            final saved = await store.roomLiveOpen.removeMany([choice]);
+            if (!saved && context.mounted) AppNavigator.toast(i18n('room_automation_batch_changed'));
+          }
         }
       }
     }
   } on Object {
     if (context.mounted) AppNavigator.toast(i18n('room_schedule_edit_failed'));
+  }
+}
+
+/// Native remote multi-selection over saved rule IDs, not room identities.
+Future<void> showTvRoomAutomationBatch(
+  BuildContext context,
+  LiveStore store, {
+  bool live = false,
+  List<LiveRoom> sourceRooms = const [],
+}) async {
+  final items = live ? await store.roomLiveOpen.all() : await store.roomSchedules.all();
+  final tags = {for (final tag in await store.tags.all()) tag.id: tag.name};
+  if (!context.mounted) return;
+  await showTvDialog<void>(
+    context,
+    builder: (_) => _TvAutomationBatch(store: store, live: live, items: items, tags: tags, sourceRooms: sourceRooms),
+  );
+}
+
+class _TvAutomationBatch extends StatefulWidget {
+  const new({
+    required this.store,
+    required this.live,
+    required this.items,
+    required this.tags,
+    required this.sourceRooms,
+  });
+  final LiveStore store;
+  final bool live;
+  final List<Object> items;
+  final Map<String, String> tags;
+  final List<LiveRoom> sourceRooms;
+  @override
+  State<_TvAutomationBatch> createState() => _TvAutomationBatchState();
+}
+
+class _TvAutomationBatchState extends State<_TvAutomationBatch> {
+  late List<Object> _items = widget.items;
+  final Map<String, Object> _selected = {};
+  String _query = '';
+  bool _busy = false;
+  String _id(Object item) => item is RoomOpenSchedule ? item.id : (item as RoomLiveOpenRule).id;
+  String _label(Object item) => item is RoomOpenSchedule
+      ? item.room.displayNick(platformName(item.room.platform))
+      : liveOpenRuleLabel(item as RoomLiveOpenRule, widget.tags);
+  String _description(Object item) => item is RoomOpenSchedule
+      ? '${roomAppointmentLabel(item)} · ${i18n(roomScheduleStateKey(item, DateTime.now()))}'
+      : i18n((item as RoomLiveOpenRule).enabled ? 'room_automation_enabled' : 'room_automation_paused');
+  String _search(Object item) => item is RoomOpenSchedule
+      ? '${_label(item)} ${item.room.roomId} ${platformName(item.room.platform)}'
+      : '${_label(item)} ${(item as RoomLiveOpenRule).room?.roomId ?? item.tagId}';
+
+  Future<void> _filter() async {
+    final value = await showTvInput(context, title: i18n('room_picker_filter_hint'), text: _query);
+    if (mounted && value != null) setState(() => _query = value);
+  }
+
+  Future<void> _action(String action) async {
+    if (_busy || _selected.isEmpty) return;
+    setState(() => _busy = true);
+    try {
+      final schedules = _selected.values.whereType<RoomOpenSchedule>().toList();
+      final rules = _selected.values.whereType<RoomLiveOpenRule>().toList();
+      bool saved;
+      if (action == 'edit') {
+        if (widget.live) {
+          final choices = await automationTargetChoices(widget.store, rules, sourceRooms: widget.sourceRooms);
+          if (!mounted) return;
+          final targets = await showTvDialog<List<RoomLiveOpenRule>>(
+            context,
+            builder: (dialog) => TvDialog(
+              title: i18n('room_automation_batch_targets'),
+              width: 720,
+              child: SizedBox(
+                height: MediaQuery.sizeOf(dialog).height * 0.65,
+                child: RoomAutomationTargets(
+                  choices: choices,
+                  selected: rules,
+                  editFilter: (query) => showTvInput(dialog, title: i18n('room_picker_filter_hint'), text: query),
+                  filterBuilder: (query, edit) => TvButton(
+                    key: const ValueKey('tv-automation-target-filter'),
+                    label: query.isEmpty ? i18n('room_picker_filter_short') : query,
+                    onTap: edit,
+                  ),
+                  rowBuilder: (context, target, label, selected, toggle, index) => Semantics(
+                    checked: selected,
+                    child: TvOptionRow(
+                      key: ValueKey('tv-automation-target-${target.targetKey}'),
+                      label: label,
+                      current: selected,
+                      autofocus: index == 0,
+                      leading: Icon(selected ? AppIcons.choiceOn : AppIcons.choiceOff),
+                      onTap: toggle,
+                    ),
+                  ),
+                  actionsBuilder: (context, all, invert, cancel, confirm) => Wrap(
+                    spacing: 8,
+                    children: [
+                      TvButton(label: i18n('room_picker_select_all'), onTap: all),
+                      TvButton(label: i18n('room_picker_invert'), onTap: invert),
+                      TvButton(label: i18n('cancel'), onTap: cancel),
+                      TvButton(
+                        key: const ValueKey('tv-automation-target-confirm'),
+                        label: i18n('confirm'),
+                        onTap: confirm,
+                      ),
+                    ],
+                  ),
+                  onCancel: () => Navigator.pop(dialog),
+                  onConfirm: (targets) => Navigator.pop(dialog, targets),
+                ),
+              ),
+            ),
+          );
+          if (targets == null || !mounted) return;
+          saved = await widget.store.roomLiveOpen.replaceTargets(rules, targets);
+        } else {
+          saved = await editTvRoomAppointments(
+            context,
+            widget.store.roomSchedules,
+            schedules.map((row) => row.room).toList(),
+            selected: schedules,
+          );
+          if (!saved) return;
+        }
+      } else if (action == 'remove') {
+        final yes = await showTvConfirm(
+          context,
+          title: i18n('room_automation_batch_cancel'),
+          message: i18n('room_automation_batch_cancel_confirm', args: {'count': '${_selected.length}'}),
+          confirmLabel: i18n('delete'),
+          danger: true,
+        );
+        if (!yes || !mounted) return;
+        saved = widget.live
+            ? await widget.store.roomLiveOpen.removeMany(rules)
+            : await widget.store.roomSchedules.removeMany(schedules);
+      } else {
+        final enabled = action == 'enable';
+        saved = widget.live
+            ? await widget.store.roomLiveOpen.setEnabledMany(rules, enabled)
+            : await widget.store.roomSchedules.setEnabledMany(schedules, enabled);
+      }
+      final current = widget.live ? await widget.store.roomLiveOpen.all() : await widget.store.roomSchedules.all();
+      if (!mounted) return;
+      AppNavigator.toast(i18n(saved ? 'room_automation_batch_applied' : 'room_automation_batch_changed'));
+      setState(() {
+        _items = current;
+        _selected.clear();
+      });
+    } on Object {
+      if (mounted) AppNavigator.toast(i18n('room_schedule_edit_failed'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final words = _query.trim().toLowerCase();
+    final visible = _items.where((item) => _search(item).toLowerCase().contains(words)).toList();
+    return PopScope(
+      canPop: !_busy,
+      child: TvDialog(
+        key: const ValueKey('tv-automation-batch'),
+        title: i18n(widget.live ? 'room_live_open_title' : 'room_schedule_title'),
+        width: 720,
+        actions: [TvButton(label: i18n('close'), onTap: _busy ? null : () => Navigator.pop(context))],
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.65,
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              child: SizedBox(
+                height: math.max(constraints.maxHeight, MediaQuery.textScalerOf(context).scale(200) + 180),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(i18n('room_automation_batch_scope')),
+                    if (_selected.isEmpty) Text(i18n('room_automation_batch_empty')),
+                    Text(i18n('room_picker_selected_short', args: {'count': '${_selected.length}'})),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        TvButton(
+                          key: const ValueKey('tv-automation-filter'),
+                          label: _query.isEmpty ? i18n('room_picker_filter_short') : _query,
+                          onTap: _busy ? null : () => unawaited(_filter()),
+                        ),
+                        TvButton(
+                          key: const ValueKey('tv-automation-select-all'),
+                          label: i18n('room_picker_select_all'),
+                          onTap: _busy
+                              ? null
+                              : () => setState(() {
+                                  for (final item in visible) {
+                                    _selected.putIfAbsent(_id(item), () => item);
+                                  }
+                                }),
+                        ),
+                        TvButton(
+                          key: const ValueKey('tv-automation-invert'),
+                          label: i18n('room_picker_invert'),
+                          onTap: _busy
+                              ? null
+                              : () => setState(() {
+                                  for (final item in visible) {
+                                    if (_selected.remove(_id(item)) == null) _selected[_id(item)] = item;
+                                  }
+                                }),
+                        ),
+                        for (final action in ['edit', 'pause', 'enable', 'remove'])
+                          TvButton(
+                            key: ValueKey('tv-automation-batch-$action'),
+                            label: i18n(switch (action) {
+                              'edit' => 'room_automation_batch_edit',
+                              'pause' => 'room_automation_pause',
+                              'enable' => 'room_automation_enable',
+                              _ => 'room_automation_batch_cancel',
+                            }),
+                            onTap: _busy || _selected.isEmpty ? null : () => unawaited(_action(action)),
+                          ),
+                      ],
+                    ),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: visible.length,
+                        itemBuilder: (context, index) {
+                          final item = visible[index];
+                          final id = _id(item);
+                          final selected = _selected.containsKey(id);
+                          return Semantics(
+                            checked: selected,
+                            child: TvOptionRow(
+                              key: ValueKey('tv-automation-pick-$id'),
+                              label: _label(item),
+                              description: _description(item),
+                              current: selected,
+                              autofocus: index == 0,
+                              leading: Icon(selected ? AppIcons.choiceOn : AppIcons.choiceOff),
+                              onTap: _busy
+                                  ? null
+                                  : () => setState(() {
+                                      if (_selected.remove(id) == null) _selected[id] = item;
+                                    }),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

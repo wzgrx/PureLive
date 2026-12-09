@@ -25,6 +25,7 @@ import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/features/live_play/mini/room_mini_window.dart';
 import 'package:pure_live/features/live_play/player/bar_parts.dart';
 import 'package:pure_live/features/live_play/player/recording_badge.dart';
+import 'package:pure_live/features/live_play/player/replay_control_focus.dart';
 import 'package:pure_live/features/live_play/switch_room/room_switch_panel.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
@@ -262,14 +263,17 @@ class VideoIconButton extends StatelessWidget {
   final double? iconSize;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: tooltip,
-    onPressed: onPressed,
-    iconSize: iconSize,
-    color: color ?? OnVideoColors.foreground,
-    disabledColor: OnVideoColors.disabled,
-    constraints: const BoxConstraints(minWidth: kMinInteractiveDimension, minHeight: kMinInteractiveDimension),
-    icon: icon,
+  Widget build(BuildContext context) => replayControlFocusFrame(
+    context,
+    IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      iconSize: iconSize,
+      color: color ?? OnVideoColors.foreground,
+      disabledColor: OnVideoColors.disabled,
+      constraints: const BoxConstraints(minWidth: kMinInteractiveDimension, minHeight: kMinInteractiveDimension),
+      icon: icon,
+    ),
   );
 }
 
@@ -299,6 +303,12 @@ class PlayerTopBar extends ConsumerWidget {
     final arrangement = actions.arrangement;
     final hud = PlaybackHudConfig.fromJson(watchSetting(ref, Settings.playbackHud));
     final portrait = arrangement == ControlsArrangement.portraitFullscreen;
+    final compactInlineTitle =
+        actions.platform.mobile &&
+        MediaQuery.orientationOf(context) == Orientation.portrait &&
+        MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
+        actions.controller.site.id != SiteIds.iptv &&
+        actions.onTitle == null;
     final Widget content = switch (arrangement) {
       ControlsArrangement.inline => SizedBox(
         height: controlBarHeight,
@@ -306,11 +316,14 @@ class PlayerTopBar extends ConsumerWidget {
           children: [
             const SizedBox(width: 12),
             _RecordingMark(controller: actions.controller),
-            Expanded(
-              child: actions.onTitle == null
-                  ? _VideoTitle(controller: actions.controller)
-                  : _StripTitle(controller: actions.controller, onTap: actions.onTitle!),
-            ),
+            if (compactInlineTitle)
+              const Spacer()
+            else
+              Expanded(
+                child: actions.onTitle == null
+                    ? _VideoTitle(controller: actions.controller)
+                    : _StripTitle(controller: actions.controller, onTap: actions.onTitle!),
+              ),
             ..._trailing(context, switchRoom: false),
             const SizedBox(width: 4),
           ],
@@ -363,8 +376,12 @@ class PlayerTopBar extends ConsumerWidget {
               children: [
                 _back(context),
                 Expanded(child: _VideoTitle(controller: actions.controller, programme: false)),
-                _follow(),
-                ..._roomActions(landscape: false),
+                _follow(context),
+                ..._roomActions(
+                  landscape: false,
+                  compact:
+                      actions.platform.mobile && MediaQuery.navigationModeOf(context) != NavigationMode.directional,
+                ),
                 const SizedBox(width: 4),
               ],
             ),
@@ -402,7 +419,8 @@ class PlayerTopBar extends ConsumerWidget {
     icon: const Icon(AppIcons.back),
   );
 
-  Widget _follow() => actions.controller.isArchive && actions.controller.archiveSelection?.room == null
+  Widget _follow(BuildContext context) =>
+      actions.controller.isArchive && actions.controller.archiveSelection?.room == null
       ? const SizedBox.shrink()
       : ListenableSelector<String>(
           listenable: actions.controller,
@@ -411,6 +429,10 @@ class PlayerTopBar extends ConsumerWidget {
             room: actions.controller.archiveSelection?.room ?? actions.controller.room,
             latest: () => actions.controller.archiveSelection?.room ?? actions.controller.room,
             place: FollowButtonPlace.video,
+            compact:
+                actions.platform.mobile &&
+                MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
+                actions.arrangement == ControlsArrangement.portraitFullscreen,
           ),
         );
 
@@ -418,12 +440,12 @@ class PlayerTopBar extends ConsumerWidget {
   /// the landscape bar has room for the recording's [time] (U.2a2 c8). The
   /// menu leaves out what the [landscape] or portrait fullscreen bars show
   /// (U.2m c12).
-  List<Widget> _roomActions({required bool landscape, bool time = false}) {
+  List<Widget> _roomActions({required bool landscape, bool time = false, bool compact = false}) {
     final controller = actions.controller;
     final iptv = controller.site.id == SiteIds.iptv;
     final onBars = menuEntriesOnBars(landscape: landscape, cast: castSupported(actions.platform.platform));
     return [
-      if (!iptv)
+      if (!iptv && !compact)
         ListenableSelector<String>(
           listenable: controller,
           selector: () => controller.room.identityKey,
@@ -435,7 +457,14 @@ class PlayerTopBar extends ConsumerWidget {
             enabled: !controller.isArchive,
           ),
         ),
-      RoomMenuButton(controller: controller, onVideo: true, onBars: onBars, onMenu: actions.onMenu),
+      RoomMenuButton(
+        controller: controller,
+        onVideo: true,
+        onBars: onBars,
+        onMenu: actions.onMenu,
+        recordInMenu: compact,
+        orientation: compact ? actions.orientation : null,
+      ),
     ];
   }
 
@@ -470,33 +499,63 @@ class PlayerTopBar extends ConsumerWidget {
               icon: const Icon(AppIcons.cast),
             ),
           ),
-          TopBarSlot.pip => FutureBuilder<bool>(
-            future: actions.pipSupported,
-            builder: (context, snapshot) {
-              // Only where the platform has a mini window (U.2j); a spinner
-              // while it opens or closes.
-              if (!(snapshot.data ?? false)) return const SizedBox.shrink();
-              final preparing = RoomMiniScope.maybeOf(context)?.preparing ?? ValueNotifier(false);
-              return ValueListenableBuilder<bool>(
-                valueListenable: preparing,
-                builder: (context, busy, _) => VideoIconButton(
-                  key: const ValueKey('live-play-pip'),
-                  tooltip: i18n('float_window_play'),
-                  iconSize: 22,
-                  onPressed: busy ? null : actions.onPip,
-                  icon: busy
-                      ? const SizedBox.square(
-                          key: ValueKey('live-play-pip-busy'),
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: OnVideoColors.foreground),
-                        )
-                      : const Icon(AppIcons.floatWindow),
-                ),
-              );
-            },
-          ),
+          TopBarSlot.pip => _PipSlot(actions: actions),
         },
     ];
+  }
+}
+
+/// The mini window's button, with the space it will take kept from the first
+/// frame (U.2j).
+///
+/// Asking the platform is asynchronous, and the bars used to draw nothing in
+/// its place until the answer came back: the button then popped in and
+/// pushed every icon beside it (and the title) sideways, which read as the
+/// top-right corner jumping as a room opened. The answer is now got at once
+/// wherever the platform can give it, and the slot holds its footprint while
+/// the system is still deciding.
+class _PipSlot extends StatelessWidget {
+  const new({required this.actions});
+
+  final PlayerBarActions actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = RoomMiniScope.maybeOf(context)?.supportedNow;
+    if (now == false) return const SizedBox.shrink();
+    if (now != null) return _button(context);
+    return FutureBuilder<bool>(
+      future: actions.pipSupported,
+      builder: (context, snapshot) {
+        // Only where the platform has a mini window (U.2j).
+        if (!(snapshot.data ?? false)) {
+          return snapshot.hasData
+              ? const SizedBox.shrink()
+              : const SizedBox(width: kMinInteractiveDimension, height: kMinInteractiveDimension);
+        }
+        return _button(context);
+      },
+    );
+  }
+
+  Widget _button(BuildContext context) {
+    Widget iconButton(bool busy) => VideoIconButton(
+      key: const ValueKey('live-play-pip'),
+      tooltip: i18n('float_window_play'),
+      iconSize: 22,
+      onPressed: busy ? null : actions.onPip,
+      icon: busy
+          ? const SizedBox.square(
+              key: ValueKey('live-play-pip-busy'),
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2, color: OnVideoColors.foreground),
+            )
+          : const Icon(AppIcons.floatWindow),
+    );
+    // A spinner while it opens or closes.
+    final preparing = RoomMiniScope.maybeOf(context)?.preparing;
+    if (preparing == null) return iconButton(false);
+    return ValueListenableBuilder<bool>(valueListenable: preparing, builder: (context, busy, _) => iconButton(busy));
   }
 }
 
@@ -750,7 +809,11 @@ class PlayerBottomBar extends ConsumerWidget {
       onReopen: actions.onReopen,
       onMenu: actions.onMenu,
     );
-    final orientation = actions.platform.mobile
+    final compactPortrait =
+        actions.platform.mobile &&
+        (arrangement == ControlsArrangement.portraitFullscreen ||
+            arrangement == ControlsArrangement.inline && MediaQuery.orientationOf(context) == Orientation.portrait);
+    final orientation = actions.platform.mobile && !compactPortrait
         ? _OrientationButton(choice: actions.orientation, onMenu: actions.onMenu)
         : null;
     final volume = actions.platform.desktop
@@ -1013,18 +1076,23 @@ class _ShadedBar extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      Positioned.fill(
-        child: IgnorePointer(
-          child: DecoratedBox(
-            key: shadeKey,
-            decoration: BoxDecoration(gradient: OnVideoColors.shade(edge: edge)),
+  Widget build(BuildContext context) => RepaintBoundary(
+    // Its own layer: a bar that fades in or out, a volume slider dragged or
+    // a title that changes its words repaints the bar, not the picture and
+    // the flying danmaku under it.
+    child: Stack(
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              key: shadeKey,
+              decoration: BoxDecoration(gradient: OnVideoColors.shade(edge: edge)),
+            ),
           ),
         ),
-      ),
-      child,
-    ],
+        child,
+      ],
+    ),
   );
 }
 

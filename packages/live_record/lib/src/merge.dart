@@ -210,9 +210,32 @@ final class RecordMerger {
     }
     final partial = File('${output.path}.partial');
     FfmpegExecution? execution;
+    var executionFinished = false;
+    Future<void> stopExecution() async {
+      final current = execution;
+      if (current == null || executionFinished) return;
+      try {
+        current.cancel();
+      } on Object {
+        // Best-effort cancellation before cleaning temporary files.
+      }
+      try {
+        await current.exitCode.timeout(const Duration(seconds: 5), onTimeout: () => -1);
+      } on Object {
+        // Ignore teardown failures while aborting the join.
+      } finally {
+        executionFinished = true;
+      }
+    }
+
     try {
       await list.writeAsString(manifest, flush: true);
+      if (isCancelled()) return const MergeResult.failed(MergeFailure.cancelled);
       execution = await runner.start(FfmpegCommand.merge(manifest: list.path, output: partial.path));
+      if (isCancelled()) {
+        await stopExecution();
+        return const MergeResult.failed(MergeFailure.cancelled);
+      }
       final logs = StringBuffer();
       final subscription = execution.logs.listen(logs.writeln);
       var progress = 0.0;
@@ -232,6 +255,7 @@ final class RecordMerger {
       final int code;
       try {
         code = await execution.exitCode.timeout(mergeTimeout(inputBytes: inputBytes, recordedSeconds: recordedSeconds));
+        executionFinished = true;
       } finally {
         await subscription.cancel();
         await statistics?.cancel();
@@ -259,10 +283,14 @@ final class RecordMerger {
       }
       return MergeResult.done(output.path);
     } on TimeoutException {
-      execution?.cancel();
+      await stopExecution();
       return const MergeResult.failed(MergeFailure.ffmpeg);
     } on FileSystemException {
+      await stopExecution();
       return const MergeResult.failed(MergeFailure.ffmpeg);
+    } on Object {
+      await stopExecution();
+      rethrow;
     } finally {
       for (final file in [list, partial]) {
         try {

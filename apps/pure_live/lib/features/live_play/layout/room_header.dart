@@ -10,6 +10,7 @@ import 'package:pure_live/features/live_play/buttons/follow_button.dart';
 import 'package:pure_live/features/live_play/buttons/record_button.dart';
 import 'package:pure_live/features/live_play/buttons/room_menu_button.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
+import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/record/record_state.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
@@ -24,13 +25,25 @@ const double roomHeaderTitleMinWidth = 100;
 /// the menu (docs/A-界面设计/A07-直播间界面/A07.1-竖屏普通布局, changes 1, 12, 13 and choice B).
 class RoomHeader extends ConsumerStatefulWidget {
   /// Creates the row.
-  const new({required this.controller, required this.onDetails, super.key});
+  const new({
+    required this.controller,
+    required this.onDetails,
+    this.compactPortrait = false,
+    this.orientation,
+    super.key,
+  });
 
   /// The room.
   final LiveRoomController controller;
 
   /// Opens or closes the room details.
   final VoidCallback onDetails;
+
+  /// Mobile portrait keeps only icon follow and the existing room menu.
+  final bool compactPortrait;
+
+  /// Original per-room choices moved into the compact menu.
+  final RoomOrientationChoice? orientation;
 
   @override
   ConsumerState<RoomHeader> createState() => _RoomHeaderState();
@@ -79,18 +92,23 @@ class _RoomHeaderState extends ConsumerState<RoomHeader> {
       selector: () => (controller.isArchive, controller.archiveSelection?.room != null),
       builder: (context, _, _) => LayoutBuilder(
         builder: (context, constraints) {
-          final follow = _pillWidth(context, i18n('followed'));
-          final record = !recordable
+          final follow = widget.compactPortrait ? kMinInteractiveDimension : _pillWidth(context, i18n('followed'));
+          final record = widget.compactPortrait || !recordable
               ? 0.0
               : autoRecordOn(task) && !task!.status.isActive
               ? _pillWidth(context, i18n('live_play_auto_record'))
               : kMinInteractiveDimension;
           final compact =
+              widget.compactPortrait ||
               constraints.maxWidth - follow - record - kMinInteractiveDimension - 4 < roomHeaderTitleMinWidth;
           return Row(
             children: [
               Expanded(
-                child: RoomTitle(controller: controller, onTap: widget.onDetails),
+                child: RoomTitle(
+                  controller: controller,
+                  onTap: widget.onDetails,
+                  showLiveTitle: widget.compactPortrait && !iptv,
+                ),
               ),
               // Rebuilt when the room changes identity, not for every chat
               // message; a tap reads the room as it is then.
@@ -104,7 +122,7 @@ class _RoomHeaderState extends ConsumerState<RoomHeader> {
                     compact: compact,
                   ),
                 ),
-              if (!iptv)
+              if (!iptv && !widget.compactPortrait)
                 ListenableSelector<String>(
                   listenable: controller,
                   selector: () => controller.room.identityKey,
@@ -115,7 +133,11 @@ class _RoomHeaderState extends ConsumerState<RoomHeader> {
                     enabled: !controller.isArchive,
                   ),
                 ),
-              RoomMenuButton(controller: controller),
+              RoomMenuButton(
+                controller: controller,
+                recordInMenu: widget.compactPortrait,
+                orientation: widget.compactPortrait ? widget.orientation : null,
+              ),
               const SizedBox(width: 4),
             ],
           );
@@ -131,7 +153,7 @@ class _RoomHeaderState extends ConsumerState<RoomHeader> {
 /// without a name (E2).
 class RoomTitle extends StatelessWidget {
   /// Creates the title.
-  const new({required this.controller, this.onTap, super.key});
+  const new({required this.controller, this.onTap, this.showLiveTitle = false, super.key});
 
   /// The room.
   final LiveRoomController controller;
@@ -139,8 +161,11 @@ class RoomTitle extends StatelessWidget {
   /// Opens the room details.
   final VoidCallback? onTap;
 
+  /// Compact mobile portrait owns the one visible room-topic title.
+  final bool showLiveTitle;
+
   @override
-  Widget build(BuildContext context) => ListenableSelector<(String, String, String, String, bool)>(
+  Widget build(BuildContext context) => ListenableSelector<(String, String, String, String, bool, String)>(
     listenable: controller,
     selector: () {
       final room = controller.room;
@@ -150,13 +175,20 @@ class RoomTitle extends StatelessWidget {
         room.platform,
         roomAreaShown(room.platform, room.area),
         controller.stage == RoomStage.loading,
+        room.title.trim(),
       );
     },
     builder: (context, value, _) {
-      final (nick, avatar, platform, area, loading) = value;
+      final (nick, avatar, platform, area, loading, title) = value;
       final theme = Theme.of(context);
       final scheme = theme.colorScheme;
       final platformLabel = platformName(platform);
+      final primary = showLiveTitle && title.isNotEmpty ? title : (nick.isEmpty ? platformLabel : nick);
+      final secondary = [
+        if (showLiveTitle && title.isNotEmpty && nick.isNotEmpty && nick != title) nick,
+        platformLabel,
+        if (area.isNotEmpty) platformAreaName(platform, area),
+      ].join(' · ');
       final placeholder = nick.isEmpty && loading;
       // One stop for a screen reader (A05.1): the names and what a tap
       // opens; the avatar inside (32, the keyboard's stop) does the same.
@@ -206,13 +238,13 @@ class RoomTitle extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              nick.isEmpty ? platformLabel : nick,
+                              primary,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleMedium?.emphasis,
                             ),
                             Text(
-                              area.isEmpty ? platformLabel : '$platformLabel · ${platformAreaName(platform, area)}',
+                              secondary,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.regular.copyWith(color: scheme.onSurfaceVariant),

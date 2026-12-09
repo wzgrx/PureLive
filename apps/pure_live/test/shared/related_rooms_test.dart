@@ -187,10 +187,28 @@ void main() {
       ),
     );
     await _settle(tester);
+    final quick = find.byKey(const ValueKey('related-quick-huya:2'));
+    expect(find.descendant(of: quick, matching: find.byType(CommonAvatar)), findsOneWidget);
+    expect(find.descendant(of: quick, matching: find.byType(PlatformLogo)), findsOneWidget);
+    expect(find.descendant(of: quick, matching: find.text('Target')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('related-quick-huya:2')));
     await tester.pump();
     expect(chosen?.identityKey, target.identityKey);
     expect(group!.map((r) => r.identityKey), [anchor.identityKey, target.identityKey]);
     expect(find.byKey(const ValueKey('room-related-dialog')), findsNothing);
+  });
+
+  testWidgets('335 related management shows avatar, platform and name without changing the relation', (tester) async {
+    final services = await _mount(tester);
+    await tester.runAsync(() => services.store.roomTools.associate(anchor, target));
+    await tester.tap(find.text('Manage'));
+    await _settle(tester);
+    final row = find.byKey(const ValueKey('related-room-huya:2'));
+    expect(find.descendant(of: row, matching: find.byType(CommonAvatar)), findsOneWidget);
+    expect(find.descendant(of: row, matching: find.byType(PlatformLogo)), findsOneWidget);
+    expect(find.descendant(of: row, matching: find.text('Target')), findsOneWidget);
+    final actual = await tester.runAsync(() => services.store.roomTools.relatedTo(anchor));
+    expect(actual!.map((room) => room.identityKey), [target.identityKey]);
+    expect(tester.takeException(), isNull);
   });
 }

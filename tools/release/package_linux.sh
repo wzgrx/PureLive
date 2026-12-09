@@ -38,6 +38,8 @@ cat > "$stage/README.txt" <<'README'
 ~/.local/share/icons/ 。
 需要：GTK 3、OpenGL、glibc 2.38 及以上、提供 GLIBCXX_3.4.32 的 libstdc++。Linux 版没有应用内网页登录，
 账号可以在手机或 Windows 上登录后用“设备同步”带过来。
+文件与目录选择需要可用的用户会话 D-Bus、xdg-desktop-portal 和桌面对应后端（如 GTK 或 KDE）。
+精简 WSL/Xvfb 环境需配置这些会话服务，才能显示系统选择/保存窗口。
 README
 tar -C "$(dirname "$stage")" -czf "$out/$name.tar.gz" "$name"
 echo "$out/$name.tar.gz"

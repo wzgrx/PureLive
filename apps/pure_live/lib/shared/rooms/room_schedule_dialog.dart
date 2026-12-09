@@ -75,7 +75,10 @@ Future<void> confirmRemoveRoomAppointment(BuildContext context, RoomScheduleStor
       ],
     ),
   );
-  if (remove ?? false) await store.remove(item.id);
+  if (remove ?? false) {
+    final saved = await store.removeMany([item]);
+    if (!saved && context.mounted) AppNavigator.toast(i18n('room_automation_batch_changed'));
+  }
 }
 
 /// Shows the ordinary room's appointment choices and its saved schedules.
@@ -167,6 +170,7 @@ Future<bool> editRoomAppointments(
   RoomScheduleStore store,
   List<LiveRoom> rooms, {
   RoomOpenSchedule? existing,
+  List<RoomOpenSchedule>? selected,
 }) async {
   if (rooms.isEmpty) return false;
   final kind = await showDialog<RoomScheduleInput>(
@@ -230,6 +234,13 @@ Future<bool> editRoomAppointments(
     if (task == null) return false;
     tasks.add(task.copyWith(enabled: existing?.enabled ?? true));
   }
+  final expected = selected ?? (existing == null ? null : [existing]);
+  if (expected != null) {
+    final first = tasks.first;
+    final saved = await store.rescheduleMany(expected, dailyMinute: first.dailyMinute, onceAt: first.onceAt);
+    if (!saved && context.mounted) AppNavigator.toast(i18n('room_automation_batch_changed'));
+    return saved;
+  }
   return await store.putMany(tasks);
 }
 
@@ -254,7 +265,8 @@ Future<void> showRoomAppointmentActions(BuildContext context, RoomScheduleStore 
     await editRoomAppointments(context, store, [task.room], existing: task);
   }
   if (action == 'toggle') {
-    await store.setEnabled(task.id, !task.enabled);
+    final saved = await store.setEnabledMany([task], !task.enabled);
+    if (!saved && context.mounted) AppNavigator.toast(i18n('room_automation_batch_changed'));
   }
   if (action == 'remove' && context.mounted) {
     await confirmRemoveRoomAppointment(context, store, task);

@@ -146,6 +146,11 @@ List<SyncPart> syncPartsIn(Map<String, Object?> data) {
   final found = <SyncPart>{};
   for (final MapEntry(key: section, :value) in data.entries) {
     if (_fileKeys.contains(section) || value is! Map) continue;
+    if (section == RoomListPreferencesStore.backupSection) {
+      if (value.containsKey('preferences')) found.add(SyncPart.settings);
+      if (value.containsKey('followAddedAt')) found.add(SyncPart.follows);
+      continue;
+    }
     if (_wholeSections[section] case final part?) {
       found.add(part);
       continue;
@@ -183,6 +188,14 @@ Map<String, Object?> pickSyncParts(Map<String, Object?> data, Set<SyncPart> part
     } else if (value is! Map) {
       // Not a section (an unknown value): it travels with the settings.
       if (parts.contains(SyncPart.settings)) picked[section] = value;
+    } else if (section == RoomListPreferencesStore.backupSection) {
+      final kept = <String, Object?>{
+        'version': value['version'],
+        if (parts.contains(SyncPart.settings) && value.containsKey('preferences')) 'preferences': value['preferences'],
+        if (parts.contains(SyncPart.follows) && value.containsKey('followAddedAt'))
+          'followAddedAt': value['followAddedAt'],
+      };
+      if (kept.length > 1) picked[section] = kept;
     } else if (_wholeSections[section] case final part?) {
       if (parts.contains(part)) picked[section] = value;
     } else {
@@ -223,7 +236,9 @@ Map<String, Object?> withinSyncSections(Map<String, Object?> data, List<String>?
 /// does not have are left out.
 Map<SyncPart, int> syncPartCounts(Map<String, Object?> data) {
   final snapshot = LegacySnapshot.fromBackup(data);
-  final settings = snapshot.settings.length;
+  final settings =
+      snapshot.settings.length +
+      ((RoomListPreferencesStore.inBackup(data)?.containsKey('preferences') ?? false) ? 1 : 0);
   return {
     if (settings > 0) SyncPart.settings: settings,
     if (snapshot.follows case final rooms?) SyncPart.follows: rooms.length,

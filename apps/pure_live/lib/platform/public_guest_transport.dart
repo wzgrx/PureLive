@@ -13,17 +13,12 @@ abstract final class PublicGuestTransport {
     final socket =
         value['kind'] == 'bootstrap' &&
         uri.scheme == 'wss' &&
-        const {'webcast-ws.us.tiktok.com', 'webcast-ws.eu.tiktok.com', 'webcast-ws.tiktok.com'}.contains(uri.host) &&
+        TikTokGuestApi.isAllowedWebcastSocketHost(uri.host) &&
         uri.path == '/webcast/im/ws_proxy/ws_reuse_supplement/';
     final read =
         value['kind'] == 'native_request' &&
         uri.scheme == 'https' &&
-        const {
-          'www.tiktok.com',
-          'webcast.us.tiktok.com',
-          'webcast.eu.tiktok.com',
-          'webcast.tiktok.com',
-        }.contains(uri.host) &&
+        TikTokGuestApi.isAllowedWebcastHost(uri.host) &&
         const {'/webcast/feed/', '/webcast/feed/drawer_tabs/'}.contains(uri.path);
     if (!socket && !read) throw const ApiChanged('tiktok', 'Invalid visitor transport target');
     return Uri(scheme: 'https', host: uri.host, path: uri.path);

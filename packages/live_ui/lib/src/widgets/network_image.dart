@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:live_ui/src/scope.dart';
 import 'package:live_ui/src/widgets/image_request_scope.dart';
@@ -19,6 +20,7 @@ class LiveNetworkImage extends StatefulWidget {
     this.imageBuilder,
     this.fit = BoxFit.cover,
     this.filterQuality = FilterQuality.low,
+    this.deferWhileFlinging = false,
     super.key,
   });
 
@@ -48,6 +50,11 @@ class LiveNetworkImage extends StatefulWidget {
   /// large with [FilterQuality.medium] reads as a soft blur).
   final FilterQuality filterQuality;
 
+  /// When true, defers acquiring requests and decoding new images while an
+  /// ancestor [Scrollable] recommends deferred loading (fast ballistic flings),
+  /// loading as soon as scrolling slows down or settles.
+  final bool deferWhileFlinging;
+
   @override
   State<LiveNetworkImage> createState() => _LiveNetworkImageState();
 }
@@ -63,6 +70,9 @@ class _LiveNetworkImageState extends State<LiveNetworkImage> {
   bool _managedActive = false;
   bool _needsSync = true;
   bool _retryUsed = false;
+  bool _deferred = false;
+  bool _startedLoading = false;
+  ScrollPosition? _deferredPosition;
   int _requestGeneration = 0;
   int _childGeneration = 0;
   Timer? _retryTimer;
@@ -83,6 +93,8 @@ class _LiveNetworkImageState extends State<LiveNetworkImage> {
   void deactivate() {
     _elementActive = false;
     _needsSync = true;
+    _deferred = false;
+    _unwatchDeferredScroll();
     _release();
     super.deactivate();
   }
@@ -97,8 +109,43 @@ class _LiveNetworkImageState extends State<LiveNetworkImage> {
   @override
   void dispose() {
     _elementActive = false;
+    _deferred = false;
+    _unwatchDeferredScroll();
     _release();
     super.dispose();
+  }
+
+  void _watchDeferredScroll() {
+    final position = Scrollable.maybeOf(context)?.position;
+    if (position == null || identical(position, _deferredPosition)) return;
+    _unwatchDeferredScroll();
+    _deferredPosition = position;
+    position.addListener(_onDeferredScroll);
+    position.isScrollingNotifier.addListener(_onDeferredScroll);
+  }
+
+  void _unwatchDeferredScroll() {
+    final position = _deferredPosition;
+    if (position == null) return;
+    _deferredPosition = null;
+    position.removeListener(_onDeferredScroll);
+    position.isScrollingNotifier.removeListener(_onDeferredScroll);
+  }
+
+  void _onDeferredScroll() {
+    if (!mounted || !_elementActive || !_deferred) return;
+    if (Scrollable.recommendDeferredLoadingForContext(context)) return;
+    _unwatchDeferredScroll();
+    _deferred = false;
+    _startedLoading = true;
+    _needsSync = true;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _elementActive && _needsSync) setState(() {});
+      });
+    } else {
+      setState(() {});
+    }
   }
 
   void _cancelRetry() {
@@ -131,10 +178,23 @@ class _LiveNetworkImageState extends State<LiveNetworkImage> {
       _cancelRetry();
       _requestGeneration++;
       _retryUsed = false;
+      _startedLoading = false;
     }
+    if (widget.deferWhileFlinging &&
+        !_startedLoading &&
+        _elementActive &&
+        Scrollable.recommendDeferredLoadingForContext(context)) {
+      _deferred = true;
+      _release();
+      _watchDeferredScroll();
+      return;
+    }
+    _deferred = false;
+    _unwatchDeferredScroll();
     if (factory == null) {
       _release();
       _lastManagedImage = null;
+      _startedLoading = true;
       return;
     }
     final active =
@@ -146,6 +206,7 @@ class _LiveNetworkImageState extends State<LiveNetworkImage> {
       _release();
       return;
     }
+    _startedLoading = true;
     if (previous != null && !changed) return;
     // Acquire before releasing a replacement so a shared URL never briefly
     // loses its only consumer when this widget changes its request identity.
@@ -209,6 +270,7 @@ class _LiveNetworkImageState extends State<LiveNetworkImage> {
   @override
   Widget build(BuildContext context) {
     if (_needsSync) _syncRequest();
+    if (_deferred) return widget.placeholder(context);
     final lease = _lease;
     if (_factory != null && (!_managedActive || lease == null)) {
       // Retain the exact managed descriptor and its rendered frame through a

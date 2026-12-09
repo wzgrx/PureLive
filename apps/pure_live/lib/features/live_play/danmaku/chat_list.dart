@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
@@ -18,6 +19,7 @@ import 'package:pure_live/features/live_play/danmaku/gift_line.dart';
 import 'package:pure_live/features/live_play/danmaku/message_panel.dart';
 import 'package:pure_live/features/live_play/layout/room_view_memory.dart';
 import 'package:pure_live/features/live_play/local_interaction/local_chat_line.dart';
+import 'package:pure_live/features/live_play/local_interaction/local_interaction_scope.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
@@ -28,84 +30,9 @@ import 'package:pure_live/shared/images.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
-/// The contrast a name in a viewer's colour keeps on its background (WCAG
-/// AA for body text).
-const double chatNameContrast = 4.5;
-
-/// The WCAG contrast ratio of [a] and [b] (1 to 21), both taken opaque.
-double contrastRatio(Color a, Color b) {
-  final la = a.withValues(alpha: 1).computeLuminance();
-  final lb = b.withValues(alpha: 1).computeLuminance();
-  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
-}
-
-final Map<(int, int), Color> _readableNames = {};
-
-/// The colour a viewer gave their message, for their name on [background]
-/// (B08, audit B-5): the colour itself when it reads at [chatNameContrast],
-/// else darker step by step on a light background (lighter on a dark one)
-/// until it does. 3.x set every colour to one lightness, which left yellow
-/// at 1.6:1 on white. Null for plain white or black messages, which take
-/// the theme's colours.
-Color? chatNameColor(LiveMessageColor color, Color background) {
-  if (color == LiveMessageColor.white || (color.r == 0 && color.g == 0 && color.b == 0)) return null;
-  final ground = background.withValues(alpha: 1);
-  final key = ((color.r << 16) | (color.g << 8) | color.b, ground.toARGB32());
-  if (_readableNames[key] case final known?) return known;
-  if (_readableNames.length >= 512) _readableNames.clear();
-  return _readableNames[key] = _readableOn(Color.fromARGB(255, color.r, color.g, color.b), ground);
-}
-
-Color _readableOn(Color color, Color background) {
-  if (contrastRatio(color, background) >= chatNameContrast) return color;
-  // Towards black or white, whichever the background stands further from
-  // (one of them always reaches 4.5:1).
-  final luminance = background.computeLuminance();
-  final darker = (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05);
-  final hsl = HSLColor.fromColor(color);
-  var lightness = hsl.lightness;
-  while (true) {
-    lightness = (lightness + (darker ? -0.01 : 0.01)).clamp(0.0, 1.0);
-    final next = hsl.withLightness(lightness).toColor();
-    if (contrastRatio(next, background) >= chatNameContrast || lightness == 0 || lightness == 1) return next;
-  }
-}
-
-/// The colour of [message]'s sender name on [background] (A08.10 G3, the
-/// same rule on every line that names a sender): the platform's name colour
-/// (B-14: 17LIVE), else the message's own colour (a coloured danmaku), each
-/// made readable by [chatNameColor]; plain white or black ones take the
-/// name role's secondary ink.
-Color chatNameInk(LiveMessage message, Color background, ColorScheme scheme) =>
-    chatNameColor(message.nameColor ?? message.color, background) ?? scheme.onSurfaceVariant;
-
-/// The text a double tap copies (3.x: "用户名: 内容"). A local gift's words
-/// already start with the name ("Pure Live 送出 辣条 ×1", A08.13); a
-/// platform's gift is copied as its line says it, "名字: 送出 小心心 ×3"
-/// (A08.11 c7).
-String chatCopyText(LiveMessage message) {
-  final name = chatSenderName(message);
-  final words = chatMessageWords(message);
-  return name.isEmpty ? words : '$name: $words';
-}
-
-/// What [message] says without its sender: a platform's gift in the gift
-/// line's words ("送出 小心心 ×3", A08.11), anything else its text.
-String chatMessageWords(LiveMessage message) => switch (message.gift) {
-  final gift? when !message.isLocal => giftSentence(gift),
-  _ => message.message,
-};
-
-/// The name shown before [message]'s words in its panel and copied with
-/// them: none for a local gift, whose words name the sender (U.2k c10).
-String chatSenderName(LiveMessage message) =>
-    message.isLocal && message.type == LiveMessageType.gift ? '' : message.userName.trim();
-
-/// Whether [line] has the long press, right click and double tap: a chat
-/// line, a local gift's (A08.13; 3.x's local gift was a danmaku card) and a
-/// platform's gift (A08.11 c7: copy, block the sender or the gift's name).
-bool chatLineActionable(ChatLine line) =>
-    line.message != null && (line.kind == ChatLineKind.chat || line.kind == ChatLineKind.gift);
+part 'chat_list_helpers.dart';
+part 'chat_list_line_view.dart';
+part 'chat_list_states.dart';
 
 /// The chat list (3.x `DanmakuListView`): follows new lines while at the
 /// bottom; scrolled up it stays put and offers "N 条新弹幕" (3.x's button).
@@ -121,7 +48,14 @@ bool chatLineActionable(ChatLine line) =>
 /// when a scroll ends at the bottom or "N 条新弹幕" is pressed.
 class ChatList extends ConsumerStatefulWidget {
   /// Creates the list.
-  const new({required this.controller, this.onTouched, this.memory, this.buttonInset = 0, super.key});
+  const new({
+    required this.controller,
+    this.onTouched,
+    this.memory,
+    this.buttonInset = 0,
+    this.active = true,
+    super.key,
+  });
 
   /// The room.
   final LiveRoomController controller;
@@ -138,6 +72,13 @@ class ChatList extends ConsumerStatefulWidget {
   /// the newest line.
   final RoomViewMemory? memory;
 
+  /// Whether the list is on screen (its tab is the one shown, no details
+  /// cover it, the column is not folded away). Off screen it keeps the
+  /// feed's lines for the moment it comes back, but does not rebuild: a
+  /// busy room's list used to be rebuilt and repainted in frames nobody
+  /// looked at, in the budget the flying danmaku needed.
+  final bool active;
+
   @override
   ConsumerState<ChatList> createState() => _ChatListState();
 }
@@ -145,6 +86,16 @@ class ChatList extends ConsumerStatefulWidget {
 class _ChatListState extends ConsumerState<ChatList> {
   /// This close to the newest line the list is at the bottom.
   static const double _bottomSlack = 24;
+
+  /// The most often a burst hands the list the feed's lines (15 times a
+  /// second): a room sending 200 messages a second used to rebuild, lay out
+  /// and repaint the whole list in every frame, against the frame the flying
+  /// danmaku needed. Two lines or fewer since the last batch still show at
+  /// once, so a quiet room reads exactly as before.
+  static const Duration _leastBetween = Duration(milliseconds: 66);
+
+  /// The largest quiet arrival batch, kept visible on its next frame.
+  static const int _burst = 2;
 
   late final ScrollController _scroll;
 
@@ -165,7 +116,24 @@ class _ChatListState extends ConsumerState<ChatList> {
   bool _following = true;
   int _seen = 0;
   int _removals = 0;
+  int _replacements = 0;
+  bool _hasSnapshotContent = false;
   EmoteTable _emotes = EmoteTable.empty;
+
+  /// Whether the list is on screen ([ChatList.active]).
+  late bool _active = widget.active;
+
+  /// The feed changed and the list has not been handed the lines yet.
+  bool _stale = false;
+
+  /// Waits out [_leastBetween] after a busy batch.
+  Timer? _flush;
+
+  /// Frame timestamp and monotonic stopwatch of the last live-following push,
+  /// enforcing [_leastBetween] even on sustained 1–2 msg/frame rooms while
+  /// keeping quiet rooms instant.
+  Duration? _lastShownAt;
+  Stopwatch? _sinceShown;
 
   /// What the list shows of the room besides its lines.
   late _RoomFacts _facts;
@@ -200,14 +168,31 @@ class _ChatListState extends ConsumerState<ChatList> {
   @override
   void didUpdateWidget(ChatList oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (identical(oldWidget.controller, widget.controller)) return;
-    _detach(oldWidget.controller);
-    _following = true;
-    _attach(widget.controller);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      _detach(oldWidget.controller);
+      _following = true;
+      _attach(widget.controller);
+    }
+    if (widget.active != _active) {
+      _active = widget.active;
+      if (!_active) {
+        _flush?.cancel();
+        _flush = null;
+      } else if (_stale) {
+        // Back on screen: the lines it missed in one batch, not one per frame.
+        _flush?.cancel();
+        _flush = null;
+        // After the frame: the lines are the list's to show, not the build's.
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _active) _show();
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
+    _flush?.cancel();
     _detach(widget.controller);
     _scroll.dispose();
     _unseen.dispose();
@@ -218,15 +203,19 @@ class _ChatListState extends ConsumerState<ChatList> {
   void _attach(LiveRoomController controller, {ChatListMemory? held}) {
     controller.addListener(_onRoom);
     controller.chat.addListener(_onLines);
+    _stale = false;
+    _lastShownAt = null;
+    _sinceShown = null;
+    _replacements = held == null ? controller.chat.replacements : -1;
     if (held != null) {
       // Holding the lines it showed: removals since apply, new lines count.
       _following = false;
-      _shown.value = held.shown;
+      _setShown(held.shown);
       _seen = held.seen;
       _removals = held.removals;
       _onLines();
     } else {
-      _shown.value = controller.chat.lines;
+      _setShown(controller.chat.lines);
       _seen = controller.chat.added;
       _removals = controller.chat.removals;
       _unseen.value = 0;
@@ -248,6 +237,10 @@ class _ChatListState extends ConsumerState<ChatList> {
   }
 
   void _detach(LiveRoomController controller) {
+    _flush?.cancel();
+    _flush = null;
+    _lastShownAt = null;
+    _sinceShown = null;
     controller.removeListener(_onRoom);
     controller.chat.removeListener(_onLines);
   }
@@ -259,12 +252,98 @@ class _ChatListState extends ConsumerState<ChatList> {
     if (facts != _facts) setState(() => _facts = facts);
   }
 
-  /// The feed changed (at most once a frame).
+  /// The feed changed (at most once a frame): the lines are handed to the
+  /// list now while the room is quiet, or in the next slice while it is
+  /// busy (see [_leastBetween]), and never while the list is off screen.
   void _onLines() {
     if (!mounted) return;
+    _stale = true;
+    _flushSoon();
+  }
+
+  /// Hands the list the feed's lines as soon as its budget allows: at once
+  /// while the room is quiet, in the next slice while it is busy.
+  void _flushSoon() {
+    if (!mounted || !_active || !_stale) return;
     final feed = _feed;
+    final pending = feed.added - _seen;
+    final hasFreshLocal = pending > 0 && _hasFreshLocalLine(feed.lines, pending);
+    final mustShowNow =
+        !_hasSnapshotContent || hasFreshLocal || feed.removals != _removals || feed.replacements != _replacements;
+    if (!mustShowNow && !_following) {
+      // New arrivals do not change held rows: only their independent label.
+      _flush?.cancel();
+      _flush = null;
+      _stale = false;
+      _unseen.value = feed.added - _seen;
+      return;
+    }
+    final frameNow = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final last = _lastShownAt;
+    final elapsed = last == null ? null : frameNow - last;
+    final wallElapsed = _sinceShown?.elapsed;
+    final cooledDown =
+        elapsed == null ||
+        elapsed >= _leastBetween ||
+        (elapsed == Duration.zero && wallElapsed != null && wallElapsed >= _leastBetween);
+    // First content, redactions, gift revisions, and quiet arrivals after
+    // [_leastBetween] keep their original next-frame semantics. Sustained
+    // streams (even 1-2 msgs/frame) wait out the 15 Hz paint budget.
+    if (mustShowNow || (feed.added - _seen <= _burst && cooledDown)) {
+      _flush?.cancel();
+      _flush = null;
+      _show();
+      return;
+    }
+    if (_flush != null) return;
+    final wait = elapsed != null && elapsed > Duration.zero && elapsed < _leastBetween
+        ? _leastBetween - elapsed
+        : _leastBetween;
+    final target = (last != null && elapsed != null && elapsed < _leastBetween ? last : frameNow) + _leastBetween;
+    // A busy room: one batch every [_leastBetween], between frames, while
+    // the flying danmaku is drawn — the list's rebuild and repaint land in
+    // frames of their own. The timer's own batch always shows, so the lines
+    // never wait behind a room that keeps sending.
+    _flush = Timer(wait, () {
+      _flush = null;
+      if (mounted && _active) _show(shownAt: target);
+    });
+  }
+
+  bool _hasFreshLocalLine(List<ChatLine> lines, int pending) {
+    final start = (lines.length - pending).clamp(0, lines.length);
+    for (var i = lines.length - 1; i >= start; i--) {
+      final message = lines[i].message;
+      if (message != null && message.isLocal) return true;
+    }
+    return false;
+  }
+
+  void _setShown(List<ChatLine> lines) {
+    if (identical(lines, _shown.value)) return;
+    _hasSnapshotContent = lines.any((line) {
+      if (line.kind == ChatLineKind.system) return false;
+      final message = line.message;
+      return message == null || !LocalProfile.replayedIn(message);
+    });
+    _shown.value = lines;
+  }
+
+  /// Hands the list the lines of the feed (or of what it held).
+  void _show({Duration? shownAt}) {
+    if (!mounted || !_active) return;
+    _stale = false;
+    final feed = _feed;
+    _replacements = feed.replacements;
     if (_following) {
-      _shown.value = feed.lines;
+      final frameNow = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+      _lastShownAt = shownAt != null && shownAt > frameNow ? shownAt : frameNow;
+      (_sinceShown ??= Stopwatch())
+        ..reset()
+        ..start();
+      final lines = feed.lines;
+      _setShown(lines);
+      _removals = feed.removals;
       _seen = feed.added;
       return;
     }
@@ -272,15 +351,15 @@ class _ChatListState extends ConsumerState<ChatList> {
     // and blocked lines still go, also those the feed has already let go of
     // (3.x); new ones are counted.
     if (_shown.value.any((line) => line.replacement != null)) {
-      _shown.value = [for (final line in _shown.value) line.latest];
+      _setShown([for (final line in _shown.value) line.latest]);
     }
     if (feed.removals != _removals) {
       final tests = feed.removalsSince(_removals) ?? const [];
       _removals = feed.removals;
-      _shown.value = [
+      _setShown([
         for (final line in _shown.value)
           if (!line.removed && !tests.any((test) => test(line))) line,
-      ];
+      ]);
     }
     _unseen.value = feed.added - _seen;
   }
@@ -362,7 +441,14 @@ class _ChatListState extends ConsumerState<ChatList> {
   void _follow() {
     if (_following) return;
     setState(() => _following = true);
-    _shown.value = _feed.lines;
+    _flush?.cancel();
+    _flush = null;
+    _stale = false;
+    _lastShownAt = null;
+    _sinceShown = null;
+    _setShown(_feed.lines);
+    _replacements = _feed.replacements;
+    _removals = _feed.removals;
     _seen = _feed.added;
     _unseen.value = 0;
   }
@@ -479,15 +565,66 @@ class _ChatListState extends ConsumerState<ChatList> {
         ?hint,
         Expanded(
           key: const ValueKey('live-play-chat-body'),
-          child: ValueListenableBuilder<List<ChatLine>>(
-            valueListenable: _shown,
-            builder: (context, lines, _) =>
-                _content(style, lines, names: names, yuan: yuan, sizing: sizing, marks: marks),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ValueListenableBuilder<List<ChatLine>>(
+                  valueListenable: _shown,
+                  builder: (context, lines, _) =>
+                      _content(style, lines, names: names, yuan: yuan, sizing: sizing, marks: marks),
+                ),
+              ),
+              // Beside the list rather than inside it: a batch of lines
+              // rebuilds and repaints the list, and the button (a layer of
+              // its own) is left alone; the count alone updates it.
+              if (!_following)
+                Positioned(
+                  right: 12 + widget.buttonInset,
+                  bottom: 12,
+                  child: ValueListenableBuilder<List<ChatLine>>(
+                    valueListenable: _shown,
+                    builder: (context, lines, button) =>
+                        _showsList(lines) ? (button ?? const SizedBox.shrink()) : const SizedBox.shrink(),
+                    child: _newMessages(Theme.of(context).colorScheme),
+                  ),
+                ),
+            ],
           ),
         ),
       ],
     );
   }
+
+  /// Whether [lines] leave the list itself on screen; only then is the way
+  /// back to its bottom worth offering (the empty states replace it).
+  bool _showsList(List<ChatLine> lines) =>
+      lines.any((line) => line.kind != ChatLineKind.system) || _emptyState(lines) == null;
+
+  /// "N 条新弹幕" / "回到底部", the way back to the newest line.
+  Widget _newMessages(ColorScheme scheme) => RepaintBoundary(
+    // Its own layer, and its own text: the count changes with every batch of
+    // lines while nothing else about the button does.
+    key: const ValueKey('live-play-new-messages-paint'),
+    child: FilledButton.icon(
+      key: const ValueKey('live-play-new-messages'),
+      style: FilledButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      icon: const Icon(AppIcons.newMessages, size: 18),
+      label: ValueListenableBuilder<int>(
+        valueListenable: _unseen,
+        builder: (context, unseen, _) =>
+            Text(unseen > 0 ? i18n('danmaku_new_messages', args: {'count': '$unseen'}) : i18n('scroll_to_bottom')),
+      ),
+      onPressed: () {
+        widget.onTouched?.call();
+        _toBottom();
+      },
+    ),
+  );
 
   Widget _content(
     ChatListStyle style,
@@ -504,67 +641,48 @@ class _ChatListState extends ConsumerState<ChatList> {
       if (empty != null) return empty;
     }
     final count = lines.length;
-    final scheme = Theme.of(context).colorScheme;
     final controller = widget.controller;
     final room = GiftLineRoom(platform: controller.site.id, streamer: controller.room.nick);
     return Listener(
       onPointerDown: (_) => widget.onTouched?.call(),
-      child: Stack(
-        children: [
-          NotificationListener<ScrollNotification>(
-            onNotification: _onScrollNotification,
-            child: ListView.builder(
-              key: const ValueKey('live-play-chat'),
-              controller: _scroll,
-              // B08: the newest line is index 0 at the bottom; new lines
-              // come in under the others without a jump.
-              reverse: true,
-              padding: EdgeInsets.symmetric(horizontal: style == ChatListStyle.card ? 6 : 16, vertical: 6),
-              itemCount: count,
-              // Nothing in a line is worth keeping off screen, and the
-              // keep-alive wrappers were built again for every line on
-              // every new batch (3.x turned them off too).
-              addAutomaticKeepAlives: false,
-              // A line keeps its element when lines come in under it.
-              findChildIndexCallback: (key) {
-                if (key is! ValueKey<int>) return null;
-                final at = _indexOfId(lines, key.value);
-                return at < 0 ? null : count - 1 - at;
-              },
-              itemBuilder: (context, index) => _view(
-                lines[count - 1 - index],
-                style,
-                names: names,
-                room: room,
-                yuan: yuan,
-                sizing: sizing,
-                marks: marks,
-              ),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScrollNotification,
+        // Its own layer: a line coming in repaints this list, not the
+        // picture, the flying danmaku and the strip above it.
+        child: RepaintBoundary(
+          key: const ValueKey('live-play-chat-paint'),
+          child: ListView.builder(
+            key: const ValueKey('live-play-chat'),
+            controller: _scroll,
+            // B08: the newest line is index 0 at the bottom; new lines
+            // come in under the others without a jump.
+            reverse: true,
+            // No line off screen is worth building or laying out while following
+            // live bursts; restore default cache extent during manual scrollback.
+            scrollCacheExtent: _following ? const ScrollCacheExtent.pixels(0) : null,
+            padding: EdgeInsets.symmetric(horizontal: style == ChatListStyle.card ? 6 : 16, vertical: 6),
+            itemCount: count,
+            // Nothing in a line is worth keeping off screen, and the
+            // keep-alive wrappers were built again for every line on
+            // every new batch (3.x turned them off too).
+            addAutomaticKeepAlives: false,
+            // A line keeps its element when lines come in under it.
+            findChildIndexCallback: (key) {
+              if (key is! ValueKey<int>) return null;
+              final at = _indexOfId(lines, key.value);
+              return at < 0 ? null : count - 1 - at;
+            },
+            itemBuilder: (context, index) => _view(
+              lines[count - 1 - index],
+              style,
+              names: names,
+              room: room,
+              yuan: yuan,
+              sizing: sizing,
+              marks: marks,
             ),
           ),
-          if (!_following)
-            Positioned(
-              right: 12 + widget.buttonInset,
-              bottom: 12,
-              child: FilledButton.icon(
-                key: const ValueKey('live-play-new-messages'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  backgroundColor: scheme.primary,
-                  foregroundColor: scheme.onPrimary,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-                icon: const Icon(AppIcons.newMessages, size: 18),
-                label: ValueListenableBuilder<int>(
-                  valueListenable: _unseen,
-                  builder: (context, unseen, _) => Text(
-                    unseen > 0 ? i18n('danmaku_new_messages', args: {'count': '$unseen'}) : i18n('scroll_to_bottom'),
-                  ),
-                ),
-                onPressed: _toBottom,
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -617,680 +735,4 @@ final class _RoomFacts {
 
   @override
   int get hashCode => Object.hash(stage, connection, nameHint, room == null ? null : identityHashCode(room));
-}
-
-/// The line above the chat list about Bilibili's names (B06 c1): an info
-/// mark, [text] and a [action] button that logs in.
-class ChatNameHintBar extends StatelessWidget {
-  /// Creates the line.
-  const new({required this.text, required this.action, required this.onAction, required this.onDismiss, super.key});
-
-  /// What happens to the names.
-  final String text;
-
-  /// The button's label.
-  final String action;
-
-  /// Opens the login.
-  final VoidCallback onAction;
-
-  /// Dismisses for the current room visit, including reconnects and rotation.
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Material(
-      key: const ValueKey('live-play-name-hint'),
-      color: scheme.secondaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 12, right: 4),
-        child: Row(
-          children: [
-            Icon(AppIcons.info, size: 16, color: scheme.onSecondaryContainer),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                text,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSecondaryContainer),
-              ),
-            ),
-            TextButton(
-              key: const ValueKey('live-play-name-hint-login'),
-              // The bar's ink: the primary colour falls under 4.5:1 on the
-              // secondary container in the light theme (A05.1).
-              style: TextButton.styleFrom(foregroundColor: scheme.onSecondaryContainer),
-              onPressed: onAction,
-              child: Text(action),
-            ),
-            IconButton(
-              key: const ValueKey('live-play-name-hint-dismiss'),
-              tooltip: i18n('close'),
-              color: scheme.onSecondaryContainer,
-              icon: const Icon(AppIcons.close, size: 18),
-              onPressed: onDismiss,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// One line of the chat list.
-///
-/// A08.10: every line that names a sender draws the name and the content in
-/// the two [ChatText] roles, in both styles; what comes before the name is
-/// always in one order (G5): "本地" or "对方", the platform's badges, the fan
-/// medal, the level (Douyu), the name. With [showName] off ("显示用户名") the
-/// sender's name and what belongs to them (badges, fan medal, level, avatar)
-/// are left out and the line starts with what was said; "本地" and "对方" stay,
-/// they are about the message.
-class ChatLineView extends StatelessWidget {
-  /// Creates the line.
-  const new({
-    required this.line,
-    this.style = ChatListStyle.compact,
-    this.showName = true,
-    this.platform = '',
-    this.emotes = EmoteTable.empty,
-    this.onActions,
-    this.onCopy,
-    this.tag,
-    this.userMark,
-    this.giftRoom = GiftLineRoom.none,
-    this.giftValueInYuan = false,
-    this.sizing = ChatSizing.standard,
-    super.key,
-  });
-
-  /// The line.
-  final ChatLine line;
-
-  /// The room's platform ([SiteIds]): Douyu's levels have their own colours.
-  final String platform;
-
-  /// A mark before the name (the local interaction's "本地", U.2k).
-  final Widget? tag;
-
-  /// A stable sender mark supplied by the window-wide cached index.
-  final MarkedChatUser? userMark;
-
-  /// Compact line or card.
-  final ChatListStyle style;
-
-  /// Whether the line names its sender (the `showChatNames` setting).
-  final bool showName;
-
-  /// The platform's emoticons.
-  final EmoteTable emotes;
-
-  /// Opens copy and block (long press, right click).
-  final VoidCallback? onActions;
-
-  /// Copies the message (double tap).
-  final VoidCallback? onCopy;
-
-  /// The room's platform and streamer, for a gift line (A08.11).
-  final GiftLineRoom giftRoom;
-
-  /// A gift line writes its value in yuan ("礼物价值换算成元", A08.12).
-  final bool giftValueInYuan;
-
-  /// The list's text size and spacing ("列表文字大小", "行间距", A08.15):
-  /// the text, the marks and the gaps of every kind of line but the system
-  /// label's words.
-  final ChatSizing sizing;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final body = sizing.text(theme.textTheme.bodyLarge?.regular);
-    // U.2k c10: a local danmaku or gift has its own line; both keep the
-    // long press, right click and double tap (3.x; the gift's since A08.13).
-    if (line.message case final message? when message.isLocal) {
-      final local = LocalChatLine(message: message, showName: showName, sizing: sizing, merged: line.revision > 0);
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onLongPress: onActions,
-        onSecondaryTap: onActions,
-        onDoubleTap: onCopy,
-        child: local,
-      );
-    }
-    switch (line.kind) {
-      case ChatLineKind.system:
-        // U.2a change 10: a small grey label in the middle; it keeps its
-        // small size (a label, not a message), only its gap follows.
-        return Padding(
-          key: const ValueKey('live-play-system-line'),
-          padding: EdgeInsets.symmetric(vertical: sizing.gap(4)),
-          child: Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                child: Text(
-                  line.text,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.regular.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ),
-            ),
-          ),
-        );
-      case ChatLineKind.notice:
-        return Container(
-          margin: EdgeInsets.symmetric(vertical: sizing.gap(3)),
-          padding: EdgeInsets.symmetric(horizontal: 8, vertical: sizing.gap(4)),
-          decoration: BoxDecoration(color: scheme.secondaryContainer, borderRadius: BorderRadius.circular(6)),
-          child: Row(
-            children: [
-              Icon(AppIcons.chatNotice, size: 16 * sizing.scaleIn(theme), color: scheme.onSecondaryContainer),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(line.text, style: body?.copyWith(color: scheme.onSecondaryContainer)),
-              ),
-            ],
-          ),
-        );
-      case ChatLineKind.gift:
-        // A08.11: one gift line for every platform (gift_line.dart).
-        return giftLineOf(
-          line,
-          style: style,
-          showName: showName,
-          room: giftRoom,
-          lead: _lead(Theme.of(context), line.message!),
-          valueInYuan: giftValueInYuan,
-          sizing: sizing,
-          onActions: onActions,
-          onCopy: onCopy,
-        );
-      case ChatLineKind.superChat:
-        final superChat = line.superChat!;
-        final background = parsePlatformColor(superChat.backgroundColor) ?? scheme.tertiaryContainer;
-        final ink = InkOnColor.on(background);
-        final name = showName ? superChat.userName.trim() : '';
-        return Container(
-          key: const ValueKey('live-play-super-chat-line'),
-          margin: EdgeInsets.symmetric(vertical: sizing.gap(3)),
-          padding: EdgeInsets.symmetric(horizontal: 8, vertical: sizing.gap(4)),
-          decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(6)),
-          child: Text.rich(
-            TextSpan(
-              children: [
-                // The card's own ink: the name role's weight, not its colour.
-                if (name.isNotEmpty) TextSpan(text: '$name · ', style: ChatText.name(theme, ink, sizing)),
-                TextSpan(
-                  text: '${superChatPrice(superChat)}${ChatText.nameEnd}',
-                  style: ChatText.name(theme, ink, sizing),
-                ),
-                TextSpan(
-                  text: superChat.message,
-                  style: body?.copyWith(color: ink),
-                ),
-              ],
-            ),
-          ),
-        );
-      case ChatLineKind.chat:
-        final message = line.message!;
-        final text = style == ChatListStyle.card ? _card(context, message) : _compact(context, message);
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onLongPress: onActions,
-          onSecondaryTap: onActions,
-          onDoubleTap: onCopy,
-          child: text,
-        );
-    }
-  }
-
-  /// G5: what comes before the name, in one order on both styles.
-  List<InlineSpan> _lead(ThemeData theme, LiveMessage message, [Color? background]) => [
-    if (userMark case final mark?)
-      TextSpan(
-        text: '★ ',
-        style: ChatText.name(
-          theme,
-          _readableOn(userMarkColor(mark, theme.colorScheme), background ?? theme.colorScheme.surface),
-          sizing,
-        )?.copyWith(fontWeight: FontWeight.w700),
-      ),
-    if (tag case final mark?) ...[chatInline(mark), const TextSpan(text: ' ')],
-    // B-16 (E06.2 c3): a PK partner room's viewer, in the block of "本地".
-    if (message.isFromOtherRoom)
-      chatInline(
-        ChatChip(
-          key: const ValueKey('live-play-chat-other-room'),
-          text: i18n('danmaku_other_room'),
-          background: theme.colorScheme.tertiaryContainer,
-          style: ChatChip.styleOf(theme, sizing)?.copyWith(color: theme.colorScheme.onTertiaryContainer),
-        ),
-      ),
-    if (showName) ...[
-      ..._badges(theme, message),
-      ..._fans(theme, message, background ?? theme.colorScheme.surface),
-      ..._level(theme, message, background ?? theme.colorScheme.surface),
-    ],
-  ];
-
-  /// B-14 (E06.2 c2): the platform's badges before the name, in its order.
-  List<InlineSpan> _badges(ThemeData theme, LiveMessage message) => [
-    for (final (index, badge) in message.badges.indexed)
-      if (badge.url.trim().isNotEmpty)
-        chatInline(
-          ChatBadge(
-            key: ValueKey('live-play-chat-badge-$index'),
-            url: badge.url.trim(),
-            height: ChatBadge.height * sizing.scaleIn(theme),
-          ),
-        ),
-  ];
-
-  /// B06 c2: the fan medal ("粉丝牌 等级"), in the same block as the other
-  /// marks (A08.10 G5). The shared [FanBadgeView] owns the drawing; this line
-  /// supplies the site's native colours or level palette.
-  List<InlineSpan> _fans(ThemeData theme, LiveMessage message, Color background) {
-    final fans = message.fansName.trim();
-    if (fans.isEmpty) return const [];
-    final level = message.fansLevel.trim();
-    final levelNumber = int.tryParse(level);
-    final dark = theme.brightness == Brightness.dark;
-    final tierColor = platform == SiteIds.douyu
-        ? douyuFanBadgeColor(levelNumber ?? 0, dark: dark)
-        : platform == SiteIds.huya
-        ? huyaFanBadgeColor(levelNumber ?? 0, dark: dark)
-        : null;
-    return [
-      chatInline(
-        FanBadgeView(
-          chipKey: const ValueKey('live-play-chat-fans'),
-          theme: theme,
-          sizing: sizing,
-          name: fans,
-          level: level,
-          nativeColors: message.fansColors,
-          color: tierColor,
-          look: platform == SiteIds.douyu || platform == SiteIds.huya ? FanBadgeLook.tinted : FanBadgeLook.gradient,
-          background: background,
-        ),
-      ),
-    ];
-  }
-
-  /// Douyu's sender level before the name (3.x `DanmakuItem`): "Lv.N" in the
-  /// level's colour; nothing on other platforms.
-  List<InlineSpan> _level(ThemeData theme, LiveMessage message, Color background) {
-    final level = message.userLevel.trim();
-    if (platform != SiteIds.douyu || level.isEmpty) return const [];
-    final color = _readableOn(
-      douyuUserLevelColor(int.tryParse(level) ?? 0, dark: theme.brightness == Brightness.dark),
-      background,
-    );
-    final style = sizing.piece(
-      theme.textTheme.labelSmall?.copyWith(fontSize: 11, height: 1.2, fontWeight: FontWeight.w600, color: color),
-      theme,
-    );
-    return [TextSpan(text: 'Lv.$level ', style: style)];
-  }
-
-  /// The name ("用户名：") in the name role, or nothing.
-  List<InlineSpan> _name(ThemeData theme, LiveMessage message, Color background) {
-    final name = message.userName.trim();
-    if (!showName || name.isEmpty) return const [];
-    return [
-      TextSpan(
-        text: '$name${ChatText.nameEnd}',
-        style: ChatText.name(
-          theme,
-          userMark == null
-              ? chatNameInk(message, background, theme.colorScheme)
-              : _readableOn(userMarkColor(userMark!, theme.colorScheme), background),
-          sizing,
-        ),
-      ),
-    ];
-  }
-
-  /// What was said, with the platform's emoticons, in the content role.
-  InlineSpan _words(ThemeData theme) => chatInline(
-    EmoteText(line.segments(emotes), style: ChatText.content(theme, sizing: sizing)),
-    alignment: PlaceholderAlignment.baseline,
-    baseline: TextBaseline.alphabetic,
-  );
-
-  /// U.2a change 11, A08.10: "用户名：" in the name role (readable on the
-  /// panel's surface, B08), then the message in the content role.
-  Widget _compact(BuildContext context, LiveMessage message) {
-    final theme = Theme.of(context);
-    return Padding(
-      key: const ValueKey('live-play-chat-line'),
-      padding: EdgeInsets.symmetric(vertical: sizing.gap(4)),
-      child: Text.rich(
-        TextSpan(
-          children: [..._lead(theme, message), ..._name(theme, message, theme.colorScheme.surface), _words(theme)],
-        ),
-      ),
-    );
-  }
-
-  /// 3.x `DanmakuItem`, on the theme's surfaces instead of fixed white.
-  /// With the sender's avatar (B06 c2: Bilibili's `user.base.face`) the
-  /// avatar takes the dot's place. The dot keeps the message's colour; the
-  /// name and the words take the same roles as the compact line (A08.10).
-  Widget _card(BuildContext context, LiveMessage message) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final ground = scheme.surfaceContainerLowest;
-    final dot = chatNameColor(message.color, ground) ?? scheme.onSurface;
-    final name = message.userName.trim();
-    final avatar = switch (message.data) {
-      DanmakuSender(:final avatar) when showName && avatar.isNotEmpty => avatar,
-      _ => '',
-    };
-    // A08.15 c3: the dot and the avatar grow with the list's text size, not
-    // with the system's (as before); the dot sits on a first line of that
-    // size and spacing (6 from the top at the theme's).
-    final scale = sizing.scaleIn(theme);
-    final dotSize = 8 * scale;
-    final words = ChatText.content(theme, sizing: sizing);
-    final first = (words?.fontSize ?? 14) * (words?.height ?? 1.5);
-    return Padding(
-      key: const ValueKey('live-play-chat-card'),
-      padding: EdgeInsets.symmetric(horizontal: 8, vertical: sizing.gap(4)),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: ground,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: scheme.outlineVariant, width: 0.5),
-        ),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 12, vertical: sizing.gap(8)),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (avatar.isEmpty)
-                Container(
-                  key: const ValueKey('live-play-chat-dot'),
-                  width: dotSize,
-                  height: dotSize,
-                  margin: EdgeInsets.only(top: math.max(0, ((first - dotSize) / 2).floorToDouble()), right: 10),
-                  decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-                )
-              else
-                Padding(
-                  key: const ValueKey('live-play-chat-avatar'),
-                  padding: const EdgeInsets.only(right: 8),
-                  child: CommonAvatar(avatarUrl: avatar, radius: 12 * scale, fallbackName: name),
-                ),
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [..._lead(theme, message, ground), ..._name(theme, message, ground), _words(theme)],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A badge the platform shows before a sender's name (B-14: 17LIVE's
-/// prefix, attendance and level pictures; E06.2 c2): [height] high at its
-/// own width, through the app's image cache. Nothing, and no gap, while it
-/// loads or when it fails.
-class ChatBadge extends StatelessWidget {
-  /// Creates the badge of [url], [height] high (the list's text size makes
-  /// it larger or smaller, A08.15 c3).
-  const new({required this.url, double height = ChatBadge.height, super.key}) : size = height;
-
-  /// The picture's address.
-  final String url;
-
-  /// This badge's height.
-  final double size;
-
-  /// The badge's height at the theme's text size.
-  static const double height = 16;
-
-  /// The gap after a badge that loaded.
-  static const double gap = 4;
-
-  Widget _picture(ImageProvider provider, int decoded) => Image(
-    image: ResizeImage(provider, height: decoded),
-    height: size,
-    fit: BoxFit.contain,
-    excludeFromSemantics: true,
-    gaplessPlayback: true,
-    frameBuilder: (context, child, frame, _) => frame == null
-        ? const SizedBox.shrink()
-        : Padding(
-            padding: const EdgeInsets.only(right: gap),
-            child: child,
-          ),
-    errorBuilder: (_, _, _) => const SizedBox.shrink(),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final decoded = (size * MediaQuery.devicePixelRatioOf(context)).round();
-    final inherited = LiveUiScope.of(context);
-    return ValueListenableBuilder<int>(
-      valueListenable: imageCacheEpoch,
-      builder: (context, epoch, _) {
-        final manager = AppImageCache.manager;
-        if (manager == null) return _picture(chatBadgeImage(url), decoded);
-        return LiveUiScope(
-          // Standalone chat tests/widgets may not have the app's outer scope.
-          // Bind all image dependencies together; a replacement non-owned
-          // manager must clear a factory belonging to the previous manager.
-          config: LiveUiConfig(
-            strings: inherited.strings,
-            loadingStyle: inherited.loadingStyle,
-            loadingColor: inherited.loadingColor,
-            imageCacheManager: manager,
-            imageHeaders: networkImageHeaders,
-            imageRequestFactory: AppImageCache.imageRequestFactory,
-            imageCacheEpoch: epoch,
-          ),
-          child: LiveNetworkImage(
-            url: url,
-            memCacheHeight: decoded,
-            fit: BoxFit.contain,
-            placeholder: (_) => const SizedBox.shrink(),
-            error: (_) => const SizedBox.shrink(),
-            imageBuilder: (_, provider) => _picture(provider, decoded),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// The picture of a chat badge at [url]: the app's image cache (its proxy
-/// and headers) when it is installed, else a plain request.
-ImageProvider chatBadgeImage(String url) => switch (AppImageCache.manager) {
-  final manager? => CachedNetworkImageProvider(url, cacheManager: manager, headers: networkImageHeaders(url)),
-  null => NetworkImage(url, headers: networkImageHeaders(url)),
-};
-
-/// A colour the platform sent as `#RRGGBB` or `AARRGGBB`, or null.
-Color? parsePlatformColor(String text) {
-  final hex = text.trim().replaceFirst('#', '');
-  final value = int.tryParse(hex.length == 6 ? 'FF$hex' : hex, radix: 16);
-  return value == null ? null : Color(value);
-}
-
-/// The price as shown (D07.2, `superChatPriceLabel`): the platform's text,
-/// else the number in the platform's unit in the app's words ("30 元",
-/// "1000 六币"; [giftUnitText]), else the bare number. 3.x wrote `￥price`
-/// for every platform, though only Bilibili, Douyu and Huya count yuan.
-String superChatPrice(LiveSuperChatMessage superChat) =>
-    superChatPriceLabel(superChat.price, superChat.unit, superChat.priceText, unitText: giftUnitText);
-
-/// The chat list's state before its first message, and with the danmaku
-/// display off (docs/A-界面设计/A08-弹幕界面/A08.1-弹幕列表和弹幕设置页 c2, c3): an icon or a spinner, a line,
-/// a reason and at most one button.
-class ChatListState extends StatelessWidget {
-  /// Creates the state.
-  const new({
-    required this.title,
-    this.subtitle,
-    this.icon,
-    this.busy = false,
-    this.action,
-    this.actionIcon,
-    this.onAction,
-    super.key,
-  });
-
-  /// The line.
-  final String title;
-
-  /// The reason, or what still works.
-  final String? subtitle;
-
-  /// The icon.
-  final IconData? icon;
-
-  /// A spinner instead of the icon.
-  final bool busy;
-
-  /// The button's words.
-  final String? action;
-
-  /// The button's icon.
-  final IconData? actionIcon;
-
-  /// The button.
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (busy)
-              const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 3))
-            else if (icon != null)
-              Icon(icon, size: 32, color: scheme.onSurfaceVariant),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              key: const ValueKey('live-play-chat-state-title'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleSmall?.emphasis.copyWith(fontSize: 15, color: scheme.onSurface),
-            ),
-            if (subtitle case final text?) ...[
-              const SizedBox(height: 6),
-              Text(
-                text,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
-              ),
-            ],
-            if (action != null && onAction != null) ...[
-              const SizedBox(height: 14),
-              FilledButton.tonalIcon(
-                key: const ValueKey('live-play-chat-state-action'),
-                onPressed: onAction,
-                icon: actionIcon == null ? null : Icon(actionIcon, size: 18),
-                label: Text(action!),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The chat area of a room that is not on air (docs/A-界面设计/A07-直播间界面/A07.7-直播间的状态 c7): the
-/// streamer's announcement when the platform gave one (folded to three
-/// lines, "展开" shows it all), and "开播后这里显示弹幕".
-class RoomNoticeState extends StatefulWidget {
-  /// Creates the area for [room].
-  const new({required this.room, super.key});
-
-  /// The room.
-  final LiveRoom room;
-
-  @override
-  State<RoomNoticeState> createState() => _RoomNoticeStateState();
-}
-
-class _RoomNoticeStateState extends State<RoomNoticeState> {
-  bool _open = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final notice = (widget.room.notice ?? widget.room.introduction ?? '').trim();
-    return ListView(
-      key: const ValueKey('live-play-chat-offline'),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      children: [
-        if (notice.isNotEmpty) ...[
-          DecoratedBox(
-            decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(12)),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    i18n('live_play_info_notice'),
-                    style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    platformNotice(notice),
-                    key: const ValueKey('live-play-offline-notice'),
-                    maxLines: _open ? null : 3,
-                    overflow: _open ? null : TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.regular.copyWith(fontSize: 14, height: 1.5),
-                  ),
-                  if (!_open)
-                    TextButton(
-                      key: const ValueKey('live-play-offline-notice-more'),
-                      style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 40)),
-                      onPressed: () => setState(() => _open = true),
-                      child: Text(i18n('live_play_details_expand')),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
-        Center(
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: scheme.surfaceContainer, borderRadius: BorderRadius.circular(12)),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-              child: Text(
-                i18n('live_play_chat_after_live'),
-                style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }

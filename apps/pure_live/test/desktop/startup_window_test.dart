@@ -44,4 +44,43 @@ void main() {
     expect(calls.indexOf('layoutReady'), greaterThan(calls.indexOf('restore-finished')));
     expect(ready, isTrue);
   });
+
+  test('#281: Windows startup settles TitleBarStyle.hidden before restoring geometry and showing', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final messages = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <String>[];
+    messages.setMockMethodCallHandler(const MethodChannel('pure_live/window_startup'), (call) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(() => messages.setMockMethodCallHandler(const MethodChannel('pure_live/window_startup'), null));
+
+    await restoreStartupWindow(
+      const AppWindowOptions(titleBarStyle: TitleBarStyle.hidden),
+      () async => calls.add('restore'),
+      prepare: (_) async => calls.add('prepare'),
+      settleFrameStyle: () async => calls.add('settleFrameStyle'),
+    );
+
+    expect(calls, ['prepare', 'settleFrameStyle', 'restore', 'layoutReady']);
+  });
+
+  test('#281: restoreStartupWindow tolerates missing startup channel in test embedders', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('pure_live/window_startup'),
+      null,
+    );
+
+    var restored = false;
+    await restoreStartupWindow(
+      const AppWindowOptions(),
+      () async => restored = true,
+      prepare: (_) async {},
+      settleFrameStyle: () async {},
+    );
+    expect(restored, isTrue);
+  });
 }

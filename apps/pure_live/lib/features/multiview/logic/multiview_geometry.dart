@@ -2,12 +2,24 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
+import 'package:pure_live/features/multiview/logic/multiview_overlay.dart';
+
+/// Memory threshold at or below which multi-view is capped to two cells.
+const int multiviewLowMemoryBytes = 2 * 1024 * 1024 * 1024;
+
+/// Memory threshold at or below which multi-view is capped to four cells.
+const int multiviewModerateMemoryBytes = 4 * 1024 * 1024 * 1024;
 
 /// The most cells this device decodes at once (UI_PLAN §9.3: the multi-view's
-/// cells follow what the device can do). Phones keep four, the size of
-/// every layout (3.x); desktops get 3.x's nine with eight processors or
-/// more, six with six or seven, and four below that.
-int multiviewMaxCells({required bool mobile, required int processors}) {
+/// cells follow what the device can do). Devices with at most 2 GiB RAM cap at
+/// two cells and devices with at most 4 GiB RAM cap at four cells; phones keep
+/// four, the size of every layout (3.x); desktops get 3.x's nine with eight
+/// processors or more, six with six or seven, and four below that.
+int multiviewMaxCells({required bool mobile, required int processors, int? totalMemoryBytes}) {
+  if (totalMemoryBytes != null && totalMemoryBytes > 0) {
+    if (totalMemoryBytes <= multiviewLowMemoryBytes) return MultiviewLayout.dual.capacity;
+    if (totalMemoryBytes <= multiviewModerateMemoryBytes) return MultiviewLayout.focus.capacity;
+  }
   if (mobile) return MultiviewLayout.focus.capacity;
   if (processors >= 8) return MultiviewController.desktopMaxCells;
   if (processors >= 6) return 6;
@@ -52,9 +64,32 @@ final class WallGeometry {
     double height = double.infinity,
     double gap = 3,
     double padding = 3,
+    bool fillAvailable = false,
   }) {
     if (layout == MultiviewLayout.focus) {
-      return WallGeometry.focus(width: width, height: height, gap: gap, padding: padding);
+      final fitted = WallGeometry.focus(width: width, height: height, gap: gap, padding: padding);
+      if (!fillAvailable || !height.isFinite) return fitted;
+      final innerWidth = math.max<double>(0, width - padding * 2);
+      final innerHeight = math.max<double>(0, height - padding * 2);
+      if (fitted.railVertical) {
+        final mainWidth = math.max<double>(0, innerWidth - gap) * 3 / 4;
+        final railWidth = math.max<double>(0, innerWidth - gap - mainWidth);
+        return WallGeometry(
+          size: Size(width, height),
+          cells: [Rect.fromLTWH(padding, padding, mainWidth, innerHeight)],
+          rail: Rect.fromLTWH(padding + mainWidth + gap, padding, railWidth, innerHeight),
+          railVertical: true,
+          railExtent: (innerHeight + gap) / 3,
+        );
+      }
+      final mainHeight = math.max<double>(0, innerHeight - gap) * 3 / 4;
+      final railHeight = math.max<double>(0, innerHeight - gap - mainHeight);
+      return WallGeometry(
+        size: Size(width, height),
+        cells: [Rect.fromLTWH(padding, padding, innerWidth, mainHeight)],
+        rail: Rect.fromLTWH(padding, padding + mainHeight + gap, innerWidth, railHeight),
+        railExtent: (innerWidth + gap) / 3,
+      );
     }
     final shapes = switch (layout) {
       MultiviewLayout.single => const [(1, 1)],
@@ -63,6 +98,24 @@ final class WallGeometry {
       MultiviewLayout.vertical => const [(1, 4)],
       _ => const [(2, 2)],
     };
+    if (fillAvailable && height.isFinite) {
+      final (columns, rows) = shapes.first;
+      final cellWidth = math.max<double>(0, (width - padding * 2 - gap * (columns - 1)) / columns);
+      final cellHeight = math.max<double>(0, (height - padding * 2 - gap * (rows - 1)) / rows);
+      return WallGeometry(
+        size: Size(width, height),
+        cells: [
+          for (var row = 0; row < rows; row++)
+            for (var column = 0; column < columns; column++)
+              Rect.fromLTWH(
+                padding + column * (cellWidth + gap),
+                padding + row * (cellHeight + gap),
+                cellWidth,
+                cellHeight,
+              ),
+        ],
+      );
+    }
     (double, int, int)? best;
     for (final (columns, rows) in shapes) {
       final byWidth = (width - padding * 2 - gap * (columns - 1)) / columns;
@@ -159,4 +212,72 @@ final class WallGeometry {
     }
     return left.isFinite ? right - left : 0;
   }
+}
+
+/// One visible auxiliary, with a fixed-aspect bounded logical frame.
+final class MultiviewOverlayFrameGeometry {
+  /// Retains stable owner metadata separately from its display rectangle.
+  const new({required this.placement, required this.rect});
+
+  /// Original stable owner and effective configuration.
+  final MultiviewOverlayPlacement placement;
+
+  /// Contains a 16:9 rectangle, or a true 1:1 circle, inside the main frame.
+  final Rect rect;
+}
+
+/// Geometry only; no source, session, quality or audio mutation.
+final class MultiviewOverlayGeometry {
+  /// Creates a bounded overlay result.
+  const new({required this.main, required this.auxiliaries});
+
+  /// Size is a maximum two-axis box; actual frames always retain their shape
+  /// aspect. This does not stretch a portrait canvas into a portrait auxiliary.
+  factory of({required Rect mainRect, required MultiviewOverlayProjection projection}) {
+    if (!mainRect.isFinite || mainRect.isEmpty) {
+      return const MultiviewOverlayGeometry(main: Rect.zero, auxiliaries: []);
+    }
+    final result = <MultiviewOverlayFrameGeometry>[];
+    final owners = <int>{projection.mainCellId};
+    final anchors = <MultiviewOverlayAnchor>{};
+    for (final placement in projection.auxiliaries.take(5)) {
+      if (!owners.add(placement.cellId) || !anchors.add(placement.anchor)) continue;
+      final style = placement.style;
+      final scale = style.scale.isFinite ? style.scale.clamp(.10, .45) : .28;
+      final aspect = style.shape == MultiviewOverlayShape.circle ? 1.0 : cellAspect;
+      final boxWidth = mainRect.width * scale;
+      final boxHeight = mainRect.height * scale;
+      final width = math.min(boxWidth, boxHeight * aspect);
+      final height = width / aspect;
+      final requested = style.inset && style.margin.isFinite ? math.max(0, style.margin) : 0.0;
+      final margin = math.min(requested, math.min(mainRect.width, mainRect.height) * .06);
+      final left = switch (placement.anchor) {
+        MultiviewOverlayAnchor.topLeft || MultiviewOverlayAnchor.bottomLeft => mainRect.left + margin,
+        MultiviewOverlayAnchor.topRight || MultiviewOverlayAnchor.bottomRight => mainRect.right - margin - width,
+        MultiviewOverlayAnchor.center => mainRect.center.dx - width / 2,
+      };
+      final top = switch (placement.anchor) {
+        MultiviewOverlayAnchor.topLeft || MultiviewOverlayAnchor.topRight => mainRect.top + margin,
+        MultiviewOverlayAnchor.bottomLeft || MultiviewOverlayAnchor.bottomRight => mainRect.bottom - margin - height,
+        MultiviewOverlayAnchor.center => mainRect.center.dy - height / 2,
+      };
+      result.add(MultiviewOverlayFrameGeometry(placement: placement, rect: Rect.fromLTWH(left, top, width, height)));
+    }
+    result.sort((a, b) {
+      final aCenter = a.placement.anchor == MultiviewOverlayAnchor.center;
+      final bCenter = b.placement.anchor == MultiviewOverlayAnchor.center;
+      return aCenter == bCenter
+          ? a.placement.slotIndex.compareTo(b.placement.slotIndex)
+          : aCenter
+          ? 1
+          : -1;
+    });
+    return MultiviewOverlayGeometry(main: mainRect, auxiliaries: List.unmodifiable(result));
+  }
+
+  /// The same existing single-view frame, including its current fill policy.
+  final Rect main;
+
+  /// Paint order: distinct corners first, center last so it cannot be hidden.
+  final List<MultiviewOverlayFrameGeometry> auxiliaries;
 }

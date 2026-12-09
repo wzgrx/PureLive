@@ -20,6 +20,8 @@ class PortraitChatOverlay extends StatefulWidget {
     this.running = true,
     this.held = false,
     this.maxVisible = 6,
+    this.lifetime = const Duration(seconds: 8),
+    this.color,
     this.clearance = EdgeInsets.zero,
     this.emotes = EmoteTable.empty,
     this.markedUserColor,
@@ -47,6 +49,12 @@ class PortraitChatOverlay extends StatefulWidget {
   /// Further capped to six readable rows, independently of stream density.
   final int maxVisible;
 
+  /// Remote and local rows retain the legacy eight-second default.
+  final Duration lifetime;
+
+  /// Optional picture-in-picture text override.
+  final Color? color;
+
   /// Player bars and device safe areas kept clear.
   final EdgeInsets clearance;
 
@@ -61,11 +69,16 @@ class PortraitChatOverlay extends StatefulWidget {
 }
 
 /// Hit testing remains in the player's shared tap/long-press gesture chain.
-class PortraitChatOverlayState extends State<PortraitChatOverlay> implements DanmakuHitTarget {
+class PortraitChatOverlayState extends State<PortraitChatOverlay>
+    with WidgetsBindingObserver
+    implements DanmakuHitTarget {
   final List<_PortraitLine> _rows = [];
   StreamSubscription<LiveMessage>? _messages;
   StreamSubscription<LiveRetraction>? _retractions;
   Timer? _expiry;
+  int _generation = 0;
+  bool _foreground = true;
+  bool _ticking = true;
   Duration _media = Duration.zero;
   Duration _free = Duration.zero;
   LiveMessage? _pinned;
@@ -79,13 +92,33 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay> implements Dan
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground =
+        lifecycle == null || lifecycle == AppLifecycleState.resumed || lifecycle == AppLifecycleState.inactive;
     _listen();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _ticking = TickerMode.valuesOf(context).enabled;
+    _syncTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+    _syncTimer();
+  }
+
   void _listen() {
-    _messages = widget.messages.listen(_take);
+    final generation = ++_generation;
+    _messages = widget.messages.listen((message) {
+      if (generation == _generation) _take(message);
+    });
     _retractions = widget.retractions.listen((event) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _rows.removeWhere((row) => retracts(event, row.message));
         if (_pinned != null && retracts(event, _pinned!)) _pinned = null;
@@ -100,7 +133,9 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay> implements Dan
   }
 
   void _take(LiveMessage message) {
-    if (!mounted || !widget.visible || _held || (!widget.running && !message.isLocal)) return;
+    if (!mounted || !_foreground || !_ticking || !widget.visible || _held || (!widget.running && !message.isLocal)) {
+      return;
+    }
     final parts = _segments(message);
     if (EmoteText.plainText(parts).trim().isEmpty) return;
     final limit = widget.maxVisible.clamp(0, 6);
@@ -135,7 +170,13 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay> implements Dan
   }
 
   void _syncTimer() {
-    final active = widget.visible && !_held && _rows.any((row) => widget.running || row.message.isLocal);
+    final active =
+        mounted &&
+        _foreground &&
+        _ticking &&
+        widget.visible &&
+        !_held &&
+        _rows.any((row) => widget.running || row.message.isLocal);
     if (!active) {
       _expiry?.cancel();
       _expiry = null;
@@ -146,7 +187,7 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay> implements Dan
       _free += const Duration(seconds: 1);
       if (widget.running) _media += const Duration(seconds: 1);
       final before = _rows.length;
-      _rows.removeWhere((row) => _clock(row.message) - row.born >= const Duration(seconds: 8));
+      _rows.removeWhere((row) => _clock(row.message) - row.born >= widget.lifetime);
       if (_rows.length != before) setState(() {});
       _syncTimer();
     });
@@ -174,6 +215,9 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay> implements Dan
       }
     }
     _rows.removeWhere((row) => (row.text ??= EmoteText.plainText(row.parts ??= _segments(row.message))).trim().isEmpty);
+    if (oldWidget.lifetime != widget.lifetime) {
+      _rows.removeWhere((row) => _clock(row.message) - row.born >= widget.lifetime);
+    }
     final limit = widget.maxVisible.clamp(0, 6);
     if (_rows.length > limit) _rows.removeRange(0, _rows.length - limit);
     _syncTimer();
@@ -208,6 +252,8 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay> implements Dan
 
   @override
   void dispose() {
+    ++_generation;
+    WidgetsBinding.instance.removeObserver(this);
     _expiry?.cancel();
     unawaited(_messages?.cancel());
     unawaited(_retractions?.cancel());
@@ -224,8 +270,9 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay> implements Dan
           final left = math.max(12, padding.left + widget.clearance.left).toDouble();
           final bottom = math.max(padding.bottom, widget.clearance.bottom) + widget.look.bottomMargin + 12;
           final width = math.max(0, math.min(340, bounds.maxWidth * 0.82 - left - padding.right)).toDouble();
+          final availableHeight = math.max(0, bounds.maxHeight - bottom - math.max(padding.top, widget.clearance.top));
           final height = math
-              .max(0, math.min(320, bounds.maxHeight * math.min(0.36, widget.look.area.clamp(0.0, 1.0))))
+              .min(availableHeight, math.min(320, bounds.maxHeight * math.min(0.36, widget.look.area.clamp(0.0, 1.0))))
               .toDouble();
           final size = widget.look.fontSize.clamp(10.0, 32.0);
           final scale = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
@@ -309,7 +356,9 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay> implements Dan
                           data: MediaQuery.of(context).copyWith(textScaler: scale),
                           child: EmoteText(
                             parts,
-                            style: base?.copyWith(color: mark ?? Color.fromARGB(255, color.r, color.g, color.b)),
+                            style: base?.copyWith(
+                              color: widget.color ?? mark ?? Color.fromARGB(255, color.r, color.g, color.b),
+                            ),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             emoteScale: 1.2,

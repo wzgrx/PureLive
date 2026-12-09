@@ -12,11 +12,11 @@ import 'package:path/path.dart' as p;
 import 'package:pure_live/app/downloads.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/version/download_directory_dialog.dart';
-import 'package:pure_live/features/version/update_feed.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/platform/plugins.dart' show pickDownloadDirectory;
 import 'package:pure_live/platform/system_access.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/version/update_feed.dart';
 
 /// What the update download uses (replaced in tests): the downloader over
 /// the app's HTTP client, the folder, and how a finished file is opened.

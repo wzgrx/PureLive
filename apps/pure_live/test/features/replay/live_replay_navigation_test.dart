@@ -7,20 +7,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_danmaku/live_danmaku.dart';
+import 'package:live_net/live_net.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_vod/live_vod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/vod.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_list.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
+import 'package:pure_live/features/live_play/player/player_controls.dart';
 import 'package:pure_live/features/live_play/player/player_view.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/rooms/archive/archive_player_page.dart';
 import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
 
+import '../../qa_capture.dart';
 import '../../support.dart';
+import '../douyu_vod/vod_support.dart';
 import '../live_play/live_play_support.dart';
 import 'replay_test_support.dart' as replay;
 
@@ -35,6 +41,7 @@ Future<FakeEngine> page(
   bool landscape = false,
   bool returnReplay = false,
   bool remote = false,
+  bool webOrigin = false,
 }) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.android;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -47,18 +54,30 @@ Future<FakeEngine> page(
   final services = (await tester.runAsync(testServices))!;
   addTearDown(() => tester.runAsync(services.close));
   await tester.runAsync(loadStrings);
+  await prepareQaFonts(tester);
   if (remote) await tester.runAsync(() => services.store.settings.set(Settings.uiMode, 'tv'));
   final engine = FakeEngine();
   final router = GoRouter(
     routes: [
       GoRoute(
         path: '/',
-        builder: (_, _) => LivePlayPage(
-          route: RouteArgs(
-            RoutePath.kLivePlay,
-            arguments: LiveRoom(platform: SiteIds.bilibili, roomId: '6', nick: '测试主播'),
-          ),
-        ),
+        builder: (context, _) => webOrigin
+            ? Scaffold(
+                body: TextButton(
+                  onPressed: () => context.push('/native-archive'),
+                  child: const Text('Generated webpage'),
+                ),
+              )
+            : LivePlayPage(
+                route: RouteArgs(
+                  RoutePath.kLivePlay,
+                  arguments: LiveRoom(platform: SiteIds.bilibili, roomId: '6', nick: '测试主播'),
+                ),
+              ),
+      ),
+      GoRoute(
+        path: '/native-archive',
+        builder: (_, _) => ArchivePlayerPage(videoId: replay.archive.bvid, bilibiliVideo: replay.archive),
       ),
       GoRoute(
         path: RoutePath.kReplayArchives,
@@ -113,16 +132,262 @@ Future<FakeEngine> page(
     ),
   );
   await settle(tester);
+  if (webOrigin) {
+    await tester.tap(find.text('Generated webpage'));
+    await settle(tester);
+  }
   return engine;
 }
 
+Future<void> openCatalogEntry(WidgetTester tester) async {
+  final entry = find.byKey(const ValueKey('room-replay-entry'));
+  if (entry.evaluate().isEmpty) {
+    // #314 moved mobile portrait's replay action into the same details panel.
+    await tester.tap(find.byKey(const ValueKey('live-play-info')));
+    await settle(tester);
+  }
+  await tester.tap(entry);
+  await settle(tester);
+}
+
+bool _focusWithin(String key) {
+  var found = false;
+  FocusManager.instance.primaryFocus?.context?.visitAncestorElements((element) {
+    found = element.widget.key == ValueKey(key);
+    return !found;
+  });
+  return found;
+}
+
 void main() {
+  testWidgets('issue338 remote hold shows the true preview and seeks only on release', (tester) async {
+    final engine = await page(tester, remote: true, webOrigin: true);
+    tester.view.physicalSize = const Size(960, 540);
+    await settle(tester);
+    final controller = tester.widget<RoomPlayer>(find.byType(RoomPlayer)).controller;
+    final archive = controller.archive!;
+    await archive.seek(const Duration(seconds: 60));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 5));
+    final count = engine.seeks.length;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsOneWidget);
+    expect(find.byKey(const ValueKey('vod-seek')).hitTestable(), findsOneWidget);
+    expect(engine.seeks.length, count, reason: 'A held remote previews without decoding on every repeat');
+    await captureQaFrame(tester, 'issue338-held-preview');
+    for (var i = 0; i < 7; i++) {
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+    }
+    expect(engine.seeks.length, count);
+    final target = tester.widget<Text>(find.byKey(const ValueKey('archive-preview-clock'))).data;
+    expect(target, isNot('01:10'));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    await settle(tester);
+    expect(engine.seeks.length, count + 1);
+    expect(engine.seeks.last, greaterThan(const Duration(seconds: 140)));
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsNothing);
+    final committed = engine.seeks.length;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsOneWidget);
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'pure_live/predictive_back',
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('backInvoked')),
+      (_) {},
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
+    await settle(tester);
+    expect(engine.seeks.length, committed, reason: 'Back cancels preview without a delayed or release seek');
+    expect(tester.getRect(find.byType(RoomPlayer)).size, const Size(960, 540));
+    expect(controller.isArchive, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('issue338 OK enters existing bottom controls and arrows navigate without seeking', (tester) async {
+    final strategy = FocusManager.instance.highlightStrategy;
+    FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(() => FocusManager.instance.highlightStrategy = strategy);
+    final engine = await page(tester, remote: true, webOrigin: true);
+    tester.view.physicalSize = const Size(960, 540);
+    await settle(tester);
+    final controller = tester.widget<RoomPlayer>(find.byType(RoomPlayer)).controller;
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(controller.session.state.status, PlaybackStatus.paused);
+    final focused = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<VideoIconButton>();
+    expect(focused?.key, const ValueKey('live-play-pause'));
+    await captureQaFrame(tester, 'issue338-bottom-control-focus');
+    final count = engine.seeks.length;
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await settle(tester);
+    expect(engine.seeks.length, count);
+    final next = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<VideoIconButton>();
+    expect(next?.key, isNot(const ValueKey('live-play-pause')));
+    expect(next, isNotNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'room playback keys');
+    expect(tester.getRect(find.byType(RoomPlayer)).size, const Size(960, 540));
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(tester);
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'pure_live/predictive_back',
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('backInvoked')),
+      (_) {},
+    );
+    await settle(tester);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'room playback keys');
+    expect(tester.getRect(find.byType(RoomPlayer)).size, const Size(960, 540));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('issue338 remote controls reach quality and fullscreen', (tester) async {
+    final engine = await page(tester, remote: true, webOrigin: true);
+    tester.view.physicalSize = const Size(960, 540);
+    await settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(tester);
+    final seeks = engine.seeks.length;
+    for (var i = 0; i < 16 && !_focusWithin('live-play-quality'); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+    }
+    expect(
+      _focusWithin('live-play-quality'),
+      isTrue,
+      reason: 'Remote must reach the real rendition picker; focus=${FocusManager.instance.primaryFocus?.debugLabel}',
+    );
+    expect(engine.seeks.length, seeks);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('live-play-quality-item-0')), findsOneWidget);
+    await captureQaFrame(tester, 'issue338-remote-quality-menu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    for (var i = 0; i < 12 && !_focusWithin('live-play-fullscreen'); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+    }
+    expect(_focusWithin('live-play-fullscreen'), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(tester.getRect(find.byType(RoomPlayer)).size, isNot(const Size(960, 540)));
+    expect(engine.seeks.length, seeks);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  for (final back in ['escape', 'remote', 'native']) {
+    testWidgets('issue338 $back Back closes episodes before fullscreen above a webpage origin', (tester) async {
+      await page(tester, remote: true, webOrigin: true);
+      tester.view.physicalSize = const Size(960, 540);
+      await settle(tester);
+      final controller = tester.widget<RoomPlayer>(find.byType(RoomPlayer)).controller;
+      final session = controller.session;
+      await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+      await settle(tester);
+      expect(find.byKey(const ValueKey('archive-catalog-panel')), findsOneWidget);
+      if (back == 'native') await captureQaFrame(tester, 'issue338-episodes-before-native-back');
+      if (back == 'native') {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'pure_live/predictive_back',
+          const StandardMethodCodec().encodeMethodCall(const MethodCall('backInvoked')),
+          (_) {},
+        );
+      } else if (back == 'remote') {
+        // A known physical carrier tests Flutter's logical GoBack handler;
+        // Android's real native Back channel is exercised separately.
+        await tester.sendKeyEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.escape);
+      } else {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      }
+      await settle(tester);
+      expect(find.byKey(const ValueKey('archive-catalog-panel')), findsNothing);
+      expect(controller.isArchive, isTrue);
+      expect(controller.session, same(session));
+      expect(tester.getRect(find.byType(RoomPlayer)).size, const Size(960, 540));
+      expect(find.text('Generated webpage'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 4));
+    });
+  }
+
+  testWidgets('issue311 actual room picture seeks through the shared player gesture stack', (tester) async {
+    final engine = await page(tester, returnReplay: true);
+    final controller = tester.widget<ChatList>(find.byType(ChatList).first).controller;
+    final session = controller.session;
+    await openCatalogEntry(tester);
+    await tester.tap(find.text('回放目录测试页'));
+    await settle(tester);
+    expect(controller.isArchive, isTrue);
+    tester.view.physicalSize = const Size(852, 393);
+    await settle(tester);
+    final opens = engine.opens.length;
+    final seeks = engine.seeks.length;
+    final picture = tester.getRect(find.byType(RoomPlayer));
+    final start = Offset(picture.left + picture.width * .35, picture.top + picture.height * .4);
+    final drag = await tester.startGesture(start);
+    await drag.moveBy(Offset(picture.width * .15, 2));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsOneWidget);
+    expect(engine.seeks.length, seeks);
+    await drag.up();
+    await tester.pump();
+    expect(engine.seeks.length, seeks + 1);
+    expect(controller.session, same(session));
+    expect(engine.opens.length, opens);
+    final cancel = await tester.startGesture(start);
+    await cancel.moveBy(Offset(-picture.width * .1, 2));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsOneWidget);
+    await cancel.cancel();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsNothing);
+    expect(engine.seeks.length, seeks + 1);
+    expect(controller.session, same(session));
+    expect(engine.opens.length, opens);
+    // A genuine two-touch zoom must cancel rather than commit replay scrubbing.
+    engine.emit(const EngineVideoSize(1280, 720));
+    await settle(tester);
+    final center = tester.getCenter(find.byType(RoomPlayer));
+    final one = await tester.startGesture(center - const Offset(35, 0), pointer: 71);
+    final two = await tester.startGesture(center + const Offset(35, 0), pointer: 72);
+    try {
+      await one.moveBy(const Offset(-35, 0));
+      await two.moveBy(const Offset(35, 0));
+      await tester.pump();
+    } finally {
+      await one.up();
+      await two.up();
+    }
+    await settle(tester);
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsNothing);
+    expect(engine.seeks.length, seeks + 1, reason: 'pinch cannot finish an old or new one-finger seek');
+    expect(controller.session, same(session));
+    expect(engine.opens.length, opens);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
   testWidgets('issue242: TV replay remote seeks, pauses and selects a segment on the same player', (tester) async {
     final engine = await page(tester, returnReplay: true, remote: true);
     final controller = tester.widget<ChatList>(find.byType(ChatList).first).controller;
     final session = controller.session;
-    await tester.tap(find.byKey(const ValueKey('room-replay-entry')));
-    await settle(tester);
+    await openCatalogEntry(tester);
     await tester.tap(find.text('回放目录测试页'));
     await settle(tester);
     final archive = controller.archive!;
@@ -173,8 +438,7 @@ void main() {
     final engine = await page(tester, returnReplay: true);
     final controller = tester.widget<ChatList>(find.byType(ChatList).first).controller;
     final session = controller.session;
-    await tester.tap(find.byKey(const ValueKey('room-replay-entry')));
-    await settle(tester);
+    await openCatalogEntry(tester);
     await tester.tap(find.text('回放目录测试页'));
     await settle(tester);
     expect(controller.isArchive, isTrue);
@@ -201,8 +465,7 @@ void main() {
       final engine = await page(tester);
       final controller = tester.widget<ChatList>(find.byType(ChatList).first).controller;
       expect(controller.session.state.status, PlaybackStatus.playing);
-      await tester.tap(find.byKey(const ValueKey('room-replay-entry')));
-      await settle(tester);
+      await openCatalogEntry(tester);
       expect(find.text('回放目录测试页'), findsOneWidget);
       expect(controller.session.state.status, PlaybackStatus.paused);
       await tester.tap(find.text('回放目录测试页'));
@@ -238,4 +501,173 @@ void main() {
     await settle(tester);
     debugDefaultTargetPlatformOverride = null;
   });
+
+  testWidgets('issue338 Douyu ArchivePlayerPage TV remote scrubs, focuses single-part episodes and rate panel', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view
+      ..physicalSize = const Size(960, 540)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final services = (await tester.runAsync(testServices))!;
+    addTearDown(() => tester.runAsync(services.close));
+    await tester.runAsync(loadStrings);
+    await prepareQaFonts(tester);
+    await tester.runAsync(() => services.store.settings.set(Settings.uiMode, 'tv'));
+
+    final engine = FakeEngine();
+    final baseDouyu = FakeVodSource(testSigner());
+    const douyuPrimary = DouyuVodVideo(
+      id: 'Replay0000000001',
+      title: '第一场录像',
+      authorId: 'Author0001',
+      authorName: '测试主播',
+      duration: Duration(hours: 2),
+    );
+    const douyuSecondary = DouyuVodVideo(
+      id: 'Replay0000000002',
+      title: '第二场录像',
+      authorId: 'Author0001',
+      authorName: '测试主播',
+      duration: Duration(hours: 1),
+    );
+    final douyu = _SinglePartDouyuSource(baseDouyu, douyuPrimary, douyuSecondary);
+    final recordings = [
+      ArchiveRecording(
+        douyuPrimary,
+        title: douyuPrimary.title,
+        cover: '',
+        date: douyuPrimary.publishedAt,
+        duration: douyuPrimary.duration,
+      ),
+      ArchiveRecording(
+        douyuSecondary,
+        title: douyuSecondary.title,
+        cover: '',
+        date: douyuSecondary.publishedAt,
+        duration: douyuSecondary.duration,
+      ),
+    ];
+    final previousToast = AppNavigator.toast;
+    AppNavigator.toast = (_) {};
+    addTearDown(() => AppNavigator.toast = previousToast);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appServicesProvider.overrideWithValue(services),
+          douyuVodProvider.overrideWithValue(douyu),
+          sitesProvider.overrideWithValue(
+            SiteRegistry({SiteIds.douyu: () => FakeSite(liveRoom(platform: SiteIds.douyu))}),
+          ),
+          danmakuProvider.overrideWithValue(DanmakuRegistry({SiteIds.douyu: FakeDanmaku.new})),
+          playbackSessionFactoryProvider.overrideWithValue(({config}) => fakeSession(engine)),
+        ],
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(navigationMode: NavigationMode.directional),
+            child: child!,
+          ),
+          home: ArchivePlayerPage(videoId: douyuPrimary.id, recordings: recordings),
+        ),
+      ),
+    );
+    await settle(tester);
+
+    final controller = tester.widget<RoomPlayer>(find.byType(RoomPlayer)).controller;
+    expect(controller.isArchive, isTrue);
+    final archive = controller.archive!;
+    expect(archive.duration, douyuPrimary.duration);
+
+    // High-speed seek clamps to video.duration even when engine reports zero duration.
+    expect(await archive.setRate(2), isTrue);
+    await archive.seek(const Duration(hours: 9));
+    await settle(tester);
+    expect(engine.seeks.last, douyuPrimary.duration);
+
+    await archive.seek(const Duration(seconds: 60));
+    await settle(tester);
+    final seeksBefore = engine.seeks.length;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsOneWidget);
+    for (var i = 0; i < 4; i++) {
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+    }
+    expect(engine.seeks.length, seeksBefore);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    await settle(tester);
+    expect(engine.seeks.length, seeksBefore + 1);
+    expect(engine.seeks.last, greaterThan(const Duration(seconds: 100)));
+
+    // Opening episodes panel on a single-part Douyu recording focuses a tile and Back closes panel first.
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('archive-catalog-panel')), findsOneWidget);
+    expect(
+      FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<ArchiveRecordingTile>(),
+      isNotNull,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('archive-catalog-panel')), findsNothing);
+    expect(tester.getRect(find.byType(RoomPlayer)).size, const Size(960, 540));
+
+    // Opening rate panel on TV gives D-pad autofocus to the active speed preset.
+    await tester.tap(find.byKey(const ValueKey('archive-rate')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('archive-rate-editor')), findsOneWidget);
+    expect(_focusWithin('archive-rate-2.0'), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('archive-rate-editor')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 4));
+  });
+}
+
+final class _SinglePartDouyuSource implements DouyuVodSource {
+  new(this._base, this._first, this._second);
+
+  final FakeVodSource _base;
+  final DouyuVodVideo _first;
+  final DouyuVodVideo _second;
+
+  @override
+  Future<DouyuVodPage> home({CancelToken? cancel}) => _base.home(cancel: cancel);
+
+  @override
+  Future<DouyuVodPage> search(
+    String keyword, {
+    bool replay = true,
+    int page = 1,
+    int limit = 20,
+    CancelToken? cancel,
+  }) => _base.search(keyword, replay: replay, page: page, limit: limit, cancel: cancel);
+
+  @override
+  Future<DouyuVodPage> author(String id, {bool replay = true, int page = 1, int limit = 10, CancelToken? cancel}) =>
+      _base.author(id, replay: replay, page: page, limit: limit, cancel: cancel);
+
+  @override
+  Future<DouyuVodDetail> detail(String id, {CancelToken? cancel}) async =>
+      DouyuVodDetail(video: id == _first.id ? _first : _second, signer: _base.signer);
+
+  @override
+  Future<List<DouyuVodVideo>> replaySegments(DouyuVodVideo video, {CancelToken? cancel}) async => [video];
+
+  @override
+  Future<List<DouyuVodQuality>> qualities(DouyuVodDetail detail, {CancelToken? cancel}) =>
+      _base.qualities(detail, cancel: cancel);
+
+  @override
+  Future<DouyuVodDanmakuChunk> danmaku(String id, Duration start, {CancelToken? cancel}) =>
+      _base.danmaku(id, start, cancel: cancel);
 }

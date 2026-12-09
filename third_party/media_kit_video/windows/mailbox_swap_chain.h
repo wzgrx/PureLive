@@ -53,7 +53,7 @@ class MailboxSwapChain final {
   // mpv_d3d11_fbo::tex.  Borrowed pointer, valid until the next
   // ProducerCommit() or Resize().  Producer thread only.
   ID3D11Texture2D* ProducerTexture() const {
-    return slots_[write_slot_].texture.Get();
+    return HasFailed() ? nullptr : slots_[write_slot_].texture.Get();
   }
 
   // Called from the producer thread after mpv_render_context_render returns.
@@ -63,6 +63,29 @@ class MailboxSwapChain final {
   // latest_completed_slot_ (release store).  This is the sole site that
   // advances latest_completed_slot_; ConsumerAcquire never touches the fence.
   bool ProducerCommit();
+
+  // Sticky submission/device failure is separate from a normal pending frame.
+  bool HasFailed() const { return FAILED(failure_.load(std::memory_order_acquire)); }
+  HRESULT FailureReason() const { return failure_.load(std::memory_order_acquire); }
+
+  // Returns true when |hr| indicates D3D11/DXGI device removal, reset, or hang.
+  static bool IsDeviceLostError(HRESULT hr);
+
+  // Transitions the mailbox to sticky failure when external device loss is
+  // detected (e.g. GetDeviceRemovedReason() != S_OK during rendering).
+  void MarkDeviceLost(HRESULT reason) { Fail(reason); }
+
+#if defined(MEDIA_KIT_VIDEO_TESTING)
+  using SignalHook = HRESULT (*)(ID3D11DeviceContext4*, ID3D11Fence*, uint64_t);
+  using CompletionHook = uint64_t (*)(ID3D11Fence*);
+  void SetFenceHooksForTesting(SignalHook signal, CompletionHook completion) {
+    signal_hook_ = signal;
+    completion_hook_ = completion;
+  }
+  uint32_t StateForTesting() const { return mailbox_state_.load(); }
+  int WriteSlotForTesting() const { return write_slot_; }
+  uint64_t WriteFenceValueForTesting() const { return slots_[write_slot_].fence_value; }
+#endif
 
   // Called from the consumer thread (Flutter GpuSurfaceTexture callback).
   // Returns the DXGI shared HANDLE of the most recent fence-confirmed frame.
@@ -77,6 +100,7 @@ class MailboxSwapChain final {
   // Returns the latest GPU-confirmed HANDLE without advancing mailbox state.
   // Safe to call before the consumer thread starts.
   HANDLE ReadHandleSnapshot() const {
+    if (HasFailed()) return nullptr;
     return slots_[latest_completed_slot_.load(std::memory_order_acquire)]
         .shared_handle;
   }
@@ -92,6 +116,13 @@ class MailboxSwapChain final {
 
   HRESULT AllocateSlots();
   void ReleaseSlots();
+  void Fail(HRESULT reason);
+  HRESULT SignalFence(ID3D11Fence* fence, uint64_t value);
+  uint64_t CompletedValue(ID3D11Fence* fence);
+#if defined(MEDIA_KIT_VIDEO_TESTING)
+  SignalHook signal_hook_ = nullptr;
+  CompletionHook completion_hook_ = nullptr;
+#endif
 
   struct TextureSlot {
     Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
@@ -100,6 +131,8 @@ class MailboxSwapChain final {
     uint64_t fence_value = 0;
   };
 
+  // Published handles remain allocated until the existing unregister boundary.
+  std::atomic<HRESULT> failure_{S_OK};
   ID3D11Device* device_ = nullptr;
   Microsoft::WRL::ComPtr<ID3D11DeviceContext4> context4_;
 

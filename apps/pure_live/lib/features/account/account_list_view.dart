@@ -70,9 +70,11 @@ class _AccountListViewState extends ConsumerState<AccountListView> {
   /// Checks [site]'s cookie online once per cookie value.
   Future<void> _check(String site, {bool again = false}) async {
     final platform = accountPlatformOf(site);
-    if (platform == null || platform.check != AccountCheckKind.online) return;
+    if (platform == null || (platform.check != AccountCheckKind.online && platform.check != AccountCheckKind.soop)) {
+      return;
+    }
     final cookie = _actions.cookieOf(site);
-    if (cookie.isEmpty) {
+    if (cookie.isEmpty || (platform.check == AccountCheckKind.soop && !SoopApi.hasAuthTicket(cookie))) {
       _checkedCookies.remove(site);
       _checks.remove(site);
       return;

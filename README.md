@@ -358,7 +358,7 @@
 | 哔哩哔哩 | 支持 | 支持 | 含未开播、主播 | 支持 | 扫码、网页、Cookie |
 | 斗鱼 | 支持 | 支持 | 含未开播、主播 | 支持 | 官方登录、Cookie（自动续期） |
 | 虎牙 | 支持 | 支持 | 直播中、主播 | 支持 | 官方登录、Cookie |
-| 抖音 | 支持 | 支持 | 直播中 | 支持 | 官方登录、Cookie |
+| 抖音 | 支持 | 支持 | 直播中；直搜可能需登录，访客分区兜底有限 | 支持 | 官方登录、Cookie |
 | 快手 | 支持 | 支持 | 含未开播、主播 | 支持 | 官方登录、Cookie |
 | YY | 支持 | 支持 | 直播中、主播 | 支持 | 官方登录、Cookie |
 | 网易CC | 支持 | — | 含未开播、主播 | 支持 | 官方登录、Cookie |
@@ -419,6 +419,8 @@
 | **iPhone、iPad** | iOS、iPadOS 15 及以上 | `…-ios-unsigned.ipa` 用 AltStore 或 SideStore 安装（自己的 Apple ID 签名，免费账号每 7 天续签）；装了 TrollStore 的设备用 `…-ios-trollstore.ipa`（iOS 14 及更早的设备 TrollStore 也能装上，但打不开：开发框架 Flutter 最低要 iOS 15） |
 
 Linux游客网页能力可选安装 WebKitGTK4.1（Debian/Ubuntu：`sudo apt install libwebkit2gtk-4.1-0`）。未安装时普通直播与应用启动保持可用，相关官网入口会给出能力提示。浏览器运行时不保证网站开放所有游客内容；平台风控、地区和登录限制仍按实际反馈。
+
+Linux文件与目录选择需要可用的用户会话D-Bus、`xdg-desktop-portal`以及桌面对应的后端（如GTK或KDE）。精简WSL/Xvfb环境需自行配置这些会话服务；相关接口见[XDG File Chooser](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html)与[后端配置](https://flatpak.github.io/xdg-desktop-portal/docs/portals.conf.html)。
 
 - Android 安装时如果提示“安装未知应用”，在弹出的设置里允许当前的浏览器或文件管理器即可。
 - Linux 版没有应用内网页登录（官方登录、哔哩哔哩网页登录），可以填写 Cookie，或在手机、Windows 上登录后用“设备同步”带过来。

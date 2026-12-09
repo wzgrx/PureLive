@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_ui/live_ui.dart';
@@ -5,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/dialogs/playback_info_panel.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
+import 'package:pure_live/routes/app_navigator.dart';
 
 import '../../support.dart';
 import 'live_play_support.dart';
@@ -167,5 +169,50 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 2));
     expect(reads, 1);
+  });
+
+  testWidgets('issue300: panel renders Wayland VO, hwdec fallback status and copies sanitized diagnostics', (
+    tester,
+  ) async {
+    final controller = controllerFor();
+    addTearDown(controller.dispose);
+    String? copied;
+    final previousToast = AppNavigator.toast;
+    AppNavigator.toast = (_) {};
+    addTearDown(() => AppNavigator.toast = previousToast);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+    const fallbackStats = PlaybackStats(
+      width: 1920,
+      height: 1080,
+      videoFormat: 'h264',
+      videoCodec: 'h264 (High)',
+      hardwareDecoder: 'no',
+      requestedHardwareDecoder: 'vaapi,auto-copy',
+      hardwareInterop: 'vaapi-egl',
+      videoOutput: 'libmpv',
+      gpuContext: 'wayland',
+      mpvVersion: 'mpv 0.41.0',
+    );
+    await pumpPanel(tester, controller, () async => fallbackStats);
+    expect(find.byKey(const ValueKey('playback-info-hwdec-diagnostics')), findsOneWidget);
+    expect(find.textContaining('libmpv'), findsOneWidget);
+    expect(find.textContaining('wayland'), findsOneWidget);
+    expect(find.textContaining('vaapi,auto-copy'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('playback-info-copy')));
+    await tester.pump();
+    expect(copied, isNotNull);
+    expect(copied, contains('libmpv'));
+    expect(copied, contains('wayland'));
+    expect(copied, contains('vaapi,auto-copy'));
+    expect(copied, contains('vaapi-egl'));
+    expect(copied, isNot(contains('https://')));
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

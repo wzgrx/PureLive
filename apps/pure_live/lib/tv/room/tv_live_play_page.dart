@@ -8,21 +8,24 @@ import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/bootstrap.dart';
 import 'package:pure_live/app/music_player.dart';
 import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/app/ui_mode.dart';
 import 'package:pure_live/features/live_play/dialogs/room_dialogs.dart' show sleepTimerMaxMinutes, sleepTimerPresets;
 import 'package:pure_live/features/live_play/layout/room_panel.dart';
 import 'package:pure_live/features/live_play/logic/background_playback.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/player/player_view.dart' show videoFits;
+import 'package:pure_live/features/live_play/player/video_frame_export.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_observer.dart';
-import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
+import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/user_marks.dart';
 import 'package:pure_live/shared/remote/playback_remote.dart';
 import 'package:pure_live/shared/remote/playback_target.dart';
@@ -35,34 +38,74 @@ import 'package:pure_live/shared/rooms/room_gain.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_rotation_dialog.dart';
 import 'package:pure_live/shared/rooms/timed_room_rotation.dart';
+import 'package:pure_live/tv/room/tv_chat_panel.dart';
 import 'package:pure_live/tv/room/tv_room_overlays.dart';
 import 'package:pure_live/tv/room/tv_room_settings_panel.dart';
 import 'package:pure_live/tv/room/tv_super_chat_panel.dart';
 import 'package:pure_live/tv/tv_navigation.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/wallpaper/tv_wallpaper_layer.dart';
+import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_focusable.dart';
 import 'package:pure_live/tv/widgets/tv_room_appointment.dart';
 import 'package:pure_live/tv/widgets/tv_room_dialog.dart';
 import 'package:pure_live/tv/widgets/tv_saved_queue_add.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
+import 'package:pure_live/tv/widgets/tv_video_frame_capture.dart';
 
 /// The player settings (M9) as the engine's configuration (the phone room's
-/// rule, M13.3).
-MpvEngineConfig tvEngineConfig(SettingsStore settings, {bool allowLiveRewind = true}) => MpvEngineConfig(
-  platform: mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux,
-  hardwareDecoding: settings.get(Settings.enableCodec),
-  customOutput: settings.get(Settings.customPlayerOutput),
-  videoOutputDriver: settings.get(Settings.videoOutputDriver),
-  hardwareDecoder: settings.get(Settings.videoHardwareDecoder),
-  audioOutputDriver: settings.get(Settings.audioOutputDriver),
-  androidCompatibility: settings.get(Settings.playerCompatMode),
-  rtxVideoSuperResolution: settings.get(Settings.enableRtxVsr),
-  volumeGainDb: settings.get(Settings.volumeBoostDb),
-  liveRewindEnabled: allowLiveRewind && settings.get(Settings.livePlayRewind),
-  liveRewindDiskMiB: settings.get(Settings.livePlayRewindMiB),
-);
+/// rule, M13.3). Native surfaces require an actual TV probe and explicit opt-in;
+/// multiview disables both native surface and separate-window modes.
+MpvEngineConfig tvEngineConfig(
+  SettingsStore settings, {
+  bool allowLiveRewind = true,
+  bool allowStandaloneWindow = true,
+  bool allowNativeSurfaceView = true,
+  bool television = false,
+  int concurrentCells = 1,
+  int? totalMemoryBytes,
+}) {
+  final platform = mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux;
+  final liveRewindEnabled = allowLiveRewind && settings.get(Settings.livePlayRewind);
+  final budget = MpvDemuxerBudget.forDevice(
+    totalMemoryBytes: totalMemoryBytes ?? deviceMemoryBytes,
+    android: platform == MpvPlatform.android,
+    concurrentCells: concurrentCells,
+    liveRewindEnabled: liveRewindEnabled,
+  );
+  return MpvEngineConfig(
+    platform: platform,
+    hardwareDecoding: settings.get(Settings.enableCodec),
+    customOutput: settings.get(Settings.customPlayerOutput),
+    standaloneWindow: allowStandaloneWindow && settings.get(Settings.standaloneMpvWindow),
+    videoOutputDriver:
+        !allowStandaloneWindow &&
+            (defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.linux)
+        ? 'libmpv'
+        : settings.get(Settings.videoOutputDriver),
+    hardwareDecoder: settings.get(Settings.videoHardwareDecoder),
+    audioOutputDriver: settings.get(Settings.audioOutputDriver),
+    androidCompatibility: settings.get(Settings.playerCompatMode),
+    androidSurfaceView:
+        allowNativeSurfaceView &&
+        television &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        settings.get(Settings.tvNativeSurfaceView) &&
+        settings.get(Settings.enableCodec) &&
+        (!settings.get(Settings.customPlayerOutput) || settings.get(Settings.videoHardwareDecoder) != 'no') &&
+        !settings.get(Settings.videoMirror) &&
+        (!settings.get(Settings.customPlayerOutput) || settings.get(Settings.videoOutputDriver) == 'mediacodec_embed'),
+    rtxVideoSuperResolution: settings.get(Settings.enableRtxVsr),
+    volumeGainDb: settings.get(Settings.volumeBoostDb),
+    liveRewindEnabled: liveRewindEnabled,
+    liveRewindDiskMiB: settings.get(Settings.livePlayRewindMiB),
+    demuxerMaxBytes: budget.demuxerMaxBytes,
+    demuxerMaxBackBytes: budget.demuxerMaxBackBytes,
+    cacheSecs: budget.cacheSecs,
+    demuxerReadaheadSecs: budget.demuxerReadaheadSecs,
+  );
+}
 
 /// The basic TV room (pure_live_TV `LivePlayPage` and `PlayerKeyScope`;
 /// arguments: [TvRoomArgs] or a lone `LiveRoom`).
@@ -117,7 +160,11 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
 
   final FocusNode _keys = FocusNode(debugLabel: 'tv room keys');
   final FocusNode _firstControl = FocusNode(debugLabel: 'tv room first control');
+  final FocusNode _captureFocus = FocusNode(debugLabel: 'tv room frame capture');
+  final _frameCapture = TvVideoFrameCaptureAction();
   final FocusNode _superChatFocus = FocusNode(debugLabel: 'tv room super chats');
+  final FocusNode _chatFocus = FocusNode(debugLabel: 'tv room complete chat');
+  bool _chatOpen = false;
   List<LiveRoom> _playlist = const [];
   int _index = 0;
   LiveRoomController? _controller;
@@ -128,7 +175,9 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   bool _rotationForeground = true;
   StreamSubscription<List<LiveRoom>>? _queueRotationEdits;
   StreamSubscription<PlaybackState>? _autoRoomStates;
+  StreamSubscription<bool>? _mirrorSubscription;
   PlaybackSession? _session;
+  MpvEngineConfig? _sessionConfig;
   final _retired = Completer<void>();
   final Set<Future<void>> _pendingRetirements = {};
   late final Future<void> _wallpaperReady;
@@ -242,13 +291,35 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     );
     liveRouteObserver.topPage.addListener(_syncAutoRoomSwitch);
     liveRouteObserver.openPopups.addListener(_syncAutoRoomSwitch);
+    _mirrorSubscription = ref
+        .read(storeProvider)
+        .settings
+        .watch(Settings.videoMirror)
+        .distinct()
+        .listen(_onVideoMirrorChanged);
     _open(_playlist[_index]);
+  }
+
+  static bool _sessionUsesAndroidSurfaceView(PlaybackSession? session, MpvEngineConfig? config) {
+    if (session == null || config == null || !config.useAndroidSurfaceView) return false;
+    final engine = session.engine;
+    return engine is! MpvEngine || engine.controller.usesAndroidSurfaceView;
+  }
+
+  void _onVideoMirrorChanged(bool mirrored) {
+    if (!mounted || !mirrored) return;
+    final room = _room;
+    if (room == null || !_sessionUsesAndroidSurfaceView(_session, _sessionConfig)) return;
+    // Native SurfaceView underlay cannot mirror MediaCodec pixels via View.setScaleX(-1f);
+    // reopen cleanly on Flutter's SurfaceProducer path so VideoReflection applies.
+    setState(() => _open(room));
   }
 
   void _open(LiveRoom room, {bool automatic = false}) {
     final audioOnly = automatic && (_controller?.audioOnly ?? false);
     _autoRoomSwitch?.setRoom(room, automatic: automatic);
-    TvWallpaperVideo.trackCleanup(_closeRoom());
+    final previousClose = _closeRoom();
+    TvWallpaperVideo.trackCleanup(previousClose);
     final site = ref.read(sitesProvider).maybeOf(room.platform);
     if (site == null) {
       _problem = i18n('platform_retired');
@@ -258,7 +329,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _shown?.value = room;
     final store = ref.read(storeProvider);
     final danmaku = ref.read(danmakuProvider);
-    final session = _session = ref.read(playbackSessionFactoryProvider)(config: tvEngineConfig(store.settings));
+    final config = _sessionConfig = tvEngineConfig(store.settings, television: ref.read(televisionDeviceProvider));
+    final session = _session = ref.read(playbackSessionFactoryProvider)(config: config);
     final controller = _controller = LiveRoomController(
       room: room,
       site: site,
@@ -279,8 +351,13 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _background = RoomBackgroundPolicy(controller: controller, settings: store.settings)..start();
     controller.addListener(_syncAutoRoomSwitch);
     _autoRoomStates = session.states.listen((_) => _syncAutoRoomSwitch());
+    // Wait for both wallpaper teardown and the previous room's hardware
+    // decoder/DispLink release (bounded) before starting the replacement room.
     unawaited(
-      _wallpaperReady.then((_) {
+      Future.wait<void>([
+        _wallpaperReady,
+        previousClose.catchError((Object _) {}).timeout(const Duration(milliseconds: 1500), onTimeout: () {}),
+      ]).then((_) {
         if (mounted && identical(_controller, controller)) unawaited(controller.start());
       }),
     );
@@ -308,6 +385,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
         !_panel &&
         !_settings &&
         !_superChatPanel &&
+        !_chatOpen &&
         (ModalRoute.isCurrentOf(context) ?? true) &&
         controller != null &&
         !controller.interruptionHeld &&
@@ -607,12 +685,13 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _controller = null;
     final session = _session;
     _session = null;
+    _sessionConfig = null;
     final pending = session?.waitForResourceRelease() ?? Future<void>.value();
     _pendingRetirements.add(pending);
     unawaited(
-      pending.then<void>((_) {
+      pending.catchError((Object _) {}).whenComplete(() {
         _pendingRetirements.remove(pending);
-      }, onError: (Object _, StackTrace _) {}),
+      }),
     );
     return pending;
   }
@@ -621,6 +700,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   void dispose() {
     _roomAreaVisit.dispose();
     _rotationLifecycle.dispose();
+    unawaited(_mirrorSubscription?.cancel());
+    _mirrorSubscription = null;
     unawaited(_queueRotationEdits?.cancel());
     _rotation.dispose();
     if (_remoteTarget case final target?) _remote?.unregister(target);
@@ -644,7 +725,10 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     );
     _keys.dispose();
     _firstControl.dispose();
+    _captureFocus.dispose();
+    _frameCapture.dispose();
     _superChatFocus.dispose();
+    _chatFocus.dispose();
     super.dispose();
   }
 
@@ -666,6 +750,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   /// Restarts the controls' timeout (a key or a choice in them).
   void _touch() {
     _hideControls?.cancel();
+    if (_frameCapture.busy) return;
     _hideControls = Timer(controlsTimeout, () {
       if (mounted && _controls) _hide();
     });
@@ -811,6 +896,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       return true;
     }
     if (key == 'back') return await AppNavigator.mouseBack();
+    if (_chatOpen) return false;
     if (_panel || _settings || _controls || _superChatPanel) {
       final focus = FocusManager.instance.primaryFocus;
       if (key == 'ok') {
@@ -849,6 +935,29 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     return true;
   }
 
+  Future<void> _showChatList() async {
+    final controller = _controller;
+    if (controller == null || _chatOpen) return;
+    _hideControls?.cancel();
+    setState(() => _chatOpen = true);
+    _syncAutoRoomSwitch();
+    try {
+      await showRoomPanelSheet(
+        context,
+        heightFactor: .85,
+        builder: (context, close) => TvChatPanel(controller: controller, onClose: close),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _chatOpen = false);
+        _showControls();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _chatFocus.context != null) _chatFocus.requestFocus();
+        });
+      }
+    }
+  }
+
   void _showSuperChats() {
     _hideControls?.cancel();
     setState(() {
@@ -865,16 +974,25 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   Future<void> _pickQuality() async {
     final controller = _controller;
     if (controller == null || controller.qualities.isEmpty) return;
+    final roomKey = controller.room.identityKey;
+    final qualities = controller.qualities;
     _hideControls?.cancel();
     final picked = await showTvChoice<int>(
       context,
       title: i18n('tv_quality'),
       current: controller.qualityIndex,
       options: [
-        for (final (index, quality) in controller.qualities.indexed) TvChoice(value: index, label: quality.quality),
+        for (final (index, quality) in qualities.indexed) TvChoice(value: index, label: quality.quality),
+        if (!controller.isArchive) TvChoice(value: -1, label: i18n('playback_reset_room_quality')),
       ],
     );
-    if (picked != null && picked != controller.qualityIndex) unawaited(controller.selectQuality(picked));
+    if (!mounted || !identical(controller, _controller) || controller.room.identityKey != roomKey) return;
+    if (picked == -1) {
+      unawaited(controller.resetQualityPreference());
+    } else if (picked != null && picked >= 0 && picked < qualities.length) {
+      final at = controller.qualities.indexWhere((quality) => quality.selectionId == qualities[picked].selectionId);
+      if (at >= 0) unawaited(controller.selectQuality(at));
+    }
     if (mounted && _controls) _touch();
   }
 
@@ -883,6 +1001,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     if (controller == null) return;
     final state = controller.session.state;
     if (state.lineCount < 2) return;
+    final roomKey = controller.room.identityKey;
+    final plan = controller.session.plan;
     final lines = PlaybackLineChoices(
       controller.session,
       detailed: ref.read(storeProvider).settings.get(Settings.playbackLineDetails),
@@ -896,10 +1016,53 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       options: [
         for (var index = 0; index < state.lineCount; index++)
           TvChoice(value: index, label: lines.name(index), description: lines.detailed ? lines.origins[index] : null),
+        if (!controller.isArchive) TvChoice(value: -1, label: i18n('playback_reset_room_line')),
       ],
     );
-    if (picked != null && picked != state.lineIndex) unawaited(controller.selectLine(picked));
+    if (!mounted || !identical(controller, _controller) || controller.room.identityKey != roomKey) return;
+    if (picked == -1) {
+      unawaited(controller.resetLinePreference());
+    } else if (picked != null && identical(controller.session.plan, plan)) {
+      unawaited(controller.selectLine(picked));
+    }
     if (mounted && _controls) _touch();
+  }
+
+  Future<void> _captureFrame() async {
+    final controller = _controller;
+    if (controller == null) return;
+    final session = controller.session;
+    final roomKey = controller.room.identityKey;
+    final broadcast = controller.room.broadcastId;
+    final index = _index;
+    final input = session.inputGeneration;
+    bool current() =>
+        mounted &&
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        identical(controller, _controller) &&
+        !controller.isDisposed &&
+        identical(session, _session) &&
+        index == _index &&
+        controller.room.identityKey == roomKey &&
+        controller.room.broadcastId == broadcast &&
+        !controller.switching &&
+        !controller.switchingLine &&
+        controller.stage == RoomStage.playing &&
+        session.inputGeneration == input;
+    _hideControls?.cancel();
+    final result = await _frameCapture.run(session: session, save: ref.read(videoFrameSaverProvider), current: current);
+    if (!mounted) return;
+    if (current()) {
+      showTvVideoFrameExportResult(result);
+      if (_controls) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (current() && _controls) {
+            restoreTvVideoFrameFocus(_captureFocus, _keys);
+          }
+        });
+      }
+    }
+    if (_controls) _touch();
   }
 
   Future<void> _pickGain() async {
@@ -934,6 +1097,17 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     if (mounted && _controls) _touch();
   }
 
+  Future<void> _switchToEmbeddedPlayback() async {
+    final room = _room;
+    if (!mounted || room == null) return;
+    await ref.read(storeProvider).settings.set(Settings.standaloneMpvWindow, false);
+    if (!mounted) return;
+    final current = _room;
+    if (current != null && current.hasSameIdentity(room)) {
+      setState(() => _open(current));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
@@ -944,9 +1118,11 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _hide();
       },
-      child: Scaffold(
-        backgroundColor: OnVideoColors.ground,
-        body: Focus(
+      child: ValueListenableBuilder<bool>(
+        valueListenable: AndroidSurfaceViewOverlay.active,
+        builder: (context, underlayActive, child) =>
+            Scaffold(backgroundColor: underlayActive ? OnVideoColors.clear : OnVideoColors.ground, body: child),
+        child: Focus(
           focusNode: _keys,
           autofocus: true,
           onKeyEvent: _onKey,
@@ -972,7 +1148,15 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                           _showControls();
                         }
                       },
-                      child: _Picture(key: ObjectKey(controller), controller: controller),
+                      child: _Picture(
+                        key: ObjectKey(controller),
+                        controller: controller,
+                        onSwitchEmbedded: () => unawaited(_switchToEmbeddedPlayback()),
+                        clearance: EdgeInsets.only(
+                          top: TvScale.of(context).px(_banner ? 110 : 12),
+                          bottom: TvScale.of(context).px(_controls ? 240 : 52),
+                        ),
+                      ),
                     ),
                     ListenableBuilder(
                       listenable: controller,
@@ -1031,11 +1215,21 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                                 unawaited(controller.load());
                               },
                               onList: _openPanel,
+                              onChat: watchSetting(ref, Settings.danmakuListEnabled)
+                                  ? () => unawaited(_showChatList())
+                                  : null,
+                              chatFocus: _chatFocus,
                               onSuperChat:
                                   watchSetting(ref, Settings.showFullscreenSuperChat) &&
                                       controller.superChats.isNotEmpty
                                   ? _showSuperChats
                                   : null,
+                              captureAction: _frameCapture,
+                              captureFocus: _captureFocus,
+                              onCapture: () => unawaited(_captureFrame()),
+                              onCaptureFocus: (focused) {
+                                if (focused) _touch();
+                              },
                               firstButton: _firstControl,
                             ),
                           ),
@@ -1082,9 +1276,11 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
 
 /// The picture and the flying danmaku.
 class _Picture extends ConsumerWidget {
-  const new({required this.controller, super.key});
+  const new({required this.controller, required this.clearance, required this.onSwitchEmbedded, super.key});
 
   final LiveRoomController controller;
+  final EdgeInsets clearance;
+  final VoidCallback onSwitchEmbedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1093,17 +1289,85 @@ class _Picture extends ConsumerWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        LiveVideoView(session: controller.session, fit: fit, mirrored: watchSetting(ref, Settings.videoMirror)),
-        DanmakuOverlay(
-          messages: controller.flying,
-          markedUserColor: watchMarkedVideoUsers(ref, controller.room.platform, Theme.of(context).colorScheme),
-          retractions: controller.retractions,
-          look: danmakuLookOf(ref),
-          visible: showDanmaku,
-          // D05.2: the room's "同屏最大弹幕条数".
-          maxVisible: watchSetting(ref, Settings.danmakuMaxVisibleCount),
+        LiveVideoView(
+          session: controller.session,
+          fit: fit,
+          mirrored: watchSetting(ref, Settings.videoMirror),
+          standalonePlaceholder: (context) => _StandaloneMpvPlaceholder(onSwitchEmbedded: onSwitchEmbedded),
+        ),
+        StreamBuilder<PlaybackState>(
+          stream: controller.session.states,
+          initialData: controller.session.state,
+          builder: (context, state) => StyledDanmakuOverlay(
+            messages: controller.flying,
+            markedUserColor: watchMarkedVideoUsers(ref, controller.room.platform, Theme.of(context).colorScheme),
+            retractions: controller.retractions,
+            look: danmakuLookOf(ref),
+            visible: showDanmaku,
+            giftClearance: clearance,
+            running: danmakuRunning(
+              (state.data ?? controller.session.state).status,
+              watchSetting(ref, Settings.danmakuPausedBehavior),
+            ),
+            maxVisible: watchSetting(ref, Settings.danmakuMaxVisibleCount),
+          ),
         ),
       ],
+    );
+  }
+}
+
+/// In-room placeholder with a one-tap switch back to embedded rendering.
+class _StandaloneMpvPlaceholder extends StatelessWidget {
+  const new({required this.onSwitchEmbedded});
+
+  final VoidCallback onSwitchEmbedded;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = TvScale.of(context);
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(scale.px(24)),
+        child: DecoratedBox(
+          key: const ValueKey('standalone-mpv-placeholder'),
+          decoration: BoxDecoration(color: OnVideoColors.panel, borderRadius: BorderRadius.circular(scale.px(14))),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: scale.px(24), vertical: scale.px(20)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  i18nOr(
+                    'standalone_mpv_active_title',
+                    i18nChinese ? '已在独立 mpv 窗口中播放' : 'Playing in standalone mpv window',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: scale.font(TvTextSize.heading, color: OnVideoColors.foreground),
+                ),
+                SizedBox(height: scale.px(8)),
+                Text(
+                  i18nOr(
+                    'standalone_mpv_active_hint',
+                    i18nChinese
+                        ? '视频画面由独立 mpv 窗口渲染；应用内控制与弹幕列表仍可正常使用。'
+                        : 'Video is rendered in the standalone mpv window. In-app controls and chat remain available.',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: scale.font(TvTextSize.small, color: OnVideoColors.secondary),
+                ),
+                SizedBox(height: scale.px(16)),
+                TvButton(
+                  key: const ValueKey('standalone-mpv-switch-embedded'),
+                  small: true,
+                  label: i18nOr('standalone_mpv_switch_embedded', i18nChinese ? '切回内嵌播放' : 'Switch back to embedded'),
+                  onTap: onSwitchEmbedded,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

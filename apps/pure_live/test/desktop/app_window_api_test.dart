@@ -140,7 +140,7 @@ void main() {
     )..addListener(shell);
     await host.ensureInitialized();
     await host.setPreventClose(true);
-    await host.destroy();
+    await expectLater(host.destroy(), throwsA(isA<StateError>()));
     final request = _Request();
     await deliver!(native.WindowCloseRequestedEvent(windowId: 42, request: request));
     expect(request.cancellations, 1);

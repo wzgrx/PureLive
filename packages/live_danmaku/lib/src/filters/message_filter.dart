@@ -145,11 +145,15 @@ final class DanmakuMessageFilter {
   DanmakuFilterSettings get settings => _settings;
   late DanmakuFilterSettings _settings;
 
+  /// The clamped repeat window of [_settings], rebuilt with it.
+  late Duration _repeatWindow;
+
   /// Applies new settings to the following messages, without reconnecting:
   /// the block list is rebuilt; the similarity filter takes the new values,
   /// or forgets its texts when it is off.
   set settings(DanmakuFilterSettings value) {
     _settings = value;
+    _repeatWindow = Duration(seconds: value.repeatedWindowSeconds.clamp(1, 30));
     _blockList = DanmakuBlockList(users: value.blockedUsers, keywords: value.blockedKeywords);
     if (!value.similarityEnabled) {
       similarity.clear();
@@ -174,7 +178,7 @@ final class DanmakuMessageFilter {
     if (_blockList.blocks(message) || _blocksShape(message) || _blocksAttributes(message)) {
       return DanmakuVerdict.blocked;
     }
-    final window = Duration(seconds: _settings.repeatedWindowSeconds.clamp(1, 30));
+    final window = _repeatWindow;
     if (!repeated.accepts(message, enabled: _settings.collapseRepeated, window: window, now: now)) {
       return DanmakuVerdict.repeated;
     }
@@ -198,13 +202,14 @@ final class DanmakuMessageFilter {
     if (settings.filterSuspectedAutomated && message.suspectedAutomated) return true;
     final color = message.color;
     if (settings.coloredOnly && color.r == color.g && color.g == color.b) return true;
+    if (settings.minUserLevel <= 0 && settings.minFansLevel <= 0) return false;
     int? level(int? numeric, String display) {
       final value = numeric ?? int.tryParse(display.trim());
       return value != null && value >= 0 ? value : null;
     }
 
-    final user = level(message.userLevelValue, message.userLevel);
-    final fans = level(message.fansLevelValue, message.fansLevel);
+    final user = settings.minUserLevel > 0 ? level(message.userLevelValue, message.userLevel) : null;
+    final fans = settings.minFansLevel > 0 ? level(message.fansLevelValue, message.fansLevel) : null;
     return (settings.minUserLevel > 0 && user != null && user < settings.minUserLevel) ||
         (settings.minFansLevel > 0 && fans != null && fans < settings.minFansLevel);
   }
