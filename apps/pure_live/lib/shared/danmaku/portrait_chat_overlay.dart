@@ -215,6 +215,9 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay>
       }
     }
     _rows.removeWhere((row) => (row.text ??= EmoteText.plainText(row.parts ??= _segments(row.message))).trim().isEmpty);
+    if (oldWidget.lifetime != widget.lifetime) {
+      _rows.removeWhere((row) => _clock(row.message) - row.born >= widget.lifetime);
+    }
     final limit = widget.maxVisible.clamp(0, 6);
     if (_rows.length > limit) _rows.removeRange(0, _rows.length - limit);
     _syncTimer();

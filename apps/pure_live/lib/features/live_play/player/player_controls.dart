@@ -539,24 +539,23 @@ class _PipSlot extends StatelessWidget {
   }
 
   Widget _button(BuildContext context) {
-    // A spinner while it opens or closes.
-    final preparing = RoomMiniScope.maybeOf(context)?.preparing ?? ValueNotifier(false);
-    return ValueListenableBuilder<bool>(
-      valueListenable: preparing,
-      builder: (context, busy, _) => VideoIconButton(
-        key: const ValueKey('live-play-pip'),
-        tooltip: i18n('float_window_play'),
-        iconSize: 22,
-        onPressed: busy ? null : actions.onPip,
-        icon: busy
-            ? const SizedBox.square(
-                key: ValueKey('live-play-pip-busy'),
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2, color: OnVideoColors.foreground),
-              )
-            : const Icon(AppIcons.floatWindow),
-      ),
+    Widget iconButton(bool busy) => VideoIconButton(
+      key: const ValueKey('live-play-pip'),
+      tooltip: i18n('float_window_play'),
+      iconSize: 22,
+      onPressed: busy ? null : actions.onPip,
+      icon: busy
+          ? const SizedBox.square(
+              key: ValueKey('live-play-pip-busy'),
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2, color: OnVideoColors.foreground),
+            )
+          : const Icon(AppIcons.floatWindow),
     );
+    // A spinner while it opens or closes.
+    final preparing = RoomMiniScope.maybeOf(context)?.preparing;
+    if (preparing == null) return iconButton(false);
+    return ValueListenableBuilder<bool>(valueListenable: preparing, builder: (context, busy, _) => iconButton(busy));
   }
 }
 

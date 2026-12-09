@@ -48,7 +48,16 @@ class _TvSuperChatPanelState extends State<TvSuperChatPanel> {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight) {
-      _focusHistoryOrBody(node);
+      if (FocusManager.instance.primaryFocus == node) {
+        _focusHistoryOrBody(node);
+      } else {
+        final scope = FocusScope.of(context);
+        if (key == LogicalKeyboardKey.arrowRight) {
+          scope.nextFocus();
+        } else {
+          scope.previousFocus();
+        }
+      }
       return KeyEventResult.handled;
     }
     if (FocusManager.instance.primaryFocus == node &&

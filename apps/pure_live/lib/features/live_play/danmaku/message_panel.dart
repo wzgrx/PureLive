@@ -198,7 +198,7 @@ class _RoomMessagePanelState extends State<RoomMessagePanel> {
         message.type == LiveMessageType.chat &&
         RoomToolsStore.markKey(widget.controller.room.platform, message.userId) != null;
     final hint = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
-    final level = message.userLevel.trim();
+    final level = chatUserLevel(message);
     final text = Text.rich(
       TextSpan(
         children: [

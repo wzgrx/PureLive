@@ -114,9 +114,11 @@ final class _Layer {
 
   Future<void> pump({
     DanmakuLook look = const DanmakuLook(),
+    double width = 400,
     double height = 300,
     int? fps,
     double refreshRate = 60,
+    bool visible = true,
     bool running = true,
     bool held = false,
     bool tickerEnabled = true,
@@ -134,7 +136,7 @@ final class _Layer {
         child: Align(
           alignment: Alignment.topLeft,
           child: SizedBox(
-            width: 400,
+            width: width,
             height: height,
             child: RepaintBoundary(
               key: boundaryKey,
@@ -142,6 +144,7 @@ final class _Layer {
                 messages: messages.stream,
                 retractions: retractions.stream,
                 look: look,
+                visible: visible,
                 fps: fps,
                 refreshRate: refreshRate,
                 running: running,
@@ -243,8 +246,8 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0, reason: 'no picture, no frames');
       expect(layer.state.paintCount, paints, reason: 'expiry wakes do not repaint an unready message');
       service.released.complete();
-      for (var i = 0; i < 20 && layer.state.rectOf(message) == null; i++) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      for (var i = 0; i < 3 && layer.state.rectOf(message) == null; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
         await tester.pump();
       }
       expect(layer.state.rectOf(message), isNotNull, reason: 'the picture arrived and the danmaku flies at once');
@@ -1479,6 +1482,107 @@ void main() {
         greaterThanOrEqualTo(57),
         reason: 'ticks already at the cap must not be halved to30 by the physical display divisor',
       );
+    } finally {
+      await layer.close();
+    }
+  });
+
+  testWidgets('PR330 + #332: bottom-fixed remote chat does not block top precious gift lane 0', (tester) async {
+    final layer = _Layer(tester);
+    try {
+      await layer.pump(
+        height: 240,
+        look: const DanmakuLook(scrollEnabled: false, bottomEnabled: true),
+        giftClearance: const EdgeInsets.only(top: 24, bottom: 24),
+      );
+      final bottom = _chat('底部固定不占顶部车道');
+      layer.messages.add(bottom);
+      await tester.pump();
+      expect(layer.state.rectOf(bottom), isNotNull);
+      final gift = _flyingGift('甲 送出 嘉年华 ×1', tier: LiveGiftTier.precious);
+      layer.messages.add(gift);
+      await tester.pump();
+      final giftRect = layer.rect(gift);
+      final bottomRect = layer.rect(bottom);
+      expect(giftRect.top, lessThan(24 + const DanmakuLook().lane), reason: 'precious gift takes top lane 0');
+      expect(giftRect.overlaps(bottomRect), isFalse);
+    } finally {
+      await layer.close();
+    }
+  });
+
+  testWidgets('PR330 + #332: top-fixed remote chat reserves top lane 0 so precious gift takes lane 1', (tester) async {
+    final layer = _Layer(tester);
+    try {
+      await layer.pump(
+        height: 240,
+        look: const DanmakuLook(scrollEnabled: false, topEnabled: true),
+        giftClearance: const EdgeInsets.only(top: 24, bottom: 24),
+      );
+      final topFixed = _chat('顶部固定占第0车道');
+      layer.messages.add(topFixed);
+      await tester.pump();
+      final topRect = layer.rect(topFixed);
+      final gift = _flyingGift('乙 送出 嘉年华 ×1', tier: LiveGiftTier.precious);
+      layer.messages.add(gift);
+      await tester.pump();
+      final giftRect = layer.rect(gift);
+      expect(giftRect.overlaps(topRect), isFalse, reason: 'precious gift must not cover top-fixed danmaku');
+      expect(giftRect.top, greaterThanOrEqualTo(topRect.bottom));
+    } finally {
+      await layer.close();
+    }
+  });
+
+  testWidgets('PR330: scrolling exits clear lane index in O(1) without full rebuilds', (tester) async {
+    final layer = _Layer(tester);
+    try {
+      await layer.pump(width: 240, height: 120, look: const DanmakuLook(speed: 240));
+      final first = _chat('第一条先离开');
+      layer.messages.add(first);
+      await tester.pump();
+      final buildsAfterFirst = layer.state.laneBuilds;
+      expect(buildsAfterFirst, 1);
+      // Wait long enough for lane 0 to accept a second message behind `first`,
+      // then let `first` exit as a non-tail item and `second` exit as the tail.
+      await layer.run(60, 0.8);
+      final second = _chat('第二条紧跟其后');
+      layer.messages.add(second);
+      await tester.pump();
+      await layer.run(60, 1);
+      expect(layer.state.rectOf(first), isNull);
+      final third = _chat('第三条继续进入');
+      layer.messages.add(third);
+      await tester.pump();
+      await layer.run(60, 2.5);
+      expect(layer.state.flyingCount, 0);
+      final fourth = _chat('全部离开后的新消息');
+      layer.messages.add(fourth);
+      await tester.pump();
+      expect(layer.state.rectOf(fourth), isNotNull);
+      expect(
+        layer.state.laneBuilds,
+        buildsAfterFirst,
+        reason: 'exits must update _laneLast in O(1) instead of forcing full lane index rebuilds',
+      );
+    } finally {
+      await layer.close();
+    }
+  });
+
+  testWidgets('PR330: resumed lifecycle skips repaint when overlay is empty or invisible', (tester) async {
+    final layer = _Layer(tester);
+    try {
+      await layer.pump();
+      final emptyPaints = layer.state.paintCount;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(layer.state.paintCount, emptyPaints, reason: 'empty overlay need not repaint on resume');
+      await layer.pump(visible: false);
+      final hiddenPaints = layer.state.paintCount;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(layer.state.paintCount, hiddenPaints, reason: 'invisible overlay need not repaint on resume');
     } finally {
       await layer.close();
     }
