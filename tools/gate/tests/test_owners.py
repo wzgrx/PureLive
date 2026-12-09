@@ -226,6 +226,86 @@ class OwnersTest(unittest.TestCase):
         _, problems = owners.parse_settings(SETTINGS.replace('    ...player,\n', '    ...gone,\n'))
         self.assertEqual(problems, ['settings: Settings.all spreads unknown list gone'])
 
+    def test_parse_settings_qualified_spreads_and_list_aliases(self):
+        text = '''
+abstract final class _DanmakuSettings {
+  static const danmakuSpeed = DoubleSetting('danmakuSpeed', section: 'danmaku', defaultValue: 8.0);
+  static const List<Setting<Object>> list = [danmakuSpeed];
+}
+abstract final class _PlayerSettings {
+  static const preferResolution = StringSetting('preferResolution', section: 'player', defaultValue: '原画');
+  static const List<Setting<Object>> list = [preferResolution];
+}
+abstract final class _RecorderSettings {
+  static const recordAutoStart = BoolSetting('recordAutoStart', section: 'recorder', defaultValue: false);
+  static const List<Setting<Object>> recorder = [recordAutoStart];
+}
+abstract final class Settings {
+  static const danmakuSpeed = _DanmakuSettings.danmakuSpeed;
+  static const preferResolution = _PlayerSettings.preferResolution;
+  static const List<Setting<Object>> recorder = _RecorderSettings.recorder;
+  static const List<Setting<Object>> all = [
+    ..._DanmakuSettings.list,
+    ..._PlayerSettings.list,
+    ...recorder,
+  ];
+}
+'''
+        found, problems = owners.parse_settings(text)
+        self.assertEqual(found, [
+            ('danmakuSpeed', 'danmaku'),
+            ('preferResolution', 'player'),
+            ('recordAutoStart', 'recorder'),
+        ])
+        self.assertEqual(problems, [])
+        _, problems = owners.parse_settings(text.replace('..._PlayerSettings.list', '..._PlayerSettings.gone'))
+        self.assertEqual(problems, ['settings: Settings.all spreads unknown list _PlayerSettings.gone'])
+
+    def test_settings_part_files(self):
+        self.write(
+            owners.SETTINGS,
+            """part 'settings_danmaku.dart';
+part 'settings_player.dart';
+
+abstract final class Settings {
+  static const danmakuSpeed = _DanmakuSettings.danmakuSpeed;
+  static const youtubeShowAllChat = _DanmakuSettings.youtubeShowAllChat;
+  static const preferResolution = _PlayerSettings.preferResolution;
+  static const List<Setting<Object>> all = [
+    ..._DanmakuSettings.list,
+    ..._PlayerSettings.list,
+  ];
+}
+""",
+        )
+        self.write(
+            'packages/live_store/lib/src/settings/settings_danmaku.dart',
+            """part of 'settings.dart';
+
+abstract final class _DanmakuSettings {
+  static const danmakuSpeed = DoubleSetting('danmakuSpeed', section: 'danmaku', defaultValue: 8.0);
+  static const youtubeShowAllChat = BoolSetting('youtubeShowAllChat', section: 'danmaku', defaultValue: false);
+  static const List<Setting<Object>> list = [danmakuSpeed, youtubeShowAllChat];
+}
+""",
+        )
+        self.write(
+            'packages/live_store/lib/src/settings/settings_player.dart',
+            """part of 'settings.dart';
+
+abstract final class _PlayerSettings {
+  static const preferResolution = StringSetting('preferResolution', section: 'player', defaultValue: '原画');
+  static const List<Setting<Object>> list = [preferResolution];
+}
+""",
+        )
+        o = owners.Owners(self.root)
+        self.assertEqual(o.problems, [])
+        self.assertEqual(
+            o.setting_owner,
+            {'danmakuSpeed': 'D05', 'youtubeShowAllChat': 'D01', 'preferResolution': 'C01'},
+        )
+
     def test_new_section_without_default(self):
         self.write(owners.SETTINGS, SETTINGS.replace("section: 'player'", "section: 'tv'"))
         self.assertProblem("unowned setting: preferResolution (section 'tv' has no default")
