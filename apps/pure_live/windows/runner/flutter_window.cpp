@@ -277,7 +277,11 @@ void FlutterWindow::OnDestroy() {
   if (startup_recovery_) startup_recovery_->Dispose();
   KillTimer(GetHandle(), StartupSurfaceRecovery::kCheckTimerId);
   KillTimer(GetHandle(), StartupSurfaceRecovery::kRestoreTimerId);
-  if (startup_callback_) startup_callback_->window = nullptr;
+  if (startup_callback_) {
+    startup_callback_->window = nullptr;
+    startup_callback_->armed = false;
+    startup_callback_->rearm_requested = false;
+  }
   startup_callback_.reset();
   if (normal_close_barrier_) normal_close_barrier_->Invalidate();
   normal_close_channel_.reset();
@@ -318,6 +322,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (message == kStartupFrame) {
     if (!flutter_controller_destroying_ && startup_recovery_) {
       startup_recovery_->OnNativeFrame();
+      if (startup_callback_ && startup_callback_->rearm_requested) {
+        startup_callback_->rearm_requested = false;
+        if (startup_recovery_->NeedsNudge()) {
+          ArmStartupNextFrameCallback();
+        }
+      }
     }
     return 0;
   }
@@ -373,10 +383,19 @@ void FlutterWindow::ArmStartupNextFrameCallback() {
       flutter_controller_destroying_ || !startup_callback_) {
     return;
   }
+  if (startup_callback_->armed) {
+    startup_callback_->rearm_requested = true;
+    return;
+  }
+  startup_callback_->armed = true;
+  startup_callback_->rearm_requested = false;
   const std::weak_ptr<StartupCallback> callback = startup_callback_;
   flutter_controller_->engine()->SetNextFrameCallback([callback]() {
-    if (auto state = callback.lock(); state && state->window) {
-      PostMessage(state->window, kStartupFrame, 0, 0);
+    if (auto state = callback.lock()) {
+      state->armed = false;
+      if (state->window) {
+        PostMessage(state->window, kStartupFrame, 0, 0);
+      }
     }
   });
 }
