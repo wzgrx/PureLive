@@ -697,6 +697,21 @@ void main() {
       expect(message.sentAt, DateTime.fromMillisecondsSinceEpoch(1790612400123));
       expect(message.color, LiveMessageColor.white);
       expect([message.userLevel, message.fansName, message.fansLevel], ['16', '在花间', '8']);
+      for (final zeroOrNegative in [0, -1, '0', '-3']) {
+        final low = MissevanDanmakuProtocol.chat({
+          'type': 'message',
+          'event': 'new',
+          'message': 'hi',
+          'user': {
+            'user_id': 7300002,
+            'username': '观众乙',
+            'titles': [
+              {'type': 'level', 'level': zeroOrNegative},
+            ],
+          },
+        })!;
+        expect(low.userLevel, '', reason: '$zeroOrNegative');
+      }
       expect(message.data, isNull);
       expect(message.isLocal, isFalse);
       final figures = MissevanDanmakuProtocol.audience({'score': 105019, 'online': 22, 'vip': 6});

@@ -18,8 +18,11 @@ void main() {
       expect(login, isNotNull, reason: platform.id);
       expect(login!.page.scheme, 'https', reason: platform.id);
       expect(login.domains, isNotEmpty, reason: platform.id);
+      final allowedRoots = platform.id == SiteIds.soop
+          ? const {'sooplive.com', 'sooplive.co.kr'}
+          : {siteDomain(login.page.host)};
       for (final domain in login.domains) {
-        expect(siteDomain(domain.host), siteDomain(login.page.host), reason: '${platform.id}: ${domain.host}');
+        expect(allowedRoots, contains(siteDomain(domain.host)), reason: '${platform.id}: ${domain.host}');
       }
     }
   });
@@ -31,6 +34,24 @@ void main() {
     expect(platformWebLogins[SiteIds.douyin]!.signedIn(['ttwid', 'sessionid']), isTrue);
     expect(platformWebLogins[SiteIds.douyin]!.signedIn(['ttwid', '__ac_nonce']), isFalse);
     expect(platformWebLogins[SiteIds.twitch]!.signedIn(['unique_id', 'auth-token']), isTrue);
+    final soop = platformWebLogins[SiteIds.soop]!;
+    expect(soop.page, Uri.https('login.sooplive.com', '/afreeca/login.php'));
+    expect(soop.desktop, isTrue);
+    expect(soop.domains.first.host, 'login.sooplive.com');
+    expect(
+      soop.domains.map((u) => u.host),
+      containsAll([
+        'www.sooplive.com',
+        'play.sooplive.com',
+        'live.sooplive.com',
+        'login.sooplive.co.kr',
+        'www.sooplive.co.kr',
+      ]),
+    );
+    expect(soop.signedIn(['AbroadChk']), isFalse);
+    expect(soop.signedIn(['AuthTicket']), isTrue);
+    expect(soop.signedIn(['UserTicket']), isTrue);
+    expect(soop.signedIn(['PdboxTicket']), isTrue);
     // The pages whose sign-in opens from their header's "登录".
     expect(
       [
@@ -52,6 +73,7 @@ void main() {
     expect(siteDomain('passport.douyu.com'), 'douyu.com');
     expect(siteDomain('www.huya.com'), 'huya.com');
     expect(siteDomain('aq.yy.com'), 'yy.com');
+    expect(siteDomain('login.sooplive.com'), 'sooplive.com');
     expect(siteDomain('login.sooplive.co.kr'), 'sooplive.co.kr');
     expect(siteDomain('www.163.com'), '163.com');
     expect(siteDomain('douyu.com'), 'douyu.com');
@@ -65,5 +87,19 @@ void main() {
     expect(hasPlatformWebLogin(SiteIds.douyu), isTrue);
     expect(hasPlatformWebLogin(SiteIds.bilibili), isFalse);
     expect(hasPlatformWebLogin('acfun'), isFalse);
+  });
+
+  test('issue343: readWebCookies prefers .sooplive.com AuthTicket over stale .sooplive.co.kr cookies', () async {
+    final soop = platformWebLogins[SiteIds.soop]!;
+    final cookies = await readWebCookies(
+      soop.domains,
+      readDomain: (url) async => switch (url.host) {
+        'login.sooplive.com' => [(name: 'AuthTicket', value: 'com-fresh'), (name: 'EmptyVal', value: '  ')],
+        'www.sooplive.com' => [(name: 'AuthTicket', value: 'com-dup'), (name: 'UserTicket', value: 'deleted')],
+        'login.sooplive.co.kr' => [(name: 'AuthTicket', value: 'legacy-stale'), (name: 'AbroadChk', value: 'OK')],
+        _ => const [],
+      },
+    );
+    expect(cookies, [(name: 'AuthTicket', value: 'com-fresh'), (name: 'AbroadChk', value: 'OK')]);
   });
 }

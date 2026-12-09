@@ -39,4 +39,27 @@ void main() {
       reason: 'An unsupported loaded-video metric never fabricates room/history data',
     );
   });
+
+  test('issue248: local keyword filter matches title and author tokens case-insensitively', () {
+    const items = [
+      CatalogVideo(
+        site: 'youtube',
+        id: '1',
+        title: 'Flutter Shader Demo',
+        author: 'Alice',
+        video: PublicWebVideo(site: 'youtube', id: '1', title: 'Flutter Shader Demo', author: 'Alice'),
+      ),
+      CatalogVideo(
+        site: 'youtube',
+        id: '2',
+        title: 'Gaming Highlights',
+        author: 'Bob',
+        video: PublicWebVideo(site: 'youtube', id: '2', title: 'Gaming Highlights', author: 'Bob'),
+      ),
+    ];
+    expect(filterLoadedCatalogVideos(items, '  '), items);
+    expect(filterLoadedCatalogVideos(items, 'shader alice').map((v) => v.id), ['1']);
+    expect(filterLoadedCatalogVideos(items, 'BOB').map((v) => v.id), ['2']);
+    expect(filterLoadedCatalogVideos(items, 'unmatched'), isEmpty);
+  });
 }

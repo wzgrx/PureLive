@@ -52,7 +52,11 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
 
   String get _id => widget.platform.id;
 
-  bool get _online => widget.platform.check == AccountCheckKind.online;
+  bool get _online =>
+      widget.platform.check == AccountCheckKind.online || widget.platform.check == AccountCheckKind.soop;
+
+  bool _canVerifyOnline(String cookie) =>
+      _online && cookie.isNotEmpty && (widget.platform.check != AccountCheckKind.soop || SoopApi.hasAuthTicket(cookie));
 
   @override
   void initState() {
@@ -65,7 +69,7 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
         if (mounted) setState(() {});
       });
     }
-    if (_online && _actions.cookieOf(_id).isNotEmpty) {
+    if (_canVerifyOnline(_actions.cookieOf(_id))) {
       _check = const AccountChecking();
       unawaited(_runVerify(++_checkRun));
     }
@@ -81,7 +85,7 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
 
   /// Asks who the stored cookie signs in as.
   Future<void> _verifyStored() async {
-    if (_actions.cookieOf(_id).isEmpty) return;
+    if (!_canVerifyOnline(_actions.cookieOf(_id))) return;
     setState(() => _check = const AccountChecking());
     await _runVerify(++_checkRun);
   }
@@ -117,6 +121,10 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
       AppNavigator.toast(i18n('cookie_saved_local'));
       return true;
     }
+    if (widget.platform.check == AccountCheckKind.soop && !SoopApi.hasAuthTicket(cookie)) {
+      AppNavigator.toast(i18n('soop_cookie_missing_ticket'));
+      return false;
+    }
     final run = ++_checkRun;
     final previous = _check;
     setState(() => _check = const AccountChecking());
@@ -148,7 +156,8 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
     _cookie.text = cookie;
     if (mounted && run == _checkRun) setState(() => _check = result);
     AppNavigator.toast(switch (result) {
-      AccountVerified(:final name) => i18n('account_saved_signed_in', args: {'name': name}),
+      AccountVerified(:final name) =>
+        name.trim().isEmpty ? i18n('cookie_saved_local') : i18n('account_saved_signed_in', args: {'name': name}),
       AccountRejected() when _id == SiteIds.xiaohongshu => i18n('account_saved_not_signed_in'),
       _ => i18n('account_saved_unverified'),
     });
@@ -273,7 +282,7 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
       status: accountPageStatus(status, stored),
       accounts: _accounts(stored),
       storedRevision: _storedRevision,
-      statusAction: _online && stored.cookie.isNotEmpty && _check is! AccountChecking
+      statusAction: _canVerifyOnline(stored.cookie) && _check is! AccountChecking
           ? TextButton.icon(
               key: const ValueKey('account-recheck'),
               onPressed: _verifyStored,

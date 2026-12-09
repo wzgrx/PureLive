@@ -33,6 +33,19 @@ import 'package:pure_live/shared/rooms/room_texts.dart';
 /// Where the WebView2 runtime is downloaded (3.x).
 final Uri webView2DownloadPage = Uri.parse('https://developer.microsoft.com/microsoft-edge/webview2/');
 
+/// Platforms whose in-app account cookies are sent on search requests.
+const Set<String> _searchLoginPlatforms = {
+  SiteIds.bilibili,
+  SiteIds.douyu,
+  SiteIds.huya,
+  SiteIds.douyin,
+  SiteIds.kuaishou,
+  SiteIds.xiaohongshu,
+  SiteIds.yy,
+  SiteIds.twitch,
+  SiteIds.soop,
+};
+
 /// The search page (3.x `SearchPage` with `SearchController`,
 /// docs/A-界面设计/A09-浏览界面/A09.7-搜索): a search field that also takes room links, the
 /// platform row, the filters, rooms or streamers from every platform as
@@ -50,6 +63,7 @@ class SearchView extends ConsumerStatefulWidget {
     this.openRoom,
     this.openExternal,
     this.openWebSearch,
+    this.openAccount,
     this.webView2Missing,
     this.timeout = searchRequestTimeout,
     super.key,
@@ -68,6 +82,10 @@ class SearchView extends ConsumerStatefulWidget {
   /// Opens the web search route with its arguments; null navigates to
   /// `RoutePath.kWebSearch`.
   final Future<void> Function(Map<String, String> arguments)? openWebSearch;
+
+  /// Opens the account login page for a platform (or all accounts when null);
+  /// null navigates to `RoutePath.kSettingsAccount`.
+  final Future<void> Function(String? platform)? openAccount;
 
   /// Whether this is a Windows without the WebView2 runtime; null works it
   /// out ([Platform.isWindows] and not [InAppWeb.available]).
@@ -344,6 +362,19 @@ class _SearchViewState extends ConsumerState<SearchView> {
   void _retry() {
     _dismissedFailures = null;
     unawaited(_model.search(_model.keyword));
+  }
+
+  bool _canSignIn(String platform) => _searchLoginPlatforms.contains(platform.trim().toLowerCase());
+
+  Future<void> _openAccount([String? platform]) async {
+    final target = platform != null && _canSignIn(platform) ? platform : null;
+    final open = widget.openAccount;
+    if (open != null) {
+      await open(target);
+    } else {
+      await AppNavigator.toNamed<void>(RoutePath.kSettingsAccount, arguments: target);
+    }
+    if (mounted && _model.searched && _model.keyword.isNotEmpty) _retry();
   }
 
   Future<void> _pickSearchPlatform() async {
@@ -649,13 +680,26 @@ class _SearchViewState extends ConsumerState<SearchView> {
   /// Whether an overseas platform is among the failed ones.
   bool get _overseasFailed => _model.failed.any(overseasPlatforms.contains);
 
-  /// `有 3 个平台连接失败`, with the proxy hint when an overseas one failed.
+  /// Failed platforms that support in-app sign-in and refused guest access.
+  List<String> get _signInFailed => [
+    for (final id in _model.authOrRiskFailed)
+      if (_canSignIn(id)) id,
+  ];
+
+  /// `有 3 个平台连接失败`, with proxy/auth hints when applicable.
   String _failureText() => [
     i18n('search_failures_note', args: {'count': '${_model.failed.length}'}),
+    if (_model.hasAuthOrRiskFailure) i18n('search_failures_auth_hint'),
     if (_overseasFailed) i18n('search_failures_proxy_hint'),
   ].join('，');
 
-  String _failedNames() => [for (final id in _model.failed) _siteName(id)].join('、');
+  String _failedNames() => [
+    for (final id in _model.failed)
+      switch (_model.failureOf(id)) {
+        NeedsLogin() || RiskControl() => '${_siteName(id)}（${i18n('search_failure_tag_auth')}）',
+        _ => _siteName(id),
+      },
+  ].join('、');
 
   /// A quiet note above the results (c9; 3.x's banner named every failed
   /// platform on each search): how many failed, why overseas ones may,
@@ -725,8 +769,18 @@ class _SearchViewState extends ConsumerState<SearchView> {
                       unawaited(AppNavigator.toNamed<void>(RoutePath.kSettings, arguments: SettingsSection.network)),
                   child: Text(i18n('search_proxy_settings')),
                 ),
+              if (_signInFailed.isNotEmpty)
+                TextButton(
+                  key: const ValueKey('search-failure-login'),
+                  style: action,
+                  onPressed: () => unawaited(
+                    _openAccount(_signInFailed.length == 1 ? _signInFailed.single : _model.selectedSite?.id),
+                  ),
+                  child: Text(i18n('live_play_go_login')),
+                ),
               if (_model.canOpenWebSearch)
                 TextButton(
+                  key: const ValueKey('search-failure-web'),
                   style: action,
                   onPressed: () => unawaited(_openWebSearch()),
                   child: Text(i18n('continue_web_search')),
@@ -770,6 +824,75 @@ class _SearchViewState extends ConsumerState<SearchView> {
       );
     }
     if (_model.failed.isNotEmpty) {
+      final selected = _model.selectedSite;
+      final singleError = selected == null ? null : _model.failureOf(selected.id);
+      if (selected != null && (singleError is NeedsLogin || singleError is RiskControl)) {
+        final canLogin = _canSignIn(selected.id);
+        final canWeb = _model.canOpenWebSearch;
+        final subtitle = '${describeLoadError(singleError)}\n${_siteName(selected.id)}';
+        if (canWeb && canLogin) {
+          return AppStatusView(
+            key: const ValueKey('search-failed'),
+            type: AppStatusType.restricted,
+            title: i18n('search_failed_title'),
+            subtitle: subtitle,
+            buttonText: i18n('continue_web_search'),
+            buttonIcon: AppIcons.webSearch,
+            onButtonPressed: () => unawaited(_openWebSearch()),
+            secondaryButtonText: i18n('live_play_go_login'),
+            onSecondaryButtonPressed: () => unawaited(_openAccount(selected.id)),
+          );
+        }
+        if (canLogin) {
+          return AppStatusView(
+            key: const ValueKey('search-failed'),
+            type: AppStatusType.restricted,
+            title: i18n('search_failed_title'),
+            subtitle: subtitle,
+            buttonText: i18n('live_play_go_login'),
+            buttonIcon: AppIcons.login,
+            onButtonPressed: () => unawaited(_openAccount(selected.id)),
+            secondaryButtonText: i18n('retry'),
+            onSecondaryButtonPressed: _retry,
+          );
+        }
+        if (canWeb) {
+          return AppStatusView(
+            key: const ValueKey('search-failed'),
+            type: AppStatusType.restricted,
+            title: i18n('search_failed_title'),
+            subtitle: subtitle,
+            buttonText: i18n('continue_web_search'),
+            buttonIcon: AppIcons.webSearch,
+            onButtonPressed: () => unawaited(_openWebSearch()),
+            secondaryButtonText: i18n('retry'),
+            onSecondaryButtonPressed: _retry,
+          );
+        }
+        return AppStatusView(
+          key: const ValueKey('search-failed'),
+          type: AppStatusType.restricted,
+          title: i18n('search_failed_title'),
+          subtitle: subtitle,
+          buttonText: i18n('retry'),
+          buttonIcon: AppIcons.retry,
+          onButtonPressed: _retry,
+        );
+      }
+      if (selected != null && (singleError is RateLimited || singleError is RegionBlocked)) {
+        return AppStatusView(
+          key: const ValueKey('search-failed'),
+          type: AppStatusType.error,
+          title: i18n('search_failed_title'),
+          subtitle: '${describeLoadError(singleError)}\n${_siteName(selected.id)}',
+          buttonText: i18n('retry'),
+          buttonIcon: AppIcons.retry,
+          onButtonPressed: _retry,
+          secondaryButtonText: _model.canOpenWebSearch ? i18n('continue_web_search') : null,
+          onSecondaryButtonPressed: _model.canOpenWebSearch ? () => unawaited(_openWebSearch()) : null,
+        );
+      }
+      final signInTargets = _signInFailed;
       return AppStatusView(
         key: const ValueKey('search-failed'),
         type: AppStatusType.error,
@@ -778,6 +901,16 @@ class _SearchViewState extends ConsumerState<SearchView> {
         buttonText: i18n('retry'),
         buttonIcon: AppIcons.retry,
         onButtonPressed: _retry,
+        secondaryButtonText: _model.canOpenWebSearch
+            ? i18n('continue_web_search')
+            : signInTargets.isNotEmpty
+            ? i18n('live_play_go_login')
+            : null,
+        onSecondaryButtonPressed: _model.canOpenWebSearch
+            ? () => unawaited(_openWebSearch())
+            : signInTargets.isNotEmpty
+            ? () => unawaited(_openAccount(signInTargets.length == 1 ? signInTargets.single : null))
+            : null,
       );
     }
     return AppStatusView(
