@@ -94,10 +94,11 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
     final sites = ref.read(sitesProvider);
     final danmaku = ref.read(danmakuProvider);
     final create = ref.read(playbackSessionFactoryProvider);
+    final memoryBytes = TvDualViewPane.totalMemoryBytes();
     final maxCells = multiviewMaxCells(
       mobile: true,
       processors: TvDualViewPane.processors(),
-      totalMemoryBytes: TvDualViewPane.totalMemoryBytes(),
+      totalMemoryBytes: memoryBytes,
     );
     final savedLayout =
         MultiviewLayout.values.asNameMap()[store.settings.get(Settings.tvMultiviewLayout)] ?? MultiviewLayout.dual;
@@ -110,6 +111,8 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
           allowLiveRewind: false,
           allowStandaloneWindow: false,
           allowNativeSurfaceView: false,
+          concurrentCells: maxCells,
+          totalMemoryBytes: memoryBytes,
         ),
       ),
       danmakuFor: danmaku.connectionFor,

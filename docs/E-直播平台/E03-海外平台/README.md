@@ -102,7 +102,7 @@
 属于 [E 直播平台](../README.md)。
 
 - 代码：`packages/live_core/lib/src/sites/`
-- 进度：`█████████████████░░░` 87%
+- 进度：`███████████████████░` 96%
 
 
 | 编号 | 任务 | 类型 | 状态 | 日期 | 提交 | 资料 |
@@ -131,9 +131,9 @@
 | E03.22 | SOOP多CDN播放线路 | 平台 | 待真机 | 2026-11-05 | e10e50f4f7c6be46fbc9e475235e91acbef62c7e | [设计或说明](E03.22-SOOP多CDN播放线路/README.md)、[任务书](E03.22-SOOP多CDN播放线路/brief.md)、[记录](E03.22-SOOP多CDN播放线路/record.md)、[真机验证](E03.22-SOOP多CDN播放线路/verify.md)、[合并审查](E03.22-SOOP多CDN播放线路/review.md) |
 | E03.23 | SOOP公开直播回放 | 平台 | 待真机 | 2026-11-05 | e10e50f4f7c6be46fbc9e475235e91acbef62c7e | [设计或说明](E03.23-SOOP公开直播回放/README.md)、[任务书](E03.23-SOOP公开直播回放/brief.md)、[记录](E03.23-SOOP公开直播回放/record.md)、[真机验证](E03.23-SOOP公开直播回放/verify.md)、[合并审查](E03.23-SOOP公开直播回放/review.md) |
 | E03.24 | CHZZK公开回放播放验证 | 平台 | 开发中 | — | — | [设计或说明](E03.24-CHZZK公开回放播放验证/README.md)、[任务书](E03.24-CHZZK公开回放播放验证/brief.md)、[记录](E03.24-CHZZK公开回放播放验证/record.md)、[真机验证](E03.24-CHZZK公开回放播放验证/verify.md)、[合并审查](E03.24-CHZZK公开回放播放验证/review.md) |
-| E03.25 | 海外Kwai公开视频目录 | 平台 | 开发中 | — | — | [设计或说明](E03.25-海外Kwai公开视频目录/README.md)、[任务书](E03.25-海外Kwai公开视频目录/brief.md)、[记录](E03.25-海外Kwai公开视频目录/record.md)、[真机验证](E03.25-海外Kwai公开视频目录/verify.md)、[合并审查](E03.25-海外Kwai公开视频目录/review.md) |
-| E03.26 | Instagram匿名公开视频目录 | 平台 | 开发中 | — | — | [设计或说明](E03.26-Instagram公开视频/README.md)、[任务书](E03.26-Instagram公开视频/brief.md)、[记录](E03.26-Instagram公开视频/record.md)、[真机验证](E03.26-Instagram公开视频/verify.md)、[合并审查](E03.26-Instagram公开视频/review.md) |
-| E03.27 | 抖音分类封面字段兼容 | 平台 | 开发中 | — | — | [设计或说明](E03.27-抖音分类封面字段兼容/README.md)、[任务书](E03.27-抖音分类封面字段兼容/brief.md)、[记录](E03.27-抖音分类封面字段兼容/record.md)、[真机验证](E03.27-抖音分类封面字段兼容/verify.md)、[合并审查](E03.27-抖音分类封面字段兼容/review.md) |
+| E03.25 | 海外Kwai公开视频目录 | 平台 | 待真机 | 2026-12-09 | — | [设计或说明](E03.25-海外Kwai公开视频目录/README.md)、[任务书](E03.25-海外Kwai公开视频目录/brief.md)、[记录](E03.25-海外Kwai公开视频目录/record.md)、[真机验证](E03.25-海外Kwai公开视频目录/verify.md)、[合并审查](E03.25-海外Kwai公开视频目录/review.md) |
+| E03.26 | Instagram匿名公开视频目录 | 平台 | 待真机 | 2026-12-09 | — | [设计或说明](E03.26-Instagram公开视频/README.md)、[任务书](E03.26-Instagram公开视频/brief.md)、[记录](E03.26-Instagram公开视频/record.md)、[真机验证](E03.26-Instagram公开视频/verify.md)、[合并审查](E03.26-Instagram公开视频/review.md) |
+| E03.27 | 抖音分类封面字段兼容 | 平台 | 待真机 | 2026-12-09 | — | [设计或说明](E03.27-抖音分类封面字段兼容/README.md)、[任务书](E03.27-抖音分类封面字段兼容/brief.md)、[记录](E03.27-抖音分类封面字段兼容/record.md)、[真机验证](E03.27-抖音分类封面字段兼容/verify.md)、[合并审查](E03.27-抖音分类封面字段兼容/review.md) |
 
 ## 还没完成的
 
@@ -142,20 +142,5 @@
   - 分支：ai/V02.92-complete-open-scope
   - 说明：公开 HLS 与单文件复用播放器回放；可播放变体由已验证的清单或 muxed 媒体字段决定。切换失败时限一次重新签发此前档位，从原位置恢复。原 DASH 探索保留为调查。三种界面布局有公开接口形状的离线回归，真实平台的长播与故障恢复待验。
   - 来源：GitHub #208
-- **E03.25 海外Kwai公开视频目录**（开发中，第一档，规模 中）
-  - 阶段：官方真实目录媒体和同ID合同 → 纯HTTP源及正常入口注册 → 完整门禁与普通客户端
-  - 接着做：按Native无Cookie正例实现独立Kwai视频源，不以国内快手或关键词live视频充作实时直播。
-  - 分支：ai/V02.97-feedback-309-313
-  - 来源：https://github.com/wzgrx/PureLive/issues/312；官方海外站独立匿名合同正例
-- **E03.26 Instagram匿名公开视频目录**（开发中，第一档，规模 中）
-  - 阶段：真实接口或现有行为分析 → 共享实现和针对性回归 → 完整门禁与正常客户端
-  - 接着做：官方Explore、Popular分类与同项Reel读源；复用受控访客浏览器和正常视频播放，绝不注册未验证的Live能力。
-  - 分支：ai/V02.97-feedback-309-313
-  - 来源：https://github.com/wzgrx/PureLive/issues/312；维护者全部需求交付指令
-- **E03.27 抖音分类封面字段兼容**（开发中，第一档，规模 小）
-  - 阶段：正常包与字段形状反例 → 最窄投影和离线合同 → 完整门禁与正常封面绘制
-  - 接着做：兼容有界string/object封面候选，仅同ID卡片DOM补空，保媒体和身份拒绝边界。
-  - 分支：ai/V02.97-feedback-309-313
-  - 来源：正常Windows候选抖音非默认分类空封面；原生同ID投影实证
 
 <!-- docs:生成结束 -->
