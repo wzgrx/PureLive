@@ -30,10 +30,22 @@ Future<void> restoreStartupWindow(
   AppWindowOptions options,
   Future<void> Function() restore, {
   Future<void> Function(AppWindowOptions)? prepare,
+  Future<void> Function()? settleFrameStyle,
 }) async {
   await (prepare ?? appWindow.waitUntilReadyToShow)(options);
+  if (defaultTargetPlatform == TargetPlatform.windows) {
+    // Allow TitleBarStyle.hidden's Win32 style/WM_NCCALCSIZE updates to settle
+    // on the message queue before positioning, maximizing, and showing the HWND.
+    await (settleFrameStyle ?? _settleWindowsFrameStyle)();
+  }
   await restore();
   if (defaultTargetPlatform == TargetPlatform.windows) {
-    await const MethodChannel('pure_live/window_startup').invokeMethod<void>('layoutReady');
+    try {
+      await const MethodChannel('pure_live/window_startup').invokeMethod<void>('layoutReady');
+    } on MissingPluginException {
+      // Test and secondary embedders need no native startup handshake.
+    }
   }
 }
+
+Future<void> _settleWindowsFrameStyle() => Future<void>.delayed(Duration.zero);
