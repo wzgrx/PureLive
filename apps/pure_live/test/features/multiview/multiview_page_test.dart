@@ -1787,4 +1787,19 @@ void main() {
       await _close(tester, services);
     });
   });
+
+  testWidgets('low-RAM device clamps MultiviewPage to two cells and hides four-cell layouts', (tester) async {
+    final previousMemory = MultiviewPage.totalMemoryBytes;
+    MultiviewPage.totalMemoryBytes = () => 2 * 1024 * 1024 * 1024;
+    addTearDown(() => MultiviewPage.totalMemoryBytes = previousMemory);
+    final (services, _) = await _pump(tester, const Size(393, 852));
+    expect(_key('multiview-layout-single'), findsOneWidget);
+    expect(_key('multiview-layout-dual'), findsOneWidget);
+    expect(_key('multiview-layout-stacked'), findsOneWidget);
+    expect(_key('multiview-layout-quad'), findsNothing);
+    expect(_key('multiview-layout-focus'), findsNothing);
+    expect(_key('multiview-layout-vertical'), findsNothing);
+    expect(find.byType(MultiviewCellView), findsNWidgets(2));
+    await _close(tester, services);
+  });
 }
