@@ -146,8 +146,17 @@ void main() {
     );
     expect(seed.socket.toString(), url);
     expect(seed.headers['user-agent'], contains('Windows'));
+    final regionalSeed = TikTokSocketSeed(
+      username: 'creator',
+      liveRoomId: broadcast,
+      location: url.replaceFirst('webcast-ws.us.tiktok.com', 'webcast16-ws-sg.tiktok.com'),
+      headers: const {'origin': 'https://www.tiktok.com'},
+    );
+    expect(regionalSeed.socket.host, 'webcast16-ws-sg.tiktok.com');
     for (final invalid in [
       url.replaceFirst('webcast-ws.us.tiktok.com', 'foreign.test'),
+      url.replaceFirst('webcast-ws.us.tiktok.com', 'www.tiktok.com'),
+      url.replaceFirst('webcast-ws.us.tiktok.com', 'webcast.evil.com'),
       url.replaceFirst(broadcast, '7700000000000000002'),
       '$url&room_id=7700000000000000002',
       url.replaceFirst('wss:', 'ws:'),

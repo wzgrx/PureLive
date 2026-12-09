@@ -16,6 +16,7 @@ import 'package:pure_live/features/live_play/dialogs/player_dialogs.dart';
 import 'package:pure_live/features/live_play/dialogs/room_dialogs.dart';
 import 'package:pure_live/features/live_play/dialogs/stream_dialogs.dart';
 import 'package:pure_live/features/live_play/layout/room_panel.dart';
+import 'package:pure_live/features/live_play/logic/external_player_handoff.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/features/live_play/player/video_frame_export.dart';
@@ -367,7 +368,7 @@ List<List<RoomMenuItem>> roomMenuItems(
       onBars: onBars,
       record: record && !controller.isArchive && controller.site.id != SiteIds.iptv,
       orientation: orientation != null,
-      localPlayer: defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.linux,
+      localPlayer: externalPlayerSupported(defaultTargetPlatform),
     ))
       if (group.isNotEmpty) [for (final entry in group) item(entry)],
   ];

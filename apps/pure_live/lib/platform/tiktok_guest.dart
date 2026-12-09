@@ -20,16 +20,9 @@ final class WebViewTikTokGuest implements TikTokGuest {
   new({required this.http, required ProxyPolicy proxy, TikTokOfficialPage? page})
     : _page = page ?? PublicGuestBrowser(proxy).run;
 
-  static final RegExp _webcastHostPattern = RegExp(
-    r'^webcast(?:[a-z0-9-]{0,48}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?)?\.tiktok\.com$',
-  );
-
   /// Whether [host] is an official TikTok webcast feed/drawer HTTPS host
   /// (`www.tiktok.com` or a regional `webcast*.tiktok.com` host).
-  static bool isAllowedWebcastHost(String host) {
-    final normalized = host.trim().toLowerCase();
-    return normalized == 'www.tiktok.com' || _webcastHostPattern.hasMatch(normalized);
-  }
+  static bool isAllowedWebcastHost(String host) => TikTokGuestApi.isAllowedWebcastHost(host);
 
   /// Anonymous app transport; only an actual SDK-produced read request may
   /// cross this boundary when a browser cannot expose the response.
