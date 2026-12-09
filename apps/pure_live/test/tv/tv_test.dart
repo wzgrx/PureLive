@@ -363,31 +363,52 @@ Future<void> _settle(WidgetTester tester, {int rounds = 4}) async {
 
 Future<void> _close(WidgetTester tester, AppServices services) async {
   await tester.pumpWidget(const SizedBox.shrink());
-  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+  await tester.runAsync(() => Future<void>.microtask(() {}));
   await tester.pump(const Duration(seconds: 5));
   // Closing native resources may complete callbacks registered by fake-zone
   // widgets. Start the original close in real time, then drive both event loops.
-  var done = false;
+  final closed = Completer<void>();
   Object? failure;
   StackTrace? failureStack;
   await tester.runAsync(() async {
     unawaited(
       services.close().then<void>(
-        (_) => done = true,
+        (_) {
+          if (!closed.isCompleted) closed.complete();
+        },
         onError: (Object error, StackTrace stack) {
           failure = error;
           failureStack = stack;
-          done = true;
+          if (!closed.isCompleted) closed.complete();
         },
       ),
     );
   });
   final closingClock = Stopwatch()..start();
-  while (!done && closingClock.elapsed < const Duration(seconds: 10)) {
-    await tester.pump(const Duration(milliseconds: 20));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+  while (!closed.isCompleted && closingClock.elapsed < const Duration(seconds: 10)) {
+    await tester.pump(const Duration(seconds: 1));
+    await tester.runAsync(() async {
+      final tick = Completer<void>();
+      final timer = Timer(const Duration(seconds: 1), () {
+        if (!tick.isCompleted) tick.complete();
+      });
+      unawaited(
+        closed.future.whenComplete(() {
+          if (!tick.isCompleted) tick.complete();
+        }),
+      );
+      try {
+        await tick.future;
+      } finally {
+        timer.cancel();
+      }
+    });
   }
-  expect(done, isTrue, reason: 'the original close must complete within 10 seconds while both event loops advance');
+  expect(
+    closed.isCompleted,
+    isTrue,
+    reason: 'the original close must complete within 10 seconds while both event loops advance',
+  );
   if (failure != null) Error.throwWithStackTrace(failure!, failureStack!);
 }
 

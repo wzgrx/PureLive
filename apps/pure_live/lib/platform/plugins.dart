@@ -199,7 +199,7 @@ bool get _filterByExtension => !Platform.isAndroid;
 
 /// A deliberate desktop file selection only; no software-directory scan or download.
 Future<String?> pickLocalPlayerExecutable() async {
-  if (!Platform.isWindows && !Platform.isLinux) return null;
+  if (!Platform.isWindows && !Platform.isLinux && !Platform.isMacOS) return null;
   final selected = await FilePicker.pickFile(
     dialogTitle: i18n('external_player_choose'),
     type: Platform.isWindows ? FileType.custom : FileType.any,
