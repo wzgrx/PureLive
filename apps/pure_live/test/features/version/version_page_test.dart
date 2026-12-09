@@ -16,14 +16,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/downloads.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/about/about_page.dart';
-import 'package:pure_live/features/version/app_version.dart';
 import 'package:pure_live/features/version/update_download.dart';
-import 'package:pure_live/features/version/update_feed.dart';
-import 'package:pure_live/features/version/update_prompt.dart';
 import 'package:pure_live/features/version/version_page.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/version/app_version.dart';
+import 'package:pure_live/shared/version/update_feed.dart';
 
 import '../../support.dart';
 

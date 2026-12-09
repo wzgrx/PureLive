@@ -10,18 +10,18 @@ import 'package:pure_live/app/bootstrap.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/areas/areas_page.dart';
 import 'package:pure_live/features/favorite/favorite_page.dart';
-import 'package:pure_live/features/home/home_menu.dart';
 import 'package:pure_live/features/home/home_views.dart';
 import 'package:pure_live/features/popular/popular_page.dart';
 import 'package:pure_live/features/recorder/recorder_page.dart';
-import 'package:pure_live/features/version/update_feed.dart';
-import 'package:pure_live/features/version/update_prompt.dart';
+import 'package:pure_live/features/version/version_page.dart';
 import 'package:pure_live/platform/system_ui.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/navigation/home_menu.dart';
 import 'package:pure_live/shared/navigation/page_back_handlers.dart';
+import 'package:pure_live/shared/version/update_feed.dart';
 
 /// The platform background action, replaceable without operating a device.
 final homeMoveToBackProvider = Provider<Future<void> Function()>((ref) => _moveHomeToBack);

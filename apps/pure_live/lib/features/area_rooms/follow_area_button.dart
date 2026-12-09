@@ -2,8 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pure_live/features/areas/areas_common.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/areas/areas_common.dart';
 
 /// Follows or unfollows the area from the app bar (3.x
 /// `FavoriteAreaFloatingButton`; docs/A-界面设计/A09-浏览界面/A09.5-分区房间 c3, choice Y1): the

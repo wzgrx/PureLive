@@ -17,7 +17,6 @@ import 'package:pure_live/features/search/search_model.dart';
 import 'package:pure_live/features/search/search_order.dart';
 import 'package:pure_live/features/search/search_scope.dart';
 import 'package:pure_live/features/search/search_widgets.dart';
-import 'package:pure_live/features/settings/settings_model.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
@@ -765,8 +764,7 @@ class _SearchViewState extends ConsumerState<SearchView> {
                 TextButton(
                   key: const ValueKey('search-failure-proxy'),
                   style: action,
-                  onPressed: () =>
-                      unawaited(AppNavigator.toNamed<void>(RoutePath.kSettings, arguments: SettingsSection.network)),
+                  onPressed: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kSettings, arguments: 'network')),
                   child: Text(i18n('search_proxy_settings')),
                 ),
               if (_signInFailed.isNotEmpty)

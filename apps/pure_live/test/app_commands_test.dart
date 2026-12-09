@@ -8,9 +8,9 @@ import 'package:pure_live/app/app.dart';
 import 'package:pure_live/app/commands.dart';
 import 'package:pure_live/app/desktop/mac_menu_bar.dart';
 import 'package:pure_live/app/services.dart';
-import 'package:pure_live/features/home/home_menu.dart';
 import 'package:pure_live/features/settings/settings_page.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/navigation/home_menu.dart';
 
 import 'support.dart';
 
