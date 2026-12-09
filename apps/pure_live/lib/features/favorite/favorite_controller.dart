@@ -13,8 +13,8 @@ import 'package:pure_live/features/favorite/favorite_rules.dart';
 import 'package:pure_live/features/favorite/follow_refresher.dart';
 import 'package:pure_live/features/favorite/live_alert_watch.dart';
 import 'package:pure_live/features/favorite/live_alerts.dart';
-import 'package:pure_live/features/home/home_menu.dart';
 import 'package:pure_live/platform/live_alert_channel.dart';
+import 'package:pure_live/shared/navigation/home_menu.dart';
 
 /// The follows state, kept for the whole app session like 3.x's
 /// `FavoriteController` (a GetX singleton): the home shell builds only the

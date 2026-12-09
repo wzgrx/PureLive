@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:live_core/live_core.dart';
-import 'package:pure_live/features/areas/area_artwork.dart';
+import 'package:pure_live/shared/areas/area_artwork.dart';
 
 /// The categories and areas of one platform (3.x `AreasListController`).
 ///

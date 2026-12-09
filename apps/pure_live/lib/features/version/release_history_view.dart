@@ -7,12 +7,12 @@ import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
-import 'package:pure_live/features/version/app_version.dart';
 import 'package:pure_live/features/version/markdown_text.dart';
 import 'package:pure_live/features/version/update_download.dart';
-import 'package:pure_live/features/version/update_feed.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/version/app_version.dart';
+import 'package:pure_live/shared/version/update_feed.dart';
 
 /// From this width of the page the history shows the list and the details
 /// side by side (docs/A-界面设计/A15-小页面/A15.2-关于和版本 c10, N3 A: the plan's "expanded"

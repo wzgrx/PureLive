@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,8 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_net/live_net.dart';
 import 'package:live_store/live_store.dart';
 import 'package:pure_live/app/services.dart';
-import 'package:pure_live/features/version/app_version.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/version/app_version.dart';
 
 /// The repository the update files are read from (3.x `AppConfig`). From
 /// 5.0.0 the app lives in its own repository; the old fork (`wzgrx/pure_live`)
@@ -30,6 +31,51 @@ String updateVersionLabel(UpdateInfo info) => info.sameVersion(appVersion)
 
 /// Keeps [info] in [foundUpdate] when it is newer, clears it otherwise.
 void noteCheckedUpdate(UpdateInfo info) => foundUpdate.value = info.isNewer ? info : null;
+
+/// The installation packages of [platform] in a release, by section title
+/// key, in 3.x's order; Android only lists the ABIs the release declares.
+List<(String, ReleaseFile)> platformPackages(String platform, UpdateInfo info, List<ReleaseFile> files) {
+  final packages = <(String, ReleaseFile)>[];
+  void add(String title, PackageKind kind, {bool offered = true, PackageKind? otherwise}) {
+    if (!offered) return;
+    final file = kind.pick(files) ?? otherwise?.pick(files);
+    if (file != null) packages.add((title, file));
+  }
+
+  switch (platform) {
+    case 'android':
+      add('arch_arm64', PackageKind.androidArm64, offered: info.androidAbis.contains('arm64-v8a'));
+      add('arch_arm32', PackageKind.androidArm32, offered: info.androidAbis.contains('armeabi-v7a'));
+      add('arch_x86_64', PackageKind.androidX64, offered: info.androidAbis.contains('x86_64'));
+    case 'windows':
+      add('exe_installer', PackageKind.windowsSetup);
+      add('msix_installer', PackageKind.windowsMsix, offered: info.windowsMsixAvailable);
+      add('portable_package', PackageKind.windowsPortable);
+    case 'linux':
+      add('linux_package', PackageKind.linuxTarball);
+    case 'macos':
+      add('macos_package', PackageKind.macosDmg, otherwise: PackageKind.macosZip);
+  }
+  return packages;
+}
+
+/// The title of this device's package among [platformPackages] (the "本机"
+/// mark, docs/A-界面设计/A15-小页面/A15.2-关于和版本 c7): the running app's architecture on
+/// Android, the EXE installer on Windows, the tarball on Linux, the
+/// universal package on macOS;
+/// null elsewhere.
+String? nativePackageTitle([Abi? abi]) => switch (abi ?? Abi.current()) {
+  Abi.androidArm64 => 'arch_arm64',
+  Abi.androidArm => 'arch_arm32',
+  Abi.androidX64 => 'arch_x86_64',
+  Abi.windowsX64 || Abi.windowsArm64 => 'exe_installer',
+  Abi.linuxX64 => 'linux_package',
+  Abi.macosArm64 || Abi.macosX64 => 'macos_package',
+  _ => null,
+};
+
+/// [nativePackageTitle] for the version page (tests replace it).
+final Provider<String?> nativePackageTitleProvider = Provider<String?>((ref) => nativePackageTitle());
 
 /// The Android ABIs 3.x builds (3.x `AppConsts.supportAndroidAbis`).
 const Set<String> supportedAndroidAbis = {'arm64-v8a', 'armeabi-v7a', 'x86_64'};

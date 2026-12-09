@@ -1,11 +1,11 @@
 import 'package:live_core/live_core.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pure_live/features/home/home_menu.dart';
-import 'package:pure_live/features/home/menu_button.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/navigation/home_menu.dart';
+import 'package:pure_live/shared/navigation/home_menu_button.dart';
 
 /// Title keys of the pages (3.x's page titles).
 const Map<String, String> routeTitleKeys = {

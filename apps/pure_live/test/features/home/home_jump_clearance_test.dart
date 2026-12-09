@@ -6,8 +6,8 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/app.dart';
 import 'package:pure_live/app/services.dart';
-import 'package:pure_live/features/home/home_menu.dart';
 import 'package:pure_live/features/home/home_views.dart';
+import 'package:pure_live/shared/navigation/home_menu.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
 
 import '../../qa_capture.dart';

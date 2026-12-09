@@ -9,15 +9,15 @@ import 'package:pure_live/app/app.dart';
 import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/area_rooms/area_rooms_page.dart';
-import 'package:pure_live/features/areas/area_artwork.dart';
 import 'package:pure_live/features/areas/area_card.dart';
-import 'package:pure_live/features/areas/area_catalog.dart';
 import 'package:pure_live/features/areas/favorite_areas_view.dart';
 import 'package:pure_live/features/hot_areas/hot_areas_page.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/areas/area_artwork.dart';
+import 'package:pure_live/shared/areas/area_catalog.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
 

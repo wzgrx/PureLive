@@ -4,8 +4,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_net/live_net.dart';
-import 'package:pure_live/features/version/app_version.dart';
-import 'package:pure_live/features/version/update_feed.dart';
+import 'package:pure_live/shared/version/app_version.dart';
+import 'package:pure_live/shared/version/update_feed.dart';
 
 import '../../support.dart';
 

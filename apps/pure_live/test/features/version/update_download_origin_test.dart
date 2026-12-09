@@ -7,9 +7,9 @@ import 'package:live_net/live_net.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/downloads.dart';
-import 'package:pure_live/features/version/app_version.dart';
 import 'package:pure_live/features/version/update_download.dart';
-import 'package:pure_live/features/version/update_feed.dart';
+import 'package:pure_live/shared/version/app_version.dart';
+import 'package:pure_live/shared/version/update_feed.dart';
 
 import '../../support.dart';
 

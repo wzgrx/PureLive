@@ -6,7 +6,7 @@
 
 路径规则按 OWNERS.toml 里的顺序第一条匹配的生效，所以一条目录规则只管前面的规则没拿走的文件。本页只随归属表、设置、来源和通道变化，加删代码文件不用重新生成。
 
-路径规则 276 条；设置 357 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 26 个。
+路径规则 277 条；设置 357 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 26 个。
 
 | 子分类 | 路径规则 | 设置 | 播放 | 弹幕 | 通道 |
 |---|---:|---:|---:|---:|---:|
@@ -14,7 +14,7 @@
 | A02 组件 | 4 |  |  |  |  |
 | A03 动效和手感 | 3 |  |  |  |  |
 | A04 尺寸和适配 | 1 |  |  |  |  |
-| A06 首页和全局 | 4 |  |  |  |  |
+| A06 首页和全局 | 5 |  |  |  |  |
 | A07 直播间界面 | 6 | 16 |  |  | 1 |
 | A08 弹幕界面 | 5 | 11 |  |  |  |
 | A09 浏览界面 | 11 | 13 |  |  |  |
@@ -120,7 +120,7 @@
 
 ## A06 首页和全局
 
-- 代码：`apps/pure_live/lib/features/home/`、`apps/pure_live/lib/features/splash/`、`apps/pure_live/lib/shared/app_prompts.dart`、`apps/pure_live/lib/shared/navigation/page_back_handlers.dart`（首页可见子页先消费临时返回状态，防止取消操作同时后台化）
+- 代码：`apps/pure_live/lib/features/home/`、`apps/pure_live/lib/features/splash/`、`apps/pure_live/lib/shared/app_prompts.dart`、`apps/pure_live/lib/shared/navigation/home_menu_button.dart`、`apps/pure_live/lib/shared/navigation/page_back_handlers.dart`（首页可见子页先消费临时返回状态，防止取消操作同时后台化）
 
 ## A07 直播间界面
 
@@ -206,7 +206,7 @@
 
 ## D03 飞行弹幕引擎
 
-- 代码：`apps/pure_live/lib/shared/danmaku/danmaku_overlay.dart`、`apps/pure_live/lib/shared/danmaku/emotes.dart`
+- 代码：`apps/pure_live/lib/shared/danmaku/danmaku_overlay*.dart`、`apps/pure_live/lib/shared/danmaku/emotes.dart`
 
 ## D04 数据流和性能
 
@@ -308,7 +308,7 @@
 
 ## I01 首页外壳和全局
 
-- 代码：`apps/pure_live/lib/app/`、`apps/pure_live/lib/main.dart`、`apps/pure_live/lib/routes/`、`apps/pure_live/lib/platform/directory_picker_path.dart`（目录选择URI映射和存储位置校验）、`apps/pure_live/lib/platform/plugins.dart`、`apps/pure_live/lib/features/home/home_menu.dart`
+- 代码：`apps/pure_live/lib/app/`、`apps/pure_live/lib/main.dart`、`apps/pure_live/lib/routes/`、`apps/pure_live/lib/platform/directory_picker_path.dart`（目录选择URI映射和存储位置校验）、`apps/pure_live/lib/platform/plugins.dart`、`apps/pure_live/lib/shared/navigation/home_menu.dart`
 - 设置：`savedMenuIds`、`enableLocalLog`、`logLevel`
 
 ## I02 热门
@@ -318,7 +318,7 @@
 
 ## I03 分区
 
-- 代码：`apps/pure_live/lib/features/areas/area_catalog.dart`、`apps/pure_live/lib/features/areas/areas_common.dart`
+- 代码：`apps/pure_live/lib/shared/areas/area_catalog.dart`、`apps/pure_live/lib/shared/areas/areas_common.dart`
 - 设置：`hotAreasList`
 
 ## I04 关注
@@ -495,11 +495,11 @@
 
 ## Y01 版本签名和发布
 
-- 代码：`apps/pure_live/lib/features/version/app_version.dart`、`tools/release/`
+- 代码：`apps/pure_live/lib/shared/version/app_version.dart`、`tools/release/`
 
 ## Y02 更新通道
 
-- 代码：`apps/pure_live/lib/features/version/update_feed.dart`
+- 代码：`apps/pure_live/lib/shared/version/update_feed.dart`
 - 设置：`enableAutoCheckUpdate`、`useGitHubOriginForUpdates`、`skippedUpdateVersion`、`downloadDirectoryPath`、`downloadDirectoryDecisionMade`
 - 通道：`pure_live/finder`
 
