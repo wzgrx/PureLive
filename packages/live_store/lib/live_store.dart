@@ -27,8 +27,19 @@ export 'src/live_store.dart' show LiveStore, MetaStore;
 export 'src/local_events.dart' show LocalEvent, LocalEventKind, LocalEventStore;
 export 'src/playback_preferences.dart'
     show RoomPlaybackPreference, RoomPlaybackPreferenceToken, RoomPlaybackPreferences;
+export 'src/room_list_preferences.dart'
+    show
+        RoomListOrder,
+        RoomListPreferencesSnapshot,
+        RoomListPreferencesStore,
+        RoomListSurface,
+        RoomSwitchPreference,
+        rankRoomCandidates,
+        sortRoomList,
+        stableNullableOrder;
 export 'src/room_live_open.dart' show RoomLiveOpenClaim, RoomLiveOpenRule, RoomLiveOpenStore, RoomLiveOpenTicket;
 export 'src/room_live_open_policy.dart' show RoomLiveOpenOrder, RoomLiveOpenPolicy;
+
 export 'src/room_schedule.dart' show RoomOpenSchedule, RoomScheduleStore;
 export 'src/room_tools.dart' show MarkedChatUser, RoomAssociationGroup, RoomNote, RoomToolsStore, UserMarkStyle;
 export 'src/rooms.dart' show FollowAreaStore, FollowStore, HistoryStore, fillEmptyFields, isStorableRoom, uniqueRooms;

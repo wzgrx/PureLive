@@ -16,8 +16,10 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/rooms/follow_batch_page.dart';
+import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/home/tv_home_page.dart';
+import 'package:pure_live/tv/pages/tv_popular_pane.dart' show showTvPlatformPicker;
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_focus_region.dart';
@@ -122,6 +124,23 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
   bool _focusHeader() =>
       (_lastHeader?.currentState?.focusRemembered() ?? false) || (_groupTabs.currentState?.focusRemembered() ?? false);
 
+  Future<void> _choosePlatform(List<String> ids) async {
+    final stamp = _scopeStamp;
+    final picked = await showTvPlatformPicker(
+      context,
+      ids: List.of(ids),
+      current: _platform,
+      title: i18n('favorite_platform_picker'),
+      hint: i18n('favorite_platform_picker_hint'),
+      keyPrefix: 'tv-favorites',
+      showSettings: false,
+      labelFor: (id) => id == allPlatforms ? i18n('site_all') : platformName(id),
+    );
+    if (!mounted || picked == null || !ids.contains(picked) || stamp != _scopeStamp || picked == _platform) return;
+    setState(() => _platform = picked);
+    _autoRefresh(false);
+  }
+
   /// Back leaves the content or tag row first. The header and side menu
   /// keep the home's next levels, including its exit confirmation.
   bool _back() {
@@ -158,7 +177,13 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final platforms = platformTabs(controller.rooms, platformOrder);
+        final platforms = controller.platformsForCategory(
+          _group,
+          _platform,
+          tagId: _tag,
+          viewId: _viewId,
+          platformOrder: platformOrder,
+        );
         if (!platforms.contains(_platform)) _platform = allPlatforms;
         final tags = controller.tags;
         if (_viewId == null && _tag != allTags && _tag != untaggedTag && !tags.any((tag) => tag.id == _tag)) {
@@ -181,7 +206,7 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
         final paged = pagingMode == 'on';
         final pageSize = configuredSize > 0 ? configuredSize : (globalSize > 0 ? globalSize : 20);
         final stamp =
-            '${_group.name}|$_platform|$_tag|${_viewId ?? ''}|${view?.revision ?? 0}|${view?.enabled ?? false}|$pagingMode|$pageSize';
+            '${_group.name}|$_platform|$_tag|${_viewId ?? ''}|${view?.revision ?? 0}|${view?.enabled ?? false}|$pagingMode|$pageSize|${controller.listOrder.name}';
         if (_scopeStamp != stamp) {
           _scopeStamp = stamp;
           _page = 1;
@@ -313,26 +338,28 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
               children: [
                 Flexible(
                   flex: 2,
-                  child: TvTabBar(
-                    key: _groupTabs,
-                    tabs: [
-                      for (final (group, label) in _groups)
-                        TvTab(id: group.name, label: i18n(label), badge: counts[group]),
-                    ],
-                    selected: _groups.indexWhere((entry) => entry.$1 == _group),
-                    busy: controller.refreshing || controller.verifying,
-                    onSelect: (index) {
-                      setState(() => _group = _groups[index].$1);
-                      _autoRefresh(false);
-                    },
-                    onRefresh: refresh,
-                    onDown: () => enterFrom(_groupTabs),
-                    onLeft: rtl && platforms.length > 2
-                        ? () => _platformTabs.currentState?.focusRemembered() ?? false
-                        : null,
-                    onRight: !rtl && platforms.length > 2
-                        ? () => _platformTabs.currentState?.focusRemembered() ?? false
-                        : null,
+                  child: ClipRect(
+                    child: TvTabBar(
+                      key: _groupTabs,
+                      tabs: [
+                        for (final (group, label) in _groups)
+                          TvTab(id: group.name, label: i18n(label), badge: counts[group]),
+                      ],
+                      selected: _groups.indexWhere((entry) => entry.$1 == _group),
+                      busy: controller.refreshing || controller.verifying,
+                      onSelect: (index) {
+                        setState(() => _group = _groups[index].$1);
+                        _autoRefresh(false);
+                      },
+                      onRefresh: refresh,
+                      onDown: () => enterFrom(_groupTabs),
+                      onLeft: rtl && platforms.length > 2
+                          ? () => _platformTabs.currentState?.focusRemembered() ?? false
+                          : null,
+                      onRight: !rtl && platforms.length > 2
+                          ? () => _platformTabs.currentState?.focusRemembered() ?? false
+                          : null,
+                    ),
                   ),
                 ),
                 if (platforms.length > 2) ...[
@@ -343,51 +370,83 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
                   ),
                   Expanded(
                     flex: 3,
-                    child: TvTabBar(
-                      key: _platformTabs,
-                      small: true,
-                      tabs: [
-                        for (final id in platforms)
-                          if (id == allPlatforms)
-                            TvTab(id: id, label: i18n('tv_all_platforms'), icon: TvIcons.allPlatforms)
-                          else
-                            TvTab(id: id, label: platformName(id), logo: id, badge: listOf(id).length),
-                      ],
-                      selected: platforms.indexOf(_platform),
-                      onSelect: (index) {
-                        setState(() => _platform = platforms[index]);
-                        _autoRefresh(false);
-                      },
-                      onRefresh: refresh,
-                      onDown: () => enterFrom(_platformTabs),
-                      onLeft: !rtl ? () => _groupTabs.currentState?.focusRemembered() ?? false : null,
-                      onRight: rtl ? () => _groupTabs.currentState?.focusRemembered() ?? false : null,
+                    child: ClipRect(
+                      child: TvTabBar(
+                        key: _platformTabs,
+                        small: true,
+                        tabs: [
+                          for (final id in platforms)
+                            if (id == allPlatforms)
+                              TvTab(id: id, label: i18n('tv_all_platforms'), icon: TvIcons.allPlatforms)
+                            else
+                              TvTab(id: id, label: platformName(id), logo: id, badge: listOf(id).length),
+                        ],
+                        selected: platforms.indexOf(_platform),
+                        onSelect: (index) {
+                          setState(() => _platform = platforms[index]);
+                          _autoRefresh(false);
+                        },
+                        onRefresh: refresh,
+                        onDown: () => enterFrom(_platformTabs),
+                        onLeft: !rtl ? () => _groupTabs.currentState?.focusRemembered() ?? false : null,
+                        onRight: rtl ? () => _groupTabs.currentState?.focusRemembered() ?? false : null,
+                      ),
                     ),
                   ),
                 ],
-                FavoriteRefreshToolsButton(
-                  key: const ValueKey('tv-favorite-refresh-tools'),
-                  controller: controller,
-                  currentPage: () => _currentPage,
-                  currentList: () => _currentList,
-                  resolveScope: (scope) => resolveFollowRefreshScope(ref.read(storeProvider), scope),
-                  platform: _platform == allPlatforms ? '' : _platform,
-                  group: _group.name,
-                  nativeTv: true,
-                  onViewSelected: (id) {
-                    setState(() {
-                      _viewId = id;
-                      _tag = allTags;
-                      _page = 1;
-                    });
-                    _autoRefresh(false);
-                  },
-                ),
-                FollowBatchButton(
-                  key: const ValueKey('tv-favorites-batch-follow'),
-                  rooms: () => rooms,
-                  export: true,
-                  nativeTv: true,
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FavoriteRefreshToolsButton(
+                          key: const ValueKey('tv-favorite-refresh-tools'),
+                          controller: controller,
+                          currentPage: () => _currentPage,
+                          currentList: () => _currentList,
+                          resolveScope: (scope) => resolveFollowRefreshScope(ref.read(storeProvider), scope),
+                          platform: _platform == allPlatforms ? '' : _platform,
+                          group: _group.name,
+                          nativeTv: true,
+                          onViewSelected: (id) {
+                            setState(() {
+                              _viewId = id;
+                              _tag = allTags;
+                              _page = 1;
+                            });
+                            _autoRefresh(false);
+                          },
+                        ),
+                        FollowBatchButton(
+                          key: const ValueKey('tv-favorites-batch-follow'),
+                          rooms: () => rooms,
+                          export: true,
+                          nativeTv: true,
+                        ),
+                      ],
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        RoomListSortButton(
+                          key: const ValueKey('tv-favorites-sort'),
+                          store: controller.store,
+                          surface: RoomListSurface.favorites,
+                          rooms: () => _currentList,
+                          scopeIdentity: () => _scopeStamp,
+                          nativeTv: true,
+                        ),
+                        TvButton(
+                          key: const ValueKey('tv-favorites-all-platforms'),
+                          label: i18n('favorite_platform_picker'),
+                          icon: AppIcons.dropDown,
+                          onTap: () => unawaited(_choosePlatform(platforms)),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ],
             ),

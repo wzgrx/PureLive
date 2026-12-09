@@ -53,6 +53,11 @@ List<RuntimeKeyRule> runtimeKeyRules() {
   };
   return [
     (
+      template: 'room_list_order_*',
+      keys: [for (final order in RoomListOrder.values) 'room_list_order_${order.name}'],
+      optional: false,
+    ),
+    (
       template: 'room_live_policy_*',
       keys: [for (final order in RoomLiveOpenOrder.values) 'room_live_policy_${order.name}'],
       optional: false,

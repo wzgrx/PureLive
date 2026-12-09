@@ -145,6 +145,28 @@ Future<List<String>> _ids(WidgetTester tester, HistoryStore history) async => [
 ];
 
 void main() {
+  testWidgets('issue329 history name projection is flat and leaves stored MRU unchanged', (tester) async {
+    final a = _room('a', nick: 'Amy');
+    final z = _room('z', nick: 'Zed');
+    final app = await _pump(tester, rooms: [(z, _now), (a, _now.subtract(const Duration(days: 1)))]);
+    await tester.runAsync(
+      () => app.services.store.roomListPreferences.setOrder(RoomListSurface.history, RoomListOrder.nameAscending),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+    await _settle(tester);
+    final first = tester.getTopLeft(find.byKey(const ValueKey('history-card-douyu:a')));
+    final second = tester.getTopLeft(find.byKey(const ValueKey('history-card-douyu:z')));
+    expect(
+      first.dy < second.dy || (first.dy - second.dy).abs() < .5 && first.dx < second.dx,
+      isTrue,
+      reason: 'name order must not be split back into MRU date sections',
+    );
+    expect(find.byKey(const ValueKey('history-section-today')), findsNothing);
+    expect(await _ids(tester, app.history), ['z', 'a']);
+    expect(find.byKey(const ValueKey('history-sort')), findsOneWidget);
+    expect(app.loaded, isEmpty, reason: 'sorting never refreshes network details');
+  });
+
   testWidgets('issue321: history batch preview uses the current filter without following or playing', (tester) async {
     final h = await _pump(
       tester,

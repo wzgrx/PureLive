@@ -3,6 +3,8 @@
 /// the media_kit fork in `third_party/`, and the video view.
 library;
 
+export 'package:media_kit_video/media_kit_video.dart' show AndroidSurfaceViewOverlay;
+
 export 'src/diagnostics.dart';
 export 'src/engine.dart';
 export 'src/engine_profile.dart';

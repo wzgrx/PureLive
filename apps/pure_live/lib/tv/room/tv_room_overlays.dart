@@ -176,6 +176,8 @@ class TvRoomControls extends StatelessWidget {
     required this.onRefresh,
     required this.onList,
     this.onSuperChat,
+    this.onChat,
+    this.chatFocus,
     this.onGain,
     this.captureAction,
     this.captureFocus,
@@ -233,6 +235,12 @@ class TvRoomControls extends StatelessWidget {
 
   /// Opens active super chats; null when there are none or the entry is off.
   final VoidCallback? onSuperChat;
+
+  /// Opens the complete existing chat list for this same room.
+  final VoidCallback? onChat;
+
+  /// Stable remote focus restored after leaving the complete list.
+  final FocusNode? chatFocus;
 
   @override
   Widget build(BuildContext context) =>
@@ -322,6 +330,17 @@ class TvRoomControls extends StatelessWidget {
                     onTap: onDanmaku,
                   ),
                 ),
+                if (onChat != null)
+                  _gap(
+                    scale,
+                    TvButton(
+                      key: const ValueKey('tv-room-chat-list'),
+                      focusNode: chatFocus,
+                      icon: AppIcons.chatColumn,
+                      label: i18n('danmaku_style_open_list'),
+                      onTap: onChat,
+                    ),
+                  ),
                 if (onSuperChat != null)
                   _gap(
                     scale,

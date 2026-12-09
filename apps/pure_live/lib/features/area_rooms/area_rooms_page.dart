@@ -16,6 +16,7 @@ import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
+import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
 /// The rooms of an area (3.x `lib/modules/area_rooms`).
@@ -144,12 +145,27 @@ class _AreaRoomsViewState extends ConsumerState<AreaRoomsView> {
         children: [
           Align(
             alignment: AlignmentDirectional.centerEnd,
-            child: FollowBatchButton(key: const ValueKey('area-batch-follows'), rooms: () => _feed.rooms),
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              children: [
+                RoomListSortButton(
+                  key: const ValueKey('area-sort-loaded'),
+                  store: ref.read(storeProvider),
+                  surface: RoomListSurface.category,
+                  rooms: () => _feed.rooms,
+                  scopeIdentity: () => widget.area,
+                ),
+                FollowBatchButton(key: const ValueKey('area-batch-follows'), rooms: () => _feed.rooms),
+              ],
+            ),
           ),
           Expanded(
             child: RoomFeedView(
               feed: _feed,
               keyPrefix: 'area-rooms',
+              sortingSurface: RoomListSurface.category,
               notice: _notice,
               openOnShow: true,
               empty: (

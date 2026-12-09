@@ -13,6 +13,9 @@ enum ReplayScrubInput {
   /// The existing replay slider.
   slider,
 
+  /// A remote direction held over the video surface.
+  remote,
+
   /// A mouse over that slider, without a pending seek.
   hover,
 }
@@ -69,6 +72,9 @@ final class ReplayScrubController extends ChangeNotifier {
   bool _dragging = false;
   bool _disposed = false;
   bool _lastAvailable = false;
+  Timer? _remoteCommit;
+  int _remoteRepeats = 0;
+  int _remoteDirection = 0;
 
   /// The visible, uncommitted target or null when no interaction owns it.
   ReplayScrubPreview? get preview => _preview;
@@ -151,6 +157,27 @@ final class ReplayScrubController extends ChangeNotifier {
     return true;
   }
 
+  /// Accumulates one bounded remote preview, accelerating every four events.
+  /// The one-second fallback covers remotes that omit their final key-up.
+  bool remoteStep(int direction) {
+    if (direction != -1 && direction != 1) return false;
+    syncOwner();
+    if (_preview?.input != ReplayScrubInput.remote) {
+      if (!begin(input: ReplayScrubInput.remote)) return false;
+    }
+    if (!available || !_dragging) return false;
+    if (_remoteDirection != direction) {
+      _remoteDirection = direction;
+      _remoteRepeats = 0;
+    }
+    const seconds = [10, 20, 30, 60];
+    final step = seconds[(_remoteRepeats++ ~/ 4).clamp(0, seconds.length - 1)];
+    update(_preview!.target + Duration(seconds: step * direction));
+    _remoteCommit?.cancel();
+    _remoteCommit = Timer(const Duration(seconds: 1), () => unawaited(commit()));
+    return true;
+  }
+
   /// Previews a mouse position without enabling [commit].
   void hover(Duration target) {
     syncOwner();
@@ -205,6 +232,10 @@ final class ReplayScrubController extends ChangeNotifier {
   }
 
   void _clear() {
+    _remoteCommit?.cancel();
+    _remoteCommit = null;
+    _remoteRepeats = 0;
+    _remoteDirection = 0;
     final changed = _preview != null || _dragging;
     _preview = null;
     _dragging = false;
@@ -245,6 +276,8 @@ final class ReplayScrubController extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _remoteCommit?.cancel();
+    _remoteCommit = null;
     _owner?.removeListener(syncOwner);
     _loading?.cancel();
     _loading = null;

@@ -113,6 +113,16 @@ final class FavoriteController extends ChangeNotifier {
   /// Tag ids of each room, by identity key.
   Map<String, List<String>> assignments = const {};
 
+  /// Local projection preferences; changing these never refreshes membership.
+  RoomListPreferencesSnapshot listPreferences = const RoomListPreferencesSnapshot();
+  Map<String, int> _followDates = const {};
+  Map<String, Duration> _watchDurations = const {};
+  StreamSubscription<Map<String, Duration>>? _sortJournal;
+  int _sortEpoch = 0;
+
+  /// The order shared with the TV follows shell.
+  RoomListOrder get listOrder => listPreferences.orderFor(RoomListSurface.favorites);
+
   /// Whether the follows have been read once.
   bool loaded = false;
 
@@ -236,6 +246,7 @@ final class FavoriteController extends ChangeNotifier {
       ..add(
         store.follows.watchAll().listen((value) {
           rooms = value;
+          _restartSortMetrics();
           loaded = true;
           if (!_firstLoad.isCompleted) _firstLoad.complete(value);
           _notify();
@@ -263,6 +274,14 @@ final class FavoriteController extends ChangeNotifier {
         }, onError: _logError),
       )
       ..add(store.followRefresh.watch().listen(_viewsChanged, onError: _logError))
+      ..add(
+        store.roomListPreferences.watch().listen((value) {
+          final before = listOrder;
+          listPreferences = value;
+          if (before != listOrder) _restartSortMetrics();
+          _notify();
+        }, onError: _logError),
+      )
       ..add(store.settings.changes.listen(_settingChanged));
     HomeSignals.favoritesReselected.addListener(_reselected);
     HomeSignals.resumedAfterBackground.addListener(_resumed);
@@ -279,14 +298,40 @@ final class FavoriteController extends ChangeNotifier {
   );
 
   /// The platform tabs.
-  List<String> get platforms => platformTabs(rooms, store.settings.get(Settings.hotAreasList));
+  List<String> get platforms => platformsForCategory(group, platform, tagId: tagId, viewId: viewId);
+
+  /// Platform tabs for an explicit shell context; All and the current choice
+  /// survive zero-count hiding, so a display toggle never switches sources.
+  List<String> platformsForCategory(
+    FollowGroup group,
+    String current, {
+    String tagId = allTags,
+    String? viewId,
+    List<String>? platformOrder,
+  }) {
+    final all = platformTabs(rooms, platformOrder ?? store.settings.get(Settings.hotAreasList));
+    if (!listPreferences.hideEmptyFavoritePlatforms) return all;
+    return [
+      for (final id in all)
+        if (id == allPlatforms ||
+            id == current ||
+            roomsForCategory(group, id, tagId: tagId, viewId: viewId, ordered: false).isNotEmpty)
+          id,
+    ];
+  }
 
   /// The follows of [group] on [forPlatform] with the selected tag.
   List<LiveRoom> roomsFor(FollowGroup group, String forPlatform) =>
       roomsForCategory(group, forPlatform, tagId: tagId, viewId: viewId);
 
   /// One explicit category context, also used by the TV's independent tabs.
-  List<LiveRoom> roomsForCategory(FollowGroup group, String forPlatform, {String tagId = allTags, String? viewId}) {
+  List<LiveRoom> roomsForCategory(
+    FollowGroup group,
+    String forPlatform, {
+    String tagId = allTags,
+    String? viewId,
+    bool ordered = true,
+  }) {
     final base = roomsOf(
       rooms,
       group: group,
@@ -294,15 +339,54 @@ final class FavoriteController extends ChangeNotifier {
       tagId: viewId == null ? tagId : allTags,
       assignments: assignments,
       order: order,
+      sortLegacy: ordered && listOrder == RoomListOrder.legacy,
     );
-    if (viewId == null) return base;
+    List<LiveRoom> project(List<LiveRoom> values) => !ordered
+        ? values
+        : sortRoomList(
+            values,
+            listOrder,
+            followedAt: _followDates,
+            watched: _watchDurations,
+            tags: tags,
+            assignments: assignments,
+          );
+    if (viewId == null) return project(base);
     final view = views.where((value) => value.id == viewId && value.enabled).firstOrNull;
     if (view == null) return const [];
-    return resolveFollowRefreshContext(
-          FollowRefreshContext(follows: base, tags: tags, assignments: assignments, views: views),
-          FollowRefreshScope.view(view.id, view.revision),
-        ) ??
-        const [];
+    return project(
+      resolveFollowRefreshContext(
+            FollowRefreshContext(follows: base, tags: tags, assignments: assignments, views: views),
+            FollowRefreshScope.view(view.id, view.revision),
+          ) ??
+          const [],
+    );
+  }
+
+  void _restartSortMetrics() {
+    final epoch = ++_sortEpoch;
+    unawaited(_sortJournal?.cancel());
+    _sortJournal = null;
+    _followDates = const {};
+    _watchDurations = const {};
+    if (listOrder == RoomListOrder.followedAt) {
+      unawaited(
+        store.roomListPreferences
+            .followedAt()
+            .then((value) {
+              if (_disposed || epoch != _sortEpoch) return;
+              _followDates = value;
+              _notify();
+            })
+            .catchError(_logError),
+      );
+    } else if (listOrder == RoomListOrder.watchedTime) {
+      _sortJournal = store.watchJournal.watchClosedObservationDurations(List.of(rooms)).listen((value) {
+        if (_disposed || epoch != _sortEpoch) return;
+        _watchDurations = value;
+        _notify();
+      }, onError: _logError);
+    }
   }
 
   /// An invalid selected definition stays empty instead of reverting to all.
@@ -320,7 +404,7 @@ final class FavoriteController extends ChangeNotifier {
   /// Keeps a page snapshot tied to its actual category rather than a stale tab.
   String categoryStamp(String forPlatform) {
     final view = views.where((value) => value.id == viewId).firstOrNull;
-    return '${group.name}|$forPlatform|$tagId|${viewId ?? ''}|${view?.revision ?? 0}|${view?.enabled ?? false}';
+    return '${group.name}|$forPlatform|$tagId|${viewId ?? ''}|${view?.revision ?? 0}|${view?.enabled ?? false}|${listOrder.name}';
   }
 
   void _viewsChanged(FollowRefreshSnapshot state) {
@@ -841,6 +925,8 @@ final class FavoriteController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _sortEpoch++;
+    unawaited(_sortJournal?.cancel());
     final categoryStop = _categoryStop;
     if (categoryStop != null && !categoryStop.isCompleted) categoryStop.complete();
     for (final waiter in _disposeWaiters.toList()) {

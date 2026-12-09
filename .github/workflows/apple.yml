@@ -437,12 +437,108 @@ jobs:
           dir=$(dirname "$(find packages -name SHA256SUMS.txt -print -quit)")
           (cd "$dir" && shasum -a 256 -c SHA256SUMS.txt)
       - name: Observe first launch and reopen without modifying the bundle
+        id: normal_startup
         run: |
           set -euo pipefail
           archives=(packages/*/PureLive-*-macos-universal.zip)
           test "${#archives[@]}" = 1
           bash tools/release/verify_macos_startup.sh "${archives[0]}" package-shots
           cp build-identity.txt package-shots/
+      - name: Observe exact normal Mac drag (independent diagnostic)
+        if: ${{ always() && matrix.replica == 1 }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.verify_run_id || github.run_id }}
+          EXPECTED_SOURCE: ${{ inputs.verify_source_sha || github.sha }}
+          NORMAL_STARTUP_RESULT: ${{ steps.normal_startup.outcome }}
+          VERIFY_RUN_ID: ${{ inputs.verify_run_id }}
+        run: |
+          mkdir -p package-shots/normal-drag
+          printf '%s\n' '{"drag_status":"failed","drag_passed":false,"reason":"diagnostic-not-completed"}' > package-shots/normal-drag/attempt.json
+          if ! command -v python3 >/dev/null 2>&1; then
+            printf '%s\n' '{"drag_status":"failed","drag_passed":false,"reason":"diagnostic-python-unavailable"}' > package-shots/normal-drag/result.json
+            exit 1
+          fi
+          python3 - <<'PY'
+          # Frozen owned-CI replica1 diagnostic. Original startup remains separate.
+          from pathlib import Path
+          import hashlib,importlib.util,json,os,re,shutil,subprocess,sys,tempfile
+
+          out=Path('package-shots/normal-drag')
+          out.mkdir(parents=True,exist_ok=True)
+          source=os.environ['GITHUB_SHA']
+          startup=os.environ.get('NORMAL_STARTUP_RESULT','unknown')
+          def sha(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+          def save(name,value):
+              with(out/name).open('x')as f:f.write(json.dumps(value,allow_nan=False,indent=2)+'\n')
+          def finish(status,reason,code,**details):
+              save('result.json',{'schema_version':1,'source_commit':source,'normal_startup_status':startup,'drag_status':status,'drag_passed':status=='passed','reason':reason,'original_reporter_mac_validated':False,**details})
+              print('normal Mac drag: '+status+' ('+reason+')')
+              return code
+
+          def main():
+              if startup!='success':
+                  return finish('blocked','normal-startup-dependency-not-successful',0,probe_invoked=False)
+              # Original verify-only startup may inspect an older frozen source.
+              # Do not run current diagnostic code against that earlier package.
+              if (os.environ.get('VERIFY_RUN_ID') and
+                  re.fullmatch('[0-9a-f]{40}',os.environ.get('EXPECTED_SOURCE','')) and
+                  os.environ['EXPECTED_SOURCE']!=source):
+                  return finish('skipped','verify-producer-source-not-current-diagnostic',0,probe_invoked=False)
+              if source=='0b10750da428629f5989ab852fcc79fbf13369d3' or os.environ.get('RUN_ID')=='47270758950':
+                  return finish('skipped','old-producer-diagnostic-excluded',0,probe_invoked=False)
+              try:
+                  if os.environ.get('EXPECTED_SOURCE')!=source:raise RuntimeError('checkout-producer-source')
+                  root=Path(os.environ['GITHUB_WORKSPACE']).resolve()
+                  tools=Path(tempfile.mkdtemp(prefix='issue328-tools-',dir=os.environ['RUNNER_TEMP']))
+                  source_dir=root/'tools/release'
+                  files=['macos_normal_drag.swift','macos_owned_launch.swift','verify_macos_normal_drag.py']
+                  recorded={}
+                  for name in files:
+                      disk=(source_dir/name).read_bytes()
+                      committed=subprocess.check_output(['git','show',source+':tools/release/'+name],cwd=root)
+                      if disk!=committed:raise RuntimeError('tool-not-frozen-source')
+                      recorded[name]=hashlib.sha256(disk).hexdigest()
+                  probe=tools/'drag';owner=tools/'owner'
+                  for name,target in [('macos_normal_drag.swift',probe),('macos_owned_launch.swift',owner)]:
+                      command=['xcrun','swiftc','-swift-version','5','-framework','AppKit','-framework','ApplicationServices','-framework','CoreGraphics','-framework','CryptoKit',str(source_dir/name),'-o',str(target)]
+                      with(out/(name+'.compiler.log')).open('xb')as log:
+                          compiled=subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,timeout=60)
+                      if compiled.returncode:
+                          return finish('failed','swift-tool-compilation-failed',1,probe_invoked=False,tool_source_sha256=recorded)
+                  save('tool-manifest.json',{'source_commit':source,'source_sha256':recorded,'probe_sha256':sha(probe),'owner_sha256':sha(owner),'Mac_compilation_executed_in_this_job':True})
+                  archives=list(Path('packages').glob('*/PureLive-*-macos-universal.zip'))
+                  if len(archives)!=1:raise RuntimeError('normal-package-not-unique')
+                  caller=source_dir/'verify_macos_normal_drag.py'
+                  command=['python3',str(caller),'--run-id',os.environ['RUN_ID'],'--archive',str(archives[0]),'--checksums',str(archives[0].parent/'SHA256SUMS.txt'),'--probe',str(probe),'--launcher',str(owner),'--probe-sha',sha(probe),'--launcher-sha',sha(owner)]
+                  completed=subprocess.run(command,capture_output=True,text=True)
+                  with(out/'caller.stdout.log').open('x')as f:f.write(completed.stdout)
+                  with(out/'caller.stderr.log').open('x')as f:f.write(completed.stderr)
+                  lines=[line for line in completed.stdout.splitlines()if line.strip()]
+                  if not lines:raise RuntimeError('caller-returned-no-result')
+                  envelope=json.loads(lines[-1]);path=Path(envelope.get('result','')).resolve()
+                  temp=Path(os.environ['RUNNER_TEMP']).resolve()
+                  if not path.is_relative_to(temp)or not path.is_file():raise RuntimeError('caller-result-path-not-owned')
+                  result=json.loads(path.read_text())
+                  shutil.copyfile(path,out/'caller-result.json')
+                  # Copy only this caller's exact stage, never a glob across other runs.
+                  if path.parent.name=='issue328-'+str(result.get('nonce','')):
+                      for name in ['launch-input.json','binding.json','drag-result.json','cleanup.json']:
+                          item=path.parent/name
+                          if item.is_file():shutil.copyfile(item,out/name)
+                  if completed.returncode==0 and result.get('status')=='passed'and result.get('drag_passed')is True and result.get('source_commit')==source:
+                      return finish('passed','baseline-pair-observed',0,probe_invoked=True)
+                  if completed.returncode==77 and result.get('status')=='blocked'and result.get('drag_passed')is False and result.get('source_commit')==source:
+                      spec=importlib.util.spec_from_file_location('owned_drag_classification',caller)
+                      module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+                      if module.classified_block(result.get('reason','')):
+                          return finish('blocked',result['reason'],0,probe_invoked=True,diagnostic_exit_code=77)
+                  return finish('failed','caller-failed-or-invalid-result',1,probe_invoked=True,diagnostic_exit_code=completed.returncode)
+              except Exception as error:
+                  return finish('failed','diagnostic-tool-or-result-error',1,error_type=type(error).__name__)
+
+          raise SystemExit(main())
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ always() }}
         with:

@@ -47,6 +47,67 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
 
+  normal_close_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "pure_live/window_close",
+          &flutter::StandardMethodCodec::GetInstance());
+  normal_close_barrier_ = std::make_unique<NormalCloseBarrier>(
+      GetHandle(), [this](NormalCloseBarrier::Token token) {
+        if (flutter_controller_destroying_ || !normal_close_channel_) return;
+        flutter::EncodableMap args;
+        args[flutter::EncodableValue("generation")] = flutter::EncodableValue(token.generation);
+        args[flutter::EncodableValue("ticket")] = flutter::EncodableValue(token.ticket);
+        normal_close_channel_->InvokeMethod("closeRequested",
+            std::make_unique<flutter::EncodableValue>(args));
+      }, [this]() { return DestroyWindow(GetHandle()) != FALSE; });
+  normal_close_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (!normal_close_barrier_ || flutter_controller_destroying_) {
+      result->Error("closed", "The owned desktop window is no longer available");
+      return;
+    }
+    const auto owner = normal_close_barrier_->generation();
+    if (call.method_name() == "getOwner") {
+      flutter::EncodableMap value;
+      value[flutter::EncodableValue("generation")] = flutter::EncodableValue(owner);
+      result->Success(flutter::EncodableValue(value));
+      return;
+    }
+    const auto* args = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+    auto number = [args](const char* key) -> int64_t {
+      if (!args) return 0;
+      const auto it = args->find(flutter::EncodableValue(key));
+      if (it == args->end()) return 0;
+      if (const auto* n = std::get_if<int64_t>(&it->second)) return *n;
+      if (const auto* n = std::get_if<int32_t>(&it->second)) return *n;
+      return 0;
+    };
+    const auto generation = number("generation");
+    if (call.method_name() == "ready") {
+      result->Success(flutter::EncodableValue(normal_close_barrier_->Ready(generation)));
+    } else if (call.method_name() == "reserveApprovedExit") {
+      const auto token = normal_close_barrier_->Reserve(generation);
+      if (!token.ticket) { result->Error("retired", "The desktop window owner is not ready"); return; }
+      flutter::EncodableMap value;
+      value[flutter::EncodableValue("generation")] = flutter::EncodableValue(token.generation);
+      value[flutter::EncodableValue("ticket")] = flutter::EncodableValue(token.ticket);
+      result->Success(flutter::EncodableValue(value));
+    } else if (call.method_name() == "release") {
+      result->Success(flutter::EncodableValue(normal_close_barrier_->Release({generation, number("ticket")})));
+    } else if (call.method_name() == "approve") {
+      // Keep the reply independent of this/controller lifetime. Success tears
+      // down its messenger; only a failed native destroy may send an error.
+      auto reply = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
+      const bool queued = normal_close_barrier_->Approve(
+          {generation, number("ticket")}, [reply](DWORD error) {
+            reply->Error("close_failed", "The owned desktop window could not close",
+                         flutter::EncodableValue(static_cast<int64_t>(error)));
+          });
+      if (!queued) reply->Success(flutter::EncodableValue(false));
+    } else {
+      result->NotImplemented();
+    }
+  });
+
   display_mode_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "pure_live/display_mode",
@@ -146,6 +207,9 @@ void FlutterWindow::OnDestroy() {
   KillTimer(GetHandle(), kStartupRecoveryTimer);
   if (startup_callback_) startup_callback_->window = nullptr;
   startup_callback_.reset();
+  if (normal_close_barrier_) normal_close_barrier_->Invalidate();
+  normal_close_channel_.reset();
+  // Keep the invalidated policy alive until the active WndProc returns.
   startup_channel_.reset();
   playback_keyboard_channel_.reset();
   playback_keyboard_.reset();
@@ -176,6 +240,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     DispatchUninstallShutdown();
     return 0;
   }
+  if (normal_close_barrier_ &&
+      normal_close_barrier_->Handle(hwnd, message, wparam, lparam)) return 0;
   if (message == kStartupFrame) {
     if (flutter_controller_destroying_) return 0;
     startup_frame_seen_ = true;

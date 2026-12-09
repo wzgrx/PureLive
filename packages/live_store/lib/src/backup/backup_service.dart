@@ -8,6 +8,7 @@ import 'package:live_store/src/block_lists.dart';
 import 'package:live_store/src/legacy/legacy_snapshot.dart';
 import 'package:live_store/src/live_store.dart';
 import 'package:live_store/src/local_events.dart';
+import 'package:live_store/src/room_list_preferences.dart';
 import 'package:live_store/src/room_live_open.dart';
 import 'package:live_store/src/room_schedule.dart';
 import 'package:live_store/src/room_tools.dart';
@@ -91,6 +92,9 @@ final class BackupService {
     sections[SavedRoomQueueStore.backupSection] = await _store.savedRoomQueue.exportBackup();
     sections[RoomScheduleStore.backupSection] = await _store.roomSchedules.exportBackup();
     sections[RoomLiveOpenStore.backupSection] = await _store.roomLiveOpen.exportBackup();
+    sections[RoomListPreferencesStore.backupSection] = await _store.roomListPreferences.exportBackup(
+      includePreferences: includeSettings,
+    );
     if (includeSensitiveData) {
       final current = await _store.webdav.current();
       sections['webdav'] = {
@@ -129,6 +133,7 @@ final class BackupService {
       'favoriteRooms': [for (final room in await _store.follows.all()) room.toJson()],
       'favoriteAreas': [for (final area in await _store.followAreas.all()) area.toJson()],
     },
+    RoomListPreferencesStore.backupSection: await _store.roomListPreferences.exportBackup(includePreferences: false),
   };
 
   /// Throws [FormatException] for a file written by a newer app
@@ -161,6 +166,7 @@ final class BackupService {
     final queue = SavedRoomQueueStore.inBackup(json);
     final schedules = RoomScheduleStore.inBackup(json);
     final liveOpen = RoomLiveOpenStore.inBackup(json);
+    final listPreferences = RoomListPreferencesStore.inBackup(json);
     await _restoreTransaction(() async {
       if (clear != null) await clear();
       await _apply(
@@ -172,6 +178,7 @@ final class BackupService {
         savedQueue: queue,
         roomSchedules: schedules,
         liveOpen: liveOpen,
+        listPreferences: listPreferences,
       );
       if (after != null) await after();
     });
@@ -198,6 +205,7 @@ final class BackupService {
     List<RoomNote>? roomNotes,
     List<RoomAssociationGroup>? roomAssociations,
     List<MarkedChatUser>? markedUsers,
+    Map<String, Object?>? listPreferences,
   }) async {
     final store = _store;
     if (savedQueue != null) await store.savedRoomQueue.replaceAll(savedQueue);
@@ -215,6 +223,7 @@ final class BackupService {
     if (snapshot.tags != null || snapshot.roomTags != null) {
       await store.tags.replaceAll(snapshot.tags ?? await store.tags.all(), snapshot.roomTags ?? const {});
     }
+    if (listPreferences != null) await store.roomListPreferences.restore(listPreferences);
     if (snapshot.webdav case final configs?) {
       await store.webdav.replaceAll(
         configs,
@@ -249,9 +258,19 @@ final class BackupService {
         if (favorite.containsKey('favoriteAreas')) 'favoriteAreas': favorite['favoriteAreas'],
       },
     });
+    Map<String, Object?>? listMetadata;
+    if (snapshot.follows != null && json.containsKey(RoomListPreferencesStore.backupSection)) {
+      final raw = json[RoomListPreferencesStore.backupSection];
+      if (raw is! Map) throw const FormatException('Invalid follow metadata');
+      // Follows-only restore imports dates, never unrelated sorting/preferences.
+      listMetadata = RoomListPreferencesStore.inBackup({
+        RoomListPreferencesStore.backupSection: {'version': raw['version'], 'followAddedAt': raw['followAddedAt']},
+      });
+    }
     await _restoreTransaction(() async {
       if (snapshot.follows case final rooms?) await _store.follows.replaceAll(rooms);
       if (snapshot.followAreas case final areas?) await _store.followAreas.replaceAll(areas);
+      if (listMetadata != null) await _store.roomListPreferences.restore(listMetadata);
     });
   });
 

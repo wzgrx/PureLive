@@ -17,6 +17,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/backup/backup_page.dart';
 import 'package:pure_live/features/backup/log_page.dart';
 import 'package:pure_live/features/iptv/iptv_import.dart';
+import 'package:pure_live/features/live_play/dialogs/external_player_dialog.dart';
 import 'package:pure_live/features/record_settings/record_settings_dialogs.dart';
 import 'package:pure_live/features/recorder/recorder_page.dart';
 import 'package:pure_live/features/settings/data_tools.dart';
@@ -69,6 +70,7 @@ List<Override> pluginOverrides() => [
   followBatchFilePickerProvider.overrideWithValue(pickFollowBatchFile),
   followBatchSaverProvider.overrideWithValue(saveFollowBatchWithPicker),
   localFontPickerProvider.overrideWithValue(pickLocalFont),
+  localPlayerSelectorProvider.overrideWithValue(pickLocalPlayerExecutable),
   iptvFilePickerProvider.overrideWithValue(pickIptvFile),
   customBackgroundPickerProvider.overrideWithValue(pickBackgroundImage),
   backupPickerProvider.overrideWithValue(pickBackupPath),
@@ -194,6 +196,17 @@ Future<bool> openLocalFile(String path) async {
 /// MIME type, which most providers do not know for playlists and guides, so
 /// it shows every file and the importer checks the content.
 bool get _filterByExtension => !Platform.isAndroid;
+
+/// A deliberate desktop file selection only; no software-directory scan or download.
+Future<String?> pickLocalPlayerExecutable() async {
+  if (!Platform.isWindows && !Platform.isLinux) return null;
+  final selected = await FilePicker.pickFile(
+    dialogTitle: i18n('external_player_choose'),
+    type: Platform.isWindows ? FileType.custom : FileType.any,
+    allowedExtensions: Platform.isWindows ? const ['exe'] : null,
+  );
+  return selected?.path;
+}
 
 /// Android providers often omit font MIME types; inspect the copied document.
 Future<LocalFontSelection?> pickLocalFont() async {

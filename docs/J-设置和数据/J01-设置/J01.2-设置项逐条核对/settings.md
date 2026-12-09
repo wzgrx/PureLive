@@ -417,3 +417,19 @@ v4 的 276 个设置（`Settings.all`），每个一行，和 3.x（`v3.2.11`）
 ## 3.x 有、v4 不作为设置的键
 
 3.x 用 `hive*` 存、v4 不作为设置的键共 20 个：8 个 `<平台>Cookie` 和 `douyuLtp0`、`douyuDid` 进加密的 `SecretStore`；`favoriteRooms`、`favoriteAreas`、`historyRooms`、`shieldList`、`blockedDanmakuUsers`、`webDavConfigs`、`currentWebDavConfig` 进各自的存储；`audienceMetricMigration`、`danmakuInteractionMigration`、`siteCatalogMigration` 是 3.x 的迁移标记。另有 `enableHighRefreshRate`（换成 `refreshRateMode`）、`recorder_tasks`、`record_history`、`cached_area_pics` 等不经 `hive*` 的键，见功能清点（`docs/inventory/FEATURES.md`）第 15 节，都在 `packages/live_store/lib/src/legacy/legacy_snapshot.dart` 导入到别处或有意丢掉。
+
+## A08.20 新增画面弹幕样式
+
+2026-12-04：#332 在原 danmaku 设置段新增下列同步偏好，不覆盖旧值，不自动开启原总开关。普通房间、全屏、TV、多画面和小窗使用同一组设置；原竖屏列表仍保持独立的 8 秒/6 行默认，切回滚动模式后才按新组合样式显示。
+
+| 键 | 类型 | 默认 | 范围 | 用户行为 |
+|---|---|---|---|---|
+| `danmakuScrollEnabled` | Bool | `true` | 开/关 | 滚动样式 |
+| `danmakuReverse` | Bool | `false` | 开/关 | 关闭为原右至左，开启为左至右，不镜像文字 |
+| `danmakuTopEnabled` | Bool | `false` | 开/关 | 顶部固定 |
+| `danmakuBottomEnabled` | Bool | `false` | 开/关 | 底部固定 |
+| `danmakuListEnabled` | Bool | `false` | 开/关 | 最近有限消息列表 |
+| `danmakuFixedSeconds` | Int | `6` | 3–15 | 固定样式与新列表停留秒数 |
+| `danmakuListRows` | Int | `6` | 1–6 | 新列表最多可见行数 |
+
+原同屏上限、字体、透明度、描边、表情、过滤、暂停和小窗总开关仍然有效；完整聊天记录由原聊天面板承担。实际接线和正常客户端验收进行中，此表不代表已经发布。

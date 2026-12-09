@@ -84,7 +84,8 @@ final class PlaybackStats {
   /// Current requested option (`hwdec`), for comparing a native fallback.
   final String? requestedHardwareDecoder;
 
-  /// Output interop (`hwdec-interop`); absent in compatible copy rendering.
+  /// Comma-separated output interop drivers (`hwdec-interop`); unavailable
+  /// when the active output does not expose an interop driver.
   final String? hardwareInterop;
 
   /// The FFmpeg build (`ffmpeg-version`).
@@ -157,7 +158,7 @@ Future<PlaybackStats> readPlaybackStats(
     ffmpegVersion: at(15),
     hardwareDecoder: _decoderName(at(17)),
     requestedHardwareDecoder: _decoderName(at(18)),
-    hardwareInterop: _decoderName(at(19)),
+    hardwareInterop: _interopNames(at(19)),
   );
 }
 
@@ -204,4 +205,20 @@ double? _number(String? text) {
 String? _decoderName(String? value) {
   final text = value?.trim().toLowerCase();
   return text != null && RegExp(r'^[a-z0-9_-]{1,64}$').hasMatch(text) ? text : null;
+}
+
+String? _interopNames(String? value) {
+  final text = value?.trim().toLowerCase();
+  if (text == null || text.isEmpty || text.length > 512 || RegExp(r'[\x00-\x1f\x7f]').hasMatch(text)) {
+    return null;
+  }
+  final tokens = text.split(',');
+  if (tokens.length > 8) return null;
+  final names = <String>[];
+  for (final token in tokens) {
+    final name = _decoderName(token);
+    if (name == null) return null;
+    names.add(name);
+  }
+  return names.join(',');
 }

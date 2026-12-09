@@ -105,15 +105,30 @@ class RoomMiniWindow extends ChangeNotifier {
     }
   }
 
-  /// Whether this platform has a mini window for the room.
-  Future<bool> supported() async {
+  /// Whether this platform has a mini window for the room, when that can be
+  /// told at once; null when only the system knows (Android's "改用系统画中画"
+  /// but built too old for it).
+  ///
+  /// The top bar asks this before its first frame on purpose: a button that
+  /// arrives a frame or two later shoves the whole right-hand cluster
+  /// sideways (the bars used to jump into place as the room opened).
+  bool? get supportedNow {
     if (DesktopWindow.miniAvailable) return true;
     // The in-app floating window needs nothing of the system (A07.25 c7);
     // "改用系统画中画" needs Android 8's picture-in-picture.
     if (android) {
-      return PictureInPicture.onAndroid && (!settings.get(Settings.useSystemPip) || await PictureInPicture.supported());
+      if (!PictureInPicture.onAndroid) return false;
+      if (!settings.get(Settings.useSystemPip)) return true;
+      return null;
     }
     return false;
+  }
+
+  /// Whether this platform has a mini window for the room.
+  Future<bool> supported() async {
+    final now = supportedNow;
+    if (now != null) return now;
+    return await PictureInPicture.supported();
   }
 
   /// The picture's width × height for the mini windows: the video's (before

@@ -14,6 +14,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/search/search_capability.dart';
 import 'package:pure_live/features/search/search_history.dart';
 import 'package:pure_live/features/search/search_model.dart';
+import 'package:pure_live/features/search/search_order.dart';
 import 'package:pure_live/features/search/search_scope.dart';
 import 'package:pure_live/features/search/search_widgets.dart';
 import 'package:pure_live/features/settings/settings_model.dart';
@@ -22,8 +23,11 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/in_app_web.dart';
 import 'package:pure_live/shared/links/input_intake.dart';
+import 'package:pure_live/shared/rooms/platform_picker.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
+import 'package:pure_live/shared/rooms/room_list_projection.dart';
+import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
 /// Where the WebView2 runtime is downloaded (3.x).
@@ -95,6 +99,7 @@ class _SearchViewState extends ConsumerState<SearchView> {
   List<String>? _dismissedFailures;
   bool _failureDetails = false;
   bool _webView2Asking = false;
+  bool _platformPicking = false;
 
   @override
   void initState() {
@@ -341,6 +346,37 @@ class _SearchViewState extends ConsumerState<SearchView> {
     unawaited(_model.search(_model.keyword));
   }
 
+  Future<void> _pickSearchPlatform() async {
+    if (_platformPicking || _model.sites.isEmpty) return;
+    final ids = [SiteIds.all, for (final site in _model.sites) site.id];
+    final size = MediaQuery.sizeOf(context);
+    final side = size.width >= 600;
+    final tall =
+        !side &&
+        PlatformPicker.heightOf(ids.length, width: size.width, textScaler: MediaQuery.textScalerOf(context)) >
+            size.height * platformPickerOpenHeight;
+    setState(() => _platformPicking = true);
+    try {
+      final picked = await showAdaptivePanel<int>(
+        context,
+        side: side,
+        openHeight: tall ? platformPickerOpenHeight : null,
+        builder: (context) => PlatformPicker(
+          ids: ids,
+          current: _model.selected,
+          title: i18n('search_platform_picker_title'),
+          hint: i18n('search_platform_picker_hint'),
+          keyPrefix: 'search',
+          showSettings: false,
+        ),
+      );
+      if (!mounted || picked == null || picked < 0 || picked >= ids.length) return;
+      _selectPlatform(picked);
+    } finally {
+      if (mounted) setState(() => _platformPicking = false);
+    }
+  }
+
   void _selectPlatform(int index) {
     _dismissedFailures = null;
     _model.select(index, draft: _text.text);
@@ -359,10 +395,18 @@ class _SearchViewState extends ConsumerState<SearchView> {
         builder: (context, constraints) {
           final width = constraints.maxWidth;
           final oneRow = width >= searchOneRowWidth;
-          final strip = SearchPlatformStrip(
-            sites: _model.sites,
-            selected: _model.selected,
-            onSelected: _selectPlatform,
+          final strip = Row(
+            children: [
+              Expanded(
+                child: SearchPlatformStrip(sites: _model.sites, selected: _model.selected, onSelected: _selectPlatform),
+              ),
+              IconButton(
+                key: const ValueKey('search-platform-picker-open'),
+                tooltip: i18n('search_platform_picker_title'),
+                icon: const Icon(AppIcons.dropDown),
+                onPressed: _model.sites.isEmpty || _platformPicking ? null : () => unawaited(_pickSearchPlatform()),
+              ),
+            ],
           );
           final options = SearchOptionsBar(
             model: _model,
@@ -547,8 +591,23 @@ class _SearchViewState extends ConsumerState<SearchView> {
       }
       return [SliverFillRemaining(hasScrollBody: false, child: _emptyStatus())];
     }
-    final rooms = _model.results;
+    final order = roomListOrderOf(ref, RoomListSurface.search);
+    final rooms = sortRoomList(_model.results, order);
+    final anchors = sortLoadedSearchAnchors(_model.anchors, order);
     return [
+      SliverToBoxAdapter(
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: RoomListSortButton(
+            key: const ValueKey('search-sort-loaded'),
+            store: _store,
+            surface: RoomListSurface.search,
+            rooms: () => _model.results,
+            scopeIdentity: () =>
+                (_model.keyword, _model.selected, _model.mode, _model.includeOffline, _model.sort, _model.excluded),
+          ),
+        ),
+      ),
       if (_model.failed.isNotEmpty && !identical(_model.failed, _dismissedFailures))
         SliverToBoxAdapter(child: _failureNote(context)),
       if (_model.mode == SearchMode.rooms)
@@ -572,9 +631,9 @@ class _SearchViewState extends ConsumerState<SearchView> {
         )
       else
         SliverList.builder(
-          itemCount: _model.anchors.length,
+          itemCount: anchors.length,
           itemBuilder: (context, index) {
-            final result = _model.anchors[index];
+            final result = anchors[index];
             return AnchorResultTile(
               key: ValueKey('anchor-${result.key}'),
               result: result,

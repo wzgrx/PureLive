@@ -86,7 +86,14 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
         MultiviewLayout.values.asNameMap()[store.settings.get(Settings.tvMultiviewLayout)] ?? MultiviewLayout.dual;
     return MultiviewController(
       siteOf: sites.maybeOf,
-      newSession: () => create(config: tvEngineConfig(store.settings, allowLiveRewind: false)),
+      newSession: () => create(
+        config: tvEngineConfig(
+          store.settings,
+          allowLiveRewind: false,
+          allowStandaloneWindow: false,
+          allowNativeSurfaceView: false,
+        ),
+      ),
       danmakuFor: danmaku.connectionFor,
       danmakuSupports: danmaku.supports,
       store: store,

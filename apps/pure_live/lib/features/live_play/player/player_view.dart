@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_player/live_player.dart';
@@ -11,9 +12,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/buttons/fullscreen_super_chat_button.dart';
+import 'package:pure_live/features/live_play/danmaku/chat_panel.dart';
 import 'package:pure_live/features/live_play/danmaku/message_panel.dart';
 import 'package:pure_live/features/live_play/dialogs/player_dialogs.dart';
 import 'package:pure_live/features/live_play/layout/room_panel.dart';
+import 'package:pure_live/features/live_play/layout/room_view_memory.dart';
 import 'package:pure_live/features/live_play/local_interaction/local_gift_effect.dart';
 import 'package:pure_live/features/live_play/local_interaction/local_interaction_scope.dart';
 import 'package:pure_live/features/live_play/logic/mini_window.dart';
@@ -32,9 +35,11 @@ import 'package:pure_live/features/live_play/player/player_gestures.dart';
 import 'package:pure_live/features/live_play/player/player_status.dart';
 import 'package:pure_live/features/live_play/player/portrait_diagnostics.dart';
 import 'package:pure_live/features/live_play/player/recording_badge.dart';
+import 'package:pure_live/features/live_play/player/replay_control_focus.dart';
 import 'package:pure_live/features/live_play/player/room_swipe.dart';
 import 'package:pure_live/features/live_play/player/room_switch_edge_gesture.dart';
 import 'package:pure_live/features/live_play/player/video_zoom.dart';
+import 'package:pure_live/features/live_play/replay/replay_remote.dart';
 import 'package:pure_live/features/live_play/replay/replay_scrub.dart';
 import 'package:pure_live/features/live_play/replay/replay_seek_gestures.dart';
 import 'package:pure_live/features/live_play/replay/room_replay_controls.dart';
@@ -44,7 +49,7 @@ import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_templates.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
-import 'package:pure_live/shared/danmaku/portrait_chat_overlay.dart';
+import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/user_marks.dart';
 import 'package:pure_live/shared/rooms/playback_hud.dart';
 
@@ -102,6 +107,7 @@ class RoomPlayer extends ConsumerStatefulWidget {
     this.onTitle,
     this.pickersInBar = false,
     this.replayActionsInBar = false,
+    this.replayRemote,
     this.alignment = Alignment.center,
     super.key,
   });
@@ -118,6 +124,9 @@ class RoomPlayer extends ConsumerStatefulWidget {
   /// a folded wide chat): the replay transport carries its rate, catalog and
   /// return-live actions (A07.44, A07.46).
   final bool replayActionsInBar;
+
+  /// Page-owned relay into this player's replay controls and preview.
+  final ReplayRemoteBinding? replayRemote;
 
   /// Where the picture sits in the player: at the top under the portrait
   /// room's panel (A07.17 c3: centred, a portrait picture left a black
@@ -203,6 +212,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   int _hintEpoch = 0;
   Timer? _hide;
   late final ReplayScrubController _replayScrub;
+  final FocusScopeNode _replayControls = FocusScopeNode(debugLabel: 'replay bottom controls');
   final VideoZoomController _zoom = VideoZoomController();
   String _zoomRoomKey = '';
   bool _disposing = false;
@@ -231,8 +241,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   final GlobalKey _video = GlobalKey(debugLabel: 'room-video');
 
   /// The flying danmaku, asked what a tap hits (F.2b).
-  final GlobalKey<DanmakuOverlayState> _flying = GlobalKey(debugLabel: 'room-danmaku');
-  final GlobalKey<PortraitChatOverlayState> _stacked = GlobalKey(debugLabel: 'portrait-chat');
+  final GlobalKey<StyledDanmakuOverlayState> _flying = GlobalKey(debugLabel: 'room-danmaku');
 
   /// A flying danmaku's actions are open: the danmaku stand (U.2h c9).
   bool _danmakuHeld = false;
@@ -300,6 +309,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     _playback = _room.session.states.listen(_onPlayback);
     _replayScrub = ReplayScrubController(archive: () => _room.archive, onInteract: _touch, onHolding: _holdControls);
     _room.addListener(_syncReplayScrub);
+    widget.replayRemote?.attach(this, onKey: _replayRemoteKey, onCancel: _cancelRemoteInteraction);
     _scheduleHide();
     // The bundled emoticons, read once per platform (as the chat list).
     final library = ref.read(emoteLibraryProvider);
@@ -317,6 +327,10 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   @override
   void didUpdateWidget(RoomPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.replayRemote, widget.replayRemote)) {
+      oldWidget.replayRemote?.detach(this);
+      widget.replayRemote?.attach(this, onKey: _replayRemoteKey, onCancel: _cancelRemoteInteraction);
+    }
     // The lock is a fullscreen control: leaving fullscreen (Back works while
     // locked) releases it, or its unlock button stayed on the normal picture
     // with the gestures off (M13.16).
@@ -367,6 +381,73 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     _panels = panels?..addListener(_scheduleHide);
   }
 
+  bool _cancelRemoteInteraction() {
+    if (_replayScrub.preview?.input == ReplayScrubInput.remote) {
+      _replayScrub.cancel();
+      return true;
+    }
+    if (!_replayControls.hasFocus) return false;
+    _replayControls.unfocus();
+    _hide?.cancel();
+    setState(() => _controls = false);
+    return true;
+  }
+
+  bool _stepReplayControl(int direction) {
+    final nodes = _replayControls.traversalDescendants.toList();
+    bool editing(FocusNode node) =>
+        node.context?.widget is EditableText || node.context?.findAncestorWidgetOfExactType<EditableText>() != null;
+    // Finish the player's actions before entering text editing, whose arrow
+    // keys intentionally move its caret. The composer remains reachable last.
+    final ordered = [
+      for (final node in nodes)
+        if (!editing(node)) node,
+      for (final node in nodes)
+        if (editing(node)) node,
+    ];
+    final current = ordered.indexOf(FocusManager.instance.primaryFocus!);
+    if (current < 0) return false;
+    final next = current + direction;
+    if (next >= 0 && next < ordered.length) ordered[next].requestFocus();
+    return true;
+  }
+
+  KeyEventResult _replayRemoteKey(KeyEvent event, bool surfaceFocused) {
+    if (!_room.isArchive || widget.pip || _locked || _panels?.value != null) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final horizontal = key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight;
+    if (horizontal && event is KeyUpEvent && _replayScrub.preview?.input == ReplayScrubInput.remote) {
+      unawaited(_replayScrub.commit());
+      return KeyEventResult.handled;
+    }
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    if (!surfaceFocused) {
+      if (_replayControls.hasFocus) {
+        _touch();
+        if (horizontal && _stepReplayControl(key == LogicalKeyboardKey.arrowRight ? 1 : -1)) {
+          return KeyEventResult.handled;
+        }
+      }
+      return KeyEventResult.ignored;
+    }
+    if (horizontal) {
+      _replayScrub.remoteStep(key == LogicalKeyboardKey.arrowRight ? 1 : -1);
+      return KeyEventResult.handled;
+    }
+    if (event is KeyDownEvent && {LogicalKeyboardKey.select, LogicalKeyboardKey.enter}.contains(key)) {
+      _replayScrub.cancel();
+      _touch();
+      unawaited(_room.togglePlayback());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _panels?.value != null || !_room.isArchive) return;
+        final first = _replayControls.traversalDescendants.firstOrNull;
+        first?.requestFocus();
+      });
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   void _syncReplayScrub() {
     _replayScrub.syncOwner();
     final identity = _room.room.identityKey;
@@ -415,6 +496,8 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   @override
   void dispose() {
     _disposing = true;
+    widget.replayRemote?.detach(this);
+    _replayControls.dispose();
     _zoom.dispose();
     _room.removeListener(_syncReplayScrub);
     _replayScrub.dispose();
@@ -449,7 +532,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     }
   }
 
-  bool get _holding => _menus > 0 || _panels?.value != null;
+  bool get _holding => _menus > 0 || _panels?.value != null || _replayControls.hasFocus;
 
   void _onMenu(bool open) {
     if (!mounted) return;
@@ -673,7 +756,6 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     _pinPointer = null;
     _pinFrom = null;
     _flying.currentState?.unpin();
-    _stacked.currentState?.unpin();
   }
 
   bool _canSecondaryAt(Offset global) {
@@ -727,12 +809,12 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
 
   /// The active layer for a global point where a tap may hit a
   /// danmaku: not on the bars while the controls show, not while locked.
-  DanmakuHitTarget? get _danmakuHitTarget => _stacked.currentState ?? _flying.currentState;
+  DanmakuHitTarget? get _danmakuHitTarget => _flying.currentState;
 
   (DanmakuHitTarget, Offset)? _flyingPoint(Offset global) {
     if (_locked) return null;
     final flying = _danmakuHitTarget;
-    final targetContext = _stacked.currentContext ?? _flying.currentContext;
+    final targetContext = _flying.currentContext;
     final box = targetContext?.findRenderObject();
     if (flying == null || box is! RenderBox || !box.hasSize) return null;
     final local = box.globalToLocal(global);
@@ -781,6 +863,26 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     }
   }
 
+  Future<void> _showChatList() async {
+    _holdControls(true);
+    final room = _room;
+    final memory = RoomViewMemory()..chatTab = room.isArchive ? 1 : 0;
+    try {
+      await showRoomPanelSheet(
+        context,
+        heightFactor: .75,
+        builder: (context, close) => RoomSidePanel(
+          key: const ValueKey('fullscreen-chat-panel'),
+          title: i18n('danmaku_list'),
+          onClose: close,
+          child: ChatPanel(controller: room, memory: memory, composerCollapsed: true),
+        ),
+      );
+    } finally {
+      _holdControls(false);
+    }
+  }
+
   /// The flying danmaku, kept inside the picture: they enter from beyond its
   /// right edge, which in the wide room is the chat column. They stand while
   /// the video does not play (U.2h c10; paused, as "暂停时的弹幕" says, B02 c3)
@@ -810,23 +912,9 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
             initialData: _room.session.state,
             builder: (context, snapshot) {
               final running = danmakuRunning((snapshot.data ?? _room.session.state).status, pausedBehavior);
-              if (stacked) {
-                return PortraitChatOverlay(
-                  key: _stacked,
-                  messages: _room.flying,
-                  markedUserColor: watchMarkedVideoUsers(ref, _room.room.platform, Theme.of(context).colorScheme),
-                  retractions: _room.retractions,
-                  look: look,
-                  visible: visible,
-                  running: running,
-                  held: _danmakuHeld,
-                  maxVisible: maxVisible,
-                  clearance: _giftClearance(),
-                  emotes: _emotes,
-                );
-              }
-              return DanmakuOverlay(
+              return StyledDanmakuOverlay(
                 key: _flying,
+                legacyStacked: stacked,
                 messages: _room.flying,
                 markedUserColor: watchMarkedVideoUsers(ref, _room.room.platform, Theme.of(context).colorScheme),
                 retractions: _room.retractions,
@@ -837,7 +925,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
                 fps: rate.fps,
                 refreshRate: rate.refreshRate,
                 // B02 c3: paused, as "暂停时的弹幕" says.
-                running: danmakuRunning((snapshot.data ?? _room.session.state).status, pausedBehavior),
+                running: running,
                 held: _danmakuHeld,
                 emotes: _emotes,
                 // A08.12: gifts fly clear of the bars (fullscreen, landscape).
@@ -990,6 +1078,13 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
       ControlsArrangement.portraitFullscreen => padding.top + 4 + portraitRowHeight * 2 + 8,
     };
     var bottomBar = PlayerBottomBar(actions: actions) as Widget;
+    if (_room.isArchive && MediaQuery.navigationModeOf(context) == NavigationMode.directional) {
+      bottomBar = FocusScope(
+        node: _replayControls,
+        onFocusChange: (_) => _scheduleHide(),
+        child: ReplayControlFocusScope(child: bottomBar),
+      );
+    }
     if (portraitRows && widget.onSwipeUp != null) {
       bottomBar = _SwipeUpRegion(onSwipeUp: widget.onSwipeUp!, child: bottomBar);
     }
@@ -1165,7 +1260,19 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
               Positioned(
                 right: 12 + padding.right,
                 top: badgeTop,
-                child: FullscreenSuperChatButton(controller: _room),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (look.listEnabled)
+                      IconButton(
+                        key: const ValueKey('fullscreen-chat-list'),
+                        tooltip: i18n('danmaku_style_open_list'),
+                        icon: const Icon(AppIcons.chatColumn, color: OnVideoColors.foreground),
+                        onPressed: () => unawaited(_showChatList()),
+                      ),
+                    FullscreenSuperChatButton(controller: _room),
+                  ],
+                ),
               ),
             if (diagnostics)
               Positioned(

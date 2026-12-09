@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
@@ -10,14 +11,18 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/ui_mode.dart';
 import 'package:pure_live/app/video_catalog.dart';
 import 'package:pure_live/app/vod.dart';
+import 'package:pure_live/features/video_catalog/video_catalog_order.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/archive/archive_player_page.dart';
 import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
+import 'package:pure_live/shared/rooms/room_list_projection.dart';
+import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/shared/video_catalog/video_catalog_feed.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/video/video_widgets.dart';
+import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_grid.dart';
 import 'package:pure_live/tv/widgets/tv_room_card.dart';
 import 'package:pure_live/tv/widgets/tv_tabs.dart';
@@ -38,6 +43,9 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
   VideoCatalogFeed? _feed;
   String? _site;
   bool _opening = false;
+  RoomListOrder _order = RoomListOrder.legacy;
+  final FocusNode _sortFocus = FocusNode(debugLabel: 'video loaded sort');
+  bool _sortFromCategory = true;
   Future<void> _retirement = Future.value();
   @override
   void initState() {
@@ -86,6 +94,38 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
     unawaited(_feed!.select(category));
   }
 
+  bool _focusSort() {
+    if (_sortFocus.context == null) return false;
+    _sortFocus.requestFocus();
+    return true;
+  }
+
+  bool _focusSortFromTabs({required bool secondary}) {
+    _sortFromCategory = secondary;
+    return _focusSort();
+  }
+
+  bool _returnFromSort() {
+    final origin = _sortFromCategory ? _categoryTabs : _platformTabs;
+    return (origin.currentState?.focusRemembered() ?? false) ||
+        (_categoryTabs.currentState?.focusSelected() ?? false) ||
+        (_platformTabs.currentState?.focusSelected() ?? false);
+  }
+
+  Future<void> _sortLoaded(bool tv) async {
+    await chooseLoadedRoomListOrder(
+      context,
+      store: ref.read(storeProvider),
+      surface: RoomListSurface.video,
+      nativeTv: tv,
+      labels: {
+        RoomListOrder.nameAscending: i18n('video_catalog_sort_author_ascending'),
+        RoomListOrder.nameDescending: i18n('video_catalog_sort_author_descending'),
+      },
+    );
+    if (mounted && tv) _focusSort();
+  }
+
   ArchiveRecording _recording(CatalogVideo v) =>
       ArchiveRecording(v.video, title: v.title, cover: v.cover, date: v.publishedAt, duration: v.duration);
   Future<void> _play(CatalogVideo item) async {
@@ -94,7 +134,9 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
     final owner = _feed;
     final category = owner?.category?.key;
     final generation = owner?.generation;
-    final entries = [for (final item in owner?.items ?? <CatalogVideo>[]) _recording(item)];
+    final entries = [
+      for (final item in sortLoadedCatalogVideos(owner?.items ?? <CatalogVideo>[], _order)) _recording(item),
+    ];
     try {
       await ref.read(beforeArchivePlaybackProvider)();
       await _retirement;
@@ -131,6 +173,7 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
     _feed?.removeListener(_changed);
     _feed?.dispose();
     _scroll.dispose();
+    _sortFocus.dispose();
     super.dispose();
   }
 
@@ -138,6 +181,8 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
   Widget build(BuildContext context) {
     final sources = ref.watch(videoCatalogSourcesProvider);
     final feed = _feed;
+    _order = roomListOrderOf(ref, RoomListSurface.video);
+    final items = sortLoadedCatalogVideos(feed?.items ?? const <CatalogVideo>[], _order);
     final tv = UiMode.parse(watchSetting(ref, Settings.uiMode)).showsTv(television: TvDevice.isTelevision);
     final sites = sources.keys.toList();
     final categories = feed?.categories ?? <VideoCatalogCategory>[];
@@ -154,6 +199,7 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
           onDown: secondary
               ? () => _grid.currentState?.enter() ?? false
               : () => _categoryTabs.currentState?.focusSelected() ?? false,
+          onRight: () => _focusSortFromTabs(secondary: secondary),
           onUp: secondary ? () => _platformTabs.currentState?.focusSelected() ?? false : null,
           tabs: [for (var i = 0; i < ids.length; i++) TvTab(id: ids[i], label: labels[i])],
           selected: selected.clamp(0, (ids.length - 1).clamp(0, ids.length)),
@@ -236,6 +282,34 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
               (index) => _selectCategory(categories[index]),
               secondary: true,
             ),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: tv
+                ? TvButton(
+                    key: const ValueKey('video-sort-loaded'),
+                    focusNode: _sortFocus,
+                    label: i18n('room_list_sort'),
+                    onTap: () => unawaited(_sortLoaded(true)),
+                    onKey: (_, event) {
+                      if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+                      if (event.logicalKey == LogicalKeyboardKey.arrowDown && (_grid.currentState?.enter() ?? false)) {
+                        return KeyEventResult.handled;
+                      }
+                      if ((event.logicalKey == LogicalKeyboardKey.arrowUp ||
+                              event.logicalKey == LogicalKeyboardKey.arrowLeft) &&
+                          _returnFromSort()) {
+                        return KeyEventResult.handled;
+                      }
+                      return KeyEventResult.ignored;
+                    },
+                  )
+                : TextButton.icon(
+                    key: const ValueKey('video-sort-loaded'),
+                    icon: const Icon(AppIcons.sort),
+                    label: Text(i18n('room_list_sort')),
+                    onPressed: () => unawaited(_sortLoaded(false)),
+                  ),
+          ),
           if (feed?.source case final LiveDirectoryNotice notice)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
@@ -275,7 +349,7 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
                       ).clamp(1.0, (constraints.maxHeight - 32).clamp(1.0, double.infinity));
                       return TvGrid(
                         key: _grid,
-                        itemCount: feed.items.length,
+                        itemCount: items.length,
                         columns: columns,
                         aspectRatio: width / height,
                         padding: const EdgeInsets.all(16),
@@ -284,9 +358,11 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
                         onEndReached: () {
                           if (feed.error == null) unawaited(feed.loadMore());
                         },
-                        onLeaveUp: () => _categoryTabs.currentState?.focusSelected(),
+                        onLeaveUp: () =>
+                            (_categoryTabs.currentState?.focusSelected() ?? false) ||
+                            (_platformTabs.currentState?.focusSelected() ?? false),
                         itemBuilder: (context, index, node, onKey) {
-                          final item = feed.items[index];
+                          final item = items[index];
                           return TvVideoCard(
                             key: ValueKey('catalog-video-${item.key}'),
                             data: TvVideoCardData(
@@ -326,7 +402,7 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
                           padding: const EdgeInsets.all(32),
                           child: Text(i18n('video_catalog_empty'), textAlign: TextAlign.center),
                         ),
-                      for (final item in feed.items)
+                      for (final item in items)
                         Center(
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 960),

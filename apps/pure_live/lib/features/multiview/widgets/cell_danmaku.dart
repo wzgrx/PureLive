@@ -11,6 +11,7 @@ import 'package:pure_live/features/multiview/widgets/overlay_cell_frame.dart';
 import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
+import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/user_marks.dart';
 
 /// The same clipped, filtered, marked-user and emoticon renderer on all clients.
@@ -56,7 +57,7 @@ class MultiviewCellDanmaku extends ConsumerWidget {
                   builder: (context, emotes) => StreamBuilder<PlaybackState>(
                     stream: session.states,
                     initialData: session.state,
-                    builder: (context, snapshot) => DanmakuOverlay(
+                    builder: (context, snapshot) => StyledDanmakuOverlay(
                       key: ValueKey('cell-danmaku-$id-$room'),
                       messages: controller.flyingFor(index),
                       retractions: controller.retractionsFor(index),
@@ -95,5 +96,12 @@ DanmakuLook multiviewOverlayDanmakuLook(DanmakuLook base, Size size) {
     laneHeight: lane.toDouble(),
     fontFamily: base.fontFamily,
     textOnly: base.textOnly,
+    scrollEnabled: base.scrollEnabled,
+    reverse: base.reverse,
+    topEnabled: base.topEnabled,
+    bottomEnabled: base.bottomEnabled,
+    listEnabled: base.listEnabled,
+    fixedSeconds: base.fixedSeconds,
+    listRows: base.listRows,
   );
 }

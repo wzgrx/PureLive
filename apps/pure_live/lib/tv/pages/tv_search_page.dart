@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
@@ -10,6 +11,7 @@ import 'package:pure_live/app/intake/text_input.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/search/search_history.dart';
 import 'package:pure_live/features/search/search_model.dart';
+import 'package:pure_live/features/search/search_order.dart';
 import 'package:pure_live/features/search/search_ranking.dart';
 import 'package:pure_live/features/search/search_scope.dart';
 import 'package:pure_live/features/search/search_widgets.dart';
@@ -18,8 +20,11 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/shared/links/input_intake.dart';
 import 'package:pure_live/shared/phone_bridge.dart';
+import 'package:pure_live/shared/rooms/room_list_projection.dart';
+import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/home/tv_home_page.dart';
+import 'package:pure_live/tv/pages/tv_popular_pane.dart';
 import 'package:pure_live/tv/tv_navigation.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
@@ -79,6 +84,8 @@ class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
   late final SearchHistory _history;
   late final SearchScopeStore _scope;
   final FocusNode _field = FocusNode(debugLabel: 'tv search field');
+  final FocusNode _platformPickerFocus = FocusNode(debugLabel: 'tv search platform picker');
+  bool _platformPicking = false;
   final GlobalKey<TvTabBarState> _tabs = GlobalKey();
   final GlobalKey<TvRoomGridState> _grid = GlobalKey();
   final GlobalKey<TvRoomRowsState> _rows = GlobalKey();
@@ -152,7 +159,46 @@ class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
       ..removeListener(_changed)
       ..dispose();
     _field.dispose();
+    _platformPickerFocus.dispose();
     super.dispose();
+  }
+
+  bool _focusPlatformPicker() {
+    if (_platformPickerFocus.context == null) return false;
+    _platformPickerFocus.requestFocus();
+    return true;
+  }
+
+  Future<void> _pickSearchPlatform() async {
+    if (_platformPicking || _model.sites.isEmpty) return;
+    final ids = [SiteIds.all, for (final site in _model.sites) site.id];
+    final names = {for (final site in _model.sites) site.id: site.name};
+    setState(() => _platformPicking = true);
+    try {
+      final picked = await showTvPlatformPicker(
+        context,
+        ids: ids,
+        current: ids[_model.selected],
+        labelFor: (id) => id == SiteIds.all ? i18n('tv_all_platforms') : platformName(id, fallback: names[id] ?? id),
+        title: i18n('search_platform_picker_title'),
+        hint: i18n('search_platform_picker_hint'),
+        keyPrefix: 'tv-search-platform',
+        showSettings: false,
+      );
+      if (!mounted || picked == null) return;
+      final index = ids.indexOf(picked);
+      if (index >= 0 && index != _model.selected) {
+        _focusResults = false;
+        _model.select(index, draft: _model.keyword);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _platformPicking = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _focusPlatformPicker();
+        });
+      }
+    }
   }
 
   void _changed() {
@@ -346,24 +392,78 @@ class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
               ),
             ),
           ),
-          TvTabBar(
-            key: _tabs,
-            small: true,
-            tabs: [
-              TvTab(id: SiteIds.all, label: i18n('tv_all_platforms'), icon: TvIcons.allPlatforms),
-              for (final site in _model.sites)
-                TvTab(
-                  id: site.id,
-                  label: platformName(site.id, fallback: site.name),
-                  logo: site.id,
+          Padding(
+            padding: EdgeInsets.only(right: scale.px(12), top: scale.px(4), bottom: scale.px(4)),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TvTabBar(
+                    key: _tabs,
+                    small: true,
+                    tabs: [
+                      TvTab(id: SiteIds.all, label: i18n('tv_all_platforms'), icon: TvIcons.allPlatforms),
+                      for (final site in _model.sites)
+                        TvTab(
+                          id: site.id,
+                          label: platformName(site.id, fallback: site.name),
+                          logo: site.id,
+                        ),
+                    ],
+                    selected: _model.selected,
+                    busy: _model.loading || _model.loadingMore,
+                    onSelect: (index) => _model.select(index, draft: _model.keyword),
+                    onRefresh: () => _search(_model.keyword),
+                    onDown: _showResults ? _enterResults : null,
+                    onRight: _focusPlatformPicker,
+                  ),
                 ),
-            ],
-            selected: _model.selected,
-            busy: _model.loading || _model.loadingMore,
-            onSelect: (index) => _model.select(index, draft: _model.keyword),
-            onRefresh: () => _search(_model.keyword),
-            onDown: _showResults ? _enterResults : null,
+                TvButton(
+                  key: const ValueKey('tv-search-platform-picker-open'),
+                  label: i18n('search_platform_picker_title'),
+                  icon: AppIcons.dropDown,
+                  focusNode: _platformPickerFocus,
+                  onTap: _model.sites.isEmpty || _platformPicking ? null : () => unawaited(_pickSearchPlatform()),
+                  onKey: (_, event) {
+                    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+                    if (event.logicalKey == LogicalKeyboardKey.arrowLeft &&
+                        (_tabs.currentState?.focusSelected() ?? false)) {
+                      return KeyEventResult.handled;
+                    }
+                    if (event.logicalKey == LogicalKeyboardKey.arrowDown && _showResults && _enterResults()) {
+                      return KeyEventResult.handled;
+                    }
+                    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+                      _field.requestFocus();
+                      return KeyEventResult.handled;
+                    }
+                    return KeyEventResult.ignored;
+                  },
+                ),
+              ],
+            ),
           ),
+          if (_showResults && _model.resultCount > 0)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: scale.px(12), vertical: scale.px(4)),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: RoomListSortButton(
+                  key: const ValueKey('tv-search-sort-loaded'),
+                  store: ref.read(storeProvider),
+                  surface: RoomListSurface.search,
+                  rooms: () => _model.results,
+                  nativeTv: true,
+                  scopeIdentity: () => (
+                    _model.keyword,
+                    _model.selected,
+                    _model.mode,
+                    _model.includeOffline,
+                    _model.sort,
+                    _model.excluded,
+                  ),
+                ),
+              ),
+            ),
           Expanded(child: _showResults ? _results() : _recent()),
         ],
       ),
@@ -402,14 +502,17 @@ class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
             : i18n('tv_search_failed', args: {'platforms': _model.failed.map(platformName).join('、')}),
       );
     }
+    final order = roomListOrderOf(ref, RoomListSurface.search);
+    final rooms = sortRoomList(_model.results, order);
+    final anchors = sortLoadedSearchAnchors(_model.anchors, order);
     if (_model.mode == SearchMode.anchors) {
       final live = {
-        for (final anchor in _model.anchors)
+        for (final anchor in anchors)
           if (anchor.isLive) anchor.key,
       };
       return TvRoomRows(
         key: _rows,
-        rooms: [for (final anchor in _model.anchors) anchor.toRoom()],
+        rooms: [for (final anchor in anchors) anchor.toRoom()],
         subtitleOf: (room) =>
             '${platformName(room.platform)} · ${i18n(live.contains(room.identityKey) ? 'live' : 'offline')}',
         onLeaveUp: () => _tabs.currentState?.focusSelected(),
@@ -418,7 +521,7 @@ class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
     }
     return TvRoomGrid(
       key: _grid,
-      rooms: _model.results,
+      rooms: rooms,
       showPlatform: _model.selected == 0,
       onLeaveUp: () => _tabs.currentState?.focusSelected(),
       onEndReached: _loadMore,

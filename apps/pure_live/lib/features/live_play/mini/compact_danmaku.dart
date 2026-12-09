@@ -13,6 +13,7 @@ import 'package:pure_live/platform/display_mode.dart';
 import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
+import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/user_marks.dart';
 
 /// The danmaku of the mini windows (3.x `CompactDanmakuOverlay`, U.2j-e):
@@ -186,7 +187,7 @@ class _CompactDanmakuLayerState extends ConsumerState<CompactDanmakuLayer> {
             return ClipRect(
               child: RepaintBoundary(
                 key: const ValueKey('mini-danmaku'),
-                child: DanmakuOverlay(
+                child: StyledDanmakuOverlay(
                   messages: _out.stream,
                   markedUserColor: watchMarkedVideoUsers(
                     ref,
@@ -206,6 +207,11 @@ class _CompactDanmakuLayerState extends ConsumerState<CompactDanmakuLayer> {
                     maxRefreshRate: display?.maxRefreshRate,
                     currentRefreshRate: display?.currentRefreshRate,
                   ),
+                  // The same source the rate came from (the room passes it
+                  // too): the layer's own fallback read the display's rate,
+                  // which a mini window on a high-refresh display reports
+                  // differently from the rate it actually gets.
+                  refreshRate: (display?.currentRefreshRate ?? 0) > 0 ? display!.currentRefreshRate : null,
                   look: DanmakuLook(
                     fontSize: metrics.fontSize,
                     fontWeight: weight.clamp(100, 900),
@@ -217,6 +223,13 @@ class _CompactDanmakuLayerState extends ConsumerState<CompactDanmakuLayer> {
                     laneHeight: metrics.laneHeight,
                     fontFamily: fontFamily,
                     textOnly: textOnly,
+                    scrollEnabled: watchSetting(ref, Settings.danmakuScrollEnabled),
+                    reverse: watchSetting(ref, Settings.danmakuReverse),
+                    topEnabled: watchSetting(ref, Settings.danmakuTopEnabled),
+                    bottomEnabled: watchSetting(ref, Settings.danmakuBottomEnabled),
+                    listEnabled: watchSetting(ref, Settings.danmakuListEnabled),
+                    fixedSeconds: watchSetting(ref, Settings.danmakuFixedSeconds),
+                    listRows: watchSetting(ref, Settings.danmakuListRows),
                   ),
                 ),
               ),

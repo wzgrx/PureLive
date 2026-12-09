@@ -59,6 +59,41 @@ void main() {
       expect(stats.hardwareInterop, isNull, reason: 'copy decode does not require GPU interop');
     });
 
+    test('interop accepts a bounded native driver list without replacing actual decoding with its request', () async {
+      final stats = await readPlaybackStats(
+        (name) async => switch (name) {
+          'hwdec-current' => 'no',
+          'hwdec' => 'vulkan-copy',
+          'hwdec-interop' => ' VAAPI-EGL , drmprime ',
+          _ => '',
+        },
+      );
+      expect(stats.hardwareInterop, 'vaapi-egl,drmprime');
+      expect(stats.hardwareDecoder, 'no');
+      expect(stats.requestedHardwareDecoder, 'vulkan-copy');
+    });
+
+    test('interop refuses empty items, controls, paths, URLs and oversized native lists', () async {
+      final values = [
+        '',
+        'a,,b',
+        ',a',
+        'a,',
+        'a,https://example.invalid/private',
+        'a,/home/private/driver',
+        'a,b\nunsafe',
+        'a,b\tunsafe',
+        'a,b\u007funsafe',
+        List.filled(9, 'a').join(','),
+        List.filled(65, 'a').join(),
+        List.filled(8, List.filled(64, 'a').join()).join(','),
+      ];
+      for (final value in values) {
+        final stats = await readPlaybackStats((name) async => name == 'hwdec-interop' ? value : '');
+        expect(stats.hardwareInterop, isNull);
+      }
+    });
+
     test('a missing, blank, malformed or failed property is null', () async {
       final stats = await readPlaybackStats((property) async {
         if (property == 'video-params/w') throw StateError('no native player');

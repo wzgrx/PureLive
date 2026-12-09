@@ -492,8 +492,33 @@ abstract final class Settings {
   /// Compatibility output.
   static const playerCompatMode = BoolSetting('playerCompatMode', section: 'player', defaultValue: false);
 
+  /// Android TV native `SurfaceView` direct hardware overlay (`mediacodec_embed`
+  /// on a dedicated underlay `SurfaceView` behind transparent `FlutterSurfaceView`).
+  static const tvNativeSurfaceView = BoolSetting('tvNativeSurfaceView', section: 'player', defaultValue: false);
+
   /// Custom mpv outputs.
   static const customPlayerOutput = BoolSetting('customPlayerOutput', section: 'player', defaultValue: false);
+
+  /// Opt-in separate mpv window on Windows/Linux for newly created room players.
+  /// App danmaku/overlays remain in the app; multiview and music do not follow it.
+  static const standaloneMpvWindow = BoolSetting('standaloneMpvWindow', section: 'player', defaultValue: false);
+
+  /// User-selected player executable, local to this computer and never backed up.
+  static const externalPlayerExecutablePath = StringSetting(
+    'externalPlayerExecutablePath',
+    section: 'player',
+    defaultValue: '',
+    scope: SettingScope.local,
+  );
+
+  /// Fixed typed argument profile for the selected local executable.
+  static const externalPlayerKind = StringSetting(
+    'externalPlayerKind',
+    section: 'player',
+    defaultValue: 'mpv',
+    allowed: {'mpv', 'vlc'},
+    scope: SettingScope.local,
+  );
 
   /// mpv `vo`.
   static const videoOutputDriver = StringSetting('videoOutputDriver', section: 'player', defaultValue: 'gpu');
@@ -807,6 +832,33 @@ abstract final class Settings {
     min: 0,
     max: 1439,
   );
+
+  /// Remote scrolling remains the default screen style.
+  static const danmakuScrollEnabled = BoolSetting('danmakuScrollEnabled', section: 'danmaku', defaultValue: true);
+
+  /// Reverse remote scrolling without mirroring the text.
+  static const danmakuReverse = BoolSetting('danmakuReverse', section: 'danmaku', defaultValue: false);
+
+  /// Also show bounded remote messages at the top.
+  static const danmakuTopEnabled = BoolSetting('danmakuTopEnabled', section: 'danmaku', defaultValue: false);
+
+  /// Also show bounded remote messages at the bottom.
+  static const danmakuBottomEnabled = BoolSetting('danmakuBottomEnabled', section: 'danmaku', defaultValue: false);
+
+  /// The optional recent-message reading layer, separate from full chat history.
+  static const danmakuListEnabled = BoolSetting('danmakuListEnabled', section: 'danmaku', defaultValue: false);
+
+  /// Lifetime of optional fixed/list rows; legacy portrait rows keep eight seconds.
+  static const danmakuFixedSeconds = IntSetting(
+    'danmakuFixedSeconds',
+    section: 'danmaku',
+    defaultValue: 6,
+    min: 3,
+    max: 15,
+  );
+
+  /// Maximum rows in the optional recent-message layer.
+  static const danmakuListRows = IntSetting('danmakuListRows', section: 'danmaku', defaultValue: 6, min: 1, max: 6);
 
   /// Hide danmaku.
   static const hideDanmaku = BoolSetting('hideDanmaku', section: 'danmaku', defaultValue: false);
@@ -2473,7 +2525,11 @@ abstract final class Settings {
     preferredVideoCodec,
     bilibiliPreferRaw,
     playerCompatMode,
+    tvNativeSurfaceView,
     customPlayerOutput,
+    standaloneMpvWindow,
+    externalPlayerExecutablePath,
+    externalPlayerKind,
     videoOutputDriver,
     audioOutputDriver,
     videoHardwareDecoder,
@@ -2520,6 +2576,13 @@ abstract final class Settings {
     danmakuConnectionCountdownSeconds,
     danmakuConnectionDailyEnabled,
     danmakuConnectionDailyMinute,
+    danmakuScrollEnabled,
+    danmakuReverse,
+    danmakuTopEnabled,
+    danmakuBottomEnabled,
+    danmakuListEnabled,
+    danmakuFixedSeconds,
+    danmakuListRows,
     hideDanmaku,
     noEmojiMode,
     danmakuTopArea,

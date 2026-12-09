@@ -33,6 +33,13 @@ DanmakuLook danmakuLookOf(WidgetRef ref) {
     // F.2a: the danmaku font ("Default" is the system's) and text-only mode.
     fontFamily: danmakuFontFamilyOf(font),
     textOnly: watchSetting(ref, Settings.noEmojiMode),
+    scrollEnabled: watchSetting(ref, Settings.danmakuScrollEnabled),
+    reverse: watchSetting(ref, Settings.danmakuReverse),
+    topEnabled: watchSetting(ref, Settings.danmakuTopEnabled),
+    bottomEnabled: watchSetting(ref, Settings.danmakuBottomEnabled),
+    listEnabled: watchSetting(ref, Settings.danmakuListEnabled),
+    fixedSeconds: watchSetting(ref, Settings.danmakuFixedSeconds),
+    listRows: watchSetting(ref, Settings.danmakuListRows),
   );
 }
 

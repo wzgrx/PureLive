@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
@@ -113,12 +114,24 @@ class _TvAppFrameState extends ConsumerState<TvAppFrame> {
               },
             ),
           },
-          // The background under every TV page (A17.8 h1).
+          // The background under every TV page (A17.8 h1). Hidden while a
+          // native Android SurfaceView video underlay is visible so the
+          // hardware video plane shines through transparent FlutterSurfaceView.
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ColoredBox(color: palette.background),
-              const TvWallpaperLayer(),
+              ValueListenableBuilder<bool>(
+                valueListenable: AndroidSurfaceViewOverlay.active,
+                builder: (context, underlayActive, _) => underlayActive
+                    ? const SizedBox.shrink()
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ColoredBox(color: palette.background),
+                          const TvWallpaperLayer(),
+                        ],
+                      ),
+              ),
               framed,
             ],
           ),

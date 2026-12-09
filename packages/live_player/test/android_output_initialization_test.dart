@@ -31,8 +31,9 @@ class _Player implements Player {
   @override
   PlatformPlayer? platform;
 
+  Future<int>? pendingHandle;
   @override
-  Future<int> get handle => platform!.handle;
+  Future<int> get handle => pendingHandle ?? platform!.handle;
 
   @override
   PlayerStream get stream => platform!.stream;
@@ -138,4 +139,105 @@ void main() {
     expect(native.properties['wid'], '789');
     expect(native.properties['vo'], 'gpu');
   });
+
+  test('339 viewport rechecks slot ownership after waiting for the native handle', () async {
+    MediaKit.ensureInitialized();
+    final native = _RecordingNative();
+    final player = _Player(native);
+    final calls = <MethodCall>[];
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      ..setMockMethodCallHandler(_channel, (call) async {
+        if (call.method == 'VideoOutputManager.Create') return true;
+        calls.add(call);
+        return null;
+      });
+    addTearDown(() async {
+      await native.dispose();
+      messenger.setMockMethodCallHandler(_channel, null);
+    });
+    final controller = await AndroidVideoController.create(
+      player,
+      const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec', useAndroidSurfaceView: true),
+    );
+    final handle = await native.handle;
+    final waiting = Completer<int>();
+    player.pendingHandle = waiting.future;
+    final old = controller.acquireSurfaceViewport();
+    final oldHide = controller.setSurfaceViewport(left: 0, top: 0, width: 1, height: 1, visible: false, owner: old);
+    final current = controller.acquireSurfaceViewport();
+    final newShow = controller.setSurfaceViewport(
+      left: 20,
+      top: 30,
+      width: 640,
+      height: 360,
+      mirrored: true,
+      owner: current,
+    );
+    waiting.complete(handle);
+    await Future.wait([oldHide, newShow]);
+    final viewports = calls.where((call) => call.method == 'VideoOutputManager.SetSurfaceViewport').toList();
+    expect(viewports, hasLength(1));
+    expect(viewports.single.arguments, containsPair('visible', true));
+    expect(viewports.single.arguments, containsPair('mirrored', true));
+    expect(viewports.single.arguments, containsPair('left', '20'));
+  });
+
+  for (final blocked in ['vo', 'wid']) {
+    test('339 delayed $blocked cannot outlive detach or release the native Surface early', () async {
+      MediaKit.ensureInitialized();
+      final native = _RecordingNative();
+      final player = _Player(native);
+      final nativeDisposals = <List<String>>[];
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        ..setMockMethodCallHandler(_channel, (call) async {
+          if (call.method == 'VideoOutputManager.Create') return true;
+          if (call.method == 'VideoOutputManager.Dispose') nativeDisposals.add(List.of(native.writes));
+          return null;
+        });
+      final reached = Completer<void>();
+      final release = Completer<void>();
+      addTearDown(() async {
+        if (!release.isCompleted) release.complete();
+        await native.dispose();
+        messenger.setMockMethodCallHandler(_channel, null);
+      });
+      final controller = await AndroidVideoController.create(
+        player,
+        const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec', useAndroidSurfaceView: true),
+      );
+      native.beforeSet = (property, value) async {
+        if (property == blocked && (blocked != 'wid' || value == '222') && !reached.isCompleted) {
+          reached.complete();
+          await release.future;
+        }
+      };
+      final handle = await native.handle;
+      await _surface(handle, 222);
+      await reached.future;
+      await _surface(handle, 333);
+      final retiring = native.release.last();
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect(
+        nativeDisposals,
+        isEmpty,
+        reason: 'The outer quarantine owns the deadline; two seconds cannot release WID',
+      );
+      release.complete();
+      await retiring;
+      expect(nativeDisposals, hasLength(1));
+      expect(nativeDisposals.single.sublist(nativeDisposals.single.length - 2), ['vo=null', 'wid=0']);
+      expect(
+        native.writes,
+        isNot(contains('wid=333')),
+        reason: 'A queued old bind is fenced as soon as retirement begins',
+      );
+      expect(native.properties['vo'], 'null');
+      expect(native.properties['wid'], '0');
+      final writes = List<String>.of(native.writes);
+      await _surface(handle, 444);
+      await controller.setVideoOutputDriver('gpu');
+      await controller.setVideoOutputEnabled(true);
+      expect(native.writes, writes, reason: 'No late callbacks or presentation requests may write after retirement');
+    });
+  }
 }

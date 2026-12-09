@@ -24,6 +24,7 @@ import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
 import 'package:pure_live/shared/rooms/room_live_alert.dart';
 
+import '../../qa_capture.dart';
 import '../../scroll_support.dart';
 import '../../support.dart';
 
@@ -626,6 +627,127 @@ void main() {
       await tester.pumpAndSettle();
       return (services, controller, douyu);
     }
+
+    testWidgets('issue333 platform logos and quick choice preserve the group and keep a selected zero tab', (
+      tester,
+    ) async {
+      await prepareQaFonts(tester);
+      final live = room('douyu', 'live', nick: '甲主播', status: LiveStatus.live);
+      final offline = room('huya', 'offline', nick: '乙主播', status: LiveStatus.offline);
+      final (services, controller, site) = await pumpPage(tester, follows: [live, offline], details: {'live': live});
+      try {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('favorite-all-platforms')), findsOneWidget);
+        final logos = tester.widgetList<PlatformLogo>(
+          find.descendant(
+            of: find.byKey(const ValueKey('favorite-platform-tabs')),
+            matching: find.byType(PlatformLogo),
+          ),
+        );
+        expect(logos.map((logo) => logo.platformId), containsAll(['douyu', 'huya']));
+        final requests = List<String>.of(site.requested);
+        await tester.tap(find.byKey(const ValueKey('favorite-all-platforms')).hitTestable());
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('favorite-platform-all')), findsOneWidget);
+        expect(find.byKey(const ValueKey('favorite-platform-settings')), findsNothing);
+        await captureQaFrame(tester, 'issue333-favorite-platform-picker');
+        await tester.tap(find.byKey(const ValueKey('favorite-platform-huya')).hitTestable());
+        await tester.pumpAndSettle();
+        expect(controller.platform, 'huya');
+        expect(controller.group, FollowGroup.live);
+        expect(controller.tagId, allTags);
+        await tester.runAsync(() => services.store.roomListPreferences.setHideEmptyFavoritePlatforms(true));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+        await tester.pumpAndSettle();
+        expect(
+          controller.platforms,
+          containsAll([allPlatforms, 'huya']),
+          reason: 'current choice is never silently replaced',
+        );
+        expect(controller.platform, 'huya');
+        expect(site.requested, requests, reason: 'zero hiding does not broaden refresh to the other platform');
+        expect((await tester.runAsync(services.store.follows.all))!.map((room) => room.identityKey).toSet(), {
+          live.identityKey,
+          offline.identityKey,
+        });
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(services.close);
+      }
+    });
+
+    testWidgets('issue333 zero-count hiding is reversible and leaves the all tab and configuration intact', (
+      tester,
+    ) async {
+      final live = room('douyu', 'live', status: LiveStatus.live);
+      final offline = room('huya', 'offline', status: LiveStatus.offline);
+      final (services, controller, site) = await pumpPage(tester, follows: [live, offline], details: {'live': live});
+      try {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+        await tester.pumpAndSettle();
+        final originalConfiguration = List<String>.of(services.store.settings.get(Settings.hotAreasList));
+        final requests = List<String>.of(site.requested);
+        await tester.runAsync(() => services.store.roomListPreferences.setHideEmptyFavoritePlatforms(true));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+        await tester.pumpAndSettle();
+        expect(controller.platforms, [allPlatforms, 'douyu']);
+        await tester.runAsync(() async {
+          await tester.tap(find.byKey(const ValueKey('favorite-sort')).hitTestable());
+          await Future<void>.delayed(const Duration(seconds: 1));
+          await tester.pump();
+        });
+        await tester.pumpAndSettle();
+        expect(find.text(i18n('favorite_show_empty_platforms')), findsOneWidget);
+        await tester.runAsync(() async {
+          await tester.ensureVisible(find.byKey(const ValueKey('room-list-option-@empty-platforms')));
+          await tester.tap(find.byKey(const ValueKey('room-list-option-@empty-platforms')).hitTestable());
+          await Future<void>.delayed(const Duration(seconds: 1));
+          await tester.pump();
+        });
+        await tester.pumpAndSettle();
+        expect(controller.platforms, containsAll([allPlatforms, 'douyu', 'huya']));
+        expect((await tester.runAsync(services.store.roomListPreferences.read))!.hideEmptyFavoritePlatforms, isFalse);
+        expect(services.store.settings.get(Settings.hotAreasList), originalConfiguration);
+        expect(site.requested, requests);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(services.close);
+      }
+    });
+
+    testWidgets('issue329 sort is reachable in the body and changes no network membership', (tester) async {
+      final a = room('douyu', 'a', nick: 'Amy', status: LiveStatus.live);
+      final z = room('douyu', 'z', nick: 'Zed', status: LiveStatus.live);
+      final (services, controller, site) = await pumpPage(tester, follows: [z, a], details: {'z': z, 'a': a});
+      try {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+        await tester.pumpAndSettle();
+        final requests = List<String>.of(site.requested);
+        expect(find.byKey(const ValueKey('favorite-sort')), findsOneWidget);
+        await tester.runAsync(() async {
+          await tester.tap(find.byKey(const ValueKey('favorite-sort')).hitTestable());
+          await tester.pump(const Duration(seconds: 1));
+          await Future<void>.delayed(const Duration(seconds: 1));
+          await tester.pump();
+        });
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          final option = find.byKey(const ValueKey('room-list-option-nameAscending'));
+          await tester.ensureVisible(option);
+          await tester.tap(option.hitTestable());
+          await Future<void>.delayed(const Duration(seconds: 1));
+          await tester.pump();
+        });
+        await tester.pumpAndSettle();
+        expect(controller.roomsFor(FollowGroup.live, allPlatforms).map((room) => room.roomId), ['a', 'z']);
+        expect(site.requested, requests, reason: 'presentation sorting is not a refresh request');
+        expect(controller.selectedViewAvailable, isTrue);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(services.close);
+      }
+    });
 
     testWidgets('issue231: selection survives a filter and refresh, bulk tags preserve unrelated assignments', (
       tester,

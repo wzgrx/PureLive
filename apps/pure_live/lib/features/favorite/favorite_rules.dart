@@ -134,6 +134,7 @@ List<LiveRoom> roomsOf(
   required String tagId,
   required Map<String, List<String>> assignments,
   required FollowOrder order,
+  bool sortLegacy = true,
 }) {
   final knownTags = {for (final tag in order.tags) tag.id};
   final list = [
@@ -143,7 +144,7 @@ List<LiveRoom> roomsOf(
           matchesRoomTag(room, tagId, assignments, knownTags: knownTags))
         room,
   ];
-  if (group != FollowGroup.offline) {
+  if (sortLegacy && group != FollowGroup.offline) {
     final byTag = tagId != allTags;
     list.sort((a, b) => order.compare(a, b, assignments: assignments, byTag: byTag));
   }

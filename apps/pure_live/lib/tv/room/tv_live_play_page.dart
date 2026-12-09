@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/music_player.dart';
 import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/app/ui_mode.dart';
 import 'package:pure_live/features/live_play/dialogs/room_dialogs.dart' show sleepTimerMaxMinutes, sleepTimerPresets;
 import 'package:pure_live/features/live_play/layout/room_panel.dart';
 import 'package:pure_live/features/live_play/logic/background_playback.dart';
@@ -21,9 +22,9 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_observer.dart';
-import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
+import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/user_marks.dart';
 import 'package:pure_live/shared/remote/playback_remote.dart';
 import 'package:pure_live/shared/remote/playback_target.dart';
@@ -36,6 +37,7 @@ import 'package:pure_live/shared/rooms/room_gain.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_rotation_dialog.dart';
 import 'package:pure_live/shared/rooms/timed_room_rotation.dart';
+import 'package:pure_live/tv/room/tv_chat_panel.dart';
 import 'package:pure_live/tv/room/tv_room_overlays.dart';
 import 'package:pure_live/tv/room/tv_room_settings_panel.dart';
 import 'package:pure_live/tv/room/tv_super_chat_panel.dart';
@@ -51,15 +53,36 @@ import 'package:pure_live/tv/widgets/tv_status.dart';
 import 'package:pure_live/tv/widgets/tv_video_frame_capture.dart';
 
 /// The player settings (M9) as the engine's configuration (the phone room's
-/// rule, M13.3).
-MpvEngineConfig tvEngineConfig(SettingsStore settings, {bool allowLiveRewind = true}) => MpvEngineConfig(
+/// rule, M13.3). Native surfaces require an actual TV probe and explicit opt-in;
+/// multiview disables both native surface and separate-window modes.
+MpvEngineConfig tvEngineConfig(
+  SettingsStore settings, {
+  bool allowLiveRewind = true,
+  bool allowStandaloneWindow = true,
+  bool allowNativeSurfaceView = true,
+  bool television = false,
+}) => MpvEngineConfig(
   platform: mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux,
   hardwareDecoding: settings.get(Settings.enableCodec),
   customOutput: settings.get(Settings.customPlayerOutput),
-  videoOutputDriver: settings.get(Settings.videoOutputDriver),
+  standaloneWindow: allowStandaloneWindow && settings.get(Settings.standaloneMpvWindow),
+  videoOutputDriver:
+      !allowStandaloneWindow &&
+          (defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.linux)
+      ? 'libmpv'
+      : settings.get(Settings.videoOutputDriver),
   hardwareDecoder: settings.get(Settings.videoHardwareDecoder),
   audioOutputDriver: settings.get(Settings.audioOutputDriver),
   androidCompatibility: settings.get(Settings.playerCompatMode),
+  androidSurfaceView:
+      allowNativeSurfaceView &&
+      television &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      settings.get(Settings.tvNativeSurfaceView) &&
+      settings.get(Settings.enableCodec) &&
+      (!settings.get(Settings.customPlayerOutput) || settings.get(Settings.videoHardwareDecoder) != 'no') &&
+      !settings.get(Settings.videoMirror) &&
+      (!settings.get(Settings.customPlayerOutput) || settings.get(Settings.videoOutputDriver) == 'mediacodec_embed'),
   rtxVideoSuperResolution: settings.get(Settings.enableRtxVsr),
   volumeGainDb: settings.get(Settings.volumeBoostDb),
   liveRewindEnabled: allowLiveRewind && settings.get(Settings.livePlayRewind),
@@ -122,6 +145,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   final FocusNode _captureFocus = FocusNode(debugLabel: 'tv room frame capture');
   final _frameCapture = TvVideoFrameCaptureAction();
   final FocusNode _superChatFocus = FocusNode(debugLabel: 'tv room super chats');
+  final FocusNode _chatFocus = FocusNode(debugLabel: 'tv room complete chat');
+  bool _chatOpen = false;
   List<LiveRoom> _playlist = const [];
   int _index = 0;
   LiveRoomController? _controller;
@@ -252,7 +277,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   void _open(LiveRoom room, {bool automatic = false}) {
     final audioOnly = automatic && (_controller?.audioOnly ?? false);
     _autoRoomSwitch?.setRoom(room, automatic: automatic);
-    TvWallpaperVideo.trackCleanup(_closeRoom());
+    final previousClose = _closeRoom();
+    TvWallpaperVideo.trackCleanup(previousClose);
     final site = ref.read(sitesProvider).maybeOf(room.platform);
     if (site == null) {
       _problem = i18n('platform_retired');
@@ -262,7 +288,9 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _shown?.value = room;
     final store = ref.read(storeProvider);
     final danmaku = ref.read(danmakuProvider);
-    final session = _session = ref.read(playbackSessionFactoryProvider)(config: tvEngineConfig(store.settings));
+    final session = _session = ref.read(playbackSessionFactoryProvider)(
+      config: tvEngineConfig(store.settings, television: ref.read(televisionDeviceProvider)),
+    );
     final controller = _controller = LiveRoomController(
       room: room,
       site: site,
@@ -283,10 +311,13 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _background = RoomBackgroundPolicy(controller: controller, settings: store.settings)..start();
     controller.addListener(_syncAutoRoomSwitch);
     _autoRoomStates = session.states.listen((_) => _syncAutoRoomSwitch());
+    // Wait for both wallpaper teardown and the previous room's hardware
+    // decoder/DispLink release (bounded) before starting the replacement room.
     unawaited(
-      _wallpaperReady.then((_) {
-        if (mounted && identical(_controller, controller)) unawaited(controller.start());
-      }),
+      Future.wait<void>([_wallpaperReady, previousClose.timeout(const Duration(milliseconds: 1500), onTimeout: () {})])
+          .then((_) {
+            if (mounted && identical(_controller, controller)) unawaited(controller.start());
+          }),
     );
   }
 
@@ -312,6 +343,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
         !_panel &&
         !_settings &&
         !_superChatPanel &&
+        !_chatOpen &&
         (ModalRoute.isCurrentOf(context) ?? true) &&
         controller != null &&
         !controller.interruptionHeld &&
@@ -651,6 +683,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _captureFocus.dispose();
     _frameCapture.dispose();
     _superChatFocus.dispose();
+    _chatFocus.dispose();
     super.dispose();
   }
 
@@ -818,6 +851,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       return true;
     }
     if (key == 'back') return await AppNavigator.mouseBack();
+    if (_chatOpen) return false;
     if (_panel || _settings || _controls || _superChatPanel) {
       final focus = FocusManager.instance.primaryFocus;
       if (key == 'ok') {
@@ -854,6 +888,29 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
         return false;
     }
     return true;
+  }
+
+  Future<void> _showChatList() async {
+    final controller = _controller;
+    if (controller == null || _chatOpen) return;
+    _hideControls?.cancel();
+    setState(() => _chatOpen = true);
+    _syncAutoRoomSwitch();
+    try {
+      await showRoomPanelSheet(
+        context,
+        heightFactor: .85,
+        builder: (context, close) => TvChatPanel(controller: controller, onClose: close),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _chatOpen = false);
+        _showControls();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _chatFocus.context != null) _chatFocus.requestFocus();
+        });
+      }
+    }
   }
 
   void _showSuperChats() {
@@ -1005,9 +1062,11 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _hide();
       },
-      child: Scaffold(
-        backgroundColor: OnVideoColors.ground,
-        body: Focus(
+      child: ValueListenableBuilder<bool>(
+        valueListenable: AndroidSurfaceViewOverlay.active,
+        builder: (context, underlayActive, child) =>
+            Scaffold(backgroundColor: underlayActive ? OnVideoColors.clear : OnVideoColors.ground, body: child),
+        child: Focus(
           focusNode: _keys,
           autofocus: true,
           onKeyEvent: _onKey,
@@ -1033,7 +1092,14 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                           _showControls();
                         }
                       },
-                      child: _Picture(key: ObjectKey(controller), controller: controller),
+                      child: _Picture(
+                        key: ObjectKey(controller),
+                        controller: controller,
+                        clearance: EdgeInsets.only(
+                          top: TvScale.of(context).px(_banner ? 110 : 12),
+                          bottom: TvScale.of(context).px(_controls ? 240 : 52),
+                        ),
+                      ),
                     ),
                     ListenableBuilder(
                       listenable: controller,
@@ -1092,6 +1158,10 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                                 unawaited(controller.load());
                               },
                               onList: _openPanel,
+                              onChat: watchSetting(ref, Settings.danmakuListEnabled)
+                                  ? () => unawaited(_showChatList())
+                                  : null,
+                              chatFocus: _chatFocus,
                               onSuperChat:
                                   watchSetting(ref, Settings.showFullscreenSuperChat) &&
                                       controller.superChats.isNotEmpty
@@ -1149,9 +1219,10 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
 
 /// The picture and the flying danmaku.
 class _Picture extends ConsumerWidget {
-  const new({required this.controller, super.key});
+  const new({required this.controller, required this.clearance, super.key});
 
   final LiveRoomController controller;
+  final EdgeInsets clearance;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1161,14 +1232,22 @@ class _Picture extends ConsumerWidget {
       fit: StackFit.expand,
       children: [
         LiveVideoView(session: controller.session, fit: fit, mirrored: watchSetting(ref, Settings.videoMirror)),
-        DanmakuOverlay(
-          messages: controller.flying,
-          markedUserColor: watchMarkedVideoUsers(ref, controller.room.platform, Theme.of(context).colorScheme),
-          retractions: controller.retractions,
-          look: danmakuLookOf(ref),
-          visible: showDanmaku,
-          // D05.2: the room's "同屏最大弹幕条数".
-          maxVisible: watchSetting(ref, Settings.danmakuMaxVisibleCount),
+        StreamBuilder<PlaybackState>(
+          stream: controller.session.states,
+          initialData: controller.session.state,
+          builder: (context, state) => StyledDanmakuOverlay(
+            messages: controller.flying,
+            markedUserColor: watchMarkedVideoUsers(ref, controller.room.platform, Theme.of(context).colorScheme),
+            retractions: controller.retractions,
+            look: danmakuLookOf(ref),
+            visible: showDanmaku,
+            giftClearance: clearance,
+            running: danmakuRunning(
+              (state.data ?? controller.session.state).status,
+              watchSetting(ref, Settings.danmakuPausedBehavior),
+            ),
+            maxVisible: watchSetting(ref, Settings.danmakuMaxVisibleCount),
+          ),
         ),
       ],
     );

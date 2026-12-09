@@ -20,6 +20,7 @@ import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/paging.dart';
 import 'package:pure_live/shared/rooms/platform_picker.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
+import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
 export 'package:pure_live/shared/rooms/platform_picker.dart';
@@ -285,7 +286,21 @@ class _PopularPageState extends ConsumerState<PopularPage> with TickerProviderSt
         children: [
           Align(
             alignment: AlignmentDirectional.centerEnd,
-            child: FollowBatchButton(key: const ValueKey('popular-batch-follows'), rooms: _batchRooms),
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              children: [
+                RoomListSortButton(
+                  key: const ValueKey('popular-sort-loaded'),
+                  store: ref.read(storeProvider),
+                  surface: RoomListSurface.popular,
+                  rooms: _batchRooms,
+                  scopeIdentity: () => _current ?? '',
+                ),
+                FollowBatchButton(key: const ValueKey('popular-batch-follows'), rooms: _batchRooms),
+              ],
+            ),
           ),
           Expanded(
             child: tabs == null

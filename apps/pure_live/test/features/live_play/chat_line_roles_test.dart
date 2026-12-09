@@ -5,6 +5,7 @@
 // sideways and with large text.
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -215,6 +216,70 @@ void main() {
   });
   tearDown(() => AppImageCache.manager = images);
 
+  testWidgets('PR331: provided levels on non-Douyu platforms use neutral readable ink', (tester) async {
+    for (final platform in [SiteIds.bilibili, SiteIds.douyin]) {
+      for (final theme in _themes.values) {
+        for (final style in ChatListStyle.values) {
+          await _pumpLine(
+            tester,
+            ChatLine.chat(_chat(userLevel: '42')),
+            platform: platform,
+            theme: theme,
+            style: style,
+          );
+          final span = _span(tester, 'Lv.42 ');
+          expect(span, isNotNull, reason: 'A provided $platform level must be visible');
+          expect(span!.style!.color, theme.colorScheme.onSurfaceVariant);
+          expect(contrastRatio(span.style!.color!, _ground(theme, style)), greaterThanOrEqualTo(chatNameContrast));
+          expect(span.style!.color, isNot(douyuUserLevelColor(42, dark: theme.brightness == Brightness.dark)));
+        }
+      }
+    }
+    await _pumpLine(tester, ChatLine.chat(_chat()), platform: SiteIds.bilibili);
+    expect(find.textContaining('Lv.', findRichText: true), findsNothing);
+    await _pumpLine(tester, ChatLine.chat(_chat(userLevel: '42')), platform: SiteIds.bilibili, showName: false);
+    expect(_span(tester, 'Lv.42 '), isNull);
+  });
+
+  testWidgets('PR331: neutral level glyphs remain visible with long names at narrow 2x', (tester) async {
+    final name = List.filled(8, '很长主播名字').join();
+    for (final style in ChatListStyle.values) {
+      await _pumpLine(
+        tester,
+        ChatLine.chat(_chat(user: name, userLevel: '42', text: '正文保留')),
+        platform: SiteIds.bilibili,
+        style: style,
+        width: 280,
+        textScale: 2,
+      );
+      expect(_span(tester, 'Lv.42 '), isNotNull);
+      expect(tester.takeException(), isNull);
+      final lineRect = tester.getRect(find.byType(ChatLineView));
+      RenderParagraph? levelParagraph;
+      for (final paragraph in tester.renderObjectList<RenderParagraph>(
+        find.descendant(of: find.byType(ChatLineView), matching: find.byType(RichText)),
+      )) {
+        if (paragraph.text.toPlainText().contains('Lv.42 ')) levelParagraph = paragraph;
+      }
+      expect(levelParagraph, isNotNull);
+      final paragraph = levelParagraph!;
+      final start = paragraph.text.toPlainText().indexOf('Lv.42');
+      final boxes = paragraph.getBoxesForSelection(TextSelection(baseOffset: start, extentOffset: start + 5));
+      expect(boxes, isNotEmpty);
+      for (final box in boxes) {
+        final local = box.toRect();
+        final rect = Rect.fromPoints(
+          paragraph.localToGlobal(local.topLeft),
+          paragraph.localToGlobal(local.bottomRight),
+        );
+        expect(rect.left, greaterThanOrEqualTo(lineRect.left - 0.5));
+        expect(rect.right, lessThanOrEqualTo(lineRect.right + 0.5));
+        expect(rect.top, greaterThanOrEqualTo(lineRect.top - 0.5));
+        expect(rect.bottom, lessThanOrEqualTo(lineRect.bottom + 0.5));
+      }
+    }
+  });
+
   group('G1, G2: the name and the words', () {
     testWidgets('both styles, every theme: the name semibold in the secondary ink, the words regular in the main ink, '
         'one size', (tester) async {
@@ -397,7 +462,7 @@ void main() {
       }
     });
 
-    testWidgets('other platforms take the shared nine-band by level, Bilibili blue without one, and no Lv', (
+    testWidgets('other platforms take the shared nine-band by level, Bilibili blue without one, and a neutral Lv', (
       tester,
     ) async {
       final theme = const LiveTheme().light;
@@ -408,7 +473,8 @@ void main() {
       expect((chip.gradient! as LinearGradient).colors.last, band);
       expect(chip.background, (chip.gradient! as LinearGradient).colors.first);
       expect(chip.border, isNull);
-      expect(_span(tester, 'Lv.42 '), isNull);
+      expect(_span(tester, 'Lv.42 '), isNotNull);
+      expect(_span(tester, 'Lv.42 ')!.style!.color, theme.colorScheme.onSurfaceVariant);
 
       await _pumpLine(tester, ChatLine.chat(_chat(fans: '小僵尸')), theme: theme);
       final plain = tester.widget<ChatChip>(find.byKey(const ValueKey('live-play-chat-fans')));

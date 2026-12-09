@@ -210,7 +210,11 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     platform: mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux,
     hardwareDecoding: settings.get(Settings.enableCodec),
     customOutput: settings.get(Settings.customPlayerOutput),
-    videoOutputDriver: settings.get(Settings.videoOutputDriver),
+    // Keep the embedded default; the single-room window preference never applies to cells.
+    videoOutputDriver: switch (defaultTargetPlatform) {
+      TargetPlatform.windows || TargetPlatform.linux => 'libmpv',
+      _ => settings.get(Settings.videoOutputDriver),
+    },
     hardwareDecoder: settings.get(Settings.videoHardwareDecoder),
     audioOutputDriver: settings.get(Settings.audioOutputDriver),
     androidCompatibility: settings.get(Settings.playerCompatMode),

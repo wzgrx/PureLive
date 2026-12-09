@@ -187,6 +187,7 @@ class RoomPicker extends ConsumerStatefulWidget {
     this.sourcesBuilder,
     this.batchActionsBuilder,
     this.nativeScrolling = false,
+    this.showHiddenSelectionCount = false,
     super.key,
   });
 
@@ -234,6 +235,9 @@ class RoomPicker extends ConsumerStatefulWidget {
 
   /// Native grids own their scrolling; ordinary pickers retain IME-safe wrapping.
   final bool nativeScrolling;
+
+  /// Explicit organizers explain selections retained outside the literal filter.
+  final bool showHiddenSelectionCount;
 
   @override
   ConsumerState<RoomPicker> createState() => _RoomPickerState();
@@ -428,13 +432,35 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
                 realOnlinePlatforms: realOnline,
               );
               _visibleRooms = rooms;
+              final visibleKeys = {for (final room in rooms) room.identityKey};
+              final hidden = _selected.keys.where((key) => !visibleKeys.contains(key)).length;
+              Widget withHidden(Widget child) => !widget.showHiddenSelectionCount || hidden == 0
+                  ? child
+                  : Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              i18n('room_list_selected_hidden', args: {'count': '$hidden'}),
+                              key: ValueKey('${widget.keyPrefix}-hidden-selected'),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                        ),
+                        Expanded(child: child),
+                      ],
+                    );
               if (rooms.isEmpty) {
-                return AppStatusView(
-                  type: AppStatusType.empty,
-                  icon: AppIcons.changeRoom,
-                  isMini: true,
-                  title: i18n('multiview_no_rooms_title'),
-                  subtitle: i18n('multiview_no_rooms_subtitle'),
+                return withHidden(
+                  AppStatusView(
+                    type: AppStatusType.empty,
+                    icon: AppIcons.changeRoom,
+                    isMini: true,
+                    title: i18n('multiview_no_rooms_title'),
+                    subtitle: i18n('multiview_no_rooms_subtitle'),
+                  ),
                 );
               }
               final list =
@@ -455,32 +481,34 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
                       );
                     },
                   );
-              return Column(
-                children: [
-                  Expanded(child: list),
-                  if (_batch && widget.batchActionsBuilder == null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Wrap(
-                          spacing: 8,
-                          children: [
-                            TextButton(
-                              key: ValueKey('${widget.keyPrefix}-select-all'),
-                              onPressed: () => _toggleAll(rooms),
-                              child: Text(i18n('favorite_select_shown')),
-                            ),
-                            TextButton(
-                              key: ValueKey('${widget.keyPrefix}-invert'),
-                              onPressed: () => _invert(rooms),
-                              child: Text(i18n('room_picker_invert')),
-                            ),
-                          ],
+              return withHidden(
+                Column(
+                  children: [
+                    Expanded(child: list),
+                    if (_batch && widget.batchActionsBuilder == null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Wrap(
+                            spacing: 8,
+                            children: [
+                              TextButton(
+                                key: ValueKey('${widget.keyPrefix}-select-all'),
+                                onPressed: () => _toggleAll(rooms),
+                                child: Text(i18n('favorite_select_shown')),
+                              ),
+                              TextButton(
+                                key: ValueKey('${widget.keyPrefix}-invert'),
+                                onPressed: () => _invert(rooms),
+                                child: Text(i18n('room_picker_invert')),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               );
             },
           ),
@@ -730,6 +758,7 @@ Future<List<LiveRoom>?> pickStoredRooms(
   int maxSelected = 100,
   String keyPrefix = 'room-batch',
   Set<PickerSource>? allowedSources,
+  bool showHiddenSelectionCount = false,
 }) => showAppDialog<List<LiveRoom>>(
   context: context,
   builder: (dialog) => AppDialog(
@@ -745,6 +774,7 @@ Future<List<LiveRoom>?> pickStoredRooms(
         sourceRooms: sourceRooms,
         excludedKeys: excludedKeys,
         maxSelected: maxSelected,
+        showHiddenSelectionCount: showHiddenSelectionCount,
         onPicked: (_) {},
         onPickedMany: (rooms) => Navigator.pop(dialog, rooms),
       ),

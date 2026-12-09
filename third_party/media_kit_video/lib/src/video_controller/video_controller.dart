@@ -167,6 +167,36 @@ class VideoController {
     return instance.setVideoOutputEnabled(enabled);
   }
 
+  /// Whether this controller is backed by an Android native `SurfaceView`.
+  bool get usesAndroidSurfaceView =>
+      notifier.value?.usesAndroidSurfaceView ?? false;
+
+  /// Switches the active Android mpv `vo` driver under the controller lock.
+  Future<void> setVideoOutputDriver(String vo) async {
+    final instance = await platform.future;
+    return instance.setVideoOutputDriver(vo);
+  }
+
+  /// Updates the native `SurfaceView` viewport rectangle in physical pixels.
+  Future<void> setSurfaceViewport({
+    required int left,
+    required int top,
+    required int width,
+    required int height,
+    bool visible = true,
+    bool mirrored = false,
+  }) async {
+    final instance = await platform.future;
+    return instance.setSurfaceViewport(
+      left: left,
+      top: top,
+      width: width,
+      height: height,
+      visible: visible,
+      mirrored: mirrored,
+    );
+  }
+
   /// A [Future] that completes when the first video frame has been rendered.
   Future<void> get waitUntilFirstFrameRendered async {
     final instance = await platform.future;

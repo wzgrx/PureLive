@@ -89,7 +89,11 @@ const Map<String, Object> v3Defaults = {
   'preferResolutionCellular': '原画',
   'enableCodec': true,
   'playerCompatMode': false,
+  'tvNativeSurfaceView': false,
   'customPlayerOutput': false,
+  'standaloneMpvWindow': false,
+  'externalPlayerExecutablePath': '',
+  'externalPlayerKind': 'mpv',
   'videoOutputDriver': 'gpu',
   'audioOutputDriver': 'auto',
   'videoHardwareDecoder': 'auto',
@@ -364,6 +368,13 @@ const Map<String, Object> newInV4 = {
   'superChatIncludesMembership': true, // D07.2: on, the exception D-040 names
   'danmakuPausedBehavior': 'pause', // A07.10
   'danmakuMaxVisibleCount': 48, // D05.2 (V01.4; 3.x's fixed 48)
+  'danmakuScrollEnabled': true,
+  'danmakuReverse': false,
+  'danmakuTopEnabled': false,
+  'danmakuBottomEnabled': false,
+  'danmakuListEnabled': false,
+  'danmakuFixedSeconds': 6,
+  'danmakuListRows': 6,
   'holdDanmakuOnPress': true, // D03.4 (V01.3), on by default (D-039)
   'liveAlertEnabled': false, // O01.1 (V01.1; off: no notification as before)
   'liveAlertTagIds': <String>[], // O01.1 (every follow)
@@ -456,6 +467,8 @@ const Map<String, (num?, num?)> ranges = {
   'musicCacheLimitMb': (0, 20480), // A17.7
   'danmakuFps': (30, 240),
   'danmakuMaxVisibleCount': (10, 120), // D05.2: out of range reads as 48
+  'danmakuFixedSeconds': (3, 15),
+  'danmakuListRows': (1, 6),
   'danmakuListFontSize': (12, 22), // A08.15: out of range (and 0) reads as 0, the theme's size
   'repeatedDanmakuWindowSeconds': (1, 30),
   'pipDanmakuColor': (null, null),

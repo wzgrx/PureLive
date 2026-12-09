@@ -395,6 +395,8 @@ final class DouyinSite extends LiveSite
     final offset = count * ((page < 1 ? 1 : page) - 1);
     final cookie = await _cookie();
     final headers = DouyinApi.searchHeaders(text, cookie);
+    SiteError? accessFailure;
+    var directAnswered = false;
     for (final (path, extra) in [
       (
         '/aweme/v1/web/live/search/',
@@ -423,12 +425,18 @@ final class DouyinSite extends LiveSite
           headers,
         );
         final rooms = DouyinApi.searchRooms(response.text, status: response.status, headers: response.headers);
+        directAnswered = true;
         if (rooms.isNotEmpty) return rooms;
-      } on SiteError {
+      } on SiteError catch (error) {
+        if (error is NeedsLogin || error is RiskControl) accessFailure ??= error;
         continue;
       }
     }
-    return await _searchByPartition(text, count: count, offset: offset, cookie: cookie);
+    final fallback = await _searchByPartition(text, count: count, offset: offset, cookie: cookie);
+    // A matched category is useful even when guest direct search is refused.
+    // An empty category lookup does not prove that the keyword has no rooms.
+    if (fallback.isEmpty && !directAnswered && accessFailure != null) throw accessFailure;
+    return fallback;
   }
 
   /// The partitions whose name matches [keyword] (anonymous), as areas for

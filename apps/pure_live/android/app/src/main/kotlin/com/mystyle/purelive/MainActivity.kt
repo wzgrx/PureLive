@@ -47,8 +47,10 @@ import android.window.BackEvent
 import android.window.OnBackAnimationCallback
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import com.alexmercerind.media_kit_video.NativeSurfaceViewHost
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.TransparencyMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -231,6 +233,9 @@ class MainActivity : AudioServiceActivity() {
      * TotalTime (~360 ms) while home came at ~1.1 s. Only the app reports.
      */
     override fun onFlutterUiDisplayed() {}
+
+    override fun getTransparencyMode(): TransparencyMode =
+        if (isTelevision()) TransparencyMode.transparent else TransparencyMode.opaque
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // A new activity while the app's floating window shows (A07.25): its
@@ -1103,19 +1108,23 @@ class MainActivity : AudioServiceActivity() {
      */
     private fun applySurfaceFrameRate(rate: Float, compatibility: Int) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        val surface = flutterSurfaceView()?.holder?.surface ?: return
-        if (!surface.isValid) return
-        try {
-            surface.setFrameRate(
-                rate,
-                if (rate > 0f) compatibility else Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
-                Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
-            )
-        } catch (ignored: IllegalArgumentException) {
-            // A rate the system does not take: it keeps its own choice.
-        } catch (ignored: IllegalStateException) {
-            // The surface went away meanwhile.
+        val effectiveCompatibility = if (rate > 0f) compatibility else Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
+        fun applyTo(surface: Surface?) {
+            if (surface == null || !surface.isValid) return
+            try {
+                surface.setFrameRate(
+                    rate,
+                    effectiveCompatibility,
+                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
+                )
+            } catch (ignored: IllegalArgumentException) {
+                // A rate the system does not take: it keeps its own choice.
+            } catch (ignored: IllegalStateException) {
+                // The surface went away meanwhile.
+            }
         }
+        applyTo(flutterSurfaceView()?.holder?.surface)
+        applyTo(NativeSurfaceViewHost.activeSurface())
     }
 
     /** Flutter's [SurfaceView] (none with a texture render mode). */

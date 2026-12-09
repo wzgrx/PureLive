@@ -361,6 +361,7 @@ channel = [
   { name = "pure_live/display_mode", sub = "O05" },
   { name = "pure_live/playback_keyboard", sub = "A16" },
   { name = "pure_live/window_startup", sub = "X01" },
+  { name = "pure_live/window_close", sub = "X01" },
   { name = "pure_live/multicast_lock", sub = "N02" },
   { name = "pure_live/native_http", sub = "Q03" },
   { name = "pure_live/xiaohongshu_guest", sub = "E02" },
