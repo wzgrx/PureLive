@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:live_ui/src/scope.dart';
 import 'package:live_ui/src/widgets/image_request_scope.dart';
@@ -137,7 +138,14 @@ class _LiveNetworkImageState extends State<LiveNetworkImage> {
     _unwatchDeferredScroll();
     _deferred = false;
     _startedLoading = true;
-    setState(_syncRequest);
+    _needsSync = true;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _elementActive && _needsSync) setState(() {});
+      });
+    } else {
+      setState(() {});
+    }
   }
 
   void _cancelRetry() {

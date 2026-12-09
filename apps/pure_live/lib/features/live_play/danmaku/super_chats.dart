@@ -151,6 +151,7 @@ class _SuperChatListState extends State<SuperChatList> {
   Widget build(BuildContext context) {
     final history = _past;
     final stats = _showHistory ? computeSuperChatStats(widget.history ?? const [], widget.messages) : null;
+    final historyStats = _showHistory ? computeSuperChatStats(history, const []) : null;
     final hasFilter = _categoryFilter != SuperChatCategoryFilter.all || _tierFilter != null;
     final messages = _showHistory ? filterSuperChats(history, _categoryFilter, tierId: _tierFilter) : widget.messages;
     final Widget body;
@@ -202,9 +203,10 @@ class _SuperChatListState extends State<SuperChatList> {
                 ),
           ),
         ),
-        if (_showHistory && stats != null && !stats.isEmpty)
+        if (_showHistory && stats != null && historyStats != null && !stats.isEmpty)
           _SuperChatStatsHeader(
             stats: stats,
+            historyStats: historyStats,
             expanded: _statsExpanded,
             categoryFilter: _categoryFilter,
             tierFilter: _tierFilter,
@@ -221,6 +223,7 @@ class _SuperChatListState extends State<SuperChatList> {
 class _SuperChatStatsHeader extends StatelessWidget {
   const new({
     required this.stats,
+    required this.historyStats,
     required this.expanded,
     required this.categoryFilter,
     required this.tierFilter,
@@ -230,6 +233,7 @@ class _SuperChatStatsHeader extends StatelessWidget {
   });
 
   final SuperChatStats stats;
+  final SuperChatStats historyStats;
   final bool expanded;
   final SuperChatCategoryFilter categoryFilter;
   final String? tierFilter;
@@ -334,21 +338,24 @@ class _SuperChatStatsHeader extends StatelessWidget {
                   children: [
                     AppChip(
                       key: const ValueKey('super-chat-filter-all'),
-                      label: i18n('super_chat_stats_filter_all', args: {'count': '${stats.totalCount}'}),
+                      label: i18n('super_chat_stats_filter_all', args: {'count': '${historyStats.totalCount}'}),
                       selected: categoryFilter == SuperChatCategoryFilter.all,
                       showCheckmark: false,
                       onSelected: () => onSelectCategory(SuperChatCategoryFilter.all),
                     ),
                     AppChip(
                       key: const ValueKey('super-chat-filter-sc'),
-                      label: i18n('super_chat_stats_filter_sc', args: {'count': '${stats.superChatCount}'}),
+                      label: i18n('super_chat_stats_filter_sc', args: {'count': '${historyStats.superChatCount}'}),
                       selected: categoryFilter == SuperChatCategoryFilter.superChatOnly,
                       showCheckmark: false,
                       onSelected: () => onSelectCategory(SuperChatCategoryFilter.superChatOnly),
                     ),
                     AppChip(
                       key: const ValueKey('super-chat-filter-membership'),
-                      label: i18n('super_chat_stats_filter_membership', args: {'count': '${stats.membershipCount}'}),
+                      label: i18n(
+                        'super_chat_stats_filter_membership',
+                        args: {'count': '${historyStats.membershipCount}'},
+                      ),
                       selected: categoryFilter == SuperChatCategoryFilter.membershipOnly,
                       showCheckmark: false,
                       onSelected: () => onSelectCategory(SuperChatCategoryFilter.membershipOnly),
@@ -379,14 +386,14 @@ class _SuperChatStatsHeader extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                         ],
-                        if (stats.tierBuckets.isNotEmpty) ...[
+                        if (historyStats.tierBuckets.isNotEmpty) ...[
                           Text(i18n('super_chat_stats_tiers'), style: labelStyle),
                           const SizedBox(height: 6),
                           Wrap(
                             spacing: 6,
                             runSpacing: 4,
                             children: [
-                              for (final bucket in stats.tierBuckets)
+                              for (final bucket in historyStats.tierBuckets)
                                 AppChip(
                                   key: ValueKey('super-chat-tier-${bucket.id}'),
                                   label: bucket.yuanAmount != null
@@ -400,7 +407,7 @@ class _SuperChatStatsHeader extends StatelessWidget {
                           ),
                         ],
                         if (stats.topSenders.isNotEmpty) ...[
-                          if (stats.tierBuckets.isNotEmpty) const SizedBox(height: 10),
+                          if (historyStats.tierBuckets.isNotEmpty) const SizedBox(height: 10),
                           Text(i18n('super_chat_stats_top_senders'), style: labelStyle),
                           const SizedBox(height: 4),
                           for (final (index, sender) in stats.topSenders.indexed)

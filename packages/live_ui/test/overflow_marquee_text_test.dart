@@ -400,4 +400,56 @@ void main() {
     expect(_left(tester, _long), lessThan(-10), reason: 'marquee resumes once scrolling finishes');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('issue318 resizing width during active drag avoids stale overflow and remeasures on settle', (
+    tester,
+  ) async {
+    _prepare(tester);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    Widget buildAt(double width) => _host(
+      SizedBox(
+        height: 200,
+        child: ListView(
+          controller: scroll,
+          children: [
+            Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: width,
+                height: 40,
+                child: const OverflowMarqueeText('abcdefghij', key: _fieldKey, enabled: true),
+              ),
+            ),
+            const SizedBox(height: 800),
+          ],
+        ),
+      ),
+      width: 400,
+    );
+
+    await tester.pumpWidget(buildAt(120));
+    await _advance(tester);
+    expect(_left(tester, 'abcdefghij'), lessThan(-10));
+
+    // Start dragging, then narrow mid-drag (must fall back to still without
+    // stale SizedBox overflow), then widen to fit and release: remeasures on settle.
+    final gesture = await tester.startGesture(const Offset(60, 100));
+    await gesture.moveBy(const Offset(0, -10));
+    await tester.pump();
+    expect(scroll.position.isScrollingNotifier.value, isTrue);
+
+    await tester.pumpWidget(buildAt(80));
+    expect(tester.getSize(find.byKey(_fieldKey)).width, closeTo(80, 0.5));
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(buildAt(300));
+    expect(tester.getSize(find.byKey(_fieldKey)).width, closeTo(300, 0.5));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(scroll.position.isScrollingNotifier.value, isFalse);
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.binding.transientCallbackCount, 0, reason: 'remeasured on settle at 300px where text fits');
+    expect(tester.takeException(), isNull);
+  });
 }

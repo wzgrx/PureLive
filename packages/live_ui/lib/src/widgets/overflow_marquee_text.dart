@@ -439,7 +439,14 @@ final class _OverflowMarqueeHostState extends State<_OverflowMarqueeHost>
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         if (!width.isFinite || width <= 0) return _still();
-        if (!_scrolling || _measureKey == null) _measure(width);
+        if (_scrolling) {
+          if (_measureKey == null || (width - _width).abs() > 0.5) {
+            _measureKey = null;
+            return _still();
+          }
+        } else {
+          _measure(width);
+        }
         if (!_overflows) return _still();
         final controller = _controller;
         final moving = _foreground && _visible && controller != null;
