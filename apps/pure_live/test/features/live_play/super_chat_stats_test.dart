@@ -217,11 +217,15 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('super-chat-history-toggle')));
         await tester.pumpAndSettle();
 
-        // Collapsed stats header appears with summary + separate currency totals,
-        // and active card sender is NOT leaked while collapsed.
+        // Collapsed stats header appears with session summary + separate currency totals,
+        // active card sender is NOT leaked while collapsed, and filter chips reflect
+        // historical (expired) counts so every clickable chip matches the filtered list.
         expect(find.byKey(const ValueKey('super-chat-stats-card')), findsOneWidget);
         expect(find.byKey(const ValueKey('super-chat-stats-details')), findsNothing);
         expect(find.text(i18n('super_chat_stats_summary', args: {'count': '5', 'senders': '5'})), findsOneWidget);
+        expect(find.text(i18n('super_chat_stats_filter_all', args: {'count': '4'})), findsOneWidget);
+        expect(find.text(i18n('super_chat_stats_filter_sc', args: {'count': '3'})), findsOneWidget);
+        expect(find.text(i18n('super_chat_stats_filter_membership', args: {'count': '1'})), findsOneWidget);
         expect(find.text('在线大户'), findsNothing);
         expect(find.text('¥828'), findsOneWidget);
         expect(find.text(r'$5'), findsOneWidget);
@@ -244,11 +248,17 @@ void main() {
         expect(find.text('Hello!'), findsOneWidget);
         expect(find.text('开通 舰长 ×1 个月'), findsNothing);
 
-        // Expand stats details and tap a price-tier bucket.
+        // Expand stats details: active-only tier (¥100) is NOT shown as a clickable
+        // historical filter chip, while historical tiers (¥500) filter cleanly.
         await tester.tap(find.byKey(const ValueKey('super-chat-stats-toggle')));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('super-chat-stats-details')), findsOneWidget);
         expect(find.byKey(const ValueKey('super-chat-top-sender-0')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('super-chat-tier-yuan_100')),
+          findsNothing,
+          reason: 'active-only tier must not offer a dead historical filter chip',
+        );
 
         await tester.tap(find.byKey(const ValueKey('super-chat-tier-yuan_500')));
         await tester.pump();
