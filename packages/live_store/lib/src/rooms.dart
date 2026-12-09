@@ -46,11 +46,16 @@ List<LiveRoom> uniqueRooms(Iterable<LiveRoom> rooms) {
 /// list unchanged (3.x rolled back its in-memory copy by hand).
 final class FollowStore {
   /// Creates the store over `db`.
-  new(this._db);
+  new(this._db, {DateTime Function()? now}) : _now = now ?? DateTime.now;
 
   final StoreDatabase _db;
+  final DateTime Function() _now;
 
   static const Set<String> _tables = {StoreTables.follows};
+  static const Set<String> _membershipTables = {..._tables, StoreTables.meta};
+
+  /// Actual newly followed time; old and imported follows remain unknown.
+  static const addedAtPrefix = 'follow.addedAt.v1.';
 
   /// The followed rooms.
   Future<List<LiveRoom>> all() async => [
@@ -80,20 +85,22 @@ final class FollowStore {
 
   /// Follows [room] at the end; false when it is invalid or already
   /// followed (3.x `addRoomDurably`).
-  Future<bool> add(LiveRoom room) => _db.write(_tables, () async {
+  Future<bool> add(LiveRoom room) => _db.write(_membershipTables, () async {
     if (!isStorableRoom(room) || await contains(room)) return false;
     await _db.run(
       'INSERT INTO follows (identity, position, room) '
       'VALUES (?, (SELECT COALESCE(MAX(position), -1) + 1 FROM follows), ?)',
       [room.identityKey, _encodeRoom(room)],
     );
+    await _recordAdded({room.identityKey});
     return true;
   });
 
   /// Unfollows [room]; false when it was not followed.
-  Future<bool> remove(LiveRoom room) => _db.write(_tables, () async {
+  Future<bool> remove(LiveRoom room) => _db.write(_membershipTables, () async {
     final before = await count();
     await _db.run('DELETE FROM follows WHERE identity = ?', [room.identityKey]);
+    await _db.run('DELETE FROM meta WHERE key=?', ['$addedAtPrefix${room.identityKey}']);
     return await count() != before;
   });
 
@@ -117,14 +124,16 @@ final class FollowStore {
 
   /// Replaces the whole list (restore, reorder, bulk delete); invalid and
   /// duplicate rooms are dropped (3.x `replaceRoomsDurably`).
-  Future<void> replaceAll(Iterable<LiveRoom> rooms) => _db.write(_tables, () async {
+  Future<void> replaceAll(Iterable<LiveRoom> rooms) => _db.write(_membershipTables, () async {
+    final after = uniqueRooms(rooms);
     await _db.run('DELETE FROM follows');
-    await _insertAll(rooms);
+    await _insertAll(after);
+    await _pruneAdded({for (final room in after) room.identityKey});
   });
 
   /// Rewrites the list through [update] in one transaction (3.x
   /// `mutateRoomsDurably`); false when nothing changed.
-  Future<bool> mutate(List<LiveRoom> Function(List<LiveRoom> current) update) => _db.write(_tables, () async {
+  Future<bool> mutate(List<LiveRoom> Function(List<LiveRoom> current) update) => _db.write(_membershipTables, () async {
     final before = await all();
     final after = uniqueRooms(update(List.of(before)));
     if (jsonEncode([for (final r in before) r.toJson()]) == jsonEncode([for (final r in after) r.toJson()])) {
@@ -132,8 +141,46 @@ final class FollowStore {
     }
     await _db.run('DELETE FROM follows');
     await _insertAll(after);
+    final beforeKeys = {for (final room in before) room.identityKey};
+    final afterKeys = {for (final room in after) room.identityKey};
+    await _pruneAdded(afterKeys);
+    await _recordAdded(afterKeys.difference(beforeKeys));
     return true;
   });
+
+  /// Reorders only selected slots in the fresh list, preserving other rooms
+  /// and concurrent additions. A removed selection refuses the whole edit.
+  Future<bool> reorderSubset(List<String> identities) {
+    final wanted = identities.toSet();
+    if (wanted.length != identities.length) throw const FormatException('Duplicate follow order');
+    return mutate((current) {
+      final byKey = {for (final room in current) room.identityKey: room};
+      if (!wanted.every(byKey.containsKey)) throw StateError('Selected follows changed');
+      var next = 0;
+      return [
+        for (final room in current)
+          if (wanted.contains(room.identityKey)) byKey[identities[next++]]! else room,
+      ];
+    });
+  }
+
+  Future<void> _recordAdded(Set<String> keys) async {
+    final at = _now().millisecondsSinceEpoch;
+    if (at <= 0) return;
+    for (final key in keys) {
+      await _db.run('INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)', ['$addedAtPrefix$key', '$at']);
+    }
+  }
+
+  Future<void> _pruneAdded(Set<String> retained) async {
+    for (final row in await _db.rows('SELECT key FROM meta WHERE substr(key,1,?)=?', [
+      addedAtPrefix.length,
+      addedAtPrefix,
+    ])) {
+      final key = row.read<String>('key');
+      if (!retained.contains(key.substring(addedAtPrefix.length))) await _db.run('DELETE FROM meta WHERE key=?', [key]);
+    }
+  }
 
   Future<void> _insertAll(Iterable<LiveRoom> rooms) async {
     var position = 0;

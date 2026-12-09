@@ -13,6 +13,8 @@ import 'package:pure_live/features/history/history_sections.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/follow_batch_page.dart';
+import 'package:pure_live/shared/rooms/room_list_projection.dart';
+import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/shared/watch_history/watch_journal_page.dart';
 import 'package:pure_live/tv/tv_theme.dart';
@@ -51,6 +53,7 @@ class _TvHistoryPaneState extends ConsumerState<TvHistoryPane> {
   static const String _all = '';
   final Map<String, GlobalKey<TvRoomGridState>> _grids = {};
   final GlobalKey<TvFocusRegionState> _actions = GlobalKey();
+  final GlobalKey<TvFocusRegionState> _tools = GlobalKey();
   final FocusNode _clear = FocusNode(debugLabel: 'history clear');
   final GlobalKey<TvTabBarState> _platformTabs = GlobalKey();
   final GlobalKey<TvTabBarState> _dayTabs = GlobalKey();
@@ -154,7 +157,27 @@ class _TvHistoryPaneState extends ConsumerState<TvHistoryPane> {
     if (!history.hasValue) return const TvSkeletonGrid();
     if (rooms.isEmpty) {
       // c4: the phone's words; "浏览热门" points the way.
-      return TvStatusView(icon: TvIcons.noHistory, title: i18n('tv_no_history'), subtitle: i18n('tv_no_history_hint'));
+      return Column(
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: RoomListSortButton(
+              key: const ValueKey('tv-history-sort'),
+              store: ref.read(storeProvider),
+              surface: RoomListSurface.history,
+              rooms: () => const [],
+              nativeTv: true,
+            ),
+          ),
+          Expanded(
+            child: TvStatusView(
+              icon: TvIcons.noHistory,
+              title: i18n('tv_no_history'),
+              subtitle: i18n('tv_no_history_hint'),
+            ),
+          ),
+        ],
+      );
     }
     final counts = <String, int>{};
     for (final room in rooms) {
@@ -169,8 +192,9 @@ class _TvHistoryPaneState extends ConsumerState<TvHistoryPane> {
     final sections = historySections(ofPlatform, now);
     final days = [for (final (section, _) in sections) section];
     final day = _day != null && days.contains(_day) ? _day : null;
-    final shown = day == null ? ofPlatform : sections.firstWhere((entry) => entry.$1 == day).$2;
-    final gridKey = _grid('$_platform/${day?.name ?? ''}');
+    final filtered = day == null ? ofPlatform : sections.firstWhere((entry) => entry.$1 == day).$2;
+    final shown = projectRoomList(ref, filtered, RoomListSurface.history);
+    final gridKey = _grid('$_platform/${day?.name ?? ''}/${roomListOrderOf(ref, RoomListSurface.history).name}');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -180,6 +204,7 @@ class _TvHistoryPaneState extends ConsumerState<TvHistoryPane> {
             key: _actions,
             horizontal: true,
             onUp: () {},
+            onRight: () => _tools.currentState?.enter(),
             onDown: () {
               if (!(_platformTabs.currentState?.focusRemembered() ?? false)) {
                 _dayTabs.currentState?.focusRemembered();
@@ -221,6 +246,29 @@ class _TvHistoryPaneState extends ConsumerState<TvHistoryPane> {
                 SizedBox(width: scale.px(12)),
                 FollowBatchButton(key: const ValueKey('tv-history-batch-follow'), rooms: () => shown, nativeTv: true),
               ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: scale.px(12)),
+          child: TvFocusRegion(
+            key: _tools,
+            horizontal: true,
+            onLeft: () => _actions.currentState?.enter(),
+            onUp: () => _actions.currentState?.enter(),
+            onDown: () {
+              if (!(_platformTabs.currentState?.focusRemembered() ?? false)) _dayTabs.currentState?.focusRemembered();
+            },
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: RoomListSortButton(
+                key: const ValueKey('tv-history-sort'),
+                store: ref.read(storeProvider),
+                surface: RoomListSurface.history,
+                rooms: () => shown,
+                scopeIdentity: () => '$_platform/${_day?.name ?? ''}',
+                nativeTv: true,
+              ),
             ),
           ),
         ),

@@ -193,22 +193,53 @@ void main() {
     await other.close();
   });
 
-  test('follows-only files (3.x backup_roundtrip_test)', () async {
-    await store.follows.add(LiveRoom(platform: 'douyu', roomId: '1'));
+  test('follows-only files keep real follow dates without exporting preferences (3.x backup_roundtrip_test)', () async {
+    final room = LiveRoom(platform: 'douyu', roomId: '1');
+    await store.follows.add(room);
     await store.settings.set(Settings.hideDanmaku, true);
+    await store.roomListPreferences.setOrder(RoomListSurface.favorites, RoomListOrder.nameAscending);
+    await store.secrets.setCookie('douyu', 'fixture-cookie');
+    final dates = await store.roomListPreferences.followedAt();
+    final preferences = (await store.roomListPreferences.read()).toJson();
+    expect(dates[room.identityKey], isPositive);
     final file = await backup.exportFollows();
     expect(file['backupScope'], 'favorites');
-    expect(file.keys, unorderedEquals(['backupVersion', 'backupScope', 'favorite']));
+    expect(
+      file.keys,
+      unorderedEquals(['backupVersion', 'backupScope', 'favorite', RoomListPreferencesStore.backupSection]),
+    );
+    expect(file[RoomListPreferencesStore.backupSection], {'version': 1, 'followAddedAt': dates});
+    final legacy = LegacySnapshot.fromBackup(file);
+    expect(legacy.follows!.map((room) => room.identityKey), [room.identityKey]);
+    expect(legacy.settings, isEmpty, reason: 'the legacy parser ignores the optional metadata section');
+    expect(legacy.secrets, isNull);
     await expectLater(backup.restoreAll(file), throwsFormatException);
 
     await store.follows.replaceAll([]);
     await backup.restoreFollows(file);
     expect(await store.follows.count(), 1);
+    expect(await store.roomListPreferences.followedAt(), dates);
+    expect((await store.roomListPreferences.read()).toJson(), preferences);
     expect(store.settings.get(Settings.hideDanmaku), isTrue);
+    expect(store.secrets.cookieFor('douyu'), 'fixture-cookie');
+    await backup.restoreFollows({
+      'backupVersion': 3,
+      'favorite': {
+        'favoriteRooms': [v3Room('douyu', '1')],
+      },
+    });
+    expect(
+      await store.roomListPreferences.followedAt(),
+      dates,
+      reason: 'old files preserve known dates for retained rooms',
+    );
+    expect((await store.roomListPreferences.read()).toJson(), preferences);
     await backup.restoreFollows({
       'favoriteRooms': [jsonEncode(v3Room('huya', '9'))],
     });
     expect([for (final r in await store.follows.all()) r.roomId], ['9']);
+    expect(await store.roomListPreferences.followedAt(), isEmpty, reason: 'legacy imports never invent follow dates');
+    expect((await store.roomListPreferences.read()).toJson(), preferences);
   });
 
   test('flat backups without a version (oldest 3.x)', () async {

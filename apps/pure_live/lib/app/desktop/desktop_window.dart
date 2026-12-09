@@ -409,6 +409,9 @@ final class DesktopShell with AppWindowListener {
       _uninstall = WindowsUninstallHandler(exit);
       await _uninstall!.connect();
     }
+    // _closer and every startup handler now exist. main awaits this method
+    // before runApp can create any watching owner. Other platforms are inert.
+    await appWindow.enableNormalClose(requestClose);
   }
 
   void _showTray() {

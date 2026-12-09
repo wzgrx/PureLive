@@ -88,7 +88,12 @@ abstract final class SearchCapabilities {
       anchors: true,
     ),
     SiteIds.huya: SearchCapability(coverage: SearchCoverage.liveOnly, paged: true, webSearch: true, anchors: true),
-    SiteIds.douyin: SearchCapability(coverage: SearchCoverage.liveOnly, paged: true, webSearch: true),
+    SiteIds.douyin: SearchCapability(
+      coverage: SearchCoverage.liveOnly,
+      paged: true,
+      webSearch: true,
+      noteKey: 'search_scope_douyin',
+    ),
     SiteIds.kuaishou: SearchCapability(
       coverage: SearchCoverage.liveAndOffline,
       paged: true,

@@ -171,7 +171,7 @@ class _RelatedRoomsDialogState extends ConsumerState<RelatedRoomsDialog> {
               ListTile(
                 key: ValueKey('related-room-${target.identityKey}'),
                 contentPadding: EdgeInsets.zero,
-                leading: PlatformLogo(target.platform, size: 28),
+                leading: _RelatedAvatar(room: target, size: 40),
                 title: Text(
                   target.nick.isEmpty ? target.roomId : target.nick,
                   maxLines: 1,
@@ -322,11 +322,19 @@ class _RelatedRoomSummaryState extends State<RelatedRoomSummary> {
                   constraints: const BoxConstraints(maxWidth: 280),
                   child: ActionChip(
                     key: ValueKey('related-quick-${target.identityKey}'),
-                    avatar: PlatformLogo(target.platform, size: 16),
-                    label: Text(
-                      target.nick.isEmpty ? target.roomId : target.nick,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    avatar: _RelatedAvatar(room: target, size: 28),
+                    avatarBoxConstraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                    label: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 28),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        widthFactor: 1,
+                        child: Text(
+                          target.nick.isEmpty ? target.roomId : target.nick,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ),
                     onPressed: SiteIds.isRetired(target.platform) ? null : () => _open(target, rooms),
                   ),
@@ -344,4 +352,45 @@ class _RelatedRoomSummaryState extends State<RelatedRoomSummary> {
       );
     },
   );
+}
+
+/// The stored avatar and source identity, with the same cached image/fallback
+/// policy as ordinary room cards. This does not resolve or refresh a room.
+class _RelatedAvatar extends StatelessWidget {
+  const new({required this.room, required this.size});
+  final LiveRoom room;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final badge = size <= 28 ? 12.0 : 16.0;
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        children: [
+          CommonAvatar(
+            avatarUrl: room.avatar,
+            fallbackName: room.nick.isEmpty ? room.roomId : room.nick,
+            radius: size / 2,
+          ),
+          PositionedDirectional(
+            end: 0,
+            bottom: 0,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                shape: BoxShape.circle,
+                border: Border.all(color: scheme.surface, width: 1.5),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(1.5),
+                child: PlatformLogo(room.platform, size: badge),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

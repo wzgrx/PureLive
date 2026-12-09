@@ -21,9 +21,11 @@ import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/navigation/page_back_handlers.dart';
 import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/paging.dart';
+import 'package:pure_live/shared/rooms/platform_picker.dart';
 import 'package:pure_live/shared/rooms/room_card_size_dialog.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
+import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_live_alert.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_selection.dart';
@@ -215,27 +217,75 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
     );
   }
 
+  Future<void> _pickPlatform() async {
+    final tabs = _platformTabs;
+    if (tabs == null) return;
+    final ids = List<String>.of(_platforms);
+    final screen = MediaQuery.sizeOf(context);
+    final side = screen.width >= 600;
+    final tall =
+        !side &&
+        PlatformPicker.heightOf(ids.length, width: screen.width, textScaler: MediaQuery.textScalerOf(context)) >
+            screen.height * platformPickerOpenHeight;
+    final picked = await showAdaptivePanel<int>(
+      context,
+      side: side,
+      openHeight: tall ? platformPickerOpenHeight : null,
+      builder: (_) => PlatformPicker(
+        ids: ids,
+        current: tabs.index,
+        keyPrefix: 'favorite',
+        showSettings: false,
+        title: i18n('favorite_platform_picker'),
+        hint: i18n('favorite_platform_picker_hint'),
+      ),
+    );
+    if (picked != null && mounted && _platformTabs == tabs && picked >= 0 && picked < ids.length) {
+      tabs.animateTo(picked);
+    }
+  }
+
   Widget _platformTabBar() {
     final sites = ref.read(sitesProvider);
     final group = _controller.group;
-    int countOf(String id) => [
-      for (final room in _controller.rooms)
-        if (groupOf(room) == group && onPlatform(room, id)) room,
-    ].length;
-    return ScrollableTabBar(
-      key: const ValueKey('favorite-platform-tabs'),
-      controller: _platformTabs,
-      isScrollable: true,
-      tabAlignment: TabAlignment.start,
-      dividerHeight: 0,
-      labelPadding: const EdgeInsets.symmetric(horizontal: 12),
-      physics: const PureLiveBoundedScrollPhysics(),
-      tabs: [
-        for (final id in _platforms)
-          TabLabel(
-            label: id == allPlatforms ? i18n('site_all') : platformName(id, fallback: sites.maybeOf(id)?.name),
-            count: countOf(id),
+    int countOf(String id) => _controller.listPreferences.hideEmptyFavoritePlatforms
+        ? _controller
+              .roomsForCategory(group, id, tagId: _controller.tagId, viewId: _controller.viewId, ordered: false)
+              .length
+        : [
+            for (final room in _controller.rooms)
+              if (groupOf(room) == group && onPlatform(room, id)) room,
+          ].length;
+    return Row(
+      children: [
+        Expanded(
+          child: ScrollableTabBar(
+            key: const ValueKey('favorite-platform-tabs'),
+            controller: _platformTabs,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            dividerHeight: 0,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 12),
+            physics: const PureLiveBoundedScrollPhysics(),
+            endFade: tabStripEndFade,
+            tabs: [
+              for (final id in _platforms)
+                TabLabel(
+                  leading: id == allPlatforms
+                      ? const Icon(AppIcons.allPlatforms, size: 20)
+                      : PlatformLogo(id, size: 20),
+                  label: id == allPlatforms ? i18n('site_all') : platformName(id, fallback: sites.maybeOf(id)?.name),
+                  count: countOf(id),
+                ),
+            ],
           ),
+        ),
+        IconButton(
+          key: const ValueKey('favorite-all-platforms'),
+          tooltip: i18n('favorite_platform_picker'),
+          icon: const Icon(AppIcons.dropDown, size: 22),
+          onPressed: _pickPlatform,
+        ),
       ],
     );
   }
@@ -420,6 +470,13 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
                       alignment: WrapAlignment.end,
                       spacing: 4,
                       children: [
+                        RoomListSortButton(
+                          key: const ValueKey('favorite-sort'),
+                          store: _controller.store,
+                          surface: RoomListSurface.favorites,
+                          rooms: _currentListRooms,
+                          scopeIdentity: () => _controller.categoryStamp(_controller.platform),
+                        ),
                         FavoriteRefreshToolsButton(
                           key: const ValueKey('favorite-refresh-tools'),
                           controller: _controller,

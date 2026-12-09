@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:live_core/live_core.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -18,7 +19,15 @@ const double platformPickerOpenHeight = 0.71;
 /// rises from the bottom on phones and sits on the right on wide screens.
 class PlatformPicker extends StatelessWidget {
   /// Creates the picker of [ids] with [current] selected.
-  const new({required this.ids, required this.current, super.key});
+  const new({
+    required this.ids,
+    required this.current,
+    this.title,
+    this.hint,
+    this.keyPrefix = 'popular',
+    this.showSettings = true,
+    super.key,
+  });
 
   static int _columns(double width) =>
       GridColumns.count(width: width, minItemWidth: 84, spacing: 8, padding: 12, min: 3, max: 6);
@@ -40,26 +49,39 @@ class PlatformPicker extends StatelessWidget {
   /// The index of the platform shown.
   final int current;
 
+  /// Context-specific words; null keeps the original popular-platform panel.
+  final String? title;
+
+  /// Context-specific hint; null keeps the existing hint.
+  final String? hint;
+
+  /// Caller-specific keys, with all old Popular keys unchanged by default.
+  final String keyPrefix;
+
+  /// The global platform settings action is optional for scoped selectors.
+  final bool showSettings;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     // The panel's frame (U.1d): a line under the header once scrolled.
     return PanelFrame(
-      key: const ValueKey('popular-platform-picker'),
+      key: ValueKey('$keyPrefix-platform-picker'),
       expand: false,
       header: PanelHeader(
-        title: i18n('popular_all_platforms'),
+        title: title ?? i18n('popular_all_platforms'),
         closeTooltip: i18n('close'),
         actions: [
-          TextButton.icon(
-            key: const ValueKey('popular-platform-settings'),
-            onPressed: () {
-              Navigator.pop(context);
-              unawaited(AppNavigator.toNamed<void>(RoutePath.kSettingsHotAreas));
-            },
-            icon: const Icon(AppIcons.platformSettings, size: 18),
-            label: Text(i18n('platform_display')),
-          ),
+          if (showSettings)
+            TextButton.icon(
+              key: ValueKey('$keyPrefix-platform-settings'),
+              onPressed: () {
+                Navigator.pop(context);
+                unawaited(AppNavigator.toNamed<void>(RoutePath.kSettingsHotAreas));
+              },
+              icon: const Icon(AppIcons.platformSettings, size: 18),
+              label: Text(i18n('platform_display')),
+            ),
         ],
       ),
       child: Column(
@@ -69,8 +91,8 @@ class PlatformPicker extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Text(
-              withoutOrphan(i18n('popular_all_platforms_hint')),
-              key: const ValueKey('popular-platform-hint'),
+              withoutOrphan(hint ?? i18n('popular_all_platforms_hint')),
+              key: ValueKey('$keyPrefix-platform-hint'),
               style: context.textStyles.t13.copyWith(color: scheme.onSurfaceVariant),
             ),
           ),
@@ -92,6 +114,7 @@ class PlatformPicker extends StatelessWidget {
                   itemCount: ids.length,
                   itemBuilder: (context, index) => _PlatformTile(
                     id: ids[index],
+                    keyPrefix: keyPrefix,
                     selected: index == current,
                     onTap: () => Navigator.pop(context, index),
                   ),
@@ -106,11 +129,12 @@ class PlatformPicker extends StatelessWidget {
 }
 
 class _PlatformTile extends StatelessWidget {
-  const new({required this.id, required this.selected, required this.onTap});
+  const new({required this.id, required this.selected, required this.onTap, required this.keyPrefix});
 
   final String id;
   final bool selected;
   final VoidCallback onTap;
+  final String keyPrefix;
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +143,7 @@ class _PlatformTile extends StatelessWidget {
       color: selected ? scheme.secondaryContainer : scheme.surface,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        key: ValueKey('popular-platform-$id'),
+        key: ValueKey('$keyPrefix-platform-$id'),
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Semantics(
@@ -135,13 +159,16 @@ class _PlatformTile extends StatelessWidget {
                     clipBehavior: Clip.none,
                     alignment: Alignment.center,
                     children: [
-                      ClipRRect(borderRadius: BorderRadius.circular(9), child: PlatformLogo(id, size: 36)),
+                      if (id == SiteIds.all)
+                        const Icon(AppIcons.allPlatforms, size: 36)
+                      else
+                        ClipRRect(borderRadius: BorderRadius.circular(9), child: PlatformLogo(id, size: 36)),
                       if (selected)
                         Positioned(
                           right: -6,
                           top: -6,
                           child: Container(
-                            key: const ValueKey('popular-platform-selected'),
+                            key: ValueKey('$keyPrefix-platform-selected'),
                             width: 20,
                             height: 20,
                             decoration: BoxDecoration(

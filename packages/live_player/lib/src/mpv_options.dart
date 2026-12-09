@@ -30,10 +30,12 @@ final class MpvEngineConfig {
     this.platform = MpvPlatform.android,
     this.hardwareDecoding = true,
     this.customOutput = false,
+    this.standaloneWindow = false,
     this.videoOutputDriver = 'gpu',
     this.hardwareDecoder = 'auto',
     this.audioOutputDriver = 'auto',
     this.androidCompatibility = false,
+    this.androidSurfaceView = false,
     this.rtxVideoSuperResolution = false,
     this.volumeGainDb = 0,
     this.liveRewindEnabled = false,
@@ -60,6 +62,18 @@ final class MpvEngineConfig {
   /// [videoOutputDriver], [hardwareDecoder] and [audioOutputDriver].
   final bool customOutput;
 
+  /// Explicit single-room desktop window. Other platforms keep embedded output.
+  /// Multi-view callers must leave this off to preserve one embedded surface per cell.
+  final bool standaloneWindow;
+
+  /// Whether this explicit setting applies on the current platform.
+  bool get usesStandaloneWindow =>
+      standaloneWindow && (platform == MpvPlatform.windows || platform == MpvPlatform.linux);
+
+  /// Only the Windows embedded mailbox produces presented-frame revisions.
+  /// A native window, null output or another platform cannot supply that clock.
+  bool get reportsEmbeddedFrames => platform == MpvPlatform.windows && (videoOutput == null || videoOutput == 'libmpv');
+
   /// mpv `vo` with [customOutput].
   final String videoOutputDriver;
 
@@ -72,6 +86,21 @@ final class MpvEngineConfig {
   /// Android compatibility mode (`playerCompatMode`): `mediacodec_embed`
   /// output with `mediacodec` decoding.
   final bool androidCompatibility;
+
+  /// Android native `SurfaceView` direct hardware overlay: pairs a real
+  /// underlay `SurfaceView` with `mediacodec_embed` + `mediacodec` so TV SoCs
+  /// (e.g. MediaTek MT9655) enter `hwRender:1` / `DispLink` instead of
+  /// deadlocking on Flutter `ImageReader` (`SurfaceProducer`).
+  final bool androidSurfaceView;
+
+  /// Whether native Android `SurfaceView` direct hardware overlay is active for
+  /// this configuration. Software decoding or custom non-`mediacodec_embed`
+  /// output drivers fall back to Flutter `SurfaceProducer`.
+  bool get useAndroidSurfaceView =>
+      platform == MpvPlatform.android &&
+      androidSurfaceView &&
+      hardwareDecoding &&
+      (!customOutput || hardwareDecoder != 'no' && videoOutputDriver == 'mediacodec_embed');
 
   /// Windows RTX Video Super Resolution (`enableRtxVsr`).
   final bool rtxVideoSuperResolution;
@@ -109,6 +138,7 @@ final class MpvEngineConfig {
 
   /// The `hwdec` of a hardware open (3.x's `_preferredHardwareDecoder`).
   String get preferredHardwareDecoder {
+    if (usesStandaloneWindow && !hardwareDecoding) return 'no';
     if (platform == MpvPlatform.macos) {
       if (!hardwareDecoding || customOutput && hardwareDecoder == 'no') return 'no';
       // The compatible macOS renderer consumes software frames. VideoToolbox
@@ -116,6 +146,10 @@ final class MpvEngineConfig {
       return 'videotoolbox-copy';
     }
     if (platform == MpvPlatform.linux) {
+      if (usesStandaloneWindow) {
+        if (!hardwareDecoding) return 'no';
+        return customOutput && hardwareDecoders.contains(hardwareDecoder) ? hardwareDecoder : 'auto-safe';
+      }
       if (!customOutput) return hardwareDecoding ? 'auto-copy' : 'no';
       // Copy decoding does not require the Flutter GL context to expose a
       // matching VAAPI/VDPAU/CUDA interop device. Keep the user's stored choice.
@@ -129,6 +163,7 @@ final class MpvEngineConfig {
         _ => 'auto-copy',
       };
     }
+    if (useAndroidSurfaceView) return 'mediacodec';
     if (androidCompatibility && platform == MpvPlatform.android) return 'mediacodec';
     if (customOutput) {
       final known = platform == MpvPlatform.ios ? iosHardwareDecoders : hardwareDecoders;
@@ -156,9 +191,11 @@ final class MpvEngineConfig {
 
   /// The `vo` of the video controller, or null for media_kit's default.
   String? get videoOutput {
+    if (usesStandaloneWindow) return 'gpu-next';
     // External mpv outputs own another window and bypass the Flutter texture.
     // Preserve explicit video disabling without advertising a detached player.
     if (platform == MpvPlatform.linux) return customOutput && videoOutputDriver == 'null' ? 'null' : 'libmpv';
+    if (useAndroidSurfaceView) return 'mediacodec_embed';
     if (androidCompatibility && platform == MpvPlatform.android) return 'mediacodec_embed';
     if (customOutput) {
       if (platform == MpvPlatform.ios) return 'libmpv';

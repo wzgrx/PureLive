@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +15,8 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
+import 'package:pure_live/shared/rooms/room_list_projection.dart';
+import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
@@ -39,6 +43,7 @@ class TvFeedGrid extends StatelessWidget {
     this.onLeaveUp,
     this.emptyHint = 'tv_empty_platform',
     this.columns = 4,
+    this.sortingSurface,
     super.key,
   });
 
@@ -57,38 +62,44 @@ class TvFeedGrid extends StatelessWidget {
   /// The columns of the first load's skeleton.
   final int columns;
 
+  /// Optional order of the visible loaded model, without changing its feed.
+  final RoomListSurface? sortingSurface;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: feed,
-    builder: (context, _) {
-      final rooms = feed.rooms;
-      if (rooms.isEmpty) {
-        if (!feed.loaded || feed.busy) return TvSkeletonGrid(columns: columns);
-        if (feed.error != null) {
-          return TvStatusView.failure(feed.error, onRetry: () => unawaited(feed.retry(count: tvPageSize)));
+    builder: (context, _) => Consumer(
+      builder: (context, ref, _) {
+        final visible = feed.rooms;
+        final rooms = sortingSurface == null ? visible : projectRoomList(ref, visible, sortingSurface!);
+        if (rooms.isEmpty) {
+          if (!feed.loaded || feed.busy) return TvSkeletonGrid(columns: columns);
+          if (feed.error != null) {
+            return TvStatusView.failure(feed.error, onRetry: () => unawaited(feed.retry(count: tvPageSize)));
+          }
+          return TvStatusView(
+            icon: TvIcons.noRooms,
+            title: i18n('empty_live_title'),
+            subtitle: i18n(emptyHint),
+            actions: [
+              TvStatusAction(
+                icon: AppIcons.refresh,
+                label: i18n('tv_refresh'),
+                onTap: () => unawaited(feed.refresh(count: tvPageSize)),
+              ),
+            ],
+          );
         }
-        return TvStatusView(
-          icon: TvIcons.noRooms,
-          title: i18n('empty_live_title'),
-          subtitle: i18n(emptyHint),
-          actions: [
-            TvStatusAction(
-              icon: AppIcons.refresh,
-              label: i18n('tv_refresh'),
-              onTap: () => unawaited(feed.refresh(count: tvPageSize)),
-            ),
-          ],
+        return TvRoomGrid(
+          key: gridKey,
+          rooms: rooms,
+          onLeaveUp: onLeaveUp,
+          onEndReached: () {
+            if (feed.hasMore && !feed.busy) unawaited(feed.ensure(rooms.length + tvPageSize));
+          },
         );
-      }
-      return TvRoomGrid(
-        key: gridKey,
-        rooms: rooms,
-        onLeaveUp: onLeaveUp,
-        onEndReached: () {
-          if (feed.hasMore && !feed.busy) unawaited(feed.ensure(rooms.length + tvPageSize));
-        },
-      );
-    },
+      },
+    ),
   );
 }
 
@@ -112,8 +123,25 @@ class _TvPopularPaneState extends ConsumerState<TvPopularPane> {
   final GlobalKey<TvTabBarState> _tabs = GlobalKey();
   final Map<String, GlobalKey<TvRoomGridState>> _grids = {};
   String? _current;
+  final FocusNode _sortFocus = FocusNode(debugLabel: 'TV popular loaded sort');
 
   GlobalKey<TvRoomGridState> _grid(String platform) => _grids[platform] ??= GlobalKey();
+
+  bool _focusSort() {
+    if (_sortFocus.context == null) return false;
+    _sortFocus.requestFocus();
+    return true;
+  }
+
+  Future<void> _sortLoaded() async {
+    await chooseLoadedRoomListOrder(
+      context,
+      store: ref.read(storeProvider),
+      surface: RoomListSurface.popular,
+      nativeTv: true,
+    );
+    if (mounted) _focusSort();
+  }
 
   @override
   void initState() {
@@ -124,6 +152,7 @@ class _TvPopularPaneState extends ConsumerState<TvPopularPane> {
   @override
   void dispose() {
     HomeSignals.resumedAfterBackground.removeListener(_resumed);
+    _sortFocus.dispose();
     super.dispose();
   }
 
@@ -201,19 +230,42 @@ class _TvPopularPaneState extends ConsumerState<TvPopularPane> {
                     }
                   },
                   onRefresh: () => unawaited(feed.refresh(count: tvPageSize)),
+                  // Keep the established tab -> first room Down path.
                   onDown: () => _grid(current!).currentState?.enter() ?? false,
+                  onRight: _focusSort,
                 ),
               ),
             ),
+            TvButton(
+              key: const ValueKey('tv-popular-sort-loaded'),
+              focusNode: _sortFocus,
+              label: i18n('room_list_sort'),
+              onTap: () => unawaited(_sortLoaded()),
+              onKey: (_, event) {
+                if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+                if (event.logicalKey == LogicalKeyboardKey.arrowDown &&
+                    (_grid(current!).currentState?.enter() ?? false)) {
+                  return KeyEventResult.handled;
+                }
+                if ((event.logicalKey == LogicalKeyboardKey.arrowUp ||
+                        event.logicalKey == LogicalKeyboardKey.arrowLeft) &&
+                    (_tabs.currentState?.focusRemembered() ?? false)) {
+                  return KeyEventResult.handled;
+                }
+                return KeyEventResult.ignored;
+              },
+            ),
+            const SizedBox(width: 8),
             FollowBatchButton(key: const ValueKey('tv-popular-batch-follow'), rooms: () => feed.rooms, nativeTv: true),
           ],
         ),
         Expanded(
           child: TvFeedGrid(
             key: ValueKey('tv-popular-$current'),
+            sortingSurface: RoomListSurface.popular,
             feed: feed,
             gridKey: _grid(current),
-            onLeaveUp: () => _tabs.currentState?.focusSelected(),
+            onLeaveUp: () => _tabs.currentState?.focusRemembered(),
           ),
         ),
       ],
@@ -294,7 +346,9 @@ class _TvPlatformGridState extends State<_TvPlatformGrid> {
                       expand: true,
                       selected: id == widget.current,
                       label: widget.labelFor(id),
-                      leading: PlatformLogo(id, size: scale.pxText(20)),
+                      leading: id == SiteIds.all
+                          ? Icon(AppIcons.allPlatforms, size: scale.pxText(20))
+                          : PlatformLogo(id, size: scale.pxText(20)),
                       onFocusChange: (focused) => _focusChanged(context, focused),
                       onTap: () => widget.onPick(id),
                     ),
@@ -314,22 +368,28 @@ Future<String?> showTvPlatformPicker(
   required List<String> ids,
   required String? current,
   required String Function(String) labelFor,
+  String? title,
+  String? hint,
+  String keyPrefix = 'tv-platform',
+  bool showSettings = true,
 }) => showTvDialog<String>(
   context,
   builder: (context) {
     return TvDialog(
-      key: const ValueKey('tv-platform-panel'),
-      title: i18n('tv_all_platforms'),
+      key: ValueKey('$keyPrefix-panel'),
+      title: title ?? i18n('tv_all_platforms'),
+      subtitle: hint,
       width: 1200,
       actions: [
-        TvButton(
-          key: const ValueKey('tv-platform-panel-display'),
-          label: i18n('platform_display'),
-          onTap: () {
-            Navigator.pop(context);
-            unawaited(AppNavigator.toNamed<void>(RoutePath.kSettingsHotAreas));
-          },
-        ),
+        if (showSettings)
+          TvButton(
+            key: ValueKey('$keyPrefix-panel-display'),
+            label: i18n('platform_display'),
+            onTap: () {
+              Navigator.pop(context);
+              unawaited(AppNavigator.toNamed<void>(RoutePath.kSettingsHotAreas));
+            },
+          ),
         TvButton(label: i18n('close'), onTap: () => Navigator.pop(context)),
       ],
       child: _TvPlatformGrid(

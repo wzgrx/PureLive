@@ -15,6 +15,7 @@ import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/rooms/paging.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
+import 'package:pure_live/shared/rooms/room_list_projection.dart';
 import 'package:pure_live/shared/rooms/room_live_alert.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
@@ -456,6 +457,7 @@ class RoomFeedView extends ConsumerStatefulWidget {
     this.pageSize,
     this.onPageSize,
     this.openOnShow = false,
+    this.sortingSurface,
     super.key,
   });
 
@@ -486,6 +488,9 @@ class RoomFeedView extends ConsumerStatefulWidget {
   /// Loads the first rooms when first shown.
   final bool openOnShow;
 
+  /// Optional local ordering of visible loaded rooms, before desktop slicing.
+  final RoomListSurface? sortingSurface;
+
   @override
   ConsumerState<RoomFeedView> createState() => _RoomFeedViewState();
 }
@@ -501,6 +506,7 @@ class _RoomFeedViewState extends ConsumerState<RoomFeedView> {
   int? _pendingAnchor;
   int _autoFillFrom = -1;
   bool _opened = false;
+  RoomListOrder? _projectionOrder;
 
   RoomFeed get _feed => widget.feed;
 
@@ -530,6 +536,7 @@ class _RoomFeedViewState extends ConsumerState<RoomFeedView> {
       oldWidget.feed.removeListener(_feedChanged);
       widget.feed.addListener(_feedChanged);
       _autoFillFrom = -1;
+      _projectionOrder = null;
       _autoCapacity = null;
       _pendingAnchor = null;
       _fillScheduler.reset();
@@ -673,7 +680,23 @@ class _RoomFeedViewState extends ConsumerState<RoomFeedView> {
     final desktop = _desktop;
     final sizes = pageSizesOf(settings, MediaQuery.sizeOf(context).width);
     final pageSize = _currentPageSize;
-    final hasContent = _feed.rooms.isNotEmpty;
+    final surface = widget.sortingSurface;
+    if (surface != null) {
+      final order = roomListOrderOf(ref, surface);
+      if (_projectionOrder != order) {
+        if (_projectionOrder != null) {
+          // A presentation change never mutates the source cursor or refetches.
+          _feed.page = 1;
+          _pendingAnchor = null;
+          _autoFillFrom = -1;
+          _fillScheduler.reset();
+        }
+        _projectionOrder = order;
+      }
+    }
+    final visible = _feed.rooms;
+    final ordered = surface == null ? visible : projectRoomList(ref, visible, surface);
+    final hasContent = ordered.isNotEmpty;
 
     final Widget body;
     if (!hasContent && (!_feed.loaded || (_feed.busy && _feed.error == null))) {
@@ -683,7 +706,9 @@ class _RoomFeedViewState extends ConsumerState<RoomFeedView> {
     } else if (!hasContent) {
       body = _status(desktop, _emptyStatus(desktop));
     } else {
-      final rooms = desktop ? _feed.pageRooms(_feed.page, pageSize) : _feed.rooms;
+      final rooms = desktop
+          ? ordered.skip((_feed.page - 1) * pageSize).take(pageSize).toList(growable: false)
+          : ordered;
       // The physics come from the pull-to-refresh view on phones (3.x's
       // bounce, P02), else the app's own.
       Widget list(ScrollPhysics physics) {
@@ -731,7 +756,7 @@ class _RoomFeedViewState extends ConsumerState<RoomFeedView> {
                         // The feed's rooms go along: the portrait fullscreen
                         // swipes through them (U.2b2).
                         onOpen: () =>
-                            unawaited(AppNavigator.toLiveRoomDetail(liveRoom: rooms[index], playlist: _feed.rooms)),
+                            unawaited(AppNavigator.toLiveRoomDetail(liveRoom: rooms[index], playlist: ordered)),
                       ),
                     ),
                   ),

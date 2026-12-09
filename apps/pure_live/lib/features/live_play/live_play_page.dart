@@ -57,6 +57,7 @@ import 'package:pure_live/features/live_play/player/player_controls.dart';
 import 'package:pure_live/features/live_play/player/player_view.dart';
 import 'package:pure_live/features/live_play/player/room_swipe.dart';
 import 'package:pure_live/features/live_play/record/record_panel.dart';
+import 'package:pure_live/features/live_play/replay/replay_remote.dart';
 import 'package:pure_live/features/live_play/replay/room_replay_controls.dart';
 import 'package:pure_live/features/live_play/switch_room/room_switch_panel.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -192,6 +193,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
   /// together with the details.
   final RoomPanelController _panels = RoomPanelController();
   final FocusNode _roomKeys = FocusNode(debugLabel: 'room playback keys');
+  final ReplayRemoteBinding _replayRemote = ReplayRemoteBinding();
 
   /// Ticks when the IPTV guide should show the programme being watched
   /// (U.2g c16: the picture's guide button, the replay mark).
@@ -793,6 +795,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     platform: mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux,
     hardwareDecoding: settings.get(Settings.enableCodec),
     customOutput: settings.get(Settings.customPlayerOutput),
+    standaloneWindow: settings.get(Settings.standaloneMpvWindow),
     videoOutputDriver: settings.get(Settings.videoOutputDriver),
     hardwareDecoder: settings.get(Settings.videoHardwareDecoder),
     audioOutputDriver: settings.get(Settings.audioOutputDriver),
@@ -809,10 +812,12 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     config.platform,
     config.hardwareDecoding,
     config.customOutput,
+    config.standaloneWindow,
     config.videoOutputDriver,
     config.hardwareDecoder,
     config.audioOutputDriver,
     config.androidCompatibility,
+    config.androidSurfaceView,
     config.rtxVideoSuperResolution,
     config.volumeGainDb,
     config.liveRewindEnabled,
@@ -1206,6 +1211,8 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
       unawaited(mini.backToRoom());
     } else if (_panels.value != null) {
       _panels.close();
+    } else if (_replayRemote.cancelInteraction()) {
+      _roomKeys.requestFocus();
     } else if (_display != RoomDisplay.inline) {
       unawaited(_exitFullscreen());
     } else if (_details) {
@@ -1282,32 +1289,30 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     final controller = _controller;
     final directionalReplay =
         controller?.isArchive == true && MediaQuery.navigationModeOf(context) == NavigationMode.directional;
-    if (directionalReplay &&
-        ModalRoute.of(context)?.isCurrent == true &&
-        (event is KeyDownEvent || event is KeyRepeatEvent)) {
+    if (directionalReplay && ModalRoute.of(context)?.isCurrent == true) {
       final key = event.logicalKey;
       if (_panels.value != null) {
-        if (key == LogicalKeyboardKey.escape ||
-            key == LogicalKeyboardKey.goBack ||
-            key == LogicalKeyboardKey.contextMenu) {
+        if (event is KeyDownEvent &&
+            {LogicalKeyboardKey.escape, LogicalKeyboardKey.goBack, LogicalKeyboardKey.contextMenu}.contains(key)) {
           _closeReplayPanel();
           return KeyEventResult.handled;
         }
         return KeyEventResult.ignored;
       }
-      if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight) {
-        final archive = controller!.archive;
-        if (archive != null && !archive.busy) {
-          final delta = Duration(seconds: key == LogicalKeyboardKey.arrowRight ? 10 : -10);
-          unawaited(archive.seek(archive.position + delta));
-        }
-        return KeyEventResult.handled;
-      }
       if (event is KeyDownEvent &&
-          {LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.contextMenu}.contains(key)) {
+          (key == LogicalKeyboardKey.contextMenu ||
+              node.hasPrimaryFocus && {LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowDown}.contains(key))) {
         _panels.open(RoomPanelKind.archiveCatalog);
         return KeyEventResult.handled;
       }
+      if (event is KeyDownEvent &&
+          {LogicalKeyboardKey.escape, LogicalKeyboardKey.goBack}.contains(key) &&
+          _replayRemote.cancelInteraction()) {
+        _roomKeys.requestFocus();
+        return KeyEventResult.handled;
+      }
+      final handled = _replayRemote.handle(event, surfaceFocused: node.hasPrimaryFocus);
+      if (handled == KeyEventResult.handled) return handled;
     }
 
     if (event is KeyDownEvent &&
@@ -1438,6 +1443,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     onTitle: onTitle,
     pickersInBar: pickersInBar,
     replayActionsInBar: replayActionsInBar,
+    replayRemote: _replayRemote,
     alignment: alignment,
   );
 
@@ -1828,6 +1834,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     bool composerCollapsed = false,
     bool figuresBelowVideo = false,
     bool pickersInVideo = false,
+    bool onScreen = true,
   }) => ListenableSelector<bool>(
     listenable: controller,
     selector: () => controller.isArchive,
@@ -1843,6 +1850,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
               detailsOpen: _details,
               memory: _memory,
               composerCollapsed: composerCollapsed,
+              visible: onScreen,
             ),
           ),
         ),
@@ -2085,7 +2093,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
                   selector: () => controller.isArchive,
                   builder: (context, archive, _) => archive
                       ? RoomReplayLibrary(controller: controller)
-                      : ChatList(controller: controller, memory: _memory),
+                      : ChatList(controller: controller, memory: _memory, active: !_details),
                 ),
               ),
             ),
@@ -2201,6 +2209,9 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
                   controller,
                   figuresBelowVideo: settings.wideFooter,
                   pickersInVideo: settings.pickersInVideo,
+                  // Folded to nothing (width 0): the list keeps its place and
+                  // its lines, and stops rebuilding until it is unfolded.
+                  onScreen: !collapsed,
                 ),
               ),
             ),

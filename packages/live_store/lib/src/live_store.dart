@@ -8,6 +8,7 @@ import 'package:live_store/src/follow_refresh.dart';
 import 'package:live_store/src/legacy/legacy_rules.dart';
 import 'package:live_store/src/local_events.dart';
 import 'package:live_store/src/playback_preferences.dart';
+import 'package:live_store/src/room_list_preferences.dart';
 import 'package:live_store/src/room_live_open.dart';
 import 'package:live_store/src/room_schedule.dart';
 import 'package:live_store/src/room_tools.dart';
@@ -101,7 +102,7 @@ Object? _encodable(Object? value) => switch (value) {
 /// over call by call.
 final class LiveStore {
   new _(this.database, this.settings, this.secrets, {DateTime Function()? now})
-    : follows = FollowStore(database),
+    : follows = FollowStore(database, now: now),
       history = HistoryStore(database, settings),
       watchJournal = WatchJournalStore(database, settings, now: now),
       playbackPreferences = RoomPlaybackPreferences(settings),
@@ -254,6 +255,9 @@ final class LiveStore {
 
   /// Internal records.
   final MetaStore meta;
+
+  /// Presentation sorting and independent automatic-switch preferences.
+  RoomListPreferencesStore get roomListPreferences => RoomListPreferencesStore(database);
 
   /// Rooms saved explicitly for cross-platform viewing.
   final SavedRoomQueueStore savedRoomQueue;

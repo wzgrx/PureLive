@@ -47,6 +47,59 @@ Future<void> _tick(WidgetTester tester, [int seconds = 1]) async {
 }
 
 void main() {
+  testWidgets('issue329 primary preference ranks before the finite detail budget', (tester) async {
+    final store = await _store(tester);
+    await tester.runAsync(() async {
+      await store.settings.set(Settings.autoSwitchCandidateLimit, 1);
+      final tag = (await store.tags.add('Priority'))!;
+      await store.tags.setTagsOf(pickRoom('c'), [tag.id]);
+      await store.roomListPreferences.saveSwitchPreferences(
+        expectedRevision: 0,
+        primary: RoomSwitchPreference(tagIds: [tag.id]),
+        secondary: const RoomSwitchPreference(),
+      );
+    });
+    final site = _Site();
+    final switched = <LiveRoom>[];
+    final automatic = AutoRoomSwitch(store: store, siteOf: (_) => site, onSwitch: switched.add, maySwitch: () => true)
+      ..setRoom(pickRoom('a'));
+    addTearDown(() async {
+      automatic.dispose();
+      await tester.runAsync(store.close);
+    });
+    _ended(automatic, 'a');
+    await _tick(tester);
+    expect(site.asked, ['c'], reason: 'rank before checking the one-candidate budget');
+    expect(switched.map((room) => room.roomId), ['c']);
+  });
+
+  testWidgets('issue329 secondary preference is independent and does not enable the primary source', (tester) async {
+    final store = await _store(tester, rooms: ['a']);
+    await tester.runAsync(() async {
+      await store.settings.set(Settings.autoSwitchCandidateLimit, 1);
+      await store.settings.set(Settings.autoSwitchFallback, const {'mode': 'queue'});
+      await store.savedRoomQueue.replaceAll([pickRoom('b'), pickRoom('c')]);
+      await store.roomListPreferences.saveSwitchPreferences(
+        expectedRevision: 0,
+        primary: RoomSwitchPreference(keywords: [pickRoom('b').nick]),
+        secondary: RoomSwitchPreference(keywords: [pickRoom('c').nick]),
+      );
+    });
+    final site = _Site();
+    final switched = <LiveRoom>[];
+    final automatic = AutoRoomSwitch(store: store, siteOf: (_) => site, onSwitch: switched.add, maySwitch: () => true)
+      ..setRoom(pickRoom('a'));
+    addTearDown(() async {
+      automatic.dispose();
+      await tester.runAsync(store.close);
+    });
+    _ended(automatic, 'a');
+    await _tick(tester);
+    expect(site.asked, ['c']);
+    expect(switched.map((room) => room.roomId), ['c']);
+    expect((await tester.runAsync(store.follows.all))!.map((room) => room.roomId), ['a']);
+  });
+
   testWidgets('issue234 all candidates can reach a valid room beyond the old twenty-room limit', (tester) async {
     final store = await _store(tester, rooms: ['a', for (var i = 1; i <= 21; i++) 'r$i']);
     await tester.runAsync(

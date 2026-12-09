@@ -295,6 +295,54 @@ final class WatchJournalStore {
   /// The two latest room observations, again after every change.
   Stream<List<WatchJournalEntry>> watchLatest(String roomKey) => _db.watch(_tables, () => latest(roomKey));
 
+  /// Union of existing closed observation spans, including paused time.
+  /// Missing starts/stops remain unknown; this never starts collection or
+  /// estimates an open interval, playback time, or records outside retention.
+  Future<Map<String, Duration>> closedObservationDurations(Iterable<LiveRoom> rooms) async {
+    final identities = {for (final room in rooms) keyOf(room): room.identityKey};
+    if (identities.isEmpty) return const {};
+    final rows = await _db.rows(
+      'SELECT room_key,session,kind,at FROM watch_journal WHERE at>=? '
+      'ORDER BY at DESC,id DESC LIMIT ?',
+      [_now().subtract(retention).millisecondsSinceEpoch, limit],
+    );
+    final starts = <(String, String), int>{};
+    final intervals = <String, List<(int, int)>>{};
+    for (final row in rows.reversed) {
+      final key = row.read<String>('room_key');
+      if (!identities.containsKey(key)) continue;
+      final span = (key, row.read<String>('session'));
+      final at = row.read<int>('at');
+      if (row.read<String>('kind') == WatchJournalKind.started.name) {
+        starts.putIfAbsent(span, () => at);
+      } else if (row.read<String>('kind') == WatchJournalKind.stopped.name) {
+        final start = starts.remove(span);
+        if (start != null && at >= start) intervals.putIfAbsent(key, () => []).add((start, at));
+      }
+    }
+    final totals = <String, Duration>{};
+    for (final entry in intervals.entries) {
+      final sorted = entry.value..sort((a, b) => a.$1.compareTo(b.$1));
+      var start = sorted.first.$1;
+      var end = sorted.first.$2;
+      var milliseconds = 0;
+      for (final interval in sorted.skip(1)) {
+        if (interval.$1 <= end) {
+          if (interval.$2 > end) end = interval.$2;
+        } else {
+          milliseconds += end - start;
+          (start, end) = interval;
+        }
+      }
+      totals[identities[entry.key]!] = Duration(milliseconds: milliseconds + end - start);
+    }
+    return totals;
+  }
+
+  /// One list-level subscription, never one query per card.
+  Stream<Map<String, Duration>> watchClosedObservationDurations(List<LiveRoom> rooms) =>
+      _db.watch(_tables, () => closedObservationDurations(rooms));
+
   /// The selected view again after every journal change.
   Stream<List<WatchJournalEntry>> watch({
     String? roomKey,

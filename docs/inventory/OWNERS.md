@@ -6,7 +6,7 @@
 
 路径规则按 OWNERS.toml 里的顺序第一条匹配的生效，所以一条目录规则只管前面的规则没拿走的文件。本页只随归属表、设置、来源和通道变化，加删代码文件不用重新生成。
 
-路径规则 276 条；设置 346 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 25 个。
+路径规则 276 条；设置 357 个（分节默认 24 条、单独指定 120 个）；来源 35 个；通道 26 个。
 
 | 子分类 | 路径规则 | 设置 | 播放 | 弹幕 | 通道 |
 |---|---:|---:|---:|---:|---:|
@@ -33,7 +33,7 @@
 | D02 过滤和屏蔽 | 2 | 13 |  |  |  |
 | D03 飞行弹幕引擎 | 2 |  |  |  |  |
 | D04 数据流和性能 | 1 |  |  |  |  |
-| D05 弹幕设置生效 | 2 | 44 |  |  |  |
+| D05 弹幕设置生效 | 2 | 51 |  |  |  |
 | D07 礼物和付费消息 | 2 | 1 |  |  |  |
 | D08 本地互动 | 1 | 34 |  |  |  |
 | E01 国内五大平台 | 5 |  | 5 |  |  |
@@ -43,7 +43,7 @@
 | E05 平台框架和模型 | 2 |  |  |  |  |
 | E06 平台层升级 | 1 |  |  |  |  |
 | E07 平台巡检 | 1 |  |  |  |  |
-| G01 引擎 | 4 | 23 |  |  |  |
+| G01 引擎 | 4 | 27 |  |  |  |
 | G02 会话和恢复 | 1 |  |  |  |  |
 | G03 起播速度和弱网 | 1 |  |  |  |  |
 | G04 画面 |  | 3 |  |  |  |
@@ -88,7 +88,7 @@
 | R05 耗电 | 1 |  |  |  |  |
 | S01 自动测试 | 2 |  |  |  |  |
 | V01 新功能提议 | 2 |  |  |  |  |
-| X01 Windows | 1 |  |  |  | 1 |
+| X01 Windows | 1 |  |  |  | 2 |
 | X03 电视 |  | 1 |  |  |  |
 | X04 iOS和iPadOS | 1 |  |  |  |  |
 | X05 macOS | 1 |  |  |  |  |
@@ -215,7 +215,7 @@
 ## D05 弹幕设置生效
 
 - 代码：`apps/pure_live/lib/shared/danmaku/danmaku_settings.dart`、`apps/pure_live/lib/shared/danmaku/danmaku_templates.dart`
-- 设置：`danmakuFontFamilyFileName`、`danmakuConnectionManaged`、`danmakuConnectionRetryEnabled`、`danmakuConnectionRetryCount`、`danmakuConnectionRetrySeconds`、`danmakuConnectionPeriodicEnabled`、`danmakuConnectionPeriodicSeconds`、`danmakuConnectionCountdownEnabled`、`danmakuConnectionCountdownSeconds`、`danmakuConnectionDailyEnabled`、`danmakuConnectionDailyMinute`、`hideDanmaku`、`noEmojiMode`、`danmakuTopArea`、`danmakuArea`、`danmakuBottomArea`、`danmakuSpeed`、`danmakuFontSize`、`danmakuFontWeight`、`danmakuFontBorder`、`danmakuOpacity`、`enableDanmakuDisplay`、`enableDanmakuStroke`、`showFullscreenSuperChat`、`danmakuPausedBehavior`、`danmakuFps`、`danmakuAutoFps`、`danmakuMaxVisibleCount`、`savedDanmakuTemplate`、`danmakuFontFamilyName`、`enablePipDanmaku`、`pipDanmakuAutoScale`、`pipDanmaNoEmojiMode`、`pipDanmakuUseOriginalColor`、`pipDanmakuColor`、`pipDanmakuFontSize`、`pipDanmakuFontWeight`、`pipDanmakuSpeed`、`pipDanmakuOpacity`、`pipDanmakuArea`、`pipDanmakuMaxVisibleCount`、`pipDanmakuEmitInterval`、`pipDanmakuFps`、`pipDanmakuAutoFps`
+- 设置：`danmakuFontFamilyFileName`、`danmakuConnectionManaged`、`danmakuConnectionRetryEnabled`、`danmakuConnectionRetryCount`、`danmakuConnectionRetrySeconds`、`danmakuConnectionPeriodicEnabled`、`danmakuConnectionPeriodicSeconds`、`danmakuConnectionCountdownEnabled`、`danmakuConnectionCountdownSeconds`、`danmakuConnectionDailyEnabled`、`danmakuConnectionDailyMinute`、`danmakuScrollEnabled`、`danmakuReverse`、`danmakuTopEnabled`、`danmakuBottomEnabled`、`danmakuListEnabled`、`danmakuFixedSeconds`、`danmakuListRows`、`hideDanmaku`、`noEmojiMode`、`danmakuTopArea`、`danmakuArea`、`danmakuBottomArea`、`danmakuSpeed`、`danmakuFontSize`、`danmakuFontWeight`、`danmakuFontBorder`、`danmakuOpacity`、`enableDanmakuDisplay`、`enableDanmakuStroke`、`showFullscreenSuperChat`、`danmakuPausedBehavior`、`danmakuFps`、`danmakuAutoFps`、`danmakuMaxVisibleCount`、`savedDanmakuTemplate`、`danmakuFontFamilyName`、`enablePipDanmaku`、`pipDanmakuAutoScale`、`pipDanmaNoEmojiMode`、`pipDanmakuUseOriginalColor`、`pipDanmakuColor`、`pipDanmakuFontSize`、`pipDanmakuFontWeight`、`pipDanmakuSpeed`、`pipDanmakuOpacity`、`pipDanmakuArea`、`pipDanmakuMaxVisibleCount`、`pipDanmakuEmitInterval`、`pipDanmakuFps`、`pipDanmakuAutoFps`
 
 ## D07 礼物和付费消息
 
@@ -263,7 +263,7 @@
 ## G01 引擎
 
 - 代码：`apps/pure_live/lib/shared/rooms/playback_telemetry.dart`、`packages/live_media/`、`packages/live_player/lib/src/engine*.dart`、`packages/live_player/lib/src/mpv_*.dart`
-- 设置：`videoMirror`、`rememberRoomPlaybackSelection`、`roomPlaybackPreferences`、`roomPlaybackPreferenceEpochs`、`videoPlayerKey`、`enableCodec`、`preferredVideoCodec`、`bilibiliPreferRaw`、`playerCompatMode`、`customPlayerOutput`、`videoOutputDriver`、`audioOutputDriver`、`videoHardwareDecoder`、`floatWindowPosition`、`useSystemPip`、`floatOverlayTipShown`、`portraitFullscreenDanmakuLayout`、`livePlayRewindMiB`、`livePlayRightEdgeSwitchRoom`、`roomRotationSeconds`、`roomRotationOrder`、`playbackHud`、`playbackLineDetails`
+- 设置：`videoMirror`、`rememberRoomPlaybackSelection`、`roomPlaybackPreferences`、`roomPlaybackPreferenceEpochs`、`videoPlayerKey`、`enableCodec`、`preferredVideoCodec`、`bilibiliPreferRaw`、`playerCompatMode`、`tvNativeSurfaceView`、`customPlayerOutput`、`standaloneMpvWindow`、`externalPlayerExecutablePath`、`externalPlayerKind`、`videoOutputDriver`、`audioOutputDriver`、`videoHardwareDecoder`、`floatWindowPosition`、`useSystemPip`、`floatOverlayTipShown`、`portraitFullscreenDanmakuLayout`、`livePlayRewindMiB`、`livePlayRightEdgeSwitchRoom`、`roomRotationSeconds`、`roomRotationOrder`、`playbackHud`、`playbackLineDetails`
 
 ## G02 会话和恢复
 
@@ -479,7 +479,7 @@
 ## X01 Windows
 
 - 代码：`apps/pure_live/windows/runner/`
-- 通道：`pure_live/window_startup`
+- 通道：`pure_live/window_startup`、`pure_live/window_close`
 
 ## X03 电视
 

@@ -202,7 +202,10 @@ Future<void> clearRestoredParts(
   if (on(SyncPart.settings)) {
     // IPTV/search data shares this section, but a data-only backup must
     // not reset preferences. resetAll already preserves device-local keys.
-    if (file?['settingsIncluded'] != false) await store.settings.resetAll();
+    if (file?['settingsIncluded'] != false) {
+      await store.settings.resetAll();
+      await store.roomListPreferences.resetPreferences();
+    }
     if (file == null || searchWordsIn(file) == null) await store.meta.set(SearchHistory.key, '[]');
     if (file == null || multiviewSessionIn(file) == null) await store.meta.set(multiviewSessionKey, null);
   }

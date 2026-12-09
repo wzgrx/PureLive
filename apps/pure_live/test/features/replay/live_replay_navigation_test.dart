@@ -14,12 +14,15 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/vod.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_list.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
+import 'package:pure_live/features/live_play/player/player_controls.dart';
 import 'package:pure_live/features/live_play/player/player_view.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/rooms/archive/archive_player_page.dart';
 import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
 
+import '../../qa_capture.dart';
 import '../../support.dart';
 import '../live_play/live_play_support.dart';
 import 'replay_test_support.dart' as replay;
@@ -35,6 +38,7 @@ Future<FakeEngine> page(
   bool landscape = false,
   bool returnReplay = false,
   bool remote = false,
+  bool webOrigin = false,
 }) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.android;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -47,18 +51,30 @@ Future<FakeEngine> page(
   final services = (await tester.runAsync(testServices))!;
   addTearDown(() => tester.runAsync(services.close));
   await tester.runAsync(loadStrings);
+  await prepareQaFonts(tester);
   if (remote) await tester.runAsync(() => services.store.settings.set(Settings.uiMode, 'tv'));
   final engine = FakeEngine();
   final router = GoRouter(
     routes: [
       GoRoute(
         path: '/',
-        builder: (_, _) => LivePlayPage(
-          route: RouteArgs(
-            RoutePath.kLivePlay,
-            arguments: LiveRoom(platform: SiteIds.bilibili, roomId: '6', nick: '测试主播'),
-          ),
-        ),
+        builder: (context, _) => webOrigin
+            ? Scaffold(
+                body: TextButton(
+                  onPressed: () => context.push('/native-archive'),
+                  child: const Text('Generated webpage'),
+                ),
+              )
+            : LivePlayPage(
+                route: RouteArgs(
+                  RoutePath.kLivePlay,
+                  arguments: LiveRoom(platform: SiteIds.bilibili, roomId: '6', nick: '测试主播'),
+                ),
+              ),
+      ),
+      GoRoute(
+        path: '/native-archive',
+        builder: (_, _) => ArchivePlayerPage(videoId: replay.archive.bvid, bilibiliVideo: replay.archive),
       ),
       GoRoute(
         path: RoutePath.kReplayArchives,
@@ -113,6 +129,10 @@ Future<FakeEngine> page(
     ),
   );
   await settle(tester);
+  if (webOrigin) {
+    await tester.tap(find.text('Generated webpage'));
+    await settle(tester);
+  }
   return engine;
 }
 
@@ -127,7 +147,180 @@ Future<void> openCatalogEntry(WidgetTester tester) async {
   await settle(tester);
 }
 
+bool _focusWithin(String key) {
+  var found = false;
+  FocusManager.instance.primaryFocus?.context?.visitAncestorElements((element) {
+    found = element.widget.key == ValueKey(key);
+    return !found;
+  });
+  return found;
+}
+
 void main() {
+  testWidgets('issue338 remote hold shows the true preview and seeks only on release', (tester) async {
+    final engine = await page(tester, remote: true, webOrigin: true);
+    tester.view.physicalSize = const Size(960, 540);
+    await settle(tester);
+    final controller = tester.widget<RoomPlayer>(find.byType(RoomPlayer)).controller;
+    final archive = controller.archive!;
+    await archive.seek(const Duration(seconds: 60));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 5));
+    final count = engine.seeks.length;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsOneWidget);
+    expect(find.byKey(const ValueKey('vod-seek')).hitTestable(), findsOneWidget);
+    expect(engine.seeks.length, count, reason: 'A held remote previews without decoding on every repeat');
+    await captureQaFrame(tester, 'issue338-held-preview');
+    for (var i = 0; i < 7; i++) {
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+    }
+    expect(engine.seeks.length, count);
+    final target = tester.widget<Text>(find.byKey(const ValueKey('archive-preview-clock'))).data;
+    expect(target, isNot('01:10'));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    await settle(tester);
+    expect(engine.seeks.length, count + 1);
+    expect(engine.seeks.last, greaterThan(const Duration(seconds: 140)));
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsNothing);
+    final committed = engine.seeks.length;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('room-replay-seek-preview')), findsOneWidget);
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'pure_live/predictive_back',
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('backInvoked')),
+      (_) {},
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
+    await settle(tester);
+    expect(engine.seeks.length, committed, reason: 'Back cancels preview without a delayed or release seek');
+    expect(tester.getRect(find.byType(RoomPlayer)).size, const Size(960, 540));
+    expect(controller.isArchive, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('issue338 OK enters existing bottom controls and arrows navigate without seeking', (tester) async {
+    final strategy = FocusManager.instance.highlightStrategy;
+    FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(() => FocusManager.instance.highlightStrategy = strategy);
+    final engine = await page(tester, remote: true, webOrigin: true);
+    tester.view.physicalSize = const Size(960, 540);
+    await settle(tester);
+    final controller = tester.widget<RoomPlayer>(find.byType(RoomPlayer)).controller;
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(controller.session.state.status, PlaybackStatus.paused);
+    final focused = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<VideoIconButton>();
+    expect(focused?.key, const ValueKey('live-play-pause'));
+    await captureQaFrame(tester, 'issue338-bottom-control-focus');
+    final count = engine.seeks.length;
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await settle(tester);
+    expect(engine.seeks.length, count);
+    final next = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<VideoIconButton>();
+    expect(next?.key, isNot(const ValueKey('live-play-pause')));
+    expect(next, isNotNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'room playback keys');
+    expect(tester.getRect(find.byType(RoomPlayer)).size, const Size(960, 540));
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(tester);
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'pure_live/predictive_back',
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('backInvoked')),
+      (_) {},
+    );
+    await settle(tester);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'room playback keys');
+    expect(tester.getRect(find.byType(RoomPlayer)).size, const Size(960, 540));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('issue338 remote controls reach quality and fullscreen', (tester) async {
+    final engine = await page(tester, remote: true, webOrigin: true);
+    tester.view.physicalSize = const Size(960, 540);
+    await settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(tester);
+    final seeks = engine.seeks.length;
+    for (var i = 0; i < 16 && !_focusWithin('live-play-quality'); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+    }
+    expect(
+      _focusWithin('live-play-quality'),
+      isTrue,
+      reason: 'Remote must reach the real rendition picker; focus=${FocusManager.instance.primaryFocus?.debugLabel}',
+    );
+    expect(engine.seeks.length, seeks);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('live-play-quality-item-0')), findsOneWidget);
+    await captureQaFrame(tester, 'issue338-remote-quality-menu');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    for (var i = 0; i < 12 && !_focusWithin('live-play-fullscreen'); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+    }
+    expect(_focusWithin('live-play-fullscreen'), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(tester.getRect(find.byType(RoomPlayer)).size, isNot(const Size(960, 540)));
+    expect(engine.seeks.length, seeks);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  for (final back in ['escape', 'remote', 'native']) {
+    testWidgets('issue338 $back Back closes episodes before fullscreen above a webpage origin', (tester) async {
+      await page(tester, remote: true, webOrigin: true);
+      tester.view.physicalSize = const Size(960, 540);
+      await settle(tester);
+      final controller = tester.widget<RoomPlayer>(find.byType(RoomPlayer)).controller;
+      final session = controller.session;
+      await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+      await settle(tester);
+      expect(find.byKey(const ValueKey('archive-catalog-panel')), findsOneWidget);
+      if (back == 'native') await captureQaFrame(tester, 'issue338-episodes-before-native-back');
+      if (back == 'native') {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'pure_live/predictive_back',
+          const StandardMethodCodec().encodeMethodCall(const MethodCall('backInvoked')),
+          (_) {},
+        );
+      } else if (back == 'remote') {
+        // A known physical carrier tests Flutter's logical GoBack handler;
+        // Android's real native Back channel is exercised separately.
+        await tester.sendKeyEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.escape);
+      } else {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      }
+      await settle(tester);
+      expect(find.byKey(const ValueKey('archive-catalog-panel')), findsNothing);
+      expect(controller.isArchive, isTrue);
+      expect(controller.session, same(session));
+      expect(tester.getRect(find.byType(RoomPlayer)).size, const Size(960, 540));
+      expect(find.text('Generated webpage'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 4));
+    });
+  }
+
   testWidgets('issue311 actual room picture seeks through the shared player gesture stack', (tester) async {
     final engine = await page(tester, returnReplay: true);
     final controller = tester.widget<ChatList>(find.byType(ChatList).first).controller;

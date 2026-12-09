@@ -26,6 +26,15 @@ Future<void> mergeBackup(
 }) => service.runExclusive(() async {
   BackupService.checkVersion(json);
   final snapshot = LegacySnapshot.fromBackup(json);
+  final rawListMetadata = json[RoomListPreferencesStore.backupSection];
+  final listMetadata = scope == BackupScope.follows && rawListMetadata is Map
+      ? RoomListPreferencesStore.inBackup({
+          RoomListPreferencesStore.backupSection: {
+            'version': rawListMetadata['version'],
+            if (rawListMetadata.containsKey('followAddedAt')) 'followAddedAt': rawListMetadata['followAddedAt'],
+          },
+        })
+      : RoomListPreferencesStore.inBackup(json);
   final notes = scope == BackupScope.follows ? null : RoomToolsStore.notesInBackup(json);
   final associations = scope == BackupScope.follows ? null : RoomToolsStore.associationsInBackup(json);
   final markedUsers = scope == BackupScope.follows ? null : RoomToolsStore.usersInBackup(json);
@@ -34,7 +43,10 @@ Future<void> mergeBackup(
   final liveOpen = scope == BackupScope.follows ? null : RoomLiveOpenStore.inBackup(json);
   if (snapshot.follows case final rooms?) await _unionFollows(store, rooms);
   if (snapshot.followAreas case final areas?) await _unionAreas(store, areas);
-  if (scope == BackupScope.follows) return;
+  if (scope == BackupScope.follows) {
+    if (listMetadata != null) await store.roomListPreferences.restore(listMetadata, merge: true);
+    return;
+  }
   if (queue != null) await store.savedRoomQueue.mergeAll(queue);
   if (schedules != null) await store.roomSchedules.mergeAll(schedules);
   if (notes != null) await store.roomTools.mergeNotes(notes);
@@ -45,6 +57,9 @@ Future<void> mergeBackup(
   if (snapshot.tags != null || snapshot.roomTags != null) {
     await _unionTags(store, snapshot.tags ?? const [], snapshot.roomTags ?? const {});
   }
+  // Preference references retain their actual IDs; never retarget the role
+  // or a priority tag through the legacy name-based tag merge.
+  if (listMetadata != null) await store.roomListPreferences.restore(listMetadata, merge: true);
   if (liveOpen != null) {
     final localByName = {for (final tag in await store.tags.all()) tag.name.trim().toLowerCase(): tag.id};
     final tagIds = {

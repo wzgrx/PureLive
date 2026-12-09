@@ -185,6 +185,47 @@ List<String> _order(WidgetTester tester, Finder scope, List<String> keys) {
 Finder _in(String key, Finder finder) => find.descendant(of: find.byKey(ValueKey(key)), matching: finder);
 
 void main() {
+  testWidgets('PR330 returning to newest messages acknowledges the details unread badge', (tester) async {
+    final room = await _pump(tester, width: 1280, height: 800);
+    try {
+      room.danmaku.emit(const DanmakuReady());
+      for (var index = 0; index < 60; index++) {
+        room.danmaku.chat('generated old line $index');
+      }
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.drag(find.byKey(const ValueKey('live-play-chat')), const Offset(0, 300));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('live-play-new-messages')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('live-play-info')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      room.danmaku
+        ..chat('generated hidden line A')
+        ..chat('generated hidden line B');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byKey(const ValueKey('live-play-info')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(_in('live-play-unread-count', find.text('2')), findsOneWidget);
+      final newest = find.byKey(const ValueKey('live-play-new-messages'));
+      expect(newest.hitTestable(), findsOneWidget);
+      await tester.tap(newest); // Keep default warnIfMissed=true.
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('live-play-new-messages')), findsNothing);
+      expect(find.textContaining('generated hidden line B', findRichText: true), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('live-play-unread-count')),
+        findsNothing,
+        reason: 'Seeing the latest messages still notifies ChatPanel.onTouched',
+      );
+    } finally {
+      await _close(tester, room);
+    }
+  });
   testWidgets('issue316 baseline: two touch pointers enlarge only the existing video surface', (tester) async {
     final room = await _pump(tester, width: 393, height: 852);
     try {

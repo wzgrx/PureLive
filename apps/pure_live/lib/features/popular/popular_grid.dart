@@ -48,6 +48,7 @@ class PopularPlatformView extends ConsumerWidget {
     return RoomFeedView(
       feed: catalog.feedOf(platform),
       keyPrefix: 'popular',
+      sortingSurface: RoomListSurface.popular,
       notice: popularNoticeOf(site),
       pageSize: catalog.pageSize,
       onPageSize: (size) => catalog.pageSize = size,

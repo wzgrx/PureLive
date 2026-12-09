@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
@@ -11,12 +12,13 @@ import 'package:live_vod/live_vod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/music_player.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/app/ui_mode.dart';
 import 'package:pure_live/features/live_play/player/video_frame_export.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
-import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
+import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/video/video_comments.dart';
@@ -100,7 +102,30 @@ class TvVideoPlayerPage extends ConsumerStatefulWidget {
 }
 
 class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
-  late final PlaybackSession _session = ref.read(playbackSessionFactoryProvider)();
+  late final PlaybackSession _session = ref.read(playbackSessionFactoryProvider)(
+    config: _videoEngineConfig(ref.read(storeProvider).settings, television: ref.read(televisionDeviceProvider)),
+  );
+
+  static MpvEngineConfig _videoEngineConfig(SettingsStore settings, {required bool television}) => MpvEngineConfig(
+    platform: mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux,
+    hardwareDecoding: settings.get(Settings.enableCodec),
+    customOutput: settings.get(Settings.customPlayerOutput),
+    standaloneWindow: settings.get(Settings.standaloneMpvWindow),
+    videoOutputDriver: settings.get(Settings.videoOutputDriver),
+    hardwareDecoder: settings.get(Settings.videoHardwareDecoder),
+    audioOutputDriver: settings.get(Settings.audioOutputDriver),
+    androidCompatibility: settings.get(Settings.playerCompatMode),
+    androidSurfaceView:
+        television &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        settings.get(Settings.tvNativeSurfaceView) &&
+        settings.get(Settings.enableCodec) &&
+        (!settings.get(Settings.customPlayerOutput) || settings.get(Settings.videoHardwareDecoder) != 'no') &&
+        !settings.get(Settings.videoMirror) &&
+        (!settings.get(Settings.customPlayerOutput) || settings.get(Settings.videoOutputDriver) == 'mediacodec_embed'),
+    rtxVideoSuperResolution: settings.get(Settings.enableRtxVsr),
+    volumeGainDb: settings.get(Settings.volumeBoostDb),
+  );
   late final VideoSource _source = ref.read(videoSourceProvider);
   late final VideoStore _store = ref.read(videoStoreProvider);
   late int _index = widget.index;
@@ -482,10 +507,14 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
-      child: Scaffold(
-        key: const ValueKey('tv-video-player'),
-        backgroundColor: OnVideoColors.ground,
-        body: Focus(
+      child: ValueListenableBuilder<bool>(
+        valueListenable: AndroidSurfaceViewOverlay.active,
+        builder: (context, underlayActive, child) => Scaffold(
+          key: const ValueKey('tv-video-player'),
+          backgroundColor: underlayActive ? OnVideoColors.clear : OnVideoColors.ground,
+          body: child,
+        ),
+        child: Focus(
           focusNode: _surface,
           autofocus: true,
           onKeyEvent: _controls ? null : _surfaceKey,
@@ -493,12 +522,19 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
             fit: StackFit.expand,
             children: [
               LiveVideoView(session: _session, mirrored: watchSetting(ref, Settings.videoMirror)),
-              DanmakuOverlay(
+              StyledDanmakuOverlay(
                 messages: _flying.stream,
                 retractions: _retractions.stream,
                 look: danmakuLookOf(ref),
-                visible: _danmakuOn,
-                running: playing,
+                visible:
+                    _danmakuOn &&
+                    watchSetting(ref, Settings.enableDanmakuDisplay) &&
+                    !watchSetting(ref, Settings.hideDanmaku),
+                running: danmakuRunning(state.status, watchSetting(ref, Settings.danmakuPausedBehavior)),
+                giftClearance: EdgeInsets.only(
+                  top: scale.px(_controls ? 96 : 0),
+                  bottom: scale.px(_controls ? 220 : 64),
+                ),
                 maxVisible: watchSetting(ref, Settings.danmakuMaxVisibleCount),
               ),
               if (_cue.isNotEmpty)

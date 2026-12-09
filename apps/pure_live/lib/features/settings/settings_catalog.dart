@@ -10,6 +10,7 @@ import 'package:pure_live/features/settings/data_tools.dart';
 import 'package:pure_live/features/settings/live_alert_tiles.dart';
 import 'package:pure_live/features/settings/playback_hud_page.dart';
 import 'package:pure_live/features/settings/playback_tiles.dart';
+import 'package:pure_live/features/settings/room_list_preferences_tile.dart';
 import 'package:pure_live/features/settings/room_playback_preferences_tiles.dart';
 import 'package:pure_live/features/settings/settings_dialogs.dart';
 import 'package:pure_live/features/settings/settings_editors.dart';
@@ -1082,6 +1083,16 @@ List<SettingsEntry> _build() {
       settings: [Settings.autoSwitchFallback],
       keywords: ['二级', '候播', '热门', '分区', '备用', 'fallback'],
     )
+    ..add(
+      'room_switch_preferences',
+      'room_switch_preference_title',
+      (context, entry) => Tooltip(
+        message: i18n('room_switch_preference_hint'),
+        child: RoomSwitchPreferencesTile(entry: entry),
+      ),
+      desc: 'room_switch_preference_summary',
+      keywords: ['一级', '二级', '关键词', '标签', '特别关注', '排序', 'priority'],
+    )
     ..toggle(
       'desktop_pause_when_minimized',
       'desktop_pause_when_minimized',
@@ -1765,6 +1776,22 @@ List<SettingsEntry> _build() {
       desc: 'kernel_switch_subtitle',
       keywords: ['mpv', '播放器', '内核'],
     )
+    ..add(
+      'standalone_mpv_window',
+      'player_standalone_mpv_window',
+      (context, entry) => Tooltip(
+        message: i18n('player_standalone_mpv_window_hint'),
+        child: SettingToggleTile(
+          entry: entry,
+          setting: Settings.standaloneMpvWindow,
+          icon: AppIcons.settingsCustomOutput,
+        ),
+      ),
+      desc: 'player_standalone_mpv_window_summary',
+      settings: [Settings.standaloneMpvWindow],
+      keywords: ['mpv', '独立窗口', 'standalone', 'window'],
+      when: _desktopShell,
+    )
     ..toggle(
       'hard_stop',
       'force_destroy_player',
@@ -1789,6 +1816,22 @@ List<SettingsEntry> _build() {
       AppIcons.settingsCompatMode,
       desc: 'settings_compat_mode_takeover',
       keywords: ['黑屏', 'MediaCodec', '卡顿'],
+      when: _android,
+    )
+    ..add(
+      'tv_native_surface_view',
+      'tv_native_surface_view',
+      (context, entry) => Tooltip(
+        message: i18n('tv_native_surface_view_desc'),
+        child: SettingToggleTile(
+          entry: entry,
+          setting: Settings.tvNativeSurfaceView,
+          icon: AppIcons.settingsHardwareDecoding,
+        ),
+      ),
+      desc: 'tv_native_surface_view_summary',
+      settings: [Settings.tvNativeSurfaceView],
+      keywords: ['电视', 'SurfaceView', '硬解', '直通', '2K', 'MT9655'],
       when: _android,
     )
     ..toggle(
@@ -2081,6 +2124,65 @@ List<SettingsEntry> _build() {
     // its ranges. Its templates are not settings of their own; the font and
     // the block list are found on the video page.
     ..section = SettingsSection.danmaku
+    ..group = 'danmaku_group_screen_styles'
+    ..toggle(
+      'danmaku_scroll_enabled',
+      'danmaku_style_scroll',
+      Settings.danmakuScrollEnabled,
+      null,
+      keywords: ['滚动', '画面', '弹幕'],
+    )
+    ..choice(
+      'danmaku_reverse',
+      'danmaku_style_direction',
+      Settings.danmakuReverse,
+      null,
+      () => [
+        (value: false, label: i18n('danmaku_style_direction_default'), description: null),
+        (value: true, label: i18n('danmaku_style_direction_reverse'), description: null),
+      ],
+      requires: () => [needsOn(Settings.danmakuScrollEnabled, 'danmaku_style_scroll')],
+      keywords: ['方向', '反向', '弹幕'],
+    )
+    ..toggle('danmaku_top_enabled', 'danmaku_style_top', Settings.danmakuTopEnabled, null, keywords: ['顶部', '固定', '弹幕'])
+    ..toggle(
+      'danmaku_bottom_enabled',
+      'danmaku_style_bottom',
+      Settings.danmakuBottomEnabled,
+      null,
+      keywords: ['底部', '固定', '弹幕'],
+    )
+    ..toggle(
+      'danmaku_list_enabled',
+      'danmaku_style_list',
+      Settings.danmakuListEnabled,
+      null,
+      desc: 'danmaku_style_list_desc',
+      keywords: ['最近', '列表', '画面', '弹幕'],
+    )
+    ..slider(
+      'danmaku_fixed_seconds',
+      'danmaku_style_seconds',
+      Settings.danmakuFixedSeconds,
+      null,
+      min: 3,
+      max: 15,
+      step: 1,
+      format: (value) => i18n('danmaku_style_seconds_value', args: {'seconds': '${value.round()}'}),
+      keywords: ['停留', '秒', '弹幕'],
+    )
+    ..slider(
+      'danmaku_list_rows',
+      'danmaku_style_list_rows',
+      Settings.danmakuListRows,
+      null,
+      min: 1,
+      max: 6,
+      step: 1,
+      format: (value) => i18n('danmaku_style_list_rows_value', args: {'count': '${value.round()}'}),
+      requires: () => [needsOn(Settings.danmakuListEnabled, 'danmaku_style_list')],
+      keywords: ['行数', '列表', '弹幕'],
+    )
     ..group = 'danmaku_group_range'
     ..slider(
       'danmaku_area',
@@ -2465,8 +2567,10 @@ const List<Setting<Object>> portraitSettings = [
 const List<Setting<Object>> kernelSettings = [
   Settings.enableCodec,
   Settings.playerCompatMode,
+  Settings.tvNativeSurfaceView,
   Settings.useHardStopOnExit,
   Settings.customPlayerOutput,
+  Settings.standaloneMpvWindow,
   Settings.videoOutputDriver,
   Settings.audioOutputDriver,
   Settings.videoHardwareDecoder,

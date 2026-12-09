@@ -16,6 +16,8 @@ import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
+import 'package:pure_live/shared/rooms/room_list_projection.dart';
+import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/shared/watch_history/watch_journal_page.dart';
@@ -222,7 +224,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     final rooms = ref.watch(historyRoomsProvider);
     final limit = watchSetting(ref, Settings.historyLimit);
     final all = rooms.value ?? const <LiveRoom>[];
-    final shown = filterHistory(all, _filtering ? _query.text : '');
+    final shown = projectRoomList(ref, filterHistory(all, _filtering ? _query.text : ''), RoomListSurface.history);
     return PopScope(
       canPop: !_filtering,
       onPopInvokedWithResult: (didPop, _) {
@@ -288,6 +290,13 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 4,
                   children: [
+                    RoomListSortButton(
+                      key: const ValueKey('history-sort'),
+                      store: _store,
+                      surface: RoomListSurface.history,
+                      rooms: () => _shown,
+                      scopeIdentity: () => '$_filtering|${_query.text}',
+                    ),
                     FollowBatchButton(key: const ValueKey('history-batch-follows'), rooms: () => _shown),
                     TextButton.icon(
                       key: const ValueKey('history-watch-journal'),
@@ -402,7 +411,9 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     final followed = ref.watch(followKeysProvider).value ?? const <String>{};
     final spacing = watchSetting(ref, Settings.crossAxisSpacing);
     final mainSpacing = watchSetting(ref, Settings.mainAxisSpacing);
-    final sections = historySections(rooms, ref.read(historyClockProvider)());
+    final sections = roomListOrderOf(ref, RoomListSurface.history) == RoomListOrder.legacy
+        ? historySections(rooms, ref.read(historyClockProvider)())
+        : [(null, rooms)];
     final showJournal = watchSetting(ref, Settings.watchJournalEnabled);
     final scheme = Theme.of(context).colorScheme;
 
@@ -444,16 +455,17 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
             physics: physics,
             slivers: [
               for (final (section, sectionRooms) in sections) ...[
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-                    child: Text(
-                      '${historySectionTitle(section)} · ${sectionRooms.length}',
-                      key: ValueKey('history-section-${section.name}'),
-                      style: context.textStyles.t13SemiBold.copyWith(color: scheme.primary).tabular,
+                if (section != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+                      child: Text(
+                        '${historySectionTitle(section)} · ${sectionRooms.length}',
+                        key: ValueKey('history-section-${section.name}'),
+                        style: context.textStyles.t13SemiBold.copyWith(color: scheme.primary).tabular,
+                      ),
                     ),
                   ),
-                ),
                 SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: roomGridPadding),
                   sliver: SliverGrid.builder(

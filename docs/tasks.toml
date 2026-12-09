@@ -9277,3 +9277,192 @@ stages = ["报告与原生保护分层", "正常包诊断工具和静态审查",
 done = 0
 branch = "ai/V02.97-feedback-309-313"
 next = "最小正常包正反两次真实CG拖动，按身份/权限/原生frame分层记录，不冒原M5验收。"
+
+[[task]]
+id = "V02.106"
+title = "性能优化PR整合"
+type = "工程"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/pull/330；维护者完善所有PR要求"
+stages = ["精确diff与独立审查", "实际反例与最窄补充", "完整门禁和正常成品整合"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "保当前功能与省电/lane默认，完善330四处生命周期/已读接缝并核协议所有权，再整合。"
+
+[[task]]
+id = "V02.107"
+title = "排序与换台优先级"
+type = "功能"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/329；维护者所有新需求同版实现要求"
+stages = ["真实数据与共享操作设计", "稳定排序和两级偏好实现", "完整门禁和同源多布局成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "按真实日期/闭合停留区间和stable tag角色实现，legacy默认保持，偏好先于有限budget且不绕过有效性。"
+
+[[task]]
+id = "A09.21"
+title = "列表排序与换台偏好"
+type = "功能"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/329；维护者所有新需求同版实现要求"
+stages = ["真实数据与共享操作设计", "稳定排序和两级偏好实现", "完整门禁和同源多布局成品"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "按真实日期/闭合停留区间和stable tag角色实现，legacy默认保持，偏好先于有限budget且不绕过有效性。"
+
+
+[[task]]
+id = "V02.108"
+title = "跨平台用户等级显示"
+type = "功能"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/pull/331"
+stages = ["行为与设计核对", "实现与回归", "正常成品与交付"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "保留作者一行补丁意图；只显示真实非空等级，斗鱼原生颜色保留，其他平台用中性色；长名、窄屏和文字缩放回归。"
+
+
+[[task]]
+id = "V02.109"
+title = "全屏列表与弹幕样式"
+type = "功能"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/332"
+stages = ["行为与设计核对", "实现与回归", "正常成品与交付"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "接A08.20；为全屏与TV补列表弹幕，以及独立开关的滚动、顶部、底部、滚动方向和同时显示；默认保持旧行为。"
+
+
+[[task]]
+id = "A08.20"
+title = "多样式画面弹幕"
+type = "界面"
+status = "开发中"
+size = "大"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/332"
+stages = ["行为与设计核对", "实现与回归", "正常成品与交付"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "在原弹幕面板增加样式分组，按原主题和字号布局，手机窄横屏、大字和TV遥控可用。"
+
+
+[[task]]
+id = "V02.110"
+title = "关注站点快捷筛选"
+type = "功能"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/333"
+stages = ["当前界面与行为对照", "实现与回归", "成品与交付"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "关注页站点图标、快速选择与可恢复的空站点隐藏，保留原关注和筛选刷新语义。"
+
+
+[[task]]
+id = "V02.111"
+title = "搜索站点快捷选择"
+type = "功能"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/334"
+stages = ["当前界面与行为对照", "实现与回归", "成品与交付"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "搜索页增加当前站点快速选择，复用现有已启用站点与搜索取消/代际逻辑，不更改全局启用列表。"
+
+
+[[task]]
+id = "V02.112"
+title = "关联直播间头像标识"
+type = "界面"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/335"
+stages = ["当前界面与行为对照", "实现与回归", "成品与交付"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "关联直播间同时显示已有主播头像、站点图标与名称，普通和TV一致，空头像和窄屏可读。"
+
+
+[[task]]
+id = "A09.22"
+title = "站点筛选与关联标识"
+type = "界面"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/333"
+stages = ["当前界面与行为对照", "实现与回归", "成品与交付"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "接V02.110至112，沿用当前热门页站点控件与关联卡片，只补图标、快捷入口和清楚的隐藏开关，不重排播放器。"
+
+[[task]]
+id = "V02.113"
+title = "搜索排序与抖音访客反馈"
+type = "功能"
+status = "开发中"
+size = "中"
+tier = 1
+from = "GitHub issue336；issue329新回复7416532823"
+stages = ["真实反馈与接口证据", "错误与排序回归", "正常成品及交付"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "保留直搜访问拒绝，真实空结果与访客分区兜底区分；补搜索已加载结果排序，完整门禁后统一交付。"
+
+[[task]]
+id = "V02.114"
+title = "独立mpv窗口与帧心跳"
+type = "功能"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/337"
+stages = ["根因与失败对照", "实现与关联回归", "正常成品和交付"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "修复独立窗口被嵌入帧心跳误判重连，增加Win/Linux显式开关；保持默认、多画面和音乐嵌入策略。第三方exe交接不冒称支持。"
+
+[[task]]
+id = "V02.115"
+title = "回放遥控预览与控制焦点"
+type = "功能"
+status = "开发中"
+size = "中"
+tier = 1
+from = "https://github.com/wzgrx/PureLive/issues/338"
+stages = ["根因与失败对照", "实现与关联回归", "正常成品和交付"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "遥控按住预览与有界加速、一次提交或取消；显示原控制条并允许底栏导航；保留真实panel-first返回规则。"
+
+[[task]]
+id = "V02.116"
+title = "电视原生视频层审查整合"
+type = "原生"
+status = "开发中"
+size = "大"
+tier = 1
+from = "GitHub PR339 Grayon/PureLive 1f3613dbbc699faf64ccc2c485a02e1e74343bf0"
+stages = ["固定贡献和独立审查", "生命周期与隔离回归", "同源正常包验证"]
+done = 0
+branch = "ai/V02.97-feedback-309-313"
+next = "修正多画面和真实电视准入、旧Activity引用、遮挡镜像及真实解绑后释放，再运行完整门禁和正常Android包。"

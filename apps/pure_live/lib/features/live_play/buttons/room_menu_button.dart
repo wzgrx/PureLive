@@ -10,6 +10,7 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/live_play/dialogs/external_player_dialog.dart';
 import 'package:pure_live/features/live_play/dialogs/playback_info_panel.dart';
 import 'package:pure_live/features/live_play/dialogs/player_dialogs.dart';
 import 'package:pure_live/features/live_play/dialogs/room_dialogs.dart';
@@ -174,6 +175,9 @@ enum RoomMenuEntry {
   /// Copy a stream address.
   streamLink,
 
+  /// Opens a user-selected local mpv/VLC with the actual prepared direct input.
+  localPlayer,
+
   /// The stream information panel (A07.33).
   playbackInfo,
 
@@ -219,6 +223,7 @@ List<List<RoomMenuEntry>> roomMenuGroups({
   bool replay = false,
   bool record = false,
   bool orientation = false,
+  bool localPlayer = false,
   Set<RoomMenuEntry> onBars = const {},
 }) => [
   for (final group in [
@@ -235,6 +240,7 @@ List<List<RoomMenuEntry>> roomMenuGroups({
     [
       if (cast) RoomMenuEntry.cast,
       RoomMenuEntry.streamLink,
+      if (localPlayer) RoomMenuEntry.localPlayer,
       RoomMenuEntry.playbackInfo,
       // An IPTV channel has no page to share or open (as before).
       if (!iptv) RoomMenuEntry.share,
@@ -275,6 +281,7 @@ bool roomMenuOpensPanel(RoomMenuEntry entry) => switch (entry) {
   RoomMenuEntry.playbackInfo ||
   RoomMenuEntry.localInteraction => true,
   RoomMenuEntry.captureFrame ||
+  RoomMenuEntry.localPlayer ||
   RoomMenuEntry.orientation ||
   RoomMenuEntry.replayArchive ||
   RoomMenuEntry.videoFit ||
@@ -327,6 +334,7 @@ List<List<RoomMenuItem>> roomMenuItems(
       ),
       RoomMenuEntry.cast => (AppIcons.cast, i18n('cast_screen'), null),
       RoomMenuEntry.streamLink => (AppIcons.streamLink, i18n('toolbox_get_direct_link'), null),
+      RoomMenuEntry.localPlayer => (AppIcons.openExternal, i18n('external_player_open'), null),
       RoomMenuEntry.playbackInfo => (AppIcons.playbackInfo, i18n('playback_info'), null),
       RoomMenuEntry.share => (AppIcons.share, i18n('share'), null),
       RoomMenuEntry.external => (
@@ -359,6 +367,7 @@ List<List<RoomMenuItem>> roomMenuItems(
       onBars: onBars,
       record: record && !controller.isArchive && controller.site.id != SiteIds.iptv,
       orientation: orientation != null,
+      localPlayer: defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.linux,
     ))
       if (group.isNotEmpty) [for (final entry in group) item(entry)],
   ];
@@ -491,6 +500,8 @@ class RoomMenuButton extends ConsumerWidget {
         showRoomVolume(context, controller);
       case RoomMenuEntry.streamLink:
         showStreamPanel(context, controller, StreamUse.copy);
+      case RoomMenuEntry.localPlayer:
+        await showExternalPlayerDialog(context, controller, ref.read(storeProvider).settings);
       case RoomMenuEntry.playbackInfo:
         showPlaybackInfo(context, controller);
       case RoomMenuEntry.share:

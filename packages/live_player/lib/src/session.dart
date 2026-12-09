@@ -434,6 +434,10 @@ final class PlaybackSession {
   /// The input the engine plays.
   MediaInput? get input => _transport.active;
 
+  /// Conservative external-handoff gate: a configured audio callback may attach
+  /// a separate track. This getter never invokes it or exposes the request.
+  bool get hasExternalAudioConfiguration => _request?.audio != null;
+
   /// The plan being played (after refreshes, the refreshed one).
   PlaybackPlan? get plan => _plan;
 
