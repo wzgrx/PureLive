@@ -1,6 +1,61 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:live_media/live_media.dart';
 import 'package:live_player/live_player.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+
+class _StubStreams implements PlayerStream {
+  @override
+  Stream<bool> get playing => const Stream.empty();
+  @override
+  Stream<bool> get completed => const Stream.empty();
+  @override
+  Stream<bool> get buffering => const Stream.empty();
+  @override
+  Stream<VideoParams> get videoParams => const Stream.empty();
+  @override
+  Stream<AudioParams> get audioParams => const Stream.empty();
+  @override
+  Stream<Duration> get position => const Stream.empty();
+  @override
+  Stream<Duration> get duration => const Stream.empty();
+  @override
+  Stream<PlayerLog> get log => const Stream.empty();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubPlayer implements Player {
+  @override
+  PlatformPlayer? get platform => null;
+  @override
+  PlayerStream get stream => _StubStreams();
+  @override
+  PlayerState get state => const PlayerState();
+  @override
+  Future<void> open(Playable source, {bool play = true}) async {}
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> dispose() async {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubController implements VideoController {
+  new({required this.usesAndroidSurfaceView});
+  @override
+  final bool usesAndroidSurfaceView;
+  final drivers = <String>[];
+  @override
+  Future<void> setVideoOutputDriver(String vo) async {
+    drivers.add(vo);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _SurfaceSlotProbe extends StatefulWidget {
   const new();
@@ -116,6 +171,42 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pump();
       expect(find.text('opaque'), findsOneWidget);
+    });
+  });
+
+  group('339 MpvEngine SurfaceView gating', () {
+    test('gates setVideoOutputDriver and trace on controller.usesAndroidSurfaceView', () async {
+      final traces = <String>[];
+      final activeController = _StubController(usesAndroidSurfaceView: true);
+      final activeEngine = await MpvEngine.create(
+        config: const MpvEngineConfig(androidSurfaceView: true),
+        onBufferingSnapshot: traces.add,
+        createPlayer: _StubPlayer.new,
+        createVideoController: (_, _) => activeController,
+      );
+      addTearDown(activeEngine.dispose);
+
+      await activeEngine.open(EngineMedia(uri: Uri.parse('https://example.invalid/live.flv')));
+      await activeEngine.open(
+        EngineMedia(uri: Uri.parse('https://example.invalid/live.flv'), decoder: DecoderMode.software),
+      );
+      expect(activeController.drivers, ['mediacodec_embed', 'gpu']);
+      expect(traces.any((line) => line.contains('vo=mediacodec_embed surfaceView=true')), isTrue);
+      expect(traces.any((line) => line.contains('vo=gpu surfaceView=true')), isTrue);
+
+      final fallbackTraces = <String>[];
+      final fallbackController = _StubController(usesAndroidSurfaceView: false);
+      final fallbackEngine = await MpvEngine.create(
+        config: const MpvEngineConfig(androidSurfaceView: true),
+        onBufferingSnapshot: fallbackTraces.add,
+        createPlayer: _StubPlayer.new,
+        createVideoController: (_, _) => fallbackController,
+      );
+      addTearDown(fallbackEngine.dispose);
+
+      await fallbackEngine.open(EngineMedia(uri: Uri.parse('https://example.invalid/live.flv')));
+      expect(fallbackController.drivers, isEmpty);
+      expect(fallbackTraces.any((line) => line.contains('surfaceView=false fallback=true')), isTrue);
     });
   });
 }

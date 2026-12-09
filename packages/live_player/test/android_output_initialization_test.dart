@@ -240,4 +240,85 @@ void main() {
       expect(native.writes, writes, reason: 'No late callbacks or presentation requests may write after retirement');
     });
   }
+
+  test('339 early SurfaceView Resize (id=0) before Create resolves keeps SurfaceView physical size', () async {
+    MediaKit.ensureInitialized();
+    final native = _RecordingNative();
+    final player = _Player(native);
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      ..setMockMethodCallHandler(_channel, (call) async {
+        if (call.method == 'VideoOutputManager.Create') {
+          final handle = await native.handle;
+          final done = Completer<void>();
+          await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
+            _channel.name,
+            const StandardMethodCodec().encodeMethodCall(
+              MethodCall('VideoOutput.Resize', {
+                'handle': handle,
+                'id': 0,
+                'wid': 777,
+                'rect': const {'left': 0, 'top': 0, 'width': 1920, 'height': 1080},
+              }),
+            ),
+            (_) => done.complete(),
+          );
+          await done.future;
+          return true;
+        }
+        return null;
+      });
+    addTearDown(() async {
+      await native.dispose();
+      messenger.setMockMethodCallHandler(_channel, null);
+    });
+    final controller = await AndroidVideoController.create(
+      player,
+      const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec', useAndroidSurfaceView: true),
+    );
+    expect(controller.usesAndroidSurfaceView, isTrue);
+    expect(native.properties['wid'], '777');
+    expect(native.properties['android-surface-size'], '1920x1080');
+    expect(native.properties['vo'], 'mediacodec_embed');
+  });
+
+  test('339 early Resize (id=0) reconciles cleanly when Create falls back to SurfaceProducer', () async {
+    MediaKit.ensureInitialized();
+    final native = _RecordingNative();
+    final player = _Player(native);
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      ..setMockMethodCallHandler(_channel, (call) async {
+        if (call.method == 'VideoOutputManager.Create') {
+          final handle = await native.handle;
+          final done = Completer<void>();
+          await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
+            _channel.name,
+            const StandardMethodCodec().encodeMethodCall(
+              MethodCall('VideoOutput.Resize', {
+                'handle': handle,
+                'id': 0,
+                'wid': 888,
+                'rect': const {'left': 0, 'top': 0, 'width': 1280, 'height': 720},
+              }),
+            ),
+            (_) => done.complete(),
+          );
+          await done.future;
+          return false;
+        }
+        return null;
+      });
+    addTearDown(() async {
+      await native.dispose();
+      messenger.setMockMethodCallHandler(_channel, null);
+    });
+    final controller = await AndroidVideoController.create(
+      player,
+      const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec', useAndroidSurfaceView: true),
+    );
+    expect(controller.usesAndroidSurfaceView, isFalse);
+    expect(controller.rect.value, const Rect.fromLTWH(0, 0, 1280, 720));
+    expect(native.properties['wid'], '888');
+    expect(native.properties['android-surface-size'], '1280x720');
+    expect(native.properties['vo'], 'gpu');
+  });
 }

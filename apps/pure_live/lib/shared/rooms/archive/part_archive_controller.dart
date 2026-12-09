@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:live_core/live_core.dart';
 import 'package:live_media/live_media.dart';
@@ -321,6 +322,8 @@ class PartArchiveController<P extends ArchiveVideo, Q extends ArchiveQuality> ex
       await session.seek(target).timeout(const Duration(seconds: 10));
     } on Object catch (e) {
       if (_current(g) && serial == _seekSerial) {
+        _seekDeadline?.cancel();
+        _seekDeadline = null;
         _pending = null;
         error = e;
         notifyListeners();
@@ -330,11 +333,13 @@ class PartArchiveController<P extends ArchiveVideo, Q extends ArchiveQuality> ex
 
   void _changed(PlaybackState state) {
     if (_disposed) return;
+    final tolerance = Duration(milliseconds: math.max(2000, 1000 + (rate * 1000).round()));
     if (_pending case final at?
         when state.status == PlaybackStatus.completed ||
-            state.status != PlaybackStatus.opening && (state.position - at).abs() <= const Duration(seconds: 2)) {
+            state.status != PlaybackStatus.opening && (state.position - at).abs() <= tolerance) {
       _pending = null;
       _seekDeadline?.cancel();
+      _seekDeadline = null;
     }
     if (_ready &&
         !busy &&
