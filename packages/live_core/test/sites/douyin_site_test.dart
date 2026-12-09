@@ -636,7 +636,7 @@ void main() {
       expect(await clamped.site.searchRooms('x', pageSize: 999), hasLength(1));
     });
 
-    test('no matching partition is no results; a failing fallback is reported', () async {
+    test('336: guest login denial is not disguised as no matching rooms', () async {
       final noMatch = _replay([
         'S01-home',
         'S08-live-search-anon',
@@ -649,7 +649,41 @@ void main() {
           },
         ),
       ]);
-      expect(await noMatch.site.searchRooms(keyword), isEmpty);
+      await expectLater(noMatch.site.searchRooms(keyword), throwsA(isA<NeedsLogin>()));
+      expect(noMatch.http.requests, hasLength(4));
+    });
+
+    test('336: an answered direct empty search remains a genuine empty result', () async {
+      final live = Fixture.load('douyin', 'S08-live-search-anon').url;
+      final result = _replay([
+        'S01-home',
+        _fake(live.toString(), body: {'status_code': 0, 'data': <Object>[]}),
+        'S08-general-search-anon',
+        _fake(
+          Fixture.load('douyin', 'S08-partition-search').url.toString(),
+          body: {
+            'status_code': 0,
+            'data': {'SearchResult': <Object>[]},
+          },
+        ),
+      ]);
+      expect(await result.site.searchRooms(keyword), isEmpty);
+    });
+
+    test('empty fallback preserves a direct login refusal; a failing fallback is reported', () async {
+      final noMatch = _replay([
+        'S01-home',
+        'S08-live-search-anon',
+        'S08-general-search-anon',
+        _fake(
+          Fixture.load('douyin', 'S08-partition-search').url.toString(),
+          body: {
+            'status_code': 0,
+            'data': {'SearchResult': <Object>[]},
+          },
+        ),
+      ]);
+      await expectLater(noMatch.site.searchRooms(keyword), throwsA(isA<NeedsLogin>()));
       final failing = _replay([
         'S01-home',
         'S08-live-search-anon',

@@ -66,6 +66,42 @@ abstract class PlatformVideoController {
     return player.setVideoTrack(enabled ? VideoTrack.auto() : VideoTrack.no());
   }
 
+  /// Whether this controller renders via an Android native `SurfaceView`
+  /// underlay instead of a Flutter [Texture].
+  bool get usesAndroidSurfaceView => false;
+
+  /// Updates the active mpv `vo` driver while preserving lock serialization
+  /// with Surface attachment (used on Android for software-decode fallback).
+  Future<void> setVideoOutputDriver(String vo) async {}
+
+  Object? _surfaceViewportOwner;
+
+  /// A mounted slot takes ownership of this controller's one native viewport.
+  Object acquireSurfaceViewport() => _surfaceViewportOwner = Object();
+
+  /// Legacy unowned calls remain supported; slots always pass their token.
+  bool ownsSurfaceViewport(Object? owner) =>
+      owner == null || identical(owner, _surfaceViewportOwner);
+
+  /// Retiring an old slot never invalidates a replacement slot's token.
+  void releaseSurfaceViewport(Object owner) {
+    if (identical(owner, _surfaceViewportOwner)) _surfaceViewportOwner = null;
+  }
+
+  /// Native retirement invalidates all outstanding Flutter geometry callbacks.
+  void invalidateSurfaceViewport() => _surfaceViewportOwner = null;
+
+  /// Updates the native `SurfaceView` viewport rectangle in physical pixels.
+  Future<void> setSurfaceViewport({
+    required int left,
+    required int top,
+    required int width,
+    required int height,
+    bool visible = true,
+    bool mirrored = false,
+    Object? owner,
+  }) async {}
+
   /// A [Future] that completes when the first video frame has been rendered.
   Future<void> get waitUntilFirstFrameRendered =>
       waitUntilFirstFrameRenderedCompleter.future;
@@ -140,6 +176,15 @@ class VideoControllerConfiguration {
   /// Default: `true`
   final bool enableAndroidSurfaceProducer;
 
+  /// Whether to render via a native Android `SurfaceView` underlay behind a
+  /// transparent `FlutterSurfaceView` instead of Flutter's `TextureRegistry`.
+  ///
+  /// Enables direct HWC hardware overlay (`hwRender:1` / `DispLink`) on TV
+  /// SoCs such as MediaTek MT9655 when paired with `vo=mediacodec_embed`.
+  ///
+  /// Default: `false`
+  final bool useAndroidSurfaceView;
+
   /// Whether to attach `android.view.Surface` after video parameters are known.
   ///
   /// Default:
@@ -156,6 +201,7 @@ class VideoControllerConfiguration {
     this.scale = 1.0,
     this.enableHardwareAcceleration = true,
     this.enableAndroidSurfaceProducer = true,
+    this.useAndroidSurfaceView = false,
     this.androidAttachSurfaceAfterVideoParameters,
   });
 
@@ -168,6 +214,7 @@ class VideoControllerConfiguration {
     int? height,
     bool? enableHardwareAcceleration,
     bool? enableAndroidSurfaceProducer,
+    bool? useAndroidSurfaceView,
     bool? androidAttachSurfaceAfterVideoParameters,
   }) => VideoControllerConfiguration(
     vo: vo ?? this.vo,
@@ -179,6 +226,7 @@ class VideoControllerConfiguration {
         enableHardwareAcceleration ?? this.enableHardwareAcceleration,
     enableAndroidSurfaceProducer:
         enableAndroidSurfaceProducer ?? this.enableAndroidSurfaceProducer,
+    useAndroidSurfaceView: useAndroidSurfaceView ?? this.useAndroidSurfaceView,
     androidAttachSurfaceAfterVideoParameters:
         androidAttachSurfaceAfterVideoParameters ??
         this.androidAttachSurfaceAfterVideoParameters,

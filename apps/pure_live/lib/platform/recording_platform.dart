@@ -1,8 +1,9 @@
 import 'dart:async';
-import 'dart:developer';
+import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:ffmpeg_kit_extended_flutter/ffmpeg_kit_extended_flutter.dart' as kit;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_danmaku/live_danmaku.dart';
@@ -21,70 +22,225 @@ bool get platformHasFfmpeg => hasBundledFfmpeg(Platform.operatingSystem);
 bool hasBundledFfmpeg(String operatingSystem) =>
     const {'android', 'windows', 'linux', 'ios', 'macos'}.contains(operatingSystem);
 
+/// Minimal FFmpegKit session surface used by [FfmpegKitRunner], allowing
+/// deterministic lifecycle and concurrency tests without native libraries.
+@visibleForTesting
+abstract interface class FfmpegKitSessionAdapter {
+  /// Whether this session's native handle has already been released.
+  bool get isDisposed;
+
+  /// Registers the per-session log callback.
+  void setLogCallback(void Function(String message) callback);
+
+  /// Registers the per-session statistics callback.
+  void setStatisticsCallback(void Function(FfmpegStatistics statistics) callback);
+
+  /// Registers the per-session completion callback.
+  void setCompleteCallback(void Function(int returnCode) callback);
+
+  /// Executes the session asynchronously and resolves once FFmpegKit settles it.
+  Future<int> executeAsync();
+
+  /// Requests native cancellation of the session.
+  void cancel();
+
+  /// Releases the native session handle.
+  void dispose();
+}
+
+final class _NativeKitSessionAdapter implements FfmpegKitSessionAdapter {
+  new(this._session);
+
+  final kit.FFmpegSession _session;
+
+  @override
+  bool get isDisposed => _session.isDisposed;
+
+  @override
+  void setLogCallback(void Function(String message) callback) {
+    _session.setLogCallback((entry) => callback(entry.message));
+  }
+
+  @override
+  void setStatisticsCallback(void Function(FfmpegStatistics statistics) callback) {
+    _session.setStatisticsCallback(
+      (stats) => callback(
+        FfmpegStatistics(
+          time: stats.time,
+          size: stats.size,
+          bitrate: stats.bitrate,
+          speed: stats.speed,
+          videoFps: stats.videoFps,
+          videoFrame: stats.videoFrameNumber,
+        ),
+      ),
+    );
+  }
+
+  @override
+  void setCompleteCallback(void Function(int returnCode) callback) {
+    _session.setCompleteCallback((completed) {
+      if (completed.isDisposed) return;
+      try {
+        callback(completed.getReturnCode());
+      } on Object catch (error, stack) {
+        developer.log('FFmpeg return code read failed', name: 'FfmpegKitRunner', error: error, stackTrace: stack);
+      }
+    });
+  }
+
+  @override
+  Future<int> executeAsync() async {
+    final completed = await _session.executeAsync();
+    if (completed.isDisposed) return -1;
+    try {
+      return completed.getReturnCode();
+    } on Object {
+      return -1;
+    }
+  }
+
+  @override
+  void cancel() {
+    if (!_session.isDisposed) _session.cancel();
+  }
+
+  @override
+  void dispose() {
+    if (!_session.isDisposed) _session.dispose();
+  }
+}
+
 /// FFmpeg through FFmpegKit (3.x `FFmpegService` and `VideoProcessorService`
 /// used `ffmpeg_kit_extended_flutter` 0.6.2 the same way): a session from the
-/// argument list, log, statistics and completion callbacks, `cancel`.
+/// argument list, async log/statistics delivery, serialized teardown before a
+/// follow-up session starts, and deterministic native handle disposal.
 final class FfmpegKitRunner implements FfmpegRunner {
+  /// Creates the runner using the bundled FFmpegKit backend by default.
+  new({
+    @visibleForTesting Future<void> Function()? initialize,
+    @visibleForTesting FfmpegKitSessionAdapter Function(List<String> arguments)? createSession,
+    @visibleForTesting Duration? teardownTimeout,
+  }) : _initializeNative = initialize ?? kit.FFmpegKitExtended.initialize,
+       _createSession = createSession ?? _nativeSession,
+       _teardownTimeout = teardownTimeout ?? const Duration(seconds: 10);
+
+  static FfmpegKitSessionAdapter _nativeSession(List<String> arguments) =>
+      _NativeKitSessionAdapter(kit.FFmpegKit.createSessionFromArguments(arguments));
+
+  final Future<void> Function() _initializeNative;
+  final FfmpegKitSessionAdapter Function(List<String> arguments) _createSession;
+  final Duration _teardownTimeout;
+  final Set<Future<void>> _pendingTeardowns = {};
   Future<void>? _initialized;
 
-  Future<void> _initialize() =>
-      _initialized ??= kit.FFmpegKitExtended.initialize().catchError((Object error, StackTrace stack) {
-        _initialized = null;
-        Error.throwWithStackTrace(error, stack);
-      });
+  Future<void> _initialize() => _initialized ??= _initializeNative().catchError((Object error, StackTrace stack) {
+    _initialized = null;
+    Error.throwWithStackTrace(error, stack);
+  });
+
+  void _trackTeardown(Future<void> settled) {
+    if (!_pendingTeardowns.add(settled)) return;
+    unawaited(
+      settled.whenComplete(() {
+        _pendingTeardowns.remove(settled);
+      }),
+    );
+  }
+
+  Future<void> _awaitPendingTeardowns() async {
+    while (_pendingTeardowns.isNotEmpty) {
+      final pending = _pendingTeardowns.toList();
+      await Future.wait<void>(pending).timeout(_teardownTimeout, onTimeout: () => const []);
+      if (pending.every(_pendingTeardowns.contains)) break;
+    }
+  }
 
   @override
   Future<FfmpegExecution> start(List<String> arguments) async {
     await _initialize();
-    final execution = _KitExecution();
-    final session = kit.FFmpegKit.createSessionFromArguments(arguments);
-    execution.session = session;
+    await _awaitPendingTeardowns();
+    final session = _createSession(arguments);
+    final execution = _KitExecution(session, _trackTeardown);
     session
-      ..setLogCallback((entry) => execution.log(entry.message))
-      ..setStatisticsCallback(
-        (stats) => execution.statistic(
-          FfmpegStatistics(
-            time: stats.time,
-            size: stats.size,
-            bitrate: stats.bitrate,
-            speed: stats.speed,
-            videoFps: stats.videoFps,
-            videoFrame: stats.videoFrameNumber,
-          ),
-        ),
-      )
-      ..setCompleteCallback((completed) => execution.finish(completed.getReturnCode()));
-    unawaited(
-      session.executeAsync().then<void>((_) {}).catchError((Object error, StackTrace stack) {
-        log('FFmpeg failed before completion', name: 'FfmpegKitRunner', error: error, stackTrace: stack);
-        execution
-          ..log('FFmpeg execution failed: $error')
-          ..finish(-1);
-      }),
-    );
+      ..setLogCallback(execution.addLog)
+      ..setStatisticsCallback(execution.addStatistic)
+      ..setCompleteCallback(execution.recordReturnCode);
+    unawaited(_drive(execution, session));
     return execution;
+  }
+
+  Future<void> _drive(_KitExecution execution, FfmpegKitSessionAdapter session) async {
+    int code;
+    try {
+      final settledCode = await session.executeAsync();
+      code = execution.recordedReturnCode ?? settledCode;
+    } on kit.SessionCancelledException {
+      code = kit.ReturnCode.cancel.value;
+    } on Object catch (error, stack) {
+      developer.log('FFmpeg failed before completion', name: 'FfmpegKitRunner', error: error, stackTrace: stack);
+      execution.addLog('FFmpeg execution failed: $error');
+      code = -1;
+    }
+    await execution.finish(code);
   }
 }
 
 final class _KitExecution implements FfmpegExecution {
-  final _logs = StreamController<String>.broadcast(sync: true);
-  final _statistics = StreamController<FfmpegStatistics>.broadcast(sync: true);
+  new(this._session, this._onTeardownStarted);
+
+  final void Function(Future<void> settled) _onTeardownStarted;
+  // Async broadcast streams prevent native FFmpegKit callbacks from
+  // re-entering Dart recorder/UI state synchronously mid-cancel.
+  final _logs = StreamController<String>.broadcast();
+  final _statistics = StreamController<FfmpegStatistics>.broadcast();
   final _exit = Completer<int>();
-  kit.FFmpegSession? session;
+  final _settled = Completer<void>();
+  FfmpegKitSessionAdapter? _session;
+  int? _recordedReturnCode;
+  bool _cancelled = false;
+  bool _finishing = false;
 
-  void log(String line) {
-    if (!_logs.isClosed) _logs.add(line);
+  int? get recordedReturnCode => _recordedReturnCode;
+
+  void addLog(String line) {
+    if (_finishing || _logs.isClosed) return;
+    _logs.add(line);
   }
 
-  void statistic(FfmpegStatistics value) {
-    if (!_statistics.isClosed) _statistics.add(value);
+  void addStatistic(FfmpegStatistics value) {
+    if (_finishing || _statistics.isClosed) return;
+    _statistics.add(value);
   }
 
-  void finish(int code) {
-    if (_exit.isCompleted) return;
-    _exit.complete(code);
-    unawaited(_logs.close());
-    unawaited(_statistics.close());
+  void recordReturnCode(int code) {
+    _recordedReturnCode ??= code;
+    _onTeardownStarted(_settled.future);
+  }
+
+  Future<void> finish(int code) async {
+    if (_finishing) return;
+    _finishing = true;
+    _onTeardownStarted(_settled.future);
+    try {
+      if (!_logs.isClosed) await _logs.close();
+      if (!_statistics.isClosed) await _statistics.close();
+      // Let queued native listener callbacks and async stream deliveries drain
+      // before disposing the native session handle and completing exitCode.
+      await Future<void>.delayed(Duration.zero);
+    } finally {
+      final current = _session;
+      _session = null;
+      if (current != null && !current.isDisposed) {
+        try {
+          current.dispose();
+        } on Object catch (error, stack) {
+          developer.log('FFmpeg session dispose failed', name: 'FfmpegKitRunner', error: error, stackTrace: stack);
+        }
+      }
+      if (!_exit.isCompleted) _exit.complete(code);
+      if (!_settled.isCompleted) _settled.complete();
+    }
   }
 
   @override
@@ -98,11 +254,15 @@ final class _KitExecution implements FfmpegExecution {
 
   @override
   void cancel() {
-    if (_exit.isCompleted) return;
+    if (_cancelled || _finishing || _exit.isCompleted) return;
+    _cancelled = true;
+    _onTeardownStarted(_settled.future);
+    final current = _session;
+    if (current == null || current.isDisposed) return;
     try {
-      session?.cancel();
+      current.cancel();
     } on Object catch (error) {
-      log('FFmpeg cancel failed: $error');
+      addLog('FFmpeg cancel failed: $error');
     }
   }
 }
@@ -140,7 +300,7 @@ final class RecordCaBundle {
       }
       _path = target.path;
     } on Object catch (error, stack) {
-      log('CA bundle unavailable', name: 'RecordCaBundle', error: error, stackTrace: stack);
+      developer.log('CA bundle unavailable', name: 'RecordCaBundle', error: error, stackTrace: stack);
     }
   }
 
@@ -258,7 +418,7 @@ final class AndroidRecordKeepAlive implements RecordingKeepAlive {
     try {
       await _channel.invokeMethod<void>('update', words);
     } on PlatformException catch (error) {
-      log('Recording notification update failed: ${error.message}', name: 'RecordKeepAlive');
+      developer.log('Recording notification update failed: ${error.message}', name: 'RecordKeepAlive');
     } on MissingPluginException {
       // A build without the native side.
     }
@@ -269,7 +429,7 @@ final class AndroidRecordKeepAlive implements RecordingKeepAlive {
     try {
       await _channel.invokeMethod<void>('alert', {...?extra?.call(), 'id': id, 'title': title, 'text': text});
     } on PlatformException catch (error) {
-      log('Recording reminder failed: ${error.message}', name: 'RecordKeepAlive');
+      developer.log('Recording reminder failed: ${error.message}', name: 'RecordKeepAlive');
     } on MissingPluginException {
       // A build without the native side.
     }
@@ -346,8 +506,15 @@ final class AndroidRecordKeepAlive implements RecordingKeepAlive {
     } on PlatformException catch (error) {
       _applied = null;
       if (active) _interruption = 'start_failed';
-      log('Recording service ${active ? 'start' : 'stop'} failed: ${error.message}', name: 'RecordKeepAlive');
+      developer.log('Recording service ${active ? 'start' : 'stop'} failed: ${error.message}', name: 'RecordKeepAlive');
       if (!active) _applied = false;
+    } on MissingPluginException {
+      if (active) {
+        _applied = null;
+        _interruption = 'start_failed';
+      } else {
+        _applied = false;
+      }
     }
   }
 
@@ -385,7 +552,7 @@ Future<bool> androidStorageAccess(
   try {
     await _recorderChannel.invokeMethod<bool>('requestStorage');
   } on PlatformException catch (error) {
-    log('Storage permission request failed: ${error.message}', name: 'RecordStorage');
+    developer.log('Storage permission request failed: ${error.message}', name: 'RecordStorage');
   } on MissingPluginException {
     return false;
   }

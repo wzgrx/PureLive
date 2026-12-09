@@ -59,6 +59,41 @@ void main() {
       expect(stats.hardwareInterop, isNull, reason: 'copy decode does not require GPU interop');
     });
 
+    test('interop accepts a bounded native driver list without replacing actual decoding with its request', () async {
+      final stats = await readPlaybackStats(
+        (name) async => switch (name) {
+          'hwdec-current' => 'no',
+          'hwdec' => 'vulkan-copy',
+          'hwdec-interop' => ' VAAPI-EGL , drmprime ',
+          _ => '',
+        },
+      );
+      expect(stats.hardwareInterop, 'vaapi-egl,drmprime');
+      expect(stats.hardwareDecoder, 'no');
+      expect(stats.requestedHardwareDecoder, 'vulkan-copy');
+    });
+
+    test('interop refuses empty items, controls, paths, URLs and oversized native lists', () async {
+      final values = [
+        '',
+        'a,,b',
+        ',a',
+        'a,',
+        'a,https://example.invalid/private',
+        'a,/home/private/driver',
+        'a,b\nunsafe',
+        'a,b\tunsafe',
+        'a,b\u007funsafe',
+        List.filled(9, 'a').join(','),
+        List.filled(65, 'a').join(),
+        List.filled(8, List.filled(64, 'a').join()).join(','),
+      ];
+      for (final value in values) {
+        final stats = await readPlaybackStats((name) async => name == 'hwdec-interop' ? value : '');
+        expect(stats.hardwareInterop, isNull);
+      }
+    });
+
     test('a missing, blank, malformed or failed property is null', () async {
       final stats = await readPlaybackStats((property) async {
         if (property == 'video-params/w') throw StateError('no native player');
@@ -150,6 +185,62 @@ void main() {
       expect(stats.width, isNull);
       expect(stats.encoder, isNull);
       expect(stats.mpvVersion, isNull);
+    });
+
+    test('issue300: parses comma-separated hwdec requests, current-vo, gpu-context and fallback status', () async {
+      final zeroCopy = await readPlaybackStats(
+        (name) async => switch (name) {
+          'current-vo' => 'libmpv',
+          'gpu-context' => 'wayland',
+          'hwdec-current' => 'vaapi',
+          'hwdec' => 'vaapi,auto-copy',
+          'hwdec-interop' => 'vaapi-egl',
+          _ => '',
+        },
+      );
+      expect(zeroCopy.videoOutput, 'libmpv');
+      expect(zeroCopy.gpuContext, 'wayland');
+      expect(zeroCopy.hardwareDecoder, 'vaapi');
+      expect(zeroCopy.requestedHardwareDecoder, 'vaapi,auto-copy');
+      expect(zeroCopy.hardwareDecodeStatus, HardwareDecodeStatus.zeroCopy);
+      expect(
+        zeroCopy.hardwareDiagnosticSummary,
+        'vo=libmpv gpu-context=wayland hwdec=vaapi requested=vaapi,auto-copy interop=vaapi-egl',
+      );
+
+      final copyBack = await readPlaybackStats(
+        (name) async => switch (name) {
+          'vo' => 'libmpv',
+          'hwdec-current' => 'vaapi-copy',
+          'hwdec' => 'vaapi,vaapi-copy',
+          _ => '',
+        },
+      );
+      expect(copyBack.videoOutput, 'libmpv', reason: 'falls back to vo when current-vo is empty');
+      expect(copyBack.hardwareDecodeStatus, HardwareDecodeStatus.copy);
+
+      final fallback = await readPlaybackStats(
+        (name) async => switch (name) {
+          'current-vo' => 'gpu-next',
+          'gpu-context' => 'waylandvk',
+          'hwdec-current' => 'no',
+          'hwdec' => 'vaapi,auto-copy',
+          _ => '',
+        },
+      );
+      expect(fallback.hardwareDecodeStatus, HardwareDecodeStatus.fallbackToSoftware);
+      expect(fallback.hardwareDiagnosticSummary, contains('fallback=software'));
+
+      final explicitSw = await readPlaybackStats(
+        (name) async => switch (name) {
+          'hwdec-current' => 'no',
+          'hwdec' => 'no',
+          _ => '',
+        },
+      );
+      expect(explicitSw.hardwareDecodeStatus, HardwareDecodeStatus.software);
+      expect(const PlaybackStats().hardwareDecodeStatus, HardwareDecodeStatus.unknown);
+      expect(const PlaybackStats().hardwareDiagnosticSummary, isNull);
     });
   });
 }

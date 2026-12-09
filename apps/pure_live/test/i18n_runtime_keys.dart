@@ -10,6 +10,7 @@ import 'package:live_ui/live_ui.dart';
 import 'package:pure_live/app/app_log.dart';
 import 'package:pure_live/features/live_play/local_interaction/logic/local_catalog.dart';
 import 'package:pure_live/features/live_play/logic/room_layout.dart';
+import 'package:pure_live/features/multiview/logic/multiview_overlay.dart';
 import 'package:pure_live/features/search/search_capability.dart';
 import 'package:pure_live/features/settings/settings_catalog.dart';
 import 'package:pure_live/features/settings/settings_editors.dart';
@@ -51,6 +52,43 @@ List<RuntimeKeyRule> runtimeKeyRules() {
       if (key(pack) != generic) key(pack),
   };
   return [
+    (
+      template: 'room_list_order_*',
+      keys: [for (final order in RoomListOrder.values) 'room_list_order_${order.name}'],
+      optional: false,
+    ),
+    (
+      template: 'room_live_policy_*',
+      keys: [for (final order in RoomLiveOpenOrder.values) 'room_live_policy_${order.name}'],
+      optional: false,
+    ),
+    (
+      template: 'watch_journal_*',
+      keys: [for (final kind in WatchJournalKind.values) 'watch_journal_${kind.name}'],
+      optional: false,
+    ),
+    (
+      template: 'watch_journal_reason_*',
+      keys: [for (final reason in WatchStopReason.values) 'watch_journal_reason_${reason.name}'],
+      optional: false,
+    ),
+    (
+      template: 'watch_journal_period_*',
+      keys: [for (final period in WatchJournalPeriod.values) 'watch_journal_period_${period.name}'],
+      optional: false,
+    ),
+    (
+      template: 'multiview_overlay_preset_*',
+      keys: [
+        for (final id in const ['singleCorner', 'fourCorners', 'fivePoints', 'custom']) 'multiview_overlay_preset_$id',
+      ],
+      optional: false,
+    ),
+    (
+      template: 'multiview_overlay_*',
+      keys: [for (final shape in MultiviewOverlayShape.values) 'multiview_overlay_${shape.name}'],
+      optional: false,
+    ),
     (
       template: 'multiview_chrome_*',
       keys: [
@@ -246,6 +284,10 @@ const notTranslationKeyTemplates = {
 /// key that loses its last use must be added here (or deleted with the
 /// maintainer's consent, D-024); one that is used again must leave.
 const keptUnusedKeys = {
+  // The stored GitHub source preference remains import-compatible; its
+  // former toggle labels are intentionally retained from 3.x (D-024).
+  'use_github_origin_for_updates',
+  'use_github_origin_for_updates_desc',
   // A16.2: the room menu says "在新窗口打开" (open_in_new_window) now.
   'open_room_in_new_window',
   // D08.3: the panel's coin row ("本地体验币 +500 …") moved into the

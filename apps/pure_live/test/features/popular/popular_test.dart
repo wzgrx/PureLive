@@ -207,6 +207,33 @@ Future<void> _waitForRealImage(WidgetTester tester, bool Function() condition, S
 }
 
 void main() {
+  testWidgets('issue321: popular batch preview snapshots only the active platform without following', (tester) async {
+    final services = await _pump(tester, {
+      SiteIds.huya: _FakeSite(SiteIds.huya, [
+        [_room(SiteIds.huya, 21)],
+      ]),
+      SiteIds.bilibili: _FakeSite(SiteIds.bilibili, [
+        [_room(SiteIds.bilibili, 11)],
+      ]),
+    }, prefer: SiteIds.huya);
+    try {
+      await tester.tap(find.byKey(const ValueKey('popular-batch-follows')));
+      await tester.pumpAndSettle();
+      await tester.tap(findWords('选择本页房间'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('follow-batch-source-pick-huya:21')), findsOneWidget);
+      expect(find.byKey(const ValueKey('follow-batch-source-pick-bilibili:11')), findsNothing);
+      expect(await tester.runAsync(services.store.follows.all), isEmpty);
+      await tester.tap(find.byType(DialogCancelButton));
+      await tester.pumpAndSettle();
+      expect(await tester.runAsync(services.store.follows.all), isEmpty);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    }
+  });
+
   final toasts = _toasts;
   setUp(toasts.clear);
 

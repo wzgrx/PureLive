@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:nativeapi/nativeapi.dart' as native;
+import 'package:pure_live/app/desktop/normal_close_port.dart';
 import 'package:window_manager/window_manager.dart';
 
 export 'package:window_manager/window_manager.dart' show DragToResizeArea, TitleBarStyle;
@@ -93,13 +94,35 @@ final class AppWindowApi {
     FutureOr<native.Window?> Function()? resolve,
     native.ListenerId Function(FutureOr<void> Function(native.WindowEvent))? listen,
     void Function(native.ListenerId)? unlisten,
+    Future<void> Function()? nextFullscreenEvent,
+    bool? deferNativeFullscreen,
+    NormalClosePort Function()? normalClosePort,
   }) : _resolve = resolve ?? _resolveHostWindow,
        _listen = listen ?? native.WindowManager.instance.addListener,
-       _unlisten = unlisten ?? native.WindowManager.instance.removeListener;
+       _unlisten = unlisten ?? native.WindowManager.instance.removeListener,
+       _nextFullscreenEvent = nextFullscreenEvent ?? _nextFullscreenEventTurn,
+       _deferNativeFullscreen = deferNativeFullscreen ?? Platform.isWindows,
+       _normalCloseFactory = normalClosePort ?? (Platform.isWindows ? NormalClosePort.new : null);
 
   final FutureOr<native.Window?> Function() _resolve;
   final native.ListenerId Function(FutureOr<void> Function(native.WindowEvent)) _listen;
   final void Function(native.ListenerId) _unlisten;
+  final Future<void> Function() _nextFullscreenEvent;
+  final bool _deferNativeFullscreen;
+  final NormalClosePort Function()? _normalCloseFactory;
+  NormalClosePort? _normalClosePort;
+  bool _normalCloseReady = false;
+  bool _normalCloseWasInstalled = false;
+  Future<void> _fullscreenTail = Future<void>.value();
+  int _windowGeneration = 0;
+
+  // A Timer event, rather than a microtask in the engine's current frame.
+  static Future<void> _nextFullscreenEventTurn() => Future<void>.delayed(Duration.zero);
+
+  void _retirePendingFullscreen() {
+    _windowGeneration++;
+    _fullscreenTail = Future<void>.value();
+  }
 
   static Future<native.Window?> _resolveHostWindow() async {
     if (!Platform.isWindows) return native.WindowManager.instance.getCurrent();
@@ -135,6 +158,9 @@ final class AppWindowApi {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
     _window = window;
+    _normalCloseReady = false;
+    _normalCloseWasInstalled = false;
+    _windowGeneration++;
     _maximized = window!.isMaximized;
     _nativeListener ??= _listen(_event);
   }
@@ -147,6 +173,9 @@ final class AppWindowApi {
     if (_window?.id != event.windowId) return;
     switch (event) {
       case native.WindowCloseRequestedEvent(:final request):
+        // The app-owned HWND barrier, rather than a required/non-cancelable
+        // nativeapi observation, owns Windows normal-close decisions once ready.
+        if (_normalCloseReady) return;
         if (_preventClose && !_destroying) {
           request.cancel();
           _notify((listener) => listener.onWindowClose());
@@ -178,6 +207,12 @@ final class AppWindowApi {
       case native.WindowMovedEvent():
         _notify((listener) => listener.onWindowMoved());
       case native.WindowClosedEvent():
+        _normalCloseReady = false;
+        _destroying = false;
+        _normalClosePort?.hostClosed();
+        _normalClosePort?.dispose();
+        _normalClosePort = null;
+        _retirePendingFullscreen();
         _settled?.cancel();
         final listener = _nativeListener;
         if (listener != null) _unlisten(listener);
@@ -217,11 +252,38 @@ final class AppWindowApi {
   /// Lets PureLive's close confirmation decide whether this window exits.
   Future<void> setPreventClose(bool value) async => _preventClose = value;
 
-  /// Closes through the native event-voting API after app approval.
+  /// Arms the Windows host barrier only after the shell decision owner exists.
+  /// Before this handshake, startup/error windows keep their prior close policy.
+  Future<void> enableNormalClose(Future<void> Function() onClose) async {
+    final factory = _normalCloseFactory;
+    if (factory == null) return;
+    final window = _target;
+    final generation = _windowGeneration;
+    final port = _normalClosePort ??= factory();
+    await port.initialize(onClose);
+    if (!identical(window, _window) || generation != _windowGeneration || !identical(port, _normalClosePort)) {
+      port.dispose();
+      throw StateError('The desktop host retired before close readiness');
+    }
+    _normalCloseReady = true;
+    _normalCloseWasInstalled = true;
+  }
+
+  /// Closes only after app approval. A ready Windows host uses its own token
+  /// barrier; other platforms retain the native event-voting API.
+
   Future<void> destroy() async {
+    _retirePendingFullscreen();
     _destroying = true;
     try {
-      if (!_target.close()) _destroying = false;
+      if (_normalCloseWasInstalled) {
+        final port = _normalClosePort;
+        if (!_normalCloseReady || port == null || !port.isReady || !await port.approveExit()) {
+          throw StateError('The desktop host refused the close approval');
+        }
+      } else if (!_target.close()) {
+        throw StateError('The desktop host window refused to close');
+      }
     } on Object {
       _destroying = false;
       rethrow;
@@ -273,7 +335,26 @@ final class AppWindowApi {
   Future<bool> isFullScreen() async => _target.isFullScreen;
 
   /// Changes native fullscreen, keeping the same Flutter window.
-  Future<void> setFullScreen(bool value) async => _target.isFullScreen = value;
+  Future<void> setFullScreen(bool value) async {
+    final window = _target;
+    if (!_deferNativeFullscreen) {
+      window.isFullScreen = value;
+      return;
+    }
+    if (_destroying) throw StateError('The desktop host window is retiring');
+    final generation = _windowGeneration;
+    final operation = _fullscreenTail.then<void>((_) async {
+      await _nextFullscreenEvent();
+      if (generation != _windowGeneration || !identical(window, _window)) {
+        throw StateError('The desktop host window retired before fullscreen was applied');
+      }
+      window.isFullScreen = value;
+    });
+    // This private tail recovers only to admit the next request. Each caller's
+    // own Future still receives its native error or explicit retirement error.
+    _fullscreenTail = operation.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    await operation;
+  }
 
   /// Whether the native host stays above ordinary windows.
   Future<bool> isAlwaysOnTop() async => _target.isAlwaysOnTop;

@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 
+#include <dwmapi.h>
 #include <cstdint>
 #include "uninstall_shutdown.h"
 
@@ -13,8 +14,6 @@
 
 namespace {
 constexpr UINT kStartupFrame = WM_APP + 0x251;
-constexpr UINT_PTR kStartupRecoveryTimer = 0x504C;
-constexpr int kStartupRecoveryAttempts = 5;
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -46,6 +45,67 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+
+  normal_close_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "pure_live/window_close",
+          &flutter::StandardMethodCodec::GetInstance());
+  normal_close_barrier_ = std::make_unique<NormalCloseBarrier>(
+      GetHandle(), [this](NormalCloseBarrier::Token token) {
+        if (flutter_controller_destroying_ || !normal_close_channel_) return;
+        flutter::EncodableMap args;
+        args[flutter::EncodableValue("generation")] = flutter::EncodableValue(token.generation);
+        args[flutter::EncodableValue("ticket")] = flutter::EncodableValue(token.ticket);
+        normal_close_channel_->InvokeMethod("closeRequested",
+            std::make_unique<flutter::EncodableValue>(args));
+      }, [this]() { return DestroyWindow(GetHandle()) != FALSE; });
+  normal_close_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (!normal_close_barrier_ || flutter_controller_destroying_) {
+      result->Error("closed", "The owned desktop window is no longer available");
+      return;
+    }
+    const auto owner = normal_close_barrier_->generation();
+    if (call.method_name() == "getOwner") {
+      flutter::EncodableMap value;
+      value[flutter::EncodableValue("generation")] = flutter::EncodableValue(owner);
+      result->Success(flutter::EncodableValue(value));
+      return;
+    }
+    const auto* args = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+    auto number = [args](const char* key) -> int64_t {
+      if (!args) return 0;
+      const auto it = args->find(flutter::EncodableValue(key));
+      if (it == args->end()) return 0;
+      if (const auto* n = std::get_if<int64_t>(&it->second)) return *n;
+      if (const auto* n = std::get_if<int32_t>(&it->second)) return *n;
+      return 0;
+    };
+    const auto generation = number("generation");
+    if (call.method_name() == "ready") {
+      result->Success(flutter::EncodableValue(normal_close_barrier_->Ready(generation)));
+    } else if (call.method_name() == "reserveApprovedExit") {
+      const auto token = normal_close_barrier_->Reserve(generation);
+      if (!token.ticket) { result->Error("retired", "The desktop window owner is not ready"); return; }
+      flutter::EncodableMap value;
+      value[flutter::EncodableValue("generation")] = flutter::EncodableValue(token.generation);
+      value[flutter::EncodableValue("ticket")] = flutter::EncodableValue(token.ticket);
+      result->Success(flutter::EncodableValue(value));
+    } else if (call.method_name() == "release") {
+      result->Success(flutter::EncodableValue(normal_close_barrier_->Release({generation, number("ticket")})));
+    } else if (call.method_name() == "approve") {
+      // Keep the reply independent of this/controller lifetime. Success tears
+      // down its messenger; only a failed native destroy may send an error.
+      auto reply = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
+      const bool queued = normal_close_barrier_->Approve(
+          {generation, number("ticket")}, [reply](DWORD error) {
+            reply->Error("close_failed", "The owned desktop window could not close",
+                         flutter::EncodableValue(static_cast<int64_t>(error)));
+          });
+      if (!queued) reply->Success(flutter::EncodableValue(false));
+    } else {
+      result->NotImplemented();
+    }
+  });
 
   display_mode_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
@@ -92,6 +152,64 @@ bool FlutterWindow::OnCreate() {
   });
 
 
+  startup_callback_ = std::make_shared<StartupCallback>();
+  startup_callback_->window = GetHandle();
+  startup_recovery_ = std::make_unique<StartupSurfaceRecovery>(
+      StartupSurfaceRecovery::Callbacks{
+          []() { return GetTickCount64(); },
+          [this]() {
+            const HWND parent = GetHandle();
+            return parent != nullptr && IsWindowVisible(parent) &&
+                   !IsIconic(parent);
+          },
+          [this](int* width, int* height) {
+            const HWND parent = GetHandle();
+            RECT bounds{};
+            if (!parent || !GetClientRect(parent, &bounds)) return false;
+            *width = bounds.right - bounds.left;
+            *height = bounds.bottom - bounds.top;
+            return true;
+          },
+          [this](int width, int height) {
+            if (!flutter_controller_ || flutter_controller_destroying_) return;
+            const HWND child = flutter_controller_->view()->GetNativeWindow();
+            if (!child) return;
+            constexpr UINT flags =
+                SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER;
+            SetWindowPos(child, nullptr, 0, 0, width, height, flags);
+          },
+          [this]() {
+            const HWND parent = GetHandle();
+            if (!parent || flutter_controller_destroying_) return;
+            SetWindowPos(parent, nullptr, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                             SWP_NOOWNERZORDER | SWP_NOACTIVATE |
+                             SWP_FRAMECHANGED);
+            RedrawWindow(parent, nullptr, nullptr,
+                         RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+            DwmFlush();
+          },
+          [this]() {
+            if (flutter_controller_ && !flutter_controller_destroying_) {
+              flutter_controller_->ForceRedraw();
+            }
+          },
+          [this]() { ArmStartupNextFrameCallback(); },
+          [this]() {
+            if (!flutter_controller_destroying_) Show();
+          },
+          [this](UINT_PTR timer_id, UINT delay_ms) {
+            const HWND parent = GetHandle();
+            if (parent && !flutter_controller_destroying_) {
+              SetTimer(parent, timer_id, delay_ms, nullptr);
+            }
+          },
+          [this](UINT_PTR timer_id) {
+            const HWND parent = GetHandle();
+            if (parent) KillTimer(parent, timer_id);
+          },
+      });
+
   startup_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "pure_live/window_startup",
@@ -108,31 +226,44 @@ bool FlutterWindow::OnCreate() {
       DispatchUninstallShutdown();
       return;
     }
-    if (call.method_name() != "layoutReady" && call.method_name() != "contentReady") {
-      result->NotImplemented();
-      return;
-    }
-    bool& ready = call.method_name() == "layoutReady"
-        ? startup_layout_ready_ : startup_content_ready_;
-    if (ready) {
+    if (call.method_name() == "layoutReady") {
+      if (startup_recovery_) startup_recovery_->OnLayoutReady();
       result->Success();
       return;
     }
-    ready = true;
-    startup_recovery_attempts_ = 0;
-    startup_recovery_started_ = false;
-    StartStartupRecovery();
-    result->Success();
-  });
-  startup_callback_ = std::make_shared<StartupCallback>();
-  startup_callback_->window = GetHandle();
-  const std::weak_ptr<StartupCallback> callback = startup_callback_;
-  flutter_controller_->engine()->SetNextFrameCallback([callback]() {
-    if (auto state = callback.lock(); state && state->window) {
-      PostMessage(state->window, kStartupFrame, 0, 0);
+    if (call.method_name() == "appMounted") {
+      bool splash_enabled = false;
+      if (const auto* args = call.arguments()
+                                 ? std::get_if<flutter::EncodableMap>(
+                                       call.arguments())
+                                 : nullptr) {
+        const auto it = args->find(flutter::EncodableValue("splash"));
+        if (it != args->end()) {
+          if (const auto* value = std::get_if<bool>(&it->second)) {
+            splash_enabled = *value;
+          }
+        }
+      }
+      if (startup_recovery_) startup_recovery_->OnAppMounted(splash_enabled);
+      result->Success();
+      return;
     }
+    if (call.method_name() == "firstFrameRasterized") {
+      if (startup_recovery_) startup_recovery_->OnFirstFrameRasterized();
+      result->Success();
+      return;
+    }
+    if (call.method_name() == "contentReady") {
+      if (startup_recovery_) startup_recovery_->OnContentReady();
+      result->Success();
+      return;
+    }
+    result->NotImplemented();
   });
-  flutter_controller_->ForceRedraw();
+  // Arm the initial frame callback without forcing a premature redraw on the
+  // hidden 1280x720 window before DesktopShell.start() configures the HWND and
+  // runApp() mounts widgets.
+  ArmStartupNextFrameCallback();
 
   return true;
 }
@@ -143,10 +274,16 @@ void FlutterWindow::OnDestroy() {
   // the wrapper still exists but its internal view is null, so forwarding the
   // re-entrant message would crash in FlutterWindowsView::GetEngine().
   flutter_controller_destroying_ = true;
-  KillTimer(GetHandle(), kStartupRecoveryTimer);
+  if (startup_recovery_) startup_recovery_->Dispose();
+  KillTimer(GetHandle(), StartupSurfaceRecovery::kCheckTimerId);
+  KillTimer(GetHandle(), StartupSurfaceRecovery::kRestoreTimerId);
   if (startup_callback_) startup_callback_->window = nullptr;
   startup_callback_.reset();
+  if (normal_close_barrier_) normal_close_barrier_->Invalidate();
+  normal_close_channel_.reset();
+  // Keep the invalidated policy alive until the active WndProc returns.
   startup_channel_.reset();
+  startup_recovery_.reset();
   playback_keyboard_channel_.reset();
   playback_keyboard_.reset();
   display_mode_channel_.reset();
@@ -176,18 +313,26 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     DispatchUninstallShutdown();
     return 0;
   }
+  if (normal_close_barrier_ &&
+      normal_close_barrier_->Handle(hwnd, message, wparam, lparam)) return 0;
   if (message == kStartupFrame) {
-    if (flutter_controller_destroying_) return 0;
-    startup_frame_seen_ = true;
-    // The Dart shell owns normal show/focus/maximize. A preparation failure
-    // still needs to show its error page before the shell has been started.
-    if (!startup_layout_ready_) Show();
-    StartStartupRecovery();
-    RecoverStartupSurface();
+    if (!flutter_controller_destroying_ && startup_recovery_) {
+      startup_recovery_->OnNativeFrame();
+    }
     return 0;
   }
-  if (message == WM_TIMER && wparam == kStartupRecoveryTimer) {
-    RecoverStartupSurface();
+  if (message == WM_TIMER &&
+      wparam == StartupSurfaceRecovery::kCheckTimerId) {
+    if (!flutter_controller_destroying_ && startup_recovery_) {
+      startup_recovery_->OnCheckTimer();
+    }
+    return 0;
+  }
+  if (message == WM_TIMER &&
+      wparam == StartupSurfaceRecovery::kRestoreTimerId) {
+    if (!flutter_controller_destroying_ && startup_recovery_) {
+      startup_recovery_->OnRestoreTimer();
+    }
     return 0;
   }
   if (message == WM_MOVE || message == WM_DISPLAYCHANGE ||
@@ -223,52 +368,17 @@ void FlutterWindow::DispatchUninstallShutdown() {
   startup_channel_->InvokeMethod("shutdownForUninstall", nullptr);
 }
 
-void FlutterWindow::StartStartupRecovery() {
-  if (startup_recovery_started_ || flutter_controller_destroying_) return;
-  // Layout/content notifications share an absolute cutoff; repeated messages
-  // cannot extend startup repair indefinitely or alter normal window geometry.
-  if (startup_recovery_deadline_ == 0) {
-    startup_recovery_deadline_ = GetTickCount64() + 30000;
-  }
-  if (GetTickCount64() >= startup_recovery_deadline_) return;
-  startup_recovery_started_ = true;
-  SetTimer(GetHandle(), kStartupRecoveryTimer, 1000, nullptr);
-}
-
-void FlutterWindow::RecoverStartupSurface() {
-  if (!flutter_controller_ || flutter_controller_destroying_) return;
-  // Bounded startup recovery only; later resizes belong to the normal runner.
-  if (startup_recovery_attempts_ >= kStartupRecoveryAttempts ||
-      GetTickCount64() >= startup_recovery_deadline_) {
-    KillTimer(GetHandle(), kStartupRecoveryTimer);
+void FlutterWindow::ArmStartupNextFrameCallback() {
+  if (!flutter_controller_ || !flutter_controller_->engine() ||
+      flutter_controller_destroying_ || !startup_callback_) {
     return;
   }
-  const HWND parent = GetHandle();
-  if (!IsWindowVisible(parent) || IsIconic(parent)) return;
-  RECT bounds{};
-  if (!GetClientRect(parent, &bounds)) return;
-  const int width = bounds.right - bounds.left;
-  const int height = bounds.bottom - bounds.top;
-  if (width < 2 || height < 2) return;
-  if (++startup_recovery_attempts_ == kStartupRecoveryAttempts) {
-    KillTimer(parent, kStartupRecoveryTimer);
-  }
-  const HWND child = flutter_controller_->view()->GetNativeWindow();
-  // ForceRedraw alone cannot repair an in-flight surface resize. Reissue a
-  // real child-size transition, then restore the exact current client bounds.
-  // The top-level size, monitor, DPI, activation and maximized state stay owned
-  // by window_manager. Inspired by rustdesk/rustdesk PR #15717's child refresh.
-  constexpr UINT flags = SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER;
-  SetWindowPos(child, nullptr, 0, 0, width - 1, height, flags);
-  SetWindowPos(child, nullptr, 0, 0, width, height, flags);
-  flutter_controller_->ForceRedraw();
-  // The first native frame can still be the loading skeleton. Keep one
-  // scheduled resync after it so a pending initial surface resize cannot
-  // strand the first content frame. Recovery remains bounded to startup.
-  if (startup_frame_seen_ && startup_recovery_attempts_ >= 2) {
-    startup_recovery_attempts_ = kStartupRecoveryAttempts;
-    KillTimer(parent, kStartupRecoveryTimer);
-  }
+  const std::weak_ptr<StartupCallback> callback = startup_callback_;
+  flutter_controller_->engine()->SetNextFrameCallback([callback]() {
+    if (auto state = callback.lock(); state && state->window) {
+      PostMessage(state->window, kStartupFrame, 0, 0);
+    }
+  });
 }
 
 FlutterWindow::DisplayModeSnapshot FlutterWindow::ReadDisplayMode() const {

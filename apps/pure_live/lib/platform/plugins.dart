@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:cross_file/cross_file.dart';
@@ -15,6 +17,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/backup/backup_page.dart';
 import 'package:pure_live/features/backup/log_page.dart';
 import 'package:pure_live/features/iptv/iptv_import.dart';
+import 'package:pure_live/features/live_play/dialogs/external_player_dialog.dart';
 import 'package:pure_live/features/record_settings/record_settings_dialogs.dart';
 import 'package:pure_live/features/recorder/recorder_page.dart';
 import 'package:pure_live/features/settings/data_tools.dart';
@@ -26,7 +29,10 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/background/custom_background.dart';
 import 'package:pure_live/shared/in_app_web.dart';
 import 'package:pure_live/shared/qr_scan.dart';
+import 'package:pure_live/shared/rooms/follow_batch.dart';
+import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/share_code.dart';
+import 'package:pure_live/shared/watch_history/watch_journal_page.dart';
 import 'package:share_plus/share_plus.dart' hide XFile;
 
 /// Hands the plugins to the places that wait for them (M12.3); `main` calls
@@ -61,14 +67,58 @@ void installPluginHooks(AppServices services) {
 /// the system pickers of the IPTV import, the backups, the record folder and
 /// the download folder; sharing the log file on phones.
 List<Override> pluginOverrides() => [
+  followBatchFilePickerProvider.overrideWithValue(pickFollowBatchFile),
+  followBatchSaverProvider.overrideWithValue(saveFollowBatchWithPicker),
   localFontPickerProvider.overrideWithValue(pickLocalFont),
+  localPlayerSelectorProvider.overrideWithValue(pickLocalPlayerExecutable),
   iptvFilePickerProvider.overrideWithValue(pickIptvFile),
   customBackgroundPickerProvider.overrideWithValue(pickBackgroundImage),
   backupPickerProvider.overrideWithValue(pickBackupPath),
   recordDirectoryPickerProvider.overrideWithValue(pickRecordDirectory),
   downloadDirectoryPickerProvider.overrideWithValue(pickDownloadDirectory),
   if (Platform.isAndroid || Platform.isIOS) logSharerProvider.overrideWithValue(shareFile),
+  if (Platform.isAndroid) watchJournalSaverProvider.overrideWithValue(saveWatchJournalWithPicker),
 ];
+
+/// Explicit, size-bounded room-list selection; Android returns an app-cache copy.
+Future<({String name, Uint8List bytes})?> pickFollowBatchFile(int maxBytes) async {
+  final picked = await FilePicker.pickFile(dialogTitle: i18n('follow_batch_file'));
+  final path = picked?.path;
+  if (path == null) return null;
+  final file = File(path);
+  if (await file.length() > maxBytes) throw const FollowBatchException('follow_batch_too_large');
+  final bytes = BytesBuilder(copy: false);
+  var length = 0;
+  await for (final chunk in file.openRead()) {
+    length += chunk.length;
+    if (length > maxBytes) throw const FollowBatchException('follow_batch_too_large');
+    bytes.add(chunk);
+  }
+  return (name: picked!.name, bytes: bytes.takeBytes());
+}
+
+/// Saves the room-only document; a canceled system picker remains cancellation.
+Future<String?> saveFollowBatchWithPicker(String name, Uint8List bytes) async {
+  final uri = await FilePicker.saveFile(
+    fileName: name,
+    bytes: bytes,
+    mimeType: 'application/json',
+    dialogTitle: i18n('follow_batch_export'),
+  );
+  return uri?.toString();
+}
+
+/// Saves the explicitly exported text through Android's system document picker.
+/// A canceled picker returns null and never reports a successful export.
+Future<String?> saveWatchJournalWithPicker(String text) async {
+  final uri = await FilePicker.saveFile(
+    fileName: 'purelive-watch-${DateTime.now().microsecondsSinceEpoch}.txt',
+    bytes: Uint8List.fromList(utf8.encode(text)),
+    mimeType: 'text/plain',
+    dialogTitle: i18n('watch_journal_export'),
+  );
+  return uri?.toString();
+}
 
 /// The system share sheet with [file] (share_plus).
 Future<bool> shareFile(File file) async {
@@ -146,6 +196,17 @@ Future<bool> openLocalFile(String path) async {
 /// MIME type, which most providers do not know for playlists and guides, so
 /// it shows every file and the importer checks the content.
 bool get _filterByExtension => !Platform.isAndroid;
+
+/// A deliberate desktop file selection only; no software-directory scan or download.
+Future<String?> pickLocalPlayerExecutable() async {
+  if (!Platform.isWindows && !Platform.isLinux && !Platform.isMacOS) return null;
+  final selected = await FilePicker.pickFile(
+    dialogTitle: i18n('external_player_choose'),
+    type: Platform.isWindows ? FileType.custom : FileType.any,
+    allowedExtensions: Platform.isWindows ? const ['exe'] : null,
+  );
+  return selected?.path;
+}
 
 /// Android providers often omit font MIME types; inspect the copied document.
 Future<LocalFontSelection?> pickLocalFont() async {

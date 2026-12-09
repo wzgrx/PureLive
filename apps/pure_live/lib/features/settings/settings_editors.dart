@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -89,38 +90,52 @@ const Map<String, (String, String)> _mpvLabels = {
 
 /// The options that make sense on [platform] (3.x offered every platform's
 /// drivers everywhere, marked "Windows only" and so on).
-List<String> mpvOptionsFor(MpvOptionKind kind, TargetPlatform platform) => switch ((kind, platform)) {
-  (MpvOptionKind.video, TargetPlatform.windows) => ['gpu', 'gpu-next', 'direct3d', 'sdl', 'libmpv', 'null'],
-  (MpvOptionKind.video, TargetPlatform.android) => ['gpu', 'gpu-next', 'mediacodec_embed', 'libmpv', 'null'],
-  (MpvOptionKind.video, TargetPlatform.iOS) => ['libmpv'],
-  (MpvOptionKind.video, TargetPlatform.macOS) => ['gpu', 'gpu-next', 'libmpv', 'null'],
-  (MpvOptionKind.video, _) => [
-    'gpu', 'gpu-next', 'xv', 'x11', 'vdpau', 'dmabuf-wayland', 'vaapi', 'sdl', 'libmpv', 'null', //
-  ],
-  (MpvOptionKind.audio, TargetPlatform.windows) => [
-    'auto', 'wasapi', 'directsound', 'winmm', 'sdl', 'openal', 'pcm', 'null', //
-  ],
-  (MpvOptionKind.audio, TargetPlatform.android) => ['auto', 'audiotrack', 'aaudio', 'opensles', 'null'],
-  (MpvOptionKind.audio, TargetPlatform.iOS) => ['auto', 'audiounit', 'null'],
-  (MpvOptionKind.audio, TargetPlatform.macOS) => ['auto', 'coreaudio', 'jack', 'openal', 'null'],
-  (MpvOptionKind.audio, _) => [
-    'auto', 'pulse', 'pipewire', 'alsa', 'oss', 'jack', 'sdl', 'openal', 'libao', 'pcm', 'null', //
-  ],
-  (MpvOptionKind.decoder, TargetPlatform.windows) => [
-    'auto', 'auto-safe', 'auto-copy', 'yes', 'no', 'd3d11va', 'd3d11va-copy', 'dxva2', 'dxva2-copy', //
-    'nvdec', 'nvdec-copy', 'cuda', 'cuda-copy', 'vulkan', 'vulkan-copy',
-  ],
-  (MpvOptionKind.decoder, TargetPlatform.android) => [
-    'no', 'auto', 'auto-safe', 'yes', 'auto-copy', 'vulkan', 'vulkan-copy', 'mediacodec', 'mediacodec-copy', //
-  ],
-  (MpvOptionKind.decoder, TargetPlatform.iOS || TargetPlatform.macOS) => [
-    'auto', 'auto-safe', 'auto-copy', 'no', 'videotoolbox', 'videotoolbox-copy', //
-  ],
-  (MpvOptionKind.decoder, _) => [
-    'auto', 'auto-safe', 'auto-copy', 'yes', 'no', 'vaapi', 'vaapi-copy', 'vdpau', 'vdpau-copy', 'nvdec', //
-    'nvdec-copy', 'cuda', 'cuda-copy', 'drm', 'drm-copy', 'vulkan', 'vulkan-copy', 'rkmpp',
-  ],
-};
+List<String> mpvOptionsFor(
+  MpvOptionKind kind,
+  TargetPlatform platform, {
+  MpvHardwareCapabilities capabilities = const MpvHardwareCapabilities.unknown(),
+}) {
+  final options = switch ((kind, platform)) {
+    (MpvOptionKind.video, TargetPlatform.windows) => ['gpu', 'gpu-next', 'direct3d', 'sdl', 'libmpv', 'null'],
+    (MpvOptionKind.video, TargetPlatform.android) => ['gpu', 'gpu-next', 'mediacodec_embed', 'libmpv', 'null'],
+    (MpvOptionKind.video, TargetPlatform.iOS) => ['libmpv'],
+    (MpvOptionKind.video, TargetPlatform.linux) => ['libmpv', 'null'],
+    (MpvOptionKind.video, TargetPlatform.macOS) => ['gpu', 'gpu-next', 'libmpv', 'null'],
+    (MpvOptionKind.video, _) => [
+      'gpu', 'gpu-next', 'xv', 'x11', 'vdpau', 'dmabuf-wayland', 'vaapi', 'sdl', 'libmpv', 'null', //
+    ],
+    (MpvOptionKind.audio, TargetPlatform.windows) => [
+      'auto', 'wasapi', 'directsound', 'winmm', 'sdl', 'openal', 'pcm', 'null', //
+    ],
+    (MpvOptionKind.audio, TargetPlatform.android) => ['auto', 'audiotrack', 'aaudio', 'opensles', 'null'],
+    (MpvOptionKind.audio, TargetPlatform.iOS) => ['auto', 'audiounit', 'null'],
+    (MpvOptionKind.audio, TargetPlatform.macOS) => ['auto', 'coreaudio', 'jack', 'openal', 'null'],
+    (MpvOptionKind.audio, _) => [
+      'auto', 'pulse', 'pipewire', 'alsa', 'oss', 'jack', 'sdl', 'openal', 'libao', 'pcm', 'null', //
+    ],
+    (MpvOptionKind.decoder, TargetPlatform.windows) => [
+      'auto', 'auto-safe', 'auto-copy', 'yes', 'no', 'd3d11va', 'd3d11va-copy', 'dxva2', 'dxva2-copy', //
+      'nvdec', 'nvdec-copy', 'cuda', 'cuda-copy', 'vulkan', 'vulkan-copy',
+    ],
+    (MpvOptionKind.decoder, TargetPlatform.android) => [
+      'no', 'auto', 'auto-safe', 'yes', 'auto-copy', 'vulkan', 'vulkan-copy', 'mediacodec', 'mediacodec-copy', //
+    ],
+    (MpvOptionKind.decoder, TargetPlatform.iOS || TargetPlatform.macOS) => [
+      'auto', 'auto-safe', 'auto-copy', 'no', 'videotoolbox', 'videotoolbox-copy', //
+    ],
+    (MpvOptionKind.decoder, _) => [
+      'auto', 'auto-safe', 'auto-copy', 'yes', 'no', 'vaapi', 'vaapi-copy', 'vdpau', 'vdpau-copy', 'nvdec', //
+      'nvdec-copy', 'cuda', 'cuda-copy', 'drm', 'drm-copy', 'vulkan', 'vulkan-copy', 'rkmpp',
+    ],
+  };
+  if (kind == MpvOptionKind.decoder && platform == TargetPlatform.linux && capabilities.supports('vulkan') == false) {
+    return [
+      for (final option in options)
+        if (option != 'vulkan' && option != 'vulkan-copy') option,
+    ];
+  }
+  return options;
+}
 
 /// The readable name of an mpv option.
 String mpvOptionLabel(String key) {

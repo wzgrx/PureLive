@@ -1411,7 +1411,8 @@ void main() {
         merged,
         quality: qualities.first,
         webRid: '531854687617',
-        issuedAt: DateTime.now(),
+        // The synthetic wsTime is 2026-11-26; do not age the fixture with the test host.
+        issuedAt: DateTime.utc(2026, 11, 26, 16, 29, 2),
       );
       expect(lines.lines.map((line) => line.codec), [
         'hevc',
@@ -1440,7 +1441,8 @@ void main() {
         merged,
         quality: qualities.last,
         webRid: '531757997661',
-        issuedAt: DateTime.now(),
+        // The synthetic wsTime is 2026-11-26; do not age the fixture with the test host.
+        issuedAt: DateTime.utc(2026, 11, 26, 16, 29, 2),
       );
       expect(md.lines.map((line) => line.codec), ['avc'], reason: 'one line: the H.264 original');
     });

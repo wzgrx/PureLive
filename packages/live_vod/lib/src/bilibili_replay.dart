@@ -5,6 +5,7 @@ import 'package:live_net/live_net.dart';
 import 'package:live_vod/src/client.dart';
 import 'package:live_vod/src/models.dart';
 import 'package:live_vod/src/parse.dart';
+import 'package:live_vod/src/storyboard.dart';
 import 'package:live_vod/src/streams.dart';
 import 'package:live_vod/src/ugc_api.dart';
 import 'package:meta/meta.dart';
@@ -46,13 +47,23 @@ abstract interface class BilibiliReplaySource {
   Future<VodStreams> streams(String bvid, int cid, {int qn = 0});
 }
 
+/// Optional read-only metadata capability; old replay source implementations stay compatible.
+abstract interface class BilibiliStoryboardSource {
+  /// Official sprite sheets for one exact part, without touching playback.
+  Future<VodStoryboard?> storyboard(String bvid, int cid, {CancelToken? cancel});
+}
+
 /// Official series/season APIs with the existing local login and proxy transport.
-final class BilibiliReplayApi implements BilibiliReplaySource {
+final class BilibiliReplayApi implements BilibiliReplaySource, BilibiliStoryboardSource {
   /// Uses the same client as ordinary on-demand playback.
   const new(this.client);
 
   /// Shared request plumbing.
   final BilibiliVodClient client;
+  @override
+  Future<VodStoryboard?> storyboard(String bvid, int cid, {CancelToken? cancel}) =>
+      BilibiliUgcApi(client).storyboard(bvid: bvid, cid: cid, cancel: cancel);
+
   static final _label = RegExp(r'直播[\s·・_-]*(?:回放|回看|录像|录播)|live[\s_-]*(?:replay|archive|vod)', caseSensitive: false);
   static void _bounds(int mid, int page) {
     if (mid <= 0 || page < 1 || page > 10000) throw const FormatException('Invalid replay page');

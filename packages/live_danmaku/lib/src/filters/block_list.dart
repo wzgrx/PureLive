@@ -53,13 +53,17 @@ final class DanmakuBlockList {
 
   /// Whether [message] is from a blocked viewer or contains a blocked word.
   bool blocks(LiveMessage message) {
-    final user = message.userName.trim().toLowerCase();
-    if (user.isNotEmpty && _users.contains(user)) return true;
+    if (isEmpty) return false;
+    if (_users.isNotEmpty) {
+      final user = message.userName.trim().toLowerCase();
+      if (user.isNotEmpty && _users.contains(user)) return true;
+    }
     return matchesText(message.message);
   }
 
   /// Whether [text] contains a blocked word or matches a blocked pattern.
   bool matchesText(String text) {
+    if (_keywords.isEmpty && _patterns.isEmpty) return false;
     if (_keywords.isNotEmpty) {
       final lower = text.toLowerCase();
       if (_keywords.any(lower.contains)) return true;

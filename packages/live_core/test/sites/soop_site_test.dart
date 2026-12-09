@@ -31,6 +31,25 @@ ReplaySample _synthetic(String url, Object body, {int status = 200, String metho
   bytes: utf8.encode(body is String ? body : jsonEncode(body)),
 );
 
+/// Maps legacy `.sooplive.co.kr` host names on frozen fixtures to `.sooplive.com`
+/// so fixture payloads remain untouched while testing the migrated hosts.
+Uri _migratedUri(Uri uri) => uri.host.endsWith('.sooplive.co.kr')
+    ? uri.replace(host: uri.host.replaceFirst('.sooplive.co.kr', '.sooplive.com'))
+    : uri;
+
+ReplaySample _loadSample(String name) {
+  final sample = ReplaySample.load('$_root/$name');
+  return ReplaySample(
+    method: sample.method,
+    url: _migratedUri(sample.url),
+    status: sample.status,
+    headers: sample.headers,
+    bytes: sample.bytes,
+    form: sample.form,
+    json: sample.json,
+  );
+}
+
 Map<String, dynamic> _legacy(String name) => Fixture.load('soop', name).legacy as Map<String, dynamic>;
 
 /// 3.x's request of a sample (expected.json → `request`).
@@ -105,9 +124,9 @@ _Setup _setup(
     // Room entry asks for the signature emoticons (best effort); a setup that
     // does not record one answers it empty so the room keeps its chat.
     if (!extra.any((sample) => sample.url.path == _signature))
-      _synthetic('https://live.sooplive.co.kr$_signature', <String, Object?>{'result': 1, 'data': []}, method: 'POST'),
+      _synthetic('https://live.sooplive.com$_signature', <String, Object?>{'result': 1, 'data': []}, method: 'POST'),
     ...extra,
-    for (final name in samples) ReplaySample.load('$_root/$name'),
+    for (final name in samples) _loadSample(name),
   ]);
   final site = SoopSite(
     script.isEmpty
@@ -135,16 +154,16 @@ List<String> _trace(ReplayHttp http) => [
 
 Map<String, String> _form(LiveRequest request) => Uri.splitQueryString(utf8.decode(request.body!));
 
-/// 3.x's headers of a sample's request, names in lower case, its empty
-/// cookie left out.
+/// 3.x's headers of a sample's request migrated to `sooplive.com`, names in
+/// lower case, its empty cookie left out.
 Map<String, String> _legacyHeaders(String name) => {
   for (final MapEntry(:key, :value) in (_legacyRequest(name)['headers'] as Map<String, dynamic>).entries)
-    if (key != 'Cookie') key.toLowerCase(): '$value',
+    if (key != 'Cookie') key.toLowerCase(): '$value'.replaceAll('sooplive.co.kr', 'sooplive.com'),
 };
 
 void main() {
   test('issue262: API language changes apply on the next request without account changes', () async {
-    final http = ReplayHttp([ReplaySample.load('$_root/S03-main-p1')]);
+    final http = ReplayHttp([_loadSample('S03-main-p1')]);
     var language = 'zh-CN';
     final site = SoopSite(http, language: () => language);
     await site.getRecommendRooms();
@@ -167,7 +186,7 @@ void main() {
       ]);
       expect(setup.http.requests, hasLength(5));
       for (final (index, request) in setup.http.requests.indexed) {
-        expect(request.url, Uri.parse(_legacyRequest(_catalog[index])['url'] as String));
+        expect(request.url, _migratedUri(Uri.parse(_legacyRequest(_catalog[index])['url'] as String)));
         expect(request.headers, {..._legacyHeaders(_catalog[index]), 'accept-language': 'ko-KR,ko;q=0.9'});
         expect(request.site, 'soop');
       }
@@ -177,11 +196,7 @@ void main() {
       final setup = _setup(
         _catalog,
         script: {
-          '/api.php': [
-            ReplaySample.load('$_root/S01-category-p1'),
-            ReplaySample.load('$_root/S01-category-p2'),
-            TransportReason.timeout,
-          ],
+          '/api.php': [_loadSample('S01-category-p1'), _loadSample('S01-category-p2'), TransportReason.timeout],
         },
       );
       expect((await setup.site.getCategories(1, 20)).single.children, hasLength(240));
@@ -199,7 +214,7 @@ void main() {
       final cancelled = _setup(
         _catalog,
         script: {
-          '/api.php': [ReplaySample.load('$_root/S01-category-p1'), TransportReason.cancelled],
+          '/api.php': [_loadSample('S01-category-p1'), TransportReason.cancelled],
         },
       );
       await expectLater(
@@ -213,7 +228,7 @@ void main() {
       final setup = _setup(
         [],
         script: {
-          '/api.php': [ReplaySample.load('$_root/S01-category-p1'), ReplaySample.load('$_root/S01-category-p1')],
+          '/api.php': [_loadSample('S01-category-p1'), _loadSample('S01-category-p1')],
         },
       );
       expect((await setup.site.getCategories(1, 20)).single.children, hasLength(120));
@@ -238,7 +253,7 @@ void main() {
       expect(rooms, hasLength(60));
       expect(rooms.every((room) => room.area == '토크/캠방'), isTrue);
       expect(rooms.every((room) => room.areaId == '00130000'), isTrue);
-      expect(setup.http.requests.single.url, Uri.parse(_legacyRequest('S02-area-p1')['url'] as String));
+      expect(setup.http.requests.single.url, _migratedUri(Uri.parse(_legacyRequest('S02-area-p1')['url'] as String)));
     });
 
     test('recommendations by page; the list ends with an empty page', () async {
@@ -246,13 +261,13 @@ void main() {
       expect(await setup.site.getRecommendRooms(), hasLength(60));
       expect(await setup.site.getRecommendRooms(page: 36), hasLength(20));
       expect(await setup.site.getRecommendRooms(page: 37), isEmpty);
-      expect(setup.http.requests.first.url, Uri.parse(_legacyRequest('S03-main-p1')['url'] as String));
+      expect(setup.http.requests.first.url, _migratedUri(Uri.parse(_legacyRequest('S03-main-p1')['url'] as String)));
     });
 
     test("search: 3.x's request; page size limited to 50; a blank keyword sends nothing", () async {
       final setup = _setup(['S04-search-p1', 'S04-search-empty']);
       expect(await setup.site.searchRooms('게임'), hasLength(30));
-      expect(setup.http.requests.single.url, Uri.parse(_legacyRequest('S04-search-p1')['url'] as String));
+      expect(setup.http.requests.single.url, _migratedUri(Uri.parse(_legacyRequest('S04-search-p1')['url'] as String)));
       expect(await setup.site.searchRooms(' zzqqxxkkyyww '), isEmpty);
       final before = setup.http.requests.length;
       expect(await setup.site.searchRooms('  '), isEmpty);
@@ -261,7 +276,7 @@ void main() {
         [],
         extra: [
           _synthetic(
-            'https://sch.sooplive.co.kr/api.php?l=DF&m=liveSearch&c=UTF-8&w=webk&isMobile=0&onlyParent=1&szType=json'
+            'https://sch.sooplive.com/api.php?l=DF&m=liveSearch&c=UTF-8&w=webk&isMobile=0&onlyParent=1&szType=json'
             '&szOrder=score&szKeyword=x&nPageNo=2&nListCnt=50&tab=live&location=total_search&isHashSearch=0&v=2.0',
             {'RESULT': '1', 'REAL_BROAD': <Object>[]},
           ),
@@ -280,9 +295,13 @@ void main() {
       final request = setup.http.requests.last;
       final legacy = _legacyRequest('S05-live-live');
       expect(request.method, 'POST');
-      expect(request.url, Uri.parse(legacy['url'] as String));
+      expect(request.url, _migratedUri(Uri.parse(legacy['url'] as String)));
       expect(_form(request), legacy['form']);
-      expect({...request.headers}..remove('content-type'), _legacyHeaders('S05-live-live'));
+      expect({...request.headers}..remove('content-type'), {
+        ..._legacyHeaders('S05-live-live'),
+        'origin': 'https://play.sooplive.com',
+        'referer': 'https://play.sooplive.com/khm11903',
+      });
       expect(room.roomId, 'khm11903');
       expect(room.isLiveNow, isTrue);
       expect((room.area, room.areaId), ('토크/캠방', '00130000'), reason: 'CHANNEL.CATE');
@@ -298,7 +317,7 @@ void main() {
       // The station read is the first request (signature and player follow).
       final station = setup.http.requests.first;
       expect(station.method, 'GET');
-      expect(station.url, Uri.parse('https://chapi.sooplive.co.kr/api/khm11903/station'));
+      expect(station.url, Uri.parse('https://chapi.sooplive.com/api/khm11903/station'));
       expect(station.headers, SoopApi.apiHeaders());
       expect(station.site, 'soop');
       expect(room.avatar, 'https://profile.img.sooplive.co.kr/LOGO/kh/khm11903/khm11903.jpg');
@@ -310,8 +329,8 @@ void main() {
       for (final failure in <Object>[
         TransportReason.timeout,
         TransportReason.cancelled,
-        _synthetic('https://chapi.sooplive.co.kr/api/nsh100427/station', 'bad gateway', status: 502),
-        _synthetic('https://chapi.sooplive.co.kr/api/nsh100427/station', '<html></html>'),
+        _synthetic('https://chapi.sooplive.com/api/nsh100427/station', 'bad gateway', status: 502),
+        _synthetic('https://chapi.sooplive.com/api/nsh100427/station', '<html></html>'),
       ]) {
         final setup = _setup(
           ['S05-live-password'],
@@ -330,9 +349,9 @@ void main() {
 
     test('a hung signature list falls back to text and does not hold room entry', () async {
       final http = ReplayHttp([
-        _synthetic('https://live.sooplive.co.kr$_signature', {'result': 1, 'data': <Object>[]}, method: 'POST'),
-        ReplaySample.load('$_root/S05-live-live'),
-        ReplaySample.load('$_root/S05-station-live'),
+        _synthetic('https://live.sooplive.com$_signature', {'result': 1, 'data': <Object>[]}, method: 'POST'),
+        _loadSample('S05-live-live'),
+        _loadSample('S05-station-live'),
       ]);
       final site = SoopSite(_Hanging(http, _signature), now: () => _now, cdnCandidates: const []);
       final room = await site.getRoomDetail(roomId: 'khm11903').timeout(const Duration(seconds: 5));
@@ -345,8 +364,8 @@ void main() {
         ['S05-live-live', 'S05-station-live', 'S05-live-live', 'S05-station-live'],
         script: {
           _signature: [
-            _synthetic('https://live.sooplive.co.kr$_signature', _signatureBody('선글라스', 'a.webp'), method: 'POST'),
-            _synthetic('https://live.sooplive.co.kr$_signature', _signatureBody('이모티콘', 'b.webp'), method: 'POST'),
+            _synthetic('https://live.sooplive.com$_signature', _signatureBody('선글라스', 'a.webp'), method: 'POST'),
+            _synthetic('https://live.sooplive.com$_signature', _signatureBody('이모티콘', 'b.webp'), method: 'POST'),
           ],
         },
       );
@@ -409,7 +428,7 @@ void main() {
       final setup = _setup(
         ['S05-station-offline'],
         extra: [
-          _synthetic('https://live.sooplive.co.kr$_player?bjid=phonics1', {
+          _synthetic('https://live.sooplive.com$_player?bjid=phonics1', {
             'CHANNEL': {'RESULT': -2},
           }, method: 'POST'),
         ],
@@ -506,7 +525,7 @@ void main() {
         expect(_trace(setup.http).sublist(before), ['GET $_assign', 'POST $_player aid']);
         expect(requests.first.url, Uri.parse(_legacyRequest('S06-assign-$name')['url'] as String));
         expect(_form(requests.last), _legacyRequest('S06-aid-$name')['form']);
-        expect(resolution.lines.single.headers['referer'], 'https://play.sooplive.co.kr/khm11903');
+        expect(resolution.lines.single.headers['referer'], 'https://play.sooplive.com/khm11903');
         expect(resolution.appliedQualityData, name);
       }
       expect(await setup.site.getPlayUrls(detail: room, quality: qualities.first), hasLength(1));
@@ -630,9 +649,43 @@ void main() {
         quality: const LivePlayQuality(quality: '原画', id: 'original'),
       );
       expect(setup.http.requests.map((request) => request.headers['cookie']).toSet(), {cookie});
-      expect(setup.http.requests.where((request) => request.url.host == 'chapi.sooplive.co.kr'), hasLength(1));
+      expect(setup.http.requests.where((request) => request.url.host == 'chapi.sooplive.com'), hasLength(1));
       expect(resolution.lines.single.headers['cookie'], cookie);
       expect((room.danmakuData! as SoopDanmakuArgs).headers['cookie'], cookie);
+    });
+
+    test('issue343: verifySession checks AuthTicket and myapi.sooplive.com/api/favorite', () async {
+      final setup = _setup(
+        [],
+        extra: [
+          _synthetic('https://myapi.sooplive.com/api/favorite', {'code': 0, 'data': <Object>[]}),
+        ],
+      );
+      await expectLater(setup.site.verifySession(cookie: 'AbroadChk=OK'), throwsA(isA<NeedsLogin>()));
+      expect(setup.http.requests, isEmpty, reason: 'missing AuthTicket fails before sending a request');
+      await expectLater(setup.site.verifySession(cookie: 'AuthTicket=valid.token'), completes);
+      expect(setup.http.requests.single.url, Uri.https('myapi.sooplive.com', '/api/favorite'));
+      expect(setup.http.requests.single.headers['origin'], 'https://www.sooplive.com');
+
+      final rejected = _setup(
+        [],
+        extra: [
+          _synthetic('https://myapi.sooplive.com/api/favorite', {'code': -10000}),
+        ],
+      );
+      await expectLater(rejected.site.verifySession(cookie: 'AuthTicket=expired'), throwsA(isA<NeedsLogin>()));
+    });
+
+    test('issue343: RESULT -6 with a signed-in cookie names expiry/age verification', () async {
+      final vault = MemoryCookieVault()..set('soop', 'AuthTicket=signed');
+      addTearDown(vault.dispose);
+      final setup = _setup(['S05-live-adult'], cookies: vault);
+      await expectLater(
+        setup.site.getPlayQualities(
+          detail: LiveRoom(platform: 'soop', roomId: 'bumzi98'),
+        ),
+        throwsA(isA<NeedsLogin>().having((e) => e.detail, 'detail', contains('age verification'))),
+      );
     });
 
     test('without one no request carries a cookie header', () async {
@@ -749,7 +802,7 @@ void main() {
     final server = _setup(
       ['S05-station-live'],
       script: {
-        _player: [_synthetic('https://live.sooplive.co.kr$_player', 'bad gateway', status: 502, method: 'POST')],
+        _player: [_synthetic('https://live.sooplive.com$_player', 'bad gateway', status: 502, method: 'POST')],
       },
     );
     await expectLater(server.site.getRoomDetail(roomId: 'khm11903'), throwsA(isA<NetworkFailure>()));

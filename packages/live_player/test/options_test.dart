@@ -16,14 +16,14 @@ void main() {
       'null',
     );
   });
-  test('issue300: Linux copy decoders do not require native display interop', () {
-    expect(const MpvEngineConfig(platform: MpvPlatform.linux).preferredHardwareDecoder, 'auto-copy');
+  test('issue300: Linux embedded tries zero-copy VAAPI first with copy fallback', () {
+    expect(const MpvEngineConfig(platform: MpvPlatform.linux).preferredHardwareDecoder, 'vaapi,auto-copy');
     for (final pair in {
-      'auto': 'auto-copy',
-      'auto-safe': 'auto-copy',
-      'yes': 'auto-copy',
+      'auto': 'vaapi,auto-copy',
+      'auto-safe': 'vaapi,auto-copy',
+      'yes': 'vaapi,auto-copy',
       'auto-copy': 'auto-copy',
-      'vaapi': 'vaapi-copy',
+      'vaapi': 'vaapi,vaapi-copy',
       'vaapi-copy': 'vaapi-copy',
       'nvdec': 'nvdec-copy',
       'nvdec-copy': 'nvdec-copy',
@@ -40,8 +40,22 @@ void main() {
           hardwareDecoder: pair.key,
         ).preferredHardwareDecoder,
         pair.value,
+        reason: pair.key,
       );
     }
+    final noVaapi = MpvHardwareCapabilities.known(const ['cuda', 'vulkan']);
+    expect(
+      const MpvEngineConfig(platform: MpvPlatform.linux).hwdecFor(software: false, capabilities: noVaapi),
+      'auto-copy',
+    );
+    expect(
+      const MpvEngineConfig(
+        platform: MpvPlatform.linux,
+        customOutput: true,
+        hardwareDecoder: 'vaapi',
+      ).hwdecFor(software: false, capabilities: noVaapi),
+      'auto-copy',
+    );
     const software = MpvEngineConfig(platform: MpvPlatform.linux, hardwareDecoding: false);
     expect(software.preferredHardwareDecoder, 'no');
     expect(software.hardwareVideoOutput, isTrue, reason: 'software decoding may still use an embedded GL texture');
@@ -53,6 +67,161 @@ void main() {
       ).hardwareVideoOutput,
       isFalse,
     );
+  });
+
+  test('issue300: Linux standalone Wayland configures wayland or waylandvk+vulkan explicitly', () {
+    const waylandDefault = MpvEngineConfig(platform: MpvPlatform.linux, standaloneWindow: true, linuxWayland: true);
+    expect(waylandDefault.liveProperties['gpu-context'], 'wayland');
+    expect(waylandDefault.liveProperties.containsKey('gpu-api'), isFalse);
+
+    const waylandVaapi = MpvEngineConfig(
+      platform: MpvPlatform.linux,
+      standaloneWindow: true,
+      customOutput: true,
+      hardwareDecoder: 'vaapi',
+      linuxWayland: true,
+    );
+    expect(waylandVaapi.liveProperties['gpu-context'], 'wayland');
+    expect(waylandVaapi.liveProperties.containsKey('gpu-api'), isFalse);
+
+    for (final decoder in ['vulkan', 'vulkan-copy']) {
+      final waylandVk = MpvEngineConfig(
+        platform: MpvPlatform.linux,
+        standaloneWindow: true,
+        customOutput: true,
+        hardwareDecoder: decoder,
+        linuxWayland: true,
+      );
+      expect(waylandVk.liveProperties['gpu-context'], 'waylandvk', reason: decoder);
+      expect(waylandVk.liveProperties['gpu-api'], 'vulkan', reason: decoder);
+
+      final withoutVulkan = MpvHardwareCapabilities.known(const ['vaapi']);
+      expect(waylandVk.hwdecFor(software: false, capabilities: withoutVulkan), 'auto-safe');
+      final downgraded = waylandVk.livePropertiesFor(capabilities: withoutVulkan);
+      expect(downgraded['gpu-context'], 'wayland');
+      expect(downgraded.containsKey('gpu-api'), isFalse);
+    }
+
+    const x11Standalone = MpvEngineConfig(platform: MpvPlatform.linux, standaloneWindow: true, linuxWayland: false);
+    expect(x11Standalone.liveProperties.containsKey('gpu-context'), isFalse);
+    expect(x11Standalone.liveProperties.containsKey('gpu-api'), isFalse);
+
+    const embeddedWayland = MpvEngineConfig(platform: MpvPlatform.linux, linuxWayland: true);
+    expect(embeddedWayland.liveProperties.containsKey('gpu-context'), isFalse);
+    expect(embeddedWayland.liveProperties.containsKey('gpu-api'), isFalse);
+  });
+
+  test('MpvDemuxerBudget scales per device memory tier and concurrency while keeping null defaults unchanged', () {
+    const mib = 1024 * 1024;
+    const gib = 1024 * 1024 * 1024;
+
+    final lowSingle = MpvDemuxerBudget.forDevice(totalMemoryBytes: 2 * gib, android: true);
+    expect(
+      lowSingle,
+      const MpvDemuxerBudget(
+        demuxerMaxBytes: 12 * mib,
+        demuxerMaxBackBytes: 2 * mib,
+        cacheSecs: 4,
+        demuxerReadaheadSecs: 1,
+      ),
+    );
+
+    final lowRewind = MpvDemuxerBudget.forDevice(totalMemoryBytes: 2 * gib, android: true, liveRewindEnabled: true);
+    expect(lowRewind.demuxerMaxBackBytes, 8 * mib);
+
+    final lowMulti = MpvDemuxerBudget.forDevice(
+      totalMemoryBytes: 2 * gib,
+      android: true,
+      concurrentCells: 2,
+      liveRewindEnabled: true,
+    );
+    expect(
+      lowMulti,
+      const MpvDemuxerBudget(
+        demuxerMaxBytes: 6 * mib,
+        demuxerMaxBackBytes: 1 * mib,
+        cacheSecs: 3,
+        demuxerReadaheadSecs: 1,
+      ),
+    );
+
+    final midSingle = MpvDemuxerBudget.forDevice(totalMemoryBytes: 4 * gib, android: true);
+    expect(
+      midSingle,
+      const MpvDemuxerBudget(
+        demuxerMaxBytes: 24 * mib,
+        demuxerMaxBackBytes: 4 * mib,
+        cacheSecs: 5,
+        demuxerReadaheadSecs: 2,
+      ),
+    );
+
+    final midRewind = MpvDemuxerBudget.forDevice(totalMemoryBytes: null, android: true, liveRewindEnabled: true);
+    expect(midRewind.demuxerMaxBackBytes, 16 * mib);
+
+    final midMulti = MpvDemuxerBudget.forDevice(totalMemoryBytes: 4 * gib, android: true, concurrentCells: 4);
+    expect(
+      midMulti,
+      const MpvDemuxerBudget(
+        demuxerMaxBytes: 10 * mib,
+        demuxerMaxBackBytes: 2 * mib,
+        cacheSecs: 4,
+        demuxerReadaheadSecs: 1,
+      ),
+    );
+
+    final highSingle = MpvDemuxerBudget.forDevice(totalMemoryBytes: 8 * gib, android: false);
+    expect(
+      highSingle,
+      const MpvDemuxerBudget(
+        demuxerMaxBytes: 32 * mib,
+        demuxerMaxBackBytes: 4 * mib,
+        cacheSecs: 6,
+        demuxerReadaheadSecs: 2,
+      ),
+    );
+
+    final highRewind = MpvDemuxerBudget.forDevice(totalMemoryBytes: null, android: false, liveRewindEnabled: true);
+    expect(highRewind.demuxerMaxBackBytes, 32 * mib);
+
+    final highDual = MpvDemuxerBudget.forDevice(totalMemoryBytes: 8 * gib, android: false, concurrentCells: 2);
+    expect(
+      highDual,
+      const MpvDemuxerBudget(
+        demuxerMaxBytes: 24 * mib,
+        demuxerMaxBackBytes: 4 * mib,
+        cacheSecs: 5,
+        demuxerReadaheadSecs: 2,
+      ),
+    );
+
+    final highQuad = MpvDemuxerBudget.forDevice(totalMemoryBytes: 16 * gib, android: false, concurrentCells: 4);
+    expect(
+      highQuad,
+      const MpvDemuxerBudget(
+        demuxerMaxBytes: 16 * mib,
+        demuxerMaxBackBytes: 2 * mib,
+        cacheSecs: 4,
+        demuxerReadaheadSecs: 2,
+      ),
+    );
+
+    final applied = const MpvEngineConfig().withDemuxerBudget(lowMulti);
+    expect(applied.liveProperties['demuxer-max-bytes'], '${6 * mib}');
+    expect(applied.liveProperties['demuxer-max-back-bytes'], '${1 * mib}');
+    expect(applied.liveProperties['cache-secs'], '3');
+    expect(applied.liveProperties['demuxer-readahead-secs'], '1');
+
+    const clamped = MpvEngineConfig(
+      demuxerMaxBytes: 100,
+      demuxerMaxBackBytes: 999999999,
+      cacheSecs: 99,
+      demuxerReadaheadSecs: 0,
+    );
+    expect(clamped.effectiveDemuxerMaxBytes, 2 * mib);
+    expect(clamped.effectiveDemuxerMaxBackBytes, 32 * mib);
+    expect(clamped.effectiveCacheSecs, 12);
+    expect(clamped.effectiveDemuxerReadaheadSecs, 1);
   });
   test('macOS permits compatible VideoToolbox decoding independently of its renderer', () {
     const enabled = MpvEngineConfig(platform: MpvPlatform.macos);

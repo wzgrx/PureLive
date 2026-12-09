@@ -357,7 +357,7 @@ void main() {
       _expectParity(room.toJson(), expected, changed: {'userId', 'cover', 'data', 'danmakuData'}, reason: 'live');
       expect(room.userId, isNull);
       expect(room.cover, '${expected['cover']}'.replaceFirst('{now}', '${_now.millisecondsSinceEpoch}'));
-      expect(room.link, 'https://play.sooplive.co.kr/khm11903');
+      expect(room.link, 'https://play.sooplive.com/khm11903');
       // New keys (3.x wrote neither): BTIME 455474 s before the recording
       // is the station's and the lists' broad_start, 19:59:31 KST; BPWD N,
       // P_MIN_TIER 0 and GRADE 0 say no restriction.
@@ -853,8 +853,8 @@ void main() {
       // 3.x: getHeaders() with its UA and Origin replaced.
       expect(args.headers, {
         'accept': '*/*',
-        'origin': 'https://play.sooplive.co.kr',
-        'referer': 'https://www.sooplive.co.kr/',
+        'origin': 'https://play.sooplive.com',
+        'referer': 'https://www.sooplive.com/',
         'sec-fetch-dest': 'empty',
         'sec-fetch-mode': 'cors',
         'sec-fetch-site': 'same-site',
@@ -1129,8 +1129,8 @@ void main() {
       // 3.x's PlaybackHeaderResolver, SOOP branch.
       expect(line.headers, {
         'user-agent': SoopApi.mediaUserAgent,
-        'origin': 'https://www.sooplive.co.kr',
-        'referer': 'https://play.sooplive.co.kr/khm11903',
+        'origin': 'https://www.sooplive.com',
+        'referer': 'https://play.sooplive.com/khm11903',
         'cookie': 'a=1',
       });
       expect(line.format, StreamFormat.hls);
@@ -1147,20 +1147,67 @@ void main() {
     test('media headers without a room or a cookie', () {
       expect(SoopApi.mediaHeaders(''), {
         'user-agent': SoopApi.mediaUserAgent,
-        'origin': 'https://www.sooplive.co.kr',
-        'referer': 'https://www.sooplive.co.kr/',
+        'origin': 'https://www.sooplive.com',
+        'referer': 'https://www.sooplive.com/',
       });
-      expect(SoopApi.mediaHeaders('room 1', cookie: ' ')['referer'], 'https://play.sooplive.co.kr/room%201');
+      expect(SoopApi.mediaHeaders('room 1', cookie: ' ')['referer'], 'https://play.sooplive.com/room%201');
     });
 
-    test("the API headers are 3.x's getHeaders(), without an empty cookie", () {
+    test('the API headers migrate Origin/Referer to sooplive.com and playerHeaders target play.sooplive.com', () {
       final legacy = (_legacy('S02-area-p1')['request'] as Map)['headers'] as Map<String, dynamic>;
       expect(legacy['Cookie'], '');
       expect(SoopApi.apiHeaders(), {
         for (final MapEntry(:key, :value) in legacy.entries)
-          if (key != 'Cookie') key.toLowerCase(): value,
+          if (key != 'Cookie') key.toLowerCase(): '$value'.replaceAll('sooplive.co.kr', 'sooplive.com'),
       });
       expect(SoopApi.apiHeaders(cookie: 'a=1')['cookie'], 'a=1');
+      expect(SoopApi.playerHeaders('khm11903', cookie: 'AuthTicket=ok'), {
+        ...SoopApi.apiHeaders(cookie: 'AuthTicket=ok'),
+        'origin': 'https://play.sooplive.com',
+        'referer': 'https://play.sooplive.com/khm11903',
+      });
+      expect(SoopApi.playerHeaders('')['referer'], 'https://play.sooplive.com/');
+    });
+
+    test('issue343: auth ticket inspection, favorite verification, and adult RESULT -6 diagnostics', () {
+      expect(SoopApi.hasAuthTicket('AuthTicket=abc; AbroadChk=OK'), isTrue);
+      expect(SoopApi.hasAuthTicket('userticket=xyz'), isTrue);
+      expect(SoopApi.hasAuthTicket('PdboxTicket=t1'), isTrue);
+      expect(SoopApi.hasAuthTicket('AbroadChk=OK'), isFalse);
+      expect(SoopApi.hasAuthTicket('AuthTicket='), isFalse);
+      expect(SoopApi.hasAuthTicket('AuthTicket=deleted'), isFalse);
+      expect(SoopApi.hasAuthTicket('AuthTicket=null'), isFalse);
+
+      expect(() => SoopApi.verifyFavoriteSession('{"data":[]}'), returnsNormally);
+      expect(() => SoopApi.verifyFavoriteSession('{"code":0,"data":[]}'), returnsNormally);
+      expect(() => SoopApi.verifyFavoriteSession('{"code":-10000}'), throwsA(isA<NeedsLogin>()));
+      expect(() => SoopApi.verifyFavoriteSession('{"code":-6}'), throwsA(isA<NeedsLogin>()));
+      expect(() => SoopApi.verifyFavoriteSession('', status: 401), throwsA(isA<NeedsLogin>()));
+      expect(() => SoopApi.verifyFavoriteSession('{"code":500,"data":[]}'), throwsA(isA<ApiChanged>()));
+      expect(() => SoopApi.verifyFavoriteSession('{"code":0}'), throwsA(isA<ApiChanged>()));
+
+      final adultRoom = LiveRoom(
+        platform: 'soop',
+        roomId: 'eunyoung1238',
+        liveStatus: LiveStatus.live,
+        restriction: LiveRestriction.adult,
+      );
+      expect(
+        SoopApi.noStream(adultRoom),
+        isA<NeedsLogin>().having((e) => e.detail, 'detail', contains('not signed in')),
+      );
+      expect(
+        SoopApi.noStream(adultRoom, signedIn: true),
+        isA<NeedsLogin>().having((e) => e.detail, 'detail', contains('age verification')),
+      );
+      expect(
+        () => SoopApi.aid(_channel({'RESULT': -6})),
+        throwsA(isA<NeedsLogin>().having((e) => e.detail, 'detail', contains('not signed in'))),
+      );
+      expect(
+        () => SoopApi.aid(_channel({'RESULT': -6}), signedIn: true),
+        throwsA(isA<NeedsLogin>().having((e) => e.detail, 'detail', contains('age verification'))),
+      );
     });
   });
 }

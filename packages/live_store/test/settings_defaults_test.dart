@@ -89,7 +89,11 @@ const Map<String, Object> v3Defaults = {
   'preferResolutionCellular': '原画',
   'enableCodec': true,
   'playerCompatMode': false,
+  'tvNativeSurfaceView': false,
   'customPlayerOutput': false,
+  'standaloneMpvWindow': false,
+  'externalPlayerExecutablePath': '',
+  'externalPlayerKind': 'mpv',
   'videoOutputDriver': 'gpu',
   'audioOutputDriver': 'auto',
   'videoHardwareDecoder': 'auto',
@@ -161,6 +165,12 @@ const Map<String, Object> v3Defaults = {
   'page_default_size': 12,
   'page_size_options_raw': '',
   'autoRefreshFavorite': false,
+  'favoritePagingMode': 'auto',
+  'favoritePageSize': 0,
+  'refreshFavoriteOnStart': true,
+  'refreshFavoriteOnReselect': true,
+  'refreshFavoriteOnPageChange': false,
+  'refreshFavoriteOnCategoryChange': false,
   'refreshFavoriteOnResume': true,
   'autoRefreshInterval': 30,
   'maxConcurrentRefresh': 4,
@@ -268,6 +278,25 @@ const List<String> _withKick = [
 
 /// Settings v4 added (no 3.x key) and their defaults, with the task.
 const Map<String, Object> newInV4 = {
+  'danmakuConnectionManaged': false,
+  'danmakuConnectionRetryEnabled': false,
+  'danmakuConnectionRetryCount': 3,
+  'danmakuConnectionRetrySeconds': 15,
+  'danmakuConnectionPeriodicEnabled': false,
+  'danmakuConnectionPeriodicSeconds': 600,
+  'danmakuConnectionCountdownEnabled': false,
+  'danmakuConnectionCountdownSeconds': 600,
+  'danmakuConnectionDailyEnabled': false,
+  'danmakuConnectionDailyMinute': 0,
+
+  'autoSwitchCandidateLimit': 20, // V02.98: zero is all current candidates, default remains bounded.
+  'roomLiveOpenPolicy': <String, Object?>{'order': 'forward', 'keyword': '', 'priorityTag': '', 'holdSeconds': 30},
+  'localWatchJournalEnabled': false, // A09.17: collection is opt-in and local.
+  'localWatchJournalStarts': true,
+  'localWatchJournalStops': true,
+  'rememberRoomPlaybackSelection': true, // No saved choice still follows global defaults.
+  'roomPlaybackPreferences': <String, Object?>{},
+  'roomPlaybackPreferenceEpochs': <String, Object?>{}, // Internal reset fences are not backed up.
   'videoMirror': false, // V02.96: opt-in horizontal reflection
   'portraitFullscreenDanmakuLayout': 'rolling', // A08.17: preserve existing layout
   'customBackground': <String, Object?>{}, // A11.11: no custom page background by default.
@@ -339,6 +368,13 @@ const Map<String, Object> newInV4 = {
   'superChatIncludesMembership': true, // D07.2: on, the exception D-040 names
   'danmakuPausedBehavior': 'pause', // A07.10
   'danmakuMaxVisibleCount': 48, // D05.2 (V01.4; 3.x's fixed 48)
+  'danmakuScrollEnabled': true,
+  'danmakuReverse': false,
+  'danmakuTopEnabled': false,
+  'danmakuBottomEnabled': false,
+  'danmakuListEnabled': false,
+  'danmakuFixedSeconds': 6,
+  'danmakuListRows': 6,
   'holdDanmakuOnPress': true, // D03.4 (V01.3), on by default (D-039)
   'liveAlertEnabled': false, // O01.1 (V01.1; off: no notification as before)
   'liveAlertTagIds': <String>[], // O01.1 (every follow)
@@ -394,8 +430,14 @@ const Map<String, Object> newInV4 = {
 /// The range of every number setting: 3.x's clamps on start and on a backup
 /// import, which are also its settings pages' sliders. Null: no bound.
 const Map<String, (num?, num?)> ranges = {
+  'danmakuConnectionRetryCount': (1, 20),
+  'danmakuConnectionRetrySeconds': (5, 300),
+  'danmakuConnectionPeriodicSeconds': (60, 86400),
+  'danmakuConnectionCountdownSeconds': (10, 86400),
+  'danmakuConnectionDailyMinute': (0, 1439),
   'autoRefreshTime': (null, null), // 3.x never read it
   'asmrSleepMinutes': (1, 525600),
+  'autoSwitchCandidateLimit': (0, 10000),
   'roomRotationSeconds': (5, 86400),
   'livePlayRewindMiB': (256, 8192), // V02.96
   'historyLimit': (0, null), // 0 keeps everything
@@ -425,6 +467,8 @@ const Map<String, (num?, num?)> ranges = {
   'musicCacheLimitMb': (0, 20480), // A17.7
   'danmakuFps': (30, 240),
   'danmakuMaxVisibleCount': (10, 120), // D05.2: out of range reads as 48
+  'danmakuFixedSeconds': (3, 15),
+  'danmakuListRows': (1, 6),
   'danmakuListFontSize': (12, 22), // A08.15: out of range (and 0) reads as 0, the theme's size
   'repeatedDanmakuWindowSeconds': (1, 30),
   'pipDanmakuColor': (null, null),
@@ -447,6 +491,7 @@ const Map<String, (num?, num?)> ranges = {
   'volumeBoostDb': (0, 12),
   'page_default_size': (0, 100), // 0 = by width (J02.1); 3.x 1..100
   'autoRefreshInterval': (5, 360),
+  'favoritePageSize': (0, 1000), // 0 retains the existing automatic page size.
   'maxConcurrentRefresh': (1, 20),
   'thumbnailRefreshInterval': (5, 360),
   'autoSyncHoursInterval': (2, 72),

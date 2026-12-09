@@ -938,6 +938,9 @@ abstract final class AppIcons {
   /// Restore the loading style (3.x).
   static const IconData restoreDefault = Remix.arrow_go_back_line;
 
+  /// Export the current native video frame, without controls or subtitles.
+  static const IconData captureVideoFrame = Icons.photo_camera_outlined;
+
   /// Reset the room card layout (the same as [restoreDefault], A01.4 c4).
   static const IconData resetLayout = Remix.arrow_go_back_line;
 

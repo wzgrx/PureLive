@@ -15,3 +15,7 @@ This runtime copy omits upstream example/test directories; their original conten
 ## 2026-11-30 upstream refresh
 
 Rebased the existing local compatibility and lifecycle changes onto the verified 2.2.2 pub archive (SHA-256 a4231d430c2d4f21a5024b69e7830309db79eac8ad20ddad03e7e721db42acb4). Upstream runtime changes are retained; no native SDK downgrade or local patch removal.
+
+## 2026-12-03 explicit document export
+
+The successful Android `ACTION_CREATE_DOCUMENT` result now returns the complete encoded `Uri.toString()` instead of the decoded path component. The 13.x Dart API returns `Uri`, so a content-provider result must retain its scheme, authority and escaped document identity. File writes, rename handling, cancellation and error handling are unchanged. This is a local native bridge fix, not a newer upstream version; normal Android builds and an owned-emulator save/readback remain required. Application-level fake-picker tests alone do not verify the native bridge.

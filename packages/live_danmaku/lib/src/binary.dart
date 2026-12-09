@@ -110,7 +110,7 @@ final class BinaryReader {
 
   /// A copy of the next [count] bytes.
   Uint8List readBytes(int count) {
-    final bytes = Uint8List.fromList(buffer.sublist(position, position + count));
+    final bytes = buffer.sublist(position, position + count);
     position += count;
     return bytes;
   }
@@ -126,7 +126,7 @@ final class BinaryReader {
   }
 
   ByteData _take(int width) {
-    final bytes = ByteData.sublistView(Uint8List.fromList(buffer.sublist(position, position + width)));
+    final bytes = ByteData.sublistView(buffer, position, position + width);
     position += width;
     return bytes;
   }

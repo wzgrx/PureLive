@@ -56,6 +56,14 @@ void main() {
 
   testWidgets('"更多": show, on the video (inverted), YouTube, the font and the block list', (tester) async {
     final h = await pumpSettings(tester, height: 4000, arguments: 'danmaku');
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('danmaku-settings-more')),
+      600,
+      scrollable: find
+          .descendant(of: find.byKey(const ValueKey('live-play-danmaku-settings')), matching: find.byType(Scrollable))
+          .first,
+    );
+    await settleSettings(tester);
     expect(find.byKey(const ValueKey('danmaku-settings-more')), findsOneWidget);
 
     await tapSettings(tester, _switch('show'));

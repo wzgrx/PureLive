@@ -12,7 +12,6 @@ import 'package:pure_live/app/app_log.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/account/account_services.dart';
 import 'package:pure_live/features/favorite/favorite_controller.dart';
-import 'package:pure_live/features/home/home_menu.dart';
 import 'package:pure_live/features/settings/data_tools.dart';
 import 'package:pure_live/features/settings/settings_editors.dart';
 import 'package:pure_live/features/web_dav/web_dav_auto_backup.dart';
@@ -22,6 +21,7 @@ import 'package:pure_live/platform/display_mode.dart';
 import 'package:pure_live/platform/system_access.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/danmaku/masked_blocks.dart';
+import 'package:pure_live/shared/navigation/home_menu.dart';
 
 /// How long the splash page waits for the first follow check before home
 /// (3.x `app_pages.dart`: a bounded part of the launch transition).
@@ -266,22 +266,29 @@ String formatStartupTiming({
 final class StartupTiming {
   /// A timing over `clock` (the time since `main`); [process] asks Android
   /// about the process, [write] puts the line out and [reportFullyDrawn]
-  /// tells Android that home is usable. Native readiness, frame waiting and
-  /// frame scheduling are injectable independently to verify a stalled renderer.
+  /// tells Android that home is usable. Native readiness, frame waiting,
+  /// first-frame rasterization handshake, and frame scheduling are injectable
+  /// independently to verify a stalled renderer.
   new({
     required this._clock,
     Future<StartupProcess> Function(Duration Function() clock)? process,
     void Function(String line)? write,
     Future<void> Function()? reportFullyDrawn,
+    Future<void> Function({required bool splash})? notifyAppMounted,
+    Future<void> Function()? notifyFirstFrameRasterized,
     Future<void> Function()? notifyContentReady,
     Future<void> Function()? waitForFrame,
     void Function()? scheduleFrame,
+    void Function()? pulseContentFrames,
   }) : _ask = process ?? askAndroidProcess,
        _write = write ?? _writeLine,
        _reportFullyDrawn = reportFullyDrawn ?? _reportToAndroid,
+       _notifyAppMounted = notifyAppMounted ?? notifyWindowAppMounted,
+       _notifyFirstFrameRasterized = notifyFirstFrameRasterized ?? notifyWindowFirstFrameRasterized,
        _notifyContentReady = notifyContentReady ?? _notifyWindowContentReady,
        _waitForFrame = waitForFrame ?? (() => WidgetsBinding.instance.endOfFrame),
-       _scheduleFrame = scheduleFrame ?? (() => WidgetsBinding.instance.ensureVisualUpdate());
+       _scheduleFrame = scheduleFrame ?? (() => WidgetsBinding.instance.ensureVisualUpdate()),
+       _pulseContentFrames = pulseContentFrames ?? _pulseWindowsContentFrames;
 
   /// The timing of this `main`; null before [begin] (tests set their own).
   static StartupTiming? current;
@@ -295,13 +302,21 @@ final class StartupTiming {
   /// The activity's app channel (`startupInfo`, `reportFullyDrawn`).
   static const MethodChannel channel = MethodChannel('pure_live/app');
 
+  /// The Windows native startup coordination channel.
+  static const MethodChannel windowStartupChannel = MethodChannel('pure_live/window_startup');
+
   final Duration Function() _clock;
   final Future<StartupProcess> Function(Duration Function() clock) _ask;
   final void Function(String line) _write;
   final Future<void> Function() _reportFullyDrawn;
+  final Future<void> Function({required bool splash}) _notifyAppMounted;
+  final Future<void> Function() _notifyFirstFrameRasterized;
   final Future<void> Function() _notifyContentReady;
   final Future<void> Function() _waitForFrame;
   final void Function() _scheduleFrame;
+  final void Function() _pulseContentFrames;
+  Future<void>? _appMounted;
+  Future<void>? _firstFrameRasterized;
   Future<void>? _contentReady;
   final Map<String, int> _steps = {};
   final Map<String, int> _marks = {};
@@ -336,6 +351,36 @@ final class StartupTiming {
   /// and the retry, so no line is written (home still reports drawn).
   void abandon() => _abandoned = true;
 
+  /// Notifies the Windows runner once `runApp` has mounted the root widget
+  /// tree so native surface recovery does not race pre-mount styling.
+  Future<void> appMounted({required bool splash}) {
+    this.splash ??= splash;
+    return _appMounted ??= _announceAppMounted(splash: splash);
+  }
+
+  Future<void> _announceAppMounted({required bool splash}) async {
+    try {
+      await _notifyAppMounted(splash: splash).timeout(const Duration(seconds: 2));
+    } on Object catch (error) {
+      log('appMounted readiness failed', name: 'Startup', error: error);
+    }
+  }
+
+  /// Marks `firstFrame` and tells the Windows runner that Flutter has actually
+  /// rasterized its first frame, ending surface-recovery retries once settled.
+  Future<void> firstFrameRasterized() {
+    mark('firstFrame');
+    return _firstFrameRasterized ??= _announceFirstFrameRasterized();
+  }
+
+  Future<void> _announceFirstFrameRasterized() async {
+    try {
+      await _notifyFirstFrameRasterized().timeout(const Duration(seconds: 2));
+    } on Object catch (error) {
+      log('firstFrameRasterized readiness failed', name: 'Startup', error: error);
+    }
+  }
+
   /// Announces data availability independently of rendering, once per launch.
   /// Native surface recovery must never wait on the frame it needs to repair.
   Future<void> contentAvailable() => _contentReady ??= _announceContent();
@@ -343,6 +388,9 @@ final class StartupTiming {
   Future<void> _announceContent() async {
     try {
       _scheduleFrame();
+      if (splash == false) {
+        _pulseContentFrames();
+      }
     } on Object catch (error) {
       log('frame scheduling failed', name: 'Startup', error: error);
     }
@@ -415,14 +463,50 @@ final class StartupTiming {
     debugPrint(line);
   }
 
-  static Future<void> _notifyWindowContentReady() async {
+  /// Notifies the Windows runner that `runApp` has mounted the widget tree.
+  static Future<void> notifyWindowAppMounted({required bool splash}) async {
     if (Platform.isWindows) {
       try {
-        await const MethodChannel('pure_live/window_startup').invokeMethod<void>('contentReady');
+        await windowStartupChannel.invokeMethod<void>('appMounted', {'splash': splash});
       } on MissingPluginException {
         // Test and secondary embedders need no native surface recovery.
       }
     }
+  }
+
+  /// Notifies the Windows runner that Flutter rasterized its first frame.
+  static Future<void> notifyWindowFirstFrameRasterized() async {
+    if (Platform.isWindows) {
+      try {
+        await windowStartupChannel.invokeMethod<void>('firstFrameRasterized');
+      } on MissingPluginException {
+        // Test and secondary embedders need no native surface recovery.
+      }
+    }
+  }
+
+  static Future<void> _notifyWindowContentReady() async {
+    if (Platform.isWindows) {
+      try {
+        await windowStartupChannel.invokeMethod<void>('contentReady');
+      } on MissingPluginException {
+        // Test and secondary embedders need no native surface recovery.
+      }
+    }
+  }
+
+  /// Schedules a bounded 2-frame forced visual pulse on Windows when the splash
+  /// page is disabled so first-content paint cannot stall on a coalesced frame.
+  static void _pulseWindowsContentFrames() {
+    if (!Platform.isWindows) return;
+    final binding = WidgetsBinding.instance
+      ..scheduleForcedFrame()
+      ..ensureVisualUpdate();
+    binding.addPostFrameCallback((_) {
+      binding
+        ..scheduleForcedFrame()
+        ..ensureVisualUpdate();
+    });
   }
 
   static Future<void> _reportToAndroid() async {

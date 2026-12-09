@@ -6,6 +6,8 @@ import 'package:live_core/live_core.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_list.dart';
+import 'package:pure_live/features/live_play/danmaku/super_chat_stats.dart';
+import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 
@@ -64,14 +66,26 @@ class _SuperChatListState extends State<SuperChatList> {
   late final ValueNotifier<DateTime> _clock = ValueNotifier(widget.now());
   Timer? _timer;
   bool _showHistory = false;
+  bool _statsExpanded = false;
+  SuperChatCategoryFilter _categoryFilter = SuperChatCategoryFilter.all;
+  String? _tierFilter;
 
   List<LiveSuperChatMessage> get _past => [
     for (final card in widget.history ?? const <LiveSuperChatMessage>[])
       if (!widget.messages.any(card.isSameEventAs)) card,
   ];
 
+  void _resetHistoryView() {
+    _statsExpanded = false;
+    _categoryFilter = SuperChatCategoryFilter.all;
+    _tierFilter = null;
+  }
+
   void _toggleHistory() {
-    setState(() => _showHistory = !_showHistory);
+    setState(() {
+      _showHistory = !_showHistory;
+      if (!_showHistory) _resetHistoryView();
+    });
     _sync();
   }
 
@@ -89,7 +103,10 @@ class _SuperChatListState extends State<SuperChatList> {
 
   /// One clock while there is something to count down (c6).
   void _sync() {
-    if (_showHistory && _past.isEmpty) _showHistory = false;
+    if (_showHistory && _past.isEmpty) {
+      _showHistory = false;
+      _resetHistoryView();
+    }
     _clock.value = widget.now();
     if (widget.messages.isEmpty || _showHistory) {
       _timer?.cancel();
@@ -106,14 +123,43 @@ class _SuperChatListState extends State<SuperChatList> {
     super.dispose();
   }
 
+  void _selectCategory(SuperChatCategoryFilter filter) {
+    setState(() {
+      _categoryFilter = filter;
+      if (_tierFilter != null &&
+          ((filter == SuperChatCategoryFilter.membershipOnly && _tierFilter != SuperChatTierIds.membership) ||
+              (filter == SuperChatCategoryFilter.superChatOnly && _tierFilter == SuperChatTierIds.membership))) {
+        _tierFilter = null;
+      }
+    });
+  }
+
+  void _selectTier(String tierId) {
+    setState(() {
+      _tierFilter = _tierFilter == tierId ? null : tierId;
+      if (_tierFilter == SuperChatTierIds.membership && _categoryFilter == SuperChatCategoryFilter.superChatOnly) {
+        _categoryFilter = SuperChatCategoryFilter.all;
+      } else if (_tierFilter != null &&
+          _tierFilter != SuperChatTierIds.membership &&
+          _categoryFilter == SuperChatCategoryFilter.membershipOnly) {
+        _categoryFilter = SuperChatCategoryFilter.all;
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final history = _past;
-    final messages = _showHistory ? history : widget.messages;
+    final stats = _showHistory ? computeSuperChatStats(widget.history ?? const [], widget.messages) : null;
+    final historyStats = _showHistory ? computeSuperChatStats(history, const []) : null;
+    final hasFilter = _categoryFilter != SuperChatCategoryFilter.all || _tierFilter != null;
+    final messages = _showHistory ? filterSuperChats(history, _categoryFilter, tierId: _tierFilter) : widget.messages;
     final Widget body;
     if (messages.isEmpty) {
       body = _SuperChatEmpty(
-        subtitle: history.isNotEmpty && !_showHistory
+        subtitle: _showHistory && hasFilter
+            ? i18n('super_chat_stats_filter_empty')
+            : history.isNotEmpty && !_showHistory
             ? i18n('super_chat_history_available')
             : widget.platformHasSuperChats
             ? i18n('super_chat_empty_subtitle')
@@ -157,8 +203,278 @@ class _SuperChatListState extends State<SuperChatList> {
                 ),
           ),
         ),
+        if (_showHistory && stats != null && historyStats != null && !stats.isEmpty)
+          _SuperChatStatsHeader(
+            stats: stats,
+            historyStats: historyStats,
+            expanded: _statsExpanded,
+            categoryFilter: _categoryFilter,
+            tierFilter: _tierFilter,
+            onToggleExpanded: () => setState(() => _statsExpanded = !_statsExpanded),
+            onSelectCategory: _selectCategory,
+            onSelectTier: _selectTier,
+          ),
         Expanded(child: body),
       ],
+    );
+  }
+}
+
+class _SuperChatStatsHeader extends StatelessWidget {
+  const new({
+    required this.stats,
+    required this.historyStats,
+    required this.expanded,
+    required this.categoryFilter,
+    required this.tierFilter,
+    required this.onToggleExpanded,
+    required this.onSelectCategory,
+    required this.onSelectTier,
+  });
+
+  final SuperChatStats stats;
+  final SuperChatStats historyStats;
+  final bool expanded;
+  final SuperChatCategoryFilter categoryFilter;
+  final String? tierFilter;
+  final VoidCallback onToggleExpanded;
+  final ValueChanged<SuperChatCategoryFilter> onSelectCategory;
+  final ValueChanged<String> onSelectTier;
+
+  String _tierLabel(String id) => switch (id) {
+    SuperChatTierIds.yuan2000 => '≥¥2000',
+    SuperChatTierIds.yuan1000 => '≥¥1000',
+    SuperChatTierIds.yuan500 => '≥¥500',
+    SuperChatTierIds.yuan100 => '≥¥100',
+    SuperChatTierIds.yuan50 => '≥¥50',
+    SuperChatTierIds.yuanUnder50 => '<¥50',
+    SuperChatTierIds.membership => i18n('super_chat_stats_tier_membership'),
+    _ => i18n('super_chat_stats_tier_other'),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final captionStyle = theme.textTheme.bodySmall?.regular.copyWith(color: scheme.onSurfaceVariant);
+    final labelStyle = theme.textTheme.labelMedium?.emphasis.copyWith(color: scheme.onSurfaceVariant);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+      child: DecoratedBox(
+        key: const ValueKey('super-chat-stats-card'),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: scheme.outlineVariant, width: 0.8),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              InkWell(
+                key: const ValueKey('super-chat-stats-toggle'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: onToggleExpanded,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                  child: Row(
+                    children: [
+                      Icon(AppIcons.playbackInfo, size: 16, color: scheme.primary),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 6,
+                          runSpacing: 2,
+                          children: [
+                            Text(
+                              i18n(
+                                'super_chat_stats_summary',
+                                args: {'count': '${stats.totalCount}', 'senders': '${stats.uniqueSenders}'},
+                              ),
+                              key: const ValueKey('super-chat-stats-summary'),
+                              style: theme.textTheme.bodySmall?.emphasis.tabular.copyWith(color: scheme.onSurface),
+                            ),
+                            for (final total in stats.currencyTotals)
+                              DecoratedBox(
+                                key: ValueKey('super-chat-currency-${total.key}'),
+                                decoration: BoxDecoration(
+                                  color: scheme.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                  child: Text(
+                                    total.formatted,
+                                    style: theme.textTheme.labelMedium?.emphasis.tabular.copyWith(
+                                      color: scheme.onSecondaryContainer,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      Tooltip(
+                        message: i18n(expanded ? 'super_chat_stats_collapse' : 'super_chat_stats_expand'),
+                        child: Icon(
+                          expanded ? AppIcons.foldUp : AppIcons.dropDown,
+                          size: 18,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              SingleChildScrollView(
+                key: const ValueKey('super-chat-stats-filters'),
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  spacing: 6,
+                  children: [
+                    AppChip(
+                      key: const ValueKey('super-chat-filter-all'),
+                      label: i18n('super_chat_stats_filter_all', args: {'count': '${historyStats.totalCount}'}),
+                      selected: categoryFilter == SuperChatCategoryFilter.all,
+                      showCheckmark: false,
+                      onSelected: () => onSelectCategory(SuperChatCategoryFilter.all),
+                    ),
+                    AppChip(
+                      key: const ValueKey('super-chat-filter-sc'),
+                      label: i18n('super_chat_stats_filter_sc', args: {'count': '${historyStats.superChatCount}'}),
+                      selected: categoryFilter == SuperChatCategoryFilter.superChatOnly,
+                      showCheckmark: false,
+                      onSelected: () => onSelectCategory(SuperChatCategoryFilter.superChatOnly),
+                    ),
+                    AppChip(
+                      key: const ValueKey('super-chat-filter-membership'),
+                      label: i18n(
+                        'super_chat_stats_filter_membership',
+                        args: {'count': '${historyStats.membershipCount}'},
+                      ),
+                      selected: categoryFilter == SuperChatCategoryFilter.membershipOnly,
+                      showCheckmark: false,
+                      onSelected: () => onSelectCategory(SuperChatCategoryFilter.membershipOnly),
+                    ),
+                  ],
+                ),
+              ),
+              if (expanded) ...[
+                const SizedBox(height: 6),
+                Divider(height: 1, color: scheme.outlineVariant),
+                const SizedBox(height: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  child: SingleChildScrollView(
+                    key: const ValueKey('super-chat-stats-details'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (stats.activeCount > 0) ...[
+                          Text(
+                            i18n(
+                              'super_chat_stats_active_expired',
+                              args: {'active': '${stats.activeCount}', 'expired': '${stats.expiredCount}'},
+                            ),
+                            key: const ValueKey('super-chat-stats-active-expired'),
+                            style: captionStyle?.tabular,
+                          ),
+                          const SizedBox(height: 6),
+                        ],
+                        if (historyStats.tierBuckets.isNotEmpty) ...[
+                          Text(i18n('super_chat_stats_tiers'), style: labelStyle),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              for (final bucket in historyStats.tierBuckets)
+                                AppChip(
+                                  key: ValueKey('super-chat-tier-${bucket.id}'),
+                                  label: bucket.yuanAmount != null
+                                      ? '${_tierLabel(bucket.id)} · ${bucket.count} (${formatSuperChatYuan(bucket.yuanAmount!)})'
+                                      : '${_tierLabel(bucket.id)} · ${bucket.count}',
+                                  selected: tierFilter == bucket.id,
+                                  showCheckmark: false,
+                                  onSelected: () => onSelectTier(bucket.id),
+                                ),
+                            ],
+                          ),
+                        ],
+                        if (stats.topSenders.isNotEmpty) ...[
+                          if (historyStats.tierBuckets.isNotEmpty) const SizedBox(height: 10),
+                          Text(i18n('super_chat_stats_top_senders'), style: labelStyle),
+                          const SizedBox(height: 4),
+                          for (final (index, sender) in stats.topSenders.indexed)
+                            Padding(
+                              key: ValueKey('super-chat-top-sender-$index'),
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Row(
+                                children: [
+                                  Text(
+                                    '${index + 1}. ',
+                                    style: captionStyle?.tabular.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                  Expanded(
+                                    child: Text(
+                                      sender.userName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall?.regular.copyWith(color: scheme.onSurface),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      sender.currencyTotals.isEmpty
+                                          ? i18n('super_chat_stats_sender_count', args: {'count': '${sender.count}'})
+                                          : '${i18n('super_chat_stats_sender_count', args: {'count': '${sender.count}'})} · ${sender.currencyTotals.map((t) => t.formatted).join(' · ')}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: captionStyle?.tabular,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                        if (stats.capped) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            key: const ValueKey('super-chat-stats-capped'),
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 1),
+                                child: Icon(AppIcons.info, size: 14, color: scheme.onSurfaceVariant),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  i18n(
+                                    'super_chat_stats_capped_note',
+                                    args: {'limit': '${LiveRoomController.superChatHistoryLimit}'},
+                                  ),
+                                  style: captionStyle,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

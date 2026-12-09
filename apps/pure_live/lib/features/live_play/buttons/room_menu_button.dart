@@ -10,12 +10,16 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/live_play/dialogs/external_player_dialog.dart';
 import 'package:pure_live/features/live_play/dialogs/playback_info_panel.dart';
 import 'package:pure_live/features/live_play/dialogs/player_dialogs.dart';
 import 'package:pure_live/features/live_play/dialogs/room_dialogs.dart';
 import 'package:pure_live/features/live_play/dialogs/stream_dialogs.dart';
 import 'package:pure_live/features/live_play/layout/room_panel.dart';
+import 'package:pure_live/features/live_play/logic/external_player_handoff.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
+import 'package:pure_live/features/live_play/logic/room_orientation.dart';
+import 'package:pure_live/features/live_play/player/video_frame_export.dart';
 import 'package:pure_live/features/live_play/switch_room/room_switch_panel.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/platform/background_guide.dart';
@@ -142,6 +146,15 @@ Future<bool> _explainBlockedJump(BackgroundGuideChannel guide, BuildContext? Fun
 /// The entries of the room menu, in its order (docs/A-界面设计/A07-直播间界面/A07.6-直播间弹窗, 右上角
 /// 菜单): three groups split by lines.
 enum RoomMenuEntry {
+  /// Save the native video frame through the existing platform file dialog.
+  captureFrame,
+
+  /// The existing recording panel, moved from compact portrait chrome.
+  record,
+
+  /// The original per-room picture orientation picker.
+  orientation,
+
   /// Official Huya recordings of this presenter.
   replayArchive,
 
@@ -162,6 +175,9 @@ enum RoomMenuEntry {
 
   /// Copy a stream address.
   streamLink,
+
+  /// Opens a user-selected local mpv/VLC with the actual prepared direct input.
+  localPlayer,
 
   /// The stream information panel (A07.33).
   playbackInfo,
@@ -186,6 +202,10 @@ enum RoomMenuEntry {
 /// Android"; U.17a for iOS). 3.x listed it in every platform's menu.
 bool castSupported(TargetPlatform platform) => platform == TargetPlatform.android;
 
+/// Whether this platform currently has an official room replay catalog.
+bool roomHasReplayCatalog(String platform) =>
+    const {SiteIds.huya, SiteIds.douyu, SiteIds.bilibili, SiteIds.soop, SiteIds.chzzk}.contains(platform);
+
 /// The groups of the room menu (U.2f M1): watching, passing the room on,
 /// then the local interaction (3.x's last entry, U.2k), only while [local]
 /// (the `localInteraction.enabled` setting) is on; an empty group is left
@@ -202,19 +222,26 @@ List<List<RoomMenuEntry>> roomMenuGroups({
   bool local = false,
   bool huya = false,
   bool replay = false,
+  bool record = false,
+  bool orientation = false,
+  bool localPlayer = false,
   Set<RoomMenuEntry> onBars = const {},
 }) => [
   for (final group in [
     [
+      if (record) RoomMenuEntry.record,
+      if (orientation) RoomMenuEntry.orientation,
       RoomMenuEntry.switchRoom,
       RoomMenuEntry.timer,
       RoomMenuEntry.volume,
       RoomMenuEntry.videoFit,
+      RoomMenuEntry.captureFrame,
       if (huya || replay) RoomMenuEntry.replayArchive,
     ],
     [
       if (cast) RoomMenuEntry.cast,
       RoomMenuEntry.streamLink,
+      if (localPlayer) RoomMenuEntry.localPlayer,
       RoomMenuEntry.playbackInfo,
       // An IPTV channel has no page to share or open (as before).
       if (!iptv) RoomMenuEntry.share,
@@ -246,6 +273,7 @@ typedef RoomMenuItem = ({RoomMenuEntry entry, IconData icon, String label, Strin
 /// Whether [entry] opens a panel of its own in the room: the panel's row
 /// ends in › (docs/A-界面设计/A07-直播间界面/A07.23-横屏右上角菜单升级).
 bool roomMenuOpensPanel(RoomMenuEntry entry) => switch (entry) {
+  RoomMenuEntry.record ||
   RoomMenuEntry.switchRoom ||
   RoomMenuEntry.timer ||
   RoomMenuEntry.volume ||
@@ -253,6 +281,9 @@ bool roomMenuOpensPanel(RoomMenuEntry entry) => switch (entry) {
   RoomMenuEntry.streamLink ||
   RoomMenuEntry.playbackInfo ||
   RoomMenuEntry.localInteraction => true,
+  RoomMenuEntry.captureFrame ||
+  RoomMenuEntry.localPlayer ||
+  RoomMenuEntry.orientation ||
   RoomMenuEntry.replayArchive ||
   RoomMenuEntry.videoFit ||
   RoomMenuEntry.share ||
@@ -269,11 +300,24 @@ List<List<RoomMenuItem>> roomMenuItems(
   LiveRoomController controller,
   SettingsStore settings, {
   Set<RoomMenuEntry> onBars = const {},
+  bool record = false,
+  RoomOrientationChoice? orientation,
 }) {
   final playing = controller.stage == RoomStage.playing;
   final deadline = controller.sleepDeadline;
   RoomMenuItem item(RoomMenuEntry entry) {
     final (icon, label, description) = switch (entry) {
+      RoomMenuEntry.captureFrame => (
+        AppIcons.captureVideoFrame,
+        i18n('video_frame_capture'),
+        i18n('video_frame_capture_hint'),
+      ),
+      RoomMenuEntry.record => (AppIcons.homeRecord, i18n('record'), null),
+      RoomMenuEntry.orientation => (
+        AppIcons.orientationAuto,
+        i18n('portrait_room_override'),
+        orientation == null ? null : roomOrientationName(orientation.value),
+      ),
       RoomMenuEntry.replayArchive => (AppIcons.vodCatalog, i18n('replay_title'), null),
       RoomMenuEntry.switchRoom => (AppIcons.switchRoom, i18n('switch_live_room'), null),
       RoomMenuEntry.timer => (
@@ -291,6 +335,7 @@ List<List<RoomMenuItem>> roomMenuItems(
       ),
       RoomMenuEntry.cast => (AppIcons.cast, i18n('cast_screen'), null),
       RoomMenuEntry.streamLink => (AppIcons.streamLink, i18n('toolbox_get_direct_link'), null),
+      RoomMenuEntry.localPlayer => (AppIcons.openExternal, i18n('external_player_open'), null),
       RoomMenuEntry.playbackInfo => (AppIcons.playbackInfo, i18n('playback_info'), null),
       RoomMenuEntry.share => (AppIcons.share, i18n('share'), null),
       RoomMenuEntry.external => (
@@ -307,24 +352,23 @@ List<List<RoomMenuItem>> roomMenuItems(
       label: label,
       description: description,
       // Cast and the stream address need a stream (as before).
-      enabled: playing || (entry != RoomMenuEntry.cast && entry != RoomMenuEntry.streamLink),
+      enabled: entry == RoomMenuEntry.captureFrame
+          ? controller.session.canCaptureVideoFrame
+          : playing || (entry != RoomMenuEntry.cast && entry != RoomMenuEntry.streamLink),
     );
   }
 
   return [
     for (final group in roomMenuGroups(
       iptv: controller.site.id == SiteIds.iptv,
-      replay: {
-        SiteIds.huya,
-        SiteIds.douyu,
-        SiteIds.bilibili,
-        SiteIds.soop,
-        SiteIds.chzzk,
-      }.contains(controller.room.platform),
+      replay: roomHasReplayCatalog(controller.room.platform),
       newWindow: DesktopWindow.offersNewWindow(settings),
       local: settings.get(Settings.localInteractionEnabled),
       cast: castSupported(defaultTargetPlatform),
       onBars: onBars,
+      record: record && !controller.isArchive && controller.site.id != SiteIds.iptv,
+      orientation: orientation != null,
+      localPlayer: externalPlayerSupported(defaultTargetPlatform),
     ))
       if (group.isNotEmpty) [for (final entry in group) item(entry)],
   ];
@@ -341,8 +385,17 @@ List<List<RoomMenuItem>> roomMenuItems(
 /// come too; a second tap on the button closes it.
 class RoomMenuButton extends ConsumerWidget {
   /// Creates the menu.
-  const new({required this.controller, this.onVideo = false, this.onBars = const {}, this.onMenu, super.key});
+  const new({
+    required this.controller,
+    this.onVideo = false,
+    this.onBars = const {},
+    this.onMenu,
+    this.recordInMenu = false,
+    this.orientation,
+    super.key,
+  });
   static final Expando<bool> _archiveVisits = Expando<bool>('archive visits');
+  static final Expando<VideoFrameExportAction> _frameExports = Expando<VideoFrameExportAction>('video frame exports');
 
   /// The room.
   final LiveRoomController controller;
@@ -360,16 +413,48 @@ class RoomMenuButton extends ConsumerWidget {
   /// (an open panel holds them by itself).
   final ValueChanged<bool>? onMenu;
 
+  /// Compact portrait moved its direct recording button into this menu.
+  final bool recordInMenu;
+
+  /// Present only where the direct direction button was moved here.
+  final RoomOrientationChoice? orientation;
+
   /// Runs [entry] for [controller]; [context] is the menu's button or the
   /// panel's row, which the picture's fit menu opens next to (U.2n c5).
   static Future<void> run(
     BuildContext context,
     WidgetRef ref,
     LiveRoomController controller,
-    RoomMenuEntry entry,
-  ) async {
+    RoomMenuEntry entry, {
+    RoomOrientationChoice? orientation,
+  }) async {
     final room = controller.room;
     switch (entry) {
+      case RoomMenuEntry.captureFrame:
+        final identity = controller.room.identityKey;
+        final session = controller.session;
+        bool current() =>
+            !controller.isDisposed && controller.room.identityKey == identity && identical(controller.session, session);
+        final action = _frameExports[controller] ??= VideoFrameExportAction();
+        final saver = ref.read(videoFrameSaverProvider);
+        final result = await action.run(session: session, save: saver, current: current);
+        if (!current()) return;
+        switch (result.status) {
+          case VideoFrameExportStatus.saved:
+            AppNavigator.toast(i18n('video_frame_saved', args: {'path': result.destination!.toString()}));
+          case VideoFrameExportStatus.unavailable:
+            AppNavigator.toast(i18n('video_frame_capture_unavailable'));
+          case VideoFrameExportStatus.failed:
+            AppNavigator.toast(i18n('video_frame_capture_failed'));
+          case VideoFrameExportStatus.cancelled || VideoFrameExportStatus.busy:
+            break;
+        }
+      case RoomMenuEntry.record:
+        if (!controller.isArchive && (ref.read(recordingProvider)?.available ?? false)) {
+          RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.record);
+        }
+      case RoomMenuEntry.orientation:
+        if (orientation != null) await showRoomOrientationMenu(context, orientation, preferAbove: false);
       case RoomMenuEntry.replayArchive:
         if (_archiveVisits[controller] ?? false) return;
         _archiveVisits[controller] = true;
@@ -416,6 +501,8 @@ class RoomMenuButton extends ConsumerWidget {
         showRoomVolume(context, controller);
       case RoomMenuEntry.streamLink:
         showStreamPanel(context, controller, StreamUse.copy);
+      case RoomMenuEntry.localPlayer:
+        await showExternalPlayerDialog(context, controller, ref.read(storeProvider).settings);
       case RoomMenuEntry.playbackInfo:
         showPlaybackInfo(context, controller);
       case RoomMenuEntry.share:
@@ -451,7 +538,7 @@ class RoomMenuButton extends ConsumerWidget {
         tooltip: i18n('menu'),
         icon: icon,
         onMenu: onMenu,
-        onSelected: (entry) => unawaited(run(anchor, ref, controller, entry)),
+        onSelected: (entry) => unawaited(run(anchor, ref, controller, entry, orientation: orientation)),
         // Read when the menu opens: the bar does not rebuild for the room's
         // changes.
         entries: () => [
@@ -459,6 +546,8 @@ class RoomMenuButton extends ConsumerWidget {
             controller,
             ref.read(storeProvider).settings,
             onBars: onBars,
+            record: recordInMenu && (ref.read(recordingProvider)?.available ?? false),
+            orientation: orientation,
           ).indexed)
             for (final (row, item) in group.indexed)
               AppMenuEntry(

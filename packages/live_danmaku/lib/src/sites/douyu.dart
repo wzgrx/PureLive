@@ -189,10 +189,21 @@ abstract final class DouyuDanmakuProtocol {
       try {
         final fields = DouyuStt.map(body);
         if (endsBroadcast(fields, roomId)) return (messages: messages, ended: true);
+        if (fields['type'] == 'voice_trlt') {
+          if (!_belongsToRoom(fields, roomId)) continue;
+          for (final item in DouyuStt.list(fields['list'] ?? '')) {
+            try {
+              final message = _voiceSuperChat(item, roomId);
+              if (message != null) messages.add(message);
+            } on Object {
+              // One malformed list entry must not hide later paid entries.
+            }
+          }
+          continue;
+        }
         final message = switch (fields['type']) {
           'chatmsg' => _chat(fields, roomId, filterSuspectedAutomated),
-          'comm_chatmsg' => _superChat(fields),
-          'voice_trlt' => _voiceSuperChat(fields),
+          'comm_chatmsg' => _belongsToRoom(fields, roomId) ? _superChat(fields, roomId) : null,
           'dgb' => gift(fields, roomId, gifts: gifts),
           'oni' => _vip(fields, roomId),
           'newblackres' => _ban(fields, roomId),
@@ -305,7 +316,7 @@ abstract final class DouyuDanmakuProtocol {
   /// `comm_chatmsg`: start `now` (ms), `cet` seconds, `cprice` cents and the
   /// nested `chatmsg` map (`nn`, `txt`, `ic`). A notice without price or
   /// duration (a pandora box opening shares the type) is not a super chat.
-  static LiveMessage? _superChat(Map<String, String> fields) {
+  static LiveMessage? _superChat(Map<String, String> fields, String roomId) {
     final nested = fields['chatmsg'];
     final now = int.tryParse(fields['now'] ?? '');
     final seconds = int.tryParse(fields['cet'] ?? '');
@@ -317,6 +328,7 @@ abstract final class DouyuDanmakuProtocol {
     final start = DateTime.fromMillisecondsSinceEpoch(now);
     return _superChatMessage(
       LiveSuperChatMessage(
+        messageId: _superChatId(roomId, fields['vrid']),
         userName: chat['nn'] ?? '',
         face: face.isEmpty ? '' : 'https://apic.douyucdn.cn/upload/${face}_small.jpg',
         message: chat['txt'] ?? '',
@@ -330,13 +342,13 @@ abstract final class DouyuDanmakuProtocol {
     );
   }
 
-  /// `voice_trlt`: the first map of `list`, with `acptime` and `etime`
-  /// (seconds), `realPrice` (cents), `content`, `un`, and the avatar
-  /// `https://` + the second item of `uat`.
-  static LiveMessage? _voiceSuperChat(Map<String, String> fields) {
-    final items = DouyuStt.list(fields['list'] ?? '');
-    if (items.isEmpty || !items.first.contains('@=')) return null;
-    final item = DouyuStt.map(items.first);
+  /// One `voice_trlt.list` entry, with `acptime` and `etime` (seconds),
+  /// `realPrice` (cents), `content`, `un`, and the avatar in `uat`.
+  /// `vrId` is the same server voice-event identity as `comm_chatmsg.vrid`;
+  /// timestamps and paid text are deliberately not used to manufacture one.
+  static LiveMessage? _voiceSuperChat(String body, String roomId) {
+    if (!body.contains('@=')) return null;
+    final item = DouyuStt.map(body);
     final end = int.tryParse(item['etime'] ?? '');
     final start = int.tryParse(item['acptime'] ?? '');
     final cents = int.tryParse(item['realPrice'] ?? '');
@@ -345,6 +357,7 @@ abstract final class DouyuDanmakuProtocol {
     final avatar = avatars.length > 1 ? avatars[1] : '';
     return _superChatMessage(
       LiveSuperChatMessage(
+        messageId: _superChatId(roomId, item['vrId']),
         userName: item['un'] ?? '',
         face: avatar.isEmpty ? '' : 'https://$avatar',
         message: item['content'] ?? '',
@@ -430,7 +443,18 @@ abstract final class DouyuDanmakuProtocol {
     return id > 0 ? '$id' : '';
   }
 
+  static bool _belongsToRoom(Map<String, String> fields, String roomId) {
+    final packetRoom = fields['rid'] ?? '';
+    return packetRoom.isEmpty || roomId.isEmpty || packetRoom == roomId;
+  }
+
+  static String _superChatId(String roomId, String? value) {
+    final id = value?.trim() ?? '';
+    return id.isEmpty || id == '0' ? '' : 'douyu:$roomId:sc:$id';
+  }
+
   static LiveMessage _superChatMessage(LiveSuperChatMessage data) => LiveMessage(
+    messageId: data.messageId,
     type: LiveMessageType.superChat,
     userName: 'SUPER_CHAT_MESSAGE',
     message: 'SUPER_CHAT_MESSAGE',
@@ -475,6 +499,9 @@ final class DouyuDanmakuConnection extends DanmakuSocketConnection<DouyuDanmakuA
   String _roomId = '';
   DouyuDanmakuArgs? _giftArgs;
   DouyuGiftCatalog _gifts = DouyuGiftCatalog.empty;
+  // Both representations and list retransmissions carry the same server id.
+  // Keep only a bounded recent window, across socket reconnects of this run.
+  final Set<String> _seenSuperChats = {};
 
   /// The gifts the room's `dgb` packets are looked up in (D07.3): `betard`'s
   /// from the start, with the room's gift list and the prop table over them
@@ -485,6 +512,7 @@ final class DouyuDanmakuConnection extends DanmakuSocketConnection<DouyuDanmakuA
   @override
   Future<DanmakuSocketTarget> target(DouyuDanmakuArgs args, DanmakuRun run) async {
     _roomId = args.roomId;
+    _seenSuperChats.clear();
     // A reconnect of the same arguments keeps what it has.
     if (!identical(args, _giftArgs)) {
       _giftArgs = args;
@@ -536,7 +564,13 @@ final class DouyuDanmakuConnection extends DanmakuSocketConnection<DouyuDanmakuA
         gifts: gifts,
       ),
       (frame) {
-        frame.messages.forEach(session.message);
+        for (final message in frame.messages) {
+          if (message.type == LiveMessageType.superChat && message.messageId.isNotEmpty) {
+            if (!_seenSuperChats.add(message.messageId)) continue;
+            if (_seenSuperChats.length > 1024) _seenSuperChats.remove(_seenSuperChats.first);
+          }
+          session.message(message);
+        }
         if (frame.ended) session.run.closed(DanmakuCloseReason.connectionFailed, detail: broadcastEnded);
       },
     );

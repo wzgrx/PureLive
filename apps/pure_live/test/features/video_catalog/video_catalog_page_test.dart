@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:live_core/live_core.dart';
 import 'package:live_net/live_net.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
@@ -9,20 +10,28 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/video_catalog.dart';
 import 'package:pure_live/features/video_catalog/video_catalog_page.dart';
+import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/routes/app_navigator.dart';
 
 import '../../qa_capture.dart';
 import '../../support.dart';
 
 class _Source implements VideoCatalogSource {
-  new(this.site);
+  new(this.site, {this.pages = 1, this.failWith, this.empty = false, this.customCategories});
   @override
   final String site;
+  final int pages;
+  final Exception? failWith;
+  final bool empty;
+  final List<VideoCatalogCategory>? customCategories;
   final visits = <(String, int)>[];
   @override
-  Future<List<VideoCatalogCategory>> categories({CancelToken? cancel}) async => [
-    VideoCatalogCategory(site: site, id: 'one', name: '热门'),
-    VideoCatalogCategory(site: site, id: 'two', name: '科技与数码'),
-  ];
+  Future<List<VideoCatalogCategory>> categories({CancelToken? cancel}) async =>
+      customCategories ??
+      [
+        VideoCatalogCategory(site: site, id: 'one', name: '热门'),
+        VideoCatalogCategory(site: site, id: 'two', name: '科技与数码'),
+      ];
   @override
   Future<VideoCatalogPage> page(
     VideoCatalogCategory category, {
@@ -31,6 +40,8 @@ class _Source implements VideoCatalogSource {
     CancelToken? cancel,
   }) async {
     visits.add((category.id, page));
+    if (failWith case final error?) throw error;
+    if (empty) return const VideoCatalogPage([], hasMore: false);
     return VideoCatalogPage([
       for (var i = (page - 1) * 20; i < page * 20; i++)
         CatalogVideo.bilibili(
@@ -41,7 +52,7 @@ class _Source implements VideoCatalogSource {
             duration: const Duration(minutes: 3),
           ),
         ),
-    ], hasMore: false);
+    ], hasMore: page < pages);
   }
 }
 
@@ -120,4 +131,87 @@ void main() {
       await captureQaFrame(tester, 'catalog-${spec.$1.width}-${spec.$1.height}-${spec.$2}-${spec.$3}');
     });
   }
+
+  testWidgets('issue248 & issue312: next batch, local filter, YouTube Shorts label, and distinct error/empty states', (
+    tester,
+  ) async {
+    await tester.runAsync(loadStrings);
+    final toasts = <String>[];
+    final previousToast = AppNavigator.toast;
+    AppNavigator.toast = toasts.add;
+    addTearDown(() => AppNavigator.toast = previousToast);
+
+    final services = (await tester.runAsync(testServices))!;
+    final paged = _Source('bilibili', pages: 2);
+    final refused = _Source('douyin', failWith: const RiskControl('douyin', detail: 'refused'));
+    final emptySource = _Source('huya', empty: true);
+    final ytSource = _Source(
+      'youtube',
+      customCategories: const [
+        VideoCatalogCategory(site: 'youtube', id: 's1', parent: 'gaming', name: 'Shorts · Shorts'),
+        VideoCatalogCategory(site: 'youtube', id: 's2', parent: 'gaming', name: 'Shorts · Trending'),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appServicesProvider.overrideWithValue(services),
+          videoCatalogSourcesProvider.overrideWithValue({
+            'bilibili': paged,
+            'douyin': refused,
+            'huya': emptySource,
+            'youtube': ytSource,
+          }),
+        ],
+        child: MaterialApp(theme: const LiveTheme().light, home: const PublicVideoCatalogPage()),
+      ),
+    );
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    });
+    await tester.pumpAndSettle();
+
+    // 1. Next batch rotates to page 2 immediately.
+    expect(find.textContaining('热门 0：'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('video-next-batch')));
+    await tester.pumpAndSettle();
+    expect(paged.visits, [('one', 1), ('one', 2)]);
+    expect(find.textContaining('热门 20：'), findsOneWidget);
+
+    // 2. Local filter narrows results and shows clearable filtered-empty state.
+    await tester.tap(find.byKey(const ValueKey('video-filter-toggle')));
+    await tester.pump();
+    await tester.enterText(find.byKey(const ValueKey('video-filter-field')), '热门 25');
+    await tester.pump();
+    expect(find.textContaining('热门 25：'), findsOneWidget);
+    expect(find.textContaining('热门 20：'), findsNothing);
+
+    await tester.enterText(find.byKey(const ValueKey('video-filter-field')), '不存在关键词');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('video-catalog-filter-empty')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('status-button')));
+    await tester.pump();
+    expect(find.textContaining('热门 20：'), findsOneWidget);
+
+    // 3. Platform refusal renders distinct restricted error state vs empty state.
+    await tester.tap(find.text(i18n('video_catalog_site_douyin')));
+    await tester.pumpAndSettle();
+    final err = tester.widget<AppStatusView>(find.byKey(const ValueKey('video-catalog-error')));
+    expect(err.type, AppStatusType.restricted);
+    expect(err.subtitle, contains('风控'));
+
+    await tester.tap(find.text(i18n('video_catalog_site_huya')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-catalog-empty')), findsOneWidget);
+
+    // 4. YouTube Shorts label deduplicates "Shorts · Shorts" -> "Shorts".
+    await tester.tap(find.text(i18n('video_catalog_site_youtube')));
+    await tester.pumpAndSettle();
+    expect(find.text('Shorts'), findsOneWidget);
+    expect(find.text('Shorts · Shorts'), findsNothing);
+    expect(find.text('Shorts · Trending'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

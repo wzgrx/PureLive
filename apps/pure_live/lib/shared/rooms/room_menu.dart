@@ -18,6 +18,7 @@ import 'package:pure_live/shared/rooms/room_tags_dialog.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/shared/rooms/saved_queue_add.dart';
 import 'package:pure_live/shared/rooms/share_code.dart';
+import 'package:pure_live/shared/watch_history/watch_journal_page.dart';
 
 /// A page's own entry in the room dialog (the history page's "remove").
 @immutable
@@ -47,7 +48,7 @@ final class RoomMenuAction {
   final bool danger;
 }
 
-enum _Choice { automation, follow, unfollow, tags, share, schedule, note, related, archive, queue }
+enum _Choice { automation, follow, unfollow, tags, share, schedule, note, related, archive, queue, journal }
 
 /// The dialog of a room card, the same on every card page and client
 /// (3.x `RoomCard.onLongPress`, also on right click; docs/A-界面设计/A09-浏览界面/A09.1-房间卡片,
@@ -93,6 +94,8 @@ Future<void> showRoomMenu(
       await showRoomAppointmentMenu(context, store.roomSchedules, room);
     case _Choice.note:
       await editRoomNote(context, store: store, room: room);
+    case _Choice.journal:
+      await showWatchJournal(context, store: store, room: room);
     case _Choice.queue:
       await addSavedQueueRooms(store, [room]);
     case _Choice.archive:
@@ -143,6 +146,14 @@ class _RoomMenu extends StatelessWidget {
             icon: AppIcons.tag,
             label: i18n('room_menu_set_tags'),
             onPressed: () => pick(_Choice.tags),
+          ),
+        ],
+        [
+          CardDialogAction(
+            key: const ValueKey('room-menu-watch-journal'),
+            icon: AppIcons.settingsLog,
+            label: i18n('watch_journal_title'),
+            onPressed: () => pick(_Choice.journal),
           ),
         ],
         if (RoomToolsStore.reference(room) != null)

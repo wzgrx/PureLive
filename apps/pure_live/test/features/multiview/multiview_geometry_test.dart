@@ -11,6 +11,26 @@ void _expect16by9(Iterable<Rect> rects) {
 }
 
 void main() {
+  test('issue270 explicitly filling frames reaches every wall edge while untouched layouts remain 16:9', () {
+    for (final layout in MultiviewLayout.values) {
+      for (final size in [const Size(740, 360), const Size(800, 1280)]) {
+        final fitted = WallGeometry.of(layout, width: size.width, height: size.height);
+        _expect16by9(fitted.cells);
+        final filled = WallGeometry.of(layout, width: size.width, height: size.height, fillAvailable: true);
+        final rects = [...filled.cells, if (filled.rail != null) filled.rail!];
+        final bounds = rects.reduce((a, b) => a.expandToInclude(b));
+        expect(bounds.left, closeTo(3, 0.001));
+        expect(bounds.top, closeTo(3, 0.001));
+        expect(bounds.right, closeTo(size.width - 3, 0.001));
+        expect(bounds.bottom, closeTo(size.height - 3, 0.001));
+        for (final rect in rects) {
+          expect(rect.width, greaterThan(0));
+          expect(rect.height, greaterThan(0));
+        }
+      }
+    }
+  });
+
   test('issue #32: four ordered 16:9 pictures in one column at every window size', () {
     final vertical =
         MultiviewLayout.values.where((value) => value.name == 'vertical').firstOrNull ?? MultiviewLayout.quad;
@@ -33,6 +53,24 @@ void main() {
     expect(multiviewMaxCells(mobile: false, processors: 8), MultiviewController.desktopMaxCells);
     expect(multiviewMaxCells(mobile: false, processors: 6), 6);
     expect(multiviewMaxCells(mobile: false, processors: 4), 4);
+  });
+
+  test('low and moderate device memory cap multiviewMaxCells and clamp layouts', () {
+    const gib = 1024 * 1024 * 1024;
+    expect(multiviewMaxCells(mobile: true, processors: 8, totalMemoryBytes: 2 * gib), 2);
+    expect(multiviewMaxCells(mobile: false, processors: 16, totalMemoryBytes: (1.5 * gib).round()), 2);
+    expect(multiviewMaxCells(mobile: true, processors: 8, totalMemoryBytes: 4 * gib), 4);
+    expect(multiviewMaxCells(mobile: false, processors: 16, totalMemoryBytes: 4 * gib), 4);
+    expect(multiviewMaxCells(mobile: true, processors: 8, totalMemoryBytes: 8 * gib), 4);
+    expect(multiviewMaxCells(mobile: false, processors: 8, totalMemoryBytes: 8 * gib), 9);
+    expect(multiviewMaxCells(mobile: false, processors: 8, totalMemoryBytes: 0), 9);
+
+    expect(MultiviewLayout.quad.clampedTo(2), MultiviewLayout.dual);
+    expect(MultiviewLayout.focus.clampedTo(2), MultiviewLayout.dual);
+    expect(MultiviewLayout.vertical.clampedTo(2), MultiviewLayout.dual);
+    expect(MultiviewLayout.stacked.clampedTo(2), MultiviewLayout.stacked);
+    expect(MultiviewLayout.dual.clampedTo(1), MultiviewLayout.single);
+    expect(MultiviewLayout.focus.clampedTo(4), MultiviewLayout.focus);
   });
 
   test('rail items in sight (3.x focus_rail_visibility)', () {

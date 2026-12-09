@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:live_core/live_core.dart';
@@ -46,7 +47,8 @@ final class AutoRoomSwitch {
     _settings = store.settings.changes.listen((key) {
       if (key != Settings.autoSwitchLiveFollows &&
           key != Settings.autoSwitchProbeAllFollows &&
-          key != Settings.autoSwitchFallback) {
+          key != Settings.autoSwitchFallback &&
+          key != Settings.autoSwitchCandidateLimit) {
         return;
       }
       _cancel();
@@ -57,6 +59,21 @@ final class AutoRoomSwitch {
     });
     _followChanges = store.follows.watchAll().listen(_followsChanged, onError: (Object _, StackTrace _) {});
     _queueChanges = store.savedRoomQueue.watch().listen(_queueChanged, onError: (Object _, StackTrace _) {});
+    _preferenceChanges = store.roomListPreferences.watch().listen((preferences) {
+      final signature = jsonEncode([
+        preferences.primary.toJson(),
+        preferences.secondary.toJson(),
+        preferences.specialTagId,
+      ]);
+      final before = _preferenceSignature;
+      _preferenceSignature = signature;
+      if (_disposed || before == null || before == signature) return;
+      _cancel();
+      _resetConfirmations();
+      _attempted.clear();
+      _exhausted = false;
+      _evaluate();
+    }, onError: (Object _, StackTrace _) {});
   }
 
   /// Local follows and the opt-in preference.
@@ -88,11 +105,26 @@ final class AutoRoomSwitch {
   late final StreamSubscription<Setting<Object>> _settings;
   late final StreamSubscription<List<LiveRoom>> _followChanges;
   late final StreamSubscription<List<LiveRoom>> _queueChanges;
+  late final StreamSubscription<RoomListPreferencesSnapshot> _preferenceChanges;
+  String? _preferenceSignature;
   Set<String>? _knownOnline;
   List<String>? _knownQueue;
 
   /// Each level makes at most this many detail requests per round.
   static const maxCandidateChecks = 20;
+
+  int _budget(int available) {
+    final value = store.settings.get(Settings.autoSwitchCandidateLimit);
+    return value == 0 ? available : value;
+  }
+
+  // Public recommendation/category sources supply a finite page, never an
+  // unbounded platform crawl when the user chooses all current candidates.
+  int get _pageBudget {
+    final value = store.settings.get(Settings.autoSwitchCandidateLimit);
+    return value == 0 ? 100 : value.clamp(1, 100);
+  }
+
   void _followsChanged(List<LiveRoom> rooms) {
     final online = {
       for (final room in rooms)
@@ -294,12 +326,24 @@ final class AutoRoomSwitch {
       final ordered = at < 0 ? follows : [...follows.skip(at + 1), ...follows.take(at + 1)];
       final probeAll = store.settings.get(Settings.autoSwitchProbeAllFollows);
       final fallback = AutoRoomFallback.fromJson(store.settings.get(Settings.autoSwitchFallback));
+      final preferences = await store.roomListPreferences.read().timeout(lookupTimeout);
+      final knownTags = {for (final tag in await store.tags.all().timeout(lookupTimeout)) tag.id};
+      final assignments = await store.tags.assignments().timeout(lookupTimeout);
+      if (!_current(epoch)) return;
       // Every source shares the same attempt/reservation identities. Secondary
       // candidates are fetched only after primary follows actually run out.
       for (final secondary in [false, true]) {
         if (!_current(epoch)) return;
-        final candidates = secondary ? await _secondary(fallback) : ordered;
+        final preference = secondary ? preferences.secondary : preferences.primary;
+        final source = secondary ? await _secondary(fallback, prioritized: !preference.isEmpty) : ordered;
         if (!_current(epoch)) return;
+        final candidates = rankRoomCandidates(
+          source,
+          preference,
+          assignments: assignments,
+          knownTags: knownTags,
+          specialTagId: preferences.specialTagId,
+        );
         var checked = 0;
         for (final candidate in candidates) {
           if (!_current(epoch)) return;
@@ -310,7 +354,7 @@ final class AutoRoomSwitch {
           }
           final site = siteOf(candidate.platform);
           if (site == null) continue;
-          if (checked++ >= maxCandidateChecks) break;
+          if (checked++ >= _budget(candidates.length)) break;
           _attempted.add(candidate.identityKey);
           _checking = candidate.identityKey;
           LiveRoom detail;
@@ -318,8 +362,8 @@ final class AutoRoomSwitch {
             detail = await site.getRoomDetail(roomId: candidate.roomId).timeout(lookupTimeout);
           } on TimeoutException {
             if (epoch == _epoch) _checking = null;
-            _finishRound(epoch);
-            return;
+            // A slow room must not hide later eligible rooms in this finite round.
+            continue;
           } on Object {
             if (epoch == _epoch) _checking = null;
             continue;
@@ -364,7 +408,10 @@ final class AutoRoomSwitch {
     }
   }
 
-  Future<List<LiveRoom>> _secondary(AutoRoomFallback source) async {
+  Future<List<LiveRoom>> _secondary(AutoRoomFallback source, {bool prioritized = false}) async {
+    // An explicitly configured preference may rank one finite source page
+    // before the detail budget; the empty default preserves the old page size.
+    final pageBudget = prioritized ? 100 : _pageBudget;
     switch (source.mode) {
       case AutoRoomFallbackMode.stop:
         return const [];
@@ -372,23 +419,15 @@ final class AutoRoomSwitch {
         return await store.savedRoomQueue.all().timeout(lookupTimeout);
       case AutoRoomFallbackMode.popular:
         final found =
-            await (siteOf(source.platform)?.getRecommendRooms(pageSize: maxCandidateChecks) ??
-                    Future.value(<LiveRoom>[]))
+            await (siteOf(source.platform)?.getRecommendRooms(pageSize: pageBudget) ?? Future.value(<LiveRoom>[]))
                 .timeout(lookupTimeout);
-        return found.take(maxCandidateChecks).toList()..shuffle(_random);
+        return found.take(pageBudget).toList()..shuffle(_random);
       case AutoRoomFallbackMode.category:
         final site = siteOf(source.platform);
         final area = source.area;
         if (site == null || area == null) return const [];
-        final found = await site.getCategoryRooms(area, pageSize: maxCandidateChecks).timeout(lookupTimeout);
-        return found.take(maxCandidateChecks).toList()..shuffle(_random);
-    }
-  }
-
-  void _finishRound(int epoch) {
-    if (_current(epoch)) {
-      _exhausted = true;
-      onExhausted?.call();
+        final found = await site.getCategoryRooms(area, pageSize: pageBudget).timeout(lookupTimeout);
+        return found.take(pageBudget).toList()..shuffle(_random);
     }
   }
 
@@ -400,6 +439,7 @@ final class AutoRoomSwitch {
     unawaited(_settings.cancel());
     unawaited(_followChanges.cancel());
     unawaited(_queueChanges.cancel());
+    unawaited(_preferenceChanges.cancel());
     _resetConfirmations();
     _group.release(_owner);
   }

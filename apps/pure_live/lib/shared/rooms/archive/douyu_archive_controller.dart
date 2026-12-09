@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:live_core/live_core.dart';
 import 'package:live_media/live_media.dart';
@@ -278,13 +279,14 @@ final class DouyuVodController extends ArchivePlaybackController {
   @override
   Future<void> seek(Duration position) async {
     if (_disposed || !_ready || busy) return;
-    final duration = session.state.duration;
+    final duration = this.duration;
     final target = position < Duration.zero
         ? Duration.zero
         : duration > Duration.zero && position > duration
         ? duration
         : position;
     _pendingPosition = target;
+    error = null;
     _timeline?.seek(target);
     final serial = ++_seekSerial;
     final generation = _generation;
@@ -296,10 +298,13 @@ final class DouyuVodController extends ArchivePlaybackController {
       error = TimeoutException('Archive seek was not acknowledged');
       notifyListeners();
     });
+    notifyListeners();
     try {
       await session.seek(target).timeout(const Duration(seconds: 10));
     } on Object catch (failure) {
       if (current()) {
+        _seekDeadline?.cancel();
+        _seekDeadline = null;
         _pendingPosition = null;
         error = failure;
         notifyListeners();
@@ -320,10 +325,13 @@ final class DouyuVodController extends ArchivePlaybackController {
     if (_disposed) return;
     // Native position/property notifications are asynchronous. An already
     // queued nonzero snapshot from before the seek is not its acknowledgement.
+    final tolerance = Duration(milliseconds: math.max(2000, 1000 + (rate * 1000).round()));
     if (_pendingPosition case final target?
         when state.status == PlaybackStatus.completed ||
-            state.status != PlaybackStatus.opening && (state.position - target).abs() <= const Duration(seconds: 2)) {
+            state.status != PlaybackStatus.opening && (state.position - target).abs() <= tolerance) {
       _pendingPosition = null;
+      _seekDeadline?.cancel();
+      _seekDeadline = null;
     }
     if (_ready && !busy) {
       _timeline?.update(position, playing: state.status == PlaybackStatus.playing);

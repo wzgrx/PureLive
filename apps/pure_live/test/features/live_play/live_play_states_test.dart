@@ -22,6 +22,7 @@ import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/features/live_play/logic/room_status.dart';
 import 'package:pure_live/features/live_play/player/player_view.dart';
+import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
@@ -289,10 +290,54 @@ void main() {
         LiveRestriction.private,
         LiveRestriction.appOnly,
         LiveRestriction.password,
-        LiveRestriction.adult,
       ]) {
         expect(restricted(kind).actions, [PictureAction.openInPlatform, PictureAction.switchRoom], reason: '$kind');
       }
+      // Adult restriction: guest-only platforms open externally; account-login
+      // platforms (SOOP #343) offer login + retry + openInPlatform with KYC hint.
+      final guestAdult = _state(
+        stage: RoomStage.unplayable,
+        failure: const NeedsLogin(SiteIds.chzzk, 'adult'),
+        room: LiveRoom(
+          platform: SiteIds.chzzk,
+          roomId: 'c1',
+          liveStatus: LiveStatus.live,
+          restriction: LiveRestriction.adult,
+        ),
+      );
+      expect(guestAdult.actions, [PictureAction.openInPlatform, PictureAction.switchRoom]);
+      final soopAdult = _state(
+        stage: RoomStage.unplayable,
+        failure: const NeedsLogin(SiteIds.soop, 'age-restricted'),
+        room: LiveRoom(
+          platform: SiteIds.soop,
+          roomId: 'eunyoung1238',
+          liveStatus: LiveStatus.live,
+          restriction: LiveRestriction.adult,
+        ),
+      );
+      expect(soopAdult.actions, [PictureAction.login, PictureAction.retry, PictureAction.openInPlatform]);
+      expect(soopAdult.reason, i18n('soop_adult_relogin_hint'));
+
+      // TikTok (#229): guest-only platform offers web fallback on login/risk/region gates.
+      final tiktokRoom = LiveRoom(platform: SiteIds.tiktok, roomId: 'creator', liveStatus: LiveStatus.live);
+      expect(_state(stage: RoomStage.unplayable, failure: const NeedsLogin(SiteIds.tiktok), room: tiktokRoom).actions, [
+        PictureAction.openInPlatform,
+        PictureAction.retry,
+      ]);
+      expect(
+        _state(stage: RoomStage.unplayable, failure: const RiskControl(SiteIds.tiktok), room: tiktokRoom).actions,
+        [PictureAction.openInPlatform, PictureAction.retry],
+      );
+      expect(
+        _state(stage: RoomStage.unplayable, failure: const RegionBlocked(SiteIds.tiktok), room: tiktokRoom).actions,
+        [PictureAction.openInPlatform, PictureAction.retry],
+      );
+      expect(_state(stage: RoomStage.failed, failure: const RiskControl(SiteIds.tiktok), room: tiktokRoom).actions, [
+        PictureAction.openInPlatform,
+        PictureAction.retry,
+      ]);
+
       expect(restricted(LiveRestriction.regionBlocked).actions, [PictureAction.retry, PictureAction.switchRoom]);
       final noUrl = _state(stage: RoomStage.unplayable, failure: const StreamUnavailable(SiteIds.bilibili, 'no urls'));
       expect((noUrl.kind, noUrl.title), (PictureStateKind.noStream, '平台显示在播，但没有给出可播放的地址'));

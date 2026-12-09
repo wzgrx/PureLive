@@ -259,6 +259,7 @@ final class _Parts {
         return LiveNetworkImage(
           url: url,
           memCacheWidth: cacheWidth,
+          deferWhileFlinging: true,
           placeholder: (_) => coverPlaceholder(),
           error: (_) => coverPlaceholder(),
         );

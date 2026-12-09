@@ -209,6 +209,7 @@ final class LegacySnapshot {
 
   void _readSettings(Object? Function(Setting<Object>) valueOf, {bool strict = false}) {
     for (final setting in Settings.all) {
+      if (setting.scope == SettingScope.local) continue;
       final raw = valueOf(setting);
       if (identical(raw, _absent)) continue;
       _recognized = true;

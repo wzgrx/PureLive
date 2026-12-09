@@ -39,7 +39,7 @@ final class TikTokSocketSeed {
         location.length > 16384 ||
         uri == null ||
         uri.scheme != 'wss' ||
-        !const {'webcast-ws.us.tiktok.com', 'webcast-ws.eu.tiktok.com', 'webcast-ws.tiktok.com'}.contains(uri.host) ||
+        !TikTokGuestApi.isAllowedWebcastSocketHost(uri.host) ||
         uri.userInfo.isNotEmpty ||
         uri.hasFragment ||
         (uri.hasPort && uri.port != 443) ||
@@ -83,6 +83,24 @@ final class TikTokSocketSeed {
 
 /// Pure bounded projections of current official drawer/feed responses.
 abstract final class TikTokGuestApi {
+  static final RegExp _webcastHostPattern = RegExp(
+    r'^webcast(?:[a-z0-9-]{0,48}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?)?\.tiktok\.com$',
+  );
+
+  /// Whether [host] is an official TikTok webcast feed/drawer HTTPS host
+  /// (`www.tiktok.com` or a regional `webcast*.tiktok.com` host).
+  static bool isAllowedWebcastHost(String host) {
+    final normalized = host.trim().toLowerCase();
+    return normalized == 'www.tiktok.com' || _webcastHostPattern.hasMatch(normalized);
+  }
+
+  /// Whether [host] is an official TikTok webcast WebSocket host
+  /// (e.g. `webcast-ws.us.tiktok.com` or a regional `webcast*.tiktok.com` host).
+  static bool isAllowedWebcastSocketHost(String host) {
+    final normalized = host.trim().toLowerCase();
+    return _webcastHostPattern.hasMatch(normalized);
+  }
+
   /// Namespaces are part of an area's identity; the same tag in another
   /// official context is a different request, not a channel id.
   static const kinds = {'gaming', 'lifestyle', 'action'};

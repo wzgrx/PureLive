@@ -4,10 +4,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_net/live_net.dart';
-import 'package:pure_live/features/version/app_version.dart';
-import 'package:pure_live/features/version/update_feed.dart';
+import 'package:pure_live/shared/version/app_version.dart';
+import 'package:pure_live/shared/version/update_feed.dart';
 
 import '../../support.dart';
+
+List<Uri> _historySources(String path) => [updateRepository.raw(path), Uri.https('metadata-alt.invalid', path)];
 
 ReleaseFile _file(String version, int build, {String suffix = 'android-arm64-v8a-release.apk'}) {
   final name = 'PureLive-$version-$build-$suffix';
@@ -172,10 +174,10 @@ void main() {
     ]) {
       final delayed = Completer<Object?>();
       final http = _Http((request) async {
-        if (request.url.host == 'cdn.gh-proxy.org') return await delayed.future;
+        if (request.url.host == 'metadata-alt.invalid') return await delayed.future;
         return bad;
       });
-      final feed = UpdateFeed(http, githubOrigin: false, platform: 'android');
+      final feed = UpdateFeed(http, githubOrigin: false, platform: 'android', sourceUrls: _historySources);
       final pending = feed.releases(matching: const UpdateInfo(version: '9.0.0', buildNumber: 6000));
       await pumpEventQueue();
       delayed.complete(_jsonHistory('9.0.0', 6000));
@@ -187,10 +189,15 @@ void main() {
     final delayed = Completer<Object?>();
     const info = UpdateInfo(version: '9.0.0', buildNumber: 6000, androidAbis: {'arm64-v8a', 'armeabi-v7a'});
     final http = _Http((request) async {
-      if (request.url.host == 'cdn.gh-proxy.org') return await delayed.future;
+      if (request.url.host == 'metadata-alt.invalid') return await delayed.future;
       return _jsonHistory('9.0.0', 6000);
     });
-    final pending = UpdateFeed(http, githubOrigin: false, platform: 'android').releases(matching: info);
+    final pending = UpdateFeed(
+      http,
+      githubOrigin: false,
+      platform: 'android',
+      sourceUrls: _historySources,
+    ).releases(matching: info);
     await pumpEventQueue();
     final arm32 = _file('9.0.0', 6000, suffix: 'android-armeabi-v7a-release.apk');
     delayed.complete([

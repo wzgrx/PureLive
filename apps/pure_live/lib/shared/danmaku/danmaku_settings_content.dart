@@ -8,6 +8,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/platform/display_mode.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/danmaku/connection_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_templates.dart';
 import 'package:pure_live/shared/danmaku/setting_rows.dart';
@@ -78,6 +79,13 @@ class DanmakuSettingsContent extends ConsumerWidget {
     final refreshMode = watchSetting(ref, Settings.refreshRateMode);
     final paused = watchSetting(ref, Settings.danmakuPausedBehavior);
     final maxVisible = watchSetting(ref, Settings.danmakuMaxVisibleCount);
+    final scrollEnabled = watchSetting(ref, Settings.danmakuScrollEnabled);
+    final reverse = watchSetting(ref, Settings.danmakuReverse);
+    final topEnabled = watchSetting(ref, Settings.danmakuTopEnabled);
+    final bottomEnabled = watchSetting(ref, Settings.danmakuBottomEnabled);
+    final listEnabled = watchSetting(ref, Settings.danmakuListEnabled);
+    final seconds = watchSetting(ref, Settings.danmakuFixedSeconds);
+    final listRows = watchSetting(ref, Settings.danmakuListRows);
     watchSetting(ref, Settings.savedDanmakuTemplate);
     return ListView(
       key: const ValueKey('live-play-danmaku-settings'),
@@ -85,6 +93,82 @@ class DanmakuSettingsContent extends ConsumerWidget {
       children: [
         PanelGroupTitle(i18n('danmaku_group_templates'), trailing: hint),
         _Templates(settings: settings),
+        PanelGroupTitle(i18n('danmaku_group_screen_styles')),
+        PanelCard(
+          children: [
+            SettingSwitchRow(
+              settingKey: 'scrollEnabled',
+              title: i18n('danmaku_style_scroll'),
+              value: scrollEnabled,
+              onChanged: (value) => set(Settings.danmakuScrollEnabled, value),
+            ),
+            SettingRow(
+              settingKey: 'direction',
+              title: i18n('danmaku_style_direction'),
+              enabled: scrollEnabled,
+              trailing: const SizedBox.shrink(),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: SegmentedButton<bool>(
+                key: const ValueKey('danmaku-scroll-direction'),
+                segments: [
+                  ButtonSegment(
+                    value: false,
+                    label: Text(i18n('danmaku_style_direction_default'), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    label: Text(i18n('danmaku_style_direction_reverse'), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+                selected: {reverse},
+                onSelectionChanged: scrollEnabled ? (selection) => set(Settings.danmakuReverse, selection.first) : null,
+              ),
+            ),
+            SettingSwitchRow(
+              settingKey: 'topEnabled',
+              title: i18n('danmaku_style_top'),
+              value: topEnabled,
+              onChanged: (value) => set(Settings.danmakuTopEnabled, value),
+            ),
+            SettingSwitchRow(
+              settingKey: 'bottomEnabled',
+              title: i18n('danmaku_style_bottom'),
+              value: bottomEnabled,
+              onChanged: (value) => set(Settings.danmakuBottomEnabled, value),
+            ),
+            SettingSwitchRow(
+              settingKey: 'listEnabled',
+              title: i18n('danmaku_style_list'),
+              subtitle: i18n('danmaku_style_list_desc'),
+              value: listEnabled,
+              onChanged: (value) => set(Settings.danmakuListEnabled, value),
+            ),
+            SettingCounterRow(
+              settingKey: 'fixedSeconds',
+              title: i18n('danmaku_style_seconds'),
+              value: seconds.clamp(3, 15),
+              min: 3,
+              max: 15,
+              onChanged: topEnabled || bottomEnabled || listEnabled
+                  ? (value) => set(Settings.danmakuFixedSeconds, value)
+                  : null,
+            ),
+            SettingCounterRow(
+              settingKey: 'listRows',
+              title: i18n('danmaku_style_list_rows'),
+              value: listRows.clamp(1, 6),
+              min: 1,
+              max: 6,
+              onChanged: listEnabled ? (value) => set(Settings.danmakuListRows, value) : null,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(i18n('danmaku_style_legacy_stacked'), style: Theme.of(context).textTheme.bodySmall),
+            ),
+          ],
+        ),
         PanelGroupTitle(i18n('danmaku_group_range')),
         PanelCard(
           children: [
@@ -125,8 +209,14 @@ class DanmakuSettingsContent extends ConsumerWidget {
               child: SegmentedButton<String>(
                 key: const ValueKey('danmaku-paused-behavior'),
                 segments: [
-                  ButtonSegment(value: DanmakuPausedBehavior.pause, label: Text(i18n('danmaku_paused_pause'))),
-                  ButtonSegment(value: DanmakuPausedBehavior.fly, label: Text(i18n('danmaku_paused_fly'))),
+                  ButtonSegment(
+                    value: DanmakuPausedBehavior.pause,
+                    label: Text(i18n('danmaku_paused_pause'), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                  ButtonSegment(
+                    value: DanmakuPausedBehavior.fly,
+                    label: Text(i18n('danmaku_paused_fly'), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
                 ],
                 selected: {paused},
                 onSelectionChanged: (selection) => set(Settings.danmakuPausedBehavior, selection.first),
@@ -299,6 +389,7 @@ class DanmakuSettingsContent extends ConsumerWidget {
             ),
           ],
         ),
+        const DanmakuConnectionSettings(),
         ...extra,
       ],
     );

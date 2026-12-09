@@ -48,10 +48,52 @@ HRESULT MailboxSwapChain::Create(ID3D11Device* device,
   return S_OK;
 }
 
+HRESULT MailboxSwapChain::SignalFence(ID3D11Fence* fence, uint64_t value) {
+#if defined(MEDIA_KIT_VIDEO_TESTING)
+  if (signal_hook_) return signal_hook_(context4_.Get(), fence, value);
+#endif
+  return context4_->Signal(fence, value);
+}
+
+uint64_t MailboxSwapChain::CompletedValue(ID3D11Fence* fence) {
+#if defined(MEDIA_KIT_VIDEO_TESTING)
+  if (completion_hook_) return completion_hook_(fence);
+#endif
+  return fence->GetCompletedValue();
+}
+
+bool MailboxSwapChain::IsDeviceLostError(HRESULT hr) {
+  return hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET ||
+         hr == DXGI_ERROR_DEVICE_HUNG ||
+         hr == DXGI_ERROR_DRIVER_INTERNAL_ERROR;
+}
+
+void MailboxSwapChain::Fail(HRESULT reason) {
+  if (SUCCEEDED(reason)) reason = E_FAIL;
+  HRESULT expected = S_OK;
+  if (failure_.compare_exchange_strong(expected, reason,
+                                      std::memory_order_acq_rel,
+                                      std::memory_order_acquire)) {
+    // One safe diagnostic per mailbox, without driver paths or stream data.
+    const HRESULT device_reason = device_ ? device_->GetDeviceRemovedReason() : E_FAIL;
+    std::cout << "media_kit: MailboxSwapChain: submission failed (hr=0x"
+              << std::hex << static_cast<uint32_t>(reason)
+              << ", device=0x" << static_cast<uint32_t>(device_reason)
+              << std::dec << ")" << std::endl;
+  }
+}
+
 bool MailboxSwapChain::ProducerCommit() {
+  if (HasFailed()) return false;
   bool promoted = false;
   auto& ws = slots_[write_slot_];
-  context4_->Signal(ws.fence.Get(), ++ws.fence_value);
+  const uint64_t next_value = ws.fence_value + 1;
+  const HRESULT signal = SignalFence(ws.fence.Get(), next_value);
+  if (FAILED(signal)) {
+    Fail(signal);
+    return false;
+  }
+  ws.fence_value = next_value;
 
   // This runs one full render-cycle after the *previous* Signal was enqueued.
   // By then the D3D11 runtime has had ample opportunity to submit the prior
@@ -73,8 +115,13 @@ bool MailboxSwapChain::ProducerCommit() {
       const int pend = static_cast<int>((snap >> 4) & 0x3u);
       const int comp = static_cast<int>((snap >> 2) & 0x3u);
       const int fr   = static_cast<int>( snap        & 0x3u);
-      if (slots_[pend].fence->GetCompletedValue() >=
-          slots_[pend].fence_value) {
+      const auto completed = CompletedValue(slots_[pend].fence.Get());
+      // D3D11 fences share D3D12 semantics: UINT64_MAX means device removal.
+      if (completed == UINT64_MAX) {
+        Fail(DXGI_ERROR_DEVICE_REMOVED);
+        return false;
+      }
+      if (completed >= slots_[pend].fence_value) {
         const uint32_t snap_desired =
             (static_cast<uint32_t>(comp) << 4) |
             (static_cast<uint32_t>(pend) << 2) |
@@ -123,6 +170,7 @@ bool MailboxSwapChain::ProducerCommit() {
 }
 
 HANDLE MailboxSwapChain::ConsumerAcquire() {
+  if (HasFailed()) return nullptr;
   // Always return the most recently fence-confirmed frame.
   // Advancement is handled exclusively by ProducerCommit (called one full
   // render-cycle after each Signal, where fence completion is far more
@@ -132,6 +180,7 @@ HANDLE MailboxSwapChain::ConsumerAcquire() {
 }
 
 HRESULT MailboxSwapChain::Resize(int32_t width, int32_t height) {
+  if (HasFailed()) return FailureReason();
   // Build all slots before retiring a valid mailbox. An allocation failure
   // must not leave ProducerCommit with a null texture or fence.
   MailboxSwapChain replacement;
@@ -140,7 +189,14 @@ HRESULT MailboxSwapChain::Resize(int32_t width, int32_t height) {
   replacement.width_ = (width > 0) ? width : 1;
   replacement.height_ = (height > 0) ? height : 1;
   const HRESULT hr = replacement.AllocateSlots();
-  if (FAILED(hr)) return hr;
+  if (FAILED(hr)) {
+    const HRESULT device_reason =
+        device_ ? device_->GetDeviceRemovedReason() : S_OK;
+    if (IsDeviceLostError(hr) || FAILED(device_reason)) {
+      Fail(FAILED(device_reason) ? device_reason : hr);
+    }
+    return hr;
+  }
 
   ReleaseSlots();
   for (int i = 0; i < 4; ++i) {

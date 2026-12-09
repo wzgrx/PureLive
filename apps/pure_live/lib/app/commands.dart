@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:pure_live/features/home/home_menu.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/navigation/home_menu.dart';
 
 /// The app's keyboard commands, one table for the Mac's menu bar and the
 /// iPad's keyboard (docs/A-界面设计/A18-苹果平台界面: A18.2 c4–c5, A18.1 c10):

@@ -97,18 +97,10 @@ void main() {
     });
   });
 
-  test("GitHub mirrors: the raw URL, 3.x's proxy prefixes in order, kkgithub, jsDelivr and Fastly", () {
+  test('issue310: GitHub-managed resources stay on the official raw origin', () {
     final mirrors = const GitHubMirror(owner: 'o', repo: 'r').mirrors('assets/a.json');
     const raw = 'https://raw.githubusercontent.com/o/r/master/assets/a.json';
-    expect(mirrors.map((url) => url.toString()), [
-      raw,
-      for (final prefix in GitHubMirror.rawPrefixes) '$prefix$raw',
-      'https://raw.kkgithub.com/o/r/master/assets/a.json',
-      'https://cdn.jsdelivr.net/gh/o/r@master/assets/a.json',
-      'https://fastly.jsdelivr.net/gh/o/r@master/assets/a.json',
-    ]);
-    expect(mirrors, hasLength(18));
-    expect(mirrors.toSet(), hasLength(mirrors.length));
-    expect(GitHubMirror.rawPrefixes.first, 'https://cdn.gh-proxy.org/');
+    expect(mirrors.map((url) => url.toString()), [raw]);
+    expect(GitHubMirror.rawPrefixes, isEmpty);
   });
 }

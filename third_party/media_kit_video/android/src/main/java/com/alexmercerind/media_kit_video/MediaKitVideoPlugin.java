@@ -7,11 +7,16 @@
  */
 package com.alexmercerind.media_kit_video;
 
+import android.app.Activity;
+
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import java.util.HashMap;
 
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
+import io.flutter.embedding.engine.plugins.activity.ActivityAware;
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler;
@@ -20,9 +25,11 @@ import io.flutter.plugin.common.MethodChannel.Result;
 /**
  * MediaKitVideoPlugin
  */
-public class MediaKitVideoPlugin implements FlutterPlugin, MethodCallHandler {
+public class MediaKitVideoPlugin implements FlutterPlugin, MethodCallHandler, ActivityAware {
     private MethodChannel channel;
     private VideoOutputManager videoOutputManager;
+    @Nullable
+    private Activity attachedActivity;
 
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding flutterPluginBinding) {
@@ -30,7 +37,7 @@ public class MediaKitVideoPlugin implements FlutterPlugin, MethodCallHandler {
         channel.setMethodCallHandler(this);
 
         videoOutputManager = new VideoOutputManager(flutterPluginBinding.getTextureRegistry());
-
+        videoOutputManager.setActivity(attachedActivity);
     }
 
     @Override
@@ -43,26 +50,28 @@ public class MediaKitVideoPlugin implements FlutterPlugin, MethodCallHandler {
             case "VideoOutputManager.Create": {
                 final long handle = Long.parseLong(call.argument("handle"));
                 final Boolean enableSurfaceProducer = call.argument("enableSurfaceProducer");
-                videoOutputManager.create(
+                final Boolean useSurfaceView = call.argument("useSurfaceView");
+                final boolean surfaceViewCreated = videoOutputManager.create(
                         handle,
                         enableSurfaceProducer == null || enableSurfaceProducer,
+                        Boolean.TRUE.equals(useSurfaceView),
                         (id, wid, width, height) -> {
                             final MethodChannel attachedChannel = channel;
                             if (attachedChannel == null) return;
                             attachedChannel.invokeMethod("VideoOutput.Resize", new HashMap<String, Object>() {{
-                            put("handle", handle);
-                            put("id", id);
-                            put("wid", wid);
-                            put("rect", new HashMap<String, Object>() {{
-                                put("left", 0);
-                                put("top", 0);
-                                put("width", width);
-                                put("height", height);
-                            }});
+                                put("handle", handle);
+                                put("id", id);
+                                put("wid", wid);
+                                put("rect", new HashMap<String, Object>() {{
+                                    put("left", 0);
+                                    put("top", 0);
+                                    put("width", width);
+                                    put("height", height);
+                                }});
                             }});
                         }
                 );
-                result.success(null);
+                result.success(surfaceViewCreated);
                 break;
             }
             case "VideoOutputManager.SetSurfaceSize": {
@@ -70,6 +79,21 @@ public class MediaKitVideoPlugin implements FlutterPlugin, MethodCallHandler {
                 final int width = Integer.parseInt(call.argument("width"));
                 final int height = Integer.parseInt(call.argument("height"));
                 videoOutputManager.setSurfaceSize(handle, width, height);
+                result.success(null);
+                break;
+            }
+            case "VideoOutputManager.SetSurfaceViewport": {
+                final long handle = Long.parseLong(call.argument("handle"));
+                final int left = Integer.parseInt(call.argument("left"));
+                final int top = Integer.parseInt(call.argument("top"));
+                final int width = Integer.parseInt(call.argument("width"));
+                final int height = Integer.parseInt(call.argument("height"));
+                final Boolean visible = call.argument("visible");
+                final Boolean mirrored = call.argument("mirrored");
+                videoOutputManager.setSurfaceViewport(
+                        handle, left, top, width, height,
+                        visible == null || visible, Boolean.TRUE.equals(mirrored)
+                );
                 result.success(null);
                 break;
             }
@@ -91,6 +115,38 @@ public class MediaKitVideoPlugin implements FlutterPlugin, MethodCallHandler {
     }
 
     @Override
+    public void onAttachedToActivity(@NonNull ActivityPluginBinding binding) {
+        attachedActivity = binding.getActivity();
+        if (videoOutputManager != null) {
+            videoOutputManager.setActivity(attachedActivity);
+        }
+    }
+
+    @Override
+    public void onDetachedFromActivityForConfigChanges() {
+        attachedActivity = null;
+        if (videoOutputManager != null) {
+            videoOutputManager.setActivity(null);
+        }
+    }
+
+    @Override
+    public void onReattachedToActivityForConfigChanges(@NonNull ActivityPluginBinding binding) {
+        attachedActivity = binding.getActivity();
+        if (videoOutputManager != null) {
+            videoOutputManager.setActivity(attachedActivity);
+        }
+    }
+
+    @Override
+    public void onDetachedFromActivity() {
+        attachedActivity = null;
+        if (videoOutputManager != null) {
+            videoOutputManager.setActivity(null);
+        }
+    }
+
+    @Override
     public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
         final MethodChannel oldChannel = channel;
         channel = null;
@@ -98,7 +154,7 @@ public class MediaKitVideoPlugin implements FlutterPlugin, MethodCallHandler {
         final VideoOutputManager outputs = videoOutputManager;
         videoOutputManager = null;
         // FlutterEngine.destroy detaches plugins before destroying FlutterJNI.
-        // Release every remaining SurfaceProducer while JNI is still attached.
+        // Release every remaining SurfaceProducer and SurfaceView while JNI is still attached.
         if (outputs != null) outputs.disposeAll();
     }
 }

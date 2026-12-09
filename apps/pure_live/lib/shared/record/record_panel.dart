@@ -128,7 +128,17 @@ class _FailureReason extends StatelessWidget {
 
 /// Announces the recorder's and the settings' changes to the panel's parts.
 final class _Changes extends ChangeNotifier {
-  void changed() => notifyListeners();
+  bool _disposed = false;
+
+  void changed() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 }
 
 /// What the panel's layout depends on: the status card's facts (everything
@@ -190,7 +200,9 @@ class _RecordPanelBodyState extends ConsumerState<RecordPanelBody> {
   @override
   void dispose() {
     unawaited(_tasks?.cancel());
+    _tasks = null;
     unawaited(_settings?.cancel());
+    _settings = null;
     _changes.dispose();
     _output.dispose();
     super.dispose();
@@ -234,58 +246,71 @@ class _RecordPanelBodyState extends ConsumerState<RecordPanelBody> {
   Future<void> _act(Future<void> Function(AppRecording recording, Recorder recorder) action) async {
     final recording = _recording;
     final recorder = recording?.recorder;
-    if (recording == null || recorder == null || _acting) return;
+    if (!mounted || recording == null || recorder == null || _acting) return;
     setState(() => _acting = true);
     try {
       await action(recording, recorder);
     } on Object {
-      AppNavigator.toast(i18n('live_play_record_failed'));
+      if (mounted) AppNavigator.toast(i18n('live_play_record_failed'));
     } finally {
-      if (mounted) setState(() => _acting = false);
-      _changes.changed();
+      if (mounted) {
+        setState(() => _acting = false);
+        _changes.changed();
+      }
     }
   }
 
   /// "开始录制", "再录一次": a new session now (F3: the panel stays and the
   /// card turns into the clock).
-  Future<void> _start() => _act((recording, recorder) async {
-    if (!await recording.ensureStorageAccess()) return;
+  Future<void> _start() {
     final room = widget.room();
-    final task = recording.taskFor(room);
-    recording.keepAlive?.allowUserRetry();
-    if (task == null) {
-      await recorder.addTask(room, quality: _quality, recordDanmaku: _danmaku, autoRecord: false);
-    } else {
-      await recordTaskAgain(recording, recorder, task);
-    }
-  });
+    return _act((recording, recorder) async {
+      if (!await recording.ensureStorageAccess()) return;
+      final task = recording.taskFor(room);
+      recording.keepAlive?.allowUserRetry();
+      if (task == null) {
+        await recorder.addTask(room, quality: _quality, recordDanmaku: _danmaku, autoRecord: false);
+      } else {
+        await recordTaskAgain(recording, recorder, task);
+      }
+    });
+  }
 
   /// "现在就录", "重试".
-  Future<void> _startTask() => _act((recording, recorder) async {
-    final task = recording.taskFor(widget.room());
-    if (task == null || recordBusy(task) || !await recording.ensureStorageAccess()) return;
-    await recording.startTask(task);
-  });
+  Future<void> _startTask() {
+    final room = widget.room();
+    return _act((recording, recorder) async {
+      final task = recording.taskFor(room);
+      if (task == null || recordBusy(task) || !await recording.ensureStorageAccess()) return;
+      await recording.startTask(task);
+    });
+  }
 
   /// "停止录制", "取消".
-  Future<void> _stop() => _act((recording, recorder) async {
-    final task = recording.taskFor(widget.room());
-    if (task != null) await recorder.stopTask(task);
-  });
+  Future<void> _stop() {
+    final room = widget.room();
+    return _act((recording, recorder) async {
+      final task = recording.taskFor(room);
+      if (task != null) await recorder.stopTask(task);
+    });
+  }
 
   /// "开播自动录" (3.x's 添加/取消监控); turning it off leaves a running
   /// recording alone.
-  Future<void> _setAuto(bool on) => _act(
-    (recording, recorder) => setAutoRecord(
-      recording,
-      recorder,
-      on: on,
-      task: recording.taskFor(widget.room()),
-      room: widget.room(),
-      quality: _quality,
-      danmaku: _danmaku,
-    ),
-  );
+  Future<void> _setAuto(bool on) {
+    final room = widget.room();
+    return _act(
+      (recording, recorder) => setAutoRecord(
+        recording,
+        recorder,
+        on: on,
+        task: recording.taskFor(room),
+        room: room,
+        quality: _quality,
+        danmaku: _danmaku,
+      ),
+    );
+  }
 
   void _pickQuality(String quality) {
     final task = _task;

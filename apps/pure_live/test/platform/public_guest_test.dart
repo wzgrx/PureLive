@@ -77,6 +77,7 @@ void main() {
   test('official guest entries exclude accounts, foreign origins, ports and duplicate page tokens', () {
     final valid = {
       'tiktok': [
+        'https://www.tiktok.com/explore',
         'https://www.tiktok.com/live',
         'https://www.tiktok.com/live/category/gaming',
         'https://www.tiktok.com/@creator/live',
@@ -114,5 +115,66 @@ void main() {
       isFalse,
     );
     expect(publicGuestPageAllowed('douyin', Uri.parse('https://www.kuaishou.com/brilliant')), isFalse);
+    for (final path in [
+      '/explore/account',
+      '/explore/',
+      '/explore?categoryType=104',
+      '/@creator/video/1234567890123456789',
+      '/api/explore/item_list/',
+    ]) {
+      expect(publicGuestPageAllowed('tiktok', Uri.parse('https://www.tiktok.com$path')), isFalse, reason: path);
+    }
+  });
+
+  test('Instagram guest entry is limited to official Popular and exact Reel pages', () {
+    for (final path in [
+      '/explore',
+      '/explore/',
+      '/popular',
+      '/popular/',
+      '/popular/generated%20game/',
+      '/popular/generated%27s/',
+      '/popular/fitness/',
+      '/reel/Generated_1/',
+      '/reel/Generated_1',
+    ]) {
+      expect(publicGuestPageAllowed('instagram', Uri.parse('https://www.instagram.com$path')), isTrue, reason: path);
+    }
+    for (final path in [
+      '/accounts/login/',
+      '/challenge/generated/',
+      '/checkpoint/',
+      '/generated_profile/',
+      '/popular/a/b/',
+      '/popular/a%2Fb/',
+      '/popular/a%5Cb/',
+      '/popular/a%252Fb/',
+      '/popular/%2e%2e/',
+      '/popular/%00/',
+      '/popular/%1F/',
+      '/popular/%7F/',
+      '/popular/%EF%BB%BFgenerated/',
+      '/popular/generated%EF%BB%BF/',
+      '/popular/a%EF%BB%BFb/',
+      '/popular//',
+      '/reel/Generated_1//',
+      '/popular/%20edge/',
+      '/popular/edge%20/',
+      '/popular/generated//',
+      '/reel/Generated_1/other/',
+      '/p/Generated_1/',
+      '/popular/generated/?unknown=1',
+      '/popular/generated/#fragment',
+    ]) {
+      expect(publicGuestPageAllowed('instagram', Uri.parse('https://www.instagram.com$path')), isFalse, reason: path);
+    }
+    for (final uri in [
+      Uri.parse('https://www.instagram.com:8443/popular/generated/'),
+      Uri.parse('https://someone@www.instagram.com/popular/generated/'),
+      Uri.parse('https://www.instagram.com.evil.example/popular/generated/'),
+      Uri.parse('http://www.instagram.com/popular/generated/'),
+    ]) {
+      expect(publicGuestPageAllowed('instagram', uri), isFalse);
+    }
   });
 }

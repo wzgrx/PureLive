@@ -143,3 +143,46 @@ mailbox先完整分配替换槽再提交；失败保留旧槽、fence和尺寸�
 ### 实际纹理尺寸与描述符一致
 
 失败分配保留要求先用请求width/height分配替换mailbox，成功后才提交renderer尺寸；不能用旧width_/height_分配却向Flutter报告新尺寸。windows/tests/renderer_dimensions_test.cc以D3D11 WARP读取真实texture GetDesc，覆盖成功resize、非法尺寸失败保留、再次resize。保留GPU输出及原硬件解码偏好；不含私有软件输出强制实验或直接纹理指针实验。Flutter GetGraphicsAdapter的自有引用由ComPtr::Attach接管并释放。
+
+## Android native SurfaceView underlay (TV direct hardware overlay)
+
+On Android TV SoCs such as MediaTek MT9655 (Android 14), binding MediaCodec
+(`vo=mediacodec_embed`) to Flutter's `SurfaceProducer` (`ImageReader`, `maxImages=7`)
+or `SurfaceTexture` forces `C2MtkVdecTv` onto `hwRender:0, gdec:1`, which deadlocks
+on 2K high-fps streams (e.g. 2560×1440@90fps) when all 7 BufferQueue slots fill and
+leaks VDEC instances (`ENOMEM / -12`) until force-stop.
+
+`VideoControllerConfiguration.useAndroidSurfaceView` (opt-in, default `false`)
+adds an Android `NativeSurfaceViewHost` managed via `ActivityAware` in
+`MediaKitVideoPlugin`:
+
+- Places an opaque black underlay `FrameLayout` at index 0 of `android.R.id.content`
+  behind a transparent `FlutterSurfaceView` (`TransparencyMode.transparent` on TV),
+  with an independent `SurfaceView` per active player handle so room switches never
+  collide on `ANativeWindow` producer ownership.
+- Passes the real `SurfaceView` `Surface` JNI global ref directly as mpv `--wid`
+  with `vo=mediacodec_embed` + `hwdec=mediacodec`, enabling `hwRender:1, gdec:0`
+  and `DispLinkClient` hardware direct overlay while Flutter UI and danmaku
+  composite transparently above via `FlutterSurfaceView`.
+- Synchronizes `BoxFit` viewport bounds in physical pixels via
+  `VideoOutputManager.SetSurfaceViewport`, tracks visibility through
+  `AndroidSurfaceViewOverlay` (deferring ancestor notifications to post-frame
+  callbacks when called during build/dispose passes) + `TickerMode`, supports
+  dynamic `setVideoOutputDriver` (`mediacodec_embed` → `gpu`) for software
+  fallback, and explicitly detaches `vo=null` / `wid=0` before
+  `VideoOutputManager.Dispose`.
+
+### 2026-12-07 maintainer integration of PR339
+
+The contribution is pinned to Grayon/PureLive commit 1f3613dbbc699faf64ccc2c485a02e1e74343bf0. Its TCL/MT9655 profile observations remain contributor evidence, separate from the maintainer's checks.
+
+Upgrade defaults retain texture output. The opt-in requires a detected Android TV single-view owner; multiview, initial mirror and an explicit software decoder cannot opt in. Runtime mirror and route visibility are sent per native handle, with a presentation-owner token preventing old slots from hiding their replacement. A returning retained route reclaims its existing controller. Activity detach removes old views without discarding active handle records.
+
+Native retirement has no inner timeout that pretends to cancel queued mpv work: old callbacks are fenced, vo/wid detach completes before Surface disposal, and the existing session-level bounded quarantine owns delayed retirement. Decoder fallback on an already created native surface uses gpu on that SurfaceView; it is not relabeled as a newly created SurfaceProducer.
+
+## 2026-12-09: Windows D3D11 → S/W fallback & DXGI/VDD diagnostics (#327)
+
+- Added non-throwing `D3D11Renderer::Create(...)` safe under `_HAS_EXCEPTIONS=0`, replacing startup exception-based fallback and removing `assert()` / unchecked `pixel_buffer_textures_.at(...)` calls in `windows/video_output.cc` so D3D11 device creation, mailbox allocation, or OOM failures never terminate the process.
+- Added runtime D3D11 → `MPV_RENDER_API_TYPE_SW` pixel-buffer fallback (`VideoOutput::FallbackToSoftware`): when `MailboxSwapChain` reports sticky submission failure, `DXGI_ERROR_DEVICE_REMOVED`/`RESET`/`HUNG`, device loss during `Resize()`, or repeated `mpv_render_context_render` errors, the GPU texture is retired via `UnregisterTexture` before freeing the D3D11 render context and device, then seamlessly switches to `FlutterDesktopPixelBuffer` and emits a fresh `VideoOutput.Resize` texture ID to Dart instead of stranding playback on a black screen.
+- Fixed S/W dimension clamping (`windows/sw_dimensions.h`) so portrait and ultrawide streams preserve aspect ratio instead of collapsing to `0px` from integer division.
+- Added structured single-line DXGI adapter/LUID/multi-GPU/VDD diagnostics (`D3D11AdapterDiagnostics`, hardware identifiers only, no URLs/secrets/paths) on D3D11 initialization and fallback, covered by `windows/tests/d3d11_diagnostics_and_fallback_test.cc`.

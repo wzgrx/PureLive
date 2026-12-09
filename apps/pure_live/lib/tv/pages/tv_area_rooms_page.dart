@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
@@ -7,11 +8,13 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
-import 'package:pure_live/features/areas/areas_common.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/route_args.dart';
+import 'package:pure_live/shared/areas/areas_common.dart';
+import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
+import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/tv/pages/tv_popular_pane.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
@@ -39,9 +42,20 @@ class TvAreaRoomsPage extends ConsumerStatefulWidget {
 class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
   final GlobalKey<TvRoomGridState> _grid = GlobalKey();
   final FocusNode _follow = FocusNode(debugLabel: 'area follow');
+  final FocusNode _sortFocus = FocusNode(debugLabel: 'TV area loaded sort');
   RoomFeed? _feed;
   LiveArea? _area;
   bool _focused = false;
+
+  Future<void> _sortLoaded() async {
+    await chooseLoadedRoomListOrder(
+      context,
+      store: ref.read(storeProvider),
+      surface: RoomListSurface.category,
+      nativeTv: true,
+    );
+    if (mounted && _sortFocus.context != null) _sortFocus.requestFocus();
+  }
 
   @override
   void initState() {
@@ -80,6 +94,7 @@ class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
     _feed?.removeListener(_loaded);
     _feed?.dispose();
     _follow.dispose();
+    _sortFocus.dispose();
     super.dispose();
   }
 
@@ -109,6 +124,11 @@ class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
                         title: areaDisplayName(area),
                         subtitle: areaPlatformAndCategory(area),
                         actions: [
+                          FollowBatchButton(
+                            key: const ValueKey('tv-area-batch-follow'),
+                            rooms: () => feed.rooms,
+                            nativeTv: true,
+                          ),
                           TvButton(
                             key: const ValueKey('tv-area-follow'),
                             focusNode: _follow,
@@ -116,6 +136,34 @@ class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
                             label: i18n(followed.contains(area.identityKey) ? 'tv_video_following' : 'tv_video_follow'),
                             selected: followed.contains(area.identityKey),
                             onTap: () => unawaited(toggleAreaFollow(context, ref, area)),
+                            onKey: (_, event) {
+                              if ((event is KeyDownEvent || event is KeyRepeatEvent) &&
+                                  event.logicalKey == LogicalKeyboardKey.arrowRight &&
+                                  _sortFocus.context != null) {
+                                _sortFocus.requestFocus();
+                                return KeyEventResult.handled;
+                              }
+                              return KeyEventResult.ignored;
+                            },
+                          ),
+                          TvButton(
+                            key: const ValueKey('tv-area-sort-loaded'),
+                            focusNode: _sortFocus,
+                            label: i18n('room_list_sort'),
+                            onTap: () => unawaited(_sortLoaded()),
+                            onKey: (_, event) {
+                              if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+                              if (event.logicalKey == LogicalKeyboardKey.arrowDown &&
+                                  (_grid.currentState?.enter() ?? false)) {
+                                return KeyEventResult.handled;
+                              }
+                              if (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
+                                  event.logicalKey == LogicalKeyboardKey.arrowUp) {
+                                _follow.requestFocus();
+                                return KeyEventResult.handled;
+                              }
+                              return KeyEventResult.ignored;
+                            },
                           ),
                         ],
                       ),
@@ -124,6 +172,7 @@ class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
                       child: TvFeedGrid(
                         feed: feed,
                         gridKey: _grid,
+                        sortingSurface: RoomListSurface.category,
                         onLeaveUp: _follow.requestFocus,
                         emptyHint: 'tv_empty_area',
                       ),

@@ -7,15 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pure_live/features/version/app_version.dart';
 import 'package:pure_live/features/version/markdown_text.dart';
 import 'package:pure_live/features/version/update_download.dart';
-import 'package:pure_live/features/version/update_feed.dart';
-import 'package:pure_live/features/version/version_page.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/app_prompts.dart';
+import 'package:pure_live/shared/version/app_version.dart';
+import 'package:pure_live/shared/version/update_feed.dart';
 
 /// How long after home appears the start-up check runs (3.x
 /// `HomePage.updateCheckDelay`).

@@ -158,6 +158,52 @@ void main() {
   });
 
   group('refresh (d10–d12)', () {
+    testWidgets('issue323: follow paging and explicit refresh triggers keep upgrade defaults and persist choices', (
+      tester,
+    ) async {
+      final h = await pumpSettings(tester, arguments: 'refresh', height: 2600);
+      expect(h.settings.get(Settings.favoritePagingMode), 'auto');
+      expect(h.settings.get(Settings.favoritePageSize), 0);
+      await tapSettings(tester, settingsRow('favorite_paging_mode'));
+      await tapSettings(tester, find.byKey(const ValueKey('settings-choice-on')));
+      expect(h.settings.get(Settings.favoritePagingMode), 'on');
+      await tapSettings(tester, settingsRow('favorite_page_size'));
+      await tester.enterText(find.byKey(const ValueKey('settings-number-input')), '17');
+      await tapSettings(tester, find.byKey(const ValueKey('settings-number-save')));
+      expect(h.settings.get(Settings.favoritePageSize), 17);
+      for (final (id, setting, initial) in [
+        ('refresh_on_start', Settings.refreshFavoriteOnStart, true),
+        ('refresh_on_reselect', Settings.refreshFavoriteOnReselect, true),
+        ('refresh_on_page_change', Settings.refreshFavoriteOnPageChange, false),
+        ('refresh_on_category_change', Settings.refreshFavoriteOnCategoryChange, false),
+      ]) {
+        expect(h.settings.get(setting), initial);
+        await tapSettings(tester, settingsRow(id));
+        expect(h.settings.get(setting), !initial);
+      }
+      expect(h.settings.get(Settings.autoRefreshFavorite), isFalse);
+      expect(h.settings.get(Settings.autoRefreshInterval), 30);
+      expect(h.settings.get(Settings.refreshFavoriteOnResume), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('issue323: refresh interval accepts a non-preset minute value through the real input', (tester) async {
+      final h = await pumpSettings(
+        tester,
+        arguments: 'refresh',
+        seed: (settings) async {
+          await settings.set(Settings.autoRefreshFavorite, true);
+        },
+      );
+      await tapSettings(tester, settingsRow('refresh_interval'));
+      final input = find.byKey(const ValueKey('settings-number-input'));
+      expect(input, findsOneWidget);
+      await tester.enterText(input, '7');
+      await tapSettings(tester, find.byKey(const ValueKey('settings-number-save')));
+      expect(h.settings.get(Settings.autoRefreshInterval), 7);
+      expect(_inRow('refresh_interval', _text('7 分钟')), findsOneWidget);
+    });
+
     testWidgets('intervals follow their switch; follows wording; parallel tasks counted in the row', (tester) async {
       final h = await pumpSettings(tester, arguments: 'refresh');
       expectInOrder(tester, [
@@ -174,8 +220,10 @@ void main() {
       await tapSettings(tester, settingsRow('auto_refresh'));
       expect(_rowWidget(tester, 'refresh_interval').enabled, isTrue);
       await tapSettings(tester, settingsRow('refresh_interval'));
-      expect(find.byType(DialogOptionRow), findsNWidgets(12));
-      await tapSettings(tester, find.byKey(const ValueKey('settings-choice-90')));
+      for (final value in followRefreshMinutes) {
+        expect(find.byKey(ValueKey('settings-number-$value')), findsOneWidget);
+      }
+      await tapSettings(tester, find.byKey(const ValueKey('settings-number-90')));
       expect(h.settings.get(Settings.autoRefreshInterval), 90);
       expect(_inRow('refresh_interval', _text('1.5 小时')), findsOneWidget);
 

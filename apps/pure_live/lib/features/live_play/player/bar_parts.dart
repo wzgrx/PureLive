@@ -175,90 +175,96 @@ class _VolumeSliderState extends State<VolumeSlider> {
   Widget build(BuildContext context) {
     final volume = _volume;
     final percent = '${(volume * 100).round()}%';
-    return Row(
-      key: const ValueKey('live-play-volume'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        IconButton(
-          key: const ValueKey('live-play-gain'),
-          tooltip: i18n('room_gain'),
-          color: OnVideoColors.foreground,
-          onPressed: () async {
-            widget.onInteract?.call();
-            final onHolding = widget.onHolding;
-            onHolding?.call(true);
-            try {
-              await showRoomGainDialog(
-                context,
-                settings: widget.controller.store.settings,
-                room: widget.controller.room,
-              );
-            } finally {
-              onHolding?.call(false);
-            }
-          },
-          icon: const Icon(AppIcons.roomGain, size: 22),
-        ),
-        IconButton(
-          tooltip: i18n(volume <= 0 ? 'live_play_unmute' : 'live_play_mute'),
-          color: OnVideoColors.foreground,
-          constraints: const BoxConstraints(minWidth: kMinInteractiveDimension, minHeight: kMinInteractiveDimension),
-          onPressed: () {
-            widget.onInteract?.call();
-            unawaited(widget.controller.toggleMute());
-          },
-          icon: Icon(gestureLevelIcon(GestureLevel.volume, volume), size: 22),
-        ),
-        SizedBox(
-          width: 96,
-          child: SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 4,
-              activeTrackColor: OnVideoColors.foreground,
-              inactiveTrackColor: OnVideoColors.track,
-              thumbColor: OnVideoColors.foreground,
-              overlayColor: OnVideoColors.chip,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-            ),
-            child: Slider(
-              key: const ValueKey('live-play-volume-slider'),
-              value: volume,
-              semanticFormatterCallback: (value) => '${(value * 100).round()}%',
-              onChangeStart: (_) {
-                setState(() => _dragging = true);
-                widget.onHolding?.call(true);
-                widget.onInteract?.call();
-              },
-              onChanged: (value) {
-                widget.onInteract?.call();
-                unawaited(widget.controller.setVolume(value));
-              },
-              onChangeEnd: (value) {
-                setState(() => _dragging = false);
-                widget.onHolding?.call(false);
-                unawaited(widget.controller.setVolume(value, save: true));
-              },
-            ),
+    return RepaintBoundary(
+      // Its own layer: the slider moves on every step of a drag and the words
+      // fade in and out beside it; neither should repaint the bar around
+      // them, let alone the picture under the bar.
+      key: const ValueKey('live-play-volume-paint'),
+      child: Row(
+        key: const ValueKey('live-play-volume'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            key: const ValueKey('live-play-gain'),
+            tooltip: i18n('room_gain'),
+            color: OnVideoColors.foreground,
+            onPressed: () async {
+              widget.onInteract?.call();
+              final onHolding = widget.onHolding;
+              onHolding?.call(true);
+              try {
+                await showRoomGainDialog(
+                  context,
+                  settings: widget.controller.store.settings,
+                  room: widget.controller.room,
+                );
+              } finally {
+                onHolding?.call(false);
+              }
+            },
+            icon: const Icon(AppIcons.roomGain, size: 22),
           ),
-        ),
-        // Its own width, so nothing moves as the words come and go.
-        SizedBox(
-          width: 40,
-          child: AnimatedOpacity(
-            opacity: _dragging || _changed ? 1 : 0,
-            duration: AppDurations.fast,
-            child: ExcludeSemantics(
-              child: Text(
-                percent,
-                key: const ValueKey('live-play-volume-percent'),
-                maxLines: 1,
-                style: Theme.of(context).textTheme.labelMedium?.tabular.copyWith(color: OnVideoColors.foreground),
+          IconButton(
+            tooltip: i18n(volume <= 0 ? 'live_play_unmute' : 'live_play_mute'),
+            color: OnVideoColors.foreground,
+            constraints: const BoxConstraints(minWidth: kMinInteractiveDimension, minHeight: kMinInteractiveDimension),
+            onPressed: () {
+              widget.onInteract?.call();
+              unawaited(widget.controller.toggleMute());
+            },
+            icon: Icon(gestureLevelIcon(GestureLevel.volume, volume), size: 22),
+          ),
+          SizedBox(
+            width: 96,
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 4,
+                activeTrackColor: OnVideoColors.foreground,
+                inactiveTrackColor: OnVideoColors.track,
+                thumbColor: OnVideoColors.foreground,
+                overlayColor: OnVideoColors.chip,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+              ),
+              child: Slider(
+                key: const ValueKey('live-play-volume-slider'),
+                value: volume,
+                semanticFormatterCallback: (value) => '${(value * 100).round()}%',
+                onChangeStart: (_) {
+                  setState(() => _dragging = true);
+                  widget.onHolding?.call(true);
+                  widget.onInteract?.call();
+                },
+                onChanged: (value) {
+                  widget.onInteract?.call();
+                  unawaited(widget.controller.setVolume(value));
+                },
+                onChangeEnd: (value) {
+                  setState(() => _dragging = false);
+                  widget.onHolding?.call(false);
+                  unawaited(widget.controller.setVolume(value, save: true));
+                },
               ),
             ),
           ),
-        ),
-      ],
+          // Its own width, so nothing moves as the words come and go.
+          SizedBox(
+            width: 40,
+            child: AnimatedOpacity(
+              opacity: _dragging || _changed ? 1 : 0,
+              duration: AppDurations.fast,
+              child: ExcludeSemantics(
+                child: Text(
+                  percent,
+                  key: const ValueKey('live-play-volume-percent'),
+                  maxLines: 1,
+                  style: Theme.of(context).textTheme.labelMedium?.tabular.copyWith(color: OnVideoColors.foreground),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
