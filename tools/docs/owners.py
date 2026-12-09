@@ -67,6 +67,7 @@ SKIP = {'build', 'node_modules', '__pycache__'}
 CHANNEL_CODE = [('apps/pure_live/lib', '.dart'), ('packages/*/lib', '.dart'), ('apps/pure_live/android', '.kt')]
 CHANNEL = re.compile(r"""['"](pure_live/[A-Za-z0-9_/]+)['"]""")
 TASK_ID = re.compile(r'(?<![\w.])[A-Z]\d\d\.\d+(?!\w)')
+PART = re.compile(r"""^\s*part\s+['"]([^'"]+)['"]\s*;""", re.M)
 
 
 def dirs(root: Path, pattern: str) -> list[Path]:
@@ -132,39 +133,138 @@ def call_args(text: str, start: int) -> str:
     return text[start:i - 1]
 
 
+def _skip_string(text: str, i: int) -> int:
+    """The index after the Dart string literal starting at [i]."""
+    quote = text[i]
+    if text.startswith(quote * 3, i):
+        end = text.find(quote * 3, i + 3)
+        return len(text) if end < 0 else end + 3
+    j = i + 1
+    while j < len(text) and text[j] != quote:
+        j += 2 if text[j] == '\\' else 1
+    return min(j + 1, len(text))
+
+
+def _matching_brace(text: str, start: int) -> int:
+    """The index of `}` matching the `{` immediately before [start]."""
+    depth, i = 1, start
+    while i < len(text) and depth:
+        c = text[i]
+        if c in '\'"':
+            i = _skip_string(text, i)
+            continue
+        if c == '{':
+            depth += 1
+        elif c == '}':
+            depth -= 1
+        i += 1
+    return i - 1
+
+
+def _class_blocks(text: str) -> list[tuple[str | None, str]]:
+    """[(class name, body)] for each top-level `class Name { ... }` in [text]."""
+    blocks: list[tuple[str | None, str]] = []
+    pos = 0
+    for m in re.finditer(r'\bclass\s+(\w+)\s*\{', text):
+        if m.start() < pos:
+            continue
+        end = _matching_brace(text, m.end())
+        blocks.append((m.group(1), text[m.end():end]))
+        pos = end + 1
+    return blocks or [(None, text)]
+
+
+def load_settings_source(root: Path) -> str:
+    """Reads `settings.dart` followed by every `part '...';` file it declares."""
+    entry = root / SETTINGS
+    if not entry.exists():
+        return ''
+    root_text = entry.read_text(encoding='utf-8')
+    chunks = [root_text]
+    for rel in PART.findall(strip_comments(root_text)):
+        part_path = entry.parent / rel
+        if part_path.exists():
+            chunks.append(part_path.read_text(encoding='utf-8'))
+    return '\n'.join(chunks)
+
+
 def parse_settings(text: str) -> tuple[list[tuple[str, str | None]], list[str]]:
     """[(key, section)] of `Settings.all` in its order, and problems."""
     text = strip_comments(text)
-    defined = {}
-    for m in re.finditer(r'static\s+const\s+(\w+)\s*=\s*\w*Setting\s*(?:<[^>]*>)?\s*\(', text):
-        args = call_args(text, m.end())
-        key = re.search(r"""^\s*['"]([^'"]+)['"]""", args)
-        section = re.search(r"""\bsection:\s*['"]([^'"]+)['"]""", args)
-        defined[m.group(1)] = (key.group(1) if key else m.group(1), section.group(1) if section else None)
-    lists = {m.group(1): m.group(2) for m in re.finditer(
-        r'static\s+const\s+List<Setting<Object>>\s+(\w+)\s*=\s*\[(.*?)\];', text, re.S)}
+    defined: dict[str, tuple[str, str | None]] = {}
+    lists: dict[str, tuple[str | None, list[str]]] = {}
+    unqualified_lists: dict[str, list[str]] = defaultdict(list)
+
+    for cls, body in _class_blocks(text):
+        for m in re.finditer(r'static\s+const\s+(\w+)\s*=\s*\w*Setting\s*(?:<[^>]*>)?\s*\(', body):
+            args = call_args(body, m.end())
+            key = re.search(r"""^\s*['"]([^'"]+)['"]""", args)
+            section = re.search(r"""\bsection:\s*['"]([^'"]+)['"]""", args)
+            info = (key.group(1) if key else m.group(1), section.group(1) if section else None)
+            if cls:
+                defined[f'{cls}.{m.group(1)}'] = info
+            defined[m.group(1)] = info
+        for m in re.finditer(
+            r'static\s+const\s+List<Setting<Object>>\s+(\w+)\s*=\s*\[(.*?)\];', body, re.S
+        ):
+            items = [i.strip() for i in m.group(2).split(',') if i.strip()]
+            qname = f'{cls}.{m.group(1)}' if cls else m.group(1)
+            lists[qname] = (cls, items)
+            unqualified_lists[m.group(1)].append(qname)
+        for m in re.finditer(
+            r'static\s+const\s+List<Setting<Object>>\s+(\w+)\s*=\s*([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*;',
+            body,
+        ):
+            qname = f'{cls}.{m.group(1)}' if cls else m.group(1)
+            lists[qname] = (cls, [f'...{m.group(2)}'])
+            unqualified_lists[m.group(1)].append(qname)
+
     problems, out = [], []
 
-    def expand(name: str, seen: tuple[str, ...]) -> None:
-        if name in seen:
-            problems.append(f'settings: {name} includes itself')
-            return
-        for item in (i.strip() for i in lists[name].split(',')):
-            if not item:
-                continue
-            if item.startswith('...'):
-                if item[3:] in lists:
-                    expand(item[3:], seen + (name,))
-                else:
-                    problems.append(f'settings: Settings.{name} spreads unknown list {item[3:]}')
-            elif item in defined:
-                out.append(defined[item])
-            else:
-                problems.append(f'settings: Settings.{name} lists unknown setting {item}')
+    def resolve_list(ref: str, cur_cls: str | None) -> str | None:
+        if ref in lists:
+            return ref
+        if '.' in ref:
+            tail = ref.rsplit('.', 1)[1]
+            candidates = unqualified_lists.get(tail, [])
+            return candidates[0] if len(candidates) == 1 and candidates[0] == tail else None
+        if cur_cls and f'{cur_cls}.{ref}' in lists:
+            return f'{cur_cls}.{ref}'
+        candidates = unqualified_lists.get(ref, [])
+        return candidates[0] if len(candidates) == 1 else None
 
-    if 'all' not in lists:
+    def expand(qname: str, seen: tuple[str, ...]) -> None:
+        if qname in seen:
+            problems.append(f'settings: {qname} includes itself')
+            return
+        cur_cls, items = lists[qname]
+        owner = qname if '.' in qname else f'Settings.{qname}'
+        for item in items:
+            if item.startswith('...'):
+                ref = item[3:].strip()
+                target = resolve_list(ref, cur_cls)
+                if target is not None:
+                    expand(target, seen + (qname,))
+                else:
+                    problems.append(f'settings: {owner} spreads unknown list {ref}')
+            else:
+                if '.' in item:
+                    entry = defined.get(item) or defined.get(item.rsplit('.', 1)[1])
+                else:
+                    entry = (defined.get(f'{cur_cls}.{item}') if cur_cls else None) or defined.get(item)
+                if entry is not None:
+                    out.append(entry)
+                else:
+                    problems.append(f'settings: {owner} lists unknown setting {item}')
+
+    root_list = (
+        'Settings.all'
+        if 'Settings.all' in lists
+        else (unqualified_lists['all'][0] if len(unqualified_lists.get('all', [])) == 1 else None)
+    )
+    if root_list is None:
         return [], ['settings: no `static const List<Setting<Object>> all` in ' + SETTINGS]
-    expand('all', ())
+    expand(root_list, ())
     return out, problems
 
 
@@ -221,7 +321,7 @@ class Owners:
             self.table = tomllib.load(f)
         self.rules = [(glob_rx(r['glob']), r) for r in self.table.get('path', [])]
         self.files = code_files(root)
-        text = (root / SETTINGS).read_text(encoding='utf-8') if (root / SETTINGS).exists() else ''
+        text = load_settings_source(root)
         self.settings, problems = parse_settings(text)
         self.problems += problems
         self.sites = parse_sites((root / SITES).read_text(encoding='utf-8')) if (root / SITES).exists() else []
