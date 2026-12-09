@@ -38,6 +38,7 @@ final Provider<AccountVerifier> accountVerifierProvider = Provider<AccountVerifi
     final BilibiliSite bilibili => await bilibili.account(cookie: cookie).then((a) => (name: a.name, uid: a.uid)),
     final DouyinSite douyin => (name: await douyin.account(cookie: cookie), uid: null),
     final XiaohongshuSite xiaohongshu => (name: await xiaohongshu.account(cookie: cookie), uid: null),
+    final SoopSite soop => await soop.verifySession(cookie: cookie).then((_) => (name: '', uid: null)),
     _ => throw UnsupportedError('$site has no account check'),
   };
 });

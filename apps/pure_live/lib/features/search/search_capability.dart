@@ -171,7 +171,7 @@ Uri? webSearchUrl(String platform, String keyword) {
     SiteIds.kuaishou => 'https://live.kuaishou.com/search?keyword=$q',
     SiteIds.cc => 'https://cc.163.com/search/all/?query=$q&only=all',
     SiteIds.twitch => 'https://www.twitch.tv/search?term=$q',
-    SiteIds.soop => 'https://www.sooplive.co.kr/?szKeyword=$q',
+    SiteIds.soop => 'https://www.sooplive.com/?szKeyword=$q',
     SiteIds.yy => 'https://www.yy.com/search-$q',
     SiteIds.acfun => 'https://www.acfun.cn/search?keyword=$q&type=user',
     SiteIds.picarto => 'https://picarto.tv/search?q=$q',

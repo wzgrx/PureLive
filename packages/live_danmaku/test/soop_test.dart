@@ -514,8 +514,8 @@ void main() {
         ],
         [
           'Accept: */*',
-          'Origin: https://play.sooplive.co.kr',
-          'Referer: https://www.sooplive.co.kr/',
+          'Origin: https://play.sooplive.com',
+          'Referer: https://www.sooplive.com/',
           'Sec-Fetch-Dest: empty',
           'Sec-Fetch-Mode: cors',
           'Sec-Fetch-Site: same-site',
@@ -1110,7 +1110,7 @@ void main() {
         ]);
         final head = server.requests.single;
         expect(head, startsWith('GET /Websocket/${_keys['bj']} HTTP/1.1\r\nHost: $host:${_args.plainUrl.port}\r\n'));
-        expect(head, contains('\r\nOrigin: https://play.sooplive.co.kr\r\n'));
+        expect(head, contains('\r\nOrigin: https://play.sooplive.com\r\n'));
         expect(head.toLowerCase(), isNot(contains('cookie')));
         expect(server.texts, [SoopDanmakuProtocol.login, _join]);
         expect(events.whereType<DanmakuReady>(), hasLength(1));

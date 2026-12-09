@@ -112,9 +112,17 @@ final Map<String, PlatformWebLogin> platformWebLogins = {
     signals: const {'auth-token'},
   ),
   SiteIds.soop: PlatformWebLogin(
-    page: Uri.https('login.sooplive.co.kr', '/afreeca/login.php'),
-    domains: [Uri.https('login.sooplive.co.kr'), Uri.https('www.sooplive.co.kr')],
-    signals: const {'AuthTicket'},
+    page: Uri.https('login.sooplive.com', '/afreeca/login.php'),
+    domains: [
+      Uri.https('login.sooplive.com'),
+      Uri.https('www.sooplive.com'),
+      Uri.https('play.sooplive.com'),
+      Uri.https('live.sooplive.com'),
+      Uri.https('login.sooplive.co.kr'),
+      Uri.https('www.sooplive.co.kr'),
+    ],
+    signals: const {'AuthTicket', 'UserTicket', 'PdboxTicket'},
+    desktop: true,
   ),
 };
 
@@ -151,13 +159,29 @@ Future<String?> _openWebLogin(BuildContext context, AccountPlatform platform) =>
   ),
 );
 
-/// Reads the cookies of [domains] from the in-app browser.
-Future<List<({String name, String value})>> readWebCookies(List<Uri> domains) async {
+/// Reads the cookies of [domains] from the in-app browser in priority order,
+/// deduplicating by cookie name so earlier domains (such as `.sooplive.com`)
+/// override stale cookies from legacy fallback domains (`.sooplive.co.kr`).
+/// [readDomain] replaces `CookieManager` in unit tests.
+Future<List<({String name, String value})>> readWebCookies(
+  List<Uri> domains, {
+  Future<List<({String name, String value})>> Function(Uri url)? readDomain,
+}) async {
   final found = <({String name, String value})>[];
+  final seen = <String>{};
   for (final url in domains) {
     try {
-      for (final cookie in await CookieManager.instance().getCookies(url: WebUri.uri(url))) {
-        found.add((name: cookie.name, value: '${cookie.value}'));
+      final batch = readDomain != null
+          ? await readDomain(url)
+          : [
+              for (final cookie in await CookieManager.instance().getCookies(url: WebUri.uri(url)))
+                (name: cookie.name, value: '${cookie.value}'),
+            ];
+      for (final cookie in batch) {
+        final name = cookie.name.trim();
+        final value = cookie.value.trim();
+        if (name.isEmpty || value.isEmpty || value.toLowerCase() == 'deleted') continue;
+        if (seen.add(name)) found.add((name: name, value: value));
       }
     } on Object {
       // Read what the other addresses have.

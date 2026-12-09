@@ -632,7 +632,7 @@ abstract final class MissevanDanmakuProtocol {
       userId: user is Map ? _scalar(user['user_id']) : '',
       message: text,
       color: LiveMessageColor.white,
-      userLevel: level == null ? '' : '$level',
+      userLevel: level != null && level > 0 ? '$level' : '',
       fansName: medalName is String ? medalName : '',
       fansLevel: medalLevel == null ? '' : '$medalLevel',
       messageId: _scalar(item['msg_id']),

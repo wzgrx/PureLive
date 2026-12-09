@@ -11,8 +11,8 @@ import 'package:live_core/src/site_error.dart';
 import 'package:meta/meta.dart';
 
 const _site = 'soop';
-const _www = 'https://www.sooplive.co.kr';
-const _play = 'https://play.sooplive.co.kr';
+const _www = 'https://www.sooplive.com';
+const _play = 'https://play.sooplive.com';
 const _appScheme = 'sooplive';
 
 /// Korea Standard Time, the zone of every `broad_start` (no daylight saving).
@@ -46,8 +46,8 @@ final class SoopDanmakuArgs {
   /// `CHATNO`, sent in the join packet.
   final String chatNo;
 
-  /// Handshake headers: 3.x's API headers ([SoopApi.apiHeaders]) with
-  /// `Origin: https://play.sooplive.co.kr`, the user's cookie included.
+  /// Handshake headers: API headers ([SoopApi.apiHeaders]) with
+  /// `Origin: https://play.sooplive.com`, the user's cookie included.
   final Map<String, String> headers;
 
   /// The room's signature emoticons: the keyword a chat line writes
@@ -111,7 +111,7 @@ final class SoopRoomData {
   String? codecOf(String name) => presets.where((preset) => preset.name == name).firstOrNull?.codec;
 }
 
-/// A streamer's station (`chapi.sooplive.co.kr/api/<id>/station`), read at
+/// A streamer's station (`chapi.sooplive.com/api/<id>/station`), read at
 /// room entry (7-5): the profile the player API lacks and, while one is on,
 /// the broadcast.
 @immutable
@@ -179,6 +179,28 @@ abstract final class SoopApi {
   /// requests.
   static const String origin = _www;
 
+  /// Player web origin (`Origin` of `player_live_api.php` and chat handshakes).
+  static const String playOrigin = _play;
+
+  /// Cookie names issued by SOOP login that authenticate age-restricted and
+  /// account requests.
+  static const Set<String> authCookieNames = {'AuthTicket', 'UserTicket', 'PdboxTicket'};
+
+  /// Whether [cookie] carries a non-empty SOOP authentication ticket
+  /// ([authCookieNames]).
+  static bool hasAuthTicket(String cookie) {
+    final targets = {for (final name in authCookieNames) name.toLowerCase()};
+    for (final raw in cookie.split(';')) {
+      final separator = raw.indexOf('=');
+      if (separator <= 0) continue;
+      final name = raw.substring(0, separator).trim().toLowerCase();
+      if (!targets.contains(name)) continue;
+      final value = raw.substring(separator + 1).trim();
+      if (value.isNotEmpty && value.toLowerCase() != 'deleted' && value.toLowerCase() != 'null') return true;
+    }
+    return false;
+  }
+
   /// The single first-level category every area is listed under: 3.x's id
   /// and name, so followed areas keep their parent.
   static const ({String id, String name}) category = (id: '1', name: '热门');
@@ -223,6 +245,18 @@ abstract final class SoopApi {
     'user-agent': userAgent,
     if (cookie.isNotEmpty) 'cookie': cookie,
   };
+
+  /// Headers for `player_live_api.php` for streamer [roomId], matching the
+  /// desktop web player (`Origin: https://play.sooplive.com`, `Referer` the
+  /// room page).
+  static Map<String, String> playerHeaders(String roomId, {String cookie = '', String language = ''}) {
+    final id = roomId.trim();
+    return {
+      ...apiHeaders(cookie: cookie, language: language),
+      'origin': _play,
+      'referer': id.isEmpty ? '$_play/' : roomPageUrl(id),
+    };
+  }
 
   /// Media request headers for streamer [roomId] (3.x's
   /// `PlaybackHeaderResolver`): UA, `Origin`, the room page as `Referer`
@@ -321,6 +355,19 @@ abstract final class SoopApi {
             areaId: _areaId(item['broad_cate_no']),
           ),
     ];
+  }
+
+  /// Verifies that a `myapi.sooplive.com/api/favorite` response accepted the
+  /// session cookie; throws [NeedsLogin] when rejected (HTTP 401 or `code`
+  /// -10000/-6) and [ApiChanged] / [NetworkFailure] / [RateLimited] otherwise.
+  static void verifyFavoriteSession(String body, {int status = 200}) {
+    if (body.length > 8 * 1024 * 1024) throw const ApiChanged(_site, 'favorite: response exceeds limit');
+    if (status == 401) throw const NeedsLogin(_site, 'favorite: HTTP 401');
+    final root = _root(body, status: status, what: 'favorite');
+    final code = jsonInt(root['code']);
+    if (code == -10000 || code == -6) throw const NeedsLogin(_site, 'favorite requires login');
+    if (code != null && code != 0 && code != 1) throw const ApiChanged(_site, 'favorite: refused response');
+    if (root['data'] is! List) throw const ApiChanged(_site, 'favorite: data array missing');
   }
 
   /// Confirmed states from the account's read-only favorite snapshot. The
@@ -553,7 +600,7 @@ abstract final class SoopApi {
     );
   }
 
-  /// `chapi.sooplive.co.kr/api/<id>/station` (7-5). An unknown streamer
+  /// `chapi.sooplive.com/api/<id>/station` (7-5). An unknown streamer
   /// is `NotFound` (HTTP 515, `code` 9000, S05-station-missing); other
   /// failures as every answer's.
   static SoopStation station(String body, {int status = 200}) {
@@ -628,11 +675,18 @@ abstract final class SoopApi {
   }
 
   /// Why [room] (the player API's answer when a stream was asked for) has
-  /// no stream: an age-restricted broadcast needs a login (`NeedsLogin`);
-  /// a password, subscribers-only or otherwise unplayable one, or a room
-  /// off the air, is `StreamUnavailable` naming the reason.
-  static SiteError noStream(LiveRoom room) => switch (room.restriction) {
-    LiveRestriction.adult => NeedsLogin(_site, 'player_live_api: ${room.roomId} is age-restricted'),
+  /// no stream: an age-restricted broadcast needs a login (`NeedsLogin`),
+  /// distinguishing signed-out requests from cookies that expired or belong to
+  /// accounts without age verification when [signedIn] is true; a password,
+  /// subscribers-only or otherwise unplayable one, or a room off the air, is
+  /// `StreamUnavailable` naming the reason.
+  static SiteError noStream(LiveRoom room, {bool signedIn = false}) => switch (room.restriction) {
+    LiveRestriction.adult => NeedsLogin(
+      _site,
+      signedIn
+          ? 'player_live_api: ${room.roomId} is age-restricted (cookie expired or account requires age verification)'
+          : 'player_live_api: ${room.roomId} is age-restricted (not signed in)',
+    ),
     LiveRestriction.password => StreamUnavailable(_site, 'player_live_api: ${room.roomId} is password-protected'),
     LiveRestriction.subscribersOnly => StreamUnavailable(
       _site,
@@ -917,13 +971,21 @@ abstract final class SoopApi {
   }
 
   /// `player_live_api.php` `type=aid`: the stream key. -6 is `NeedsLogin`
-  /// (age-restricted); any other answer without a key `StreamUnavailable`
+  /// (age-restricted; [signedIn] distinguishes expired/unverified accounts from
+  /// signed-out requests); any other answer without a key `StreamUnavailable`
   /// (3.x got an empty key and no URL), noting a [password] broadcast
   /// (asked without its password the key is refused with `RESULT` 0,
   /// S06-aid-password).
-  static String aid(String body, {int status = 200, bool password = false}) {
+  static String aid(String body, {int status = 200, bool password = false, bool signedIn = false}) {
     final answer = channel(body, status: status);
-    if (answer.result == -6) throw const NeedsLogin(_site, 'aid: RESULT -6 (age-restricted broadcast)');
+    if (answer.result == -6) {
+      throw NeedsLogin(
+        _site,
+        signedIn
+            ? 'aid: RESULT -6 (age-restricted; cookie expired or account requires age verification)'
+            : 'aid: RESULT -6 (age-restricted; not signed in)',
+      );
+    }
     final aid = jsonString(answer.channel['AID']);
     if (answer.result != 1 || aid == null) {
       throw StreamUnavailable(_site, 'aid: RESULT ${answer.result}${password ? ', password-protected' : ''}');
