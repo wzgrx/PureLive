@@ -242,4 +242,104 @@ void main() {
     expect(tester.binding.transientCallbackCount, 0, reason: 'the default none mode owns no running marquee');
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('issue318 5-column grid pauses marquees on drag and defers cover loads during fast fling', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final info = (await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawColor(const ui.Color(0xff33aa88), ui.BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(640, 360);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      final file = await MemoryCacheSystem().createFile('issue318-5col.png');
+      await file.writeAsBytes(bytes!.buffer.asUint8List());
+      image.dispose();
+      picture.dispose();
+      return FileInfo(file, FileSource.Cache, DateTime(2100), 'http://images.test/5col');
+    }))!;
+    final images = _Images(info);
+    addTearDown(images.dispose);
+    final owners = _Owners();
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final appearance = RoomCardAppearance.standard.copyWith(textScrollTarget: RoomCardTextScrollTarget.anchorName);
+
+    await tester.pumpWidget(
+      LiveUiScope(
+        config: LiveUiConfig(imageCacheManager: images, imageRequestFactory: owners.acquire),
+        child: MaterialApp(
+          home: Scaffold(
+            body: GridView.builder(
+              controller: scroll,
+              itemCount: 300,
+              padding: const EdgeInsets.all(6),
+              addAutomaticKeepAlives: false,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 5,
+                crossAxisSpacing: 6,
+                mainAxisSpacing: 6,
+                mainAxisExtent: LiveRoomCardMetrics.extent(itemWidth: 234, dense: true, appearance: appearance),
+              ),
+              itemBuilder: (context, index) => LiveRoomCard(
+                key: ValueKey(index),
+                appearance: appearance,
+                data: RoomCardData(
+                  platformId: 'douyu',
+                  title: 'Room $index',
+                  anchorName: 'Very long overflowing anchor name number $index that pans when idle',
+                  coverUrl: 'http://images.test/5col-cover-$index',
+                  isLive: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+    await tester.pump();
+    // Advance past the 1s hold so visible 5-col cards start marquee animations.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.binding.transientCallbackCount, greaterThan(0), reason: 'overflowing 5-col marquees run when idle');
+
+    // Active drag pauses ALL marquee tickers immediately.
+    final drag = await tester.startGesture(const Offset(600, 400));
+    await drag.moveBy(const Offset(0, -16));
+    await tester.pump();
+    expect(scroll.position.isScrollingNotifier.value, isTrue);
+    expect(tester.binding.transientCallbackCount, 0, reason: 'dragging pauses all 5-col marquee tickers');
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    // High-velocity fling skips intermediate cards without acquiring cover
+    // requests for every fast-skipped tile, then loads visible cards once settled.
+    final acquiredBeforeFling = owners.acquired;
+    await tester.fling(find.byType(GridView), const Offset(0, -3000), 6000);
+    // Pump 5 frames mid-fling (fast velocity triggers recommendDeferredLoading).
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final midFlingAcquired = owners.acquired - acquiredBeforeFling;
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+    await tester.pump();
+    final settledAcquired = owners.acquired - acquiredBeforeFling;
+    expect(
+      settledAcquired,
+      greaterThan(midFlingAcquired),
+      reason: 'deferred covers load once the fast fling decelerates and settles',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(owners.active, 0);
+    tester.binding.imageCache.clear();
+    tester.binding.imageCache.clearLiveImages();
+  });
 }
