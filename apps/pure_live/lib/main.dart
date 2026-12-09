@@ -54,8 +54,9 @@ Future<void> _launch(List<String> args) async {
     return;
   }
   final (:services, :strings, :fonts) = ready;
+  final showSplash = services.store.settings.get(Settings.showSplashPage);
   timing
-    ?..splash = services.store.settings.get(Settings.showSplashPage)
+    ?..splash = showSplash
     ..mark('runApp');
   runApp(
     ProviderScope(
@@ -67,11 +68,22 @@ Future<void> _launch(List<String> args) async {
       child: PureLiveApp(strings: strings),
     ),
   );
+  if (timing != null) {
+    unawaited(timing.appMounted(splash: showSplash));
+  } else {
+    unawaited(StartupTiming.notifyWindowAppMounted(splash: showSplash));
+  }
   // R01.3: frame times in the log, only in a measuring build.
   FrameLog.install();
-  if (timing != null) {
-    unawaited(WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) => timing.mark('firstFrame')));
-  }
+  unawaited(
+    WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+      if (timing != null) {
+        unawaited(timing.firstFrameRasterized());
+      } else {
+        unawaited(StartupTiming.notifyWindowFirstFrameRasterized());
+      }
+    }),
+  );
   // Shares, shortcuts and share codes on the clipboard (F.0a).
   SystemIntake.start(services);
   installPlaybackRemote(services);

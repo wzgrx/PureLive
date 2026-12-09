@@ -62,6 +62,12 @@ uint64_t MailboxSwapChain::CompletedValue(ID3D11Fence* fence) {
   return fence->GetCompletedValue();
 }
 
+bool MailboxSwapChain::IsDeviceLostError(HRESULT hr) {
+  return hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET ||
+         hr == DXGI_ERROR_DEVICE_HUNG ||
+         hr == DXGI_ERROR_DRIVER_INTERNAL_ERROR;
+}
+
 void MailboxSwapChain::Fail(HRESULT reason) {
   if (SUCCEEDED(reason)) reason = E_FAIL;
   HRESULT expected = S_OK;
@@ -183,7 +189,14 @@ HRESULT MailboxSwapChain::Resize(int32_t width, int32_t height) {
   replacement.width_ = (width > 0) ? width : 1;
   replacement.height_ = (height > 0) ? height : 1;
   const HRESULT hr = replacement.AllocateSlots();
-  if (FAILED(hr)) return hr;
+  if (FAILED(hr)) {
+    const HRESULT device_reason =
+        device_ ? device_->GetDeviceRemovedReason() : S_OK;
+    if (IsDeviceLostError(hr) || FAILED(device_reason)) {
+      Fail(FAILED(device_reason) ? device_reason : hr);
+    }
+    return hr;
+  }
 
   ReleaseSlots();
   for (int i = 0; i < 4; ++i) {

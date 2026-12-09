@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "normal_close_barrier.cpp"
   "playback_keyboard.cpp"
+  "startup_surface_recovery.cpp"
   "main.cpp"
   "utils.cpp"
   "uninstall_shutdown.cpp"
