@@ -30,6 +30,7 @@ final class VideoCatalogFeed extends ChangeNotifier {
   /// Server continuation state.
   bool hasMore = false;
   bool _categoryError = false;
+  bool _batchError = false;
   int _page = 0;
   String? _cursor;
   int _generation = 0;
@@ -51,6 +52,7 @@ final class VideoCatalogFeed extends ChangeNotifier {
     busy = true;
     error = null;
     _categoryError = false;
+    _batchError = false;
     notifyListeners();
     try {
       if (source case final RefreshableVideoCatalogSource refreshable) refreshable.invalidate();
@@ -95,11 +97,109 @@ final class VideoCatalogFeed extends ChangeNotifier {
     busy = false;
     error = null;
     _categoryError = false;
+    _batchError = false;
     await loadMore();
   }
 
-  /// Retries the failed metadata or exact pending page, retaining valid cards.
-  Future<void> retry() => _categoryError ? initialize() : loadMore();
+  /// Retries the failed metadata, batch rotation, or exact pending page,
+  /// retaining valid cards.
+  Future<void> retry() => _categoryError
+      ? initialize()
+      : _batchError
+      ? nextBatch().then((_) {})
+      : loadMore();
+
+  /// Replaces the visible list with the next unseen page when pagination is
+  /// available, or invalidates the source cache and re-fetches page 1 when at
+  /// the end (or on finite snapshots). Returns `true` when the resulting batch
+  /// differs from the previously visible items.
+  Future<bool> nextBatch() async {
+    if (_disposed || busy) return false;
+    final selected = category;
+    if (selected == null) {
+      await initialize();
+      return items.isNotEmpty && error == null;
+    }
+    final g = ++_generation;
+    _cancel?.cancel();
+    final cancel = _cancel = CancelToken();
+    final previousKeys = {for (final item in items) item.key};
+    busy = true;
+    error = null;
+    _categoryError = false;
+    _batchError = false;
+    notifyListeners();
+
+    List<CatalogVideo> validOf(List<CatalogVideo> raw) {
+      final seen = <String>{};
+      return [
+        for (final item in raw)
+          if (item.site == source.site && item.id.isNotEmpty && seen.add(item.key)) item,
+      ];
+    }
+
+    try {
+      if (hasMore) {
+        final next = _page + 1;
+        final prevCursor = _cursor;
+        final result = await source
+            .page(selected, page: next, cursor: prevCursor, cancel: cancel)
+            .timeout(
+              _deadline,
+              onTimeout: () {
+                cancel.cancel();
+                throw TimeoutException('Video catalog deadline');
+              },
+            );
+        if (!_current(g)) return false;
+        final batch = validOf(result.items);
+        final fresh = [
+          for (final item in batch)
+            if (!previousKeys.contains(item.key)) item,
+        ];
+        if (fresh.isNotEmpty) {
+          items = List.unmodifiable(fresh.take(2000));
+          _page = next;
+          hasMore =
+              result.hasMore &&
+              next < 10000 &&
+              items.length < 2000 &&
+              (result.nextCursor == null || result.nextCursor != prevCursor);
+          _cursor = result.nextCursor;
+          return true;
+        }
+      }
+      if (source case final RefreshableVideoCatalogSource refreshable) refreshable.invalidate();
+      final result = await source
+          .page(selected, cancel: cancel)
+          .timeout(
+            _deadline,
+            onTimeout: () {
+              cancel.cancel();
+              throw TimeoutException('Video catalog deadline');
+            },
+          );
+      if (!_current(g)) return false;
+      final batch = validOf(result.items);
+      items = List.unmodifiable(batch.take(2000));
+      _page = 1;
+      _cursor = result.nextCursor;
+      hasMore = result.hasMore && batch.isNotEmpty && items.length < 2000;
+      final nextKeys = {for (final item in items) item.key};
+      return nextKeys.isNotEmpty && !setEquals(nextKeys, previousKeys);
+    } on Object catch (e) {
+      if (_current(g)) {
+        error = e;
+        _batchError = true;
+      }
+      return false;
+    } finally {
+      if (_current(g)) {
+        busy = false;
+        notifyListeners();
+      }
+    }
+  }
 
   /// Fetches one server page. A failure retries the same page/cursor.
   Future<void> loadMore() async {
@@ -110,6 +210,7 @@ final class VideoCatalogFeed extends ChangeNotifier {
     final cancel = _cancel = CancelToken();
     busy = true;
     error = null;
+    _batchError = false;
     notifyListeners();
     try {
       final result = await source

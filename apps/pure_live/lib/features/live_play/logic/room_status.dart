@@ -203,6 +203,22 @@ bool pictureIsPlaceholder(PlaybackState playback, {bool voiceLive = false}) {
   return known || playback.status == PlaybackStatus.playing || playback.status == PlaybackStatus.paused;
 }
 
+/// Platforms with an in-app account entry whose cookies are used by requests.
+const Set<String> _accountLoginPlatforms = {
+  SiteIds.bilibili,
+  SiteIds.douyu,
+  SiteIds.huya,
+  SiteIds.douyin,
+  SiteIds.kuaishou,
+  SiteIds.xiaohongshu,
+  SiteIds.yy,
+  SiteIds.twitch,
+  SiteIds.soop,
+};
+
+/// Whether [platform] supports signing in under Platform Accounts.
+bool hasAccountLogin(String platform) => _accountLoginPlatforms.contains(platform.trim().toLowerCase());
+
 /// Whether the picture's control bars belong on screen: only once a stream
 /// is open (c5: no bars over loading, offline, failed or restricted rooms;
 /// fullscreen keeps a reduced top bar, c6).
@@ -235,6 +251,14 @@ PictureState pictureStateOf({
           kind: PictureStateKind.notFound,
           title: i18n('live_play_error_not_found'),
           actions: const [PictureAction.switchRoom],
+        );
+      }
+      if (room.platform == SiteIds.tiktok &&
+          (failure is NeedsLogin || failure is RiskControl || failure is RegionBlocked)) {
+        return PictureState(
+          kind: PictureStateKind.detailFailed,
+          title: failureText(failure),
+          actions: const [PictureAction.openInPlatform, PictureAction.retry],
         );
       }
       return PictureState(
@@ -339,11 +363,13 @@ PictureState _unplayable(LiveRoom room, Object? failure) {
     };
   }
   const retryOrSwitch = [PictureAction.retry, PictureAction.switchRoom];
+  final canLogin = hasAccountLogin(room.platform);
+  final tiktokGuestGate = room.platform == SiteIds.tiktok && failure is RiskControl;
   return switch (restriction) {
     LiveRestriction.none => PictureState(
       kind: PictureStateKind.noStream,
       title: failureText(failure),
-      actions: retryOrSwitch,
+      actions: tiktokGuestGate ? const [PictureAction.openInPlatform, PictureAction.retry] : retryOrSwitch,
       dim: PictureDim.cover,
     ),
     LiveRestriction.unplayable => PictureState(
@@ -355,21 +381,35 @@ PictureState _unplayable(LiveRoom room, Object? failure) {
     LiveRestriction.needsLogin => PictureState(
       kind: PictureStateKind.restricted,
       title: restrictionReason(restriction),
-      actions: const [PictureAction.login, PictureAction.retry],
+      actions: canLogin
+          ? const [PictureAction.login, PictureAction.retry]
+          : const [PictureAction.openInPlatform, PictureAction.retry],
       dim: PictureDim.cover,
     ),
     LiveRestriction.regionBlocked => PictureState(
       kind: PictureStateKind.restricted,
       title: restrictionReason(restriction),
-      actions: retryOrSwitch,
+      actions: room.platform == SiteIds.tiktok
+          ? const [PictureAction.openInPlatform, PictureAction.retry]
+          : retryOrSwitch,
+      dim: PictureDim.cover,
+    ),
+    LiveRestriction.adult => PictureState(
+      kind: PictureStateKind.restricted,
+      title: restrictionReason(restriction),
+      reason: room.platform == SiteIds.soop ? i18n('soop_adult_relogin_hint') : null,
+      actions: room.platform == SiteIds.iptv
+          ? retryOrSwitch
+          : canLogin
+          ? const [PictureAction.login, PictureAction.retry, PictureAction.openInPlatform]
+          : const [PictureAction.openInPlatform, PictureAction.switchRoom],
       dim: PictureDim.cover,
     ),
     LiveRestriction.paid ||
     LiveRestriction.subscribersOnly ||
     LiveRestriction.private ||
     LiveRestriction.appOnly ||
-    LiveRestriction.password ||
-    LiveRestriction.adult => PictureState(
+    LiveRestriction.password => PictureState(
       kind: PictureStateKind.restricted,
       title: restrictionReason(restriction),
       actions: room.platform == SiteIds.iptv

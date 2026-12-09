@@ -527,8 +527,11 @@ abstract final class KilakilaDanmakuProtocol {
   };
 
   static String _level(Object? value) => switch (value) {
-    final int number => '$number',
-    final String text => int.tryParse(text)?.toString() ?? '',
+    final int number when number > 0 => '$number',
+    final String text => switch (int.tryParse(text.trim())) {
+      final int number when number > 0 => '$number',
+      _ => '',
+    },
     _ => '',
   };
 }

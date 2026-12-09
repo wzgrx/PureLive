@@ -14,13 +14,13 @@ import 'package:live_net/live_net.dart';
 const _site = 'soop';
 
 /// Where the catalog, area lists and search are answered.
-const _search = 'sch.sooplive.co.kr';
+const _search = 'sch.sooplive.com';
 
 /// Where the player API and the recommendations are answered.
-const _live = 'live.sooplive.co.kr';
+const _live = 'live.sooplive.com';
 
 /// Where streamers' stations are answered (7-5).
-const _station = 'chapi.sooplive.co.kr';
+const _station = 'chapi.sooplive.com';
 
 /// More catalog pages than the platform has ever had (5 of 120 in 2026-09),
 /// so a server that never says "no more" cannot loop the catalog.
@@ -31,10 +31,10 @@ final RegExp _controlCharacters = RegExp(r'[\u0000-\u001F\u007F]');
 /// Streamer ids (3.x's link rule): letters, digits, `_` and `-`.
 final RegExp _roomIdPattern = RegExp(r'^[a-zA-Z0-9_-]+$');
 
-/// Hosts of SOOP pages: 3.x's two and the former `afreecatv.com`, which
-/// SOOP's own search answers still link to (`url`: `http://afreecatv.com/<id>`,
-/// S04; 7-7).
-const _hosts = ['sooplive.co.kr', 'sooplive.com', 'afreecatv.com'];
+/// Hosts of SOOP pages: current `sooplive.com`, legacy `sooplive.co.kr` and
+/// the former `afreecatv.com`, which SOOP's own search answers still link to
+/// (`url`: `http://afreecatv.com/<id>`, S04; 7-7).
+const _hosts = ['sooplive.com', 'sooplive.co.kr', 'afreecatv.com'];
 
 /// SOOP app links in a share text (7-9): `sooplive://…` up to the first
 /// space, quote or bracket.
@@ -127,11 +127,7 @@ final class SoopSite extends LiveSite
             LiveRequest(
               site: _site,
               url: Uri.https('myapi.sooplive.com', '/api/favorite'),
-              headers: {
-                ...SoopApi.apiHeaders(cookie: cookie, language: language),
-                'origin': 'https://www.sooplive.com',
-                'referer': 'https://www.sooplive.com/',
-              },
+              headers: SoopApi.apiHeaders(cookie: cookie, language: language),
               timeout: followSnapshotTimeout,
               cancel: cancel,
             ),
@@ -183,13 +179,33 @@ final class SoopSite extends LiveSite
     ),
   );
 
+  /// Verifies whether [cookie] (or the stored cookie) carries an active SOOP
+  /// session via `myapi.sooplive.com/api/favorite`.
+  ///
+  /// Throws [NeedsLogin] when the cookie lacks a SOOP auth ticket or the
+  /// platform rejects the session.
+  Future<void> verifySession({String? cookie}) async {
+    final value = (cookie ?? _cookie()).replaceAll(_controlCharacters, '').trim();
+    if (value.isEmpty || !SoopApi.hasAuthTicket(value)) {
+      throw const NeedsLogin(_site, 'cookie missing AuthTicket');
+    }
+    final response = await _send(
+      LiveRequest(
+        site: _site,
+        url: Uri.https('myapi.sooplive.com', '/api/favorite'),
+        headers: SoopApi.apiHeaders(cookie: value, language: _language()),
+      ),
+    );
+    SoopApi.verifyFavoriteSession(response.text, status: response.status);
+  }
+
   /// `player_live_api.php` for streamer [roomId]: `type` `live` (the room)
   /// or `aid` (the key of broadcast [bno] at [quality]), 3.x's form.
   Future<LiveResponse> _player(String roomId, {required String type, String bno = '', String quality = 'HD'}) => _send(
     LiveRequest.form(
       site: _site,
       url: Uri.https(_live, '/afreeca/player_live_api.php', {'bjid': roomId}),
-      headers: SoopApi.apiHeaders(cookie: _cookie(), language: _language()),
+      headers: SoopApi.playerHeaders(roomId, cookie: _cookie(), language: _language()),
       fields: {
         'bid': roomId,
         'bno': bno,
@@ -467,7 +483,7 @@ final class SoopSite extends LiveSite
     if (detail.data case final SoopRoomData data when !fresh) return data;
     final room = await _detail(detail.roomId);
     if (room.data case final SoopRoomData data when room.isLiveNow) return data;
-    throw SoopApi.noStream(room);
+    throw SoopApi.noStream(room, signedIn: SoopApi.hasAuthTicket(_cookie()));
   }
 
   /// 3.x's order: the playlist assigned for the preset, then its key.
@@ -487,7 +503,12 @@ final class SoopSite extends LiveSite
 
     await assign(primary);
     final key = await _player(roomId, type: 'aid', bno: data.bno, quality: name);
-    final aid = SoopApi.aid(key.text, status: key.status, password: data.password);
+    final aid = SoopApi.aid(
+      key.text,
+      status: key.status,
+      password: data.password,
+      signedIn: SoopApi.hasAuthTicket(_cookie()),
+    );
     final candidates = {
       for (final cdn in cdnCandidates.take(7))
         if (SoopApi.webCdns.contains(cdn) && cdn != primary) cdn,

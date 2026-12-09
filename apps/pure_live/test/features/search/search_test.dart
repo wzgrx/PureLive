@@ -35,6 +35,7 @@ final class FakeSite extends LiveSite with LiveSiteLinks {
     this.pages = const {},
     this.anchorItems = const [],
     this.fail = false,
+    this.error,
     this.hang = false,
     this.resolveLink,
   });
@@ -48,6 +49,7 @@ final class FakeSite extends LiveSite with LiveSiteLinks {
   final Map<int, List<LiveRoom>> pages;
   final List<LiveAnchorItem> anchorItems;
   final bool fail;
+  final Exception? error;
   final bool hang;
   final Future<LinkResolution?> Function()? resolveLink;
   final List<(String, int)> calls = [];
@@ -56,6 +58,7 @@ final class FakeSite extends LiveSite with LiveSiteLinks {
   Future<List<LiveRoom>> searchRooms(String keyword, {int page = 1, int pageSize = 30}) async {
     calls.add((keyword, page));
     if (hang) return await Completer<List<LiveRoom>>().future;
+    if (error case final failure?) throw failure;
     if (fail) throw StateError('down');
     return pages[page] ?? const [];
   }
@@ -125,6 +128,7 @@ void main() {
         expect(webSearchUrl(id, 'a b') != null, SearchCapabilities.of(id).webSearch, reason: id);
       }
       expect(webSearchUrl(SiteIds.huya, 'a b').toString(), 'https://www.huya.com/search?hsk=a%20b');
+      expect(webSearchUrl(SiteIds.soop, 'a b').toString(), 'https://www.sooplive.com/?szKeyword=a%20b');
       expect(searchCoverageText(SearchCapabilities.of(SiteIds.yy), 'YY'), 'YY：只能搜到正在直播的房间。');
     });
 
@@ -331,12 +335,14 @@ void main() {
     late List<String> toasts;
     late List<LiveRoom> opened;
     late List<Map<String, String>> webSearches;
+    late List<String?> openedAccounts;
     late AppServices services;
 
     setUp(() {
       toasts = [];
       opened = [];
       webSearches = [];
+      openedAccounts = [];
       AppNavigator.toast = toasts.add;
     });
 
@@ -367,6 +373,7 @@ void main() {
                 openExternal: openExternal,
                 webView2Missing: webView2Missing,
                 openWebSearch: (arguments) async => webSearches.add(arguments),
+                openAccount: (platform) async => openedAccounts.add(platform),
               ),
             ),
           ),
@@ -1104,6 +1111,56 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(find.byType(SearchView), findsNothing);
+    });
+
+    testWidgets('issue336: Douyin guest auth/risk refusal exposes one-tap web search and login recovery', (
+      tester,
+    ) async {
+      final douyin = FakeSite(SiteIds.douyin, error: const NeedsLogin(SiteIds.douyin, 'status_code=2483'));
+      await pump(tester, [douyin]);
+      await tester.tap(find.byKey(const ValueKey('search-platform-1')));
+      await tester.pump();
+      await tester.enterText(find.byKey(const ValueKey('search-field')), '游戏');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('search-submit')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('search-failed')), findsOneWidget);
+      final status = tester.widget<AppStatusView>(find.byKey(const ValueKey('search-failed')));
+      expect(status.type, AppStatusType.restricted);
+      expect(status.subtitle, contains('登录'));
+      expect(find.byKey(const ValueKey('status-button')), findsOneWidget);
+      expect(find.byKey(const ValueKey('status-secondary-button')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('status-button')));
+      await tester.pump();
+      expect(webSearches.single['platform'], SiteIds.douyin);
+      await tester.tap(find.byKey(const ValueKey('status-secondary-button')));
+      await tester.pumpAndSettle();
+      expect(openedAccounts, [SiteIds.douyin]);
+      expect(douyin.calls, hasLength(2), reason: 'returning from login retries the search');
+    });
+
+    testWidgets('issue336: partial results with guest risk refusal show auth tag and login action', (tester) async {
+      await pump(tester, [
+        FakeSite(
+          SiteIds.bilibili,
+          pages: {
+            1: [_room(SiteIds.bilibili, '10', title: 'Live room')],
+          },
+        ),
+        FakeSite(SiteIds.kuaishou, error: const RiskControl(SiteIds.kuaishou, detail: 'result 10')),
+      ]);
+      await tester.enterText(find.byKey(const ValueKey('search-field')), 'lol');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('search-submit')));
+      await tester.pumpAndSettle();
+      expect(find.text('Live room'), findsOneWidget);
+      expect(find.byKey(const ValueKey('search-failure-login')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('search-failure-details')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('search-failure-names')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('search-failure-login')));
+      await tester.pumpAndSettle();
+      expect(openedAccounts, [SiteIds.kuaishou]);
     });
   });
 }

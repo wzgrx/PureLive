@@ -24,3 +24,22 @@ List<CatalogVideo> sortLoadedCatalogVideos(Iterable<CatalogVideo> items, RoomLis
     _ => items.toList(growable: false),
   };
 }
+
+/// Filters already loaded catalog DTOs by case-insensitive whitespace-separated
+/// tokens against each video's title and author, preserving order.
+List<CatalogVideo> filterLoadedCatalogVideos(Iterable<CatalogVideo> items, String query) {
+  final tokens = query
+      .trim()
+      .toLowerCase()
+      .split(RegExp(r'\s+'))
+      .where((token) => token.isNotEmpty)
+      .toList(growable: false);
+  if (tokens.isEmpty) return items.toList(growable: false);
+  return [
+    for (final item in items)
+      if (tokens.every((token) => _matchesCatalogVideo(item, token))) item,
+  ];
+}
+
+bool _matchesCatalogVideo(CatalogVideo item, String token) =>
+    item.title.toLowerCase().contains(token) || item.author.toLowerCase().contains(token);
