@@ -4,11 +4,22 @@ import 'dart:ui';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
 import 'package:pure_live/features/multiview/logic/multiview_overlay.dart';
 
+/// Memory threshold at or below which multi-view is capped to two cells.
+const int multiviewLowMemoryBytes = 2 * 1024 * 1024 * 1024;
+
+/// Memory threshold at or below which multi-view is capped to four cells.
+const int multiviewModerateMemoryBytes = 4 * 1024 * 1024 * 1024;
+
 /// The most cells this device decodes at once (UI_PLAN §9.3: the multi-view's
-/// cells follow what the device can do). Phones keep four, the size of
-/// every layout (3.x); desktops get 3.x's nine with eight processors or
-/// more, six with six or seven, and four below that.
-int multiviewMaxCells({required bool mobile, required int processors}) {
+/// cells follow what the device can do). Devices with at most 2 GiB RAM cap at
+/// two cells and devices with at most 4 GiB RAM cap at four cells; phones keep
+/// four, the size of every layout (3.x); desktops get 3.x's nine with eight
+/// processors or more, six with six or seven, and four below that.
+int multiviewMaxCells({required bool mobile, required int processors, int? totalMemoryBytes}) {
+  if (totalMemoryBytes != null && totalMemoryBytes > 0) {
+    if (totalMemoryBytes <= multiviewLowMemoryBytes) return MultiviewLayout.dual.capacity;
+    if (totalMemoryBytes <= multiviewModerateMemoryBytes) return MultiviewLayout.focus.capacity;
+  }
   if (mobile) return MultiviewLayout.focus.capacity;
   if (processors >= 8) return MultiviewController.desktopMaxCells;
   if (processors >= 6) return 6;

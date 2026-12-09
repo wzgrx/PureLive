@@ -24,8 +24,10 @@ final class _CellDanmaku {
       owner._danmakuTargetFor(cell)?.identityKey == _key;
   void emit(LiveMessage message) {
     if (_closed || owner._disposed || owner._danmakuTargetFor(cell) == null) return;
-    messages.add(message);
-    if (identical(cell, owner._cells[owner.selectedIndex])) owner._flying.add(message);
+    if (!messages.isClosed) messages.add(message);
+    if (owner._cells.isNotEmpty && identical(cell, owner._cells[owner.selectedIndex]) && !owner._flying.isClosed) {
+      owner._flying.add(message);
+    }
   }
 
   void _track(Future<void> operation) {

@@ -83,7 +83,9 @@ class _RecordButtonState extends ConsumerState<RecordButton> {
   @override
   void dispose() {
     unawaited(_changes?.cancel());
+    _changes = null;
     unawaited(_notices?.cancel());
+    _notices = null;
     super.dispose();
   }
 
@@ -212,6 +214,7 @@ class _RecordTimeState extends State<_RecordTime> {
   @override
   void dispose() {
     _tick?.cancel();
+    _tick = null;
     super.dispose();
   }
 
