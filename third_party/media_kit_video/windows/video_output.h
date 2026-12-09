@@ -18,7 +18,6 @@
 #include <future>
 #include <memory>
 #include <chrono>
-#include <atomic>
 
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
@@ -50,7 +49,7 @@ class VideoOutput {
     }
     // S/W
     if (pixel_buffer_ != nullptr && texture_id_) {
-      return pixel_buffer_textures_.at(texture_id_)->width;
+      return sw_width_.load(std::memory_order_acquire);
     }
     return width_.value_or(1);
   }
@@ -61,7 +60,7 @@ class VideoOutput {
     }
     // S/W
     if (pixel_buffer_ != nullptr && texture_id_) {
-      return pixel_buffer_textures_.at(texture_id_)->height;
+      return sw_height_.load(std::memory_order_acquire);
     }
     return height_.value_or(1);
   }
@@ -88,6 +87,12 @@ class VideoOutput {
   void CheckAndResize();
 
   void Resize(int64_t required_width, int64_t required_height);
+
+  void RetireCurrentTexture();
+
+  bool InitializeSoftwareRenderer();
+
+  bool FallbackToSoftware(const char* reason, HRESULT hr);
 
   int64_t GetVideoWidth();
 
@@ -118,12 +123,17 @@ class VideoOutput {
   // H/W rendering.
 
   std::unique_ptr<D3D11Renderer> d3d11_renderer_ = nullptr;
+  D3D11AdapterDiagnostics last_d3d11_diagnostics_;
+  int consecutive_hw_render_errors_ = 0;
   std::unordered_map<int64_t,
                      std::unique_ptr<FlutterDesktopGpuSurfaceDescriptor>>
       textures_ = {};
 
   // S/W rendering.
 
+  bool sw_fallback_attempted_ = false;
+  std::atomic<int64_t> sw_width_{1};
+  std::atomic<int64_t> sw_height_{1};
   std::unique_ptr<uint8_t[]> pixel_buffer_ = nullptr;
   std::unordered_map<int64_t, std::unique_ptr<FlutterDesktopPixelBuffer>>
       pixel_buffer_textures_ = {};

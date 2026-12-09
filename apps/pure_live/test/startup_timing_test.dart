@@ -124,6 +124,73 @@ void main() {
     expect(timing.reported, isTrue);
   });
 
+  test('#281: appMounted and firstFrameRasterized notify native once and record marks safely', () async {
+    var now = Duration.zero;
+    final events = <String>[];
+    final lines = <String>[];
+    final timing = StartupTiming(
+      clock: () => now,
+      process: (_) async => (cold: true, processToMain: null),
+      write: lines.add,
+      reportFullyDrawn: () async {},
+      notifyAppMounted: ({required splash}) async => events.add('appMounted:$splash'),
+      notifyFirstFrameRasterized: () async => events.add('firstFrameRasterized'),
+      notifyContentReady: () async => events.add('contentReady'),
+      scheduleFrame: () => events.add('scheduleFrame'),
+      pulseContentFrames: () => events.add('pulseContentFrames'),
+    );
+
+    now = const Duration(milliseconds: 40);
+    timing.mark('runApp');
+    await timing.appMounted(splash: false);
+    await timing.appMounted(splash: false);
+
+    now = const Duration(milliseconds: 95);
+    await timing.firstFrameRasterized();
+    await timing.firstFrameRasterized();
+
+    now = const Duration(milliseconds: 140);
+    await timing.contentAvailable();
+    await timing.contentAvailable();
+
+    now = const Duration(milliseconds: 180);
+    await timing.firstContent(tab: 'favorites', content: 'rooms');
+
+    expect(events, [
+      'appMounted:false',
+      'firstFrameRasterized',
+      'scheduleFrame',
+      'pulseContentFrames',
+      'contentReady',
+    ], reason: 'splash=off startup must notify appMounted, firstFrameRasterized, pulse frames, and contentReady once');
+    expect(_fields(lines.single)['splash'], 'off');
+    expect(_fields(lines.single)['firstFrame'], '95');
+    expect(_fields(lines.single)['firstPage'], '180');
+  });
+
+  test('#281: splash=on skips splash=off post-content pulse and tolerates native handshake errors', () async {
+    var pulsed = 0;
+    var contentNotified = 0;
+    final timing = StartupTiming(
+      clock: () => const Duration(milliseconds: 50),
+      notifyAppMounted: ({required splash}) async => throw StateError('channel unavailable'),
+      notifyFirstFrameRasterized: () async => throw StateError('channel unavailable'),
+      notifyContentReady: () async => contentNotified++,
+      scheduleFrame: () {},
+      pulseContentFrames: () => pulsed++,
+      reportFullyDrawn: () async {},
+      process: (_) async => (cold: false, processToMain: null),
+    );
+
+    await timing.appMounted(splash: true);
+    await timing.firstFrameRasterized();
+    await timing.contentAvailable();
+
+    expect(timing.splash, isTrue);
+    expect(pulsed, 0, reason: 'post-content splash=off pulse is only needed when splash is off');
+    expect(contentNotified, 1);
+  });
+
   testWidgets('V02.96: cancelling stored-content wait never announces a disposed home', (tester) async {
     final services = (await tester.runAsync(testServices))!;
     final follows = FavoriteController(

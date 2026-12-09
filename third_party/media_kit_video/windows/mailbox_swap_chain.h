@@ -68,6 +68,13 @@ class MailboxSwapChain final {
   bool HasFailed() const { return FAILED(failure_.load(std::memory_order_acquire)); }
   HRESULT FailureReason() const { return failure_.load(std::memory_order_acquire); }
 
+  // Returns true when |hr| indicates D3D11/DXGI device removal, reset, or hang.
+  static bool IsDeviceLostError(HRESULT hr);
+
+  // Transitions the mailbox to sticky failure when external device loss is
+  // detected (e.g. GetDeviceRemovedReason() != S_OK during rendering).
+  void MarkDeviceLost(HRESULT reason) { Fail(reason); }
+
 #if defined(MEDIA_KIT_VIDEO_TESTING)
   using SignalHook = HRESULT (*)(ID3D11DeviceContext4*, ID3D11Fence*, uint64_t);
   using CompletionHook = uint64_t (*)(ID3D11Fence*);
