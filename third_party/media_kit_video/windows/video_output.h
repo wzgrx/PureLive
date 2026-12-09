@@ -18,7 +18,6 @@
 #include <future>
 #include <memory>
 #include <chrono>
-#include <atomic>
 
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>

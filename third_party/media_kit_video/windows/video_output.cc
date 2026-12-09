@@ -122,9 +122,12 @@ VideoOutput::~VideoOutput() {
   {
     std::lock_guard<std::mutex> lock(callback_mutex_);
     destroyed_ = true;
-    callbacks_stopped = thread_pool_ref_->Post([context = render_context_]() {
-      if (context) {
-        mpv_render_context_set_update_callback(context, nullptr, nullptr);
+    // Read render_context_ on the single render worker after any in-flight
+    // FallbackToSoftware() finishes swapping contexts.
+    callbacks_stopped = thread_pool_ref_->Post([this]() {
+      if (render_context_) {
+        mpv_render_context_set_update_callback(render_context_, nullptr,
+                                               nullptr);
       }
     });
   }
@@ -155,14 +158,15 @@ VideoOutput::~VideoOutput() {
   texture_id_ = 0;
 
   // libmpv requires this to finish before mpv_terminate_destroy(ctx). Keep
-  // the D3D11 device alive until the render context has released it.
-  thread_pool_ref_->Post([this, context = render_context_]() {
-    if (context) {
-      mpv_render_context_free(context);
+  // the D3D11 device alive until the render context has released it, and read
+  // render_context_ on the worker thread to avoid racing FallbackToSoftware().
+  thread_pool_ref_->Post([this]() {
+    if (render_context_) {
+      mpv_render_context_free(render_context_);
+      render_context_ = nullptr;
     }
     d3d11_renderer_.reset(nullptr);
   }).get();
-  render_context_ = nullptr;
 }
 
 void VideoOutput::RetireCurrentTexture() {
@@ -221,6 +225,14 @@ bool VideoOutput::InitializeSoftwareRenderer() {
   const int64_t target_h = std::clamp<int64_t>(
       std::max<int64_t>(1, GetVideoHeight()), 1, SW_RENDERING_MAX_HEIGHT);
   Resize(target_w, target_h);
+  if (destroyed_ || texture_id_ == 0) {
+    if (!destroyed_ && render_context_ != nullptr) {
+      mpv_render_context_free(render_context_);
+      render_context_ = nullptr;
+      pixel_buffer_.reset();
+    }
+    return false;
+  }
   mpv_render_context_set_update_callback(
       render_context_,
       [](void* context) {
@@ -228,7 +240,7 @@ bool VideoOutput::InitializeSoftwareRenderer() {
         that->NotifyRender();
       },
       reinterpret_cast<void*>(this));
-  return texture_id_ != 0;
+  return true;
 }
 
 bool VideoOutput::FallbackToSoftware(const char* reason, HRESULT hr) {
