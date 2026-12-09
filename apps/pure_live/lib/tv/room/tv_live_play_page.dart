@@ -8,6 +8,7 @@ import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/bootstrap.dart';
 import 'package:pure_live/app/music_player.dart';
 import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
@@ -62,33 +63,49 @@ MpvEngineConfig tvEngineConfig(
   bool allowStandaloneWindow = true,
   bool allowNativeSurfaceView = true,
   bool television = false,
-}) => MpvEngineConfig(
-  platform: mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux,
-  hardwareDecoding: settings.get(Settings.enableCodec),
-  customOutput: settings.get(Settings.customPlayerOutput),
-  standaloneWindow: allowStandaloneWindow && settings.get(Settings.standaloneMpvWindow),
-  videoOutputDriver:
-      !allowStandaloneWindow &&
-          (defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.linux)
-      ? 'libmpv'
-      : settings.get(Settings.videoOutputDriver),
-  hardwareDecoder: settings.get(Settings.videoHardwareDecoder),
-  audioOutputDriver: settings.get(Settings.audioOutputDriver),
-  androidCompatibility: settings.get(Settings.playerCompatMode),
-  androidSurfaceView:
-      allowNativeSurfaceView &&
-      television &&
-      defaultTargetPlatform == TargetPlatform.android &&
-      settings.get(Settings.tvNativeSurfaceView) &&
-      settings.get(Settings.enableCodec) &&
-      (!settings.get(Settings.customPlayerOutput) || settings.get(Settings.videoHardwareDecoder) != 'no') &&
-      !settings.get(Settings.videoMirror) &&
-      (!settings.get(Settings.customPlayerOutput) || settings.get(Settings.videoOutputDriver) == 'mediacodec_embed'),
-  rtxVideoSuperResolution: settings.get(Settings.enableRtxVsr),
-  volumeGainDb: settings.get(Settings.volumeBoostDb),
-  liveRewindEnabled: allowLiveRewind && settings.get(Settings.livePlayRewind),
-  liveRewindDiskMiB: settings.get(Settings.livePlayRewindMiB),
-);
+  int concurrentCells = 1,
+  int? totalMemoryBytes,
+}) {
+  final platform = mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux;
+  final liveRewindEnabled = allowLiveRewind && settings.get(Settings.livePlayRewind);
+  final budget = MpvDemuxerBudget.forDevice(
+    totalMemoryBytes: totalMemoryBytes ?? deviceMemoryBytes,
+    android: platform == MpvPlatform.android,
+    concurrentCells: concurrentCells,
+    liveRewindEnabled: liveRewindEnabled,
+  );
+  return MpvEngineConfig(
+    platform: platform,
+    hardwareDecoding: settings.get(Settings.enableCodec),
+    customOutput: settings.get(Settings.customPlayerOutput),
+    standaloneWindow: allowStandaloneWindow && settings.get(Settings.standaloneMpvWindow),
+    videoOutputDriver:
+        !allowStandaloneWindow &&
+            (defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.linux)
+        ? 'libmpv'
+        : settings.get(Settings.videoOutputDriver),
+    hardwareDecoder: settings.get(Settings.videoHardwareDecoder),
+    audioOutputDriver: settings.get(Settings.audioOutputDriver),
+    androidCompatibility: settings.get(Settings.playerCompatMode),
+    androidSurfaceView:
+        allowNativeSurfaceView &&
+        television &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        settings.get(Settings.tvNativeSurfaceView) &&
+        settings.get(Settings.enableCodec) &&
+        (!settings.get(Settings.customPlayerOutput) || settings.get(Settings.videoHardwareDecoder) != 'no') &&
+        !settings.get(Settings.videoMirror) &&
+        (!settings.get(Settings.customPlayerOutput) || settings.get(Settings.videoOutputDriver) == 'mediacodec_embed'),
+    rtxVideoSuperResolution: settings.get(Settings.enableRtxVsr),
+    volumeGainDb: settings.get(Settings.volumeBoostDb),
+    liveRewindEnabled: liveRewindEnabled,
+    liveRewindDiskMiB: settings.get(Settings.livePlayRewindMiB),
+    demuxerMaxBytes: budget.demuxerMaxBytes,
+    demuxerMaxBackBytes: budget.demuxerMaxBackBytes,
+    cacheSecs: budget.cacheSecs,
+    demuxerReadaheadSecs: budget.demuxerReadaheadSecs,
+  );
+}
 
 /// The basic TV room (pure_live_TV `LivePlayPage` and `PlayerKeyScope`;
 /// arguments: [TvRoomArgs] or a lone `LiveRoom`).

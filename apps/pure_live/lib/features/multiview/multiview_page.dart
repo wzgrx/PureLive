@@ -165,7 +165,13 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     final sites = ref.read(sitesProvider);
     final danmaku = ref.read(danmakuProvider);
     final sessions = ref.read(playbackSessionFactoryProvider);
-    final config = _engineConfig(store.settings);
+    final memoryBytes = MultiviewPage.totalMemoryBytes();
+    final maxCells = multiviewMaxCells(
+      mobile: _mobile,
+      processors: MultiviewPage.processors(),
+      totalMemoryBytes: memoryBytes,
+    );
+    final config = _engineConfig(store.settings, concurrentCells: maxCells, totalMemoryBytes: memoryBytes);
     _controller = MultiviewController(
       siteOf: sites.maybeOf,
       newSession: () => sessions(config: config),
@@ -176,11 +182,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
       mayActInForeground: () => mounted && !_appHidden && liveRouteObserver.isPageVisible(ModalRoute.of(context)),
       mayAutomaticallySwitch: () => mounted && !_appHidden && (ModalRoute.isCurrentOf(context) ?? true),
       mobile: _mobile,
-      maxCells: multiviewMaxCells(
-        mobile: _mobile,
-        processors: MultiviewPage.processors(),
-        totalMemoryBytes: MultiviewPage.totalMemoryBytes(),
-      ),
+      maxCells: maxCells,
       toast: (message) => AppNavigator.toast(message),
       emotes: ref.read(emoteLibraryProvider),
     )..addListener(_onControllerChanged);
@@ -224,21 +226,33 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
 
   /// The player settings (M9) as the engine's configuration (as the live
   /// room).
-  static MpvEngineConfig _engineConfig(SettingsStore settings) => MpvEngineConfig(
-    platform: mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux,
-    hardwareDecoding: settings.get(Settings.enableCodec),
-    customOutput: settings.get(Settings.customPlayerOutput),
-    // Keep the embedded default; the single-room window preference never applies to cells.
-    videoOutputDriver: switch (defaultTargetPlatform) {
-      TargetPlatform.windows || TargetPlatform.linux => 'libmpv',
-      _ => settings.get(Settings.videoOutputDriver),
-    },
-    hardwareDecoder: settings.get(Settings.videoHardwareDecoder),
-    audioOutputDriver: settings.get(Settings.audioOutputDriver),
-    androidCompatibility: settings.get(Settings.playerCompatMode),
-    rtxVideoSuperResolution: settings.get(Settings.enableRtxVsr),
-    volumeGainDb: settings.get(Settings.volumeBoostDb),
-  );
+  static MpvEngineConfig _engineConfig(SettingsStore settings, {int concurrentCells = 2, int? totalMemoryBytes}) {
+    final platform = mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux;
+    final budget = MpvDemuxerBudget.forDevice(
+      totalMemoryBytes: totalMemoryBytes,
+      android: platform == MpvPlatform.android,
+      concurrentCells: concurrentCells,
+    );
+    return MpvEngineConfig(
+      platform: platform,
+      hardwareDecoding: settings.get(Settings.enableCodec),
+      customOutput: settings.get(Settings.customPlayerOutput),
+      // Keep the embedded default; the single-room window preference never applies to cells.
+      videoOutputDriver: switch (defaultTargetPlatform) {
+        TargetPlatform.windows || TargetPlatform.linux => 'libmpv',
+        _ => settings.get(Settings.videoOutputDriver),
+      },
+      hardwareDecoder: settings.get(Settings.videoHardwareDecoder),
+      audioOutputDriver: settings.get(Settings.audioOutputDriver),
+      androidCompatibility: settings.get(Settings.playerCompatMode),
+      rtxVideoSuperResolution: settings.get(Settings.enableRtxVsr),
+      volumeGainDb: settings.get(Settings.volumeBoostDb),
+      demuxerMaxBytes: budget.demuxerMaxBytes,
+      demuxerMaxBackBytes: budget.demuxerMaxBackBytes,
+      cacheSecs: budget.cacheSecs,
+      demuxerReadaheadSecs: budget.demuxerReadaheadSecs,
+    );
+  }
 
   void _onControllerChanged() {
     final cells = _controller.cells;

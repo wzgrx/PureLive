@@ -383,20 +383,33 @@ extension _LivePlayPageRuntime on _LivePlayPageState {
   }
 
   /// The player settings (M9) as the engine's configuration.
-  static MpvEngineConfig _engineConfig(SettingsStore settings) => MpvEngineConfig(
-    platform: mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux,
-    hardwareDecoding: settings.get(Settings.enableCodec),
-    customOutput: settings.get(Settings.customPlayerOutput),
-    standaloneWindow: settings.get(Settings.standaloneMpvWindow),
-    videoOutputDriver: settings.get(Settings.videoOutputDriver),
-    hardwareDecoder: settings.get(Settings.videoHardwareDecoder),
-    audioOutputDriver: settings.get(Settings.audioOutputDriver),
-    androidCompatibility: settings.get(Settings.playerCompatMode),
-    rtxVideoSuperResolution: settings.get(Settings.enableRtxVsr),
-    volumeGainDb: settings.get(Settings.volumeBoostDb),
-    liveRewindEnabled: settings.get(Settings.livePlayRewind),
-    liveRewindDiskMiB: settings.get(Settings.livePlayRewindMiB),
-  );
+  static MpvEngineConfig _engineConfig(SettingsStore settings) {
+    final platform = mpvPlatformOf(defaultTargetPlatform) ?? MpvPlatform.linux;
+    final liveRewindEnabled = settings.get(Settings.livePlayRewind);
+    final budget = MpvDemuxerBudget.forDevice(
+      totalMemoryBytes: deviceMemoryBytes,
+      android: platform == MpvPlatform.android,
+      liveRewindEnabled: liveRewindEnabled,
+    );
+    return MpvEngineConfig(
+      platform: platform,
+      hardwareDecoding: settings.get(Settings.enableCodec),
+      customOutput: settings.get(Settings.customPlayerOutput),
+      standaloneWindow: settings.get(Settings.standaloneMpvWindow),
+      videoOutputDriver: settings.get(Settings.videoOutputDriver),
+      hardwareDecoder: settings.get(Settings.videoHardwareDecoder),
+      audioOutputDriver: settings.get(Settings.audioOutputDriver),
+      androidCompatibility: settings.get(Settings.playerCompatMode),
+      rtxVideoSuperResolution: settings.get(Settings.enableRtxVsr),
+      volumeGainDb: settings.get(Settings.volumeBoostDb),
+      liveRewindEnabled: liveRewindEnabled,
+      liveRewindDiskMiB: settings.get(Settings.livePlayRewindMiB),
+      demuxerMaxBytes: budget.demuxerMaxBytes,
+      demuxerMaxBackBytes: budget.demuxerMaxBackBytes,
+      cacheSecs: budget.cacheSecs,
+      demuxerReadaheadSecs: budget.demuxerReadaheadSecs,
+    );
+  }
 
   /// What decides whether a kept player fits ([PlayerStandby]): every field
   /// of [config] (it has no `==`).
@@ -414,6 +427,10 @@ extension _LivePlayPageRuntime on _LivePlayPageState {
     config.volumeGainDb,
     config.liveRewindEnabled,
     config.liveRewindDiskMiB,
+    config.demuxerMaxBytes,
+    config.demuxerMaxBackBytes,
+    config.cacheSecs,
+    config.demuxerReadaheadSecs,
   );
 
   /// Picture-in-picture or the desktop mini window began or ended.

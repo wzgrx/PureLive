@@ -19,6 +19,7 @@ import 'package:pure_live/features/live_play/danmaku/gift_line.dart';
 import 'package:pure_live/features/live_play/danmaku/message_panel.dart';
 import 'package:pure_live/features/live_play/layout/room_view_memory.dart';
 import 'package:pure_live/features/live_play/local_interaction/local_chat_line.dart';
+import 'package:pure_live/features/live_play/local_interaction/local_interaction_scope.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
@@ -265,7 +266,10 @@ class _ChatListState extends ConsumerState<ChatList> {
   void _flushSoon() {
     if (!mounted || !_active || !_stale) return;
     final feed = _feed;
-    final mustShowNow = !_hasSnapshotContent || feed.removals != _removals || feed.replacements != _replacements;
+    final pending = feed.added - _seen;
+    final hasFreshLocal = pending > 0 && _hasFreshLocalLine(feed.lines, pending);
+    final mustShowNow =
+        !_hasSnapshotContent || hasFreshLocal || feed.removals != _removals || feed.replacements != _replacements;
     if (!mustShowNow && !_following) {
       // New arrivals do not change held rows: only their independent label.
       _flush?.cancel();
@@ -306,9 +310,22 @@ class _ChatListState extends ConsumerState<ChatList> {
     });
   }
 
+  bool _hasFreshLocalLine(List<ChatLine> lines, int pending) {
+    final start = (lines.length - pending).clamp(0, lines.length);
+    for (var i = lines.length - 1; i >= start; i--) {
+      final message = lines[i].message;
+      if (message != null && message.isLocal) return true;
+    }
+    return false;
+  }
+
   void _setShown(List<ChatLine> lines) {
     if (identical(lines, _shown.value)) return;
-    _hasSnapshotContent = lines.any((line) => line.kind != ChatLineKind.system);
+    _hasSnapshotContent = lines.any((line) {
+      if (line.kind == ChatLineKind.system) return false;
+      final message = line.message;
+      return message == null || !LocalProfile.replayedIn(message);
+    });
     _shown.value = lines;
   }
 
