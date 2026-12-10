@@ -36,37 +36,41 @@ Future<List<int>> _pump(WidgetTester tester, {required Alignment at}) async {
 }
 
 void main() {
-  testWidgets('the small menu: 48 rows, 24 icons in the variant colour, 14 text, 8 corners, highest container', (
-    tester,
-  ) async {
-    final chosen = await _pump(tester, at: Alignment.topLeft);
-    await tester.tap(find.byTooltip('菜单'));
-    await tester.pumpAndSettle();
-    final scheme = Theme.of(tester.element(find.byKey(const ValueKey('one')))).colorScheme;
-    final button = tester.getRect(find.byType(IconButton));
-    final one = tester.getRect(find.byKey(const ValueKey('one')));
-    final two = tester.getRect(find.byKey(const ValueKey('two')));
-    expect(one.height, 48);
-    expect(two.top, one.bottom);
-    // Below the button, 4 apart (the menu's own 8 above the first row).
-    expect(one.top, closeTo(button.bottom + appMenuGap + 8, 0.5));
-    expect(one.width, greaterThanOrEqualTo(appMenuMinWidth));
-    final icon = tester.widget<Icon>(find.byIcon(Icons.settings));
-    expect(icon.size, 24);
-    expect(icon.color, scheme.onSurfaceVariant);
-    expect(tester.widget<Text>(find.text('设置')).style?.fontSize, 14);
-    expect(tester.getTopLeft(find.text('设置')).dx - tester.getTopRight(find.byIcon(Icons.settings)).dx, 12);
-    final material = tester.widget<Material>(
-      find.ancestor(of: find.byKey(const ValueKey('one')), matching: find.byType(Material)).first,
-    );
-    expect(material.color, scheme.surfaceContainerHighest);
-    expect((material.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(8));
+  testWidgets(
+    'the anchored menu: 48 rows, 20 icons in secondary ink, 14 text, 12 corners, L3 elevated with 1 px hairline',
+    (tester) async {
+      final chosen = await _pump(tester, at: Alignment.topLeft);
+      await tester.tap(find.byTooltip('菜单'));
+      await tester.pumpAndSettle();
+      final ctx = tester.element(find.byKey(const ValueKey('one')));
+      final tokens = LiveColorTokens.of(ctx);
+      final button = tester.getRect(find.byType(IconButton));
+      final one = tester.getRect(find.byKey(const ValueKey('one')));
+      final two = tester.getRect(find.byKey(const ValueKey('two')));
+      expect(one.height, 48);
+      expect(two.top, one.bottom);
+      // Below the button, 4 apart (the menu's own 8 above the first row).
+      expect(one.top, closeTo(button.bottom + appMenuGap + 8, 0.5));
+      expect(one.width, greaterThanOrEqualTo(appMenuMinWidth));
+      final icon = tester.widget<Icon>(find.byIcon(Icons.settings));
+      expect(icon.size, AppIconSizes.md);
+      expect(icon.color, tokens.inkSecondary);
+      expect(tester.widget<Text>(find.text('设置')).style?.fontSize, 14);
+      expect(tester.getTopLeft(find.text('设置')).dx - tester.getTopRight(find.byIcon(Icons.settings)).dx, 12);
+      final material = tester.widget<Material>(
+        find.ancestor(of: find.byKey(const ValueKey('one')), matching: find.byType(Material)).first,
+      );
+      expect(material.color, tokens.elevated);
+      final shape = material.shape! as RoundedRectangleBorder;
+      expect(shape.borderRadius, AppRadii.menu);
+      expect(shape.side.width, 1);
 
-    await tester.tap(find.text('关于'));
-    await tester.pumpAndSettle();
-    expect(chosen, [2]);
-    expect(find.text('设置'), findsNothing);
-  });
+      await tester.tap(find.text('关于'));
+      await tester.pumpAndSettle();
+      expect(chosen, [2]);
+      expect(find.text('设置'), findsNothing);
+    },
+  );
 
   testWidgets('a row that takes no taps is greyed: text, icon and second line', (tester) async {
     tester.view
@@ -95,13 +99,13 @@ void main() {
     );
     await tester.tap(find.text('打开'));
     await tester.pumpAndSettle();
-    final scheme = Theme.of(tester.element(find.text('可以'))).colorScheme;
-    final off = scheme.onSurface.withValues(alpha: 0.38);
-    expect(tester.widget<Text>(find.text('可以')).style?.color, scheme.onSurface);
+    final tokens = LiveColorTokens.of(tester.element(find.text('可以')));
+    final off = tokens.ink.withValues(alpha: 0.38);
+    expect(tester.widget<Text>(find.text('可以')).style?.color, tokens.ink);
     expect(tester.widget<Text>(find.text('不够')).style?.color, off);
     expect(tester.widget<Text>(find.text('5200')).style?.color, off);
     expect(tester.widget<Icon>(find.byIcon(Icons.info)).color, off);
-    expect(tester.widget<Icon>(find.byIcon(Icons.settings)).color, scheme.onSurfaceVariant);
+    expect(tester.widget<Icon>(find.byIcon(Icons.settings)).color, tokens.inkSecondary);
     await tester.tap(find.text('不够'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.text('不够'), findsOneWidget, reason: 'still open, nothing chosen');
@@ -150,15 +154,18 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    final scheme = Theme.of(tester.element(find.byKey(const ValueKey('b')))).colorScheme;
+    final ctx = tester.element(find.byKey(const ValueKey('b')));
+    final scheme = Theme.of(ctx).colorScheme;
+    final tokens = LiveColorTokens.of(ctx);
     final current = tester.widget<Text>(find.text('观众优先'));
     expect(current.style?.color, scheme.primary);
     expect(current.style?.fontWeight, FontWeight.w600);
-    expect(tester.widget<Text>(find.text('综合')).style?.color, scheme.onSurface);
+    expect(tester.widget<Text>(find.text('综合')).style?.color, tokens.ink);
     expect(
       find.descendant(of: find.byKey(const ValueKey('b')), matching: find.byIcon(AppIcons.selected)),
       findsOneWidget,
     );
+    expect(tester.widget<Icon>(find.byIcon(AppIcons.selected)).size, AppIconSizes.md);
     expect(find.byIcon(AppIcons.selected), findsOneWidget);
     expect(tester.getCenter(find.byIcon(AppIcons.selected)).dx, greaterThan(tester.getTopRight(find.text('观众优先')).dx));
     await tester.tap(find.text('综合'));
@@ -181,7 +188,8 @@ void main() {
     final scheme = Theme.of(tester.element(find.byType(PageTitle))).colorScheme;
     final title = tester.widget<Text>(find.text('观看记录'));
     final line = tester.widget<Text>(find.text('18 / 50 条'));
-    expect(title.style?.fontSize, 17);
+    // PageTitle scales from titleLarge (18 in v6.0) by 17/20 until retired in Wave 1.
+    expect(title.style?.fontSize, closeTo(18 * 17 / 20, 0.01));
     expect(title.style?.fontWeight, FontWeight.w600);
     expect(line.style?.fontSize, 12);
     expect(line.style?.color, scheme.onSurfaceVariant);

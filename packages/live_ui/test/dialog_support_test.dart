@@ -32,8 +32,8 @@ void main() {
       ),
     );
     double size(String text) => tester.renderObject<RenderParagraph>(find.text(text)).text.style!.fontSize!;
-    // The theme's button label is 13 (3.x); inside a dialog it is 14.
-    expect(size('outside'), 13);
+    // PureLive v6.0 unifies all button labels (theme and dialogs) onto 14/w600.
+    expect(size('outside'), 14);
     expect(size('取消'), 14);
     expect(size('确定'), 14);
 

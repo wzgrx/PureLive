@@ -196,6 +196,11 @@ void main() {
       expect(brightness, greaterThan(0.5));
       await drag(0.8);
       expect(volume, greaterThan(0.4));
+      if (fullscreen) {
+        final clock = tester.getRect(_key('live-play-clock'));
+        final title = tester.getRect(_key('live-play-video-title'));
+        expect(clock.right, lessThanOrEqualTo(title.left), reason: 'RM-017: clock/battery never collides with title');
+      }
       await captureQaFrame(tester, fullscreen ? 'ipad-fullscreen-volume' : 'ipad-inline-volume');
       expect(calls, containsAll(['getBrightness', 'setBrightness', 'getVolume', 'setVolume']));
       await _close(tester, room);
@@ -807,9 +812,18 @@ void main() {
     Future<Rect> fitMenu(WidgetTester tester) async {
       _noDialog(tester);
       expect(find.byType(PopupMenuItem<int>), findsNWidgets(7));
-      expect(_in('video-fit-0', find.byIcon(AppIcons.selected)), findsOneWidget);
-      final scheme = Theme.of(tester.element(_key('video-fit-0'))).colorScheme;
-      expect(tester.widget<Text>(_in('video-fit-0', find.text('默认比例'))).style?.color, scheme.primary);
+      final selectedCheck = _in('video-fit-0', find.byIcon(AppIcons.selected));
+      expect(selectedCheck, findsOneWidget);
+      final tokens = LiveColorTokens.of(tester.element(_key('video-fit-0')));
+      final selectedColor = tester.widget<Text>(_in('video-fit-0', find.text('默认比例'))).style?.color;
+      expect(selectedColor, isNotNull);
+      expect(selectedColor, isNot(tokens.ink), reason: 'selected row is accented distinctly from unselected ink');
+      expect(selectedColor, tester.widget<Icon>(selectedCheck).color);
+      final selectedBg = Color.alphaBlend(tokens.brandSoft, tokens.elevated);
+      final l1 = selectedColor!.computeLuminance();
+      final l2 = selectedBg.computeLuminance();
+      final contrast = (l1 > l2 ? l1 + 0.05 : l2 + 0.05) / (l1 > l2 ? l2 + 0.05 : l1 + 0.05);
+      expect(contrast, greaterThanOrEqualTo(4.5), reason: 'selected menu ink meets WCAG AA >= 4.5:1');
       return tester.getRect(_key('video-fit-0')).expandToInclude(tester.getRect(_key('video-fit-5')));
     }
 

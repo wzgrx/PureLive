@@ -174,28 +174,17 @@ extension _MultiviewPagePanels on _MultiviewPageState {
     return PickerHeader(title: title, hint: onClose == null ? hint : null, onClose: onClose);
   }
 
-  Widget _danmakuPanel({bool dragToClose = false, BorderRadius? radius}) {
-    final theme = Theme.of(context);
-    return RoomSidePanel(
-      key: const ValueKey('multiview-danmaku-panel'),
-      title: i18n('danmaku_settings'),
-      dragToClose: dragToClose,
-      borderRadius: radius,
-      onClose: _closeOverlay,
-      actions: [
-        Flexible(
-          flex: 3,
-          child: Text(
-            i18n('multiview_danmaku_panel_hint'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.regular.copyWith(color: theme.colorScheme.onSurfaceVariant),
-          ),
-        ),
-      ],
-      child: const DanmakuSettingsContent(),
-    );
-  }
+  Widget _danmakuPanel({bool dragToClose = false, BorderRadiusGeometry? radius, bool onVideoOverlay = false}) =>
+      RoomSidePanel(
+        key: const ValueKey('multiview-danmaku-panel'),
+        title: i18n('danmaku_settings'),
+        subtitle: i18n('multiview_danmaku_panel_hint'),
+        dragToClose: dragToClose,
+        borderRadius: radius,
+        onVideoOverlay: onVideoOverlay,
+        onClose: _closeOverlay,
+        child: const DanmakuSettingsContent(),
+      );
 
   Widget _restoreBar() {
     final count = _controller.savedRooms.whereType<LiveRoom>().length;
@@ -235,17 +224,16 @@ extension _MultiviewPagePanels on _MultiviewPageState {
 
   Widget _overlayPanel(Size size) {
     final side = size.width > size.height;
+    final radius = _panelRadius(side: side);
     void close() => _closeOverlay();
     final panel = switch (_overlay) {
-      _Overlay.danmaku => _danmakuPanel(
-        dragToClose: !side,
-        radius: _panelRadius(side: side),
-      ),
+      _Overlay.danmaku => _danmakuPanel(dragToClose: !side, radius: radius, onVideoOverlay: true),
       _Overlay.cell => RoomSidePanel(
         key: const ValueKey('multiview-cell-panel'),
         title: i18n('multiview_cell_number', args: {'index': '${_selectedIndex + 1}'}),
         dragToClose: !side,
-        borderRadius: _panelRadius(side: side),
+        borderRadius: radius,
+        onVideoOverlay: true,
         onClose: close,
         child: _cellPickerVisible
             ? _controlsAndPicker(compact: true, scrollControls: true)
@@ -255,21 +243,47 @@ extension _MultiviewPagePanels on _MultiviewPageState {
         key: const ValueKey('multiview-picker-panel'),
         title: _pickerTitle().$1,
         dragToClose: !side,
-        borderRadius: _panelRadius(side: side),
+        borderRadius: radius,
+        onVideoOverlay: true,
         onClose: close,
         child: RoomPicker(keyPrefix: 'multiview', shownIn: _shownIn, onPicked: _pick),
       ),
     };
+    final scrim = GestureDetector(
+      key: const ValueKey('multiview-panel-dismiss'),
+      behavior: HitTestBehavior.opaque,
+      onTap: close,
+      child: Semantics(
+        button: true,
+        label: i18n('close'),
+        child: const ColoredBox(color: AppScrims.modal),
+      ),
+    );
     if (side) {
-      return Positioned(top: 0, bottom: 0, right: 0, width: math.min(_columnWidth, size.width / 2), child: panel);
+      final width = math.min(_columnWidth, size.width / 2);
+      return Positioned.fill(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned(left: 0, top: 0, bottom: 0, right: width, child: scrim),
+            Positioned(top: 0, bottom: 0, right: 0, width: width, child: panel),
+          ],
+        ),
+      );
     }
     final height = _overlay == _Overlay.cell && !_cellPickerVisible
         ? math.min<double>(320, size.height * 0.6)
         : size.height * 0.55;
-    return Positioned(left: 0, right: 0, bottom: 0, height: height, child: panel);
+    return Positioned.fill(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(left: 0, top: 0, right: 0, bottom: height, child: scrim),
+          Positioned(left: 0, right: 0, bottom: 0, height: height, child: panel),
+        ],
+      ),
+    );
   }
 }
 
-BorderRadius _panelRadius({required bool side}) => side
-    ? const BorderRadius.horizontal(left: Radius.circular(16))
-    : const BorderRadius.vertical(top: Radius.circular(16));
+BorderRadiusGeometry _panelRadius({required bool side}) => side ? AppRadii.panelSideDirectional : AppRadii.panelTop;

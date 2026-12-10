@@ -347,6 +347,8 @@ void main() {
       await _tap(tester, 'live-play-lock');
       expect(_key('live-play-bottom-bar'), findsNothing);
       expect(_key('live-play-top-bar'), findsNothing);
+      expect(_key('live-play-clock'), findsNothing, reason: 'RM-018: no lingering clock while locked');
+      expect(_key('live-play-battery'), findsNothing, reason: 'RM-018: no lingering battery while locked');
       expect(_in('live-play-unlock', find.byIcon(AppIcons.locked)), findsOneWidget);
       await _tap(tester, 'live-play-unlock');
       expect(_key('live-play-bottom-bar'), findsOneWidget);
@@ -519,6 +521,16 @@ void main() {
     expect(line, findsOneWidget);
     await tester.ensureVisible(line);
     await tester.pump();
+    // S0-04 / RM-021: primary transport stays locked & unclipped on the left,
+    // fullscreen stays pinned on the right while scrolling the narrow bar.
+    final pause = tester.getRect(_key('live-play-pause'));
+    final refresh = tester.getRect(_key('live-play-refresh'));
+    final fs = tester.getRect(_key('live-play-fullscreen'));
+    expect(pause.left, greaterThanOrEqualTo(0));
+    expect(refresh.left, greaterThanOrEqualTo(pause.right - 0.1));
+    expect(fs.right, lessThanOrEqualTo(320));
+    expect(_key('live-play-pause').hitTestable(), findsOneWidget);
+    expect(_key('live-play-refresh').hitTestable(), findsOneWidget);
     expect(line.hitTestable(), findsOneWidget);
     await tester.tap(line);
     await tester.pump();

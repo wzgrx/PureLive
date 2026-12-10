@@ -137,7 +137,7 @@ void main() {
     expect(tester.getRect(group).width, readableContentMaxWidth);
     expect(
       tester.widget<Text>(find.descendant(of: find.byType(AppBar), matching: find.byType(Text)).first).style?.fontSize,
-      18,
+      closeTo(16.2, 1e-9),
     );
     expect(tester.takeException(), isNull);
   });

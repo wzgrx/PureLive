@@ -640,6 +640,72 @@ void main() {
       expect(value, closeTo(0.8, 1e-9));
     });
 
+    testWidgets('S0-09: TvSliderRow guards narrow widths smaller than the knob without throwing', (tester) async {
+      await _pump(
+        tester,
+        SizedBox(
+          width: 40,
+          child: TvSliderRow(
+            id: 'narrow-slider',
+            title: '',
+            value: 0.5,
+            min: 0,
+            max: 1,
+            step: 0.1,
+            label: '',
+            onChanged: (_) {},
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('S0-08 & S0-10: 720p legibilityLift is 1, font floors at 14dp, and TvDialogSize clamps legacy widths', (
+      tester,
+    ) async {
+      late BuildContext ctx;
+      await _pump(
+        tester,
+        Builder(
+          builder: (inner) {
+            ctx = inner;
+            return const SizedBox.shrink();
+          },
+        ),
+        panel: '720p@1x',
+      );
+      expect(TvScale.legibilityLift(ctx), 1);
+      final scale = TvScale.of(ctx);
+      expect(scale.font(8).fontSize, closeTo(scale.px(TvTextSize.small), 0.01));
+      expect(TvDialogSize.fromLegacyWidth(440), TvDialogSize.sm);
+      expect(TvDialogSize.fromLegacyWidth(520), TvDialogSize.md);
+      expect(TvDialogSize.fromLegacyWidth(1720), TvDialogSize.lg);
+
+      unawaited(
+        showTvDialog<void>(
+          ctx,
+          builder: (_) => TvDialog(
+            key: const ValueKey('s0-legacy-wide-dialog'),
+            title: '测试弹窗',
+            width: 1720,
+            leading: TvButton(label: '恢复默认', onTap: () {}),
+            actions: [
+              TvButton(label: '取消', onTap: () {}),
+              TvButton(label: '编辑', onTap: () {}),
+              TvButton(label: '确定', kind: TvButtonKind.primary, onTap: () {}),
+            ],
+            child: const TvDialogText('内容'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final dialogRect = tester.getRect(
+        find.descendant(of: find.byType(Dialog), matching: find.byType(Material)).first,
+      );
+      expect(dialogRect.width, lessThanOrEqualTo(1280 * 0.88 + 1));
+    });
+
     testWidgets('choice: the value and ▾; OK opens the choices on the current value; link: ›', (tester) async {
       var value = 50;
       await _pump(

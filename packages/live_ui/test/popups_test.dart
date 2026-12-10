@@ -69,10 +69,10 @@ void main() {
   group('dialog', () {
     for (final (name, size, width) in [
       ('portrait', _portrait, 361.0),
-      ('landscape', _landscape, 400.0),
-      ('tablet', _tablet, 400.0),
+      ('landscape', _landscape, appDialogMaxWidth),
+      ('tablet', _tablet, appDialogMaxWidth),
     ]) {
-      testWidgets('confirm on a $name screen: the screen less 32, at most 400, in the middle; 20/14/14', (
+      testWidgets('confirm on a $name screen: the screen less 32, at most 440, in the middle; 18/14/14', (
         tester,
       ) async {
         final answers = <bool>[];
@@ -91,7 +91,7 @@ void main() {
         expect(rect.width, width);
         expect(rect.center.dx, closeTo(size.width / 2, 0.5));
         expect(rect.center.dy, closeTo(size.height / 2, 0.5));
-        expect(_fontSize(tester, find.byKey(const ValueKey('app-dialog-title'))), 20);
+        expect(_fontSize(tester, find.byKey(const ValueKey('app-dialog-title'))), 18);
         expect(_fontSize(tester, find.text('确定要退出哔哩哔哩账号吗？')), 14);
         expect(_fontSize(tester, find.text('取消')), 14);
         // "取消" first, then the button that says what it does, filled.
@@ -268,16 +268,19 @@ void main() {
     });
 
     for (final dark in [false, true]) {
-      testWidgets('the ${dark ? 'dark' : 'light'} theme: the high container, 24-point corners', (tester) async {
+      testWidgets('the ${dark ? 'dark' : 'light'} theme: L3 elevated surface, 16-point corners', (tester) async {
         await _page(tester, dark: dark, (context) {
           unawaited(showAppConfirmDialog(context: context, message: '确定？', confirmLabel: '保存'));
         });
         final theme = dark ? const LiveTheme().dark : const LiveTheme().light;
+        final tokens = LiveColorTokens.fromTheme(theme);
         final material = tester.widget<Material>(
           find.descendant(of: find.byType(Dialog), matching: find.byType(Material)).first,
         );
-        expect(material.color, theme.colorScheme.surfaceContainerHigh);
-        expect((material.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(24));
+        expect(material.color, tokens.elevated);
+        final shape = material.shape! as RoundedRectangleBorder;
+        expect(shape.borderRadius, AppRadii.dialog);
+        expect(shape.side.color, tokens.borderSubtle);
       });
     }
   });
@@ -293,7 +296,7 @@ void main() {
       ),
     );
 
-    testWidgets('portrait: from the bottom with a handle; the header 52 high, 17/600; a line once scrolled', (
+    testWidgets('portrait: from the bottom with a handle; the header 52 high, 18/600; a line once scrolled', (
       tester,
     ) async {
       await _page(tester, (context) => unawaited(showAdaptivePanel<void>(context, builder: content)));
@@ -302,7 +305,7 @@ void main() {
       expect(sheet.bottom, _portrait.height);
       expect(sheet.width, _portrait.width);
       final title = tester.renderObject<RenderParagraph>(find.byKey(const ValueKey('panel-title'))).text.style!;
-      expect(title.fontSize, 17);
+      expect(title.fontSize, 18);
       expect(title.fontWeight, FontWeight.w600);
       expect(tester.getSize(find.byType(PanelHeader)).height, 52);
 
@@ -311,7 +314,7 @@ void main() {
       final header = tester.getRect(find.byType(PanelHeader));
       await tester.drag(find.byKey(const ValueKey('list')), const Offset(0, -200));
       await tester.pumpAndSettle();
-      expect(line(), const LiveTheme().light.colorScheme.outlineVariant);
+      expect(line(), LiveColorTokens.fromTheme(const LiveTheme().light).borderSubtle);
       expect(tester.getRect(find.byType(PanelHeader)), header);
 
       await tester.tap(find.byKey(const ValueKey('panel-close')));
@@ -352,7 +355,7 @@ void main() {
       final material = tester.widget<Material>(
         find.descendant(of: find.byType(SnackBar), matching: find.byType(Material)).first,
       );
-      expect((material.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(8));
+      expect((material.shape! as RoundedRectangleBorder).borderRadius, AppRadii.menu);
       // Gone after 3 s.
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();

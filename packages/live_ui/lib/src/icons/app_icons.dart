@@ -1,5 +1,4 @@
-import 'package:live_ui/src/icons/custom_icons.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:remixicon/remixicon.dart';
 
 /// The app's icons by what they are for (docs/specs/UI.md §6.4).
@@ -11,16 +10,16 @@ import 'package:remixicon/remixicon.dart';
 /// button's ring and dot are drawn by `RecordGlyph`.
 abstract final class AppIcons {
   /// Public videos and replay catalog.
-  static const IconData vodCatalog = Icons.video_library_outlined;
+  static const IconData vodCatalog = Remix.film_line;
 
   /// Return to the video recommendations.
-  static const IconData vodHome = Icons.home_outlined;
+  static const IconData vodHome = Remix.home_4_line;
 
   /// Seek ten seconds backwards in on-demand playback.
-  static const IconData vodRewind = Icons.replay_10;
+  static const IconData vodRewind = Remix.replay_10_line;
 
   /// Seek ten seconds forwards in on-demand playback.
-  static const IconData vodForward = Icons.forward_10;
+  static const IconData vodForward = Remix.forward_10_line;
   // ---- the home shell (docs/A-界面设计/A06-首页和全局/A06.1-手机首页, U.3b) ----
 
   /// The home destination "关注".
@@ -43,16 +42,16 @@ abstract final class AppIcons {
   static const IconData homeAreasSelected = Remix.shapes_fill;
 
   /// The home destination "录制中心".
-  static const IconData homeRecord = Remix.download_2_line;
+  static const IconData homeRecord = Remix.record_circle_line;
 
   /// The home destination "录制中心", selected.
-  static const IconData homeRecordSelected = Remix.download_2_fill;
+  static const IconData homeRecordSelected = Remix.record_circle_fill;
 
   /// The app menu (3.x `MenuButton`).
-  static const IconData appMenu = Icons.menu_rounded;
+  static const IconData appMenu = Remix.menu_line;
 
   /// Search for rooms (3.x's wide rail, `CustomIcons.search`).
-  static const IconData search = CustomIcons.search;
+  static const IconData search = Remix.search_line;
 
   /// More actions ("更多"; also a card's ⋮ menu).
   static const IconData more = Remix.more_2_fill;
@@ -73,32 +72,32 @@ abstract final class AppIcons {
   static const IconData about = Remix.information_line;
 
   /// Playback information (A07.33).
-  static const IconData playbackInfo = Icons.analytics_outlined;
+  static const IconData playbackInfo = Remix.bar_chart_2_line;
 
   /// Backup and restore.
   static const IconData backup = Remix.cloud_line;
 
   /// An independent player window (Windows, 3.x's menu).
-  static const IconData newPlayerWindow = Icons.add_to_photos_outlined;
+  static const IconData newPlayerWindow = Remix.window_2_line;
 
   // ---- the global dialogs (docs/A-界面设计/A06-首页和全局/A06.3-全局弹窗) ----
 
   /// A finished download.
-  static const IconData downloadDone = Icons.check_circle_rounded;
+  static const IconData downloadDone = Remix.checkbox_circle_fill;
 
   /// A download or an opening that failed.
-  static const IconData downloadFailed = Icons.error_outline_rounded;
+  static const IconData downloadFailed = Remix.error_warning_line;
 
   /// Install a downloaded package (3.x's download dialog).
-  static const IconData install = Icons.install_mobile_rounded;
+  static const IconData install = Remix.install_line;
 
   /// Try again.
-  static const IconData retry = Icons.refresh_rounded;
+  static const IconData retry = Remix.refresh_line;
 
   // ---- the live room's app bar (3.x live_play_header.dart, widgets/button) ----
 
   /// Back (3.x fullscreen `BackButton`).
-  static const IconData back = Icons.arrow_back_rounded;
+  static const IconData back = Remix.arrow_left_line;
 
   /// Follow: the "＋ 关注" button.
   static const IconData follow = Remix.add_line;
@@ -130,49 +129,49 @@ abstract final class AppIcons {
   static const IconData cast = Remix.tv_2_line;
 
   /// Picture-in-picture (3.x `PIPButton`).
-  static const IconData floatWindow = CustomIcons.float_window;
+  static const IconData floatWindow = Remix.picture_in_picture_2_line;
 
   /// The IPTV guide.
-  static const IconData iptvGuide = Icons.assignment_outlined;
+  static const IconData iptvGuide = Remix.file_list_3_line;
 
   /// Another followed or watched room (3.x's fullscreen room history).
-  static const IconData switchRoom = Icons.swap_horiz_outlined;
+  static const IconData switchRoom = Remix.arrow_left_right_line;
 
   // ---- the bar at the bottom of the video (3.x `BottomActionBar`) ----
 
   /// Play.
-  static const IconData play = Icons.play_arrow_rounded;
+  static const IconData play = Remix.play_line;
 
   /// Pause.
-  static const IconData pause = Icons.pause_rounded;
+  static const IconData pause = Remix.pause_line;
 
   /// Load the room again.
-  static const IconData refresh = Icons.refresh_rounded;
+  static const IconData refresh = Remix.refresh_line;
 
   /// The picture's orientation follows the stream (3.x
   /// `PortraitOrientationButton`).
-  static const IconData orientationAuto = Icons.screen_rotation_alt_rounded;
+  static const IconData orientationAuto = Remix.rotate_lock_line;
 
   /// The room is forced to portrait.
-  static const IconData orientationPortrait = Icons.stay_current_portrait_rounded;
+  static const IconData orientationPortrait = Remix.smartphone_line;
 
   /// The room is forced to landscape.
-  static const IconData orientationLandscape = Icons.stay_current_landscape_rounded;
+  static const IconData orientationLandscape = Remix.tablet_line;
 
   /// Enter fullscreen.
-  static const IconData fullscreen = Icons.fullscreen_rounded;
+  static const IconData fullscreen = Remix.fullscreen_line;
 
   /// Leave fullscreen.
-  static const IconData exitFullscreen = Icons.fullscreen_exit_rounded;
+  static const IconData exitFullscreen = Remix.fullscreen_exit_line;
 
   /// The picture's fit (画面比例).
   static const IconData aspectRatio = Remix.aspect_ratio_line;
 
   /// The controls are locked (3.x `LockButton`).
-  static const IconData locked = Icons.lock_rounded;
+  static const IconData locked = Remix.lock_line;
 
   /// Lock the controls.
-  static const IconData unlocked = Icons.lock_open_rounded;
+  static const IconData unlocked = Remix.lock_unlock_line;
 
   // ---- the room strip and the room details ----
 
@@ -186,108 +185,108 @@ abstract final class AppIcons {
   static const IconData forward = Remix.arrow_right_s_line;
 
   /// The chosen entry of a list of choices.
-  static const IconData selected = Icons.check_rounded;
+  static const IconData selected = Remix.check_line;
 
   /// Copy (3.x's danmaku actions).
-  static const IconData copy = Icons.copy_all_rounded;
+  static const IconData copy = Remix.file_copy_line;
 
   /// Share (3.x's room menu).
   static const IconData share = Remix.share_forward_line;
 
   /// Open in the platform's app or site (3.x's "打开直播间").
-  static const IconData openExternal = Icons.open_in_new_rounded;
+  static const IconData openExternal = Remix.external_link_line;
 
   /// Viewers now (3.x `AudienceInfo`).
-  static const IconData audienceOnline = Icons.people_alt_rounded;
+  static const IconData audienceOnline = Remix.group_line;
 
   /// The platform's heat score.
-  static const IconData audienceHeat = Icons.whatshot_rounded;
+  static const IconData audienceHeat = Remix.fire_line;
 
   /// Viewers so far.
-  static const IconData audienceTotal = Icons.visibility_rounded;
+  static const IconData audienceTotal = Remix.eye_line;
 
   /// Followers.
-  static const IconData audienceFollowers = Icons.favorite_rounded;
+  static const IconData audienceFollowers = Remix.heart_3_fill;
 
   /// Time on air.
-  static const IconData liveDuration = Icons.schedule_rounded;
+  static const IconData liveDuration = Remix.time_line;
 
   // ---- the chat list (3.x danmaku_list_view.dart, danmaku_message_actions.dart) ----
 
   /// Back to the newest messages.
-  static const IconData newMessages = Icons.arrow_downward_rounded;
+  static const IconData newMessages = Remix.arrow_down_line;
 
   /// Block a viewer.
-  static const IconData blockUser = Icons.person_off_rounded;
+  static const IconData blockUser = Remix.user_forbid_line;
 
   /// Block a keyword.
-  static const IconData blockKeyword = Icons.filter_alt_rounded;
+  static const IconData blockKeyword = Remix.filter_2_line;
 
   /// A gift line.
-  static const IconData chatGift = Icons.card_giftcard_rounded;
+  static const IconData chatGift = Remix.gift_2_line;
 
   /// A platform notice line.
-  static const IconData chatNotice = Icons.campaign_outlined;
+  static const IconData chatNotice = Remix.megaphone_line;
 
   // ---- gestures over the video (3.x `BrightnessVolumnDargArea`) ----
 
   /// Low brightness.
-  static const IconData brightnessLow = Icons.brightness_low;
+  static const IconData brightnessLow = Remix.sun_foggy_line;
 
   /// Medium brightness.
-  static const IconData brightnessMedium = Icons.brightness_medium;
+  static const IconData brightnessMedium = Remix.sun_cloudy_line;
 
   /// High brightness.
-  static const IconData brightnessHigh = Icons.brightness_high;
+  static const IconData brightnessHigh = Remix.sun_line;
 
   /// No sound.
-  static const IconData volumeMute = Icons.volume_mute;
+  static const IconData volumeMute = Remix.volume_mute_line;
 
   /// Low volume.
-  static const IconData volumeDown = Icons.volume_down;
+  static const IconData volumeDown = Remix.volume_down_line;
 
   /// High volume.
-  static const IconData volumeUp = Icons.volume_up;
+  static const IconData volumeUp = Remix.volume_up_line;
 
   // ---- states over the video ----
 
   /// Playback failed.
-  static const IconData playbackError = Icons.error_outline_rounded;
+  static const IconData playbackError = Remix.error_warning_line;
 
   /// A restricted room (login, paid, region).
-  static const IconData restricted = Icons.lock_outline_rounded;
+  static const IconData restricted = Remix.lock_2_line;
 
   /// No stream to play.
-  static const IconData noStream = Icons.videocam_off_outlined;
+  static const IconData noStream = Remix.video_off_line;
 
   /// Play a finished replay again.
-  static const IconData playAgain = Icons.replay_rounded;
+  static const IconData playAgain = Remix.restart_line;
 
   // ---- the live room's popups (docs/A-界面设计/A07-直播间界面/A07.6-直播间弹窗) ----
 
   /// Close a panel or a sheet (✕).
-  static const IconData close = Icons.close_rounded;
+  static const IconData close = Remix.close_line;
 
   /// The sleep timer (3.x's room menu).
-  static const IconData sleepTimer = Remix.time_line;
+  static const IconData sleepTimer = Remix.alarm_line;
 
   /// The room's own volume (3.x's room menu).
   static const IconData roomVolume = Remix.volume_up_line;
 
   /// The signed volume gain of the current room.
-  static const IconData roomGain = Icons.equalizer_rounded;
+  static const IconData roomGain = Remix.equalizer_line;
 
   /// The room volume panel's mute button, silent (3.x `volumeIcon`).
-  static const IconData volumeMuted = Icons.volume_off_rounded;
+  static const IconData volumeMuted = Remix.volume_mute_line;
 
   /// The room volume panel's mute button, below half.
-  static const IconData volumeLow = Icons.volume_down_rounded;
+  static const IconData volumeLow = Remix.volume_down_line;
 
   /// The room volume panel's mute button, half and above.
-  static const IconData volumeHigh = Icons.volume_up_rounded;
+  static const IconData volumeHigh = Remix.volume_up_line;
 
   /// A DLNA receiver in the cast panel (3.x `LiveDlnaPage`).
-  static const IconData castDevice = Icons.tv_rounded;
+  static const IconData castDevice = Remix.tv_line;
 
   /// Unfollow, in the follow button's menu (docs/A-界面设计/A07-直播间界面/A07.12-直播间子弹窗统一 c8).
   static const IconData unfollow = Remix.dislike_line;
@@ -298,21 +297,21 @@ abstract final class AppIcons {
   /// The room in a new window (Windows, the room menu): the same stacked
   /// pages as the home menu's [newPlayerWindow] (A16.1 c12), so it no
   /// longer looks like [openExternal] next to it.
-  static const IconData newWindow = Icons.add_to_photos_outlined;
+  static const IconData newWindow = Remix.window_2_line;
 
   /// The local interaction sheet (the room menu and the settings page's
   /// header): its own glyph since 2026-10-09, so the star only means the
   /// local danmaku style ([localStyle], A08.13 c2, one meaning one icon).
-  static const IconData localInteraction = Icons.interests_rounded;
+  static const IconData localInteraction = Remix.sparkling_line;
 
   /// Save the danmaku look as the user's template (3.x's danmaku settings).
-  static const IconData templateSave = Icons.save_outlined;
+  static const IconData templateSave = Remix.save_line;
 
   /// Apply the user's danmaku template (3.x's danmaku settings).
-  static const IconData templateRestore = Icons.restore_rounded;
+  static const IconData templateRestore = Remix.restart_line;
 
   /// A recording is saved.
-  static const IconData recordSaved = Icons.check_circle_rounded;
+  static const IconData recordSaved = Remix.checkbox_circle_fill;
 
   // ---- the recording centre (3.x recorder_page.dart; docs/A-界面设计/A10-录制界面/A10.1-录制中心) ----
 
@@ -323,43 +322,43 @@ abstract final class AppIcons {
   static const IconData recordSettings = Remix.settings_5_line;
 
   /// No record task (3.x's empty centre).
-  static const IconData recordEmpty = Icons.video_collection_outlined;
+  static const IconData recordEmpty = Remix.folder_video_line;
 
   /// This build cannot record.
-  static const IconData recordUnavailable = Icons.videocam_off_outlined;
+  static const IconData recordUnavailable = Remix.video_off_line;
 
   /// Enter the live room (a card's menu).
-  static const IconData enterRoom = Icons.open_in_new_rounded;
+  static const IconData enterRoom = Remix.play_circle_line;
 
   /// Delete (a record task, a history entry).
   static const IconData delete = Remix.delete_bin_line;
 
   /// Stop a recording (■).
-  static const IconData stopRecording = Icons.stop_rounded;
+  static const IconData stopRecording = Remix.stop_line;
 
   /// Something will not work as the user expects (a switched-off setting).
-  static const IconData warning = Icons.warning_amber_rounded;
+  static const IconData warning = Remix.alert_line;
 
   // ---- portrait streams, fullscreen and the wide room (docs/TASKS.md) ----
 
   /// The portrait room's handle: swipe down into the portrait fullscreen.
-  static const IconData portraitFullscreenEnter = Icons.keyboard_arrow_down_rounded;
+  static const IconData portraitFullscreenEnter = Remix.arrow_down_s_line;
 
   /// The portrait fullscreen's hint: swipe up back to the panel.
-  static const IconData portraitFullscreenRestore = Icons.keyboard_arrow_up_rounded;
+  static const IconData portraitFullscreenRestore = Remix.arrow_up_s_line;
 
   /// A one-off landscape fullscreen of a portrait room ("横屏全屏").
-  static const IconData landscapeFullscreen = Icons.screen_rotation_rounded;
+  static const IconData landscapeFullscreen = Remix.landscape_line;
 
   /// The picture fills the window, without the app bar and the chat
   /// (3.x `ExpandWindowButton`, drawn a quarter turn round).
-  static const IconData windowFullscreen = Icons.unfold_more_rounded;
+  static const IconData windowFullscreen = Remix.expand_up_down_line;
 
   /// Leave the in-window fullscreen.
-  static const IconData windowFullscreenExit = Icons.unfold_less_rounded;
+  static const IconData windowFullscreenExit = Remix.contract_up_down_line;
 
   /// Fold the wide room's chat column away or bring it back.
-  static const IconData chatColumn = Icons.vertical_split_rounded;
+  static const IconData chatColumn = Remix.side_bar_line;
 
   /// The chat column's edge handle while the column shows (fold it to the right).
   static const IconData chatColumnFold = Remix.arrow_right_s_line;
@@ -370,16 +369,16 @@ abstract final class AppIcons {
   // ---- the room's states (docs/A-界面设计/A07-直播间界面/A07.7-直播间的状态) ----
 
   /// Play the next line ("换线路"; U.2g note 6: Material's alt route).
-  static const IconData switchLine = Icons.alt_route_rounded;
+  static const IconData switchLine = Remix.route_line;
 
   /// A room the platform banned or closed.
-  static const IconData banned = Icons.block_rounded;
+  static const IconData banned = Remix.forbid_line;
 
   /// The platform did not say whether the room is on air.
-  static const IconData statusUnknown = Icons.help_outline_rounded;
+  static const IconData statusUnknown = Remix.question_line;
 
   /// Sign in to the platform ("去登录"; U.2g, U.4e c6).
-  static const IconData login = Icons.login_rounded;
+  static const IconData login = Remix.login_box_line;
 
   /// The IPTV programme guide's title (3.x `IptvScheduleDialog`).
   static const IconData guideTitle = Remix.calendar_todo_line;
@@ -428,87 +427,87 @@ abstract final class AppIcons {
   // ---- local interaction (3.x widgets/local_interaction, U.2k) ----
 
   /// The local danmaku style (the composer's star, 3.x `auto_awesome_rounded`).
-  static const IconData localStyle = Icons.auto_awesome_rounded;
+  static const IconData localStyle = Remix.magic_line;
 
   /// Send a local danmaku (3.x `send_rounded`).
-  static const IconData localSend = Icons.send_rounded;
+  static const IconData localSend = Remix.send_plane_2_line;
 
   /// Open the local danmaku composer: the chat list's button and the narrow
   /// fullscreen bar's (A08.13; they showed the style's star, one icon for
   /// two things). A speech bubble with a pen: write, not send yet.
-  static const IconData localCompose = Icons.rate_review_rounded;
+  static const IconData localCompose = Remix.edit_box_line;
 
   /// Local coins (3.x `toll_rounded`).
-  static const IconData localCoins = Icons.toll_rounded;
+  static const IconData localCoins = Remix.coins_line;
 
   /// Local danmaku fly over the picture (3.x `subtitles_rounded`).
-  static const IconData localOverlay = Icons.subtitles_rounded;
+  static const IconData localOverlay = Remix.closed_captioning_line;
 
   /// The platform badge switch (3.x `workspace_premium_rounded`).
-  static const IconData localBadge = Icons.workspace_premium_rounded;
+  static const IconData localBadge = Remix.award_line;
 
   /// The local level switch (3.x `military_tech_rounded`).
-  static const IconData localLevel = Icons.military_tech_rounded;
+  static const IconData localLevel = Remix.medal_line;
 
   /// The gift effect switch (3.x `celebration_rounded`).
-  static const IconData localGiftEffects = Icons.celebration_rounded;
+  static const IconData localGiftEffects = Remix.sparkling_2_line;
 
   /// Clear the local history (3.x `delete_sweep_outlined`).
-  static const IconData localClearHistory = Icons.delete_sweep_outlined;
+  static const IconData localClearHistory = Remix.delete_bin_6_line;
 
   /// The style preview's picture (3.x `live_tv_rounded`).
-  static const IconData localPreviewStage = Icons.live_tv_rounded;
+  static const IconData localPreviewStage = Remix.tv_2_line;
 
   /// The style preview's "实时预览" mark (3.x `play_circle_fill_rounded`).
-  static const IconData localPreviewLive = Icons.play_circle_fill_rounded;
+  static const IconData localPreviewLive = Remix.play_circle_fill;
 
   /// The style's "saved and shared everywhere" line (3.x `sync_rounded`).
-  static const IconData localStyleSync = Icons.sync_rounded;
+  static const IconData localStyleSync = Remix.loop_right_line;
 
   /// Scrolling local danmaku (3.x `trending_flat_rounded`).
-  static const IconData localPlaceScroll = Icons.trending_flat_rounded;
+  static const IconData localPlaceScroll = Remix.arrow_right_double_line;
 
   /// Local danmaku fixed at the top (3.x `vertical_align_top_rounded`).
-  static const IconData localPlaceTop = Icons.vertical_align_top_rounded;
+  static const IconData localPlaceTop = Remix.align_top;
 
   /// Local danmaku fixed at the bottom (3.x `vertical_align_bottom_rounded`).
-  static const IconData localPlaceBottom = Icons.vertical_align_bottom_rounded;
+  static const IconData localPlaceBottom = Remix.align_bottom;
 
   /// Bold (3.x `format_bold_rounded`).
-  static const IconData localBold = Icons.format_bold_rounded;
+  static const IconData localBold = Remix.bold;
 
   /// Italic (3.x `format_italic_rounded`).
-  static const IconData localItalic = Icons.format_italic_rounded;
+  static const IconData localItalic = Remix.italic;
 
   /// Outline (3.x `border_color_rounded`).
-  static const IconData localStroke = Icons.border_color_rounded;
+  static const IconData localStroke = Remix.paint_brush_line;
 
   /// Shadow or glow (3.x `blur_on_rounded`).
-  static const IconData localShadow = Icons.blur_on_rounded;
+  static const IconData localShadow = Remix.contrast_2_line;
 
   /// "进房放回之前发的本地弹幕" (D08.1 c6; 3.x had no such switch).
-  static const IconData localReplay = Icons.history_toggle_off_rounded;
+  static const IconData localReplay = Remix.anticlockwise_line;
 
   /// Send a danmaku's words once more as a local danmaku: "+1（本地）" on a
   /// platform's, "再发一次" on one's own (A08.14; 3.x had neither).
-  static const IconData localSendAgain = Icons.plus_one_rounded;
+  static const IconData localSendAgain = Remix.repeat_one_line;
 
   /// A chip over the local danmaku composer that is one of the local
   /// danmaku sent last ("最近", D08.2; 3.x had no chips).
-  static const IconData localRecent = Icons.history_rounded;
+  static const IconData localRecent = Remix.history_line;
 
   /// "存为常用语" in a local danmaku's panel (D08.2).
-  static const IconData localPhraseSave = Icons.playlist_add_rounded;
+  static const IconData localPhraseSave = Remix.play_list_add_line;
 
   /// "已在常用语里": the danmaku is one of the phrases already (D08.2).
-  static const IconData localPhraseSaved = Icons.playlist_add_check_rounded;
+  static const IconData localPhraseSaved = Remix.list_check_2;
 
   /// The phrases group on the local interaction settings page (D08.2).
-  static const IconData localPhrases = Icons.format_list_bulleted_rounded;
+  static const IconData localPhrases = Remix.list_unordered;
 
   /// The "本地成长" switch: watching, the daily check-in and local danmaku
   /// earn experience and coins (D08.3; 3.x had no such thing).
-  static const IconData localGrowth = Icons.trending_up_rounded;
+  static const IconData localGrowth = Remix.line_chart_line;
 
   // ---- the mini windows (U.2j: in-app floating window, picture-in-picture,
   // desktop mini window; 3.x player_manager.dart) ----
@@ -528,40 +527,40 @@ abstract final class AppIcons {
   // ---- room cards, browsing pages and their dialogs (docs/A-界面设计/A09-浏览界面/A09.1-房间卡片–U.4f) ----
 
   /// A cover that is loading or failed to load (3.x's cover placeholder).
-  static const IconData coverPlaceholder = Icons.live_tv_rounded;
+  static const IconData coverPlaceholder = Remix.tv_2_line;
 
   /// The replay badge on a cover (3.x `CountChip`).
-  static const IconData replay = Icons.videocam_rounded;
+  static const IconData replay = Remix.video_line;
 
   /// A live status being checked ("正在核验", "状态待确认").
-  static const IconData statusPending = Icons.sync_rounded;
+  static const IconData statusPending = Remix.loop_right_line;
 
   /// A restricted room on a cover (paid, login, region …).
-  static const IconData restrictedBadge = Icons.lock_rounded;
+  static const IconData restrictedBadge = Remix.lock_2_line;
 
   /// A room's tags (3.x's card dialog).
   static const IconData tag = Remix.price_tag_3_line;
 
   /// Clear a text field.
-  static const IconData clearField = Icons.cancel_rounded;
+  static const IconData clearField = Remix.close_circle_line;
 
   /// The platform display settings (hide and order platforms).
-  static const IconData platformSettings = Icons.tune_rounded;
+  static const IconData platformSettings = Remix.equalizer_line;
 
   /// Drag to reorder (a six-dot handle, U.4f c9).
-  static const IconData dragHandle = Icons.drag_indicator_rounded;
+  static const IconData dragHandle = Remix.draggable;
 
   /// A short explanation in a tinted bar.
-  static const IconData info = Icons.info_outline_rounded;
+  static const IconData info = Remix.information_line;
 
   /// The 3.x information icon (the platform display explanation).
   static const IconData infoLine = Remix.information_line;
 
   /// Mobile data in use (3.x's cellular notice).
-  static const IconData mobileData = Icons.signal_cellular_alt_rounded;
+  static const IconData mobileData = Remix.signal_cellular_3_line;
 
   /// Loading failed for the network (3.x `AppStatusView` error).
-  static const IconData networkError = Icons.wifi_off_rounded;
+  static const IconData networkError = Remix.wifi_off_line;
 
   /// No live rooms on the popular page (3.x `RemixIcons.fire_fill`).
   static const IconData emptyPopular = Remix.fire_fill;
@@ -579,48 +578,48 @@ abstract final class AppIcons {
   static const IconData unfollowArea = Remix.dislike_line;
 
   /// A followed area, on its picture (U.4d c6).
-  static const IconData areaFollowedMark = Icons.favorite_rounded;
+  static const IconData areaFollowedMark = Remix.heart_3_fill;
 
   /// An area's picture is missing or broken (3.x `AreaCard`).
-  static const IconData brokenImage = Icons.broken_image_rounded;
+  static const IconData brokenImage = Remix.file_damage_line;
 
   /// Show what was hidden (rooms that cannot play here).
-  static const IconData showHidden = Icons.visibility_rounded;
+  static const IconData showHidden = Remix.eye_line;
 
   /// Scroll to the top (3.x's mini button).
-  static const IconData toTop = Icons.arrow_upward_rounded;
+  static const IconData toTop = Remix.arrow_up_line;
 
   /// Scroll to the end (3.x's mini button).
-  static const IconData toBottom = Icons.arrow_downward_rounded;
+  static const IconData toBottom = Remix.arrow_down_line;
 
   /// The pull-to-refresh header while pulled; turns over once releasing
   /// refreshes (3.x `plugins/global.dart` pull icon; U.1c c19).
-  static const IconData refreshPull = Icons.arrow_downward_rounded;
+  static const IconData refreshPull = Remix.arrow_down_line;
 
   /// The pull-to-refresh header after a refresh (easy_refresh's
   /// `ClassicHeader` default).
-  static const IconData refreshSucceeded = Icons.done_rounded;
+  static const IconData refreshSucceeded = Remix.check_line;
 
   /// The pull-to-refresh header after a failed refresh (U.1c c19).
-  static const IconData refreshFailed = Icons.error_outline_rounded;
+  static const IconData refreshFailed = Remix.error_warning_line;
 
   /// The previous page of the desktop pager (3.x `desktop_components.dart`
   /// `Icons.arrow_back_ios_new_rounded`).
-  static const IconData previousPage = Icons.arrow_back_ios_new_rounded;
+  static const IconData previousPage = Remix.arrow_left_s_line;
 
   /// The next page of the desktop pager (3.x
   /// `Icons.arrow_forward_ios_rounded`).
-  static const IconData nextPage = Icons.arrow_forward_ios_rounded;
+  static const IconData nextPage = Remix.arrow_right_s_line;
 
   /// The recording before this one (V01.8).
-  static const IconData recordingPrevious = Icons.skip_previous_rounded;
+  static const IconData recordingPrevious = Remix.skip_back_line;
 
   /// The recording after this one (V01.8).
-  static const IconData recordingNext = Icons.skip_next_rounded;
+  static const IconData recordingNext = Remix.skip_forward_line;
 
   /// The desktop pager's rooms-per-page menu (3.x
   /// `Icons.arrow_drop_down_rounded`).
-  static const IconData pageSize = Icons.arrow_drop_down_rounded;
+  static const IconData pageSize = Remix.arrow_drop_down_line;
 
   // ---- multi-view (docs/A-界面设计/A13-网络电视和多画面界面/A13.2-多画面; 3.x lib/modules/multiview) ----
 
@@ -649,7 +648,7 @@ abstract final class AppIcons {
   static const IconData layoutVertical = Remix.layout_row_line;
 
   /// One large view and small ones (1+3).
-  static const IconData layoutFocus = Remix.focus_3_line;
+  static const IconData layoutFocus = Remix.layout_left_2_line;
 
   /// Silence every view ("全部静音"; the sound plays).
   static const IconData muteAll = Remix.volume_up_line;
@@ -673,7 +672,7 @@ abstract final class AppIcons {
   static const IconData cellRefresh = Remix.refresh_line;
 
   /// Pick another room for a view ("换台").
-  static const IconData changeRoom = Icons.swap_horiz_outlined;
+  static const IconData changeRoom = Remix.arrow_left_right_line;
 
   /// Empty a view ("关闭这一格").
   static const IconData closeCell = Remix.close_circle_line;
@@ -697,13 +696,13 @@ abstract final class AppIcons {
   static const IconData restoreLast = Remix.history_line;
 
   /// Fold the right column away.
-  static const IconData foldRight = Icons.chevron_right_rounded;
+  static const IconData foldRight = Remix.arrow_right_s_line;
 
   // ---- IPTV settings (docs/A-界面设计/A13-网络电视和多画面界面/A13.1-网络电视管理; 3.x iptv_page.dart, iptv_manage.dart) ----
 
   /// Sync every network playlist and guide (the title bar), and the
   /// "sync at start" switch.
-  static const IconData syncAll = Remix.refresh_line;
+  static const IconData syncAll = Remix.loop_left_line;
 
   /// "导入播放列表".
   static const IconData importPlaylist = Remix.download_2_line;
@@ -718,7 +717,7 @@ abstract final class AppIcons {
   static const IconData playlistAdd = Remix.play_list_add_line;
 
   /// A programme guide (its card, "当前使用的节目单", the default guide).
-  static const IconData guide = Icons.assignment_outlined;
+  static const IconData guide = Remix.file_list_3_line;
 
   /// A source read from a network address ("网络", "网络导入").
   static const IconData networkSource = Remix.global_line;
@@ -763,7 +762,7 @@ abstract final class AppIcons {
   static const IconData failed = Remix.error_warning_line;
 
   /// A row that opens another page (›).
-  static const IconData navigate = Icons.chevron_right_rounded;
+  static const IconData navigate = Remix.arrow_right_s_line;
 
   // ---- platform accounts and cookies (docs/A-界面设计/A12-账号和数据界面/A12.1-账号总览, U.10b; 3.x modules/account) ----
 
@@ -774,7 +773,7 @@ abstract final class AppIcons {
   static const IconData eraseText = Remix.eraser_line;
 
   /// Save (the cookie page).
-  static const IconData save = Icons.save_rounded;
+  static const IconData save = Remix.save_line;
 
   /// Ask the platform again who a cookie signs in as.
   static const IconData recheck = Remix.refresh_line;
@@ -855,7 +854,7 @@ abstract final class AppIcons {
   static const IconData settingsLanguage = Remix.translate_2;
 
   /// Local interaction: the same glyph as [localInteraction].
-  static const IconData settingsLocalInteraction = Icons.interests_rounded;
+  static const IconData settingsLocalInteraction = Remix.sparkling_line;
 
   /// Cache and data.
   static const IconData settingsCache = Remix.database_2_line;
@@ -939,7 +938,7 @@ abstract final class AppIcons {
   static const IconData restoreDefault = Remix.arrow_go_back_line;
 
   /// Export the current native video frame, without controls or subtitles.
-  static const IconData captureVideoFrame = Icons.photo_camera_outlined;
+  static const IconData captureVideoFrame = Remix.camera_line;
 
   /// Reset the room card layout (the same as [restoreDefault], A01.4 c4).
   static const IconData resetLayout = Remix.arrow_go_back_line;
@@ -957,7 +956,7 @@ abstract final class AppIcons {
   static const IconData cardReplay = Remix.video_line;
 
   /// The card layout.
-  static const IconData cardLayout = Icons.view_agenda_outlined;
+  static const IconData cardLayout = Remix.layout_4_line;
 
   /// The corner radius.
   static const IconData cornerRadius = Remix.rounded_corner;
@@ -975,10 +974,10 @@ abstract final class AppIcons {
   static const IconData pageDefaultSize = Remix.layout_line;
 
   /// Back to the recommended page sizes.
-  static const IconData pageSizeRecommended = Icons.restart_alt_rounded;
+  static const IconData pageSizeRecommended = Remix.restart_line;
 
   /// The system font.
-  static const IconData systemFont = Icons.settings_suggest_outlined;
+  static const IconData systemFont = Remix.font_size;
 
   /// Open a folder.
   static const IconData openFolder = Remix.folder_open_line;
@@ -987,79 +986,79 @@ abstract final class AppIcons {
   static const IconData download = Remix.download_cloud_2_line;
 
   /// More actions (⋮).
-  static const IconData moreVertical = Icons.more_vert_rounded;
+  static const IconData moreVertical = Remix.more_2_line;
 
   /// The chosen item of a gallery (a loading style).
-  static const IconData chosen = Icons.check_circle_rounded;
+  static const IconData chosen = Remix.checkbox_circle_fill;
 
   // ---- the desktop window's title bar (docs/A-界面设计/A16-桌面界面/A16.1-桌面窗口; 3.x
   // `CustomTitleBar`, desktop_manager.dart:572-580) ----
 
   /// Minimize the window (3.x `Icons.remove`).
-  static const IconData windowMinimize = Icons.remove;
+  static const IconData windowMinimize = Remix.subtract_line;
 
   /// Maximize the window (3.x `Icons.crop_square`).
-  static const IconData windowMaximize = Icons.crop_square;
+  static const IconData windowMaximize = Remix.checkbox_blank_line;
 
   /// Restore a maximized window: two squares, as Windows draws it (U.13 c3).
-  static const IconData windowRestore = Icons.filter_none;
+  static const IconData windowRestore = Remix.file_copy_2_line;
 
   /// Close the window (3.x `Icons.close`).
-  static const IconData windowClose = Icons.close;
+  static const IconData windowClose = Remix.close_line;
 
   // ---- search, web search and the watch history (docs/A-界面设计/A09-浏览界面/A09.7-搜索–U.5c) ----
 
   /// Search the words in the search field (3.x's field, `Icons.search`).
-  static const IconData submitSearch = Icons.search;
+  static const IconData submitSearch = Remix.search_line;
 
   /// Paste the clipboard into an empty search field.
-  static const IconData paste = Icons.content_paste_rounded;
+  static const IconData paste = Remix.clipboard_line;
 
   /// The "all platforms" chip of the search's platform row.
-  static const IconData allPlatforms = Icons.apps_rounded;
+  static const IconData allPlatforms = Remix.apps_2_line;
 
   /// The order of search results (3.x `Icons.sort_rounded`).
-  static const IconData sort = Icons.sort_rounded;
+  static const IconData sort = Remix.arrow_up_down_line;
 
   /// The platform's web search; a page opened in the system browser (3.x
   /// `Icons.open_in_browser_rounded`).
-  static const IconData webSearch = Icons.open_in_browser_rounded;
+  static const IconData webSearch = Remix.global_line;
 
   /// A line that opens more about itself (the search's scope line).
-  static const IconData openDetails = Icons.chevron_right_rounded;
+  static const IconData openDetails = Remix.arrow_right_s_line;
 
   /// The search before the first search (3.x `Icons.travel_explore_rounded`).
-  static const IconData searchStart = Icons.travel_explore_rounded;
+  static const IconData searchStart = Remix.compass_3_line;
 
   /// Nothing found (3.x `Icons.search_off_rounded`).
-  static const IconData noResults = Icons.search_off_rounded;
+  static const IconData noResults = Remix.search_eye_line;
 
   /// Load more results (3.x `Icons.expand_more_rounded`).
-  static const IconData loadMore = Icons.expand_more_rounded;
+  static const IconData loadMore = Remix.arrow_down_s_line;
 
   /// Recent search words.
-  static const IconData searchHistory = Icons.history_rounded;
+  static const IconData searchHistory = Remix.history_line;
 
   /// Remove every entry of a short list (recent search words).
-  static const IconData clearAll = Icons.delete_sweep_outlined;
+  static const IconData clearAll = Remix.delete_bin_6_line;
 
   /// A system component is missing (3.x's WebView2 dialog).
-  static const IconData componentMissing = Icons.report_problem_rounded;
+  static const IconData componentMissing = Remix.alert_line;
 
   /// Filter a list by words (the watch history).
-  static const IconData filter = Icons.search_rounded;
+  static const IconData filter = Remix.filter_3_line;
 
   /// Close the filter.
-  static const IconData filterOff = Icons.search_off_rounded;
+  static const IconData filterOff = Remix.filter_off_line;
 
   /// How many history entries are kept (3.x `Icons.settings_rounded`).
-  static const IconData historyLimit = Icons.settings_rounded;
+  static const IconData historyLimit = Remix.settings_3_line;
 
   /// Clear the watch history (3.x `Icons.delete_forever`).
-  static const IconData clearHistory = Icons.delete_forever;
+  static const IconData clearHistory = Remix.delete_bin_2_line;
 
   /// No watch history (3.x `Icons.history_rounded`).
-  static const IconData historyEmpty = Icons.history_rounded;
+  static const IconData historyEmpty = Remix.history_line;
 
   /// Open the room of a pasted link (3.x toolbox "链接跳转").
   static const IconData linkJump = Remix.play_circle_line;
@@ -1077,10 +1076,10 @@ abstract final class AppIcons {
   static const IconData projectPage = Remix.code_s_slash_line;
 
   /// The update page's status card: a newer version is out.
-  static const IconData updateAvailable = Icons.system_update_rounded;
+  static const IconData updateAvailable = Remix.download_cloud_2_line;
 
   /// The update page's status card: this is the newest version.
-  static const IconData upToDate = Icons.verified_rounded;
+  static const IconData upToDate = Remix.verified_badge_line;
 
   /// Download an installation package (3.x version pages).
   static const IconData downloadPackage = Remix.download_2_line;
@@ -1089,7 +1088,7 @@ abstract final class AppIcons {
   static const IconData downloadSource = Remix.link_m;
 
   /// Download in the browser.
-  static const IconData openInBrowser = Icons.open_in_browser_rounded;
+  static const IconData openInBrowser = Remix.global_line;
 
   /// A file of a release (3.x version history).
   static const IconData releaseFile = Remix.box_3_line;
@@ -1104,7 +1103,7 @@ abstract final class AppIcons {
   static const IconData edit = Remix.edit_line;
 
   /// The followed rooms that carry a tag.
-  static const IconData tagRooms = Icons.live_tv_rounded;
+  static const IconData tagRooms = Remix.live_line;
 
   // ---- settings: playback (3.x video_settings_page.dart and the pages it
   // opens, player_kernel_settings_page.dart; U.6c) ----
@@ -1141,10 +1140,10 @@ abstract final class AppIcons {
   static const IconData settingsScreenKeepOn = Remix.lightbulb_line;
 
   /// Portrait streams.
-  static const IconData settingsPortrait = Icons.stay_current_portrait_rounded;
+  static const IconData settingsPortrait = Remix.smartphone_line;
 
   /// Audience counts and ranking.
-  static const IconData settingsAudience = Icons.groups_2_rounded;
+  static const IconData settingsAudience = Remix.team_line;
 
   /// Background play.
   static const IconData settingsBackgroundPlay = Remix.music_2_line;
@@ -1198,7 +1197,7 @@ abstract final class AppIcons {
   static const IconData settingsLeaveRoomMini = Remix.picture_in_picture_2_line;
 
   /// Picture-in-picture on leaving the app.
-  static const IconData settingsAutoPip = Icons.picture_in_picture_alt_rounded;
+  static const IconData settingsAutoPip = Remix.picture_in_picture_line;
 
   /// The mini window uses the system's picture-in-picture (A07.25).
   static const IconData settingsSystemPip = Remix.picture_in_picture_2_line;
@@ -1207,7 +1206,7 @@ abstract final class AppIcons {
   static const IconData settingsOverlayPermission = Remix.stack_line;
 
   /// How big the in-app floating window is (A07.22).
-  static const IconData settingsMiniSize = Icons.photo_size_select_large_rounded;
+  static const IconData settingsMiniSize = Remix.aspect_ratio_line;
 
   /// The desktop mini window stays on top.
   static const IconData settingsPipOnTop = Remix.pushpin_line;
@@ -1263,35 +1262,35 @@ abstract final class AppIcons {
   static const IconData settingsDecoder = Remix.cpu_line;
 
   /// Back to the defaults of a page.
-  static const IconData settingsRestoreDefaults = Icons.restart_alt_rounded;
+  static const IconData settingsRestoreDefaults = Remix.restart_line;
 
   /// Smart portrait detection.
-  static const IconData portraitDetect = Icons.aspect_ratio_rounded;
+  static const IconData portraitDetect = Remix.aspect_ratio_line;
 
   /// Adaptive height of the room page (the rows are the card layout,
   /// A01.4 c4).
-  static const IconData portraitHeight = Icons.height_rounded;
+  static const IconData portraitHeight = Remix.expand_height_line;
 
   /// The room page's layout for portrait streams.
-  static const IconData portraitLayout = Icons.dashboard_customize_outlined;
+  static const IconData portraitLayout = Remix.dashboard_line;
 
   /// The full-screen orientation.
-  static const IconData portraitFullscreen = Icons.fullscreen_rounded;
+  static const IconData portraitFullscreen = Remix.fullscreen_line;
 
   /// The portrait full-screen picture.
-  static const IconData portraitDisplay = Icons.fit_screen_rounded;
+  static const IconData portraitDisplay = Remix.expand_up_down_line;
 
   /// The mini window follows the picture.
-  static const IconData portraitPip = Icons.picture_in_picture_alt_rounded;
+  static const IconData portraitPip = Remix.picture_in_picture_line;
 
   /// Danmaku on portrait streams.
-  static const IconData portraitDanmaku = Icons.subtitles_outlined;
+  static const IconData portraitDanmaku = Remix.closed_captioning_line;
 
   /// Remember a room's orientation.
-  static const IconData portraitRemember = Icons.bookmark_added_outlined;
+  static const IconData portraitRemember = Remix.bookmark_3_line;
 
   /// Show the detection state.
-  static const IconData portraitDiagnostics = Icons.monitor_heart_outlined;
+  static const IconData portraitDiagnostics = Remix.heart_pulse_line;
 
   // ---- settings: general, platforms, refresh, network (U.6d) ----
 
@@ -1307,7 +1306,7 @@ abstract final class AppIcons {
   static const IconData settingsWindowSize = Remix.window_line;
 
   /// The splash animation.
-  static const IconData settingsSplash = Remix.rocket_2_line;
+  static const IconData settingsSplash = Remix.sparkling_2_line;
 
   /// Share codes on the clipboard (F.0a).
   static const IconData settingsClipboardRooms = Remix.clipboard_line;
@@ -1385,7 +1384,7 @@ abstract final class AppIcons {
   static const IconData settingsCacheSize = Remix.database_2_line;
 
   /// Measure the cache again.
-  static const IconData settingsRecount = Icons.refresh_rounded;
+  static const IconData settingsRecount = Remix.refresh_line;
 
   /// Refresh the covers now.
   static const IconData settingsRefreshCovers = Remix.image_2_line;
@@ -1404,22 +1403,22 @@ abstract final class AppIcons {
   static const IconData settingsLog = Remix.file_list_3_line;
 
   /// Every language (the Twitch filter's preset).
-  static const IconData allLanguages = Icons.public_rounded;
+  static const IconData allLanguages = Remix.global_line;
 
   /// 3.x's choice (the Twitch filter's preset).
-  static const IconData legacyPreset = Icons.history_rounded;
+  static const IconData legacyPreset = Remix.history_line;
 
   /// Read again after an error.
-  static const IconData settingsReload = Icons.refresh_rounded;
+  static const IconData settingsReload = Remix.refresh_line;
 
   /// A branch of the configuration tree, open.
-  static const IconData treeExpanded = Icons.keyboard_arrow_down_rounded;
+  static const IconData treeExpanded = Remix.arrow_down_s_line;
 
   /// A branch of the configuration tree, closed.
-  static const IconData treeCollapsed = Icons.keyboard_arrow_right_rounded;
+  static const IconData treeCollapsed = Remix.arrow_right_s_line;
 
   /// Backup and restore, from the configuration preview.
-  static const IconData settingsToBackup = Icons.settings_backup_restore_rounded;
+  static const IconData settingsToBackup = Remix.history_line;
 
   // ---- the recording settings (3.x record_settings_page.dart; docs/A-界面设计/A10-录制界面/A10.2-录制设置) ----
 
@@ -1482,10 +1481,10 @@ abstract final class AppIcons {
   static const IconData recordResume = Remix.restart_line;
 
   /// One less (the counter rows).
-  static const IconData decrease = Icons.remove_rounded;
+  static const IconData decrease = Remix.subtract_line;
 
   /// One more (the counter rows).
-  static const IconData increase = Icons.add_rounded;
+  static const IconData increase = Remix.add_line;
 
   // ---- backup and restore (3.x backup_page.dart, scan_page.dart; docs/A-界面设计/A12-账号和数据界面/A12.4-备份与恢复) ----
 
@@ -1505,7 +1504,7 @@ abstract final class AppIcons {
   static const IconData backupFollows = Remix.heart_line;
 
   /// The backup folder has no backup.
-  static const IconData backupEmpty = Icons.inventory_2_outlined;
+  static const IconData backupEmpty = Remix.archive_line;
 
   /// The backup folder.
   static const IconData backupFolder = Remix.folder_open_line;
@@ -1514,31 +1513,31 @@ abstract final class AppIcons {
   static const IconData backupOpenFolder = Remix.external_link_line;
 
   /// The scanner's torch is off.
-  static const IconData torchOff = Icons.flash_off_rounded;
+  static const IconData torchOff = Remix.flashlight_line;
 
   /// The scanner's torch is on.
-  static const IconData torchOn = Icons.flash_on_rounded;
+  static const IconData torchOn = Remix.flashlight_fill;
 
   /// The scanner has no torch.
-  static const IconData torchUnavailable = Icons.no_flash_rounded;
+  static const IconData torchUnavailable = Remix.forbid_2_line;
 
   /// The front and back cameras.
-  static const IconData switchCamera = Icons.cameraswitch_rounded;
+  static const IconData switchCamera = Remix.camera_switch_line;
 
   /// Type the address instead of scanning.
-  static const IconData typeAddress = Icons.keyboard_rounded;
+  static const IconData typeAddress = Remix.keyboard_box_line;
 
   /// Scan a QR code.
-  static const IconData scanQr = Icons.qr_code_scanner_rounded;
+  static const IconData scanQr = Remix.qr_scan_2_line;
 
   /// The camera cannot be used.
-  static const IconData cameraUnavailable = Icons.no_photography_outlined;
+  static const IconData cameraUnavailable = Remix.camera_off_line;
 
   /// Done, sent.
-  static const IconData syncDone = Icons.check_circle_rounded;
+  static const IconData syncDone = Remix.checkbox_circle_fill;
 
   /// A sync failed.
-  static const IconData syncFailed = Icons.error_outline_rounded;
+  static const IconData syncFailed = Remix.error_warning_line;
 
   // ---- WebDAV (3.x web_dav_page.dart, web_dav_help.dart; docs/A-界面设计/A12-账号和数据界面/A12.5-WebDAV) ----
 
@@ -1546,31 +1545,31 @@ abstract final class AppIcons {
   static const IconData webDavServers = Remix.server_line;
 
   /// The current server.
-  static const IconData webDavServerCurrent = Icons.cloud_done_rounded;
+  static const IconData webDavServerCurrent = Remix.cloud_fill;
 
   /// A server.
-  static const IconData webDavServer = Icons.cloud_outlined;
+  static const IconData webDavServer = Remix.cloud_line;
 
   /// A folder on the server.
-  static const IconData webDavFolder = Icons.folder_rounded;
+  static const IconData webDavFolder = Remix.folder_2_line;
 
   /// An empty folder.
-  static const IconData webDavFolderEmpty = Icons.folder_open_outlined;
+  static const IconData webDavFolderEmpty = Remix.folder_open_line;
 
   /// A backup file on the server.
   static const IconData webDavBackupFile = Remix.file_shield_2_line;
 
   /// Another file on the server.
-  static const IconData webDavOtherFile = Icons.insert_drive_file_rounded;
+  static const IconData webDavOtherFile = Remix.file_line;
 
   /// Upload a backup.
-  static const IconData webDavUpload = Icons.cloud_upload_rounded;
+  static const IconData webDavUpload = Remix.upload_cloud_2_line;
 
   /// The usage help.
   static const IconData help = Remix.question_line;
 
   /// A path separator.
-  static const IconData pathSeparator = Icons.navigate_next_rounded;
+  static const IconData pathSeparator = Remix.arrow_right_s_line;
 
   /// A server's name.
   static const IconData webDavName = Remix.bookmark_line;
@@ -1585,13 +1584,13 @@ abstract final class AppIcons {
   static const IconData password = Remix.lock_password_line;
 
   /// Show the password.
-  static const IconData showPassword = Icons.visibility_outlined;
+  static const IconData showPassword = Remix.eye_line;
 
   /// Hide the password.
-  static const IconData hidePassword = Icons.visibility_off_outlined;
+  static const IconData hidePassword = Remix.eye_off_line;
 
   /// A check passed.
-  static const IconData checkPassed = Icons.check_circle_outline_rounded;
+  static const IconData checkPassed = Remix.checkbox_circle_line;
 
   /// A link (the help's server address).
   static const IconData link = Remix.links_line;
@@ -1611,31 +1610,31 @@ abstract final class AppIcons {
   static const IconData syncStop = Remix.stop_circle_line;
 
   /// The sync service runs.
-  static const IconData syncRunning = Icons.check_circle_rounded;
+  static const IconData syncRunning = Remix.checkbox_circle_fill;
 
   /// The sync service does not run.
-  static const IconData syncNotRunning = Icons.error_outline_rounded;
+  static const IconData syncNotRunning = Remix.error_warning_line;
 
   /// A phone.
-  static const IconData devicePhone = Icons.smartphone_rounded;
+  static const IconData devicePhone = Remix.smartphone_line;
 
   /// A computer.
-  static const IconData deviceComputer = Icons.laptop_rounded;
+  static const IconData deviceComputer = Remix.macbook_line;
 
   /// A tablet or another device.
-  static const IconData deviceOther = Icons.devices_rounded;
+  static const IconData deviceOther = Remix.device_line;
 
   /// A network address.
-  static const IconData lanAddress = Icons.lan_outlined;
+  static const IconData lanAddress = Remix.router_line;
 
   /// Receive the settings.
-  static const IconData receive = Icons.download_rounded;
+  static const IconData receive = Remix.download_2_line;
 
   /// Send the settings.
-  static const IconData send = Icons.upload_rounded;
+  static const IconData send = Remix.upload_2_line;
 
   /// A list item's bullet (the restore preview).
-  static const IconData bullet = Icons.circle;
+  static const IconData bullet = Remix.checkbox_blank_circle_fill;
 
   // ---- the log page (3.x backup_page.dart's log group; settings → 日志管理) ----
 
@@ -1646,10 +1645,10 @@ abstract final class AppIcons {
   static const IconData logLevel = Remix.filter_3_line;
 
   /// Export or share the log file.
-  static const IconData exportFile = Icons.ios_share_rounded;
+  static const IconData exportFile = Remix.share_box_line;
 
   /// Clear the log.
-  static const IconData clearLog = Icons.delete_sweep_outlined;
+  static const IconData clearLog = Remix.delete_bin_6_line;
 
   /// The title of the dialog that adds a WebDAV server.
   static const IconData webDavAddConfig = Remix.add_box_line;
@@ -1661,58 +1660,58 @@ abstract final class AppIcons {
 
   /// Show the rooms as v3's small cards (the panel's style button while it
   /// shows the list).
-  static const IconData switchRoomGrid = Icons.grid_view_rounded;
+  static const IconData switchRoomGrid = Remix.layout_grid_line;
 
   /// Show the rooms as rows (the style button while it shows the grid).
-  static const IconData switchRoomList = Icons.view_list_rounded;
+  static const IconData switchRoomList = Remix.file_list_2_line;
 
   /// The "正在观看" line: the room playing now.
-  static const IconData switchRoomWatching = Icons.graphic_eq_rounded;
+  static const IconData switchRoomWatching = Remix.rhythm_line;
 
   /// The refresh failed (the refresh button turns red).
-  static const IconData switchRoomRefreshFailed = Icons.error_outline_rounded;
+  static const IconData switchRoomRefreshFailed = Remix.error_warning_line;
 
   /// No streamer's name matches the filter.
-  static const IconData switchRoomNoMatch = Icons.search_off_rounded;
+  static const IconData switchRoomNoMatch = Remix.search_eye_line;
 
   /// A group with no rooms.
-  static const IconData switchRoomEmpty = Icons.live_tv_rounded;
+  static const IconData switchRoomEmpty = Remix.live_line;
 
   // ---- live_ui's shared components (docs/A-界面设计/A02-组件; A01.3: the
   // components name their icons here too) ----
 
   /// A settings row that opens a list of choices (⌄; a row that opens a
   /// page has [navigate]).
-  static const IconData choiceRow = Icons.expand_more_rounded;
+  static const IconData choiceRow = Remix.arrow_down_s_line;
 
   /// The magnifier at the start of the settings' search field.
-  static const IconData searchField = Icons.search_rounded;
+  static const IconData searchField = Remix.search_line;
 
   /// Empty the settings' search field (✕ at its end).
-  static const IconData clearQuery = Icons.close_rounded;
+  static const IconData clearQuery = Remix.close_line;
 
   /// `QrCodeCard`: get a new QR code after it expired or failed.
-  static const IconData qrCardRefresh = Icons.refresh_rounded;
+  static const IconData qrCardRefresh = Remix.refresh_line;
 
   /// `QrCodeCard`: the code was scanned, confirm on the phone (the account
   /// pages' status line has [qrScanned]).
-  static const IconData qrCardScanned = Icons.check_circle_outline_rounded;
+  static const IconData qrCardScanned = Remix.checkbox_circle_line;
 
   /// `QrCodeCard`: the code expired or could not be loaded.
-  static const IconData qrCardFailed = Icons.error_outline_rounded;
+  static const IconData qrCardFailed = Remix.error_warning_line;
 
   /// An avatar without a picture.
-  static const IconData avatarPlaceholder = Icons.person_rounded;
+  static const IconData avatarPlaceholder = Remix.user_3_line;
 
   /// An error banner (an information banner has [info], a warning
   /// [warning]).
-  static const IconData bannerError = Icons.error_outline_rounded;
+  static const IconData bannerError = Remix.error_warning_line;
 
   /// The status page while loading and when there is nothing (3.x
   /// `AppStatusView`).
-  static const IconData statusEmpty = Icons.live_tv_rounded;
+  static const IconData statusEmpty = Remix.inbox_2_line;
 
   /// The status page after an error (offline has [networkError], a
   /// restricted room [restricted]).
-  static const IconData statusError = Icons.error_outline_rounded;
+  static const IconData statusError = Remix.error_warning_line;
 }

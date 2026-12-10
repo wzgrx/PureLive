@@ -704,7 +704,6 @@ class _ReplayCatalogPageState extends ConsumerState<ReplayCatalogPage> {
                       text: _keyword.text,
                       hint: i18n('replay_search_hint'),
                       title: i18n('replay_search_hint'),
-                      icon: AppIcons.search,
                       onSubmitted: (text) {
                         _keyword.text = text;
                         _keywordChanged(text);

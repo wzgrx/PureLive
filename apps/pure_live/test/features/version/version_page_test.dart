@@ -722,10 +722,10 @@ void main() {
     );
     const page = VersionPage(route: RouteArgs(RoutePath.kVersionHistory));
     await _pump(tester, page, _FakeFeed(history: _historyWith9()), width: 393, height: 852);
-    expect(size(find.text('版本历史')), 20);
-    expect(size(version), 17);
+    expect(size(find.text('版本历史')), 18);
+    expect(size(version), closeTo(16 * 17 / 15, 1e-9));
     await _pump(tester, const AboutPage(route: RouteArgs(RoutePath.kAbout)), _FakeFeed());
-    expect(size(find.text('纯粹直播')), 20);
+    expect(size(find.text('纯粹直播')), 18);
 
     // Every size at its largest (Settings.fontSize*).
     const largest = LiveFontSizes(bodySmall: 15, bodyMedium: 17, bodyLarge: 18, titleMedium: 20, titleLarge: 26);

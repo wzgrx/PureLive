@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:live_ui/live_ui.dart';
@@ -37,7 +38,10 @@ class TvSettingsGroup extends StatelessWidget {
               ),
             ),
           DecoratedBox(
-            decoration: BoxDecoration(color: palette.low, borderRadius: BorderRadius.circular(scale.px(TvRadius.card))),
+            decoration: BoxDecoration(
+              color: palette.low,
+              borderRadius: BorderRadius.circular(scale.px(TvRadius.group)),
+            ),
             // The inside frame fills the same width as shared settings rows;
             // extra group padding would make the focused row look inset.
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
@@ -350,12 +354,22 @@ class TvChoiceRow<T> extends StatelessWidget {
       trailing: (context, _) {
         final palette = TvTheme.of(context);
         final scale = TvScale.of(context);
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, style: scale.font(TvTextSize.body, color: palette.textSecondary)),
-            Icon(TvIcons.choice, size: scale.pxText(24), color: palette.textSecondary),
-          ],
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: scale.px(240)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: scale.font(TvTextSize.body, color: palette.textSecondary),
+                ),
+              ),
+              Icon(TvIcons.choice, size: scale.pxText(24), color: palette.textSecondary),
+            ],
+          ),
         );
       },
     );
@@ -377,6 +391,7 @@ class TvSliderRow extends StatelessWidget {
     required this.label,
     required this.onChanged,
     this.icon,
+    this.subtitle,
     super.key,
   });
 
@@ -407,6 +422,9 @@ class TvSliderRow extends StatelessWidget {
   /// The icon.
   final IconData? icon;
 
+  /// Optional description under [title].
+  final String? subtitle;
+
   @override
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
@@ -416,6 +434,7 @@ class TvSliderRow extends StatelessWidget {
       id: id,
       title: title,
       icon: icon,
+      subtitle: subtitle,
       onKey: (node, event) {
         if (event is KeyUpEvent) return KeyEventResult.ignored;
         final delta = switch (event.logicalKey) {
@@ -430,15 +449,18 @@ class TvSliderRow extends StatelessWidget {
         onChanged(next);
         return KeyEventResult.handled;
       },
-      trailing: (context, _) => Text(label, style: scale.font(TvTextSize.body, color: palette.text).tabular),
+      trailing: label.isEmpty
+          ? null
+          : (context, _) => Text(label, style: scale.font(TvTextSize.body, color: palette.text).tabular),
       below: Padding(
         padding: EdgeInsets.only(top: scale.px(10)),
         child: SizedBox(
           height: scale.px(16),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final width = constraints.maxWidth;
+              final width = constraints.maxWidth.isFinite && constraints.maxWidth > 0 ? constraints.maxWidth : 0.0;
               final knob = scale.px(16);
+              final maxLeft = math.max<double>(0, width - knob);
               return Stack(
                 alignment: Alignment.centerLeft,
                 children: [
@@ -455,7 +477,7 @@ class TvSliderRow extends StatelessWidget {
                     decoration: BoxDecoration(color: palette.accent, borderRadius: BorderRadius.circular(scale.px(3))),
                   ),
                   Positioned(
-                    left: (width * progress - knob / 2).clamp(0, width - knob),
+                    left: (width * progress - knob / 2).clamp(0, maxLeft).toDouble(),
                     child: Container(
                       width: knob,
                       height: knob,

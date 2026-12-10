@@ -214,6 +214,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   late final ReplayScrubController _replayScrub;
   final FocusScopeNode _replayControls = FocusScopeNode(debugLabel: 'replay bottom controls');
   final VideoZoomController _zoom = VideoZoomController();
+  final PlayerStatusWidth _statusWidth = PlayerStatusWidth();
   String _zoomRoomKey = '';
   bool _disposing = false;
   final Set<int> _touchPointers = {};
@@ -499,6 +500,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     widget.replayRemote?.detach(this);
     _replayControls.dispose();
     _zoom.dispose();
+    _statusWidth.dispose();
     _room.removeListener(_syncReplayScrub);
     _replayScrub.dispose();
     _hide?.cancel();
@@ -875,6 +877,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
           key: const ValueKey('fullscreen-chat-panel'),
           title: i18n('danmaku_list'),
           onClose: close,
+          onVideoOverlay: !_inline,
           child: ChatPanel(controller: room, memory: memory, composerCollapsed: true),
         ),
       );
@@ -1235,15 +1238,15 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
                 ),
               ),
             ),
-            if (!pip)
+            if (!pip && !_locked)
               PlaybackHud(
                 telemetry: _room.telemetry,
-                controls: _controls && !_locked,
+                controls: _controls,
                 clearance: _giftClearance(),
                 fullscreen: !_inline,
                 phone: widget.platform.mobile,
                 compactHeader: arrangement == ControlsArrangement.landscape && !_inline,
-                compactLeading: const PlayerBattery(),
+                compactLeading: PlayerStatusMeasure(onWidth: _statusWidth.reportBattery, child: const PlayerBattery()),
               ),
             // U.2k c9: the local gift banner, on its own layer in the middle of
             // the picture, clear of the bars (D08.4).
@@ -1337,6 +1340,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
                                 child: PlayerTopBar(
                                   actions: controls ? actions : actions.reducedCopy(),
                                   showStatus: _controls && !_locked,
+                                  statusWidth: _statusWidth,
                                 ),
                               ),
                             if (!_locked && controls) Positioned(left: 0, right: 0, bottom: 0, child: bottomBar),

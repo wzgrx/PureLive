@@ -1,15 +1,17 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:live_ui/src/theme/live_colors.dart';
 import 'package:live_ui/src/theme/metrics.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The preview of the mini windows' danmaku on the settings page (3.x
-/// `PipDanmakuPreview`, U.6c): a dark 16:9 picture with up to 20 lines of
+/// The preview of the mini windows' danmaku on the settings page: a clean dark
+/// theater 16:9 stage (`OnVideoColors.stage`) with up to 20 lines of
 /// "小窗弹幕预览 n" crossing the top [area] at [speed], drawn with the
-/// size, weight, opacity, colours and gap of the settings. Its own layer,
-/// repainted at [fps]; still when animations are off (the system's
-/// "remove animations", tests) or the page is hidden.
+/// configured size, weight, opacity, colours, font family (inheriting
+/// [DefaultTextStyle] when [fontFamily] is null so CJK renders crisply without
+/// tofu boxes), and gap. Repaints inside its own [RepaintBoundary] at [fps],
+/// and freezes on a composed frame when reduced motion is enabled.
 class PipDanmakuPreview extends StatefulWidget {
   /// Creates the preview.
   const new({
@@ -71,10 +73,10 @@ class PipDanmakuPreview extends StatefulWidget {
   /// sample colours).
   final Color? color;
 
-  /// Smaller text in a smaller window (3.x `CompactDanmakuMetrics`).
+  /// Smaller text in a smaller window.
   final bool autoScale;
 
-  /// The smallest scaled size (U.2j c7).
+  /// The smallest scaled size.
   final double minFontSize;
 
   /// The main danmaku's outline.
@@ -83,7 +85,7 @@ class PipDanmakuPreview extends StatefulWidget {
   /// Its width.
   final double strokeWidth;
 
-  /// The danmaku font, or the app's.
+  /// The danmaku font, or null to inherit the app's ambient [DefaultTextStyle].
   final String? fontFamily;
 
   /// The width the configured size is meant for.
@@ -96,6 +98,23 @@ class PipDanmakuPreview extends StatefulWidget {
     Color(0xFFFFD54F),
     Color(0xFF81C784),
   ];
+
+  /// Resolves the effective font family and fallback chain for [PipDanmakuPreview],
+  /// inheriting the ambient [DefaultTextStyle] (and theme body text) whenever
+  /// [explicitFontFamily] is null or blank so CJK glyphs never render as tofu boxes.
+  static ({String? fontFamily, List<String>? fontFamilyFallback}) resolveFont(
+    BuildContext context, {
+    String? explicitFontFamily,
+  }) {
+    final defaultStyle = DefaultTextStyle.of(context).style;
+    final themeBody = Theme.of(context).textTheme.bodyMedium;
+    final trimmed = explicitFontFamily?.trim();
+    final fontFamily = (trimmed != null && trimmed.isNotEmpty)
+        ? trimmed
+        : (defaultStyle.fontFamily ?? themeBody?.fontFamily);
+    final fontFamilyFallback = defaultStyle.fontFamilyFallback ?? themeBody?.fontFamilyFallback;
+    return (fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback);
+  }
 
   @override
   State<PipDanmakuPreview> createState() => _PipDanmakuPreviewState();
@@ -125,84 +144,100 @@ class _PipDanmakuPreviewState extends State<PipDanmakuPreview> with SingleTicker
   }
 
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: AspectRatio(
-      aspectRatio: 16 / 9,
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          borderRadius: AppRadii.card,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF172033), Color(0xFF090B10)],
+  Widget build(BuildContext context) {
+    final defaultStyle = DefaultTextStyle.of(context).style;
+    final (:fontFamily, :fontFamilyFallback) = PipDanmakuPreview.resolveFont(
+      context,
+      explicitFontFamily: widget.fontFamily,
+    );
+    return RepaintBoundary(
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: AppRadii.card,
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: OnVideoColors.stage,
+            ),
+            border: Border.all(color: OnVideoColors.borderSubtle),
           ),
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final scale = widget.autoScale ? (width / PipDanmakuPreview.referenceWidth).clamp(0.65, 1.0) : 1.0;
-            final scaled = widget.fontSize * scale;
-            final size = widget.autoScale
-                ? math.max(scaled, math.min(widget.fontSize, widget.minFontSize))
-                : widget.fontSize;
-            final opacity = widget.enabled ? widget.opacity.clamp(0.0, 1.0) : 0.25;
-            final colors = switch (widget.color) {
-              final color? => [color],
-              null => PipDanmakuPreview.platformColors,
-            };
-            final count = widget.maxVisible.clamp(1, 20);
-            final lines = [
-              for (var i = 0; i < count; i++)
-                _Line(
-                  text: '${widget.label} ${i + 1}',
-                  color: colors[i % colors.length].withValues(alpha: colors[i % colors.length].a * opacity),
-                ),
-            ];
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                ClipRRect(
-                  borderRadius: AppRadii.card,
-                  child: CustomPaint(
-                    painter: _PreviewPainter(
-                      clock: _clock,
-                      lines: lines,
-                      fontSize: size,
-                      fontWeight: FontWeight.values[((widget.fontWeight ~/ 100) - 1).clamp(0, 8)],
-                      fontFamily: widget.fontFamily,
-                      stroke: widget.stroke ? widget.strokeWidth : 0,
-                      strokeAlpha: opacity,
-                      speed: widget.speed * scale,
-                      area: widget.area.clamp(0.1, 1.0),
-                      gap: widget.emitInterval.clamp(0.05, 2.0),
-                      fps: widget.fps.clamp(1, 240),
-                      cycle: _cycle,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final scale = widget.autoScale ? (width / PipDanmakuPreview.referenceWidth).clamp(0.65, 1.0) : 1.0;
+              final scaled = widget.fontSize * scale;
+              final size = widget.autoScale
+                  ? math.max(scaled, math.min(widget.fontSize, widget.minFontSize))
+                  : widget.fontSize;
+              final opacity = widget.enabled ? widget.opacity.clamp(0.0, 1.0) : 0.25;
+              final colors = switch (widget.color) {
+                final color? => [color],
+                null => PipDanmakuPreview.platformColors,
+              };
+              final count = widget.maxVisible.clamp(1, 20);
+              final lines = [
+                for (var i = 0; i < count; i++)
+                  _Line(
+                    text: '${widget.label} ${i + 1}',
+                    color: colors[i % colors.length].withValues(alpha: colors[i % colors.length].a * opacity),
+                  ),
+              ];
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius: AppRadii.card,
+                    child: CustomPaint(
+                      painter: _PreviewPainter(
+                        clock: _clock,
+                        lines: lines,
+                        fontSize: size,
+                        fontWeight: FontWeight.values[((widget.fontWeight ~/ 100) - 1).clamp(0, 8)],
+                        fontFamily: fontFamily,
+                        fontFamilyFallback: fontFamilyFallback,
+                        stroke: widget.stroke ? widget.strokeWidth : 0,
+                        strokeAlpha: opacity,
+                        speed: widget.speed * scale,
+                        area: widget.area.clamp(0.1, 1.0),
+                        gap: widget.emitInterval.clamp(0.05, 2.0),
+                        fps: widget.fps.clamp(1, 240),
+                        cycle: _cycle,
+                      ),
                     ),
                   ),
-                ),
-                if (!widget.enabled)
-                  Center(
-                    child: DecoratedBox(
-                      decoration: const BoxDecoration(
-                        color: OnVideoColors.dim,
-                        borderRadius: BorderRadius.all(Radius.circular(20)),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        child: Text(
-                          widget.disabledLabel,
-                          style: const TextStyle(color: OnVideoColors.foreground, fontSize: 14),
+                  if (!widget.enabled)
+                    Center(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: OnVideoColors.scrimStrong,
+                          borderRadius: AppRadii.pill,
+                          border: Border.all(color: OnVideoColors.borderSubtle),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: AppSpacing.xs),
+                          child: Text(
+                            widget.disabledLabel,
+                            style: defaultStyle.copyWith(
+                              color: OnVideoColors.foreground,
+                              fontSize: Theme.of(context).textTheme.bodyLarge?.fontSize ?? 14,
+                              fontWeight: FontWeight.w600,
+                              fontFamily: fontFamily,
+                              fontFamilyFallback: fontFamilyFallback,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 @immutable
@@ -221,7 +256,7 @@ final class _Line {
 
 /// Lines enter from the right one [gap] after another and cross at [speed];
 /// each takes the first track (from the top of [area]) whose last line has
-/// moved far enough, so lines never overlap (3.x's preview painter).
+/// moved far enough, so lines never overlap.
 class _PreviewPainter extends CustomPainter {
   new({
     required this.clock,
@@ -229,6 +264,7 @@ class _PreviewPainter extends CustomPainter {
     required this.fontSize,
     required this.fontWeight,
     required this.fontFamily,
+    required this.fontFamilyFallback,
     required this.stroke,
     required this.strokeAlpha,
     required this.speed,
@@ -243,6 +279,7 @@ class _PreviewPainter extends CustomPainter {
   final double fontSize;
   final FontWeight fontWeight;
   final String? fontFamily;
+  final List<String>? fontFamilyFallback;
   final double stroke;
   final double strokeAlpha;
   final double speed;
@@ -264,6 +301,7 @@ class _PreviewPainter extends CustomPainter {
               fontSize: fontSize,
               fontWeight: fontWeight,
               fontFamily: fontFamily,
+              fontFamilyFallback: fontFamilyFallback,
               height: 1.15,
             ),
           ),
@@ -283,6 +321,7 @@ class _PreviewPainter extends CustomPainter {
                     fontSize: fontSize,
                     fontWeight: fontWeight,
                     fontFamily: fontFamily,
+                    fontFamilyFallback: fontFamilyFallback,
                     height: 1.15,
                   ),
                 ),
@@ -333,6 +372,7 @@ class _PreviewPainter extends CustomPainter {
       old.fontSize != fontSize ||
       old.fontWeight != fontWeight ||
       old.fontFamily != fontFamily ||
+      !listEquals(old.fontFamilyFallback, fontFamilyFallback) ||
       old.stroke != stroke ||
       old.strokeAlpha != strokeAlpha ||
       old.speed != speed ||

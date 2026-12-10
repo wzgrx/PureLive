@@ -247,7 +247,7 @@ class TvRoomDialog extends StatelessWidget {
                   if (RoomToolsStore.reference(room) != null)
                     TvButton(
                       key: const ValueKey('tv-room-card-live-open'),
-                      icon: AppIcons.sleepTimer,
+                      icon: TvIcons.liveInterruption,
                       label: i18n('room_live_open_title'),
                       onTap: () => unawaited(
                         showTvRoomAutomation(

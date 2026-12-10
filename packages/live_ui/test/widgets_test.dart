@@ -71,8 +71,8 @@ void main() {
     });
 
     test('the icon font is bundled with this package', () {
-      expect(CustomIcons.search.fontPackage, 'live_ui');
-      expect(File('assets/fonts/CustomIcons.ttf').existsSync(), isTrue);
+      expect(CustomIcons.search, Remix.search_line);
+      expect(AppIcons.search, Remix.search_line);
     });
   });
 
@@ -88,9 +88,9 @@ void main() {
       await tester.pumpWidget(
         _app(Center(child: CountButton(minValue: 0, maxValue: 2, selectedValue: 2, onChanged: values.add))),
       );
-      await tester.tap(find.byIcon(Icons.add_rounded));
+      await tester.tap(find.byIcon(AppIcons.increase));
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.remove_rounded));
+      await tester.tap(find.byIcon(AppIcons.decrease));
       expect(values, [1]);
     });
 
@@ -99,7 +99,7 @@ void main() {
       await tester.pumpWidget(
         _app(Center(child: CountButton(minValue: 0, maxValue: 10, selectedValue: 0, onChanged: values.add))),
       );
-      final gesture = await tester.startGesture(tester.getCenter(find.byIcon(Icons.add_rounded)));
+      final gesture = await tester.startGesture(tester.getCenter(find.byIcon(AppIcons.increase)));
       await tester.pump(kLongPressTimeout + const Duration(milliseconds: 10));
       for (var i = 0; i < 3; i++) {
         await tester.pump(const Duration(milliseconds: 100));
@@ -114,7 +114,7 @@ void main() {
         _app(Center(child: CountButton(minValue: 0, maxValue: 2, selectedValue: 0, onChanged: values.add))),
       );
       values.clear();
-      final hold = await tester.startGesture(tester.getCenter(find.byIcon(Icons.add_rounded)));
+      final hold = await tester.startGesture(tester.getCenter(find.byIcon(AppIcons.increase)));
       await tester.pump(kLongPressTimeout + const Duration(milliseconds: 10));
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 100));
@@ -123,7 +123,7 @@ void main() {
       await tester.pump();
       expect(values, [1, 2]);
       final plus = tester.widget<IconButton>(
-        find.ancestor(of: find.byIcon(Icons.add_rounded), matching: find.byType(IconButton)),
+        find.ancestor(of: find.byIcon(AppIcons.increase), matching: find.byType(IconButton)),
       );
       expect(plus.onPressed, isNull);
     });

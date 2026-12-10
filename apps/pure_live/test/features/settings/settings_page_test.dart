@@ -502,7 +502,7 @@ void main() {
 
       await tester.tap(settingsRow('loading_style'));
       await frames();
-      final keys = LoadingStyles.keys;
+      const keys = LoadingStyles.keys;
       Offset at(int index) => tester.getTopLeft(find.byKey(ValueKey('settings-loading-style-${keys[index]}')));
       expect(at(1).dy, at(0).dy);
       expect(at(2).dy, at(0).dy);
