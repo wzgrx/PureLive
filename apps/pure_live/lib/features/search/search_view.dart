@@ -26,7 +26,6 @@ import 'package:pure_live/shared/rooms/platform_picker.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
 import 'package:pure_live/shared/rooms/room_list_projection.dart';
-import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
 /// Where the WebView2 runtime is downloaded (3.x).
@@ -416,8 +415,10 @@ class _SearchViewState extends ConsumerState<SearchView> {
   Widget build(BuildContext context) {
     final appearance = watchCardAppearance(ref);
     final fontSizes = watchFontSizes(ref);
-    final spacing = watchSetting(ref, Settings.crossAxisSpacing);
-    final mainSpacing = watchSetting(ref, Settings.mainAxisSpacing);
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final padding = roomGridPaddingFor(windowWidth);
+    final spacing = roomGridGapFor(windowWidth, watchSetting(ref, Settings.crossAxisSpacing));
+    final mainSpacing = roomGridGapFor(windowWidth, watchSetting(ref, Settings.mainAxisSpacing));
     final scheme = Theme.of(context).colorScheme;
     return EscapeBack(
       // Esc leaves the page like Back (c1); a Scaffold keeps DismissIntent for drawers.
@@ -438,13 +439,23 @@ class _SearchViewState extends ConsumerState<SearchView> {
               ),
             ],
           );
+          final loadedOrder = roomListOrderOf(ref, RoomListSurface.search);
           final options = SearchOptionsBar(
             model: _model,
             oneLine: oneRow,
+            loadedOrder: loadedOrder,
             onModeChanged: (mode) {
               _dismissedFailures = null;
               _model.setMode(mode, draft: _text.text);
             },
+            onSortChanged: (mode) {
+              _model.setSort(mode);
+              if (loadedOrder != RoomListOrder.legacy) {
+                unawaited(_store.roomListPreferences.setOrder(RoomListSurface.search, RoomListOrder.legacy));
+              }
+            },
+            onLoadedOrderChanged: (order) =>
+                unawaited(_store.roomListPreferences.setOrder(RoomListSurface.search, order)),
             onOpenWebSearch: () => unawaited(_openWebSearch()),
             onOpenScope: () => unawaited(_openScope()),
           );
@@ -456,9 +467,13 @@ class _SearchViewState extends ConsumerState<SearchView> {
             appearance: appearance,
             fontSizes: fontSizes,
           );
+          final fieldScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          final stripHeight = searchPlatformStripHeightFor(context);
+          final barHeight = math.max(kToolbarHeight, math.max(44 * fieldScale.clamp(1.0, 2.0) + 12, stripHeight + 8));
           return Scaffold(
             appBar: AppBar(
               automaticallyImplyLeading: false,
+              toolbarHeight: barHeight,
               titleSpacing: 0,
               title: oneRow
                   ? Row(
@@ -504,7 +519,7 @@ class _SearchViewState extends ConsumerState<SearchView> {
                     ),
                   ),
                 if (_model.pending > 0) SliverToBoxAdapter(child: SearchPendingRow(count: _model.pending)),
-                ..._content(context, geometry, spacing, mainSpacing),
+                ..._content(context, geometry, padding, spacing, mainSpacing),
               ],
             ),
           );
@@ -515,72 +530,82 @@ class _SearchViewState extends ConsumerState<SearchView> {
 
   Widget _field(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final styles = context.textStyles;
     final empty = _text.text.isEmpty;
     OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
-      // Round when focused too (c2; 3.x's theme turned it square).
+      // Pill search field (v6.0 `AppSearchField` contract: minHeight 44, never clips at 2×).
       borderRadius: BorderRadius.circular(24),
       borderSide: BorderSide(color: color, width: width),
     );
-    return TextField(
-      key: const ValueKey('search-field'),
-      controller: _text,
-      focusNode: _focus,
-      autofocus: widget.initialKeyword == null,
-      textInputAction: TextInputAction.search,
-      onSubmitted: (_) => unawaited(_submit()),
-      style: styles.t14,
-      decoration: InputDecoration(
-        hintText: i18n('search_hint'),
-        hintStyle: styles.t14.copyWith(color: scheme.onSurfaceVariant),
-        hintMaxLines: 1,
-        isDense: true,
-        filled: true,
-        fillColor: scheme.surfaceContainerLow,
-        border: border(scheme.outline, 1),
-        enabledBorder: border(scheme.outline, 1),
-        focusedBorder: border(scheme.primary, 2),
-        contentPadding: const EdgeInsets.symmetric(vertical: 14),
-        prefixIcon: IconButton(
-          key: const ValueKey('search-back'),
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(AppIcons.back),
-        ),
-        suffixIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (empty)
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: TextField(
+        key: const ValueKey('search-field'),
+        controller: _text,
+        focusNode: _focus,
+        autofocus: widget.initialKeyword == null,
+        textInputAction: TextInputAction.search,
+        onSubmitted: (_) => unawaited(_submit()),
+        style: styles.t14,
+        decoration: InputDecoration(
+          hintText: i18n('search_hint'),
+          hintStyle: styles.t14.copyWith(color: tokens.inkSecondary),
+          hintMaxLines: 1,
+          isDense: true,
+          filled: true,
+          fillColor: tokens.surface2,
+          border: border(tokens.borderSubtle, 1),
+          enabledBorder: border(tokens.borderSubtle, 1),
+          focusedBorder: border(scheme.primary, 2),
+          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+          prefixIcon: IconButton(
+            key: const ValueKey('search-back'),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: const Icon(AppIcons.back),
+          ),
+          suffixIcon: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (empty)
+                IconButton(
+                  key: const ValueKey('search-paste'),
+                  tooltip: i18n('search_paste'),
+                  onPressed: () => unawaited(_paste()),
+                  icon: const Icon(AppIcons.paste),
+                )
+              else
+                IconButton(
+                  key: const ValueKey('search-clear'),
+                  tooltip: i18n('clear'),
+                  onPressed: () {
+                    _text.clear();
+                    _focus.requestFocus();
+                  },
+                  icon: const Icon(AppIcons.close),
+                ),
               IconButton(
-                key: const ValueKey('search-paste'),
-                tooltip: i18n('search_paste'),
-                onPressed: () => unawaited(_paste()),
-                icon: const Icon(AppIcons.paste),
-              )
-            else
-              IconButton(
-                key: const ValueKey('search-clear'),
-                tooltip: i18n('clear'),
-                onPressed: () {
-                  _text.clear();
-                  _focus.requestFocus();
-                },
-                icon: const Icon(AppIcons.close),
+                key: const ValueKey('search-submit'),
+                tooltip: i18n('search_live'),
+                onPressed: () => unawaited(_submit()),
+                icon: const Icon(AppIcons.submitSearch),
               ),
-            IconButton(
-              key: const ValueKey('search-submit'),
-              tooltip: i18n('search_live'),
-              onPressed: () => unawaited(_submit()),
-              icon: const Icon(AppIcons.submitSearch),
-            ),
-            const SizedBox(width: 4),
-          ],
+              const SizedBox(width: 4),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  List<Widget> _content(BuildContext context, RoomGridGeometry geometry, double spacing, double mainSpacing) {
+  List<Widget> _content(
+    BuildContext context,
+    RoomGridGeometry geometry,
+    double padding,
+    double spacing,
+    double mainSpacing,
+  ) {
     if (!_model.searched) {
       return [
         if (_history.words.isNotEmpty)
@@ -625,24 +650,11 @@ class _SearchViewState extends ConsumerState<SearchView> {
     final rooms = sortRoomList(_model.results, order);
     final anchors = sortLoadedSearchAnchors(_model.anchors, order);
     return [
-      SliverToBoxAdapter(
-        child: Align(
-          alignment: Alignment.centerRight,
-          child: RoomListSortButton(
-            key: const ValueKey('search-sort-loaded'),
-            store: _store,
-            surface: RoomListSurface.search,
-            rooms: () => _model.results,
-            scopeIdentity: () =>
-                (_model.keyword, _model.selected, _model.mode, _model.includeOffline, _model.sort, _model.excluded),
-          ),
-        ),
-      ),
       if (_model.failed.isNotEmpty && !identical(_model.failed, _dismissedFailures))
         SliverToBoxAdapter(child: _failureNote(context)),
       if (_model.mode == SearchMode.rooms)
         SliverPadding(
-          padding: const EdgeInsets.all(roomGridPadding),
+          padding: EdgeInsets.all(padding),
           sliver: SliverGrid.builder(
             gridDelegate: geometry.delegate(spacing: spacing, mainSpacing: mainSpacing),
             itemCount: rooms.length,
@@ -660,17 +672,21 @@ class _SearchViewState extends ConsumerState<SearchView> {
           ),
         )
       else
-        SliverList.builder(
-          itemCount: anchors.length,
-          itemBuilder: (context, index) {
-            final result = anchors[index];
-            return AnchorResultTile(
-              key: ValueKey('anchor-${result.key}'),
-              result: result,
-              platformName: _siteName(result.platform),
-              onTap: () => _openRoom(result.toRoom()),
-            );
-          },
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          sliver: SliverList.separated(
+            itemCount: anchors.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final result = anchors[index];
+              return AnchorResultTile(
+                key: ValueKey('anchor-${result.key}'),
+                result: result,
+                platformName: _siteName(result.platform),
+                onTap: () => _openRoom(result.toRoom()),
+              );
+            },
+          ),
         ),
       SliverToBoxAdapter(child: _footer(context)),
     ];
@@ -700,93 +716,56 @@ class _SearchViewState extends ConsumerState<SearchView> {
       },
   ].join('、');
 
-  /// A quiet note above the results (c9; 3.x's banner named every failed
-  /// platform on each search): how many failed, why overseas ones may,
-  /// which ones on request, and what to do about it.
+  /// Compact [StatusBanner] (`12px` radius, `BR-062`) above results when one or
+  /// more platforms failed.
   Widget _failureNote(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final styles = context.textStyles;
-    final action = TextButton.styleFrom(visualDensity: VisualDensity.compact);
-    return Container(
-      key: const ValueKey('search-failure-banner'),
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      padding: const EdgeInsets.fromLTRB(12, 8, 4, 2),
-      decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Icon(AppIcons.info, size: 18, color: scheme.onSurfaceVariant),
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: Text(_failureText(), style: styles.t13)),
-              IconButton(
-                key: const ValueKey('search-failure-close'),
-                visualDensity: VisualDensity.compact,
-                tooltip: MaterialLocalizations.of(context).closeButtonLabel,
-                onPressed: () => setState(() => _dismissedFailures = _model.failed),
-                icon: const Icon(AppIcons.close, size: 18),
-              ),
-            ],
-          ),
-          if (_failureDetails)
-            Padding(
-              key: const ValueKey('search-failure-names'),
-              padding: const EdgeInsets.fromLTRB(26, 2, 8, 0),
-              child: Text(_failedNames(), style: styles.t12.copyWith(color: scheme.onSurfaceVariant)),
+    final kind = _overseasFailed || _model.hasAuthOrRiskFailure ? StatusBannerKind.warning : StatusBannerKind.info;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        StatusBanner(
+          key: const ValueKey('search-failure-banner'),
+          kind: kind,
+          text: _failureText(),
+          onClose: () => setState(() => _dismissedFailures = _model.failed),
+          actions: [
+            (
+              key: const ValueKey('search-failure-details'),
+              label: i18n(_failureDetails ? 'search_failures_hide' : 'search_failures_details'),
+              onPressed: () => setState(() => _failureDetails = !_failureDetails),
             ),
-          Wrap(
-            children: [
-              TextButton(
-                key: const ValueKey('search-failure-details'),
-                style: action,
-                onPressed: () => setState(() => _failureDetails = !_failureDetails),
-                child: Text(i18n(_failureDetails ? 'search_failures_hide' : 'search_failures_details')),
+            (key: const ValueKey('search-failure-retry'), label: i18n('retry'), onPressed: _retry),
+            if (_overseasFailed)
+              (
+                key: const ValueKey('search-failure-proxy'),
+                label: i18n('search_proxy_settings'),
+                onPressed: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kSettings, arguments: 'network')),
               ),
-              TextButton(
-                key: const ValueKey('search-failure-retry'),
-                style: action,
-                onPressed: _retry,
-                child: Text(i18n('retry')),
+            if (_signInFailed.isNotEmpty)
+              (
+                key: const ValueKey('search-failure-login'),
+                label: i18n('live_play_go_login'),
+                onPressed: () =>
+                    unawaited(_openAccount(_signInFailed.length == 1 ? _signInFailed.single : _model.selectedSite?.id)),
               ),
-              if (_model.selected == 0)
-                TextButton(
-                  key: const ValueKey('search-failure-scope'),
-                  style: action,
-                  onPressed: () => unawaited(_openScope()),
-                  child: Text(i18n('search_scope')),
-                ),
-              if (_overseasFailed)
-                TextButton(
-                  key: const ValueKey('search-failure-proxy'),
-                  style: action,
-                  onPressed: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kSettings, arguments: 'network')),
-                  child: Text(i18n('search_proxy_settings')),
-                ),
-              if (_signInFailed.isNotEmpty)
-                TextButton(
-                  key: const ValueKey('search-failure-login'),
-                  style: action,
-                  onPressed: () => unawaited(
-                    _openAccount(_signInFailed.length == 1 ? _signInFailed.single : _model.selectedSite?.id),
-                  ),
-                  child: Text(i18n('live_play_go_login')),
-                ),
-              if (_model.canOpenWebSearch)
-                TextButton(
-                  key: const ValueKey('search-failure-web'),
-                  style: action,
-                  onPressed: () => unawaited(_openWebSearch()),
-                  child: Text(i18n('continue_web_search')),
-                ),
-            ],
+            if (_model.canOpenWebSearch)
+              (
+                key: const ValueKey('search-failure-web'),
+                label: i18n('continue_web_search'),
+                onPressed: () => unawaited(_openWebSearch()),
+              ),
+          ],
+        ),
+        if (_failureDetails)
+          Padding(
+            key: const ValueKey('search-failure-names'),
+            padding: const EdgeInsets.fromLTRB(24, 4, 16, 0),
+            child: Text(_failedNames(), style: styles.t12.copyWith(color: tokens.inkSecondary)),
           ),
-        ],
-      ),
+      ],
     );
   }
 

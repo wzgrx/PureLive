@@ -132,7 +132,7 @@ class _TagEditorDialogState extends State<TagEditorDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final message = _staleError ?? _saveError;
-    return AppDialog(
+    return AppModalDialog(
       key: const ValueKey('tag-editor'),
       title: i18n(_isEdit ? 'edit_tag' : 'add_tag'),
       busy: _saving,

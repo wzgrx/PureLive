@@ -173,7 +173,7 @@ void main() {
     expect(chosen, 1);
   });
 
-  testWidgets('the page title: a 17-point name over a 12-point line in the variant colour', (tester) async {
+  testWidgets('the page title: canonical 18/w600 title over a 12-point subtitle in secondary ink', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: const LiveTheme().light,
@@ -188,8 +188,7 @@ void main() {
     final scheme = Theme.of(tester.element(find.byType(PageTitle))).colorScheme;
     final title = tester.widget<Text>(find.text('观看记录'));
     final line = tester.widget<Text>(find.text('18 / 50 条'));
-    // PageTitle scales from titleLarge (18 in v6.0) by 17/20 until retired in Wave 1.
-    expect(title.style?.fontSize, closeTo(18 * 17 / 20, 0.01));
+    expect(title.style?.fontSize, 18);
     expect(title.style?.fontWeight, FontWeight.w600);
     expect(line.style?.fontSize, 12);
     expect(line.style?.color, scheme.onSurfaceVariant);

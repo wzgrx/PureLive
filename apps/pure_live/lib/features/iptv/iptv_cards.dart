@@ -113,6 +113,7 @@ class IptvSourceCard extends StatefulWidget {
 
   Widget _build(BuildContext context, GlobalKey<AppMenuButtonState<IptvCardAction>> menu) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final styles = context.textStyles;
     final muted = styles.t12.copyWith(color: scheme.onSurfaceVariant);
     final identity = Row(
@@ -183,9 +184,13 @@ class IptvSourceCard extends StatefulWidget {
       onSecondaryTap: () => unawaited(menu.currentState?.show()),
       child: Container(
         key: ValueKey('iptv-card-$id'),
-        margin: const EdgeInsets.only(bottom: 12),
+        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
         padding: const EdgeInsets.fromLTRB(16, 14, 4, 12),
-        decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(
+          color: tokens.surface,
+          borderRadius: AppRadii.lg,
+          border: Border.all(color: tokens.borderSubtle),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -250,6 +255,7 @@ class _Leading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final background = isGuide ? LiveSemanticColors.warmContainer(scheme.brightness) : scheme.primaryContainer;
     final ink = isGuide ? LiveSemanticColors.onWarmContainer(scheme.brightness) : scheme.onPrimaryContainer;
     return Stack(
@@ -258,7 +264,7 @@ class _Leading extends StatelessWidget {
         Container(
           width: 48,
           height: 48,
-          decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(color: background, borderRadius: AppRadii.md),
           child: Icon(isGuide ? AppIcons.guide : AppIcons.playlist, color: ink),
         ),
         Positioned(
@@ -269,7 +275,7 @@ class _Leading extends StatelessWidget {
             decoration: BoxDecoration(
               color: ink,
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: scheme.surfaceContainerLow, width: 2),
+              border: Border.all(color: tokens.surface, width: 2),
             ),
             child: Text(badge, style: context.textStyles.t11.emphasis.copyWith(color: background, height: 1.25)),
           ),
@@ -348,7 +354,7 @@ class _CardButton extends StatelessWidget {
         backgroundColor: ink.withValues(alpha: 0.08),
         disabledForegroundColor: ink.withValues(alpha: 0.38),
         disabledBackgroundColor: ink.withValues(alpha: 0.04),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
         textStyle: context.textStyles.t14.emphasis,
       ),
       icon: busy
@@ -431,6 +437,7 @@ class IptvStats extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     Widget stat(String key, String value, String label) => Expanded(
       child: Column(
         key: ValueKey(key),
@@ -445,7 +452,11 @@ class IptvStats extends StatelessWidget {
     return Container(
       key: const ValueKey('iptv-stats'),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
-      decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(
+        color: tokens.surface,
+        borderRadius: AppRadii.lg,
+        border: Border.all(color: tokens.borderSubtle),
+      ),
       child: Row(
         children: [
           stat('iptv-stat-playlists', playlists, i18n('iptv_stat_playlists')),
@@ -472,10 +483,15 @@ class IptvSyncProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     return Container(
       key: const ValueKey('iptv-sync-progress'),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(
+        color: tokens.surface,
+        borderRadius: AppRadii.lg,
+        border: Border.all(color: tokens.borderSubtle),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -543,6 +559,7 @@ class IptvStateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final warn = LiveSemanticColors.warning(scheme.brightness);
     final accent = warning ? warn : iconColor ?? scheme.onSurfaceVariant;
     final glyph = leading ?? (icon == null ? null : Icon(icon, size: centered ? 32 : 22, color: accent));
@@ -555,8 +572,9 @@ class IptvStateCard extends StatelessWidget {
             style: context.textStyles.t13.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
           );
     final decoration = BoxDecoration(
-      color: warning ? warn.withValues(alpha: 0.1) : scheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(16),
+      color: warning ? warn.withValues(alpha: 0.1) : tokens.surface,
+      borderRadius: AppRadii.lg,
+      border: Border.all(color: warning ? warn.withValues(alpha: 0.35) : tokens.borderSubtle),
     );
     if (centered) {
       return Container(

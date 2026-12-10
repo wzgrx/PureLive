@@ -767,7 +767,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('未添加标签 1'), findsOneWidget);
       expect(find.text('A 1'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('favorite-tag-@untagged')));
+      final untagged = find.byKey(const ValueKey('favorite-tag-@untagged'));
+      await tester.ensureVisible(untagged);
+      await tester.pumpAndSettle();
+      await tester.tap(untagged);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('douyu:1')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('favorite-select-rooms')));
@@ -782,7 +785,10 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
       await tester.pumpAndSettle();
       expect(find.text('已选择 1 个房间'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('favorite-tag-all')));
+      final tagAll = find.byKey(const ValueKey('favorite-tag-all'));
+      await tester.ensureVisible(tagAll);
+      await tester.pumpAndSettle();
+      await tester.tap(tagAll);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('favorite-select-all')));
       await tester.pump();
@@ -846,8 +852,8 @@ void main() {
     });
 
     testWidgets('desktop automatic pages fill the window and follow its size', (tester) async {
-      final follows = [for (var i = 0; i < 30; i++) room('douyu', '$i', nick: '主播$i', status: LiveStatus.live)];
-      final details = {for (var i = 0; i < 30; i++) '$i': follows[i]};
+      final follows = [for (var i = 0; i < 50; i++) room('douyu', '$i', nick: '主播$i', status: LiveStatus.live)];
+      final details = {for (var i = 0; i < 50; i++) '$i': follows[i]};
       final (services, _, _) = await pumpPage(tester, follows: follows, details: details, width: 900);
       final pagerSize = find.byKey(const ValueKey('pager-size'));
       expect(find.descendant(of: pagerSize, matching: find.text('自动')), findsOneWidget);
@@ -929,7 +935,10 @@ void main() {
       // A platform without live follows offers its offline ones.
       await tester.tap(find.textContaining(i18n('online_room_title')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(i18n('site_huya')));
+      final huya = find.text(i18n('site_huya'));
+      await tester.ensureVisible(huya);
+      await tester.pumpAndSettle();
+      await tester.tap(huya);
       await tester.pumpAndSettle();
       expect(find.text(i18n('favorite_show_offline')), findsOneWidget);
       await tester.tap(find.text(i18n('favorite_show_offline')));
@@ -1080,11 +1089,17 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('favorite-tag-strip')), findsOneWidget);
-      await tester.tap(find.text('常看 1'));
+      final tagChip = find.text('常看 1');
+      await tester.ensureVisible(tagChip);
+      await tester.pumpAndSettle();
+      await tester.tap(tagChip);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('douyu:1')), findsOneWidget);
       expect(find.byKey(const ValueKey('douyu:2')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('favorite-tag-all')));
+      final allTagChip = find.byKey(const ValueKey('favorite-tag-all'));
+      await tester.ensureVisible(allTagChip);
+      await tester.pumpAndSettle();
+      await tester.tap(allTagChip);
       await tester.pumpAndSettle();
       expect(controller.tagId, allTags);
 
@@ -1253,6 +1268,41 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(withoutOrphan('可以左右滑动切换平台，或下拉刷新')), findsOneWidget);
       expect(controller.group, FollowGroup.replay);
+      await tester.runAsync(services.close);
+    });
+
+    testWidgets('Wave 1 QA: compact select button keeps brand-blue ink and yields strip width at 2x scale', (
+      tester,
+    ) async {
+      final (services, _, _) = await pumpPage(
+        tester,
+        width: 390,
+        follows: [room('douyu', '1', nick: '甲', status: LiveStatus.live)],
+        details: {'1': room('douyu', '1', status: LiveStatus.live)},
+      );
+      final selectFinder = find.byKey(const ValueKey('favorite-select-rooms'));
+      final scheme = Theme.of(tester.element(selectFinder)).colorScheme;
+      final compactButton = tester.widget<TextButton>(selectFinder);
+      expect(compactButton.style?.foregroundColor?.resolve({}), scheme.primary);
+      expect(tester.widget<Text>(find.descendant(of: selectFinder, matching: find.byType(Text))).style, isNull);
+      expect(tester.getSize(selectFinder).shortestSide, greaterThanOrEqualTo(kMinInteractiveDimension));
+
+      // At 2.0x text scale on 390px phone, fall back to compact brand-blue IconButton
+      // so the platform/tag strip keeps generous horizontal width.
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+
+      final iconButton = tester.widget<IconButton>(selectFinder);
+      expect(iconButton.color, scheme.primary);
+      expect(iconButton.tooltip, i18n('favorite_select_rooms'));
+      expect(tester.getSize(selectFinder).shortestSide, greaterThanOrEqualTo(kMinInteractiveDimension));
+      final scrollView = find.descendant(
+        of: find.byKey(const ValueKey('favorite-tag-strip')),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(tester.getSize(scrollView).width, greaterThanOrEqualTo(180));
+      expect(tester.takeException(), isNull);
       await tester.runAsync(services.close);
     });
   });

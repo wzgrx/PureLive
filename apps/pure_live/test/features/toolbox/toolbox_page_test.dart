@@ -254,12 +254,21 @@ void main() {
     );
     expect(find.text('链接跳转'), findsOneWidget);
     expect(find.text('获取直链'), findsOneWidget);
-    // c4: the supported list is its own card under it, folded.
+    // c4 & BR-094: Link Parser leads on top, supported list directly under it,
+    // then grouped utility rows with distinct Remix icons.
     final supported = tester.getRect(find.byKey(const ValueKey('toolbox-supported')));
     expect(supported.top, greaterThan(card.bottom));
     expect(find.text('支持解析列表'), findsOneWidget);
     expect(find.textContaining(RegExp(r'^共 \d+ 个平台$')), findsOneWidget);
     expect(find.byKey(const ValueKey('toolbox-platform-douyu')), findsNothing);
+    final utilityGroup = find.byKey(const ValueKey('toolbox-utilities'));
+    expect(utilityGroup, findsOneWidget);
+    expect(tester.getRect(utilityGroup).top, greaterThanOrEqualTo(supported.bottom));
+    final utilityIcons = [
+      for (final key in ['toolbox-video-catalog', 'toolbox-huya-archives', 'toolbox-douyu-vod', 'toolbox-automation'])
+        tester.widget<SettingsLinkRow>(find.byKey(ValueKey(key))).icon,
+    ];
+    expect(utilityIcons.toSet(), hasLength(4), reason: 'BR-094: each utility row uses a distinct Remix icon');
     // 393 wide: the content fills the width less the gutters.
     expect(card.left, 16);
     expect(card.width, 420 - 32);

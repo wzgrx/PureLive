@@ -5,8 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/background/custom_background.dart';
 import 'package:pure_live/shared/navigation/home_menu.dart';
 import 'package:pure_live/shared/navigation/home_menu_button.dart';
@@ -14,10 +17,10 @@ import 'package:pure_live/shared/navigation/home_menu_button.dart';
 /// The phone layout (3.x `HomeMobileView`): the page and a bottom bar; the
 /// bar is hidden with one destination.
 ///
-/// With [glass] (A01.5, A01.6) the bar floats over the page as a capsule
-/// of liquid glass ([LiquidGlassBar]), the page scrolling on under it;
-/// [glassBlur] off, the glass is a plain tint; [frost] (A01.8) is how
-/// frosted it is. [compact] (V02.11) lowers either bar.
+/// With [glass] (A01.5, A01.6) the bar floats over the page as a frosted
+/// capsule ([LiquidGlassBar]) backed by a subtle bottom fade mask and extra
+/// scroll inset so cards and CTAs never smear beneath it. [compact] (V02.11)
+/// lowers either bar.
 class HomeMobileView extends StatelessWidget {
   /// Creates the layout.
   const new({
@@ -46,7 +49,7 @@ class HomeMobileView extends StatelessWidget {
   /// The page.
   final Widget body;
 
-  /// The bar is liquid glass.
+  /// The bar is frosted glass.
   final bool glass;
 
   /// The glass blurs the page behind it.
@@ -84,7 +87,7 @@ class HomeMobileView extends StatelessWidget {
             key: ValueKey('home-nav-${menu.id}'),
             icon: Icon(menu.icon),
             selectedIcon: Icon(menu.selectedIcon),
-            label: i18n(menu.titleKey),
+            label: i18n(menu.shortTitleKey),
           ),
       ],
     );
@@ -104,6 +107,8 @@ class HomeMobileView extends StatelessWidget {
       safeBottom: MediaQuery.viewPaddingOf(context).bottom,
       ios: defaultTargetPlatform == TargetPlatform.iOS,
     );
+    final background = CustomBackgroundFrame.activeOf(context);
+    final canvasColor = Theme.of(context).scaffoldBackgroundColor;
     return Scaffold(
       extendBody: true,
       bottomNavigationBar: hidden
@@ -116,8 +121,6 @@ class HomeMobileView extends StatelessWidget {
                 child: SizedBox(
                   height: barHeight,
                   width: GlassMetrics.barMaxWidth,
-                  // A01.6: refraction and the drop where the shader runs, frosted
-                  // glass elsewhere, a plain tint on a phone with little memory.
                   child: LiquidGlassBar(
                     height: barHeight,
                     frost: frost,
@@ -132,47 +135,87 @@ class HomeMobileView extends StatelessWidget {
                           key: ValueKey('home-nav-${menu.id}'),
                           icon: menu.icon,
                           selectedIcon: menu.selectedIcon,
-                          label: i18n(menu.titleKey),
+                          label: i18n(menu.shortTitleKey),
                         ),
                     ],
                   ),
                 ),
               ),
             ),
-      body: GlassBarInset(inset: hidden ? 0 : gap + barHeight, child: content),
+      body: GlassBarInset(
+        inset: hidden ? 0 : gap + barHeight + AppSpacing.sm,
+        child: Stack(
+          children: [
+            Positioned.fill(child: content),
+            if (!hidden)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: gap + barHeight + AppSpacing.lg,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    key: const ValueKey('home-glass-bottom-mask'),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          canvasColor.withValues(alpha: 0),
+                          canvasColor.withValues(alpha: background ? 0.52 : 0.92),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
 
-/// Sizes of the side rail (docs/A-界面设计/A06-首页和全局/A06.2-宽屏首页, Material 3's rail).
+/// Sizes of the collapsible side rail (BR-015, BR-021, BR-022).
 abstract final class HomeRailMetrics {
-  /// The rail's width.
-  static const double width = 80;
+  /// The collapsed rail width (88 px fits ZH/EN labels with zero truncation).
+  static const double width = 88;
 
-  /// The menu button's row: the 48 button with 12 above and 8 below.
-  static const double menuHeight = 68;
+  /// The expanded drawer-rail width.
+  static const double expandedWidth = 208;
 
-  /// A tool button's row: the 48 button, its name and 6 below.
-  static const double toolHeight = 66;
+  /// The toggle button row height.
+  static const double menuHeight = 56;
 
-  /// The line between the tools and the destinations.
+  /// A collapsed tool button row height.
+  static const double toolHeight = 64;
+
+  /// The divider row height between primary destinations and utility tools.
   static const double separatorHeight = 21;
 
-  /// A destination: the 56 × 32 indicator, its name, 4 above and 12 below.
+  /// A collapsed primary destination row height.
   static const double destinationHeight = 68;
 }
 
-/// The tablet and desktop layout (3.x `HomeTabletView`): a side rail with
-/// the menu, the tool buttons with their names (search, watch history, link
-/// parser, multi-view), a short line, then the destinations, the recording
-/// centre among them (U.3b c2–c5); a vertical line; the page.
+/// The tablet and desktop layout (BR-015, BR-021, BR-022): a right-side-up
+/// collapsible side rail (`88 px` collapsed / `208 px` expanded) with:
+/// 1. The 4 primary destinations at the top,
+/// 2. Utility tools below a hairline divider,
+/// 3. Settings pinned directly at the bottom (retiring the top-left `☰` popup).
 ///
-/// The whole rail scrolls in short windows, as in 3.x. Every entry shares
-/// one drag area, including the destinations, rather than leaving only a
-/// small tool viewport above fixed destinations.
-class HomeTabletView extends ConsumerWidget {
+/// Top status-bar padding is applied inside each tab's `AppBar` rather than an
+/// outer `SafeArea` around the body, so `CustomBackgroundFrame` spans edge-to-edge
+/// cleanly on tablets.
+class HomeTabletView extends ConsumerStatefulWidget {
   /// Creates the layout.
-  const new({required this.menus, required this.selected, required this.onSelected, required this.body, super.key});
+  const new({
+    required this.menus,
+    required this.selected,
+    required this.onSelected,
+    required this.body,
+    this.initialExpanded = false,
+    super.key,
+  });
 
   /// The destinations.
   final List<HomeMenu> menus;
@@ -186,46 +229,122 @@ class HomeTabletView extends ConsumerWidget {
   /// The page.
   final Widget body;
 
+  /// Whether the rail opens expanded.
+  final bool initialExpanded;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeTabletView> createState() => _HomeTabletViewState();
+}
+
+class _HomeTabletViewState extends ConsumerState<HomeTabletView> {
+  late bool _expanded = widget.initialExpanded;
+
+  void _toggleExpanded() => setState(() => _expanded = !_expanded);
+
+  @override
+  Widget build(BuildContext context) {
     final multiView = watchSetting(ref, Settings.enableMultiView);
+    final newWindow = DesktopWindow.canOpenNewWindow && watchSetting(ref, Settings.enableNewWindowPlay);
     final desktopLabels = watchSetting(ref, Settings.desktopNavigationLabels);
+    final mobileLabels = watchSetting(ref, Settings.mobileNavigationLabels);
     final mobile = defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
-    final showLabels = mobile || desktopLabels;
-    final scheme = Theme.of(context).colorScheme;
-    final top = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Padding(padding: EdgeInsets.fromLTRB(12, 12, 12, 8), child: MenuButton()),
-        for (final action in homeActions(multiView: multiView))
-          _RailTool(
-            key: ValueKey('home-rail-${action.name}'),
-            icon: action.icon,
-            label: i18n(action.labelKey),
-            onTap: () => unawaited(action.run()),
-            showLabels: showLabels,
-          ),
-      ],
-    );
+    final showLabels = _expanded || (mobile ? mobileLabels : desktopLabels);
+    final tokens = LiveColorTokens.of(context);
+    final background = CustomBackgroundFrame.activeOf(context);
+    final disableMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final railWidth = _expanded ? HomeRailMetrics.expandedWidth : HomeRailMetrics.width;
+
+    final toggle = _RailToggle(expanded: _expanded, onTap: _toggleExpanded);
+
     final destinations = [
-      for (final menu in menus)
+      for (final menu in widget.menus)
         _RailDestination(
           key: ValueKey('home-nav-${menu.id}'),
           menu: menu,
-          selected: menu == selected,
-          onTap: () => onSelected(menu),
+          selected: menu == widget.selected,
+          onTap: () => widget.onSelected(menu),
           showLabels: showLabels,
+          expanded: _expanded,
         ),
     ];
+
     final separator = Container(
       key: const ValueKey('home-rail-separator'),
-      width: 40,
+      width: _expanded ? HomeRailMetrics.expandedWidth - AppSpacing.xl : 44,
       height: 1,
-      margin: const EdgeInsets.only(top: 6, bottom: 14),
-      color: scheme.outlineVariant,
+      margin: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      color: tokens.borderSubtle,
     );
-    final rail = _HomeRailScroll(child: Column(children: [top, separator, ...destinations]));
-    final background = CustomBackgroundFrame.activeOf(context);
+
+    final tools = [
+      for (final action in homeActions(multiView: multiView))
+        _RailTool(
+          key: ValueKey('home-rail-${action.name}'),
+          icon: action.icon,
+          label: i18n(_expanded ? action.labelKey : action.shortLabelKey),
+          tooltip: i18n(action.labelKey),
+          onTap: () => unawaited(action.run()),
+          showLabels: showLabels,
+          expanded: _expanded,
+        ),
+      _RailTool(
+        key: const ValueKey('home-rail-replay'),
+        icon: AppIcons.vodCatalog,
+        label: i18n('replay_title'),
+        tooltip: i18n('replay_title'),
+        onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kReplayArchives)),
+        showLabels: showLabels,
+        expanded: _expanded,
+      ),
+      if (newWindow)
+        _RailTool(
+          key: const ValueKey('home-menu-newWindow'),
+          icon: AppIcons.newPlayerWindow,
+          label: i18n('open_new_window'),
+          tooltip: i18n('open_new_window'),
+          onTap: () => unawaited(DesktopWindow.openNewWindow()),
+          showLabels: showLabels,
+          expanded: _expanded,
+        ),
+    ];
+
+    final settingsFooter = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: _expanded ? HomeRailMetrics.expandedWidth - AppSpacing.xl : 44,
+          height: 1,
+          margin: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+          color: tokens.borderSubtle,
+        ),
+        _RailTool(
+          key: const ValueKey('home-rail-settings'),
+          icon: AppIcons.settings,
+          label: i18n('settings_title'),
+          tooltip: i18n('settings_title'),
+          onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kSettings)),
+          showLabels: showLabels,
+          expanded: _expanded,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+      ],
+    );
+
+    final rail = _HomeRailScroll(
+      top: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: AppSpacing.xs),
+          toggle,
+          const SizedBox(height: AppSpacing.xxs),
+          ...destinations,
+          separator,
+          ...tools,
+        ],
+      ),
+      bottom: settingsFooter,
+    );
+
     return Scaffold(
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -239,27 +358,35 @@ class HomeTabletView extends ConsumerWidget {
               child: PrimaryScrollController.none(
                 child: Material(
                   key: const ValueKey('home-rail'),
-                  color: background ? OnVideoColors.clear : scheme.surface,
-                  child: SizedBox(
-                    width: HomeRailMetrics.width,
+                  color: background ? OnVideoColors.clear : tokens.surface,
+                  child: AnimatedContainer(
+                    duration: disableMotion ? Duration.zero : AppDurations.fast,
+                    curve: AppCurves.standard,
+                    width: railWidth,
                     child: FocusTraversalGroup(child: rail),
                   ),
                 ),
               ),
             ),
           ),
-          const VerticalDivider(width: 1),
-          Expanded(child: SafeArea(left: false, child: body)),
+          VerticalDivider(width: 1, thickness: 1, color: tokens.borderSubtle),
+          // Let each tab's AppBar consume top status-bar padding internally so
+          // custom backgrounds never bleed as a strip above the AppBar (BR-015).
+          Expanded(child: SafeArea(left: false, top: false, child: widget.body)),
         ],
       ),
     );
   }
 }
 
-/// One owned controller connects desktop thumb gestures to this rail only.
+/// One owned controller connects desktop thumb gestures to this rail only,
+/// keeping the Settings footer pinned to the bottom when height allows while
+/// scrolling smoothly as a single column in short windows.
 class _HomeRailScroll extends StatefulWidget {
-  const new({required this.child});
-  final Widget child;
+  const new({required this.top, required this.bottom});
+
+  final Widget top;
+  final Widget bottom;
 
   @override
   State<_HomeRailScroll> createState() => _HomeRailScrollState();
@@ -275,9 +402,18 @@ class _HomeRailScrollState extends State<_HomeRailScroll> {
   }
 
   @override
-  Widget build(BuildContext context) => Scrollbar(
-    controller: _scroll,
-    child: SingleChildScrollView(controller: _scroll, primary: false, child: widget.child),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Scrollbar(
+      controller: _scroll,
+      child: SingleChildScrollView(
+        controller: _scroll,
+        primary: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [widget.top, widget.bottom]),
+        ),
+      ),
+    ),
   );
 }
 
@@ -286,11 +422,19 @@ class _HomeRailScrollState extends State<_HomeRailScroll> {
 typedef _RailState = ({Color? layer, bool focused});
 
 /// Hover, focus (keyboard only) and press of a rail item, drawn by the item
-/// on its indicator rather than over the whole cell (Material 3's rail).
+/// on its indicator rather than over the whole cell.
 class _RailItem extends StatefulWidget {
-  const new({required this.label, required this.onTap, required this.builder, this.selected, this.showTooltip = false});
+  const new({
+    required this.label,
+    required this.onTap,
+    required this.builder,
+    this.tooltip,
+    this.selected,
+    this.showTooltip = false,
+  });
 
   final String label;
+  final String? tooltip;
   final VoidCallback onTap;
   final bool? selected;
   final bool showTooltip;
@@ -314,11 +458,11 @@ class _RailItemState extends State<_RailItem> {
     final keyboard = _focused && FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     final layer = _pressed || keyboard
         ? scheme.onSurface.withValues(alpha: 0.1)
-        : (_hovered ? scheme.onSurface.withValues(alpha: 0.08) : null);
+        : (_hovered ? scheme.onSurface.withValues(alpha: 0.06) : null);
     final item = Semantics(
       button: true,
       selected: widget.selected,
-      label: widget.label,
+      label: widget.tooltip ?? widget.label,
       excludeSemantics: true,
       child: InkWell(
         onTap: widget.onTap,
@@ -330,58 +474,141 @@ class _RailItemState extends State<_RailItem> {
         child: widget.builder(context, (layer: layer, focused: keyboard)),
       ),
     );
-    return widget.showTooltip ? Tooltip(message: widget.label, excludeFromSemantics: true, child: item) : item;
+    return widget.showTooltip
+        ? Tooltip(message: widget.tooltip ?? widget.label, excludeFromSemantics: true, child: item)
+        : item;
   }
 }
 
-/// The text of a rail item: 12 points, one line, 16 high (taller when the
-/// system font is larger).
-Widget _railLabel(BuildContext context, String label, {required Color color, FontWeight? weight}) => Text(
-  label,
-  maxLines: 1,
-  overflow: TextOverflow.ellipsis,
-  style: context.textStyles.t12.copyWith(color: color, fontWeight: weight, height: 16 / 12),
-);
+/// Collapse / expand toggle at the top of the side rail.
+class _RailToggle extends StatelessWidget {
+  const new({required this.expanded, required this.onTap});
 
-/// A tool button of the rail: a round 48 button with its name under it
-/// (U.3b c2; 3.x showed the name only on hover or a long press).
-class _RailTool extends StatelessWidget {
-  const new({required this.icon, required this.label, required this.onTap, this.showLabels = true, super.key});
-
-  final IconData icon;
-  final String label;
+  final bool expanded;
   final VoidCallback onTap;
-  final bool showLabels;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
+    final label = i18n(expanded ? 'room_tags_collapse' : 'live_play_details_expand');
+    return Align(
+      alignment: expanded ? AlignmentDirectional.centerStart : Alignment.center,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: expanded ? AppSpacing.sm : AppSpacing.xs),
+        child: _RailItem(
+          label: label,
+          tooltip: label,
+          showTooltip: true,
+          onTap: onTap,
+          builder: (context, state) => Container(
+            key: const ValueKey('home-rail-toggle'),
+            width: kMinInteractiveDimension,
+            height: kMinInteractiveDimension,
+            decoration: BoxDecoration(
+              color: state.layer,
+              borderRadius: AppRadii.md,
+              border: state.focused ? Border.all(color: tokens.focus, width: 2) : null,
+            ),
+            child: Icon(AppIcons.chatColumn, size: 20, color: tokens.inkSecondary),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Collapsed rail caption label: 12 pt, single line, horizontal padding so
+/// labels stay centered and crisp inside the 88 px rail.
+Widget _railLabel(BuildContext context, String label, {required Color color, FontWeight? weight}) => Padding(
+  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
+  child: Text(
+    label,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    textAlign: TextAlign.center,
+    style: context.textStyles.t12.copyWith(color: color, fontWeight: weight),
+  ),
+);
+
+/// A utility tool button in the rail's lower section or bottom footer.
+class _RailTool extends StatelessWidget {
+  const new({
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.onTap,
+    this.showLabels = true,
+    this.expanded = false,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool showLabels;
+  final bool expanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = LiveColorTokens.of(context);
+    if (expanded) {
+      return _RailItem(
+        label: label,
+        tooltip: tooltip,
+        onTap: onTap,
+        builder: (context, state) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
+          child: Container(
+            height: kMinInteractiveDimension,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: state.layer,
+              borderRadius: AppRadii.md,
+              border: state.focused ? Border.all(color: tokens.focus, width: 2) : null,
+            ),
+            child: Row(
+              children: [
+                Icon(icon, size: 20, color: tokens.inkSecondary),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textStyles.t14.copyWith(color: tokens.ink),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return _RailItem(
       label: label,
+      tooltip: tooltip,
       onTap: onTap,
-      showTooltip: !showLabels,
+      showTooltip: !showLabels || tooltip != label,
       builder: (context, state) => ConstrainedBox(
-        constraints: const BoxConstraints.tightFor(width: HomeRailMetrics.width),
+        constraints: const BoxConstraints(minWidth: HomeRailMetrics.width, minHeight: kMinInteractiveDimension),
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
                 width: kMinInteractiveDimension,
-                height: kMinInteractiveDimension,
+                height: showLabels ? 40 : kMinInteractiveDimension,
                 decoration: BoxDecoration(
                   color: state.layer,
-                  shape: BoxShape.circle,
-                  border: state.focused ? Border.all(color: scheme.primary, width: 2) : null,
+                  borderRadius: AppRadii.md,
+                  border: state.focused ? Border.all(color: tokens.focus, width: 2) : null,
                 ),
-                child: Icon(icon, color: scheme.onSurfaceVariant),
+                child: Icon(icon, size: 20, color: tokens.inkSecondary),
               ),
-              if (showLabels)
-                Transform.translate(
-                  offset: const Offset(0, -4),
-                  child: _railLabel(context, label, color: scheme.onSurfaceVariant),
-                ),
+              if (showLabels) ...[const SizedBox(height: 2), _railLabel(context, label, color: tokens.inkSecondary)],
             ],
           ),
         ),
@@ -390,56 +617,117 @@ class _RailTool extends StatelessWidget {
   }
 }
 
-/// A destination of the rail, as Material 3 draws it: the icon in a 56 × 32
-/// indicator (filled when selected) and the name under it.
+/// A primary destination at the top of the rail.
 class _RailDestination extends StatelessWidget {
-  const new({required this.menu, required this.selected, required this.onTap, this.showLabels = true, super.key});
+  const new({
+    required this.menu,
+    required this.selected,
+    required this.onTap,
+    this.showLabels = true,
+    this.expanded = false,
+    super.key,
+  });
 
   final HomeMenu menu;
   final bool selected;
   final VoidCallback onTap;
   final bool showLabels;
+  final bool expanded;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final label = i18n(menu.titleKey);
+    final tokens = LiveColorTokens.of(context);
+    final disableMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final label = i18n(expanded ? menu.titleKey : menu.shortTitleKey);
+    final fullLabel = i18n(menu.titleKey);
+    final activeBg = tokens.brandSoft;
+    final activeIcon = scheme.primary;
+    if (expanded) {
+      return _RailItem(
+        label: label,
+        tooltip: fullLabel,
+        selected: selected,
+        onTap: onTap,
+        builder: (context, state) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
+          child: AnimatedContainer(
+            duration: disableMotion ? Duration.zero : AppDurations.fast,
+            curve: AppCurves.standard,
+            height: kMinInteractiveDimension,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: selected ? activeBg : null,
+              borderRadius: AppRadii.md,
+              border: state.focused ? Border.all(color: tokens.focus, width: 2) : null,
+            ),
+            foregroundDecoration: state.layer == null
+                ? null
+                : BoxDecoration(color: state.layer, borderRadius: AppRadii.md),
+            child: Row(
+              children: [
+                Icon(
+                  selected ? menu.selectedIcon : menu.icon,
+                  size: 22,
+                  color: selected ? activeIcon : tokens.inkSecondary,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textStyles.t14.copyWith(
+                      color: tokens.ink,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return _RailItem(
       label: label,
+      tooltip: fullLabel,
       selected: selected,
       showTooltip: !showLabels,
       onTap: onTap,
       builder: (context, state) => ConstrainedBox(
-        constraints: const BoxConstraints.tightFor(width: HomeRailMetrics.width),
+        constraints: const BoxConstraints(minWidth: HomeRailMetrics.width, minHeight: kMinInteractiveDimension),
         child: Padding(
-          padding: const EdgeInsets.only(top: 4, bottom: 12),
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                curve: Curves.easeOut,
+                duration: disableMotion ? Duration.zero : AppDurations.fast,
+                curve: AppCurves.standard,
                 width: 56,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: selected ? scheme.secondaryContainer : null,
-                  borderRadius: BorderRadius.circular(16),
-                  border: state.focused ? Border.all(color: scheme.primary, width: 2) : null,
+                  color: selected ? activeBg : null,
+                  borderRadius: AppRadii.lg,
+                  border: state.focused ? Border.all(color: tokens.focus, width: 2) : null,
                 ),
                 foregroundDecoration: state.layer == null
                     ? null
-                    : BoxDecoration(color: state.layer, borderRadius: BorderRadius.circular(16)),
+                    : BoxDecoration(color: state.layer, borderRadius: AppRadii.lg),
                 child: Icon(
                   selected ? menu.selectedIcon : menu.icon,
-                  color: selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant,
+                  size: 22,
+                  color: selected ? activeIcon : tokens.inkSecondary,
                 ),
               ),
               if (showLabels) ...[
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpacing.xxs),
                 _railLabel(
                   context,
                   label,
-                  color: scheme.onSurface,
+                  color: selected ? tokens.ink : tokens.inkSecondary,
                   weight: selected ? FontWeight.w600 : FontWeight.w400,
                 ),
               ],

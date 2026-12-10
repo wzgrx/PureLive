@@ -3,7 +3,11 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_net/live_net.dart';
+import 'package:live_ui/live_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/intake/clipboard_rooms.dart';
+import 'package:pure_live/app/intake/text_input.dart';
+import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/links/input_intake.dart';
 import 'package:pure_live/shared/rooms/room_prompt.dart';
 import 'package:pure_live/shared/rooms/share_code.dart';
@@ -226,5 +230,65 @@ void main() {
     addTearDown(watcher.dispose);
     await watcher.check();
     expect(handled, 0);
+  });
+
+  testWidgets('BR-135: clipboard link action picker uses AppModalDialog + DialogOptionRow with hairline dividers', (
+    tester,
+  ) async {
+    final services = (await tester.runAsync(testServices))!;
+    addTearDown(() => tester.runAsync(services.close));
+    await tester.runAsync(() async => currentStrings = await loadStrings());
+    final openedExternal = <Uri>[];
+    late BuildContext dialogContext;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: const LiveTheme().light,
+        home: Builder(
+          builder: (context) {
+            dialogContext = context;
+            return const Scaffold(body: SizedBox.shrink());
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final intake = createTextInputIntake(
+      services: services,
+      context: dialogContext,
+      openRoom: (_) async {},
+      notify: (_) {},
+      openExternal: (uri) async {
+        openedExternal.add(uri);
+        return true;
+      },
+    );
+    addTearDown(intake.dispose);
+
+    final pending = intake.submit('https://example.com/stream');
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('text-input-actions')), findsOneWidget);
+    expect(find.byType(AppModalDialog), findsOneWidget);
+    expect(find.byType(DialogOptionRow), findsNWidgets(5));
+    expect(find.byType(ListTile), findsNothing);
+    // 4 hairline dividers between the 5 rows (plus AppModalDialog section dividers).
+    final rowDividers = find.byWidgetPredicate((w) => w is Divider && w.key == null);
+    expect(rowDividers, findsNWidgets(4));
+
+    await tester.tap(find.byKey(const ValueKey('text-input-action-browser')));
+    await tester.pumpAndSettle();
+    expect(await pending, isTrue);
+    expect(openedExternal, [Uri.parse('https://example.com/stream')]);
+
+    // offerClipboardLink uses AppModalDialog with 12 px buttons too.
+    final offered = offerClipboardLink(dialogContext);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('clipboard-link-prompt')), findsOneWidget);
+    expect(find.byType(AppModalDialog), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('clipboard-link-open')));
+    await tester.pumpAndSettle();
+    expect(await offered, isTrue);
   });
 }

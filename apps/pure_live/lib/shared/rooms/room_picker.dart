@@ -188,6 +188,8 @@ class RoomPicker extends ConsumerStatefulWidget {
     this.batchActionsBuilder,
     this.nativeScrolling = false,
     this.showHiddenSelectionCount = false,
+    this.shrinkWrap = false,
+    this.onCancel,
     super.key,
   });
 
@@ -238,6 +240,13 @@ class RoomPicker extends ConsumerStatefulWidget {
 
   /// Explicit organizers explain selections retained outside the literal filter.
   final bool showHiddenSelectionCount;
+
+  /// Shrink-wraps short room lists up to the incoming max height (BR-122).
+  final bool shrinkWrap;
+
+  /// Optional cancel callback folded into the unified batch footer (eliminates
+  /// double footers when hosted in an [AppModalDialog]).
+  final VoidCallback? onCancel;
 
   @override
   ConsumerState<RoomPicker> createState() => _RoomPickerState();
@@ -359,6 +368,7 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
       onSelected: (_) => _select(source),
     );
     final picker = Column(
+      mainAxisSize: widget.shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ?widget.header,
@@ -377,11 +387,11 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
                   filled: true,
                   fillColor: scheme.surfaceContainerLow,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppRadii.input,
                     borderSide: BorderSide(color: scheme.outlineVariant),
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppRadii.input,
                     borderSide: BorderSide(color: scheme.outlineVariant),
                   ),
                 ),
@@ -406,7 +416,8 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
                 ],
               ),
         ),
-        Expanded(
+        Flexible(
+          fit: widget.shrinkWrap ? FlexFit.loose : FlexFit.tight,
           child: StreamBuilder<List<LiveRoom>>(
             key: ValueKey(_source),
             stream: _rooms,
@@ -437,6 +448,7 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
               Widget withHidden(Widget child) => !widget.showHiddenSelectionCount || hidden == 0
                   ? child
                   : Column(
+                      mainAxisSize: widget.shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
                       children: [
                         Padding(
                           padding: const EdgeInsets.all(8),
@@ -449,7 +461,7 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
                             ),
                           ),
                         ),
-                        Expanded(child: child),
+                        Flexible(fit: widget.shrinkWrap ? FlexFit.loose : FlexFit.tight, child: child),
                       ],
                     );
               if (rooms.isEmpty) {
@@ -467,7 +479,8 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
                   widget.listBuilder?.call(context, rooms, Set.unmodifiable(_selected.keys), _toggle) ??
                   ListView.builder(
                     key: ValueKey('${widget.keyPrefix}-picker-list'),
-                    padding: const EdgeInsets.only(bottom: 16),
+                    shrinkWrap: widget.shrinkWrap,
+                    padding: EdgeInsets.only(bottom: widget.shrinkWrap ? AppSpacing.xs : 16),
                     itemExtent: _RoomTile.extent(context),
                     itemCount: rooms.length,
                     itemBuilder: (context, index) {
@@ -483,8 +496,9 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
                   );
               return withHidden(
                 Column(
+                  mainAxisSize: widget.shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
                   children: [
-                    Expanded(child: list),
+                    Flexible(fit: widget.shrinkWrap ? FlexFit.loose : FlexFit.tight, child: list),
                     if (_batch && widget.batchActionsBuilder == null)
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -529,12 +543,16 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
             () => _invert(_visibleRooms),
           ),
         if (_batch && widget.batchActionsBuilder == null)
-          Padding(
-            padding: const EdgeInsets.all(12),
+          Container(
+            padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.sm),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: LiveColorTokens.of(context).borderSubtle)),
+            ),
             child: Wrap(
               alignment: WrapAlignment.spaceBetween,
-              spacing: 12,
-              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
               children: [
                 Text(
                   i18n(
@@ -542,15 +560,22 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
                     args: {'count': '${_limitReached ? widget.maxSelected : _selected.length}'},
                   ),
                 ),
-                DialogActionButton(
-                  key: ValueKey('${widget.keyPrefix}-confirm-many'),
-                  label: i18n('room_picker_confirm_many'),
-                  onPressed: _committing || _selected.isEmpty
-                      ? null
-                      : () {
-                          setState(() => _committing = true);
-                          widget.onPickedMany!(List.unmodifiable(_selected.values));
-                        },
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    if (widget.onCancel case final cancel?) DialogCancelButton(onPressed: cancel),
+                    DialogActionButton(
+                      key: ValueKey('${widget.keyPrefix}-confirm-many'),
+                      label: i18n('room_picker_confirm_many'),
+                      onPressed: _committing || _selected.isEmpty
+                          ? null
+                          : () {
+                              setState(() => _committing = true);
+                              widget.onPickedMany!(List.unmodifiable(_selected.values));
+                            },
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -576,7 +601,12 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
           physics: height > constraints.maxHeight
               ? const PureLiveScrollPhysics()
               : const NeverScrollableScrollPhysics(),
-          child: SizedBox(height: height, child: picker),
+          child: widget.shrinkWrap
+              ? ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: height),
+                  child: picker,
+                )
+              : SizedBox(height: height, child: picker),
         );
       },
     );
@@ -715,8 +745,9 @@ class _LiveStatus extends StatelessWidget {
   }
 }
 
-/// Selects one stored identity without opening a player. The existing picker
-/// remains independently scrollable in short windows and while the IME is up.
+/// Selects one stored identity without opening a player. Shrink-wraps short
+/// lists up to 65 % of viewport height while remaining independently scrollable
+/// in short windows and while the IME is up (BR-122).
 Future<LiveRoom?> pickStoredRoom(
   BuildContext context, {
   PickerSource initialSource = PickerSource.follows,
@@ -726,17 +757,18 @@ Future<LiveRoom?> pickStoredRoom(
   var picked = false;
   return await showAppDialog<LiveRoom>(
     context: context,
-    builder: (dialog) => AppDialog(
+    builder: (dialog) => AppModalDialog(
       key: ValueKey('$keyPrefix-dialog'),
       title: i18n('room_picker_title'),
       wide: true,
       scrollable: false,
-      content: SizedBox(
-        height: MediaQuery.sizeOf(dialog).height * 0.65,
+      content: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(dialog).height * 0.65),
         child: RoomPicker(
           initialSource: initialSource,
           keyPrefix: keyPrefix,
           excludedKeys: excludedKeys,
+          shrinkWrap: true,
           onPicked: (room) {
             if (picked) return;
             picked = true;
@@ -749,7 +781,9 @@ Future<LiveRoom?> pickStoredRoom(
   );
 }
 
-/// Picks a batch from follows, history or the caller's current source list.
+/// Picks a batch from follows, history or the caller's current source list
+/// with a single unified footer (Cancel + Confirm) and shrink-wrapped height
+/// capped at 70 % of viewport height (BR-122).
 Future<List<LiveRoom>?> pickStoredRooms(
   BuildContext context, {
   List<LiveRoom> sourceRooms = const [],
@@ -761,12 +795,13 @@ Future<List<LiveRoom>?> pickStoredRooms(
   bool showHiddenSelectionCount = false,
 }) => showAppDialog<List<LiveRoom>>(
   context: context,
-  builder: (dialog) => AppDialog(
+  builder: (dialog) => AppModalDialog(
     title: i18n('room_picker_batch_title'),
     wide: true,
     scrollable: false,
-    content: SizedBox(
-      height: MediaQuery.sizeOf(dialog).height * 0.7,
+    contentPadding: EdgeInsets.zero,
+    content: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(dialog).height * 0.7),
       child: RoomPicker(
         keyPrefix: keyPrefix,
         initialSource: initialSource,
@@ -775,10 +810,11 @@ Future<List<LiveRoom>?> pickStoredRooms(
         excludedKeys: excludedKeys,
         maxSelected: maxSelected,
         showHiddenSelectionCount: showHiddenSelectionCount,
+        shrinkWrap: true,
+        onCancel: () => Navigator.pop(dialog),
         onPicked: (_) {},
         onPickedMany: (rooms) => Navigator.pop(dialog, rooms),
       ),
     ),
-    actions: const [DialogCancelButton()],
   ),
 );

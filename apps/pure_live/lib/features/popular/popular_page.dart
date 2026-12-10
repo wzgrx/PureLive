@@ -284,24 +284,14 @@ class _PopularPageState extends ConsumerState<PopularPage> with TickerProviderSt
             ),
       body: Column(
         children: [
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 4,
-              children: [
-                RoomListSortButton(
-                  key: const ValueKey('popular-sort-loaded'),
-                  store: ref.read(storeProvider),
-                  surface: RoomListSurface.popular,
-                  rooms: _batchRooms,
-                  scopeIdentity: () => _current ?? '',
-                ),
-                FollowBatchButton(key: const ValueKey('popular-batch-follows'), rooms: _batchRooms),
-              ],
+          if (tabs != null && _current != null)
+            _PopularToolbar(
+              feed: _catalog.feedOf(_current!),
+              store: ref.read(storeProvider),
+              rooms: _batchRooms,
+              scopeIdentity: () => _current ?? '',
+              onRefresh: _refreshCurrent,
             ),
-          ),
           Expanded(
             child: tabs == null
                 ? AppStatusView(
@@ -330,6 +320,61 @@ class _PopularPageState extends ConsumerState<PopularPage> with TickerProviderSt
       ),
     );
   }
+}
+
+/// Toolbar above the popular room grid (`BR-042`): hides when the active feed
+/// failed with no rooms, and provides a direct desktop refresh trigger.
+class _PopularToolbar extends StatelessWidget {
+  const new({
+    required this.feed,
+    required this.store,
+    required this.rooms,
+    required this.scopeIdentity,
+    required this.onRefresh,
+  });
+
+  final RoomFeed feed;
+  final LiveStore store;
+  final List<LiveRoom> Function() rooms;
+  final Object Function() scopeIdentity;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: feed,
+    builder: (context, _) {
+      if (feed.rooms.isEmpty && feed.error != null) return const SizedBox.shrink();
+      final desktop = usesDesktopPages(MediaQuery.sizeOf(context).width);
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        child: Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.xxs,
+            children: [
+              if (desktop)
+                TextButton.icon(
+                  key: const ValueKey('popular-refresh'),
+                  icon: const Icon(AppIcons.refresh, size: 16),
+                  label: Text(i18n('refresh')),
+                  onPressed: feed.busy ? null : onRefresh,
+                ),
+              RoomListSortButton(
+                key: const ValueKey('popular-sort-loaded'),
+                store: store,
+                surface: RoomListSurface.popular,
+                rooms: rooms,
+                scopeIdentity: scopeIdentity,
+              ),
+              FollowBatchButton(key: const ValueKey('popular-batch-follows'), rooms: rooms),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// What [feed] first shows (R04.1): `rooms` once it has any to show, `error`

@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/rooms/follow_batch.dart';
 import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
@@ -53,7 +55,7 @@ class FollowBatchButton extends ConsumerWidget {
             message: i18n('follow_batch_title'),
             child: TextButton.icon(
               onPressed: open,
-              icon: const Icon(AppIcons.pageSizeOptions),
+              icon: const Icon(AppIcons.exportFile, size: 18),
               label: Text(i18n('follow_batch_title')),
             ),
           );
@@ -84,6 +86,10 @@ Future<void> showFollowBatchActions(
   );
   if (!context.mounted || action == null) return;
   if (action == 'import') {
+    if (!nativeTv && GoRouter.maybeOf(context) != null) {
+      await AppNavigator.toNamed<void>(RoutePath.kFollowBatch);
+      return;
+    }
     final palette = TvTheme.of(context);
     await Navigator.of(context).push<void>(
       MaterialPageRoute(

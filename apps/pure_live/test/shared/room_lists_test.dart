@@ -81,7 +81,8 @@ void main() {
     expect(tester.widget<LiveRoomCard>(liveCard).appearance.showLiveDuration, isTrue);
     expect(name.width, greaterThanOrEqualTo(card.width - 64));
     expect(duration.width, greaterThan(0));
-    expect(duration.bottom, lessThanOrEqualTo(cover.bottom));
+    expect(duration.top, greaterThanOrEqualTo(cover.bottom - 1));
+    expect(duration.bottom, lessThanOrEqualTo(card.bottom));
     expect(duration.overlaps(name), isFalse);
     expect(tester.takeException(), isNull);
     // Offline, or live without a known start: the streamer alone.

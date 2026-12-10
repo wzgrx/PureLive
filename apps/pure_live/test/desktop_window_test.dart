@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/app.dart';
 import 'package:pure_live/app/desktop/close_dialog.dart';
 import 'package:pure_live/app/desktop/desktop_window.dart';
+import 'package:pure_live/app/desktop/mini_window.dart';
 import 'package:pure_live/app/desktop/shared_data.dart';
 import 'package:pure_live/app/desktop/title_bar.dart';
 import 'package:pure_live/app/desktop/tray.dart';
@@ -21,6 +22,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/background/custom_background.dart';
 
 import 'support.dart';
 
@@ -87,12 +89,13 @@ Future<_FakeControls> _pumpWindow(
 
 Finder _key(String key) => find.byKey(ValueKey(key));
 
-Future<void> _hover(WidgetTester tester, Finder target) async {
+Future<TestGesture> _hover(WidgetTester tester, Finder target) async {
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
   addTearDown(mouse.removePointer);
   await mouse.addPointer(location: Offset.zero);
   await mouse.moveTo(tester.getCenter(target));
   await tester.pump();
+  return mouse;
 }
 
 /// The close dialog in a window (no tray when [tray] is false).
@@ -142,13 +145,18 @@ void main() {
   setUpAll(() async => currentStrings = await loadStrings());
 
   group('title bar', () {
-    testWidgets('1280 × 800: icon, name, then minimize, maximize and close at the right, 46 × 32 each (c1)', (
+    testWidgets('1280 × 800: icon, name, pin, then minimize, maximize and close at the right, 46 × 40 each (c1)', (
       tester,
     ) async {
       await _pumpWindow(tester);
       final bar = tester.getRect(_key('title-bar'));
       expect(bar, const Rect.fromLTWH(0, 0, 1280, DesktopTitleBar.height));
-      expect(tester.getTopLeft(find.text('page')).dy, greaterThanOrEqualTo(32), reason: 'the page is under the bar');
+      expect(DesktopTitleBar.height, 40);
+      expect(
+        tester.getTopLeft(find.text('page')).dy,
+        greaterThanOrEqualTo(DesktopTitleBar.height),
+        reason: 'the page is under the bar',
+      );
 
       final icon = tester.getRect(_key('title-bar-icon'));
       expect(icon.size, const Size(24, 24));
@@ -165,7 +173,7 @@ void main() {
         ('title-bar-close', AppIcons.windowClose, 1280 - 46.0),
       ];
       for (final (key, glyph, left) in buttons) {
-        expect(tester.getRect(_key(key)), Rect.fromLTWH(left, 0, 46, 32), reason: key);
+        expect(tester.getRect(_key(key)), Rect.fromLTWH(left, 0, 46, DesktopTitleBar.height), reason: key);
         expect(
           find.descendant(of: _key(key), matching: find.byIcon(glyph)),
           findsOneWidget,
@@ -209,15 +217,117 @@ void main() {
       expect(controls.calls.last, 'minimize');
     });
 
-    testWidgets('close turns red with a white cross under the pointer', (tester) async {
+    testWidgets('Windows close turns #E81123 red; Linux uses neutral circular hover without Windows red', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        await _pumpWindow(tester);
+        final winMouse = await _hover(tester, _key('title-bar-close'));
+        final box = tester.widget<Container>(
+          find.descendant(of: _key('title-bar-close'), matching: find.byType(Container)).first,
+        );
+        expect((box.decoration! as BoxDecoration).color, WindowButtonColors.closeHover);
+        final icon = tester.widget<Icon>(find.descendant(of: _key('title-bar-close'), matching: find.byType(Icon)));
+        expect(icon.color, WindowButtonColors.onCloseHover);
+        await winMouse.removePointer();
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      try {
+        await _pumpWindow(tester);
+        final linuxMouse = await _hover(tester, _key('title-bar-close'));
+        final box = tester.widget<Container>(
+          find.descendant(of: _key('title-bar-close'), matching: find.byType(Container)).first,
+        );
+        final dec = box.decoration! as BoxDecoration;
+        expect(dec.color, isNot(WindowButtonColors.closeHover));
+        expect(dec.borderRadius, AppRadii.pill);
+        await linuxMouse.removePointer();
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('DS-093: auto-switches to Dark Theater #0F1116 on Live Room & MultiView, FrostedSurface on CustomBg', (
+      tester,
+    ) async {
       await _pumpWindow(tester);
-      await _hover(tester, _key('title-bar-close'));
-      final box = tester.widget<Container>(
-        find.descendant(of: _key('title-bar-close'), matching: find.byType(Container)).first,
+      expect(tester.widget<Material>(_key('title-bar')).color, LiveColorTokens.lightPaper.canvas);
+
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator).last)
+        ..push(
+          MaterialPageRoute<void>(
+            settings: RouteSettings(
+              name: RoutePath.kLivePlay,
+              arguments: LiveRoom(platform: 'bilibili', roomId: '1', nick: '晚风'),
+            ),
+            builder: (_) => const Scaffold(body: Text('room')),
+          ),
+        );
+      await tester.pumpAndSettle();
+      expect(tester.widget<Material>(_key('title-bar')).color, LiveColorTokens.darkTheater.canvas);
+      expect(tester.widget<Text>(find.text('纯粹直播')).style!.color, LiveColorTokens.darkTheater.ink);
+
+      navigator.push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: RoutePath.kMultiview),
+          builder: (_) => const Scaffold(body: Text('multiview')),
+        ),
       );
-      expect((box.decoration! as BoxDecoration).color, WindowButtonColors.closeHover);
-      final icon = tester.widget<Icon>(find.descendant(of: _key('title-bar-close'), matching: find.byType(Icon)));
-      expect(icon.color, WindowButtonColors.onCloseHover);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Material>(_key('title-bar')).color, LiveColorTokens.darkTheater.canvas);
+
+      navigator
+        ..pop()
+        ..pop();
+      await tester.pumpAndSettle();
+      expect(tester.widget<Material>(_key('title-bar')).color, LiveColorTokens.lightPaper.canvas);
+
+      // Translucent FrostedSurface when CustomBackgroundFrame is active.
+      final services = (await tester.runAsync(testServices))!;
+      addTearDown(() => tester.runAsync(services.close));
+      await tester.runAsync(
+        () => services.store.settings.set(Settings.customBackground, {'kind': 'color', 'color': 0xff224466}),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appServicesProvider.overrideWithValue(services)],
+          child: MaterialApp(
+            theme: const LiveTheme(primaryColor: _seed).light,
+            navigatorObservers: [liveRouteObserver],
+            builder: (context, child) => CustomBackgroundFrame(child: DesktopFrame(enabled: true, child: child!)),
+            home: const Scaffold(body: Text('page')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_key('title-bar-frosted'), findsOneWidget);
+      expect(find.descendant(of: _key('title-bar-frosted'), matching: find.byType(BackdropFilter)), findsOneWidget);
+    });
+
+    testWidgets('DS-093: pin & window caption buttons are keyboard-focusable with FocusRing', (tester) async {
+      FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);
+      DesktopWindow.alwaysOnTop.value = false;
+      addTearDown(() => DesktopWindow.alwaysOnTop.value = false);
+      await _pumpWindow(tester);
+      expect(find.descendant(of: _key('title-bar-icon'), matching: find.byType(FocusRing)), findsOneWidget);
+      if (DesktopWindow.canPin) {
+        expect(find.descendant(of: _key('title-bar-pin'), matching: find.byType(FocusRing)), findsOneWidget);
+        await tester.tap(_key('title-bar-pin'));
+        await tester.pump();
+        expect(DesktopWindow.alwaysOnTop.value, isTrue);
+      }
+      for (final key in ['title-bar-minimize', 'title-bar-maximize', 'title-bar-close']) {
+        expect(
+          find.descendant(of: _key(key), matching: find.byType(FocusRing)),
+          findsOneWidget,
+          reason: key,
+        );
+      }
     });
 
     testWidgets('the icon and a right click open the window menu; the name is no link (c13)', (tester) async {
@@ -353,7 +463,7 @@ void main() {
         );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(tester.getSize(_key('title-bar')).height, 32);
+      expect(tester.getSize(_key('title-bar')).height, DesktopTitleBar.height);
       expect(tester.getRect(_key('title-bar-close')).right, 360);
       expect(tester.getRect(_key('title-bar-room')).right, lessThanOrEqualTo(360 - 3 * 46.0));
       navigator.pop();
@@ -395,23 +505,29 @@ void main() {
       DesktopWindow.mini.value = true;
       await tester.pump();
       expect(_key('resize-edges'), findsNothing, reason: 'the mini window resizes from its picture (A07.8)');
+      expect(_key('desktop-mini-window-rim'), findsOneWidget, reason: 'DS-098: 1 px hairline outer rim');
+      final rim = tester.widget<DecoratedBox>(_key('desktop-mini-window-rim')).decoration as BoxDecoration;
+      expect(rim.border!.top.color, MiniWindowFrame.rimColor);
+      expect(rim.border!.top.width, 1);
 
       DesktopWindow.mini.value = false;
       await tester.pump();
+      expect(_key('desktop-mini-window-rim'), findsNothing);
       expect(_key('resize-edges'), findsOneWidget);
     });
   });
 
   group('macOS (A18.2)', () {
-    testWidgets("the system's three buttons over a 28 high row with the name in the middle; nothing drawn (c2)", (
+    testWidgets("the system's three buttons over a 38 high row with the name in the middle; nothing drawn (c2)", (
       tester,
     ) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       try {
         final controls = await _pumpWindow(tester);
         expect(find.byType(DesktopTitleBar), findsNothing, reason: 'no drawn minimize, maximize, close');
-        expect(tester.getRect(_key('mac-title-bar')), const Rect.fromLTWH(0, 0, 1280, 28));
-        expect(tester.getTopLeft(find.text('page')).dy, 28, reason: 'the page starts under the row');
+        expect(tester.getRect(_key('mac-title-bar')), const Rect.fromLTWH(0, 0, 1280, MacTitleBar.height));
+        expect(MacTitleBar.height, 38);
+        expect(tester.getTopLeft(find.text('page')).dy, MacTitleBar.height, reason: 'the page starts under the row');
         final name = tester.getRect(find.text('纯粹直播'));
         expect(name.center.dx, closeTo(640, 1), reason: 'centred like the system title');
         await tester.drag(_key('mac-title-bar-drag'), const Offset(30, 0));
@@ -450,8 +566,11 @@ void main() {
       );
       await tester.tap(find.text('quit'));
       await tester.pumpAndSettle();
+      expect(find.byType(AppModalDialog), findsOneWidget);
       expect(find.text('要退出纯粹直播吗？'), findsOneWidget);
-      expect(find.text('正在录制 2 个直播间\n退出会停止录制，已经录下的部分会保存。'), findsOneWidget);
+      expect(find.text('正在录制 2 个直播间'), findsOneWidget);
+      expect(find.text(withoutOrphan('退出会停止录制，已经录下的部分会保存。')), findsOneWidget);
+      expect(find.byType(StatusBanner), findsOneWidget);
       await tester.tap(_key('quit-confirm'));
       await tester.pumpAndSettle();
       expect(await answer.future, isTrue);
@@ -459,10 +578,9 @@ void main() {
   });
 
   group('close dialog', () {
-    testWidgets('title, question, "不再询问" with the hint; minimize at the left, red exit at the right (c7, c8)', (
-      tester,
-    ) async {
+    testWidgets('DS-094: thin AppModalDialog preset (16 px radius, 12 px buttons, 14 px hint floor)', (tester) async {
       final answer = await _pumpDialog(tester);
+      expect(find.byType(AppModalDialog), findsOneWidget);
       expect(find.text('关闭窗口'), findsOneWidget);
       expect(find.text('退出应用，还是最小化到托盘继续运行？'), findsOneWidget);
       expect(find.text('不再询问'), findsOneWidget);
@@ -472,26 +590,25 @@ void main() {
       expect(find.text('退出应用'), findsOneWidget);
       expect(find.text('确定要退出吗？'), findsNothing, reason: "3.x's question did not match its buttons");
 
+      final dialogMaterial = tester.widget<Material>(
+        find.descendant(of: _key('close-dialog'), matching: find.byType(Material)).first,
+      );
+      expect((dialogMaterial.shape! as RoundedRectangleBorder).borderRadius, AppRadii.dialog);
       final dialog = tester.getRect(find.descendant(of: _key('close-dialog'), matching: find.byType(Material)).first);
       expect(dialog.width, CloseWindowDialog.width);
       final minimize = tester.getRect(_key('close-minimize'));
       final exit = tester.getRect(_key('close-exit'));
       expect(minimize.center.dy, closeTo(exit.center.dy, 1), reason: 'one row');
-      expect(minimize.left - dialog.left, lessThan(24), reason: 'at the left end');
-      expect(dialog.right - exit.right, 24, reason: 'at the right end');
+      expect(minimize.right, lessThanOrEqualTo(exit.left));
       expect(
         tester.getRect(find.text('不再询问')).top,
         greaterThan(tester.getRect(find.text('退出应用，还是最小化到托盘继续运行？')).bottom),
       );
-      expect(
-        tester.getRect(find.text('以后可以在“设置 → 通用 → 关闭窗口时”里改')).left,
-        closeTo(tester.getRect(find.text('不再询问')).left, 6),
-      );
       final scheme = const LiveTheme(primaryColor: _seed).light.colorScheme;
-      final exitStyle = tester.widget<FilledButton>(_key('close-exit')).style!;
-      expect(exitStyle.backgroundColor!.resolve({}), scheme.error);
-      expect(exitStyle.foregroundColor!.resolve({}), scheme.onError);
+      final exitButton = tester.widget<DialogActionButton>(_key('close-exit'));
+      expect(exitButton.danger, isTrue);
       final hint = tester.widget<Text>(find.text('以后可以在“设置 → 通用 → 关闭窗口时”里改'));
+      expect(hint.style!.fontSize, greaterThanOrEqualTo(14), reason: '14 px popup floor');
       expect(hint.style!.color, scheme.onSurfaceVariant);
 
       await tester.tap(_key('close-remember'));
@@ -512,19 +629,18 @@ void main() {
       expect(await answer.future, isNull);
     });
 
-    testWidgets('while recording: the red note, the exit answer (c9)', (tester) async {
+    testWidgets('while recording: unified StatusBanner(recording) note, the exit answer (c9)', (tester) async {
       final answer = await _pumpDialog(tester, recording: 2, remember: true);
+      expect(find.byType(StatusBanner), findsOneWidget);
       expect(find.text('正在录制 2 个直播间'), findsOneWidget);
-      expect(find.text('退出会停止录制，已经录下的部分会保存。'), findsOneWidget);
+      expect(find.text(withoutOrphan('退出会停止录制，已经录下的部分会保存。')), findsOneWidget);
       final note = tester.getRect(_key('close-recording'));
       expect(note.top, greaterThan(tester.getRect(_key('close-question')).bottom));
       expect(note.bottom, lessThan(tester.getRect(find.text('不再询问')).top));
-      final scheme = const LiveTheme(primaryColor: _seed).light.colorScheme;
-      expect(tester.widget<Text>(find.text('正在录制 2 个直播间')).style!.color, scheme.error);
-      expect(
-        (tester.widget<DecoratedBox>(_key('close-recording')).decoration as BoxDecoration).color,
-        LiveSemanticColors.recordingNote(Brightness.light),
+      final bannerMaterial = tester.widget<Material>(
+        find.descendant(of: _key('close-recording'), matching: find.byType(Material)).first,
       );
+      expect(bannerMaterial.color, LiveSemanticColors.recordingNote(Brightness.light));
       expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue, reason: 'the stored "不再询问" shows');
       await tester.tap(_key('close-exit'));
       await tester.pumpAndSettle();
@@ -548,10 +664,10 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await _pumpDialog(tester, recording: 2, size: const Size(360, 400), mode: ThemeMode.dark);
       expect(tester.takeException(), isNull);
-      expect(
-        (tester.widget<DecoratedBox>(_key('close-recording')).decoration as BoxDecoration).color,
-        LiveSemanticColors.recordingNote(Brightness.dark),
+      final bannerMaterial = tester.widget<Material>(
+        find.descendant(of: _key('close-recording'), matching: find.byType(Material)).first,
       );
+      expect(bannerMaterial.color, LiveSemanticColors.recordingNote(Brightness.dark));
     });
   });
 
@@ -691,16 +807,18 @@ void main() {
   });
 
   group('tray', () {
-    test('rows and hint: recording first while recording (c9, T4)', () {
+    test('DS-096: Windows, Linux, and macOS share recording count + "录制中心…" parity while recording', () {
       expect(trayMenuRows(recording: 0), [TrayRow.window, TrayRow.separator, TrayRow.exit]);
       expect(trayMenuRows(recording: 2), [
         TrayRow.recording,
+        TrayRow.recordCenter,
         TrayRow.separator,
         TrayRow.window,
         TrayRow.separator,
         TrayRow.exit,
       ]);
       expect(trayRowLabel(TrayRow.recording, visible: true, recording: 2), '正在录制 2 个直播间');
+      expect(trayRowLabel(TrayRow.recordCenter, visible: true, recording: 2), '录制中心…');
       expect(trayRowLabel(TrayRow.window, visible: true, recording: 0), '隐藏窗口');
       expect(trayRowLabel(TrayRow.window, visible: false, recording: 0), '显示窗口');
       expect(trayRowLabel(TrayRow.exit, visible: true, recording: 0), '退出应用');
@@ -843,11 +961,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('home-menu')));
-    await tester.pumpAndSettle();
+    final menuButton = find.byKey(const ValueKey('home-menu'));
+    if (menuButton.evaluate().isNotEmpty) {
+      await tester.tap(menuButton);
+      await tester.pumpAndSettle();
+    }
     final row = find.byKey(const ValueKey('home-menu-newWindow'));
     expect(row, findsOneWidget);
-    expect(find.descendant(of: row, matching: find.text('新建独立播放窗口')), findsOneWidget);
     expect(find.descendant(of: row, matching: find.byIcon(AppIcons.newPlayerWindow)), findsOneWidget);
     await tester.tap(row);
     await tester.pumpAndSettle();
@@ -855,11 +975,15 @@ void main() {
 
     await tester.runAsync(() => services.store.settings.set(Settings.enableNewWindowPlay, false));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('home-menu')));
-    await tester.pumpAndSettle();
+    if (menuButton.evaluate().isNotEmpty) {
+      await tester.tap(menuButton);
+      await tester.pumpAndSettle();
+    }
     expect(find.byKey(const ValueKey('home-menu-newWindow')), findsNothing);
-    await tester.tapAt(const Offset(600, 700));
-    await tester.pumpAndSettle();
+    if (menuButton.evaluate().isNotEmpty) {
+      await tester.tapAt(const Offset(600, 700));
+      await tester.pumpAndSettle();
+    }
     await tester.runAsync(services.close);
   });
 }

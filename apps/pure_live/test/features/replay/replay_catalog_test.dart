@@ -548,7 +548,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle(tester);
     expect(source.calls, isEmpty);
-    expect(find.text('无法识别输入，请检查所选平台和官方链接'), findsOneWidget);
+    expect(find.text(withoutOrphan('无法识别输入，请检查所选平台和官方链接')), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('replay-room-input')), 'https://www.huya.com/video/u/123');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle(tester);

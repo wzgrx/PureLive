@@ -170,44 +170,9 @@ class _ToolboxPageState extends ConsumerState<ToolboxPage> {
         physics: const PureLiveScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
         children: [
-          // c9: the cards of the settings pages, at most 720 wide.
+          // BR-094: Link Parser sits first on top, followed by supported
+          // platforms and one clean grouped utility section with distinct icons.
           for (final child in [
-            Card(
-              child: ListTile(
-                key: const ValueKey('toolbox-video-catalog'),
-                leading: const Icon(AppIcons.vodCatalog),
-                title: Text(i18n('video_catalog_title')),
-                subtitle: Text(i18n('video_catalog_entry_hint')),
-                onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kVideoCatalog)),
-              ),
-            ),
-            Card(
-              child: ListTile(
-                key: const ValueKey('toolbox-automation'),
-                leading: const Icon(AppIcons.sleepTimer),
-                title: Text(i18n('room_automation_title')),
-                subtitle: Text(i18n('room_automation_entry_hint')),
-                onTap: () => unawaited(showRoomAutomationManager(context)),
-              ),
-            ),
-            Card(
-              child: ListTile(
-                key: const ValueKey('toolbox-huya-archives'),
-                leading: const Icon(AppIcons.vodCatalog),
-                title: Text(i18n('replay_title')),
-                subtitle: Text(i18n('replay_input_hint')),
-                onTap: () => unawaited(openReplayArchives(context)),
-              ),
-            ),
-            Card(
-              child: ListTile(
-                key: const ValueKey('toolbox-douyu-vod'),
-                leading: const Icon(AppIcons.vodCatalog),
-                title: Text(i18n('douyu_vod_title')),
-                subtitle: Text(i18n('douyu_vod_entry_hint')),
-                onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kDouyuVod)),
-              ),
-            ),
             SettingsGroup(
               key: const ValueKey('toolbox-link-card'),
               first: true,
@@ -225,8 +190,42 @@ class _ToolboxPageState extends ConsumerState<ToolboxPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             const SupportedPlatformsCard(),
+            SettingsGroup(
+              key: const ValueKey('toolbox-utilities'),
+              title: i18n('toolbox_title'),
+              children: [
+                SettingsLinkRow(
+                  key: const ValueKey('toolbox-video-catalog'),
+                  icon: AppIcons.vodCatalog,
+                  title: i18n('video_catalog_title'),
+                  subtitle: i18n('video_catalog_entry_hint'),
+                  onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kVideoCatalog)),
+                ),
+                SettingsLinkRow(
+                  key: const ValueKey('toolbox-huya-archives'),
+                  icon: AppIcons.watchHistory,
+                  title: i18n('replay_title'),
+                  subtitle: i18n('replay_input_hint'),
+                  onTap: () => unawaited(openReplayArchives(context)),
+                ),
+                SettingsLinkRow(
+                  key: const ValueKey('toolbox-douyu-vod'),
+                  icon: AppIcons.vodHome,
+                  title: i18n('douyu_vod_title'),
+                  subtitle: i18n('douyu_vod_entry_hint'),
+                  onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kDouyuVod)),
+                ),
+                SettingsLinkRow(
+                  key: const ValueKey('toolbox-automation'),
+                  icon: AppIcons.sleepTimer,
+                  title: i18n('room_automation_title'),
+                  subtitle: i18n('room_automation_entry_hint'),
+                  onTap: () => unawaited(showRoomAutomationManager(context)),
+                ),
+              ],
+            ),
           ])
             ReadableContent(
               child: SizedBox(width: double.infinity, child: child),
@@ -258,7 +257,12 @@ class _LinkCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final muted = context.textStyles.t13.copyWith(color: colors.onSurfaceVariant);
+    final border = OutlineInputBorder(
+      borderRadius: AppRadii.md,
+      borderSide: BorderSide(color: tokens.borderSubtle),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       child: Column(
@@ -275,10 +279,12 @@ class _LinkCard extends StatelessWidget {
             decoration: InputDecoration(
               hintText: i18n('toolbox_input_hint'),
               filled: true,
-              fillColor: colors.surfaceContainerHighest,
-              border: const OutlineInputBorder(
-                borderRadius: BorderRadius.all(Radius.circular(12)),
-                borderSide: BorderSide.none,
+              fillColor: tokens.surface2,
+              border: border,
+              enabledBorder: border,
+              focusedBorder: OutlineInputBorder(
+                borderRadius: AppRadii.md,
+                borderSide: BorderSide(color: colors.primary, width: 1.5),
               ),
               suffixIcon: ListenableBuilder(
                 listenable: link,

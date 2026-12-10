@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
@@ -6,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/popular/popular_catalog.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/rooms/iptv_room_feed.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
 
@@ -38,7 +42,22 @@ class PopularPlatformView extends ConsumerWidget {
     if (platform != SiteIds.iptv) return feed;
     return Column(
       children: [
-        const IptvPopularPlaylists(),
+        Row(
+          children: [
+            const Expanded(child: IptvPopularPlaylists()),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.xs, AppSpacing.xxs, AppSpacing.sm, AppSpacing.xxs),
+              child: AppChip(
+                key: const ValueKey('popular-iptv-manage'),
+                leading: const Icon(AppIcons.settings, size: 16),
+                label: i18n('iptv_manage'),
+                selected: false,
+                showCheckmark: false,
+                onSelected: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kIptv)),
+              ),
+            ),
+          ],
+        ),
         Expanded(child: feed),
       ],
     );

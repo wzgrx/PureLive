@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
@@ -8,12 +10,14 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/areas/area_card.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/areas/area_catalog.dart';
+import 'package:pure_live/shared/areas/douyin_area_manager.dart';
 import 'package:pure_live/shared/rooms/paging.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
+import 'package:pure_live/shared/rooms/room_texts.dart';
 
-/// Room under the grid for the floating "关注分区" button.
-const double areasButtonClearance = 80;
+/// Standard bottom padding under the area grid (floating FAB retired in v6.0).
+const double areasButtonClearance = 16;
 
 /// One platform's areas (3.x `AreaGridView`, docs/A-界面设计/A09-浏览界面/A09.4-分区): a tab
 /// per category in the secondary style (c2), swiped horizontally; no tabs
@@ -117,14 +121,45 @@ class _PlatformAreasViewState extends ConsumerState<PlatformAreasView>
     );
   }
 
+  Widget _douyinActionButton(BuildContext context) {
+    final label = '${platformName(SiteIds.douyin)} · ${i18n('custom_area_title')}';
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 12),
+      child: AppChip(
+        key: const ValueKey('areas-custom-add'),
+        leading: const Icon(AppIcons.add, size: 16),
+        showCheckmark: false,
+        selected: false,
+        label: i18n('custom_area_title'),
+        tooltip: label,
+        onSelected: () => unawaited(showDouyinAreaManager(context)),
+      ),
+    );
+  }
+
   /// The categories in the second row of tabs (U.4d c2, choice X1; the
-  /// shared [SecondaryTabBar], U.1c c12).
-  Widget _categoryTabs(BuildContext context, TabController tabs, List<LiveCategory> categories) => SecondaryTabBar(
-    key: const ValueKey('area-category-tabs'),
-    controller: tabs,
-    physics: const PureLiveBoundedScrollPhysics(),
-    tabs: [for (final category in categories) TabLabel(label: platformAreaName(_catalog.site.id, category.name))],
-  );
+  /// shared [SecondaryTabBar], U.1c c12), with inline Douyin custom-area action (`BR-047`).
+  Widget _categoryTabs(BuildContext context, TabController tabs, List<LiveCategory> categories) {
+    final bar = SecondaryTabBar(
+      key: const ValueKey('area-category-tabs'),
+      controller: tabs,
+      physics: const PureLiveBoundedScrollPhysics(),
+      tabs: [for (final category in categories) TabLabel(label: platformAreaName(_catalog.site.id, category.name))],
+    );
+    if (_catalog.site.id != SiteIds.douyin) return bar;
+    final tokens = LiveColorTokens.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
+      ),
+      child: Row(
+        children: [
+          Expanded(child: bar),
+          _douyinActionButton(context),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -161,7 +196,13 @@ class _PlatformAreasViewState extends ConsumerState<PlatformAreasView>
     }
     return Column(
       children: [
-        if (tabs != null) _categoryTabs(context, tabs, categories),
+        if (tabs != null)
+          _categoryTabs(context, tabs, categories)
+        else if (_catalog.site.id == SiteIds.douyin)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 0, 4),
+            child: Align(alignment: AlignmentDirectional.centerEnd, child: _douyinActionButton(context)),
+          ),
         if (_catalog.isLoading) const LinearProgressIndicator(minHeight: 2.5),
         if (error != null)
           refreshErrorBanner(

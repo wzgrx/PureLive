@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/shared/background/custom_background.dart';
@@ -119,4 +120,33 @@ void main() {
       await tester.runAsync(services.close);
     },
   );
+
+  testWidgets('CustomBackgroundSurface harmonizes with FrostedSurface (sigma 14) across Light, Dark, and OLED', (
+    tester,
+  ) async {
+    final services = (await tester.runAsync(testServices))!;
+    addTearDown(() => tester.runAsync(services.close));
+    await tester.runAsync(
+      () => services.store.settings.set(Settings.customBackground, {'kind': 'color', 'color': 0xff224466}),
+    );
+
+    for (final theme in [const LiveTheme().light, const LiveTheme().dark, const LiveTheme(pureBlack: true).dark]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appServicesProvider.overrideWithValue(services)],
+          child: MaterialApp(
+            theme: theme,
+            builder: (_, child) => CustomBackgroundFrame(child: child!),
+            home: const Scaffold(body: CustomBackgroundSurface(child: SizedBox(width: 120, height: 120))),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final frosted = tester.widget<FrostedSurface>(find.byType(FrostedSurface));
+      expect(frosted.sigma, GlassMetrics.blurSigma);
+      expect(frosted.surfaceColor, LiveColorTokens.fromTheme(theme).surface);
+      expect(find.byKey(const ValueKey('glass-blur')), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

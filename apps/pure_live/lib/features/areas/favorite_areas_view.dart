@@ -42,25 +42,20 @@ List<String> favoriteAreaTabs(Iterable<LiveArea> areas, List<String> platformOrd
   return ordered;
 }
 
-/// The followed areas (3.x `FavoriteAreasPage`, docs/A-界面设计/A09-浏览界面/A09.6-热门分区、关注的分区):
-/// "all" and the platforms that have followed areas, swiped between, the
-/// last one kept while the page lives; the area grid of the areas page with
-/// "platform · category" under each name in "all" and the category in a
-/// platform's tab (c3); a long press or right click opens the area dialog,
-/// whose "取消关注" asks first (c2); with nothing followed it says how to
-/// follow and leads to the areas (c5).
-class FavoriteAreasView extends ConsumerStatefulWidget {
-  /// Creates the view.
-  const new({required this.route, super.key});
+/// Reusable body for followed areas: used both inside `AreasView` Tab 0
+/// (`已关注分区`, `BR-048`) and standalone [FavoriteAreasView] (`/favoriteAreas`).
+class FavoriteAreasBody extends ConsumerStatefulWidget {
+  /// Creates the followed areas content.
+  const new({this.onGoToAreas, super.key});
 
-  /// How the page was opened.
-  final RouteArgs route;
+  /// Switches back to platform areas when empty.
+  final VoidCallback? onGoToAreas;
 
   @override
-  ConsumerState<FavoriteAreasView> createState() => _FavoriteAreasViewState();
+  ConsumerState<FavoriteAreasBody> createState() => _FavoriteAreasBodyState();
 }
 
-class _FavoriteAreasViewState extends ConsumerState<FavoriteAreasView> with TickerProviderStateMixin {
+class _FavoriteAreasBodyState extends ConsumerState<FavoriteAreasBody> with TickerProviderStateMixin {
   TabController? _tabs;
   List<String> _ids = const [];
   String _selectedId = SiteIds.all;
@@ -95,6 +90,10 @@ class _FavoriteAreasViewState extends ConsumerState<FavoriteAreasView> with Tick
   }
 
   void _toAreas() {
+    if (widget.onGoToAreas case final go?) {
+      go();
+      return;
+    }
     final navigator = Navigator.of(context);
     if (navigator.canPop()) {
       navigator.pop();
@@ -113,11 +112,11 @@ class _FavoriteAreasViewState extends ConsumerState<FavoriteAreasView> with Tick
     String label(String id) =>
         id == SiteIds.all ? i18n('site_all') : platformName(id, fallback: sites.maybeOf(id)?.name);
 
-    final Widget body;
     if (followed.isLoading && !followed.hasValue) {
-      body = const AreaGridSkeleton();
-    } else if (tabs == null) {
-      body = AppStatusView(
+      return const AreaGridSkeleton();
+    }
+    if (tabs == null) {
+      return AppStatusView(
         type: AppStatusType.empty,
         icon: AppIcons.areas,
         title: i18n('empty_areas_title'),
@@ -126,56 +125,77 @@ class _FavoriteAreasViewState extends ConsumerState<FavoriteAreasView> with Tick
         buttonIcon: AppIcons.areas,
         onButtonPressed: _toAreas,
       );
-    } else {
-      body = Column(
-        children: [
-          ScrollableTabBar(
-            key: const ValueKey('favorite-areas-platform-tabs'),
+    }
+    return Column(
+      children: [
+        ScrollableTabBar(
+          key: const ValueKey('favorite-areas-platform-tabs'),
+          controller: tabs,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          dividerHeight: 0,
+          endFade: tabStripEndFade,
+          physics: const PureLiveBoundedScrollPhysics(),
+          tabs: [
+            for (final id in _ids)
+              TabLabel(leading: id == SiteIds.all ? null : PlatformLogo(id, size: 20), label: label(id)),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(
             controller: tabs,
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            physics: const PureLiveBoundedScrollPhysics(),
-            tabs: [
+            physics: const PureLivePageScrollPhysics(),
+            children: [
               for (final id in _ids)
-                TabLabel(leading: id == SiteIds.all ? null : PlatformLogo(id, size: 20), label: label(id)),
+                AreaGrid(
+                  key: PageStorageKey('favorite_areas_$id'),
+                  areas: id == SiteIds.all
+                      ? areas
+                      : [
+                          for (final area in areas)
+                            if (area.platform == id) area,
+                        ],
+                  caption: id == SiteIds.all ? AreaCaption.platformAndCategory : AreaCaption.category,
+                  bottomPadding: 16,
+                ),
             ],
           ),
-          Expanded(
-            child: TabBarView(
-              controller: tabs,
-              physics: const PureLivePageScrollPhysics(),
-              children: [
-                for (final id in _ids)
-                  AreaGrid(
-                    key: PageStorageKey('favorite_areas_$id'),
-                    areas: id == SiteIds.all
-                        ? areas
-                        : [
-                            for (final area in areas)
-                              if (area.platform == id) area,
-                          ],
-                    caption: id == SiteIds.all ? AreaCaption.platformAndCategory : AreaCaption.category,
-                    bottomPadding: 16,
-                  ),
-              ],
-            ),
-          ),
-        ],
-      );
-    }
+        ),
+      ],
+    );
+  }
+}
+
+/// The followed areas (3.x `FavoriteAreasPage`, docs/A-界面设计/A09-浏览界面/A09.6-热门分区、关注的分区):
+/// standalone page for `/favoriteAreas` wrapping [FavoriteAreasBody] with an
+/// explicitly labelled Douyin custom-area action (`BR-052`).
+class FavoriteAreasView extends StatelessWidget {
+  /// Creates the view.
+  const new({required this.route, super.key});
+
+  /// How the page was opened.
+  final RouteArgs route;
+
+  @override
+  Widget build(BuildContext context) {
+    final douyinAction = '${platformName(SiteIds.douyin)} · ${i18n('custom_area_title')}';
     return Scaffold(
       appBar: AppBar(
         title: Text(i18n('favorite_areas')),
         actions: [
-          IconButton(
-            key: const ValueKey('favorite-areas-custom-add'),
-            tooltip: i18n('custom_area_title'),
-            icon: const Icon(AppIcons.add),
-            onPressed: () => unawaited(showDouyinAreaManager(context)),
+          Tooltip(
+            message: douyinAction,
+            child: TextButton.icon(
+              key: const ValueKey('favorite-areas-custom-add'),
+              icon: const Icon(AppIcons.add, size: 18),
+              label: Text(douyinAction),
+              onPressed: () => unawaited(showDouyinAreaManager(context)),
+            ),
           ),
+          const SizedBox(width: 4),
         ],
       ),
-      body: body,
+      body: const FavoriteAreasBody(),
     );
   }
 }

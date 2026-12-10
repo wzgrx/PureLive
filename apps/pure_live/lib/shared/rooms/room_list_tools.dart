@@ -6,8 +6,10 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/rooms/room_card_size_dialog.dart';
 import 'package:pure_live/shared/rooms/room_list_tags_dialog.dart';
 import 'package:pure_live/shared/rooms/room_picker.dart';
+import 'package:pure_live/shared/rooms/room_tags_dialog.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/shared/settings/value_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_batch_room_picker.dart';
@@ -23,6 +25,10 @@ class RoomListSortButton extends StatelessWidget {
     required this.rooms,
     this.scopeIdentity,
     this.nativeTv = false,
+    this.iconOnly = false,
+    this.icon,
+    this.onBatchFollow,
+    this.onRefreshTools,
     super.key,
   });
 
@@ -41,21 +47,43 @@ class RoomListSortButton extends StatelessWidget {
   /// Native remote frame and controls.
   final bool nativeTv;
 
+  /// Compact icon-only trigger (used inside the 2-layer Favorites bar).
+  final bool iconOnly;
+
+  /// Optional custom icon for the trigger button.
+  final IconData? icon;
+
+  /// Optional bulk follow action surfaced under the View/Tools section.
+  final Future<void> Function()? onBatchFollow;
+
+  /// Optional Refresh Plans & Views action surfaced under the View/Tools section.
+  final Future<void> Function()? onRefreshTools;
+
   @override
   Widget build(BuildContext context) {
-    void open() => unawaited(
+    void open(BuildContext anchor) => unawaited(
       showRoomListSort(
-        context,
+        anchor,
         store: store,
         surface: surface,
         rooms: rooms,
         scopeIdentity: scopeIdentity,
         nativeTv: nativeTv,
+        onBatchFollow: onBatchFollow,
+        onRefreshTools: onRefreshTools,
       ),
     );
-    return nativeTv
-        ? TvButton(label: i18n('room_list_sort'), onTap: open)
-        : TextButton.icon(onPressed: open, icon: const Icon(AppIcons.sort), label: Text(i18n('room_list_sort')));
+    if (nativeTv) return TvButton(label: i18n('room_list_sort'), onTap: () => open(context));
+    final glyph = icon ?? AppIcons.sort;
+    return Builder(
+      builder: (anchor) => iconOnly
+          ? IconButton(tooltip: i18n('room_list_sort'), onPressed: () => open(anchor), icon: Icon(glyph, size: 20))
+          : TextButton.icon(
+              onPressed: () => open(anchor),
+              icon: Icon(glyph, size: 18),
+              label: Text(i18n('room_list_sort')),
+            ),
+    );
   }
 }
 
@@ -134,7 +162,13 @@ Future<RoomListOrder?> chooseLoadedRoomListOrder(
   }
 }
 
-/// Picks a local projection or opens an explicitly scoped organizer.
+/// Picks a local projection or opens a display / organize tool.
+///
+/// On ordinary phone/desktop viewports (`nativeTv == false`), splits the old
+/// 11-item unsectioned dialog (BR-117) into a clean 2-section [AppAnchoredMenu]:
+/// Section 1 = Sort radio options, Section 2 = Display & Organize tools
+/// (Card Size, Hide Empty Platforms switch, Filter & Organize, Special Tag,
+/// plus optional Bulk Follow & Refresh Plans triggers).
 Future<void> showRoomListSort(
   BuildContext context, {
   required LiveStore store,
@@ -142,6 +176,8 @@ Future<void> showRoomListSort(
   required List<LiveRoom> Function() rooms,
   Object Function()? scopeIdentity,
   bool nativeTv = false,
+  Future<void> Function()? onBatchFollow,
+  Future<void> Function()? onRefreshTools,
 }) async {
   final snapshot = List<LiveRoom>.unmodifiable(rooms());
   final stamp = scopeIdentity?.call();
@@ -150,7 +186,7 @@ Future<void> showRoomListSort(
     final preferences = await store.roomListPreferences.read();
     if (!context.mounted || !current()) return;
     final stored = surface == RoomListSurface.favorites || surface == RoomListSurface.history;
-    final choices = [
+    final orders = [
       for (final order in RoomListOrder.values)
         if ((stored ||
                 {
@@ -160,6 +196,13 @@ Future<void> showRoomListSort(
                   RoomListOrder.nameDescending,
                 }.contains(order)) &&
             (order != RoomListOrder.manual || surface == RoomListSurface.favorites))
+          order,
+    ];
+    final currentOrder = preferences.orderFor(surface).name;
+    final String? selected;
+    if (nativeTv) {
+      final choices = [
+        for (final order in orders)
           (
             value: order.name,
             label: i18n('room_list_order_${order.name}'),
@@ -169,34 +212,108 @@ Future<void> showRoomListSort(
               _ => null,
             },
           ),
-      if (stored && snapshot.isNotEmpty) (value: '@organize', label: i18n('room_list_organize'), description: null),
-      if (stored) (value: '@special', label: i18n('room_list_special_bind'), description: null),
-      if (surface == RoomListSurface.favorites)
-        (
-          value: '@empty-platforms',
-          label: preferences.hideEmptyFavoritePlatforms
-              ? i18n('favorite_show_empty_platforms')
-              : i18n('favorite_hide_empty_platforms'),
-          description: i18n('favorite_empty_platforms_hint'),
-        ),
-    ];
-    final selected = await _choose(
-      context,
-      nativeTv,
-      i18n('room_list_sort'),
-      choices,
-      selected: preferences.orderFor(surface).name,
-      message: stored
-          ? i18n('room_list_scope', args: {'count': '${snapshot.length}'})
-          : i18n('room_list_current_loaded'),
-    );
+        if (stored && snapshot.isNotEmpty) (value: '@organize', label: i18n('room_list_organize'), description: null),
+        if (stored) (value: '@special', label: i18n('room_list_special_bind'), description: null),
+        if (surface == RoomListSurface.favorites)
+          (
+            value: '@empty-platforms',
+            label: preferences.hideEmptyFavoritePlatforms
+                ? i18n('favorite_show_empty_platforms')
+                : i18n('favorite_hide_empty_platforms'),
+            description: i18n('favorite_empty_platforms_hint'),
+          ),
+      ];
+      selected = await _choose(
+        context,
+        true,
+        i18n('room_list_sort'),
+        choices,
+        selected: currentOrder,
+        message: stored
+            ? i18n('room_list_scope', args: {'count': '${snapshot.length}'})
+            : i18n('room_list_current_loaded'),
+      );
+    } else {
+      final viewTools = <AppMenuEntry<String>>[
+        if (surface == RoomListSurface.favorites)
+          AppMenuEntry<String>(
+            key: const ValueKey('room-list-option-@card-size'),
+            value: '@card-size',
+            icon: AppIcons.roomCardSettings,
+            label: i18n('room_card_size'),
+          ),
+        if (surface == RoomListSurface.favorites)
+          AppMenuEntry<String>(
+            key: const ValueKey('room-list-option-@empty-platforms'),
+            value: '@empty-platforms',
+            label: preferences.hideEmptyFavoritePlatforms
+                ? i18n('favorite_show_empty_platforms')
+                : i18n('favorite_hide_empty_platforms'),
+            switchValue: preferences.hideEmptyFavoritePlatforms,
+          ),
+        if (stored && snapshot.isNotEmpty)
+          AppMenuEntry<String>(
+            key: const ValueKey('room-list-option-@organize'),
+            value: '@organize',
+            icon: AppIcons.filter,
+            label: i18n('room_list_organize'),
+          ),
+        if (stored)
+          AppMenuEntry<String>(
+            key: const ValueKey('room-list-option-@special'),
+            value: '@special',
+            icon: AppIcons.tag,
+            label: i18n('room_list_special_bind'),
+          ),
+        if (onBatchFollow != null)
+          AppMenuEntry<String>(
+            key: const ValueKey('room-list-option-@batch-follow'),
+            value: '@batch-follow',
+            icon: AppIcons.exportFile,
+            label: i18n('follow_batch_title'),
+          ),
+        if (onRefreshTools != null)
+          AppMenuEntry<String>(
+            key: const ValueKey('room-list-option-@refresh-tools'),
+            value: '@refresh-tools',
+            icon: AppIcons.refresh,
+            label: i18n('favorite_refresh_tools'),
+          ),
+      ];
+      final entries = <AppMenuEntry<String>>[
+        for (var i = 0; i < orders.length; i++)
+          AppMenuEntry<String>(
+            key: ValueKey('room-list-option-${orders[i].name}'),
+            value: orders[i].name,
+            sectionTitle: i == 0 ? i18n('room_list_sort') : null,
+            label: i18n('room_list_order_${orders[i].name}'),
+          ),
+        for (var i = 0; i < viewTools.length; i++)
+          AppMenuEntry<String>(
+            key: viewTools[i].key,
+            value: viewTools[i].value,
+            divider: i == 0,
+            sectionTitle: i == 0 ? i18n('settings_group_display') : null,
+            icon: viewTools[i].icon,
+            label: viewTools[i].label,
+            switchValue: viewTools[i].switchValue,
+          ),
+      ];
+      selected = await AppAnchoredMenu.show<String>(context, selected: currentOrder, entries: entries);
+    }
     if (!context.mounted || !current() || selected == null) return;
-    if (selected == '@organize') {
+    if (selected == '@card-size') {
+      await showRoomCardSizeDialog(context, store.settings);
+    } else if (selected == '@organize') {
       await _organize(context, store, surface, snapshot, current, nativeTv);
     } else if (selected == '@special') {
       await _specialTag(context, store, nativeTv, current);
     } else if (selected == '@empty-platforms') {
       await store.roomListPreferences.setHideEmptyFavoritePlatforms(!preferences.hideEmptyFavoritePlatforms);
+    } else if (selected == '@batch-follow') {
+      await onBatchFollow?.call();
+    } else if (selected == '@refresh-tools') {
+      await onRefreshTools?.call();
     } else if (RoomListOrder.values.asNameMap()[selected] case final order?) {
       await store.roomListPreferences.setOrder(surface, order);
     }
@@ -260,7 +377,6 @@ Future<void> _organize(
         );
   if (!context.mounted || !current() || picked == null || picked.isEmpty) return;
   String? error;
-  String? notice;
   while (current()) {
     if (!context.mounted) return;
     final action = await _choose(context, tv, i18n('room_list_organize'), [
@@ -273,12 +389,14 @@ Future<void> _organize(
         (value: key, label: i18n(key), description: null),
       if (surface == RoomListSurface.favorites)
         (value: 'room_list_manual_save', label: i18n('room_list_manual_save'), description: null),
-    ], message: error ?? notice ?? i18n('favorite_selected_count', args: {'count': '${picked.length}'}));
+    ], message: error ?? i18n('favorite_selected_count', args: {'count': '${picked.length}'}));
     if (!context.mounted || !current() || action == null) return;
     try {
-      notice = null;
+      String? appliedNotice;
       if (action == 'room_list_manual_save') {
-        if (await _showManualOrder(context, store, picked, current, tv)) notice = i18n('save_success');
+        if (await _showManualOrder(context, store, picked, current, tv)) {
+          appliedNotice = i18n('save_success');
+        }
       } else {
         final remove = action == 'room_list_tag_remove' || action == 'room_list_special_remove';
         final followed = {for (final room in await store.follows.all()) room.identityKey};
@@ -310,7 +428,7 @@ Future<void> _organize(
             followMissing: followMissing,
             remove: remove,
           );
-          notice = i18n('favorite_bulk_tags_done', args: {'count': '$changed'});
+          appliedNotice = i18n('favorite_bulk_tags_done', args: {'count': '$changed'});
         }
 
         if (action.startsWith('room_list_special_')) {
@@ -326,38 +444,65 @@ Future<void> _organize(
         } else {
           final tags = await store.tags.all();
           if (!context.mounted || !current()) return;
-          await pickRoomListTags(
-            context,
-            tags: tags,
-            selected: const [],
-            title: i18n(action),
-            nativeTv: tv,
-            allowEmpty: false,
-            onSave: apply,
-            onCreate: remove
-                ? null
-                : (dialog) async {
-                    StoreTag? created;
-                    await editRoomListText(
-                      dialog,
-                      title: i18n('room_tags_new'),
-                      nativeTv: tv,
-                      maxLength: TagStore.maxNameLength,
-                      errorKey: 'tag_changes_save_failed',
-                      onSave: (name) async {
-                        if (!context.mounted || !current()) throw StateError('Organizer context changed');
-                        created = await store.tags.add(name.trim());
-                        if (created == null) throw StateError('Tag name unavailable');
-                        return created!.id;
-                      },
-                    );
-                    return created;
-                  },
-          );
+          if (tv) {
+            await pickRoomListTags(
+              context,
+              tags: tags,
+              selected: const [],
+              title: i18n(action),
+              nativeTv: true,
+              allowEmpty: false,
+              onSave: apply,
+              onCreate: remove
+                  ? null
+                  : (dialog) async {
+                      StoreTag? created;
+                      await editRoomListText(
+                        dialog,
+                        title: i18n('room_tags_new'),
+                        nativeTv: true,
+                        maxLength: TagStore.maxNameLength,
+                        errorKey: 'tag_changes_save_failed',
+                        onSave: (name) async {
+                          if (!context.mounted || !current()) throw StateError('Organizer context changed');
+                          created = await store.tags.add(name.trim());
+                          if (created == null) throw StateError('Tag name unavailable');
+                          return created!.id;
+                        },
+                      );
+                      return created;
+                    },
+            );
+          } else {
+            await showAppDialog<void>(
+              context: context,
+              builder: (_) => RoomTagPicker(
+                store: store,
+                room: picked.first,
+                tags: tags,
+                selected: const {},
+                title: i18n(action),
+                subtitle: i18n('favorite_selected_count', args: {'count': '${picked.length}'}),
+                confirmLabel: i18n('save'),
+                allowCreate: !remove,
+                onSave: apply,
+              ),
+            );
+          }
         }
       }
       if (!context.mounted || !current()) return;
       error = null;
+      // Close cleanly once an organize action commits (BR-118: ends infinite reopen loop).
+      if (appliedNotice != null) {
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        if (messenger != null) {
+          showAppToastOn(messenger, AppToast(appliedNotice!));
+        } else {
+          AppNavigator.toast(appliedNotice!);
+        }
+        return;
+      }
     } on Object {
       if (!context.mounted || !current()) return;
       error = i18n('room_list_changed');
@@ -412,42 +557,98 @@ class _ManualOrderState extends State<_ManualOrder> {
     final room = _rooms.removeAt(index);
     _rooms.insert(index + delta, room);
   });
+
+  void _reorder(int oldIndex, int newIndex) => setState(() {
+    final room = _rooms.removeAt(oldIndex);
+    _rooms.insert(newIndex, room);
+  });
+
   @override
   Widget build(BuildContext context) {
+    final tokens = LiveColorTokens.of(context);
     final child = SizedBox(
       height: MediaQuery.sizeOf(context).height * .4,
       child: Column(
         children: [
           if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
           Expanded(
-            child: ListView.builder(
-              itemCount: _rooms.length,
-              itemBuilder: (context, index) => Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(roomLabel(_rooms[index])),
-                  _action(widget.tv, i18n('room_list_move_up'), _busy || index == 0 ? null : () => _move(index, -1)),
-                  _action(
-                    widget.tv,
-                    i18n('room_list_move_down'),
-                    _busy || index == _rooms.length - 1 ? null : () => _move(index, 1),
+            child: widget.tv
+                ? ListView.builder(
+                    itemCount: _rooms.length,
+                    itemBuilder: (context, index) => Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(roomLabel(_rooms[index])),
+                        _action(true, i18n('room_list_move_up'), _busy || index == 0 ? null : () => _move(index, -1)),
+                        _action(
+                          true,
+                          i18n('room_list_move_down'),
+                          _busy || index == _rooms.length - 1 ? null : () => _move(index, 1),
+                        ),
+                      ],
+                    ),
+                  )
+                : ReorderableListView.builder(
+                    buildDefaultDragHandles: false,
+                    itemCount: _rooms.length,
+                    onReorderItem: _busy ? (_, _) {} : _reorder,
+                    itemBuilder: (context, index) {
+                      final room = _rooms[index];
+                      return Container(
+                        key: ValueKey('manual-order-${room.identityKey}'),
+                        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
+                        decoration: BoxDecoration(
+                          border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
+                        ),
+                        child: Row(
+                          children: [
+                            ReorderableDragStartListener(
+                              index: index,
+                              enabled: !_busy,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: AppSpacing.xs),
+                                child: Icon(AppIcons.dragHandle, size: 20, color: tokens.inkMuted),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                roomLabel(room),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.ink),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: i18n('room_list_move_up'),
+                              onPressed: _busy || index == 0 ? null : () => _move(index, -1),
+                              icon: const Icon(AppIcons.foldUp, size: 18),
+                            ),
+                            IconButton(
+                              tooltip: i18n('room_list_move_down'),
+                              onPressed: _busy || index == _rooms.length - 1 ? null : () => _move(index, 1),
+                              icon: const Icon(AppIcons.dropDown, size: 18),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
-                ],
-              ),
-            ),
           ),
         ],
       ),
     );
     final actions = [
-      _action(widget.tv, i18n('cancel'), _busy ? null : () => Navigator.pop(context)),
+      if (widget.tv)
+        _action(true, i18n('cancel'), _busy ? null : () => Navigator.pop(context))
+      else
+        DialogCancelButton(enabled: !_busy),
       _action(widget.tv, i18n('save'), _busy ? null : () => unawaited(_save())),
     ];
     return PopScope(
       canPop: !_busy,
       child: widget.tv
           ? TvDialog(title: i18n('room_list_manual_save'), actions: actions, child: child)
-          : AppDialog(title: i18n('room_list_manual_save'), scrollable: false, content: child, actions: actions),
+          : AppModalDialog(title: i18n('room_list_manual_save'), scrollable: false, content: child, actions: actions),
     );
   }
 }

@@ -270,6 +270,9 @@ void main() {
     addTearDown(scroll.dispose);
     final appearance = RoomCardAppearance.standard.copyWith(textScrollTarget: RoomCardTextScrollTarget.anchorName);
 
+    final focus0 = FocusNode();
+    addTearDown(focus0.dispose);
+
     await tester.pumpWidget(
       LiveUiScope(
         config: LiveUiConfig(imageCacheManager: images, imageRequestFactory: owners.acquire),
@@ -288,6 +291,8 @@ void main() {
               ),
               itemBuilder: (context, index) => LiveRoomCard(
                 key: ValueKey(index),
+                focusNode: index == 0 ? focus0 : null,
+                onTap: index == 0 ? () {} : null,
                 appearance: appearance,
                 data: RoomCardData(
                   platformId: 'douyu',
@@ -304,17 +309,25 @@ void main() {
     );
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     await tester.pump();
-    // Advance past the 1s hold so visible 5-col cards start marquee animations.
+    // Wave 1 (DS-085): idle 5-col grid runs zero marquee animations.
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
-    expect(tester.binding.transientCallbackCount, greaterThan(0), reason: 'overflowing 5-col marquees run when idle');
+    expect(tester.binding.transientCallbackCount, 0, reason: 'idle 5-col grid runs no marquee tickers');
 
-    // Active drag pauses ALL marquee tickers immediately.
+    // Focusing a card starts only its marquee after the 1s hold (no Tooltip animation).
+    focus0.requestFocus();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.binding.transientCallbackCount, greaterThan(0), reason: 'focused 5-col card marquee runs');
+
+    // Active drag pauses the marquee ticker immediately.
     final drag = await tester.startGesture(const Offset(600, 400));
     await drag.moveBy(const Offset(0, -16));
     await tester.pump();
     expect(scroll.position.isScrollingNotifier.value, isTrue);
-    expect(tester.binding.transientCallbackCount, 0, reason: 'dragging pauses all 5-col marquee tickers');
+    expect(tester.binding.transientCallbackCount, 0, reason: 'dragging pauses active marquee tickers');
+    focus0.unfocus();
     await drag.up();
     await tester.pumpAndSettle();
 

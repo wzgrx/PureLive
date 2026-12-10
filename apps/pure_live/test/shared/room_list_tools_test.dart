@@ -212,12 +212,14 @@ void main() {
     await _tap(tester, find.byKey(const ValueKey('room-list-organize-confirm-many')));
     await _turn(tester);
     await _tap(tester, _option('room_list_tag_add'), real: true);
-    await _tap(tester, find.widgetWithText(CheckboxListTile, '运动'));
-    await _tap(tester, _save, real: true);
+    await _tap(tester, find.text('运动'));
+    await _tap(tester, find.byKey(const ValueKey('room-tags-save')), real: true);
     final assignments = (await tester.runAsync(app.store.tags.assignments))!;
     expect(assignments[_rooms[0].identityKey] ?? const [], isEmpty);
     expect(assignments[_rooms[1].identityKey], [app.tag.id]);
     expect(assignments[_rooms[2].identityKey], [app.tag.id]);
+    // Organizer closes cleanly on apply instead of reopening infinitely (BR-118).
+    expect(find.byKey(const ValueKey('room-list-option-room_list_tag_add')), findsNothing);
     expect(find.text(i18n('favorite_bulk_tags_done', args: {'count': '2'})), findsOneWidget);
     await captureQaFrame(tester, 'issue329-organizer-tags-applied');
     expect(app.site.requests, isEmpty);
@@ -236,10 +238,11 @@ void main() {
     expect(await tester.runAsync(app.store.tags.assignments), isEmpty);
     await _tap(tester, _option('room_list_tag_add'), real: true);
     await _tap(tester, find.widgetWithText(DialogActionButton, i18n('room_list_follow_tag_action')).last, real: true);
-    await _tap(tester, find.widgetWithText(CheckboxListTile, '运动'));
-    await _tap(tester, _save, real: true);
+    await _tap(tester, find.text('运动'));
+    await _tap(tester, find.byKey(const ValueKey('room-tags-save')), real: true);
     expect((await tester.runAsync(app.store.follows.all))!.map((room) => room.identityKey), [_rooms[0].identityKey]);
     expect(await tester.runAsync(() => app.store.tags.tagsOf(_rooms[0])), [app.tag.id]);
+    expect(find.byKey(const ValueKey('room-list-option-room_list_tag_add')), findsNothing);
     expect(find.text(i18n('favorite_bulk_tags_done', args: {'count': '1'})), findsOneWidget);
     expect(app.site.requests, isEmpty);
   });

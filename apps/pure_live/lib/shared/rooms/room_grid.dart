@@ -24,15 +24,23 @@ import 'package:pure_live/shared/rooms/room_texts.dart';
 // card, the columns, the skeleton, the jump buttons and a whole feed page
 // (popular, area rooms) with its states, phone paging and desktop pages.
 
-/// The padding around a room grid and between the page edge and its cards
-/// (U.4a c15: 6 on every page, like 3.x's popular page).
-const double roomGridPadding = 6;
+/// The default padding around a room grid (12 px mobile on-grid spacing).
+const double roomGridPadding = AppSpacing.sm;
+
+/// Responsive outer padding around a room grid: 12 px on mobile, 16 px on
+/// tablet and desktop viewports (BR-112, DS-026).
+double roomGridPaddingFor(double windowWidth) => windowWidth >= 600 ? AppSpacing.md : AppSpacing.sm;
+
+/// Responsive card gap: upgrades the legacy 6 px default to 12 px (mobile) or
+/// 16 px (desktop) while honoring explicit user overrides.
+double roomGridGapFor(double windowWidth, double configured) =>
+    configured == 6 ? roomGridPaddingFor(windowWidth) : configured;
 
 /// How a room grid lays out its cards.
 @immutable
 final class RoomGridGeometry {
-  /// Works the geometry out (UI_PLAN §5.3 columns; the card height from the
-  /// card settings and the text size).
+  /// Works the geometry out (UI_PLAN §5.3 columns; capped at 4–5 readable
+  /// desktop columns for standard cards, BR-112).
   factory of(
     BuildContext context, {
     required double width,
@@ -42,17 +50,20 @@ final class RoomGridGeometry {
     bool dense = true,
     double? minItemWidth,
     int minColumns = 2,
-    int maxColumns = 8,
+    int maxColumns = 5,
   }) {
     final windowWidth = MediaQuery.sizeOf(context).width;
+    final padding = roomGridPaddingFor(windowWidth);
+    final baseMinWidth = minItemWidth ?? (windowWidth >= 1200 ? 220 : GridColumns.roomMinWidth(windowWidth));
     final columns = GridColumns.count(
       width: width,
-      minItemWidth: minItemWidth ?? GridColumns.roomMinWidth(windowWidth),
+      minItemWidth: baseMinWidth,
       spacing: spacing,
+      padding: padding,
       min: minColumns,
       max: maxColumns,
     );
-    final itemWidth = GridColumns.itemWidth(width: width, columns: columns, spacing: spacing);
+    final itemWidth = GridColumns.itemWidth(width: width, columns: columns, spacing: spacing, padding: padding);
     final extent = LiveRoomCardMetrics.extent(
       itemWidth: itemWidth,
       dense: dense,
@@ -64,7 +75,7 @@ final class RoomGridGeometry {
   }
 
   /// Uses the current device's independent card density. Mobile large cards
-  /// may use one column; the standard preset keeps the existing minimum.
+  /// may use one column; desktop standard cards cap cleanly at 4–5 columns.
   factory ofGrid(
     BuildContext context,
     WidgetRef ref, {
@@ -82,6 +93,7 @@ final class RoomGridGeometry {
     final windowWidth = MediaQuery.sizeOf(context).width;
     final mobile = phone ?? isPhoneDevice;
     final scale = mobile && size == RoomCardSize.large ? 1.5 : size.scale;
+    final baseMinWidth = minItemWidth ?? (windowWidth >= 1200 ? 220 : GridColumns.roomMinWidth(windowWidth));
     return RoomGridGeometry.of(
       context,
       width: width,
@@ -89,7 +101,7 @@ final class RoomGridGeometry {
       appearance: appearance,
       fontSizes: fontSizes,
       dense: dense,
-      minItemWidth: (minItemWidth ?? GridColumns.roomMinWidth(windowWidth)) * scale,
+      minItemWidth: baseMinWidth * scale,
       minColumns: mobile && size != RoomCardSize.standard ? 1 : minColumns,
       maxColumns: size.maxColumns,
     );
@@ -242,8 +254,10 @@ class RoomGridSkeleton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appearance = watchCardAppearance(ref);
     final fontSizes = watchFontSizes(ref);
-    final spacing = watchSetting(ref, Settings.crossAxisSpacing);
-    final mainSpacing = watchSetting(ref, Settings.mainAxisSpacing);
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final gridPadding = roomGridPaddingFor(windowWidth);
+    final spacing = roomGridGapFor(windowWidth, watchSetting(ref, Settings.crossAxisSpacing));
+    final mainSpacing = roomGridGapFor(windowWidth, watchSetting(ref, Settings.mainAxisSpacing));
     return LayoutBuilder(
       builder: (context, constraints) {
         final geometry = RoomGridGeometry.ofGrid(
@@ -264,7 +278,7 @@ class RoomGridSkeleton extends ConsumerWidget {
           label: i18n('refresh_loading'),
           child: GridView.builder(
             physics: const NeverScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(roomGridPadding),
+            padding: EdgeInsets.all(gridPadding),
             addAutomaticKeepAlives: false,
             gridDelegate: geometry.delegate(spacing: spacing, mainSpacing: mainSpacing),
             itemCount: rows * geometry.columns,
@@ -671,8 +685,9 @@ class _RoomFeedViewState extends ConsumerState<RoomFeedView> {
     final settings = ref.read(storeProvider).settings;
     final appearance = watchCardAppearance(ref);
     final fontSizes = watchFontSizes(ref);
-    final spacing = watchSetting(ref, Settings.crossAxisSpacing);
-    final mainSpacing = watchSetting(ref, Settings.mainAxisSpacing);
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final spacing = roomGridGapFor(windowWidth, watchSetting(ref, Settings.crossAxisSpacing));
+    final mainSpacing = roomGridGapFor(windowWidth, watchSetting(ref, Settings.mainAxisSpacing));
     final showJumps = watchSetting(ref, Settings.pageShowScrollTop);
     final showSizes = watchSetting(ref, Settings.pageShowSizeSelector);
     final showGoto = watchSetting(ref, Settings.pageShowGotoButton);
@@ -748,7 +763,8 @@ class _RoomFeedViewState extends ConsumerState<RoomFeedView> {
                   semanticChildCount: rooms.length,
                   slivers: [
                     SliverPadding(
-                      padding: const EdgeInsets.all(roomGridPadding).withGlassBar(context),
+                      padding: EdgeInsets.all(roomGridPaddingFor(MediaQuery.sizeOf(context).width))
+                          .withGlassBar(context),
                       sliver: SliverGrid.builder(
                         gridDelegate: geometry.delegate(spacing: spacing, mainSpacing: mainSpacing),
                         addAutomaticKeepAlives: false,
@@ -803,6 +819,7 @@ class _RoomFeedViewState extends ConsumerState<RoomFeedView> {
                 PaginationBar(
                   page: _feed.page,
                   lastPage: _feed.hasMore ? null : _feed.lastPage(pageSize),
+                  totalItems: ordered.length,
                   canNext: _canGoNext(pageSize),
                   busy: _feed.busy,
                   pageSize: pageSize,

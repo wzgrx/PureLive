@@ -31,6 +31,8 @@ void main() {
     );
     await tester.tap(find.text('菜单'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('room-menu-more-toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('room-menu-note')));
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     await tester.pumpAndSettle();
@@ -42,6 +44,8 @@ void main() {
     expect((await tester.runAsync(() => services.store.roomTools.noteOf(room)))!.text, '关注原因\n比赛复盘');
     expect(await tester.runAsync(() => services.store.follows.contains(room)), isFalse);
     await tester.tap(find.text('菜单'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('room-menu-more-toggle')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('room-menu-note')));
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));

@@ -5,24 +5,28 @@ import 'package:live_ui/live_ui.dart';
 /// setting stores.
 enum HomeMenu {
   /// Follows.
-  favorites('favorites', 'favorites_title', AppIcons.homeFavorites, AppIcons.homeFavoritesSelected),
+  favorites('favorites', 'favorites_title', 'favorites_title', AppIcons.homeFavorites, AppIcons.homeFavoritesSelected),
 
   /// Popular.
-  popular('popular', 'popular_title', AppIcons.homePopular, AppIcons.homePopularSelected),
+  popular('popular', 'popular_title', 'popular_title', AppIcons.homePopular, AppIcons.homePopularSelected),
 
   /// Areas (three shapes, U.3a c7).
-  areas('areas', 'areas_title', AppIcons.homeAreas, AppIcons.homeAreasSelected),
+  areas('areas', 'areas_title', 'areas_title', AppIcons.homeAreas, AppIcons.homeAreasSelected),
 
   /// Recording centre.
-  record('record', 'record_center', AppIcons.homeRecord, AppIcons.homeRecordSelected);
+  record('record', 'record_center', 'recorder_title', AppIcons.homeRecord, AppIcons.homeRecordSelected);
 
-  new(this.id, this.titleKey, this.icon, this.selectedIcon);
+  new(this.id, this.titleKey, this.shortTitleKey, this.icon, this.selectedIcon);
 
   /// The stored id.
   final String id;
 
   /// The label's translation key.
   final String titleKey;
+
+  /// Concise label key for narrow navigation bars and the collapsed rail
+  /// (avoids English truncation such as "Record Cen…").
+  final String shortTitleKey;
 
   /// The icon.
   final IconData icon;

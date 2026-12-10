@@ -193,6 +193,30 @@ abstract final class DesktopWindow {
   /// the shell sets it, elsewhere the content as it is.
   static Widget Function(Widget child) mainResizeArea = (child) => child;
 
+  /// Whether the window is pinned always-on-top.
+  static final ValueNotifier<bool> alwaysOnTop = ValueNotifier(false);
+
+  static Future<void> Function({required bool on})? _setAlwaysOnTop;
+
+  /// Whether this desktop supports pinning windows always-on-top (false on Wayland).
+  static bool get canPin => !desktopRefusesOnTop;
+
+  /// Pins ([on]) or unpins the desktop window always-on-top.
+  static Future<void> setAlwaysOnTop({required bool on}) async {
+    if (!canPin || alwaysOnTop.value == on) return;
+    final previous = alwaysOnTop.value;
+    alwaysOnTop.value = on;
+    try {
+      await _setAlwaysOnTop?.call(on: on);
+    } on Object catch (error, stack) {
+      alwaysOnTop.value = previous;
+      log('Always-on-top failed', name: 'Desktop', error: error, stackTrace: stack);
+    }
+  }
+
+  /// Toggles whether the desktop window stays always-on-top.
+  static Future<void> toggleAlwaysOnTop() => setAlwaysOnTop(on: !alwaysOnTop.value);
+
   /// Puts the window into ([on]) or out of full screen (3.x `WindowHelper`).
   static Future<void> setFullScreen({required bool on}) async {
     if (fullScreen.value == on) return;
@@ -348,6 +372,8 @@ final class DesktopShell with AppWindowListener {
     DesktopWindow.maximized.value = maximize;
     appWindow.addListener(this);
     DesktopWindow._setFullScreen = ({required on}) => appWindow.setFullScreen(on);
+    DesktopWindow._setAlwaysOnTop = ({required on}) => appWindow.setAlwaysOnTop(on);
+    DesktopWindow.alwaysOnTop.value = await appWindow.isAlwaysOnTop();
     DesktopWindow.controls = const _WindowManagerControls();
     DesktopWindow.miniHost = _mini = WindowManagerMiniHost(_prefs, normalMinimum: minimumSize);
     final mac = DesktopWindow.macStyle;
@@ -703,6 +729,8 @@ final class DesktopShell with AppWindowListener {
       DesktopWindow.mainResizeArea = (child) => child;
       DesktopWindow.controls = null;
       DesktopWindow.newWindowLauncher = null;
+      DesktopWindow._setAlwaysOnTop = null;
+      DesktopWindow.alwaysOnTop.value = false;
     }
     if (identical(current, this)) current = null;
   }
@@ -712,7 +740,12 @@ final class DesktopShell with AppWindowListener {
 /// one of [displays] (work areas): a monitor unplugged since last time
 /// would hide it (U.13 c6).
 bool titleRowOnScreen(Offset position, Size size, List<Rect> displays) {
-  final title = Rect.fromLTWH(position.dx + 40, position.dy, (size.width - 80).clamp(40, double.infinity), 32);
+  final title = Rect.fromLTWH(
+    position.dx + 40,
+    position.dy,
+    (size.width - 80).clamp(40, double.infinity),
+    DesktopTitleBar.height,
+  );
   return displays.any((area) => area.overlaps(title));
 }
 

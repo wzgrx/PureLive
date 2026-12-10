@@ -1,20 +1,31 @@
 import 'package:flutter/gestures.dart';
+import 'package:live_ui/src/theme/live_colors.dart';
+import 'package:live_ui/src/theme/metrics.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The width of the fade at the end of a scrolling tab strip
-/// (docs/A-界面设计/A09-浏览界面/A09.12-浏览界面真机对照修正 c1).
-const double tabStripEndFade = 24;
+/// The width of the fade at the edge of a scrolling tab strip (`DS-062`).
+const double tabStripEndFade = AppSpacing.xl;
+
+/// Visual variant for [ScrollableTabBar] (`DS-062`, `DS-063`).
+enum AppTabBarVariant {
+  /// Primary navigation tabs (theme defaults, label-width indicator).
+  primary,
+
+  /// Secondary section/category tabs (14 px, tab-width indicator, subtle 1 px
+  /// bottom hairline, start-aligned).
+  secondary,
+}
 
 /// A [TabBar] that desktop users can also scroll with the mouse wheel and by
-/// dragging with the mouse (from liuchuancong/pure_live). Touch behaviour and
-/// the given scroll physics are unchanged. With [endFade] a scrolling strip
-/// fades out over its last [endFade] points while more tabs lie beyond, so
-/// a tab cut by the edge (or by a button after the strip) fades instead of
-/// stopping hard.
+/// dragging with the mouse. Scrollable strips fade smoothly at their clipped
+/// start/end edges while more tabs lie beyond (`endFade` defaults to
+/// [tabStripEndFade] whenever [isScrollable] is true; pass `endFade: 0` to
+/// disable).
 class ScrollableTabBar extends StatefulWidget {
   /// Creates the tab bar.
   const new({
     required this.tabs,
+    this.variant = AppTabBarVariant.primary,
     this.controller,
     this.isScrollable = false,
     this.padding,
@@ -28,7 +39,7 @@ class ScrollableTabBar extends StatefulWidget {
     this.unselectedLabelColor,
     this.labelStyle,
     this.unselectedLabelStyle,
-    this.labelPadding = const EdgeInsets.symmetric(horizontal: 16),
+    this.labelPadding,
     this.dividerHeight,
     this.tabAlignment,
     this.physics,
@@ -43,11 +54,14 @@ class ScrollableTabBar extends StatefulWidget {
     this.splashFactory,
     this.enableMouseWheel = true,
     this.mouseWheelScrollFactor = 1.0,
-    this.mouseWheelDuration = const Duration(milliseconds: 100),
-    this.mouseWheelCurve = Curves.easeOut,
-    this.endFade = 0,
+    this.mouseWheelDuration = AppDurations.instant,
+    this.mouseWheelCurve = AppCurves.decelerate,
+    this.endFade,
     super.key,
   });
+
+  /// Primary or secondary tab bar styling.
+  final AppTabBarVariant variant;
 
   /// Passed to [TabBar.tabs].
   final List<Widget> tabs;
@@ -92,7 +106,7 @@ class ScrollableTabBar extends StatefulWidget {
   final TextStyle? unselectedLabelStyle;
 
   /// Passed to [TabBar.labelPadding].
-  final EdgeInsetsGeometry labelPadding;
+  final EdgeInsetsGeometry? labelPadding;
 
   /// Passed to [TabBar.dividerHeight].
   final double? dividerHeight;
@@ -142,9 +156,9 @@ class ScrollableTabBar extends StatefulWidget {
   /// Curve of a wheel scroll.
   final Curve mouseWheelCurve;
 
-  /// The width of the fade at the strip's end while more tabs lie beyond
-  /// it ([tabStripEndFade]); 0 for none.
-  final double endFade;
+  /// The width of the edge fade while more tabs lie beyond; defaults to
+  /// [tabStripEndFade] when [isScrollable] is true (`0` disables fade).
+  final double? endFade;
 
   @override
   State<ScrollableTabBar> createState() => ScrollableTabBarState();
@@ -152,27 +166,39 @@ class ScrollableTabBar extends StatefulWidget {
 
 /// The state of a [ScrollableTabBar].
 class ScrollableTabBarState extends State<ScrollableTabBar> {
+  bool _moreBefore = false;
   bool _moreAfter = false;
 
-  /// Whether the strip's end fades now: [ScrollableTabBar.endFade] is set
-  /// and tabs lie beyond the end.
-  bool get fadesEnd => widget.endFade > 0 && _moreAfter;
+  double get _effectiveEndFade => widget.endFade ?? (widget.isScrollable ? tabStripEndFade : 0);
+
+  /// Whether the strip's start edge fades now while earlier tabs lie off-screen.
+  bool get fadesStart => _effectiveEndFade > 0 && _moreBefore;
+
+  /// Whether the strip's end edge fades now while further tabs lie off-screen.
+  bool get fadesEnd => _effectiveEndFade > 0 && _moreAfter;
 
   bool _onMetrics(ScrollMetrics metrics, int depth) {
     if (depth != 0 || metrics.axis != Axis.horizontal || !metrics.hasContentDimensions) return false;
+    final moreBefore = metrics.extentBefore > 0.5;
     final moreAfter = metrics.extentAfter > 0.5;
-    if (moreAfter != _moreAfter) setState(() => _moreAfter = moreAfter);
+    if (moreBefore != _moreBefore || moreAfter != _moreAfter) {
+      setState(() {
+        _moreBefore = moreBefore;
+        _moreAfter = moreAfter;
+      });
+    }
     return false;
   }
 
   @override
   Widget build(BuildContext context) {
-    var strip = _tabBar();
-    if (widget.endFade > 0) {
-      // The mask stays in the tree when nothing lies beyond (then it is
-      // opaque), so the strip keeps its state and scroll position.
-      final fade = widget.endFade;
+    var strip = _tabBar(context);
+    final fade = _effectiveEndFade;
+    if (fade > 0) {
+      // Keep the ShaderMask mounted even when opaque so the strip never loses
+      // its scroll state when resizing across overflow thresholds.
       final rtl = Directionality.of(context) == TextDirection.rtl;
+      final moreBefore = _moreBefore;
       final moreAfter = _moreAfter;
       strip = NotificationListener<ScrollMetricsNotification>(
         onNotification: (notification) => _onMetrics(notification.metrics, notification.depth),
@@ -183,11 +209,18 @@ class ScrollableTabBarState extends State<ScrollableTabBar> {
             blendMode: BlendMode.dstIn,
             shaderCallback: (bounds) {
               final width = bounds.width <= 0 ? 1.0 : bounds.width;
+              final startStop = moreBefore ? (fade / width).clamp(0.0, 0.5) : 0.0;
+              final endStop = moreAfter ? ((width - fade) / width).clamp(0.5, 1.0) : 1.0;
               return LinearGradient(
                 begin: rtl ? Alignment.centerRight : Alignment.centerLeft,
                 end: rtl ? Alignment.centerLeft : Alignment.centerRight,
-                colors: [const Color(0xFFFFFFFF), Color(moreAfter ? 0x00FFFFFF : 0xFFFFFFFF)],
-                stops: [if (moreAfter) ((width - fade) / width).clamp(0.0, 1.0) else 1.0, 1.0],
+                colors: [
+                  if (moreBefore) OnVideoColors.clear else OnVideoColors.foreground,
+                  OnVideoColors.foreground,
+                  OnVideoColors.foreground,
+                  if (moreAfter) OnVideoColors.clear else OnVideoColors.foreground,
+                ],
+                stops: [0.0, startStop, endStop, 1.0],
               ).createShader(bounds);
             },
             child: strip,
@@ -198,7 +231,12 @@ class ScrollableTabBarState extends State<ScrollableTabBar> {
     return Listener(onPointerSignal: widget.enableMouseWheel ? _handlePointerSignal : null, child: strip);
   }
 
-  Widget _tabBar() {
+  Widget _tabBar(BuildContext context) {
+    final secondary = widget.variant == AppTabBarVariant.secondary;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
+    final secondaryBody = theme.textTheme.bodyLarge ?? const TextStyle();
     return ScrollConfiguration(
       behavior: const _CrossPlatformTabBarScrollBehavior(),
       child: TabBar(
@@ -206,19 +244,24 @@ class ScrollableTabBarState extends State<ScrollableTabBar> {
         tabs: widget.tabs,
         isScrollable: widget.isScrollable,
         padding: widget.padding,
-        indicatorColor: widget.indicatorColor,
-        dividerColor: widget.dividerColor,
+        indicatorColor: widget.indicatorColor ?? (secondary ? scheme.primary : null),
+        dividerColor: widget.dividerColor ?? (secondary ? tokens.borderSubtle : null),
         indicatorWeight: widget.indicatorWeight,
-        indicatorSize: widget.indicatorSize,
+        indicatorSize: widget.indicatorSize ?? (secondary ? TabBarIndicatorSize.tab : null),
         indicator: widget.indicator,
         indicatorPadding: widget.indicatorPadding,
-        labelColor: widget.labelColor,
-        unselectedLabelColor: widget.unselectedLabelColor,
-        labelStyle: widget.labelStyle,
-        unselectedLabelStyle: widget.unselectedLabelStyle,
-        labelPadding: widget.labelPadding,
-        dividerHeight: widget.dividerHeight,
-        tabAlignment: widget.tabAlignment,
+        labelColor: widget.labelColor ?? (secondary ? tokens.ink : null),
+        unselectedLabelColor: widget.unselectedLabelColor ?? (secondary ? tokens.inkSecondary : null),
+        labelStyle: widget.labelStyle ?? (secondary ? secondaryBody.copyWith(fontWeight: FontWeight.w600) : null),
+        unselectedLabelStyle:
+            widget.unselectedLabelStyle ?? (secondary ? secondaryBody.copyWith(fontWeight: FontWeight.w400) : null),
+        labelPadding:
+            widget.labelPadding ??
+            (secondary
+                ? const EdgeInsets.symmetric(horizontal: 14)
+                : const EdgeInsets.symmetric(horizontal: AppSpacing.md)),
+        dividerHeight: widget.dividerHeight ?? (secondary ? 1 : null),
+        tabAlignment: widget.tabAlignment ?? (secondary && widget.isScrollable ? TabAlignment.start : null),
         physics: widget.physics,
         onTap: widget.onTap,
         onHover: widget.onHover,
@@ -227,14 +270,12 @@ class ScrollableTabBarState extends State<ScrollableTabBar> {
         mouseCursor: widget.mouseCursor,
         dragStartBehavior: widget.dragStartBehavior,
         enableFeedback: widget.enableFeedback,
-        splashBorderRadius: widget.splashBorderRadius,
+        splashBorderRadius: widget.splashBorderRadius ?? AppRadii.sm,
         splashFactory: widget.splashFactory,
       ),
     );
   }
 
-  /// The tab strip's own horizontal scroll position, looked up on demand so
-  /// the very first wheel turn works (upstream waited for a scroll notification).
   ScrollPosition? _tabPosition() {
     ScrollPosition? found;
     void visit(Element element) {
@@ -260,14 +301,17 @@ class ScrollableTabBarState extends State<ScrollableTabBar> {
     var delta = event.scrollDelta.dx;
     if (delta.abs() < 0.01) delta = event.scrollDelta.dy;
     if (delta.abs() < 0.01) return;
-    // Claim the event so the page behind the tabs does not scroll as well.
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
       final target = (position.pixels + delta * widget.mouseWheelScrollFactor).clamp(
         position.minScrollExtent,
         position.maxScrollExtent,
       );
       if ((target - position.pixels).abs() < 0.01) return;
-      position.animateTo(target, duration: widget.mouseWheelDuration, curve: widget.mouseWheelCurve);
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+        position.jumpTo(target);
+      } else {
+        position.animateTo(target, duration: widget.mouseWheelDuration, curve: widget.mouseWheelCurve);
+      }
     });
   }
 }

@@ -12,6 +12,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/shared/areas/areas_common.dart';
 import 'package:pure_live/shared/rooms/follow_batch_page.dart';
+import 'package:pure_live/shared/rooms/paging.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
@@ -143,23 +144,46 @@ class _AreaRoomsViewState extends ConsumerState<AreaRoomsView> {
       ),
       body: Column(
         children: [
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 4,
-              children: [
-                RoomListSortButton(
-                  key: const ValueKey('area-sort-loaded'),
-                  store: ref.read(storeProvider),
-                  surface: RoomListSurface.category,
-                  rooms: () => _feed.rooms,
-                  scopeIdentity: () => widget.area,
+          ListenableBuilder(
+            listenable: _feed,
+            builder: (context, _) {
+              if (_feed.rooms.isEmpty && _feed.error != null) return const SizedBox.shrink();
+              final width = MediaQuery.sizeOf(context).width;
+              final desktop = usesDesktopPages(width);
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.xxs,
+                    children: [
+                      if (desktop)
+                        TextButton.icon(
+                          key: const ValueKey('area-rooms-refresh'),
+                          icon: const Icon(AppIcons.refresh, size: 16),
+                          label: Text(i18n('refresh')),
+                          onPressed: _feed.busy
+                              ? null
+                              : () {
+                                  final count = pageSizesOf(ref.read(storeProvider).settings, width).size;
+                                  unawaited(_feed.refresh(count: count));
+                                },
+                        ),
+                      RoomListSortButton(
+                        key: const ValueKey('area-sort-loaded'),
+                        store: ref.read(storeProvider),
+                        surface: RoomListSurface.category,
+                        rooms: () => _feed.rooms,
+                        scopeIdentity: () => widget.area,
+                      ),
+                      FollowBatchButton(key: const ValueKey('area-batch-follows'), rooms: () => _feed.rooms),
+                    ],
+                  ),
                 ),
-                FollowBatchButton(key: const ValueKey('area-batch-follows'), rooms: () => _feed.rooms),
-              ],
-            ),
+              );
+            },
           ),
           Expanded(
             child: RoomFeedView(

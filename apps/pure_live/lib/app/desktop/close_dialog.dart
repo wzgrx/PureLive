@@ -91,10 +91,8 @@ final class WindowCloser {
   /// The window refused (3.x "窗口操作失败，请重试").
   final void Function() failed;
 
-  /// macOS (docs/A-界面设计/A18-苹果平台界面/A18.2-macOS差异设计 c6): the red button and ⌘W only hide
-  /// the window, the app stays in the Dock and keeps recording; there is no
-  /// close dialog and no "不再询问". The menu bar icon's "退出" goes straight to
-  /// [exit], where quitting asks while recording (the desktop shell).
+  /// macOS: the red button and ⌘W only hide the window, the app stays in the
+  /// Dock and keeps recording; there is no close dialog and no "不再询问".
   final bool hideOnClose;
 
   Future<void>? _running;
@@ -128,7 +126,6 @@ final class WindowCloser {
     final remembered = CloseAction.parse(settings.get(Settings.exitChoose));
     final dontAsk = settings.get(Settings.dontAskExit);
     if (dontAsk && !(remembered == CloseAction.exit && count > 0)) {
-      // 3.x: a remembered answer the window refused is asked again next time.
       if (!await _do(remembered)) await settings.set(Settings.dontAskExit, false);
       return;
     }
@@ -156,46 +153,47 @@ final class WindowCloser {
 
   Future<bool> _do(CloseAction action) async {
     try {
-      if (action == CloseAction.exit) {
-        await exit();
-      } else {
-        // Only the main window has the tray (c10).
-        await (primary && hasTray() ? hide() : minimize());
+      switch (action) {
+        case CloseAction.minimize:
+          // Only the main window has the tray (c10).
+          await (primary && hasTray() ? hide() : minimize());
+        case CloseAction.exit:
+          await exit();
       }
       return true;
     } on Object catch (error, stack) {
-      log('Window close failed', name: 'Desktop', error: error, stackTrace: stack);
+      log('Window action $action failed', name: 'Desktop', error: error, stackTrace: stack);
       failed();
       return false;
     }
   }
 }
 
-/// Shows the close dialog over [context] (Esc and a tap outside cancel).
+/// Shows [CloseWindowDialog] via canonical [showAppDialog]; null when
+/// cancelled by Esc or tapping outside.
 Future<CloseChoice?> showCloseWindowDialog(
   BuildContext context, {
   required bool tray,
-  required int recording,
-  required bool askRemember,
-  required bool remember,
-}) => showDialog<CloseChoice>(
+  int recording = 0,
+  bool askRemember = true,
+  bool remember = false,
+}) => showAppDialog<CloseChoice>(
   context: context,
   builder: (_) => CloseWindowDialog(tray: tray, recording: recording, askRemember: askRemember, remember: remember),
 );
 
-/// The close dialog (3.x `_ExitDecisionDialog`; docs/A-界面设计/A16-桌面界面/A16.1-桌面窗口
-/// c7–c9): "关闭窗口", the question, a red note while recording, "不再询问"
-/// with where to change it later, and at the two ends "最小化到托盘" (or
-/// "最小化" without a tray) and a red "退出应用".
+/// Thin preset on [AppModalDialog] (`DS-094`, Sheet 01): 16 px radius,
+/// 18/w600 header, 14 px body & hint floor, unified [StatusBanner] recording
+/// strip, and aligned 12 px action buttons with safe-button autofocus while
+/// recording.
 class CloseWindowDialog extends StatefulWidget {
   /// Creates the dialog.
   const new({required this.tray, this.recording = 0, this.askRemember = true, this.remember = false, super.key});
 
-  /// Whether the window hides to a tray icon (else it minimizes to the
-  /// taskbar, and the words say so).
+  /// Whether the window hides to a tray icon (else minimizes to taskbar).
   final bool tray;
 
-  /// How many rooms are recording (the red note when above 0).
+  /// How many rooms are recording (shows the recording banner when > 0).
   final int recording;
 
   /// Whether "不再询问" is offered (only for the main window's ✕).
@@ -204,8 +202,8 @@ class CloseWindowDialog extends StatefulWidget {
   /// Whether "不再询问" starts ticked.
   final bool remember;
 
-  /// The dialog's width (the design's 440).
-  static const double width = 440;
+  /// Canonical dialog max width (`440 px`).
+  static const double width = appDialogMaxWidth;
 
   @override
   State<CloseWindowDialog> createState() => _CloseWindowDialogState();
@@ -219,14 +217,13 @@ class _CloseWindowDialogState extends State<CloseWindowDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final styles = context.textStyles;
-    final body = styles.t14.copyWith(color: scheme.onSurface, height: 1.5);
+    final body = styles.body.copyWith(color: tokens.ink);
     final rememberRow = InkWell(
       key: const ValueKey('close-remember'),
       onTap: () => setState(() => _remember = !_remember),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: AppRadii.sm,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
         child: Row(
@@ -234,155 +231,83 @@ class _CloseWindowDialogState extends State<CloseWindowDialog> {
           children: [
             Checkbox(value: _remember, onChanged: (value) => setState(() => _remember = value ?? false)),
             Flexible(child: Text(i18n('dont_ask_again'), style: body)),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppSpacing.xs),
           ],
         ),
       ),
     );
-    return DialogButtonsTheme(
-      child: DialogKeys(
-        child: Dialog(
-          key: const ValueKey('close-dialog'),
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: CloseWindowDialog.width),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          i18n('window_close'),
-                          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          i18n(widget.tray ? 'window_close_question' : 'window_close_question_taskbar'),
-                          key: const ValueKey('close-question'),
-                          style: body,
-                        ),
-                        if (widget.recording > 0) ...[
-                          const SizedBox(height: 16),
-                          _RecordingNote(count: widget.recording),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (widget.askRemember)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(9, 8, 24, 0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          rememberRow,
-                          Padding(
-                            // Under the words, past the box.
-                            padding: const EdgeInsets.only(left: kMinInteractiveDimension),
-                            child: Text(
-                              i18n('window_close_hint'),
-                              key: const ValueKey('close-hint'),
-                              style: styles.t12.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 20, 24, 24),
-                    // Two ends, as 3.x: minimize at the left, exit at the right.
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        TextButton(
-                          key: const ValueKey('close-minimize'),
-                          onPressed: () => _answer(CloseAction.minimize),
-                          child: Text(i18n(widget.tray ? 'settings_exit_action_minimize' : 'minimize')),
-                        ),
-                        FilledButton(
-                          key: const ValueKey('close-exit'),
-                          style: FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError),
-                          onPressed: () => _answer(CloseAction.exit),
-                          child: Text(i18n('exit_app')),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    return AppModalDialog(
+      key: const ValueKey('close-dialog'),
+      title: i18n('window_close'),
+      autofocus: false,
+      onEnter: widget.recording > 0 ? null : () => _answer(CloseAction.minimize),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            i18n(widget.tray ? 'window_close_question' : 'window_close_question_taskbar'),
+            key: const ValueKey('close-question'),
+            style: body,
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// "正在录制 N 个直播间 / 退出会停止录制，已经录下的部分会保存。" in red on a
-/// soft red ground (c9).
-class _RecordingNote extends StatelessWidget {
-  const new({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final text = context.textStyles.t14.copyWith(color: scheme.error, height: 1.5);
-    return DecoratedBox(
-      key: const ValueKey('close-recording'),
-      decoration: BoxDecoration(
-        color: LiveSemanticColors.recordingNote(theme.brightness),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+          if (widget.recording > 0) ...[const SizedBox(height: AppSpacing.md), _recordingBanner(widget.recording)],
+          if (widget.askRemember) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Transform.translate(offset: const Offset(-12, 0), child: rememberRow),
             Padding(
-              padding: const EdgeInsets.only(top: 7),
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: const BoxDecoration(color: LiveSemanticColors.recording, shape: BoxShape.circle),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    i18n('recording_rooms_count', args: {'count': '$count'}),
-                    style: text.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  Text(i18n('window_close_recording_desc'), style: text),
-                ],
-              ),
+              padding: const EdgeInsetsDirectional.only(start: 36),
+              child: Text(i18n('window_close_hint'), key: const ValueKey('close-hint'), style: styles.bodyMuted),
             ),
           ],
-        ),
+        ],
       ),
+      actions: [
+        const DialogCancelButton(),
+        OutlinedButton(
+          key: const ValueKey('close-minimize'),
+          autofocus: widget.recording > 0,
+          onPressed: () => _answer(CloseAction.minimize),
+          child: Text(i18n(widget.tray ? 'settings_exit_action_minimize' : 'minimize')),
+        ),
+        DialogActionButton(
+          key: const ValueKey('close-exit'),
+          danger: true,
+          label: i18n('exit_app'),
+          onPressed: () => _answer(CloseAction.exit),
+        ),
+      ],
     );
   }
 }
 
-/// Asks "要退出纯粹直播吗？" while [recording] rooms record (macOS ⌘Q, the
-/// Dock's or the menu bar icon's "退出"; A18.2 c6); true to quit.
-Future<bool> showQuitWhileRecordingDialog(BuildContext context, {required int recording}) => showAppConfirmDialog(
-  context: context,
-  title: i18n('quit_app_question'),
-  message: '${i18n('recording_rooms_count', args: {'count': '$recording'})}\n${i18n('window_close_recording_desc')}',
-  confirmLabel: i18n('exit_app'),
-  danger: true,
-  confirmKey: const ValueKey('quit-confirm'),
+Widget _recordingBanner(int count) => StatusBanner(
+  key: const ValueKey('close-recording'),
+  kind: StatusBannerKind.recording,
+  margin: EdgeInsets.zero,
+  title: i18n('recording_rooms_count', args: {'count': '$count'}),
+  text: i18n('window_close_recording_desc'),
 );
+
+/// Asks "要退出纯粹直播吗？" while [recording] rooms record using the same
+/// unified [AppModalDialog] + [StatusBanner] recording strip (`DS-094`);
+/// returns `true` to quit.
+Future<bool> showQuitWhileRecordingDialog(BuildContext context, {required int recording}) async =>
+    await showAppDialog<bool>(
+      context: context,
+      builder: (context) => AppModalDialog(
+        key: const ValueKey('quit-recording-dialog'),
+        title: i18n('quit_app_question'),
+        autofocus: false,
+        content: _recordingBanner(recording),
+        actions: [
+          DialogCancelButton(autofocus: true, onPressed: () => Navigator.of(context).pop(false)),
+          DialogActionButton(
+            key: const ValueKey('quit-confirm'),
+            danger: true,
+            label: i18n('exit_app'),
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    ) ??
+    false;

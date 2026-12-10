@@ -1,5 +1,6 @@
 import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
@@ -64,18 +65,14 @@ String roomScheduleStateKey(RoomOpenSchedule task, DateTime now) {
 
 /// Prompts before removing a stored room appointment.
 Future<void> confirmRemoveRoomAppointment(BuildContext context, RoomScheduleStore store, RoomOpenSchedule item) async {
-  final remove = await showDialog<bool>(
+  final remove = await showAppConfirmDialog(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text(i18n('room_schedule_remove')),
-      content: Text(roomAppointmentLabel(item)),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(i18n('cancel'))),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(i18n('confirm'))),
-      ],
-    ),
+    title: i18n('room_schedule_remove'),
+    message: roomAppointmentLabel(item),
+    confirmLabel: i18n('confirm'),
+    danger: true,
   );
-  if (remove ?? false) {
+  if (remove) {
     final saved = await store.removeMany([item]);
     if (!saved && context.mounted) AppNavigator.toast(i18n('room_automation_batch_changed'));
   }
@@ -86,29 +83,30 @@ Future<void> showRoomAppointmentMenu(BuildContext context, RoomScheduleStore sto
   try {
     final saved = (await store.all()).where((item) => item.room.hasSameIdentity(room)).toList();
     if (!context.mounted) return;
-    final action = await showDialog<Object>(
+    final action = await showAppOptionDialog<Object>(
       context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(i18n('room_schedule_title')),
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
-            child: Text(i18n('room_schedule_foreground_hint')),
+      title: i18n('room_schedule_title'),
+      message: i18n('room_schedule_foreground_hint'),
+      options: [
+        AppDialogOption<Object>(
+          key: const ValueKey('room-schedule-daily'),
+          value: RoomScheduleInput.daily,
+          label: i18n('room_schedule_daily'),
+          leading: const Icon(AppIcons.sleepTimer, size: 20),
+        ),
+        AppDialogOption<Object>(
+          key: const ValueKey('room-schedule-countdown'),
+          value: RoomScheduleInput.countdown,
+          label: i18n('room_schedule_countdown'),
+          leading: const Icon(AppIcons.liveDuration, size: 20),
+        ),
+        for (final item in saved)
+          AppDialogOption<Object>(
+            value: item,
+            label: roomAppointmentLabel(item),
+            leading: const Icon(AppIcons.autoRecord, size: 20),
           ),
-          SimpleDialogOption(
-            key: const ValueKey('room-schedule-daily'),
-            onPressed: () => Navigator.pop(context, RoomScheduleInput.daily),
-            child: Text(i18n('room_schedule_daily')),
-          ),
-          SimpleDialogOption(
-            key: const ValueKey('room-schedule-countdown'),
-            onPressed: () => Navigator.pop(context, RoomScheduleInput.countdown),
-            child: Text(i18n('room_schedule_countdown')),
-          ),
-          for (final item in saved)
-            SimpleDialogOption(onPressed: () => Navigator.pop(context, item), child: Text(roomAppointmentLabel(item))),
-        ],
-      ),
+      ],
     );
     if (!context.mounted || action == null) return;
     if (action is RoomOpenSchedule) {
@@ -119,41 +117,49 @@ Future<void> showRoomAppointmentMenu(BuildContext context, RoomScheduleStore sto
     final daily = action == RoomScheduleInput.daily;
     var value = daily ? '0800' : '60';
     var invalid = false;
-    final appointment = await showDialog<RoomOpenSchedule>(
+    final appointment = await showAppDialog<RoomOpenSchedule>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setLocal) => AlertDialog(
-          title: Text(i18n(daily ? 'room_schedule_daily' : 'room_schedule_countdown')),
-          content: TextFormField(
-            key: const ValueKey('room-schedule-value'),
-            initialValue: value,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              labelText: i18n(daily ? 'room_schedule_daily_input' : 'room_schedule_countdown_input'),
-              errorText: invalid ? i18n('room_schedule_invalid') : null,
+        builder: (context, setLocal) {
+          void submit() {
+            final task = parseRoomAppointment(room, action, value, DateTime.now());
+            if (task == null) {
+              setLocal(() => invalid = true);
+              return;
+            }
+            Navigator.pop(context, task);
+          }
+
+          return AppModalDialog(
+            title: i18n(daily ? 'room_schedule_daily' : 'room_schedule_countdown'),
+            autofocus: false,
+            onEnter: submit,
+            content: Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xxs),
+              child: TextFormField(
+                key: const ValueKey('room-schedule-value'),
+                initialValue: value,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => submit(),
+                decoration: dialogFieldDecoration(
+                  context,
+                  label: i18n(daily ? 'room_schedule_daily_input' : 'room_schedule_countdown_input'),
+                  error: invalid ? i18n('room_schedule_invalid') : null,
+                ),
+                onChanged: (input) {
+                  value = input;
+                  if (invalid) setLocal(() => invalid = false);
+                },
+              ),
             ),
-            onChanged: (input) {
-              value = input;
-              if (invalid) setLocal(() => invalid = false);
-            },
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(i18n('cancel'))),
-            FilledButton(
-              key: const ValueKey('room-schedule-save'),
-              onPressed: () {
-                final task = parseRoomAppointment(room, action, value, DateTime.now());
-                if (task == null) {
-                  setLocal(() => invalid = true);
-                  return;
-                }
-                Navigator.pop(context, task);
-              },
-              child: Text(i18n('confirm')),
-            ),
-          ],
-        ),
+            actions: [
+              const DialogCancelButton(),
+              DialogActionButton(key: const ValueKey('room-schedule-save'), label: i18n('confirm'), onPressed: submit),
+            ],
+          );
+        },
       ),
     );
     if (appointment == null) return;
@@ -173,18 +179,17 @@ Future<bool> editRoomAppointments(
   List<RoomOpenSchedule>? selected,
 }) async {
   if (rooms.isEmpty) return false;
-  final kind = await showDialog<RoomScheduleInput>(
+  final kind = await showAppOptionDialog<RoomScheduleInput>(
     context: context,
-    builder: (dialog) => SimpleDialog(
-      title: Text(i18n('room_schedule_title')),
-      children: [
-        for (final kind in RoomScheduleInput.values)
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(dialog, kind),
-            child: Text(i18n(kind == RoomScheduleInput.daily ? 'room_schedule_daily' : 'room_schedule_countdown')),
-          ),
-      ],
-    ),
+    title: i18n('room_schedule_title'),
+    options: [
+      for (final kind in RoomScheduleInput.values)
+        AppDialogOption<RoomScheduleInput>(
+          value: kind,
+          label: i18n(kind == RoomScheduleInput.daily ? 'room_schedule_daily' : 'room_schedule_countdown'),
+          leading: Icon(kind == RoomScheduleInput.daily ? AppIcons.sleepTimer : AppIcons.liveDuration, size: 20),
+        ),
+    ],
   );
   if (kind == null || !context.mounted) return false;
   final daily = kind == RoomScheduleInput.daily;
@@ -194,36 +199,44 @@ Future<bool> editRoomAppointments(
       : '60';
   var input = initial;
   var invalid = false;
-  final raw = await showDialog<String>(
+  final raw = await showAppDialog<String>(
     context: context,
     builder: (dialog) => StatefulBuilder(
-      builder: (dialog, change) => AlertDialog(
-        title: Text(i18n(daily ? 'room_schedule_daily_input' : 'room_schedule_countdown_input')),
-        content: TextFormField(
-          key: const ValueKey('automation-time-input'),
-          initialValue: initial,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(errorText: invalid ? i18n('room_schedule_invalid') : null),
-          onChanged: (value) {
-            input = value;
-            if (invalid) change(() => invalid = false);
-          },
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(i18n('cancel'))),
-          FilledButton(
-            onPressed: () {
-              if (parseRoomAppointment(rooms.first, kind, input, DateTime.now()) == null) {
-                change(() => invalid = true);
-                return;
-              }
-              Navigator.pop(dialog, input);
-            },
-            child: Text(i18n('confirm')),
+      builder: (dialog, change) {
+        void submit() {
+          if (parseRoomAppointment(rooms.first, kind, input, DateTime.now()) == null) {
+            change(() => invalid = true);
+            return;
+          }
+          Navigator.pop(dialog, input);
+        }
+
+        return AppModalDialog(
+          title: i18n(daily ? 'room_schedule_daily_input' : 'room_schedule_countdown_input'),
+          autofocus: false,
+          onEnter: submit,
+          content: Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xxs),
+            child: TextFormField(
+              key: const ValueKey('automation-time-input'),
+              initialValue: initial,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => submit(),
+              decoration: dialogFieldDecoration(dialog, error: invalid ? i18n('room_schedule_invalid') : null),
+              onChanged: (value) {
+                input = value;
+                if (invalid) change(() => invalid = false);
+              },
+            ),
           ),
-        ],
-      ),
+          actions: [
+            const DialogCancelButton(),
+            DialogActionButton(label: i18n('confirm'), onPressed: submit),
+          ],
+        );
+      },
     ),
   );
   if (raw == null || !context.mounted) return false;
@@ -246,19 +259,17 @@ Future<bool> editRoomAppointments(
 
 /// Manage a saved occurrence without losing its identity on edits.
 Future<void> showRoomAppointmentActions(BuildContext context, RoomScheduleStore store, RoomOpenSchedule task) async {
-  final action = await showDialog<String>(
+  final action = await showAppOptionDialog<String>(
     context: context,
-    builder: (dialog) => SimpleDialog(
-      title: Text(roomAppointmentLabel(task)),
-      children: [
-        SimpleDialogOption(onPressed: () => Navigator.pop(dialog, 'edit'), child: Text(i18n('room_automation_edit'))),
-        SimpleDialogOption(
-          onPressed: () => Navigator.pop(dialog, 'toggle'),
-          child: Text(i18n(task.enabled ? 'room_automation_pause' : 'room_automation_enable')),
-        ),
-        SimpleDialogOption(onPressed: () => Navigator.pop(dialog, 'remove'), child: Text(i18n('room_schedule_remove'))),
-      ],
-    ),
+    title: roomAppointmentLabel(task),
+    options: [
+      AppDialogOption<String>(value: 'edit', label: i18n('room_automation_edit')),
+      AppDialogOption<String>(
+        value: 'toggle',
+        label: i18n(task.enabled ? 'room_automation_pause' : 'room_automation_enable'),
+      ),
+      AppDialogOption<String>(value: 'remove', label: i18n('room_schedule_remove')),
+    ],
   );
   if (!context.mounted) return;
   if (action == 'edit') {

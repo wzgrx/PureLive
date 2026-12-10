@@ -162,7 +162,7 @@ Future<void> _settle(WidgetTester tester) async {
 void main() {
   for (final glass in [true, false]) {
     for (final size in [const Size(400, 900), const Size(540, 400)]) {
-      testWidgets('issue 130: followed areas stays above navigation at $size (glass=$glass)', (tester) async {
+      testWidgets('issue 130: followed areas tab stays above navigation at $size (glass=$glass)', (tester) async {
         final site = _FakeSite('huya', '虎牙', [
           LiveCategory(id: 'all', name: '全部', children: [for (var i = 0; i < 60; i++) _area('huya', '$i', '分区$i')]),
         ]);
@@ -174,16 +174,22 @@ void main() {
           glass: glass,
           bottomInset: 24,
         );
+        expect(find.byType(FloatingActionButton), findsNothing);
+        final platformTabBar = tester.widget<TabBar>(
+          find.descendant(of: find.byKey(const ValueKey('areas-platform-tabs')), matching: find.byType(TabBar)),
+        );
+        expect(platformTabBar.tabAlignment, TabAlignment.start);
+        expect(platformTabBar.dividerHeight, 0);
         final button = find.byKey(const ValueKey('areas-followed-button'));
         final nav = find.byKey(const ValueKey('home-nav-areas'));
         expect(button.hitTestable(), findsOneWidget);
         expect(tester.getRect(button).bottom, lessThan(tester.getRect(nav).top));
         final grid = tester.widget<GridView>(find.byKey(const ValueKey('area-grid')));
         final inset = GlassBarInset.of(tester.element(button));
-        expect(grid.padding!.resolve(TextDirection.ltr).bottom, greaterThanOrEqualTo(80 + inset));
+        expect(grid.padding!.resolve(TextDirection.ltr).bottom, greaterThanOrEqualTo(16 + inset));
         await tester.tap(button);
         await _settle(tester);
-        expect(find.byType(FavoriteAreasView), findsOneWidget);
+        expect(find.byType(FavoriteAreasBody), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.runAsync(services.close);
@@ -499,7 +505,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('areas-followed-button')));
       await _settle(tester);
-      expect(find.byType(FavoriteAreasView), findsOneWidget);
+      expect(find.byType(FavoriteAreasBody), findsOneWidget);
       // U.4f c4: "all" and the platforms with followed areas only; c3: "platform · category" in "all".
       final tabs = find.byKey(const ValueKey('favorite-areas-platform-tabs'));
       expect(
@@ -515,7 +521,7 @@ void main() {
       // P03: these pages turn like Android's ViewPager too.
       expect(
         tester
-            .widget<TabBarView>(find.descendant(of: find.byType(FavoriteAreasView), matching: find.byType(TabBarView)))
+            .widget<TabBarView>(find.descendant(of: find.byType(FavoriteAreasBody), matching: find.byType(TabBarView)))
             .physics,
         isA<PureLivePageScrollPhysics>(),
       );
@@ -787,6 +793,8 @@ void main() {
       // Douyin: a tab per category, not 3.x's single grid (C-12 put ~156
       // game areas under "游戏"); the cards name only the area (U.4d c3).
       expect(find.byKey(const ValueKey('area-category-tabs')), findsOneWidget);
+      expect(find.byKey(const ValueKey('areas-custom-add')), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
       expect(find.text('王者荣耀'), findsOneWidget);
       expect(
         tester.getSize(find.byType(AreaArtwork).first).height,
@@ -805,6 +813,7 @@ void main() {
       await _settle(tester);
       expect(find.text('Art'), findsOneWidget);
       expect(find.byKey(const ValueKey('area-category-tabs')), findsNothing);
+      expect(find.byKey(const ValueKey('areas-custom-add')), findsNothing);
       expect(find.text('公开直播'), findsNothing);
       await tester.runAsync(services.close);
     });
@@ -813,13 +822,13 @@ void main() {
       final services = await _pumpApp(tester, {'huya': _FakeSite('huya', '虎牙直播', const [])});
       await tester.tap(find.byKey(const ValueKey('areas-followed-button')));
       await _settle(tester);
-      expect(find.byType(FavoriteAreasView), findsOneWidget);
+      expect(find.byType(FavoriteAreasBody), findsOneWidget);
       expect(find.byKey(const ValueKey('favorite-areas-platform-tabs')), findsNothing);
       expect(find.text('未发现分区'), findsOneWidget);
       expect(find.text(withoutOrphan('在分区页长按分区卡片，或打开分区后点右上角的“关注”。')), findsOneWidget);
       await tester.tap(find.text('去分区'));
       await _settle(tester);
-      expect(find.byType(FavoriteAreasView), findsNothing);
+      expect(find.byType(FavoriteAreasBody), findsNothing);
       await tester.runAsync(services.close);
     });
 

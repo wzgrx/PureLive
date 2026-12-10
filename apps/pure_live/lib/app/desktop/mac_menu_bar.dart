@@ -9,10 +9,41 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/version/update_feed.dart';
 
-/// The Mac's menu bar over [child] (docs/A-界面设计/A18-苹果平台界面/A18.2-macOS差异设计 c4,
-/// c5): in the app's language, in the Mac's order — 纯粹直播, 文件, 编辑, 显示,
-/// 播放 (only in a room), 窗口, 帮助 — with the ⌘ keys of [AppCommand].
-/// Elsewhere [child] alone.
+/// Synchronized macOS menu-bar shortcuts for the `Playback` (`播放`) menu
+/// (`DS-095`): all command-chorded (`meta: true`) so they never hijack plain
+/// text input or collide with system/app shortcuts.
+abstract final class RoomPlaybackShortcuts {
+  /// ⌘P: Play / Pause.
+  static const SingleActivator playPause = SingleActivator(LogicalKeyboardKey.keyP, meta: true);
+
+  /// ⌘R: Refresh stream (matches [refreshActivator]).
+  static const SingleActivator refresh = refreshActivator;
+
+  /// ⇧⌘M: Volume panel.
+  static const SingleActivator volume = SingleActivator(LogicalKeyboardKey.keyM, meta: true, shift: true);
+
+  /// ⌘D: Toggle danmaku visibility.
+  static const SingleActivator toggleDanmaku = SingleActivator(LogicalKeyboardKey.keyD, meta: true);
+
+  /// ⇧⌘D: Open danmaku settings panel.
+  static const SingleActivator danmakuSettings = SingleActivator(LogicalKeyboardKey.keyD, meta: true, shift: true);
+
+  /// ⇧⌘A: Toggle audio-only mode.
+  static const SingleActivator audioOnly = SingleActivator(LogicalKeyboardKey.keyA, meta: true, shift: true);
+
+  /// ⇧⌘R: Toggle / open recording.
+  static const SingleActivator record = SingleActivator(LogicalKeyboardKey.keyR, meta: true, shift: true);
+
+  /// ⇧⌘F: Fullscreen toggle.
+  static const SingleActivator fullScreen = SingleActivator(LogicalKeyboardKey.keyF, meta: true, shift: true);
+
+  /// ⌥⌘F: Window-fullscreen toggle.
+  static const SingleActivator windowFullScreen = SingleActivator(LogicalKeyboardKey.keyF, meta: true, alt: true);
+}
+
+/// The Mac's menu bar over [child]: in the app's language, in the Mac's order —
+/// 纯粹直播, 文件, 编辑, 显示, 播放 (active in a room), 窗口, 帮助 — with the ⌘
+/// keys of [AppCommand] and [RoomPlaybackShortcuts]. Elsewhere [child] alone.
 class MacMenuBar extends StatelessWidget {
   /// Wraps [child].
   const new({required this.child, super.key});
@@ -39,14 +70,12 @@ List<PlatformMenuItem> macMenus({RoomCommands? room}) {
       PlatformMenuItem(label: i18n(key), shortcut: command.activator, onSelected: command.run);
   PlatformMenuItem page(String key, String path) =>
       PlatformMenuItem(label: i18n(key), onSelected: () => unawaited(AppNavigator.toNamed<void>(path)));
-  // Text fields get the edit commands the menu now owns (the menu takes
-  // ⌘C before the field sees the key).
-  PlatformMenuItem edit(String key, Intent intent, SingleActivator shortcut) => PlatformMenuItem(
+  PlatformMenuItem edit(String key, Intent intent, MenuSerializableShortcut shortcut) => PlatformMenuItem(
     label: i18n(key),
     shortcut: shortcut,
     onSelected: () {
-      final context = primaryFocus?.context;
-      if (context != null) Actions.maybeInvoke(context, intent);
+      final target = FocusManager.instance.primaryFocus?.context;
+      if (target != null) Actions.maybeInvoke(target, intent);
     },
   );
   List<PlatformMenuItem> provided(List<PlatformProvidedMenuItemType> types) => [
@@ -134,32 +163,51 @@ List<PlatformMenuItem> macMenus({RoomCommands? room}) {
       menus: [
         PlatformMenuItem(
           label: i18n('menu_play_pause'),
+          shortcut: RoomPlaybackShortcuts.playPause,
           onSelected: room == null ? null : () => unawaited(room.togglePlay()),
         ),
         PlatformMenuItem(
           label: i18n('refresh'),
-          shortcut: refreshActivator,
+          shortcut: RoomPlaybackShortcuts.refresh,
           onSelected: room == null ? null : () => unawaited(room.refresh()),
         ),
         PlatformMenuItemGroup(
           members: [
-            PlatformMenuItem(label: i18n('menu_volume'), onSelected: room?.volume),
+            PlatformMenuItem(
+              label: i18n('menu_volume'),
+              shortcut: RoomPlaybackShortcuts.volume,
+              onSelected: room?.volume,
+            ),
             PlatformMenuItem(
               label: i18n('show_danmaku'),
+              shortcut: RoomPlaybackShortcuts.toggleDanmaku,
               onSelected: room == null ? null : () => unawaited(room.toggleDanmaku()),
             ),
-            PlatformMenuItem(label: i18n('danmaku_settings'), onSelected: room?.danmakuSettings),
+            PlatformMenuItem(
+              label: i18n('danmaku_settings'),
+              shortcut: RoomPlaybackShortcuts.danmakuSettings,
+              onSelected: room?.danmakuSettings,
+            ),
             PlatformMenuItem(
               label: i18n('audio_only_mode'),
+              shortcut: RoomPlaybackShortcuts.audioOnly,
               onSelected: room == null ? null : () => unawaited(room.toggleAudioOnly()),
             ),
-            PlatformMenuItem(label: i18n('record'), onSelected: room?.record),
+            PlatformMenuItem(label: i18n('record'), shortcut: RoomPlaybackShortcuts.record, onSelected: room?.record),
           ],
         ),
         PlatformMenuItemGroup(
           members: [
-            PlatformMenuItem(label: i18n('live_play_fullscreen'), onSelected: room?.toggleFullScreen),
-            PlatformMenuItem(label: i18n('menu_window_fullscreen'), onSelected: room?.toggleWindowFullScreen),
+            PlatformMenuItem(
+              label: i18n('live_play_fullscreen'),
+              shortcut: RoomPlaybackShortcuts.fullScreen,
+              onSelected: room?.toggleFullScreen,
+            ),
+            PlatformMenuItem(
+              label: i18n('menu_window_fullscreen'),
+              shortcut: RoomPlaybackShortcuts.windowFullScreen,
+              onSelected: room?.toggleWindowFullScreen,
+            ),
           ],
         ),
       ],

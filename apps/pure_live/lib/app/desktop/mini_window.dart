@@ -5,8 +5,31 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_ui/live_ui.dart';
 import 'package:pure_live/app/desktop/app_window_api.dart';
 import 'package:pure_live/app/desktop/display_geometry.dart';
+
+/// Outer 1 px hairline rim for frameless desktop mini-windows (`DS-098`,
+/// Sheet 20): `rgba(255, 255, 255, 0.18)` drawn over the foreground edges so
+/// dark video never melts into a dark desktop wallpaper.
+class MiniWindowFrame extends StatelessWidget {
+  /// Wraps [child] with the 1 px outer hairline rim.
+  const new({required this.child, super.key});
+
+  /// The frameless mini-window content.
+  final Widget child;
+
+  /// The hairline colour (`rgba(255, 255, 255, 0.18)`).
+  static Color get rimColor => OnVideoColors.foreground.withValues(alpha: 0.18);
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    key: const ValueKey('desktop-mini-window-rim'),
+    position: DecorationPosition.foreground,
+    decoration: BoxDecoration(border: Border.all(color: rimColor)),
+    child: child,
+  );
+}
 
 /// What the room's desktop mini window asks of the window system (U.2j;
 /// 3.x `WindowHelper`'s picture-in-picture): the desktop shell provides it,

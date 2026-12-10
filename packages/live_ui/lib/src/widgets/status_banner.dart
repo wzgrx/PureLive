@@ -1,54 +1,59 @@
 import 'package:live_ui/src/icons/app_icons.dart';
 import 'package:live_ui/src/scope.dart';
 import 'package:live_ui/src/theme/live_colors.dart';
+import 'package:live_ui/src/theme/metrics.dart';
 import 'package:live_ui/src/theme/text_styles.dart';
 import 'package:live_ui/src/theme/text_wrapping.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The colour of a [StatusBanner].
+/// The semantic tone of a [StatusBanner] (`DS-082`).
 enum StatusBannerKind {
-  /// An explanation (a partial directory): a light bar with ⓘ.
+  /// An explanation (a partial directory): a calm surface bar with ⓘ.
   info,
 
-  /// A reminder (mobile data): warm.
+  /// A reminder (mobile data, proxy notice): warm amber container.
   warning,
 
-  /// A failure while the old content stays (a failed refresh): the error
-  /// container.
+  /// A failure while the old content stays (a failed refresh): error container.
   error,
+
+  /// A positive confirmation strip.
+  success,
+
+  /// An active recording notice (`REC #C81E32` accent, distinct from live).
+  recording,
 }
 
 /// One action of a [StatusBanner]: a short text button under the words.
 typedef StatusBannerAction = ({String label, VoidCallback? onPressed, Key? key});
 
-/// The bar at the top of a page whose content still shows
-/// (docs/A-界面设计/A02-组件/A02.1-通用组件): one component in three colours for an explanation, a reminder
-/// and a failure (3.x had an unstyled line, a primary-tinted card and a
-/// `MaterialBanner`).
-///
-/// An 18 icon, 13-point words (an explanation keeps to two lines until
-/// tapped), text buttons under the words, ✕ at the end when [onClose] is
-/// given (48 to tap), or › when [onTap] opens more.
+/// Inline dismissible/actionable alert strip (`DS-082`): 12 px radius
+/// (`AppRadii.md`), 1 px semantic hairline border, 18 px icon, optional
+/// [title] + body copy, trailing close or chevron affordance.
 class StatusBanner extends StatefulWidget {
   /// Creates the bar.
   const new({
     required this.kind,
     required this.text,
+    this.title,
     this.icon,
     this.actions = const [],
     this.onClose,
     this.onTap,
-    this.margin = const EdgeInsets.fromLTRB(12, 8, 12, 0),
+    this.margin = const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.xs, AppSpacing.sm, 0),
     super.key,
   });
 
-  /// The colour.
+  /// Semantic tone.
   final StatusBannerKind kind;
 
-  /// The words.
+  /// Optional bold heading displayed above [text].
+  final String? title;
+
+  /// The body copy.
   final String text;
 
-  /// The icon; null takes the kind's (ⓘ, a warning, an error mark).
+  /// The icon; null takes the kind's default icon.
   final IconData? icon;
 
   /// Buttons under the words ("不再显示", "重试", "详情").
@@ -75,36 +80,70 @@ class _StatusBannerState extends State<StatusBanner> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final brightness = theme.brightness;
-    final (Color background, Color ink, Color iconColor, IconData glyph) = switch (widget.kind) {
-      StatusBannerKind.info => (scheme.surfaceContainerLow, scheme.onSurfaceVariant, scheme.primary, AppIcons.info),
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final (Color background, Color ink, Color iconColor, Color borderColor, IconData glyph) = switch (widget.kind) {
+      StatusBannerKind.info => (
+        scheme.surfaceContainerLow,
+        scheme.onSurfaceVariant,
+        scheme.primary,
+        tokens.borderSubtle,
+        AppIcons.info,
+      ),
       StatusBannerKind.warning => (
         LiveSemanticColors.warningContainer(brightness),
-        scheme.onSurface,
+        LiveSemanticColors.onWarningContainer(brightness),
         LiveSemanticColors.warning(brightness),
+        LiveSemanticColors.warning(brightness).withValues(alpha: 0.25),
         AppIcons.warning,
       ),
       StatusBannerKind.error => (
         scheme.errorContainer,
         scheme.onErrorContainer,
         scheme.onErrorContainer,
+        scheme.error.withValues(alpha: 0.28),
         AppIcons.bannerError,
       ),
+      StatusBannerKind.success => (
+        tokens.successContainer,
+        tokens.onSuccessContainer,
+        tokens.success,
+        tokens.success.withValues(alpha: 0.28),
+        AppIcons.recordSaved,
+      ),
+      StatusBannerKind.recording => (
+        LiveSemanticColors.recordingNote(brightness),
+        LiveSemanticColors.onRecordingNote(brightness),
+        tokens.rec,
+        tokens.rec.withValues(alpha: 0.30),
+        AppIcons.homeRecordSelected,
+      ),
     };
-    final folds = widget.kind == StatusBannerKind.info && widget.onTap == null;
+    final folds = widget.kind == StatusBannerKind.info && widget.onTap == null && widget.title == null;
     final tap = widget.onTap ?? (folds ? () => setState(() => _open = !_open) : null);
     final style = context.textStyles.t13.copyWith(color: ink, height: 1.5);
     final close = widget.onClose;
+    final title = widget.title;
+    final highContrastTone =
+        widget.kind == StatusBannerKind.error ||
+        widget.kind == StatusBannerKind.recording ||
+        widget.kind == StatusBannerKind.success;
+
     return Padding(
       padding: widget.margin,
       child: Semantics(
         container: true,
-        liveRegion: widget.kind == StatusBannerKind.error,
+        liveRegion: widget.kind == StatusBannerKind.error || widget.kind == StatusBannerKind.recording,
         child: Material(
           color: background,
-          borderRadius: const BorderRadius.all(Radius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadii.md,
+            side: BorderSide(color: borderColor),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
-            borderRadius: const BorderRadius.all(Radius.circular(12)),
+            borderRadius: AppRadii.md,
             onTap: tap,
             child: Padding(
               // The buttons are 48 to tap: less padding under them.
@@ -127,6 +166,8 @@ class _StatusBannerState extends State<StatusBanner> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (title != null && title.isNotEmpty)
+                          Text(title, style: style.copyWith(fontWeight: FontWeight.w600)),
                         Text(
                           withoutOrphan(widget.text),
                           maxLines: folds && !_open ? 2 : null,
@@ -135,7 +176,7 @@ class _StatusBannerState extends State<StatusBanner> {
                         ),
                         if (widget.actions.isNotEmpty)
                           Transform.translate(
-                            offset: const Offset(-12, 0),
+                            offset: Offset(rtl ? AppSpacing.sm : -AppSpacing.sm, 0),
                             child: Wrap(
                               spacing: 2,
                               children: [
@@ -144,9 +185,9 @@ class _StatusBannerState extends State<StatusBanner> {
                                     key: action.key,
                                     onPressed: action.onPressed,
                                     style: TextButton.styleFrom(
-                                      foregroundColor: widget.kind == StatusBannerKind.error ? ink : null,
+                                      foregroundColor: highContrastTone ? ink : null,
                                       minimumSize: const Size(48, 32),
-                                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
                                       textStyle: context.textStyles.t13.copyWith(fontWeight: FontWeight.w600),
                                     ),
                                     child: Text(action.label),
@@ -159,19 +200,19 @@ class _StatusBannerState extends State<StatusBanner> {
                   ),
                   if (close != null)
                     Transform.translate(
-                      offset: const Offset(0, -8),
+                      offset: const Offset(0, -AppSpacing.xs),
                       child: IconButton(
                         key: const ValueKey('status-banner-close'),
                         tooltip: LiveUiScope.of(context).strings.close,
                         onPressed: close,
-                        color: widget.kind == StatusBannerKind.error ? ink : scheme.onSurfaceVariant,
-                        icon: const Icon(AppIcons.close, size: 20),
+                        color: highContrastTone ? ink : scheme.onSurfaceVariant,
+                        icon: const Icon(AppIcons.close, size: AppIconSizes.md),
                       ),
                     )
                   else if (widget.onTap != null)
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Icon(AppIcons.navigate, size: 20, color: scheme.onSurfaceVariant),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                      child: Icon(AppIcons.navigate, size: AppIconSizes.md, color: scheme.onSurfaceVariant),
                     ),
                 ],
               ),

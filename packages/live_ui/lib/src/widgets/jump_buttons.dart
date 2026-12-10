@@ -1,19 +1,17 @@
 import 'package:live_ui/src/icons/app_icons.dart';
+import 'package:live_ui/src/theme/live_colors.dart';
 import 'package:live_ui/src/theme/metrics.dart';
+import 'package:live_ui/src/theme/motion.dart';
 import 'package:live_ui/src/widgets/focus_ring.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// How far a list scrolls before "to top" shows (3.x `BasePageView`: 400).
 const double jumpButtonsThreshold = 400;
 
-/// "To top" and "to bottom" over a list once it scrolls (3.x
-/// `BasePageView`'s mini buttons, docs/A-界面设计/A02-组件/A02.1-通用组件 c20): neither
-/// before the list first moves (3.x updated them only on a scroll;
-/// docs/A-界面设计/A09-浏览界面/A09.12-浏览界面真机对照修正 c2), then "to top" past
-/// [jumpButtonsThreshold], "to bottom" while more than that remains. Each
-/// looks 40 round on `surfaceContainerHighest` with a floating shadow and
-/// takes taps on 48 (3.x's 40 was too small); hover, press and the keyboard
-/// focus frame on computers.
+/// Floating "to top" and "to bottom" buttons for long scrolling lists
+/// (`DS-078`): hidden until the list moves, honoring
+/// `MediaQuery.disableAnimationsOf` (instant scale & `jumpTo`), framed with
+/// L3 elevated surface + 1 px hairline + canonical [FocusRing].
 class ScrollJumpButtons extends StatefulWidget {
   /// Creates the buttons for [controller].
   const new({
@@ -52,8 +50,6 @@ class _ScrollJumpButtonsState extends State<ScrollJumpButtons> {
   void initState() {
     super.initState();
     widget.controller.addListener(_onScroll);
-    // A list that comes back already scrolled (a kept offset) counts as
-    // scrolled.
     WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
   }
 
@@ -102,24 +98,30 @@ class _ScrollJumpButtonsState extends State<ScrollJumpButtons> {
     final controller = widget.controller;
     if (!controller.hasClients) return;
     final target = up ? 0.0 : controller.position.maxScrollExtent;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      controller.jumpTo(target);
+      return;
+    }
     final distance = (target - controller.offset).abs();
     controller.animateTo(
       target,
       duration: Duration(milliseconds: (180 + distance / 8).round().clamp(220, 520)),
-      curve: Curves.easeOutCubic,
+      curve: AppCurves.standard,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
+    final duration = AppMotion.duration(context, AppDurations.normal);
     Widget button({required bool shown, required bool up}) => AnimatedScale(
       scale: shown ? 1 : 0,
-      duration: AppDurations.normal,
+      duration: duration,
+      curve: AppCurves.standard,
       child: ExcludeFocus(
         excluding: !shown,
         child: FocusRing(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: AppRadii.pill,
           child: FloatingActionButton.small(
             key: ValueKey(up ? 'jump-top' : 'jump-bottom'),
             heroTag: '${widget.heroTag}-${up ? 'top' : 'bottom'}',
@@ -127,9 +129,9 @@ class _ScrollJumpButtonsState extends State<ScrollJumpButtons> {
             focusElevation: 3,
             hoverElevation: 4,
             highlightElevation: 3,
-            shape: const CircleBorder(),
-            backgroundColor: scheme.surfaceContainerHighest,
-            foregroundColor: scheme.onSurface,
+            shape: CircleBorder(side: BorderSide(color: tokens.borderSubtle)),
+            backgroundColor: tokens.elevated,
+            foregroundColor: tokens.ink,
             materialTapTargetSize: MaterialTapTargetSize.padded,
             tooltip: up ? widget.topTooltip : widget.bottomTooltip,
             onPressed: shown ? () => _jump(up: up) : null,

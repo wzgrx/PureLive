@@ -1,9 +1,8 @@
 import 'package:live_record/live_record.dart';
 import 'package:pure_live/shared/record/record_state.dart';
 
-/// The recording centre's filters (docs/A-界面设计/A10-录制界面/A10.1-录制中心, c6, choice U1 A):
-/// one row of five with counts instead of 3.x's nine. "没在录制" shows only
-/// under [all]; the card itself names every state.
+/// The recording centre's filters (`BR-089`): every task state maps to exactly
+/// one category pill so the category counts always sum to [all].
 enum RecorderFilter {
   /// Every task.
   all,
@@ -16,6 +15,9 @@ enum RecorderFilter {
 
   /// Finished with a file.
   saved,
+
+  /// Not currently recording.
+  idle,
 
   /// Failed and not retrying.
   failed;
@@ -32,6 +34,7 @@ enum RecorderFilter {
     }.contains(state),
     waiting => state == RecordCardState.waiting,
     saved => state == RecordCardState.saved,
+    idle => state == RecordCardState.idle,
     failed => state == RecordCardState.failed,
   };
 }
@@ -57,7 +60,7 @@ List<RecordTask> recorderVisible(List<RecordTask> tasks, Map<String, RecordCardS
 }
 
 /// The number of tasks under each filter.
-typedef RecorderCounts = ({int all, int active, int waiting, int saved, int failed});
+typedef RecorderCounts = ({int all, int active, int waiting, int saved, int idle, int failed});
 
 /// The counts of [states].
 RecorderCounts recorderCounts(Map<String, RecordCardState> states) {
@@ -67,6 +70,7 @@ RecorderCounts recorderCounts(Map<String, RecordCardState> states) {
     active: count(RecorderFilter.active),
     waiting: count(RecorderFilter.waiting),
     saved: count(RecorderFilter.saved),
+    idle: count(RecorderFilter.idle),
     failed: count(RecorderFilter.failed),
   );
 }
@@ -77,6 +81,7 @@ int recorderCountOf(RecorderCounts counts, RecorderFilter filter) => switch (fil
   RecorderFilter.active => counts.active,
   RecorderFilter.waiting => counts.waiting,
   RecorderFilter.saved => counts.saved,
+  RecorderFilter.idle => counts.idle,
   RecorderFilter.failed => counts.failed,
 };
 

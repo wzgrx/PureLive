@@ -63,18 +63,22 @@ class TagTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final styles = context.textStyles;
     final isTop = index == 0;
     final name = {'name': tag.name};
     final described = tag.description.isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
       child: ReorderableDelayedDragStartListener(
         index: index,
         enabled: enabled,
         child: Material(
-          color: colors.surfaceContainerLow,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(16))),
+          color: tokens.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadii.lg,
+            side: BorderSide(color: tokens.borderSubtle),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             key: ValueKey('tag-open-${tag.id}'),
@@ -191,12 +195,13 @@ Future<TagDetailsAction?> showTagDetails(BuildContext context, {required StoreTa
       context: context,
       builder: (dialogContext) {
         final colors = Theme.of(dialogContext).colorScheme;
+        final tokens = LiveColorTokens.of(dialogContext);
         final styles = dialogContext.textStyles;
         Widget label(String text) => Padding(
           padding: const EdgeInsets.only(top: 16, bottom: 6),
           child: Text(text, style: styles.t12.emphasis.copyWith(color: colors.primary)),
         );
-        return AppDialog(
+        return AppModalDialog(
           key: const ValueKey('tag-details'),
           title: i18n('tag_detail'),
           content: Column(
@@ -210,10 +215,11 @@ Future<TagDetailsAction?> showTagDetails(BuildContext context, {required StoreTa
                 label(i18n('tag_desc_label')),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(AppSpacing.sm),
                   decoration: BoxDecoration(
-                    color: colors.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(12),
+                    color: tokens.surface2,
+                    borderRadius: AppRadii.md,
+                    border: Border.all(color: tokens.borderSubtle),
                   ),
                   child: Text(tag.description, style: styles.t14.copyWith(height: 1.4)),
                 ),

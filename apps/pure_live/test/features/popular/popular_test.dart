@@ -27,6 +27,7 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
+import 'package:pure_live/shared/rooms/room_grid.dart';
 import 'package:pure_live/shared/rooms/share_code.dart';
 
 import '../../scroll_support.dart';
@@ -943,7 +944,7 @@ void main() {
     expect(lines.single, contains(' tab=popular content=rooms '));
 
     // A refresh brings the rooms again: not reported again.
-    await tester.tap(find.widgetWithText(OutlinedButton, '刷新'));
+    await tester.tap(find.byKey(const ValueKey('popular-refresh')));
     await tester.pumpAndSettle();
     expect(bilibili.requested, [1, 1]);
     expect(drawn, 1);
@@ -1203,7 +1204,7 @@ void main() {
     expect(find.byType(LiveRoomCard), findsNWidgets(30));
 
     bilibili.error = const RateLimited(SiteIds.bilibili);
-    await tester.tap(find.widgetWithText(OutlinedButton, '刷新'));
+    await tester.tap(find.byKey(const ValueKey('popular-refresh')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('popular-refresh-error')), findsOneWidget);
     expect(find.byType(LiveRoomCard), findsNWidgets(30));
@@ -1219,9 +1220,9 @@ void main() {
     final pagerSize = find.byKey(const ValueKey('pager-size'));
     expect(find.descendant(of: pagerSize, matching: find.text('自动')), findsOneWidget);
 
-    // "Automatic" is not the old fixed 20: a wide window shows more cards.
+    // "Automatic" follows the window size (v6.0 desktop caps at 5 readable columns).
     final full = tester.widgetList(find.byType(LiveRoomCard)).length;
-    expect(full, greaterThan(20));
+    expect(full, greaterThanOrEqualTo(20));
 
     tester.view.physicalSize = const Size(1920, 1700);
     await tester.pumpAndSettle();
@@ -1339,7 +1340,7 @@ void main() {
     await tester.runAsync(services.close);
   });
 
-  for (final (size, columns) in [(const Size(393, 852), 2), (const Size(852, 393), 4), (const Size(1280, 800), 5)]) {
+  for (final (size, columns) in [(const Size(393, 852), 2), (const Size(852, 393), 3), (const Size(1280, 800), 4)]) {
     testWidgets('U.4b c8, U.4a c15: ${size.width.toInt()}×${size.height.toInt()} shows $columns columns', (
       tester,
     ) async {
@@ -1354,9 +1355,9 @@ void main() {
           if (tester.getTopLeft(find.byWidget(element.widget)).dy == top) element,
       ];
       expect(firstRow, hasLength(columns));
-      // The grid's padding is 6 on every side (U.4a c15).
+      // The grid's padding follows roomGridPaddingFor (12 px mobile / 16 px desktop).
       final grid = tester.getRect(find.byKey(const ValueKey('popular-grid')));
-      expect(tester.getTopLeft(cards.first).dx - grid.left, 6);
+      expect(tester.getTopLeft(cards.first).dx - grid.left, roomGridPaddingFor(size.width));
       await tester.runAsync(services.close);
     });
   }

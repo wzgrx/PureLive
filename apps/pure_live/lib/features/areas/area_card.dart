@@ -46,6 +46,7 @@ class _AreaCardState extends ConsumerState<AreaCard> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final area = widget.area;
     final pictures = ref.watch(areaPicturesProvider);
     final followed = ref.watch(followedAreaKeysProvider).value?.contains(area.identityKey) ?? false;
@@ -64,11 +65,15 @@ class _AreaCardState extends ConsumerState<AreaCard> {
     return Semantics(
       button: true,
       label: followed ? '$name, ${i18n('followed')}' : name,
-      child: Card(
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+      child: Material(
+        color: tokens.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadii.md,
+          side: BorderSide(color: tokens.borderSubtle),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(15),
+          borderRadius: AppRadii.md,
           onTap: () => openArea(ref, area),
           onLongPress: official ? null : _menu,
           onSecondaryTap: official ? null : _menu,
@@ -85,9 +90,9 @@ class _AreaCardState extends ConsumerState<AreaCard> {
                       fit: StackFit.expand,
                       children: [
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(15),
+                          borderRadius: AppRadii.md,
                           child: ColoredBox(
-                            color: scheme.surfaceContainerLowest,
+                            color: tokens.surface2,
                             child: AreaArtwork(url: pictures.pictureFor(area)),
                           ),
                         ),
@@ -183,7 +188,7 @@ class AreaGridSkeleton extends ConsumerWidget {
           label: i18n('refresh_loading'),
           child: GridView.builder(
             physics: const NeverScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(6),
+            padding: const EdgeInsets.all(AppSpacing.sm),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
               crossAxisSpacing: spacing,
@@ -192,7 +197,7 @@ class AreaGridSkeleton extends ConsumerWidget {
             ),
             itemCount: rows * columns,
             itemBuilder: (context, _) => DecoratedBox(
-              decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(15)),
+              decoration: BoxDecoration(color: card, borderRadius: AppRadii.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -202,7 +207,7 @@ class AreaGridSkeleton extends ConsumerWidget {
                       child: AspectRatio(
                         aspectRatio: 1,
                         child: DecoratedBox(
-                          decoration: BoxDecoration(color: block, borderRadius: BorderRadius.circular(15)),
+                          decoration: BoxDecoration(color: block, borderRadius: AppRadii.md),
                         ),
                       ),
                     ),
@@ -240,7 +245,7 @@ class AreaGrid extends ConsumerWidget {
     required this.areas,
     this.controller,
     this.caption = AreaCaption.nameOnly,
-    this.bottomPadding = 80,
+    this.bottomPadding = 16,
     this.physics = const AlwaysScrollableScrollPhysics(parent: PureLiveScrollPhysics()),
     super.key,
   });
@@ -277,7 +282,12 @@ class AreaGrid extends ConsumerWidget {
           key: const ValueKey('area-grid'),
           controller: controller,
           physics: physics,
-          padding: EdgeInsets.fromLTRB(6, 6, 6, bottomPadding).withGlassBar(context),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.sm,
+            AppSpacing.sm,
+            AppSpacing.sm,
+            bottomPadding,
+          ).withGlassBar(context),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
