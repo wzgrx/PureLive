@@ -294,7 +294,7 @@ void main() {
       final h = await _pump(tester, size: size, seed: (store) => store.tags.add('A'));
       final tag = await _tag(tester, h.tags, 'A');
       final card = tester.getRect(find.byKey(ValueKey('tag-${tag.id}')));
-      expect(card.width, 720);
+      expect(card.width, readableContentMaxWidth);
       expect(card.center.dx, size.width / 2);
       expect(tester.getSize(find.byType(AppBar)).height, size.height < 480 ? 48 : kToolbarHeight);
     }

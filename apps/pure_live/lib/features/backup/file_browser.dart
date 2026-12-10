@@ -117,19 +117,22 @@ class _FileBrowserDialogState extends State<_FileBrowserDialog> {
             ),
             if (_roots.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
                 child: Wrap(
-                  spacing: 8,
-                  children: [for (final root in _roots) ActionChip(label: Text(root), onPressed: () => _open(root))],
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    for (final root in _roots)
+                      AppChip(label: root, selected: _current == root, onSelected: () => unawaited(_open(root))),
+                  ],
                 ),
               ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.xs),
             if (parent != _current)
-              ListTile(
-                dense: true,
-                leading: const Icon(AppIcons.toTop),
-                title: Text(i18n('backup_browser_up')),
-                onTap: () => _open(parent),
+              SettingsRow(
+                icon: AppIcons.toTop,
+                title: i18n('backup_browser_up'),
+                onTap: () => unawaited(_open(parent)),
               ),
             Expanded(
               child: _failed
@@ -149,11 +152,10 @@ class _FileBrowserDialogState extends State<_FileBrowserDialog> {
                       itemBuilder: (context, index) {
                         final entry = entries[index];
                         final isDir = entry is Directory;
-                        return ListTile(
-                          dense: true,
-                          leading: Icon(isDir ? AppIcons.webDavFolder : AppIcons.backupFile, color: colors.primary),
-                          title: Text(p.basename(entry.path), maxLines: 2, overflow: TextOverflow.ellipsis),
-                          onTap: () => isDir ? _open(entry.path) : Navigator.pop(context, entry.path),
+                        return SettingsRow(
+                          icon: isDir ? AppIcons.webDavFolder : AppIcons.backupFile,
+                          title: p.basename(entry.path),
+                          onTap: () => isDir ? unawaited(_open(entry.path)) : Navigator.pop(context, entry.path),
                         );
                       },
                     ),

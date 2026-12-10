@@ -9,14 +9,18 @@ import 'package:pure_live/app/music_library.dart';
 import 'package:pure_live/app/music_player.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/tv/home/tv_home_page.dart';
 import 'package:pure_live/tv/music/music_player_page.dart';
 import 'package:pure_live/tv/music/music_widgets.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/video/video_panes.dart';
+import 'package:pure_live/tv/video/video_store.dart';
 import 'package:pure_live/tv/video/video_widgets.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
+import 'package:pure_live/tv/widgets/tv_focus_region.dart';
 import 'package:pure_live/tv/widgets/tv_page_header.dart';
+import 'package:pure_live/tv/widgets/tv_search_header.dart';
 import 'package:pure_live/tv/widgets/tv_settings_rows.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
 import 'package:pure_live/tv/widgets/tv_tabs.dart';
@@ -149,7 +153,7 @@ class _MusicPage extends StatelessWidget {
       backgroundColor: TvTheme.pageOf(context),
       body: TvBackground(
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: scale.px(96), vertical: scale.px(56)),
+          padding: TvOverscan.padding(scale),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -437,9 +441,11 @@ class TvMusicSearchPane extends ConsumerStatefulWidget {
 }
 
 class _TvMusicSearchPaneState extends ConsumerState<TvMusicSearchPane> {
+  final FocusNode _field = FocusNode(debugLabel: 'tv music search field');
   String _keyword = '';
   List<VodHotword> _hot = const [];
   TvPagedFeed<Object>? _feed;
+  TvHomeHost? _host;
 
   @override
   void initState() {
@@ -448,9 +454,33 @@ class _TvMusicSearchPaneState extends ConsumerState<TvMusicSearchPane> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final host = TvHomeScope.maybeOf(context)?.host;
+    if (host != null && host != _host) {
+      _host = host;
+      host.setBackHandler(TvPane.musicSearch, _back);
+    }
+  }
+
+  @override
   void dispose() {
+    _host?.setBackHandler(TvPane.musicSearch, null);
+    _field.dispose();
     _feed?.dispose();
     super.dispose();
+  }
+
+  bool _back() {
+    if (_feed == null && _keyword.isEmpty) return false;
+    final old = _feed;
+    setState(() {
+      _keyword = '';
+      _feed = null;
+    });
+    old?.dispose();
+    _field.requestFocus();
+    return true;
   }
 
   Future<void> _loadHot() async {
@@ -465,6 +495,7 @@ class _TvMusicSearchPaneState extends ConsumerState<TvMusicSearchPane> {
   void _search(String word) {
     final text = word.trim();
     if (text.isEmpty) return;
+    unawaited(ref.read(videoStoreProvider).addSearch(text));
     final catalog = ref.read(musicCatalogProvider);
     final old = _feed;
     setState(() {
@@ -480,40 +511,51 @@ class _TvMusicSearchPaneState extends ConsumerState<TvMusicSearchPane> {
   @override
   Widget build(BuildContext context) {
     final scale = TvScale.of(context);
-    final palette = TvTheme.of(context);
+    final store = ref.watch(videoStoreProvider);
     final feed = _feed;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(scale.px(12), scale.px(16), scale.px(12), scale.px(12)),
-          child: TvInputField(text: _keyword, hint: i18n('tv_music_search_hint'), onSubmitted: _search),
+          padding: EdgeInsets.only(bottom: scale.px(12)),
+          child: TvSearchHeader(
+            fieldKey: const ValueKey('tv-music-search-field'),
+            focusNode: _field,
+            text: _keyword,
+            hint: i18n('tv_music_search_hint'),
+            title: i18n('tv_menu_music_search'),
+            onSubmitted: _search,
+          ),
         ),
         Expanded(
           child: feed == null
-              ? ListView(
-                  padding: EdgeInsets.symmetric(horizontal: scale.px(12)),
-                  children: [
-                    if (_hot.isNotEmpty) ...[
-                      Text(
-                        i18n('tv_video_search_hot'),
-                        style: scale.font(TvTextSize.small, weight: FontWeight.w600, color: palette.accent),
+              ? ListenableBuilder(
+                  listenable: store,
+                  builder: (context, _) => ListView(
+                    children: [
+                      TvSearchWordStrip(
+                        title: i18n('tv_video_search_recent'),
+                        words: store.searches,
+                        keyPrefix: 'tv-music-word',
+                        clearKey: const ValueKey('tv-music-search-clear'),
+                        onPick: _search,
+                        onRemove: (word) => unawaited(store.removeSearch(word)),
+                        onClear: store.searches.isEmpty ? null : () => unawaited(store.removeSearch()),
                       ),
-                      SizedBox(height: scale.px(8)),
-                      Wrap(
-                        spacing: scale.px(12),
-                        runSpacing: scale.px(12),
-                        children: [
-                          for (final word in _hot) TvButton(label: word.keyword, onTap: () => _search(word.keyword)),
-                        ],
+                      TvSearchWordStrip(
+                        title: i18n('tv_video_search_hot'),
+                        words: [for (final word in _hot) word.keyword],
+                        keyPrefix: 'tv-music-hot',
+                        onPick: _search,
                       ),
                     ],
-                  ],
+                  ),
                 )
               : TvVideoGrid<Object>(
                   key: ValueKey('tv-music-search-$_keyword'),
                   feed: feed,
                   cardOf: videoCardOf,
+                  onLeaveUp: _field.requestFocus,
                   onOpen: (item, _) => unawaited(openMusicAlbum(context, item as VodArchive)),
                 ),
         ),
@@ -631,8 +673,16 @@ class _MusicTabs extends StatefulWidget {
 }
 
 class _MusicTabsState extends State<_MusicTabs> {
+  final GlobalKey<TvTabBarState> _tabs = GlobalKey();
+  final FocusNode _body = FocusNode(debugLabel: 'tv music tab body');
   int _selected = 0;
   final Map<int, Widget> _built = {};
+
+  @override
+  void dispose() {
+    _body.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -643,11 +693,15 @@ class _MusicTabsState extends State<_MusicTabs> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TvTabBar(
+          key: _tabs,
           tabs: [for (final (index, (label, _)) in widget.tabs.indexed) TvTab(id: '$index', label: label)],
           selected: index,
           onSelect: (next) => setState(() => _selected = next),
+          onDown: () => tvFocusFirst(_body),
         ),
-        Expanded(child: content),
+        Expanded(
+          child: Focus(focusNode: _body, canRequestFocus: false, skipTraversal: true, child: content),
+        ),
       ],
     );
   }

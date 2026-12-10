@@ -1,7 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/version/version_page.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
@@ -17,30 +21,36 @@ import 'package:pure_live/shared/version/update_feed.dart';
 /// the update check it shares the release files and the download with).
 class AboutPage extends StatelessWidget {
   /// Creates the page for [route].
-  const new({required this.route, super.key});
+  const new({required this.route, this.onBack, super.key});
 
   /// The path and arguments the page was opened with.
   final RouteArgs route;
 
+  /// Returns to the settings overview in the narrow form of an embedded page.
+  final VoidCallback? onBack;
+
   @override
   Widget build(BuildContext context) => switch (route.path) {
-    RoutePath.kVersionHistory => VersionPage(route: route),
-    _ => const AboutView(),
+    RoutePath.kVersionHistory => VersionPage(route: route, onBack: onBack),
+    _ => AboutView(onBack: onBack),
   };
 }
 
-/// The app's logo, name and version, then "关于" (online update, version
-/// history, licences) and "项目" (the project page, the statement), at most
-/// 720 wide (3.x `AboutPage`).
-class AboutView extends StatefulWidget {
+/// The app's logo, name and tappable diagnostic version badge, integrated D6
+/// "关于与更新" group (auto-check toggle, online update, version history,
+/// licences) and "项目" group (project page, open-source disclaimer).
+class AboutView extends ConsumerStatefulWidget {
   /// Creates the view.
-  const new({super.key});
+  const new({this.onBack, super.key});
+
+  /// Returns to the settings overview in the narrow form of an embedded page.
+  final VoidCallback? onBack;
 
   @override
-  State<AboutView> createState() => _AboutViewState();
+  ConsumerState<AboutView> createState() => _AboutViewState();
 }
 
-class _AboutViewState extends State<AboutView> {
+class _AboutViewState extends ConsumerState<AboutView> {
   bool _openingProject = false;
 
   Future<void> _openProject() async {
@@ -54,6 +64,11 @@ class _AboutViewState extends State<AboutView> {
     } finally {
       _openingProject = false;
     }
+  }
+
+  Future<void> _copyVersion() async {
+    await Clipboard.setData(ClipboardData(text: 'v$appVersion+$appBuild'));
+    AppNavigator.toast(i18n('copied_to_clipboard'));
   }
 
   void _openLicenses() => showLicensePage(
@@ -72,21 +87,18 @@ class _AboutViewState extends State<AboutView> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final styles = context.textStyles;
+    final autoUpdate = watchSetting(ref, Settings.enableAutoCheckUpdate);
     return Scaffold(
-      // 3.x: only "back", no title.
-      appBar:
-          SettingsPageHeaderScope.maybeOf(context)?.builder(context, title: i18n('about'), actions: const []) ??
-          AppBar(toolbarHeight: WindowClassScope.toolbarHeightOf(context)),
+      appBar: settingsPageAppBar(context, title: i18n('about'), onBack: widget.onBack),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final logoSize = constraints.maxWidth < 600 ? 80.0 : 96.0;
           return ListView(
             key: const ValueKey('about-scroll'),
             physics: const PureLiveScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+            padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.xxl),
             children: [
               for (final child in [
-                // c5: shown at once (3.x bounced it in for a second).
                 Center(
                   child: Container(
                     key: const ValueKey('about-logo'),
@@ -94,8 +106,8 @@ class _AboutViewState extends State<AboutView> {
                     height: logoSize,
                     decoration: BoxDecoration(
                       color: colors.surface,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: colors.primary.withValues(alpha: 0.08)),
+                      borderRadius: AppRadii.card,
+                      border: Border.all(color: colors.primary.withValues(alpha: 0.1)),
                       boxShadow: [
                         BoxShadow(
                           color: colors.primary.withValues(alpha: 0.06),
@@ -104,37 +116,61 @@ class _AboutViewState extends State<AboutView> {
                         ),
                       ],
                     ),
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(AppSpacing.md),
                     child: Image.asset('assets/icons/icon.png', fit: BoxFit.contain),
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: AppSpacing.md),
                 Text(
                   i18n('app_name'),
                   textAlign: TextAlign.center,
                   style: styles.t20.emphasis.copyWith(letterSpacing: 0.5),
                 ),
-                const SizedBox(height: 6),
                 Center(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHigh,
-                      borderRadius: const BorderRadius.all(Radius.circular(12)),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                      child: Text(
-                        'v$appVersion',
-                        key: const ValueKey('about-version'),
-                        style: styles.t12.copyWith(color: colors.onSurfaceVariant, fontWeight: FontWeight.w600),
+                  child: Tooltip(
+                    message: i18n('copy'),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        key: const ValueKey('about-version-copy'),
+                        borderRadius: AppRadii.sm,
+                        onTap: () => unawaited(_copyVersion()),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                          child: Center(
+                            widthFactor: 1,
+                            heightFactor: 1,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: AppRadii.sm),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                child: Text(
+                                  'v$appVersion',
+                                  key: const ValueKey('about-version'),
+                                  style: styles.t12.tabular.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
                 SettingsGroup(
                   title: i18n('about'),
                   children: [
+                    SettingsSwitchRow(
+                      key: const ValueKey('about-auto-update'),
+                      icon: AppIcons.settingsAutoUpdate,
+                      title: i18n('enable_auto_check_update'),
+                      value: autoUpdate,
+                      onChanged: (value) =>
+                          unawaited(ref.read(storeProvider).settings.set(Settings.enableAutoCheckUpdate, value)),
+                    ),
                     ValueListenableBuilder<UpdateInfo?>(
                       valueListenable: foundUpdate,
                       builder: (context, update, _) => SettingsLinkRow(
@@ -142,8 +178,6 @@ class _AboutViewState extends State<AboutView> {
                         icon: AppIcons.onlineUpdate,
                         title: i18n('online_update'),
                         subtitle: i18n('about_update_subtitle'),
-                        // c3: the newer version the start-up check found;
-                        // nothing otherwise (the version is shown above).
                         valueWidget: update == null || !update.isNewer
                             ? null
                             : _NewVersionBadge(updateVersionLabel(update)),
@@ -177,8 +211,6 @@ class _AboutViewState extends State<AboutView> {
                       stackTrailing: false,
                       onTap: () => unawaited(_openProject()),
                     ),
-                    // c4: v4's statement (no Firebase), an information icon
-                    // and body text (3.x: a red error icon, faint text).
                     SettingsRow(
                       key: const ValueKey('about-statement'),
                       leading: Icon(AppIcons.infoLine, size: 22, color: colors.onSurfaceVariant),
@@ -216,7 +248,7 @@ class _NewVersionBadge extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return DecoratedBox(
       key: const ValueKey('about-new-version'),
-      decoration: BoxDecoration(color: colors.primary, borderRadius: const BorderRadius.all(Radius.circular(16))),
+      decoration: BoxDecoration(color: colors.primary, borderRadius: AppRadii.sm),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         child: Text(

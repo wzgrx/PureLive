@@ -72,6 +72,24 @@ final class TvPalette {
   /// The focus ring (near white, the same on every theme colour).
   Color get focusRing => TvColors.focusRing;
 
+  /// Modal and drawer backdrop scrim (`rgba(0,0,0,0.56)`).
+  Color get drawerScrim => AppScrims.modal;
+
+  /// High-opacity forced-dark drawer surface (prevents HUD bleed-through).
+  Color get drawerSurface => raised.withValues(alpha: 0.97);
+
+  /// Cover badge translucent dark backing.
+  Color get badgeScrim => OnVideoColors.scrim;
+
+  /// Semantic status indicators on dark TV surfaces.
+  Color get statusOk => scheme.primary;
+
+  /// Warning accent on dark TV surfaces.
+  Color get statusWarn => scheme.tertiary;
+
+  /// Error accent on dark TV surfaces.
+  Color get statusError => danger;
+
   @override
   bool operator ==(Object other) => other is TvPalette && other.scheme == scheme;
 
@@ -121,6 +139,10 @@ final class TvScale {
 
   /// [canvas] pixels of a box that holds text (grows with the text).
   double pxText(num canvas) => canvas * unit * 2 * textScale;
+
+  /// [canvas] pixels of a structural container whose text growth is capped
+  /// at [maxScale] so 720p/large-font rails and drawers never clip.
+  double pxTextCapped(num canvas, {double maxScale = 1.25}) => canvas * unit * 2 * math.min(textScale, maxScale);
 
   /// A text style of [size] design pixels.
   TextStyle style(num size, {FontWeight? weight, Color? color, double? height}) =>
@@ -173,6 +195,65 @@ abstract final class TvRadius {
 
   /// Pills (buttons, tabs) are fully round.
   static const double pill = 999;
+}
+
+/// Global 5% TV overscan safe-area insets and focus-ring clearance on the
+/// unified 960 × 540 logical dp grid (48dp H / 28dp V + 6dp focus outset).
+abstract final class TvOverscan {
+  /// 5% horizontal overscan inset (48dp on 960px canvas = 96px @1080p, 64px @720p).
+  static const double horizontal = 48;
+
+  /// 5% vertical overscan inset (28dp on 540px canvas = 56px @1080p, 37px @720p).
+  static const double vertical = 28;
+
+  /// Focus-ring + 1.05× zoom outset buffer so `#F1F3F9` 3px rings never clip.
+  static const double focusOutset = 6;
+
+  /// Standard 5% safe-area edge insets.
+  static EdgeInsets padding(TvScale scale) =>
+      EdgeInsets.symmetric(horizontal: scale.px(horizontal), vertical: scale.px(vertical));
+}
+
+/// Unified TV grid layout metrics on the 960 × 540 coordinate grid.
+abstract final class TvGridMetrics {
+  /// Standard cross-axis and main-axis card grid gap (16dp on 960px canvas).
+  static const double gap = 16;
+
+  /// Minimum readable TV card width (prevents 2-character truncation in IPTV).
+  static const double minCardWidth = 175;
+}
+
+/// Applies standardized 5% TV overscan padding (`48dp` H / `28dp` V) plus
+/// focus-ring clearance around a full-screen TV page or pane.
+class TvSafeArea extends StatelessWidget {
+  /// Wraps [child] inside the 5% TV overscan safe area.
+  const new({required this.child, this.left = true, this.top = true, this.right = true, this.bottom = true, super.key});
+
+  /// Content protected from physical TV overscan and focus-ring clipping.
+  final Widget child;
+
+  /// Whether to apply the left 5% overscan inset.
+  final bool left;
+
+  /// Whether to apply the top 5% overscan inset.
+  final bool top;
+
+  /// Whether to apply the right 5% overscan inset.
+  final bool right;
+
+  /// Whether to apply the bottom 5% overscan inset.
+  final bool bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = TvScale.of(context);
+    final h = scale.px(TvOverscan.horizontal);
+    final v = scale.px(TvOverscan.vertical);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(left ? h : 0, top ? v : 0, right ? h : 0, bottom ? v : 0),
+      child: child,
+    );
+  }
 }
 
 /// How long the focus takes to arrive (U.15a c1); leaving does not animate,

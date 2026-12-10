@@ -315,7 +315,7 @@ void main() {
   testWidgets('landscape phone and wide window: one column at most 720, centred', (tester) async {
     await _pump(tester, size: const Size(852, 393));
     var card = tester.getRect(find.byKey(const ValueKey('toolbox-link-card')));
-    expect(card.width, 720);
+    expect(card.width, readableContentMaxWidth);
     expect(card.center.dx, 426);
     // A short window gets the compact app bar of the settings pages.
     expect(tester.getSize(find.byType(AppBar)).height, 48);
@@ -325,10 +325,10 @@ void main() {
 
     await _pump(tester, size: const Size(1280, 800));
     card = tester.getRect(find.byKey(const ValueKey('toolbox-link-card')));
-    expect(card.width, 720);
+    expect(card.width, readableContentMaxWidth);
     expect(card.center.dx, 640);
     final supported = tester.getRect(find.byKey(const ValueKey('toolbox-supported')));
-    expect(supported.width, 720);
+    expect(supported.width, readableContentMaxWidth);
     expect(tester.getSize(find.byType(AppBar)).height, kToolbarHeight);
   });
 

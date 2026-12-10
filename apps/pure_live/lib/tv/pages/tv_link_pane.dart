@@ -1,15 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/toolbox/toolbox_actions.dart';
 import 'package:pure_live/i18n/i18n.dart';
-import 'package:pure_live/routes/app_navigator.dart';
-import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/phone_bridge.dart';
-import 'package:pure_live/shared/rooms/archive_navigation.dart';
 import 'package:pure_live/tv/tv_navigation.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
@@ -41,6 +39,8 @@ class _TvLinkPaneState extends ConsumerState<TvLinkPane> {
       if (mounted) setState(() => _error = i18n(key));
     },
   )..addListener(_changed);
+  final FocusNode _playFocus = FocusNode(debugLabel: 'tv link play');
+  final FocusNode _phoneFocus = FocusNode(debugLabel: 'tv link phone');
   String _link = '';
   String? _error;
   bool _phonePending = false;
@@ -51,6 +51,8 @@ class _TvLinkPaneState extends ConsumerState<TvLinkPane> {
 
   @override
   void dispose() {
+    _playFocus.dispose();
+    _phoneFocus.dispose();
     _toolbox
       ..removeListener(_changed)
       ..dispose();
@@ -107,15 +109,31 @@ class _TvLinkPaneState extends ConsumerState<TvLinkPane> {
     final scale = TvScale.of(context);
     final busy = _toolbox.isBusy;
     final bridge = PhoneBridge.maybeOf(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(scale.px(48), scale.px(28), scale.px(48), scale.px(28)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TvPageHeader(title: i18n('tv_menu_link')),
-          SizedBox(height: scale.px(24)),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: scale.pxText(900)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TvPageHeader(title: i18n('tv_menu_link')),
+        SizedBox(height: scale.px(20)),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: scale.px(720)),
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: (_, event) {
+              if (event is KeyUpEvent || event.logicalKey != LogicalKeyboardKey.arrowDown) {
+                return KeyEventResult.ignored;
+              }
+              final canPlay = _link.trim().isNotEmpty && !busy;
+              if (canPlay && _playFocus.canRequestFocus) {
+                _playFocus.requestFocus();
+                return KeyEventResult.handled;
+              }
+              if (bridge != null && !busy && _phoneFocus.canRequestFocus) {
+                _phoneFocus.requestFocus();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
             child: TvInputField(
               key: const ValueKey('tv-link-field'),
               text: _link,
@@ -125,57 +143,44 @@ class _TvLinkPaneState extends ConsumerState<TvLinkPane> {
               onSubmitted: _submit,
             ),
           ),
-          SizedBox(height: scale.px(12)),
-          Text(
-            busy ? i18n('tv_link_parsing') : (_error ?? i18n('tv_link_desc')),
-            key: const ValueKey('tv-link-status'),
-            style: scale.font(TvTextSize.body, color: _error != null && !busy ? palette.danger : palette.textSecondary),
-          ),
-          SizedBox(height: scale.px(20)),
-          Wrap(
-            spacing: scale.px(12),
-            runSpacing: scale.px(12),
-            children: [
+        ),
+        SizedBox(height: scale.px(12)),
+        Text(
+          busy ? i18n('tv_link_parsing') : (_error ?? i18n('tv_link_desc')),
+          key: const ValueKey('tv-link-status'),
+          style: scale.font(TvTextSize.body, color: _error != null && !busy ? palette.danger : palette.textSecondary),
+        ),
+        SizedBox(height: scale.px(20)),
+        Wrap(
+          spacing: scale.px(12),
+          runSpacing: scale.px(12),
+          children: [
+            TvButton(
+              key: const ValueKey('tv-link-play'),
+              focusNode: _playFocus,
+              icon: AppIcons.play,
+              label: i18n('tv_link_play'),
+              kind: TvButtonKind.primary,
+              onTap: _link.trim().isEmpty || busy ? null : () => unawaited(_play()),
+            ),
+            if (bridge != null)
               TvButton(
-                key: const ValueKey('tv-link-huya-archives'),
-                label: i18n('replay_title'),
-                onTap: () => unawaited(openReplayArchives(context)),
+                key: const ValueKey('tv-link-phone'),
+                focusNode: _phoneFocus,
+                icon: TvIcons.phoneInput,
+                label: i18n('tv_search_phone'),
+                onTap: busy ? null : () => unawaited(_phoneInput(bridge)),
               ),
-              TvButton(
-                key: const ValueKey('tv-link-douyu-vod'),
-                label: i18n('douyu_vod_title'),
-                onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kDouyuVod)),
-              ),
-              TvButton(
-                key: const ValueKey('tv-link-play'),
-                label: i18n('tv_link_play'),
-                kind: TvButtonKind.primary,
-                onTap: _link.trim().isEmpty || busy ? null : () => unawaited(_play()),
-              ),
-              if (bridge != null)
-                TvButton(
-                  key: const ValueKey('tv-link-phone'),
-                  icon: TvIcons.phoneInput,
-                  label: i18n('tv_search_phone'),
-                  onTap: busy ? null : () => unawaited(_phoneInput(bridge)),
-                ),
-              TvButton(
-                key: const ValueKey('tv-link-video-catalog'),
-                label: i18n('video_catalog_title'),
-                onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kVideoCatalog)),
-              ),
-              TvButton(
-                key: const ValueKey('tv-link-automation'),
-                label: i18n('room_automation_title'),
-                onTap: () => unawaited(showTvRoomAutomation(context, ref.read(storeProvider))),
-              ),
-              if (busy) ...[
-                TvButton(key: const ValueKey('tv-link-cancel'), label: i18n('cancel'), onTap: _toolbox.cancel),
-              ],
-            ],
-          ),
-        ],
-      ),
+            TvButton(
+              key: const ValueKey('tv-link-automation'),
+              icon: TvIcons.scheduledOpen,
+              label: i18n('room_automation_title'),
+              onTap: () => unawaited(showTvRoomAutomation(context, ref.read(storeProvider))),
+            ),
+            if (busy) TvButton(key: const ValueKey('tv-link-cancel'), label: i18n('cancel'), onTap: _toolbox.cancel),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -7,6 +7,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/backup/backup_data.dart';
 import 'package:pure_live/shared/backup/sync_parts.dart';
+import 'package:pure_live/shared/backup/sync_parts_picker.dart';
 
 /// Where a backup file comes from, in words.
 String backupSourceText(RestorePreview preview) {
@@ -107,38 +108,13 @@ Future<({Set<SyncPart> parts, RestoreMode mode})?> confirmRestore(
           final none = partsInFile.isNotEmpty && ticked.isEmpty;
           final all = ticked.length == partsInFile.length;
           void toggle(SyncPart part) => setState(() => ticked.contains(part) ? ticked.remove(part) : ticked.add(part));
-          Widget box(SyncPart part) => InkWell(
-            key: ValueKey('backup-part-${part.name}'),
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => toggle(part),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 32),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 30,
-                    height: 32,
-                    child: Center(
-                      child: Checkbox(
-                        value: ticked.contains(part),
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        onChanged: (_) => toggle(part),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Text(textOf(part), style: styles.t13.copyWith(color: colors.primary)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
+          void toggleAll() => setState(() {
+            if (all) {
+              ticked.clear();
+            } else {
+              ticked.addAll(partsInFile);
+            }
+          });
           return AppDialog(
             title: i18n(follows ? 'recover_favorite_backup' : 'recover_backup'),
             onEnter: none ? null : () => Navigator.pop(dialogContext, (parts: {...ticked}, mode: mode)),
@@ -200,52 +176,17 @@ Future<({Set<SyncPart> parts, RestoreMode mode})?> confirmRestore(
                     icon: AppIcons.selected,
                     iconSize: 14,
                   ),
-                if (partsInFile.length > 1)
-                  InkWell(
-                    key: const ValueKey('backup-part-all'),
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => setState(() {
-                      if (all) {
-                        ticked.clear();
-                      } else {
-                        ticked.addAll(partsInFile);
-                      }
-                    }),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 32),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 30,
-                            height: 32,
-                            child: Center(
-                              child: Checkbox(
-                                value: all ? true : (none ? false : null),
-                                tristate: true,
-                                visualDensity: VisualDensity.compact,
-                                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                onChanged: (_) => setState(() {
-                                  if (all) {
-                                    ticked.clear();
-                                  } else {
-                                    ticked.addAll(partsInFile);
-                                  }
-                                }),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: Text(i18n('remote_sync_parts_all'), style: styles.t14SemiBold),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                if (partsInFile.isNotEmpty)
+                  SyncPartsPicker(
+                    options: [for (final part in partsInFile) (part: part, label: textOf(part))],
+                    selected: ticked,
+                    onToggle: toggle,
+                    onToggleAll: toggleAll,
+                    allKey: const ValueKey('backup-part-all'),
+                    itemKey: (part) => ValueKey('backup-part-${part.name}'),
+                    labelColor: colors.primary,
+                    dense: true,
                   ),
-                for (final part in partsInFile) box(part),
                 for (final part in preview.parts)
                   if (SyncPart.of(part.kind) == null) line(restorePartText(part, mode)),
                 if (partsInFile.isNotEmpty && preview.accounts > 0 && !partsInFile.contains(SyncPart.accounts))

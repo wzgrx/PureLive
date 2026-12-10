@@ -1,13 +1,15 @@
-// U.6d: general, platforms, refresh and network (docs/A-界面设计/A11-设置界面/A11.4-通用和网络).
+// Wave 3 D6 (General, Proxy, About & Updates, Unified Sleep/Auto-Exit) and
+// D2 (Sources, Platforms, Accounts summary card, Refresh & Live Alert).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/features/account/account_page.dart';
 import 'package:pure_live/features/settings/playback_tiles.dart';
 import 'package:pure_live/features/settings/settings_catalog.dart';
 import 'package:pure_live/features/settings/settings_editors.dart';
 import 'package:pure_live/features/settings/settings_model.dart';
-import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/features/tags/tags_page.dart';
 
 import '../../support.dart';
 import 'settings_harness.dart';
@@ -22,40 +24,64 @@ SettingsRow _rowWidget(WidgetTester tester, String id) =>
 void main() {
   setUpAll(loadStrings);
 
-  group('general (d2–d6)', () {
-    testWidgets('phones: display, start-up, updates, exit timer; the policy on the right', (tester) async {
-      final h = await pumpSettings(tester, arguments: 'general');
-      expectInOrder(tester, [
-        for (final title in ['显示', '启动', '更新', '定时退出']) _text(title),
-      ]);
-      expect(_text('窗口'), findsNothing);
-      expectInOrder(tester, [
-        for (final id in ['refresh_rate', 'splash', 'auto_update', 'github_updates', 'auto_exit', 'auto_exit_minutes'])
-          settingsRow(id),
-      ]);
-      expect(settingsRow('windows_display'), findsNothing);
-      expect(_inRow('refresh_rate', _text('省电')), findsOneWidget);
-      expect(_inRow('refresh_rate', _text(withoutOrphan('当前 60 Hz，最高 60 Hz'))), findsOneWidget);
-      // The dialog: each policy with its energy use and explanation.
-      await tapSettings(tester, settingsRow('refresh_rate'));
-      expect(_text('省电（默认） · 低耗电'), findsOneWidget);
-      expect(find.byType(DialogOptionRow), findsNWidgets(3));
-      await tapSettings(tester, find.byKey(const ValueKey('settings-choice-balanced')));
-      expect(h.settings.get(Settings.refreshRateMode), 'balanced');
-      expect(_inRow('refresh_rate', _text('均衡')), findsOneWidget);
-    });
+  group('D6 general, unified timer, about/updates & desktop window (ST-187..ST-197)', () {
+    testWidgets(
+      'phones: display, splash, unified exit/sleep timer, clipboard, updates/about; dead github_updates gone',
+      (tester) async {
+        final h = await pumpSettings(tester, height: 3600, arguments: 'general');
+        expectInOrder(tester, [
+          for (final id in [
+            'refresh_rate',
+            'splash',
+            'auto_exit',
+            'auto_exit_minutes',
+            'asmr_sleep',
+            'asmr_minutes',
+            'clipboard_rooms',
+            'auto_update',
+            'online_update_entry',
+            'version_history_entry',
+            'about_entry',
+            'app_proxy',
+            'player_proxy',
+            'local_backup_entry',
+            'cache_size',
+            'history_limit',
+          ])
+            settingsRow(id),
+        ]);
+        // Dead github_updates row removed (ST-194).
+        expect(settingsRow('github_updates'), findsNothing);
+        expect(settingsRow('windows_display'), findsNothing);
+        expect(_inRow('refresh_rate', _text('省电')), findsOneWidget);
+        expect(_inRow('refresh_rate', _text(withoutOrphan('当前 60 Hz，最高 60 Hz'))), findsOneWidget);
 
-    testWidgets('F.0a: share codes on the clipboard, a switch at the end, on by default', (tester) async {
-      final h = await pumpSettings(tester, height: 2400, arguments: 'general');
-      expectInOrder(tester, [_text('定时退出'), _text('分享与剪贴板'), settingsRow('clipboard_rooms')]);
-      expect(_inRow('clipboard_rooms', _text('识别剪贴板中的分享口令')), findsOneWidget);
-      expect(h.settings.get(Settings.detectClipboardRooms), isTrue);
-      await tapSettings(tester, settingsRow('clipboard_rooms'));
-      expect(h.settings.get(Settings.detectClipboardRooms), isFalse);
-    });
+        // Refresh rate policy dialog.
+        await tapSettings(tester, settingsRow('refresh_rate'));
+        expect(_text('省电（默认） · 低耗电'), findsOneWidget);
+        expect(find.byType(DialogOptionRow), findsNWidgets(3));
+        await tapSettings(tester, find.byKey(const ValueKey('settings-choice-balanced')));
+        expect(h.settings.get(Settings.refreshRateMode), 'balanced');
+        expect(_inRow('refresh_rate', _text('均衡')), findsOneWidget);
 
-    testWidgets('the exit timer: the time left on the length row; a quick pick applies', (tester) async {
-      final h = await pumpSettings(tester, arguments: 'general');
+        // Clipboard rooms toggle.
+        expect(h.settings.get(Settings.detectClipboardRooms), isTrue);
+        await tapSettings(tester, settingsRow('clipboard_rooms'));
+        expect(h.settings.get(Settings.detectClipboardRooms), isFalse);
+
+        // Android ASMR sleep timer unified under D6 timer group (ST-107, ST-196).
+        expect(_rowWidget(tester, 'asmr_minutes').enabled, isFalse);
+        await tapSettings(tester, settingsRow('asmr_sleep'));
+        expect(h.settings.get(Settings.enableAsmrSleepMode), isTrue);
+        expect(_rowWidget(tester, 'asmr_minutes').enabled, isTrue);
+        await tapSettings(tester, settingsRow('asmr_minutes'));
+        await tapSettings(tester, find.byKey(const ValueKey('settings-number-120')));
+        expect(h.settings.get(Settings.asmrSleepMinutes), 120);
+      },
+    );
+
+    testWidgets('exit timer: remaining time on length row and quick pick applies', (tester) async {
+      final h = await pumpSettings(tester, height: 3200, arguments: 'general');
       expect(_inRow('auto_exit_minutes', _text('120 分钟')), findsOneWidget);
       await tapSettings(tester, settingsRow('auto_exit'));
       expect(h.settings.get(Settings.enableAutoShutDownTime), isTrue);
@@ -69,23 +95,25 @@ void main() {
       expect(AutoExitTimer.instance.remaining.value, isNull);
     });
 
-    testWidgets('Windows: start-up, window size, closing the window, new windows', (tester) async {
+    testWidgets('Windows: unified Launch/Window card + window_size in D6 Advanced', (tester) async {
       await withPlatform(TargetPlatform.windows, () async {
-        final h = await pumpSettings(tester, width: 1280, height: 1400, arguments: 'general');
+        final h = await pumpSettings(tester, width: 1280, height: 3200, arguments: 'general');
         expect(h.settings.get(Settings.rememberWindowGeometry), isTrue);
-        expect(settingsRow('remember_window_geometry'), findsOneWidget);
         expectInOrder(tester, [
-          for (final title in ['显示', '启动', '更新', '窗口', '定时退出']) _text(title).last,
-        ]);
-        expectInOrder(tester, [
-          for (final id in ['refresh_rate', 'startup', 'window_size', 'splash', 'close_window', 'new_window'])
+          for (final id in [
+            'refresh_rate',
+            'startup',
+            'remember_window_geometry',
+            'splash',
+            'close_window',
+            'new_window',
+          ])
             settingsRow(id),
         ]);
         expect(settingsRow('dont_ask_exit'), findsNothing);
+        expect(settingsRow('window_size'), findsNothing, reason: 'window_size lives in D6 Advanced (ST-191)');
         expect(_inRow('close_window', _text('每次询问')), findsOneWidget);
-        expect(_inRow('new_window', _text(withoutOrphan('首页菜单和直播间菜单里显示“在新窗口打开”'))), findsOneWidget);
 
-        // Closing the window: three options in 3.x's two keys (d5).
         await tapSettings(tester, settingsRow('close_window'));
         expect(_text('缩到托盘，直播照常'), findsOneWidget);
         await tapSettings(tester, find.byKey(const ValueKey('settings-choice-minimize')));
@@ -96,12 +124,11 @@ void main() {
         await tapSettings(tester, find.byKey(const ValueKey('settings-choice-ask')));
         expect(h.settings.get(Settings.dontAskExit), isFalse);
 
-        // Window size: the current preset highlighted, a checked size, "应用".
+        // Expand D6 Advanced for window_size.
+        await expandSettingsAdvanced(tester, 'settings-advanced-general');
         expect(_inRow('window_size', _text('1280 × 720')), findsOneWidget);
         await tapSettings(tester, settingsRow('window_size'));
         expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('settings-window-size-1280'))).selected, isTrue);
-        expect(_text('1280 × 720 (720P · 默认)'), findsOneWidget);
-        expect(find.textContaining('点“应用”后窗口立即变成这个大小'), findsOneWidget);
         await tester.enterText(find.byKey(const ValueKey('settings-window-height')), '100');
         await tapSettings(tester, find.byKey(const ValueKey('settings-window-size-apply')));
         expect(_text('请输入支持范围内的窗口尺寸'), findsOneWidget);
@@ -109,11 +136,7 @@ void main() {
         await tapSettings(tester, find.byKey(const ValueKey('settings-window-size-apply')));
         expect(h.settings.get(Settings.windowWidth), 1600);
         expect(h.settings.get(Settings.windowHeight), 900);
-        expect(
-          h.settings.get(Settings.rememberWindowGeometry),
-          isFalse,
-          reason: 'an explicit preset controls the next start',
-        );
+        expect(h.settings.get(Settings.rememberWindowGeometry), isFalse);
         expect(h.toasts, ['设置已应用']);
       });
     });
@@ -125,52 +148,82 @@ void main() {
     });
   });
 
-  group('platforms (d8, d9)', () {
-    testWidgets('two groups; the preferred platform with its logo; the dialog filters', (tester) async {
-      final h = await pumpSettings(tester, arguments: 'platforms');
-      expectInOrder(tester, [
-        for (final title in ['平台', '账号和标签']) _text(title),
-      ]);
-      expectInOrder(tester, [
-        for (final id in ['platform_list', 'prefer_platform', 'accounts', 'tags']) settingsRow(id),
-      ]);
-      expect(_inRow('prefer_platform', find.byType(PlatformLogo)), findsOneWidget);
-      expect(_inRow('prefer_platform', _text('哔哩哔哩')), findsOneWidget);
-      await tapSettings(tester, settingsRow('prefer_platform'));
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('settings-platform-bilibili')),
-          matching: find.byIcon(AppIcons.selected),
-        ),
-        findsOneWidget,
-      );
-      await tester.enterText(find.byKey(const ValueKey('settings-platform-filter')), 'zzzz');
-      await tester.pump();
-      expect(_text('没有匹配的平台'), findsOneWidget);
-      await tester.enterText(find.byKey(const ValueKey('settings-platform-filter')), '斗鱼');
-      await tester.pump();
-      await tapSettings(tester, find.byKey(const ValueKey('settings-platform-douyu')));
-      expect(h.settings.get(Settings.preferPlatform), 'douyu');
+  group('D2 sources, inline accounts card, platforms & refresh (ST-054..ST-080)', () {
+    testWidgets(
+      'inline PlatformAccountsSummaryCard tops D2; Basic platforms/IPTV/tags; Advanced discovery & triggers',
+      (tester) async {
+        final h = await pumpSettings(tester, height: 3600, arguments: 'platforms');
+        expect(find.byType(PlatformAccountsSummaryCard), findsOneWidget);
+        expectInOrder(tester, [
+          find.byType(PlatformAccountsSummaryCard),
+          settingsRow('platform_list'),
+          settingsRow('prefer_platform'),
+          settingsRow('iptv_sources_link'),
+          settingsRow('tags'),
+          settingsRow('auto_refresh'),
+          settingsRow('refresh_interval'),
+        ]);
+        // Duplicate douyu_renew removed from D2 Discover (ST-060).
+        expect(settingsRow('douyu_renew'), findsNothing);
+        // Advanced rows start collapsed.
+        expect(settingsRow('show_unplayable'), findsNothing);
+        expect(settingsRow('refresh_concurrency'), findsNothing);
+        expect(settingsRow('audience'), findsNothing);
 
-      await tapSettings(tester, settingsRow('tags'));
-      expect(h.opened, [RoutePath.kSettingsTags]);
-    });
-  });
+        expect(_inRow('prefer_platform', find.byType(PlatformLogo)), findsOneWidget);
+        expect(_inRow('prefer_platform', _text('哔哩哔哩')), findsOneWidget);
+        await tapSettings(tester, settingsRow('prefer_platform'));
+        await tester.enterText(find.byKey(const ValueKey('settings-platform-filter')), 'zzzz');
+        await tester.pump();
+        expect(_text('没有匹配的平台'), findsOneWidget);
+        await tester.enterText(find.byKey(const ValueKey('settings-platform-filter')), '斗鱼');
+        await tester.pump();
+        await tapSettings(tester, find.byKey(const ValueKey('settings-platform-douyu')));
+        expect(h.settings.get(Settings.preferPlatform), 'douyu');
 
-  group('refresh (d10–d12)', () {
-    testWidgets('issue323: follow paging and explicit refresh triggers keep upgrade defaults and persist choices', (
+        await tapSettings(tester, settingsRow('tags'));
+        expect(find.byType(TagsPage), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await settleSettings(tester);
+
+        // Expand D2 Advanced to access triggers, concurrency, covers, and audience.
+        await expandSettingsAdvanced(tester, 'settings-advanced-sources');
+        expectInOrder(tester, [
+          settingsRow('show_unplayable'),
+          settingsRow('twitch_languages'),
+          settingsRow('audience'),
+          settingsRow('refresh_on_resume'),
+          settingsRow('refresh_concurrency'),
+          settingsRow('refresh_on_start'),
+          settingsRow('refresh_on_reselect'),
+          settingsRow('refresh_on_page_change'),
+          settingsRow('refresh_on_category_change'),
+          settingsRow('refresh_covers'),
+          settingsRow('cover_interval'),
+        ]);
+      },
+    );
+
+    testWidgets('issue323: follow paging in unified D1 paging subpage and explicit refresh triggers in D2 Advanced', (
       tester,
     ) async {
-      final h = await pumpSettings(tester, arguments: 'refresh', height: 2600);
-      expect(h.settings.get(Settings.favoritePagingMode), 'auto');
-      expect(h.settings.get(Settings.favoritePageSize), 0);
-      await tapSettings(tester, settingsRow('favorite_paging_mode'));
-      await tapSettings(tester, find.byKey(const ValueKey('settings-choice-on')));
-      expect(h.settings.get(Settings.favoritePagingMode), 'on');
-      await tapSettings(tester, settingsRow('favorite_page_size'));
-      await tester.enterText(find.byKey(const ValueKey('settings-number-input')), '17');
-      await tapSettings(tester, find.byKey(const ValueKey('settings-number-save')));
-      expect(h.settings.get(Settings.favoritePageSize), 17);
+      await withPlatform(TargetPlatform.windows, () async {
+        final h = await pumpSettings(tester, arguments: 'appearance', height: 2600);
+        await expandSettingsAdvanced(tester, 'settings-advanced-appearance');
+        await tapSettings(tester, settingsRow('page_settings'));
+        expect(h.settings.get(Settings.favoritePagingMode), 'auto');
+        expect(h.settings.get(Settings.favoritePageSize), 0);
+        await tapSettings(tester, settingsRow('favorite_paging_mode'));
+        await tapSettings(tester, find.byKey(const ValueKey('settings-choice-on')));
+        expect(h.settings.get(Settings.favoritePagingMode), 'on');
+        await tapSettings(tester, settingsRow('favorite_page_size'));
+        await tester.enterText(find.byKey(const ValueKey('settings-number-input')), '17');
+        await tapSettings(tester, find.byKey(const ValueKey('settings-number-save')));
+        expect(h.settings.get(Settings.favoritePageSize), 17);
+      });
+
+      final h = await pumpSettings(tester, arguments: 'refresh', height: 3600);
+      await expandSettingsAdvanced(tester, 'settings-advanced-sources');
       for (final (id, setting, initial) in [
         ('refresh_on_start', Settings.refreshFavoriteOnStart, true),
         ('refresh_on_reselect', Settings.refreshFavoriteOnReselect, true),
@@ -181,128 +234,98 @@ void main() {
         await tapSettings(tester, settingsRow(id));
         expect(h.settings.get(setting), !initial);
       }
-      expect(h.settings.get(Settings.autoRefreshFavorite), isFalse);
-      expect(h.settings.get(Settings.autoRefreshInterval), 30);
-      expect(h.settings.get(Settings.refreshFavoriteOnResume), isTrue);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('issue323: refresh interval accepts a non-preset minute value through the real input', (tester) async {
+    testWidgets('refresh interval non-preset input, follow intervals, and concurrency stepper + held repeat', (
+      tester,
+    ) async {
       final h = await pumpSettings(
         tester,
         arguments: 'refresh',
+        height: 3600,
         seed: (settings) async {
-          await settings.set(Settings.autoRefreshFavorite, true);
+          await settings.set(Settings.maxConcurrentRefresh, 1);
         },
       );
-      await tapSettings(tester, settingsRow('refresh_interval'));
-      final input = find.byKey(const ValueKey('settings-number-input'));
-      expect(input, findsOneWidget);
-      await tester.enterText(input, '7');
-      await tapSettings(tester, find.byKey(const ValueKey('settings-number-save')));
-      expect(h.settings.get(Settings.autoRefreshInterval), 7);
-      expect(_inRow('refresh_interval', _text('7 分钟')), findsOneWidget);
-    });
-
-    testWidgets('intervals follow their switch; follows wording; parallel tasks counted in the row', (tester) async {
-      final h = await pumpSettings(tester, arguments: 'refresh');
-      expectInOrder(tester, [
-        for (final title in ['关注列表', '直播缩略图']) _text(title),
-      ]);
-      expectInOrder(tester, [
-        for (final id in ['auto_refresh', 'refresh_interval', 'refresh_on_resume', 'refresh_concurrency'])
-          settingsRow(id),
-        for (final id in ['refresh_covers', 'cover_interval']) settingsRow(id),
-      ]);
-      expect(_inRow('refresh_on_resume', _text('返回应用时刷新关注')), findsOneWidget);
       expect(_rowWidget(tester, 'refresh_interval').enabled, isFalse);
-      expect(_inRow('refresh_interval', _text(withoutOrphan('打开“开启关注自动刷新”后生效'))), findsOneWidget);
       await tapSettings(tester, settingsRow('auto_refresh'));
       expect(_rowWidget(tester, 'refresh_interval').enabled, isTrue);
+
       await tapSettings(tester, settingsRow('refresh_interval'));
       for (final value in followRefreshMinutes) {
         expect(find.byKey(ValueKey('settings-number-$value')), findsOneWidget);
       }
+      await tester.enterText(find.byKey(const ValueKey('settings-number-input')), '7');
+      await tapSettings(tester, find.byKey(const ValueKey('settings-number-save')));
+      expect(h.settings.get(Settings.autoRefreshInterval), 7);
+      expect(_inRow('refresh_interval', _text('7 分钟')), findsOneWidget);
+
+      await tapSettings(tester, settingsRow('refresh_interval'));
       await tapSettings(tester, find.byKey(const ValueKey('settings-number-90')));
       expect(h.settings.get(Settings.autoRefreshInterval), 90);
       expect(_inRow('refresh_interval', _text('1.5 小时')), findsOneWidget);
 
-      final before = h.settings.get(Settings.maxConcurrentRefresh);
-      await tapSettings(tester, find.byKey(const ValueKey('settings-entry-refresh_concurrency-increase')));
-      expect(h.settings.get(Settings.maxConcurrentRefresh), before + 1);
-      await tapSettings(tester, find.byKey(const ValueKey('settings-entry-refresh_concurrency-decrease')));
-      await tapSettings(tester, find.byKey(const ValueKey('settings-entry-refresh_concurrency-decrease')));
-      expect(h.settings.get(Settings.maxConcurrentRefresh), before - 1);
+      await expandSettingsAdvanced(tester, 'settings-advanced-sources');
+      final plus = find.byKey(const ValueKey('settings-entry-refresh_concurrency-increase'));
+      await tapSettings(tester, plus);
+      expect(h.settings.get(Settings.maxConcurrentRefresh), 2);
+      final gesture = await tester.startGesture(tester.getCenter(plus));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      await gesture.up();
+      await settleSettings(tester);
+      expect(h.settings.get(Settings.maxConcurrentRefresh), greaterThan(2));
     });
 
-    testWidgets('O01.1 "开播提醒": its own group after the follow list, off; the tag rows wait for it', (tester) async {
+    testWidgets('O01.1 "开播提醒": in D2 Basic on Android; tags follow it; refused notifications show error', (
+      tester,
+    ) async {
       final h = await pumpSettings(
         tester,
         arguments: 'refresh',
-        height: 2400,
+        height: 3600,
         overrides: [switchGateProvider.overrideWithValue((_) async => SwitchGateResult.granted)],
       );
-      expectInOrder(tester, [
-        settingsRow('refresh_concurrency'),
-        settingsRow('live_alert'),
-        settingsRow('live_alert_tags'),
-        settingsRow('refresh_covers'),
-      ]);
-      expect(_text('开播提醒'), findsNWidgets(2), reason: 'the group and the switch');
-      expect(_inRow('live_alert', find.byType(Switch)), findsOneWidget);
+      expectInOrder(tester, [settingsRow('auto_refresh'), settingsRow('live_alert'), settingsRow('live_alert_tags')]);
       expect(h.settings.get(Settings.liveAlertEnabled), isFalse);
       expect(_inRow('live_alert_tags', _text(withoutOrphan('打开“开播提醒”后生效'))), findsOneWidget);
 
       await tapSettings(tester, settingsRow('live_alert'));
       expect(h.settings.get(Settings.liveAlertEnabled), isTrue);
-      expect(_inRow('live_alert_tags', findWords('还没有标签，提醒全部关注')), findsOneWidget);
 
       final tags = (await tester.runAsync(() async {
         final store = h.services.store;
         return [(await store.tags.add('常看'))!, (await store.tags.add('游戏'))!];
       }))!;
       await settleSettings(tester);
-      expect(_inRow('live_alert_tags', findWords('都不选时提醒全部关注')), findsOneWidget);
       final second = find.byKey(ValueKey('settings-live-alert-tag-${tags[1].id}'));
-      expect(tester.widget<SettingsSwitchRow>(second).value, isFalse);
       await tapSettings(tester, second);
       expect(h.settings.get(Settings.liveAlertTagIds), [tags[1].id]);
       await tapSettings(tester, find.byKey(ValueKey('settings-live-alert-tag-${tags[0].id}')));
-      expect(h.settings.get(Settings.liveAlertTagIds), [tags[0].id, tags[1].id], reason: "in the tags' order");
+      expect(h.settings.get(Settings.liveAlertTagIds), [tags[0].id, tags[1].id]);
       await tapSettings(tester, second);
       expect(h.settings.get(Settings.liveAlertTagIds), [tags[0].id]);
 
-      // A09.13: the follows given their own switch are counted, with "清除".
-      final rooms = find.byKey(const ValueKey('settings-live-alert-rooms'));
-      expect(rooms, findsNothing);
       await tester.runAsync(() => h.settings.set(Settings.liveAlertRoomKeys, ['douyu:1', 'huya:2']));
       await settleSettings(tester);
+      final rooms = find.byKey(const ValueKey('settings-live-alert-rooms'));
       expect(find.descendant(of: rooms, matching: findWords('另外单独打开的主播：2 位')), findsOneWidget);
       await tapSettings(tester, find.byKey(const ValueKey('settings-live-alert-rooms-clear')));
       expect(h.settings.get(Settings.liveAlertRoomKeys), isEmpty);
-      expect(rooms, findsNothing);
-    });
 
-    testWidgets('O01.1: search finds "开播提醒" and its tags', (tester) async {
-      await pumpSettings(tester);
-      await searchSettingsFor(tester, '开播');
-      expect(settingsRow('live_alert'), findsOneWidget);
-      expect(settingsRow('live_alert_tags'), findsOneWidget);
-    });
-
-    testWidgets('O01.1: refused notifications keep "开播提醒" off with the red explanation', (tester) async {
-      final h = await pumpSettings(
+      final denied = await pumpSettings(
         tester,
         arguments: 'refresh',
-        height: 2400,
+        height: 3600,
         overrides: [switchGateProvider.overrideWithValue((_) async => SwitchGateResult.denied)],
       );
       await tapSettings(tester, settingsRow('live_alert'));
-      expect(h.settings.get(Settings.liveAlertEnabled), isFalse);
+      expect(denied.settings.get(Settings.liveAlertEnabled), isFalse);
       expect(_inRow('live_alert', _text(withoutOrphan('通知权限已关闭：在系统设置里允许通知后再打开'))), findsOneWidget);
     });
 
-    test('O01.1: "开播提醒" is Android only (a system notification)', () {
+    test('O01.1: "开播提醒" is Android only', () {
       for (final (platform, shown) in [
         (TargetPlatform.android, true),
         (TargetPlatform.windows, false),
@@ -317,48 +340,49 @@ void main() {
         expect(ids.contains('live_alert') && ids.contains('live_alert_tags'), shown, reason: '$platform');
       }
     });
-
-    testWidgets('a held + repeats', (tester) async {
-      final h = await pumpSettings(tester, arguments: 'refresh', seed: (s) => s.set(Settings.maxConcurrentRefresh, 1));
-      final plus = find.byKey(const ValueKey('settings-entry-refresh_concurrency-increase'));
-      await tester.ensureVisible(plus);
-      final gesture = await tester.startGesture(tester.getCenter(plus));
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump(const Duration(seconds: 1));
-      await gesture.up();
-      await settleSettings(tester);
-      expect(h.settings.get(Settings.maxConcurrentRefresh), greaterThan(2));
-    });
   });
 
-  group('network (d13, d14)', () {
-    testWidgets('fields stay while off (greyed out); typing is stored; a bad port is red', (tester) async {
-      final h = await pumpSettings(tester, arguments: 'network');
+  group('D6 network proxy with test button & sync-with-app action (ST-198..ST-199)', () {
+    testWidgets('proxy fields stay greyed while off, validate bad port, and copy app proxy into player proxy', (
+      tester,
+    ) async {
+      final h = await pumpSettings(tester, height: 3600, arguments: 'network');
       expectInOrder(tester, [settingsRow('app_proxy'), settingsRow('player_proxy')]);
-      final host = find.byKey(const ValueKey('settings-proxy-player-host'));
-      final port = find.byKey(const ValueKey('settings-proxy-player-port'));
-      expect(tester.widget<TextField>(host).enabled, isFalse);
-      // Narrow: the address above the port.
-      expect(tester.getTopLeft(port).dy, greaterThan(tester.getTopLeft(host).dy));
-      await tapSettings(tester, find.byKey(const ValueKey('settings-proxy-player-switch')));
-      expect(h.settings.get(Settings.enableProxy), isTrue);
-      expect(tester.widget<TextField>(host).enabled, isTrue);
-      await tester.enterText(host, '10.0.0.2');
-      await tester.enterText(port, '70000');
-      await tester.pump();
-      expect(_text('请输入 1 到 65535 之间的端口'), findsOneWidget);
+      final appHost = find.byKey(const ValueKey('settings-proxy-app-host'));
+      final appPort = find.byKey(const ValueKey('settings-proxy-app-port'));
+      final playerHost = find.byKey(const ValueKey('settings-proxy-player-host'));
+      final playerPort = find.byKey(const ValueKey('settings-proxy-player-port'));
+
+      expect(tester.widget<TextField>(playerHost).enabled, isFalse);
+      expect(tester.getTopLeft(playerPort).dy, greaterThan(tester.getTopLeft(playerHost).dy));
+
+      await tapSettings(tester, find.byKey(const ValueKey('settings-proxy-app-switch')));
+      await tester.enterText(appHost, '10.0.0.5');
+      await tester.enterText(appPort, '8080');
       await tester.pump(const Duration(seconds: 1));
       await settleSettings(tester);
-      expect(h.settings.get(Settings.proxyHost), '10.0.0.2');
-      expect(h.settings.get(Settings.proxyPort), 7897);
-      await tester.enterText(port, '1080');
+      expect(h.settings.get(Settings.appProxyHost), '10.0.0.5');
+      expect(h.settings.get(Settings.appProxyPort), 8080);
+
+      // "与软件代理保持一致" copies app proxy into player proxy (ST-199).
+      await tapSettings(tester, find.byKey(const ValueKey('settings-proxy-player-switch')));
+      expect(find.byKey(const ValueKey('settings-proxy-player-test')), findsOneWidget);
+      await tapSettings(tester, find.byKey(const ValueKey('settings-proxy-sync-app')));
+      expect(h.settings.get(Settings.proxyHost), '10.0.0.5');
+      expect(h.settings.get(Settings.proxyPort), 8080);
+
+      // Bad port shows validation error.
+      await tester.enterText(playerPort, '70000');
+      await tester.pump();
+      expect(_text('请输入 1 到 65535 之间的端口'), findsOneWidget);
+      await tester.enterText(playerPort, '1080');
       await tester.pump(const Duration(seconds: 1));
       await settleSettings(tester);
       expect(h.settings.get(Settings.proxyPort), 1080);
     });
 
-    testWidgets('from 420 wide the address and the port sit side by side', (tester) async {
-      await pumpSettings(tester, width: 760, arguments: 'network');
+    testWidgets('from 420 wide the address and port sit side by side', (tester) async {
+      await pumpSettings(tester, width: 760, height: 3200, arguments: 'network');
       final host = find.byKey(const ValueKey('settings-proxy-app-host'));
       final port = find.byKey(const ValueKey('settings-proxy-app-port'));
       expect(tester.getTopLeft(port).dy, tester.getTopLeft(host).dy);

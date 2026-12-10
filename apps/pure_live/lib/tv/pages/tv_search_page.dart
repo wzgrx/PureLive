@@ -19,9 +19,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/shared/links/input_intake.dart';
-import 'package:pure_live/shared/phone_bridge.dart';
 import 'package:pure_live/shared/rooms/room_list_projection.dart';
-import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/home/tv_home_page.dart';
 import 'package:pure_live/tv/pages/tv_popular_pane.dart';
@@ -31,6 +29,8 @@ import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_room_grid.dart';
 import 'package:pure_live/tv/widgets/tv_room_row.dart';
+import 'package:pure_live/tv/widgets/tv_room_tools.dart';
+import 'package:pure_live/tv/widgets/tv_search_header.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
 import 'package:pure_live/tv/widgets/tv_tabs.dart';
 
@@ -258,42 +258,39 @@ class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
     );
   }
 
-  /// "用手机输入": the words come from a phone that scans the code.
-  Future<void> _phoneInput(PhoneBridge bridge) async {
-    _intake.cancel();
-    final values = await bridge.input(
-      context,
-      PhoneInputRequest(
-        title: i18n('tv_search_phone'),
-        fields: [
-          PhoneInputField(
-            key: 'keyword',
-            label: i18n('tv_menu_search'),
-            initial: _model.keyword,
-            hint: i18n('tv_search_hint'),
-          ),
-        ],
-      ),
-    );
-    if (!mounted) return;
-    if (values?['keyword'] case final word? when word.trim().isNotEmpty) _search(word);
-  }
-
   Future<void> _chooseSort() async {
-    final chosen = await showTvChoice<SearchSortMode>(
+    final store = ref.read(storeProvider);
+    final localOrder = roomListOrderOf(ref, RoomListSurface.search);
+    const loadedOrders = [
+      RoomListOrder.legacy,
+      RoomListOrder.platform,
+      RoomListOrder.nameAscending,
+      RoomListOrder.nameDescending,
+    ];
+    final chosen = await showTvChoice<Object>(
       context,
-      title: i18n('search_sort'),
-      current: _model.sort,
+      title: i18n('room_list_sort'),
+      subtitle: i18n('room_list_current_loaded'),
+      current: localOrder != RoomListOrder.legacy || _model.mode != SearchMode.rooms ? localOrder : _model.sort,
       options: [
-        for (final mode in SearchSortMode.values) TvChoice(value: mode, label: SearchOptionsBar.sortLabel(mode)),
+        if (_model.mode == SearchMode.rooms)
+          for (final mode in SearchSortMode.values)
+            TvChoice<Object>(value: mode, label: SearchOptionsBar.sortLabel(mode)),
+        for (final order in loadedOrders) TvChoice<Object>(value: order, label: i18n('room_list_order_${order.name}')),
       ],
     );
-    if (chosen != null) _model.setSort(chosen);
+    if (!mounted || chosen == null) return;
+    if (chosen is SearchSortMode) {
+      await store.roomListPreferences.setOrder(RoomListSurface.search, RoomListOrder.legacy);
+      _model.setSort(chosen);
+    } else if (chosen is RoomListOrder) {
+      await store.roomListPreferences.setOrder(RoomListSurface.search, chosen);
+    }
   }
 
-  /// The phone's scope panel: which platforms "全部" searches.
+  /// TV-native dark Search Scope dialog (`TV-034`): which platforms "全部" searches.
   Future<void> _openScope() async {
-    final excluded = await showSearchScopePanel(context, sites: _model.sites, excluded: _model.excluded);
+    final excluded = await showTvSearchScopeDialog(context, sites: _model.sites, excluded: _model.excluded);
     if (!mounted || setEquals(excluded, _model.excluded)) return;
     unawaited(_scope.save(excluded));
     _model.setExcluded(excluded, draft: _model.keyword);
@@ -310,163 +307,124 @@ class _TvSearchPaneState extends ConsumerState<TvSearchPane> {
   Widget build(BuildContext context) {
     final scale = TvScale.of(context);
     final standalone = TvHomeScope.maybeOf(context) == null;
-    final bridge = PhoneBridge.maybeOf(context);
     final rooms = _model.mode == SearchMode.rooms;
+    final localOrder = roomListOrderOf(ref, RoomListSurface.search);
+    final sortLabel = localOrder != RoomListOrder.legacy
+        ? i18n('room_list_order_${localOrder.name}')
+        : rooms
+        ? SearchOptionsBar.sortShortLabel(_model.sort)
+        : i18n('room_list_sort');
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Row 1: Unified TV Search Header (Input + Phone Input + Mode/Offline/Single Sort/Scope)
+        TvSearchHeader(
+          focusNode: _field,
+          autofocus: standalone,
+          text: _model.keyword,
+          hint: i18n('tv_search_hint'),
+          showSearchButton: false,
+          onEditingStarted: _intake.cancel,
+          onSubmitted: _search,
+          onDown: () => _tabs.currentState?.focusSelected(),
+          trailing: [
+            for (final mode in SearchMode.values)
+              TvButton(
+                key: ValueKey('tv-search-mode-${mode.name}'),
+                icon: mode == SearchMode.rooms ? TvIcons.searchRooms : TvIcons.searchAnchors,
+                label: i18n(mode == SearchMode.rooms ? 'search_mode_rooms' : 'search_mode_anchors'),
+                selected: _model.mode == mode,
+                small: true,
+                onTap: () => _model.setMode(mode, draft: _model.keyword),
+              ),
+            TvButton(
+              key: const ValueKey('tv-search-offline'),
+              icon: _model.includeOffline ? TvIcons.ticked : null,
+              label: i18n('search_include_offline'),
+              selected: _model.includeOffline,
+              small: true,
+              onTap: () => _model.setIncludeOffline(value: !_model.includeOffline),
+            ),
+            TvButton(
+              key: const ValueKey('tv-search-sort-loaded'),
+              icon: TvIcons.sort,
+              label: sortLabel,
+              small: true,
+              onTap: () => unawaited(_chooseSort()),
+            ),
+            TvButton(
+              key: const ValueKey('tv-search-scope'),
+              icon: TvIcons.searchScope,
+              label: SearchCoverageLine.textOf(_model),
+              small: true,
+              onTap: () => unawaited(_openScope()),
+            ),
+          ],
+        ),
+        SizedBox(height: scale.px(6)),
+        // Row 2: Clipped Platform Tabs + Unified Platform Picker (zero Row 3/4/5 bloat or duplicate Sort)
+        Row(
+          children: [
+            Expanded(
+              child: TvTabBar(
+                key: _tabs,
+                small: true,
+                tabs: [
+                  TvTab(id: SiteIds.all, label: i18n('tv_all_platforms'), icon: TvIcons.allPlatforms),
+                  for (final site in _model.sites)
+                    TvTab(
+                      id: site.id,
+                      label: platformName(site.id, fallback: site.name),
+                      logo: site.id,
+                    ),
+                ],
+                selected: _model.selected,
+                busy: _model.loading || _model.loadingMore,
+                onSelect: (index) => _model.select(index, draft: _model.keyword),
+                onRefresh: () => _search(_model.keyword),
+                onUp: () {
+                  _field.requestFocus();
+                  return true;
+                },
+                onDown: _showResults ? _enterResults : null,
+                onRight: _focusPlatformPicker,
+              ),
+            ),
+            SizedBox(width: scale.px(8)),
+            TvButton(
+              key: const ValueKey('tv-search-platform-picker-open'),
+              label: i18n('tv_all_platforms'),
+              trailingIcon: TvIcons.choice,
+              small: true,
+              focusNode: _platformPickerFocus,
+              onTap: _model.sites.isEmpty || _platformPicking ? null : () => unawaited(_pickSearchPlatform()),
+              onKey: (_, event) {
+                if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+                if (event.logicalKey == LogicalKeyboardKey.arrowLeft &&
+                    (_tabs.currentState?.focusSelected() ?? false)) {
+                  return KeyEventResult.handled;
+                }
+                if (event.logicalKey == LogicalKeyboardKey.arrowDown && _showResults && _enterResults()) {
+                  return KeyEventResult.handled;
+                }
+                if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+                  _field.requestFocus();
+                  return KeyEventResult.handled;
+                }
+                return KeyEventResult.ignored;
+              },
+            ),
+          ],
+        ),
+        Expanded(child: _showResults ? _results() : _recent()),
+      ],
+    );
     return PopScope<Object?>(
       canPop: !standalone || !_showResults,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(scale.px(12), scale.px(16), scale.px(12), scale.px(4)),
-            child: TvInputField(
-              focusNode: _field,
-              autofocus: standalone,
-              text: _model.keyword,
-              hint: i18n('tv_search_hint'),
-              onSubmitted: _search,
-              onEditingStarted: _intake.cancel,
-            ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: scale.px(12), vertical: scale.px(4)),
-            child: Row(
-              children: [
-                for (final mode in SearchMode.values) ...[
-                  TvButton(
-                    key: ValueKey('tv-search-mode-${mode.name}'),
-                    icon: mode == SearchMode.rooms ? TvIcons.searchRooms : TvIcons.searchAnchors,
-                    label: i18n(mode == SearchMode.rooms ? 'search_mode_rooms' : 'search_mode_anchors'),
-                    selected: _model.mode == mode,
-                    small: true,
-                    onTap: () => _model.setMode(mode, draft: _model.keyword),
-                  ),
-                  SizedBox(width: scale.px(8)),
-                ],
-                SizedBox(width: scale.px(8)),
-                TvButton(
-                  key: const ValueKey('tv-search-offline'),
-                  icon: _model.includeOffline ? TvIcons.ticked : null,
-                  label: i18n('search_include_offline'),
-                  selected: _model.includeOffline,
-                  small: true,
-                  onTap: () => _model.setIncludeOffline(value: !_model.includeOffline),
-                ),
-                if (rooms) ...[
-                  SizedBox(width: scale.px(16)),
-                  TvButton(
-                    key: const ValueKey('tv-search-sort'),
-                    icon: TvIcons.sort,
-                    label: SearchOptionsBar.sortShortLabel(_model.sort),
-                    small: true,
-                    onTap: () => unawaited(_chooseSort()),
-                  ),
-                ],
-                if (bridge != null) ...[
-                  SizedBox(width: scale.px(16)),
-                  TvButton(
-                    key: const ValueKey('tv-search-phone'),
-                    icon: TvIcons.phoneInput,
-                    label: i18n('tv_search_phone'),
-                    small: true,
-                    onTap: () => unawaited(_phoneInput(bridge)),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: scale.px(12), vertical: scale.px(4)),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: TvButton(
-                key: const ValueKey('tv-search-scope'),
-                icon: TvIcons.searchScope,
-                label: SearchCoverageLine.textOf(_model),
-                small: true,
-                onTap: () => unawaited(_openScope()),
-              ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.only(right: scale.px(12), top: scale.px(4), bottom: scale.px(4)),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TvTabBar(
-                    key: _tabs,
-                    small: true,
-                    tabs: [
-                      TvTab(id: SiteIds.all, label: i18n('tv_all_platforms'), icon: TvIcons.allPlatforms),
-                      for (final site in _model.sites)
-                        TvTab(
-                          id: site.id,
-                          label: platformName(site.id, fallback: site.name),
-                          logo: site.id,
-                        ),
-                    ],
-                    selected: _model.selected,
-                    busy: _model.loading || _model.loadingMore,
-                    onSelect: (index) => _model.select(index, draft: _model.keyword),
-                    onRefresh: () => _search(_model.keyword),
-                    onDown: _showResults ? _enterResults : null,
-                    onRight: _focusPlatformPicker,
-                  ),
-                ),
-                TvButton(
-                  key: const ValueKey('tv-search-platform-picker-open'),
-                  label: i18n('search_platform_picker_title'),
-                  icon: AppIcons.dropDown,
-                  focusNode: _platformPickerFocus,
-                  onTap: _model.sites.isEmpty || _platformPicking ? null : () => unawaited(_pickSearchPlatform()),
-                  onKey: (_, event) {
-                    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
-                    if (event.logicalKey == LogicalKeyboardKey.arrowLeft &&
-                        (_tabs.currentState?.focusSelected() ?? false)) {
-                      return KeyEventResult.handled;
-                    }
-                    if (event.logicalKey == LogicalKeyboardKey.arrowDown && _showResults && _enterResults()) {
-                      return KeyEventResult.handled;
-                    }
-                    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-                      _field.requestFocus();
-                      return KeyEventResult.handled;
-                    }
-                    return KeyEventResult.ignored;
-                  },
-                ),
-              ],
-            ),
-          ),
-          if (_showResults && _model.resultCount > 0)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: scale.px(12), vertical: scale.px(4)),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: RoomListSortButton(
-                  key: const ValueKey('tv-search-sort-loaded'),
-                  store: ref.read(storeProvider),
-                  surface: RoomListSurface.search,
-                  rooms: () => _model.results,
-                  nativeTv: true,
-                  scopeIdentity: () => (
-                    _model.keyword,
-                    _model.selected,
-                    _model.mode,
-                    _model.includeOffline,
-                    _model.sort,
-                    _model.excluded,
-                  ),
-                ),
-              ),
-            ),
-          Expanded(child: _showResults ? _results() : _recent()),
-        ],
-      ),
+      child: standalone ? TvSafeArea(child: body) : body,
     );
   }
 

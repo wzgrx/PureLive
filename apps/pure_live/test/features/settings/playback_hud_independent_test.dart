@@ -57,6 +57,8 @@ void main() {
       'topLeft',
     );
     await tapKey('playback-hud-reset');
+    expect(find.byKey(const ValueKey('settings-confirm')), findsOneWidget);
+    await tapKey('settings-confirm');
     expect(services.store.settings.get(Settings.playbackHud), isEmpty);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

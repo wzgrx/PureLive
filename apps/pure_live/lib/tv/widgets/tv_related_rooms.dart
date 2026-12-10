@@ -13,10 +13,10 @@ import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_text_resolver.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/tv_theme.dart';
+import 'package:pure_live/tv/widgets/tv_batch_room_picker.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_room_row.dart';
-import 'package:pure_live/tv/widgets/tv_stored_room_picker.dart';
 
 /// Returns a destination to the caller's existing TV playback owner.
 Future<RelatedRoomOpen?> showTvRelatedRooms(
@@ -95,7 +95,6 @@ class _TvRelatedRoomsDialogState extends ConsumerState<TvRelatedRoomsDialog> {
     _owner.cancelPending();
     final chosen = await pickTvStoredRoom(
       context,
-      store: widget.store,
       initialSource: source,
       excludedKeys: {widget.room.identityKey, for (final room in _owner.rooms) room.identityKey},
     );
@@ -135,7 +134,7 @@ class _TvRelatedRoomsDialogState extends ConsumerState<TvRelatedRoomsDialog> {
           subtitle:
               '${platformName(widget.room.platform)} · ${widget.room.nick.isEmpty ? widget.room.roomId : widget.room.nick}',
           subtitleMaxLines: 1,
-          width: 640,
+          size: TvDialogSize.lg,
           actions: [
             TvButton(
               key: const ValueKey('tv-related-close'),

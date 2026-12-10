@@ -26,11 +26,10 @@ final localFontPickerProvider = Provider<Future<LocalFontSelection?> Function()>
       () async => null,
 );
 
-/// The font page (3.x `FontFamilyManagerPage`; U.6b c13), one for the app
-/// font and one for the danmaku font: the system font, then the cloud list
-/// with download (progress, cancel), apply (a weight for multi-file
-/// families), change the weight of the font in use, and a "⋮" menu to open
-/// the font's folder or delete it (after a confirmation).
+/// Font Manager page (Wave 3 ST-044, Sheet 19): search/filter across local &
+/// cloud fonts, live CJK specimen preview on every card, clean checkmark active
+/// state (zero raw Radio/Chip), empty card for local fonts, and unified 12px
+/// action buttons.
 class FontManagerPage extends ConsumerStatefulWidget {
   /// Creates the page; [danmaku] manages the danmaku font.
   const new({this.danmaku = false, super.key});
@@ -44,6 +43,9 @@ class FontManagerPage extends ConsumerStatefulWidget {
 
 class _FontManagerPageState extends ConsumerState<FontManagerPage> {
   late final FontLibrary _library = ref.read(fontLibraryProvider);
+  final TextEditingController _search = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+  String _query = '';
   List<FontFamily>? _families;
   String? _busy;
   (int, int)? _progress;
@@ -59,6 +61,10 @@ class _FontManagerPageState extends ConsumerState<FontManagerPage> {
   void initState() {
     super.initState();
     _library.addListener(_changed);
+    _search.addListener(() {
+      final next = _search.text.trim().toLowerCase();
+      if (next != _query && mounted) setState(() => _query = next);
+    });
     unawaited(_load());
   }
 
@@ -66,11 +72,21 @@ class _FontManagerPageState extends ConsumerState<FontManagerPage> {
   void dispose() {
     _library.removeListener(_changed);
     _cancel?.cancel();
+    _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
   void _changed() {
     if (mounted) unawaited(_load());
+  }
+
+  bool _matches(FontFamily family) {
+    if (_query.isEmpty) return true;
+    return family.name.toLowerCase().contains(_query) ||
+        family.id.toLowerCase().contains(_query) ||
+        family.description.toLowerCase().contains(_query) ||
+        family.license.toLowerCase().contains(_query);
   }
 
   Future<void> _import() async {
@@ -210,8 +226,6 @@ class _FontManagerPageState extends ConsumerState<FontManagerPage> {
     if (!opened) AppNavigator.toast(i18n('open_font_dir_failed'));
   }
 
-  /// The weight dialog (3.x `FontWeightSelectorDialog`): the one in use
-  /// is marked.
   Future<String?> _pickWeight(FontFamily family, List<File> files) {
     final active = _settings.get(_name) == family.id;
     return showChoiceDialog<String>(
@@ -236,14 +250,18 @@ class _FontManagerPageState extends ConsumerState<FontManagerPage> {
     final current = watchSetting(ref, _name);
     final isSystem = current.isEmpty || current == _name.defaultValue;
     final families = _families;
-    final local = families?.where((family) => family.local).toList();
-    final cloud = families?.where((family) => !family.local).toList();
+    final allLocal = families?.where((family) => family.local).toList();
+    final allCloud = families?.where((family) => !family.local).toList();
+    final local = allLocal?.where(_matches).toList();
+    final cloud = allCloud?.where(_matches).toList();
     final importing = _busy == '@import';
     final importIcon = importing
         ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
         : const Icon(AppIcons.add);
     final systemName = !kIsWeb && Platform.isWindows ? 'Microsoft YaHei' : i18n('font_system_default');
     final colors = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
+
     return Scaffold(
       appBar: settingsAppBar(
         context,
@@ -273,8 +291,18 @@ class _FontManagerPageState extends ConsumerState<FontManagerPage> {
         ],
       ),
       body: SettingsPageBody(
-        start: SettingsPane.of(context),
         children: [
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.xs),
+            child: SettingsSearchField(
+              controller: _search,
+              focusNode: _searchFocus,
+              hint: i18n('settings_font_search_hint'),
+              clearTooltip: i18n('clear'),
+              fieldKey: const ValueKey('font-search'),
+              clearKey: const ValueKey('font-search-clear'),
+            ),
+          ),
           SettingsGroup(
             first: true,
             title: i18n('settings_font_group_system'),
@@ -283,35 +311,45 @@ class _FontManagerPageState extends ConsumerState<FontManagerPage> {
                 key: const ValueKey('font-system'),
                 icon: AppIcons.systemFont,
                 title: systemName,
-                subtitle: i18n('factory_default_desc'),
+                subtitle: '${i18n('factory_default_desc')}\n${i18n('settings_font_specimen')}',
+                subtitleMaxLines: 2,
                 stackTrailing: false,
                 enabled: _busy == null,
-                trailing: ExcludeFocus(
-                  child: IgnorePointer(
-                    child: RadioGroup<bool>(
-                      groupValue: isSystem,
-                      onChanged: (_) {},
-                      child: const Radio<bool>(key: ValueKey('font-system-radio'), value: true),
-                    ),
-                  ),
-                ),
+                trailing: isSystem
+                    ? const _ActiveFontBadge(key: ValueKey('font-system-active'))
+                    : Icon(AppIcons.choiceOff, size: AppIconSizes.md, color: tokens.inkMuted),
                 onTap: isSystem ? null : () => unawaited(_useSystem()),
               ),
             ],
           ),
           SettingsGroup(
             card: false,
-            title: i18n('font_local_group', args: {'count': '${local?.length ?? 0}'}),
+            title: i18n('font_local_group', args: {'count': '${allLocal?.length ?? 0}'}),
             children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  i18n('font_import_hint'),
-                  style: context.textStyles.t13.copyWith(color: colors.onSurfaceVariant),
+              if (allLocal != null && allLocal.isEmpty)
+                SettingsGroup(
+                  first: true,
+                  children: [
+                    SettingsRow(
+                      key: const ValueKey('font-local-empty'),
+                      icon: AppIcons.openFolder,
+                      title: i18n('settings_font_local_empty'),
+                      subtitle: i18n('font_import_hint'),
+                      subtitleMaxLines: null,
+                      onTap: _busy == null ? () => unawaited(_import()) : null,
+                    ),
+                  ],
+                )
+              else if (local != null) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Text(
+                    i18n('font_import_hint'),
+                    style: context.textStyles.t13.copyWith(color: colors.onSurfaceVariant),
+                  ),
                 ),
-              ),
-              if (local != null)
                 for (final family in local) _FontCard(state: this, family: family, active: family.id == current),
+              ],
             ],
           ),
           SettingsGroup(
@@ -323,11 +361,41 @@ class _FontManagerPageState extends ConsumerState<FontManagerPage> {
                   padding: const EdgeInsets.all(32),
                   child: Center(child: CircularProgressIndicator(color: colors.primary)),
                 )
+              else if (cloud!.isEmpty)
+                AppStatusView(
+                  type: AppStatusType.empty,
+                  icon: AppIcons.search,
+                  title: i18n('settings_search_empty'),
+                  subtitle: i18n('settings_search_empty_hint'),
+                )
               else
-                for (final family in cloud!) _FontCard(state: this, family: family, active: family.id == current),
+                for (final family in cloud) _FontCard(state: this, family: family, active: family.id == current),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ActiveFontBadge extends StatelessWidget {
+  const new({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = LiveColorTokens.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(color: tokens.brandSoft, borderRadius: AppRadii.chip),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: AppSpacing.xxs),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.xxs,
+          children: [
+            Icon(AppIcons.selected, size: AppIconSizes.sm, color: tokens.brand),
+            Text(i18n('settings_font_in_use'), style: context.textStyles.t12.emphasis.copyWith(color: tokens.brand)),
+          ],
+        ),
       ),
     );
   }
@@ -340,7 +408,6 @@ class _FontCard extends StatelessWidget {
   final FontFamily family;
   final bool active;
 
-  /// "⋮": open the folder, delete (the small menu, U.1d / B03).
   Widget _menu(BuildContext context, {required bool locked}) => AppMenuButton<String>(
     buttonKey: ValueKey('font-more-${family.id}'),
     enabled: !locked,
@@ -367,6 +434,7 @@ class _FontCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final library = state._library;
     final size = library.sizeOf(family.id);
     final downloaded = size != null;
@@ -382,8 +450,6 @@ class _FontCard extends StatelessWidget {
       if (family.license.isNotEmpty) family.license,
       if (size != null) formatBytes(size),
     ].join('  ·  ');
-    // A font already loaded this session shows its name in itself (loading
-    // a font only for its name would cost memory).
     final ownFont = library.registered.contains(family.id) ? family.id : null;
 
     final Widget actions;
@@ -394,10 +460,10 @@ class _FontCard extends StatelessWidget {
           Expanded(
             child: LinearProgressIndicator(
               value: progress.$2 == 0 ? null : progress.$1 / progress.$2,
-              borderRadius: const BorderRadius.all(Radius.circular(2)),
+              borderRadius: AppRadii.xs,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.sm),
           Text(
             i18n('settings_font_downloading_short', args: {'done': '${progress.$1}', 'total': '${progress.$2}'}),
             style: context.textStyles.t12.tabular.copyWith(color: colors.onSurfaceVariant),
@@ -443,15 +509,15 @@ class _FontCard extends StatelessWidget {
 
     return Padding(
       key: ValueKey('font-family-${family.id}'),
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
-          borderRadius: const BorderRadius.all(Radius.circular(16)),
-          border: active ? Border.all(color: colors.primary, width: 2) : null,
+          color: tokens.surface,
+          borderRadius: AppRadii.card,
+          border: Border.all(color: active ? colors.primary : tokens.borderSubtle, width: active ? 2 : 1),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
+          padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.xs, AppSpacing.xs),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -462,38 +528,37 @@ class _FontCard extends StatelessWidget {
                       family.name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: context.textStyles.t16.copyWith(fontWeight: FontWeight.w600, fontFamily: ownFont),
+                      style: context.textStyles.t16.emphasis.copyWith(fontFamily: ownFont),
                     ),
                   ),
                   if (active)
                     Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Chip(
-                        key: ValueKey('font-active-${family.id}'),
-                        avatar: Icon(AppIcons.selected, size: 16, color: colors.onSecondaryContainer),
-                        label: Text(i18n('settings_font_in_use')),
-                        backgroundColor: colors.secondaryContainer,
-                        side: BorderSide.none,
-                        labelStyle: context.textStyles.t12.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: colors.onSecondaryContainer,
-                        ),
-                        visualDensity: VisualDensity.compact,
-                      ),
+                      padding: const EdgeInsets.only(right: AppSpacing.xs),
+                      child: _ActiveFontBadge(key: ValueKey('font-active-${family.id}')),
                     ),
                 ],
               ),
+              const SizedBox(height: AppSpacing.xxs),
+              Padding(
+                padding: const EdgeInsets.only(right: AppSpacing.xs),
+                child: Text(
+                  i18n('settings_font_specimen'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textStyles.t14.copyWith(fontFamily: ownFont, color: tokens.ink),
+                ),
+              ),
               if (family.description.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpacing.xxs),
                 Padding(
-                  padding: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.only(right: AppSpacing.xs),
                   child: Text(
                     family.description,
                     style: context.textStyles.t13.copyWith(color: colors.onSurfaceVariant, height: 1.45),
                   ),
                 ),
               ],
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.xs),
               actions,
             ],
           ),

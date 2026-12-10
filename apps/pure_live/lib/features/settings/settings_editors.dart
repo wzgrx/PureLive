@@ -382,17 +382,21 @@ class _TwitchLanguagesDialogState extends State<_TwitchLanguagesDialog> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              ActionChip(
+              AppChip(
                 key: const ValueKey('settings-twitch-all'),
-                avatar: const Icon(AppIcons.allLanguages, size: 18),
-                label: Text(i18n('settings_twitch_languages_all')),
-                onPressed: () => setState(_selected.clear),
+                leading: const Icon(AppIcons.allLanguages, size: AppIconSizes.sm),
+                label: i18n('settings_twitch_languages_all'),
+                selected: _selected.isEmpty,
+                onSelected: () => setState(_selected.clear),
               ),
-              ActionChip(
+              AppChip(
                 key: const ValueKey('settings-twitch-legacy'),
-                avatar: const Icon(AppIcons.legacyPreset, size: 18),
-                label: Text(i18n('settings_twitch_languages_legacy')),
-                onPressed: () => setState(
+                leading: const Icon(AppIcons.legacyPreset, size: AppIconSizes.sm),
+                label: i18n('settings_twitch_languages_legacy'),
+                selected:
+                    _selected.length == Settings.twitchLegacyLanguages.length &&
+                    Settings.twitchLegacyLanguages.every(_selected.contains),
+                onSelected: () => setState(
                   () => _selected
                     ..clear()
                     ..addAll(Settings.twitchLegacyLanguages),
@@ -406,11 +410,13 @@ class _TwitchLanguagesDialogState extends State<_TwitchLanguagesDialog> {
             runSpacing: 8,
             children: [
               for (final code in TwitchLanguagesTile.languages)
-                FilterChip(
+                AppChip(
                   key: ValueKey('settings-twitch-$code'),
-                  label: Text(TwitchLanguagesTile.languageName(code)),
+                  label: TwitchLanguagesTile.languageName(code),
                   selected: _selected.contains(code),
-                  onSelected: (on) => setState(() => on ? _selected.add(code) : _selected.remove(code)),
+                  onSelected: () => setState(() {
+                    if (!_selected.remove(code)) _selected.add(code);
+                  }),
                 ),
             ],
           ),
@@ -468,6 +474,9 @@ class _ProxyEditorTileState extends ConsumerState<ProxyEditorTile> {
   late final TextEditingController _port = TextEditingController(text: '${_settings.get(widget.proxy.port)}');
   Timer? _save;
   String? _portError;
+  bool _testing = false;
+  String? _testMessage;
+  bool _testFailed = false;
 
   @override
   void dispose() {
@@ -500,10 +509,62 @@ class _ProxyEditorTileState extends ConsumerState<ProxyEditorTile> {
     );
   }
 
+  Future<void> _testProxy() async {
+    if (_testing) return;
+    _flush();
+    final host = _host.text.trim();
+    final port = int.tryParse(_port.text.trim());
+    if (host.isEmpty || port == null || port < 1 || port > 65535) {
+      setState(() {
+        _testFailed = true;
+        _testMessage = i18n('proxy_port_invalid');
+      });
+      return;
+    }
+    setState(() {
+      _testing = true;
+      _testFailed = false;
+      _testMessage = i18n('settings_proxy_testing');
+    });
+    final watch = Stopwatch()..start();
+    try {
+      final socket = await Socket.connect(host, port, timeout: const Duration(seconds: 3));
+      watch.stop();
+      socket.destroy();
+      if (!mounted) return;
+      setState(() {
+        _testing = false;
+        _testFailed = false;
+        _testMessage = i18n('settings_proxy_test_ok', args: {'ms': '${watch.elapsedMilliseconds}'});
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _testing = false;
+        _testFailed = true;
+        _testMessage = i18n('settings_proxy_test_failed', args: {'reason': '$error'});
+      });
+    }
+  }
+
+  void _syncFromAppProxy() {
+    final host = _settings.get(Settings.appProxyHost);
+    final port = _settings.get(Settings.appProxyPort);
+    _host.text = host;
+    _port.text = '$port';
+    setState(() {
+      _portError = null;
+      _testMessage = null;
+    });
+    unawaited(_settings.setAll({Settings.enableProxy: true, Settings.proxyHost: host, Settings.proxyPort: port}));
+  }
+
   @override
   Widget build(BuildContext context) {
     final enabled = watchSetting(ref, widget.proxy.enabled);
     final name = widget.proxy.name;
+    final tokens = LiveColorTokens.of(context);
+    final colors = Theme.of(context).colorScheme;
     Widget field(TextEditingController controller, String label, {required bool port}) => TextField(
       key: ValueKey('settings-proxy-$name-${port ? 'port' : 'host'}'),
       controller: controller,
@@ -533,29 +594,73 @@ class _ProxyEditorTileState extends ConsumerState<ProxyEditorTile> {
           onChanged: (on) => writeSetting(ref, widget.proxy.enabled, on),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: Divider(height: 1, thickness: 1, color: tokens.borderSubtle),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
           // Directional navigation keeps disabled TextFields focusable by default.
           // These inactive editors must not hide the TV switch focus ring.
           child: ExcludeFocus(
             excluding: !enabled,
             child: Opacity(
               opacity: enabled ? 1 : 0.6,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final host = field(_host, i18n('proxy_address_label'), port: false);
-                  final port = field(_port, i18n('proxy_port_label'), port: true);
-                  if (constraints.maxWidth >= 420) {
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(flex: 3, child: host),
-                        const SizedBox(width: 12),
-                        Expanded(flex: 2, child: port),
-                      ],
-                    );
-                  }
-                  return Column(mainAxisSize: MainAxisSize.min, children: [host, const SizedBox(height: 12), port]);
-                },
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final host = field(_host, i18n('proxy_address_label'), port: false);
+                      final port = field(_port, i18n('proxy_port_label'), port: true);
+                      if (constraints.maxWidth >= 420) {
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 3, child: host),
+                            const SizedBox(width: 12),
+                            Expanded(flex: 2, child: port),
+                          ],
+                        );
+                      }
+                      return Column(mainAxisSize: MainAxisSize.min, children: [host, const SizedBox(height: 12), port]);
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        key: ValueKey('settings-proxy-$name-test'),
+                        onPressed: enabled && !_testing ? () => unawaited(_testProxy()) : null,
+                        icon: _testing
+                            ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(AppIcons.settingsPlayerProxy, size: AppIconSizes.sm),
+                        label: Text(i18n('settings_proxy_test')),
+                      ),
+                      if (widget.proxy == ProxySettings.player)
+                        TextButton.icon(
+                          key: const ValueKey('settings-proxy-sync-app'),
+                          onPressed: enabled ? _syncFromAppProxy : null,
+                          icon: const Icon(AppIcons.copyValue, size: AppIconSizes.sm),
+                          label: Text(i18n('settings_proxy_same_as_app')),
+                        ),
+                    ],
+                  ),
+                  if (_testMessage case final message?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.xs),
+                      child: Text(
+                        message,
+                        key: ValueKey('settings-proxy-$name-test-result'),
+                        style: context.textStyles.t12.copyWith(
+                          color: _testFailed ? colors.error : LiveSemanticColors.success(Theme.of(context).brightness),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

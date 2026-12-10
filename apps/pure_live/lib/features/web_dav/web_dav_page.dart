@@ -8,6 +8,7 @@ import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/web_dav/web_dav_auto_backup.dart';
 import 'package:pure_live/features/web_dav/web_dav_auto_backup_dialog.dart';
 import 'package:pure_live/features/web_dav/web_dav_client.dart';
 import 'package:pure_live/features/web_dav/web_dav_config_dialog.dart';
@@ -40,17 +41,19 @@ enum _FileChoice { restoreAll, restoreFollows, delete }
 /// (a tap on it), deleting. Back leaves the page from any folder (3.x, R4).
 class WebDavPage extends ConsumerStatefulWidget {
   /// Creates the page for [route].
-  const new({required this.route, super.key});
+  const new({required this.route, this.onBack, super.key});
 
   /// The path and arguments the page was opened with.
   final RouteArgs route;
+
+  /// Returns to the settings overview in the narrow form of an embedded page.
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<WebDavPage> createState() => _WebDavPageState();
 }
 
 class _WebDavPageState extends ConsumerState<WebDavPage> {
-  final _scaffold = GlobalKey<ScaffoldState>();
   final ScrollController _crumbs = ScrollController();
   List<WebDavConfig>? _configs;
   WebDavConfig? _current;
@@ -60,6 +63,7 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
   Object? _error;
   bool _savedInvalid = false;
   bool _configBusy = false;
+  DateTime? _lastAutoBackup;
 
   /// The running file action's label key (upload, restore, delete).
   String? _busy;
@@ -83,8 +87,12 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
   Future<void> _loadConfigs() async {
     final configs = await _store.webdav.all();
     final current = await _store.webdav.current();
+    final savedAuto = await _store.meta.get(WebDavAutoBackupService.lastSuccessKey);
     if (!mounted) return;
-    setState(() => _configs = configs);
+    setState(() {
+      _configs = configs;
+      _lastAutoBackup = savedAuto == null ? null : DateTime.tryParse(savedAuto)?.toLocal();
+    });
     _use(current);
   }
 
@@ -173,16 +181,16 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
       return;
     }
     if (!mounted) return;
-    _scaffold.currentState?.closeEndDrawer();
     _use(config);
   });
 
-  Future<void> _edit({WebDavConfig? existing}) async {
+  Future<void> _edit({WebDavConfig? existing, WebDavPreset? initialPreset}) async {
     if (!_idle) return;
     final http = ref.read(webDavHttpProvider);
     final entered = await showWebDavConfigDialog(
       context,
       existing: existing,
+      initialPreset: initialPreset,
       taken: {for (final config in _configs ?? const <WebDavConfig>[]) config.name},
       check: (config) => WebDavClient(http, config).check(),
     );
@@ -386,23 +394,37 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
 
   void _openHelp() => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const WebDavHelpPage()));
 
+  Future<void> _openAutoBackup() async {
+    await showWebDavAutoBackupDialog(context, store: _store);
+    if (!mounted) return;
+    final savedAuto = await _store.meta.get(WebDavAutoBackupService.lastSuccessKey);
+    if (mounted) {
+      setState(() => _lastAutoBackup = savedAuto == null ? null : DateTime.tryParse(savedAuto)?.toLocal());
+    }
+  }
+
+  /// Replaces the app's sole raw `Scaffold.endDrawer` (`ST-250`) with the
+  /// canonical [AppDrawerPanel] server switcher sheet.
+  Future<void> _openServerSwitcher() =>
+      AppDrawerPanel.show<void>(context, barrierLabel: i18n('webdav_servers'), builder: _serverSwitcherPanel);
+
   @override
   Widget build(BuildContext context) {
     final current = _current;
     final canUpload = _client != null && _entries != null && _idle;
     final uploading = _busy == 'webdav_uploading';
     return Scaffold(
-      key: _scaffold,
       appBar: settingsPageAppBar(
         context,
         title: i18n('webdav'),
         subtitle: current?.name ?? (_configs == null ? null : i18n('webdav_no_server')),
+        onBack: widget.onBack,
         actions: [
           IconButton(
             key: const ValueKey('webdav-servers'),
             tooltip: i18n('webdav_open_config_list'),
             icon: const Icon(AppIcons.webDavServers),
-            onPressed: () => _scaffold.currentState?.openEndDrawer(),
+            onPressed: () => unawaited(_openServerSwitcher()),
           ),
           IconButton(
             key: const ValueKey('webdav-refresh'),
@@ -437,29 +459,20 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
             ],
             onSelected: (choice) => switch (choice) {
               _Menu.uploadFollows => unawaited(_uploadChoices(BackupScope.follows)),
-              _Menu.autoBackup => unawaited(showWebDavAutoBackupDialog(context, store: _store)),
+              _Menu.autoBackup => unawaited(_openAutoBackup()),
               _Menu.help => _openHelp(),
             },
           ),
         ],
       ),
-      endDrawer: _drawer(context),
-      floatingActionButton: _client == null || _error != null
-          ? null
-          : FloatingActionButton.extended(
-              key: const ValueKey('webdav-upload'),
-              onPressed: canUpload ? () => unawaited(_uploadChoices(BackupScope.all)) : null,
-              icon: uploading
-                  ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(AppIcons.webDavUpload),
-              label: Text(i18n(uploading ? 'webdav_uploading' : 'webdav_upload_current')),
-            ),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          // One reading column at most 720 wide, centred (c11).
+          // One reading column at most readableContentMaxWidth wide, centred.
           final side = math.max(0, (constraints.maxWidth - readableContentMaxWidth) / 2).toDouble();
           return Column(
             children: [
+              if (_client != null && _error == null)
+                _actionHeader(context, side, canUpload: canUpload, uploading: uploading),
               if (_client != null) _breadcrumbs(context, side),
               if (_busy case final label? when label != 'webdav_uploading')
                 Padding(
@@ -480,21 +493,129 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
     );
   }
 
+  Widget _actionHeader(BuildContext context, double side, {required bool canUpload, required bool uploading}) {
+    final colors = Theme.of(context).colorScheme;
+    final autoEnabled = _store.settings.get(Settings.webdavAutoBackupEnabled);
+    final autoHours = _store.settings.get(Settings.webdavAutoBackupHours);
+    final last = _lastAutoBackup;
+    final statusLine = last != null
+        ? i18n('webdav_auto_backup_last', args: {'time': formatFileTime(last)})
+        : autoEnabled
+        ? '${i18n('webdav_auto_backup')} · ${i18n('webdav_auto_backup_hours', args: {'hour': '$autoHours'})}'
+        : null;
+    final padH = side > 0 ? side : AppSpacing.md;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(padH, AppSpacing.sm, padH, 4),
+      child: SettingsGroup(
+        first: true,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    FilledButton.icon(
+                      key: const ValueKey('webdav-upload'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 40),
+                        shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
+                      ),
+                      onPressed: canUpload ? () => unawaited(_uploadChoices(BackupScope.all)) : null,
+                      icon: uploading
+                          ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(AppIcons.webDavUpload, size: AppIconSizes.md),
+                      label: Text(i18n(uploading ? 'webdav_uploading' : 'webdav_upload_current')),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('webdav-auto-backup-btn'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 40),
+                        shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
+                      ),
+                      onPressed: _idle ? () => unawaited(_openAutoBackup()) : null,
+                      icon: const Icon(AppIcons.autoSync, size: AppIconSizes.md),
+                      label: Text(i18n('webdav_auto_backup')),
+                    ),
+                  ],
+                ),
+                if (statusLine != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    children: [
+                      Icon(
+                        last != null ? AppIcons.checkPassed : AppIcons.syncInterval,
+                        size: AppIconSizes.sm,
+                        color: last != null
+                            ? LiveSemanticColors.success(Theme.of(context).brightness)
+                            : colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: Text(
+                          statusLine,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.textStyles.t12.copyWith(color: colors.onSurfaceVariant),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _content(BuildContext context, double side) {
     final configs = _configs;
     if (configs == null) return const AppStatusView(type: AppStatusType.loading, title: '', subtitle: '');
     if (configs.isEmpty) {
-      return AppStatusView(
-        key: const ValueKey('webdav-no-config'),
-        type: AppStatusType.empty,
-        icon: AppIcons.cloudOff,
-        title: i18n('webdav_no_config_create_first'),
-        subtitle: i18n('webdav_intro'),
-        buttonText: i18n('webdav_create_new_config'),
-        buttonIcon: AppIcons.add,
-        onButtonPressed: () => unawaited(_edit()),
-        secondaryButtonText: i18n('webdav_help_tutorial'),
-        onSecondaryButtonPressed: _openHelp,
+      return SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          math.max(AppSpacing.md, side),
+          AppSpacing.xl,
+          math.max(AppSpacing.md, side),
+          AppSpacing.xxl,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppStatusView(
+              key: const ValueKey('webdav-no-config'),
+              type: AppStatusType.empty,
+              icon: AppIcons.cloudOff,
+              title: i18n('webdav_no_config_create_first'),
+              subtitle: i18n('webdav_intro'),
+              buttonText: i18n('webdav_create_new_config'),
+              buttonIcon: AppIcons.add,
+              onButtonPressed: () => unawaited(_edit()),
+              secondaryButtonText: i18n('webdav_help_tutorial'),
+              onSecondaryButtonPressed: _openHelp,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                for (final preset in WebDavPreset.values)
+                  AppChip(
+                    key: ValueKey('webdav-empty-preset-${preset.name}'),
+                    label: preset.label,
+                    selected: false,
+                    onSelected: () => unawaited(_edit(initialPreset: preset)),
+                  ),
+              ],
+            ),
+          ],
+        ),
       );
     }
     if (_current == null || _savedInvalid) {
@@ -505,7 +626,7 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
         title: i18n(_savedInvalid ? 'webdav_saved_address_invalid' : 'webdav_select_config_from_sidebar'),
         buttonText: i18n('webdav_open_config_list'),
         buttonIcon: AppIcons.webDavServers,
-        onButtonPressed: () => _scaffold.currentState?.openEndDrawer(),
+        onButtonPressed: () => unawaited(_openServerSwitcher()),
       );
     }
     if (_error case final error?) {
@@ -615,64 +736,73 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
     );
   }
 
-  Widget _drawer(BuildContext context) {
+  Widget _serverSwitcherPanel(BuildContext sheetContext) {
     final configs = _configs ?? const <WebDavConfig>[];
-    final colors = Theme.of(context).colorScheme;
-    return Drawer(
-      backgroundColor: colors.surfaceContainer,
-      child: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
-              child: Text(i18n('webdav_servers'), style: context.textStyles.t16.copyWith(fontWeight: FontWeight.w600)),
-            ),
-            for (final config in configs)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: ListTile(
+    final colors = Theme.of(sheetContext).colorScheme;
+    return PanelFrame(
+      key: const ValueKey('webdav-server-sheet'),
+      header: PanelHeader(title: i18n('webdav_servers')),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.xs, AppSpacing.md, AppSpacing.lg),
+        children: [
+          SettingsGroup(
+            first: true,
+            children: [
+              for (final config in configs)
+                SettingsRow(
                   key: ValueKey('webdav-server-${config.name}'),
+                  icon: config.name == _current?.name ? AppIcons.webDavServerCurrent : AppIcons.webDavServer,
+                  title: config.name,
+                  subtitle: config.address,
+                  subtitleMaxLines: 1,
                   selected: config.name == _current?.name,
-                  selectedTileColor: colors.secondaryContainer,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  leading: Icon(config.name == _current?.name ? AppIcons.webDavServerCurrent : AppIcons.webDavServer),
-                  title: Text(
-                    config.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(config.address, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  onTap: _idle ? () => unawaited(_select(config)) : null,
+                  stackTrailing: false,
+                  enabled: _idle,
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    unawaited(_select(config));
+                  },
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
                         key: ValueKey('webdav-edit-${config.name}'),
                         tooltip: i18n('webdav_edit_config', args: {'name': config.name}),
-                        icon: const Icon(AppIcons.edit),
-                        onPressed: _idle ? () => unawaited(_edit(existing: config)) : null,
+                        icon: const Icon(AppIcons.edit, size: AppIconSizes.md),
+                        onPressed: _idle
+                            ? () {
+                                Navigator.of(sheetContext).pop();
+                                unawaited(_edit(existing: config));
+                              }
+                            : null,
                       ),
                       IconButton(
                         key: ValueKey('webdav-remove-${config.name}'),
                         tooltip: i18n('webdav_delete'),
-                        icon: Icon(AppIcons.delete, color: colors.error),
-                        onPressed: _idle ? () => unawaited(_removeConfig(config)) : null,
+                        icon: Icon(AppIcons.delete, size: AppIconSizes.md, color: colors.error),
+                        onPressed: _idle
+                            ? () {
+                                Navigator.of(sheetContext).pop();
+                                unawaited(_removeConfig(config));
+                              }
+                            : null,
                       ),
                     ],
                   ),
                 ),
+              SettingsRow(
+                key: const ValueKey('webdav-add-server'),
+                icon: AppIcons.add,
+                title: i18n('webdav_add_new_config'),
+                enabled: _idle,
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_edit());
+                },
               ),
-            ListTile(
-              key: const ValueKey('webdav-add-server'),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              leading: const Icon(AppIcons.add),
-              title: Text(i18n('webdav_add_new_config')),
-              onTap: _idle ? () => unawaited(_edit()) : null,
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
     );
   }

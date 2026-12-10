@@ -1,12 +1,20 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
+import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pure_live/features/live_play/danmaku/chat_panel.dart';
-import 'package:pure_live/features/live_play/layout/room_panel.dart';
-import 'package:pure_live/features/live_play/layout/room_view_memory.dart';
+import 'package:pure_live/features/live_play/danmaku/chat_feed.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/tv/tv_theme.dart';
 
-/// Remote reading of the current room's existing complete chat feed.
+/// Forced-Dark 10-foot read-only complete chat drawer (`TV-047`, Sheet 12).
+///
+/// Reads directly from the active [LiveRoomController.chat] feed without
+/// creating another socket or embedding the 4-tab mobile `ChatPanel`.
+/// D-pad Up/Down and PageUp/PageDown scroll cleanly with an explicit
+/// [ScrollController]; Back / Escape / Left closes the drawer and restores
+/// focus to the caller.
 class TvChatPanel extends StatefulWidget {
   /// Never creates another room, socket, feed or playback session.
   const new({required this.controller, required this.onClose, super.key});
@@ -14,83 +22,202 @@ class TvChatPanel extends StatefulWidget {
   /// Current room owns the same filtered chat and moderation state.
   final LiveRoomController controller;
 
-  /// Returns to the original list-entry focus.
+  /// Returns focus to the caller.
   final VoidCallback onClose;
+
+  /// Standardized Forced-Dark TV room drawer width (380dp on 960×540 canvas).
+  static const double width = 380;
 
   @override
   State<TvChatPanel> createState() => _TvChatPanelState();
 }
 
 class _TvChatPanelState extends State<TvChatPanel> {
-  final _body = FocusNode(debugLabel: 'tv complete chat');
-  final GlobalKey _panel = GlobalKey();
-  late final RoomViewMemory _memory = RoomViewMemory()..chatTab = widget.controller.isArchive ? 1 : 0;
+  final FocusNode _body = FocusNode(debugLabel: 'tv complete chat');
+  final ScrollController _scroll = ScrollController();
 
-  ScrollPosition? _chatPosition() {
-    ScrollPosition? result;
-    void findScrollable(Element element) {
-      if (result != null) return;
-      if (element is StatefulElement && element.state is ScrollableState) {
-        result = (element.state as ScrollableState).position;
-        return;
-      }
-      element.visitChildren(findScrollable);
-    }
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _body.requestFocus();
+    });
+  }
 
-    void findList(Element element) {
-      if (result != null) return;
-      // ChatList owns its controller. Locate only its explicit public role,
-      // never a nested settings list or the tab view's horizontal position.
-      if (element.widget.key == const ValueKey('live-play-chat')) {
-        element.visitChildren(findScrollable);
-      } else {
-        element.visitChildren(findList);
-      }
-    }
-
-    final root = _panel.currentContext;
-    if (root is Element) findList(root);
-    return result;
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _body.dispose();
+    super.dispose();
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.escape || key == LogicalKeyboardKey.goBack) {
+    if (key == LogicalKeyboardKey.escape ||
+        key == LogicalKeyboardKey.goBack ||
+        key == LogicalKeyboardKey.browserBack ||
+        key == LogicalKeyboardKey.arrowLeft) {
       widget.onClose();
       return KeyEventResult.handled;
     }
-    if (FocusManager.instance.primaryFocus != _body) return KeyEventResult.ignored;
     final older = key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.pageUp;
     final newer = key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.pageDown;
     if (!older && !newer) return KeyEventResult.ignored;
-    final position = _chatPosition();
-    if (position != null && position.hasContentDimensions) {
-      final page = key == LogicalKeyboardKey.pageUp || key == LogicalKeyboardKey.pageDown;
-      final step = page ? position.viewportDimension * .8 : 120.0;
-      position.jumpTo(
-        (position.pixels + (older ? step : -step)).clamp(position.minScrollExtent, position.maxScrollExtent),
-      );
+    if (_scroll.hasClients) {
+      final position = _scroll.position;
+      if (position.hasContentDimensions) {
+        final page = key == LogicalKeyboardKey.pageUp || key == LogicalKeyboardKey.pageDown;
+        final step = page ? position.viewportDimension * 0.8 : TvScale.of(context).px(120);
+        position.jumpTo(
+          (position.pixels + (older ? step : -step)).clamp(position.minScrollExtent, position.maxScrollExtent),
+        );
+      }
     }
     return KeyEventResult.handled;
   }
 
-  @override
-  void dispose() {
-    _body.dispose();
-    super.dispose();
+  Widget _lineCard(BuildContext context, ChatLine line) {
+    final palette = TvTheme.of(context);
+    final scale = TvScale.of(context);
+    final sender = switch (line.kind) {
+      ChatLineKind.superChat => line.superChat?.userName ?? '',
+      ChatLineKind.chat || ChatLineKind.gift || ChatLineKind.notice => line.message?.userName ?? '',
+      ChatLineKind.system => '',
+    };
+    final accentTint = switch (line.kind) {
+      ChatLineKind.superChat => palette.accent.withValues(alpha: 0.18),
+      ChatLineKind.gift => palette.statusWarn.withValues(alpha: 0.14),
+      ChatLineKind.notice || ChatLineKind.system => palette.low,
+      ChatLineKind.chat => palette.card,
+    };
+    final nameColor = switch (line.kind) {
+      ChatLineKind.superChat => palette.accent,
+      ChatLineKind.gift => palette.statusWarn,
+      ChatLineKind.notice || ChatLineKind.system => palette.textSecondary,
+      ChatLineKind.chat => palette.accent,
+    };
+    return Container(
+      margin: EdgeInsets.only(bottom: scale.px(6)),
+      padding: EdgeInsets.symmetric(horizontal: scale.px(12), vertical: scale.px(8)),
+      decoration: BoxDecoration(
+        color: accentTint,
+        borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
+        border: line.kind == ChatLineKind.superChat ? Border.all(color: palette.accent.withValues(alpha: 0.5)) : null,
+      ),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            if (line.kind == ChatLineKind.superChat && line.superChat != null)
+              TextSpan(
+                text: 'SC ¥${line.superChat!.price} · ',
+                style: scale.font(TvTextSize.small, weight: FontWeight.w700, color: palette.accent).tabular,
+              ),
+            if (sender.isNotEmpty)
+              TextSpan(
+                text: '$sender: ',
+                style: scale.font(TvTextSize.small, weight: FontWeight.w600, color: nameColor),
+              ),
+            TextSpan(
+              text: line.text,
+              style: scale.font(
+                TvTextSize.small,
+                color: line.kind == ChatLineKind.system ? palette.textSecondary : palette.text,
+                height: 1.35,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
-  Widget build(BuildContext context) => Focus(
-    focusNode: _body,
-    autofocus: true,
-    onKeyEvent: _key,
-    child: RoomSidePanel(
-      key: const ValueKey('tv-complete-chat-panel'),
-      title: i18n('danmaku_list'),
-      onClose: widget.onClose,
-      child: ChatPanel(key: _panel, controller: widget.controller, memory: _memory, composerCollapsed: true),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final palette = TvTheme.of(context);
+    final scale = TvScale.of(context);
+    final drawerWidth = math.min(scale.px(TvChatPanel.width), MediaQuery.sizeOf(context).width * 0.44);
+    return Focus(
+      focusNode: _body,
+      autofocus: true,
+      onKeyEvent: _key,
+      child: Container(
+        key: const ValueKey('tv-complete-chat-panel'),
+        width: drawerWidth,
+        color: palette.drawerSurface,
+        padding: EdgeInsets.fromLTRB(
+          scale.px(20),
+          scale.px(TvOverscan.vertical),
+          scale.px(20),
+          scale.px(TvOverscan.vertical),
+        ),
+        child: ListenableBuilder(
+          listenable: widget.controller.chat,
+          builder: (context, _) {
+            final lines = widget.controller.chat.lines;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        i18n('danmaku_list'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
+                      ),
+                    ),
+                    if (lines.isNotEmpty)
+                      Container(
+                        padding: EdgeInsets.symmetric(horizontal: scale.px(8), vertical: scale.px(2)),
+                        decoration: BoxDecoration(
+                          color: palette.highest,
+                          borderRadius: BorderRadius.circular(scale.px(TvRadius.pill)),
+                        ),
+                        child: Text(
+                          '${lines.length}',
+                          style: scale
+                              .font(TvTextSize.small, weight: FontWeight.w600, color: palette.textSecondary)
+                              .tabular,
+                        ),
+                      ),
+                  ],
+                ),
+                SizedBox(height: scale.px(12)),
+                Expanded(
+                  child: lines.isEmpty
+                      ? Center(
+                          child: Text(
+                            i18n('no_data'),
+                            style: scale.font(TvTextSize.body, color: palette.textSecondary),
+                          ),
+                        )
+                      : Scrollbar(
+                          controller: _scroll,
+                          thumbVisibility: true,
+                          child: ListView.builder(
+                            key: const ValueKey('live-play-chat'),
+                            controller: _scroll,
+                            reverse: true,
+                            padding: EdgeInsets.only(right: scale.px(6)),
+                            itemCount: lines.length,
+                            itemBuilder: (context, index) => _lineCard(context, lines[lines.length - 1 - index]),
+                          ),
+                        ),
+                ),
+                Padding(
+                  padding: EdgeInsets.only(top: scale.px(8)),
+                  child: Text(
+                    i18n('tv_play_settings_hint'),
+                    style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
 }

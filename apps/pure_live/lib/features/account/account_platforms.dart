@@ -150,6 +150,14 @@ final List<AccountPlatform> accountPlatforms = [
   ),
 ];
 
+/// The platforms whose cookies live adapters actively read (`usedByRequests`),
+/// hiding unused entries such as NetEase CC from the active account list while
+/// preserving direct route and encrypted storage support in [accountPlatforms].
+List<AccountPlatform> get activeAccountPlatforms => [
+  for (final platform in accountPlatforms)
+    if (platform.usedByRequests) platform,
+];
+
 /// The entry of platform [id], or null.
 AccountPlatform? accountPlatformOf(String id) {
   final key = id.trim().toLowerCase();

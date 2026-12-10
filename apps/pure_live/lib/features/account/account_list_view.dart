@@ -23,7 +23,10 @@ import 'package:pure_live/routes/route_path.dart';
 /// Bilibili cookie is removed with a message, as in 3.x.
 class AccountListView extends ConsumerStatefulWidget {
   /// Creates the list.
-  const new({super.key});
+  const new({this.onBack, super.key});
+
+  /// Returns to the settings overview in the narrow form of an embedded page.
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<AccountListView> createState() => _AccountListViewState();
@@ -62,7 +65,7 @@ class _AccountListViewState extends ConsumerState<AccountListView> {
     }
     if (!mounted) return;
     setState(() {});
-    for (final platform in accountPlatforms) {
+    for (final platform in activeAccountPlatforms) {
       unawaited(_check(platform.id));
     }
   }
@@ -147,29 +150,30 @@ class _AccountListViewState extends ConsumerState<AccountListView> {
   @override
   Widget build(BuildContext context) {
     final now = ref.watch(accountClockProvider)();
+    final platforms = activeAccountPlatforms;
     final statuses = {
-      for (final platform in accountPlatforms)
+      for (final platform in platforms)
         platform.id: accountStatus(platform, _actions.snapshot(platform.id), now: now, check: _checks[platform.id]),
     };
     final unreadable = [
-      for (final platform in accountPlatforms)
+      for (final platform in platforms)
         if (_actions.unreadable(platform.id)) platform.name,
     ];
     Widget group(String title, {required bool overseas}) => SettingsGroup(
       title: title,
       first: !overseas,
       children: [
-        for (final platform in accountPlatforms)
+        for (final platform in platforms)
           if (platform.overseas == overseas) _tile(context, platform, statuses[platform.id]!),
       ],
     );
     final children = <Widget>[
       if (unreadable.isNotEmpty) ...[
         AccountNotice(text: i18n('account_unreadable_notice', args: {'names': unreadable.join('、')})),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.md),
       ] else
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+          padding: const EdgeInsets.fromLTRB(AppSpacing.xs, 0, AppSpacing.xs, AppSpacing.md),
           child: Text(
             i18n('account_intro'),
             key: const ValueKey('account-intro'),
@@ -180,10 +184,10 @@ class _AccountListViewState extends ConsumerState<AccountListView> {
       group(i18n('account_group_overseas'), overseas: true),
     ];
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('account_title'))),
+      appBar: settingsPageAppBar(context, title: i18n('account_title'), onBack: widget.onBack),
       body: ListView(
         key: const ValueKey('account-list'),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.xxl),
         children: [
           for (final child in children)
             ReadableContent(
@@ -194,21 +198,33 @@ class _AccountListViewState extends ConsumerState<AccountListView> {
     );
   }
 
-  /// One platform (3.x `_buildAccountTile`): logo 24, name 15, the status
-  /// (wraps, never cut), the sign-out button when something is stored,
-  /// else the chevron.
+  /// One platform on unified [SettingsRow]: logo 24, name, wrapping status
+  /// line, semantic status badge, and sign-out button or chevron.
   Widget _tile(BuildContext context, AccountPlatform platform, AccountStatus status) {
     final theme = Theme.of(context);
     final color = accountToneColor(theme, status.tone);
     final busy = _signingOut.contains(platform.id);
     final stored = accountStored(_actions.snapshot(platform.id));
-    return ListTile(
+    final multiBili = platform.id == SiteIds.bilibili && (stored || _actions.bilibiliAccounts.isNotEmpty);
+    final Widget? badge = switch (status.tone) {
+      AccountTone.ok => AccountStatusBadge(
+        label: multiBili ? i18n('account_multi_badge') : i18n('account_badge_signed_in'),
+        color: LiveSemanticColors.success(theme.brightness),
+      ),
+      AccountTone.error => AccountStatusBadge(label: i18n('account_badge_expired'), color: theme.colorScheme.error),
+      AccountTone.warning => AccountStatusBadge(
+        label: i18n('account_status_saved'),
+        color: LiveSemanticColors.warning(theme.brightness),
+      ),
+      AccountTone.idle || AccountTone.busy =>
+        multiBili ? AccountStatusBadge(label: i18n('account_multi_badge'), color: theme.colorScheme.primary) : null,
+    };
+    return SettingsRow(
       key: ValueKey('account-${platform.id}'),
-      minTileHeight: 72,
-      horizontalTitleGap: 16,
       leading: PlatformLogo(platform.id, size: 24),
-      title: Text(platform.name, style: context.textStyles.t15.regular),
-      subtitle: Padding(
+      title: platform.name,
+      stackTrailing: badge != null,
+      below: Padding(
         padding: const EdgeInsets.only(top: 2),
         child: Text(
           status.text,
@@ -220,21 +236,33 @@ class _AccountListViewState extends ConsumerState<AccountListView> {
           ),
         ),
       ),
-      trailing: busy
-          ? const SizedBox.square(
-              dimension: 48,
-              child: Center(child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))),
-            )
-          : stored
-          ? IconButton(
-              key: ValueKey('account-${platform.id}-sign-out'),
-              tooltip: i18n('logout'),
-              onPressed: () => unawaited(_signOut(platform)),
-              icon: Icon(AppIcons.signOut, color: theme.colorScheme.error.withValues(alpha: 0.8), size: 18),
-            )
-          : SizedBox.square(dimension: 48, child: Icon(AppIcons.navigate, color: theme.colorScheme.outline, size: 20)),
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 200),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (badge != null) ...[Flexible(child: badge), const SizedBox(width: AppSpacing.xxs)],
+            if (busy)
+              const SizedBox.square(
+                dimension: 48,
+                child: Center(child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+              )
+            else if (stored)
+              IconButton(
+                key: ValueKey('account-${platform.id}-sign-out'),
+                tooltip: i18n('logout'),
+                onPressed: () => unawaited(_signOut(platform)),
+                icon: Icon(AppIcons.signOut, color: theme.colorScheme.error.withValues(alpha: 0.85), size: 18),
+              )
+            else
+              SizedBox.square(
+                dimension: 48,
+                child: Icon(AppIcons.navigate, color: theme.colorScheme.outline, size: 20),
+              ),
+          ],
+        ),
+      ),
       onTap: () => _open(platform, stored),
-      contentPadding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
     );
   }
 }

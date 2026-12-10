@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
@@ -13,7 +12,6 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/navigation/home_menu.dart';
-import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
 import 'package:pure_live/shared/rooms/room_list_projection.dart';
 import 'package:pure_live/shared/rooms/room_list_tools.dart';
@@ -21,8 +19,10 @@ import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
+import 'package:pure_live/tv/widgets/tv_focus_region.dart';
 import 'package:pure_live/tv/widgets/tv_focusable.dart';
 import 'package:pure_live/tv/widgets/tv_room_grid.dart';
+import 'package:pure_live/tv/widgets/tv_room_tools.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
 import 'package:pure_live/tv/widgets/tv_tabs.dart';
 
@@ -236,27 +236,33 @@ class _TvPopularPaneState extends ConsumerState<TvPopularPane> {
                 ),
               ),
             ),
-            TvButton(
-              key: const ValueKey('tv-popular-sort-loaded'),
-              focusNode: _sortFocus,
-              label: i18n('room_list_sort'),
-              onTap: () => unawaited(_sortLoaded()),
-              onKey: (_, event) {
-                if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
-                if (event.logicalKey == LogicalKeyboardKey.arrowDown &&
-                    (_grid(current!).currentState?.enter() ?? false)) {
-                  return KeyEventResult.handled;
-                }
-                if ((event.logicalKey == LogicalKeyboardKey.arrowUp ||
-                        event.logicalKey == LogicalKeyboardKey.arrowLeft) &&
-                    (_tabs.currentState?.focusRemembered() ?? false)) {
-                  return KeyEventResult.handled;
-                }
-                return KeyEventResult.ignored;
-              },
+            TvFocusRegion(
+              horizontal: true,
+              onDown: () => _grid(current!).currentState?.enter(),
+              onLeft: () => _tabs.currentState?.focusRemembered(),
+              onUp: () => _tabs.currentState?.focusRemembered(),
+              child: Builder(
+                builder: (context) {
+                  final scale = TvScale.of(context);
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(width: scale.px(8)),
+                      TvButton(
+                        key: const ValueKey('tv-popular-sort-loaded'),
+                        focusNode: _sortFocus,
+                        small: true,
+                        icon: TvIcons.sort,
+                        label: i18n('room_list_sort'),
+                        onTap: () => unawaited(_sortLoaded()),
+                      ),
+                      SizedBox(width: scale.px(10)),
+                      TvFollowBatchButton(key: const ValueKey('tv-popular-batch-follow'), rooms: () => feed.rooms),
+                    ],
+                  );
+                },
+              ),
             ),
-            const SizedBox(width: 8),
-            FollowBatchButton(key: const ValueKey('tv-popular-batch-follow'), rooms: () => feed.rooms, nativeTv: true),
           ],
         ),
         Expanded(
@@ -379,7 +385,7 @@ Future<String?> showTvPlatformPicker(
       key: ValueKey('$keyPrefix-panel'),
       title: title ?? i18n('tv_all_platforms'),
       subtitle: hint,
-      width: 1200,
+      size: TvDialogSize.md,
       actions: [
         if (showSettings)
           TvButton(

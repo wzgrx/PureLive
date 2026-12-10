@@ -136,7 +136,11 @@ void main() {
     await _pump(tester);
     expect(find.byKey(const ValueKey('tv-favorite-next-page')), findsNothing);
     expect(find.byType(TvRoomCard), findsNWidgets(5));
-    expect(find.byKey(const ValueKey('tv-favorites-batch-follow')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tv-favorites-filter-drawer')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tv-favorites-filter-drawer')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tv-favorites-drawer')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tv-setting-fav-drawer-batch')), findsOneWidget);
     expect(find.byKey(const ValueKey('tv-favorite-refresh-tools')), findsOneWidget);
     await captureFollowRefreshQa(tester, 'tv-continuous-default');
   });

@@ -18,7 +18,6 @@ import 'package:pure_live/tv/widgets/tv_focusable.dart';
 import 'package:pure_live/tv/widgets/tv_page_header.dart';
 import 'package:pure_live/tv/widgets/tv_room_card.dart';
 import 'package:pure_live/tv/widgets/tv_room_dialog.dart';
-import 'package:pure_live/tv/widgets/tv_room_push_dialog.dart';
 import 'package:pure_live/tv/widgets/tv_settings_rows.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
 import 'package:pure_live/tv/widgets/tv_tabs.dart';
@@ -1096,54 +1095,6 @@ void main() {
       tester.getCenter(find.byKey(const ValueKey('follow'))).dx,
       greaterThan(tester.getCenter(find.text('英雄联盟')).dx),
     );
-  });
-
-  group('phone push (c15)', () {
-    Future<(Future<TvRoomPushChoice?>,)> push(WidgetTester tester, {LiveRoom? room}) async {
-      late BuildContext context;
-      await _pump(
-        tester,
-        Builder(
-          builder: (inner) {
-            context = inner;
-            return const SizedBox();
-          },
-        ),
-      );
-      final choice = showTvRoomPush(context, text: 'https://live.bilibili.com/21452505?share=1', room: room);
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      return (choice,);
-    }
-
-    testWidgets('a recognised room: who, where and 进入房间 focused', (tester) async {
-      final (choice,) = await push(tester, room: _room);
-      expect(find.text('打开分享的直播间'), findsOneWidget);
-      expect(find.text('从手机推送'), findsOneWidget);
-      expect(find.text('深夜电台 · 点歌接龙到天亮'), findsOneWidget);
-      expect(find.text('哔哩哔哩 · 房间号 21452505'), findsOneWidget);
-      expect(find.byKey(const ValueKey('tv-room-push-text')), findsNothing);
-      expect(_focusedKey, const ValueKey('tv-room-push-go'));
-      expect(
-        find.descendant(of: find.byKey(const ValueKey('tv-room-push-go')), matching: find.text('进入房间')),
-        findsOneWidget,
-      );
-      await _press(tester, LogicalKeyboardKey.select);
-      await tester.pump(const Duration(seconds: 1));
-      expect(await choice, TvRoomPushChoice.open);
-    });
-
-    testWidgets('nothing recognised: the pushed text and 搜索这段文字', (tester) async {
-      final (choice,) = await push(tester);
-      expect(find.byKey(const ValueKey('tv-room-push-text')), findsOneWidget);
-      expect(_focusedKey, const ValueKey('tv-room-push-go'));
-      expect(find.text('搜索这段文字'), findsOneWidget);
-      await _press(tester, LogicalKeyboardKey.arrowLeft);
-      expect(_focusedKey, const ValueKey('tv-room-push-cancel'));
-      await _press(tester, LogicalKeyboardKey.select);
-      await tester.pump(const Duration(seconds: 1));
-      expect(await choice, isNull);
-    });
   });
 
   for (final (name, size, ratio) in [

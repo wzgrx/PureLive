@@ -29,7 +29,10 @@ final Uri _passport = Uri.https('passport.douyu.com', '/');
 /// the passport one fills the two fields and never replaces a stored login.
 class DouyuCookieView extends ConsumerStatefulWidget {
   /// Creates the page.
-  const new({super.key});
+  const new({this.onBack, super.key});
+
+  /// Returns to the settings overview in the narrow form of an embedded page.
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<DouyuCookieView> createState() => _DouyuCookieViewState();
@@ -43,6 +46,7 @@ class _DouyuCookieViewState extends ConsumerState<DouyuCookieView> {
   late final TextEditingController _did;
   StreamSubscription<String>? _changes;
   bool _renewing = false;
+  bool _renewalExpanded = true;
 
   @override
   void initState() {
@@ -179,6 +183,7 @@ class _DouyuCookieViewState extends ConsumerState<DouyuCookieView> {
     final scheme = Theme.of(context).colorScheme;
     return CookieEditorScaffold(
       platform: _platform,
+      onBack: widget.onBack,
       tip: const AccountTipBanner(body: _DouyuTip()),
       // The session in words stays here (3.x showed it once, after saving).
       status: stored.cookie.isEmpty
@@ -204,56 +209,72 @@ class _DouyuCookieViewState extends ConsumerState<DouyuCookieView> {
             SettingsGroup(
               title: i18n('account_douyu_renewal'),
               children: [
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AccountField(
-                        input: CookieInput(
-                          controller: _ltp0,
-                          fieldKey: const ValueKey('douyu-ltp0-input'),
-                          label: i18n('douyu_ltp0_label'),
-                          hint: i18n('douyu_ltp0_hint'),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      AccountField(
-                        input: CookieInput(
-                          controller: _did,
-                          fieldKey: const ValueKey('douyu-did-input'),
-                          label: i18n('douyu_did_label'),
-                          hint: i18n('douyu_did_hint'),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          OutlinedButton.icon(
-                            key: const ValueKey('douyu-renew-now'),
-                            onPressed: _renewing ? null : _renewNow,
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 40),
-                              shape: const StadiumBorder(),
-                              textStyle: context.textStyles.t14.emphasis,
-                            ),
-                            icon: _renewing
-                                ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                                : const Icon(AppIcons.refresh, size: 18),
-                            label: Text(i18n('douyu_cookie_refresh_now')),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              i18n('account_douyu_renew_now_desc'),
-                              style: context.textStyles.t12.copyWith(color: scheme.onSurfaceVariant, height: 1.45),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                SettingsRow(
+                  key: const ValueKey('douyu-renewal-toggle'),
+                  icon: AppIcons.refresh,
+                  title: i18n('account_douyu_advanced_renewal'),
+                  stackTrailing: false,
+                  trailing: Icon(
+                    _renewalExpanded ? AppIcons.foldUp : AppIcons.dropDown,
+                    size: AppIconSizes.md,
+                    color: scheme.onSurfaceVariant,
                   ),
+                  onTap: () => setState(() => _renewalExpanded = !_renewalExpanded),
                 ),
+                if (_renewalExpanded)
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AccountField(
+                          input: CookieInput(
+                            controller: _ltp0,
+                            fieldKey: const ValueKey('douyu-ltp0-input'),
+                            label: i18n('douyu_ltp0_label'),
+                            hint: i18n('douyu_ltp0_hint'),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        AccountField(
+                          input: CookieInput(
+                            controller: _did,
+                            fieldKey: const ValueKey('douyu-did-input'),
+                            label: i18n('douyu_did_label'),
+                            hint: i18n('douyu_did_hint'),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            OutlinedButton.icon(
+                              key: const ValueKey('douyu-renew-now'),
+                              onPressed: _renewing ? null : _renewNow,
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 40),
+                                shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
+                                textStyle: context.textStyles.t14.emphasis,
+                              ),
+                              icon: _renewing
+                                  ? const SizedBox.square(
+                                      dimension: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : const Icon(AppIcons.refresh, size: 18),
+                              label: Text(i18n('douyu_cookie_refresh_now')),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                i18n('account_douyu_renew_now_desc'),
+                                style: context.textStyles.t12.copyWith(color: scheme.onSurfaceVariant, height: 1.45),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: 12),
@@ -261,6 +282,7 @@ class _DouyuCookieViewState extends ConsumerState<DouyuCookieView> {
               children: [
                 SettingsSwitchRow(
                   key: const ValueKey('douyu-force-renew'),
+                  icon: AppIcons.settingsDouyuRenew,
                   title: i18n('account_douyu_force_renew'),
                   subtitle: i18n('account_douyu_force_renew_desc'),
                   subtitleMaxLines: null,

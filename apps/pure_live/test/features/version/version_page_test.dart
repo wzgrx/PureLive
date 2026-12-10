@@ -461,15 +461,17 @@ void main() {
   });
 
   group('U.12b', () {
-    testWidgets('about: no title, "关于" then "项目", 3.x icons, "版本历史", the statement (c2–c5)', (tester) async {
-      await _pump(tester, const AboutPage(route: RouteArgs(RoutePath.kAbout)), _FakeFeed(), width: 393, height: 1000);
-      // 3.x: only "back" in the app bar.
-      expect(find.descendant(of: find.byType(AppBar), matching: find.byType(Text)), findsNothing);
-      final order = ['在线更新', '版本历史', '开源许可证', '项目主页', '项目声明'];
+    testWidgets('about: canonical title, auto-update, "关于" then "项目", 3.x icons, "版本历史", the statement (ST-283)', (
+      tester,
+    ) async {
+      await _pump(tester, const AboutPage(route: RouteArgs(RoutePath.kAbout)), _FakeFeed(), width: 393, height: 1100);
+      expect(find.descendant(of: find.byType(AppBar), matching: find.text('关于')), findsOneWidget);
+      expect(find.byKey(const ValueKey('about-auto-update')), findsOneWidget);
+      final order = ['自动检查更新', '在线更新', '版本历史', '开源许可证', '项目主页', '项目声明'];
       final tops = [for (final text in order) tester.getTopLeft(find.text(text)).dy];
       expect(tops, [...tops]..sort());
-      expect(tester.getTopLeft(find.text('关于')).dy, lessThan(tops.first));
-      expect(tester.getTopLeft(find.text('项目')).dy, lessThan(tops[3]));
+      expect(tester.getTopLeft(find.text('关于').last).dy, lessThan(tops.first));
+      expect(tester.getTopLeft(find.text('项目')).dy, lessThan(tops[4]));
       expect(find.text('历史记录'), findsNothing);
       expect(find.text(withoutOrphan('检查新版本并下载安装包')), findsOneWidget);
       Finder icon(String key, IconData data) =>
@@ -498,7 +500,9 @@ void main() {
       expect(find.text('history page'), findsOneWidget);
     });
 
-    testWidgets('about on a landscape phone and a wide window: at most 720, centred', (tester) async {
+    testWidgets('about on a landscape phone and a wide window: at most readableContentMaxWidth, centred', (
+      tester,
+    ) async {
       for (final (width, height) in const [(852.0, 393.0), (1280.0, 800.0)]) {
         await _pump(
           tester,
@@ -508,7 +512,7 @@ void main() {
           height: height,
         );
         final row = tester.getRect(find.byKey(const ValueKey('about-online-update')));
-        expect(row.width, 720);
+        expect(row.width, readableContentMaxWidth);
         expect(row.center.dx, width / 2);
       }
     });
@@ -581,7 +585,9 @@ void main() {
       expect(copied, isEmpty);
     });
 
-    testWidgets('the version page is at most 720 wide on a wide window and a landscape phone', (tester) async {
+    testWidgets('the version page is at most readableContentMaxWidth wide on a wide window and a landscape phone', (
+      tester,
+    ) async {
       for (final (width, height) in const [(852.0, 393.0), (1280.0, 800.0)]) {
         await _pump(
           tester,
@@ -591,7 +597,7 @@ void main() {
           height: height,
         );
         final card = tester.getRect(find.byKey(const ValueKey('version-newer')));
-        expect(card.width, 720);
+        expect(card.width, readableContentMaxWidth);
         expect(card.center.dx, width / 2);
         expect(find.text('版本更新'), findsOneWidget);
       }
@@ -723,7 +729,7 @@ void main() {
     const page = VersionPage(route: RouteArgs(RoutePath.kVersionHistory));
     await _pump(tester, page, _FakeFeed(history: _historyWith9()), width: 393, height: 852);
     expect(size(find.text('版本历史')), 18);
-    expect(size(version), closeTo(16 * 17 / 15, 1e-9));
+    expect(size(version), 16);
     await _pump(tester, const AboutPage(route: RouteArgs(RoutePath.kAbout)), _FakeFeed());
     expect(size(find.text('纯粹直播')), 18);
 
@@ -731,7 +737,7 @@ void main() {
     const largest = LiveFontSizes(bodySmall: 15, bodyMedium: 17, bodyLarge: 18, titleMedium: 20, titleLarge: 26);
     await _pump(tester, page, _FakeFeed(history: _historyWith9()), width: 393, height: 852, fontSizes: largest);
     expect(size(find.text('版本历史')), 26);
-    expect(size(version), closeTo(20 * 17 / 15, 1e-9));
+    expect(size(version), 20);
     expect(tester.takeException(), isNull);
     await _pump(tester, const AboutPage(route: RouteArgs(RoutePath.kAbout)), _FakeFeed(), fontSizes: largest);
     expect(size(find.text('纯粹直播')), 26);

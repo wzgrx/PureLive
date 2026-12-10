@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,7 @@ import 'package:pure_live/features/settings/audience_pages.dart';
 import 'package:pure_live/features/settings/background_guide_tiles.dart';
 import 'package:pure_live/features/settings/custom_background_page.dart';
 import 'package:pure_live/features/settings/data_tools.dart';
+import 'package:pure_live/features/settings/font_manager_page.dart';
 import 'package:pure_live/features/settings/live_alert_tiles.dart';
 import 'package:pure_live/features/settings/playback_hud_page.dart';
 import 'package:pure_live/features/settings/playback_tiles.dart';
@@ -22,6 +24,7 @@ import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/danmaku/chat_list_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
+import 'package:pure_live/shared/record/record_actions.dart';
 import 'package:pure_live/shared/watch_history/watch_journal_page.dart';
 
 part 'settings_catalog_appearance.dart';
@@ -30,6 +33,7 @@ part 'settings_catalog_video.dart';
 part 'settings_catalog_player.dart';
 part 'settings_catalog_general.dart';
 part 'settings_catalog_danmaku.dart';
+part 'settings_catalog_search.dart';
 
 /// "30 分钟", "1.5 小时", "2 小时" (3.x's refresh interval labels).
 String formatMinutes(int minutes) {
@@ -83,6 +87,7 @@ List<SettingsChoice<int>> _minutes(List<int> values) => [
 
 bool _notIos(SettingsEnv env) => !env.isIOS;
 bool _android(SettingsEnv env) => env.isAndroid;
+bool _tv(SettingsEnv env) => env.isTelevision;
 bool _windows(SettingsEnv env) => env.isWindows;
 
 /// Where the desktop shell runs (title bar, tray, closing, start-up; X02.1).
@@ -135,7 +140,15 @@ List<SettingRequirement> _pipOn() => [needsOn(Settings.enablePipDanmaku, 'pip_da
 typedef _Build = Widget Function(BuildContext context, SettingsEntry entry);
 typedef _Requires = List<SettingRequirement> Function();
 
-/// A small builder for the catalogue: one section and group at a time.
+Widget _searchOnlyFallback(BuildContext context, SettingsEntry entry) => SettingsLinkRow(
+  key: entry.rowKey,
+  icon: entry.searchIcon ?? entry.section.icon ?? AppIcons.settings,
+  title: entry.titleText,
+  subtitle: entry.descriptionText,
+  onTap: () => openOrReveal(context, entry, () {}),
+);
+
+/// A small builder for the catalogue: one section, tier, and group at a time.
 final class _Catalog {
   final List<SettingsEntry> entries = [];
 
@@ -148,6 +161,9 @@ final class _Catalog {
   /// The sub-page of the entries added next.
   SettingsSubpage? subpage;
 
+  /// Progressive disclosure tier for entries added next.
+  SettingsTier tier = SettingsTier.basic;
+
   void add(
     String id,
     String title,
@@ -157,6 +173,8 @@ final class _Catalog {
     List<String> keywords = const [],
     bool Function(SettingsEnv env)? when,
     bool opens = false,
+    SettingsTier? tier,
+    IconData? searchIcon,
   }) => entries.add(
     SettingsEntry(
       id: id,
@@ -170,6 +188,8 @@ final class _Catalog {
       keywords: keywords,
       when: when ?? (_) => true,
       opens: opens,
+      tier: tier ?? this.tier,
+      searchIcon: searchIcon,
     ),
   );
 
@@ -184,6 +204,7 @@ final class _Catalog {
     _Requires? requires,
     List<String> keywords = const [],
     bool Function(SettingsEnv env)? when,
+    SettingsTier? tier,
   }) => add(
     id,
     title,
@@ -199,6 +220,8 @@ final class _Catalog {
     settings: [setting],
     keywords: keywords,
     when: when,
+    tier: tier,
+    searchIcon: icon,
   );
 
   void slider(
@@ -215,6 +238,7 @@ final class _Catalog {
     _Requires? requires,
     List<String> keywords = const [],
     bool Function(SettingsEnv env)? when,
+    SettingsTier? tier,
   }) => add(
     id,
     title,
@@ -233,6 +257,8 @@ final class _Catalog {
     settings: [setting],
     keywords: keywords,
     when: when,
+    tier: tier,
+    searchIcon: icon,
   );
 
   void choice<T extends Object>(
@@ -248,6 +274,7 @@ final class _Catalog {
     bool valueBelow = false,
     List<String> keywords = const [],
     bool Function(SettingsEnv env)? when,
+    SettingsTier? tier,
   }) => add(
     id,
     title,
@@ -265,6 +292,8 @@ final class _Catalog {
     settings: [setting],
     keywords: keywords,
     when: when,
+    tier: tier,
+    searchIcon: icon,
   );
 
   void number(
@@ -283,6 +312,7 @@ final class _Catalog {
     _Requires? requires,
     List<String> keywords = const [],
     bool Function(SettingsEnv env)? when,
+    SettingsTier? tier,
   }) => add(
     id,
     title,
@@ -303,6 +333,8 @@ final class _Catalog {
     settings: [setting],
     keywords: keywords,
     when: when,
+    tier: tier,
+    searchIcon: icon,
   );
 
   void link(
@@ -310,6 +342,7 @@ final class _Catalog {
     String title,
     IconData? icon, {
     String? route,
+    Object? routeArguments,
     WidgetBuilder? page,
     SettingsSubpage? subpage,
     String? desc,
@@ -317,6 +350,7 @@ final class _Catalog {
     List<Setting<Object>> settings = const [],
     List<String> keywords = const [],
     bool Function(SettingsEnv env)? when,
+    SettingsTier? tier,
   }) => add(
     id,
     title,
@@ -324,6 +358,7 @@ final class _Catalog {
       entry: entry,
       icon: icon,
       route: route,
+      routeArguments: routeArguments,
       page: page,
       subpage: subpage,
       requires: requires?.call() ?? const [],
@@ -333,6 +368,47 @@ final class _Catalog {
     keywords: keywords,
     when: when,
     opens: true,
+    tier: tier,
+    searchIcon: icon,
+  );
+
+  /// Registers a searchable metadata descriptor for a custom-rendered control
+  /// (`RecordSettings`, `Accounts`, `IPTV`, `WebDAV`, `Remote`, `CustomBg`,
+  /// `PlaybackHud`, `FontSizes`, `RoomCard`, `LocalInteraction`, `About`,
+  /// `Diagnostics`) so 100% of settings are discoverable in Search (ST-004).
+  void searchItem(
+    String id,
+    String title,
+    IconData icon, {
+    String? desc,
+    String? route,
+    Object? routeArgs,
+    WidgetBuilder? page,
+    SettingsDomain? domain,
+    List<Setting<Object>> settings = const [],
+    List<String> keywords = const [],
+    bool Function(SettingsEnv env)? when,
+  }) => entries.add(
+    SettingsEntry(
+      id: id,
+      section: section,
+      domainOverride: domain,
+      subpage: subpage,
+      group: group,
+      title: title,
+      description: desc,
+      build: _searchOnlyFallback,
+      settings: settings,
+      keywords: keywords,
+      when: when ?? (_) => true,
+      opens: true,
+      tier: tier,
+      searchOnly: true,
+      searchIcon: icon,
+      searchRoute: route,
+      searchRouteArgs: routeArgs,
+      searchPage: page,
+    ),
   );
 }
 
@@ -344,6 +420,7 @@ const Map<String, (String?, String?)> settingsGroupNotes = {
   'settings_group_audience_heat_only': (null, 'audience_metric_fallback_desc'),
   'settings_group_download': (null, 'settings_download_note'),
   'background_guide_group': ('background_guide_intro', null),
+  'settings_about_updates_group': (null, 'settings_about_updates_footer'),
 };
 
 /// Something under a group other than a line of text, by group title key
@@ -354,14 +431,7 @@ final Map<String, WidgetBuilder> settingsGroupFooters = {'mpv_advanced_settings'
 /// the "restore defaults" row at its end).
 bool settingsUntitledGroup(String group) => group.startsWith('_');
 
-/// A line at the top of a page, by section or sub-page name.
-const Map<String, String> settingsPageIntros = {};
-
-/// Every settings row, in display order: the pages of the overview (3.x's
-/// settings pages, U.6a) and their rows. Appearance and navigation follow
-/// U.6b; playback U.6c; general, platforms, refresh and network U.6d; data
-/// U.6e. The danmaku page is the live room's component (F02 c1); its rows
-/// here are for search.
+/// Every settings row and searchable metadata descriptor across all 6 domains.
 final List<SettingsEntry> settingsCatalog = _build();
 
 List<SettingsEntry> _build() {
@@ -372,5 +442,6 @@ List<SettingsEntry> _build() {
   _addPlayerSettings(c);
   _addGeneralNetworkAndData(c);
   _addDanmakuAndRecording(c);
+  _addUniversalSearchEntries(c);
   return List.unmodifiable(c.entries);
 }

@@ -9,6 +9,7 @@ import 'package:pure_live/features/settings/settings_dialogs.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/background/custom_background.dart';
+import 'package:pure_live/shared/phone_bridge.dart';
 import 'package:pure_live/tv/settings/tv_settings_section_page.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/wallpaper/tv_wallpaper_layer.dart';
@@ -21,6 +22,7 @@ import 'package:pure_live/tv/widgets/tv_focusable.dart';
 import 'package:pure_live/tv/widgets/tv_grid.dart';
 import 'package:pure_live/tv/widgets/tv_settings_rows.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
+import 'package:pure_live/tv/widgets/tv_tabs.dart';
 
 void _push(BuildContext context, String name, WidgetBuilder builder) => Navigator.of(context).push<void>(
   MaterialPageRoute(
@@ -40,10 +42,10 @@ String tvFitLabel(BoxFit fit) {
   return fit.name;
 }
 
-/// "背景设置" (A17.8 h1, h4, h5; from the TV settings): where the
-/// background comes from — colours and gradients, the library, random
-/// pictures, a video — then how it shows (fill, veil, blur as slider and
-/// choice rows) and "清除背景", which asks first with the focus on "取消".
+/// "背景设置" (`TV-078`, `TV-083`, Sheet 12): distinct local-image icon
+/// ([TvIcons.wallpaperLocal]), LAN phone QR image push fallback for TV boxes
+/// without DocumentsUI, solid/gradient picker, merged tabbed library gallery,
+/// random APIs, video background, and 5%-step mask/blur/fit controls.
 class TvWallpaperSettingsPage extends ConsumerWidget {
   /// Creates the page.
   const new({super.key});
@@ -63,6 +65,7 @@ class TvWallpaperSettingsPage extends ConsumerWidget {
             title: i18n('tv_wallpaper_sources'),
             children: [
               const _LocalWallpaperRow(),
+              const _PhoneWallpaperRow(),
               TvLinkRow(
                 id: 'wallpaper-solid',
                 icon: TvIcons.wallpaperSolid,
@@ -209,8 +212,6 @@ class _LocalWallpaperRowState extends ConsumerState<_LocalWallpaperRow> {
       if (mounted) AppNavigator.toast(i18n('custom_background_failed'));
     } finally {
       if (imported != null) {
-        // Remove only this import if it was never selected. Existing wallpaper
-        // originals and pre-blurred copies belong to the wallpaper store.
         final current = store.current;
         final file = await CustomBackgroundFiles(store.files.folder).resolve(imported);
         if (file != null && current.value != file.path && current.source != file.uri.toString()) {
@@ -228,51 +229,154 @@ class _LocalWallpaperRowState extends ConsumerState<_LocalWallpaperRow> {
   @override
   Widget build(BuildContext context) => TvLinkRow(
     id: 'wallpaper-local-image',
-    icon: TvIcons.wallpaperLibrary,
+    icon: TvIcons.wallpaperLocal,
     title: i18n('custom_background_image'),
     subtitle: i18n(_busy ? 'refresh_loading' : 'custom_background_image_desc'),
     onTap: () => unawaited(_pick()),
   );
 }
 
-/// "纯色和渐变" (A17.8 h1): the common colours, then the gradients; OK sets
-/// one at once; the one in use says "✓ 当前".
+class _PhoneWallpaperRow extends ConsumerStatefulWidget {
+  const new();
+
+  @override
+  ConsumerState<_PhoneWallpaperRow> createState() => _PhoneWallpaperRowState();
+}
+
+class _PhoneWallpaperRowState extends ConsumerState<_PhoneWallpaperRow> {
+  bool _busy = false;
+
+  Future<void> _upload() async {
+    if (_busy) return;
+    final bridge = PhoneBridge.maybeOf(context);
+    final String? raw;
+    if (bridge != null) {
+      final values = await bridge.input(
+        context,
+        PhoneInputRequest(
+          title: i18n('tv_wallpaper_phone_upload'),
+          note: i18n('tv_wallpaper_phone_upload_desc'),
+          fields: [PhoneInputField(key: 'url', label: i18n('tv_wallpaper_phone_upload'), hint: 'https://...')],
+        ),
+      );
+      raw = values?['url'];
+    } else {
+      raw = await TvTextInput.prompt(context, title: i18n('tv_wallpaper_phone_upload'), hint: 'https://...');
+    }
+    final address = raw?.trim() ?? '';
+    if (address.isEmpty || !mounted) return;
+    final uri = Uri.tryParse(address);
+    if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
+      AppNavigator.toast(i18n('tv_wallpaper_failed'));
+      return;
+    }
+    setState(() => _busy = true);
+    AppNavigator.toast(i18n('tv_wallpaper_downloading'));
+    try {
+      final store = ref.read(tvWallpaperStoreProvider);
+      final current = store.current;
+      await store.setPicture(address, fit: current.fit, mask: current.mask, blur: current.blur);
+      AppNavigator.toast(i18n('tv_wallpaper_applied'));
+    } on Object {
+      if (mounted) AppNavigator.toast(i18n('tv_wallpaper_failed'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TvLinkRow(
+    id: 'wallpaper-phone-upload',
+    icon: TvIcons.phoneInput,
+    title: i18n('tv_wallpaper_phone_upload'),
+    subtitle: i18n(_busy ? 'refresh_loading' : 'tv_wallpaper_phone_upload_desc'),
+    onTap: () => unawaited(_upload()),
+  );
+}
+
+/// "纯色和渐变" (`TV-079`, Sheet 12): split into two clearly titled sections
+/// (`纯色` and `渐变`) with comfortable bottom overscan padding so the bottom
+/// row never clips.
 class TvWallpaperSolidPage extends ConsumerWidget {
   /// Creates the page.
   const new({super.key});
+
+  static const int _columns = 6;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final store = ref.read(tvWallpaperStoreProvider);
     final wallpaper = watchTvWallpaper(ref);
-    final swatches = [
-      for (final color in LiveSwatches.common) (kind: TvWallpaperKind.color, value: colorHex(color)),
-      for (final gradient in tvGradients) (kind: TvWallpaperKind.gradient, value: gradient.name),
-    ];
+    final scale = TvScale.of(context);
+    final palette = TvTheme.of(context);
+    const solidColors = LiveSwatches.common;
+    final gradients = tvGradients;
+
+    Widget sectionTitle(String text) => Padding(
+      padding: EdgeInsets.only(top: scale.px(8), bottom: scale.px(10)),
+      child: Text(
+        text,
+        style: scale.font(TvTextSize.body, weight: FontWeight.w600, color: palette.accent),
+      ),
+    );
+
+    Widget gridRows(int count, Widget Function(int i) tileBuilder) {
+      final rowCount = (count / _columns).ceil();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var r = 0; r < rowCount; r++) ...[
+            if (r > 0) SizedBox(height: scale.px(12)),
+            Row(
+              children: [
+                for (var c = 0; c < _columns; c++) ...[
+                  if (c > 0) SizedBox(width: scale.px(12)),
+                  Expanded(
+                    child: (r * _columns + c) < count
+                        ? AspectRatio(aspectRatio: 16 / 9, child: tileBuilder(r * _columns + c))
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      );
+    }
+
     return TvSettingsScaffold(
       pageKey: const ValueKey('tv-wallpaper-solid'),
       title: i18n('tv_wallpaper_solid'),
-      child: TvGrid(
-        itemCount: swatches.length,
-        columns: 6,
-        aspectRatio: 16 / 9,
-        itemBuilder: (context, index, node, onKey) {
-          final swatch = swatches[index];
-          final current = wallpaper.kind == swatch.kind && wallpaper.value == swatch.value;
-          return TvFocusable(
-            key: ValueKey('tv-wallpaper-swatch-$index'),
-            focusNode: node,
-            onKey: onKey,
-            onTap: () => unawaited(
-              swatch.kind == TvWallpaperKind.color ? store.setColor(swatch.value) : store.setGradient(swatch.value),
-            ),
-            builder: (context, focused) => _Swatch(
-              color: swatch.kind == TvWallpaperKind.color ? parseColorHex(swatch.value) : null,
-              gradient: swatch.kind == TvWallpaperKind.gradient ? tvGradientOf(swatch.value)?.gradient : null,
-              current: current,
-            ),
-          );
-        },
+      child: SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: scale.px(TvOverscan.vertical), right: scale.px(8)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            sectionTitle(i18n('tv_wallpaper_solid_only')),
+            gridRows(solidColors.length, (i) {
+              final hex = colorHex(solidColors[i]);
+              final current = wallpaper.kind == TvWallpaperKind.color && wallpaper.value == hex;
+              return TvFocusable(
+                key: ValueKey('tv-wallpaper-swatch-$i'),
+                autofocus: i == 0,
+                onTap: () => unawaited(store.setColor(hex)),
+                builder: (context, focused) => _Swatch(color: solidColors[i], current: current),
+              );
+            }),
+            SizedBox(height: scale.px(18)),
+            sectionTitle(i18n('tv_wallpaper_gradients')),
+            gridRows(gradients.length, (i) {
+              final gradient = gradients[i];
+              final swatchIndex = solidColors.length + i;
+              final current = wallpaper.kind == TvWallpaperKind.gradient && wallpaper.value == gradient.name;
+              return TvFocusable(
+                key: ValueKey('tv-wallpaper-swatch-$swatchIndex'),
+                onTap: () => unawaited(store.setGradient(gradient.name)),
+                builder: (context, focused) => _Swatch(gradient: gradient.gradient, current: current),
+              );
+            }),
+          ],
+        ),
       ),
     );
   }
@@ -325,41 +429,76 @@ class TvCurrentMark extends StatelessWidget {
   }
 }
 
-/// "壁纸库" (A17.8 h1): each library with its categories as rows.
-class TvWallpaperLibraryPage extends StatelessWidget {
-  /// Creates the page.
+/// Merged tabbed Wallpaper Library Gallery (`TV-080`, Sheet 12): combines
+/// library/category switching (`TvTabBar`) with the 4-column thumbnail grid on
+/// a single screen instead of a 3-deep page stack.
+class TvWallpaperLibraryPage extends ConsumerStatefulWidget {
+  /// Creates the tabbed gallery page.
   const new({super.key});
 
   @override
-  Widget build(BuildContext context) => TvSettingsScaffold(
-    pageKey: const ValueKey('tv-wallpaper-library'),
-    title: i18n('tv_wallpaper_library'),
-    child: TvSettingsColumn(
-      children: [
-        for (final library in tvWallpaperLibraries)
-          TvSettingsGroup(
-            title: i18n(library.nameKey),
-            children: [
-              for (final category in library.categories)
-                TvLinkRow(
-                  id: 'library-${library.id}-${category.id}',
-                  title: i18n(category.nameKey),
-                  onTap: () => _push(
-                    context,
-                    'tv-wallpaper-grid',
-                    (_) => TvWallpaperGridPage(library: library, category: category),
-                  ),
-                ),
-            ],
-          ),
-      ],
-    ),
-  );
+  ConsumerState<TvWallpaperLibraryPage> createState() => _TvWallpaperLibraryPageState();
 }
 
-/// A category's pictures in a grid of four (A17.8 h1, h8), a page at a time;
-/// OK previews one.
-class TvWallpaperGridPage extends ConsumerStatefulWidget {
+class _TvWallpaperLibraryPageState extends ConsumerState<TvWallpaperLibraryPage> {
+  late final List<({TvWallpaperLibrary library, TvWallpaperCategory category})> _entries = [
+    for (final library in tvWallpaperLibraries)
+      for (final category in library.categories) (library: library, category: category),
+  ];
+  final GlobalKey<TvTabBarState> _tabs = GlobalKey();
+  final GlobalKey<_TvWallpaperGridBodyState> _grid = GlobalKey();
+  int _selected = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = TvScale.of(context);
+    if (_entries.isEmpty) {
+      return TvSettingsScaffold(
+        pageKey: const ValueKey('tv-wallpaper-library'),
+        title: i18n('tv_wallpaper_library'),
+        child: TvStatusView(icon: TvIcons.noResults, title: i18n('tv_wallpaper_empty')),
+      );
+    }
+    final active = _entries[_selected.clamp(0, _entries.length - 1)];
+    return TvSettingsScaffold(
+      pageKey: const ValueKey('tv-wallpaper-library'),
+      title: i18n('tv_wallpaper_library'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TvTabBar(
+            key: _tabs,
+            tabs: [
+              for (final entry in _entries)
+                TvTab(
+                  id: '${entry.library.id}-${entry.category.id}',
+                  label: entry.library.categories.length == 1
+                      ? i18n(entry.library.nameKey)
+                      : i18n(entry.category.nameKey),
+                ),
+            ],
+            selected: _selected,
+            onSelect: (index) => setState(() => _selected = index),
+            onDown: () => _grid.currentState?.enter() ?? false,
+          ),
+          SizedBox(height: scale.px(12)),
+          Expanded(
+            child: _TvWallpaperGridBody(
+              key: _grid,
+              library: active.library,
+              category: active.category,
+              autofocusFirst: false,
+              onLeaveUp: () => _tabs.currentState?.focusSelected(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Standalone category thumbnail grid (retained for direct routes & tests).
+class TvWallpaperGridPage extends StatelessWidget {
   /// Creates the page.
   const new({required this.library, required this.category, super.key});
 
@@ -370,16 +509,35 @@ class TvWallpaperGridPage extends ConsumerStatefulWidget {
   final TvWallpaperCategory category;
 
   @override
-  ConsumerState<TvWallpaperGridPage> createState() => _TvWallpaperGridPageState();
+  Widget build(BuildContext context) => TvSettingsScaffold(
+    pageKey: const ValueKey('tv-wallpaper-grid'),
+    title: '${i18n(library.nameKey)} · ${i18n(category.nameKey)}',
+    child: _TvWallpaperGridBody(library: library, category: category, autofocusFirst: true),
+  );
 }
 
-class _TvWallpaperGridPageState extends ConsumerState<TvWallpaperGridPage> {
+class _TvWallpaperGridBody extends ConsumerStatefulWidget {
+  const new({required this.library, required this.category, required this.autofocusFirst, this.onLeaveUp, super.key});
+
+  final TvWallpaperLibrary library;
+  final TvWallpaperCategory category;
+  final bool autofocusFirst;
+  final VoidCallback? onLeaveUp;
+
+  @override
+  ConsumerState<_TvWallpaperGridBody> createState() => _TvWallpaperGridBodyState();
+}
+
+class _TvWallpaperGridBodyState extends ConsumerState<_TvWallpaperGridBody> {
   final GlobalKey<TvGridState> _grid = GlobalKey();
   final List<TvWallpaperItem> _items = [];
   int _page = 0;
+  int _epoch = 0;
   bool _loading = false;
   bool _end = false;
   Object? _error;
+
+  bool enter() => _grid.currentState?.enter() ?? false;
 
   @override
   void initState() {
@@ -387,32 +545,45 @@ class _TvWallpaperGridPageState extends ConsumerState<TvWallpaperGridPage> {
     unawaited(_more());
   }
 
+  @override
+  void didUpdateWidget(covariant _TvWallpaperGridBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.library.id != widget.library.id || oldWidget.category.id != widget.category.id) {
+      _epoch++;
+      _items.clear();
+      _page = 0;
+      _loading = false;
+      _end = false;
+      _error = null;
+      unawaited(_more());
+    }
+  }
+
   Future<void> _more() async {
     if (_loading || _end) return;
+    final token = _epoch;
     setState(() {
       _loading = true;
-      // A retry must visibly replace the old failure while it is pending.
       _error = null;
     });
     try {
       final next = await widget.library.items(ref.read(appServicesProvider).http, widget.category.id, _page + 1);
-      if (!mounted) return;
+      if (!mounted || token != _epoch) return;
       setState(() {
         _page++;
         _items.addAll(next);
         _end = next.isEmpty;
         _error = null;
       });
-      // The first page takes the focus on its first picture.
-      if (_page == 1 && next.isNotEmpty) {
+      if (_page == 1 && next.isNotEmpty && widget.autofocusFirst) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _grid.currentState?.enter();
+          if (mounted && token == _epoch) _grid.currentState?.enter();
         });
       }
     } on Object catch (error) {
-      if (mounted) setState(() => _error = error);
+      if (mounted && token == _epoch) setState(() => _error = error);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && token == _epoch) setState(() => _loading = false);
     }
   }
 
@@ -421,48 +592,41 @@ class _TvWallpaperGridPageState extends ConsumerState<TvWallpaperGridPage> {
     final wallpaper = watchTvWallpaper(ref);
     final scale = TvScale.of(context);
     final palette = TvTheme.of(context);
-    final Widget body;
     if (_items.isEmpty) {
-      body = _error != null
-          ? TvStatusView.failure(_error, onRetry: () => unawaited(_more()), autofocus: true)
+      return _error != null
+          ? TvStatusView.failure(_error, onRetry: () => unawaited(_more()), autofocus: widget.autofocusFirst)
           : _loading
           ? const Center(child: CircularProgressIndicator())
           : TvStatusView(icon: TvIcons.noResults, title: i18n('tv_wallpaper_empty'));
-    } else {
-      body = TvGrid(
-        key: _grid,
-        itemCount: _items.length,
-        columns: 4,
-        aspectRatio: 16 / 9,
-        onEndReached: () => unawaited(_more()),
-        itemBuilder: (context, index, node, onKey) {
-          final item = _items[index];
-          return TvFocusable(
-            key: ValueKey('tv-wallpaper-item-$index'),
-            focusNode: node,
-            onKey: onKey,
-            onTap: () =>
-                _push(context, 'tv-wallpaper-preview', (_) => TvWallpaperPreviewPage(items: _items, index: index)),
-            builder: (context, focused) => ClipRRect(
-              borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ColoredBox(color: palette.card),
-                  Image.network(item.thumb, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
-                  if (wallpaper.source == item.url)
-                    const Align(alignment: Alignment.bottomRight, child: TvCurrentMark()),
-                ],
-              ),
-            ),
-          );
-        },
-      );
     }
-    return TvSettingsScaffold(
-      pageKey: const ValueKey('tv-wallpaper-grid'),
-      title: '${i18n(widget.library.nameKey)} · ${i18n(widget.category.nameKey)}',
-      child: body,
+    return TvGrid(
+      key: _grid,
+      itemCount: _items.length,
+      columns: 4,
+      aspectRatio: 16 / 9,
+      onLeaveUp: widget.onLeaveUp,
+      onEndReached: () => unawaited(_more()),
+      itemBuilder: (context, index, node, onKey) {
+        final item = _items[index];
+        return TvFocusable(
+          key: ValueKey('tv-wallpaper-item-$index'),
+          focusNode: node,
+          onKey: onKey,
+          onTap: () =>
+              _push(context, 'tv-wallpaper-preview', (_) => TvWallpaperPreviewPage(items: _items, index: index)),
+          builder: (context, focused) => ClipRRect(
+            borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(color: palette.card),
+                Image.network(item.thumb, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                if (wallpaper.source == item.url) const Align(alignment: Alignment.bottomRight, child: TvCurrentMark()),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -68,7 +68,6 @@ void main() {
             onLine: _nothing,
             onDanmaku: _nothing,
             onFollow: _nothing,
-            onRefresh: _nothing,
             onList: _nothing,
           ),
         ),

@@ -2,32 +2,74 @@ part of 'settings_catalog.dart';
 
 void _addVideoSettings(_Catalog c) {
   c
-    // ---- video (U.6c c2) ----
+    // ---- D3 Tab 0: Playback Core (Basic) ----
     ..section = SettingsSection.video
-    ..group = 'playback_hud_title'
-    ..link(
-      'playback_hud',
-      'playback_hud_title',
-      AppIcons.settingsVideo,
-      page: (_) => const PlaybackHudPage(),
-      desc: 'playback_hud_desc',
-      settings: [Settings.playbackHud],
-      keywords: ['时间', '时钟', '网速', '常驻', 'clock', 'speed', 'HUD'],
+    ..subpage = null
+    ..tier = SettingsTier.basic
+    ..group = 'video_quality_settings'
+    ..choice<String>(
+      'prefer_resolution',
+      'prefer_resolution',
+      Settings.preferResolution,
+      AppIcons.settingsQuality,
+      () => _keyed(resolutionKeys),
+      desc: 'prefer_resolution_subtitle',
+      keywords: ['画质', '清晰度', 'quality', 'Wi-Fi'],
     )
+    ..choice<String>(
+      'prefer_resolution_cellular',
+      'mobile_quality',
+      Settings.preferResolutionCellular,
+      AppIcons.settingsCellularQuality,
+      () => _keyed(resolutionKeys),
+      desc: 'mobile_quality_subtitle',
+      keywords: ['画质', 'quality', '流量', '4G', '5G'],
+      when: _mobile,
+    )
+    // Fixed ST-089: strictly mobile-only (no longer leaks on Desktop).
     ..toggle(
-      'playback_line_details',
-      'playback_line_details',
-      Settings.playbackLineDetails,
-      AppIcons.settingsVideo,
-      desc: 'playback_line_details_desc',
-      keywords: ['线路', '编码', 'Raw', 'CDN', 'codec', 'line'],
+      'show_cellular_warning',
+      'settings_cellular_warning',
+      Settings.showCellularWarning,
+      AppIcons.warning,
+      desc: 'settings_cellular_warning_desc',
+      keywords: ['流量', '蜂窝', 'mobile data', 'cellular'],
+      when: _mobile,
+    )
+    ..choice(
+      'preferred_codec',
+      'settings_preferred_codec',
+      Settings.preferredVideoCodec,
+      AppIcons.settingsH264,
+      () => _keyed(
+        const {
+          'auto': 'codec_auto',
+          'h264': 'codec_h264',
+          'h265': 'codec_h265',
+          'av1': 'codec_av1',
+          'vp9': 'codec_vp9',
+          'vp8': 'codec_vp8',
+        },
+        const {'auto': 'codec_auto_desc'},
+      ),
+      desc: 'settings_preferred_codec_desc',
+      keywords: ['HEVC', 'H.265', 'H264', 'H.264', 'AV1', 'VP9', 'VP8', '编码', 'codec'],
+    )
+    ..choice<int>(
+      'video_fit',
+      'settings_video_fit',
+      Settings.videoFitIndex,
+      AppIcons.settingsVideoFit,
+      () => [for (var i = 0; i < videoFitKeys.length; i++) (value: i, label: i18n(videoFitKeys[i]), description: null)],
+      desc: 'settings_video_fit_desc',
+      keywords: ['比例', '裁剪', 'fit', 'crop'],
     )
     ..group = 'audio_settings'
     ..toggle(
       'audio_mixing',
       'audio_mixing',
       Settings.allowAudioMixing,
-      AppIcons.settingsVolumeBoost,
+      AppIcons.roomGain,
       desc: 'audio_mixing_desc',
       keywords: ['同时播放', '混音', 'mix', 'audio'],
       when: _mobile,
@@ -39,6 +81,7 @@ void _addVideoSettings(_Catalog c) {
       desc: 'global_mute_subtitle',
       settings: [Settings.globalVolumeMute],
       keywords: ['静音', 'mute'],
+      searchIcon: AppIcons.settingsMuted,
     )
     ..slider(
       'mobile_volume',
@@ -76,142 +119,7 @@ void _addVideoSettings(_Catalog c) {
       desc: 'volume_boost_desc',
       keywords: ['音量', '声音小', '增强', '响度', 'volume', 'boost', 'gain', 'loud'],
     )
-    ..group = 'video_quality_settings'
-    ..choice<String>(
-      'prefer_resolution',
-      'prefer_resolution',
-      Settings.preferResolution,
-      AppIcons.settingsQuality,
-      () => _keyed(resolutionKeys),
-      desc: 'prefer_resolution_subtitle',
-      keywords: ['画质', 'quality', 'Wi-Fi'],
-    )
-    ..choice<String>(
-      'prefer_resolution_cellular',
-      'mobile_quality',
-      Settings.preferResolutionCellular,
-      AppIcons.settingsCellularQuality,
-      () => _keyed(resolutionKeys),
-      desc: 'mobile_quality_subtitle',
-      keywords: ['画质', 'quality', '流量', '4G', '5G'],
-      when: _mobile,
-    )
-    ..toggle(
-      'show_cellular_warning',
-      'settings_cellular_warning',
-      Settings.showCellularWarning,
-      AppIcons.settingsCellularQuality,
-      desc: 'settings_cellular_warning_desc',
-      keywords: ['流量', '蜂窝', 'mobile data', 'cellular'],
-    )
-    ..choice(
-      'preferred_codec',
-      'settings_preferred_codec',
-      Settings.preferredVideoCodec,
-      AppIcons.settingsH264,
-      () => _keyed(
-        const {
-          'auto': 'codec_auto',
-          'h264': 'codec_h264',
-          'h265': 'codec_h265',
-          'av1': 'codec_av1',
-          'vp9': 'codec_vp9',
-          'vp8': 'codec_vp8',
-        },
-        const {'auto': 'codec_auto_desc'},
-      ),
-      desc: 'settings_preferred_codec_desc',
-      keywords: ['HEVC', 'H.265', 'H264', 'H.264', 'AV1', 'VP9', 'VP8', '编码', 'codec'],
-    )
-    ..toggle(
-      'bilibili_raw',
-      'bilibili_raw_title',
-      Settings.bilibiliPreferRaw,
-      AppIcons.settingsQuality,
-      desc: 'bilibili_raw_desc',
-      keywords: ['B站', '原画', 'Raw', '码率', 'bilibili'],
-    )
-    ..choice<int>(
-      'video_fit',
-      'settings_video_fit',
-      Settings.videoFitIndex,
-      AppIcons.settingsVideoFit,
-      () => [for (var i = 0; i < videoFitKeys.length; i++) (value: i, label: i18n(videoFitKeys[i]), description: null)],
-      desc: 'settings_video_fit_desc',
-      keywords: ['比例', '裁剪', 'fit', 'crop'],
-    )
-    ..toggle(
-      'video_mirror',
-      'video_mirror',
-      Settings.videoMirror,
-      AppIcons.portraitDisplay,
-      desc: 'video_mirror_subtitle',
-      keywords: ['镜像', '翻转', '左右', 'mirror', 'flip'],
-    )
-    ..toggle(
-      'remember_room_playback',
-      'playback_remember_room',
-      Settings.rememberRoomPlaybackSelection,
-      AppIcons.settingsVideoFit,
-      desc: 'playback_remember_room_hint',
-      keywords: ['房间', '画质', '线路', '记住', 'room', 'quality', 'line'],
-    )
-    ..add(
-      'reset_room_playback',
-      'playback_reset_all_rooms',
-      (context, entry) => RoomPlaybackPreferencesClearTile(entry: entry),
-      desc: 'playback_reset_all_rooms_hint',
-      settings: [Settings.roomPlaybackPreferences],
-      keywords: ['房间', '画质', '线路', '重置', 'clear'],
-    )
     ..group = 'playback_behavior_settings'
-    ..toggle(
-      'auto_switch_live_follows',
-      'auto_switch_live_follows',
-      Settings.autoSwitchLiveFollows,
-      AppIcons.switchRoom,
-      desc: 'auto_switch_live_follows_desc',
-      keywords: ['自动换台', '下播', '播放失败', '关注', '多画面', 'auto', 'next'],
-    )
-    ..toggle(
-      'auto_switch_probe_all',
-      'auto_switch_probe_all',
-      Settings.autoSwitchProbeAllFollows,
-      AppIcons.switchRoom,
-      desc: 'auto_switch_probe_all_desc',
-      enabledBy: Settings.autoSwitchLiveFollows,
-      keywords: ['异常', '未开播', '全面检查', 'cookies', 'fallback'],
-    )
-    ..number(
-      'auto_switch_candidate_limit',
-      'auto_switch_candidate_limit',
-      Settings.autoSwitchCandidateLimit,
-      AppIcons.switchRoom,
-      presets: const [20, 50, 100, 0],
-      label: (value) => value == 0 ? i18n('auto_switch_all_current') : '$value',
-      desc: 'auto_switch_candidate_limit_desc',
-      hint: 'auto_switch_candidate_limit_hint',
-      requires: () => [needsOn(Settings.autoSwitchLiveFollows, 'auto_switch_live_follows')],
-      keywords: ['检查', '数量', '全部', '备用', 'candidate'],
-    )
-    ..add(
-      'auto_switch_fallback',
-      'auto_switch_fallback_title',
-      (context, entry) => AutoRoomFallbackTile(entry: entry),
-      desc: 'auto_switch_fallback_desc',
-      settings: [Settings.autoSwitchFallback],
-      keywords: ['二级', '候播', '热门', '分区', '备用', 'fallback'],
-    )
-    ..add(
-      'room_switch_preferences',
-      'room_switch_preference_title',
-      (context, entry) => Tooltip(
-        message: i18n('room_switch_preference_hint'),
-        child: RoomSwitchPreferencesTile(entry: entry),
-      ),
-      desc: 'room_switch_preference_summary',
-      keywords: ['一级', '二级', '关键词', '标签', '特别关注', '排序', 'priority'],
-    )
     ..toggle(
       'desktop_pause_when_minimized',
       'desktop_pause_when_minimized',
@@ -237,22 +145,7 @@ void _addVideoSettings(_Catalog c) {
       desc: 'enable_screen_keep_on_subtitle',
       when: _android,
     )
-    ..link(
-      'portrait',
-      'portrait_live_settings',
-      AppIcons.settingsPortrait,
-      subpage: SettingsSubpage.portrait,
-      desc: 'portrait_live_settings_desc',
-      keywords: ['竖屏', 'portrait'],
-    )
-    ..toggle(
-      'live_play_pickers_in_video',
-      'enable_live_play_pickers_in_video',
-      Settings.livePlayPickersInVideo,
-      AppIcons.settingsQuality,
-      desc: 'enable_live_play_pickers_in_video_subtitle',
-      keywords: ['画质', '线路', '原画', '画面', '控制条', '弹幕窗口', 'quality', 'line', 'picker'],
-    )
+    // Locked user preference: desktop split quality/line buttons preserved cleanly.
     ..toggle(
       'live_play_desktop_split_pickers',
       'enable_live_play_desktop_split_pickers',
@@ -262,52 +155,14 @@ void _addVideoSettings(_Catalog c) {
       keywords: ['画质', '线路', '拆分', '双按钮', '桌面', '宽屏', 'quality', 'line', 'split', 'desktop'],
       when: _desktop,
     )
-    ..toggle(
-      'live_play_long_press_switch',
-      'enable_live_play_long_press_switch',
-      Settings.livePlayLongPressSwitchRoom,
-      AppIcons.switchRoom,
-      desc: 'enable_live_play_long_press_switch_subtitle',
-      keywords: ['长按', '切换直播间', '手势', 'long press', 'switch room'],
-    )
-    ..toggle(
-      'live_play_right_edge_switch',
-      'enable_live_play_right_edge_switch',
-      Settings.livePlayRightEdgeSwitchRoom,
-      AppIcons.switchRoom,
-      desc: 'enable_live_play_right_edge_switch_subtitle',
-      keywords: ['右缘', '边缘', '手势', '切换直播间', 'edge', 'swipe', 'switch room'],
-    )
-    ..toggle(
-      'live_play_rewind',
-      'enable_live_play_rewind',
-      Settings.livePlayRewind,
-      AppIcons.settingsQuality,
-      desc: 'enable_live_play_rewind_subtitle',
-      keywords: ['直播回退', '直播缓存', '回到直播', 'rewind', 'cache'],
-    )
-    ..choice<int>(
-      'live_play_rewind_storage',
-      'live_rewind_storage_target',
-      Settings.livePlayRewindMiB,
-      AppIcons.settingsQuality,
-      () => [
-        for (final mib in [256, 512, 1024, 2048, 4096, 8192])
-          (value: mib, label: mib < 1024 ? '$mib MiB' : '${mib ~/ 1024} GiB', description: null),
-      ],
-      desc: 'live_rewind_storage_desc',
-      requires: () => [needsOn(Settings.livePlayRewind, 'enable_live_play_rewind')],
-      keywords: ['直播回看', '磁盘', '容量', 'rewind', 'storage'],
-    )
     ..link(
-      'audience',
-      'audience_metric_settings',
-      AppIcons.settingsAudience,
-      subpage: SettingsSubpage.audience,
-      desc: 'audience_metric_settings_desc',
-      keywords: ['人数', '热度', '在线', 'viewers'],
+      'portrait',
+      'portrait_live_settings',
+      AppIcons.settingsPortrait,
+      subpage: SettingsSubpage.portrait,
+      desc: 'portrait_live_settings_desc',
+      keywords: ['竖屏', 'portrait'],
     )
-    ..group = 'settings_group_background_sleep'
     ..add(
       'background_play',
       'enable_background_play',
@@ -320,10 +175,9 @@ void _addVideoSettings(_Catalog c) {
       desc: 'enable_background_play_subtitle',
       settings: [Settings.enableBackgroundPlay],
       keywords: ['后台', 'background'],
-      // iOS too (U.17a).
       when: _mobile,
+      searchIcon: AppIcons.settingsBackgroundPlay,
     )
-    // O01.3: the phone's checks, the vendor's pages and the away switches.
     ..add(
       'background_guide',
       'background_play_settings',
@@ -332,36 +186,7 @@ void _addVideoSettings(_Catalog c) {
       keywords: _backgroundGuideWords,
       when: _android,
       opens: true,
-    )
-    ..add(
-      'asmr_sleep',
-      'asmr_sleep_mode',
-      (context, entry) => GatedToggleTile(
-        entry: entry,
-        setting: Settings.enableAsmrSleepMode,
-        icon: AppIcons.settingsAutoSleep,
-        failedKey: 'asmr_sleep_mode_apply_failed',
-      ),
-      desc: 'asmr_sleep_mode_desc',
-      settings: [Settings.enableAsmrSleepMode],
-      keywords: ['睡眠', '定时', 'sleep', '助眠'],
-      when: _android,
-    )
-    ..number(
-      'asmr_minutes',
-      'asmr_sleep_timer',
-      Settings.asmrSleepMinutes,
-      AppIcons.settingsSleepMinutes,
-      presets: const [15, 30, 45, 60, 90, 120, 240, 480, 720, 1440],
-      label: formatDuration,
-      unit: 'minute',
-      desc: 'asmr_sleep_timer_desc',
-      hint: 'settings_asmr_timer_hint',
-      inputLabel: 'custom_sleep_minutes',
-      rangeText: 'custom_sleep_minutes_range',
-      requires: () => [needsOn(Settings.enableAsmrSleepMode, 'asmr_sleep_mode')],
-      keywords: ['睡眠', '定时', 'sleep', '助眠'],
-      when: _android,
+      searchIcon: AppIcons.settingsBackgroundGuide,
     )
     ..group = 'settings_group_mini_window'
     ..toggle(
@@ -372,7 +197,6 @@ void _addVideoSettings(_Catalog c) {
       desc: 'settings_leave_room_mini_desc',
       keywords: ['画中画', '小窗', 'PiP', '悬浮窗'],
     )
-    // A07.22 (V01.5): how big the in-app floating window is.
     ..add(
       'float_window_size',
       'mini_window_size',
@@ -380,6 +204,7 @@ void _addVideoSettings(_Catalog c) {
       desc: 'mini_window_size_desc',
       settings: [Settings.floatWindowSize, Settings.floatWindowLandscapeScale, Settings.floatWindowPortraitScale],
       keywords: ['小窗', '大小', '尺寸', '悬浮窗', '画中画'],
+      searchIcon: AppIcons.settingsMiniSize,
     )
     ..toggle(
       'auto_pip',
@@ -390,8 +215,6 @@ void _addVideoSettings(_Catalog c) {
       keywords: ['画中画', '小窗', '悬浮窗', 'PiP'],
       when: _mobile,
     )
-    // A07.25 c11, c12: the floating window over other apps needs the
-    // system's permission; the system's picture-in-picture is the other way.
     ..add(
       'overlay_permission',
       'overlay_permission',
@@ -399,6 +222,7 @@ void _addVideoSettings(_Catalog c) {
       desc: 'overlay_permission_desc',
       keywords: ['悬浮窗', '权限', '其他应用的上层', '小窗'],
       when: _android,
+      searchIcon: AppIcons.settingsOverlayPermission,
     )
     ..toggle(
       'system_pip',
@@ -417,7 +241,159 @@ void _addVideoSettings(_Catalog c) {
       settings: [Settings.windowsPipAlwaysOnTop],
       keywords: ['画中画', '小窗', 'PiP', '置顶'],
       when: _desktop,
+      searchIcon: AppIcons.settingsPipOnTop,
     )
+    // ---- D3 Tab 0: Playback Core (Advanced) ----
+    ..tier = SettingsTier.advanced
+    ..group = 'settings_playback_ui_gestures_group'
+    ..link(
+      'playback_hud',
+      'playback_hud_title',
+      AppIcons.playbackInfo,
+      page: (_) => const PlaybackHudPage(),
+      desc: 'playback_hud_desc',
+      settings: [Settings.playbackHud],
+      keywords: ['时间', '时钟', '网速', '常驻', 'clock', 'speed', 'HUD'],
+    )
+    ..toggle(
+      'playback_line_details',
+      'playback_line_details',
+      Settings.playbackLineDetails,
+      AppIcons.streamLink,
+      desc: 'playback_line_details_desc',
+      keywords: ['线路', '编码', 'Raw', 'CDN', 'codec', 'line'],
+    )
+    ..toggle(
+      'live_play_pickers_in_video',
+      'enable_live_play_pickers_in_video',
+      Settings.livePlayPickersInVideo,
+      AppIcons.cardLayout,
+      desc: 'enable_live_play_pickers_in_video_subtitle',
+      keywords: ['画质', '线路', '原画', '画面', '控制条', '弹幕窗口', 'quality', 'line', 'picker'],
+    )
+    ..toggle(
+      'live_play_long_press_switch',
+      'enable_live_play_long_press_switch',
+      Settings.livePlayLongPressSwitchRoom,
+      AppIcons.switchRoom,
+      desc: 'enable_live_play_long_press_switch_subtitle',
+      keywords: ['长按', '切换直播间', '手势', 'long press', 'switch room'],
+    )
+    ..toggle(
+      'live_play_right_edge_switch',
+      'enable_live_play_right_edge_switch',
+      Settings.livePlayRightEdgeSwitchRoom,
+      AppIcons.switchRoomList,
+      desc: 'enable_live_play_right_edge_switch_subtitle',
+      keywords: ['右缘', '边缘', '手势', '切换直播间', 'edge', 'swipe', 'switch room'],
+    )
+    ..group = 'settings_playback_rewind_group'
+    ..toggle(
+      'live_play_rewind',
+      'enable_live_play_rewind',
+      Settings.livePlayRewind,
+      AppIcons.catchup,
+      desc: 'enable_live_play_rewind_subtitle',
+      keywords: ['直播回退', '直播缓存', '回到直播', 'rewind', 'cache'],
+    )
+    ..choice<int>(
+      'live_play_rewind_storage',
+      'live_rewind_storage_target',
+      Settings.livePlayRewindMiB,
+      AppIcons.settingsCacheSize,
+      () => [
+        for (final mib in [256, 512, 1024, 2048, 4096, 8192])
+          (value: mib, label: mib < 1024 ? '$mib MiB' : '${mib ~/ 1024} GiB', description: null),
+      ],
+      desc: 'live_rewind_storage_desc',
+      requires: () => [needsOn(Settings.livePlayRewind, 'enable_live_play_rewind')],
+      keywords: ['直播回看', '磁盘', '容量', 'rewind', 'storage'],
+    )
+    ..group = 'settings_playback_advanced_quality_group'
+    ..toggle(
+      'bilibili_raw',
+      'bilibili_raw_title',
+      Settings.bilibiliPreferRaw,
+      AppIcons.recordQuality,
+      desc: 'bilibili_raw_desc',
+      keywords: ['B站', '原画', 'Raw', '码率', 'bilibili'],
+    )
+    ..toggle(
+      'video_mirror',
+      'video_mirror',
+      Settings.videoMirror,
+      AppIcons.portraitDisplay,
+      desc: 'video_mirror_subtitle',
+      keywords: ['镜像', '翻转', '左右', 'mirror', 'flip'],
+    )
+    ..toggle(
+      'remember_room_playback',
+      'playback_remember_room',
+      Settings.rememberRoomPlaybackSelection,
+      AppIcons.portraitRemember,
+      desc: 'playback_remember_room_hint',
+      keywords: ['房间', '画质', '线路', '记住', 'room', 'quality', 'line'],
+    )
+    ..add(
+      'reset_room_playback',
+      'playback_reset_all_rooms',
+      (context, entry) => RoomPlaybackPreferencesClearTile(entry: entry),
+      desc: 'playback_reset_all_rooms_hint',
+      settings: [Settings.roomPlaybackPreferences],
+      keywords: ['房间', '画质', '线路', '重置', 'clear'],
+      searchIcon: AppIcons.settingsRestoreDefaults,
+    )
+    ..group = 'settings_playback_auto_switch_group'
+    ..toggle(
+      'auto_switch_live_follows',
+      'auto_switch_live_follows',
+      Settings.autoSwitchLiveFollows,
+      AppIcons.switchRoom,
+      desc: 'auto_switch_live_follows_desc',
+      keywords: ['自动换台', '下播', '播放失败', '关注', '多画面', 'auto', 'next'],
+    )
+    ..toggle(
+      'auto_switch_probe_all',
+      'auto_switch_probe_all',
+      Settings.autoSwitchProbeAllFollows,
+      AppIcons.search,
+      desc: 'auto_switch_probe_all_desc',
+      enabledBy: Settings.autoSwitchLiveFollows,
+      keywords: ['异常', '未开播', '全面检查', 'cookies', 'fallback'],
+    )
+    ..number(
+      'auto_switch_candidate_limit',
+      'auto_switch_candidate_limit',
+      Settings.autoSwitchCandidateLimit,
+      AppIcons.recordMaxTasks,
+      presets: const [20, 50, 100, 0],
+      label: (value) => value == 0 ? i18n('auto_switch_all_current') : '$value',
+      desc: 'auto_switch_candidate_limit_desc',
+      hint: 'auto_switch_candidate_limit_hint',
+      requires: () => [needsOn(Settings.autoSwitchLiveFollows, 'auto_switch_live_follows')],
+      keywords: ['检查', '数量', '全部', '备用', 'candidate'],
+    )
+    ..add(
+      'auto_switch_fallback',
+      'auto_switch_fallback_title',
+      (context, entry) => AutoRoomFallbackTile(entry: entry),
+      desc: 'auto_switch_fallback_desc',
+      settings: [Settings.autoSwitchFallback],
+      keywords: ['二级', '候播', '热门', '分区', '备用', 'fallback'],
+      searchIcon: AppIcons.homePopular,
+    )
+    ..add(
+      'room_switch_preferences',
+      'room_switch_preference_title',
+      (context, entry) => Tooltip(
+        message: i18n('room_switch_preference_hint'),
+        child: RoomSwitchPreferencesTile(entry: entry),
+      ),
+      desc: 'room_switch_preference_summary',
+      keywords: ['一级', '二级', '关键词', '标签', '特别关注', '排序', 'priority'],
+      searchIcon: AppIcons.switchRoomList,
+    )
+    ..group = 'settings_group_mini_window'
     ..toggle(
       'pip_remember_position',
       'windows_pip_remember_position',
@@ -441,75 +417,18 @@ void _addVideoSettings(_Catalog c) {
       ],
       keywords: ['画中画', '小窗', 'PiP'],
       when: _desktop,
-    )
-    ..group = 'danmaku_settings'
-    ..toggle(
-      'video_danmaku_show',
-      'show_danmaku',
-      Settings.enableDanmakuDisplay,
-      AppIcons.settingsShowDanmaku,
-      desc: 'show_danmaku_subtitle',
-      keywords: ['弹幕', 'danmaku'],
+      searchIcon: AppIcons.settingsPipReset,
     )
     ..link(
-      'danmaku_style',
-      'settings_danmaku_style',
-      AppIcons.settingsDanmakuStyle,
-      page: (_) => const DanmakuStylePage(),
-      desc: 'settings_danmaku_style_desc',
-      keywords: ['弹幕', '字号', '速度', '透明度', 'danmaku'],
+      'pip_danmaku_entry',
+      'pip_danmaku',
+      AppIcons.settingsPipDanmaku,
+      page: (_) => const PipDanmakuPage(),
+      desc: 'settings_pip_danmaku_page_desc',
+      keywords: ['小窗', '弹幕', 'PiP', '画中画'],
     )
-    ..add(
-      'video_danmaku_font',
-      'change_danmaku_font_family',
-      // The app font's icon (A01.4 c4: a font, whichever text it sets).
-      (context, entry) =>
-          FontFamilyTile(entry: entry, setting: Settings.danmakuFontFamilyName, icon: AppIcons.settingsDanmakuFont),
-      settings: [Settings.danmakuFontFamilyName, Settings.danmakuFontFamilyFileName],
-      keywords: ['字体', 'font', '弹幕'],
-      opens: true,
-    )
-    ..link(
-      'video_block_list',
-      'settings_danmaku_block',
-      AppIcons.settingsDanmakuBlock,
-      route: RoutePath.kSettingsDanmuShield,
-      // The block page also holds the platform's and the similarity filter
-      // (the danmaku page's rows until F02) and the content blocks (D02.2);
-      // the row carries them (J01.2).
-      settings: [
-        Settings.filterDouyuSuspectedAutomatedMessages,
-        Settings.enableDanmakuSimilarityFilter,
-        Settings.danmakuSimilarityThreshold,
-        Settings.danmakuSimilarityCacheDuration,
-        Settings.danmakuSimilarityMaxCacheSize,
-        Settings.blockEmoteOnlyDanmaku,
-        Settings.blockLongDanmaku,
-        Settings.blockLongDanmakuLength,
-      ],
-      keywords: [
-        '屏蔽',
-        '关键词',
-        '过滤',
-        'block',
-        '相似',
-        '刷屏',
-        '斗鱼',
-        '机器人',
-        '正则',
-        'regex',
-        '只有表情',
-        '纯表情',
-        '超长',
-        '字数',
-        '彩色',
-        '用户等级',
-        '粉丝牌等级',
-        'level',
-        'color',
-      ],
-    )
-    // ---- portrait streams (U.6c, a page of the video page) ----
+    // ---- portrait streams subpage ----
+    ..tier = SettingsTier.basic
     ..subpage = SettingsSubpage.portrait
     ..group = 'portrait_detection_group'
     ..toggle(
@@ -577,7 +496,6 @@ void _addVideoSettings(_Catalog c) {
       valueBelow: true,
       keywords: ['竖屏', 'portrait', '全屏'],
     )
-    // U.2b2 (U.2b c14, X1 A): new, off by default; phones only.
     ..toggle(
       'portrait_swipe',
       'portrait_fullscreen_swipe_switch',
@@ -600,7 +518,7 @@ void _addVideoSettings(_Catalog c) {
       'portrait_chat_layout',
       'portrait_fullscreen_danmaku_layout',
       Settings.portraitFullscreenDanmakuLayout,
-      AppIcons.portraitDanmaku,
+      AppIcons.recordDanmaku,
       () => _keyed({'rolling': 'portrait_danmaku_rolling', 'stacked': 'portrait_danmaku_stacked'}),
       desc: 'portrait_fullscreen_danmaku_layout_desc',
       keywords: ['竖屏', 'portrait', '弹幕', '上滚', 'chat'],
@@ -650,50 +568,9 @@ void _addVideoSettings(_Catalog c) {
       desc: 'portrait_reset_settings_desc',
       settings: portraitSettings,
       keywords: ['竖屏', 'portrait', '默认', 'reset'],
+      searchIcon: AppIcons.settingsRestoreDefaults,
     )
-    // ---- audience counts (U.6c c15, a page of the video page) ----
-    ..subpage = SettingsSubpage.audience
-    ..group = 'audience_display_mode'
-    ..add(
-      'audience_heat',
-      'audience_mode_heat',
-      (context, entry) => AudienceModeTile(entry: entry, online: false),
-      desc: 'audience_mode_heat_desc',
-      settings: [Settings.preferRealOnlineCounts],
-      keywords: ['人数', '热度', 'viewers'],
-    )
-    ..add(
-      'audience_online',
-      'audience_mode_online',
-      (context, entry) => AudienceModeTile(entry: entry, online: true),
-      desc: 'audience_mode_online_desc',
-      settings: [Settings.preferRealOnlineCounts],
-      keywords: ['人数', '在线', 'viewers'],
-    )
-    ..group = 'audience_online_platforms'
-    ..add(
-      'audience_platforms',
-      'audience_online_platforms',
-      (context, entry) => AudiencePlatformsTile(entry: entry),
-      settings: [Settings.realOnlinePlatforms],
-      keywords: ['人数', '在线', 'viewers', '平台'],
-    )
-    ..group = 'settings_group_audience_heat_only'
-    ..add(
-      'audience_heat_only',
-      'settings_group_audience_heat_only',
-      (context, entry) => AudienceHeatOnlyTile(entry: entry),
-      keywords: ['人数', '热度', '累计'],
-    )
-    ..link(
-      'audience_info',
-      'settings_audience_info',
-      null,
-      page: (_) => const AudienceInfoPage(),
-      desc: 'settings_audience_info_desc',
-      keywords: ['人数', '口径', '来源'],
-    )
-    // ---- background play (O01.3, a page of the video page) ----
+    // ---- background play subpage (Android) ----
     ..subpage = SettingsSubpage.backgroundPlay
     ..group = 'background_guide_group'
     ..add(
@@ -703,6 +580,7 @@ void _addVideoSettings(_Catalog c) {
       desc: 'background_guide_checks_desc',
       keywords: _backgroundGuideWords,
       when: _android,
+      searchIcon: AppIcons.settingsBackgroundGuide,
     )
     ..group = 'background_away_group'
     ..toggle(

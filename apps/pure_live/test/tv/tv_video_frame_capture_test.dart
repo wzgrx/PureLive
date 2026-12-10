@@ -196,6 +196,11 @@ _mount(
   if (live) {
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await tester.pump();
+    final more = find.byKey(const ValueKey('tv-room-more'));
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more);
+    await tester.pumpAndSettle();
   }
   return (services: services, sessions: sessions, engines: engines, toasts: toasts);
 }
@@ -229,7 +234,7 @@ void main() {
       'issue317 ${live ? 'TV live' : 'TV standalone video'} exposes original-frame capture in its actual controls',
       (tester) async {
         await _mount(tester, live: live);
-        expect(find.byKey(ValueKey(live ? 'tv-room-quality' : 'tv-video-play')), findsOneWidget);
+        expect(find.byKey(ValueKey(live ? 'tv-room-settings' : 'tv-video-play')), findsOneWidget);
         expect(find.byKey(ValueKey(live ? 'tv-room-capture-frame' : 'tv-video-capture-frame')), findsOneWidget);
       },
     );
@@ -277,8 +282,9 @@ void main() {
       await _mount(tester, live: live, scale: 2);
       final target = _captureButton(tester, live).focusNode!;
       final hops = <String>[];
+      final key = live ? LogicalKeyboardKey.arrowDown : LogicalKeyboardKey.arrowRight;
       for (var step = 0; step < 12 && !target.hasFocus; step++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.sendKeyEvent(key);
         await tester.pumpAndSettle();
         hops.add('${FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.key}');
       }

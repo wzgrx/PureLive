@@ -11,7 +11,6 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/shared/areas/areas_common.dart';
-import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
 import 'package:pure_live/shared/rooms/room_list_tools.dart';
@@ -20,6 +19,7 @@ import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_page_header.dart';
 import 'package:pure_live/tv/widgets/tv_room_grid.dart';
+import 'package:pure_live/tv/widgets/tv_room_tools.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
 
 /// An area's rooms on the TV (arguments `[LiveSite, LiveArea]`, the phone's
@@ -114,26 +114,27 @@ class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
                 subtitle: i18n('tv_room_switch_hint'),
               )
             : Padding(
-                padding: EdgeInsets.fromLTRB(scale.px(36), scale.px(28), scale.px(36), 0),
+                padding: EdgeInsets.fromLTRB(
+                  scale.px(TvOverscan.horizontal),
+                  scale.px(TvOverscan.vertical),
+                  scale.px(TvOverscan.horizontal),
+                  scale.px(TvOverscan.vertical),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: EdgeInsets.symmetric(horizontal: scale.px(12)),
+                      padding: EdgeInsets.symmetric(horizontal: scale.px(8)),
                       child: TvPageHeader(
                         title: areaDisplayName(area),
                         subtitle: areaPlatformAndCategory(area),
                         actions: [
-                          FollowBatchButton(
-                            key: const ValueKey('tv-area-batch-follow'),
-                            rooms: () => feed.rooms,
-                            nativeTv: true,
-                          ),
+                          TvFollowBatchButton(key: const ValueKey('tv-area-batch-follow'), rooms: () => feed.rooms),
                           TvButton(
                             key: const ValueKey('tv-area-follow'),
                             focusNode: _follow,
-                            // c8: "＋ 关注 / ✓ 已关注".
-                            label: i18n(followed.contains(area.identityKey) ? 'tv_video_following' : 'tv_video_follow'),
+                            icon: followed.contains(area.identityKey) ? TvIcons.followedArea : TvIcons.followArea,
+                            label: i18n(followed.contains(area.identityKey) ? 'followed' : 'follow'),
                             selected: followed.contains(area.identityKey),
                             onTap: () => unawaited(toggleAreaFollow(context, ref, area)),
                             onKey: (_, event) {
@@ -149,6 +150,7 @@ class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
                           TvButton(
                             key: const ValueKey('tv-area-sort-loaded'),
                             focusNode: _sortFocus,
+                            icon: TvIcons.sort,
                             label: i18n('room_list_sort'),
                             onTap: () => unawaited(_sortLoaded()),
                             onKey: (_, event) {

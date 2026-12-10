@@ -280,6 +280,7 @@ Future<T?> showTvChoice<T>(
   required List<TvChoice<T>> options,
   T? current,
   String? subtitle,
+  TvDialogSize size = TvDialogSize.sm,
 }) => showTvDialog<T>(
   context,
   builder: (context) {
@@ -287,7 +288,7 @@ Future<T?> showTvChoice<T>(
     return TvDialog(
       title: title,
       subtitle: subtitle,
-      size: TvDialogSize.sm,
+      size: size,
       actions: [
         TvButton(key: const ValueKey('tv-choice-close'), label: i18n('close'), onTap: () => Navigator.pop(context)),
       ],
@@ -331,6 +332,7 @@ class TvOptionRow extends StatelessWidget {
     this.current = false,
     this.accent = false,
     this.autofocus = false,
+    this.focusNode,
     this.onTap,
     super.key,
   });
@@ -357,6 +359,9 @@ class TvOptionRow extends StatelessWidget {
   /// Takes the focus when first built.
   final bool autofocus;
 
+  /// Optional focus target for deterministic focus restoration.
+  final FocusNode? focusNode;
+
   /// OK.
   final VoidCallback? onTap;
 
@@ -369,6 +374,7 @@ class TvOptionRow extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(top: scale.px(2)),
       child: TvFocusable(
+        focusNode: focusNode,
         autofocus: autofocus,
         zoom: false,
         onTap: onTap,
@@ -380,7 +386,7 @@ class TvOptionRow extends StatelessWidget {
           }
         },
         builder: (context, focused) => Container(
-          constraints: BoxConstraints(minHeight: scale.pxText(48)),
+          constraints: BoxConstraints(minHeight: scale.pxTextCapped(46, maxScale: 1.15)),
           padding: EdgeInsets.symmetric(horizontal: scale.px(16), vertical: scale.px(6)),
           decoration: BoxDecoration(
             color: focused ? palette.highest : null,
@@ -392,7 +398,7 @@ class TvOptionRow extends StatelessWidget {
                 leading,
                 SizedBox(width: scale.px(14)),
               ] else if (icon != null) ...[
-                Icon(icon, size: scale.pxText(22), color: iconColor),
+                Icon(icon, size: scale.pxTextCapped(22, maxScale: 1.15), color: iconColor),
                 SizedBox(width: scale.px(14)),
               ],
               Expanded(
@@ -417,7 +423,7 @@ class TvOptionRow extends StatelessWidget {
                 Icon(
                   AppIcons.selected,
                   key: const ValueKey('tv-option-current'),
-                  size: scale.pxText(22),
+                  size: scale.pxTextCapped(22, maxScale: 1.15),
                   color: palette.accent,
                 ),
             ],
@@ -778,7 +784,7 @@ class TvInputField extends StatelessWidget {
         if (context.mounted && value != null) onSubmitted(value.trim());
       },
       builder: (context, focused) => Container(
-        constraints: BoxConstraints(minHeight: scale.pxText(52)),
+        constraints: BoxConstraints(minHeight: scale.pxTextCapped(48, maxScale: 1.15)),
         padding: EdgeInsets.symmetric(horizontal: scale.px(16), vertical: scale.px(8)),
         decoration: BoxDecoration(
           color: focused ? palette.highest : palette.low,
@@ -786,7 +792,7 @@ class TvInputField extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, color: palette.textSecondary, size: scale.pxText(24)),
+            Icon(icon, color: palette.textSecondary, size: scale.pxTextCapped(22, maxScale: 1.15)),
             SizedBox(width: scale.px(12)),
             Expanded(
               child: Text(
@@ -898,12 +904,15 @@ class _TvNoticeState extends State<_TvNotice> {
                   stops: const [0, 0.85, 1],
                 ).createShader(rect),
                 blendMode: BlendMode.dstIn,
-                child: SingleChildScrollView(
+                child: Scrollbar(
                   controller: _scroll,
-                  padding: EdgeInsets.all(scale.px(20)),
-                  child: Text(
-                    i18n('tv_notice_body'),
-                    style: scale.font(TvTextSize.body, color: palette.text, height: 1.6),
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    padding: EdgeInsets.all(scale.px(20)),
+                    child: Text(
+                      i18n('tv_notice_body'),
+                      style: scale.font(TvTextSize.body, color: palette.text, height: 1.6),
+                    ),
                   ),
                 ),
               ),
@@ -911,6 +920,34 @@ class _TvNoticeState extends State<_TvNotice> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The canonical round tick of a TV multiple choice (Room Tags, Search Scope,
+/// Room Picker, Automation Batch): an outlined circle, filled with the accent
+/// colour and a Remix tick when on.
+class TvTick extends StatelessWidget {
+  /// Creates the tick.
+  const new({required this.ticked, super.key});
+
+  /// On or off.
+  final bool ticked;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = TvTheme.of(context);
+    final scale = TvScale.of(context);
+    final size = scale.pxTextCapped(22, maxScale: 1.2);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: ticked ? palette.accent : null,
+        border: Border.all(color: ticked ? palette.accent : palette.outline, width: scale.px(2)),
+      ),
+      child: ticked ? Icon(TvIcons.ticked, size: scale.pxTextCapped(16, maxScale: 1.2), color: palette.onAccent) : null,
     );
   }
 }

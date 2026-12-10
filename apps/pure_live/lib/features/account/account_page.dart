@@ -10,6 +10,8 @@ import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/in_app_web.dart';
 
+export 'package:pure_live/features/account/account_summary_card.dart' show PlatformAccountsSummaryCard;
+
 /// Accounts, the Bilibili login and the platform cookies (3.x
 /// `lib/modules/account`).
 ///
@@ -25,26 +27,33 @@ import 'package:pure_live/shared/in_app_web.dart';
 /// through the app's `CookieVault`, so a change applies to the next request.
 class AccountPage extends StatelessWidget {
   /// Creates the page for [route].
-  const new({required this.route, super.key});
+  const new({required this.route, this.onBack, super.key});
 
   /// The path and arguments the page was opened with.
   final RouteArgs route;
 
+  /// Optional back handler when embedded inside a narrow Settings pane.
+  final VoidCallback? onBack;
+
   @override
   Widget build(BuildContext context) {
     final path = route.path;
-    if (path == RoutePath.kBiliBiliQRLogin) return const BilibiliQrLoginView();
+    if (path == RoutePath.kBiliBiliQRLogin) return BilibiliQrLoginView(onBack: onBack);
     // The web (SMS) login needs the in-app browser; without it the route
     // shows the cookie page with the explanation.
-    if (path == RoutePath.kBiliBiliWebLogin && InAppWeb.available) return const BilibiliWebLoginView();
+    if (path == RoutePath.kBiliBiliWebLogin && InAppWeb.available) return BilibiliWebLoginView(onBack: onBack);
     final platform = path == RoutePath.kSettingsAccount
         ? switch (route.arguments) {
             final String id => accountPlatformOf(id),
             _ => null,
           }
         : accountPlatformForRoute(path);
-    if (platform == null) return const AccountListView();
-    if (platform.id == SiteIds.douyu) return const DouyuCookieView();
-    return PlatformCookieView(platform: platform, webLoginFallback: path == RoutePath.kBiliBiliWebLogin);
+    if (platform == null) return AccountListView(onBack: onBack);
+    if (platform.id == SiteIds.douyu) return DouyuCookieView(onBack: onBack);
+    return PlatformCookieView(
+      platform: platform,
+      webLoginFallback: path == RoutePath.kBiliBiliWebLogin,
+      onBack: onBack,
+    );
   }
 }

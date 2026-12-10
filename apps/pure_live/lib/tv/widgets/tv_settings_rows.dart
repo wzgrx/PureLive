@@ -63,6 +63,7 @@ class TvSettingsRow extends StatelessWidget {
     required this.id,
     required this.title,
     this.icon,
+    this.leading,
     this.subtitle,
     this.trailing,
     this.below,
@@ -85,6 +86,9 @@ class TvSettingsRow extends StatelessWidget {
 
   /// The icon on the left.
   final IconData? icon;
+
+  /// Custom leading mark preferred over [icon] (e.g., [PlatformLogo]).
+  final Widget? leading;
 
   /// The description.
   final String? subtitle;
@@ -134,7 +138,10 @@ class TvSettingsRow extends StatelessWidget {
           children: [
             Row(
               children: [
-                if (icon != null) ...[
+                if (leading case final customLeading?) ...[
+                  customLeading,
+                  SizedBox(width: scale.px(16)),
+                ] else if (icon != null) ...[
                   Icon(icon, size: scale.pxText(24), color: palette.textSecondary),
                   SizedBox(width: scale.px(16)),
                 ],
@@ -228,8 +235,8 @@ class TvSwitchRow extends StatelessWidget {
   /// On or off.
   final bool value;
 
-  /// Sets the value.
-  final ValueChanged<bool> onChanged;
+  /// Sets the value; null disables toggling.
+  final ValueChanged<bool>? onChanged;
 
   /// The icon.
   final IconData? icon;
@@ -247,19 +254,21 @@ class TvSwitchRow extends StatelessWidget {
     icon: icon,
     subtitle: subtitle,
     autofocus: autofocus,
-    onTap: () => onChanged(!value),
-    onKey: (node, event) {
-      if (event is KeyUpEvent) return KeyEventResult.ignored;
-      if (event.logicalKey == LogicalKeyboardKey.arrowLeft && value) {
-        onChanged(false);
-        return KeyEventResult.handled;
-      }
-      if (event.logicalKey == LogicalKeyboardKey.arrowRight && !value) {
-        onChanged(true);
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    },
+    onTap: onChanged == null ? null : () => onChanged!(!value),
+    onKey: onChanged == null
+        ? null
+        : (node, event) {
+            if (event is KeyUpEvent) return KeyEventResult.ignored;
+            if (event.logicalKey == LogicalKeyboardKey.arrowLeft && value) {
+              onChanged!(false);
+              return KeyEventResult.handled;
+            }
+            if (event.logicalKey == LogicalKeyboardKey.arrowRight && !value) {
+              onChanged!(true);
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
     trailing: (context, _) => TvSwitchIndicator(value: value),
   );
 }
@@ -267,7 +276,15 @@ class TvSwitchRow extends StatelessWidget {
 /// A row that opens a page (U.15a, row 12): › on the right.
 class TvLinkRow extends StatelessWidget {
   /// Creates the row.
-  const new({required this.id, required this.title, required this.onTap, this.icon, this.subtitle, super.key});
+  const new({
+    required this.id,
+    required this.title,
+    required this.onTap,
+    this.icon,
+    this.subtitle,
+    this.autofocus = false,
+    super.key,
+  });
 
   /// The row's id.
   final String id;
@@ -284,12 +301,16 @@ class TvLinkRow extends StatelessWidget {
   /// The description.
   final String? subtitle;
 
+  /// Takes the focus when first built.
+  final bool autofocus;
+
   @override
   Widget build(BuildContext context) => TvSettingsRow(
     id: id,
     title: title,
     icon: icon,
     subtitle: subtitle,
+    autofocus: autofocus,
     onTap: onTap,
     trailing: (context, _) =>
         Icon(TvIcons.chevron, size: TvScale.of(context).pxText(24), color: TvTheme.of(context).textSecondary),
@@ -392,6 +413,7 @@ class TvSliderRow extends StatelessWidget {
     required this.onChanged,
     this.icon,
     this.subtitle,
+    this.autofocus = false,
     super.key,
   });
 
@@ -425,6 +447,9 @@ class TvSliderRow extends StatelessWidget {
   /// Optional description under [title].
   final String? subtitle;
 
+  /// Takes the focus when first built.
+  final bool autofocus;
+
   @override
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
@@ -435,6 +460,7 @@ class TvSliderRow extends StatelessWidget {
       title: title,
       icon: icon,
       subtitle: subtitle,
+      autofocus: autofocus,
       onKey: (node, event) {
         if (event is KeyUpEvent) return KeyEventResult.ignored;
         final delta = switch (event.logicalKey) {
@@ -451,7 +477,22 @@ class TvSliderRow extends StatelessWidget {
       },
       trailing: label.isEmpty
           ? null
-          : (context, _) => Text(label, style: scale.font(TvTextSize.body, color: palette.text).tabular),
+          : (context, focused) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (focused && value > min)
+                  Padding(
+                    padding: EdgeInsets.only(right: scale.px(6)),
+                    child: Icon(AppIcons.back, size: scale.px(16), color: palette.accent),
+                  ),
+                Text(label, style: scale.font(TvTextSize.body, color: focused ? palette.accent : palette.text).tabular),
+                if (focused && value < max)
+                  Padding(
+                    padding: EdgeInsets.only(left: scale.px(6)),
+                    child: Icon(TvIcons.chevron, size: scale.px(16), color: palette.accent),
+                  ),
+              ],
+            ),
       below: Padding(
         padding: EdgeInsets.only(top: scale.px(10)),
         child: SizedBox(

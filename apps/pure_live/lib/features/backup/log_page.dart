@@ -174,7 +174,7 @@ class _LogPageState extends ConsumerState<LogPage> {
           IconButton(
             key: const ValueKey('log-clear'),
             tooltip: i18n('settings_log_clear'),
-            onPressed: () => unawaited(_clear()),
+            onPressed: _log.entries.isEmpty ? null : () => unawaited(_clear()),
             icon: const Icon(AppIcons.clearLog),
           ),
         ],
@@ -183,7 +183,7 @@ class _LogPageState extends ConsumerState<LogPage> {
       // short window or large text left the entries no room, or less than
       // none.
       body: ReadableContent(
-        alignment: embedded ? AlignmentDirectional.topStart : Alignment.topCenter,
+        alignment: Alignment.topCenter,
         maxWidth: readableContentMaxWidth + inset * 2,
         child: CustomScrollView(
           physics: const PureLiveScrollPhysics(),
@@ -285,7 +285,7 @@ class _LogPageState extends ConsumerState<LogPage> {
                   child: Text(
                     i18n('settings_log_empty'),
                     key: const ValueKey('log-empty'),
-                    style: context.textStyles.t13.copyWith(color: theme.hintColor),
+                    style: context.textStyles.t13.copyWith(color: theme.colorScheme.onSurfaceVariant),
                   ),
                 ),
               )

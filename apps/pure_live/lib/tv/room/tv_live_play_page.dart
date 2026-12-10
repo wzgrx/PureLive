@@ -14,7 +14,6 @@ import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/ui_mode.dart';
 import 'package:pure_live/features/live_play/dialogs/room_dialogs.dart' show sleepTimerMaxMinutes, sleepTimerPresets;
-import 'package:pure_live/features/live_play/layout/room_panel.dart';
 import 'package:pure_live/features/live_play/logic/background_playback.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/player/player_view.dart' show videoFits;
@@ -39,6 +38,7 @@ import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_rotation_dialog.dart';
 import 'package:pure_live/shared/rooms/timed_room_rotation.dart';
 import 'package:pure_live/tv/room/tv_chat_panel.dart';
+import 'package:pure_live/tv/room/tv_danmaku_drawer.dart';
 import 'package:pure_live/tv/room/tv_room_overlays.dart';
 import 'package:pure_live/tv/room/tv_room_settings_panel.dart';
 import 'package:pure_live/tv/room/tv_super_chat_panel.dart';
@@ -51,6 +51,7 @@ import 'package:pure_live/tv/widgets/tv_focusable.dart';
 import 'package:pure_live/tv/widgets/tv_room_appointment.dart';
 import 'package:pure_live/tv/widgets/tv_room_dialog.dart';
 import 'package:pure_live/tv/widgets/tv_saved_queue_add.dart';
+import 'package:pure_live/tv/widgets/tv_settings_rows.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
 import 'package:pure_live/tv/widgets/tv_video_frame_capture.dart';
 
@@ -164,6 +165,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   final _frameCapture = TvVideoFrameCaptureAction();
   final FocusNode _superChatFocus = FocusNode(debugLabel: 'tv room super chats');
   final FocusNode _chatFocus = FocusNode(debugLabel: 'tv room complete chat');
+  FocusNode? _settingsInitialFocus;
   bool _chatOpen = false;
   List<LiveRoom> _playlist = const [];
   int _index = 0;
@@ -188,6 +190,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
 
   /// The play settings on the right (A17.4 c3, c7).
   bool _settings = false;
+  TvRoomSettingsTab _settingsTab = TvRoomSettingsTab.danmaku;
   bool _superChatPanel = false;
   bool _banner = false;
   Timer? _hideControls;
@@ -260,7 +263,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
         for (final key in ['previous', 'next', 'up', 'down', 'left', 'right', 'ok', 'back']) key: () => _remoteKey(key),
         'danmaku': () async {
           final settings = ref.read(storeProvider).settings;
-          await settings.set(Settings.hideDanmaku, !settings.get(Settings.hideDanmaku));
+          final visible = settings.get(Settings.enableDanmakuDisplay) && !settings.get(Settings.hideDanmaku);
+          await setTvDanmakuVisible(settings, visible: !visible);
           return true;
         },
       },
@@ -762,7 +766,9 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       _controls = false;
       _panel = false;
       _settings = false;
+      _settingsInitialFocus = null;
       _superChatPanel = false;
+      _chatOpen = false;
     });
     _keys.requestFocus();
     _syncAutoRoomSwitch();
@@ -774,17 +780,21 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       _panel = true;
       _settings = false;
       _superChatPanel = false;
+      _chatOpen = false;
       _controls = false;
     });
     _syncAutoRoomSwitch();
   }
 
-  void _openSettings() {
+  void _openSettings({TvRoomSettingsTab tab = TvRoomSettingsTab.danmaku}) {
     _hideControls?.cancel();
     setState(() {
+      _settingsTab = tab;
+      _settingsInitialFocus = null;
       _settings = true;
       _panel = false;
       _superChatPanel = false;
+      _chatOpen = false;
       _controls = false;
     });
     _syncAutoRoomSwitch();
@@ -848,7 +858,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       return KeyEventResult.ignored;
     }
     // The settings walk by focus; Back closes them.
-    if (_settings || _superChatPanel) return KeyEventResult.ignored;
+    if (_settings || _superChatPanel || _chatOpen) return KeyEventResult.ignored;
     final up = key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.channelUp;
     final down = key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.channelDown;
     if (up || down) {
@@ -935,27 +945,28 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     return true;
   }
 
-  Future<void> _showChatList() async {
-    final controller = _controller;
-    if (controller == null || _chatOpen) return;
+  void _showChatList() {
+    if (_controller == null || _chatOpen) return;
     _hideControls?.cancel();
-    setState(() => _chatOpen = true);
+    setState(() {
+      _chatOpen = true;
+      _controls = false;
+      _settings = false;
+      _panel = false;
+      _superChatPanel = false;
+    });
     _syncAutoRoomSwitch();
-    try {
-      await showRoomPanelSheet(
-        context,
-        heightFactor: .85,
-        builder: (context, close) => TvChatPanel(controller: controller, onClose: close),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _chatOpen = false);
-        _showControls();
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _chatFocus.context != null) _chatFocus.requestFocus();
-        });
-      }
-    }
+  }
+
+  void _closeChatList() {
+    if (!_chatOpen) return;
+    setState(() {
+      _chatOpen = false;
+      _settingsTab = TvRoomSettingsTab.tools;
+      _settingsInitialFocus = _chatFocus;
+      _settings = true;
+    });
+    _syncAutoRoomSwitch();
   }
 
   void _showSuperChats() {
@@ -965,6 +976,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       _controls = false;
       _settings = false;
       _panel = false;
+      _chatOpen = false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _superChatPanel) _superChatFocus.requestFocus();
@@ -1054,9 +1066,9 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     if (!mounted) return;
     if (current()) {
       showTvVideoFrameExportResult(result);
-      if (_controls) {
+      if (_controls || _settings) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (current() && _controls) {
+          if (current() && (_controls || _settings)) {
             restoreTvVideoFrameFocus(_captureFocus, _keys);
           }
         });
@@ -1070,17 +1082,68 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     if (room == null) return;
     final settings = ref.read(storeProvider).settings;
     _hideControls?.cancel();
-    const inherit = 100;
-    final picked = await showTvChoice<int>(
+    final initialOverride = RoomGain.overrideOf(settings, room);
+    final fallbackDb = settings.get(Settings.volumeBoostDb);
+    await showTvDialog<void>(
       context,
-      title: i18n('room_gain'),
-      current: RoomGain.overrideOf(settings, room) ?? inherit,
-      options: [
-        TvChoice(value: inherit, label: i18n('room_gain_default')),
-        for (var db = -12; db <= 12; db++) TvChoice(value: db, label: '${db > 0 ? '+' : ''}$db dB'),
-      ],
+      builder: (dialogContext) {
+        var currentOverride = initialOverride;
+        var currentDb = (initialOverride ?? fallbackDb).clamp(-12, 12);
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final label = currentOverride == null
+                ? '${i18n('room_gain_default')} (${currentDb > 0 ? '+' : ''}$currentDb dB)'
+                : '${currentDb > 0 ? '+' : ''}$currentDb dB';
+            return TvDialog(
+              key: const ValueKey('tv-room-gain-dialog'),
+              title: i18n('room_gain'),
+              subtitle: label,
+              size: TvDialogSize.sm,
+              actions: [
+                TvButton(
+                  key: const ValueKey('tv-room-gain-reset'),
+                  label: i18n('room_gain_default'),
+                  onTap: () {
+                    setDialogState(() {
+                      currentOverride = null;
+                      currentDb = fallbackDb.clamp(-12, 12);
+                    });
+                    unawaited(RoomGain.save(settings, room, null));
+                  },
+                ),
+                TvButton(
+                  key: const ValueKey('tv-room-gain-close'),
+                  label: i18n('close'),
+                  onTap: () => Navigator.pop(dialogContext),
+                ),
+              ],
+              child: Padding(
+                padding: EdgeInsets.only(top: TvScale.of(context).px(12)),
+                child: TvSliderRow(
+                  key: const ValueKey('tv-room-gain-slider'),
+                  id: 'room-gain',
+                  title: i18n('room_gain'),
+                  value: currentDb.toDouble(),
+                  min: -12,
+                  max: 12,
+                  step: 1,
+                  autofocus: true,
+                  label: '${currentDb > 0 ? '+' : ''}$currentDb dB',
+                  onChanged: (value) {
+                    final db = value.round().clamp(-12, 12);
+                    setDialogState(() {
+                      currentOverride = db;
+                      currentDb = db;
+                    });
+                    unawaited(RoomGain.save(settings, room, db));
+                  },
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
-    if (picked != null) await RoomGain.save(settings, room, picked == inherit ? null : picked);
     if (mounted && _controls) _touch();
   }
 
@@ -1114,9 +1177,15 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     // Back closes the list or the controls first, then leaves (the room
     // shown is already in `TvRoomArgs.shown` for the page below).
     return PopScope<Object?>(
-      canPop: !_panel && !_settings && !_controls && !_superChatPanel,
+      canPop: !_panel && !_settings && !_controls && !_superChatPanel && !_chatOpen,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _hide();
+        if (!didPop) {
+          if (_chatOpen) {
+            _closeChatList();
+          } else {
+            _hide();
+          }
+        }
       },
       child: ValueListenableBuilder<bool>(
         valueListenable: AndroidSurfaceViewOverlay.active,
@@ -1141,7 +1210,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                       key: const ValueKey('tv-room-touch-surface'),
                       behavior: HitTestBehavior.opaque,
                       onTap: () {
-                        if (_blocked || _panel || _settings || _superChatPanel) return;
+                        if (_blocked || _panel || _settings || _superChatPanel || _chatOpen) return;
                         if (_controls) {
                           _hide();
                         } else {
@@ -1167,13 +1236,19 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                             TvRoomStatus(controller: controller, playback: snapshot.data ?? controller.session.state),
                       ),
                     ),
-                    PlaybackHud(
-                      telemetry: controller.telemetry,
-                      controls: _controls,
-                      fullscreen: true,
-                      clearance: EdgeInsets.only(top: _banner ? 110 : 12, bottom: _controls ? 170 : 52),
-                    ),
-                    if (_banner && !_controls && !_panel && !_settings && !_superChatPanel)
+                    if (!_panel && !_settings && !_superChatPanel && !_chatOpen)
+                      PlaybackHud(
+                        telemetry: controller.telemetry,
+                        controls: _controls,
+                        fullscreen: true,
+                        clearance: EdgeInsets.fromLTRB(
+                          TvScale.of(context).px(TvOverscan.horizontal),
+                          TvScale.of(context).px(_banner ? 110 : TvOverscan.vertical),
+                          TvScale.of(context).px(TvOverscan.horizontal),
+                          TvScale.of(context).px(_controls ? 170 : TvOverscan.vertical),
+                        ),
+                      ),
+                    if (_banner && !_controls && !_panel && !_settings && !_superChatPanel && !_chatOpen)
                       Positioned(
                         left: 0,
                         top: 0,
@@ -1192,46 +1267,26 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                           listenable: controller,
                           builder: (context, _) => StreamBuilder<bool>(
                             stream: ref.read(storeProvider).follows.watchContains(controller.room),
-                            builder: (context, followed) => TvRoomControls(
-                              controller: controller,
-                              followed: followed.data ?? false,
-                              danmakuOn: watchSetting(ref, Settings.enableDanmakuDisplay),
-                              onQuality: () => unawaited(_pickQuality()),
-                              onLine: () => unawaited(_pickLine()),
-                              onGain: () => unawaited(_pickGain()),
-                              onDanmaku: () {
-                                _touch();
-                                final settings = ref.read(storeProvider).settings;
-                                unawaited(
-                                  settings.set(
-                                    Settings.enableDanmakuDisplay,
-                                    !settings.get(Settings.enableDanmakuDisplay),
-                                  ),
-                                );
-                              },
-                              onFollow: () => unawaited(_toggleFollow(followed: followed.data ?? false)),
-                              onRefresh: () {
-                                _touch();
-                                unawaited(controller.load());
-                              },
-                              onList: _openPanel,
-                              onChat: watchSetting(ref, Settings.danmakuListEnabled)
-                                  ? () => unawaited(_showChatList())
-                                  : null,
-                              chatFocus: _chatFocus,
-                              onSuperChat:
-                                  watchSetting(ref, Settings.showFullscreenSuperChat) &&
-                                      controller.superChats.isNotEmpty
-                                  ? _showSuperChats
-                                  : null,
-                              captureAction: _frameCapture,
-                              captureFocus: _captureFocus,
-                              onCapture: () => unawaited(_captureFrame()),
-                              onCaptureFocus: (focused) {
-                                if (focused) _touch();
-                              },
-                              firstButton: _firstControl,
-                            ),
+                            builder: (context, followed) {
+                              final danmakuOn =
+                                  watchSetting(ref, Settings.enableDanmakuDisplay) &&
+                                  !watchSetting(ref, Settings.hideDanmaku);
+                              return TvRoomControls(
+                                controller: controller,
+                                followed: followed.data ?? false,
+                                danmakuOn: danmakuOn,
+                                onQuality: () => unawaited(_pickQuality()),
+                                onLine: () => unawaited(_pickLine()),
+                                onDanmaku: () {
+                                  _touch();
+                                  unawaited(setTvDanmakuVisible(ref.read(storeProvider).settings, visible: !danmakuOn));
+                                },
+                                onFollow: () => unawaited(_toggleFollow(followed: followed.data ?? false)),
+                                onList: _openPanel,
+                                onSettings: () => _openSettings(tab: TvRoomSettingsTab.tools),
+                                firstButton: _firstControl,
+                              );
+                            },
                           ),
                         ),
                       ),
@@ -1242,12 +1297,18 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                         bottom: 0,
                         child: TvRoomList(rooms: _playlist, current: _index, onPick: switchTo),
                       ),
+                    if (_chatOpen)
+                      Positioned(
+                        top: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: TvChatPanel(controller: controller, onClose: _closeChatList),
+                      ),
                     if (_superChatPanel)
                       Positioned(
                         top: 0,
                         right: 0,
                         bottom: 0,
-                        width: TvScale.of(context).px(roomSidePanelWidth),
                         child: TvSuperChatPanel(controller: controller, focusNode: _superChatFocus, onClose: _hide),
                       ),
                     if (_settings)
@@ -1255,15 +1316,37 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                         top: 0,
                         right: 0,
                         bottom: 0,
-                        child: TvRoomSettingsPanel(
-                          controller: controller,
-                          onClose: _hide,
-                          onRoomQueue: () => unawaited(_showSavedQueue()),
-                          onRoomArea: RoomAreaVisit.canOpen(controller.room) ? () => unawaited(_showRoomArea()) : null,
-                          onSleepTimer: () => unawaited(_showSleepTimer()),
-                          onLiveRewind: ref.read(storeProvider).settings.get(Settings.livePlayRewind)
-                              ? () => unawaited(_showLiveRewind())
-                              : null,
+                        child: ListenableBuilder(
+                          listenable: controller,
+                          builder: (context, _) => TvRoomSettingsPanel(
+                            key: ValueKey('tv-room-settings-host-${_settingsTab.name}'),
+                            controller: controller,
+                            initialTab: _settingsTab,
+                            initialFocus: _settingsInitialFocus,
+                            onClose: _hide,
+                            onChatList: watchSetting(ref, Settings.danmakuListEnabled) ? _showChatList : null,
+                            chatFocus: _chatFocus,
+                            onSuperChat:
+                                watchSetting(ref, Settings.showFullscreenSuperChat) && controller.superChats.isNotEmpty
+                                ? _showSuperChats
+                                : null,
+                            onRefresh: () {
+                              _hide();
+                              unawaited(controller.load());
+                            },
+                            onGain: () => unawaited(_pickGain()),
+                            captureAction: _frameCapture,
+                            captureFocus: _captureFocus,
+                            onCaptureFrame: () => unawaited(_captureFrame()),
+                            onRoomQueue: () => unawaited(_showSavedQueue()),
+                            onRoomArea: RoomAreaVisit.canOpen(controller.room)
+                                ? () => unawaited(_showRoomArea())
+                                : null,
+                            onSleepTimer: () => unawaited(_showSleepTimer()),
+                            onLiveRewind: ref.read(storeProvider).settings.get(Settings.livePlayRewind)
+                                ? () => unawaited(_showLiveRewind())
+                                : null,
+                          ),
                         ),
                       ),
                   ],
