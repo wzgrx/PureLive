@@ -638,7 +638,7 @@ class _Chip extends StatelessWidget {
   }
 }
 
-const _buttonShape = StadiumBorder();
+const _buttonShape = RoundedRectangleBorder(borderRadius: AppRadii.md);
 
 /// The compact card's buttons (U.7a c2); the panel's are 48.
 const double _compactButtonHeight = 40;

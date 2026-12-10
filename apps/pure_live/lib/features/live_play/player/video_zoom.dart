@@ -417,9 +417,11 @@ class VideoZoomResetButton extends StatelessWidget {
               icon: const Icon(AppIcons.restoreDefault, size: 18),
               label: ExcludeSemantics(child: Text('${controller.scale.toStringAsFixed(1)}× · $reset')),
               style: TextButton.styleFrom(
-                backgroundColor: OnVideoColors.button,
+                backgroundColor: OnVideoColors.scrim,
                 foregroundColor: OnVideoColors.foreground,
-                minimumSize: const Size(48, 48),
+                side: const BorderSide(color: OnVideoColors.borderSubtle),
+                shape: const StadiumBorder(),
+                minimumSize: const Size(40, 40),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
               ),
             ),

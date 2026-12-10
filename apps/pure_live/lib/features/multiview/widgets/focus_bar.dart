@@ -4,17 +4,15 @@ import 'package:live_player/live_player.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
-import 'package:pure_live/features/multiview/widgets/cell_controls.dart';
+import 'package:pure_live/features/multiview/widgets/stream_picker.dart';
 import 'package:pure_live/i18n/i18n.dart';
-import 'package:pure_live/shared/record/record_button.dart';
-import 'package:pure_live/shared/rooms/platform_texts.dart';
-import 'package:pure_live/shared/rooms/playback_lines.dart';
 
 /// The large cell's controls in the immersive and fullscreen modes (3.x
 /// `_buildLargeControlBar`, docs/A-界面设计/A13-网络电视和多画面界面/A13.2-多画面 c14): pause, refresh, the
-/// danmaku and its settings, the quality and line buttons with their small
-/// menus (U.2f), the volume (the cell's panel) and fullscreen. Scrolls
-/// sideways when the cell is narrower than the bar.
+/// danmaku and its settings, the unified Sheet 13 Form E quality/line pill,
+/// volume (opens cell controls), and enter-fullscreen (only in immersive mode;
+/// exit-fullscreen and record live exclusively in the bare capsule to avoid
+/// duplicate controls, RM-140).
 class FocusControlBar extends StatelessWidget {
   /// Creates the bar of cell [index].
   const new({
@@ -34,7 +32,7 @@ class FocusControlBar extends StatelessWidget {
   /// The large cell.
   final int index;
 
-  /// The page is in fullscreen (the last button leaves it).
+  /// The page is in fullscreen (exit lives exclusively in the bare capsule).
   final bool fullscreen;
 
   /// Opens the danmaku settings panel.
@@ -43,7 +41,7 @@ class FocusControlBar extends StatelessWidget {
   /// Opens the cell's panel (its volume).
   final VoidCallback onVolume;
 
-  /// Enters or leaves fullscreen.
+  /// Enters fullscreen when in immersive mode.
   final VoidCallback onFullscreen;
 
   /// Told when a quality or line menu opens and closes.
@@ -55,7 +53,7 @@ class FocusControlBar extends StatelessWidget {
     if (index < 0 || index >= cells.length) return const SizedBox.shrink();
     final cell = cells[index];
     final session = cell.session;
-    final accent = OnVideoColors.accent(Theme.of(context).colorScheme);
+    final accent = LiveColorTokens.of(context).brand;
     Widget button(String key, String tooltip, Widget icon, VoidCallback onPressed) => IconButton(
       key: ValueKey('multiview-bar-$key'),
       tooltip: tooltip,
@@ -64,104 +62,89 @@ class FocusControlBar extends StatelessWidget {
       onPressed: onPressed,
       icon: icon,
     );
-    final qualities = cell.qualities;
     return Container(
       key: const ValueKey('multiview-control-bar'),
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(color: OnVideoColors.scrim, borderRadius: BorderRadius.circular(10)),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      decoration: BoxDecoration(
+        color: OnVideoColors.scrim,
+        borderRadius: AppRadii.md,
+        border: Border.all(color: OnVideoColors.borderSubtle),
+      ),
       child: IconTheme(
         data: OnVideoColors.icons.copyWith(size: 20),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: session == null
-              ? const SizedBox.shrink()
-              : PlaybackLineBuilder(
-                  session: session,
-                  builder: (context, playback, lines) {
-                    final paused = playback.status == PlaybackStatus.paused;
-                    final danmaku = controller.danmakuEnabled;
-                    return Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        button(
-                          'play',
-                          i18n(paused ? 'multiview_play' : 'multiview_pause'),
-                          Icon(paused ? AppIcons.cellPlay : AppIcons.cellPause),
-                          () => unawaited(controller.togglePlay(index)),
-                        ),
-                        button(
-                          'refresh',
-                          i18n('multiview_refresh'),
-                          const Icon(AppIcons.cellRefresh),
-                          () => unawaited(controller.retry(index, reload: true)),
-                        ),
-                        button(
-                          'danmaku',
-                          i18n('danmaku'),
-                          DanmakuIcon(
-                            danmaku ? DanmakuIconKind.on : DanmakuIconKind.off,
-                            color: danmaku ? accent : null,
+        child: session == null
+            ? const SizedBox.shrink()
+            : StreamBuilder<PlaybackState>(
+                stream: session.states,
+                initialData: session.state,
+                builder: (context, snapshot) {
+                  final playback = snapshot.data ?? session.state;
+                  final paused = playback.status == PlaybackStatus.paused;
+                  final danmaku = controller.danmakuEnabled;
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              button(
+                                'play',
+                                i18n(paused ? 'multiview_play' : 'multiview_pause'),
+                                Icon(paused ? AppIcons.cellPlay : AppIcons.cellPause),
+                                () => unawaited(controller.togglePlay(index)),
+                              ),
+                              button(
+                                'refresh',
+                                i18n('multiview_refresh'),
+                                const Icon(AppIcons.cellRefresh),
+                                () => unawaited(controller.retry(index, reload: true)),
+                              ),
+                              button(
+                                'danmaku',
+                                i18n('danmaku'),
+                                DanmakuIcon(
+                                  danmaku ? DanmakuIconKind.on : DanmakuIconKind.off,
+                                  color: danmaku ? accent : null,
+                                ),
+                                () => controller.setDanmakuEnabled(enabled: !danmaku),
+                              ),
+                              button(
+                                'danmaku-settings',
+                                i18n('danmaku_settings'),
+                                const DanmakuIcon(DanmakuIconKind.settings),
+                                onDanmakuSettings,
+                              ),
+                              MultiviewStreamPicker(
+                                controller: controller,
+                                index: index,
+                                cell: cell,
+                                keyPrefix: 'multiview-bar',
+                                onVideo: true,
+                                preferAbove: true,
+                                onMenu: onMenu,
+                              ),
+                              button('volume', i18n('multiview_volume'), const Icon(AppIcons.cellVolume), onVolume),
+                            ],
                           ),
-                          () => controller.setDanmakuEnabled(enabled: !danmaku),
                         ),
-                        button(
-                          'danmaku-settings',
-                          i18n('danmaku_settings'),
-                          const DanmakuIcon(DanmakuIconKind.settings),
-                          onDanmakuSettings,
-                        ),
-                        if (qualities.isNotEmpty)
-                          StreamMenuButton(
-                            key: const ValueKey('multiview-bar-quality'),
-                            entryKey: 'multiview-bar-quality-item',
-                            tooltip: i18n('select_quality'),
-                            label: qualityLabel(qualities[cell.qualityIndex.clamp(0, qualities.length - 1)]),
-                            entries: [for (final quality in qualities) platformQualityLabel(quality)],
-                            current: cell.qualityIndex,
-                            busy: cell.switching,
-                            enabled: !cell.switching,
-                            onVideo: true,
-                            preferAbove: true,
-                            onMenu: onMenu,
-                            onSelected: (selected) => unawaited(controller.selectQuality(index, selected)),
-                          ),
-                        if (playback.lineCount > 0)
-                          StreamMenuButton(
-                            key: const ValueKey('multiview-bar-line'),
-                            entryKey: 'multiview-bar-line-item',
-                            tooltip: i18n('select_play_line'),
-                            label: lines.name(playback.lineIndex),
-                            entries: lines.labels,
-                            descriptions: lines.origins.any((host) => host.isNotEmpty) ? lines.origins : null,
-                            current: playback.lineIndex,
-                            enabled: !cell.switching,
-                            onVideo: true,
-                            preferAbove: true,
-                            onMenu: onMenu,
-                            onSelected: (selected) {
-                              if (selected != playback.lineIndex) unawaited(controller.selectLine(index, selected));
-                            },
-                          ),
-                        if (cell.room case final room?)
-                          RecordButton(
-                            key: const ValueKey('multiview-bar-record'),
-                            room: room,
-                            latest: () => index < controller.cells.length ? controller.cells[index].room ?? room : room,
-                            onVideo: true,
-                            enabled: !room.isRecord,
-                          ),
-                        button('volume', i18n('multiview_volume'), const Icon(AppIcons.cellVolume), onVolume),
+                      ),
+                      // RM-140: In fullscreen, ExitFS lives exclusively in the bare
+                      // capsule (no duplicate exit button). In immersive mode, pin
+                      // Enter Fullscreen at the end outside horizontal scroll.
+                      if (!fullscreen)
                         button(
                           'fullscreen',
-                          i18n(fullscreen ? 'multiview_fullscreen_exit' : 'multiview_fullscreen'),
-                          Icon(fullscreen ? AppIcons.gridExitFullscreen : AppIcons.gridFullscreen),
+                          i18n('multiview_fullscreen'),
+                          const Icon(AppIcons.gridFullscreen),
                           onFullscreen,
                         ),
-                      ],
-                    );
-                  },
-                ),
-        ),
+                    ],
+                  );
+                },
+              ),
       ),
     );
   }

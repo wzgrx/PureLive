@@ -229,7 +229,7 @@ void main() {
 
   testWidgets('another tab: the list keeps its lines, not its rebuilds', (tester) async {
     final room = await _pump(tester, size: const Size(1280, 800));
-    await tester.tap(find.byType(Tab).at(2));
+    await tester.tap(find.byType(Tab).at(1));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();

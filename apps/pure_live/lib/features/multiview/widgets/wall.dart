@@ -31,6 +31,8 @@ class MultiviewWall extends StatefulWidget {
     this.visibilityToken,
     this.overlayProjection,
     this.overlayMainFooter,
+    this.isCellAudible,
+    this.isCellPickTarget,
     super.key,
   });
 
@@ -73,6 +75,14 @@ class MultiviewWall extends StatefulWidget {
 
   /// Existing main controls paint above auxiliary windows without cloning a cell.
   final Widget? overlayMainFooter;
+
+  /// Optional predicate so [MultiviewOverlayCellFrame] can paint one merged
+  /// outer anti-aliased audio ring outside [ClipPath] (RM-144).
+  final bool Function(int index)? isCellAudible;
+
+  /// Optional predicate so [MultiviewOverlayCellFrame] can paint one merged
+  /// outer anti-aliased dashed pick ring outside [ClipPath] (RM-144).
+  final bool Function(int index)? isCellPickTarget;
 
   @override
   State<MultiviewWall> createState() => _MultiviewWallState();
@@ -191,14 +201,28 @@ class _MultiviewWallState extends State<MultiviewWall> {
               ),
             );
           }
+          final accent = OnVideoColors.accent(Theme.of(context).colorScheme);
+          final handlesRing = widget.isCellAudible != null || widget.isCellPickTarget != null;
           for (final frame in overlay.auxiliaries) {
             final slot = frame.placement;
             if (slot.cellIndex < 0 || slot.cellIndex >= count) continue;
+            final pick = widget.isCellPickTarget?.call(slot.cellIndex) ?? false;
+            final audible = widget.isCellAudible?.call(slot.cellIndex) ?? false;
+            final statusColor = pick || audible ? accent : null;
+            final statusKey = pick
+                ? const ValueKey('multiview-pick-frame')
+                : audible
+                ? const ValueKey('multiview-audio-outline')
+                : null;
             children.add(
               Positioned.fromRect(
                 rect: frame.rect,
                 child: MultiviewOverlayCellFrame(
                   style: slot.style,
+                  handlesStatusRing: handlesRing,
+                  statusRingColor: statusColor,
+                  statusRingDashed: pick,
+                  statusRingKey: statusKey,
                   child: widget.cellBuilder(slot.cellIndex, large: false, nameInset: _inset(frame.rect)),
                 ),
               ),

@@ -51,11 +51,9 @@ const double controlBarHeight = 52;
 /// The height of a row of the portrait fullscreen's bars (U.2b).
 const double portraitRowHeight = 48;
 
-/// How far the fullscreen's bottom bar reaches up from the safe area: the
-/// landscape bar, or the portrait fullscreen's two rows (toasts go above
-/// it, docs/A-界面设计/A07-直播间界面/A07.12-直播间子弹窗统一 c10).
-double fullscreenBottomBarHeight({required bool portrait}) =>
-    portrait ? portraitRowHeight * 2 + 4 + 8 : controlBarHeight;
+/// How far the fullscreen's bottom bar reaches up from the safe area (both
+/// landscape and portrait fullscreen now use one clean row, v6.0 Sheet 06/14).
+double fullscreenBottomBarHeight({required bool portrait}) => controlBarHeight;
 
 /// Below this width even the folded landscape bar scrolls sideways.
 const double composerFoldMinWidth = 640;
@@ -309,12 +307,10 @@ class PlayerTopBar extends ConsumerWidget {
     final arrangement = actions.arrangement;
     final hud = PlaybackHudConfig.fromJson(watchSetting(ref, Settings.playbackHud));
     final portrait = arrangement == ControlsArrangement.portraitFullscreen;
-    final compactInlineTitle =
-        actions.platform.mobile &&
-        MediaQuery.orientationOf(context) == Orientation.portrait &&
-        MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
-        actions.controller.site.id != SiteIds.iptv &&
-        actions.onTitle == null;
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    // Sheet 22 / RM-019: cap landscape fullscreen top-right to ≤4 primary
+    // icons on phones (<1024 px); reveal Cast/PiP gently on wide viewports.
+    final revealSecondaryTopActions = viewportWidth >= 1024;
     final Widget content = switch (arrangement) {
       ControlsArrangement.inline => SizedBox(
         height: controlBarHeight,
@@ -322,15 +318,15 @@ class PlayerTopBar extends ConsumerWidget {
           children: [
             const SizedBox(width: 12),
             _RecordingMark(controller: actions.controller),
-            if (compactInlineTitle)
+            // RM-007: AppBar owns the canonical room title in Portrait & Wide;
+            // only landscape phone split passes onTitle to show the strip.
+            if (actions.onTitle == null)
               const Spacer()
             else
               Expanded(
-                child: actions.onTitle == null
-                    ? _VideoTitle(controller: actions.controller)
-                    : _StripTitle(controller: actions.controller, onTap: actions.onTitle!),
+                child: _StripTitle(controller: actions.controller, onTap: actions.onTitle!),
               ),
-            ..._trailing(context, switchRoom: false),
+            ..._trailing(context, switchRoom: false, includeSecondary: true),
             const SizedBox(width: 4),
           ],
         ),
@@ -343,9 +339,9 @@ class PlayerTopBar extends ConsumerWidget {
             _StatusSlot(
               visible: showStatus,
               tracker: statusWidth,
-              maxWidth: MediaQuery.sizeOf(context).width * .3,
+              maxWidth: viewportWidth * .3,
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .3),
+                constraints: BoxConstraints(maxWidth: viewportWidth * .3),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
@@ -374,43 +370,45 @@ class PlayerTopBar extends ConsumerWidget {
             ),
             const SizedBox(width: 4),
             Expanded(child: _VideoTitle(controller: actions.controller)),
-            ..._trailing(context, switchRoom: true),
-            ..._roomActions(landscape: true, time: true),
+            ..._trailing(context, switchRoom: true, includeSecondary: revealSecondaryTopActions),
+            ..._roomActions(landscape: true, time: true, wideTopBar: revealSecondaryTopActions),
             const SizedBox(width: 4),
           ],
         ),
       ),
-      ControlsArrangement.portraitFullscreen => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 4),
-          SizedBox(
-            height: portraitRowHeight,
-            child: Row(
-              children: [
-                _back(context),
-                Expanded(child: _VideoTitle(controller: actions.controller, programme: false)),
-                _follow(context),
-                ..._roomActions(
-                  landscape: false,
-                  compact:
-                      actions.platform.mobile && MediaQuery.navigationModeOf(context) != NavigationMode.directional,
+      // RM-020 / Sheet 06 & 14: single clean top row in Portrait-FS (`←`,
+      // compact clock, title, unified FollowPill, Menu).
+      ControlsArrangement.portraitFullscreen => SizedBox(
+        height: controlBarHeight,
+        child: Row(
+          children: [
+            _back(context),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: OnVideoColors.scrim,
+                  border: Border.all(color: OnVideoColors.borderSubtle),
+                  borderRadius: AppRadii.xs,
                 ),
-                const SizedBox(width: 4),
-              ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  child: PlayerClock(
+                    style: Theme.of(context).textTheme.labelSmall?.emphasis.tabular
+                        .copyWith(fontSize: batteryFontSize, color: OnVideoColors.foreground, height: 1.1),
+                  ),
+                ),
+              ),
             ),
-          ),
-          SizedBox(
-            height: portraitRowHeight,
-            // B09 c3 (audit B-11): scrolls sideways where a split screen or
-            // a larger display size leaves too little room.
-            child: _InlineRow(
-              key: const ValueKey('live-play-top-second-row'),
-              left: const [SizedBox(width: 14), PlayerBattery()],
-              right: [..._trailing(context, switchRoom: true), const SizedBox(width: 4)],
+            Expanded(child: _VideoTitle(controller: actions.controller, programme: false)),
+            _follow(context),
+            ..._roomActions(
+              landscape: false,
+              compact: actions.platform.mobile && MediaQuery.navigationModeOf(context) != NavigationMode.directional,
             ),
-          ),
-        ],
+            const SizedBox(width: 4),
+          ],
+        ),
       ),
     };
     return _ShadedBar(
@@ -418,7 +416,7 @@ class PlayerTopBar extends ConsumerWidget {
       shadeKey: const ValueKey('live-play-top-shade'),
       edge: VerticalDirection.up,
       child: Padding(
-        padding: EdgeInsets.only(bottom: portrait ? 8 : controlShadeReach),
+        padding: EdgeInsets.only(bottom: portrait ? 12 : controlShadeReach),
         child: SafeArea(bottom: false, child: content),
       ),
     );
@@ -454,10 +452,18 @@ class PlayerTopBar extends ConsumerWidget {
   /// the landscape bar has room for the recording's [time] (U.2a2 c8). The
   /// menu leaves out what the [landscape] or portrait fullscreen bars show
   /// (U.2m c12).
-  List<Widget> _roomActions({required bool landscape, bool time = false, bool compact = false}) {
+  List<Widget> _roomActions({
+    required bool landscape,
+    bool time = false,
+    bool compact = false,
+    bool wideTopBar = false,
+  }) {
     final controller = actions.controller;
     final iptv = controller.site.id == SiteIds.iptv;
-    final onBars = menuEntriesOnBars(landscape: landscape, cast: castSupported(actions.platform.platform));
+    final onBars = menuEntriesOnBars(
+      landscape: landscape,
+      cast: wideTopBar && castSupported(actions.platform.platform),
+    );
     return [
       if (!iptv && !compact)
         ListenableSelector<String>(
@@ -477,21 +483,16 @@ class PlayerTopBar extends ConsumerWidget {
         onBars: onBars,
         onMenu: actions.onMenu,
         recordInMenu: compact,
-        orientation: compact ? actions.orientation : null,
+        orientation: actions.platform.mobile ? actions.orientation : null,
       ),
     ];
   }
 
-  List<Widget> _trailing(BuildContext context, {required bool switchRoom}) {
+  List<Widget> _trailing(BuildContext context, {required bool switchRoom, required bool includeSecondary}) {
     final controller = actions.controller;
+    final iptv = controller.site.id == SiteIds.iptv;
+    final slots = actions.reduced ? const <TopBarSlot>[] : topBarSlots(platform: actions.platform.platform);
     return [
-      if (controller.site.id == SiteIds.iptv)
-        VideoIconButton(
-          key: const ValueKey('live-play-guide'),
-          tooltip: i18n('view_schedule'),
-          onPressed: () => unawaited(showIptvGuide(context, controller)),
-          icon: const Icon(AppIcons.iptvGuide),
-        ),
       if (switchRoom)
         VideoIconButton(
           key: const ValueKey('live-play-switch-room'),
@@ -499,10 +500,23 @@ class PlayerTopBar extends ConsumerWidget {
           onPressed: () => showRoomSwitchPanel(context, controller),
           icon: const Icon(AppIcons.switchRoom),
         ),
-      for (final slot in actions.reduced ? const <TopBarSlot>[] : topBarSlots(platform: actions.platform.platform))
+      if (iptv)
+        VideoIconButton(
+          key: const ValueKey('live-play-guide'),
+          tooltip: i18n('view_schedule'),
+          onPressed: () => unawaited(showIptvGuide(context, controller)),
+          icon: const Icon(AppIcons.iptvGuide),
+        ),
+      for (final slot in slots)
         switch (slot) {
-          TopBarSlot.audioOnly => _AudioOnlyButton(controller: controller, onInteract: actions.onInteract),
-          TopBarSlot.cast => ListenableSelector<bool>(
+          // On narrow phones (<1024 px) with IPTV, Guide takes the second slot
+          // so top-right stays capped at ≤4 high-frequency icons (Sheet 22).
+          TopBarSlot.audioOnly when !iptv || includeSecondary => _AudioOnlyButton(
+            controller: controller,
+            onInteract: actions.onInteract,
+          ),
+          TopBarSlot.audioOnly => const SizedBox.shrink(),
+          TopBarSlot.cast when includeSecondary => ListenableSelector<bool>(
             listenable: controller,
             selector: () => controller.stage == RoomStage.playing,
             builder: (context, playing, _) => VideoIconButton(
@@ -513,7 +527,9 @@ class PlayerTopBar extends ConsumerWidget {
               icon: const Icon(AppIcons.cast),
             ),
           ),
-          TopBarSlot.pip => _PipSlot(actions: actions),
+          TopBarSlot.cast => const SizedBox.shrink(),
+          TopBarSlot.pip when includeSecondary => _PipSlot(actions: actions),
+          TopBarSlot.pip => const SizedBox.shrink(),
         },
     ];
   }
@@ -581,11 +597,11 @@ class _RecordingMark extends StatelessWidget {
   final LiveRoomController controller;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    key: const ValueKey('live-play-recording-mark'),
-    behavior: HitTestBehavior.opaque,
+  Widget build(BuildContext context) => RoomRecordingBadge(
+    room: controller.room,
+    gap: 8,
+    tapKey: const ValueKey('live-play-recording-mark'),
     onTap: () => RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.record),
-    child: RoomRecordingBadge(room: controller.room, gap: 8),
   );
 }
 
@@ -816,10 +832,13 @@ class PlayerBottomBar extends ConsumerWidget {
       builder: (context, _, _) =>
           FollowButton(room: controller.room, latest: () => controller.room, place: FollowButtonPlace.video),
     );
-    final streams = StreamPickers(
+    final isFullscreen = actions.display != RoomDisplay.inline;
+    Widget streamsFor(double width) => StreamPickers(
       controller: controller,
       onVideo: true,
       preferAbove: true,
+      fullscreen: isFullscreen,
+      availableWidth: width,
       onReopen: actions.onReopen,
       onMenu: actions.onMenu,
     );
@@ -846,7 +865,7 @@ class PlayerBottomBar extends ConsumerWidget {
               pinnedLeft: pinnedLeft,
               left: scrollLeft,
               right: [
-                if (actions.pickersInBar) streams,
+                if (actions.pickersInBar) streamsFor(constraints.maxWidth),
                 ?orientation,
                 ?volume,
                 if (actions.wide case final wide?)
@@ -863,110 +882,79 @@ class PlayerBottomBar extends ConsumerWidget {
           },
         ),
       ),
+      // Sheet 22 / RM-022: Orientation & VideoFit moved into RoomMenuPanel
+      // inline segmented rows; [Pause][Refresh] pinned left and
+      // [StreamPickers][Volume?][ExitFS] pinned right outside any scroll!
       ControlsArrangement.landscape => _bar(
         LayoutBuilder(
           builder: (context, constraints) {
             final exitButton = actions.display == RoomDisplay.windowFullscreen && actions.onWindowFullscreen != null
                 ? _WindowFullscreenButton(onPressed: actions.onWindowFullscreen!, active: true)
                 : fullscreen;
-            final left = [playPause, refresh, follow, ...danmaku];
-            final right = [streams, ?orientation, VideoFitButton(onMenu: actions.onMenu), ?volume, exitButton];
+            final streams = streamsFor(constraints.maxWidth);
             final composer = LocalDanmakuComposer.onVideo(onHold: actions.onMenu);
             if (constraints.maxWidth < composerFoldMinWidth) {
-              // Too narrow even for the field: lock play/pause on the left and
-              // exit fullscreen on the right while only the middle scrolls.
-              return Row(
-                children: [
-                  playPause,
-                  Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          refresh,
-                          follow,
-                          ...danmaku,
-                          SizedBox(width: 48, child: composer),
-                          streams,
-                          ?orientation,
-                          VideoFitButton(onMenu: actions.onMenu),
-                          ?volume,
-                        ],
-                      ),
-                    ),
-                  ),
-                  exitButton,
+              final compactFollow = ListenableSelector<String>(
+                listenable: controller,
+                selector: () => controller.room.identityKey,
+                builder: (context, _, _) => FollowButton(
+                  room: controller.room,
+                  latest: () => controller.room,
+                  place: FollowButtonPlace.video,
+                  compact: true,
+                ),
+              );
+              return _InlineRow(
+                pinnedLeft: [playPause, refresh],
+                left: [
+                  compactFollow,
+                  ...danmaku,
+                  SizedBox(width: 48, child: composer),
                 ],
+                right: [streams, ?volume],
+                pinned: exitButton,
               );
             }
             return Row(
               children: [
-                ...left,
+                playPause,
+                refresh,
+                follow,
+                ...danmaku,
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Center(
-                      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: composer),
+                      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 360), child: composer),
                     ),
                   ),
                 ),
-                ...right,
+                streams,
+                ?volume,
+                exitButton,
               ],
             );
           },
         ),
       ),
-      ControlsArrangement.portraitFullscreen => _ShadedBar(
-        key: const ValueKey('live-play-bottom-shade-box'),
-        shadeKey: const ValueKey('live-play-bottom-shade'),
-        edge: VerticalDirection.down,
-        child: Padding(
-          padding: const EdgeInsets.only(top: 16),
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: Column(
-                key: const ValueKey('live-play-bottom-bar'),
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    height: portraitRowHeight,
-                    child: Row(
-                      key: const ValueKey('live-play-bottom-first-row'),
-                      children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: LocalDanmakuComposer.onVideo(onHold: actions.onMenu),
-                            ),
-                          ),
-                        ),
-                        streams,
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  SizedBox(
-                    height: portraitRowHeight,
-                    // B09 c3 (audit B-11): seven buttons are 336 wide; the
-                    // row scrolls sideways where that does not fit, leaving
-                    // the fullscreen in its place.
-                    child: _InlineRow(
-                      key: const ValueKey('live-play-bottom-second-row'),
-                      pinnedLeft: [playPause, refresh],
-                      left: danmaku,
-                      right: [
-                        if (actions.portraitStream) PortraitModeButton(onMenu: actions.onMenu),
-                        ?orientation,
-                      ],
-                      pinned: fullscreen,
-                    ),
-                  ),
-                ],
-              ),
+      // RM-023 / Sheet 06 & 14: collapse 2 stacked Portrait-FS bottom rows
+      // into ONE crisp bottom row with [⏸] pinned left, [⛶] pinned right, and
+      // horizontal scroll fallback below 380 px (zero overflow even at 280 px).
+      ControlsArrangement.portraitFullscreen => _bar(
+        LayoutBuilder(
+          builder: (context, constraints) => KeyedSubtree(
+            key: const ValueKey('live-play-bottom-first-row'),
+            child: _InlineRow(
+              pinnedLeft: [playPause],
+              left: [
+                ...danmaku,
+                SizedBox(width: 48, child: LocalDanmakuComposer.onVideo(onHold: actions.onMenu)),
+              ],
+              right: [
+                streamsFor(constraints.maxWidth),
+                if (actions.portraitStream) PortraitModeButton(onMenu: actions.onMenu),
+              ],
+              pinned: fullscreen,
             ),
           ),
         ),
@@ -1011,7 +999,7 @@ class PlayerBottomBar extends ConsumerWidget {
 /// scrolling sideways only when a narrow viewport cannot hold them without
 /// clipping the locked primary controls (RM-021, B09 c3).
 class _InlineRow extends StatelessWidget {
-  const new({required this.left, required this.right, this.pinnedLeft = const [], this.pinned, super.key});
+  const new({required this.left, required this.right, this.pinnedLeft = const [], this.pinned});
 
   final List<Widget> pinnedLeft;
   final List<Widget> left;

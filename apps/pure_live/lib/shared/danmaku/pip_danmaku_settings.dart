@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -20,7 +21,14 @@ import 'package:pure_live/shared/danmaku/setting_rows.dart';
 /// one component for both places; A08.6 c1, c4).
 class PipDanmakuSettings extends ConsumerWidget {
   /// Creates the group.
-  const new({super.key});
+  const new({this.onOpenDetails, this.margin, super.key});
+
+  /// When non-null (Tab 3 of the 3-Tab Danmaku Drawer, RM-081), collapses the
+  /// 13 detail controls behind a drill-in row so the main drawer stays compact.
+  final VoidCallback? onOpenDetails;
+
+  /// Optional outer margin passed to [PanelCard].
+  final EdgeInsetsGeometry? margin;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -36,6 +44,31 @@ class PipDanmakuSettings extends ConsumerWidget {
         onChanged: (value) => set(Settings.enablePipDanmaku, value),
       ),
     ];
+    if (onOpenDetails case final openDetails?) {
+      if (enabled) {
+        final tokens = LiveColorTokens.of(context);
+        rows.add(
+          FocusRing(
+            borderRadius: AppRadii.sm,
+            gap: -2,
+            child: InkWell(
+              key: const ValueKey('danmaku-pip-details-entry'),
+              onTap: openDetails,
+              child: SettingRow(
+                settingKey: 'pipDetails',
+                title: i18n('pip_danmaku'),
+                subtitle: i18n('pip_danmaku_desc'),
+                trailing: Icon(AppIcons.navigate, size: AppIconSizes.md, color: tokens.inkMuted),
+              ),
+            ),
+          ),
+        );
+      }
+      return PanelCard(
+        margin: margin ?? const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        children: rows,
+      );
+    }
     if (enabled) {
       final keepColors = watchSetting(ref, Settings.pipDanmakuUseOriginalColor);
       final color = Color(watchSetting(ref, Settings.pipDanmakuColor));
@@ -171,6 +204,9 @@ class PipDanmakuSettings extends ConsumerWidget {
         ),
       ]);
     }
-    return PanelCard(children: rows);
+    return PanelCard(
+      margin: margin ?? const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+      children: rows,
+    );
   }
 }

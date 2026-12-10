@@ -260,6 +260,50 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay>
     super.dispose();
   }
 
+  InlineSpan _inlineSegment(
+    ChatSegment segment, {
+    required double emoteHeight,
+    required double dpr,
+    required TextStyle? style,
+  }) => switch (segment) {
+    ChatTextSegment(:final text) => TextSpan(text: text),
+    ChatEmoteSegment(:final url, :final alt, :final asset) when url.trim().isEmpty && asset.trim().isEmpty => TextSpan(
+      text: alt,
+    ),
+    ChatEmoteSegment(:final url, :final alt, :final asset) => WidgetSpan(
+      alignment: PlaceholderAlignment.middle,
+      child: Semantics(
+        label: alt,
+        child: SizedBox(
+          height: emoteHeight,
+          child: _emotePicture(url.trim(), asset.trim(), alt, emoteHeight, dpr, style),
+        ),
+      ),
+    ),
+  };
+
+  Widget _emotePicture(String url, String asset, String alt, double height, double dpr, TextStyle? style) {
+    final cacheWidth = (height * 2 * dpr).round();
+    Widget code() => Text(alt, style: style);
+    Widget network() => url.isEmpty
+        ? code()
+        : LiveNetworkImage(
+            url: url,
+            fit: BoxFit.contain,
+            memCacheWidth: cacheWidth,
+            placeholder: (_) => code(),
+            error: (_) => code(),
+          );
+    if (asset.isEmpty) return network();
+    return Image.asset(
+      asset,
+      fit: BoxFit.contain,
+      cacheWidth: cacheWidth,
+      excludeFromSemantics: true,
+      errorBuilder: (_, _, _) => network(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: ClipRect(
@@ -283,35 +327,37 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay>
             fontWeight: FontWeight.values[(widget.look.fontWeight ~/ 100 - 1).clamp(0, 8)],
             shadows: widget.look.stroke ? [Shadow(color: scheme.scrim, blurRadius: 3)] : null,
           );
+          final contentWidth = math.max(1, width - 16).toDouble();
+          final scaledSize = scale.scale(size);
+          final emoteHeight = scaledSize * 1.2;
+          final dpr = MediaQuery.devicePixelRatioOf(context);
           var offset = 0.0;
           final children = <Widget>[];
           for (final row in _rows.reversed) {
             final mark = widget.markedUserColor?.call(row.message);
             final originalName = row.message.userName.trim();
-            final named = mark == null ? originalName : '★ $originalName';
-            final nameWidth = (named.isEmpty ? 0 : math.min(width * 0.30, 90)).toDouble();
-            final bodyWidth = math.max(1, width - nameWidth - 16).toDouble();
             final parts = row.parts ??= _segments(row.message);
             final text = row.text ??= EmoteText.plainText(parts);
-            // D04.2 c2: a row measured for this same look and width keeps its
-            // height — a busy room used to lay every visible row out again on
-            // every frame, and the rows never changed between two of them.
+            final prefixText = originalName.isEmpty ? '' : '$originalName：';
+            final measureText = '${mark == null ? '' : '★ '}$prefixText$text';
+            // D04.2 c2 + RM-071: measure the full inline line (star + name + body)
+            // once for this look and width so there is zero fixed 90 px gap.
             final measured = (
-              text: text,
-              bodyWidth: bodyWidth,
+              text: measureText,
+              contentWidth: contentWidth,
               size: size,
-              scaled: scale.scale(size),
+              scaled: scaledSize,
               font: base?.fontFamily,
               weight: base?.fontWeight?.value,
               direction: Directionality.of(context),
             );
             if (row.measured != measured) {
               final painter = TextPainter(
-                text: TextSpan(text: text, style: base),
+                text: TextSpan(text: measureText, style: base),
                 maxLines: 2,
                 textDirection: measured.direction,
                 textScaler: scale,
-              )..layout(maxWidth: bodyWidth);
+              )..layout(maxWidth: contentWidth);
               row
                 ..height = math.max(measured.scaled * 1.4, painter.height) + 8
                 ..measured = measured;
@@ -320,6 +366,9 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay>
             final rowHeight = row.height;
             if (offset + rowHeight > height || width < 40) break;
             final color = row.message.color;
+            final nameColor = mark ?? Color.lerp(scheme.primary, OnVideoColors.foreground, 0.65);
+            final bodyColor = widget.color ?? mark ?? Color.fromARGB(255, color.r, color.g, color.b);
+            final bodyStyle = base?.copyWith(color: bodyColor);
             children.add(
               AnimatedPositioned(
                 key: ObjectKey(row),
@@ -328,44 +377,45 @@ class PortraitChatOverlayState extends State<PortraitChatOverlay>
                 left: 0,
                 bottom: offset,
                 width: width,
-                child: Container(
-                  key: row.key,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: scheme.scrim.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (named.isNotEmpty)
-                        SizedBox(
-                          width: nameWidth,
-                          child: Text(
-                            '$named：',
-                            style: base?.copyWith(
-                              color: mark ?? Color.lerp(scheme.primary, OnVideoColors.foreground, 0.65),
-                            ),
-                            textScaler: scale,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Container(
+                    key: row.key,
+                    constraints: BoxConstraints(maxWidth: width),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(color: scheme.scrim.withValues(alpha: 0.28), borderRadius: AppRadii.sm),
+                    child: MediaQuery(
+                      data: MediaQuery.of(context).copyWith(textScaler: scale),
+                      child: Text.rich(
+                        TextSpan(
+                          style: bodyStyle,
+                          children: [
+                            if (mark != null)
+                              WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: Padding(
+                                  padding: const EdgeInsetsDirectional.only(end: 3),
+                                  child: Icon(
+                                    AppIcons.settingsPreferPlatform,
+                                    size: scaledSize,
+                                    color: mark,
+                                    shadows: widget.look.stroke ? [Shadow(color: scheme.scrim, blurRadius: 3)] : null,
+                                  ),
+                                ),
+                              ),
+                            if (prefixText.isNotEmpty)
+                              TextSpan(
+                                text: prefixText,
+                                style: base?.copyWith(color: nameColor, fontWeight: FontWeight.w600),
+                              ),
+                            for (final segment in parts)
+                              _inlineSegment(segment, emoteHeight: emoteHeight, dpr: dpr, style: bodyStyle),
+                          ],
                         ),
-                      Expanded(
-                        child: MediaQuery(
-                          data: MediaQuery.of(context).copyWith(textScaler: scale),
-                          child: EmoteText(
-                            parts,
-                            style: base?.copyWith(
-                              color: widget.color ?? mark ?? Color.fromARGB(255, color.r, color.g, color.b),
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            emoteScale: 1.2,
-                          ),
-                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),

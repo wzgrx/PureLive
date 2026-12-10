@@ -36,6 +36,7 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
+import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
 
 import '../../qa_capture.dart';
@@ -303,17 +304,16 @@ void main() {
     final sessions = owner.cells.map((cell) => cell.session).toList();
     final opened = engines.fold<int>(0, (sum, engine) => sum + engine.opens.length);
     await _overlayAction(tester, _key('multiview-overlay-options'));
-    await _overlayScrollTo(tester, _key('overlay-shared-style'));
-    await _overlayAction(tester, _key('overlay-shared-style'));
-    await _overlayAction(tester, _key('overlay-style-shape'));
-    await _overlayAction(tester, find.text(i18n('multiview_overlay_circle')));
+    await _overlayScrollTo(tester, _key('overlay-shape-circle'));
+    await _overlayAction(tester, _key('overlay-shape-circle'));
     expect(owner.overlayConfig.sharedStyle.shape, MultiviewOverlayShape.circle);
+    await _overlayAction(tester, _key('overlay-tab-style'));
     await _overlayScrollTo(tester, _key('overlay-style-border'));
     await _overlayAction(tester, _key('overlay-style-border'));
     expect(owner.overlayConfig.sharedStyle.borderEnabled, isTrue);
     await _overlayAction(tester, _key('overlay-options-close').last);
-    await _overlayAction(tester, _key('overlay-options-close').last);
     expect(find.byType(MultiviewOverlayCellFrame), findsOneWidget);
+    expect(_key('multiview-circle-pill-2'), findsOneWidget);
     await captureQaFrame(tester, 'issue325-app-phone-circle');
     await tester.longPress(_key('multiview-cell-2'));
     await _wait(tester);
@@ -590,7 +590,7 @@ void main() {
     final button = _key('multiview-projection');
     await tester.tap(button);
     await tester.pumpAndSettle();
-    expect(find.byType(SimpleDialog), findsOneWidget);
+    expect(find.byType(AppModalDialog), findsOneWidget);
     await tester.tap(_key('projection-current'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     await tester.pumpAndSettle();
@@ -601,11 +601,11 @@ void main() {
     expect(tester.widget<ToolbarToggle>(button).on, isFalse);
     await tester.tap(button);
     await tester.pumpAndSettle();
-    expect(find.byType(SimpleDialog), findsNothing);
+    expect(find.byType(AppModalDialog), findsNothing);
     expect(tester.widget<ToolbarToggle>(button).on, isTrue);
     await tester.tap(button, buttons: kSecondaryMouseButton, kind: PointerDeviceKind.mouse);
     await tester.pumpAndSettle();
-    expect(find.byType(SimpleDialog), findsOneWidget);
+    expect(find.byType(AppModalDialog), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await _close(tester, services);
@@ -849,9 +849,13 @@ void main() {
     for (final mode in ['immersive', 'fullscreen']) {
       await tester.tap(_key('multiview-$mode'));
       await _wait(tester);
+      final capsule = _key('multiview-bare-capsule');
+      expect(tester.getSize(capsule).height, 40);
       final mix = _key('multiview-bare-mix-audio');
-      expect(tester.getSize(mix), const Size.square(48));
+      expect(tester.getSize(mix), const Size.square(34));
       expect(tester.getRect(mix).overlaps(tester.getRect(_key('multiview-bare-mute-all'))), isFalse);
+      // Capsule sits cleanly outside Cell 1's border (never slices across it).
+      expect(tester.getRect(capsule).bottom, lessThanOrEqualTo(tester.getRect(_key('multiview-cell-1')).top));
       await tester.tap(mix);
       await _wait(tester);
       expect(_key('multiview-audio-badge'), findsOneWidget);
@@ -929,8 +933,12 @@ void main() {
       final mute = _key('multiview-bare-mute-all');
       expect(mute, findsOneWidget);
       await captureQaFrame(tester, 'multiview-$mode-audible');
-      expect(tester.getSize(mute), const Size.square(48));
+      expect(tester.getSize(mute), const Size.square(34));
       expect(tester.getRect(mute).overlaps(tester.getRect(_key('multiview-$mode-exit'))), isFalse);
+      expect(
+        tester.getRect(_key('multiview-bare-capsule')).bottom,
+        lessThanOrEqualTo(tester.getRect(_key('multiview-cell-1')).top),
+      );
       await tester.tap(mute);
       await _wait(tester);
       expect(_cellView(tester, 1).audible, isFalse);
@@ -1040,14 +1048,13 @@ void main() {
     expect(find.text('为第 2 格选台'), findsOneWidget);
     expect(_inCell(2, _key('multiview-pick-frame')), findsOneWidget);
 
-    // c4: the selected cell's controls under the picture: the room, "原画 ⌄"
-    // "线路1 ⌄" on its row; pause, refresh, change, open, close; the volume.
+    // c4: the selected cell's controls under the picture: the room + unified
+    // Sheet 13 Form E quality·line pill; pause, refresh, change, open, close;
+    // and dedicated full-width volume row below buttons on portrait phones (RM-145).
     expect(_key('multiview-cell-controls-1'), findsOneWidget);
     expect(find.descendant(of: _key('multiview-controls-number'), matching: find.text('1')), findsOneWidget);
     expect(find.text('哔哩哔哩 · 标题1'), findsOneWidget);
-    _expectLeftToRight(tester, ['multiview-quality', 'multiview-line']);
-    expect(find.descendant(of: _key('multiview-quality'), matching: find.text('原画')), findsOneWidget);
-    expect(find.descendant(of: _key('multiview-line'), matching: find.text('线路1')), findsOneWidget);
+    expect(find.descendant(of: _key('multiview-quality'), matching: find.text('原画 · 线路1')), findsOneWidget);
     final buttons = [
       'multiview-control-play',
       'multiview-control-refresh',
@@ -1055,7 +1062,13 @@ void main() {
       'multiview-control-room',
       'multiview-control-close',
     ];
-    _expectLeftToRight(tester, [...buttons, 'multiview-volume-slider']);
+    _expectLeftToRight(tester, buttons);
+    expect(
+      tester.getRect(_key('multiview-volume-slider')).top,
+      greaterThanOrEqualTo(tester.getRect(_key(buttons.first)).bottom),
+      reason: 'portrait phone volume slider gets its own dedicated full-width row (RM-145)',
+    );
+    expect(tester.getSize(_key('multiview-volume-slider')).width, greaterThan(200));
     final icons = [
       AppIcons.cellPause,
       AppIcons.cellRefresh,
@@ -1101,10 +1114,11 @@ void main() {
     expect(_key('multiview-cell-controls-2'), findsOneWidget);
     expect(_inCell(1, _key('multiview-audio-badge')), findsOneWidget);
 
-    // U.2f's quality menu.
+    // Sheet 13 Form E unified quality + line menu.
     await tester.tap(_key('multiview-quality'));
     await tester.pumpAndSettle();
     expect(_key('multiview-quality-item-1'), findsOneWidget);
+    expect(_key('multiview-line-item-0'), findsOneWidget);
     expect(
       tester.getTopLeft(_key('multiview-quality-item-0')).dy,
       greaterThan(tester.getBottomLeft(_key('multiview-quality')).dy),
@@ -1112,7 +1126,7 @@ void main() {
     await tester.tap(_key('multiview-quality-item-1'));
     await tester.pumpAndSettle();
     await _wait(tester);
-    expect(find.descendant(of: _key('multiview-quality'), matching: find.text('超清')), findsOneWidget);
+    expect(find.descendant(of: _key('multiview-quality'), matching: find.textContaining('超清')), findsOneWidget);
 
     // c8: a paused cell says so; the button plays it again.
     await tester.tap(_key('multiview-control-play'));
@@ -1134,25 +1148,30 @@ void main() {
     expect(_inCell(2, find.text('主播2')), findsNothing);
     expect(_key('multiview-cell-controls-1'), findsOneWidget, reason: 'back to the audible cell');
 
-    // c11: the danmaku settings under the picture, U.2f's content.
+    // c11: the danmaku settings under the picture + active highlight on trigger (RM-135).
+    expect(tester.widget<ToolbarToggle>(_key('multiview-danmaku-settings')).on, isFalse);
     await tester.tap(_key('multiview-danmaku-settings'));
     await tester.pumpAndSettle();
+    expect(tester.widget<ToolbarToggle>(_key('multiview-danmaku-settings')).on, isTrue);
     final panel = tester.getRect(_key('multiview-danmaku-panel'));
     expect(panel.top, greaterThanOrEqualTo(tester.getBottomLeft(_key('multiview-cell-4')).dy));
     expect(panel.bottom, 852);
     expect(find.text('只在声音来源这一格显示 · 改动立即生效'), findsOneWidget);
-    expect(find.text('观看模板'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(_key('multiview-danmaku-panel'), findsNothing, reason: 'Back closes the panel first');
+    expect(tester.widget<ToolbarToggle>(_key('multiview-danmaku-settings')).on, isFalse);
     expect(find.text('多画面'), findsOneWidget);
 
-    // c12: immersive: the cells alone, the exit in the top-left corner; Back
-    // returns (A 7).
+    // c12: immersive: compact 40px bare capsule outside Cell 1's outline; Back returns (A 7).
     await tester.tap(_key('multiview-immersive'));
     await tester.pump();
     expect(find.text('多画面'), findsNothing);
-    expect(tester.getTopLeft(_key('multiview-immersive-exit')), const Offset(12, 12));
+    expect(tester.getSize(_key('multiview-bare-capsule')).height, 40);
+    expect(
+      tester.getRect(_key('multiview-bare-capsule')).bottom,
+      lessThanOrEqualTo(tester.getRect(_key('multiview-cell-1')).top),
+    );
     expect(
       find.descendant(of: _key('multiview-immersive-exit'), matching: find.byIcon(AppIcons.exitImmersive)),
       findsOneWidget,
@@ -1236,8 +1255,10 @@ void main() {
         .first;
     expect(tester.getSize(segmentsViewport).width, lessThan(LayoutSegments.width));
     expect(dense(), isTrue);
-    expect(tester.getCenter(_key('multiview-volume-slider')).dy, tester.getCenter(_key(buttons.first)).dy);
-    expect(tester.getRect(_key('multiview-volume-slider')).left - circle(buttons.last).right, greaterThanOrEqualTo(8));
+    expect(
+      tester.getRect(_key('multiview-volume-slider')).top,
+      greaterThanOrEqualTo(tester.getRect(_key(buttons.first)).bottom),
+    );
     // A tap between the circle and the target's edge counts.
     await tester.tapAt(tester.getRect(_key('multiview-mute-all')).centerLeft + const Offset(2, 0));
     await _wait(tester);
@@ -1466,15 +1487,17 @@ void main() {
     await _wait(tester);
     expect(_key('multiview-column'), findsOneWidget);
 
-    // c12, c13: fullscreen; the same exit place; a long press opens the
-    // cell's panel on the right; Esc closes it, then leaves.
+    // c12, c13: fullscreen; compact 40px bare capsule clear of Cell 1's outline;
+    // a long press opens the cell's panel on the right; Esc closes it, then leaves.
     await tester.tap(_key('multiview-fullscreen'));
     await _wait(tester);
-    expect(tester.getTopLeft(_key('multiview-fullscreen-exit')), const Offset(12, 12));
+    final fsCapsule = tester.getRect(_key('multiview-bare-capsule'));
+    final cell1 = tester.getRect(_key('multiview-cell-1'));
+    expect(fsCapsule.height, 40);
     expect(
-      tester.getTopLeft(_key('multiview-cell-1')).dx,
-      greaterThan(12 + 48),
-      reason: 'the exit button sits in the black side',
+      fsCapsule.bottom <= cell1.top || (fsCapsule.top >= cell1.top + 4 && fsCapsule.left >= cell1.left + 4),
+      isTrue,
+      reason: 'bare capsule never slices across Cell 1 outline',
     );
     await tester.longPress(_key('multiview-cell-1'));
     await _wait(tester);
@@ -1640,17 +1663,19 @@ void main() {
     await _wait(tester);
     await tester.tap(_key('multiview-cell-2'));
     await _wait(tester);
-    // c14: the large cell's bar, U.2f's quality and line buttons in it.
+    // c14 + RM-140: FocusControlBar uses unified quality/line pill and avoids
+    // duplicating Exit Fullscreen / Record against the bare capsule.
     _expectLeftToRight(tester, [
       'multiview-bar-play',
       'multiview-bar-refresh',
       'multiview-bar-danmaku',
       'multiview-bar-danmaku-settings',
       'multiview-bar-quality',
-      'multiview-bar-line',
       'multiview-bar-volume',
-      'multiview-bar-fullscreen',
     ]);
+    expect(_key('multiview-bar-fullscreen'), findsNothing, reason: 'RM-140: no duplicate ExitFS in fullscreen');
+    expect(_key('multiview-bar-record'), findsNothing, reason: 'RM-140: no duplicate Record in FocusControlBar');
+    expect(_key('multiview-fullscreen-exit'), findsOneWidget);
     await tester.tap(_key('multiview-bar-volume'));
     await _wait(tester);
     expect(_key('multiview-cell-panel'), findsOneWidget);
@@ -1809,4 +1834,69 @@ void main() {
     expect(find.byType(MultiviewCellView), findsNWidgets(2));
     await _close(tester, services);
   });
+
+  testWidgets(
+    'Wave 2 Part C: distinct layout/overlay/chrome icons, edge fade, search clear, and context-gated danmaku',
+    (tester) async {
+      // Wide desktop: verify all 6 layout icons + overlay + chrome options are distinct (RM-133..135).
+      var (services, _) = await _pump(tester, const Size(1280, 800));
+      expect(
+        find.descendant(of: _key('multiview-layouts'), matching: find.byIcon(AppIcons.layoutSingle)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: _key('multiview-layouts'), matching: find.byIcon(AppIcons.layoutDual)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: _key('multiview-layouts'), matching: find.byIcon(AppIcons.layoutVertical)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: _key('multiview-layouts'), matching: find.byIcon(AppIcons.layoutQuad)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: _key('multiview-layouts'), matching: find.byIcon(AppIcons.layoutFocus)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: _key('multiview-layouts'), matching: find.byIcon(AppIcons.switchRoomList)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: _key('multiview-overlay-options'),
+          matching: find.byIcon(AppIcons.settingsOverlayPermission),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: _key('multiview-chrome-options'), matching: find.byIcon(AppIcons.moreVertical)),
+        findsOneWidget,
+      );
+      // Search clear button appears on input and clears cleanly (RM-148).
+      expect(_key('multiview-picker-clear'), findsNothing);
+      await tester.enterText(_key('multiview-picker-search'), '1');
+      await tester.pump();
+      expect(_key('multiview-picker-clear'), findsOneWidget);
+      await tester.tap(_key('multiview-picker-clear'));
+      await tester.pump();
+      expect(_key('multiview-picker-clear'), findsNothing);
+      // MultiView Danmaku panel passes showChatListSettings: false, showPipSettings: false (RM-142).
+      await tester.tap(_key('multiview-danmaku-settings'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<ToolbarToggle>(_key('multiview-danmaku-settings')).on, isTrue);
+      final dmContent = tester.widget<DanmakuSettingsContent>(find.byType(DanmakuSettingsContent));
+      expect(dmContent.showChatListSettings, isFalse);
+      expect(dmContent.showPipSettings, isFalse);
+      await _close(tester, services);
+
+      // Narrow portrait phone: LayoutSegments horizontal scroll renders ShaderMask edge fade (RM-134).
+      (services, _) = await _pump(tester, const Size(360, 800));
+      await tester.pump();
+      expect(_key('multiview-segments-fade'), findsOneWidget);
+      await _close(tester, services);
+    },
+  );
 }

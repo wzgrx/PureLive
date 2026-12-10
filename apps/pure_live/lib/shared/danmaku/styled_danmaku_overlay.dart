@@ -23,6 +23,7 @@ class StyledDanmakuOverlay extends StatefulWidget {
     this.held = false,
     this.emotes = EmoteTable.empty,
     this.giftClearance = EdgeInsets.zero,
+    this.topClearance = 0,
     this.markedUserColor,
     this.legacyStacked = false,
     super.key,
@@ -63,6 +64,9 @@ class StyledDanmakuOverlay extends StatefulWidget {
 
   /// Safe area occupied by controls and gifts.
   final EdgeInsets giftClearance;
+
+  /// Additional top clearance keeping flying danmaku below visible top controls (RM-088).
+  final double topClearance;
 
   /// Shared cached marked-user presentation.
   final Color? Function(LiveMessage message)? markedUserColor;
@@ -202,7 +206,9 @@ class StyledDanmakuOverlayState extends State<StyledDanmakuOverlay> implements D
     held: widget.held,
     maxVisible: math.min(widget.maxVisible, legacy ? 6 : widget.look.listRows.clamp(1, 6)),
     lifetime: Duration(seconds: legacy ? 8 : widget.look.fixedSeconds.clamp(3, 15)),
-    clearance: widget.giftClearance,
+    clearance: widget.topClearance > widget.giftClearance.top
+        ? widget.giftClearance.copyWith(top: widget.topClearance)
+        : widget.giftClearance,
     color: widget.color,
     emotes: widget.emotes,
     markedUserColor: widget.markedUserColor,
@@ -243,6 +249,7 @@ class StyledDanmakuOverlayState extends State<StyledDanmakuOverlay> implements D
               held: widget.held,
               emotes: widget.emotes,
               giftClearance: clearance,
+              topClearance: widget.topClearance,
               markedUserColor: widget.markedUserColor,
             ),
             if (widget.look.listEnabled) _recent(legacy: false),

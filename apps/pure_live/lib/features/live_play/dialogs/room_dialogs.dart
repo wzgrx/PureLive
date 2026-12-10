@@ -180,19 +180,72 @@ class _RoomSleepTimerPanelState extends State<RoomSleepTimerPanel> {
               ],
             ),
             PanelGroupTitle(i18n('room_playback_timer_duration')),
+            // RM-124 / Sheet 15: fit all 8 presets cleanly in a compact 4×2
+            // grid so 390 px landscape viewports never clip the bottom row.
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+              child: Column(
+                key: const ValueKey('room-timer-preset-grid'),
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (final minutes in sleepTimerPresets)
-                    ChoiceChip(
-                      key: ValueKey('room-timer-preset-$minutes'),
-                      label: Text('$minutes ${i18n('minutes')}'),
-                      selected: on && _room.sleepMinutes == minutes,
-                      onSelected: (_) => _start(minutes),
+                  for (var row = 0; row < 2; row++) ...[
+                    if (row > 0) const SizedBox(height: AppSpacing.xs),
+                    Row(
+                      children: [
+                        for (var col = 0; col < 4; col++) ...[
+                          if (col > 0) const SizedBox(width: AppSpacing.xs),
+                          Expanded(
+                            child: Builder(
+                              builder: (context) {
+                                final minutes = sleepTimerPresets[row * 4 + col];
+                                final selected = on && _room.sleepMinutes == minutes;
+                                final tokens = LiveColorTokens.of(context);
+                                final selectedInk = theme.brightness == Brightness.dark
+                                    ? Color.lerp(scheme.primary, tokens.ink, 0.36)!
+                                    : scheme.primary;
+                                final label = minutes >= 120 && minutes % 60 == 0
+                                    ? '${minutes ~/ 60}${i18nChinese ? '小时' : 'h'}'
+                                    : '$minutes${i18nChinese ? '分' : 'm'}';
+                                return Semantics(
+                                  button: true,
+                                  selected: selected,
+                                  label: '$minutes ${i18n('minutes')}',
+                                  child: Material(
+                                    color: selected ? tokens.brandSoft : tokens.surface2,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: AppRadii.chip,
+                                      side: BorderSide(color: selected ? scheme.primary : tokens.borderSubtle),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: InkWell(
+                                      key: ValueKey('room-timer-preset-$minutes'),
+                                      onTap: () => _start(minutes),
+                                      child: SizedBox(
+                                        height: 38,
+                                        child: Center(
+                                          child: Text(
+                                            label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style:
+                                                (selected
+                                                        ? theme.textTheme.bodySmall?.emphasis
+                                                        : theme.textTheme.bodySmall?.regular)
+                                                    ?.tabular
+                                                    .copyWith(color: selected ? selectedInk : scheme.onSurface),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
+                  ],
                 ],
               ),
             ),
@@ -358,22 +411,58 @@ class _RoomVolumePanelState extends State<RoomVolumePanel> {
       listenable: _room,
       builder: (context, _) {
         final theme = Theme.of(context);
+        final scheme = theme.colorScheme;
         final value = _value;
         final percent = '${(value * 100).round()}%';
+        // RM-123 / Sheet 15: both Volume and Room Gain inside matching
+        // PanelCards using unified SettingSliderRow right-aligned tabular pills.
         return ListView(
-          padding: const EdgeInsets.only(bottom: 16),
+          padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.md),
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 20, 0),
-              child: Row(
-                children: [
-                  IconButton(
-                    key: const ValueKey('room-volume-mute'),
-                    tooltip: i18n(value <= 0 ? 'live_play_unmute' : 'live_play_mute'),
-                    onPressed: _toggleMute,
-                    icon: Icon(volumeIcon(value)),
+            PanelCard(
+              divided: false,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.xs, AppSpacing.xs, AppSpacing.sm, 0),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        key: const ValueKey('room-volume-mute'),
+                        tooltip: i18n(value <= 0 ? 'live_play_unmute' : 'live_play_mute'),
+                        onPressed: _toggleMute,
+                        icon: Icon(volumeIcon(value), color: scheme.onSurfaceVariant),
+                      ),
+                      Expanded(child: Text(i18n('room_volume'), style: theme.textTheme.titleMedium?.emphasis)),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: 0.14),
+                          borderRadius: AppRadii.md,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          child: Text(
+                            percent,
+                            key: const ValueKey('room-volume-value'),
+                            style: theme.textTheme.bodyMedium?.emphasis.tabular.copyWith(color: scheme.primary),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  Expanded(
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 4,
+                      activeTrackColor: scheme.primary,
+                      inactiveTrackColor: scheme.primary.withValues(alpha: 0.2),
+                      thumbColor: scheme.primary,
+                      overlayColor: scheme.primary.withValues(alpha: 0.12),
+                      thumbShape: const RoundSliderThumbShape(elevation: 0, pressedElevation: 0),
+                      tickMarkShape: SliderTickMarkShape.noTickMark,
+                      showValueIndicator: ShowValueIndicator.never,
+                    ),
                     child: Slider(
                       key: const ValueKey('room-volume-slider'),
                       value: value,
@@ -384,34 +473,29 @@ class _RoomVolumePanelState extends State<RoomVolumePanel> {
                       onChanged: (level) => unawaited(_set(level)),
                       onChangeEnd: (level) {
                         _dragging = false;
-                        // The player's volume is kept for the room once the
-                        // slider rests (the system keeps its own).
                         if (!_system) unawaited(_room.saveVolume());
                       },
                     ),
                   ),
-                  SizedBox(
-                    width: 48,
-                    child: Text(
-                      percent,
-                      key: const ValueKey('room-volume-value'),
-                      textAlign: TextAlign.end,
-                      style: theme.textTheme.bodyLarge?.emphasis.tabular,
-                    ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.sm),
+                  child: Text(
+                    i18n(_system ? 'live_play_volume_system_hint' : 'live_play_volume_room_hint'),
+                    style: theme.textTheme.bodySmall?.regular.copyWith(color: scheme.onSurfaceVariant),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-              child: Text(
-                i18n(_system ? 'live_play_volume_system_hint' : 'live_play_volume_room_hint'),
-                style: theme.textTheme.bodyMedium?.regular.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: RoomGainControl(settings: _room.store.settings, room: _room.room),
+            const SizedBox(height: AppSpacing.sm),
+            PanelCard(
+              divided: false,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: RoomGainControl(settings: _room.store.settings, room: _room.room),
+                ),
+              ],
             ),
           ],
         );

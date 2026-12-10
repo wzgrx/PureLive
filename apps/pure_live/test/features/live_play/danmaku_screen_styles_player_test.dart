@@ -94,7 +94,7 @@ void main() {
     chat.chat('菜单触发目标', id: 'target');
     await _turn(tester);
     final list = find.byType(PortraitChatOverlay);
-    final body = find.descendant(of: list, matching: find.text('菜单触发目标'));
+    final body = find.descendant(of: list, matching: find.textContaining('菜单触发目标', findRichText: true));
     expect(body, findsOneWidget);
     final press = await tester.startGesture(tester.getCenter(body));
     await tester.pump(const Duration(seconds: 1));
@@ -111,7 +111,7 @@ void main() {
     expect(state.debugFlying.map((item) => item.$2).toList(), before);
     chat.chat('菜单期间不进入画面', id: 'held');
     await tester.pump();
-    expect(find.descendant(of: list, matching: find.text('菜单期间不进入画面')), findsNothing);
+    expect(find.descendant(of: list, matching: find.textContaining('菜单期间不进入画面', findRichText: true)), findsNothing);
     await tester.tap(find.byKey(const ValueKey('room-panel-close')));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -119,7 +119,7 @@ void main() {
     expect(tester.widget<PortraitChatOverlay>(list).held, isFalse);
     chat.chat('菜单关闭后恢复', id: 'resumed');
     await tester.pump();
-    expect(find.descendant(of: list, matching: find.text('菜单关闭后恢复')), findsOneWidget);
+    expect(find.descendant(of: list, matching: find.textContaining('菜单关闭后恢复', findRichText: true)), findsOneWidget);
     expect(chat.connects, hasLength(1));
     expect(engine.opens, hasLength(1));
     expect(tester.takeException(), isNull);

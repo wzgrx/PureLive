@@ -437,49 +437,55 @@ class _PortraitPanelLayoutState extends State<PortraitPanelLayout> with SingleTi
                       ),
                     ),
                   )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(AppIcons.portraitFullscreenEnter, size: 20, color: scheme.primary),
-                      const SizedBox(width: 4),
-                      Text(
-                        i18n('portrait_fullscreen_enter_hint'),
-                        key: const ValueKey('live-play-portrait-enter-hint'),
-                        maxLines: 1,
-                        style: theme.textTheme.labelMedium?.emphasis.copyWith(fontSize: 12, color: scheme.primary),
-                      ),
-                    ],
+                : Padding(
+                    padding: const EdgeInsetsDirectional.only(start: AppSpacing.sm),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(AppIcons.portraitFullscreenEnter, size: 20, color: scheme.primary),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            i18n('portrait_fullscreen_enter_hint'),
+                            key: const ValueKey('live-play-portrait-enter-hint'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelMedium?.emphasis.copyWith(fontSize: 12, color: scheme.primary),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
           ),
         ),
       ),
     );
     final label = i18n(widget.mobile ? 'enter_landscape_fullscreen' : 'live_play_fullscreen');
-    return Stack(
+    // RM-012: Row with Expanded prevents portrait_fullscreen_enter_hint from
+    // ever colliding with the landscape-fullscreen pill on narrow phones or
+    // scaled fonts.
+    return Row(
       children: [
-        grip,
-        Positioned(
-          right: 8,
-          top: 0,
-          bottom: 0,
-          child: Center(
-            child: Tooltip(
-              message: label,
-              child: TextButton.icon(
-                key: const ValueKey('portrait-landscape-fullscreen'),
-                onPressed: widget.onFullscreen,
-                style: TextButton.styleFrom(
-                  backgroundColor: scheme.surfaceContainerHighest,
-                  foregroundColor: scheme.onSurfaceVariant,
-                  minimumSize: const Size(0, 32),
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                  padding: const EdgeInsets.only(left: 9, right: 12),
-                  shape: const StadiumBorder(),
-                  textStyle: theme.textTheme.labelLarge?.emphasis.copyWith(fontSize: 13),
-                ),
-                icon: Icon(widget.mobile ? AppIcons.landscapeFullscreen : AppIcons.fullscreen, size: 17),
-                label: Text(label, maxLines: 1),
+        Expanded(child: grip),
+        const SizedBox(width: AppSpacing.xs),
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: AppSpacing.xs),
+          child: Tooltip(
+            message: label,
+            child: TextButton.icon(
+              key: const ValueKey('portrait-landscape-fullscreen'),
+              onPressed: widget.onFullscreen,
+              style: TextButton.styleFrom(
+                backgroundColor: scheme.surfaceContainerHighest,
+                foregroundColor: scheme.onSurfaceVariant,
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.padded,
+                padding: const EdgeInsets.only(left: 9, right: 12),
+                shape: const StadiumBorder(),
+                textStyle: theme.textTheme.labelLarge?.emphasis.copyWith(fontSize: 13),
               ),
+              icon: Icon(widget.mobile ? AppIcons.landscapeFullscreen : AppIcons.fullscreen, size: 17),
+              label: Text(label, maxLines: 1),
             ),
           ),
         ),

@@ -36,7 +36,7 @@ class LayoutSegments extends StatefulWidget {
     (MultiviewLayout.stacked, AppIcons.layoutVertical, '2×1'),
     (MultiviewLayout.quad, AppIcons.layoutQuad, '2×2'),
     (MultiviewLayout.focus, AppIcons.layoutFocus, '1+3'),
-    (MultiviewLayout.vertical, AppIcons.layoutVertical, '1×4'),
+    (MultiviewLayout.vertical, AppIcons.switchRoomList, '1×4'),
   ];
 
   @override
@@ -62,6 +62,7 @@ class _LayoutSegmentsState extends State<LayoutSegments> {
             // keep the text buttons' 64 less the density).
             visualDensity: VisualDensity(horizontal: widget.dense ? VisualDensity.minimumDensity : -2, vertical: -1),
             padding: const EdgeInsets.symmetric(horizontal: 10),
+            shape: const RoundedRectangleBorder(borderRadius: AppRadii.chip),
             textStyle: text,
             selectedForegroundColor: Theme.of(context).colorScheme.onSecondaryContainer,
           ),
@@ -95,19 +96,109 @@ class _LayoutSegmentsState extends State<LayoutSegments> {
   }
 }
 
+/// Horizontally scrollable container with soft edge fade cues when overflow
+/// exists on either side (RM-134: portrait phones never hard-clip layout
+/// segments without a visual cue).
+class FadedHorizontalScroll extends StatefulWidget {
+  /// Creates a faded horizontal scroll wrapper around [child].
+  const new({required this.child, this.fadeWidth = 18, super.key});
+
+  /// The horizontally scrollable content.
+  final Widget child;
+
+  /// Width in logical pixels of each active fade gradient.
+  final double fadeWidth;
+
+  @override
+  State<FadedHorizontalScroll> createState() => _FadedHorizontalScrollState();
+}
+
+class _FadedHorizontalScrollState extends State<FadedHorizontalScroll> {
+  final ScrollController _controller = ScrollController();
+  bool _fadeStart = false;
+  bool _fadeEnd = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_syncFade);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncFade());
+  }
+
+  @override
+  void dispose() {
+    _controller
+      ..removeListener(_syncFade)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _syncFade() {
+    if (!mounted || !_controller.hasClients) return;
+    final position = _controller.position;
+    if (!position.hasContentDimensions) return;
+    final start = position.pixels > 0.5;
+    final end = position.maxScrollExtent - position.pixels > 0.5;
+    if (start != _fadeStart || end != _fadeEnd) {
+      setState(() {
+        _fadeStart = start;
+        _fadeEnd = end;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scroll = NotificationListener<ScrollMetricsNotification>(
+      onNotification: (_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _syncFade());
+        return false;
+      },
+      child: SingleChildScrollView(controller: _controller, scrollDirection: Axis.horizontal, child: widget.child),
+    );
+    if (!_fadeStart && !_fadeEnd) return scroll;
+    return ShaderMask(
+      key: const ValueKey('multiview-segments-fade'),
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) {
+        final stop = bounds.width <= 0 ? 0.0 : (widget.fadeWidth / bounds.width).clamp(0.0, 0.25);
+        return LinearGradient(
+          colors: [
+            if (_fadeStart) OnVideoColors.clear else OnVideoColors.foreground,
+            OnVideoColors.foreground,
+            OnVideoColors.foreground,
+            if (_fadeEnd) OnVideoColors.clear else OnVideoColors.foreground,
+          ],
+          stops: [0, stop, 1 - stop, 1],
+        ).createShader(bounds);
+      },
+      child: scroll,
+    );
+  }
+}
+
 /// The page's switches (docs/A-界面设计/A13-网络电视和多画面界面/A13.2-多画面 c10): danmaku on the audible
 /// cell and the danmaku settings (the live room's two pictures), mute all,
 /// and in the 1+3 layout the small-cell saver. One that is on has a light
 /// background.
 class ToolbarToggles extends StatelessWidget {
   /// Creates the switches.
-  const new({required this.controller, required this.onDanmakuSettings, this.onOverlaySettings, super.key});
+  const new({
+    required this.controller,
+    required this.onDanmakuSettings,
+    this.danmakuSettingsOpen = false,
+    this.onOverlaySettings,
+    super.key,
+  });
 
   /// The page's controller.
   final MultiviewController controller;
 
   /// Opens (or closes) the danmaku settings panel.
   final VoidCallback onDanmakuSettings;
+
+  /// Highlights the danmaku settings toggle while the panel is open (RM-135).
+  final bool danmakuSettingsOpen;
 
   /// Opens the layout-only main/auxiliary presentation settings.
   final VoidCallback? onOverlaySettings;
@@ -138,7 +229,7 @@ class ToolbarToggles extends StatelessWidget {
           ToolbarToggle(
             key: const ValueKey('multiview-danmaku-settings'),
             tooltip: i18n('danmaku_settings'),
-            on: false,
+            on: danmakuSettingsOpen,
             onPressed: onDanmakuSettings,
             child: const DanmakuIcon(DanmakuIconKind.settings, size: 22),
           ),
@@ -155,7 +246,7 @@ class ToolbarToggles extends StatelessWidget {
               tooltip: i18n('multiview_overlay'),
               on: overlay,
               onPressed: onOverlaySettings,
-              child: const Icon(AppIcons.layoutFocus, size: 22),
+              child: const Icon(AppIcons.settingsOverlayPermission, size: 22),
             ),
           if (focus)
             ToolbarToggle(

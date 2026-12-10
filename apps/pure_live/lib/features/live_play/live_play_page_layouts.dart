@@ -174,21 +174,9 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
         },
       );
 
-  Widget _infoBar(LiveRoomController controller, {bool showFigures = true, bool showPickers = true}) =>
-      controller.isArchive
-      ? RoomReplayInfo(controller: controller, showPickers: showPickers)
-      : RoomInfoBar(
-          controller: controller,
-          detailsOpen: _details,
-          onToggleDetails: _toggleDetails,
-          showFigures: showFigures,
-          showPickers: showPickers,
-          compactPortrait: _compactPortraitChrome,
-        );
-
   /// The details over [below] (the chat), sliding in unless the system asks
   /// for less motion.
-  Widget _withDetails(LiveRoomController controller, Widget below) {
+  Widget _withDetails(LiveRoomController controller, Widget below, {bool showReplayEntry = true}) {
     final still = MediaQuery.disableAnimationsOf(context);
     return Stack(
       fit: StackFit.expand,
@@ -213,7 +201,7 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
               ? RoomDetailsPanel(
                   key: const ValueKey('details'),
                   controller: controller,
-                  showReplayEntry: _compactPortraitChrome,
+                  showReplayEntry: showReplayEntry,
                   onClose: _closeDetails,
                   onSwitchRoom: _pickRoom,
                 )
@@ -223,22 +211,26 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
     );
   }
 
-  /// The strip, a divider and the chat with the details over it; with
-  /// [composerCollapsed] the local composer is a star on the chat list
-  /// (the portrait room's panel, A07.17 c3).
+  /// The chat with the details over it; with [composerCollapsed] the local
+  /// composer is a star on the chat list (the portrait room's panel, A07.17
+  /// c3). Live rooms retire the redundant 48 px info bar (RM-005 / RM-010)
+  /// because heat/uptime/details live in [RoomHeader] and quality/line live
+  /// in the dark video bar; archive rooms keep [RoomReplayInfo].
   Widget _chatColumn(
     LiveRoomController controller, {
     bool composerCollapsed = false,
-    bool figuresBelowVideo = false,
-    bool pickersInVideo = false,
+    bool pickersInVideo = true,
+    bool showReplayEntry = true,
     bool onScreen = true,
   }) => ListenableSelector<bool>(
     listenable: controller,
     selector: () => controller.isArchive,
-    builder: (context, _, _) => Column(
+    builder: (context, archive, _) => Column(
       children: [
-        _infoBar(controller, showFigures: !figuresBelowVideo, showPickers: !pickersInVideo),
-        const Divider(height: 1),
+        if (archive) ...[
+          RoomReplayInfo(controller: controller, showPickers: !pickersInVideo),
+          const Divider(height: 1),
+        ],
         Expanded(
           child: _withDetails(
             controller,
@@ -249,6 +241,7 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
               composerCollapsed: composerCollapsed,
               visible: onScreen,
             ),
+            showReplayEntry: showReplayEntry,
           ),
         ),
       ],
@@ -283,6 +276,7 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
       );
       return Scaffold(
         appBar: AppBar(
+          toolbarHeight: layout == RoomPageLayout.landscape ? 44 : null,
           titleSpacing: 0,
           leading: IconButton(
             tooltip: MaterialLocalizations.of(context).backButtonTooltip,
@@ -291,9 +285,19 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
           ),
           title: RoomHeader(
             controller: controller,
-            onDetails: _openDetails,
+            onDetails: _details ? _toggleDetails : _openDetails,
             compactPortrait: _compactPortraitChrome && page.maxHeight >= page.maxWidth,
+            showAudience: layout != RoomPageLayout.landscape,
+            showClock: layout == RoomPageLayout.wide,
             orientation: _orientation,
+            extraAction: layout == RoomPageLayout.wide
+                ? ListenableSelector<bool>(
+                    listenable: controller,
+                    selector: () => !controller.isArchive && roomHasReplayCatalog(controller.room.platform),
+                    builder: (context, show, _) =>
+                        show ? RoomReplayEntryButton(controller: controller) : const SizedBox.shrink(),
+                  )
+                : null,
           ),
         ),
         body: SafeArea(
@@ -401,19 +405,9 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
             SizedBox(
               key: const ValueKey('live-play-video-box'),
               height: height,
-              child: _player(
-                controller,
-                settings,
-                arrangement: ControlsArrangement.inline,
-                pickersInBar: settings.pickersInVideo,
-              ),
+              child: _player(controller, settings, arrangement: ControlsArrangement.inline, pickersInBar: true),
             ),
-            Expanded(
-              child: _coveredByPanel(
-                _chatColumn(controller, pickersInVideo: settings.pickersInVideo),
-                keyboard: keyboard,
-              ),
-            ),
+            Expanded(child: _coveredByPanel(_chatColumn(controller), keyboard: keyboard)),
           ],
         ),
         _panelUnderPicture(controller, top: height, keyboard: keyboard, key: const ValueKey('live-play-below-panel')),
@@ -440,12 +434,12 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
           settings,
           arrangement: ControlsArrangement.inline,
           covered: covered,
-          pickersInBar: settings.pickersInVideo,
+          pickersInBar: true,
           alignment: Alignment.topCenter,
         ),
         stop: _memory.panelStop,
         onStop: (stop) => _memory.panelStop = stop,
-        content: _chatColumn(controller, composerCollapsed: true, pickersInVideo: settings.pickersInVideo),
+        content: _chatColumn(controller, composerCollapsed: true),
         panels: _panelLayer(controller, portrait: true),
         keyboard: keyboard,
       );
@@ -458,7 +452,7 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
   /// the details over the list; the quality and line move to the bottom
   /// bar. Panels come in from the right as in the wide room.
   Widget _phoneLandscape(LiveRoomController controller, _LayoutSettings settings, {required bool portrait}) {
-    final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final player = _player(
       controller,
       settings,
@@ -468,8 +462,11 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
       pickersInBar: true,
       replayActionsInBar: true,
     );
+    // RM-013: clamp side panel strictly to the right chat column width so left
+    // video controls are never sliced in half.
     return _withSidePanel(
       controller,
+      panelWidth: phoneLandscapeChatWidth,
       Row(
         key: const ValueKey('live-play-phone-landscape'),
         children: [
@@ -478,7 +475,7 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
           ),
           DecoratedBox(
             decoration: BoxDecoration(
-              border: Border(left: BorderSide(color: scheme.outlineVariant)),
+              border: Border(left: BorderSide(color: tokens.borderSubtle)),
             ),
             child: SizedBox(
               key: const ValueKey('live-play-landscape-chat'),
@@ -500,16 +497,10 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
     );
   }
 
-  /// 840 and wider (U.2d): the picture beside the chat column (34 %, 300 to
-  /// 400), which folds away from the bottom bar or its edge handle and stays
-  /// folded for the next room (change 7). The picture fills the area up to
-  /// the split (A07.41); portrait streams take its full height over the
-  /// ambient background (U.2b change 13). The figures and the time on air sit
-  /// under the picture while the wide footer is on (Settings.livePlayWideFooter,
-  /// A07.44) and above the chat while it is off; the quality and line follow
-  /// Settings.livePlayPickersInVideo (A07.46), staying in the bar when the
-  /// chat is folded and the footer is off. Panels and the details cover the
-  /// chat column, or come in from the right while it is folded (change 8).
+  /// 840 and wider (PureLive v6.0 Sheet 07, RM-004..RM-008): flush 16:9 dark
+  /// stage with zero white footer strip, quality & line in the dark video bar,
+  /// single collapse button (floating chevron only when collapsed), and
+  /// zero-sliver side drawers matching `chatWidth`.
   Widget _wide(
     LiveRoomController controller,
     _LayoutSettings settings,
@@ -528,18 +519,18 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
         arrangement: ControlsArrangement.inline,
         presentation: portrait ? PicturePresentation.ambient : PicturePresentation.plain,
         wide: WideBarActions(chatCollapsed: collapsed, onToggleChat: () => _toggleChat(collapsed)),
-        // B09 c5 (audit B-19): the handle shows and hides with the controls;
-        // standing on the picture's right edge it took the volume drag and
-        // the taps on the danmaku there.
-        edge: _ColumnHandle(
-          key: const ValueKey('live-play-chat-handle'),
-          folded: collapsed,
-          tooltip: i18n(collapsed ? 'live_play_show_chat' : 'live_play_hide_chat'),
-          onPressed: () => _toggleChat(collapsed),
-        ),
-        // A replay never renders the wide footer. The chat being folded
-        // must not hide both its source pickers and its replay actions.
-        pickersInBar: settings.pickersInVideo || (collapsed && (archive || !settings.wideFooter)),
+        // RM-006: remove duplicate floating `>` tab when chat is open (bottom
+        // bar `live-play-chat-column` owns collapse); reveal minimal expand
+        // chevron only while collapsed.
+        edge: collapsed
+            ? _ColumnHandle(
+                key: const ValueKey('live-play-chat-handle'),
+                folded: true,
+                tooltip: i18n('live_play_show_chat'),
+                onPressed: () => _toggleChat(true),
+              )
+            : null,
+        pickersInBar: true,
         replayActionsInBar: collapsed,
       ),
     );
@@ -547,47 +538,12 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
       color: OnVideoColors.ground,
       child: portrait ? player : SizedBox.expand(key: const ValueKey('live-play-video-frame'), child: player),
     );
-    // The player viewport follows the split boundary, while its own fit
-    // preserves the source aspect. Controls and the chat handle therefore
-    // never follow a narrower, centred 16:9 wrapper.
-    final picture = Column(
-      children: [
-        Expanded(child: video),
-        // The figures and the pickers sit under the picture while the
-        // setting is on (A07.44); with it off they stay above the chat. A
-        // replay room never takes the bar: its strip belongs to the chat
-        // column, so the archive listener stays.
-        if (settings.wideFooter)
-          ListenableSelector<bool>(
-            listenable: controller,
-            selector: () => controller.isArchive,
-            builder: (context, archive, _) => archive
-                ? const SizedBox.shrink()
-                : Material(
-                    key: const ValueKey('live-play-wide-footer'),
-                    color: Theme.of(context).colorScheme.surface,
-                    child: SafeArea(
-                      top: false,
-                      left: false,
-                      right: false,
-                      child: RoomInfoBar(
-                        controller: controller,
-                        detailsOpen: _details,
-                        onToggleDetails: _toggleDetails,
-                        showTitle: false,
-                        compactPortrait: _compactPortraitChrome,
-                        showPickers: !settings.pickersInVideo,
-                      ),
-                    ),
-                  ),
-          ),
-      ],
-    );
     final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final row = Row(
       key: const ValueKey('live-play-desktop-split'),
       children: [
-        Expanded(child: picture),
+        Expanded(child: video),
         AnimatedContainer(
           key: const ValueKey('live-play-chat-box'),
           duration: still ? Duration.zero : const Duration(milliseconds: 200),
@@ -600,12 +556,11 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
               maxWidth: chatWidth,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  border: Border(left: BorderSide(color: scheme.outlineVariant)),
+                  border: Border(left: BorderSide(color: tokens.borderSubtle)),
                 ),
                 child: _chatColumn(
                   controller,
-                  figuresBelowVideo: settings.wideFooter,
-                  pickersInVideo: settings.pickersInVideo,
+                  showReplayEntry: false,
                   // Folded to nothing (width 0): the list keeps its place and
                   // its lines, and stops rebuilding until it is unfolded.
                   onScreen: !collapsed,
@@ -616,8 +571,12 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
         ),
       ],
     );
+    // RM-004: match side drawer width pixel-for-pixel to active right chat
+    // column width so zero peeking sliver appears along the drawer's left edge.
+    final drawerWidth = collapsed ? roomSidePanelWidth : chatWidth;
     return _withSidePanel(
       controller,
+      panelWidth: drawerWidth,
       collapsed && _details
           ? Stack(
               fit: StackFit.expand,
@@ -628,7 +587,7 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
                   top: 0,
                   right: 0,
                   bottom: 0,
-                  width: constraints.maxWidth / 2 < roomSidePanelWidth ? constraints.maxWidth / 2 : roomSidePanelWidth,
+                  width: math.min(constraints.maxWidth / 2, drawerWidth),
                   child: Material(
                     color: scheme.surface,
                     elevation: 2,
@@ -642,9 +601,8 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
   }
 }
 
-/// The handle on the edge of a wide room's right column (the chat, U.2d
-/// change 7; an IPTV channel's guide, U.2g 按钮 12): a 22 × 56 tab, 40 × 64
-/// to touch; the chevron points the way the column goes.
+/// Minimal translucent edge handle revealed only when the right column is
+/// collapsed (or on IPTV channels, RM-006).
 class _ColumnHandle extends StatelessWidget {
   const new({required this.folded, required this.tooltip, required this.onPressed, super.key});
 
@@ -654,7 +612,6 @@ class _ColumnHandle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Tooltip(
       message: tooltip,
       child: InkWell(
@@ -666,16 +623,21 @@ class _ColumnHandle extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: SizedBox(
               width: 22,
-              height: 56,
+              height: 52,
               child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
-                  borderRadius: const BorderRadius.horizontal(left: Radius.circular(8)),
+                decoration: const BoxDecoration(
+                  color: OnVideoColors.scrim,
+                  border: Border(
+                    top: BorderSide(color: OnVideoColors.borderSubtle),
+                    left: BorderSide(color: OnVideoColors.borderSubtle),
+                    bottom: BorderSide(color: OnVideoColors.borderSubtle),
+                  ),
+                  borderRadius: BorderRadius.horizontal(left: Radius.circular(8)),
                 ),
                 child: Icon(
                   folded ? AppIcons.chatColumnUnfold : AppIcons.chatColumnFold,
-                  size: 20,
-                  color: scheme.onSurfaceVariant,
+                  size: 18,
+                  color: OnVideoColors.foreground,
                 ),
               ),
             ),

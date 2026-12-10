@@ -390,29 +390,38 @@ void main() {
     });
   });
 
-  group('settings tab (c8-c10, E1)', () {
-    testWidgets('the U.2f component with "改动立即生效" by the first title; list and mini window last', (tester) async {
-      final room = await _pump(tester, height: 6000);
-      await tester.tap(_in('live-play-tabs', find.text('弹幕设置')));
+  group('3-tab danmaku settings sheet (RM-057, RM-068, RM-073..RM-087)', () {
+    Future<void> openDanmakuSheet(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('chat-panel-danmaku-settings')));
       await tester.pumpAndSettle();
-      expect(tester.widget<Text>(find.byKey(const ValueKey('panel-group-note'))).data, '改动立即生效');
-      expect(find.byKey(const ValueKey('room-panel-close')), findsNothing, reason: 'no header in the tab');
-      expect(_topDown(tester, ['观看模板', '显示范围', '样式', '重复弹幕', '画面弹幕交互', '流畅度', '弹幕列表样式', '小窗弹幕']), [
-        '观看模板',
-        '显示范围',
-        '样式',
-        '重复弹幕',
-        '画面弹幕交互',
-        '流畅度',
-        '弹幕列表样式',
-        '小窗弹幕',
-      ]);
-      // c10: units like the main danmaku's.
+    }
+
+    testWidgets('2-tab ChatPanel opens 3-tab Danmaku Sheet; PiP drill-in keeps units and color/toggle rules', (
+      tester,
+    ) async {
+      final room = await _pump(tester, height: 1400);
+      expect(_in('live-play-tabs', find.text('弹幕设置')), findsNothing);
+      expect(_in('live-play-tabs', find.text('屏蔽管理')), findsNothing);
+      await openDanmakuSheet(tester);
+      final panel = find.byKey(const ValueKey('panel-danmaku'));
+      expect(panel, findsOneWidget);
+      expect(find.byKey(const ValueKey('danmaku-live-preview')), findsOneWidget);
+      expect(find.byKey(const ValueKey('danmaku-preset-strip')), findsOneWidget);
+      // Tab 3 -> PiP accordion -> drill-in sub-view keeps units and original-color gate.
+      await tester.tap(find.byKey(const ValueKey('danmaku-tab-advanced')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('danmaku-adv-chat-list')), findsOneWidget);
+      expect(find.byKey(const ValueKey('danmaku-adv-pip')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('danmaku-adv-toggle-pip')));
+      await tester.tap(find.byKey(const ValueKey('danmaku-adv-toggle-pip')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('danmaku-pip-details-entry')));
+      await tester.tap(find.byKey(const ValueKey('danmaku-pip-details-entry')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('danmaku-value-pipFontSize')), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const ValueKey('danmaku-value-pipFontSize'))).data, '12.0 px');
       expect(tester.widget<Text>(find.byKey(const ValueKey('danmaku-value-pipSpeed'))).data, '90 px/s');
       expect(tester.widget<Text>(find.byKey(const ValueKey('danmaku-value-pipInterval'))).data, '0.35 秒');
-      // Kept platform colours grey the colour out instead of hiding it.
       final colour = find.ancestor(
         of: find.byKey(const ValueKey('danmaku-setting-pipColor')),
         matching: find.byType(InkWell),
@@ -429,100 +438,87 @@ void main() {
       await _close(tester, room);
     });
 
-    testWidgets("the picture's danmaku settings panel ends with the same two groups (E1 A)", (tester) async {
-      final room = await _pump(tester, height: 6000);
+    testWidgets("the picture's danmaku settings panel ends with the chat list and PiP accordions (E1 A)", (
+      tester,
+    ) async {
+      final room = await _pump(tester, height: 1400);
       await tester.tap(find.byKey(const ValueKey('live-play-danmaku-settings')));
       await tester.pumpAndSettle();
       final panel = find.byKey(const ValueKey('panel-danmaku'));
-      expect(find.descendant(of: panel, matching: find.text('小窗显示弹幕')), findsOneWidget);
-      expect(find.descendant(of: panel, matching: find.text('弹幕列表样式')), findsOneWidget);
+      await tester.tap(find.descendant(of: panel, matching: find.byKey(const ValueKey('danmaku-tab-advanced'))));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: panel, matching: find.byKey(const ValueKey('danmaku-adv-chat-list'))), findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.byKey(const ValueKey('danmaku-adv-pip'))), findsOneWidget);
       await _close(tester, room);
     });
 
-    testWidgets('A08.12: the tab and the picture panel have the three gift switches, at the same places', (
+    testWidgets('A08.12: the 3-tab sheet exposes flying-gift toggle in Tab 2 and list gift toggles in Tab 3', (
       tester,
     ) async {
-      final room = await _pump(tester, height: 6000);
-      List<String> order() => _topDown(tester, ['暂停时的弹幕', '飞行弹幕显示礼物', '样式', '在聊天列表显示礼物', '只显示值钱的礼物', '礼物价值换算成元']);
-      const expected = ['暂停时的弹幕', '飞行弹幕显示礼物', '样式', '在聊天列表显示礼物', '只显示值钱的礼物', '礼物价值换算成元'];
-      await tester.tap(_in('live-play-tabs', find.text('弹幕设置')));
+      final room = await _pump(tester, height: 1600);
+      await openDanmakuSheet(tester);
+      final panel = find.byKey(const ValueKey('panel-danmaku'));
+      await tester.tap(find.descendant(of: panel, matching: find.byKey(const ValueKey('danmaku-tab-filter'))));
       await tester.pumpAndSettle();
-      expect(order(), expected, reason: 'the tab');
-      await tester.tap(find.byKey(const ValueKey('danmaku-switch-showGifts')));
+      final showGifts = find.descendant(of: panel, matching: find.byKey(const ValueKey('danmaku-switch-showGifts')));
+      await tester.ensureVisible(showGifts);
+      await tester.tap(showGifts);
       await _settle(tester);
       expect(room.services.store.settings.get(Settings.danmakuShowGifts), isTrue);
 
-      // The picture's button (the tab's list has the same key).
-      await tester.tap(
-        find.byWidgetPredicate((w) => w.key == const ValueKey('live-play-danmaku-settings') && w is! ListView),
-      );
+      await tester.tap(find.descendant(of: panel, matching: find.byKey(const ValueKey('danmaku-tab-advanced'))));
       await tester.pumpAndSettle();
-      final panel = find.byKey(const ValueKey('panel-danmaku'));
-      for (final text in expected) {
-        expect(
-          find.descendant(of: panel, matching: find.text(text)),
-          findsOneWidget,
-          reason: text,
-        );
-      }
-      final shown = find.descendant(of: panel, matching: find.byKey(const ValueKey('danmaku-switch-showGifts')));
-      expect(tester.widget<Switch>(shown).value, isTrue, reason: 'one setting, both places');
+      await tester.ensureVisible(find.byKey(const ValueKey('danmaku-adv-toggle-chat-list')));
+      await tester.tap(find.byKey(const ValueKey('danmaku-adv-toggle-chat-list')));
+      await tester.pumpAndSettle();
+      expect(_topDown(tester, ['在聊天列表显示礼物', '只显示值钱的礼物', '礼物价值换算成元']), ['在聊天列表显示礼物', '只显示值钱的礼物', '礼物价值换算成元']);
       await _close(tester, room);
     });
 
-    testWidgets('A08.15: the tab and the picture panel have "列表文字大小" and "行间距" under the list style', (tester) async {
-      final room = await _pump(tester, height: 6000);
-      const expected = ['弹幕列表样式', '列表文字大小', '行间距', '显示用户名'];
-      await tester.tap(_in('live-play-tabs', find.text('弹幕设置')));
+    testWidgets('A08.15: Tab 3 chat-list accordion has "列表文字大小" and "行间距"', (tester) async {
+      final room = await _pump(tester, height: 1600);
+      await openDanmakuSheet(tester);
+      final panel = find.byKey(const ValueKey('panel-danmaku'));
+      await tester.tap(find.descendant(of: panel, matching: find.byKey(const ValueKey('danmaku-tab-advanced'))));
       await tester.pumpAndSettle();
-      expect(_topDown(tester, expected), expected, reason: 'the tab');
+      await tester.ensureVisible(find.byKey(const ValueKey('danmaku-adv-toggle-chat-list')));
+      await tester.tap(find.byKey(const ValueKey('danmaku-adv-toggle-chat-list')));
+      await tester.pumpAndSettle();
+      const expected = ['列表文字大小', '行间距', '显示用户名'];
+      expect(_topDown(tester, expected), expected);
+      await tester.ensureVisible(find.text('紧密'));
       await tester.tap(find.text('紧密'));
       await _settle(tester);
       expect(room.services.store.settings.get(Settings.danmakuListLineSpacing), 'compact');
-
-      await tester.tap(
-        find.byWidgetPredicate((w) => w.key == const ValueKey('live-play-danmaku-settings') && w is! ListView),
-      );
-      await tester.pumpAndSettle();
-      final panel = find.byKey(const ValueKey('panel-danmaku'));
-      for (final text in expected) {
-        expect(
-          find.descendant(of: panel, matching: find.text(text)),
-          findsOneWidget,
-          reason: text,
-        );
-      }
       final spacing = find.descendant(of: panel, matching: find.byKey(const ValueKey('danmaku-list-spacing')));
-      expect(tester.widget<SegmentedButton<ChatSpacing>>(spacing).selected, {
-        ChatSpacing.compact,
-      }, reason: 'one setting, both places');
+      expect(tester.widget<SegmentedButton<ChatSpacing>>(spacing).selected, {ChatSpacing.compact});
       await _close(tester, room);
     });
   });
 
-  testWidgets('D07.2: "上舰和开会员进醒目留言" is on, after the gift rows, in the tab and the picture panel', (tester) async {
-    final room = await _pump(tester, height: 6000);
-    const expected = ['在聊天列表显示礼物', '只显示值钱的礼物', '礼物价值换算成元', '上舰和开会员进醒目留言'];
-    await tester.tap(_in('live-play-tabs', find.text('弹幕设置')));
-    await tester.pumpAndSettle();
-    expect(_topDown(tester, expected), expected, reason: 'the tab');
-    final tab = find.byKey(const ValueKey('danmaku-switch-membershipCards'));
-    expect(tester.widget<Switch>(tab).value, isTrue, reason: 'on by default (D-040)');
-    await tester.tap(tab);
-    await _settle(tester);
-    expect(room.services.store.settings.get(Settings.superChatIncludesMembership), isFalse);
-    await tester.tap(
-      find.byWidgetPredicate((w) => w.key == const ValueKey('live-play-danmaku-settings') && w is! ListView),
-    );
+  testWidgets('D07.2: "上舰和开会员进醒目留言" is on, after the gift rows, inside Tab 3 chat-list accordion', (tester) async {
+    final room = await _pump(tester, height: 1600);
+    await tester.tap(find.byKey(const ValueKey('chat-panel-danmaku-settings')));
     await tester.pumpAndSettle();
     final panel = find.byKey(const ValueKey('panel-danmaku'));
-    expect(find.descendant(of: panel, matching: find.text('上舰和开会员进醒目留言')), findsOneWidget);
-    final shown = find.descendant(of: panel, matching: find.byKey(const ValueKey('danmaku-switch-membershipCards')));
-    expect(tester.widget<Switch>(shown).value, isFalse, reason: 'one setting, both places');
+    await tester.tap(find.descendant(of: panel, matching: find.byKey(const ValueKey('danmaku-tab-advanced'))));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('danmaku-adv-toggle-chat-list')));
+    await tester.tap(find.byKey(const ValueKey('danmaku-adv-toggle-chat-list')));
+    await tester.pumpAndSettle();
+    const expected = ['在聊天列表显示礼物', '只显示值钱的礼物', '礼物价值换算成元', '上舰和开会员进醒目留言'];
+    expect(_topDown(tester, expected), expected);
+    final sw = find.descendant(of: panel, matching: find.byKey(const ValueKey('danmaku-switch-membershipCards')));
+    expect(tester.widget<Switch>(sw).value, isTrue, reason: 'on by default (D-040)');
+    await tester.ensureVisible(sw);
+    await tester.tap(sw);
+    await _settle(tester);
+    expect(room.services.store.settings.get(Settings.superChatIncludesMembership), isFalse);
+    expect(tester.widget<Switch>(sw).value, isFalse);
     await _close(tester, room);
   });
 
-  group('block list (c11-c16, E3, E4)', () {
+  group('block list (c11-c16, E3, E4, RM-083..086)', () {
     Future<LiveStore> host(WidgetTester tester) async {
       tester.view
         ..physicalSize = const Size(400, 2000)
@@ -544,11 +540,15 @@ void main() {
       return services.store;
     }
 
-    testWidgets('words first, then viewers, then the filters; empty sections say what goes there', (tester) async {
+    testWidgets('unified top card first, then keyword add and filters; similarity sliders auto-collapse', (
+      tester,
+    ) async {
       await host(tester);
-      expect(_topDown(tester, ['弹幕关键词屏蔽', '已屏蔽用户（0）', '平台弹幕过滤', '相似弹幕过滤']), [
-        '弹幕关键词屏蔽',
+      expect(_topDown(tester, ['标记用户', '已添加0个关键词', '已屏蔽用户（0）', '弹幕关键词屏蔽', '平台弹幕过滤', '相似弹幕过滤']), [
+        '标记用户',
+        '已添加0个关键词',
         '已屏蔽用户（0）',
+        '弹幕关键词屏蔽',
         '平台弹幕过滤',
         '相似弹幕过滤',
       ]);
@@ -563,9 +563,12 @@ void main() {
       expect(find.text('还没有屏蔽的用户；长按弹幕可屏蔽发送者'), findsOneWidget);
       await tester.tap(find.byType(DialogCancelButton));
       await _settle(tester);
-      // c16: the similarity sliders are greyed out while it is off.
+      // RM-086: dependent similarity sliders auto-collapse while the filter is off and appear when enabled.
+      expect(find.byKey(const ValueKey('danmaku-slider-similarityThreshold')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('danmaku-switch-similarity')));
+      await _settle(tester);
       final slider = tester.widget<Slider>(find.byKey(const ValueKey('danmaku-slider-similarityThreshold')));
-      expect(slider.onChanged, isNull);
+      expect(slider.onChanged, isNotNull);
     });
 
     testWidgets('add, a duplicate is said under the field and kept; remove with undo', (tester) async {

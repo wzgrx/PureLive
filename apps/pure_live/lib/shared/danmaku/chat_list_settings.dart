@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -95,7 +96,10 @@ List<Widget> danmakuListAndPipGroups() => [
 /// a change here applies to the rooms already open.
 class ChatListSettings extends ConsumerWidget {
   /// Creates the group.
-  const new({super.key});
+  const new({this.margin, super.key});
+
+  /// Optional outer margin passed to [PanelCard].
+  final EdgeInsetsGeometry? margin;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -106,24 +110,30 @@ class ChatListSettings extends ConsumerWidget {
     final spacing = ChatSpacing.of(watchSetting(ref, Settings.danmakuListLineSpacing));
     final gifts = watchSetting(ref, Settings.showChatGifts);
     return PanelCard(
+      margin: margin ?? const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
       children: [
-        SettingRow(
-          settingKey: 'listStyle',
-          title: i18n('danmaku_list_style'),
-          subtitle: i18n('danmaku_list_style_desc'),
-          trailing: const SizedBox.shrink(),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: SegmentedButton<ChatListStyle>(
-            key: const ValueKey('danmaku-list-style'),
-            segments: [
-              ButtonSegment(value: ChatListStyle.compact, label: Text(i18n('danmaku_list_style_compact'))),
-              ButtonSegment(value: ChatListStyle.card, label: Text(i18n('danmaku_list_style_card'))),
-            ],
-            selected: {listStyle},
-            onSelectionChanged: (selection) => set(Settings.danmakuListStyle, selection.first.name),
-          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SettingRow(
+              settingKey: 'listStyle',
+              title: i18n('danmaku_list_style'),
+              subtitle: i18n('danmaku_list_style_desc'),
+              trailing: const SizedBox.shrink(),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.sm),
+              child: SegmentedButton<ChatListStyle>(
+                key: const ValueKey('danmaku-list-style'),
+                segments: [
+                  ButtonSegment(value: ChatListStyle.compact, label: Text(i18n('danmaku_list_style_compact'))),
+                  ButtonSegment(value: ChatListStyle.card, label: Text(i18n('danmaku_list_style_card'))),
+                ],
+                selected: {listStyle},
+                onSelectionChanged: (selection) => set(Settings.danmakuListStyle, selection.first.name),
+              ),
+            ),
+          ],
         ),
         // A08.15: the text size and the spacing, under the look they change.
         SettingSliderRow(
@@ -139,22 +149,28 @@ class ChatListSettings extends ConsumerWidget {
             if (next != fontSize) set(Settings.danmakuListFontSize, next);
           },
         ),
-        SettingRow(
-          settingKey: 'listSpacing',
-          title: i18n('danmaku_list_spacing'),
-          subtitle: i18n('danmaku_list_spacing_desc'),
-          trailing: const SizedBox.shrink(),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: SegmentedButton<ChatSpacing>(
-            key: const ValueKey('danmaku-list-spacing'),
-            segments: [
-              for (final value in ChatSpacing.values) ButtonSegment(value: value, label: Text(i18n(value.labelKey))),
-            ],
-            selected: {spacing},
-            onSelectionChanged: (selection) => set(Settings.danmakuListLineSpacing, selection.first.name),
-          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SettingRow(
+              settingKey: 'listSpacing',
+              title: i18n('danmaku_list_spacing'),
+              subtitle: i18n('danmaku_list_spacing_desc'),
+              trailing: const SizedBox.shrink(),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.sm),
+              child: SegmentedButton<ChatSpacing>(
+                key: const ValueKey('danmaku-list-spacing'),
+                segments: [
+                  for (final value in ChatSpacing.values)
+                    ButtonSegment(value: value, label: Text(i18n(value.labelKey))),
+                ],
+                selected: {spacing},
+                onSelectionChanged: (selection) => set(Settings.danmakuListLineSpacing, selection.first.name),
+              ),
+            ),
+          ],
         ),
         // A08.10: names on or off, right under the look they change.
         SettingSwitchRow(

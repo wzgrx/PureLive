@@ -72,11 +72,11 @@ void main() {
     );
     await _settle(tester);
 
-    // The quality button: 原画 is "Source".
+    // The unified quality·line pill: 原画 is "Source".
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('live-play-quality')),
-        matching: find.text('${en['quality_name_original']}'),
+        matching: find.textContaining('${en['quality_name_original']}'),
       ),
       findsOneWidget,
     );

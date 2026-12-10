@@ -11,29 +11,29 @@ import 'package:pure_live/shared/rooms/room_live_alert.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
-/// Where a [FollowButton] sits, which decides its look.
+/// Where a [FollowButton] sits, selecting between standard surface tokens and
+/// translucent on-video dark tokens while keeping ONE unified pill grammar
+/// (PureLive v6.0 RM-049).
 enum FollowButtonPlace {
-  /// The room's app bar: "＋ 关注" filled with the theme colour, "✓ 已关注"
-  /// grey (docs/A-界面设计/A07-直播间界面/A07.1-竖屏普通布局, change 12).
+  /// The room's app bar.
   bar,
 
-  /// The room details: 3.x's heart; filled with the theme colour like the
-  /// bar's until followed, then tonal (A07.17 c6: one action, one look).
+  /// The room details sheet/panel.
   details,
 
-  /// The fullscreen bars: the bar's pill on the picture (3.x
-  /// `FavoriteButton`, U.2c change 6).
+  /// Over the dark video stage (Portrait-FS / Landscape-FS).
   video,
 }
 
 /// What the followed room's small menu chose.
 enum _FollowChoice { liveAlert, unfollow }
 
-/// Follow and unfollow (3.x `FavoriteFloatingButton`, `FavoriteButton`):
-/// unfollowing asks first in a small menu next to the button and then
-/// offers "撤销" (docs/A-界面设计/A07-直播间界面/A07.12-直播间子弹窗统一 c8); the state follows the store, so every button of
-/// the room (bar, details, fullscreen) shows the same and a change made
-/// elsewhere shows here; a spinner replaces the mark while saving.
+/// Follow and unfollow (RM-049): ONE unified `FollowPill` grammar across
+/// Portrait AppBar, Wide AppBar, Details sheet, and Fullscreen video
+/// (`surface: standard | onVideo`).
+///
+/// Unfollowing asks first in an [AppAnchoredMenu] (Forced-Dark when
+/// [place] == [FollowButtonPlace.video]) and then offers "撤销".
 class FollowButton extends ConsumerStatefulWidget {
   /// Creates the button for [room].
   const new({required this.room, this.latest, this.place = FollowButtonPlace.bar, this.compact = false, super.key});
@@ -48,7 +48,8 @@ class FollowButton extends ConsumerStatefulWidget {
   /// Where the button sits.
   final FollowButtonPlace place;
 
-  /// The bar's narrow form: the mark alone in a round button.
+  /// Compact icon-only form for very narrow bars (subtle 36 px circle inside a
+  /// 48 px touch target, never an oversized screaming circle).
   final bool compact;
 
   @override
@@ -78,20 +79,17 @@ class _FollowButtonState extends ConsumerState<FollowButton> {
     if (_pending || _asking) return;
     final room = widget.latest?.call() ?? widget.room;
     final store = ref.read(storeProvider);
+    final onVideo = widget.place == FollowButtonPlace.video;
     if (followed) {
-      // U.2a choice D: unfollowing asks first (no spinner while asking), in
-      // a small menu next to the button, which never covers the picture's
-      // middle (docs/A-界面设计/A07-直播间界面/A07.12-直播间子弹窗统一 c8, N3): who it is, then "取消关注" in
-      // red (B-15: the button says what it does).
-      // The room's own "开播提醒" sits above it (A09.13; Android).
       _asking = true;
       final _FollowChoice? chosen;
       final alertOn = roomLiveAlertOn(store.settings, room);
       try {
-        chosen = await showAppMenu<_FollowChoice>(
+        chosen = await AppAnchoredMenu.show<_FollowChoice>(
           context,
           title: '${room.displayNick(platformName(room.platform))} · ${platformName(room.platform)}',
-          preferAbove: widget.place == FollowButtonPlace.video,
+          preferAbove: onVideo,
+          onVideo: onVideo,
           entries: [
             if (liveAlertsAvailable)
               AppMenuEntry(
@@ -112,7 +110,7 @@ class _FollowButtonState extends ConsumerState<FollowButton> {
       } finally {
         _asking = false;
       }
-      if (chosen == null || !mounted) return;
+      if (!mounted || chosen == null) return;
       if (chosen == _FollowChoice.liveAlert) {
         await toggleRoomLiveAlert(context, store: store, room: room);
         return;
@@ -121,7 +119,6 @@ class _FollowButtonState extends ConsumerState<FollowButton> {
     setState(() => _pending = true);
     try {
       if (followed) {
-        // "已取消关注 X · 撤销" puts it back in its place (B-15).
         await unfollowRoom(context, store: store, room: room, confirmed: true);
       } else if (await store.follows.add(room)) {
         AppNavigator.toast(i18n('live_play_followed_toast'));
@@ -133,149 +130,120 @@ class _FollowButtonState extends ConsumerState<FollowButton> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => StreamBuilder<bool>(
-    stream: _followed,
-    builder: (context, snapshot) {
-      final followed = snapshot.data ?? false;
-      final onPressed = _pending || !snapshot.hasData ? null : () => unawaited(_toggle(followed));
-      return switch (widget.place) {
-        FollowButtonPlace.bar => _bar(context, followed: followed, known: snapshot.hasData, onPressed: onPressed),
-        FollowButtonPlace.details => _details(followed: followed, onPressed: onPressed),
-        FollowButtonPlace.video => _video(context, followed: followed, onPressed: onPressed),
-      };
-    },
-  );
-
-  Widget _mark(IconData icon, Color color, {double size = 18}) => _pending
+  Widget _mark(IconData icon, Color color, {double size = 16}) => _pending
       ? SizedBox.square(
-          dimension: size - 2,
+          dimension: size,
           child: CircularProgressIndicator(strokeWidth: 2, color: color),
         )
       : Icon(icon, size: size, color: color);
 
-  Widget _bar(BuildContext context, {required bool followed, required bool known, required VoidCallback? onPressed}) {
+  Key get _key => switch (widget.place) {
+    FollowButtonPlace.bar => const ValueKey('live-play-follow'),
+    FollowButtonPlace.details => const ValueKey('live-play-details-follow'),
+    FollowButtonPlace.video => const ValueKey('live-play-video-follow'),
+  };
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<bool>(
+    stream: _followed,
+    builder: (context, snapshot) {
+      final known = snapshot.hasData;
+      final followed = snapshot.data ?? false;
+      final onPressed = known && !_pending ? () => unawaited(_toggle(followed)) : null;
+      return _pill(context, followed: followed, onPressed: onPressed);
+    },
+  );
+
+  /// Unified FollowPill across bar, details, and video surfaces (RM-049).
+  Widget _pill(BuildContext context, {required bool followed, required VoidCallback? onPressed}) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
+    final onVideo = widget.place == FollowButtonPlace.video;
+    final icon = followed ? AppIcons.followedHeart : AppIcons.followHeart;
     final label = i18n(followed ? 'followed' : 'follow');
-    if (!known) {
-      // The store has not answered yet: a quiet placeholder of the button's
-      // size instead of a button that may flip (E2).
-      return Padding(
-        key: const ValueKey('live-play-follow-placeholder'),
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: SizedBox(
-          width: widget.compact ? 40 : 76,
-          height: widget.compact ? 40 : 36,
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(20)),
+    final tooltip = i18n(followed ? 'unfollow' : 'follow');
+
+    final Color background;
+    final Color foreground;
+    final Color? borderColor;
+    if (onVideo) {
+      background = followed ? OnVideoColors.followChip : tokens.live.withValues(alpha: 0.90);
+      foreground = OnVideoColors.foreground;
+      borderColor = followed ? OnVideoColors.borderSubtle : null;
+    } else {
+      background = followed ? tokens.surface2 : tokens.brandSoft;
+      final brandInk = theme.brightness == Brightness.dark
+          ? Color.lerp(scheme.primary, tokens.ink, 0.28)!
+          : scheme.primary;
+      foreground = followed ? tokens.inkSecondary : brandInk;
+      borderColor = followed ? tokens.borderSubtle : scheme.primary.withValues(alpha: 0.28);
+    }
+
+    if (widget.compact) {
+      return Tooltip(
+        message: tooltip,
+        child: FocusRing(
+          borderRadius: AppRadii.pill,
+          child: InkWell(
+            key: _key,
+            customBorder: const CircleBorder(),
+            onTap: onPressed,
+            child: SizedBox.square(
+              dimension: kMinInteractiveDimension,
+              child: Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: background,
+                    shape: BoxShape.circle,
+                    border: borderColor != null ? Border.all(color: borderColor) : null,
+                  ),
+                  child: SizedBox.square(dimension: 34, child: Center(child: _mark(icon, foreground, size: 17))),
+                ),
+              ),
+            ),
           ),
         ),
       );
     }
-    final background = followed ? scheme.surfaceContainerHighest : scheme.primary;
-    final foreground = followed ? scheme.onSurfaceVariant : scheme.onPrimary;
-    final icon = followed ? AppIcons.followed : AppIcons.follow;
-    if (widget.compact) {
-      return IconButton.filled(
-        key: const ValueKey('live-play-follow'),
-        tooltip: label,
-        style: IconButton.styleFrom(backgroundColor: background, foregroundColor: foreground),
-        onPressed: onPressed,
-        icon: _mark(icon, foreground),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: FilledButton.icon(
-        key: const ValueKey('live-play-follow'),
-        style: FilledButton.styleFrom(
-          backgroundColor: background,
-          foregroundColor: foreground,
-          disabledBackgroundColor: background,
-          disabledForegroundColor: foreground,
-          minimumSize: const Size(0, 36),
-          tapTargetSize: MaterialTapTargetSize.padded,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          shape: const StadiumBorder(),
-          textStyle: theme.textTheme.labelLarge?.emphasis,
-        ),
-        onPressed: onPressed,
-        icon: _mark(icon, foreground),
-        label: Text(label, maxLines: 1),
-      ),
-    );
-  }
 
-  Widget _details({required bool followed, required VoidCallback? onPressed}) {
-    final scheme = Theme.of(context).colorScheme;
-    final background = followed ? scheme.secondaryContainer : scheme.primary;
-    final foreground = followed ? scheme.onSecondaryContainer : scheme.onPrimary;
-    return FilledButton.icon(
-      key: const ValueKey('live-play-details-follow'),
-      style: FilledButton.styleFrom(
-        backgroundColor: background,
-        foregroundColor: foreground,
-        disabledBackgroundColor: background,
-        disabledForegroundColor: foreground,
-        shape: const StadiumBorder(),
-      ),
-      onPressed: onPressed,
-      icon: _mark(followed ? AppIcons.followedHeart : AppIcons.followHeart, foreground),
-      label: Text(i18n(followed ? 'followed' : 'follow')),
-    );
-  }
-
-  /// The fullscreen bars' pill (docs/A-界面设计/A07-直播间界面/A07.4-横屏全屏 change 6, U.2b change
-  /// 6): the bar's look on the picture, "✓ 已关注" on a light chip, "＋ 关注"
-  /// filled with the theme colour; 32 high, 48 to touch.
-  Widget _video(BuildContext context, {required bool followed, required VoidCallback? onPressed}) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final background = followed ? OnVideoColors.followChip : scheme.primary;
-    final foreground = followed ? OnVideoColors.foreground : scheme.onPrimary;
-    if (widget.compact) {
-      return IconButton.filled(
-        key: const ValueKey('live-play-video-follow'),
-        tooltip: i18n(followed ? 'unfollow' : 'follow'),
-        style: IconButton.styleFrom(
-          backgroundColor: background,
-          foregroundColor: foreground,
-          minimumSize: const Size.square(kMinInteractiveDimension),
-        ),
-        onPressed: onPressed,
-        icon: _mark(followed ? AppIcons.followed : AppIcons.follow, foreground),
-      );
-    }
+    final height = onVideo ? 32.0 : 34.0;
     return Tooltip(
-      message: i18n(followed ? 'unfollow' : 'follow'),
-      child: InkWell(
-        key: const ValueKey('live-play-video-follow'),
-        customBorder: const StadiumBorder(),
-        onTap: onPressed,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: kMinInteractiveDimension, minHeight: kMinInteractiveDimension),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Center(
-              widthFactor: 1,
-              child: DecoratedBox(
-                decoration: ShapeDecoration(color: background, shape: const StadiumBorder()),
-                child: SizedBox(
-                  height: 32,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 9, right: 12),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _mark(followed ? AppIcons.followed : AppIcons.follow, foreground, size: 16),
-                        const SizedBox(width: 3),
-                        Text(
-                          i18n(followed ? 'followed' : 'follow'),
-                          maxLines: 1,
-                          style: theme.textTheme.labelLarge?.emphasis.copyWith(fontSize: 13, color: foreground),
-                        ),
-                      ],
+      message: tooltip,
+      child: FocusRing(
+        borderRadius: AppRadii.pill,
+        child: InkWell(
+          key: _key,
+          customBorder: const StadiumBorder(),
+          onTap: onPressed,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: kMinInteractiveDimension, minHeight: kMinInteractiveDimension),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Center(
+                widthFactor: 1,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: background,
+                    borderRadius: AppRadii.pill,
+                    border: borderColor != null ? Border.all(color: borderColor) : null,
+                  ),
+                  child: SizedBox(
+                    height: height,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _mark(icon, foreground, size: 15),
+                          const SizedBox(width: 5),
+                          Text(
+                            label,
+                            maxLines: 1,
+                            style: theme.textTheme.labelLarge?.emphasis.copyWith(color: foreground),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

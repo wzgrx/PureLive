@@ -109,9 +109,9 @@ class LocalGiftFlyerLine extends StatelessWidget {
     if (gift == null || profile == null) return const SizedBox.shrink();
     final color = Color.fromARGB(255, gift.color.r, gift.color.g, gift.color.b);
     final theme = Theme.of(context);
-    final text = theme.textTheme.titleMedium?.copyWith(
+    final text = theme.textTheme.titleMedium?.emphasis.copyWith(
       fontSize: 15,
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w600,
       height: 1.3,
       color: OnVideoColors.foreground,
       shadows: OnVideoColors.shadows,
@@ -143,9 +143,9 @@ class LocalGiftFlyerLine extends StatelessWidget {
             child: Text(
               '×${gift.count}',
               key: const ValueKey('local-gift-flyer-count'),
-              style: theme.textTheme.titleLarge?.tabular.copyWith(
+              style: theme.textTheme.titleLarge?.emphasis.tabular.copyWith(
                 fontSize: 18,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w600,
                 height: 1.2,
                 color: OnVideoColors.foreground,
                 shadows: OnVideoColors.shadows,

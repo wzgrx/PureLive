@@ -184,9 +184,9 @@ class _RoomDetailsPanelState extends State<RoomDetailsPanel> with SingleTickerPr
       child: Column(
         children: [
           const Divider(height: 1),
-          // The handle (research S7): a 48 high row to catch, the 32 × 4
-          // bar in it; a screen reader taps it to fold the details, as
-          // Material's bottom sheet handle.
+          // RM-011: 48 px drag-to-close handle bar with grip pill + explicit ✕
+          // close button so desktop/mouse and touch users both have a clear
+          // close affordance while meeting A03.3 c4's 48 px handle height.
           Semantics(
             key: const ValueKey('live-play-details-handle'),
             container: true,
@@ -200,15 +200,44 @@ class _RoomDetailsPanelState extends State<RoomDetailsPanel> with SingleTickerPr
               onVerticalDragCancel: () => _released(DragEndDetails(primaryVelocity: 0)),
               child: SizedBox(
                 height: kMinInteractiveDimension,
-                child: Center(
-                  child: SizedBox(
-                    key: const ValueKey('live-play-details-grip'),
-                    width: 32,
-                    height: 4,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(color: scheme.outlineVariant, borderRadius: BorderRadius.circular(2)),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned(
+                      top: 4,
+                      child: SizedBox(
+                        key: const ValueKey('live-play-details-grip'),
+                        width: 32,
+                        height: 4,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(color: scheme.outlineVariant, borderRadius: AppRadii.pill),
+                        ),
+                      ),
                     ),
-                  ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: AppSpacing.md, right: AppSpacing.xxs),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: ExcludeSemantics(
+                              child: Text(
+                                i18n('live_play_room_details'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleSmall?.emphasis,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            key: const ValueKey('live-play-details-close'),
+                            tooltip: i18n('close'),
+                            onPressed: _close,
+                            icon: const Icon(AppIcons.close, size: 20),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -260,18 +289,18 @@ class _Content extends StatelessWidget {
     final external = externalRoomTarget(room);
     return ListView(
       key: const ValueKey('live-play-details-list'),
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.xs, AppSpacing.md, AppSpacing.md),
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
         _Streamer(controller: controller),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.xs),
         _State(controller: controller),
         if (title.isNotEmpty) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             title,
             key: const ValueKey('live-play-details-title'),
-            maxLines: 3,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleMedium?.emphasis,
           ),
@@ -415,35 +444,43 @@ class _StreamerState extends State<_Streamer> {
                         borderRadius: BorderRadius.circular(6),
                         onTap: room.platform == SiteIds.iptv ? null : () => unawaited(_openArea(room)),
                         // One text with its mark, cut short as a whole in a
-                        // narrow column (a phone held sideways, A07.17 c2).
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(text: platformAreaName(room.platform, area)),
-                              if (_finding)
-                                WidgetSpan(
-                                  alignment: PlaceholderAlignment.middle,
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(left: 4),
-                                    child: SizedBox.square(
-                                      dimension: 12,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 1.6,
-                                        color: scheme.onSurfaceVariant,
+                        // narrow column (a phone held sideways, A07.17 c2),
+                        // with a 48 px minimum tap height for accessibility.
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            widthFactor: 1,
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(text: platformAreaName(room.platform, area)),
+                                  if (_finding)
+                                    WidgetSpan(
+                                      alignment: PlaceholderAlignment.middle,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(left: 4),
+                                        child: SizedBox.square(
+                                          dimension: 12,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 1.6,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ),
                                       ),
+                                    )
+                                  else if (room.platform != SiteIds.iptv)
+                                    WidgetSpan(
+                                      alignment: PlaceholderAlignment.middle,
+                                      child: Icon(AppIcons.forward, size: 16, color: scheme.onSurfaceVariant),
                                     ),
-                                  ),
-                                )
-                              else if (room.platform != SiteIds.iptv)
-                                WidgetSpan(
-                                  alignment: PlaceholderAlignment.middle,
-                                  child: Icon(AppIcons.forward, size: 16, color: scheme.onSurfaceVariant),
-                                ),
-                            ],
+                                ],
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: secondary,
+                            ),
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: secondary,
                         ),
                       ),
                     ),

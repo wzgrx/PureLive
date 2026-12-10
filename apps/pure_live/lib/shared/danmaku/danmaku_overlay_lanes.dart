@@ -13,7 +13,7 @@ extension _DanmakuLanes on DanmakuOverlayState {
     // out once, then handed to every place.
     final look = widget.look;
     final lane = look.lane;
-    final top = look.topMargin.clamp(0, _size.height).toDouble();
+    final top = math.max(look.topMargin, widget.topClearance).clamp(0, _size.height).toDouble();
     final usable = (_size.height * look.area.clamp(0, 1)).clamp(0, _size.height - top - look.bottomMargin).toDouble();
     final lanes = (usable / lane).floor();
     // The top lanes held by standing gifts or top-fixed remote messages.
@@ -309,7 +309,7 @@ extension _DanmakuLanes on DanmakuOverlayState {
     final height = style.fontSize * 1.4;
     final now = _free;
     final width = _size.width;
-    final top = look.topMargin.clamp(0, _size.height).toDouble();
+    final top = math.max(look.topMargin, widget.topClearance).clamp(0, _size.height).toDouble();
     final lanes = ((_size.height - top - look.bottomMargin) / height).floor().clamp(1, 1 << 20);
     final fixed = style.placement == LiveMessagePlacement.scroll ? null : style.placement;
     // The first free lane from its edge; the first one when all are taken.

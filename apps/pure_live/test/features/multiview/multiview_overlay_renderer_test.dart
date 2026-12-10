@@ -409,4 +409,114 @@ void main() {
       },
     );
   }
+
+  testWidgets('A07.51 circular cell paints outer anti-aliased ring outside ClipPath and shows docked bottom pill', (
+    tester,
+  ) async {
+    await tester.runAsync(loadStrings);
+    final services = (await tester.runAsync(testServices))!;
+    final site = RoomsSite();
+    final controller = MultiviewController(
+      store: services.store,
+      siteOf: (_) => site,
+      persistSession: false,
+      maxCells: 4,
+      newSession: ({config}) => fakeSession(FakeEngine()),
+      danmakuFor: (_) => FakeDanmaku(),
+      danmakuSupports: (_) => false,
+    );
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+      controller.dispose();
+      await tester.runAsync(services.close);
+    });
+    await tester.runAsync(() async {
+      await controller.assign(0, pickRoom('main'));
+      await controller.assign(1, pickRoom('aux'));
+    });
+
+    Widget buildWall({required bool showBadge, required bool auxAudible}) {
+      final projection = MultiviewOverlayProjection(
+        mainCellId: controller.cells[0].id,
+        mainIndex: 0,
+        auxiliaries: [
+          MultiviewOverlayPlacement(
+            slotIndex: 0,
+            cellId: controller.cells[1].id,
+            cellIndex: 1,
+            anchor: MultiviewOverlayAnchor.topRight,
+            style: MultiviewOverlayStyle(
+              shape: MultiviewOverlayShape.circle,
+              borderEnabled: true,
+              borderWidth: 2,
+              showBadge: showBadge,
+            ),
+          ),
+        ],
+        parkedCellIds: const {},
+        revision: showBadge ? 1 : 2,
+      );
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          body: SizedBox(
+            width: 480,
+            height: 270,
+            child: MultiviewWall(
+              layout: MultiviewLayout.quad,
+              count: 2,
+              focused: 0,
+              padding: 0,
+              gap: 0,
+              overlayProjection: projection,
+              isCellAudible: (i) => auxAudible ? i == 1 : i == 0,
+              onOffscreen: (_) {},
+              cellBuilder: (index, {required large, required nameInset}) => MultiviewCellView(
+                key: ValueKey('ring-cell-$index'),
+                cell: controller.cells[index],
+                nameInset: nameInset,
+                position: index + 1,
+                audible: auxAudible ? index == 1 : index == 0,
+                pickTarget: false,
+                keepScreenOn: false,
+                onTap: () {},
+                onLongPress: null,
+                onRetry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(buildWall(showBadge: true, auxAudible: true));
+    await tester.pump();
+    // Single merged outer audio ring sits OUTSIDE ClipPath (not a descendant of ClipPath).
+    final outerRing = find.byKey(const ValueKey('multiview-audio-outline'));
+    expect(outerRing, findsOneWidget);
+    expect(
+      find.ancestor(of: outerRing, matching: find.byType(ClipPath)),
+      findsNothing,
+      reason: 'A07.51 outer anti-aliased ring must paint outside ClipPath',
+    );
+    // Docked bottom-arc pill identifies cell number and audio source.
+    final pill = find.byKey(const ValueKey('multiview-circle-pill-2'));
+    expect(pill, findsOneWidget);
+    expect(find.descendant(of: pill, matching: find.text('2')), findsOneWidget);
+    expect(find.descendant(of: pill, matching: find.byKey(const ValueKey('multiview-audio-badge'))), findsOneWidget);
+
+    // Non-audible circular cell paints user border outside ClipPath and hides audio icon on pill.
+    await tester.pumpWidget(buildWall(showBadge: true, auxAudible: false));
+    await tester.pump();
+    final userBorder = find.byKey(const ValueKey('multiview-overlay-border'));
+    expect(userBorder, findsOneWidget);
+    expect(find.ancestor(of: userBorder, matching: find.byType(ClipPath)), findsNothing);
+    expect(find.descendant(of: pill, matching: find.byKey(const ValueKey('multiview-audio-badge'))), findsNothing);
+
+    // Toggling showBadge off hides the circular pill cleanly.
+    await tester.pumpWidget(buildWall(showBadge: false, auxAudible: false));
+    await tester.pump();
+    expect(pill, findsNothing);
+  });
 }

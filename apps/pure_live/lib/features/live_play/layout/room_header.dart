@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
@@ -9,6 +10,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/buttons/follow_button.dart';
 import 'package:pure_live/features/live_play/buttons/record_button.dart';
 import 'package:pure_live/features/live_play/buttons/room_menu_button.dart';
+import 'package:pure_live/features/live_play/layout/room_info_bar.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -29,7 +31,10 @@ class RoomHeader extends ConsumerStatefulWidget {
     required this.controller,
     required this.onDetails,
     this.compactPortrait = false,
+    this.showAudience = true,
+    this.showClock = false,
     this.orientation,
+    this.extraAction,
     super.key,
   });
 
@@ -39,11 +44,21 @@ class RoomHeader extends ConsumerStatefulWidget {
   /// Opens or closes the room details.
   final VoidCallback onDetails;
 
-  /// Mobile portrait keeps only icon follow and the existing room menu.
+  /// Mobile portrait keeps the record action in the room menu.
   final bool compactPortrait;
+
+  /// Shows compact audience heat & details chevron inline in the AppBar
+  /// (retiring the redundant 48 px below-video strip, RM-005 / RM-010).
+  final bool showAudience;
+
+  /// Shows on-air duration beside audience in wide desktop headers (Sheet 07).
+  final bool showClock;
 
   /// Original per-room choices moved into the compact menu.
   final RoomOrientationChoice? orientation;
+
+  /// Optional extra leading action (e.g. wide-layout replay catalog button).
+  final Widget? extraAction;
 
   @override
   ConsumerState<RoomHeader> createState() => _RoomHeaderState();
@@ -92,14 +107,13 @@ class _RoomHeaderState extends ConsumerState<RoomHeader> {
       selector: () => (controller.isArchive, controller.archiveSelection?.room != null),
       builder: (context, _, _) => LayoutBuilder(
         builder: (context, constraints) {
-          final follow = widget.compactPortrait ? kMinInteractiveDimension : _pillWidth(context, i18n('followed'));
+          final follow = _pillWidth(context, i18n('followed'));
           final record = widget.compactPortrait || !recordable
               ? 0.0
               : autoRecordOn(task) && !task!.status.isActive
               ? _pillWidth(context, i18n('live_play_auto_record'))
               : kMinInteractiveDimension;
           final compact =
-              widget.compactPortrait ||
               constraints.maxWidth - follow - record - kMinInteractiveDimension - 4 < roomHeaderTitleMinWidth;
           return Row(
             children: [
@@ -107,9 +121,12 @@ class _RoomHeaderState extends ConsumerState<RoomHeader> {
                 child: RoomTitle(
                   controller: controller,
                   onTap: widget.onDetails,
-                  showLiveTitle: widget.compactPortrait && !iptv,
+                  showLiveTitle: !iptv,
+                  showAudience: widget.showAudience && !iptv && !controller.isArchive,
+                  showClock: widget.showClock && !iptv && !controller.isArchive,
                 ),
               ),
+              ?widget.extraAction,
               // Rebuilt when the room changes identity, not for every chat
               // message; a tap reads the room as it is then.
               if (!controller.isArchive || controller.archiveSelection?.room != null)
@@ -153,7 +170,14 @@ class _RoomHeaderState extends ConsumerState<RoomHeader> {
 /// without a name (E2).
 class RoomTitle extends StatelessWidget {
   /// Creates the title.
-  const new({required this.controller, this.onTap, this.showLiveTitle = false, super.key});
+  const new({
+    required this.controller,
+    this.onTap,
+    this.showLiveTitle = true,
+    this.showAudience = false,
+    this.showClock = false,
+    super.key,
+  });
 
   /// The room.
   final LiveRoomController controller;
@@ -161,103 +185,192 @@ class RoomTitle extends StatelessWidget {
   /// Opens the room details.
   final VoidCallback? onTap;
 
-  /// Compact mobile portrait owns the one visible room-topic title.
+  /// Canonical room-topic title on line 1 across Portrait & Wide (RM-007).
   final bool showLiveTitle;
 
+  /// Shows compact audience heat & details cue inline in subtitle (RM-010).
+  final bool showAudience;
+
+  /// Shows compact on-air duration beside audience in wide headers (RM-005).
+  final bool showClock;
+
   @override
-  Widget build(BuildContext context) => ListenableSelector<(String, String, String, String, bool, String)>(
-    listenable: controller,
-    selector: () {
-      final room = controller.room;
-      return (
-        room.nick.trim(),
-        room.avatar,
-        room.platform,
-        roomAreaShown(room.platform, room.area),
-        controller.stage == RoomStage.loading,
-        room.title.trim(),
-      );
-    },
-    builder: (context, value, _) {
-      final (nick, avatar, platform, area, loading, title) = value;
-      final theme = Theme.of(context);
-      final scheme = theme.colorScheme;
-      final platformLabel = platformName(platform);
-      final primary = showLiveTitle && title.isNotEmpty ? title : (nick.isEmpty ? platformLabel : nick);
-      final secondary = [
-        if (showLiveTitle && title.isNotEmpty && nick.isNotEmpty && nick != title) nick,
-        platformLabel,
-        if (area.isNotEmpty) platformAreaName(platform, area),
-      ].join(' · ');
-      final placeholder = nick.isEmpty && loading;
-      // One stop for a screen reader (A05.1): the names and what a tap
-      // opens; the avatar inside (32, the keyboard's stop) does the same.
-      return Semantics(
-        container: true,
-        tooltip: onTap == null ? null : i18n('live_play_room_details'),
-        child: InkWell(
-          key: const ValueKey('live-play-title'),
-          onTap: onTap,
-          // The avatar is the keyboard's stop for the details (B09 c9); the
-          // names around it are more room for a finger.
-          canRequestFocus: false,
-          borderRadius: BorderRadius.circular(12),
-          // At least 48 to tap (A05.1): the two lines and the padding make 47.
-          child: Container(
-            constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(
-              children: [
-                // B09 c9 (U.1c c9): the tappable avatar darkens under the
-                // pointer and when pressed, and draws the keyboard frame.
-                ExcludeSemantics(
-                  child: CommonAvatar(
-                    key: const ValueKey('live-play-avatar'),
-                    avatarUrl: avatar,
-                    radius: 16,
-                    fallbackName: nick.isEmpty ? platformLabel : nick,
-                    onTap: onTap,
-                    tooltip: onTap == null ? null : i18n('live_play_room_details'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: placeholder
-                      ? const Column(
-                          key: ValueKey('live-play-title-placeholder'),
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SkeletonBar(width: 72, height: 14),
-                            SizedBox(height: 6),
-                            SkeletonBar(width: 112, height: 10),
-                          ],
-                        )
-                      : Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              primary,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.emphasis,
+  Widget build(BuildContext context) =>
+      ListenableSelector<(String, String, String, String, bool, String, RoomStage, String?, String?, bool)>(
+        listenable: controller,
+        selector: () {
+          final room = controller.room;
+          return (
+            room.nick.trim(),
+            room.avatar,
+            room.platform,
+            roomAreaShown(room.platform, room.area),
+            controller.stage == RoomStage.loading,
+            room.title.trim(),
+            controller.stage,
+            offlineMark(controller.stage, room),
+            room.isRestricted && room.isLiveNow ? restrictionLabel(room.effectiveRestriction) : null,
+            room.isRecord,
+          );
+        },
+        builder: (context, value, _) {
+          final (nick, avatar, platform, area, loading, title, stage, offline, restriction, replay) = value;
+          final theme = Theme.of(context);
+          final scheme = theme.colorScheme;
+          final platformLabel = platformName(platform);
+          final primary = showLiveTitle && title.isNotEmpty ? title : (nick.isEmpty ? platformLabel : nick);
+          final secondary = [
+            if (showLiveTitle && title.isNotEmpty && nick.isNotEmpty && nick != title) nick,
+            platformLabel,
+            if (area.isNotEmpty) platformAreaName(platform, area),
+          ].join(' · ');
+          final placeholder = nick.isEmpty && loading;
+          final showStats = showAudience && stage != RoomStage.offline && stage != RoomStage.failed;
+          // One stop for a screen reader (A05.1): the names and what a tap
+          // opens; the avatar inside (32, the keyboard's stop) does the same.
+          return Semantics(
+            container: true,
+            tooltip: onTap == null ? null : i18n('live_play_room_details'),
+            child: InkWell(
+              key: const ValueKey('live-play-title'),
+              onTap: onTap,
+              // The avatar is the keyboard's stop for the details (B09 c9); the
+              // names around it are more room for a finger.
+              canRequestFocus: false,
+              borderRadius: AppRadii.md,
+              // At least 48 to tap (A05.1): the two lines and the padding make 47.
+              child: Container(
+                key: const ValueKey('live-play-info'),
+                constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    // B09 c9 (U.1c c9): the tappable avatar darkens under the
+                    // pointer and when pressed, and draws the keyboard frame.
+                    ExcludeSemantics(
+                      child: CommonAvatar(
+                        key: const ValueKey('live-play-avatar'),
+                        avatarUrl: avatar,
+                        radius: 16,
+                        fallbackName: nick.isEmpty ? platformLabel : nick,
+                        onTap: onTap,
+                        tooltip: onTap == null ? null : i18n('live_play_room_details'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: placeholder
+                          ? const Column(
+                              key: ValueKey('live-play-title-placeholder'),
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SkeletonBar(width: 72, height: 14),
+                                SizedBox(height: 6),
+                                SkeletonBar(width: 112, height: 10),
+                              ],
+                            )
+                          : Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    if (replay) ...[
+                                      _HeaderTag(text: i18n('replay'), color: scheme.tertiary),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    if (offline != null) ...[
+                                      _HeaderTag(
+                                        key: const ValueKey('live-play-offline-tag'),
+                                        text: offline,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    if (restriction != null) ...[
+                                      _HeaderTag(
+                                        key: const ValueKey('live-play-restriction-tag'),
+                                        text: restriction,
+                                        color: scheme.tertiary,
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    Expanded(
+                                      child: Text(
+                                        primary,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleMedium?.emphasis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                LayoutBuilder(
+                                  builder: (context, box) {
+                                    final scale = MediaQuery.textScalerOf(context).scale(1);
+                                    final inlineStats =
+                                        showStats && scale <= 1.35 && box.maxWidth >= (showClock ? 240 : 140);
+                                    return Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            secondary,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall?.regular.copyWith(
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ),
+                                        if (inlineStats)
+                                          Flexible(
+                                            child: ConstrainedBox(
+                                              constraints: BoxConstraints(
+                                                maxWidth: math.min(showClock ? 216 : 120, box.maxWidth * 0.48),
+                                              ),
+                                              child: AudienceStrip(
+                                                controller: controller,
+                                                showClock: showClock,
+                                                leadingSeparator: ' · ',
+                                              ),
+                                            ),
+                                          ),
+                                        if (onTap != null)
+                                          Padding(
+                                            padding: const EdgeInsetsDirectional.only(start: 2),
+                                            child: Icon(AppIcons.dropDown, size: 14, color: scheme.onSurfaceVariant),
+                                          ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              ],
                             ),
-                            Text(
-                              secondary,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.regular.copyWith(color: scheme.onSurfaceVariant),
-                            ),
-                          ],
-                        ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       );
-    },
+}
+
+/// Compact status badge inside [RoomTitle] (offline / replay / restriction).
+class _HeaderTag extends StatelessWidget {
+  const new({required this.text, required this.color, super.key});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: AppRadii.xs),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      child: Text(text, maxLines: 1, style: Theme.of(context).textTheme.labelSmall?.emphasis.copyWith(color: color)),
+    ),
   );
 }
 

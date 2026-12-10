@@ -258,7 +258,7 @@ class _RoomStreamPanelState extends State<RoomStreamPanel> {
   Widget _qualities(BuildContext context) {
     final qualities = _room.qualities;
     return ListView(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
       children: [
         if (_busy) const LinearProgressIndicator(key: ValueKey('stream-panel-busy'), minHeight: 2),
         ?_errorLine(context),
@@ -266,20 +266,24 @@ class _RoomStreamPanelState extends State<RoomStreamPanel> {
           Padding(padding: const EdgeInsets.all(20), child: Text(i18n('toolbox_quality_failed')))
         else ...[
           PanelGroupTitle(i18n('toolbox_select_quality')),
-          for (final (index, quality) in qualities.indexed)
-            if (!_room.isArchive || index == _room.qualityIndex)
-              DialogOptionRow(
-                key: ValueKey('stream-quality-$index'),
-                label: platformQualityLabel(quality),
-                description: _playingQuality(index) ? i18n('now_playing') : null,
-                selected: _playingQuality(index),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                trailing: _busy && _quality == index
-                    ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                    : null,
-                enabled: !_busy,
-                onTap: () => unawaited(_resolve(index)),
-              ),
+          PanelCard(
+            children: [
+              for (final (index, quality) in qualities.indexed)
+                if (!_room.isArchive || index == _room.qualityIndex)
+                  DialogOptionRow(
+                    key: ValueKey('stream-quality-$index'),
+                    label: platformQualityLabel(quality),
+                    description: _playingQuality(index) ? i18n('now_playing') : null,
+                    selected: _playingQuality(index),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                    trailing: _busy && _quality == index
+                        ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        : null,
+                    enabled: !_busy,
+                    onTap: () => unawaited(_resolve(index)),
+                  ),
+            ],
+          ),
         ],
       ],
     );
@@ -301,7 +305,7 @@ class _RoomStreamPanelState extends State<RoomStreamPanel> {
     }
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
       children: [
         ?_errorLine(context),
         PanelGroupTitle(
@@ -309,16 +313,20 @@ class _RoomStreamPanelState extends State<RoomStreamPanel> {
               ? i18n('toolbox_select_line')
               : i18n('live_play_stream_lines', args: {'quality': _qualityName}),
         ),
-        for (final (index, url) in urls.indexed)
-          DialogOptionRow(
-            key: ValueKey('stream-line-$index'),
-            label: _lineName(index),
-            description: description(index, url),
-            descriptionMaxLines: 1,
-            selected: index == playing,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            onTap: () => unawaited(_pick(index)),
-          ),
+        PanelCard(
+          children: [
+            for (final (index, url) in urls.indexed)
+              DialogOptionRow(
+                key: ValueKey('stream-line-$index'),
+                label: _lineName(index),
+                description: description(index, url),
+                descriptionMaxLines: 1,
+                selected: index == playing,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                onTap: () => unawaited(_pick(index)),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -445,20 +453,25 @@ class _CastDevicesState extends State<CastDevices> {
               style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
             ),
           ),
-        for (final device in state.devices)
-          DialogOptionRow(
-            key: ValueKey('cast-device-${device.id}'),
-            leading: Icon(AppIcons.castDevice, color: scheme.onSurfaceVariant),
-            label: device.name.trim().isEmpty ? i18n('dlna_unknown_device') : device.name,
-            description: device.address,
-            descriptionMaxLines: 1,
-            selected: state.selectedDeviceId == device.id && state.castingDeviceId != device.id,
-            enabled: !state.busy,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            trailing: state.castingDeviceId == device.id
-                ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : null,
-            onTap: () => unawaited(_cast.castToDevice(device.id)),
+        if (state.devices.isNotEmpty)
+          PanelCard(
+            children: [
+              for (final device in state.devices)
+                DialogOptionRow(
+                  key: ValueKey('cast-device-${device.id}'),
+                  leading: Icon(AppIcons.castDevice, color: scheme.onSurfaceVariant),
+                  label: device.name.trim().isEmpty ? i18n('dlna_unknown_device') : device.name,
+                  description: device.address,
+                  descriptionMaxLines: 1,
+                  selected: state.selectedDeviceId == device.id && state.castingDeviceId != device.id,
+                  enabled: !state.busy,
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                  trailing: state.castingDeviceId == device.id
+                      ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : null,
+                  onTap: () => unawaited(_cast.castToDevice(device.id)),
+                ),
+            ],
           ),
         if (message != null)
           Padding(

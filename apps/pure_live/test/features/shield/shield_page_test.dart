@@ -85,12 +85,23 @@ Future<void> _closeManager(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('one page: "弹幕屏蔽", keywords, users, the platform and similarity filters (c2, c5)', (tester) async {
+  testWidgets('one page: "弹幕屏蔽", unified top card, keywords, platform and similarity filters (RM-083..086)', (
+    tester,
+  ) async {
     await _pump(tester, size: const Size(393, 2000));
     expect(find.text('弹幕屏蔽'), findsOneWidget);
     expect(find.byType(TabBar), findsNothing);
-    final order = ['弹幕关键词屏蔽', '已屏蔽用户（0）', '平台弹幕过滤', '相似弹幕过滤'];
+    // Unified top management card sits above quick-add keywords and filters; uses vector star icon (no raw ★).
+    final order = ['标记用户', '已添加0个关键词', '已屏蔽用户（0）', '弹幕关键词屏蔽', '平台弹幕过滤', '相似弹幕过滤'];
     expect(_topDown(tester, order), order);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('user-mark-manage')),
+        matching: find.byIcon(AppIcons.settingsPreferPlatform),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('★', findRichText: true), findsNothing);
     // The counted entries open each empty list and its existing guidance.
     await _manage(tester, BlockKind.keyword);
     expect(find.text('暂无屏蔽关键词'), findsOneWidget);
@@ -100,8 +111,14 @@ void main() {
     expect(find.text('还没有屏蔽的用户；长按弹幕可屏蔽发送者'), findsOneWidget);
     await _closeManager(tester);
     expect(find.text('过滤斗鱼疑似自动弹幕'), findsOneWidget);
-    // The similarity sliders are greyed out while the filter is off.
-    expect(tester.widget<Slider>(find.byKey(const ValueKey('danmaku-slider-similarityThreshold'))).onChanged, isNull);
+    // RM-086: dependent similarity sliders auto-collapse while the filter is off and appear when enabled.
+    expect(find.byKey(const ValueKey('danmaku-slider-similarityThreshold')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('danmaku-switch-similarity')));
+    await _settle(tester);
+    expect(
+      tester.widget<Slider>(find.byKey(const ValueKey('danmaku-slider-similarityThreshold'))).onChanged,
+      isNotNull,
+    );
     // No "clear" (M2 A).
     expect(find.text('清空'), findsNothing);
     // The input with "添加" on its right, 40 characters at most.
@@ -109,12 +126,10 @@ void main() {
     final add = tester.getRect(find.byKey(const ValueKey('live-play-block-add')));
     expect(add.left, greaterThan(input.right));
     expect(tester.widget<TextField>(find.byKey(const ValueKey('live-play-block-input'))).maxLength, 40);
-    // A01.4 c6: "0/40" under the box's bottom-right corner, not inset
-    // towards "添加".
+    // RM-084: "0/40" sits inside the input trailing suffix so the regex helper text below never truncates.
     final counter = tester.getRect(find.text('0/40'));
-    expect(counter.top, greaterThanOrEqualTo(input.top + 48));
     expect(counter.right, lessThanOrEqualTo(input.right));
-    expect(input.right - counter.right, lessThanOrEqualTo(6));
+    expect(counter.bottom, lessThanOrEqualTo(input.bottom));
   });
 
   testWidgets('adds with Enter; empty and repeated keywords are refused, the repeat kept (c1, c4)', (tester) async {

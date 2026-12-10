@@ -180,7 +180,7 @@ class ChatLineView extends StatelessWidget {
           theme,
           _readableOn(userMarkColor(mark, theme.colorScheme), background ?? theme.colorScheme.surface),
           sizing,
-        )?.copyWith(fontWeight: FontWeight.w700),
+        )?.copyWith(fontWeight: FontWeight.w600),
       ),
     if (tag case final mark?) ...[chatInline(mark), const TextSpan(text: ' ')],
     // B-16 (E06.2 c3): a PK partner room's viewer, in the block of "本地".

@@ -14,6 +14,7 @@ import 'package:pure_live/features/live_play/local_interaction/logic/local_catal
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/danmaku/setting_rows.dart';
 import 'package:pure_live/shared/settings/settings_text_presenter.dart';
 
 /// The local interaction panel (U.2k-d, 3.x `local_interaction_sheet.dart`):
@@ -85,20 +86,15 @@ class _LocalInteractionPanelState extends ConsumerState<LocalInteractionPanel> {
       key: const ValueKey('local-panel-list'),
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-          child: Text(
-            i18n('local_interaction_desc'),
-            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
-          ),
-        ),
-        LocalIdentityCard(interaction: local, pack: pack, platform: platform),
+        // RM-092: compact header with tooltip disclaimer so the gift grid stays
+        // immediately visible above the fold even on 390 px landscape viewports.
+        LocalIdentityCard(interaction: local, pack: pack, platform: platform, compact: true),
         const Padding(
           key: ValueKey('local-panel-composer'),
-          padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+          padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
           child: LocalDanmakuComposer(place: LocalComposerPlace.panel),
         ),
-        PanelGroupTitle(i18n('local_gift_center')),
+        PanelGroupTitle(i18n('local_gift_center'), first: true),
         _GiftGrid(
           gifts: gifts,
           coins: local.coins,
@@ -109,39 +105,47 @@ class _LocalInteractionPanelState extends ConsumerState<LocalInteractionPanel> {
         PanelGroupTitle(i18n('local_group_profile_mine')),
         LocalProfileEditor(interaction: local),
         PanelGroupTitle(i18n('local_group_on_video')),
-        _SwitchRow(
-          id: 'overlay',
-          title: i18n('local_overlay_message'),
-          subtitle: i18n('local_overlay_message_desc'),
-          value: local.showAsDanmaku,
-          onChanged: (value) => local.showAsDanmaku = value,
-        ),
-        LocalGiftEffectsChoice(interaction: local, id: 'local-panel-giftEffects'),
-        InkWell(
-          key: const ValueKey('local-panel-style'),
-          onTap: () => setState(() => _style = true),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 56),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      i18n('local_danmaku_style'),
-                      style: theme.textTheme.bodyLarge?.regular.copyWith(fontSize: 15),
-                    ),
-                  ),
-                  Text(
-                    local.presetLabel,
-                    key: const ValueKey('local-panel-style-value'),
-                    style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                  Icon(AppIcons.forward, size: 20, color: scheme.onSurfaceVariant),
-                ],
+        PanelCard(
+          children: [
+            KeyedSubtree(
+              key: const ValueKey('local-panel-overlay'),
+              child: SettingSwitchRow(
+                keyPrefix: 'local',
+                settingKey: 'overlay',
+                title: i18n('local_overlay_message'),
+                subtitle: i18n('local_overlay_message_desc'),
+                value: local.showAsDanmaku,
+                onChanged: (value) => local.showAsDanmaku = value,
               ),
             ),
-          ),
+            LocalGiftEffectsChoice(interaction: local, id: 'local-panel-giftEffects'),
+            FocusRing(
+              borderRadius: AppRadii.sm,
+              gap: -2,
+              child: InkWell(
+                key: const ValueKey('local-panel-style'),
+                onTap: () => setState(() => _style = true),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(i18n('local_danmaku_style'), style: theme.textTheme.bodyLarge?.regular)),
+                        Text(
+                          local.presetLabel,
+                          key: const ValueKey('local-panel-style-value'),
+                          style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(AppIcons.forward, size: 20, color: scheme.onSurfaceVariant),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         LocalHistory(
           interaction: local,
@@ -161,7 +165,7 @@ class _LocalInteractionPanelState extends ConsumerState<LocalInteractionPanel> {
 /// (⋮) at the end holds "+500/+2000/+10000" (D-001: still there, moved).
 class LocalIdentityCard extends StatelessWidget {
   /// Creates the card.
-  const new({required this.interaction, required this.pack, required this.platform, super.key});
+  const new({required this.interaction, required this.pack, required this.platform, this.compact = false, super.key});
 
   /// The profile.
   final LocalInteraction interaction;
@@ -172,6 +176,9 @@ class LocalIdentityCard extends StatelessWidget {
   /// The room's platform.
   final String platform;
 
+  /// Tighter vertical padding for room panels so the gift grid fits above fold.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -179,13 +186,13 @@ class LocalIdentityCard extends StatelessWidget {
     final accent = Color(pack.accent);
     final ink = localAccentInk(pack.accent, theme.brightness);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
       child: Container(
         key: const ValueKey('local-identity-card'),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: compact ? 8 : 12),
         decoration: BoxDecoration(
           gradient: LinearGradient(colors: [accent.withValues(alpha: 0.16), accent.withValues(alpha: 0.05)]),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppRadii.card,
           border: Border.all(color: accent.withValues(alpha: 0.25)),
         ),
         child: Column(
@@ -196,38 +203,60 @@ class LocalIdentityCard extends StatelessWidget {
                 // D08.6: the platform's logo; the generic pack keeps its
                 // emoji in the round.
                 if (LocalPackBadge.hasLogo(pack.id))
-                  LocalPackBadge(pack.id, fallback: pack.badge, size: 40, radius: 10)
+                  LocalPackBadge(pack.id, fallback: pack.badge, size: compact ? 36 : 40, radius: 10)
                 else
                   Container(
-                    width: 40,
-                    height: 40,
+                    width: compact ? 36 : 40,
+                    height: compact ? 36 : 40,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: scheme.surfaceContainerLowest, shape: BoxShape.circle),
                     child: Text(
                       localEmojiText(pack.badge),
-                      style: localEmojiStyle(theme.textTheme.titleLarge?.copyWith(fontSize: 22, color: ink)),
+                      style: localEmojiStyle(theme.textTheme.titleLarge?.copyWith(fontSize: 20, color: ink)),
                     ),
                   ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '${interaction.titleLabel} · ${interaction.userName}',
-                        key: const ValueKey('local-identity-name'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.emphasis.copyWith(fontSize: 15, color: scheme.onSurface),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              '${interaction.titleLabel} · ${interaction.userName}',
+                              key: const ValueKey('local-identity-name'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.emphasis.copyWith(
+                                fontSize: 15,
+                                color: scheme.onSurface,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Tooltip(
+                            message: i18n('local_interaction_desc'),
+                            child: Icon(AppIcons.info, size: 15, color: scheme.onSurfaceVariant),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        [
-                          if (pack != LocalCatalog.genericPack) i18n(pack.nameKey),
-                          interaction.statusLine(pack),
-                        ].join(' · '),
-                        key: const ValueKey('local-identity-status'),
-                        style: theme.textTheme.bodySmall?.emphasis.tabular.copyWith(color: ink),
+                      // RM-092: scale down cleanly on narrow panels so "1100 电池"
+                      // never wraps an orphan character ("池") onto a second line.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          [
+                            if (pack != LocalCatalog.genericPack) i18n(pack.nameKey),
+                            interaction.statusLine(pack),
+                          ].join(' · '),
+                          key: const ValueKey('local-identity-status'),
+                          maxLines: 1,
+                          softWrap: false,
+                          style: theme.textTheme.bodySmall?.emphasis.tabular.copyWith(color: ink),
+                        ),
                       ),
                     ],
                   ),
@@ -249,7 +278,7 @@ class LocalIdentityCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: compact ? 6 : 10),
             LocalLevelBar(interaction: interaction, color: ink),
           ],
         ),
@@ -417,30 +446,39 @@ class _GiftTile extends StatelessWidget {
             label: '$name, ${gift.price}',
             onLongPressHint: i18n('local_gift_count_hint'),
             excludeSemantics: true,
-            child: SizedBox(
-              height: 88,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(localEmojiText(gift.emoji), style: localEmojiStyle(const TextStyle(fontSize: 28, height: 1.2))),
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.regular.copyWith(fontSize: 13, color: scheme.onSurface),
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(AppIcons.localCoins, size: 13, color: scheme.onSurfaceVariant),
-                      const SizedBox(width: 2),
-                      Text(
-                        '${gift.price}',
-                        style: theme.textTheme.bodySmall?.tabular.copyWith(color: scheme.onSurfaceVariant),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 84),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      localEmojiText(gift.emoji),
+                      style: localEmojiStyle(const TextStyle(fontSize: 28, height: 1.2)),
+                    ),
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.regular.copyWith(fontSize: 13, color: scheme.onSurface),
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(AppIcons.localCoins, size: 13, color: scheme.onSurfaceVariant),
+                          const SizedBox(width: 2),
+                          Text(
+                            '${gift.price}',
+                            style: theme.textTheme.bodySmall?.tabular.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -513,11 +551,11 @@ class LocalGiftEffectsChoice extends StatelessWidget {
             runSpacing: 4,
             children: [
               for (final MapEntry(key: choice, value: label) in _labels.entries)
-                ChoiceChip(
+                AppChip(
                   key: ValueKey('$id-${choice.id}'),
-                  label: Text(i18n(label)),
+                  label: i18n(label),
                   selected: level == choice,
-                  onSelected: (_) => interaction.giftEffectLevel = choice,
+                  onSelected: () => interaction.giftEffectLevel = choice,
                 ),
             ],
           ),
@@ -549,7 +587,7 @@ class LocalRechargeRow extends StatelessWidget {
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(0, 40),
             padding: const EdgeInsets.symmetric(horizontal: 14),
-            shape: const StadiumBorder(),
+            shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
             side: BorderSide(color: scheme.outlineVariant),
             textStyle: theme.textTheme.bodyMedium?.emphasis.tabular.copyWith(fontSize: 14),
           ),
@@ -668,11 +706,11 @@ class _LocalProfileEditorState extends State<LocalProfileEditor> {
             runSpacing: 4,
             children: [
               for (final id in LocalCatalog.titles)
-                ChoiceChip(
+                AppChip(
                   key: ValueKey('local-title-$id'),
-                  label: Text(i18n('local_title_$id')),
+                  label: i18n('local_title_$id'),
                   selected: widget.interaction.title == id,
-                  onSelected: (_) => widget.interaction.title = id,
+                  onSelected: () => widget.interaction.title = id,
                 ),
             ],
           ),
@@ -1029,51 +1067,4 @@ String localHistoryLine(LocalInteraction interaction, LocalEvent event) {
     ?kind,
     interaction.describe(event),
   ].join(' · ');
-}
-
-/// A switch row of the panel (the U.2f rows: the whole row switches).
-class _SwitchRow extends StatelessWidget {
-  const new({
-    required this.id,
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String id;
-  final String title;
-  final String subtitle;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return MergeSemantics(
-      child: InkWell(
-        key: ValueKey('local-panel-$id'),
-        onTap: () => onChanged(!value),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: theme.textTheme.bodyLarge?.regular.copyWith(fontSize: 15)),
-                    Text(subtitle, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Switch(key: ValueKey('local-switch-$id'), value: value, onChanged: onChanged),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

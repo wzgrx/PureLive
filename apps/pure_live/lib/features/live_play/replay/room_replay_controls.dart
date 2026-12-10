@@ -154,24 +154,39 @@ class _RoomReplayTransportState extends State<RoomReplayTransport> {
                           },
                           child: Listener(
                             onPointerCancel: (_) => widget.scrub.cancel(),
-                            child: Slider(
-                              key: const ValueKey('vod-seek'),
-                              padding: EdgeInsets.zero,
-                              value: value,
-                              max: max > 0 ? max : 1,
-                              onChangeStart: !widget.scrub.available
-                                  ? null
-                                  : (value) => widget.scrub.begin(
-                                      input: ReplayScrubInput.slider,
-                                      target: Duration(milliseconds: value.round()),
-                                    ),
-                              onChanged: !widget.scrub.available
-                                  ? null
-                                  : (value) => widget.scrub.update(Duration(milliseconds: value.round())),
-                              onChangeEnd: (value) {
-                                widget.scrub.update(Duration(milliseconds: value.round()));
-                                unawaited(widget.scrub.commit());
-                              },
+                            child: SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 4,
+                                activeTrackColor: Theme.of(context).colorScheme.primary,
+                                inactiveTrackColor: OnVideoColors.borderStrong,
+                                thumbColor: OnVideoColors.foreground,
+                                overlayColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
+                                thumbShape: const RoundSliderThumbShape(
+                                  enabledThumbRadius: 6,
+                                  elevation: 0,
+                                  pressedElevation: 0,
+                                ),
+                                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                              ),
+                              child: Slider(
+                                key: const ValueKey('vod-seek'),
+                                padding: EdgeInsets.zero,
+                                value: value,
+                                max: max > 0 ? max : 1,
+                                onChangeStart: !widget.scrub.available
+                                    ? null
+                                    : (value) => widget.scrub.begin(
+                                        input: ReplayScrubInput.slider,
+                                        target: Duration(milliseconds: value.round()),
+                                      ),
+                                onChanged: !widget.scrub.available
+                                    ? null
+                                    : (value) => widget.scrub.update(Duration(milliseconds: value.round())),
+                                onChangeEnd: (value) {
+                                  widget.scrub.update(Duration(milliseconds: value.round()));
+                                  unawaited(widget.scrub.commit());
+                                },
+                              ),
                             ),
                           ),
                         ),

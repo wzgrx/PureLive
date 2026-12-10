@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_media/live_media.dart';
@@ -60,10 +61,13 @@ Duration resumePosition(Duration saved, Duration duration) {
 /// The speeds offered (V01.8 倍速).
 const List<double> recordingSpeeds = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 
-/// Plays a recording in the app (V01.8; 3.x and 4.x handed it to another
-/// app): the picture, play and pause, a seek bar, the speed, the other
-/// recordings of the room before and after it; each file starts where it
-/// was left.
+/// How long the recording HUD stays visible before auto-hiding (RM-110).
+const Duration recordingHudAutoHide = Duration(seconds: 4);
+
+/// Plays a recording in the app (V01.8, upgraded in v6.0 RM-110):
+/// auto-hiding translucent HUD overlay (4 s idle), fullscreen toggle,
+/// Forced-Dark speed picker, unified 4 px timeline track, and room segment
+/// switching.
 class RecordingPlayerPage extends ConsumerStatefulWidget {
   /// Creates the page for [files], showing [index].
   const new({required this.files, required this.index, super.key});
@@ -83,6 +87,9 @@ class _RecordingPlayerPageState extends ConsumerState<RecordingPlayerPage> {
   late int _index = widget.index;
   double _speed = 1;
   Duration? _dragging;
+  bool _hudVisible = true;
+  bool _fullscreen = false;
+  Timer? _hideTimer;
   Timer? _saveTimer;
   StreamSubscription<PlaybackState>? _states;
   PlaybackState _state = const PlaybackState();
@@ -99,6 +106,42 @@ class _RecordingPlayerPageState extends ConsumerState<RecordingPlayerPage> {
     });
     unawaited(_open());
     _saveTimer = Timer.periodic(const Duration(seconds: 5), (_) => unawaited(_save()));
+    _armAutoHide();
+  }
+
+  void _armAutoHide() {
+    _hideTimer?.cancel();
+    if (!_hudVisible || _dragging != null) return;
+    _hideTimer = Timer(recordingHudAutoHide, () {
+      if (mounted && _dragging == null) setState(() => _hudVisible = false);
+    });
+  }
+
+  void _touchHud() {
+    if (!_hudVisible) {
+      setState(() => _hudVisible = true);
+    }
+    _armAutoHide();
+  }
+
+  void _toggleHud() {
+    setState(() => _hudVisible = !_hudVisible);
+    if (_hudVisible) {
+      _armAutoHide();
+    } else {
+      _hideTimer?.cancel();
+    }
+  }
+
+  Future<void> _toggleFullscreen() async {
+    final next = !_fullscreen;
+    setState(() => _fullscreen = next);
+    _touchHud();
+    try {
+      await SystemChrome.setEnabledSystemUIMode(next ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
+    } on Object {
+      // Non-mobile platforms or headless tests ignore system UI mode calls.
+    }
   }
 
   Future<void> _open() async {
@@ -129,19 +172,26 @@ class _RecordingPlayerPageState extends ConsumerState<RecordingPlayerPage> {
 
   Future<void> _go(int index) async {
     if (index < 0 || index >= widget.files.length || index == _index) return;
+    _touchHud();
     await _save();
     setState(() => _index = index);
     await _open();
   }
 
   Future<void> _pickSpeed() async {
+    _hideTimer?.cancel();
+    // RM-110: Forced-Dark speed picker so light theme never flashes white over
+    // black recorded video.
     final picked = await showAppOptionDialog<double>(
       context: context,
       title: i18n('recording_speed'),
+      forcedDark: true,
       options: [for (final speed in recordingSpeeds) AppDialogOption(value: speed, label: '${_speedText(speed)}×')],
       selected: _speed,
     );
-    if (picked == null || !mounted) return;
+    if (!mounted) return;
+    _armAutoHide();
+    if (picked == null) return;
     setState(() => _speed = picked);
     await _session.setRate(picked);
   }
@@ -150,7 +200,11 @@ class _RecordingPlayerPageState extends ConsumerState<RecordingPlayerPage> {
 
   @override
   void dispose() {
+    _hideTimer?.cancel();
     _saveTimer?.cancel();
+    if (_fullscreen) {
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge).catchError((Object _) {}));
+    }
     unawaited(_save().whenComplete(_session.dispose));
     unawaited(_states?.cancel());
     super.dispose();
@@ -166,100 +220,260 @@ class _RecordingPlayerPageState extends ConsumerState<RecordingPlayerPage> {
 
   @override
   Widget build(BuildContext context) {
+    final darkTheme = LiveTheme.forcedDarkOverlay(context);
     final duration = _state.duration;
     final position = _dragging ?? _state.position;
     final playing = _state.status == PlaybackStatus.playing || _state.status == PlaybackStatus.buffering;
     final max = duration.inMilliseconds > 0 ? duration.inMilliseconds.toDouble() : 1.0;
-    return Scaffold(
-      key: const ValueKey('recording-player'),
-      backgroundColor: OnVideoColors.ground,
-      appBar: AppBar(
+    final still = MediaQuery.disableAnimationsOf(context);
+    final timeStyle = darkTheme.textTheme.labelMedium?.emphasis.tabular.copyWith(color: OnVideoColors.foreground);
+    return Theme(
+      data: darkTheme,
+      child: Scaffold(
+        key: const ValueKey('recording-player'),
         backgroundColor: OnVideoColors.ground,
-        foregroundColor: OnVideoColors.foreground,
-        title: Text(p.basename(_path), maxLines: 1, overflow: TextOverflow.ellipsis),
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: LiveVideoView(session: _session, mirrored: watchSetting(ref, Settings.videoMirror)),
-          ),
-          if (_state.status == PlaybackStatus.error)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(i18n('record_panel_play_failed'), style: const TextStyle(color: OnVideoColors.foreground)),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-            child: Row(
-              children: [
-                Text(_time(position), style: const TextStyle(color: OnVideoColors.foreground).tabular),
-                Expanded(
-                  child: Slider(
-                    key: const ValueKey('recording-seek'),
-                    value: position.inMilliseconds.clamp(0, max).toDouble(),
-                    max: max,
-                    onChanged: duration > Duration.zero
-                        ? (value) => setState(() => _dragging = Duration(milliseconds: value.round()))
-                        : null,
-                    onChangeEnd: (value) {
-                      setState(() => _dragging = null);
-                      unawaited(_session.seek(Duration(milliseconds: value.round())));
-                    },
-                  ),
-                ),
-                Text(_time(duration), style: const TextStyle(color: OnVideoColors.foreground).tabular),
-              ],
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton(
-                    key: const ValueKey('recording-previous'),
-                    tooltip: i18n('recording_previous'),
-                    color: OnVideoColors.foreground,
-                    onPressed: _index > 0 ? () => unawaited(_go(_index - 1)) : null,
-                    icon: const Icon(AppIcons.recordingPrevious),
-                  ),
-                  IconButton(
-                    key: const ValueKey('recording-play'),
-                    tooltip: i18n(playing ? 'media_pause' : 'media_play'),
-                    color: OnVideoColors.foreground,
-                    iconSize: 40,
-                    onPressed: () => unawaited(_session.togglePlayPause()),
-                    icon: Icon(playing ? AppIcons.pause : AppIcons.play),
-                  ),
-                  IconButton(
-                    key: const ValueKey('recording-next'),
-                    tooltip: i18n('recording_next'),
-                    color: OnVideoColors.foreground,
-                    onPressed: _index < widget.files.length - 1 ? () => unawaited(_go(_index + 1)) : null,
-                    icon: const Icon(AppIcons.recordingNext),
-                  ),
-                  const SizedBox(width: 16),
-                  TextButton(
-                    key: const ValueKey('recording-speed'),
-                    onPressed: () => unawaited(_pickSpeed()),
-                    child: Text('${_speedText(_speed)}×', style: const TextStyle(color: OnVideoColors.foreground)),
-                  ),
-                  if (widget.files.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8),
+        body: MouseRegion(
+          onHover: (_) => _touchHud(),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              GestureDetector(
+                key: const ValueKey('recording-video-surface'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _toggleHud,
+                onDoubleTap: () {
+                  _touchHud();
+                  unawaited(_session.togglePlayPause());
+                },
+                child: LiveVideoView(session: _session, mirrored: watchSetting(ref, Settings.videoMirror)),
+              ),
+              if (_state.status == PlaybackStatus.error)
+                Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: OnVideoColors.scrim,
+                      borderRadius: AppRadii.md,
+                      border: Border.all(color: OnVideoColors.borderSubtle),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                       child: Text(
-                        '${_index + 1} / ${widget.files.length}',
-                        key: const ValueKey('recording-count'),
-                        style: const TextStyle(color: OnVideoColors.secondary).tabular,
+                        i18n('record_panel_play_failed'),
+                        style: darkTheme.textTheme.bodyMedium?.copyWith(color: OnVideoColors.foreground),
                       ),
                     ),
-                ],
+                  ),
+                ),
+              // Top auto-hiding bar with translucent dark gradient veil.
+              Positioned(
+                left: 0,
+                top: 0,
+                right: 0,
+                child: IgnorePointer(
+                  ignoring: !_hudVisible,
+                  child: AnimatedOpacity(
+                    key: const ValueKey('recording-top-hud'),
+                    opacity: _hudVisible ? 1 : 0,
+                    duration: still ? Duration.zero : const Duration(milliseconds: 200),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            OnVideoColors.ground.withValues(alpha: 0.72),
+                            OnVideoColors.ground.withValues(alpha: 0),
+                          ],
+                        ),
+                      ),
+                      child: SafeArea(
+                        bottom: false,
+                        child: SizedBox(
+                          height: 52,
+                          child: Row(
+                            children: [
+                              IconButton(
+                                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                                color: OnVideoColors.foreground,
+                                onPressed: () => Navigator.of(context).maybePop(),
+                                icon: const Icon(AppIcons.back),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  p.basename(_path),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: darkTheme.textTheme.titleMedium?.emphasis.copyWith(
+                                    color: OnVideoColors.foreground,
+                                  ),
+                                ),
+                              ),
+                              if (widget.files.length > 1)
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(end: AppSpacing.md),
+                                  child: Text(
+                                    '${_index + 1} / ${widget.files.length}',
+                                    key: const ValueKey('recording-count'),
+                                    style: darkTheme.textTheme.labelMedium?.tabular.copyWith(
+                                      color: OnVideoColors.secondary,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              // Bottom auto-hiding timeline + controls bar.
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  ignoring: !_hudVisible,
+                  child: AnimatedOpacity(
+                    key: const ValueKey('recording-bottom-hud'),
+                    opacity: _hudVisible ? 1 : 0,
+                    duration: still ? Duration.zero : const Duration(milliseconds: 200),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          colors: [
+                            OnVideoColors.ground.withValues(alpha: 0.80),
+                            OnVideoColors.ground.withValues(alpha: 0),
+                          ],
+                        ),
+                      ),
+                      child: SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.md,
+                            AppSpacing.md,
+                            AppSpacing.md,
+                            AppSpacing.xs,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(_time(position), style: timeStyle),
+                                  const SizedBox(width: AppSpacing.xs),
+                                  Expanded(
+                                    child: SliderTheme(
+                                      data: SliderTheme.of(context).copyWith(
+                                        trackHeight: 4,
+                                        activeTrackColor: darkTheme.colorScheme.primary,
+                                        inactiveTrackColor: OnVideoColors.borderStrong,
+                                        thumbColor: OnVideoColors.foreground,
+                                        overlayColor: darkTheme.colorScheme.primary.withValues(alpha: 0.2),
+                                        thumbShape: const RoundSliderThumbShape(
+                                          enabledThumbRadius: 6,
+                                          elevation: 0,
+                                          pressedElevation: 0,
+                                        ),
+                                        overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                                      ),
+                                      child: Slider(
+                                        key: const ValueKey('recording-seek'),
+                                        padding: EdgeInsets.zero,
+                                        value: position.inMilliseconds.clamp(0, max).toDouble(),
+                                        max: max,
+                                        onChangeStart: (_) => _hideTimer?.cancel(),
+                                        onChanged: duration > Duration.zero
+                                            ? (value) =>
+                                                  setState(() => _dragging = Duration(milliseconds: value.round()))
+                                            : null,
+                                        onChangeEnd: (value) {
+                                          setState(() => _dragging = null);
+                                          _armAutoHide();
+                                          unawaited(_session.seek(Duration(milliseconds: value.round())));
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.xs),
+                                  Text(_time(duration), style: timeStyle),
+                                ],
+                              ),
+                              Row(
+                                children: [
+                                  IconButton(
+                                    key: const ValueKey('recording-previous'),
+                                    tooltip: i18n('recording_previous'),
+                                    color: OnVideoColors.foreground,
+                                    onPressed: _index > 0 ? () => unawaited(_go(_index - 1)) : null,
+                                    icon: const Icon(AppIcons.recordingPrevious),
+                                  ),
+                                  IconButton(
+                                    key: const ValueKey('recording-play'),
+                                    tooltip: i18n(playing ? 'media_pause' : 'media_play'),
+                                    color: OnVideoColors.foreground,
+                                    iconSize: 32,
+                                    onPressed: () {
+                                      _touchHud();
+                                      unawaited(_session.togglePlayPause());
+                                    },
+                                    icon: Icon(playing ? AppIcons.pause : AppIcons.play),
+                                  ),
+                                  IconButton(
+                                    key: const ValueKey('recording-next'),
+                                    tooltip: i18n('recording_next'),
+                                    color: OnVideoColors.foreground,
+                                    onPressed: _index < widget.files.length - 1
+                                        ? () => unawaited(_go(_index + 1))
+                                        : null,
+                                    icon: const Icon(AppIcons.recordingNext),
+                                  ),
+                                  const Spacer(),
+                                  Material(
+                                    color: OnVideoColors.surfaceChip,
+                                    shape: const RoundedRectangleBorder(
+                                      borderRadius: AppRadii.chip,
+                                      side: BorderSide(color: OnVideoColors.borderSubtle),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: InkWell(
+                                      key: const ValueKey('recording-speed'),
+                                      onTap: () => unawaited(_pickSpeed()),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                        child: Text(
+                                          '${_speedText(_speed)}×',
+                                          style: darkTheme.textTheme.labelLarge?.emphasis.tabular.copyWith(
+                                            color: OnVideoColors.foreground,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.xs),
+                                  IconButton(
+                                    key: const ValueKey('recording-fullscreen'),
+                                    tooltip: i18n(_fullscreen ? 'exit_fullscreen' : 'live_play_fullscreen'),
+                                    color: OnVideoColors.foreground,
+                                    onPressed: () => unawaited(_toggleFullscreen()),
+                                    icon: Icon(_fullscreen ? AppIcons.exitFullscreen : AppIcons.fullscreen),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

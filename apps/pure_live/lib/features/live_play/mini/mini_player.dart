@@ -20,12 +20,19 @@ import 'package:pure_live/shared/rooms/room_texts.dart';
 /// How long the buttons stay after a tap (3.x: 3 s).
 const Duration miniButtonsTimeout = Duration(seconds: 3);
 
-/// The diameter of a mini window's corner buttons (U.2j: 48, a 45 % black
-/// disc).
-const double miniButtonSize = 48;
+/// The diameter of a mini window's corner buttons on standard windows
+/// (≥260×150, v6.0 Sheet 21: tightened from 48 px to 36 px).
+const double miniButtonSize = 36;
 
-/// The diameter of the centre button (3.x: a 42 icon with 8 around it).
-const double miniCentreSize = 58;
+/// The diameter of a mini window's corner buttons on ultra-compact windows
+/// (<260×150, v6.0 Sheet 21: 32 px so 200×112 never crowds).
+const double miniCompactButtonSize = 32;
+
+/// The diameter of the centre button on standard windows (v6.0 Sheet 21: 48 px).
+const double miniCentreSize = 48;
+
+/// The diameter of the centre button on ultra-compact windows (<260×150, 44 px).
+const double miniCompactCentreSize = 44;
 
 /// A07.24: below this width or [miniCompactMaxHeight], the window is a
 /// small one: no mute button, a 48 centre button (the K90 check found them
@@ -377,11 +384,16 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
         ),
         IgnorePointer(child: CompactDanmakuLayer(controller: room)),
         _MiniStatusLayer(controller: room, reconnect: widget.reconnect, centre: _buttons),
-        Positioned(
-          left: 6,
-          bottom: 6,
-          child: IgnorePointer(child: RoomRecordingBadge(room: room.room, compact: true)),
-        ),
+        // Sheet 21: systemPiP keeps a clean corner badge; interactive mini
+        // windows place RoomRecordingBadge inside _buttonsLayer on its own
+        // non-colliding top-left slot beneath the Back button so it NEVER
+        // collides with bottom-left Danmaku / PiP buttons!
+        if (!_buttons)
+          Positioned(
+            left: 8,
+            top: 8,
+            child: IgnorePointer(child: RoomRecordingBadge(room: room.room, compact: true)),
+          ),
         if (_buttons) ...[
           Positioned.fill(
             child: widget.onPinch == null
@@ -413,7 +425,19 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
       ],
     );
     // Its own Material: the floating window sits above the pages.
-    final framed = Material(color: OnVideoColors.ground, child: content);
+    // Sheet 21 / DS-096: 1 px outer hairline rim on frameless desktop mini
+    // windows so dark stages never blend into dark wallpapers.
+    final Widget framed = Material(
+      color: OnVideoColors.ground,
+      child: _desktop
+          ? DecoratedBox(
+              key: const ValueKey('mini-desktop-rim'),
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(border: Border.all(color: OnVideoColors.foreground.withValues(alpha: 0.18))),
+              child: content,
+            )
+          : content,
+    );
     if (!_buttons) return framed;
     final hovered = MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -452,19 +476,83 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
           // c2, as in the room); failed, refresh stays.
           final centreShown = shown || paused || buffering || failed;
           final centreBusy = status == MiniStatus.loading || status == MiniStatus.reconnecting;
+          final buttonSize = compact ? miniCompactButtonSize : miniButtonSize;
+          final centreSize = compact ? miniCompactCentreSize : miniCentreSize;
+          final showBottomRow = size.height >= miniBottomRowMinHeight && size.width >= miniBottomRowMinWidth;
+          final hasBottomControls = showBottomRow || _desktop || widget.resizeGrip != null;
           return Stack(
             fit: StackFit.expand,
             children: [
+              // Sheet 21: smooth 68%→0% dark gradient veils behind top title
+              // and bottom controls so icons/text stay legible over bright scenes.
+              Positioned(
+                left: 0,
+                top: 0,
+                right: 0,
+                height: buttonSize + 24,
+                child: IgnorePointer(
+                  child: _fade(
+                    shown: shown,
+                    child: DecoratedBox(
+                      key: const ValueKey('mini-top-veil'),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            OnVideoColors.ground.withValues(alpha: 0.68),
+                            OnVideoColors.ground.withValues(alpha: 0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (hasBottomControls)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: buttonSize + 24,
+                  child: IgnorePointer(
+                    child: _fade(
+                      shown: shown,
+                      child: DecoratedBox(
+                        key: const ValueKey('mini-bottom-veil'),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.bottomCenter,
+                            end: Alignment.topCenter,
+                            colors: [
+                              OnVideoColors.ground.withValues(alpha: 0.68),
+                              OnVideoColors.ground.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              // Sheet 21: independent REC slot below top-left Back button —
+              // NEVER overlaps bottom-left Danmaku / PiP controls.
+              Positioned(
+                key: const ValueKey('mini-recording-slot'),
+                left: 8,
+                top: shown ? buttonSize + 12 : 8,
+                child: IgnorePointer(child: RoomRecordingBadge(room: _room.room, compact: true)),
+              ),
               _fade(
                 shown: shown,
                 child: Align(
                   alignment: Alignment.topLeft,
                   child: Padding(
-                    padding: const EdgeInsets.all(4),
+                    padding: const EdgeInsets.all(6),
                     child: _MiniButton(
                       key: const ValueKey('mini-back'),
                       tooltip: i18n('mini_window_back_to_room'),
                       icon: AppIcons.backToRoom,
+                      size: buttonSize,
                       onPressed: widget.onBackToRoom,
                     ),
                   ),
@@ -475,7 +563,7 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
                 child: Align(
                   alignment: Alignment.topRight,
                   child: Padding(
-                    padding: const EdgeInsets.all(4),
+                    padding: const EdgeInsets.all(6),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -489,15 +577,17 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
                               key: const ValueKey('mini-mute'),
                               tooltip: i18n(muted ? 'live_play_unmute' : 'live_play_mute'),
                               icon: muted ? AppIcons.volumeMuted : AppIcons.volumeHigh,
+                              size: buttonSize,
                               onPressed: _toggleMute,
                             ),
                           ),
-                          const SizedBox(width: 4),
+                          const SizedBox(width: 6),
                         ],
                         _MiniButton(
                           key: const ValueKey('mini-close'),
                           tooltip: i18n('close'),
                           icon: AppIcons.close,
+                          size: buttonSize,
                           onPressed: widget.onClose,
                         ),
                       ],
@@ -513,14 +603,19 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
                   child: Align(
                     alignment: Alignment.topCenter,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(miniButtonSize + 12, 18, miniButtonSize * 2 + 16, 0),
+                      padding: EdgeInsets.fromLTRB(
+                        buttonSize + 14,
+                        (buttonSize - 16) / 2 + 6,
+                        (compact ? buttonSize : buttonSize * 2 + 6) + 14,
+                        0,
+                      ),
                       child: Text(
                         _room.room.nick.isNotEmpty ? _room.room.nick : _room.room.title,
                         key: const ValueKey('mini-title'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelLarge
-                            ?.copyWith(color: OnVideoColors.foreground, shadows: OnVideoColors.shadows),
+                        style: Theme.of(context).textTheme.labelMedium?.emphasis
+                            .copyWith(color: OnVideoColors.foreground, shadows: OnVideoColors.shadows),
                       ),
                     ),
                   ),
@@ -528,7 +623,7 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
               // A07.24: the danmaku switch and picture-in-picture along the
               // bottom left (the grip is at the bottom right), when the window
               // is tall enough.
-              if (size.height >= miniBottomRowMinHeight && size.width >= miniBottomRowMinWidth)
+              if (showBottomRow)
                 ValueListenableBuilder<MiniGripCorner?>(
                   valueListenable: widget.resizeGrip ?? _noGrip,
                   builder: (context, grip, _) => _fade(
@@ -536,7 +631,7 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
                     child: Align(
                       alignment: Alignment.bottomLeft,
                       child: Padding(
-                        padding: const EdgeInsets.all(4),
+                        padding: const EdgeInsets.all(6),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -549,17 +644,19 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
                                 return _MiniButton(
                                   key: const ValueKey('mini-danmaku-switch'),
                                   tooltip: i18n(on ? 'live_play_hide_danmaku' : 'show_danmaku'),
-                                  iconWidget: DanmakuIcon(on ? DanmakuIconKind.on : DanmakuIconKind.off, size: 22),
+                                  iconWidget: DanmakuIcon(on ? DanmakuIconKind.on : DanmakuIconKind.off, size: 18),
+                                  size: buttonSize,
                                   onPressed: _toggleDanmaku,
                                 );
                               },
                             ),
                             if (widget.onPip != null) ...[
-                              const SizedBox(width: 4),
+                              const SizedBox(width: 6),
                               _MiniButton(
                                 key: const ValueKey('mini-pip'),
                                 tooltip: i18n('mini_window_system_pip'),
                                 icon: AppIcons.floatWindow,
+                                size: buttonSize,
                                 onPressed: widget.onPip,
                               ),
                             ],
@@ -580,7 +677,7 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
                               key: const ValueKey('mini-retry'),
                               tooltip: i18n('retry'),
                               icon: AppIcons.refresh,
-                              size: compact ? miniButtonSize : miniCentreSize,
+                              size: centreSize,
                               onPressed: _room.retry,
                             )
                           : VideoCentreButton(
@@ -594,7 +691,7 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
                               ),
                               icon: paused ? AppIcons.play : AppIcons.pause,
                               busy: buffering,
-                              size: compact ? miniButtonSize : miniCentreSize,
+                              size: centreSize,
                               onPressed: _togglePlay,
                             ),
                     ),
@@ -621,8 +718,13 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
                   child: Align(
                     alignment: Alignment.bottomRight,
                     child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: _PinButton(pinned: widget.pinned, canPin: widget.canPin, onPressed: widget.onPin),
+                      padding: const EdgeInsets.all(6),
+                      child: _PinButton(
+                        pinned: widget.pinned,
+                        canPin: widget.canPin,
+                        size: buttonSize,
+                        onPressed: widget.onPin,
+                      ),
                     ),
                   ),
                 ),
@@ -644,32 +746,42 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
           child: _volumeShown
               ? DecoratedBox(
                   key: const ValueKey('mini-volume'),
-                  decoration: BoxDecoration(color: OnVideoColors.scrim, borderRadius: BorderRadius.circular(14)),
+                  decoration: BoxDecoration(
+                    color: OnVideoColors.scrim,
+                    border: Border.all(color: OnVideoColors.borderSubtle),
+                    borderRadius: AppRadii.pill,
+                  ),
                   child: SizedBox(
                     height: 28,
                     child: Padding(
-                      padding: const EdgeInsets.only(left: 8, right: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             _room.volume <= 0 ? AppIcons.volumeMute : AppIcons.volumeUp,
-                            size: 18,
+                            size: 16,
                             color: OnVideoColors.foreground,
                             semanticLabel: i18n('multiview_volume'),
                           ),
                           const SizedBox(width: 6),
                           SizedBox(
-                            width: 72,
+                            width: 64,
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(2),
                               child: LinearProgressIndicator(
                                 value: _room.volume.clamp(0.0, 1.0),
                                 minHeight: 4,
                                 backgroundColor: OnVideoColors.track,
-                                color: OnVideoColors.foreground,
+                                color: LiveColorTokens.darkTheater.brand,
                               ),
                             ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '${(_room.volume.clamp(0.0, 1.0) * 100).round()}%',
+                            style: Theme.of(context).textTheme.labelSmall?.emphasis.tabular
+                                .copyWith(color: OnVideoColors.foreground),
                           ),
                         ],
                       ),
@@ -690,34 +802,41 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
   );
 }
 
-/// A corner button on the picture: white on a 45 % black disc (U.2j c2;
-/// the centre one is the room's [VideoCentreButton]).
+/// A corner button on the picture (Sheet 21: 32 px compact / 36 px standard).
 class _MiniButton extends StatelessWidget {
-  const new({required this.tooltip, required this.onPressed, this.icon, this.iconWidget, super.key})
-    : assert(icon != null || iconWidget != null, 'an icon');
+  const new({
+    required this.tooltip,
+    required this.onPressed,
+    this.icon,
+    this.iconWidget,
+    this.size = miniButtonSize,
+    super.key,
+  }) : assert(icon != null || iconWidget != null, 'an icon');
 
   final String tooltip;
   final IconData? icon;
 
   /// A picture instead of [icon] (the danmaku switch's 3.x picture).
   final Widget? iconWidget;
+  final double size;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: miniButtonSize,
+    dimension: size,
     child: IconButton(
       tooltip: tooltip,
       onPressed: onPressed,
-      iconSize: 20,
+      iconSize: size <= miniCompactButtonSize ? 16 : 18,
       padding: EdgeInsets.zero,
       style: IconButton.styleFrom(
-        backgroundColor: OnVideoColors.button,
+        backgroundColor: OnVideoColors.scrim,
         foregroundColor: OnVideoColors.foreground,
-        disabledBackgroundColor: OnVideoColors.button,
+        disabledBackgroundColor: OnVideoColors.scrim,
         disabledForegroundColor: OnVideoColors.disabled,
-        fixedSize: const Size.square(miniButtonSize),
-        minimumSize: const Size.square(miniButtonSize),
+        side: const BorderSide(color: OnVideoColors.borderSubtle),
+        fixedSize: Size.square(size),
+        minimumSize: Size.square(size),
       ),
       icon: iconWidget ?? Icon(icon),
     ),
@@ -796,34 +915,37 @@ class _GripPainter extends CustomPainter {
   bool shouldRepaint(_GripPainter oldDelegate) => false;
 }
 
-/// The desktop mini window's pin (c3): the theme's primary colour while on
-/// top; grey where the desktop does not allow it (c5).
+/// The desktop mini window's pin (Sheet 21: active #5B93F5 Dark Theater brand
+/// highlight; disabled grey where platform forbids always-on-top).
 class _PinButton extends StatelessWidget {
-  const new({required this.pinned, required this.canPin, required this.onPressed});
+  const new({required this.pinned, required this.canPin, required this.onPressed, this.size = miniButtonSize});
 
   final bool pinned;
   final bool canPin;
+  final double size;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final activeBrand = LiveColorTokens.darkTheater.brand;
     final on = pinned && canPin;
     final button = SizedBox.square(
-      dimension: miniButtonSize,
+      dimension: size,
       child: IconButton(
         key: const ValueKey('mini-pin'),
         tooltip: canPin ? i18n(on ? 'mini_window_unpin' : 'mini_window_pin') : null,
         onPressed: canPin ? onPressed : null,
-        iconSize: 20,
+        iconSize: size <= miniCompactButtonSize ? 16 : 18,
         padding: EdgeInsets.zero,
         isSelected: on,
         style: IconButton.styleFrom(
-          backgroundColor: on ? colors.primary : OnVideoColors.button,
-          foregroundColor: on ? colors.onPrimary : OnVideoColors.foreground,
-          disabledBackgroundColor: OnVideoColors.button,
+          backgroundColor: on ? activeBrand : OnVideoColors.scrim,
+          foregroundColor: OnVideoColors.foreground,
+          disabledBackgroundColor: OnVideoColors.scrim,
           disabledForegroundColor: OnVideoColors.disabled,
-          fixedSize: const Size.square(miniButtonSize),
+          side: BorderSide(color: on ? OnVideoColors.foreground.withValues(alpha: 0.45) : OnVideoColors.borderSubtle),
+          fixedSize: Size.square(size),
+          minimumSize: Size.square(size),
         ),
         icon: Icon(on ? AppIcons.pinned : AppIcons.unpinned),
       ),

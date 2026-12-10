@@ -257,21 +257,14 @@ void main() {
     expect(find.byKey(const ValueKey('live-play-gift-line')), findsOneWidget);
     expect(find.textContaining('辣条 ×10', findRichText: true), findsOneWidget);
 
-    await tester.tap(find.text('弹幕设置'));
+    // v6.0 RM-057/073: open unified 3-Tab Danmaku & Filter drawer from ChatPanel ⚙
+    // and toggle chat gift lines inside Tab 3 (高级).
+    await tester.tap(find.byKey(const ValueKey('chat-panel-danmaku-settings')));
     await tester.pumpAndSettle();
-    // U.2f: the tab shows the danmaku settings panel's content, templates
-    // first ("观看模板"), the chat list's own switches last.
-    expect(find.text('观看模板'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('在聊天列表显示礼物'),
-      200,
-      scrollable: find.descendant(
-        of: find.byKey(const ValueKey('live-play-danmaku-settings')),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    // U.2e c9: the list's look comes first in its group now; bring the
-    // switch fully into view.
+    await tester.tap(find.byKey(const ValueKey('danmaku-tab-advanced')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('danmaku-adv-toggle-chat-list')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('在聊天列表显示礼物'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('在聊天列表显示礼物'));
@@ -279,6 +272,8 @@ void main() {
     await tester.pumpAndSettle();
     // A08.6 c3: the switch is the `showChatGifts` setting (was in meta).
     expect(services.store.settings.get(Settings.showChatGifts), isFalse);
+    await tester.tap(find.byKey(const ValueKey('room-panel-close')));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('live-play-audio-only')));
     await tester.pump();

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_record/live_record.dart';
@@ -417,14 +418,26 @@ class _RecordPanelBodyState extends ConsumerState<RecordPanelBody> {
                       final short = parts.length <= 2 ? path : parts.sublist(parts.length - 2).join('/');
                       return Tooltip(
                         message: path,
-                        child: Text(
-                          i18n('record_panel_save_to', args: {'path': short}),
-                          key: const ValueKey('record-panel-folder'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.end,
-                          style: Theme.of(context).textTheme.bodyMedium?.regular
-                              .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                        child: InkWell(
+                          borderRadius: AppRadii.sm,
+                          onTap: () => unawaited(() async {
+                            if (!await AppNavigator.openFile(path)) {
+                              await Clipboard.setData(ClipboardData(text: path));
+                              AppNavigator.toast(i18n('copied_to_clipboard'));
+                            }
+                          }()),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                            child: Text(
+                              i18n('record_panel_save_to', args: {'path': short}),
+                              key: const ValueKey('record-panel-folder'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: Theme.of(context).textTheme.bodyMedium?.regular
+                                  .copyWith(color: Theme.of(context).colorScheme.primary),
+                            ),
+                          ),
                         ),
                       );
                     },

@@ -17,7 +17,16 @@ import 'package:pure_live/shared/record/record_look.dart';
 /// and only this mark redraws.
 class RoomRecordingBadge extends ConsumerStatefulWidget {
   /// Creates the mark for [room].
-  const new({required this.room, this.compact = false, this.gap = 0, this.showsRecording = true, this.now, super.key});
+  const new({
+    required this.room,
+    this.compact = false,
+    this.gap = 0,
+    this.showsRecording = true,
+    this.now,
+    this.onTap,
+    this.tapKey,
+    super.key,
+  });
 
   /// The room.
   final LiveRoom room;
@@ -35,6 +44,13 @@ class RoomRecordingBadge extends ConsumerStatefulWidget {
 
   /// The clock; a fixed one (tests) does not tick.
   final DateTime Function()? now;
+
+  /// Optional tap callback attached ONLY while the badge is actually visible
+  /// (never emitting an empty 0×0 unlabeled tap target when idle).
+  final VoidCallback? onTap;
+
+  /// Optional key placed on the tap target when [onTap] is provided.
+  final Key? tapKey;
 
   @override
   ConsumerState<RoomRecordingBadge> createState() => _RoomRecordingBadgeState();
@@ -85,7 +101,7 @@ class _RoomRecordingBadgeState extends ConsumerState<RoomRecordingBadge> {
       _stopTicking();
     }
     final now = (widget.now ?? DateTime.now)();
-    return Padding(
+    Widget badge = Padding(
       padding: EdgeInsetsDirectional.only(end: widget.gap),
       child: RepaintBoundary(
         child: RecordingBadge(
@@ -98,5 +114,14 @@ class _RoomRecordingBadgeState extends ConsumerState<RoomRecordingBadge> {
         ),
       ),
     );
+    if (widget.onTap case final onTap?) {
+      badge = Semantics(
+        container: true,
+        button: true,
+        label: recordBadgeLabel(state),
+        child: GestureDetector(key: widget.tapKey, behavior: HitTestBehavior.opaque, onTap: onTap, child: badge),
+      );
+    }
+    return badge;
   }
 }

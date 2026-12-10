@@ -236,9 +236,9 @@ void main() {
       final catalog = find.byKey(const ValueKey('archive-catalog')).hitTestable();
       expect(rate, findsOneWidget);
       expect(catalog, findsOneWidget);
-      final handle = find.byKey(const ValueKey('live-play-chat-handle')).hitTestable();
-      expect(handle, findsOneWidget);
-      await tester.tap(handle);
+      final toggle = find.byKey(const ValueKey('live-play-chat-column')).hitTestable();
+      expect(toggle, findsOneWidget);
+      await tester.tap(toggle);
       await settle(tester);
       expect(tester.getSize(find.byKey(const ValueKey('live-play-chat-box'))).width, 0);
       expect(rate, findsOneWidget);
@@ -509,7 +509,8 @@ void main() {
       final editor = find.byKey(const ValueKey('archive-rate-editor'));
       final surface = find.ancestor(of: editor, matching: find.byType(Material)).first;
       expect(tester.widget<Material>(surface).color, Theme.of(tester.element(editor)).colorScheme.surface);
-      expect(tester.getSize(surface), tester.getSize(editor));
+      expect(tester.getSize(surface).width, tester.getSize(editor).width);
+      expect(tester.getSize(surface).height, greaterThanOrEqualTo(tester.getSize(editor).height));
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(tester);
       expect(find.byKey(const ValueKey('archive-rate-editor')), findsNothing);

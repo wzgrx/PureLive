@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import 'package:pure_live/features/live_play/logic/playback_info.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/danmaku/connection_settings.dart';
 import 'package:pure_live/shared/rooms/playback_telemetry.dart';
 
 /// Opens “播放信息”: the room's panel, or the same panel in a sheet where
@@ -208,9 +210,24 @@ class _PlaybackInfoPanelState extends State<PlaybackInfoPanel> {
       ],
       child: ListView(
         key: const ValueKey('playback-info-list'),
-        padding: const EdgeInsets.only(top: 4, bottom: 12),
+        padding: const EdgeInsets.only(top: AppSpacing.xxs, bottom: AppSpacing.md),
         children: [
+          if (_stats == null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+              child: StatusBanner(
+                key: const ValueKey('playback-info-idle-banner'),
+                kind: StatusBannerKind.info,
+                text: i18nOr(
+                  'playback_info_idle_hint',
+                  i18nChinese
+                      ? '等待起播或切换线路后自动读取流参数'
+                      : 'Stream parameters will appear automatically once playback starts.',
+                ),
+              ),
+            ),
           PanelCard(
+            divided: false,
             children: [
               for (final (index, row) in info.rows.indexed) ...[
                 _PlaybackInfoRowView(row),
@@ -249,11 +266,25 @@ class _PlaybackInfoPanelState extends State<PlaybackInfoPanel> {
               ],
             ],
           ),
+          // RM-079 / RM-125 / Sheet 16: relocated live danmaku connection
+          // diagnostics (moved out of viewer danmaku settings into PlaybackInfo).
+          if (_hasProviderScope(context)) ...[
+            PanelGroupTitle(
+              i18nOr('danmaku_connection_diagnostics', i18nChinese ? '弹幕连接诊断' : 'Danmaku connection diagnostics'),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+              child: DanmakuConnectionDiagnosticsCard(),
+            ),
+          ],
         ],
       ),
     );
   }
 }
+
+bool _hasProviderScope(BuildContext context) =>
+    context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() != null;
 
 /// One label/value row inside the panel: a fixed label column with a
 /// left-aligned value on wide rows, stacked when the panel is narrow or the

@@ -9,6 +9,8 @@ import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/portrait_chat_overlay.dart';
 import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 
+Finder _listText(String text) => find.textContaining(text, findRichText: true);
+
 LiveMessage _message(int id) => LiveMessage(
   type: LiveMessageType.chat,
   userName: '观众',
@@ -38,6 +40,7 @@ void main() {
     bool running = true,
     bool ticking = true,
     bool visible = true,
+    double topClearance = 0,
     Stream<LiveMessage>? source,
   }) async {
     await tester.pumpWidget(
@@ -53,6 +56,7 @@ void main() {
             legacyStacked: legacy,
             running: running,
             visible: visible,
+            topClearance: topClearance,
           ),
         ),
       ),
@@ -74,7 +78,7 @@ void main() {
     await show(tester, source: single.stream, look: const DanmakuLook(topEnabled: true, listEnabled: true));
     single.add(_message(2));
     await tester.pump();
-    expect(find.text('消息2'), findsOneWidget);
+    expect(_listText('消息2'), findsOneWidget);
     expect(tester.state<DanmakuOverlayState>(find.byType(DanmakuOverlay)).flyingCount, greaterThanOrEqualTo(1));
     expect(tester.takeException(), isNull);
     await close(tester);
@@ -95,9 +99,9 @@ void main() {
     messages.add(_message(1));
     await tester.pump();
     await tester.pump(const Duration(seconds: 4));
-    expect(find.text('消息1'), findsOneWidget);
+    expect(_listText('消息1'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
-    expect(find.text('消息1'), findsNothing);
+    expect(_listText('消息1'), findsNothing);
     await close(tester);
   });
 
@@ -109,7 +113,7 @@ void main() {
       ..add(_message(3));
     await tester.pump();
     expect(tester.state<PortraitChatOverlayState>(find.byType(PortraitChatOverlay)).visibleCount, 2);
-    expect(find.text('消息1'), findsNothing);
+    expect(_listText('消息1'), findsNothing);
     await tester.pump(const Duration(seconds: 4));
     expect(tester.state<PortraitChatOverlayState>(find.byType(PortraitChatOverlay)).visibleCount, 0);
     await close(tester);
@@ -123,14 +127,14 @@ void main() {
     await show(tester, look: look, running: false);
     messages.add(_message(2));
     await tester.pump(const Duration(seconds: 5));
-    expect(find.text('消息1'), findsOneWidget);
-    expect(find.text('消息2'), findsNothing);
+    expect(_listText('消息1'), findsOneWidget);
+    expect(_listText('消息2'), findsNothing);
     await show(tester, look: look, ticking: false);
     await tester.pump(const Duration(seconds: 5));
-    expect(find.text('消息1'), findsOneWidget);
+    expect(_listText('消息1'), findsOneWidget);
     await show(tester, look: look);
     await tester.pump(const Duration(seconds: 4));
-    expect(find.text('消息1'), findsNothing);
+    expect(_listText('消息1'), findsNothing);
     await close(tester);
   });
 
@@ -142,15 +146,15 @@ void main() {
     messages.add(message);
     await tester.pump();
     final root = tester.renderObject<RenderBox>(find.byType(StyledDanmakuOverlay));
-    final point = root.globalToLocal(tester.getCenter(find.text('消息1')));
+    final point = root.globalToLocal(tester.getCenter(_listText('消息1')));
     expect(key.currentState!.messageAt(point), same(message));
     expect(key.currentState!.pinAt(point), same(message));
     await tester.pump(const Duration(seconds: 5));
-    expect(find.text('消息1'), findsOneWidget);
+    expect(_listText('消息1'), findsOneWidget);
     key.currentState!.unpin();
     retractions.add(const LiveRetraction.message('1'));
     await tester.pump();
-    expect(find.text('消息1'), findsNothing);
+    expect(_listText('消息1'), findsNothing);
     await close(tester);
   });
 
@@ -166,9 +170,9 @@ void main() {
     messages.add(_message(2));
     other.add(_message(3));
     await tester.pump();
-    expect(find.text('消息1'), findsNothing);
-    expect(find.text('消息2'), findsNothing);
-    expect(find.text('消息3'), findsOneWidget);
+    expect(_listText('消息1'), findsNothing);
+    expect(_listText('消息2'), findsNothing);
+    expect(_listText('消息3'), findsOneWidget);
     await show(tester, look: look, source: other.stream, visible: false);
     expect(tester.state<PortraitChatOverlayState>(find.byType(PortraitChatOverlay)).visibleCount, 0);
     expect(tester.state<DanmakuOverlayState>(find.byType(DanmakuOverlay)).flyingCount, 0);
@@ -223,7 +227,7 @@ void main() {
       }
     }
     // Bottom-fixed copy stays clear above the recent-list row.
-    final listRowBox = tester.getRect(find.text('消息1'));
+    final listRowBox = tester.getRect(_listText('消息1'));
     final bottomFixed = rects.reduce((a, b) => a.bottom > b.bottom ? a : b);
     expect(bottomFixed.bottom, lessThanOrEqualTo(listRowBox.top + 1));
 
@@ -236,6 +240,23 @@ void main() {
     expect(reversedScrolling, hasLength(1), reason: 'new scrolling copy enters from left edge (L->R)');
     await tester.pump(const Duration(seconds: 1));
     expect(tester.takeException(), isNull);
+    await close(tester);
+  });
+
+  testWidgets('RM-088: topClearance keeps flying danmaku lanes safely below top player bar', (tester) async {
+    tester.view
+      ..physicalSize = const Size(800, 480)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await show(tester, topClearance: 64, look: const DanmakuLook(topEnabled: true));
+    messages.add(_message(1));
+    await tester.pump();
+    final overlay = tester.state<DanmakuOverlayState>(find.byType(DanmakuOverlay));
+    expect(overlay.flyingCount, 2);
+    for (final (_, rect) in overlay.debugFlying) {
+      expect(rect.top, greaterThanOrEqualTo(64), reason: 'must clear top bar icons');
+    }
     await close(tester);
   });
 }

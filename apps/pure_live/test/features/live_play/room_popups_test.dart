@@ -116,7 +116,12 @@ Finder _menuButton() {
 Future<void> _menu(WidgetTester tester, String entry) async {
   await tester.tap(_menuButton());
   await tester.pumpAndSettle();
-  await tester.tap(_key('room-menu-$entry'));
+  final row = _key('room-menu-$entry');
+  if (_key('room-menu-list').evaluate().isNotEmpty) {
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(row);
   await tester.pumpAndSettle();
 }
 
@@ -226,7 +231,7 @@ void main() {
       await _close(tester, room);
     });
 
-    testWidgets('landscape fullscreen: on the right, 360 wide and the full height; cast from the top bar too', (
+    testWidgets('landscape fullscreen: on the right, 360 wide and the full height; cast via menu on phone', (
       tester,
     ) async {
       final room = await _pump(tester, width: 852, height: 393);
@@ -234,16 +239,13 @@ void main() {
       await _settle(tester);
       expect(_key('live-play-back'), findsOneWidget, reason: 'fullscreen');
       const right = Rect.fromLTRB(852.0 - 360, 0, 852, 393);
-      // The menu on the picture leaves out what the bars show (U.2m c12):
-      // the timer, the volume and the address are in it.
       for (final MapEntry(key: entry, value: panel) in _panels.entries) {
         await _menu(tester, entry);
         _noDialog(tester);
         expect(tester.getRect(_key(panel)), right, reason: entry);
         await _closePanel(tester);
       }
-      await tester.tap(_key('live-play-cast'));
-      await tester.pumpAndSettle();
+      await _menu(tester, 'cast');
       _noDialog(tester);
       expect(tester.getRect(_key('stream-panel-cast')), right);
       // Back closes the panel before leaving fullscreen.
@@ -270,16 +272,16 @@ void main() {
       await _close(tester, room);
     });
 
-    testWidgets('tablet: on the right over the chat column', (tester) async {
+    testWidgets('tablet: zero-sliver drawer matches right chat column width (RM-004)', (tester) async {
       final room = await _pump(tester, width: 1280, height: 800);
-      final chat = tester.getRect(_key('live-play-tabs'));
+      final chat = tester.getRect(_key('live-play-chat-box'));
       for (final MapEntry(key: entry, value: panel) in _panels.entries) {
         await _menu(tester, entry);
         _noDialog(tester);
         final rect = tester.getRect(_key(panel));
-        expect(rect.width, 360, reason: entry);
+        expect(rect.width, chat.width, reason: entry);
         expect(rect.right, 1280, reason: entry);
-        expect(rect.overlaps(chat), isTrue, reason: entry);
+        expect(rect.left, closeTo(chat.left, 0.5), reason: entry);
         await _closePanel(tester);
       }
       await _close(tester, room);
@@ -370,20 +372,31 @@ void main() {
   });
 
   group('A08.7: the mini window danmaku colour unfolds in the danmaku panel', () {
-    /// Opens the danmaku panel, turns "保留平台弹幕颜色" off and taps
-    /// "统一弹幕颜色".
+    /// Opens the 3-Tab danmaku panel, drills into PiP danmaku settings, turns
+    /// "保留平台弹幕颜色" off, and taps "统一弹幕颜色".
     Future<Finder> openColour(WidgetTester tester) async {
       final scope = tester.widget<RoomPanelScope>(find.byType(RoomPanelScope).first);
       scope.notifier!.open(RoomPanelKind.danmaku);
       await tester.pumpAndSettle();
       final panel = _key('live-play-danmaku-panel');
+      await tester.tap(_key('danmaku-tab-advanced'));
+      await tester.pumpAndSettle();
       final list = find.descendant(of: panel, matching: find.byType(Scrollable)).first;
-      await tester.scrollUntilVisible(_key('danmaku-switch-pipOriginalColor'), 200, scrollable: list);
+      await tester.scrollUntilVisible(_key('danmaku-adv-toggle-pip'), 200, scrollable: list);
+      await tester.pumpAndSettle();
+      await tester.tap(_key('danmaku-adv-toggle-pip'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(_key('danmaku-pip-details-entry'), 150, scrollable: list);
+      await tester.pumpAndSettle();
+      await tester.tap(_key('danmaku-pip-details-entry'));
+      await tester.pumpAndSettle();
+      final detailList = find.descendant(of: _key('danmaku-pip-detail-view'), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(_key('danmaku-switch-pipOriginalColor'), 150, scrollable: detailList);
       await tester.pumpAndSettle();
       await tester.tap(_key('danmaku-switch-pipOriginalColor'));
       await _settle(tester);
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(_key('danmaku-setting-pipColor'), 100, scrollable: list);
+      await tester.scrollUntilVisible(_key('danmaku-setting-pipColor'), 100, scrollable: detailList);
       await tester.pumpAndSettle();
       await tester.tap(_key('danmaku-setting-pipColor'));
       await tester.pumpAndSettle();
@@ -842,16 +855,14 @@ void main() {
       await _close(tester, room);
     });
 
-    testWidgets('from the landscape bar: the same menu above its button', (tester) async {
+    testWidgets('from the landscape menu: inline segmented fit applies without nested popup', (tester) async {
       final room = await _pump(tester, width: 852, height: 393);
       await tester.tap(_key('live-play-fullscreen'));
       await _settle(tester);
-      final button = tester.getRect(_key('live-play-video-fit'));
-      await tester.tap(_key('live-play-video-fit'));
+      await tester.tap(_menuButton());
       await tester.pumpAndSettle();
-      final menu = await fitMenu(tester);
-      expect(menu.bottom, lessThan(button.top));
-      await tester.tap(_key('video-fit-1'));
+      expect(_key('room-menu-videofit-1'), findsOneWidget);
+      await tester.tap(_key('room-menu-videofit-1'));
       await _settle(tester);
       expect(room.services.store.settings.get(Settings.videoFitIndex), 1);
       await _close(tester, room);

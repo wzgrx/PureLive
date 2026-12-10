@@ -71,26 +71,26 @@ class _PlayerBatteryState extends State<PlayerBattery> {
     final level = _level;
     if (level == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
       // The case grows with larger text instead of cutting the figure.
       child: ConstrainedBox(
         key: const ValueKey('live-play-battery'),
-        constraints: const BoxConstraints(minWidth: 36, minHeight: 17),
+        constraints: const BoxConstraints(minWidth: 36, minHeight: 20),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: OnVideoColors.chipOutline,
-            border: Border.all(color: OnVideoColors.foreground),
-            borderRadius: BorderRadius.circular(4),
+            color: OnVideoColors.scrim,
+            border: Border.all(color: OnVideoColors.borderSubtle),
+            borderRadius: AppRadii.xs,
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
             child: Center(
               widthFactor: 1,
               heightFactor: 1,
               child: Text(
-                '$level',
+                '$level%',
                 key: const ValueKey('live-play-battery-level'),
-                style: Theme.of(context).textTheme.labelSmall?.regular.tabular
+                style: Theme.of(context).textTheme.labelSmall?.emphasis.tabular
                     .copyWith(fontSize: batteryFontSize, color: OnVideoColors.foreground, height: 1),
               ),
             ),
@@ -372,10 +372,10 @@ class LockButton extends StatelessWidget {
     tooltip: i18n(locked ? 'live_play_unlock' : 'live_play_lock'),
     onPressed: onPressed,
     color: OnVideoColors.foreground,
-    iconSize: 28,
+    iconSize: 22,
     style: IconButton.styleFrom(
-      backgroundColor: OnVideoColors.lockBacking,
-      shape: const CircleBorder(),
+      backgroundColor: OnVideoColors.scrim,
+      shape: const CircleBorder(side: BorderSide(color: OnVideoColors.borderSubtle)),
       minimumSize: const Size(50, 50),
       fixedSize: const Size(50, 50),
     ),
@@ -385,10 +385,10 @@ class LockButton extends StatelessWidget {
 
 /// The hint after entering the portrait fullscreen (3.x
 /// `PortraitFullscreenEntryHint`): "已进入竖屏全屏 · 上滑恢复弹幕栏" above the
-/// bottom rows, fading out after three seconds.
+/// bottom row, auto-dismissing after 2.5 seconds (once per user, RM-023).
 class PortraitEntryHint extends StatefulWidget {
   /// Creates the hint, [bottom] above the screen's lower edge.
-  const new({required this.bottom, this.visibleFor = const Duration(seconds: 3), super.key});
+  const new({required this.bottom, this.visibleFor = const Duration(milliseconds: 2500), super.key});
 
   /// The distance from the lower edge.
   final double bottom;

@@ -8,10 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
 import 'package:pure_live/features/multiview/widgets/cell_options.dart';
+import 'package:pure_live/features/multiview/widgets/stream_picker.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/record/record_button.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
-import 'package:pure_live/shared/rooms/playback_lines.dart';
 import 'package:pure_live/shared/rooms/room_gain_control.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
@@ -31,10 +31,10 @@ const double _buttonInset = (kMinInteractiveDimension - _buttonSize) / 2;
 /// start 12 in, the first button's circle too.
 const double _start = 12 - _buttonInset;
 
-/// The narrowest slider (with its padding) kept after the buttons on the
-/// portrait row: a 40-point track, the narrowest the row had with the
-/// smaller targets (360 wide). Narrower, the volume takes a row of its own.
-const double _minInlineSlider = 64;
+/// Minimum width required to keep the volume slider inline beside the action
+/// buttons (RM-145): portrait phones (`< 520 px`) always give volume its own
+/// dedicated full-width row instead of squeezing a ~40 px track stub.
+const double _minInlineSlider = 200;
 
 /// The selected cell's controls, all in one place and the same in every
 /// layout (docs/A-界面设计/A13-网络电视和多画面界面/A13.2-多画面 c4): the room with the cell's number; the
@@ -108,7 +108,6 @@ class MultiviewCellControls extends ConsumerWidget {
         final room = cell.room;
         if (cell.stage == CellStage.empty || room == null) return const SizedBox.shrink();
         final header = _RoomRow(room: room, position: index + 1);
-        final streams = _StreamButtons(controller: controller, index: index, cell: cell, onMenu: onMenu);
         final buttons = _Buttons(
           controller: controller,
           index: index,
@@ -127,19 +126,23 @@ class MultiviewCellControls extends ConsumerWidget {
         // On a row of its own the volume's icon lines up with the room's
         // avatar, as before.
         final volumeRow = volume(lead: 20 - _start);
+        final dark = Theme.of(context).brightness == Brightness.dark;
         final gain = Wrap(
-          spacing: 8,
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xxs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             TextButton.icon(
               key: const ValueKey('multiview-control-gain'),
-              icon: const Icon(AppIcons.roomVolume),
+              icon: const Icon(AppIcons.roomGain, size: 18),
               label: Text(i18n('room_gain')),
-              onPressed: () => unawaited(showRoomGainDialog(context, settings: controller.store.settings, room: room)),
+              onPressed: () => unawaited(
+                showRoomGainDialog(context, settings: controller.store.settings, room: room, forcedDark: dark),
+              ),
             ),
             TextButton.icon(
               key: const ValueKey('multiview-control-cell-options'),
-              icon: const Icon(AppIcons.settingsVideo),
+              icon: const Icon(AppIcons.settingsVideo, size: 18),
               label: Text(i18n('multiview_cell_options')),
               onPressed: () => unawaited(showMultiviewCellOptions(context, controller, index)),
             ),
@@ -157,7 +160,10 @@ class MultiviewCellControls extends ConsumerWidget {
                     Padding(padding: indent, child: header),
                     Padding(
                       padding: indent,
-                      child: Align(alignment: AlignmentDirectional.centerStart, child: streams),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: MultiviewStreamPicker(controller: controller, index: index, cell: cell, onMenu: onMenu),
+                      ),
                     ),
                     Align(alignment: AlignmentDirectional.centerStart, child: buttons),
                     volumeRow,
@@ -166,8 +172,8 @@ class MultiviewCellControls extends ConsumerWidget {
                 )
               : LayoutBuilder(
                   builder: (context, box) {
-                    // The volume after the buttons while its slider keeps a
-                    // usable track (8 between the last circle and its icon).
+                    // The volume after the buttons only when a wide track fits;
+                    // portrait phones always get a full-width volume row (RM-145).
                     final inline =
                         box.maxWidth - buttonsWidth - _VolumeRow.chrome(lead: 8 - _buttonInset) >= _minInlineSlider;
                     return Column(
@@ -179,7 +185,14 @@ class MultiviewCellControls extends ConsumerWidget {
                           child: Row(
                             children: [
                               Expanded(child: header),
-                              streams,
+                              const SizedBox(width: AppSpacing.xs),
+                              MultiviewStreamPicker(
+                                controller: controller,
+                                index: index,
+                                cell: cell,
+                                compactLabel: box.maxWidth < 340,
+                                onMenu: onMenu,
+                              ),
                             ],
                           ),
                         ),
@@ -237,10 +250,7 @@ class _RoomRow extends StatelessWidget {
                       constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
                       padding: const EdgeInsets.symmetric(horizontal: 5),
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
+                      decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: AppRadii.sm),
                       child: Text(
                         '$position',
                         style: theme.textTheme.bodySmall?.emphasis.copyWith(color: scheme.onSurface).tabular,
@@ -267,61 +277,6 @@ class _RoomRow extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// "原画 ⌄" "线路1 ⌄": the live room's buttons and menus (U.2f).
-class _StreamButtons extends StatelessWidget {
-  const new({required this.controller, required this.index, required this.cell, required this.onMenu});
-
-  final MultiviewController controller;
-  final int index;
-  final MultiviewCell cell;
-  final ValueChanged<bool>? onMenu;
-
-  @override
-  Widget build(BuildContext context) {
-    final session = cell.session;
-    final qualities = cell.qualities;
-    if (!cell.playing || session == null || qualities.isEmpty) return const SizedBox.shrink();
-    final current = cell.qualityIndex.clamp(0, qualities.length - 1);
-    return PlaybackLineBuilder(
-      session: session,
-      builder: (context, playback, lines) {
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            StreamMenuButton(
-              key: const ValueKey('multiview-quality'),
-              entryKey: 'multiview-quality-item',
-              tooltip: i18n('select_quality'),
-              label: qualityLabel(qualities[current]),
-              entries: [for (final quality in qualities) platformQualityLabel(quality)],
-              current: current,
-              busy: cell.switching,
-              enabled: !cell.switching,
-              onMenu: onMenu,
-              onSelected: (selected) => unawaited(controller.selectQuality(index, selected)),
-            ),
-            if (playback.lineCount > 0)
-              StreamMenuButton(
-                key: const ValueKey('multiview-line'),
-                entryKey: 'multiview-line-item',
-                tooltip: i18n('select_play_line'),
-                label: lines.name(playback.lineIndex),
-                entries: lines.labels,
-                descriptions: lines.origins.any((host) => host.isNotEmpty) ? lines.origins : null,
-                current: playback.lineIndex,
-                enabled: !cell.switching,
-                onMenu: onMenu,
-                onSelected: (selected) {
-                  if (selected != playback.lineIndex) unawaited(controller.selectLine(index, selected));
-                },
-              ),
-          ],
-        );
-      },
     );
   }
 }

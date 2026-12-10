@@ -172,10 +172,10 @@ class _UserMarkManagerState extends ConsumerState<UserMarkManager> {
                           : AppMenuButton<_MarkAction>(
                               key: ValueKey('user-mark-actions-${user.key}'),
                               tooltip: i18n('more'),
-                              icon: Text(
-                                '★',
-                                style: Theme.of(context).textTheme.titleLarge
-                                    ?.copyWith(color: userMarkColor(user, scheme)),
+                              icon: Icon(
+                                AppIcons.settingsPreferPlatform,
+                                size: AppIconSizes.md,
+                                color: userMarkColor(user, scheme),
                               ),
                               entries: () => [
                                 AppMenuEntry(

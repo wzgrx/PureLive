@@ -228,9 +228,9 @@ class _LocalDanmakuComposerState extends ConsumerState<LocalDanmakuComposer> {
                   child: _field(
                     context,
                     style: theme.textTheme.bodyLarge?.regular.copyWith(fontSize: 14, color: scheme.onSurface),
-                    hint: theme.textTheme.bodyMedium?.regular.copyWith(
-                      fontSize: 13,
-                      color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+                    hint: theme.textTheme.bodyLarge?.regular.copyWith(
+                      fontSize: 14,
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.65),
                     ),
                   ),
                 ),
@@ -318,7 +318,7 @@ class _LocalDanmakuComposerState extends ConsumerState<LocalDanmakuComposer> {
                       letterSpacing: local.letterSpacing,
                       shadows: OnVideoColors.shadows,
                     ),
-                    hint: theme.textTheme.bodyMedium?.regular.copyWith(fontSize: 13, color: OnVideoColors.secondary),
+                    hint: theme.textTheme.bodyLarge?.regular.copyWith(fontSize: 14, color: OnVideoColors.secondary),
                     cursor: localVideoFocusColor(scheme),
                     count: OnVideoColors.secondary,
                   ),
@@ -372,12 +372,10 @@ class _LocalDanmakuComposerState extends ConsumerState<LocalDanmakuComposer> {
             buildCounter: _noCounter,
             textInputAction: TextInputAction.send,
             onSubmitted: (_) => _send(),
+            textAlignVertical: TextAlignVertical.center,
             // The field is as tall as its bar, the words in the middle: a tap
-            // anywhere on the bar's field types (A05.1). The middle is the
-            // padding's: a collapsed decoration leaves the words at the top
-            // of a taller box, and a full one centres them for 48 even in
-            // the 40-high bar on the picture (and moves them again for
-            // textAlignVertical and for the desktop's compact density).
+            // anywhere on the bar's field types (A05.1). Both input text and
+            // hint share the same 14 px metrics so placeholder never sits high.
             decoration: InputDecoration(
               hintText: localComposerHint(context, hint, constraints.maxWidth),
               hintStyle: hint,
@@ -448,21 +446,10 @@ class _LocalComposerCount extends StatelessWidget {
   );
 }
 
-/// The composer's hint for a field [width] wide (A07.17 c4): the long one
-/// ("发送本地弹幕，只有你看得到") where it fits, else the short "发送一条本地字幕"
-/// (3.x's), so a narrow field (the portrait fullscreen's) is not cut short.
-String localComposerHint(BuildContext context, TextStyle? style, double width) {
-  final long = i18n('local_message_hint');
-  final painter = TextPainter(
-    text: TextSpan(text: long, style: DefaultTextStyle.of(context).style.merge(style)),
-    textDirection: Directionality.of(context),
-    textScaler: MediaQuery.textScalerOf(context),
-    maxLines: 1,
-  )..layout();
-  final fits = painter.width <= width;
-  painter.dispose();
-  return fits ? long : i18n('local_message_hint_short');
-}
+/// Unified local composer placeholder copy (RM-091): keeps the same hint
+/// across inline chat, panel, and fullscreen bars so copy never drifts
+/// between "发送本地弹幕，只有你看得到" and "发送一条本地字幕".
+String localComposerHint(BuildContext context, TextStyle? style, double width) => i18n('local_message_hint');
 
 /// The composer's star: opens the local danmaku style (U.2k #1). The star
 /// means only this (A08.13); the buttons that open a composer show
@@ -607,13 +594,14 @@ class _ComposerRow extends StatelessWidget {
             right: 0,
             bottom: media.viewInsets.bottom,
             child: ColoredBox(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              color: LiveColorTokens.of(context).surface,
               child: SafeArea(top: false, child: row),
             ),
           ),
         ],
       );
     }
+    final themed = Theme(data: LiveTheme.forcedDarkOverlay(context), child: row);
     final bottom = math.max(media.viewInsets.bottom + 8, media.padding.bottom + 64);
     return Stack(
       children: [
@@ -622,7 +610,7 @@ class _ComposerRow extends StatelessWidget {
           right: 12,
           bottom: bottom,
           child: Center(
-            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: row),
+            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: themed),
           ),
         ),
       ],

@@ -162,17 +162,19 @@ class LocalInteractionSettingsPage extends ConsumerWidget {
             runSpacing: 4,
             children: [
               for (final pack in LocalCatalog.packs)
-                ChoiceChip(
+                AppChip(
                   key: ValueKey('local-pack-${pack.id}'),
                   // D08.6: the platform's logo (a tick replaces it when
                   // chosen, A08.2 M3).
-                  avatar: local.previewPlatform == pack.id
-                      ? null
-                      : LocalPackBadge(pack.id, fallback: pack.badge, size: 18, textStyle: theme.textTheme.labelSmall),
-                  label: Text(i18n(pack.nameKey)),
+                  leading: LocalPackBadge(
+                    pack.id,
+                    fallback: pack.badge,
+                    size: 18,
+                    textStyle: theme.textTheme.labelSmall,
+                  ),
+                  label: i18n(pack.nameKey),
                   selected: local.previewPlatform == pack.id,
-                  selectedColor: Color(pack.accent).withValues(alpha: 0.18),
-                  onSelected: (_) => local.previewPlatform = pack.id,
+                  onSelected: () => local.previewPlatform = pack.id,
                 ),
             ],
           ),
@@ -437,15 +439,25 @@ class _Card extends StatelessWidget {
   final EdgeInsetsGeometry padding;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Theme.of(context).colorScheme.surfaceContainerLow,
-    clipBehavior: Clip.antiAlias,
-    borderRadius: BorderRadius.circular(16),
-    child: Padding(
-      padding: padding,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final tokens = LiveColorTokens.of(context);
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: AppRadii.card,
+        border: Border.all(color: tokens.borderSubtle),
+      ),
+      child: Material(
+        color: tokens.surface,
+        clipBehavior: Clip.antiAlias,
+        borderRadius: AppRadii.card,
+        child: Padding(
+          padding: padding,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+        ),
+      ),
+    );
+  }
 }
 
 /// A row: icon, title, a line under it, then a switch ([value]) or a value

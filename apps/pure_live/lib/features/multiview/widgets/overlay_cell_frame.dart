@@ -7,7 +7,13 @@ import 'package:pure_live/features/multiview/logic/multiview_overlay.dart';
 /// Shares one actual mask with video, danmaku, pointer handling and state frames.
 class MultiviewOverlayFrameScope extends InheritedWidget {
   /// The shape is runtime presentation only; the serializable style owns intent.
-  const new({required this.style, required this.shape, required super.child, super.key});
+  const new({
+    required this.style,
+    required this.shape,
+    required super.child,
+    this.handlesStatusRing = false,
+    super.key,
+  });
 
   /// Effective per-slot appearance.
   final MultiviewOverlayStyle style;
@@ -15,66 +21,118 @@ class MultiviewOverlayFrameScope extends InheritedWidget {
   /// Exact clip outline for this frame's current bounds.
   final OutlinedBorder shape;
 
-  /// Circular auxiliaries use external menus instead of clipped corner labels.
+  /// True when [MultiviewOverlayCellFrame] paints the outer anti-aliased
+  /// audio/pick ring outside [ClipPath], preventing duplicate inner strokes.
+  final bool handlesStatusRing;
+
+  /// Circular auxiliaries use docked bottom-arc pills instead of clipped top-left labels.
   bool get circular => style.shape == MultiviewOverlayShape.circle;
 
   /// Null preserves the original grid renderer unchanged.
   static MultiviewOverlayFrameScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<MultiviewOverlayFrameScope>();
   @override
-  bool updateShouldNotify(MultiviewOverlayFrameScope oldWidget) => style != oldWidget.style || shape != oldWidget.shape;
+  bool updateShouldNotify(MultiviewOverlayFrameScope oldWidget) =>
+      style != oldWidget.style || shape != oldWidget.shape || handlesStatusRing != oldWidget.handlesStatusRing;
 }
 
 /// A constant wrapper type keeps the keyed native cell subtree through shape
 /// changes. The outer clip also makes transparent circular corners click-through.
+///
+/// A07.51 (RM-144): border and audio/pick rings are painted **outside**
+/// [ClipPath] as a single crisp anti-aliased stroke so circular cells never
+/// exhibit double-stroke clipping aliasing.
 class MultiviewOverlayCellFrame extends StatelessWidget {
   /// Wraps one existing stable cell exactly once.
-  const new({required this.style, required this.child, super.key});
+  const new({
+    required this.style,
+    required this.child,
+    this.handlesStatusRing = false,
+    this.statusRingColor,
+    this.statusRingWidth = 2,
+    this.statusRingDashed = false,
+    this.statusRingKey,
+    super.key,
+  });
 
   /// Effective auxiliary appearance.
   final MultiviewOverlayStyle style;
 
   /// The original keyed cell, including its gesture and focus targets.
   final Widget child;
+
+  /// Whether this frame owns the merged status (audio/pick) ring outside the clip.
+  final bool handlesStatusRing;
+
+  /// Optional audio/pick highlight ring color merged with the user border.
+  final Color? statusRingColor;
+
+  /// Logical width of [statusRingColor].
+  final double statusRingWidth;
+
+  /// Whether the outer status ring is dashed (e.g. pick target).
+  final bool statusRingDashed;
+
+  /// Optional test key on the painted outer ring.
+  final Key? statusRingKey;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final shortest = math.max(0, math.min(constraints.maxWidth, constraints.maxHeight));
+      final shortest = math.max(0, math.min(constraints.maxWidth, constraints.maxHeight)).toDouble();
       final radius = style.radius.isFinite ? style.radius.clamp(0.0, shortest / 2) : 0.0;
       final shape = switch (style.shape) {
         MultiviewOverlayShape.circle => const CircleBorder(),
         MultiviewOverlayShape.rounded => RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius)),
         MultiviewOverlayShape.rectangle => const RoundedRectangleBorder(),
       };
-      final width = style.borderWidth.isFinite ? style.borderWidth.clamp(0.0, shortest / 4) : 0.0;
-      return ClipPath(
-        clipper: ShapeBorderClipper(shape: shape),
-
-        child: MultiviewOverlayFrameScope(
-          style: style,
-          shape: shape,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              child,
-              if (style.borderEnabled && width > 0)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _Outline(
-                        shape,
-                        BorderSide(
-                          color: style.borderArgb == null ? OnVideoColors.foreground : Color(style.borderArgb!),
-                          width: width,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+      final userWidth = style.borderEnabled && style.borderWidth.isFinite
+          ? style.borderWidth.clamp(0.0, shortest / 4)
+          : 0.0;
+      BorderSide? outerSide;
+      var outerDashed = false;
+      Key? outerKey;
+      if (statusRingColor case final ringColor?) {
+        final effectiveWidth = math.max(statusRingWidth, userWidth).clamp(0.0, shortest / 4);
+        if (effectiveWidth > 0) {
+          outerSide = BorderSide(color: ringColor, width: effectiveWidth);
+          outerDashed = statusRingDashed;
+          outerKey = statusRingKey;
+        }
+      } else if (userWidth > 0) {
+        outerSide = BorderSide(
+          color: style.borderArgb == null ? OnVideoColors.foreground : Color(style.borderArgb!),
+          width: userWidth,
+        );
+        outerKey = const ValueKey('multiview-overlay-border');
+      }
+      final Widget framed = Stack(
+        fit: StackFit.expand,
+        children: [
+          ClipPath(
+            clipper: ShapeBorderClipper(shape: shape),
+            clipBehavior: Clip.antiAliasWithSaveLayer,
+            child: MultiviewOverlayFrameScope(
+              style: style,
+              shape: shape,
+              handlesStatusRing: handlesStatusRing,
+              child: child,
+            ),
           ),
-        ),
+          if (outerSide case final side?)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  key: outerKey,
+                  painter: _Outline(shape, side, dashed: outerDashed),
+                ),
+              ),
+            ),
+        ],
       );
+      final opacity = style.opacity.isFinite ? style.opacity.clamp(0.3, 1.0) : 1.0;
+      if (opacity < 0.999) return Opacity(opacity: opacity, child: framed);
+      return framed;
     },
   );
 }
@@ -113,16 +171,36 @@ class _Outline extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty || side.width <= 0) return;
-    final rect = (Offset.zero & size).deflate(math.min(side.width / 2, size.shortestSide / 4));
-    if (!dashed) {
-      shape.copyWith(side: side).paint(canvas, rect);
-      return;
-    }
-    final path = shape.getOuterPath(rect);
+    final inset = math.min(side.width / 2, size.shortestSide / 4);
     final paint = Paint()
       ..color = side.color
       ..strokeWidth = side.width
-      ..style = PaintingStyle.stroke;
+      ..style = PaintingStyle.stroke
+      ..isAntiAlias = true
+      ..strokeCap = StrokeCap.round;
+    if (shape is CircleBorder) {
+      final diameter = math.max(0, size.shortestSide - inset * 2).toDouble();
+      if (diameter <= 0) return;
+      final circleRect = Rect.fromCenter(center: size.center(Offset.zero), width: diameter, height: diameter);
+      if (!dashed) {
+        canvas.drawOval(circleRect, paint);
+        return;
+      }
+      final path = Path()..addOval(circleRect);
+      for (final metric in path.computeMetrics()) {
+        for (var start = 0.0; start < metric.length; start += 10) {
+          canvas.drawPath(metric.extractPath(start, math.min(start + 6, metric.length)), paint);
+        }
+      }
+      return;
+    }
+    final rect = (Offset.zero & size).deflate(inset);
+    if (!dashed) {
+      final path = shape.getOuterPath(rect);
+      canvas.drawPath(path, paint);
+      return;
+    }
+    final path = shape.getOuterPath(rect);
     for (final metric in path.computeMetrics()) {
       for (var start = 0.0; start < metric.length; start += 10) {
         canvas.drawPath(metric.extractPath(start, math.min(start + 6, metric.length)), paint);
