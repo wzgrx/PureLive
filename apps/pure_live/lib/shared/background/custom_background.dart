@@ -164,11 +164,16 @@ class CustomBackgroundFrame extends ConsumerWidget {
     final file = config.kind == 'image' ? ref.watch(_imageProvider(config.file)).asData?.value : null;
     if (config.kind == 'none' || (config.kind == 'image' && file == null)) return child;
     final theme = Theme.of(context);
+    final tokens = LiveColorTokens.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final barAlpha = GlassMetrics.surfaceAlpha(blur: true, dark: dark, pureBlack: tokens.isPureBlack);
+    // Keep bright wallpapers legible under Light Paper, Dark Theater, and OLED.
+    final veilAlpha = config.kind == 'image' ? math.max(config.mask, tokens.isPureBlack ? 0.45 : 0.35) : config.mask;
     return Theme(
       data: theme.copyWith(
         scaffoldBackgroundColor: OnVideoColors.clear,
         appBarTheme: theme.appBarTheme.copyWith(
-          backgroundColor: theme.colorScheme.surface.withValues(alpha: 0.78),
+          backgroundColor: tokens.surface.withValues(alpha: barAlpha),
           surfaceTintColor: OnVideoColors.clear,
           elevation: 0,
           scrolledUnderElevation: 0,
@@ -194,7 +199,7 @@ class CustomBackgroundFrame extends ConsumerWidget {
                           gaplessPlayback: true,
                           errorBuilder: (_, _, _) => const SizedBox.shrink(),
                         ),
-                      ColoredBox(color: theme.colorScheme.surface.withValues(alpha: config.mask)),
+                      ColoredBox(color: tokens.canvas.withValues(alpha: veilAlpha)),
                     ],
                   ),
                 ),
@@ -215,8 +220,9 @@ final class _BackgroundScope extends InheritedWidget {
   bool updateShouldNotify(_BackgroundScope oldWidget) => false;
 }
 
-/// A bounded navigation surface over the static custom wallpaper.
-/// Dialogs and content cards retain their original accessible surfaces.
+/// A bounded navigation surface over the static custom wallpaper (`DS-111`).
+/// Harmonizes directly with [FrostedSurface] (`sigma: 14`) and `LiveColorTokens`
+/// across Light Paper, Dark Theater, and OLED Pure Black.
 class CustomBackgroundSurface extends StatelessWidget {
   /// Clips the blur to this surface; an absent or missing wallpaper adds no filter.
   const new({required this.child, super.key});
@@ -227,13 +233,15 @@ class CustomBackgroundSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = CustomBackgroundFrame.activeOf(context);
-    final surface = ColoredBox(
-      color: Theme.of(context).colorScheme.surface.withValues(alpha: active ? 0.78 : 1),
+    final tokens = LiveColorTokens.of(context);
+    if (!active) return ColoredBox(color: tokens.surface, child: child);
+    return FrostedSurface(
+      radius: 0,
+      borderRadius: BorderRadius.zero,
+      border: false,
+      elevated: false,
+      surfaceColor: tokens.surface,
       child: child,
-    );
-    if (!active) return surface;
-    return ClipRect(
-      child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12), child: surface),
     );
   }
 }

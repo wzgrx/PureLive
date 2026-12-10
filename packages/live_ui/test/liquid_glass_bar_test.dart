@@ -1,7 +1,7 @@
-// A01.6: the liquid glass bar. The shader does not run here (no Impeller),
-// so this is the frosted fallback; the choices and the drag are the same.
+// Wave 1 (DS-068 / DS-069): FrostedSurface & smudge-free floating nav capsule.
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,18 +11,24 @@ void main() {
     WidgetTester tester, {
     int selected = 0,
     bool still = false,
+    bool blur = true,
     double height = GlassMetrics.barHeight,
     double frost = 0.5,
+    TextDirection direction = TextDirection.ltr,
+    ThemeData? theme,
   }) async {
     final chosen = <int>[];
     var index = selected;
     await tester.pumpWidget(
       MaterialApp(
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: still),
-          child: child!,
+        builder: (context, child) => Directionality(
+          textDirection: direction,
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: still),
+            child: child!,
+          ),
         ),
-        theme: const LiveTheme().light,
+        theme: theme ?? const LiveTheme().light,
         home: Scaffold(
           body: Align(
             alignment: Alignment.bottomCenter,
@@ -33,6 +39,7 @@ void main() {
                 builder: (context, setState) => LiquidGlassBar(
                   height: height,
                   frost: frost,
+                  blur: blur,
                   selectedIndex: index,
                   onSelected: (next) => setState(() {
                     chosen.add(next);
@@ -88,144 +95,101 @@ void main() {
     handle.dispose();
   });
 
-  double held(WidgetTester tester) => tester
-      .renderObject<RenderLiquidGlass>(
-        find.byWidgetPredicate((widget) => widget.runtimeType.toString() == '_LiquidGlass'),
-      )
-      .held();
-
-  testWidgets('A01.7: held, the pill turns into a lens and back when let go; the bar swells a little', (tester) async {
-    await pump(tester);
-    expect(held(tester), 0);
-    final touch = await tester.startGesture(tester.getCenter(item('关注')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 150));
-    expect(held(tester), greaterThan(0.9));
-    final scale = tester.widget<Transform>(
-      find.descendant(of: find.byType(LiquidGlassBar), matching: find.byType(Transform)).at(1),
-    );
-    expect(scale.transform.getMaxScaleOnAxis(), greaterThan(1));
-    await touch.up();
-    await tester.pumpAndSettle();
-    expect(held(tester), closeTo(0, 0.01));
-  });
-
-  testWidgets('A01.7: chosen elsewhere, the drop goes there as a lens and rests as a pill', (tester) async {
-    await pump(tester);
-    await tester.tap(item('录制中心'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 60));
-    expect(held(tester), greaterThan(0.5));
-    await tester.pumpAndSettle();
-    expect(held(tester), closeTo(0, 0.01));
-  });
-
-  testWidgets('A01.7: with animations off the drop is always a pill', (tester) async {
-    final chosen = await pump(tester, still: true);
-    final touch = await tester.startGesture(tester.getCenter(item('热门')));
-    await tester.pump(const Duration(milliseconds: 150));
-    expect(held(tester), 0);
-    await touch.up();
-    await tester.pump();
-    expect(chosen, [1]);
-    expect(held(tester), 0);
-  });
-
-  testWidgets('A01.7: one name and one pair of icons per destination (the chosen colour only under the drop)', (
-    tester,
-  ) async {
-    await pump(tester, selected: 2);
-    for (final name in ['关注', '热门', '分区', '录制中心']) {
-      expect(item(name), findsOneWidget);
-    }
-    expect(find.byIcon(Icons.circle), findsNWidgets(4));
-    expect(find.byIcon(Icons.circle_outlined), findsNWidgets(4));
-  });
-
-  testWidgets('A01.7: pressed, the drop goes under the finger at once; slid off, it goes back', (tester) async {
-    final chosen = await pump(tester);
-    Rect drop() => tester
-        .renderObject<RenderLiquidGlass>(
-          find.byWidgetPredicate((widget) => widget.runtimeType.toString() == '_LiquidGlass'),
-        )
-        .drop();
-    final start = drop().center.dx;
-    final touch = await tester.startGesture(tester.getCenter(item('分区')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    final left = tester.getTopLeft(find.byType(LiquidGlassBar)).dx;
-    expect((drop().center.dx + left - tester.getCenter(item('分区')).dx).abs(), lessThan(4));
-    expect(chosen, isEmpty);
-    // Up and away: no tap, no drag along the bar.
-    await touch.moveBy(const Offset(0, -200));
-    await touch.up();
-    await tester.pumpAndSettle();
-    expect(chosen, isEmpty);
-    expect((drop().center.dx - start).abs(), lessThan(1));
-  });
-
-  testWidgets('issue #11: a finger that moves every frame moves the drop every frame', (tester) async {
-    await pump(tester);
-    double drop() => tester.allRenderObjects.whereType<RenderLiquidGlass>().single.drop().center.dx;
-    final gesture = await tester.startGesture(tester.getCenter(item('关注')));
-    await tester.pump(const Duration(milliseconds: 100));
-    await gesture.moveBy(const Offset(20, 0)); // past the touch slop
-    await tester.pump(const Duration(milliseconds: 8));
-    // The first move starts the spring (its first frame is at time 0).
-    await gesture.moveBy(const Offset(10, 0));
-    await tester.pump(const Duration(milliseconds: 8));
-    final seen = <double>[drop()];
-    // One move per frame, as a phone delivers them: each frame the drop is
-    // further on (a new spring per move held it still).
-    for (var i = 0; i < 12; i++) {
-      await gesture.moveBy(const Offset(10, 0));
-      await tester.pump(const Duration(milliseconds: 8));
-      seen.add(drop());
-    }
-    for (var i = 1; i < seen.length; i++) {
-      expect(seen[i], greaterThan(seen[i - 1]), reason: 'frame $i: $seen');
-    }
-    await gesture.up();
-    await tester.pumpAndSettle();
-  });
-
-  testWidgets('A01.8 (iOS 27): no shadow, the frost reaches the glass, the held lens magnifies its icon', (
+  testWidgets('DS-068/DS-069: uses FrostedSurface (sigma 14 + 1 px hairline + shadow) and honors blur: false', (
     tester,
   ) async {
     await pump(tester, frost: 0.8);
-    final glass = tester.allRenderObjects.whereType<RenderLiquidGlass>().single;
-    expect(glass.frost, 0.8);
+    final surface = tester.widget<FrostedSurface>(find.byKey(const ValueKey('liquid-glass-surface')));
+    expect(surface.sigma, 14);
+    expect(surface.frost, 0.8);
+    expect(find.byKey(const ValueKey('glass-blur')), findsOneWidget);
+    final pane = tester.widget<DecoratedBox>(find.byKey(const ValueKey('glass-pane')));
+    expect((pane.decoration as BoxDecoration).border, isNotNull);
     final shadows = tester
         .widgetList<DecoratedBox>(find.descendant(of: find.byType(LiquidGlassBar), matching: find.byType(DecoratedBox)))
         .map((box) => box.decoration)
         .whereType<BoxDecoration>()
         .where((decoration) => decoration.boxShadow?.isNotEmpty ?? false);
-    expect(shadows, isEmpty);
+    expect(shadows, isNotEmpty);
 
-    double lensIcon() => tester
-        .widget<Transform>(find.ancestor(of: find.byIcon(Icons.circle).first, matching: find.byType(Transform)).first)
-        .transform
-        .getMaxScaleOnAxis();
-    expect(lensIcon(), 1);
-    final gesture = await tester.startGesture(tester.getCenter(item('关注')));
+    await pump(tester, blur: false);
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byKey(const ValueKey('glass-pane')), findsOneWidget);
+  });
+
+  testWidgets('DS-069: keyboard focus shows FocusRing and Enter activates destination', (tester) async {
+    FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);
+    final chosen = await pump(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    final activeRings = tester
+        .widgetList<CustomPaint>(find.descendant(of: find.byType(LiquidGlassBar), matching: find.byType(CustomPaint)))
+        .where((paint) => paint.foregroundPainter is FocusRingPainter);
+    expect(activeRings, hasLength(1));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(lensIcon(), closeTo(1.14, 0.01));
-    await gesture.up();
+    expect(chosen, [1]);
+  });
+
+  testWidgets('DS-069: RTL indicator placement and drag direction mirror cleanly', (tester) async {
+    final chosen = await pump(tester, direction: TextDirection.rtl);
+    Rect indicator() => tester.getRect(find.byKey(const ValueKey('liquid-glass-indicator')));
+    final first = tester.getRect(item('关注'));
+    final last = tester.getRect(item('录制中心'));
+    expect(first.center.dx, greaterThan(last.center.dx), reason: 'first item starts at the right in RTL');
+    expect((indicator().center.dx - first.center.dx).abs(), lessThan(8));
+
+    await tester.dragFrom(tester.getCenter(item('关注')), tester.getCenter(item('分区')) - tester.getCenter(item('关注')));
     await tester.pumpAndSettle();
-    expect(lensIcon(), closeTo(1, 0.001));
+    expect(chosen, [2]);
+    expect((indicator().center.dx - tester.getCenter(item('分区')).dx).abs(), lessThan(8));
+  });
+
+  testWidgets('DS-069: selection pill lands dead-center on every tab with animations enabled across DPRs', (
+    tester,
+  ) async {
+    for (final dpr in [1.0, 2.0, 3.0]) {
+      tester.view
+        ..physicalSize = Size(400 * dpr, 200 * dpr)
+        ..devicePixelRatio = dpr;
+      addTearDown(tester.view.reset);
+
+      await pump(tester);
+      await tester.pumpAndSettle();
+      for (final label in ['热门', '分区', '录制中心', '关注']) {
+        await tester.tap(item(label));
+        await tester.pumpAndSettle();
+        final indicator = tester.getRect(find.byKey(const ValueKey('liquid-glass-indicator')));
+        final target = tester.getRect(item(label));
+        expect(
+          (indicator.center.dx - target.center.dx).abs(),
+          lessThan(1.0),
+          reason: 'dpr=$dpr, tab=$label should center indicator (${indicator.center.dx} vs ${target.center.dx})',
+        );
+      }
+    }
+  });
+
+  testWidgets('disableAnimations snaps the selection indicator immediately', (tester) async {
+    final chosen = await pump(tester, still: true);
+    await tester.tap(item('录制中心'));
+    await tester.pump();
+    expect(chosen, [3]);
+    expect(tester.hasRunningAnimations, isFalse);
+    final indicator = tester.getRect(find.byKey(const ValueKey('liquid-glass-indicator')));
+    expect((indicator.center.dx - tester.getCenter(item('录制中心')).dx).abs(), lessThan(8));
   });
 
   test('V02.11 (issue #9): the room under the capsule', () {
-    // Nothing at the bottom (gestures without a handle, a window): 12.
     expect(GlassMetrics.barGap(safeBottom: 0, ios: false), GlassMetrics.barMargin);
     expect(GlassMetrics.barGap(safeBottom: 0, ios: true), GlassMetrics.barMargin);
-    // An iPhone's home indicator: 20, not 34 + 12; an iPad's: at least 12.
     expect(GlassMetrics.barGap(safeBottom: 34, ios: true), 20);
     expect(GlassMetrics.barGap(safeBottom: 20, ios: true), GlassMetrics.barMargin);
-    // Android's handle, in the middle of its inset: 6 above it.
     expect(GlassMetrics.barGap(safeBottom: 24, ios: false), 20);
     expect(GlassMetrics.barGap(safeBottom: 16, ios: false), 16);
-    // Android's buttons: 12 above them, as before.
     expect(GlassMetrics.barGap(safeBottom: 48, ios: false), 60);
   });
 
@@ -235,10 +199,21 @@ void main() {
     final chosen = await pump(tester, height: GlassMetrics.barHeightCompact);
     expect(tester.takeException(), isNull);
     expect(tester.getSize(find.byType(LiquidGlassBar)).height, GlassMetrics.barHeightCompact);
-    // The glass is a capsule of that height: its corners are half of it.
-    expect(tester.allRenderObjects.whereType<RenderLiquidGlass>().single.size.height, GlassMetrics.barHeightCompact);
     await tester.tap(item('热门'));
     await tester.pumpAndSettle();
     expect(chosen, [1]);
+  });
+
+  testWidgets('DS-069: meets WCAG AA text contrast in Light Paper, Dark Theater, and OLED Black', (tester) async {
+    final handle = tester.ensureSemantics();
+    try {
+      for (final theme in [const LiveTheme().light, const LiveTheme().dark, const LiveTheme(pureBlack: true).dark]) {
+        await pump(tester, theme: theme);
+        await tester.pumpAndSettle();
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+      }
+    } finally {
+      handle.dispose();
+    }
   });
 }

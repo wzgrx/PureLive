@@ -22,7 +22,6 @@ import 'package:pure_live/shared/navigation/page_back_handlers.dart';
 import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/paging.dart';
 import 'package:pure_live/shared/rooms/platform_picker.dart';
-import 'package:pure_live/shared/rooms/room_card_size_dialog.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
 import 'package:pure_live/shared/rooms/room_list_tools.dart';
@@ -184,6 +183,24 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
     _status.animateTo(group.index);
   }
 
+  Future<void> _refreshDirect() async {
+    final pagingMode = ref.read(storeProvider).settings.get(Settings.favoritePagingMode);
+    final desktop = usesDesktopPages(MediaQuery.sizeOf(context).width);
+    final paged = pagingMode == 'on' || (pagingMode == 'auto' && desktop);
+    if (paged) {
+      final pageRooms = _currentPageRooms();
+      if (pageRooms.isNotEmpty) {
+        final result = await _controller.refreshExact(pageRooms);
+        if (!mounted) return;
+        if (result.failedKeys.isNotEmpty) {
+          AppNavigator.toast(i18n('favorite_refresh_failed', args: {'count': '${result.failedKeys.length}'}));
+        }
+        return;
+      }
+    }
+    await _refresh();
+  }
+
   Future<void> _refresh() async {
     final int failed;
     if (_controller.viewId != null) {
@@ -245,10 +262,9 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
     }
   }
 
-  Widget _platformTabBar() {
-    final sites = ref.read(sitesProvider);
+  int _platformCount(String id) {
     final group = _controller.group;
-    int countOf(String id) => _controller.listPreferences.hideEmptyFavoritePlatforms
+    return _controller.listPreferences.hideEmptyFavoritePlatforms
         ? _controller
               .roomsForCategory(group, id, tagId: _controller.tagId, viewId: _controller.viewId, ordered: false)
               .length
@@ -256,6 +272,10 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
             for (final room in _controller.rooms)
               if (groupOf(room) == group && onPlatform(room, id)) room,
           ].length;
+  }
+
+  Widget _platformTabBar() {
+    final sites = ref.read(sitesProvider);
     return Row(
       children: [
         Expanded(
@@ -275,7 +295,7 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
                       ? const Icon(AppIcons.allPlatforms, size: 20)
                       : PlatformLogo(id, size: 20),
                   label: id == allPlatforms ? i18n('site_all') : platformName(id, fallback: sites.maybeOf(id)?.name),
-                  count: countOf(id),
+                  count: _platformCount(id),
                 ),
             ],
           ),
@@ -289,6 +309,20 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
       ],
     );
   }
+
+  Future<void> _openRefreshTools() => showFavoriteRefreshTools(
+    context,
+    controller: _controller,
+    currentPage: _currentPageRooms,
+    currentList: _currentListRooms,
+    resolveScope: (scope) => resolveFollowRefreshScope(ref.read(storeProvider), scope),
+    platform: _controller.platform == allPlatforms ? '' : _controller.platform,
+    group: _controller.group.name,
+    onViewSelected: _controller.selectView,
+  );
+
+  Future<void> _openBatchFollow() =>
+      showFollowBatchActions(context, ref: ref, rooms: _currentPageRooms(), export: true);
 
   void _toggleSelection() {
     setState(() {
@@ -426,6 +460,8 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
           final phoneTab = showsHomeBarButtons(context, inHome: widget.route.inHome);
           final oneRow = constraints.maxWidth >= favoriteOneRowWidth;
           final hasPlatforms = _platformTabs != null;
+          final hideBar = hidesHomeBar(context, inHome: widget.route.inHome);
+          final tokens = LiveColorTokens.of(context);
           final Widget title;
           if (oneRow && hasPlatforms) {
             title = Row(
@@ -434,8 +470,8 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
                 Container(
                   width: 1,
                   height: 20,
-                  margin: const EdgeInsets.symmetric(horizontal: 8),
-                  color: Theme.of(context).colorScheme.outlineVariant,
+                  margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                  color: tokens.borderSubtle,
                 ),
                 Expanded(child: _platformTabBar()),
               ],
@@ -443,8 +479,38 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
           } else {
             title = _statusTabs(oneRow: oneRow);
           }
+          final sortTrigger = RoomListSortButton(
+            key: const ValueKey('favorite-sort'),
+            store: _controller.store,
+            surface: RoomListSurface.favorites,
+            rooms: _currentListRooms,
+            scopeIdentity: () => _controller.categoryStamp(_controller.platform),
+            iconOnly: true,
+            icon: AppIcons.filter,
+            onBatchFollow: _openBatchFollow,
+            onRefreshTools: _openRefreshTools,
+          );
+          final refreshTrigger = FavoriteRefreshToolsButton(
+            key: const ValueKey('favorite-refresh-tools'),
+            controller: _controller,
+            currentPage: _currentPageRooms,
+            currentList: _currentListRooms,
+            resolveScope: (scope) => resolveFollowRefreshScope(ref.read(storeProvider), scope),
+            platform: _controller.platform == allPlatforms ? '' : _controller.platform,
+            group: _controller.group.name,
+            onViewSelected: _controller.selectView,
+            onDirectRefresh: _refreshDirect,
+          );
+          final body = _body(
+            context,
+            oneRow: oneRow,
+            hideFilterBar: hideBar,
+            availableWidth: constraints.maxWidth,
+            sortTrigger: sortTrigger,
+            refreshTrigger: refreshTrigger,
+          );
           return Scaffold(
-            appBar: hidesHomeBar(context, inHome: widget.route.inHome)
+            appBar: hideBar
                 ? null
                 : AppBar(
                     centerTitle: centredPageTitle && !oneRow,
@@ -452,68 +518,31 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
                     leading: phoneTab ? const MenuButton() : null,
                     actions: phoneTab ? const [CommonAppBarActions()] : null,
                     // The three tabs need the width more than the gaps around them.
-                    titleSpacing: phoneTab ? 4 : (oneRow ? 8 : null),
+                    titleSpacing: phoneTab ? AppSpacing.xxs : (oneRow ? AppSpacing.xs : null),
                     title: title,
-                    bottom: hasPlatforms && !oneRow
-                        ? PreferredSize(
-                            preferredSize: const Size.fromHeight(kTextTabBarHeight),
-                            child: Align(alignment: AlignmentDirectional.centerStart, child: _platformTabBar()),
-                          )
-                        : null,
                   ),
-            body: Column(
-              children: [
-                if (!_selecting)
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: 4,
-                      children: [
-                        RoomListSortButton(
-                          key: const ValueKey('favorite-sort'),
-                          store: _controller.store,
-                          surface: RoomListSurface.favorites,
-                          rooms: _currentListRooms,
-                          scopeIdentity: () => _controller.categoryStamp(_controller.platform),
-                        ),
-                        FavoriteRefreshToolsButton(
-                          key: const ValueKey('favorite-refresh-tools'),
-                          controller: _controller,
-                          currentPage: _currentPageRooms,
-                          currentList: _currentListRooms,
-                          resolveScope: (scope) => resolveFollowRefreshScope(ref.read(storeProvider), scope),
-                          platform: _controller.platform == allPlatforms ? '' : _controller.platform,
-                          group: _controller.group.name,
-                          onViewSelected: _controller.selectView,
-                        ),
-                        FollowBatchButton(
-                          key: const ValueKey('favorite-batch-follows'),
-                          rooms: _currentPageRooms,
-                          export: true,
-                        ),
-                      ],
-                    ),
-                  ),
-                Expanded(
-                  child: _selecting
-                      ? Column(
-                          children: [
-                            Expanded(child: GlassBarInset(inset: 0, child: _body(context))),
-                            _selectionBar(),
-                          ],
-                        )
-                      : _body(context),
-                ),
-              ],
-            ),
+            body: _selecting
+                ? Column(
+                    children: [
+                      Expanded(child: GlassBarInset(inset: 0, child: body)),
+                      _selectionBar(),
+                    ],
+                  )
+                : body,
           );
         },
       ),
     ),
   );
 
-  Widget _body(BuildContext context) {
+  Widget _body(
+    BuildContext context, {
+    required bool oneRow,
+    required bool hideFilterBar,
+    required double availableWidth,
+    required Widget sortTrigger,
+    required Widget refreshTrigger,
+  }) {
     final controller = _controller;
     final tabs = _platformTabs;
     final Widget content;
@@ -523,19 +552,47 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
         dense: ref.read(storeProvider).settings.get(Settings.enableDenseFavorites),
       );
     } else if (controller.rooms.isEmpty || tabs == null) {
-      content = AppStatusView(
-        type: AppStatusType.empty,
-        icon: AppIcons.emptyFollows,
-        title: i18n('empty_favorite_title'),
-        subtitle: i18n('empty_favorite_subtitle'),
-        buttonText: i18n('search_live'),
-        buttonIcon: AppIcons.search,
-        onButtonPressed: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kSearch)),
+      content = Column(
+        children: [
+          if (!hideFilterBar)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [refreshTrigger, sortTrigger]),
+              ),
+            ),
+          Expanded(
+            child: AppStatusView(
+              type: AppStatusType.empty,
+              icon: AppIcons.emptyFollows,
+              title: i18n('empty_favorite_title'),
+              subtitle: i18n('empty_favorite_subtitle'),
+              buttonText: i18n('search_live'),
+              buttonIcon: AppIcons.search,
+              onButtonPressed: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kSearch)),
+            ),
+          ),
+        ],
       );
     } else {
       content = Column(
         children: [
-          _TagStrip(controller: controller, selecting: _selecting, onSelection: _toggleSelection),
+          if (!hideFilterBar)
+            _TagStrip(
+              controller: controller,
+              selecting: _selecting,
+              onSelection: _toggleSelection,
+              showInlinePlatforms: !oneRow,
+              platforms: _platforms,
+              platformIndex: tabs.index,
+              platformCount: _platformCount,
+              onPlatformSelected: tabs.animateTo,
+              onPickPlatform: _pickPlatform,
+              sortTrigger: sortTrigger,
+              refreshTrigger: refreshTrigger,
+              availableWidth: availableWidth,
+            ),
           Expanded(
             child: TabBarView(
               controller: tabs,
@@ -601,24 +658,57 @@ const Map<FollowGroup, String> _emptyTitleKeys = {
 /// each side left a phone's label too little room (M13.16).
 const EdgeInsets _statusTabPadding = EdgeInsets.symmetric(horizontal: 4);
 
-/// "All" and the tags the shown follows have (3.x `FavoriteTagStrip`, its
-/// look kept; U.4c c2: the row is 48 high instead of 60); hidden when there
-/// are none.
+/// Row 2 of the 2-layer Favorites shell (BR-024..BR-029):
+/// - Left: horizontally scrollable platform (on `< 840 px`) and tag/view
+///   filter chips behind a soft trailing edge fade so labels never hard-clip.
+/// - Right: platform picker chevron (on `< 840 px`), direct Refresh (tap
+///   refreshes; long-press opens Refresh Plans), 2-section Filter & Sort
+///   popover, and a clearly labeled Multi-Select toggle.
 class _TagStrip extends ConsumerWidget {
-  const new({required this.controller, required this.selecting, required this.onSelection});
+  const new({
+    required this.controller,
+    required this.selecting,
+    required this.onSelection,
+    required this.showInlinePlatforms,
+    required this.platforms,
+    required this.platformIndex,
+    required this.platformCount,
+    required this.onPlatformSelected,
+    required this.onPickPlatform,
+    required this.sortTrigger,
+    required this.refreshTrigger,
+    required this.availableWidth,
+  });
 
   final FavoriteController controller;
   final bool selecting;
   final VoidCallback onSelection;
+  final bool showInlinePlatforms;
+  final List<String> platforms;
+  final int platformIndex;
+  final int Function(String id) platformCount;
+  final ValueChanged<int> onPlatformSelected;
+  final VoidCallback onPickPlatform;
+  final Widget sortTrigger;
+  final Widget refreshTrigger;
+  final double availableWidth;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final summary = controller.visibleTagSummary;
     final tags = summary.tags;
     final counts = summary.counts;
-    // The one chip of the app (U.1c c13).
+    final sites = ref.read(sitesProvider);
+    final tokens = LiveColorTokens.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    final showSelectIcon = availableWidth >= scaler.scale(520);
+    final showSelectLabel = selecting || availableWidth >= scaler.scale(380);
+    final barHeight = scaler.scale(20) + 16 + AppSpacing.xs;
+    final rowHeight = barHeight < kMinInteractiveDimension ? kMinInteractiveDimension : barHeight;
+
     Widget chip(String id, String label) => Padding(
-      padding: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsetsDirectional.only(end: AppSpacing.xs),
       child: Center(
         child: AppChip(
           key: ValueKey('favorite-tag-${id.isEmpty ? 'all' : id}'),
@@ -629,62 +719,194 @@ class _TagStrip extends ConsumerWidget {
       ),
     );
 
-    return SizedBox(
-      key: const ValueKey('favorite-tag-strip'),
-      height: 48,
-      child: Row(
-        children: [
-          Expanded(
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              physics: const PureLiveBoundedScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                chip(allTags, '${i18n('recorder_tab_all')} ${counts[allTags] ?? 0}'),
-                chip(untaggedTag, '${i18n('favorite_untagged')} ${counts[untaggedTag] ?? 0}'),
-                for (final tag in tags) chip(tag.id, '${tag.name} ${counts[tag.id] ?? 0}'),
-                for (final view in controller.views.where((view) => view.enabled))
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 8),
-                    child: Center(
-                      child: AppChip(
-                        key: ValueKey('favorite-view-${view.id}'),
-                        label:
-                            '${view.name} ${controller.roomsForCategory(controller.group, controller.platform, viewId: view.id).length}',
-                        selected: controller.viewId == view.id,
-                        onSelected: () => controller.selectView(view.id),
-                      ),
-                    ),
+    Widget platformPill(int index, String id) {
+      final selected = index == platformIndex;
+      final label = id == allPlatforms ? i18n('site_all') : platformName(id, fallback: sites.maybeOf(id)?.name);
+      final count = platformCount(id);
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(end: AppSpacing.xxs),
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: '$label $count',
+          child: InkWell(
+            borderRadius: AppRadii.chip,
+            onTap: () => onPlatformSelected(index),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: kMinInteractiveDimension,
+                minHeight: kMinInteractiveDimension,
+              ),
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: selected ? scheme.secondaryContainer : tokens.surface,
+                    borderRadius: AppRadii.chip,
+                    border: selected ? null : Border.all(color: tokens.borderSubtle),
                   ),
-                if (controller.viewId != null &&
-                    !controller.views.any((view) => view.id == controller.viewId && view.enabled))
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 8),
-                    child: Center(
-                      child: AppChip(
-                        key: const ValueKey('favorite-view-unavailable'),
-                        label: i18n('favorite_view_unavailable'),
-                        selected: true,
-                        onSelected: () => controller.selectView(null),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (id == allPlatforms)
+                        Icon(
+                          AppIcons.allPlatforms,
+                          size: 14,
+                          color: selected ? scheme.onSecondaryContainer : tokens.inkSecondary,
+                        )
+                      else
+                        PlatformLogo(id, size: 14),
+                      const SizedBox(width: AppSpacing.xxs),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        style: context.textStyles.t13.copyWith(
+                          color: selected ? scheme.onSecondaryContainer : tokens.ink,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 3),
+                      Text(
+                        '$count',
+                        maxLines: 1,
+                        style: context.textStyles.t12.tabular.copyWith(
+                          color: selected ? scheme.onSecondaryContainer : tokens.inkSecondary,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                        ),
+                      ),
+                    ],
                   ),
-              ],
+                ),
+              ),
             ),
           ),
-          IconButton(
-            key: const ValueKey('favorite-card-size'),
-            tooltip: i18n('room_card_size'),
-            onPressed: () => unawaited(showRoomCardSizeDialog(context, ref.read(storeProvider).settings)),
-            icon: const Icon(AppIcons.roomCardSettings),
+        ),
+      );
+    }
+
+    final Widget selectButton;
+    if (showSelectIcon) {
+      selectButton = Padding(
+        padding: const EdgeInsetsDirectional.only(end: AppSpacing.xs),
+        child: TextButton.icon(
+          key: const ValueKey('favorite-select-rooms'),
+          onPressed: onSelection,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(kMinInteractiveDimension, kMinInteractiveDimension),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
           ),
-          IconButton(
-            key: const ValueKey('favorite-select-rooms'),
-            tooltip: i18n(selecting ? 'cancel' : 'favorite_select_rooms'),
-            onPressed: onSelection,
-            icon: Icon(selecting ? AppIcons.close : AppIcons.pageSizeOptions),
-          ),
-        ],
+          icon: Icon(selecting ? AppIcons.close : AppIcons.pageSizeOptions, size: 18),
+          label: Text(i18n(selecting ? 'cancel' : 'favorite_select_rooms')),
+        ),
+      );
+    } else if (showSelectLabel) {
+      selectButton = TextButton(
+        key: const ValueKey('favorite-select-rooms'),
+        onPressed: onSelection,
+        style: TextButton.styleFrom(
+          foregroundColor: scheme.primary,
+          minimumSize: const Size(kMinInteractiveDimension, kMinInteractiveDimension),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          textStyle: context.textStyles.t13.emphasis,
+        ),
+        child: Text(i18n(selecting ? 'cancel' : 'favorite_select_rooms'), maxLines: 1),
+      );
+    } else {
+      selectButton = IconButton(
+        key: const ValueKey('favorite-select-rooms'),
+        tooltip: i18n(selecting ? 'cancel' : 'favorite_select_rooms'),
+        color: scheme.primary,
+        onPressed: onSelection,
+        icon: Icon(selecting ? AppIcons.close : AppIcons.pageSizeOptions, size: 20),
+      );
+    }
+
+    return DecoratedBox(
+      key: const ValueKey('favorite-tag-strip'),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
+      ),
+      child: SizedBox(
+        height: rowHeight,
+        child: Row(
+          children: [
+            Expanded(
+              child: ShaderMask(
+                shaderCallback: (bounds) => LinearGradient(
+                  begin: AlignmentDirectional.centerStart.resolve(Directionality.of(context)),
+                  end: AlignmentDirectional.centerEnd.resolve(Directionality.of(context)),
+                  stops: const [0.0, 0.90, 1.0],
+                  colors: [scheme.onSurface, scheme.onSurface, OnVideoColors.clear],
+                ).createShader(bounds),
+                blendMode: BlendMode.dstIn,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const PureLiveBoundedScrollPhysics(),
+                  padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.xs, 0, AppSpacing.md, 0),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (showInlinePlatforms && platforms.isNotEmpty) ...[
+                        Row(
+                          key: const ValueKey('favorite-platform-tabs'),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [for (var i = 0; i < platforms.length; i++) platformPill(i, platforms[i])],
+                        ),
+                        Center(
+                          child: Container(
+                            width: 1,
+                            height: 18,
+                            margin: const EdgeInsetsDirectional.only(end: AppSpacing.xs),
+                            color: tokens.borderSubtle,
+                          ),
+                        ),
+                      ],
+                      chip(allTags, '${i18n('recorder_tab_all')} ${counts[allTags] ?? 0}'),
+                      chip(untaggedTag, '${i18n('favorite_untagged')} ${counts[untaggedTag] ?? 0}'),
+                      for (final tag in tags) chip(tag.id, '${tag.name} ${counts[tag.id] ?? 0}'),
+                      for (final view in controller.views.where((view) => view.enabled))
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: AppSpacing.xs),
+                          child: Center(
+                            child: AppChip(
+                              key: ValueKey('favorite-view-${view.id}'),
+                              label:
+                                  '${view.name} ${controller.roomsForCategory(controller.group, controller.platform, viewId: view.id).length}',
+                              selected: controller.viewId == view.id,
+                              onSelected: () => controller.selectView(view.id),
+                            ),
+                          ),
+                        ),
+                      if (controller.viewId != null &&
+                          !controller.views.any((view) => view.id == controller.viewId && view.enabled))
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: AppSpacing.xs),
+                          child: Center(
+                            child: AppChip(
+                              key: const ValueKey('favorite-view-unavailable'),
+                              label: i18n('favorite_view_unavailable'),
+                              selected: true,
+                              onSelected: () => controller.selectView(null),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (showInlinePlatforms && platforms.isNotEmpty && !selecting)
+              IconButton(
+                key: const ValueKey('favorite-all-platforms'),
+                tooltip: i18n('favorite_platform_picker'),
+                icon: const Icon(AppIcons.dropDown, size: 22),
+                onPressed: onPickPlatform,
+              ),
+            if (!selecting) ...[refreshTrigger, sortTrigger],
+            selectButton,
+          ],
+        ),
       ),
     );
   }
@@ -839,8 +1061,10 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
   @override
   Widget build(BuildContext context) {
     final dense = watchSetting(ref, Settings.enableDenseFavorites);
-    final spacing = watchSetting(ref, Settings.crossAxisSpacing);
-    final mainSpacing = watchSetting(ref, Settings.mainAxisSpacing);
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final gridPadding = roomGridPaddingFor(windowWidth);
+    final spacing = roomGridGapFor(windowWidth, watchSetting(ref, Settings.crossAxisSpacing));
+    final mainSpacing = roomGridGapFor(windowWidth, watchSetting(ref, Settings.mainAxisSpacing));
     final appearance = watchCardAppearance(ref);
     final fontSizes = watchFontSizes(ref);
     final policy = watchAudiencePolicy(ref);
@@ -861,7 +1085,6 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
     final group = _controller.group;
     final all = _controller.roomsFor(group, widget.platform);
     final now = DateTime.now();
-    final windowWidth = MediaQuery.sizeOf(context).width;
     final desktop = usesDesktopPages(windowWidth);
     final sizes = pageSizesOf(store.settings, windowWidth);
     final paged = pagingMode == 'on' || pagingMode == 'auto' && desktop;
@@ -911,7 +1134,7 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
                 return GridView.builder(
                   key: PageStorageKey('favorite-rows-${widget.platform}'),
                   controller: _scroll,
-                  padding: const EdgeInsets.all(roomGridPadding).withGlassBar(context),
+                  padding: EdgeInsets.all(gridPadding).withGlassBar(context),
                   physics: physics,
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: columns,
@@ -977,7 +1200,7 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
                 return GridView.builder(
                   key: PageStorageKey('favorite-grid-${widget.platform}-${group.name}'),
                   controller: _scroll,
-                  padding: const EdgeInsets.all(roomGridPadding).withGlassBar(context),
+                  padding: EdgeInsets.all(gridPadding).withGlassBar(context),
                   physics: physics,
                   keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                   gridDelegate: geometry.delegate(spacing: spacing, mainSpacing: mainSpacing),
@@ -1047,6 +1270,7 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
                   builder: (context, progress, _) => PaginationBar(
                     page: page,
                     lastPage: lastPage,
+                    totalItems: all.length,
                     canNext: page < lastPage,
                     busy: progress != null,
                     pageSize: pageSize,

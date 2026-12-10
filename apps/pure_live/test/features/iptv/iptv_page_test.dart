@@ -656,8 +656,8 @@ void main() {
     expect(find.text('选择 M3U / M3U8 / TXT 文件'), findsOneWidget);
     expect(find.text('填订阅地址，以后可以同步'), findsOneWidget);
     expect(find.text('粘贴 M3U 或 TXT 列表的内容'), findsOneWidget);
-    // No buttons: a choice or a tap outside (3.x).
-    expect(find.text('取消'), findsNothing);
+    // BR-083: AppModalDialog includes an explicit Cancel button alongside choices.
+    expect(find.byKey(const ValueKey('iptv-origin-cancel')), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await _settle(tester);
     expect(find.byKey(const ValueKey('iptv-origin-file')), findsNothing);
@@ -854,7 +854,11 @@ void main() {
     final decoration =
         tester.widget<DecoratedBox>(find.descendant(of: card, matching: find.byType(DecoratedBox)).first).decoration
             as BoxDecoration;
-    expect(decoration.border, isNull, reason: 'The current source tag must not paint a persistent selection box');
+    expect(
+      decoration.border,
+      Border.all(color: LiveColorTokens.lightPaper.borderSubtle),
+      reason: 'The current source tag keeps the neutral L1 hairline and must not paint a persistent selection box',
+    );
 
     await _tap(tester, row);
     expect(find.textContaining('在热门 → 网络顶上也能直接切换'), findsOneWidget);

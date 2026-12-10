@@ -54,9 +54,10 @@ TextInputIntake createTextInputIntake({
 Future<bool> offerClipboardLink(BuildContext context) async =>
     await showAppDialog<bool>(
       context: context,
-      builder: (context) => AppDialog(
+      builder: (context) => AppModalDialog(
         key: const ValueKey('clipboard-link-prompt'),
         title: i18n('input_link_title'),
+        icon: AppIcons.openLink,
         message: i18n('clipboard_link_detected'),
         actions: [
           DialogCancelButton(onPressed: () => Navigator.of(context).pop(false)),
@@ -113,35 +114,61 @@ Future<TextResourceResult> _resource(
   }
 }
 
+IconData _actionIcon(_Action action) => switch (action) {
+  _Action.play => AppIcons.enterRoom,
+  _Action.playlist => AppIcons.iptvGuide,
+  _Action.guide => AppIcons.guideTitle,
+  _Action.browser => AppIcons.openExternal,
+  _Action.keyword => AppIcons.search,
+};
+
+String _actionLabel(_Action action) => i18n(switch (action) {
+  _Action.play => 'input_link_play',
+  _Action.playlist => 'input_link_playlist',
+  _Action.guide => 'input_link_guide',
+  _Action.browser => 'input_link_browser',
+  _Action.keyword => 'input_link_search',
+});
+
 Future<_Action?> _choose(BuildContext context, List<_Action> actions, CancelToken cancel) async {
   if (!context.mounted || cancel.isCancelled) return null;
   final navigator = Navigator.of(context, rootNavigator: true);
   final route = DialogRoute<_Action>(
     context: context,
-    builder: (context) => AppDialog(
-      key: const ValueKey('text-input-actions'),
-      title: i18n('input_link_title'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final action in actions)
-            ListTile(
-              key: ValueKey('text-input-action-${action.name}'),
-              title: Text(
-                i18n(switch (action) {
-                  _Action.play => 'input_link_play',
-                  _Action.playlist => 'input_link_playlist',
-                  _Action.guide => 'input_link_guide',
-                  _Action.browser => 'input_link_browser',
-                  _Action.keyword => 'input_link_search',
-                }),
+    builder: (context) {
+      final tokens = LiveColorTokens.of(context);
+      return AppModalDialog(
+        key: const ValueKey('text-input-actions'),
+        title: i18n('input_link_title'),
+        icon: AppIcons.openLink,
+        contentPadding: EdgeInsets.zero,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < actions.length; i++) ...[
+              if (i > 0)
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  indent: AppSpacing.xl,
+                  endIndent: AppSpacing.xl,
+                  color: tokens.borderSubtle,
+                ),
+              DialogOptionRow(
+                key: ValueKey('text-input-action-${actions[i].name}'),
+                leading: Icon(_actionIcon(actions[i]), size: AppIconSizes.md, color: tokens.inkSecondary),
+                label: _actionLabel(actions[i]),
+                selected: false,
+                trailing: Icon(AppIcons.navigate, size: AppIconSizes.md, color: tokens.inkMuted),
+                onTap: () => Navigator.of(context).pop(actions[i]),
               ),
-              onTap: () => Navigator.of(context).pop(action),
-            ),
-        ],
-      ),
-      actions: [DialogCancelButton(onPressed: () => Navigator.of(context).pop())],
-    ),
+            ],
+          ],
+        ),
+        actions: [DialogCancelButton(onPressed: () => Navigator.of(context).pop())],
+      );
+    },
   );
   unawaited(
     cancel.whenCancelled.then((_) {

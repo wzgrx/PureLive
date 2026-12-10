@@ -70,6 +70,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
       await tester.pumpAndSettle();
+      if (!tv) {
+        await tester.tap(find.byKey(const ValueKey('room-menu-more-toggle')));
+        await tester.pumpAndSettle();
+      }
       final entry = find.byKey(ValueKey(tv ? 'tv-room-card-replay' : 'room-menu-replay'));
       await tester.ensureVisible(entry);
       await tester.pumpAndSettle();

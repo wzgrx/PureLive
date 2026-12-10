@@ -7,6 +7,7 @@ import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/history/history_journal_tab.dart';
 import 'package:pure_live/features/history/history_limit_dialog.dart';
 import 'package:pure_live/features/history/history_refresh.dart';
 import 'package:pure_live/features/history/history_sections.dart';
@@ -56,19 +57,34 @@ class HistoryPage extends ConsumerStatefulWidget {
   ConsumerState<HistoryPage> createState() => _HistoryPageState();
 }
 
-class _HistoryPageState extends ConsumerState<HistoryPage> {
+class _HistoryPageState extends ConsumerState<HistoryPage> with SingleTickerProviderStateMixin {
   final _refreshView = GlobalKey<AppRefreshViewState>();
+  final _journalKey = GlobalKey<HistoryWatchJournalBodyState>();
   final _query = TextEditingController();
   final _queryFocus = FocusNode();
+  late final TabController _tabs = TabController(
+    length: 2,
+    vsync: this,
+    animationDuration: pureLiveTabTransitionDuration,
+  )..addListener(_onTabChanged);
 
   /// Refresh progress (0..1), null when no refresh runs.
   final _progress = ValueNotifier<double?>(null);
   Future<void>? _refreshTask;
   bool _mutating = false;
   bool _filtering = false;
+  int _tabIndex = 0;
+
+  void _onTabChanged() {
+    if (!mounted || _tabs.index == _tabIndex) return;
+    setState(() => _tabIndex = _tabs.index);
+  }
 
   @override
   void dispose() {
+    _tabs
+      ..removeListener(_onTabChanged)
+      ..dispose();
     _query.dispose();
     _queryFocus.dispose();
     _progress.dispose();
@@ -225,10 +241,11 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     final limit = watchSetting(ref, Settings.historyLimit);
     final all = rooms.value ?? const <LiveRoom>[];
     final shown = projectRoomList(ref, filterHistory(all, _filtering ? _query.text : ''), RoomListSurface.history);
+    final onHistoryTab = _tabIndex == 0;
     return PopScope(
-      canPop: !_filtering,
+      canPop: !(_filtering && onHistoryTab),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _filtering) _toggleFilter();
+        if (!didPop && _filtering && onHistoryTab) _toggleFilter();
       },
       child: EscapeBack(
         // Esc is Back: the filter closes first.
@@ -245,116 +262,168 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                   ? i18n('history_count_unlimited', args: {'count': '${all.length}'})
                   : i18n('history_count_of_limit', args: {'count': '${all.length}', 'limit': '$limit'}),
             ),
-            // Filter and refresh, then 3.x's limit and clear (Z2 A).
+            // BR-069: trimmed to filter + ⋮ (AppAnchoredMenu) on Tab 0, ⋮ on Tab 1.
             actions: [
-              IconButton(
-                key: const ValueKey('history-filter'),
-                tooltip: i18n(_filtering ? 'history_filter_close' : 'history_filter'),
-                icon: Icon(_filtering ? AppIcons.filterOff : AppIcons.filter),
-                onPressed: all.isEmpty && !_filtering ? null : _toggleFilter,
-              ),
+              if (onHistoryTab)
+                IconButton(
+                  key: const ValueKey('history-filter'),
+                  tooltip: i18n(_filtering ? 'history_filter_close' : 'history_filter'),
+                  icon: Icon(_filtering ? AppIcons.filterOff : AppIcons.filter),
+                  onPressed: all.isEmpty && !_filtering ? null : _toggleFilter,
+                ),
               ValueListenableBuilder(
                 valueListenable: _progress,
-                builder: (context, progress, _) => IconButton(
-                  key: const ValueKey('history-refresh'),
-                  tooltip: i18n('history_refresh_status'),
-                  icon: const Icon(AppIcons.refresh),
-                  onPressed: shown.isEmpty || progress != null
-                      ? null
-                      : () => unawaited(_refreshView.currentState?.show()),
+                builder: (context, progress, _) => AppMenuButton<_HistoryMenuAction>(
+                  buttonKey: const ValueKey('history-more'),
+                  tooltip: i18n('more'),
+                  icon: const Icon(AppIcons.more),
+                  entries: () => onHistoryTab
+                      ? [
+                          AppMenuEntry(
+                            key: const ValueKey('history-refresh'),
+                            value: _HistoryMenuAction.refresh,
+                            icon: AppIcons.refresh,
+                            label: i18n('history_refresh_status'),
+                            enabled: shown.isNotEmpty && progress == null,
+                          ),
+                          AppMenuEntry(
+                            key: const ValueKey('history-limit'),
+                            value: _HistoryMenuAction.limit,
+                            icon: AppIcons.historyLimit,
+                            label: i18n('history_limit'),
+                          ),
+                          if (shown.isNotEmpty)
+                            AppMenuEntry(
+                              key: const ValueKey('history-clear'),
+                              value: _HistoryMenuAction.clear,
+                              icon: AppIcons.clearHistory,
+                              label: i18n('clear_history'),
+                              danger: true,
+                              divider: true,
+                              enabled: !_mutating,
+                            ),
+                        ]
+                      : [
+                          AppMenuEntry(
+                            key: const ValueKey('watch-journal-export'),
+                            value: _HistoryMenuAction.journalExport,
+                            icon: AppIcons.exportFile,
+                            label: i18n('watch_journal_export'),
+                            enabled: !(_journalKey.currentState?.busy ?? false),
+                          ),
+                          AppMenuEntry(
+                            key: const ValueKey('watch-journal-clear'),
+                            value: _HistoryMenuAction.journalClear,
+                            icon: AppIcons.clearLog,
+                            label: i18n('watch_journal_clear'),
+                            danger: true,
+                            divider: true,
+                            enabled: !(_journalKey.currentState?.busy ?? false),
+                          ),
+                        ],
+                  onSelected: (action) => switch (action) {
+                    _HistoryMenuAction.refresh => unawaited(_refreshView.currentState?.show()),
+                    _HistoryMenuAction.limit => unawaited(_editLimit()),
+                    _HistoryMenuAction.clear => unawaited(_clear()),
+                    _HistoryMenuAction.journalExport => unawaited(_journalKey.currentState?.exportJournal()),
+                    _HistoryMenuAction.journalClear => unawaited(_journalKey.currentState?.clearJournal()),
+                  },
                 ),
               ),
-              IconButton(
-                key: const ValueKey('history-limit'),
-                tooltip: i18n('history_limit'),
-                icon: const Icon(AppIcons.historyLimit),
-                onPressed: () => unawaited(_editLimit()),
-              ),
-              if (shown.isNotEmpty)
-                IconButton(
-                  key: const ValueKey('history-clear'),
-                  tooltip: i18n('clear_history'),
-                  icon: const Icon(AppIcons.clearHistory),
-                  onPressed: _mutating ? null : () => unawaited(_clear()),
-                ),
               const SizedBox(width: 4),
             ],
-            bottom: _filtering ? _filterBar(context, shown.length) : null,
+            bottom: TabBar(
+              key: const ValueKey('history-tabs'),
+              controller: _tabs,
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              dividerHeight: 0,
+              tabs: [
+                Tab(key: const ValueKey('history-tab-recent'), text: i18n('history')),
+                Tab(key: const ValueKey('history-watch-journal'), text: i18n('watch_journal_title')),
+              ],
+            ),
           ),
-          body: Column(
+          body: TabBarView(
+            controller: _tabs,
+            physics: const PureLivePageScrollPhysics(),
             children: [
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 4,
-                  children: [
-                    RoomListSortButton(
-                      key: const ValueKey('history-sort'),
-                      store: _store,
-                      surface: RoomListSurface.history,
-                      rooms: () => _shown,
-                      scopeIdentity: () => '$_filtering|${_query.text}',
-                    ),
-                    FollowBatchButton(key: const ValueKey('history-batch-follows'), rooms: () => _shown),
-                    TextButton.icon(
-                      key: const ValueKey('history-watch-journal'),
-                      icon: const Icon(AppIcons.settingsLog),
-                      label: Text(i18n('watch_journal_title')),
-                      onPressed: () => unawaited(showWatchJournal(context, store: _store)),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: switch (rooms) {
-                        AsyncValue(value: final _?) when all.isEmpty => AppStatusView(
-                          key: const ValueKey('history-empty'),
-                          type: AppStatusType.empty,
-                          icon: AppIcons.historyEmpty,
-                          title: i18n('empty_history'),
-                          subtitle: i18n('history_empty_hint'),
+              Column(
+                children: [
+                  if (_filtering) _filterField(context, shown.length),
+                  if (all.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Wrap(
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpacing.xxs,
+                          children: [
+                            RoomListSortButton(
+                              key: const ValueKey('history-sort'),
+                              store: _store,
+                              surface: RoomListSurface.history,
+                              rooms: () => _shown,
+                              scopeIdentity: () => '$_filtering|${_query.text}',
+                            ),
+                            FollowBatchButton(key: const ValueKey('history-batch-follows'), rooms: () => _shown),
+                          ],
                         ),
-                        AsyncValue(value: final _?) when shown.isEmpty => AppStatusView(
-                          key: const ValueKey('history-filter-empty'),
-                          type: AppStatusType.empty,
-                          icon: AppIcons.noResults,
-                          title: i18n('history_filter_empty'),
-                          subtitle: '',
-                        ),
-                        AsyncValue(value: final _?) => _grid(context, shown, mixed: mixesPlatforms(all)),
-                        AsyncValue(error: final error?) => AppStatusView(
-                          type: AppStatusType.error,
-                          details: '$error',
-                          buttonText: i18n('status_retry_button'),
-                          onButtonPressed: () => ref.invalidate(historyRoomsProvider),
-                        ),
-                        // A list's first load is a static skeleton (U.1c c3).
-                        _ => const RoomGridSkeleton(key: ValueKey('history-skeleton')),
-                      },
-                    ),
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: ValueListenableBuilder(
-                        valueListenable: _progress,
-                        builder: (context, progress, _) => progress == null
-                            ? const SizedBox.shrink()
-                            : LinearProgressIndicator(
-                                key: const ValueKey('history-progress'),
-                                value: progress,
-                                minHeight: 2,
-                              ),
                       ),
                     ),
-                  ],
-                ),
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: switch (rooms) {
+                            AsyncValue(value: final _?) when all.isEmpty => AppStatusView(
+                              key: const ValueKey('history-empty'),
+                              type: AppStatusType.empty,
+                              icon: AppIcons.historyEmpty,
+                              title: i18n('empty_history'),
+                              subtitle: i18n('history_empty_hint'),
+                            ),
+                            AsyncValue(value: final _?) when shown.isEmpty => AppStatusView(
+                              key: const ValueKey('history-filter-empty'),
+                              type: AppStatusType.empty,
+                              icon: AppIcons.noResults,
+                              title: i18n('history_filter_empty'),
+                              subtitle: '',
+                            ),
+                            AsyncValue(value: final _?) => _grid(context, shown, mixed: mixesPlatforms(all)),
+                            AsyncValue(error: final error?) => AppStatusView(
+                              type: AppStatusType.error,
+                              details: '$error',
+                              buttonText: i18n('status_retry_button'),
+                              onButtonPressed: () => ref.invalidate(historyRoomsProvider),
+                            ),
+                            // A list's first load is a static skeleton (U.1c c3).
+                            _ => const RoomGridSkeleton(key: ValueKey('history-skeleton')),
+                          },
+                        ),
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: ValueListenableBuilder(
+                            valueListenable: _progress,
+                            builder: (context, progress, _) => progress == null
+                                ? const SizedBox.shrink()
+                                : LinearProgressIndicator(
+                                    key: const ValueKey('history-progress'),
+                                    value: progress,
+                                    minHeight: 2,
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
+              HistoryWatchJournalBody(key: _journalKey, store: _store),
             ],
           ),
         ),
@@ -362,19 +431,19 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     );
   }
 
-  /// The filter under the app bar (c5): outlined in the primary colour
-  /// while open, the number of matches at its end.
-  PreferredSizeWidget _filterBar(BuildContext context, int matches) {
+  /// Inline pill filter field for Tab 0 (`BR-070`).
+  Widget _filterField(BuildContext context, int matches) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final styles = context.textStyles;
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(22),
-      borderSide: BorderSide(color: scheme.primary, width: 2),
+      borderRadius: AppRadii.pill,
+      borderSide: BorderSide(color: scheme.primary, width: 1.5),
     );
-    return PreferredSize(
-      preferredSize: const Size.fromHeight(56),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.xs, AppSpacing.sm, AppSpacing.xs),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
         child: TextField(
           key: const ValueKey('history-filter-field'),
           controller: _query,
@@ -385,16 +454,16 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           decoration: InputDecoration(
             isDense: true,
             filled: true,
-            fillColor: scheme.surfaceContainerLow,
+            fillColor: tokens.surface2,
             hintText: i18n('history_filter_hint'),
-            hintStyle: styles.t14.copyWith(color: scheme.onSurfaceVariant),
-            prefixIcon: Icon(AppIcons.filter, size: 20, color: scheme.onSurfaceVariant),
+            hintStyle: styles.t14.copyWith(color: tokens.inkSecondary),
+            prefixIcon: Icon(AppIcons.filter, size: 18, color: tokens.inkSecondary),
             suffixText: _query.text.isEmpty ? null : i18n('history_filter_matches', args: {'count': '$matches'}),
-            suffixStyle: styles.t12.copyWith(color: scheme.onSurfaceVariant),
+            suffixStyle: styles.t12Muted.tabular,
             border: border,
             enabledBorder: border,
             focusedBorder: border,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 10),
           ),
         ),
       ),
@@ -409,8 +478,10 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     final policy = watchAudiencePolicy(ref);
     // Issue #10: followed rooms have their heart here too.
     final followed = ref.watch(followKeysProvider).value ?? const <String>{};
-    final spacing = watchSetting(ref, Settings.crossAxisSpacing);
-    final mainSpacing = watchSetting(ref, Settings.mainAxisSpacing);
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final padding = roomGridPaddingFor(windowWidth);
+    final spacing = roomGridGapFor(windowWidth, watchSetting(ref, Settings.crossAxisSpacing));
+    final mainSpacing = roomGridGapFor(windowWidth, watchSetting(ref, Settings.mainAxisSpacing));
     final sections = roomListOrderOf(ref, RoomListSurface.history) == RoomListOrder.legacy
         ? historySections(rooms, ref.read(historyClockProvider)())
         : [(null, rooms)];
@@ -428,7 +499,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           appearance: appearance,
           fontSizes: fontSizes,
         );
-        final availableWidth = constraints.maxWidth - roomGridPadding * 2;
+        final availableWidth = constraints.maxWidth - padding * 2;
         final itemWidth = (availableWidth - spacing * (geometry.columns - 1)) / geometry.columns;
         if (showJournal && journal.width > itemWidth) {
           final columns = ((availableWidth + spacing) / (journal.width + spacing)).floor().clamp(1, geometry.columns);
@@ -458,7 +529,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                 if (section != null)
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+                      padding: EdgeInsets.fromLTRB(padding, 12, padding, 6),
                       child: Text(
                         '${historySectionTitle(section)} · ${sectionRooms.length}',
                         key: ValueKey('history-section-${section.name}'),
@@ -467,7 +538,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                     ),
                   ),
                 SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: roomGridPadding),
+                  padding: EdgeInsets.symmetric(horizontal: padding),
                   sliver: SliverGrid.builder(
                     gridDelegate: showJournal
                         ? SliverGridDelegateWithFixedCrossAxisCount(
@@ -516,3 +587,5 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     );
   }
 }
+
+enum _HistoryMenuAction { refresh, limit, clear, journalExport, journalClear }

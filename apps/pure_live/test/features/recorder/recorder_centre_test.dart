@@ -337,30 +337,29 @@ void main() {
     expect(tester.getCenter(find.text('录制中心')).dx, closeTo(393 / 2, 1), reason: '3.x centres the title');
   });
 
-  testWidgets('no task at all: how to add one; the five filters count nothing', (tester) async {
+  testWidgets('no task at all: how to add one; all filters count nothing', (tester) async {
     await _pump(tester);
     expect(_key('recorder-empty'), findsOneWidget);
     expect(find.text('暂无录制任务'), findsOneWidget);
     expect(find.text(withoutOrphan('在直播间点“录制”即可添加。打开“开播检测”后，等待开播的任务会在主播开播时自动开始。')), findsOneWidget);
     for (final filter in RecorderFilter.values) {
-      expect(tester.widget<Text>(_key('recorder-filter-${filter.name}-label')).textSpan!.toPlainText(), endsWith(' 0'));
+      expect((tester.widget<AppChip>(_key('recorder-filter-${filter.name}')).label as Text).data, endsWith(' 0'));
     }
   });
 
-  testWidgets('phone: five filters in one row with counts; one column of cards in the confirmed order', (tester) async {
+  testWidgets('phone: scrollable AppChip filters sum accurately; one column of flattened L1 cards', (tester) async {
     await _pumpNine(tester, size: const Size(393, 6000));
     final labels = [
       for (final filter in RecorderFilter.values)
-        tester.widget<Text>(_key('recorder-filter-${filter.name}-label')).textSpan!.toPlainText(),
+        (tester.widget<AppChip>(_key('recorder-filter-${filter.name}')).label as Text).data,
     ];
-    expect(labels, ['全部 9', '进行中 5', '等待开播 1', '已保存 1', '失败 1']);
+    expect(labels, ['全部 9', '进行中 5', '等待开播 1', '已保存 1', '没在录制 1', '失败 1']);
+    expect(_key('recorder-filters-scroll'), findsOneWidget);
     final chips = [for (final filter in RecorderFilter.values) tester.getRect(_key('recorder-filter-${filter.name}'))];
     for (var index = 1; index < chips.length; index++) {
       expect(chips[index].top, chips[0].top, reason: 'one row');
       expect(chips[index].left, greaterThan(chips[index - 1].right));
     }
-    expect(chips.first.height, kMinInteractiveDimension);
-    expect(chips.last.right, lessThanOrEqualTo(393));
     final cards = [for (final id in _ids) tester.getRect(_card(id))];
     for (var index = 1; index < cards.length; index++) {
       expect(cards[index].top, greaterThan(cards[index - 1].bottom), reason: '${_ids[index]} after ${_ids[index - 1]}');
@@ -368,6 +367,8 @@ void main() {
     }
     expect(cards.first.width, 393 - 32);
     expect(tester.getSize(_in('recorder-card-bilibili_r', _key('recorder-card-cover'))), const Size(96, 54));
+    // BR-091: status block is flattened directly inside the L1 card (not a nested bordered box).
+    expect(tester.widget(_inCard('r', _key('record-card-recording'))), isA<Column>());
   });
 
   testWidgets('each card: the head, then the status card of the live room in its compact size', (tester) async {
@@ -481,7 +482,10 @@ void main() {
     expect(_key('recorder-filters-scroll'), findsOneWidget);
     final sizes = {
       for (final filter in RecorderFilter.values)
-        tester.getRect(_key('recorder-filter-${filter.name}-label')).height.round(),
+        tester
+            .getRect(find.descendant(of: _key('recorder-filter-${filter.name}'), matching: find.byType(Text)))
+            .height
+            .round(),
     };
     expect(sizes, hasLength(1));
   });
@@ -573,10 +577,17 @@ void main() {
     for (final id in _ids) {
       expect(_card(id), ['r', 'c', 'j', 'p', 'q'].contains(id) ? findsOneWidget : findsNothing, reason: id);
     }
+    await tester.ensureVisible(_key('recorder-filter-saved'));
     await tester.tap(_key('recorder-filter-saved'));
     await _settle(tester);
     expect(_card('s'), findsOneWidget);
-    expect(_card('i'), findsNothing, reason: '"没在录制" is only under 全部');
+    expect(_card('i'), findsNothing);
+    await tester.ensureVisible(_key('recorder-filter-idle'));
+    await tester.tap(_key('recorder-filter-idle'));
+    await _settle(tester);
+    expect(_card('i'), findsOneWidget);
+    expect(_card('s'), findsNothing);
+    await tester.ensureVisible(_key('recorder-filter-failed'));
     await tester.tap(_key('recorder-filter-failed'));
     await _settle(tester);
     expect(_card('f'), findsOneWidget);
@@ -584,6 +595,7 @@ void main() {
 
   testWidgets('an empty filter says "没有“失败”的任务"', (tester) async {
     await _pump(tester, tasks: [_task('i')]);
+    await tester.ensureVisible(_key('recorder-filter-failed'));
     await tester.tap(_key('recorder-filter-failed'));
     await _settle(tester);
     expect(_key('recorder-empty-filter'), findsOneWidget);
@@ -598,9 +610,11 @@ void main() {
     expect(_key('recorder-polling-off'), findsOneWidget);
     expect(find.text(withoutOrphan('“开播检测”关着，等待开播的任务到时不会自动开始。')), findsOneWidget);
     expect(tester.getRect(_key('recorder-polling-off')).bottom, lessThan(tester.getRect(_card('r')).top));
+    await tester.ensureVisible(_key('recorder-filter-saved'));
     await tester.tap(_key('recorder-filter-saved'));
     await _settle(tester);
     expect(_key('recorder-polling-off'), findsNothing, reason: 'no waiting task here');
+    await tester.ensureVisible(_key('recorder-filter-waiting'));
     await tester.tap(_key('recorder-filter-waiting'));
     await _settle(tester);
     expect(_key('recorder-polling-off'), findsOneWidget);
@@ -693,7 +707,8 @@ void main() {
     await _settle(tester);
     expect(recording.recorder!.tasks, hasLength(8));
     expect(_card('i'), findsNothing);
-    expect(tester.widget<Text>(_key('recorder-filter-all-label')).textSpan!.toPlainText(), '全部 8');
+    expect((tester.widget<AppChip>(_key('recorder-filter-all')).label as Text).data, '全部 8');
+    expect((tester.widget<AppChip>(_key('recorder-filter-idle')).label as Text).data, '没在录制 0');
     await _drain(tester);
   });
 
@@ -734,11 +749,11 @@ void main() {
     expect(first.width, greaterThanOrEqualTo(recorderMinCardWidth));
     expect(tester.getSize(_in('recorder-card-bilibili_r', _key('recorder-card-cover'))), const Size(96, 54));
     expect(find.byType(BackButton), findsOneWidget);
-    // The filters stretch over the width.
-    expect(tester.getRect(_key('recorder-filter-failed')).right, greaterThan(800));
+    expect(_key('recorder-filters-scroll'), findsOneWidget);
+    expect(tester.getRect(_key('recorder-filter-all')).left, greaterThanOrEqualTo(16));
   });
 
-  testWidgets('wide (1280 × 800): three columns, the large cover, the filters no wider than a phone', (tester) async {
+  testWidgets('wide (1280 × 800): three columns, the large cover, left-aligned AppChip filters', (tester) async {
     await _pumpNine(tester, size: const Size(1280, 800));
     final cards = [
       for (final id in ['r', 'c', 'j']) tester.getRect(_card(id)),
@@ -751,7 +766,8 @@ void main() {
       greaterThan(cards.map((rect) => rect.bottom).reduce((a, b) => a > b ? a : b)),
     );
     expect(tester.getSize(_in('recorder-card-bilibili_r', _key('recorder-card-cover'))), const Size(160, 90));
-    expect(tester.getRect(_key('recorder-filter-failed')).right, lessThanOrEqualTo(660));
+    expect(tester.getRect(_key('recorder-filter-all')).left, closeTo(24, 4));
+    expect(tester.getRect(_key('recorder-filter-failed')).right, lessThanOrEqualTo(1280 - 24));
   });
 
   test('the filters, the order and the columns', () {
@@ -776,7 +792,9 @@ void main() {
       'idle',
     ]);
     expect(recorderVisible(tasks, states, RecorderFilter.saved).map((task) => task.roomId), ['new-saved', 'old-saved']);
-    expect(recorderCounts(states), (all: 7, active: 2, waiting: 1, saved: 2, failed: 1));
+    final counts = recorderCounts(states);
+    expect(counts, (all: 7, active: 2, waiting: 1, saved: 2, idle: 1, failed: 1));
+    expect(counts.active + counts.waiting + counts.saved + counts.idle + counts.failed, counts.all);
     expect(recorderColumns(393 - 32), 1);
     expect(recorderColumns(852 - 32), 2);
     expect(recorderColumns(1280 - 48), 3);
@@ -948,8 +966,9 @@ void main() {
     });
 
     testWidgets("H05.4: a card further down comes to the top, the list's top gap above it", (tester) async {
-      await _pump(tester, tasks: twelve(), arguments: 'bilibili_t6');
-      expect(tester.getRect(_card('t6')).top, tester.getRect(_key('recorder-list')).top + 12);
+      final twenty = [for (var i = 0; i < 20; i++) _task('t$i', minutesAgo: i)];
+      await _pump(tester, tasks: twenty, arguments: 'bilibili_t8');
+      expect(tester.getRect(_card('t8')).top, tester.getRect(_key('recorder-list')).top + 12);
       await tester.pump(const Duration(seconds: 3));
     });
 

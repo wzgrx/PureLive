@@ -50,6 +50,10 @@ void main() {
       await tester.longPress(find.byKey(ValueKey(tv ? 'tv-room-bilibili:123' : 'source-card')));
       await tester.pumpAndSettle();
       rooms.removeLast();
+      if (!tv) {
+        await tester.tap(find.byKey(const ValueKey('room-menu-more-toggle')));
+        await tester.pumpAndSettle();
+      }
       final action = find.byKey(ValueKey(tv ? 'tv-room-card-live-open' : 'room-menu-automation'));
       await tester.ensureVisible(action);
       await tester.tap(action);

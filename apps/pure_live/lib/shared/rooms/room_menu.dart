@@ -107,7 +107,7 @@ Future<void> showRoomMenu(
   }
 }
 
-class _RoomMenu extends StatelessWidget {
+class _RoomMenu extends StatefulWidget {
   const new({required this.follows, required this.room, required this.detail, required this.actions});
 
   final FollowStore follows;
@@ -116,121 +116,256 @@ class _RoomMenu extends StatelessWidget {
   final List<RoomMenuAction> actions;
 
   @override
+  State<_RoomMenu> createState() => _RoomMenuState();
+}
+
+class _RoomMenuState extends State<_RoomMenu> {
+  bool _moreOpen = false;
+
+  @override
   Widget build(BuildContext context) {
+    final room = widget.room;
     final name = room.displayNick(platformName(room.platform));
     final title = room.title.trim();
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
+    final styles = context.textStyles;
+    final muted = styles.t14.regular.copyWith(color: tokens.inkSecondary, height: 1.4).tabular;
+    final hasRef = RoomToolsStore.reference(room) != null;
+
     void pick(Object choice) => Navigator.pop(context, choice);
 
     Future<void> askUnfollow() async {
       if (await confirmUnfollowRoom(context, name: name) && context.mounted) pick(_Choice.unfollow);
     }
 
-    return CardDialog(
-      key: const ValueKey('room-menu'),
-      leading: PlatformLogo(room.platform),
-      title: name,
-      subtitle: i18n('room_menu_subtitle', args: {'platform': platformName(room.platform), 'id': room.roomId}),
-      detail: detail,
-      body: title.isEmpty ? i18n('untitled_room') : title,
-      closeLabel: i18n('close'),
-      actions: [
-        [
-          CardDialogAction(
-            key: const ValueKey('room-menu-share'),
-            icon: AppIcons.share,
-            label: i18n('share'),
-            onPressed: () => pick(_Choice.share),
-          ),
-          CardDialogAction(
-            key: const ValueKey('room-menu-tags'),
-            icon: AppIcons.tag,
-            label: i18n('room_menu_set_tags'),
-            onPressed: () => pick(_Choice.tags),
-          ),
-        ],
-        [
-          CardDialogAction(
-            key: const ValueKey('room-menu-watch-journal'),
-            icon: AppIcons.settingsLog,
-            label: i18n('watch_journal_title'),
-            onPressed: () => pick(_Choice.journal),
-          ),
-        ],
-        if (RoomToolsStore.reference(room) != null)
-          [
-            CardDialogAction(
-              key: const ValueKey('room-menu-note'),
-              icon: AppIcons.edit,
-              label: i18n('room_note_title'),
-              onPressed: () => pick(_Choice.note),
-            ),
-            CardDialogAction(
-              key: const ValueKey('room-menu-related'),
-              icon: AppIcons.openLink,
-              label: i18n('room_related_title'),
-              onPressed: () => pick(_Choice.related),
-            ),
-          ],
-        if (RoomToolsStore.reference(room) != null)
-          [
-            CardDialogAction(
-              key: const ValueKey('room-menu-queue'),
-              icon: AppIcons.add,
-              label: i18n('room_queue_add_confirm'),
-              onPressed: () => pick(_Choice.queue),
-            ),
-          ],
-        if (supportsRoomArchives(room))
-          [
-            CardDialogAction(
-              key: const ValueKey('room-menu-replay'),
-              icon: AppIcons.play,
-              label: i18n('replay_load'),
-              onPressed: () => pick(_Choice.archive),
-            ),
-          ],
-        if (!SiteIds.isRetired(room.platform))
-          [
-            CardDialogAction(
-              key: const ValueKey('room-menu-appointment'),
-              icon: AppIcons.sleepTimer,
-              label: i18n('room_schedule_title'),
-              onPressed: () => pick(_Choice.schedule),
-            ),
-          ],
-        if (RoomToolsStore.reference(room) != null)
-          [
-            CardDialogAction(
-              key: const ValueKey('room-menu-automation'),
-              icon: AppIcons.sleepTimer,
-              label: i18n('room_live_open_title'),
-              onPressed: () => pick(_Choice.automation),
-            ),
-          ],
-        for (final action in actions)
-          [
-            CardDialogAction(
-              key: action.key,
-              icon: action.icon,
-              label: action.label,
-              danger: action.danger,
-              onPressed: () => pick(action),
-            ),
-          ],
-      ],
-      trailing: StreamBuilder<bool>(
-        stream: follows.watchContains(room),
-        builder: (context, snapshot) {
-          final followed = snapshot.data ?? false;
-          return FollowPill(
-            key: const ValueKey('room-menu-follow'),
-            followed: followed,
-            followLabel: i18n('follow'),
-            followedLabel: i18n('followed'),
-            onPressed: snapshot.hasData ? () => followed ? unawaited(askUnfollow()) : pick(_Choice.follow) : null,
-          );
-        },
+    Widget actionButton(CardDialogAction action) => OutlinedButton.icon(
+      key: action.key,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 40),
+        backgroundColor: tokens.surface2,
+        foregroundColor: action.danger ? scheme.error : scheme.primary,
+        side: BorderSide(color: action.danger ? scheme.error.withValues(alpha: 0.35) : tokens.borderSubtle),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
+        textStyle: styles.t14.emphasis,
       ),
+      onPressed: action.onPressed,
+      icon: Icon(action.icon, size: 18),
+      label: Text(action.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+
+    final primaryRows = <List<CardDialogAction>>[
+      [
+        CardDialogAction(
+          key: const ValueKey('room-menu-share'),
+          icon: AppIcons.share,
+          label: i18n('share'),
+          onPressed: () => pick(_Choice.share),
+        ),
+        CardDialogAction(
+          key: const ValueKey('room-menu-tags'),
+          icon: AppIcons.tag,
+          label: i18n('room_menu_set_tags'),
+          onPressed: () => pick(_Choice.tags),
+        ),
+      ],
+      if (hasRef)
+        [
+          CardDialogAction(
+            key: const ValueKey('room-menu-queue'),
+            icon: AppIcons.add,
+            label: i18n('room_queue_add_confirm'),
+            onPressed: () => pick(_Choice.queue),
+          ),
+        ],
+      for (final action in widget.actions)
+        [
+          CardDialogAction(
+            key: action.key,
+            icon: action.icon,
+            label: action.label,
+            danger: action.danger,
+            onPressed: () => pick(action),
+          ),
+        ],
+    ];
+
+    final secondaryRows = <List<CardDialogAction>>[
+      [
+        CardDialogAction(
+          key: const ValueKey('room-menu-watch-journal'),
+          icon: AppIcons.settingsLog,
+          label: i18n('watch_journal_title'),
+          onPressed: () => pick(_Choice.journal),
+        ),
+      ],
+      if (hasRef)
+        [
+          CardDialogAction(
+            key: const ValueKey('room-menu-note'),
+            icon: AppIcons.edit,
+            label: i18n('room_note_title'),
+            onPressed: () => pick(_Choice.note),
+          ),
+          CardDialogAction(
+            key: const ValueKey('room-menu-related'),
+            icon: AppIcons.openLink,
+            label: i18n('room_related_title'),
+            onPressed: () => pick(_Choice.related),
+          ),
+        ],
+      if (supportsRoomArchives(room))
+        [
+          CardDialogAction(
+            key: const ValueKey('room-menu-replay'),
+            icon: AppIcons.play,
+            label: i18n('replay_load'),
+            onPressed: () => pick(_Choice.archive),
+          ),
+        ],
+      if (!SiteIds.isRetired(room.platform))
+        [
+          CardDialogAction(
+            key: const ValueKey('room-menu-appointment'),
+            icon: AppIcons.sleepTimer,
+            label: i18n('room_schedule_title'),
+            onPressed: () => pick(_Choice.schedule),
+          ),
+        ],
+      if (hasRef)
+        [
+          CardDialogAction(
+            key: const ValueKey('room-menu-automation'),
+            icon: TvIcons.liveInterruption,
+            label: i18n('room_live_open_title'),
+            onPressed: () => pick(_Choice.automation),
+          ),
+        ],
+    ];
+
+    return AppModalDialog(
+      key: const ValueKey('room-menu'),
+      contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            spacing: AppSpacing.sm,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: tokens.surface2,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: tokens.borderSubtle),
+                ),
+                child: ClipRRect(borderRadius: AppRadii.xs, child: PlatformLogo(room.platform)),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      key: const ValueKey('card-dialog-title'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: styles.t16.emphasis.copyWith(color: tokens.ink),
+                    ),
+                    SelectableText(
+                      i18n('room_menu_subtitle', args: {'platform': platformName(room.platform), 'id': room.roomId}),
+                      key: const ValueKey('card-dialog-subtitle'),
+                      maxLines: 1,
+                      style: muted,
+                    ),
+                    if (widget.detail case final text? when text.isNotEmpty)
+                      Text(text, key: const ValueKey('card-dialog-detail'), style: muted),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Container(
+            key: const ValueKey('card-dialog-body'),
+            margin: const EdgeInsets.only(top: AppSpacing.md),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: tokens.surface2,
+              borderRadius: AppRadii.md,
+              border: Border.all(color: tokens.borderSubtle),
+            ),
+            child: Text(
+              title.isEmpty ? i18n('untitled_room') : title,
+              style: styles.t14.regular.copyWith(color: tokens.ink, height: 1.45),
+            ),
+          ),
+          for (final (index, row) in primaryRows.indexed)
+            Padding(
+              padding: EdgeInsets.only(top: index == 0 ? AppSpacing.md : AppSpacing.xs),
+              child: Row(
+                spacing: AppSpacing.xs,
+                children: [for (final action in row) Expanded(child: actionButton(action))],
+              ),
+            ),
+          if (secondaryRows.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: InkWell(
+                key: const ValueKey('room-menu-more-toggle'),
+                borderRadius: AppRadii.sm,
+                onTap: () => setState(() => _moreOpen = !_moreOpen),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: tokens.borderSubtle)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          i18n('webdav_more_actions'),
+                          style: styles.t14.emphasis.copyWith(color: tokens.inkSecondary),
+                        ),
+                      ),
+                      Icon(_moreOpen ? AppIcons.foldUp : AppIcons.dropDown, size: 20, color: tokens.inkSecondary),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (_moreOpen)
+              for (final row in secondaryRows)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.xs),
+                  child: Row(
+                    spacing: AppSpacing.xs,
+                    children: [for (final action in row) Expanded(child: actionButton(action))],
+                  ),
+                ),
+          ],
+        ],
+      ),
+      actions: [
+        DialogCancelButton(key: const ValueKey('card-dialog-close'), label: i18n('close')),
+        StreamBuilder<bool>(
+          stream: widget.follows.watchContains(room),
+          builder: (context, snapshot) {
+            final followed = snapshot.data ?? false;
+            return FollowPill(
+              key: const ValueKey('room-menu-follow'),
+              followed: followed,
+              followLabel: i18n('follow'),
+              followedLabel: i18n('followed'),
+              onPressed: snapshot.hasData ? () => followed ? unawaited(askUnfollow()) : pick(_Choice.follow) : null,
+            );
+          },
+        ),
+      ],
     );
   }
 }

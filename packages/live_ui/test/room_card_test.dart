@@ -4,13 +4,14 @@ import 'package:live_ui/live_ui.dart';
 
 void main() {
   group('RoomCardLayoutMetrics', () {
-    test('a grid cell grows with the font settings (3.x measured the defaults)', () {
+    test('unified height calculator matches LiveRoomCardMetrics and grows with font settings', () {
       final normal = RoomCardLayoutMetrics.gridMainAxisExtent(
         itemWidth: 320,
         appearance: RoomCardAppearance.standard,
         dense: false,
       );
-      expect(normal, 320 * 9 / 16 + 84);
+      expect(normal, 320 * 9 / 16 + 72);
+      expect(LiveRoomCardMetrics.extent(itemWidth: 320, dense: false), normal);
       final large = RoomCardLayoutMetrics.gridMainAxisExtent(
         itemWidth: 320,
         appearance: RoomCardAppearance.standard,
@@ -28,7 +29,7 @@ void main() {
       );
     });
 
-    test('duration reserves a compact line but never makes cover cards taller', () {
+    test('duration reserves a clean caption metadata line in both compact and cover layouts', () {
       const scaler = TextScaler.linear(2);
       for (final showName in [false, true]) {
         final compact = RoomCardAppearance.compact.copyWith(showAnchorName: showName, showLiveDuration: true);
@@ -46,7 +47,7 @@ void main() {
           dense: false,
           textScaler: scaler,
         );
-        expect(coverHeight(cover), coverHeight(cover.copyWith(showLiveDuration: false)));
+        expect(coverHeight(cover), greaterThan(coverHeight(cover.copyWith(showLiveDuration: false))));
       }
     });
   });

@@ -232,6 +232,33 @@ void main() {
       await tester.pump();
       expect(text().maxLines, isNull);
     });
+
+    testWidgets('Wave 1: 12 px radius with hairline border plus success and recording tones', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          const Column(
+            children: [
+              StatusBanner(key: ValueKey('success'), kind: StatusBannerKind.success, text: '已保存设置'),
+              StatusBanner(
+                key: ValueKey('rec'),
+                kind: StatusBannerKind.recording,
+                title: '正在录制 1 个直播间',
+                text: '退出会停止录制。',
+              ),
+            ],
+          ),
+        ),
+      );
+      for (final key in ['success', 'rec']) {
+        final material = tester.widget<Material>(
+          find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Material)).first,
+        );
+        final shape = material.shape! as RoundedRectangleBorder;
+        expect(shape.borderRadius, AppRadii.md);
+        expect(shape.side.width, 1);
+      }
+      expect(find.text('正在录制 1 个直播间'), findsOneWidget);
+    });
   });
 
   group('CommonAvatar (c9)', () {
@@ -420,6 +447,35 @@ void main() {
       expect(bar.labelStyle!.fontWeight, FontWeight.w600);
       expect(bar.indicatorSize, TabBarIndicatorSize.tab);
       expect(bar.dividerHeight, 1);
+      // Wave 1: scrollable tab strips apply edge fade by default.
+      expect(find.byKey(const ValueKey('tab-strip-fade')), findsOneWidget);
+    });
+
+    testWidgets('Wave 1: TabLabel keyboard focus draws an 8 px FocusRingPainter', (tester) async {
+      _keyboard(tester);
+      await tester.pumpWidget(
+        _app(
+          const DefaultTabController(
+            length: 2,
+            child: ScrollableTabBar(
+              isScrollable: true,
+              tabs: [
+                TabLabel(label: '关注'),
+                TabLabel(label: '热门'),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final painters = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((w) => w.foregroundPainter)
+          .whereType<FocusRingPainter>()
+          .toList();
+      expect(painters, hasLength(1));
+      expect(painters.single.borderRadius, AppRadii.sm);
     });
   });
 
@@ -624,6 +680,45 @@ void main() {
         final button = find.byKey(ValueKey(key));
         expect(tester.widget<AnimatedScale>(find.ancestor(of: button, matching: find.byType(AnimatedScale))).scale, 1);
       }
+    });
+
+    testWidgets('Wave 1: ScrollJumpButtons honors MediaQuery.disableAnimations', (tester) async {
+      final controller = ScrollController(initialScrollOffset: 800);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        _app(
+          MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: Stack(
+              children: [
+                ListView.builder(
+                  controller: controller,
+                  itemExtent: 100,
+                  itemCount: 100,
+                  itemBuilder: (_, i) => Text('$i'),
+                ),
+                Positioned(
+                  right: 16,
+                  bottom: 16,
+                  child: ScrollJumpButtons(
+                    controller: controller,
+                    heroTag: 'test-still',
+                    topTooltip: '回到顶部',
+                    bottomTooltip: '到底部',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final top = find.byKey(const ValueKey('jump-top'));
+      final scale = tester.widget<AnimatedScale>(find.ancestor(of: top, matching: find.byType(AnimatedScale)));
+      expect(scale.duration, Duration.zero);
+      await tester.tap(top);
+      await tester.pump();
+      expect(controller.offset, 0, reason: 'disableAnimations jumps immediately without animateTo');
     });
 
     testWidgets("EscapeBack: Esc does what Back does, or the page's own step first", (tester) async {

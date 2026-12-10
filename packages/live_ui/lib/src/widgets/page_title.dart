@@ -1,14 +1,11 @@
 import 'package:live_ui/src/theme/live_colors.dart';
-import 'package:live_ui/src/theme/live_theme.dart';
 import 'package:live_ui/src/theme/text_styles.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A page's name with a short line under it, for an app bar's title
-/// (docs/A-界面设计/A09-浏览界面/A09.8-网页搜索, U.5c: "网页搜索 / 哔哩哔哩 · 晚风", "观看记录 /
-/// 18 / 50 条"): the name 17 points semibold, the line 12 points in the
-/// variant colour, both on one line each and left-aligned (give the app bar
-/// `centerTitle: false`), or both centred with [centred] (the history, whose
-/// title 3.x centred).
+/// A page's name with an optional short line beneath it for an `AppBar`'s
+/// title (`DS-064`): unified onto PureLive v6.0's canonical `18 / w600` page
+/// title role (`context.textStyles.title`) and `12 / w400` secondary caption
+/// (`context.textStyles.caption`).
 class PageTitle extends StatelessWidget {
   /// Creates the title.
   const new({required this.title, this.subtitle, this.centred = false, super.key});
@@ -24,7 +21,8 @@ class PageTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final tokens = LiveColorTokens.of(context);
+    final styles = context.textStyles;
     final line = subtitle;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -35,12 +33,7 @@ class PageTitle extends StatelessWidget {
           key: const ValueKey('page-title'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          // 17 by default: the app bar title size × 17 / 20 (A01.2).
-          style: (theme.textTheme.titleLarge ?? const TextStyle()).emphasis.copyWith(
-            fontSize: LiveFontSizes.of(theme.textTheme).titleLarge * 17 / 20,
-            height: 1.3,
-            color: theme.colorScheme.onSurface,
-          ),
+          style: styles.title.copyWith(height: 1.3, color: tokens.ink),
         ),
         if (line != null && line.isNotEmpty)
           Text(
@@ -48,7 +41,7 @@ class PageTitle extends StatelessWidget {
             key: const ValueKey('page-subtitle'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: context.textStyles.t12.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.3),
+            style: styles.caption.copyWith(color: tokens.inkSecondary, height: 1.3),
           ),
       ],
     );

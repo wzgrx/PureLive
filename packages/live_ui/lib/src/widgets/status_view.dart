@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:live_ui/src/icons/app_icons.dart';
 import 'package:live_ui/src/scope.dart';
 import 'package:live_ui/src/theme/grid_columns.dart';
+import 'package:live_ui/src/theme/live_colors.dart';
 import 'package:live_ui/src/theme/metrics.dart';
 import 'package:live_ui/src/theme/text_styles.dart';
 import 'package:live_ui/src/theme/text_wrapping.dart';
@@ -269,13 +270,18 @@ class AppStatusView extends StatelessWidget {
       );
     }
 
+    final tokens = LiveColorTokens.of(context);
     final sideways = !compact && WindowClassScope.of(context).isPhoneLandscape;
     final mark = compact
-        ? Icon(glyph, size: 32, color: iconColor ?? scheme.onSurfaceVariant)
+        ? Icon(glyph, size: 32, color: iconColor ?? tokens.inkSecondary)
         : Container(
             width: sideways ? 64 : 80,
             height: sideways ? 64 : 80,
-            decoration: BoxDecoration(color: scheme.surfaceContainer, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              color: tokens.surface2,
+              shape: BoxShape.circle,
+              border: Border.all(color: tokens.borderSubtle),
+            ),
             alignment: Alignment.center,
             child: Icon(glyph, size: sideways ? 32 : 40, color: iconColor ?? scheme.primary),
           );
@@ -511,38 +517,42 @@ class StatusSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final block = scheme.surfaceContainerHigh;
+    final tokens = LiveColorTokens.of(context);
+    final block = tokens.surface2;
     Widget bar(double factor, double height) => FractionallySizedBox(
       alignment: AlignmentDirectional.centerStart,
       widthFactor: factor,
       child: Container(
         height: height,
-        decoration: BoxDecoration(color: block, borderRadius: BorderRadius.circular(height / 2)),
+        decoration: BoxDecoration(color: block, borderRadius: AppRadii.pill),
       ),
     );
     final row = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
       child: Row(
         children: [
           Container(
-            width: 24,
-            height: 24,
-            decoration: BoxDecoration(color: block, borderRadius: BorderRadius.circular(6)),
+            width: AppIconSizes.lg,
+            height: AppIconSizes.lg,
+            decoration: BoxDecoration(color: block, borderRadius: AppRadii.xs),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [bar(0.55, 11), const SizedBox(height: 9), bar(0.8, 9)],
+              children: [
+                bar(0.55, 11),
+                const SizedBox(height: AppSpacing.xs),
+                bar(0.8, 9),
+              ],
             ),
           ),
           if (trailing) ...[
-            const SizedBox(width: 16),
+            const SizedBox(width: AppSpacing.md),
             Container(
               width: 44,
-              height: 24,
-              decoration: BoxDecoration(color: block, borderRadius: BorderRadius.circular(12)),
+              height: AppIconSizes.lg,
+              decoration: BoxDecoration(color: block, borderRadius: AppRadii.md),
             ),
           ],
         ],
@@ -557,7 +567,11 @@ class StatusSkeleton extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         padding: padding,
         child: DecoratedBox(
-          decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: AppRadii.card),
+          decoration: BoxDecoration(
+            color: tokens.surface,
+            borderRadius: AppRadii.card,
+            border: Border.all(color: tokens.borderSubtle),
+          ),
           child: Column(children: [for (var i = 0; i < (rows ?? 12); i++) row]),
         ),
       ),

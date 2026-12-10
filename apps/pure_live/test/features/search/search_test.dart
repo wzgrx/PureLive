@@ -17,6 +17,7 @@ import 'package:pure_live/features/search/search_model.dart';
 import 'package:pure_live/features/search/search_ranking.dart';
 import 'package:pure_live/features/search/search_scope.dart';
 import 'package:pure_live/features/search/search_view.dart';
+import 'package:pure_live/features/search/search_widgets.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
@@ -350,6 +351,7 @@ void main() {
       WidgetTester tester,
       List<FakeSite> sites, {
       Size size = const Size(800, 1200),
+      double textScale = 1,
       Future<bool> Function(Uri)? openExternal,
       bool webView2Missing = false,
       String? initialKeyword,
@@ -365,6 +367,10 @@ void main() {
           overrides: [appServicesProvider.overrideWithValue(services), sitesProvider.overrideWithValue(registry)],
           child: MaterialApp(
             theme: const LiveTheme(primaryColor: Colors.indigo).light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+              child: child!,
+            ),
             home: LiveUiScope(
               config: const LiveUiConfig(),
               child: SearchView(
@@ -413,7 +419,7 @@ void main() {
       expect(find.text('Hello'), findsOneWidget);
       expect(find.byKey(const ValueKey('search-failure-banner')), findsOneWidget);
       // A quiet count; the names on request (M13.16).
-      expect(find.text('有 1 个平台连接失败'), findsOneWidget);
+      expect(find.text(withoutOrphan('有 1 个平台连接失败')), findsOneWidget);
       expect(find.byKey(const ValueKey('search-failure-proxy')), findsNothing, reason: 'Huya is no overseas platform');
       await tester.tap(find.byKey(const ValueKey('search-failure-details')));
       await tester.pump();
@@ -444,7 +450,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('search-platform-0')));
       await tester.pump();
       expect(find.byKey(const ValueKey('search-history')), findsOneWidget);
-      expect(find.widgetWithText(InputChip, 'hello'), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('search-history')), matching: find.text('hello')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('search-sort-loaded')), findsNothing);
     });
 
     testWidgets('A09.11: Picarto channels show their introduction under the name; others are unchanged', (
@@ -556,11 +566,14 @@ void main() {
       ];
       await pump(tester, sites);
       await submit(tester, 'hello');
-      expect(find.text('有 2 个平台连接失败，海外平台可能需要在设置里配置代理'), findsOneWidget);
+      expect(find.text(withoutOrphan('有 2 个平台连接失败，海外平台可能需要在设置里配置代理')), findsOneWidget);
       expect(find.byKey(const ValueKey('search-failure-proxy')), findsOneWidget);
-      expect(find.text('同时搜索 3 个平台，各平台能搜到的范围不同，点此查看。'), findsOneWidget);
+      expect(
+        tester.widget<AppChip>(find.byKey(const ValueKey('search-coverage'))).tooltip,
+        '同时搜索 3 个平台，各平台能搜到的范围不同，点此查看。',
+      );
 
-      await tester.tap(find.byKey(const ValueKey('search-failure-scope')));
+      await tester.tap(find.byKey(const ValueKey('search-coverage')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('search-scope-panel')), findsOneWidget);
       expect(find.byKey(const ValueKey('side-panel')), findsOneWidget, reason: 'on the right of a wide page');
@@ -571,7 +584,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('search-failure-banner')), findsNothing);
       expect(find.text('Hello'), findsOneWidget);
-      expect(find.text('同时搜索 1 个平台（共 3 个，已排除 2 个），点此查看或修改。'), findsOneWidget);
+      expect(
+        tester.widget<AppChip>(find.byKey(const ValueKey('search-coverage'))).tooltip,
+        '同时搜索 1 个平台（共 3 个，已排除 2 个），点此查看或修改。',
+      );
       expect((twitch.calls.length, youtube.calls.length), (1, 1), reason: 'not searched again');
       expect(await tester.runAsync(() => SearchScopeStore(services.store.meta).load()), {'twitch', 'youtube'});
 
@@ -596,7 +612,7 @@ void main() {
       await tester.pump();
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump();
-      expect(find.textContaining('已排除 2 个'), findsOneWidget);
+      expect(tester.widget<AppChip>(find.byKey(const ValueKey('search-coverage'))).tooltip, contains('已排除 2 个'));
       expect(twitch.calls, [('hello', 1)], reason: 'the first search of the new page leaves it out');
     });
 
@@ -763,7 +779,8 @@ void main() {
         findsOneWidget,
       );
 
-      // Rooms / streamers, offline, order — in 3.x's order, nothing off the edge.
+      // Rooms / streamers, offline, order, scope — unified 8px controls in Row 2, zero duplicate sort.
+      expect(find.byKey(const ValueKey('search-sort-loaded')), findsNothing);
       final mode = tester.getRect(find.byKey(const ValueKey('search-mode')));
       final offline = tester.getRect(find.byKey(const ValueKey('search-include-offline')));
       final sort = tester.getRect(find.byKey(const ValueKey('search-sort-selector')));
@@ -771,9 +788,11 @@ void main() {
       expect(offline.left, lessThan(sort.left));
       expect(sort.right, lessThanOrEqualTo(393));
       final coverage = tester.getRect(find.byKey(const ValueKey('search-coverage')));
-      expect(coverage.top, greaterThanOrEqualTo(sort.bottom - 8));
-      expect(find.text('同时搜索 2 个平台，各平台能搜到的范围不同，点此查看。'), findsOneWidget);
-      expect(tester.widget<Text>(find.byKey(const ValueKey('search-coverage-text'))).maxLines, 2);
+      expect(coverage.right, lessThanOrEqualTo(393));
+      expect(
+        tester.widget<AppChip>(find.byKey(const ValueKey('search-coverage'))).tooltip,
+        '同时搜索 2 个平台，各平台能搜到的范围不同，点此查看。',
+      );
 
       // A09.12 c4 (A09.7 v4-phone): "全部" shows its grid when chosen, no
       // tick; a chosen platform still swaps its logo for the tick.
@@ -781,7 +800,7 @@ void main() {
       expect(find.descendant(of: all, matching: find.byIcon(AppIcons.allPlatforms)), findsOneWidget);
       expect(find.descendant(of: all, matching: find.byIcon(AppIcons.selected)), findsNothing);
 
-      // One platform with a web search: "继续网页搜索" wraps onto the next line (c3).
+      // One platform with a web search: "继续网页搜索" appears in the unified chip bar.
       await tester.tap(find.byKey(const ValueKey('search-platform-1')));
       await tester.pumpAndSettle();
       expect(find.descendant(of: all, matching: find.byIcon(AppIcons.allPlatforms)), findsOneWidget);
@@ -791,9 +810,10 @@ void main() {
       );
       final web = tester.getRect(find.byKey(const ValueKey('search-web')));
       expect(web.right, lessThanOrEqualTo(393));
-      expect(web.top, greaterThan(sort.top));
-      expect(tester.getRect(find.byKey(const ValueKey('search-coverage'))).top, greaterThanOrEqualTo(web.bottom - 8));
-      expect(find.text('哔哩哔哩：能搜到直播中和部分未开播的房间，可用“包含未开播”筛选。'), findsOneWidget);
+      expect(
+        tester.widget<AppChip>(find.byKey(const ValueKey('search-coverage'))).tooltip,
+        '哔哩哔哩：能搜到直播中和部分未开播的房间，可用“包含未开播”筛选。',
+      );
     });
 
     for (final (size, fieldWidth) in [(const Size(852, 393), 323.76), (const Size(1280, 800), 480.0)]) {
@@ -804,18 +824,21 @@ void main() {
         expect(field.width, closeTo(fieldWidth, 0.5));
         expect(strip.left, greaterThan(field.right));
         expect(strip.center.dy, closeTo(field.center.dy, 4));
-        // The scope line beside the filters, in one line.
+        // The scope chip sits cleanly beside the single sort trigger on Row 2.
         final sort = tester.getRect(find.byKey(const ValueKey('search-sort-selector')));
         final coverage = tester.getRect(find.byKey(const ValueKey('search-coverage')));
         expect(coverage.left, greaterThan(sort.right));
         expect(coverage.center.dy, closeTo(sort.center.dy, 4));
-        expect(tester.widget<Text>(find.byKey(const ValueKey('search-coverage-text'))).maxLines, 1);
         // Hovering the order button names it.
-        expect(tester.widget<ActionChip>(find.byKey(const ValueKey('search-sort-selector'))).tooltip, '排序');
+        final tooltip = find.ancestor(
+          of: find.byKey(const ValueKey('search-sort-selector')),
+          matching: find.byType(Tooltip),
+        );
+        expect(tester.widget<Tooltip>(tooltip.first).message, '排序');
       });
     }
 
-    for (final (size, columns) in [(const Size(393, 852), 2), (const Size(852, 393), 4), (const Size(1280, 800), 6)]) {
+    for (final (size, columns) in [(const Size(393, 852), 2), (const Size(852, 393), 4), (const Size(1280, 800), 5)]) {
       testWidgets('U.5a c13: ${size.width.toInt()} wide has $columns columns; "all" cards name their platform', (
         tester,
       ) async {
@@ -951,7 +974,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('search-scope-panel')), findsNothing);
-      expect(find.textContaining('已排除 1 个'), findsOneWidget);
+      expect(tester.widget<AppChip>(find.byKey(const ValueKey('search-coverage'))).tooltip, contains('已排除 1 个'));
     });
 
     testWidgets('U.5a c8, c10: skeleton cards while waiting; each empty state says why, with its own button', (
@@ -1158,6 +1181,20 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('search-failure-login')));
       await tester.pumpAndSettle();
       expect(openedAccounts, [SiteIds.kuaishou]);
+    });
+
+    testWidgets('SearchPlatformStrip scales height at 2× text scale so chips are not vertically clipped', (
+      tester,
+    ) async {
+      await pump(tester, [FakeSite('bilibili'), FakeSite('huya')], size: const Size(390, 844), textScale: 2);
+      final strip = tester.getRect(find.byKey(const ValueKey('search-platform-strip')));
+      expect(strip.height, greaterThan(searchPlatformStripHeight));
+      for (final index in [0, 1]) {
+        final chip = tester.getRect(find.byKey(ValueKey('search-platform-$index')));
+        expect(chip.top, greaterThanOrEqualTo(strip.top));
+        expect(chip.bottom, lessThanOrEqualTo(strip.bottom));
+      }
+      expect(tester.takeException(), isNull);
     });
   });
 }

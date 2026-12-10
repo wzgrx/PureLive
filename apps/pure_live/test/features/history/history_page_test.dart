@@ -16,6 +16,7 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
+import 'package:pure_live/shared/rooms/room_grid.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
 import '../../qa_capture.dart';
@@ -144,6 +145,13 @@ Future<List<String>> _ids(WidgetTester tester, HistoryStore history) async => [
   for (final room in (await tester.runAsync(history.all))!) room.roomId,
 ];
 
+/// Opens the AppBar overflow menu (`history-more`) and picks [key].
+Future<void> _tapMoreAction(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(const ValueKey('history-more')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(ValueKey(key)));
+}
+
 void main() {
   testWidgets('issue329 history name projection is flat and leaves stored MRU unchanged', (tester) async {
     final a = _room('a', nick: 'Amy');
@@ -268,7 +276,7 @@ void main() {
     expect(h.toasts, ['已从观看记录删除']);
     expect(find.text('2 / 50 条'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('history-clear')));
+    await _tapMoreAction(tester, 'history-clear');
     await tester.pumpAndSettle();
     expect(find.text('确定清空这 2 条历史记录吗？此操作不可撤销。'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('history-confirm')));
@@ -304,7 +312,7 @@ void main() {
 
     await tester.enterText(find.byKey(const ValueKey('history-filter-field')), 'football');
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('history-clear')));
+    await _tapMoreAction(tester, 'history-clear');
     await tester.pumpAndSettle();
     expect(find.textContaining('筛选出的 2 条'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('history-confirm')));
@@ -319,7 +327,7 @@ void main() {
       find.ancestor(of: find.byKey(const ValueKey('history-grid')), matching: find.byType(AppRefreshView)),
       findsOneWidget,
     );
-    await tester.tap(find.byKey(const ValueKey('history-refresh')));
+    await _tapMoreAction(tester, 'history-refresh');
     var shown = false;
     for (var i = 0; i < 60 && h.loaded.isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 8));
@@ -348,7 +356,7 @@ void main() {
         return room.copyWith(title: 'Fresh ${room.roomId}', liveStatus: LiveStatus.live, popularity: '25000');
       },
     );
-    await tester.tap(find.byKey(const ValueKey('history-refresh')));
+    await _tapMoreAction(tester, 'history-refresh');
     await tester.pump();
     await _settle(tester);
     expect(h.loaded.toSet(), {'1', '2', '3'});
@@ -383,7 +391,7 @@ void main() {
       ),
     );
     expect(find.byKey(const ValueKey('room-card-restriction')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('history-refresh')));
+    await _tapMoreAction(tester, 'history-refresh');
     await tester.pump();
     await _settle(tester);
     Finder markOf(String id) => find.descendant(
@@ -402,7 +410,7 @@ void main() {
       tester,
       rooms: [for (var i = 1; i <= 25; i++) (_room('$i'), _now.subtract(Duration(minutes: i)))],
     );
-    await tester.tap(find.byKey(const ValueKey('history-limit')));
+    await _tapMoreAction(tester, 'history-limit');
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(AppChip, '20'));
     await tester.pumpAndSettle();
@@ -421,7 +429,7 @@ void main() {
     expect(await _ids(tester, h.history), [for (var i = 1; i <= 22; i++) '$i']);
     expect(find.text('22 / 22 条'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('history-limit')));
+    await _tapMoreAction(tester, 'history-limit');
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(AppChip, '不限'));
     await tester.tap(find.byKey(const ValueKey('history-limit-save')));
@@ -462,9 +470,7 @@ void main() {
     expect(await _ids(tester, h.history), isEmpty);
   });
 
-  testWidgets('U.5c: "观看记录" with the count under it on the left; filter, refresh, limit, clear in order', (
-    tester,
-  ) async {
+  testWidgets('U.5c & BR-069: "观看记录" with count, trimmed to filter + overflow menu', (tester) async {
     await _pump(
       tester,
       rooms: [
@@ -476,18 +482,12 @@ void main() {
     final count = tester.getRect(find.byKey(const ValueKey('page-subtitle')));
     expect(find.text('观看记录'), findsOneWidget);
     expect(find.text('2 / 50 条'), findsOneWidget);
-    // Centred like 3.x (the history is one of the six pages 3.x centred).
     final bar = tester.getRect(find.byType(AppBar));
     expect(title.center.dx, closeTo(bar.center.dx, 60));
     expect(count.center.dx, closeTo(title.center.dx, 1));
     expect(count.top, greaterThanOrEqualTo(title.bottom - 1));
 
-    const buttons = [
-      ('history-filter', AppIcons.filter, '筛选'),
-      ('history-refresh', AppIcons.refresh, '刷新开播状态'),
-      ('history-limit', AppIcons.historyLimit, '观看记录保留数量'),
-      ('history-clear', AppIcons.clearHistory, '清空历史'),
-    ];
+    const buttons = [('history-filter', AppIcons.filter, '筛选'), ('history-more', AppIcons.more, '更多')];
     var left = title.right;
     for (final (key, icon, tooltip) in buttons) {
       final button = find.byKey(ValueKey(key));
@@ -503,6 +503,15 @@ void main() {
       left = rect.right;
     }
 
+    // Overflow menu houses refresh, limit and danger clear in order.
+    await tester.tap(find.byKey(const ValueKey('history-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('history-refresh')), findsOneWidget);
+    expect(find.byKey(const ValueKey('history-limit')), findsOneWidget);
+    expect(find.byKey(const ValueKey('history-clear')), findsOneWidget);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+
     await captureQaFrame(tester, 'history-toolbar-and-journal');
 
     // The cards: 3.x's delete button, and the platform for a mixed list.
@@ -512,16 +521,17 @@ void main() {
     expect(find.byTooltip('从观看记录删除Title 1'), findsOneWidget);
   });
 
-  for (final (width, height, columns) in [(393.0, 852.0, 2), (852.0, 393.0, 4), (1280.0, 800.0, 6)]) {
+  for (final (width, height, columns) in [(393.0, 852.0, 2), (852.0, 393.0, 4), (1280.0, 800.0, 5)]) {
     testWidgets('U.5c c8: ${width.toInt()}×${height.toInt()} has $columns columns', (tester) async {
       await _pump(tester, width: width, height: height, rooms: [for (var i = 1; i <= 8; i++) (_room('$i'), _now)]);
       final tops = [
         for (final element in find.byType(LiveRoomCard).evaluate()) tester.getTopLeft(find.byWidget(element.widget)).dy,
       ];
       expect(tops.where((top) => top == tops.first).length, columns);
+      final expectedPadding = roomGridPaddingFor(width);
       // The day's heading lines up with the grid's edge.
-      expect(tester.getTopLeft(find.byKey(const ValueKey('history-section-today'))).dx, 12);
-      expect(tester.getTopLeft(find.byType(LiveRoomCard).first).dx, 6);
+      expect(tester.getTopLeft(find.byKey(const ValueKey('history-section-today'))).dx, expectedPadding);
+      expect(tester.getTopLeft(find.byType(LiveRoomCard).first).dx, expectedPadding);
     });
   }
 
@@ -659,13 +669,19 @@ void main() {
     await captureQaFrame(tester, 'history-empty-journal-entry');
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const ValueKey('history-watch-journal')));
-      await tester.pump();
-      await Future<void>.delayed(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
       await tester.pump();
     });
     await _settle(tester);
     expect(find.byKey(const ValueKey('watch-journal-enabled')), findsOneWidget);
     expect(find.text('本地观看记录'), findsWidgets);
+    final optionsRow = find.byKey(const ValueKey('watch-journal-options'));
+    expect(tester.widget<SettingsRow>(optionsRow).stackTrailing, isFalse);
+    final optionsTitle = tester.getRect(find.descendant(of: optionsRow, matching: find.text('记录选项与保留规则')));
+    final optionsChevron = tester.getRect(find.descendant(of: optionsRow, matching: find.byIcon(AppIcons.dropDown)));
+    expect(optionsChevron.left, greaterThan(optionsTitle.right));
+    expect(optionsChevron.top, lessThan(optionsTitle.bottom));
     expect(tester.takeException(), isNull);
   });
 
@@ -703,13 +719,17 @@ void main() {
     expect(find.byKey(const ValueKey('history-empty')), findsOneWidget);
     expect(find.text(withoutOrphan('看过的直播间会按观看时间出现在这里。')), findsOneWidget);
     expect(find.byIcon(AppIcons.historyEmpty), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('history-more')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('history-clear')), findsNothing);
-    expect(tester.widget<IconButton>(find.byKey(const ValueKey('history-refresh'))).onPressed, isNull);
+    expect(find.byKey(const ValueKey('history-refresh')), findsOneWidget);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
   });
 
   testWidgets("U.5c: the limit dialog keeps 3.x's whole-width apply button", (tester) async {
     await _pump(tester, rooms: [(_room('1'), _now)]);
-    await tester.tap(find.byKey(const ValueKey('history-limit')));
+    await _tapMoreAction(tester, 'history-limit');
     await tester.pumpAndSettle();
     final apply = find.byKey(const ValueKey('history-limit-apply'));
     final field = tester.getRect(find.byKey(const ValueKey('history-limit-custom')));

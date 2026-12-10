@@ -55,8 +55,11 @@ abstract final class RoutePath {
   /// Watch history.
   static const kHistory = '/history';
 
-  /// Donate.
-  static const kDonate = '/donate';
+  /// Local watch journal and session statistics.
+  static const kWatchJournal = '/watch_journal';
+
+  /// Bulk follow import and preview.
+  static const kFollowBatch = '/follow_batch';
 
   /// Mine.
   static const kMine = '/mine';
@@ -66,9 +69,6 @@ abstract final class RoutePath {
 
   /// User management.
   static const kUserManage = '/user_manage';
-
-  /// Password change.
-  static const kUpdatePassword = '/update_password';
 
   /// Danmaku block list.
   static const kSettingsDanmuShield = '/shield';
@@ -89,23 +89,26 @@ abstract final class RoutePath {
   /// Bilibili web login.
   static const kBiliBiliWebLogin = '/bilibili_web_login';
 
-  /// Web view.
-  static const kWebview = '/webview_all';
-
   /// Toolbox (open a link).
   static const kToolbox = '/tool_box';
 
   /// Anonymous ordinary-video discovery across supported platforms.
   static const kVideoCatalog = '/video_catalog';
 
-  /// Official Douyu videos and replay sessions.
+  /// Official Douyu videos and replay sessions (compatibility alias).
   static const kDouyuVod = '/douyu_vod';
 
-  /// Official Huya broadcast recordings.
+  /// Official Huya broadcast recordings (compatibility alias).
   static const kHuyaArchives = '/huya_archives';
 
   /// Unified official broadcast archives.
   static const kReplayArchives = '/replay_archives';
+
+  /// Shared archive / replay playback page.
+  static const kArchivePlayer = '/archive_player';
+
+  /// Camera QR scanner page.
+  static const kQrScan = '/qr_scan';
 
   /// Huya cookie.
   static const kHuyaCookie = '/huya_cookie';
@@ -137,14 +140,14 @@ abstract final class RoutePath {
   /// Version (update) page.
   static const kVersionPage = '/version_page';
 
-  /// Recording centre (3.x spelling kept).
+  /// Recording centre (3.x spelling kept for compatibility).
   static const kRecordPage = '/record_mannager';
+
+  /// Recording centre canonical path alias.
+  static const kRecorder = '/recorder';
 
   /// Recording settings.
   static const kRecordSettings = '/record_settings';
-
-  /// Recording history.
-  static const kRecordHistory = '/record_history';
 
   /// Web search.
   static const kWebSearch = '/web_search';
