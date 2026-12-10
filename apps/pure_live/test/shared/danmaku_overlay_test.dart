@@ -260,7 +260,7 @@ void main() {
     }
   });
 
-  testWidgets('3.x lanes: a slow chat uses an empty lane before reusing an occupied one', (tester) async {
+  testWidgets('D03.1: a lane that has room again takes the next one, the top lane first', (tester) async {
     final layer = _Layer(tester);
     try {
       await layer.pump();
@@ -275,7 +275,10 @@ void main() {
       final second = _chat('第二条');
       layer.messages.add(second);
       await tester.pump();
-      expect(layer.rect(second).top, closeTo(firstRect.top + const DanmakuLook().lane, 0.5));
+      // The top lane is used again instead of moving down to an untouched
+      // one: the flow packs the top of the picture and reads as rows, not as
+      // one message per lane.
+      expect(layer.rect(second).top, closeTo(firstRect.top, 0.5));
       expect(layer.rect(second).left, greaterThan(layer.rect(first).left), reason: 'and behind it, not over it');
       expect(layer.state.flyingCount, 2);
       await layer.close();
@@ -453,7 +456,9 @@ void main() {
     final old = _chat('旧的');
     layer.messages.add(old);
     await tester.pump();
-    await layer.run(60, 0.5);
+    // Short enough that the top lane is still taken: the next one takes the
+    // lane below it, so its own speed is not held back by the one ahead.
+    await layer.run(60, 0.2);
     final x = layer.rect(old).left;
     await layer.pump(look: const DanmakuLook(speed: 240, fontSize: 20));
     final fresh = _chat('新的');

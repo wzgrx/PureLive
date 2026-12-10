@@ -113,11 +113,13 @@ extension _DanmakuLanes on DanmakuOverlayState {
     final now = _media;
     final width = _size.width;
     var speed = look.speed;
-    // An empty lane first, else the lane whose last message is furthest in
-    // (at least [DanmakuOverlayState.laneGap]). The cached index keeps this allocation policy.
+    // The highest lane that can take it now, top first: the old rule picked
+    // the lane with the most room, which spread a stream one message per lane
+    // and left a diagonal staircase down the picture. A lane takes a message
+    // once its last is its width plus [DanmakuOverlayState.laneGap] in, so the
+    // lanes fill from the top down as each one fills up.
     int? chosen;
     _Flying? ahead;
-    var room = double.infinity;
     final pinned = _pinned;
     final pinnedLane = pinned != null && !pinned.local && pinned.fixed == null ? pinned.lane : null;
     for (var i = firstLane; i <= lastLane; i++) {
@@ -133,12 +135,9 @@ extension _DanmakuLanes on DanmakuOverlayState {
         break;
       }
       if (_laneFreeAt[i] <= now) {
-        final right = last.laneTail(now, width);
-        if (right < room) {
-          room = right;
-          chosen = i;
-          ahead = last;
-        }
+        chosen = i;
+        ahead = last;
+        break;
       }
     }
     if (chosen == null) return false;
