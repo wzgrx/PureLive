@@ -190,11 +190,12 @@ void main() {
   testWidgets('issue 133: populated IPTV settings align with an embedded settings column', (tester) async {
     await _pump(tester, size: const Size(1280, 900), embedded: true);
     final stats = find.byType(IptvStats);
-    expect(tester.getRect(stats).left, 24);
+    const expectedLeft = (1280 - readableContentMaxWidth) / 2;
+    expect(tester.getRect(stats).left, closeTo(expectedLeft, 1e-6));
     expect(tester.getRect(stats).width, readableContentMaxWidth);
     expect(
       tester.widget<Text>(find.descendant(of: find.byType(AppBar), matching: find.byType(Text)).first).style?.fontSize,
-      closeTo(16.2, 1e-9),
+      closeTo(18, 1e-9),
     );
     expect(tester.takeException(), isNull);
   });
@@ -521,7 +522,7 @@ void main() {
         },
       );
       final card = tester.getRect(find.byKey(ValueKey('iptv-card-${playlist.id}')));
-      expect(card.width, lessThanOrEqualTo(720));
+      expect(card.width, lessThanOrEqualTo(readableContentMaxWidth));
       expect(card.center.dx, closeTo(size.width / 2, 1));
       expect(find.byKey(ValueKey('iptv-actions-row-${playlist.id}')), findsOneWidget);
       final sync = tester.getRect(find.byKey(ValueKey('iptv-sync-${playlist.id}')));

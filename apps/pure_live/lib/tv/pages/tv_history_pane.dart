@@ -12,9 +12,7 @@ import 'package:pure_live/features/history/history_refresh.dart';
 import 'package:pure_live/features/history/history_sections.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
-import 'package:pure_live/shared/rooms/follow_batch_page.dart';
 import 'package:pure_live/shared/rooms/room_list_projection.dart';
-import 'package:pure_live/shared/rooms/room_list_tools.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/shared/watch_history/watch_journal_page.dart';
 import 'package:pure_live/tv/tv_theme.dart';
@@ -23,6 +21,7 @@ import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_focus_region.dart';
 import 'package:pure_live/tv/widgets/tv_room_dialog.dart';
 import 'package:pure_live/tv/widgets/tv_room_grid.dart';
+import 'package:pure_live/tv/widgets/tv_room_tools.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
 import 'package:pure_live/tv/widgets/tv_tabs.dart';
 
@@ -53,7 +52,6 @@ class _TvHistoryPaneState extends ConsumerState<TvHistoryPane> {
   static const String _all = '';
   final Map<String, GlobalKey<TvRoomGridState>> _grids = {};
   final GlobalKey<TvFocusRegionState> _actions = GlobalKey();
-  final GlobalKey<TvFocusRegionState> _tools = GlobalKey();
   final FocusNode _clear = FocusNode(debugLabel: 'history clear');
   final GlobalKey<TvTabBarState> _platformTabs = GlobalKey();
   final GlobalKey<TvTabBarState> _dayTabs = GlobalKey();
@@ -156,28 +154,7 @@ class _TvHistoryPaneState extends ConsumerState<TvHistoryPane> {
     final now = DateTime.now();
     if (!history.hasValue) return const TvSkeletonGrid();
     if (rooms.isEmpty) {
-      // c4: the phone's words; "浏览热门" points the way.
-      return Column(
-        children: [
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: RoomListSortButton(
-              key: const ValueKey('tv-history-sort'),
-              store: ref.read(storeProvider),
-              surface: RoomListSurface.history,
-              rooms: () => const [],
-              nativeTv: true,
-            ),
-          ),
-          Expanded(
-            child: TvStatusView(
-              icon: TvIcons.noHistory,
-              title: i18n('tv_no_history'),
-              subtitle: i18n('tv_no_history_hint'),
-            ),
-          ),
-        ],
-      );
+      return TvStatusView(icon: TvIcons.noHistory, title: i18n('tv_no_history'), subtitle: i18n('tv_no_history_hint'));
     }
     final counts = <String, int>{};
     for (final room in rooms) {
@@ -199,12 +176,11 @@ class _TvHistoryPaneState extends ConsumerState<TvHistoryPane> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(scale.px(12), scale.px(8), scale.px(12), 0),
+          padding: EdgeInsets.only(bottom: scale.px(6)),
           child: TvFocusRegion(
             key: _actions,
             horizontal: true,
             onUp: () {},
-            onRight: () => _tools.currentState?.enter(),
             onDown: () {
               if (!(_platformTabs.currentState?.focusRemembered() ?? false)) {
                 _dayTabs.currentState?.focusRemembered();
@@ -212,63 +188,68 @@ class _TvHistoryPaneState extends ConsumerState<TvHistoryPane> {
             },
             child: Row(
               children: [
-                Expanded(
+                ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: scale.px(110), maxWidth: scale.px(240)),
                   child: Text(
                     i18n(
                       limit == unlimitedHistoryLimit ? 'tv_history_count' : 'tv_history_count_limit',
                       args: {'count': '${rooms.length}', 'limit': '$limit'},
                     ),
                     key: const ValueKey('tv-history-count'),
-                    style: scale.font(TvTextSize.body, color: palette.textSecondary),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: scale.font(TvTextSize.body, color: palette.textSecondary).tabular,
                   ),
                 ),
-                TvButton(
-                  key: const ValueKey('tv-history-refresh'),
-                  icon: AppIcons.refresh,
-                  label: i18n(_refreshing ? 'tv_history_refreshing' : 'tv_refresh'),
-                  onTap: _refreshing ? null : () => unawaited(_refresh(shown)),
+                SizedBox(width: scale.px(10)),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TvButton(
+                            key: const ValueKey('tv-history-refresh'),
+                            small: true,
+                            icon: AppIcons.refresh,
+                            label: i18n(_refreshing ? 'tv_history_refreshing' : 'tv_refresh'),
+                            onTap: _refreshing ? null : () => unawaited(_refresh(shown)),
+                          ),
+                          SizedBox(width: scale.px(8)),
+                          TvRoomSortButton(
+                            key: const ValueKey('tv-history-sort'),
+                            store: ref.read(storeProvider),
+                            surface: RoomListSurface.history,
+                            rooms: () => shown,
+                            scopeIdentity: () => '$_platform/${_day?.name ?? ''}',
+                          ),
+                          SizedBox(width: scale.px(8)),
+                          TvButton(
+                            key: const ValueKey('tv-history-limit'),
+                            small: true,
+                            label: i18n('tv_history_limit', args: {'limit': historyLimitLabel(limit)}),
+                            onTap: () => unawaited(_limit(limit, rooms.length)),
+                          ),
+                          SizedBox(width: scale.px(8)),
+                          TvFollowBatchButton(key: const ValueKey('tv-history-batch-follow'), rooms: () => shown),
+                          SizedBox(width: scale.px(8)),
+                          TvButton(
+                            key: const ValueKey('tv-history-clear'),
+                            focusNode: _clear,
+                            small: true,
+                            icon: TvIcons.clearAll,
+                            label: i18n('tv_history_clear'),
+                            kind: TvButtonKind.danger,
+                            onTap: () => unawaited(_clearAll(shown)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-                SizedBox(width: scale.px(12)),
-                TvButton(
-                  key: const ValueKey('tv-history-limit'),
-                  label: i18n('tv_history_limit', args: {'limit': historyLimitLabel(limit)}),
-                  onTap: () => unawaited(_limit(limit, rooms.length)),
-                ),
-                SizedBox(width: scale.px(12)),
-                TvButton(
-                  key: const ValueKey('tv-history-clear'),
-                  focusNode: _clear,
-                  icon: TvIcons.clearAll,
-                  label: i18n('tv_history_clear'),
-                  kind: TvButtonKind.danger,
-                  onTap: () => unawaited(_clearAll(shown)),
-                ),
-                SizedBox(width: scale.px(12)),
-                FollowBatchButton(key: const ValueKey('tv-history-batch-follow'), rooms: () => shown, nativeTv: true),
               ],
-            ),
-          ),
-        ),
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: scale.px(12)),
-          child: TvFocusRegion(
-            key: _tools,
-            horizontal: true,
-            onLeft: () => _actions.currentState?.enter(),
-            onUp: () => _actions.currentState?.enter(),
-            onDown: () {
-              if (!(_platformTabs.currentState?.focusRemembered() ?? false)) _dayTabs.currentState?.focusRemembered();
-            },
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: RoomListSortButton(
-                key: const ValueKey('tv-history-sort'),
-                store: ref.read(storeProvider),
-                surface: RoomListSurface.history,
-                rooms: () => shown,
-                scopeIdentity: () => '$_platform/${_day?.name ?? ''}',
-                nativeTv: true,
-              ),
             ),
           ),
         ),

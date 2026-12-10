@@ -245,6 +245,7 @@ Map<String, Iterable<String>> variableKeyTables() => {
       ?entry.description,
       if (!settingsUntitledGroup(entry.group)) entry.group,
     ],
+    for (final domain in SettingsDomain.values) ...[domain.titleKey, domain.descriptionKey],
     for (final area in SettingsArea.values) area.titleKey,
     for (final section in SettingsSection.values) ...[section.titleKey, section.descriptionKey],
     for (final subpage in SettingsSubpage.values) subpage.titleKey,
@@ -284,6 +285,25 @@ const notTranslationKeyTemplates = {
 /// key that loses its last use must be added here (or deleted with the
 /// maintainer's consent, D-024); one that is used again must leave.
 const keptUnusedKeys = {
+  // v6.0 Wave 3: retired dead/duplicate settings rows, superseded group headers & TV push dialog (D-024).
+  'github_official_source_title',
+  'github_official_source_desc',
+  'kernel_switch',
+  'kernel_switch_subtitle',
+  'network_proxy',
+  'player_mpv',
+  'settings_danmaku_style',
+  'settings_danmaku_style_desc',
+  'settings_player_proxy_link_desc',
+  'show_danmaku_subtitle',
+  'settings_group_accounts_tags',
+  'settings_group_background_sleep',
+  'settings_group_network',
+  'settings_group_updates',
+  'settings_group_window',
+  'tv_push_from_phone',
+  'tv_push_search',
+  'tv_push_title',
   // v6.0 Wave 2: the white wide footer strip is retired while keeping
   // Settings.livePlayWideFooter backward-compatible in live_store backups.
   'enable_live_play_wide_footer',

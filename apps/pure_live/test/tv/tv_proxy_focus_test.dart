@@ -87,12 +87,22 @@ void main() {
     expect(_field(tester, 'app-host').hasPrimaryFocus, isTrue);
     await _press(tester, LogicalKeyboardKey.tab);
     expect(_field(tester, 'app-port').hasPrimaryFocus, isTrue);
-    await _press(tester, LogicalKeyboardKey.tab);
+    // Advance past any inline enabled-app action (e.g., proxy connectivity test)
+    // to verify disabled player fields are still skipped cleanly.
+    for (var step = 0; step < 3 && !_switch(tester, 'player').hasPrimaryFocus; step++) {
+      await _press(tester, LogicalKeyboardKey.tab);
+    }
     expect(_switch(tester, 'player').hasPrimaryFocus, isTrue);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await _press(tester, LogicalKeyboardKey.tab);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.pumpAndSettle();
+    for (
+      var step = 0;
+      step < 3 && !_field(tester, 'app-port').hasPrimaryFocus && !_field(tester, 'app-host').hasPrimaryFocus;
+      step++
+    ) {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await _press(tester, LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+    }
     expect(_field(tester, 'app-port').hasPrimaryFocus || _field(tester, 'app-host').hasPrimaryFocus, isTrue);
   });
 }

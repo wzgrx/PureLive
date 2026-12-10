@@ -1,17 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_store/live_store.dart';
-import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pure_live/i18n/i18n.dart';
 
 import '../../support.dart';
 import 'settings_harness.dart';
 
-Finder _switch(String key) => find.byKey(ValueKey('danmaku-switch-$key'));
-Future<void> _settle(WidgetTester tester) async {
-  await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
-  await tester.pump(const Duration(seconds: 1));
-}
+Finder _switchOf(String id) => find.descendant(of: settingsRow(id), matching: find.byType(Switch));
 
 void main() {
   setUpAll(loadStrings);
@@ -19,28 +13,36 @@ void main() {
   testWidgets('screen styles are independent persistent settings and disabling a style preserves its values', (
     tester,
   ) async {
-    final h = await pumpSettings(tester, height: 4000, arguments: 'danmaku');
-    expect(tester.widget<Switch>(_switch('scrollEnabled')).value, isTrue);
-    for (final name in ['topEnabled', 'bottomEnabled', 'listEnabled']) {
-      expect(tester.widget<Switch>(_switch(name)).value, isFalse);
+    final h = await pumpSettings(tester, height: 5000, arguments: 'danmaku');
+    await expandSettingsAdvanced(tester, 'danmaku-advanced-toggle');
+    expect(tester.widget<Switch>(_switchOf('danmaku_scroll_enabled')).value, isTrue);
+    for (final id in ['danmaku_top_enabled', 'danmaku_bottom_enabled', 'danmaku_list_enabled']) {
+      expect(tester.widget<Switch>(_switchOf(id)).value, isFalse);
     }
-    final seconds = find.byKey(const ValueKey('danmaku-counter-fixedSeconds'));
-    final rows = find.byKey(const ValueKey('danmaku-counter-listRows'));
-    expect(tester.widget<CountButton>(seconds).enabled, isFalse);
-    expect(tester.widget<CountButton>(rows).enabled, isFalse);
-    for (final name in ['topEnabled', 'bottomEnabled', 'listEnabled']) {
-      await tester.tap(_switch(name));
-      await _settle(tester);
+    expect(
+      tester
+          .widget<Slider>(find.descendant(of: settingsRow('danmaku_list_rows'), matching: find.byType(Slider)))
+          .onChanged,
+      isNull,
+    );
+
+    for (final id in ['danmaku_top_enabled', 'danmaku_bottom_enabled', 'danmaku_list_enabled']) {
+      await tapSettings(tester, settingsRow(id));
     }
-    expect(tester.widget<CountButton>(seconds).enabled, isTrue);
-    tester.widget<CountButton>(seconds).onChanged(11);
-    tester.widget<CountButton>(rows).onChanged(2);
-    await _settle(tester);
-    await tester.tap(find.text('左至右'));
-    await _settle(tester);
-    await tester.tap(_switch('scrollEnabled'));
-    await tester.tap(_switch('listEnabled'));
-    await _settle(tester);
+    tester
+        .widget<Slider>(find.descendant(of: settingsRow('danmaku_fixed_seconds'), matching: find.byType(Slider)))
+        .onChanged!(11);
+    tester
+        .widget<Slider>(find.descendant(of: settingsRow('danmaku_list_rows'), matching: find.byType(Slider)))
+        .onChanged!(2);
+    await tester.pump(const Duration(milliseconds: 300));
+    await settleSettings(tester);
+
+    await tapSettings(tester, settingsRow('danmaku_reverse'));
+    await tapSettings(tester, find.byKey(const ValueKey('settings-choice-true')));
+    await tapSettings(tester, settingsRow('danmaku_scroll_enabled'));
+    await tapSettings(tester, settingsRow('danmaku_list_enabled'));
+
     expect(h.settings.get(Settings.danmakuScrollEnabled), isFalse);
     expect(h.settings.get(Settings.danmakuReverse), isTrue);
     expect(h.settings.get(Settings.danmakuTopEnabled), isTrue);
@@ -48,8 +50,12 @@ void main() {
     expect(h.settings.get(Settings.danmakuListEnabled), isFalse);
     expect(h.settings.get(Settings.danmakuFixedSeconds), 11);
     expect(h.settings.get(Settings.danmakuListRows), 2);
-    expect(tester.widget<CountButton>(rows).enabled, isFalse);
-    expect(find.text(i18n('danmaku_style_legacy_stacked')), findsOneWidget);
+    expect(
+      tester
+          .widget<Slider>(find.descendant(of: settingsRow('danmaku_list_rows'), matching: find.byType(Slider)))
+          .onChanged,
+      isNull,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -57,7 +63,7 @@ void main() {
     await pumpSettings(tester);
     await searchSettingsFor(tester, '反向');
     expect(settingsRow('danmaku_reverse'), findsOneWidget);
-    expect(find.text('弹幕 › 画面样式'), findsOneWidget);
+    expect(find.text('播放与弹幕 › 画面样式'), findsOneWidget);
     await searchSettingsFor(tester, '列表 行数');
     expect(settingsRow('danmaku_list_rows'), findsOneWidget);
     expect(tester.takeException(), isNull);

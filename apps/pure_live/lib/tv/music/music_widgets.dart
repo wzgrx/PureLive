@@ -41,7 +41,8 @@ class TvMusicModeButton extends ConsumerWidget {
       builder: (context, _) => TvButton(
         key: const ValueKey('tv-music-mode'),
         small: small,
-        label: '${musicModeLabel(player.mode)} ⌄',
+        label: musicModeLabel(player.mode),
+        trailingIcon: TvIcons.choice,
         onTap: () async {
           final mode = await showTvChoice<PlayMode>(
             context,
@@ -143,10 +144,9 @@ class TvSongRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    track.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  TvMarquee(
+                    text: track.title,
+                    running: focused,
                     style: scale.font(TvTextSize.body, weight: FontWeight.w600, color: color),
                   ),
                   Text(

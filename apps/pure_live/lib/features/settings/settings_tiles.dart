@@ -9,7 +9,7 @@ import 'package:pure_live/features/settings/settings_dialogs.dart';
 import 'package:pure_live/features/settings/settings_model.dart';
 import 'package:pure_live/features/settings/settings_section_view.dart';
 import 'package:pure_live/i18n/i18n.dart';
-import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/settings/settings_content_navigation.dart';
 
 export 'package:live_ui/live_ui.dart' show SettingsPane;
 
@@ -522,6 +522,7 @@ class SettingLinkTile extends ConsumerWidget {
     required this.entry,
     required this.icon,
     this.route,
+    this.routeArguments,
     this.page,
     this.subpage,
     this.value,
@@ -540,6 +541,9 @@ class SettingLinkTile extends ConsumerWidget {
 
   /// The app route opened.
   final String? route;
+
+  /// Optional arguments for [route].
+  final Object? routeArguments;
 
   /// The settings sub-page opened.
   final WidgetBuilder? page;
@@ -567,7 +571,7 @@ class SettingLinkTile extends ConsumerWidget {
         } else if (page case final page?) {
           Navigator.of(context).push(MaterialPageRoute<void>(builder: page));
         } else {
-          unawaited(AppNavigator.toNamed<void>(route!));
+          unawaited(openSettingsDestination<void>(context, route!, arguments: routeArguments));
         }
       }),
     );
@@ -641,38 +645,67 @@ class SettingActionTile extends StatelessWidget {
   }
 }
 
-/// The app bar of the settings pages: the title centred on phones (3.x
-/// `MyTheme`), at the start in the wide layout's right pane; a compact
-/// height when the area is short (a phone held sideways or in split screen;
-/// [WindowClassScope], A04.1).
+/// The app bar of the settings pages: delegates to [settingsPageAppBar] so
+/// canonical 18 px typography and desktop centered 820 px header/actions
+/// alignment stay identical across all settings and route-backed subpages
+/// (Wave 3 ST-012, ST-013).
 PreferredSizeWidget settingsAppBar(
   BuildContext context, {
   required String title,
+  String? subtitle,
   List<Widget> actions = const [],
+  PreferredSizeWidget? bottom,
   Widget? leading,
   bool embedded = false,
-}) {
-  final custom = SettingsPageHeaderScope.maybeOf(context);
-  if (custom != null) return custom.builder(context, title: title, actions: actions);
-  return AppBar(
-    title: Text(
-      title,
-      // 18 when embedded in the two-pane settings by default: the app bar
-      // title size × 18 / 20.
-      style: context.textStyles.t20.emphasis.copyWith(
-        fontSize: embedded ? LiveFontSizes.of(Theme.of(context).textTheme).titleLarge * 18 / 20 : null,
-      ),
-    ),
-    leading: leading,
-    automaticallyImplyLeading: leading == null,
-    toolbarHeight: WindowClassScope.toolbarHeightOf(context),
-    scrolledUnderElevation: 0,
-    actions: [...actions, if (actions.isNotEmpty) const SizedBox(width: 4)],
+}) => settingsPageAppBar(context, title: title, subtitle: subtitle, actions: actions, bottom: bottom, leading: leading);
+
+/// Collapsible disclosure container for Advanced settings groups (Wave 3
+/// Basic/Advanced tier split, Sheet 09 & ST-017..ST-206).
+class SettingsAdvancedSection extends StatelessWidget {
+  /// Creates a collapsible advanced section.
+  const new({
+    required this.count,
+    required this.children,
+    this.title,
+    this.subtitle,
+    this.initiallyExpanded = false,
+    this.toggleKey,
+    super.key,
+  });
+
+  /// Number of advanced controls inside (shown in header when [title] is null).
+  final int count;
+
+  /// Optional custom header title.
+  final String? title;
+
+  /// Optional subtitle explaining what lives inside.
+  final String? subtitle;
+
+  /// Whether expanded initially (e.g. when a search highlight targets a row
+  /// inside this section).
+  final bool initiallyExpanded;
+
+  /// Key for the header toggle row.
+  final Key? toggleKey;
+
+  /// Advanced [SettingsGroup] cards revealed when expanded.
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SettingsDisclosureGroup(
+    collapsedTitle: title ?? i18n('settings_advanced_expand', args: {'count': '$count'}),
+    expandedTitle: title ?? i18n('settings_advanced_collapse'),
+    badge: i18n('settings_tier_advanced'),
+    subtitle: subtitle,
+    initiallyExpanded: initiallyExpanded,
+    toggleKey: toggleKey,
+    children: children,
   );
 }
 
-/// The body of a settings page: at most 720 wide, centred (the right pane
-/// keeps it at the start); [children] are groups.
+/// The body of a settings page: at most [readableContentMaxWidth] (`820px`)
+/// wide, centred (Wave 3 ST-012); [children] are groups.
 class SettingsPageBody extends StatelessWidget {
   /// Creates the body.
   const new({required this.children, this.controller, this.start = false, super.key});
@@ -683,7 +716,7 @@ class SettingsPageBody extends StatelessWidget {
   /// The scroll position.
   final ScrollController? controller;
 
-  /// Keeps the content at the start (the right pane) instead of centring it.
+  /// Legacy parameter retained for call-site compatibility.
   final bool start;
 
   @override

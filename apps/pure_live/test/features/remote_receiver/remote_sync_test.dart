@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -951,12 +952,17 @@ void _pageTests() {
     expect(await answer, isFalse);
   });
 
-  testWidgets('phones: the bar scans the other device, then asks which way (3.x)', (tester) async {
+  testWidgets('phones: the bar scans the other device, while start/stop lives inside My Device card', (tester) async {
     FakeQrCamera.install();
     addTearDown(FakeQrCamera.uninstall);
     final service = await _pumpPage(tester);
     final scan = find.byKey(const ValueKey('remote-sync-scan-bar'));
-    expect(tester.getCenter(scan).dx, lessThan(tester.getCenter(find.byKey(const ValueKey('remote-sync-toggle'))).dx));
+    expect(scan, findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('remote-sync-toggle'))).dy,
+      greaterThan(tester.getTopLeft(find.text('我的设备')).dy),
+      reason: 'Start/stop switch lives inside My Device card rather than top AppBar',
+    );
     await tester.tap(scan);
     await _frames(tester);
     expect(find.text('扫描另一台设备“设备同步”页上的二维码'), findsOneWidget);
@@ -991,13 +997,34 @@ void _pageTests() {
     expect(_y(tester, find.text('手动输入')), greaterThan(found.dy));
   });
 
-  testWidgets('landscape phone: one column at most 720, a 48 bar', (tester) async {
+  testWidgets('landscape phone: one column at most readableContentMaxWidth, a 48 bar', (tester) async {
     await _pumpPage(tester, size: const Size(852, 393));
     final mine = tester.getTopLeft(find.text('我的设备'));
     final found = tester.getTopLeft(find.text('发现的设备'));
     expect((found.dx - mine.dx).abs(), lessThan(1));
     expect(found.dy, greaterThan(mine.dy));
     expect(tester.getSize(find.byType(AppBar)).height, 48);
+  });
+
+  testWidgets('Wave 3: hides Android-only permission copy on Desktop (ST-260)', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await _pumpPage(tester, ips: const []);
+      expect(find.textContaining('Android'), findsNothing);
+      expect(find.textContaining('请连接 Wi-Fi 或有线网络'), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('Wave 3: shows Android permission copy on Android (ST-260)', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await _pumpPage(tester, ips: const []);
+      expect(find.textContaining('Android'), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 }
 

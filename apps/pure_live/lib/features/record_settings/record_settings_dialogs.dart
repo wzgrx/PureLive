@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/settings/value_dialogs.dart';
 
 /// A system folder picker for the recording directory (3.x used
 /// file_picker's `getDirectoryPath`; the app sets it, M12.3). With it the
@@ -27,10 +28,9 @@ final class RecordOption<T> {
   final String? description;
 }
 
-/// A list of choices that applies the tapped one and closes (3.x
-/// `_showRadioDialog`); a failed save keeps the dialog open and says so.
-/// The current choice is in the primary colour with a tick instead of a
-/// radio circle, its explanation 14 px (U.7b c13, UI_PLAN §7).
+/// A list of choices built on [SettingsDialogFrame] (`value_dialogs.dart`)
+/// that applies the tapped one and closes; a failed save keeps the dialog open
+/// and says so. Carries an explicit [DialogCancelButton] footer (Wave 3 ST-182).
 Future<void> showRecordRadioDialog<T>({
   required BuildContext context,
   required String title,
@@ -53,10 +53,10 @@ Future<void> showRecordRadioDialog<T>({
       }
     }
 
-    return AppDialog(
+    return SettingsDialogFrame(
       title: title,
-      contentPadding: EdgeInsets.zero,
-      content: Column(
+      actions: const [DialogCancelButton()],
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -66,6 +66,7 @@ Future<void> showRecordRadioDialog<T>({
               label: option.label,
               description: option.description,
               selected: option.value == selected,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               onTap: () => unawaited(choose(option.value)),
             ),
         ],
@@ -74,8 +75,9 @@ Future<void> showRecordRadioDialog<T>({
   },
 );
 
-/// A whole number typed in a field (3.x `_RecordIntegerDialog`, now only
-/// the size cap: "最大同时录制任务数" moved onto its row, U.7b c9).
+/// A whole number with optional quick-pick [AppChip] presets and validated
+/// manual input built on [SettingsDialogFrame] (`value_dialogs.dart`, Wave 3
+/// ST-183).
 class RecordIntegerDialog extends StatefulWidget {
   /// Creates the dialog.
   const new({
@@ -89,6 +91,8 @@ class RecordIntegerDialog extends StatefulWidget {
     this.maximum,
     this.suffix,
     this.note,
+    this.presets = const [],
+    this.presetLabel,
     super.key,
   });
 
@@ -119,6 +123,12 @@ class RecordIntegerDialog extends StatefulWidget {
   /// What the value does, under the field.
   final String? note;
 
+  /// Quick preset values displayed as [AppChip]s.
+  final List<int> presets;
+
+  /// Optional display formatter for [presets].
+  final String Function(int value)? presetLabel;
+
   /// Saves the value.
   final Future<void> Function(int value) onSubmitted;
 
@@ -144,14 +154,12 @@ class _RecordIntegerDialogState extends State<RecordIntegerDialog> {
     return maximum != null && value > maximum ? null : value;
   }
 
-  Future<void> _submit() async {
+  Future<void> _submitValue(int value) async {
     if (_submitting) return;
-    final value = _parse(_controller.text);
-    if (value == null) {
-      setState(() => _invalid = true);
-      return;
-    }
-    setState(() => _submitting = true);
+    setState(() {
+      _invalid = false;
+      _submitting = true;
+    });
     try {
       await widget.onSubmitted(value);
       if (mounted) Navigator.of(context).pop();
@@ -160,46 +168,22 @@ class _RecordIntegerDialogState extends State<RecordIntegerDialog> {
     }
   }
 
+  Future<void> _submit() async {
+    if (_submitting) return;
+    final value = _parse(_controller.text);
+    if (value == null) {
+      setState(() => _invalid = true);
+      return;
+    }
+    await _submitValue(value);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return AppDialog(
+    return SettingsDialogFrame(
       title: widget.title,
-      busy: _submitting,
       autofocus: false,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: ValueKey('${widget.fieldKey}-input'),
-            controller: _controller,
-            enabled: !_submitting,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.done,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            style: context.textStyles.t18,
-            decoration: dialogFieldDecoration(
-              context,
-              label: i18n('manual_input'),
-              hint: widget.hintText,
-              suffix: widget.suffix,
-              error: _invalid ? widget.errorText : null,
-            ),
-            onChanged: (text) {
-              final invalid = _parse(text) == null;
-              if (invalid != _invalid) setState(() => _invalid = invalid);
-            },
-            onSubmitted: (_) => unawaited(_submit()),
-          ),
-          if (widget.note case final note?)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(note, style: context.textStyles.t14.copyWith(color: colors.onSurfaceVariant)),
-            ),
-        ],
-      ),
       actions: [
         DialogCancelButton(enabled: !_submitting),
         DialogActionButton(
@@ -209,6 +193,57 @@ class _RecordIntegerDialogState extends State<RecordIntegerDialog> {
           onPressed: () => unawaited(_submit()),
         ),
       ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.presets.isNotEmpty) ...[
+              Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  for (final preset in widget.presets)
+                    AppChip(
+                      key: ValueKey('${widget.fieldKey}-preset-$preset'),
+                      label: widget.presetLabel?.call(preset) ?? '$preset ${widget.suffix ?? ''}'.trim(),
+                      selected: preset == widget.initialValue,
+                      onSelected: _submitting ? null : () => unawaited(_submitValue(preset)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            TextField(
+              key: ValueKey('${widget.fieldKey}-input'),
+              controller: _controller,
+              enabled: !_submitting,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: dialogFieldDecoration(
+                context,
+                label: i18n('manual_input'),
+                hint: widget.hintText,
+                suffix: widget.suffix,
+                error: _invalid ? widget.errorText : null,
+              ),
+              onChanged: (text) {
+                final invalid = _parse(text) == null;
+                if (invalid != _invalid) setState(() => _invalid = invalid);
+              },
+              onSubmitted: (_) => unawaited(_submit()),
+            ),
+            if (widget.note case final note?)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(note, style: context.textStyles.t14.copyWith(color: colors.onSurfaceVariant)),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

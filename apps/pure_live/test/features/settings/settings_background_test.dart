@@ -123,7 +123,7 @@ void main() {
     tester,
   ) async {
     await pumpGuide(tester, _phone(notifications: false, battery: false), open: false);
-    expectInOrder(tester, [settingsRow('background_play'), settingsRow('background_guide'), settingsRow('asmr_sleep')]);
+    expectInOrder(tester, [settingsRow('background_play'), settingsRow('background_guide')]);
     expect(_inRow('background_guide', find.byIcon(AppIcons.settingsBackgroundGuide)), findsOneWidget);
     expect(_inRow('background_guide', find.text('后台播放设置')), findsOneWidget);
     expect(_inRow('background_guide', find.text('2 项待处理')), findsOneWidget);

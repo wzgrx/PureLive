@@ -334,14 +334,6 @@ class _BackupPageState extends ConsumerState<BackupPage> {
               first: true,
               title: i18n('backup_group_devices'),
               children: [
-                // The retired Firebase account (U.10c X1): its explanation page.
-                SettingsLinkRow(
-                  key: const ValueKey('backup-cloud-account'),
-                  icon: AppIcons.cloudOff,
-                  title: i18n('backup_cloud_retired'),
-                  subtitle: i18n('backup_cloud_retired_desc'),
-                  onTap: () => unawaited(openSettingsDestination<void>(context, RoutePath.kMine)),
-                ),
                 SettingsLinkRow(
                   key: const ValueKey('backup-webdav'),
                   icon: AppIcons.webDav,
@@ -389,7 +381,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                 _action(
                   _Action.createFollows,
                   key: 'backup-create-follows',
-                  icon: AppIcons.backupCreate,
+                  icon: AppIcons.backupFollows,
                   title: 'create_favorite_backup',
                   subtitle: 'favorite_backup_scope_hint',
                   onTap: () => unawaited(_create(BackupScope.follows)),
@@ -397,7 +389,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                 _action(
                   _Action.restoreFollows,
                   key: 'backup-restore-follows',
-                  icon: AppIcons.backupRestore,
+                  icon: AppIcons.backupFile,
                   title: 'recover_favorite_backup',
                   subtitle: 'favorite_backup_scope_hint',
                   onTap: () => unawaited(_restoreOther(BackupScope.follows)),

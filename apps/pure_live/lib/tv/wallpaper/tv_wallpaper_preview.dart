@@ -228,11 +228,18 @@ class _TvWallpaperPreviewPageState extends ConsumerState<TvWallpaperPreviewPage>
             else
               Align(
                 alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(scale.px(96), 0, scale.px(96), scale.px(56)),
+                child: Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(gradient: OnVideoColors.shade(edge: VerticalDirection.down)),
+                  padding: EdgeInsets.fromLTRB(
+                    scale.px(TvOverscan.horizontal),
+                    scale.px(44),
+                    scale.px(TvOverscan.horizontal),
+                    scale.px(TvOverscan.vertical),
+                  ),
                   child: Wrap(
-                    spacing: scale.px(16),
-                    runSpacing: scale.px(12),
+                    spacing: scale.px(12),
+                    runSpacing: scale.px(10),
                     alignment: WrapAlignment.center,
                     children: [
                       TvButton(
@@ -253,8 +260,8 @@ class _TvWallpaperPreviewPageState extends ConsumerState<TvWallpaperPreviewPage>
                         onTap: () => unawaited(
                           _choose<double>(
                             i18n('tv_wallpaper_mask'),
-                            [for (var step = 0; step <= 10; step++) TvChoice(value: step / 10, label: '${step * 10}%')],
-                            (_mask * 10).round() / 10,
+                            [for (var step = 0; step <= 20; step++) TvChoice(value: step / 20, label: '${step * 5}%')],
+                            (_mask * 20).round() / 20,
                             (value) => _mask = value,
                           ),
                         ),

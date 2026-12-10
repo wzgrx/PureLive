@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/hot_areas/hot_areas_page.dart';
@@ -10,11 +11,11 @@ import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/settings/tv_order_editor.dart';
 import 'package:pure_live/tv/settings/tv_settings_section_page.dart';
+import 'package:pure_live/tv/tv_theme.dart';
 
-/// "平台显示" of the TV (A17.9 c11, N1; A17.9-42～44): the phone's
-/// platform display (`hotAreasList`, A09.6) as one page of the TV's
-/// show-or-hide-and-move rows; at least one platform stays and the
-/// preferred platform follows, as on the phone.
+/// "平台显示" of the TV (`TV-095`, Sheet 12): platform visibility & ordering
+/// with leading [PlatformLogo] icons for instant 10-foot recognition; at least
+/// one platform stays visible and the preferred platform follows automatically.
 class TvPlatformSettingsPage extends ConsumerWidget {
   /// Creates the page for [route] (the phone's path).
   const new({this.route, super.key});
@@ -26,6 +27,7 @@ class TvPlatformSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.read(storeProvider).settings;
     final sites = ref.read(sitesProvider);
+    final scale = TvScale.of(context);
     final visible = sites.availableIds(watchSetting(ref, Settings.hotAreasList));
     final order = [
       ...visible,
@@ -43,6 +45,7 @@ class TvPlatformSettingsPage extends ConsumerWidget {
                 TvOrderItem(
                   id: id,
                   label: platformName(id, fallback: sites.maybeOf(id)?.name),
+                  leading: PlatformLogo(id, size: scale.px(24)),
                 ),
             ],
             hidden: {

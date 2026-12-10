@@ -297,22 +297,26 @@ void main() {
       await _settle(tester);
     }
 
-    testWidgets('groups, rows and icons in 3.x order; the cloud account row; no log group (Q1)', (tester) async {
+    testWidgets('groups, rows and icons without retired cloud slot #1 or log group (Q1, ST-229, ST-231)', (
+      tester,
+    ) async {
       await pump(tester);
       final groups = ['云端和其他设备', '本地备份', '目录中的备份', '备份目录'];
       for (final (i, title) in groups.indexed) {
         expect(find.text(title), findsOneWidget, reason: title);
         if (i > 0) expect(_top(tester, title), greaterThan(_top(tester, groups[i - 1])));
       }
+      // Retired Firebase cloud account is removed from BackupPage #1 (ST-229).
+      expect(find.byKey(const ValueKey('backup-cloud-account')), findsNothing);
+      expect(find.text('云端账号（已停用）'), findsNothing);
       final rows = [
-        ('云端账号（已停用）', AppIcons.cloudOff),
         ('WebDAV', AppIcons.webDav),
         ('设备同步', AppIcons.deviceSync),
         ('同步TV数据', AppIcons.syncTv),
         ('创建备份', AppIcons.backupCreate),
         ('恢复备份', AppIcons.backupRestore),
-        ('仅导出关注列表', AppIcons.backupCreate),
-        ('仅导入关注列表', AppIcons.backupRestore),
+        ('仅导出关注列表', AppIcons.backupFollows),
+        ('仅导入关注列表', AppIcons.backupFile),
         ('备份目录（默认）', AppIcons.backupFolder),
       ];
       for (final (i, (title, icon)) in rows.indexed) {
@@ -325,7 +329,6 @@ void main() {
       }
       expect(find.text(withoutOrphan('备份到 WebDAV 服务器')), findsOneWidget);
       expect(find.text(withoutOrphan('选择导出应用数据、设置，或连同账号与密码一起导出')), findsOneWidget);
-      expect(find.text(withoutOrphan('改用 WebDAV 或设备同步；点这里看怎么迁移旧的云端配置')), findsOneWidget);
       // 3.x's Firebase row and log group are gone (c2, c9).
       expect(find.textContaining('Firebase'), findsNothing);
       expect(find.text('日志管理'), findsNothing);
@@ -997,15 +1000,15 @@ void main() {
     testWidgets('landscape phone: one centred column, a 48 bar', (tester) async {
       await pump(tester, size: const Size(852, 393));
       final row = tester.getRect(_row('WebDAV'));
-      expect(row.width, lessThanOrEqualTo(720));
+      expect(row.width, lessThanOrEqualTo(readableContentMaxWidth));
       expect((row.left - (852 - row.right)).abs(), lessThan(1));
       expect(tester.getSize(find.byType(AppBar)).height, 48);
     });
 
-    testWidgets('wide: 720 wide and centred; computers open the backup folder', (tester) async {
+    testWidgets('wide: readableContentMaxWidth wide and centred; computers open the backup folder', (tester) async {
       await pump(tester, size: const Size(1280, 1400), opensFolder: true);
       final row = tester.getRect(_row('WebDAV'));
-      expect(row.width, 720);
+      expect(row.width, readableContentMaxWidth);
       expect((row.left - (1280 - row.right)).abs(), lessThan(1));
       expect(find.descendant(of: _row('打开备份目录'), matching: find.byIcon(AppIcons.backupOpenFolder)), findsOneWidget);
       expect(_top(tester, '打开备份目录'), greaterThan(_top(tester, '备份目录（默认）')));

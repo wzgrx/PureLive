@@ -27,7 +27,12 @@ Future<Map<String, String>?> showTvPhoneInput(BuildContext context, PhoneInputRe
       context,
       builder: (context) => _ServerDialog(
         title: request.title,
-        start: () => TvPhoneServer.start(form: request),
+        start: () => TvPhoneServer.start(
+          form: request,
+          pageTitle: i18n('app_name'),
+          submitLabel: i18n('tv_phone_send_button'),
+          sentMessage: i18n('tv_phone_sent_done'),
+        ),
         panelTitle: i18n('tv_phone_input_title'),
         steps: [i18n('tv_phone_step_scan'), i18n('tv_phone_step_fill'), i18n('tv_phone_step_done')],
       ),
@@ -39,20 +44,25 @@ Future<void> showTvPhoneView(BuildContext context, {required String title, requi
   context,
   builder: (context) => _ServerDialog(
     title: title,
-    start: () => TvPhoneServer.start(text: text, title: title),
+    start: () => TvPhoneServer.start(
+      text: text,
+      title: title,
+      pageTitle: i18n('app_name'),
+      submitLabel: i18n('tv_phone_send_button'),
+      sentMessage: i18n('tv_phone_sent_done'),
+    ),
     panelTitle: i18n('tv_phone_view_title'),
     steps: [i18n('tv_phone_step_scan'), i18n('tv_phone_step_read')],
   ),
 );
 
-/// A web address for a phone (A17.9 c14, c18: the project page, the MPV
-/// manual): most televisions have no browser, so the code opens it there.
+/// A web address for a phone (`TV-096`, standardized `LG=760` dialog).
 Future<void> showTvLink(BuildContext context, {required String title, required String url}) => showTvDialog<void>(
   context,
   builder: (context) => TvDialog(
     key: const ValueKey('tv-link-dialog'),
     title: title,
-    width: 1400,
+    size: TvDialogSize.lg,
     actions: [
       TvButton(
         key: const ValueKey('tv-link-close'),
@@ -122,7 +132,7 @@ class _ServerDialogState extends State<_ServerDialog> {
     return TvDialog(
       key: const ValueKey('tv-phone-dialog'),
       title: widget.title,
-      width: 1400,
+      size: TvDialogSize.lg,
       actions: [
         TvButton(
           key: const ValueKey('tv-phone-close'),

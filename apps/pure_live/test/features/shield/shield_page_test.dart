@@ -242,9 +242,10 @@ void main() {
       await _pump(tester, size: size);
       final input = tester.getRect(find.byKey(const ValueKey('live-play-block-input')));
       final add = tester.getRect(find.byKey(const ValueKey('live-play-block-add')));
-      // The card is 720 wide and centred: its contents sit 12 inside it.
-      expect(add.right, closeTo(size.width / 2 + 360 - 12, 0.5));
-      expect(input.left, closeTo(size.width / 2 - 360 + 12, 0.5));
+      // The card is readableContentMaxWidth wide and centred: its contents sit 12 inside it.
+      const half = readableContentMaxWidth / 2;
+      expect(add.right, closeTo(size.width / 2 + half - 12, 0.5));
+      expect(input.left, closeTo(size.width / 2 - half + 12, 0.5));
       expect(tester.getSize(find.byType(AppBar)).height, size.height < 480 ? 48 : kToolbarHeight);
     }
   });

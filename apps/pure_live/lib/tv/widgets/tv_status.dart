@@ -133,11 +133,12 @@ class TvStatusView extends StatelessWidget {
             if (actions.isNotEmpty)
               Padding(
                 padding: EdgeInsets.only(top: scale.px(22)),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: scale.px(12),
+                  runSpacing: scale.px(12),
                   children: [
-                    for (final (index, action) in actions.indexed) ...[
-                      if (index > 0) SizedBox(width: scale.px(12)),
+                    for (final (index, action) in actions.indexed)
                       TvButton(
                         key: ValueKey('tv-status-action-$index'),
                         icon: action.icon,
@@ -145,7 +146,6 @@ class TvStatusView extends StatelessWidget {
                         autofocus: autofocus && index == 0,
                         onTap: action.onTap,
                       ),
-                    ],
                   ],
                 ),
               ),
@@ -160,11 +160,11 @@ class TvStatusView extends StatelessWidget {
 /// grid's columns, no shimmer and no spinner (UI_PLAN §9.3). Loading more
 /// keeps the "加载样式" setting's indicator.
 class TvSkeletonGrid extends StatelessWidget {
-  /// Creates the skeleton of a grid of [columns].
-  const new({this.columns = 4, this.rows = 2, super.key});
+  /// Creates the skeleton of a grid of [columns] (defaults to [tvRoomColumns]).
+  const new({this.columns, this.rows = 2, super.key});
 
-  /// Cards per row.
-  final int columns;
+  /// Cards per row; null follows [tvRoomColumns].
+  final int? columns;
 
   /// Rows drawn.
   final int rows;
@@ -173,6 +173,7 @@ class TvSkeletonGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
+    final cols = columns ?? tvRoomColumns(scale.textScale);
     Widget line(double left, double? width) => Container(
       margin: EdgeInsets.only(left: scale.px(left), right: scale.px(12), top: scale.px(8)),
       width: width,
@@ -187,13 +188,13 @@ class TvSkeletonGrid extends StatelessWidget {
           physics: const NeverScrollableScrollPhysics(),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final gap = scale.px(16);
-              final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+              final gap = scale.px(TvGridMetrics.gap);
+              final width = (constraints.maxWidth - gap * (cols - 1)) / cols;
               return Wrap(
                 spacing: gap,
                 runSpacing: gap,
                 children: [
-                  for (var i = 0; i < columns * rows; i++)
+                  for (var i = 0; i < cols * rows; i++)
                     Container(
                       width: width,
                       decoration: BoxDecoration(

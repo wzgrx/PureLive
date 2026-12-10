@@ -2,8 +2,10 @@ part of 'settings_catalog.dart';
 
 void _addSourcesAndRefresh(_Catalog c) {
   c
-    // ---- platforms (U.6d d8) ----
+    // ---- D2: platforms & sources (Basic) ----
     ..section = SettingsSection.platforms
+    ..subpage = null
+    ..tier = SettingsTier.basic
     ..group = 'settings_group_platforms'
     ..link(
       'platform_list',
@@ -12,7 +14,7 @@ void _addSourcesAndRefresh(_Catalog c) {
       route: RoutePath.kSettingsHotAreas,
       desc: 'platform_display_subtitle',
       settings: [Settings.hotAreasList],
-      keywords: ['平台', 'platform'],
+      keywords: ['平台', '排序', '隐藏', 'platform'],
     )
     ..add(
       'prefer_platform',
@@ -20,16 +22,16 @@ void _addSourcesAndRefresh(_Catalog c) {
       (context, entry) => PreferPlatformTile(entry: entry),
       desc: 'prefer_platform_subtitle',
       settings: [Settings.preferPlatform],
-      keywords: ['平台', 'platform'],
+      keywords: ['平台', '首选', 'platform'],
+      searchIcon: AppIcons.settingsPreferPlatform,
     )
-    ..group = 'settings_group_accounts_tags'
     ..link(
-      'accounts',
-      'settings_accounts',
-      AppIcons.platformAccounts,
-      route: RoutePath.kSettingsAccount,
-      desc: 'settings_accounts_desc',
-      keywords: ['Cookie', '登录', 'login', '账号', '三方认证'],
+      'iptv_sources_link',
+      'iptv_settings',
+      AppIcons.settingsIptv,
+      route: RoutePath.kIptv,
+      desc: 'manage_iptv_sources',
+      keywords: ['IPTV', '电视', '节目单', 'EPG', 'm3u', '订阅源'],
     )
     ..link(
       'tags',
@@ -37,9 +39,10 @@ void _addSourcesAndRefresh(_Catalog c) {
       AppIcons.tag,
       route: RoutePath.kSettingsTags,
       desc: 'tag_management_subtitle',
-      keywords: ['分组', 'tag'],
+      keywords: ['分组', '标签', 'tag'],
     )
-    // v4's own platform options (UPGRADES 2-1, 8-3, 不可播放).
+    // ---- D2: platforms (Advanced; duplicate douyu_renew removed ST-060, audience moved from Video ST-104) ----
+    ..tier = SettingsTier.advanced
     ..group = 'settings_group_discover'
     ..toggle(
       'show_unplayable',
@@ -47,7 +50,7 @@ void _addSourcesAndRefresh(_Catalog c) {
       Settings.showUnplayableInDiscover,
       AppIcons.settingsUnplayable,
       desc: 'settings_show_unplayable_desc',
-      keywords: ['付费', '加锁', '受限'],
+      keywords: ['付费', '加锁', '受限', '不可播放'],
     )
     ..add(
       'twitch_languages',
@@ -56,17 +59,67 @@ void _addSourcesAndRefresh(_Catalog c) {
       desc: 'settings_twitch_languages_desc',
       settings: [Settings.twitchLanguages],
       keywords: ['Twitch', '语言', 'language'],
+      searchIcon: AppIcons.settingsTwitchLanguages,
     )
-    ..toggle(
-      'douyu_renew',
-      'settings_douyu_renew',
-      Settings.douyuForceRenew,
-      AppIcons.settingsDouyuRenew,
-      desc: 'settings_douyu_renew_desc',
-      keywords: ['斗鱼', 'douyu', 'Cookie'],
+    ..link(
+      'audience',
+      'audience_metric_settings',
+      AppIcons.settingsAudience,
+      subpage: SettingsSubpage.audience,
+      desc: 'audience_metric_settings_desc',
+      keywords: ['人数', '热度', '在线', '排行', 'viewers'],
     )
-    // ---- refresh (U.6d d10–d12) ----
+    // ---- D2: audience subpage (re-homed from Video, ST-104, ST-120..ST-121) ----
+    ..tier = SettingsTier.basic
+    ..subpage = SettingsSubpage.audience
+    ..group = 'audience_display_mode'
+    ..add(
+      'audience_heat',
+      'audience_mode_heat',
+      (context, entry) => AudienceModeTile(entry: entry, online: false),
+      desc: 'audience_mode_heat_desc',
+      settings: [Settings.preferRealOnlineCounts],
+      keywords: ['人数', '热度', 'viewers'],
+      searchIcon: AppIcons.audienceHeat,
+    )
+    ..add(
+      'audience_online',
+      'audience_mode_online',
+      (context, entry) => AudienceModeTile(entry: entry, online: true),
+      desc: 'audience_mode_online_desc',
+      settings: [Settings.preferRealOnlineCounts],
+      keywords: ['人数', '在线', 'viewers'],
+      searchIcon: AppIcons.audienceOnline,
+    )
+    ..group = 'audience_online_platforms'
+    ..add(
+      'audience_platforms',
+      'audience_online_platforms',
+      (context, entry) => AudiencePlatformsTile(entry: entry),
+      settings: [Settings.realOnlinePlatforms],
+      keywords: ['人数', '在线', 'viewers', '平台'],
+      searchIcon: AppIcons.settingsPlatforms,
+    )
+    ..group = 'settings_group_audience_heat_only'
+    ..add(
+      'audience_heat_only',
+      'settings_group_audience_heat_only',
+      (context, entry) => AudienceHeatOnlyTile(entry: entry),
+      keywords: ['人数', '热度', '累计'],
+      searchIcon: AppIcons.audienceHeat,
+    )
+    ..link(
+      'audience_info',
+      'settings_audience_info',
+      AppIcons.about,
+      page: (_) => const AudienceInfoPage(),
+      desc: 'settings_audience_info_desc',
+      keywords: ['人数', '口径', '来源'],
+    )
+    ..subpage = null
+    // ---- D2: refresh & alerts (Basic) ----
     ..section = SettingsSection.refresh
+    ..tier = SettingsTier.basic
     ..group = 'settings_group_follow_list'
     ..toggle(
       'auto_refresh',
@@ -74,7 +127,7 @@ void _addSourcesAndRefresh(_Catalog c) {
       Settings.autoRefreshFavorite,
       AppIcons.settingsAutoRefresh,
       desc: 'auto_refresh_follow_subtitle',
-      keywords: ['刷新', 'refresh'],
+      keywords: ['刷新', 'refresh', '关注'],
     )
     ..number(
       'refresh_interval',
@@ -87,15 +140,44 @@ void _addSourcesAndRefresh(_Catalog c) {
       inputLabel: 'favorite_refresh_custom_interval',
       rangeText: 'favorite_refresh_interval_range',
       requires: () => [needsOn(Settings.autoRefreshFavorite, 'auto_refresh_follow')],
-      keywords: ['刷新', 'refresh'],
+      keywords: ['刷新', '间隔', 'refresh'],
     )
+    ..group = 'settings_group_live_alert'
+    ..add(
+      'live_alert',
+      'live_alert',
+      (context, entry) => GatedToggleTile(
+        entry: entry,
+        setting: Settings.liveAlertEnabled,
+        icon: AppIcons.settingsLiveAlert,
+        failedKey: 'live_alert_apply_failed',
+      ),
+      desc: 'live_alert_desc',
+      settings: [Settings.liveAlertEnabled],
+      keywords: ['开播', '提醒', '通知', 'notification'],
+      when: _android,
+      searchIcon: AppIcons.settingsLiveAlert,
+    )
+    ..add(
+      'live_alert_tags',
+      'live_alert_tags',
+      (context, entry) => LiveAlertTagsTile(entry: entry),
+      desc: 'live_alert_tags_desc',
+      settings: [Settings.liveAlertTagIds, Settings.liveAlertRoomKeys],
+      keywords: ['开播', '提醒', '标签', 'tag'],
+      when: _android,
+      searchIcon: AppIcons.tag,
+    )
+    // ---- D2: refresh triggers, concurrency, covers (Advanced, distinct icons ST-064..ST-077) ----
+    ..tier = SettingsTier.advanced
+    ..group = 'settings_refresh_triggers_group'
     ..toggle(
       'refresh_on_resume',
       'settings_refresh_on_resume',
       Settings.refreshFavoriteOnResume,
       AppIcons.settingsRefreshOnResume,
       desc: 'settings_refresh_on_resume_desc',
-      keywords: ['刷新', 'refresh', '收藏'],
+      keywords: ['刷新', 'refresh', '收藏', '切回'],
     )
     ..add(
       'refresh_concurrency',
@@ -110,32 +192,13 @@ void _addSourcesAndRefresh(_Catalog c) {
       desc: 'settings_refresh_concurrency_desc',
       settings: [Settings.maxConcurrentRefresh],
       keywords: ['刷新', 'refresh', '并发'],
-    )
-    ..choice<String>(
-      'favorite_paging_mode',
-      'favorite_paging_mode_title',
-      Settings.favoritePagingMode,
-      AppIcons.pageSizeOptions,
-      () => _keyed({'auto': 'favorite_paging_auto', 'on': 'favorite_paging_on', 'off': 'favorite_paging_off'}),
-      desc: 'favorite_paging_mode_desc',
-      keywords: ['关注', '分页', 'favorite', 'page'],
-    )
-    ..number(
-      'favorite_page_size',
-      'favorite_page_size_title',
-      Settings.favoritePageSize,
-      AppIcons.pageDefaultSize,
-      presets: const [0, 12, 20, 30, 50, 100],
-      label: (value) => value == 0 ? i18n('favorite_page_size_inherit') : '$value',
-      unit: 'items_per_page',
-      desc: 'favorite_page_size_desc',
-      keywords: ['关注', '分页', 'favorite', 'page'],
+      searchIcon: AppIcons.settingsConcurrency,
     )
     ..toggle(
       'refresh_on_start',
       'favorite_refresh_on_start',
       Settings.refreshFavoriteOnStart,
-      AppIcons.settingsAutoRefresh,
+      AppIcons.play,
       desc: 'favorite_refresh_on_start_desc',
       keywords: ['关注', '启动', '刷新', 'refresh'],
     )
@@ -151,7 +214,7 @@ void _addSourcesAndRefresh(_Catalog c) {
       'refresh_on_page_change',
       'favorite_refresh_on_page_change',
       Settings.refreshFavoriteOnPageChange,
-      AppIcons.pageSizeOptions,
+      AppIcons.pageGoto,
       desc: 'favorite_refresh_on_page_change_desc',
       keywords: ['关注', '分页', '刷新', 'refresh'],
     )
@@ -159,36 +222,10 @@ void _addSourcesAndRefresh(_Catalog c) {
       'refresh_on_category_change',
       'favorite_refresh_on_category_change',
       Settings.refreshFavoriteOnCategoryChange,
-      AppIcons.settingsAutoRefresh,
+      AppIcons.tag,
       desc: 'favorite_refresh_on_category_change_desc',
       keywords: ['关注', '标签', '分类', '刷新', 'refresh'],
     )
-    // O01.1 (V01.1): "开播提醒", a system notification, so Android only.
-    ..group = 'settings_group_live_alert'
-    ..add(
-      'live_alert',
-      'live_alert',
-      (context, entry) => GatedToggleTile(
-        entry: entry,
-        setting: Settings.liveAlertEnabled,
-        icon: AppIcons.settingsLiveAlert,
-        failedKey: 'live_alert_apply_failed',
-      ),
-      desc: 'live_alert_desc',
-      settings: [Settings.liveAlertEnabled],
-      keywords: ['开播', '提醒', '通知', 'notification'],
-      when: _android,
-    )
-    ..add(
-      'live_alert_tags',
-      'live_alert_tags',
-      (context, entry) => LiveAlertTagsTile(entry: entry),
-      desc: 'live_alert_tags_desc',
-      settings: [Settings.liveAlertTagIds, Settings.liveAlertRoomKeys],
-      keywords: ['开播', '提醒', '标签', 'tag'],
-      when: _android,
-    )
-    // O01.2: WorkManager's periodic check after the app is frozen or cleared.
     ..toggle(
       'live_alert_background',
       'live_alert_background',
@@ -212,30 +249,9 @@ void _addSourcesAndRefresh(_Catalog c) {
       'cover_interval',
       'thumbnail_refresh_interval',
       Settings.thumbnailRefreshInterval,
-      AppIcons.settingsInterval,
+      AppIcons.recordMaxInterval,
       () => _minutes(coverRefreshMinutes),
       requires: () => [needsOn(Settings.autoRefreshThumbnails, 'auto_refresh_thumbnails')],
-      keywords: ['封面', 'cover'],
-    )
-    // 3.x kept the history size on the history page; v4 put it here.
-    ..group = 'history'
-    ..number(
-      'history_limit',
-      'history_limit',
-      Settings.historyLimit,
-      AppIcons.settingsHistoryLimit,
-      presets: const [0, 20, 50, 100, 200, 500],
-      label: (value) => value == 0 ? i18n('settings_no_limit') : '$value',
-      desc: 'settings_history_limit_desc',
-      keywords: ['历史', 'history'],
-    )
-    ..link(
-      'local_watch_journal',
-      'watch_journal_title',
-      AppIcons.settingsLog,
-      page: (_) => const WatchJournalPage(),
-      desc: 'watch_journal_enable_hint',
-      settings: [Settings.watchJournalEnabled, Settings.watchJournalStarts, Settings.watchJournalStops],
-      keywords: ['本地', '观看', '时间', 'watch', 'journal'],
+      keywords: ['封面', 'cover', '间隔'],
     );
 }

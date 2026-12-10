@@ -99,23 +99,20 @@ class TvVideoFrameCaptureButton extends StatelessWidget {
             : enabled
             ? null
             : i18n('video_frame_capture_unavailable'),
-        child: Tooltip(
-          message: i18n('video_frame_capture_hint'),
-          child: TvButton(
-            key: buttonKey,
-            focusNode: focusNode,
-            small: small,
-            onFocusChange: onFocusChange,
-            icon: busy ? null : AppIcons.captureVideoFrame,
-            leading: busy
-                ? SizedBox.square(
-                    dimension: scale.px(20),
-                    child: CircularProgressIndicator(strokeWidth: scale.px(2), color: TvTheme.of(context).text),
-                  )
-                : null,
-            label: i18n(busy ? 'video_frame_capture_busy' : 'video_frame_capture'),
-            onTap: enabled ? onCapture : null,
-          ),
+        child: TvButton(
+          key: buttonKey,
+          focusNode: focusNode,
+          small: small,
+          onFocusChange: onFocusChange,
+          icon: busy ? null : AppIcons.captureVideoFrame,
+          leading: busy
+              ? SizedBox.square(
+                  dimension: scale.px(20),
+                  child: CircularProgressIndicator(strokeWidth: scale.px(2), color: TvTheme.of(context).text),
+                )
+              : null,
+          label: i18n(busy ? 'video_frame_capture_busy' : 'video_frame_capture'),
+          onTap: enabled ? onCapture : null,
         ),
       );
     },

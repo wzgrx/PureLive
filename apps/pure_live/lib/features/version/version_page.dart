@@ -39,15 +39,18 @@ String _platformName(String platform) => switch (platform) {
 /// that route here).
 class VersionPage extends StatelessWidget {
   /// Creates the page for [route].
-  const new({required this.route, super.key});
+  const new({required this.route, this.onBack, super.key});
 
   /// The path and arguments the page was opened with.
   final RouteArgs route;
 
+  /// Returns to the settings overview in the narrow form of an embedded page.
+  final VoidCallback? onBack;
+
   @override
   Widget build(BuildContext context) => switch (route.path) {
-    RoutePath.kVersionHistory => const ReleaseHistoryView(),
-    _ => const UpdateView(),
+    RoutePath.kVersionHistory => ReleaseHistoryView(onBack: onBack),
+    _ => UpdateView(onBack: onBack),
   };
 }
 
@@ -55,10 +58,13 @@ class VersionPage extends StatelessWidget {
 /// repository (the files the installed 3.x apps read too) and shows a
 /// status card (a newer version or the newest), this platform's packages
 /// with "下载并安装" (this device's marked "本机", the mirrors folded under
-/// "选择下载源"), and the update notes; at most 720 wide.
+/// "选择下载源"), and the update notes.
 class UpdateView extends ConsumerStatefulWidget {
   /// Creates the view.
-  const new({super.key});
+  const new({this.onBack, super.key});
+
+  /// Returns to the settings overview in the narrow form of an embedded page.
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<UpdateView> createState() => _UpdateViewState();
@@ -135,13 +141,7 @@ class _UpdateViewState extends ConsumerState<UpdateView> {
         (_snapshot?.info.log.trim().isNotEmpty ?? false);
     final scaffold = Scaffold(
       key: _scaffoldKey,
-      appBar:
-          SettingsPageHeaderScope.maybeOf(context)?.builder(context, title: i18n('version_update'), actions: actions) ??
-          AppBar(
-            toolbarHeight: WindowClassScope.toolbarHeightOf(context),
-            title: Text(i18n('version_update'), maxLines: 2, overflow: TextOverflow.ellipsis),
-            actions: actions,
-          ),
+      appBar: settingsPageAppBar(context, title: i18n('version_update'), onBack: widget.onBack, actions: actions),
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 200),
         child: switch ((_loading, _snapshot)) {
@@ -275,7 +275,10 @@ class _Details extends ConsumerWidget {
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
                         key: const ValueKey('version-open-release'),
-                        style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
+                        ),
                         onPressed: () => unawaited(_openExternal(release)),
                         icon: const Icon(AppIcons.openExternal, size: 18),
                         label: Text(
@@ -355,10 +358,7 @@ class _StatusCard extends StatelessWidget {
                     Text(i18n('version_source_version', args: {'version': updateVersionLabel(info)}), style: muted),
                     if (info.prerelease)
                       DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colors.errorContainer,
-                          borderRadius: const BorderRadius.all(Radius.circular(6)),
-                        ),
+                        decoration: BoxDecoration(color: colors.errorContainer, borderRadius: AppRadii.sm),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                           child: Text(
@@ -425,10 +425,7 @@ class _PackageState extends State<_Package> {
         if (widget.native)
           DecoratedBox(
             key: ValueKey('version-native-${file.name}'),
-            decoration: BoxDecoration(
-              color: colors.primaryContainer,
-              borderRadius: const BorderRadius.all(Radius.circular(6)),
-            ),
+            decoration: BoxDecoration(color: colors.primaryContainer, borderRadius: AppRadii.sm),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
               child: Text(
@@ -441,7 +438,10 @@ class _PackageState extends State<_Package> {
     );
     final install = FilledButton.tonalIcon(
       key: ValueKey('version-download-${file.name}'),
-      style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
+      ),
       onPressed: widget.sources.isEmpty
           ? null
           : () => unawaited(showUpdateDownload(context, file: file, sources: widget.sources, update: widget.info)),
@@ -537,7 +537,10 @@ class _PackageState extends State<_Package> {
       final styles = dialogContext.textStyles;
       final file = widget.file;
       final directional = MediaQuery.navigationModeOf(dialogContext) == NavigationMode.directional;
-      const wide = ButtonStyle(minimumSize: WidgetStatePropertyAll(Size.fromHeight(48)));
+      const wide = ButtonStyle(
+        minimumSize: WidgetStatePropertyAll(Size.fromHeight(48)),
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: AppRadii.button)),
+      );
       return AppDialog(
         key: const ValueKey('version-source-dialog'),
         autofocus: !directional,

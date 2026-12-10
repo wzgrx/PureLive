@@ -255,10 +255,13 @@ class _NewVersionDialogState extends State<NewVersionDialog> {
       ),
     );
     final directional = MediaQuery.navigationModeOf(context) == NavigationMode.directional;
+    final tokens = LiveColorTokens.of(context);
+    final wide = MediaQuery.sizeOf(context).width - 2 * appDialogMargin >= newVersionWideFrom;
+
     Widget notes = SingleChildScrollView(
       key: const ValueKey('new-version-log'),
       controller: _notesScroll,
-      padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.md, AppSpacing.xl, AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -275,103 +278,75 @@ class _NewVersionDialogState extends State<NewVersionDialog> {
       ),
     );
     if (directional) {
-      notes = Focus(
-        focusNode: _notesFocus,
-        onKeyEvent: _onNotesKey,
-        onFocusChange: (focused) => setState(() => _notesFocused = focused),
-        child: DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: BoxDecoration(
-            borderRadius: AppRadii.listRow,
-            border: _notesFocused ? Border.all(color: TvColors.focusRing, width: 3) : null,
+      notes = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: AppSpacing.xxs),
+        child: Focus(
+          focusNode: _notesFocus,
+          onKeyEvent: _onNotesKey,
+          onFocusChange: (focused) => setState(() => _notesFocused = focused),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: AppRadii.listRow,
+              border: _notesFocused ? Border.all(color: TvColors.focusRing, width: 3) : null,
+            ),
+            // SelectionArea consumes bare arrows for text selection. Keep
+            // pointer selection, but give the remote a visible scroll target.
+            child: ExcludeFocus(child: notes),
           ),
-          // SelectionArea consumes bare arrows for text selection. Keep
-          // pointer selection, but give the remote a visible scroll target.
-          child: ExcludeFocus(child: notes),
         ),
       );
     }
-    return DialogButtonsTheme(
-      child: DialogKeys(
-        onEnter: _primary,
-        child: Dialog(
-          key: const ValueKey('new-version-dialog'),
-          insetPadding: const EdgeInsets.all(appDialogMargin),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: appDialogWideMaxWidth),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final wide = constraints.maxWidth >= newVersionWideFrom;
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            i18n('update_new_version_title', args: {'version': updateVersionLabel(widget.info)}),
-                            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 12,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(i18n('version_installed', args: {'version': appVersion}), style: subtle),
-                              InkWell(
-                                key: const ValueKey('new-version-open-project'),
-                                borderRadius: BorderRadius.circular(4),
-                                // The dialog stays (U.3d c2; 3.x closed it first).
-                                onTap: () => unawaited(AppNavigator.openExternal(projectUrl)),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(i18n('open_source_free'), style: subtle.copyWith(color: scheme.primary)),
-                                    const SizedBox(width: 2),
-                                    Icon(AppIcons.openExternal, size: 16, color: scheme.primary),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (log.isNotEmpty) Flexible(child: notes),
-                    if (skip != null && !wide)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 8, 24, 0),
-                        child: Align(alignment: Alignment.centerLeft, child: skip),
-                      ),
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(wide && skip != null ? 14 : 24, 20, 24, 24),
-                      // Left: the skip box (wide) or "其他下载方式"; the rest at
-                      // the right, wrapping to a second line with a large font.
-                      child: Row(
-                        children: [
-                          if (wide) ?skip else ?other,
-                          Expanded(
-                            child: Wrap(
-                              alignment: WrapAlignment.end,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [if (wide) ?other, cancel, primary],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-              },
+
+    return AppModalDialog(
+      key: const ValueKey('new-version-dialog'),
+      title: i18n('update_new_version_title', args: {'version': updateVersionLabel(widget.info)}),
+      wide: true,
+      scrollable: false,
+      onEnter: _primary,
+      contentPadding: EdgeInsets.zero,
+      leading: wide ? skip : other,
+      actions: [if (wide) ?other, cancel, primary],
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(AppSpacing.xl, 0, AppSpacing.xl, AppSpacing.sm),
+            child: Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xxs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(i18n('version_installed', args: {'version': appVersion}), style: subtle),
+                InkWell(
+                  key: const ValueKey('new-version-open-project'),
+                  borderRadius: AppRadii.xs,
+                  // The dialog stays (U.3d c2; 3.x closed it first).
+                  onTap: () => unawaited(AppNavigator.openExternal(projectUrl)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(i18n('open_source_free'), style: subtle.copyWith(color: scheme.primary)),
+                      const SizedBox(width: 2),
+                      Icon(AppIcons.openExternal, size: AppIconSizes.sm, color: scheme.primary),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
+          if (log.isNotEmpty) ...[
+            Divider(height: 1, thickness: 1, color: tokens.borderSubtle),
+            Flexible(child: notes),
+            Divider(height: 1, thickness: 1, color: tokens.borderSubtle),
+          ],
+          if (skip != null && !wide)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, AppSpacing.xs, AppSpacing.xl, 0),
+              child: Align(alignment: Alignment.centerLeft, child: skip),
+            ),
+        ],
       ),
     );
   }

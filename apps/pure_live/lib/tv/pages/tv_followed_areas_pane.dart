@@ -8,8 +8,10 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/areas/areas_common.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/pages/tv_areas_pane.dart';
+import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_custom_areas.dart';
+import 'package:pure_live/tv/widgets/tv_focus_region.dart';
 import 'package:pure_live/tv/widgets/tv_grid.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
 import 'package:pure_live/tv/widgets/tv_tabs.dart';
@@ -62,30 +64,40 @@ class _TvFollowedAreasPaneState extends ConsumerState<TvFollowedAreasPane> {
         if (_platform == _all || area.platform == _platform) area,
     ];
     final tabs = [_all, ...platforms];
+    final scale = TvScale.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: TvButton(
-            key: const ValueKey('tv-followed-custom-add'),
-            label: i18n('custom_area_title'),
-            small: true,
-            onTap: () => unawaited(showTvCustomAreas(context)),
-          ),
-        ),
-        TvTabBar(
-          key: _tabs,
-          tabs: [
-            for (final id in tabs)
-              if (id == _all)
-                TvTab(id: 'all', label: i18n('tv_all_platforms'), icon: TvIcons.allPlatforms, badge: areas.length)
-              else
-                TvTab(id: id, label: platformName(id), logo: id, badge: counts[id]),
+        Row(
+          children: [
+            Expanded(
+              child: TvTabBar(
+                key: _tabs,
+                tabs: [
+                  for (final id in tabs)
+                    if (id == _all)
+                      TvTab(id: 'all', label: i18n('tv_all_platforms'), icon: TvIcons.allPlatforms, badge: areas.length)
+                    else
+                      TvTab(id: id, label: platformName(id), logo: id, badge: counts[id]),
+                ],
+                selected: tabs.indexOf(_platform),
+                onSelect: (index) => setState(() => _platform = tabs[index]),
+                onDown: () => _grid(_platform).currentState?.enter() ?? false,
+              ),
+            ),
+            SizedBox(width: scale.px(10)),
+            TvFocusRegion(
+              horizontal: true,
+              onLeft: () => _tabs.currentState?.focusRemembered(),
+              onDown: () => _grid(_platform).currentState?.enter(),
+              child: TvButton(
+                key: const ValueKey('tv-followed-custom-add'),
+                label: i18n('custom_area_title'),
+                small: true,
+                onTap: () => unawaited(showTvCustomAreas(context)),
+              ),
+            ),
           ],
-          selected: tabs.indexOf(_platform),
-          onSelect: (index) => setState(() => _platform = tabs[index]),
-          onDown: () => _grid(_platform).currentState?.enter() ?? false,
         ),
         Expanded(
           child: TvAreaGrid(

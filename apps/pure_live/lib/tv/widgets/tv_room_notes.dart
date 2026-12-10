@@ -98,13 +98,14 @@ class _TvRoomNoteEditorState extends State<_TvRoomNoteEditor> {
 
   KeyEventResult _scrollKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent || !_scroll.hasClients) return KeyEventResult.ignored;
-    final step = switch (event.logicalKey) {
-      LogicalKeyboardKey.arrowDown => 80.0,
-      LogicalKeyboardKey.arrowUp => -80.0,
+    final step = TvScale.of(context).px(80);
+    final delta = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowDown => step,
+      LogicalKeyboardKey.arrowUp => -step,
       _ => null,
     };
-    if (step == null) return KeyEventResult.ignored;
-    _scroll.jumpTo((_scroll.offset + step).clamp(0.0, _scroll.position.maxScrollExtent));
+    if (delta == null) return KeyEventResult.ignored;
+    _scroll.jumpTo((_scroll.offset + delta).clamp(0.0, _scroll.position.maxScrollExtent));
     return KeyEventResult.handled;
   }
 
@@ -163,6 +164,7 @@ class _TvRoomNoteEditorState extends State<_TvRoomNoteEditor> {
           subtitle:
               '${platformName(widget.room.platform)} · ${widget.room.nick.trim().isEmpty ? widget.room.roomId : widget.room.nick}',
           subtitleMaxLines: 1,
+          size: TvDialogSize.md,
           leading: TvButton(
             key: const ValueKey('tv-room-note-clear'),
             label: i18n('room_note_clear'),
@@ -192,7 +194,10 @@ class _TvRoomNoteEditorState extends State<_TvRoomNoteEditor> {
               label: i18n('save'),
               kind: TvButtonKind.primary,
               leading: _busy
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  ? SizedBox.square(
+                      dimension: scale.px(20),
+                      child: CircularProgressIndicator(strokeWidth: scale.px(2)),
+                    )
                   : null,
               onTap: enabled ? () => unawaited(_save()) : null,
             ),

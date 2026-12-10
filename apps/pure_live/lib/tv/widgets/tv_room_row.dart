@@ -10,6 +10,7 @@ import 'package:pure_live/tv/tv_navigation.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_focusable.dart';
 import 'package:pure_live/tv/widgets/tv_grid.dart';
+import 'package:pure_live/tv/widgets/tv_room_card.dart';
 import 'package:pure_live/tv/widgets/tv_room_dialog.dart';
 
 /// A follow that is off air as a compact row (A17.3 c3, C3 A; the phone's
@@ -95,10 +96,9 @@ class TvRoomRow extends StatelessWidget {
                       PlatformLogo(room.platform, size: scale.pxText(18)),
                     ],
                   ),
-                  Text(
-                    subtitle ?? room.title.trim(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  TvMarquee(
+                    text: subtitle ?? room.title.trim(),
+                    running: focused,
                     style: scale.font(TvTextSize.small, color: palette.textSecondary, height: 1.4),
                   ),
                 ],
@@ -196,10 +196,7 @@ class TvRoomRowsState extends ConsumerState<TvRoomRows> {
                   ? null
                   : Semantics(
                       checked: widget.selectedKeys!.contains(room.identityKey),
-                      child: Icon(
-                        widget.selectedKeys!.contains(room.identityKey) ? AppIcons.choiceOn : AppIcons.choiceOff,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
+                      child: TvTick(ticked: widget.selectedKeys!.contains(room.identityKey)),
                     ),
               focusNode: node,
               onKey: onKey,

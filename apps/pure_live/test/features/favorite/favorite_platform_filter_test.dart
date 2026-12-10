@@ -221,7 +221,22 @@ void main() {
     'issue333 TV Dpad chooses a far platform; Back and selection restore the opener, and hiding is reversible',
     (tester) async {
       final f = await _pump(tester, tv: true, size: const Size(1280, 720), scale: 1.3);
-      final opener = find.byKey(const ValueKey('tv-favorites-all-platforms'));
+      final drawerTrigger = find.byKey(const ValueKey('tv-favorites-filter-drawer'));
+      final opener = find.byKey(const ValueKey('tv-setting-fav-drawer-platforms'));
+      Future<void> openDrawer() async {
+        _node(tester, drawerTrigger).requestFocus();
+        await tester.pumpAndSettle();
+        await _press(tester, LogicalKeyboardKey.enter);
+        expect(find.byKey(const ValueKey('tv-favorites-drawer')), findsOneWidget);
+      }
+
+      Future<void> closeDrawer() async {
+        _node(tester, find.byKey(const ValueKey('tv-favorites-drawer-close'))).requestFocus();
+        await tester.pumpAndSettle();
+        await _press(tester, LogicalKeyboardKey.enter);
+      }
+
+      await openDrawer();
       _node(tester, opener).requestFocus();
       await tester.pumpAndSettle();
       await _press(tester, LogicalKeyboardKey.enter);
@@ -250,10 +265,12 @@ void main() {
       expect(find.byKey(const ValueKey('tv-platform-panel-bilibili')), findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      await closeDrawer();
       final tagOpener = find.byKey(ValueKey('tv-tab-${f.tag.id}'));
       _node(tester, tagOpener).requestFocus();
       await tester.pumpAndSettle();
       await _press(tester, LogicalKeyboardKey.enter);
+      await openDrawer();
       _node(tester, opener).requestFocus();
       await tester.pumpAndSettle();
       await _press(tester, LogicalKeyboardKey.enter);
@@ -261,9 +278,11 @@ void main() {
       expect(find.byKey(const ValueKey('tv-platform-panel-kick')), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      await closeDrawer();
       _node(tester, find.byKey(const ValueKey('tv-tab-replay'))).requestFocus();
       await tester.pumpAndSettle();
       await _press(tester, LogicalKeyboardKey.enter);
+      await openDrawer();
       _node(tester, opener).requestFocus();
       await tester.pumpAndSettle();
       await _press(tester, LogicalKeyboardKey.enter);
@@ -274,7 +293,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await tester.runAsync(() async {
-        await tester.tap(find.byKey(const ValueKey('tv-favorites-sort')).hitTestable());
+        await tester.tap(find.byKey(const ValueKey('tv-setting-fav-drawer-sort')).hitTestable());
         await Future<void>.delayed(const Duration(seconds: 1));
         await tester.pump();
       });

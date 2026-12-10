@@ -8,6 +8,7 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/account/account_services.dart';
 import 'package:pure_live/features/account/account_state.dart';
+import 'package:pure_live/features/account/account_widgets.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
@@ -190,7 +191,10 @@ final class BilibiliQrLogin extends ChangeNotifier {
 /// and "扫不了？" with the web login (phones) and the cookie.
 class BilibiliQrLoginView extends ConsumerStatefulWidget {
   /// Creates the page.
-  const new({super.key});
+  const new({this.onBack, super.key});
+
+  /// Returns to the settings overview in the narrow form of an embedded page.
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<BilibiliQrLoginView> createState() => _BilibiliQrLoginViewState();
@@ -247,11 +251,24 @@ class _BilibiliQrLoginViewState extends ConsumerState<BilibiliQrLoginView> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('bilibili_login'))),
+      appBar: settingsPageAppBar(context, title: i18n('bilibili_login'), onBack: widget.onBack),
       body: ListView(
         key: const ValueKey('bilibili-qr-scroll-view'),
-        padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
+        padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.xxl),
         children: [
+          ReadableContent(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+              child: BilibiliLoginModeToggle(
+                selected: BilibiliLoginMode.qr,
+                onChanged: (mode) {
+                  if (mode == BilibiliLoginMode.cookie) {
+                    unawaited(AppNavigator.toNamed<void>(RoutePath.kSettingsAccount, arguments: SiteIds.bilibili));
+                  }
+                },
+              ),
+            ),
+          ),
           ReadableContent(
             child: LayoutBuilder(
               // 200 on phones, 220 on wide screens (c11; 3.x 140-180).

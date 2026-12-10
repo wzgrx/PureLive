@@ -13,18 +13,14 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 
-/// The widest the settings content grows (UI_PLAN §5.3).
-const double _contentMaxWidth = 720;
-
-/// 设置 → 本地用户与互动 (U.2k-g, 3.x `local_interaction_settings_page.dart`),
-/// grouped by use (c15): the switch with where it shows in the room; the
-/// profile with coins and level; what shows on the picture with the style
-/// (#14: the same style panel as the room's); the phrases (D08.2 c4); the
-/// platform packs; coins and the history (c12). With the switch off only
-/// the first group stays.
+/// 设置 → 本地用户与互动 (U.2k-g, Wave 3 ST-201): rebuilt on unified
+/// [SettingsPageList], [SettingsGroup], [SettingsRow] / [SettingsLinkRow],
+/// centered at [readableContentMaxWidth] (`820px`), with proper top clearance
+/// for the profile editor and reusing the shared danmaku palette via
+/// [showLocalDanmakuStyleSheet].
 ///
-/// Routes: `RoutePath.kLocalInteraction` (the settings overview links here,
-/// U.6d; the room panel's "设置 ›" too).
+/// Routes: `RoutePath.kLocalInteraction` (opened from D6 Advanced or the live
+/// room panel).
 class LocalInteractionSettingsPage extends ConsumerWidget {
   /// Creates the page.
   const new({this.route, this.onBack, super.key});
@@ -38,25 +34,12 @@ class LocalInteractionSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final interaction = ref.watch(localInteractionProvider);
-    final embedded = SettingsPane.of(context);
     return Scaffold(
       appBar: settingsPageAppBar(context, onBack: onBack, title: i18n('local_interaction_settings')),
       body: ListenableBuilder(
         listenable: interaction,
-        builder: (context, _) => ListView(
-          key: const ValueKey('local-settings-list'),
-          padding: EdgeInsets.fromLTRB(embedded ? 24 : 16, embedded ? 0 : 12, embedded ? 24 : 16, 32),
-          children: [
-            for (final child in _groups(context, interaction))
-              Align(
-                alignment: embedded ? AlignmentDirectional.topStart : Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: _contentMaxWidth),
-                  child: SizedBox(width: double.infinity, child: child),
-                ),
-              ),
-          ],
-        ),
+        builder: (context, _) =>
+            SettingsPageList(key: const ValueKey('local-settings-list'), children: _groups(context, interaction)),
       ),
     );
   }
@@ -65,31 +48,38 @@ class LocalInteractionSettingsPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final hint = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.45);
-    if (!local.enabled) return [..._first(context, local, hint)];
+    if (!local.enabled) return [..._first(context, local)];
     final previewPack = LocalCatalog.packFor(local.previewPlatform);
     return [
-      ..._first(context, local, hint),
-      _Title(i18n('local_user_profile')),
-      _Card(
+      ..._first(context, local),
+      SettingsGroup(
+        title: i18n('local_user_profile'),
         children: [
-          const SizedBox(height: 10),
-          LocalProfileEditor(interaction: local),
-          const SizedBox(height: 8),
-          const Divider(height: 1, indent: 16, endIndent: 16),
-          _Tile(
-            id: 'status',
-            icon: AppIcons.localCoins,
-            title: i18n('local_interaction_status'),
-            subtitle: local.statusLine(LocalCatalog.genericPack),
-          ),
-          // D08.3: the level's progress, as on the identity card, and the
-          // switch of what earns it.
           Padding(
-            padding: const EdgeInsets.fromLTRB(52, 0, 16, 12),
-            child: LocalLevelBar(interaction: local),
+            padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
+            child: LocalProfileEditor(interaction: local),
           ),
-          const Divider(height: 1, indent: 16, endIndent: 16),
-          _Tile(
+          Column(
+            key: const ValueKey('local-settings-status'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsRow(icon: AppIcons.localCoins, title: i18n('local_interaction_status')),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(56, 0, 16, 6),
+                child: Text(
+                  local.statusLine(LocalCatalog.genericPack),
+                  style: context.textStyles.t13.tabular.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(56, 0, 16, 12),
+                child: LocalLevelBar(interaction: local),
+              ),
+            ],
+          ),
+          _row(
+            context,
             id: 'growth',
             icon: AppIcons.localGrowth,
             title: i18n('local_growth'),
@@ -99,10 +89,11 @@ class LocalInteractionSettingsPage extends ConsumerWidget {
           ),
         ],
       ),
-      _Title(i18n('local_group_on_video')),
-      _Card(
+      SettingsGroup(
+        title: i18n('local_group_on_video'),
         children: [
-          _Tile(
+          _row(
+            context,
             id: 'overlay',
             icon: AppIcons.localOverlay,
             title: i18n('local_overlay_message'),
@@ -110,7 +101,8 @@ class LocalInteractionSettingsPage extends ConsumerWidget {
             value: local.showAsDanmaku,
             onChanged: (value) => local.showAsDanmaku = value,
           ),
-          _Tile(
+          _row(
+            context,
             id: 'badge',
             icon: AppIcons.localBadge,
             title: i18n('local_show_platform_badge'),
@@ -118,7 +110,8 @@ class LocalInteractionSettingsPage extends ConsumerWidget {
             value: local.showPlatformBadge,
             onChanged: (value) => local.showPlatformBadge = value,
           ),
-          _Tile(
+          _row(
+            context,
             id: 'level',
             icon: AppIcons.localLevel,
             title: i18n('local_show_level_badge'),
@@ -126,8 +119,8 @@ class LocalInteractionSettingsPage extends ConsumerWidget {
             value: local.showLevelBadge,
             onChanged: (value) => local.showLevelBadge = value,
           ),
-          // D08.1 c6: the chat list of a room entered again.
-          _Tile(
+          _row(
+            context,
             id: 'replay',
             icon: AppIcons.localReplay,
             title: i18n('local_replay_on_enter'),
@@ -135,9 +128,9 @@ class LocalInteractionSettingsPage extends ConsumerWidget {
             value: local.replayOnEnter,
             onChanged: (value) => local.replayOnEnter = value,
           ),
-          // D08.5 c2: the three choices, as in the room's panel.
           LocalGiftEffectsChoice(interaction: local, id: 'local-settings-giftEffects', icon: AppIcons.localGiftEffects),
-          _Tile(
+          _row(
+            context,
             id: 'style',
             icon: AppIcons.localStyle,
             title: i18n('local_danmaku_style'),
@@ -147,59 +140,78 @@ class LocalInteractionSettingsPage extends ConsumerWidget {
           ),
         ],
       ),
-      // D08.2 c4: the composer's chips.
-      _Title(i18n('local_phrases')),
-      _Card(children: [LocalPhrasesEditor(interaction: local)]),
-      _Title(i18n('local_platform_pack')),
-      _Card(
-        padding: const EdgeInsets.all(14),
+      SettingsGroup(
+        title: i18n('local_phrases'),
+        children: [LocalPhrasesEditor(interaction: local)],
+      ),
+      SettingsGroup(
+        title: i18n('local_platform_pack'),
         children: [
-          Text(i18n('local_platform_pack_desc'), style: hint),
-          const SizedBox(height: 10),
-          Wrap(
-            key: const ValueKey('local-settings-packs'),
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final pack in LocalCatalog.packs)
-                AppChip(
-                  key: ValueKey('local-pack-${pack.id}'),
-                  // D08.6: the platform's logo (a tick replaces it when
-                  // chosen, A08.2 M3).
-                  leading: LocalPackBadge(
-                    pack.id,
-                    fallback: pack.badge,
-                    size: 18,
-                    textStyle: theme.textTheme.labelSmall,
-                  ),
-                  label: i18n(pack.nameKey),
-                  selected: local.previewPlatform == pack.id,
-                  onSelected: () => local.previewPlatform = pack.id,
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(i18n('local_platform_pack_desc'), style: hint),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  key: const ValueKey('local-settings-packs'),
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xxs,
+                  children: [
+                    for (final pack in LocalCatalog.packs)
+                      AppChip(
+                        key: ValueKey('local-pack-${pack.id}'),
+                        leading: LocalPackBadge(
+                          pack.id,
+                          fallback: pack.badge,
+                          size: 18,
+                          textStyle: theme.textTheme.labelSmall,
+                        ),
+                        label: i18n(pack.nameKey),
+                        selected: local.previewPlatform == pack.id,
+                        onSelected: () => local.previewPlatform = pack.id,
+                      ),
+                  ],
                 ),
-            ],
+                const SizedBox(height: AppSpacing.md),
+                _PackPreview(interaction: local, pack: previewPack),
+              ],
+            ),
           ),
-          const SizedBox(height: 14),
-          _PackPreview(interaction: local, pack: previewPack),
         ],
       ),
-      _Title(i18n('local_experience_economy')),
-      _Card(
-        padding: const EdgeInsets.all(14),
+      SettingsGroup(
+        title: i18n('local_experience_economy'),
         children: [
-          Text(i18n('local_experience_economy_desc'), style: hint),
-          const SizedBox(height: 10),
-          LocalRechargeRow(interaction: local),
-          LocalHistory(interaction: local, clearLabel: i18n('local_clear_history'), exportable: true),
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(i18n('local_experience_economy_desc'), style: hint),
+                const SizedBox(height: AppSpacing.sm),
+                LocalRechargeRow(interaction: local),
+                LocalHistory(interaction: local, clearLabel: i18n('local_clear_history'), exportable: true),
+              ],
+            ),
+          ),
         ],
       ),
     ];
   }
 
-  Iterable<Widget> _first(BuildContext context, LocalInteraction local, TextStyle? hint) sync* {
-    yield _Title(i18n('local_group_interaction'), first: true);
-    yield _Card(
+  Iterable<Widget> _first(BuildContext context, LocalInteraction local) sync* {
+    yield SettingsGroup(
+      first: true,
+      title: i18n('local_group_interaction'),
+      footerWidget: SettingsNote(
+        i18n('local_interaction_room_entry_desc'),
+        key: const ValueKey('local-settings-entry-desc'),
+      ),
       children: [
-        _Tile(
+        _row(
+          context,
           id: 'enabled',
           icon: AppIcons.localInteraction,
           title: i18n('local_interaction_enable'),
@@ -209,15 +221,51 @@ class LocalInteractionSettingsPage extends ConsumerWidget {
         ),
       ],
     );
-    // c15: where the room shows it, right under the switch.
-    yield Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-      child: Text(
-        i18n('local_interaction_room_entry_desc'),
-        key: const ValueKey('local-settings-entry-desc'),
-        style: hint,
-      ),
-    );
+  }
+
+  Widget _row(
+    BuildContext context, {
+    required String id,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    bool? value,
+    ValueChanged<bool>? onChanged,
+    String? trailing,
+    VoidCallback? onTap,
+  }) {
+    final key = ValueKey('local-settings-$id');
+    if (value != null) {
+      if (SettingsRowStyle.tvOf(context)) {
+        return SettingsSwitchRow(
+          key: key,
+          icon: icon,
+          title: title,
+          subtitle: subtitle,
+          value: value,
+          onChanged: onChanged,
+        );
+      }
+      return Semantics(
+        toggled: value,
+        child: SettingsRow(
+          key: key,
+          icon: icon,
+          title: title,
+          subtitle: subtitle,
+          stackTrailing: false,
+          onTap: onChanged == null ? null : () => onChanged(!value),
+          trailing: ExcludeSemantics(
+            child: Switch(key: ValueKey('local-settings-switch-$id'), value: value, onChanged: onChanged),
+          ),
+        ),
+      );
+    }
+    if (onTap != null) {
+      return SettingsLinkRow(key: key, icon: icon, title: title, subtitle: subtitle, value: trailing, onTap: onTap);
+    }
+    final info = SettingsRow(key: key, icon: icon, title: title, subtitle: subtitle);
+    return SettingsRowStyle.tvOf(context) ? ExcludeFocus(child: info) : info;
   }
 }
 
@@ -391,10 +439,7 @@ class _PhraseRow extends StatelessWidget {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    localEmojiText(words),
-                    style: localEmojiStyle(theme.textTheme.bodyLarge?.regular.copyWith(fontSize: 15)),
-                  ),
+                  child: Text(localEmojiText(words), style: localEmojiStyle(context.textStyles.t14)),
                 ),
               ),
               IconButton(
@@ -405,145 +450,6 @@ class _PhraseRow extends StatelessWidget {
               ),
               const SizedBox(width: 4),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A group title (13 points, primary).
-class _Title extends StatelessWidget {
-  const new(this.text, {this.first = false});
-
-  final String text;
-  final bool first;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(8, first ? 0 : 20, 8, 8),
-      child: Text(
-        text,
-        style: theme.textTheme.labelLarge?.emphasis.copyWith(fontSize: 13, color: theme.colorScheme.primary),
-      ),
-    );
-  }
-}
-
-class _Card extends StatelessWidget {
-  const new({required this.children, this.padding = EdgeInsets.zero});
-
-  final List<Widget> children;
-  final EdgeInsetsGeometry padding;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = LiveColorTokens.of(context);
-    return DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        borderRadius: AppRadii.card,
-        border: Border.all(color: tokens.borderSubtle),
-      ),
-      child: Material(
-        color: tokens.surface,
-        clipBehavior: Clip.antiAlias,
-        borderRadius: AppRadii.card,
-        child: Padding(
-          padding: padding,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-        ),
-      ),
-    );
-  }
-}
-
-/// A row: icon, title, a line under it, then a switch ([value]) or a value
-/// and chevron ([onTap]).
-class _Tile extends StatelessWidget {
-  const new({
-    required this.id,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    this.value,
-    this.onChanged,
-    this.trailing,
-    this.onTap,
-  });
-
-  final String id;
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool? value;
-  final ValueChanged<bool>? onChanged;
-  final String? trailing;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final value = this.value;
-    final tap = value != null && onChanged != null ? () => onChanged!(!value) : onTap;
-    if (SettingsRowStyle.tvOf(context)) {
-      // A TV row is one focus target with the shared visible frame. The
-      // phone's custom tile has a separately focusable switch and allows
-      // informational rows into traversal, neither of which fits a remote.
-      final key = ValueKey('local-settings-$id');
-      if (value != null) {
-        return SettingsSwitchRow(
-          key: key,
-          title: title,
-          subtitle: subtitle,
-          icon: icon,
-          value: value,
-          onChanged: onChanged,
-        );
-      }
-      if (onTap != null) {
-        return SettingsLinkRow(key: key, title: title, subtitle: subtitle, icon: icon, value: trailing, onTap: onTap);
-      }
-      // In directional mode InkWell remains focusable even when onTap is
-      // null. This informational tile has no action or interactive child.
-      return ExcludeFocus(
-        child: SettingsRow(key: key, title: title, subtitle: subtitle, icon: icon),
-      );
-    }
-    return MergeSemantics(
-      child: InkWell(
-        key: ValueKey('local-settings-$id'),
-        onTap: tap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-            child: Row(
-              children: [
-                Icon(icon, size: 22, color: scheme.primary),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: theme.textTheme.bodyLarge?.regular.copyWith(fontSize: 15)),
-                      const SizedBox(height: 2),
-                      Text(subtitle, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-                    ],
-                  ),
-                ),
-                if (value != null)
-                  Switch(key: ValueKey('local-settings-switch-$id'), value: value, onChanged: onChanged)
-                else if (onTap != null) ...[
-                  if (trailing case final text?)
-                    Text(text, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
-                  Icon(AppIcons.forward, size: 20, color: scheme.onSurfaceVariant),
-                ],
-              ],
-            ),
           ),
         ),
       ),
@@ -567,10 +473,10 @@ class _PackPreview extends StatelessWidget {
     final ink = localAccentInk(pack.accent, theme.brightness);
     return Container(
       key: const ValueKey('local-pack-preview'),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         gradient: LinearGradient(colors: [accent.withValues(alpha: 0.18), accent.withValues(alpha: 0.05)]),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppRadii.card,
         border: Border.all(color: accent.withValues(alpha: 0.25)),
       ),
       child: Column(
@@ -583,41 +489,41 @@ class _PackPreview extends StatelessWidget {
                 fallback: pack.badge,
                 size: 24,
                 radius: 6,
-                textStyle: theme.textTheme.titleMedium?.copyWith(fontSize: 18),
+                textStyle: context.textStyles.t16.emphasis,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.xs),
               Expanded(
                 child: Text(
                   i18n(pack.nameKey),
                   key: const ValueKey('local-pack-preview-name'),
-                  style: theme.textTheme.titleMedium?.emphasis.copyWith(fontSize: 15),
+                  style: context.textStyles.t16.emphasis,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xxs),
           Text(
             interaction.statusLine(pack),
             key: const ValueKey('local-pack-status'),
-            style: theme.textTheme.bodyMedium?.emphasis.tabular.copyWith(fontSize: 13, color: ink),
+            style: context.textStyles.t13.emphasis.tabular.copyWith(color: ink),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.sm),
           Wrap(
-            spacing: 10,
-            runSpacing: 8,
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
             children: [
               for (final gift in LocalCatalog.giftsFor(pack.id))
                 DecoratedBox(
                   decoration: BoxDecoration(
                     color: scheme.surface.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: AppRadii.sm,
                     border: Border.all(color: scheme.outlineVariant),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 6),
                     child: Text(
                       localEmojiText('${gift.emoji} ${i18n(gift.nameKey)} · ${gift.price}'),
-                      style: localEmojiStyle(theme.textTheme.labelLarge?.copyWith(fontSize: 13)),
+                      style: localEmojiStyle(context.textStyles.t13),
                     ),
                   ),
                 ),

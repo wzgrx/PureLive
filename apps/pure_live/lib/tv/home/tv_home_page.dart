@@ -35,14 +35,14 @@ import 'package:pure_live/tv/widgets/tv_nav_item.dart';
 /// each has its own destinations; the mode button at the top of the menu
 /// switches.
 enum TvMode {
-  /// Live rooms.
-  live('tv_mode_live', TvIcons.menuIptv),
+  /// Live rooms (distinct from [TvIcons.menuIptv]).
+  live('tv_mode_live', TvIcons.modeLive),
 
-  /// Bilibili videos (A17.6).
-  video('tv_mode_video', TvIcons.menuVideo),
+  /// Bilibili videos (A17.6; distinct from [TvIcons.videoCinema]).
+  video('tv_mode_video', TvIcons.modeVideo),
 
   /// Music from Bilibili videos (A17.7).
-  music('tv_mode_music', TvIcons.menuMusic);
+  music('tv_mode_music', TvIcons.modeMusic);
 
   new(this.labelKey, this.icon);
 
@@ -98,8 +98,8 @@ enum TvPane {
   /// Partitions and their rankings.
   videoAreas('tv_menu_video_areas', TvIcons.menuAreas, mode: TvMode.video),
 
-  /// Films and series (影视, c10: the film icon).
-  videoCinema('tv_menu_video_cinema', TvIcons.menuVideo, mode: TvMode.video),
+  /// Films and series (影视, distinct from [TvIcons.modeVideo]).
+  videoCinema('tv_menu_video_cinema', TvIcons.videoCinema, mode: TvMode.video),
 
   /// Music: the song now and the queue (A17.7).
   musicNow('tv_menu_music_now', TvIcons.musicNow, mode: TvMode.music),
@@ -261,6 +261,8 @@ class _TvHomePageState extends ConsumerState<TvHomePage> with WidgetsBindingObse
   bool _asking = false;
 
   final FocusNode _modeNode = FocusNode(debugLabel: 'tv menu mode');
+  final ScrollController _menuScroll = ScrollController();
+  final ValueNotifier<bool> _menuFadeBottom = ValueNotifier(false);
 
   FocusNode _menuNode(TvPane pane) => _menuNodes[pane] ??= FocusNode(debugLabel: 'tv menu ${pane.name}');
 
@@ -330,6 +332,8 @@ class _TvHomePageState extends ConsumerState<TvHomePage> with WidgetsBindingObse
     WidgetsBinding.instance.removeObserver(this);
     FocusManager.instance.removeListener(_remember);
     _updateTimer?.cancel();
+    _menuScroll.dispose();
+    _menuFadeBottom.dispose();
     for (final node in [_modeNode, ..._menuNodes.values, ..._paneNodes.values]) {
       node.dispose();
     }
@@ -585,16 +589,14 @@ class _TvHomePageState extends ConsumerState<TvHomePage> with WidgetsBindingObse
     _icons = watchSetting(ref, Settings.tvMenuIcons);
     _rail = [null, ...menuPanes.where((pane) => pane != TvPane.settings), TvPane.settings];
     final expanded = alwaysExpanded || _menuFocused;
-    final railWidth = scale.pxText(84);
-    final expandedWidth = scale.pxText(200);
+    final railWidth = scale.pxTextCapped(76, maxScale: 1.15);
+    final expandedWidth = scale.pxTextCapped(204, maxScale: 1.15);
     final menu = Focus(
       canRequestFocus: false,
       skipTraversal: true,
       onFocusChange: (focused) {
         if (focused != _menuFocused) {
           setState(() => _menuFocused = focused);
-          // The clock changes the rail's viewport height. Reveal only after
-          // that layout, and only the item that still owns menu focus.
           if (focused) WidgetsBinding.instance.addPostFrameCallback((_) => _revealMenuFocus());
         }
       },
@@ -607,44 +609,97 @@ class _TvHomePageState extends ConsumerState<TvHomePage> with WidgetsBindingObse
             border: Border(right: BorderSide(color: palette.divider)),
           ),
           padding: expanded
-              ? EdgeInsets.fromLTRB(scale.px(24), scale.px(28), scale.px(16), scale.px(28))
-              : EdgeInsets.symmetric(horizontal: scale.px(10), vertical: scale.px(28)),
+              ? EdgeInsets.fromLTRB(
+                  scale.px(20),
+                  scale.px(TvOverscan.vertical),
+                  scale.px(14),
+                  scale.px(TvOverscan.vertical),
+                )
+              : EdgeInsets.symmetric(horizontal: scale.px(8), vertical: scale.px(TvOverscan.vertical)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (expanded) ...[const _Clock(), SizedBox(height: scale.px(16))],
               Padding(
-                padding: EdgeInsets.only(bottom: scale.px(12)),
+                padding: EdgeInsets.only(bottom: scale.px(4)),
                 child: TvNavItem(
                   key: const ValueKey('tv-menu-mode'),
                   focusNode: _modeNode,
                   icon: mode.icon,
                   label: i18n(mode.labelKey),
                   compact: !expanded,
+                  dense: true,
                   onTap: () => unawaited(_chooseMode(mode)),
                   onKey: (node, event) => _menuKey(null, event),
                 ),
               ),
+              Divider(height: scale.px(1), thickness: scale.px(1), color: palette.divider),
               // Entries past the height scroll; clipped above and below only
-              // (the focused entry grows past the sides).
+              // (the focused entry grows past the sides). Tight vertical rhythm
+              // ensures all 9 Live destinations fit cleanly on 720p & 1080p.
               Expanded(
                 child: Padding(
                   // Reserve paint space outside the scrolling viewport for
                   // the focused row's growth and outside ring at either edge.
-                  padding: EdgeInsets.symmetric(vertical: scale.pxText(8)),
-                  child: ClipRect(
-                    clipper: _VerticalClip(overflow: scale.pxText(8)),
-                    child: SingleChildScrollView(
-                      clipBehavior: Clip.none,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [for (final pane in menuPanes) _menuItem(pane, compact: !expanded)],
+                  padding: EdgeInsets.symmetric(vertical: scale.px(4)),
+                  child: Stack(
+                    children: [
+                      ClipRect(
+                        clipper: _VerticalClip(overflow: scale.px(TvOverscan.focusOutset + 2)),
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: (notification) {
+                            final more = notification.metrics.extentAfter > 1.0;
+                            if (_menuFadeBottom.value != more) _menuFadeBottom.value = more;
+                            return false;
+                          },
+                          child: NotificationListener<ScrollMetricsNotification>(
+                            onNotification: (notification) {
+                              final more = notification.metrics.extentAfter > 1.0;
+                              if (_menuFadeBottom.value != more) _menuFadeBottom.value = more;
+                              return false;
+                            },
+                            child: SingleChildScrollView(
+                              controller: _menuScroll,
+                              clipBehavior: Clip.none,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (var i = 0; i < menuPanes.length; i++)
+                                    _menuItem(menuPanes[i], compact: !expanded, last: i == menuPanes.length - 1),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: scale.px(20),
+                        child: ValueListenableBuilder<bool>(
+                          valueListenable: _menuFadeBottom,
+                          builder: (context, showFade, _) => showFade
+                              ? IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [palette.low.withValues(alpha: 0), palette.low],
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              _menuItem(TvPane.settings, compact: !expanded),
+              Divider(height: scale.px(1), thickness: scale.px(1), color: palette.divider),
+              SizedBox(height: scale.px(4)),
+              _menuItem(TvPane.settings, compact: !expanded, last: true),
             ],
           ),
         ),
@@ -700,15 +755,30 @@ class _TvHomePageState extends ConsumerState<TvHomePage> with WidgetsBindingObse
           // the page, which stays put and dims.
           child: Stack(
             children: [
-              Positioned.fill(left: alwaysExpanded ? expandedWidth : railWidth, child: page),
+              Positioned.fill(
+                left: alwaysExpanded ? expandedWidth : railWidth,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    scale.px(20),
+                    scale.px(TvOverscan.vertical),
+                    scale.px(TvOverscan.horizontal),
+                    scale.px(TvOverscan.vertical),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Align(alignment: AlignmentDirectional.centerEnd, child: _Clock()),
+                      SizedBox(height: scale.px(6)),
+                      Expanded(child: page),
+                    ],
+                  ),
+                ),
+              ),
               if (_menuFocused && !alwaysExpanded)
                 Positioned.fill(
                   left: railWidth,
                   child: IgnorePointer(
-                    child: ColoredBox(
-                      key: const ValueKey('tv-home-menu-scrim'),
-                      color: palette.background.withValues(alpha: 0.6),
-                    ),
+                    child: ColoredBox(key: const ValueKey('tv-home-menu-scrim'), color: palette.drawerScrim),
                   ),
                 ),
               Positioned(left: 0, top: 0, bottom: 0, child: menu),
@@ -719,14 +789,15 @@ class _TvHomePageState extends ConsumerState<TvHomePage> with WidgetsBindingObse
     );
   }
 
-  Widget _menuItem(TvPane pane, {required bool compact}) => Padding(
-    padding: EdgeInsets.only(bottom: TvScale.of(context).px(4)),
+  Widget _menuItem(TvPane pane, {required bool compact, bool last = false}) => Padding(
+    padding: EdgeInsets.only(bottom: last ? 0 : TvScale.of(context).px(2)),
     child: TvNavItem(
       key: ValueKey('tv-menu-${pane.name}'),
       focusNode: _menuNode(pane),
       icon: pane.iconIn(_icons),
       label: i18n(pane.labelKey),
       compact: compact,
+      dense: true,
       selected: pane == _pane,
       onTap: () => _select(pane),
       onKey: (node, event) => _menuKey(pane, event),
@@ -773,18 +844,21 @@ class _ClockState extends State<_Clock> {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
     String two(int value) => value.toString().padLeft(2, '0');
-    return Column(
-      children: [
-        Text(
-          '${two(_now.hour)}:${two(_now.minute)}',
-          style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text, height: 1).tabular,
-        ),
-        SizedBox(height: scale.px(4)),
-        Text(
-          '${_now.year}/${two(_now.month)}/${two(_now.day)}',
-          style: scale.font(TvTextSize.small, color: palette.textSecondary).tabular,
-        ),
-      ],
+    return ExcludeFocus(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${_now.year}/${two(_now.month)}/${two(_now.day)}',
+            style: scale.font(TvTextSize.small, color: palette.textSecondary).tabular,
+          ),
+          SizedBox(width: scale.px(10)),
+          Text(
+            '${two(_now.hour)}:${two(_now.minute)}',
+            style: scale.font(TvTextSize.row, weight: FontWeight.w600, color: palette.text, height: 1).tabular,
+          ),
+        ],
+      ),
     );
   }
 }

@@ -18,6 +18,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/images.dart';
+import 'package:pure_live/shared/settings/settings_content_navigation.dart';
 
 /// The cover and avatar cache (3.x `CacheController`): its size on disk and
 /// clearing it.
@@ -368,6 +369,7 @@ class DownloadDirectoryTile extends ConsumerWidget {
       subtitle: custom.isEmpty ? (defaultPath ?? i18n('download_directory_default_label')) : custom,
       value: i18n(custom.isEmpty ? 'default_option' : 'settings_download_custom'),
       enabled: canPick,
+      disabledReason: canPick ? null : i18n('settings_download_picker_unsupported'),
       onTap: () => unawaited(_choose(ref)),
     );
   }
@@ -455,7 +457,7 @@ class _ConfigPreviewPageState extends ConsumerState<ConfigPreviewPage> {
             key: const ValueKey('settings-config-backup'),
             tooltip: i18n('backup_recover'),
             icon: const Icon(AppIcons.settingsToBackup),
-            onPressed: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kBackup)),
+            onPressed: () => unawaited(openSettingsDestination<void>(context, RoutePath.kBackup)),
           ),
         ],
       ),
@@ -503,13 +505,13 @@ class _PreviewBody extends StatelessWidget {
       fontWeight: FontWeight.w600,
       color: colors.primary,
     );
+    final tokens = LiveColorTokens.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final content = math.min(720, constraints.maxWidth - (start ? 48 : 32)).toDouble();
-        final side = start ? 24.0 : math.max(16, (constraints.maxWidth - content) / 2).toDouble();
+        final pad = start ? 24.0 : 16.0;
+        final content = math.min(readableContentMaxWidth, constraints.maxWidth - pad * 2);
+        final side = math.max(pad, (constraints.maxWidth - content) / 2);
         final columns = content >= 560 ? 4 : 2;
-        // The tiles keep their shape, and grow with large text so the count
-        // and its name fit (A04.1; a fixed shape cut them off).
         final scaler = MediaQuery.textScalerOf(context);
         final tileWidth = (content - 8 * (columns - 1)) / columns;
         final tileHeight = math.max(
@@ -547,8 +549,9 @@ class _PreviewBody extends StatelessWidget {
                             DecoratedBox(
                               key: ValueKey('settings-config-stat-$label'),
                               decoration: BoxDecoration(
-                                color: colors.surfaceContainerLow,
-                                borderRadius: const BorderRadius.all(Radius.circular(16)),
+                                color: tokens.surface,
+                                borderRadius: AppRadii.card,
+                                border: Border.all(color: tokens.borderSubtle),
                               ),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -558,7 +561,6 @@ class _PreviewBody extends StatelessWidget {
                                   children: [
                                     Text(
                                       '$count',
-                                      // 22 by default: the app bar title size × 22 / 20.
                                       style: context.textStyles.t20.tabular.copyWith(
                                         fontSize: LiveFontSizes.of(theme.textTheme).titleLarge * 22 / 20,
                                         fontWeight: FontWeight.w600,
@@ -591,17 +593,15 @@ class _PreviewBody extends StatelessWidget {
             ),
             SliverPadding(
               padding: EdgeInsets.fromLTRB(side, 0, side, 32),
-              sliver: SliverConstrainedCrossAxis(
-                maxExtent: content,
-                sliver: DecoratedSliver(
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerLow,
-                    borderRadius: const BorderRadius.all(Radius.circular(16)),
-                  ),
-                  sliver: SliverPadding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    sliver: JsonTreeSliver(data: data.json),
-                  ),
+              sliver: DecoratedSliver(
+                decoration: BoxDecoration(
+                  color: tokens.surface,
+                  borderRadius: AppRadii.card,
+                  border: Border.all(color: tokens.borderSubtle),
+                ),
+                sliver: SliverPadding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  sliver: JsonTreeSliver(data: data.json),
                 ),
               ),
             ),

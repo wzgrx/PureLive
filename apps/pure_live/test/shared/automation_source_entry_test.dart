@@ -61,7 +61,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
       await tester.pumpAndSettle();
       if (tv) {
-        await tester.tap(find.byKey(const ValueKey('tv-choice-1')));
+        await tester.tap(find.byKey(const ValueKey('tv-automation-add')));
         await tester.pumpAndSettle();
         final picker = tester.widget<SavedQueueAddDialog>(find.byType(SavedQueueAddDialog));
         expect(picker.sourceRooms.map((r) => r.roomId), ['123', '456']);

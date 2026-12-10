@@ -8,25 +8,29 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/backup/backup_files.dart';
 
-/// The automatic WebDAV backup settings (J04.2, A12.7).
-Future<void> showWebDavAutoBackupDialog(BuildContext context, {required LiveStore store}) => showAppDialog<void>(
-  context: context,
-  builder: (_) => _WebDavAutoBackupDialog(store: store),
-);
+/// Opens the automatic WebDAV backup settings subpage (`ST-255`: replaces the
+/// former dialog-in-dialog modal with a clean subpage).
+Future<void> showWebDavAutoBackupDialog(BuildContext context, {required LiveStore store}) =>
+    Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => WebDavAutoBackupPage(store: store)));
 
 const List<int> _hourOptions = [1, 6, 12, 24, 48, 72, 168];
 const List<int> _keepOptions = [1, 3, 7, 15, 30];
 
-class _WebDavAutoBackupDialog extends StatefulWidget {
-  const new({required this.store});
+/// Clean subpage for configuring scheduled WebDAV auto-backups (J04.2, A12.7,
+/// v6.0 `ST-255`). Eliminates modal-on-modal dialog stacking when choosing
+/// interval, backup scope, or retention count.
+class WebDavAutoBackupPage extends StatefulWidget {
+  /// Creates the subpage.
+  const new({required this.store, super.key});
 
+  /// The app store holding WebDAV auto-backup settings and servers.
   final LiveStore store;
 
   @override
-  State<_WebDavAutoBackupDialog> createState() => _WebDavAutoBackupDialogState();
+  State<WebDavAutoBackupPage> createState() => _WebDavAutoBackupPageState();
 }
 
-class _WebDavAutoBackupDialogState extends State<_WebDavAutoBackupDialog> {
+class _WebDavAutoBackupPageState extends State<WebDavAutoBackupPage> {
   late bool _enabled;
   late int _hours;
   late String _scope;
@@ -119,7 +123,7 @@ class _WebDavAutoBackupDialogState extends State<_WebDavAutoBackupDialog> {
     final keep = await showAppOptionDialog<int>(
       context: context,
       title: i18n('webdav_auto_backup_keep'),
-      icon: AppIcons.backupFiles,
+      icon: AppIcons.backupEmpty,
       selected: _keep,
       showCancel: false,
       options: [
@@ -167,16 +171,21 @@ class _WebDavAutoBackupDialogState extends State<_WebDavAutoBackupDialog> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final last = _lastSuccess;
-    return AppDialog(
-      title: i18n('webdav_auto_backup'),
-      icon: AppIcons.autoSync,
-      wide: true,
-      busy: _saving,
-      onEnter: _saving ? null : _save,
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Scaffold(
+      appBar: settingsPageAppBar(context, title: i18n('webdav_auto_backup')),
+      body: SettingsPageList(
+        key: const ValueKey('webdav-auto-backup-page'),
         children: [
+          if (_hasServer == false) ...[
+            StatusBanner(
+              key: const ValueKey('webdav-auto-no-server'),
+              kind: StatusBannerKind.warning,
+              text: i18n('webdav_auto_backup_no_server'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
           SettingsGroup(
+            first: true,
             children: [
               SettingsSwitchRow(
                 key: const ValueKey('webdav-auto-enabled'),
@@ -205,7 +214,7 @@ class _WebDavAutoBackupDialogState extends State<_WebDavAutoBackupDialog> {
               ),
               SettingsLinkRow(
                 key: const ValueKey('webdav-auto-keep'),
-                icon: AppIcons.backupFiles,
+                icon: AppIcons.backupEmpty,
                 title: i18n('webdav_auto_backup_keep'),
                 value: i18n('webdav_auto_backup_keep_value', args: {'count': '$_keep'}),
                 choice: true,
@@ -213,11 +222,10 @@ class _WebDavAutoBackupDialogState extends State<_WebDavAutoBackupDialog> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
           SettingsGroup(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.sm),
                 child: TextField(
                   key: const ValueKey('webdav-auto-folder'),
                   controller: _folder,
@@ -239,7 +247,6 @@ class _WebDavAutoBackupDialogState extends State<_WebDavAutoBackupDialog> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
           SettingsGroup(
             children: [
               SettingsSwitchRow(
@@ -255,33 +262,30 @@ class _WebDavAutoBackupDialogState extends State<_WebDavAutoBackupDialog> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            last == null
-                ? i18n('webdav_auto_backup_never')
-                : i18n('webdav_auto_backup_last', args: {'time': formatFileTime(last)}),
-            key: const ValueKey('webdav-auto-last'),
-            style: context.textStyles.t12.copyWith(color: colors.onSurfaceVariant),
-          ),
-          if (_hasServer == false) ...[
-            const SizedBox(height: 8),
-            Text(
-              i18n('webdav_auto_backup_no_server'),
-              key: const ValueKey('webdav-auto-no-server'),
-              style: context.textStyles.t12.copyWith(color: colors.error),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(AppSpacing.xs, AppSpacing.sm, AppSpacing.xs, AppSpacing.md),
+            child: Text(
+              last == null
+                  ? i18n('webdav_auto_backup_never')
+                  : i18n('webdav_auto_backup_last', args: {'time': formatFileTime(last)}),
+              key: const ValueKey('webdav-auto-last'),
+              style: context.textStyles.t12.copyWith(color: colors.onSurfaceVariant),
             ),
-          ],
+          ),
+          FilledButton.icon(
+            key: const ValueKey('webdav-auto-save'),
+            onPressed: _saving ? null : () => unawaited(_save()),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(44),
+              shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
+            ),
+            icon: _saving
+                ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(AppIcons.save, size: AppIconSizes.md),
+            label: Text(i18n('save')),
+          ),
         ],
       ),
-      actions: [
-        DialogCancelButton(label: i18n('webdav_cancel')),
-        DialogActionButton(
-          key: const ValueKey('webdav-auto-save'),
-          label: i18n('save'),
-          busy: _saving,
-          onPressed: _saving ? null : _save,
-        ),
-      ],
     );
   }
 }

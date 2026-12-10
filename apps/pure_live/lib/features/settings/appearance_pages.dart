@@ -42,8 +42,8 @@ const List<(String value, String label)> themeModes = [
   ('Light', 'theme_mode_light'),
 ];
 
-/// Theme mode: the current mode on the row, the three in a dialog (3.x
-/// `ThemeChoiceDialog`; v4 had put three buttons on the row).
+/// Theme mode: inline 3-way segmented control (`跟随系统 / 深色 / 浅色`) for
+/// 1-tap switching on unified [SettingsGroup] (Wave 3 ST-017, Sheet 19).
 class ThemeModeTile extends ConsumerWidget {
   /// Creates the row.
   const new({required this.entry, super.key});
@@ -54,24 +54,17 @@ class ThemeModeTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final mode = watchSetting(ref, Settings.themeMode);
-    final options = [for (final (value, label) in themeModes) (value: value, label: i18n(label), description: null)];
-    return SettingsLinkRow(
+    return SettingsChipsRow<String>(
       key: entry.rowKey,
       icon: AppIcons.themeMode,
       title: entry.titleText,
-      choice: true,
       subtitle: entry.descriptionText,
-      value: options.where((option) => option.value == mode).firstOrNull?.label,
-      onTap: () async {
-        final picked = await showChoiceDialog<String>(
-          context: context,
-          title: entry.titleText,
-          options: options,
-          selected: mode,
-          showCancel: false,
-        );
-        if (picked != null && context.mounted) writeSetting(ref, Settings.themeMode, picked);
-      },
+      options: [
+        for (final (value, label) in themeModes)
+          (value: value, label: i18n(label), key: ValueKey('settings-theme-mode-$value')),
+      ],
+      selected: mode,
+      onSelected: (picked) => writeSetting(ref, Settings.themeMode, picked),
     );
   }
 }
@@ -518,9 +511,27 @@ class FontSizesPage extends ConsumerWidget {
       ],
     ),
     body: SettingsPageBody(
-      start: SettingsPane.of(context),
       children: [
-        SettingsNote(i18n('settings_font_sizes_intro'), padding: const EdgeInsets.fromLTRB(4, 4, 4, 0)),
+        SettingsGroup(
+          first: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: AppSpacing.xxs,
+                children: [
+                  Text(i18n('font_settings_title'), style: context.textStyles.t20.emphasis),
+                  Text(i18n('settings_font_specimen'), style: context.textStyles.t14),
+                  Text(
+                    i18n('settings_font_sizes_intro'),
+                    style: context.textStyles.t12.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
         SettingsGroup(title: i18n('body_typography_group'), children: [_slider(0), _slider(1), _slider(2)]),
         SettingsGroup(title: i18n('header_typography_group'), children: [_slider(3), _slider(4)]),
       ],
@@ -622,9 +633,9 @@ class LoadingStylePage extends ConsumerWidget {
         ],
       ),
       body: Align(
-        alignment: start ? Alignment.topLeft : Alignment.topCenter,
+        alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
+          constraints: const BoxConstraints(maxWidth: readableContentMaxWidth),
           child: CustomScrollView(
             physics: const PureLiveScrollPhysics(),
             slivers: [
@@ -727,14 +738,16 @@ class _LoadingCell extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // Each animation repaints on its own; some (three dots)
-                  // are wider than tall.
+                  // Respect reduced-motion accessibility (Wave 3 ST-046).
                   RepaintBoundary(
-                    child: SizedBox(
-                      width: 72,
-                      height: 40,
-                      child: Center(
-                        child: LoadingStyles.build(styleKey, color: color, size: 36, colors: colors),
+                    child: TickerMode(
+                      enabled: !MediaQuery.disableAnimationsOf(context),
+                      child: SizedBox(
+                        width: 72,
+                        height: 40,
+                        child: Center(
+                          child: LoadingStyles.build(styleKey, color: color, size: 36, colors: colors),
+                        ),
                       ),
                     ),
                   ),
@@ -1212,12 +1225,15 @@ class _PageSizeDialogState extends State<_PageSizeDialog> {
               runSpacing: 8,
               children: [
                 for (final value in _shown)
-                  InputChip(
+                  AppChip(
                     key: ValueKey('settings-page-size-$value'),
-                    label: Text('$value'),
-                    side: BorderSide(color: colors.outlineVariant),
-                    // At least one stays (3.x).
-                    onDeleted: _shown.length == 1 ? null : () => setState(() => _options = [..._shown]..remove(value)),
+                    label: '$value',
+                    selected: false,
+                    showCheckmark: false,
+                    leading: _shown.length == 1
+                        ? null
+                        : Icon(AppIcons.chipRemove, size: AppIconSizes.sm, color: colors.onSurfaceVariant),
+                    onSelected: _shown.length == 1 ? null : () => setState(() => _options = [..._shown]..remove(value)),
                   ),
               ],
             ),

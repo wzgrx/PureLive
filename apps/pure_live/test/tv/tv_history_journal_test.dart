@@ -177,11 +177,10 @@ void main() {
     });
     await _turn(tester);
     await _turn(tester);
-    expect(dialog, findsNothing, reason: 'the card dialog retires before entering the shared journal');
-    final journal = tester.widget<WatchJournalPage>(find.byType(WatchJournalPage));
-    expect(journal.store, same(services.store));
-    expect(journal.room!.hasSameIdentity(_room), isTrue);
-    expect(find.textContaining(_other.nick), findsNothing);
+    expect(dialog, findsNothing, reason: 'the card dialog retires before entering the native TV journal');
+    final journalDialog = find.byKey(const ValueKey('tv-watch-journal-dialog'));
+    expect(journalDialog, findsOneWidget);
+    expect(find.descendant(of: journalDialog, matching: find.textContaining(_other.nick)), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

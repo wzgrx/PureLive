@@ -108,7 +108,11 @@ class _TvAppFrameState extends ConsumerState<TvAppFrame> {
       zoom: watchSetting(ref, Settings.tvFocusZoom),
       backdrop: watchTvWallpaper(ref).active,
       child: Shortcuts(
-        shortcuts: const {SingleActivator(LogicalKeyboardKey.escape): TvBackIntent()},
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.escape): TvBackIntent(),
+          SingleActivator(LogicalKeyboardKey.goBack): TvBackIntent(),
+          SingleActivator(LogicalKeyboardKey.browserBack): TvBackIntent(),
+        },
         child: Actions(
           actions: {
             TvBackIntent: CallbackAction<TvBackIntent>(

@@ -255,13 +255,13 @@ void main() {
     expect(find.byKey(const ValueKey('tv-music-mini-bar')), findsOneWidget);
     expect(find.text('歌一'), findsOneWidget);
 
-    expect(find.text('列表循环 ⌄'), findsOneWidget);
+    expect(find.text('列表循环'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('tv-music-mode')));
     await settle(tester);
     await tester.tap(find.text('随机播放'));
     await settle(tester);
     expect(player.mode, PlayMode.shuffle);
-    expect(find.text('随机播放 ⌄'), findsOneWidget);
+    expect(find.text('随机播放'), findsOneWidget);
     await tester.runAsync(player.stop);
     await close(tester, services);
   });

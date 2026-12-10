@@ -1,11 +1,13 @@
-// U.6e: cache and data, the configuration preview (docs/A-界面设计/A11-设置界面/A11.5-数据);
-// the log row of the overview's data group (U.11a Q1).
+// Wave 3 D6 Data, Cache, Download, Diagnostics & Configuration Preview tests
+// (ST-202..ST-206).
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/features/backup/backup_page.dart';
+import 'package:pure_live/features/backup/log_page.dart';
 import 'package:pure_live/features/settings/data_tools.dart';
 import 'package:pure_live/features/settings/settings_model.dart';
 import 'package:pure_live/routes/route_path.dart';
@@ -24,22 +26,21 @@ SettingsRow _rowWidget(WidgetTester tester, String id) => tester.widget<Settings
 void main() {
   setUpAll(loadStrings);
 
-  group('cache and data (e2–e7)', () {
-    testWidgets('cache and download groups; actions without chevrons, red clearing; the folder note', (tester) async {
+  group('D6 cache, storage and download (ST-202..ST-205)', () {
+    testWidgets('cache in Basic with red clear & recount icon; download in Advanced with folder picker', (
+      tester,
+    ) async {
       final h = await pumpSettings(
         tester,
+        height: 3600,
         arguments: 'cache',
         overrides: [downloadDirectoryPickerProvider.overrideWithValue(() async => Directory.systemTemp.path)],
       );
       expectInOrder(tester, [
-        for (final title in ['缓存', '下载']) _text(title),
+        for (final id in ['cache_size', 'refresh_covers_now', 'clear_cache']) settingsRow(id),
       ]);
-      expectInOrder(tester, [
-        for (final id in ['cache_size', 'refresh_covers_now', 'clear_cache', 'download_directory', 'download_reset'])
-          settingsRow(id),
-      ]);
-      expect(settingsRow('log'), findsNothing);
-      expect(settingsRow('reset_all'), findsNothing);
+      // Download directory lives inside collapsible D6 Advanced.
+      expect(settingsRow('download_directory'), findsNothing);
       expect(_inRow('cache_size', _text(withoutOrphan('临时缩略图和表情文件；点一下重新计算'))), findsOneWidget);
       expect(_inRow('cache_size', find.byIcon(AppIcons.settingsRecount)), findsOneWidget);
       for (final id in ['refresh_covers_now', 'clear_cache']) {
@@ -49,14 +50,15 @@ void main() {
         _rowWidget(tester, 'clear_cache').titleColor,
         Theme.of(tester.element(settingsRow('clear_cache'))).colorScheme.error,
       );
+
+      await expandSettingsAdvanced(tester, 'settings-advanced-general');
+      expectInOrder(tester, [settingsRow('download_directory'), settingsRow('download_reset')]);
       expect(_inRow('download_directory', _text('默认')), findsOneWidget);
       expect(_text(withoutOrphan('下载目录用于安装包、下载的文件和字体；录制文件的位置在录制设置里。')), findsOneWidget);
-      // The default folder is in use: its restore is greyed out (e6).
       expect(_rowWidget(tester, 'download_reset').enabled, isFalse);
       expect(_inRow('download_reset', _text(withoutOrphan('现在用的就是默认目录'))), findsOneWidget);
 
       await tapSettings(tester, settingsRow('download_directory'));
-      // The folder is checked for writing (real file work).
       for (var i = 0; i < 5; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
         await tester.pumpAndSettle();
@@ -69,8 +71,15 @@ void main() {
       expect(h.toasts, ['下载目录已更新', '下载目录已更新']);
     });
 
-    testWidgets('clearing asks first and says what stays', (tester) async {
-      await pumpSettings(tester, arguments: 'cache');
+    testWidgets('ST-205: unavailable download directory picker shows explicit disabled reason', (tester) async {
+      await pumpSettings(tester, height: 3600, arguments: 'cache');
+      await expandSettingsAdvanced(tester, 'settings-advanced-general');
+      expect(_rowWidget(tester, 'download_directory').enabled, isFalse);
+      expect(_rowWidget(tester, 'download_directory').disabledReason, isNotNull);
+    });
+
+    testWidgets('clearing cache asks first and explains what stays', (tester) async {
+      await pumpSettings(tester, height: 3600, arguments: 'cache');
       await tapSettings(tester, settingsRow('clear_cache'));
       expect(_text('确认清空本地缓存？'), findsOneWidget);
       expect(find.textContaining('录制、下载、字体和 IPTV 数据会完整保留'), findsOneWidget);
@@ -84,9 +93,30 @@ void main() {
     });
   });
 
-  group('configuration preview (e8–e12)', () {
-    testWidgets('a title, the counts, the tree scrolling with the page; branches open and close', (tester) async {
-      await pumpSettings(tester, height: 1200, arguments: 'configPreview');
+  group('D6 Advanced Diagnostics & configuration preview (ST-206)', () {
+    testWidgets('diagnostics subpage holds Logs and ConfigPreview; legacy route stays intact', (tester) async {
+      await pumpSettings(tester, height: 3600, arguments: 'general');
+      await expandSettingsAdvanced(tester, 'settings-advanced-general');
+      await tapSettings(tester, settingsRow('diagnostics_entry'));
+      expect(find.byKey(const ValueKey('settings-section-view-diagnostics')), findsOneWidget);
+      expectInOrder(tester, [settingsRow('diagnostics_logs'), settingsRow('diagnostics_config_preview')]);
+      expect(SettingsSection.log.route, RoutePath.kLogs);
+
+      await tapSettings(tester, settingsRow('diagnostics_logs'));
+      expect(find.byType(LogPage), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settleSettings(tester);
+
+      await tapSettings(tester, settingsRow('diagnostics_config_preview'));
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pumpAndSettle();
+      }
+      expect(find.byKey(const ValueKey('settings-config-scroll')), findsOneWidget);
+    });
+
+    testWidgets('legacy configPreview deep link opens centered 820px preview with counts and tree', (tester) async {
+      await pumpSettings(tester, width: 1280, height: 1200, arguments: 'configPreview');
       for (var i = 0; i < 5; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await tester.pumpAndSettle();
@@ -97,7 +127,6 @@ void main() {
         expect(find.byKey(ValueKey('settings-config-stat-$label')), findsOneWidget);
       }
       expect(findWords('这里不显示账号 Cookie 和 WebDAV 设置'), findsOneWidget);
-      // One scroll: the tree is part of the page.
       expect(
         find.ancestor(
           of: find.byKey(const ValueKey('json-tree-app')),
@@ -105,23 +134,32 @@ void main() {
         ),
         findsOneWidget,
       );
-      // Two levels open: a section's settings show; a tap closes the section.
       expect(find.byKey(const ValueKey('json-tree-app')), findsOneWidget);
       expect(find.byKey(const ValueKey('json-tree-app/autoRefreshTime')), findsOneWidget);
       await tapSettings(tester, find.byKey(const ValueKey('json-tree-app')));
       expect(find.byKey(const ValueKey('json-tree-app/autoRefreshTime')), findsNothing);
-      // The tree has no account data.
       expect(find.byKey(const ValueKey('json-tree-cookie')), findsNothing);
     });
 
-    testWidgets('the app bar opens backup and restore (e12)', (tester) async {
-      final h = await pumpSettings(tester, arguments: 'configPreview');
+    testWidgets('the config preview app bar action opens BackupPage inside the Settings content pane', (tester) async {
+      final directory = (await tester.runAsync(() => Directory.systemTemp.createTemp('purelive-cfg-backup-')))!;
+      addTearDown(() {
+        if (directory.existsSync()) directory.deleteSync(recursive: true);
+      });
+      await pumpSettings(
+        tester,
+        width: 1280,
+        height: 1200,
+        arguments: 'configPreview',
+        overrides: [backupDefaultFolderProvider.overrideWithValue(() async => directory)],
+      );
       for (var i = 0; i < 3; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await tester.pumpAndSettle();
       }
-      await tapSettings(tester, find.byKey(const ValueKey('settings-config-backup')));
-      expect(h.opened, [RoutePath.kBackup]);
+      await tester.tap(find.byKey(const ValueKey('settings-config-backup')));
+      await settleSettingsFiles(tester);
+      expect(find.byType(BackupPage), findsOneWidget);
     });
 
     testWidgets('the tree on its own: types and colours from the theme', (tester) async {
@@ -147,17 +185,5 @@ void main() {
       await tester.pump();
       expect(find.byKey(const ValueKey('json-tree-app/list/0')), findsOneWidget);
     });
-  });
-
-  testWidgets("the overview's data group ends with the log, which opens its page (U.11a Q1)", (tester) async {
-    await pumpSettings(tester, height: 2600);
-    expectInOrder(tester, [
-      settingsSection(SettingsSection.cache),
-      settingsSection(SettingsSection.backup),
-      settingsSection(SettingsSection.configPreview),
-      settingsSection(SettingsSection.log),
-    ]);
-    // The log page lives with the backup (U.11a) and opens by its route.
-    expect(SettingsSection.log.route, RoutePath.kLogs);
   });
 }

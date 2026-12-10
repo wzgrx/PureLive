@@ -14,6 +14,89 @@ Color accountToneColor(ThemeData theme, AccountTone tone) => switch (tone) {
   AccountTone.error => theme.colorScheme.error,
 };
 
+/// Compact semantic status pill used in platform account summaries and
+/// lists (`已登录` / `已失效` / `多账号` / `已保存`).
+class AccountStatusBadge extends StatelessWidget {
+  /// Creates the badge.
+  const new({required this.label, required this.color, this.backgroundColor, super.key});
+
+  /// Short status text.
+  final String label;
+
+  /// Foreground text colour.
+  final Color color;
+
+  /// Optional pill fill colour; defaults to a soft tint of [color].
+  final Color? backgroundColor;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(color: backgroundColor ?? color.withValues(alpha: 0.12), borderRadius: AppRadii.sm),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 3),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: context.textStyles.t12.copyWith(color: color, fontWeight: FontWeight.w600),
+      ),
+    ),
+  );
+}
+
+/// Login methods offered by the Bilibili segmented mode switcher.
+enum BilibiliLoginMode {
+  /// Scan QR code with the Bilibili mobile app.
+  qr,
+
+  /// Paste a browser Cookie manually.
+  cookie,
+}
+
+/// Segmented toggle switching directly between Bilibili QR login and manual
+/// Cookie entry (v6.0 Sheet 10, `ST-218`).
+class BilibiliLoginModeToggle extends StatelessWidget {
+  /// Creates the segmented toggle.
+  const new({required this.selected, required this.onChanged, super.key});
+
+  /// Currently active login mode.
+  final BilibiliLoginMode selected;
+
+  /// Called when the user switches to the other mode.
+  final ValueChanged<BilibiliLoginMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = LiveColorTokens.of(context);
+    return SegmentedButton<BilibiliLoginMode>(
+      key: const ValueKey('bilibili-login-mode-toggle'),
+      showSelectedIcon: false,
+      style: ButtonStyle(
+        shape: const WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: AppRadii.button)),
+        side: WidgetStatePropertyAll(BorderSide(color: tokens.borderSubtle)),
+        visualDensity: VisualDensity.comfortable,
+      ),
+      segments: [
+        ButtonSegment(
+          value: BilibiliLoginMode.qr,
+          icon: const Icon(AppIcons.qrCode, size: AppIconSizes.sm),
+          label: Text(i18n('qr_login'), maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+        ButtonSegment(
+          value: BilibiliLoginMode.cookie,
+          icon: const Icon(AppIcons.pasteText, size: AppIconSizes.sm),
+          label: Text(i18n('account_paste_cookie'), maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+      ],
+      selected: {selected},
+      onSelectionChanged: (values) {
+        final next = values.firstOrNull;
+        if (next != null && next != selected) onChanged(next);
+      },
+    );
+  }
+}
+
 /// The state of one platform's login at the top of its page
 /// (docs/A-界面设计/A12-账号和数据界面/A12.2-登录和Cookie): the logo, the name and the same sentence as the
 /// accounts list, with an optional action ("重新核验").
@@ -39,7 +122,7 @@ class AccountStatusCard extends StatelessWidget {
     return Container(
       key: const ValueKey('account-status'),
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-      decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerLow, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerLow, borderRadius: AppRadii.card),
       child: Row(
         children: [
           PlatformLogo(platformId, size: 32),
@@ -81,7 +164,7 @@ class AccountNotice extends StatelessWidget {
     return Container(
       key: const ValueKey('account-notice'),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(color: warning.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(color: warning.withValues(alpha: 0.1), borderRadius: AppRadii.card),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -118,10 +201,7 @@ class AccountTipBanner extends StatelessWidget {
     final site = website;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.primary.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: BoxDecoration(color: theme.colorScheme.primary.withValues(alpha: 0.05), borderRadius: AppRadii.card),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

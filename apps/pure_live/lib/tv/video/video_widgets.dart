@@ -408,8 +408,8 @@ class TvVideoGridState<T> extends ConsumerState<TvVideoGrid<T>> {
         }
         return LayoutBuilder(
           builder: (context, constraints) {
-            const columns = 4;
-            final spacing = scale.px(26);
+            final columns = tvRoomColumns(scale.textScale);
+            final spacing = scale.px(TvGridMetrics.gap);
             final width = (constraints.maxWidth - scale.px(24) - spacing * (columns - 1)) / columns;
             return TvGrid(
               key: _grid,

@@ -172,7 +172,8 @@ class AudienceHeatOnlyTile extends ConsumerWidget {
 }
 
 /// What each platform reports (3.x's per-platform text, word for word;
-/// platforms 3.x did not list show where the count comes from).
+/// platforms 3.x did not list show where the count comes from). Centered at
+/// [readableContentMaxWidth] (`820px`) inside unified [SettingsGroup] (ST-121).
 class AudienceInfoPage extends ConsumerWidget {
   /// Creates the page.
   const new({super.key});
@@ -180,86 +181,27 @@ class AudienceInfoPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ids = audiencePlatformOrder(ref.read(sitesProvider).ids);
-    final start = SettingsPane.of(context);
     return Scaffold(
       key: const ValueKey('settings-audience-info'),
-      appBar: settingsAppBar(context, title: i18n('settings_audience_info'), embedded: start),
-      body: ListView.builder(
-        padding: EdgeInsets.fromLTRB(start ? 24 : 16, 0, start ? 24 : 16, 32),
-        itemCount: ids.length + 1,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return SettingsNote(i18n('settings_audience_info_intro'), padding: const EdgeInsets.fromLTRB(8, 8, 8, 12));
-          }
-          final id = ids[index - 1];
-          final detail = i18nOr('audience_${id}_detail', '');
-          return Align(
-            alignment: start ? Alignment.topLeft : Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: _InfoRow(
-                key: ValueKey('settings-audience-info-$id'),
-                logo: PlatformLogo(id),
-                name: audiencePlatformName(ref, id),
-                lines: [audienceSourceText(id), if (detail.isNotEmpty) detail],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// A platform's name and every line of its explanation (no two-line limit).
-class _InfoRow extends StatelessWidget {
-  const new({required this.logo, required this.name, required this.lines, super.key});
-
-  final Widget logo;
-  final String name;
-  final List<String> lines;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final base = theme.textTheme.bodyMedium ?? const TextStyle();
-    return Container(
-      margin: const EdgeInsets.only(bottom: 2),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: const BorderRadius.all(Radius.circular(12)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      appBar: settingsAppBar(context, title: i18n('settings_audience_info'), embedded: SettingsPane.of(context)),
+      body: SettingsPageBody(
         children: [
-          logo,
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                Text(
-                  name,
-                  style: base.copyWith(
-                    fontSize: Theme.of(context).textTheme.titleMedium?.fontSize,
-                    fontWeight: FontWeight.w600,
-                    color: colors.onSurface,
-                  ),
+          SettingsGroup(
+            first: true,
+            note: i18n('settings_audience_info_intro'),
+            children: [
+              for (final id in ids)
+                SettingsRow(
+                  key: ValueKey('settings-audience-info-$id'),
+                  leading: PlatformLogo(id),
+                  title: audiencePlatformName(ref, id),
+                  subtitle: [
+                    audienceSourceText(id),
+                    if (i18nOr('audience_${id}_detail', '') case final detail when detail.isNotEmpty) detail,
+                  ].join('\n'),
+                  subtitleMaxLines: null,
                 ),
-                for (final line in lines)
-                  Text(
-                    line,
-                    style: base.copyWith(
-                      fontSize: Theme.of(context).textTheme.bodySmall?.fontSize,
-                      height: 1.45,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-              ],
-            ),
+            ],
           ),
         ],
       ),

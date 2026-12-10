@@ -227,11 +227,11 @@ void main() {
       expect(tester.widget<HighlightedText>(find.byType(HighlightedText).last).maxLines, isNull);
     });
 
-    testWidgets('the frame of settings-like pages: a centred 720 column, the title at the start, 48 high when short', (
+    testWidgets('the frame of settings-like pages: a centred 820 column, the title at the start, 48 high when short', (
       tester,
     ) async {
       tester.view
-        ..physicalSize = const Size(852, 393)
+        ..physicalSize = const Size(900, 393)
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
@@ -250,8 +250,67 @@ void main() {
       expect(tester.getTopLeft(find.text('录制设置')).dx, lessThan(80));
       expect(find.text('我的网盘'), findsOneWidget);
       final column = tester.getRect(find.byKey(const ValueKey('c')));
-      expect(column.width, 720);
-      expect(column.left, closeTo((852 - 720) / 2, 1));
+      expect(column.width, readableContentMaxWidth);
+      expect(column.left, closeTo((900 - readableContentMaxWidth) / 2, 1));
+    });
+
+    testWidgets('embedded SettingsPane binds AppBar title and actions to the centered 820px track', (tester) async {
+      tester.view
+        ..physicalSize = const Size(1280, 720)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: const LiveTheme().light,
+          home: SettingsPane(
+            child: Builder(
+              builder: (context) => Scaffold(
+                appBar: settingsPageAppBar(
+                  context,
+                  title: '本地配置预览',
+                  actions: [
+                    IconButton(
+                      key: const ValueKey('bound-action'),
+                      onPressed: () {},
+                      icon: const Icon(AppIcons.refresh),
+                    ),
+                  ],
+                ),
+                body: const SettingsPageList(children: [SizedBox(key: ValueKey('track'), height: 40)]),
+              ),
+            ),
+          ),
+        ),
+      );
+      final track = tester.getRect(find.byKey(const ValueKey('track')));
+      final action = tester.getRect(find.byKey(const ValueKey('bound-action')));
+      final title = tester.getRect(find.text('本地配置预览'));
+      expect(track.width, readableContentMaxWidth);
+      expect(title.left, greaterThanOrEqualTo(track.left - 1));
+      expect(action.right, lessThanOrEqualTo(track.right + 1), reason: 'action stays flush with 820px track');
+    });
+
+    testWidgets('SettingsDisclosureGroup unmounts collapsed children and reveals them on tap', (tester) async {
+      await _pump(
+        tester,
+        const SettingsDisclosureGroup(
+          toggleKey: ValueKey('adv-toggle'),
+          collapsedTitle: '展开高级选项',
+          expandedTitle: '收起高级选项',
+          badge: '高级',
+          children: [
+            SettingsGroup(
+              children: [SettingsRow(key: ValueKey('adv-row'), title: '高级参数')],
+            ),
+          ],
+        ),
+      );
+      expect(find.byKey(const ValueKey('adv-row')), findsNothing);
+      expect(find.text('展开高级选项'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('adv-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('adv-row')), findsOneWidget);
+      expect(find.text('收起高级选项'), findsOneWidget);
     });
 
     testWidgets('a switch row: a tap on the row switches; the thumb stays visible when on', (tester) async {

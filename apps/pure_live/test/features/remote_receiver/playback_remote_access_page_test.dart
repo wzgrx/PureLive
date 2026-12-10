@@ -18,6 +18,11 @@ void main() {
     await searchSettingsFor(tester, 'remote');
     await tester.tap(settingsRow('playback_remote'));
     await settleSettings(tester);
+    final openRemote = find.byKey(const ValueKey('settings-connect-playback-remote'));
+    if (openRemote.evaluate().isNotEmpty) {
+      await tester.tap(openRemote);
+      await settleSettings(tester);
+    }
     await tester.tap(find.byKey(const ValueKey('remote-control-enable')));
     await tester.pump(const Duration(seconds: 1));
     expect(harness.services.remoteControl.running, isFalse);

@@ -28,13 +28,16 @@ import 'package:pure_live/routes/route_path.dart';
 class PlatformCookieView extends ConsumerStatefulWidget {
   /// Creates the page for [platform]; [webLoginFallback] adds the notice
   /// of `RoutePath.kBiliBiliWebLogin` (no in-app browser yet).
-  const new({required this.platform, this.webLoginFallback = false, super.key});
+  const new({required this.platform, this.webLoginFallback = false, this.onBack, super.key});
 
   /// The platform.
   final AccountPlatform platform;
 
   /// Shown in place of 3.x's web login.
   final bool webLoginFallback;
+
+  /// Returns to the settings overview in the narrow form of an embedded page.
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<PlatformCookieView> createState() => _PlatformCookieViewState();
@@ -273,7 +276,18 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
     final status = accountStatus(platform, stored, now: ref.watch(accountClockProvider)(), check: _check);
     return CookieEditorScaffold(
       platform: platform,
+      onBack: widget.onBack,
       banner: widget.webLoginFallback ? AccountNotice(text: i18n('account_bilibili_web_unavailable')) : null,
+      modeSwitcher: _id == SiteIds.bilibili
+          ? BilibiliLoginModeToggle(
+              selected: BilibiliLoginMode.cookie,
+              onChanged: (mode) {
+                if (mode == BilibiliLoginMode.qr) {
+                  unawaited(AppNavigator.offAndToNamed<void>(RoutePath.kBiliBiliQRLogin));
+                }
+              },
+            )
+          : null,
       tip: AccountTipBanner(
         text: platform.tip,
         website: platform.website,

@@ -20,6 +20,15 @@ import 'package:pure_live/shared/record/record_actions.dart';
 /// opens at it ("改上限", U.7b c9).
 const Duration recordLimitHighlight = Duration(seconds: 2);
 
+/// Route argument that expands the collapsible Advanced recording tier on open
+/// (used when jumping to an advanced recording setting from Settings Search).
+const String recordSettingsAdvancedArg = 'advanced';
+
+/// Quick presets for the recording storage cap dialog (1 GB, 5 GB, 20 GB, 50 GB).
+const List<int> _recordSizeCapPresetsMB = [1024, 5120, 20480, 51200];
+
+String _recordSizeCapPresetLabel(int mb) => mb >= 1024 && mb % 1024 == 0 ? '${mb ~/ 1024} GB' : '$mb MB';
+
 /// Recording settings (3.x `lib/recorder/pages/record_settings`): quality,
 /// folder naming, the recording folder and its size limit, FFmpeg options,
 /// reconnection and live checks; docs/A-界面设计/A10-录制界面/A10.2-录制设置.
@@ -52,6 +61,8 @@ class _RecordSettingsPageState extends ConsumerState<RecordSettingsPage> {
   var _measuring = false;
   var _clearing = false;
   var _choosingDirectory = false;
+  late bool _advancedInitiallyExpanded =
+      widget.route.arguments == recordSettingsMaxTasks || widget.route.arguments == recordSettingsAdvancedArg;
 
   RecordSettings get _settings => _recording?.settings.current ?? RecordSettings();
 
@@ -64,6 +75,18 @@ class _RecordSettingsPageState extends ConsumerState<RecordSettingsPage> {
       if (mounted) setState(() {});
     });
     unawaited(_load(recording));
+  }
+
+  @override
+  void didUpdateWidget(covariant RecordSettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.route.arguments != oldWidget.route.arguments &&
+        (widget.route.arguments == recordSettingsMaxTasks || widget.route.arguments == recordSettingsAdvancedArg)) {
+      setState(() => _advancedInitiallyExpanded = true);
+      if (widget.route.arguments == recordSettingsMaxTasks && _loaded) {
+        _showLimit();
+      }
+    }
   }
 
   @override
@@ -229,6 +252,8 @@ class _RecordSettingsPageState extends ConsumerState<RecordSettingsPage> {
         hintText: i18n('please_input_number'),
         errorText: i18n('record_cache_limit_invalid'),
         note: i18n('record_size_cap_note'),
+        presets: _recordSizeCapPresetsMB,
+        presetLabel: _recordSizeCapPresetLabel,
         onSubmitted: (value) async {
           await _set(Settings.recordMaxCacheMB, value);
           unawaited(_applyCacheLimit());
@@ -367,17 +392,34 @@ class _RecordSettingsPageState extends ConsumerState<RecordSettingsPage> {
               key: const ValueKey('record-used-space'),
               icon: AppIcons.recordUsedSpace,
               title: i18n('record_used_space'),
+              subtitle: i18n('settings_record_used_recount'),
               tooltip: i18n('refresh'),
               busy: _measuring,
               onTap: () => unawaited(_refreshStorage()),
-              trailing: Text(
-                size == null ? '--' : recordSpaceLabel(size * 1024 * 1024),
-                style: context.textStyles.t14.tabular.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: AppSpacing.xs,
+                children: [
+                  Text(
+                    size == null ? '--' : recordSpaceLabel(size * 1024 * 1024),
+                    style: context.textStyles.t14.tabular.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  Icon(
+                    AppIcons.settingsRecount,
+                    size: AppIconSizes.md,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ],
               ),
             ),
-            SettingsLinkRow(
+            SettingsRow(
               key: const ValueKey('record-clear'),
               icon: AppIcons.recordClear,
+              destructive: true,
+              titleColor: Theme.of(context).colorScheme.error,
+              busyColor: Theme.of(context).colorScheme.error,
               title: i18n('clear_all_cache'),
               subtitle: i18n('clear_all_cache_desc'),
               subtitleMaxLines: null,
@@ -386,164 +428,174 @@ class _RecordSettingsPageState extends ConsumerState<RecordSettingsPage> {
             ),
           ],
         ),
-        SettingsGroup(
-          title: i18n('record_performance_quality'),
+        SettingsDisclosureGroup(
+          toggleKey: const ValueKey('record-advanced-toggle'),
+          collapsedTitle: i18n('settings_record_advanced_title'),
+          expandedTitle: i18n('settings_advanced_collapse'),
+          badge: i18n('settings_tier_advanced'),
+          subtitle: i18n('settings_record_advanced_desc'),
+          initiallyExpanded: _advancedInitiallyExpanded,
           children: [
-            SettingsSwitchRow(
-              icon: AppIcons.recordBestStream,
-              title: i18n('prefer_best_stream'),
-              subtitle: i18n('prefer_best_stream_desc'),
-              subtitleMaxLines: null,
-              value: settings.preferBestStream,
-              onChanged: (value) => _setNow(Settings.recordPreferBestStream, value),
-            ),
-            SettingsLinkRow(
-              key: const ValueKey('record-timeout'),
-              icon: AppIcons.recordTimeout,
-              title: i18n('rw_timeout'),
-              choice: true,
-              subtitle: recordTimeoutMeaning(settings.rwTimeout),
-              subtitleMaxLines: null,
-              value: recordSecondsLabel(settings.rwTimeout),
-              onTap: () => unawaited(
-                showRecordRadioDialog<int>(
-                  context: context,
+            SettingsGroup(
+              title: i18n('record_performance_quality'),
+              children: [
+                SettingsSwitchRow(
+                  icon: AppIcons.recordBestStream,
+                  title: i18n('prefer_best_stream'),
+                  subtitle: i18n('prefer_best_stream_desc'),
+                  subtitleMaxLines: null,
+                  value: settings.preferBestStream,
+                  onChanged: (value) => _setNow(Settings.recordPreferBestStream, value),
+                ),
+                SettingsLinkRow(
+                  key: const ValueKey('record-timeout'),
+                  icon: AppIcons.recordTimeout,
                   title: i18n('rw_timeout'),
-                  selected: settings.rwTimeout,
-                  options: [
-                    for (final value in RecordSettings.supportedRwTimeouts)
-                      RecordOption(
-                        value: value,
-                        label: recordSecondsLabel(value),
-                        description: recordTimeoutMeaning(value),
-                      ),
-                  ],
-                  onSelected: (value) => _set(Settings.recordRwTimeout, value),
+                  choice: true,
+                  subtitle: recordTimeoutMeaning(settings.rwTimeout),
+                  subtitleMaxLines: null,
+                  value: recordSecondsLabel(settings.rwTimeout),
+                  onTap: () => unawaited(
+                    showRecordRadioDialog<int>(
+                      context: context,
+                      title: i18n('rw_timeout'),
+                      selected: settings.rwTimeout,
+                      options: [
+                        for (final value in RecordSettings.supportedRwTimeouts)
+                          RecordOption(
+                            value: value,
+                            label: recordSecondsLabel(value),
+                            description: recordTimeoutMeaning(value),
+                          ),
+                      ],
+                      onSelected: (value) => _set(Settings.recordRwTimeout, value),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            SettingsLinkRow(
-              key: const ValueKey('record-queue'),
-              icon: AppIcons.recordQueue,
-              title: i18n('queue_size'),
-              choice: true,
-              subtitle: recordQueueMeaning(settings.threadQueueSize),
-              subtitleMaxLines: null,
-              value: '${settings.threadQueueSize}',
-              onTap: () => unawaited(
-                showRecordRadioDialog<int>(
-                  context: context,
+                SettingsLinkRow(
+                  key: const ValueKey('record-queue'),
+                  icon: AppIcons.recordQueue,
                   title: i18n('queue_size'),
-                  selected: settings.threadQueueSize,
-                  options: [
-                    for (final value in RecordSettings.supportedThreadQueueSizes)
-                      RecordOption(value: value, label: '$value', description: recordQueueMeaning(value)),
-                  ],
-                  onSelected: (value) => _set(Settings.recordThreadQueueSize, value),
+                  choice: true,
+                  subtitle: recordQueueMeaning(settings.threadQueueSize),
+                  subtitleMaxLines: null,
+                  value: '${settings.threadQueueSize}',
+                  onTap: () => unawaited(
+                    showRecordRadioDialog<int>(
+                      context: context,
+                      title: i18n('queue_size'),
+                      selected: settings.threadQueueSize,
+                      options: [
+                        for (final value in RecordSettings.supportedThreadQueueSizes)
+                          RecordOption(value: value, label: '$value', description: recordQueueMeaning(value)),
+                      ],
+                      onSelected: (value) => _set(Settings.recordThreadQueueSize, value),
+                    ),
+                  ),
                 ),
-              ),
+                _SliderSetting(
+                  key: const ValueKey('record-segment'),
+                  icon: AppIcons.recordSegment,
+                  title: i18n('segment_duration'),
+                  // Whole minutes, 1–60 (U.7b c11); a 3.x value between minutes
+                  // shows as it is until it is dragged.
+                  value: settings.segmentTime / 60,
+                  min: 1,
+                  max: 60,
+                  divisions: 59,
+                  label: (minutes) => recordDurationLabel((minutes * 60).round()),
+                  onChanged: (minutes) => _setNow(Settings.recordSegmentTime, minutes.round() * 60),
+                ),
+                _maxTasks(settings),
+              ],
             ),
-            _SliderSetting(
-              key: const ValueKey('record-segment'),
-              icon: AppIcons.recordSegment,
-              title: i18n('segment_duration'),
-              // Whole minutes, 1–60 (U.7b c11); a 3.x value between minutes
-              // shows as it is until it is dragged.
-              value: settings.segmentTime / 60,
-              min: 1,
-              max: 60,
-              divisions: 59,
-              label: (minutes) => recordDurationLabel((minutes * 60).round()),
-              onChanged: (minutes) => _setNow(Settings.recordSegmentTime, minutes.round() * 60),
+            SettingsGroup(
+              title: i18n('auto_reconnect'),
+              children: [
+                SettingsSwitchRow(
+                  icon: AppIcons.recordReconnect,
+                  title: i18n('auto_reconnect_switch'),
+                  subtitle: i18n('auto_reconnect_desc'),
+                  value: settings.autoReconnect,
+                  onChanged: (value) => _setNow(Settings.recordAutoReconnect, value),
+                ),
+                _SliderSetting(
+                  key: const ValueKey('record-retries'),
+                  icon: AppIcons.recordRetries,
+                  title: i18n('max_retry_count'),
+                  value: settings.maxRetryCount.toDouble(),
+                  min: 1,
+                  max: 20,
+                  divisions: 19,
+                  enabled: settings.autoReconnect,
+                  label: (value) => recordTimesLabel(value.round()),
+                  onChanged: (value) => _setNow(Settings.recordMaxRetryCount, value.round()),
+                ),
+                _SliderSetting(
+                  key: const ValueKey('record-retry-delay'),
+                  icon: AppIcons.recordInterval,
+                  title: i18n('retry_delay'),
+                  value: settings.retryDelay.toDouble(),
+                  min: 5,
+                  max: 120,
+                  divisions: 115,
+                  enabled: settings.autoReconnect,
+                  label: (value) => recordSecondsLabel(value.round()),
+                  onChanged: (value) => _setNow(Settings.recordRetryDelay, value.round()),
+                ),
+              ],
             ),
-            _maxTasks(settings),
-          ],
-        ),
-        SettingsGroup(
-          title: i18n('auto_reconnect'),
-          children: [
-            SettingsSwitchRow(
-              icon: AppIcons.recordReconnect,
-              title: i18n('auto_reconnect_switch'),
-              subtitle: i18n('auto_reconnect_desc'),
-              value: settings.autoReconnect,
-              onChanged: (value) => _setNow(Settings.recordAutoReconnect, value),
-            ),
-            _SliderSetting(
-              key: const ValueKey('record-retries'),
-              icon: AppIcons.recordRetries,
-              title: i18n('max_retry_count'),
-              value: settings.maxRetryCount.toDouble(),
-              min: 1,
-              max: 20,
-              divisions: 19,
-              enabled: settings.autoReconnect,
-              label: (value) => recordTimesLabel(value.round()),
-              onChanged: (value) => _setNow(Settings.recordMaxRetryCount, value.round()),
-            ),
-            _SliderSetting(
-              key: const ValueKey('record-retry-delay'),
-              icon: AppIcons.recordInterval,
-              title: i18n('retry_delay'),
-              value: settings.retryDelay.toDouble(),
-              min: 5,
-              max: 120,
-              divisions: 115,
-              enabled: settings.autoReconnect,
-              label: (value) => recordSecondsLabel(value.round()),
-              onChanged: (value) => _setNow(Settings.recordRetryDelay, value.round()),
-            ),
-          ],
-        ),
-        SettingsGroup(
-          title: i18n('record_live_check'),
-          children: [
-            SettingsSwitchRow(
-              icon: AppIcons.recordPolling,
-              title: i18n('enable_polling'),
-              subtitle: i18n('enable_polling_desc'),
-              value: settings.enablePolling,
-              onChanged: (value) => _setNow(Settings.recordEnablePolling, value),
-            ),
-            _SliderSetting(
-              key: const ValueKey('record-check-interval'),
-              icon: AppIcons.recordInterval,
-              title: i18n('check_interval'),
-              value: settings.liveCheckInterval.toDouble(),
-              min: 10,
-              max: 300,
-              divisions: 290,
-              enabled: settings.enablePolling,
-              label: (value) => recordSecondsLabel(value.round()),
-              onChanged: (value) => _setNow(Settings.recordLiveCheckInterval, value.round()),
-            ),
-            SettingsSwitchRow(
-              icon: AppIcons.recordBackoff,
-              title: i18n('enable_backoff'),
-              subtitle: i18n('enable_backoff_desc'),
-              value: settings.enableBackoff,
-              enabled: settings.enablePolling,
-              onChanged: (value) => _setNow(Settings.recordEnableBackoff, value),
-            ),
-            _SliderSetting(
-              key: const ValueKey('record-max-check-interval'),
-              icon: AppIcons.recordMaxInterval,
-              title: i18n('max_check_interval'),
-              value: settings.maxCheckInterval / 60,
-              min: 5,
-              max: 60,
-              divisions: 55,
-              enabled: settings.enablePolling && settings.enableBackoff,
-              label: (minutes) => recordDurationLabel((minutes * 60).round()),
-              onChanged: (minutes) => _setNow(Settings.recordMaxCheckInterval, minutes.round() * 60),
-            ),
-            SettingsSwitchRow(
-              icon: AppIcons.recordResume,
-              title: i18n('auto_start_boot'),
-              subtitle: i18n('auto_start_boot_desc'),
-              subtitleMaxLines: null,
-              value: settings.autoStartOnBoot,
-              onChanged: (value) => _setNow(Settings.recordAutoStartOnBoot, value),
+            SettingsGroup(
+              title: i18n('record_live_check'),
+              children: [
+                SettingsSwitchRow(
+                  icon: AppIcons.recordPolling,
+                  title: i18n('enable_polling'),
+                  subtitle: i18n('enable_polling_desc'),
+                  value: settings.enablePolling,
+                  onChanged: (value) => _setNow(Settings.recordEnablePolling, value),
+                ),
+                _SliderSetting(
+                  key: const ValueKey('record-check-interval'),
+                  icon: AppIcons.recordInterval,
+                  title: i18n('check_interval'),
+                  value: settings.liveCheckInterval.toDouble(),
+                  min: 10,
+                  max: 300,
+                  divisions: 290,
+                  enabled: settings.enablePolling,
+                  label: (value) => recordSecondsLabel(value.round()),
+                  onChanged: (value) => _setNow(Settings.recordLiveCheckInterval, value.round()),
+                ),
+                SettingsSwitchRow(
+                  icon: AppIcons.recordBackoff,
+                  title: i18n('enable_backoff'),
+                  subtitle: i18n('enable_backoff_desc'),
+                  value: settings.enableBackoff,
+                  enabled: settings.enablePolling,
+                  onChanged: (value) => _setNow(Settings.recordEnableBackoff, value),
+                ),
+                _SliderSetting(
+                  key: const ValueKey('record-max-check-interval'),
+                  icon: AppIcons.recordMaxInterval,
+                  title: i18n('max_check_interval'),
+                  value: settings.maxCheckInterval / 60,
+                  min: 5,
+                  max: 60,
+                  divisions: 55,
+                  enabled: settings.enablePolling && settings.enableBackoff,
+                  label: (minutes) => recordDurationLabel((minutes * 60).round()),
+                  onChanged: (minutes) => _setNow(Settings.recordMaxCheckInterval, minutes.round() * 60),
+                ),
+                SettingsSwitchRow(
+                  icon: AppIcons.recordResume,
+                  title: i18n('auto_start_boot'),
+                  subtitle: i18n('auto_start_boot_desc'),
+                  subtitleMaxLines: null,
+                  value: settings.autoStartOnBoot,
+                  onChanged: (value) => _setNow(Settings.recordAutoStartOnBoot, value),
+                ),
+              ],
             ),
           ],
         ),

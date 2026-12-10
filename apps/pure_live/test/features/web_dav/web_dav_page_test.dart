@@ -500,13 +500,55 @@ void main() {
     expect(find.byType(WebDavPage), findsNothing);
   });
 
-  testWidgets('wide: the path and the list in one centred 720 column', (tester) async {
+  testWidgets('wide: the path and the list in one centred readableContentMaxWidth column', (tester) async {
     final dav = FakeDav()..dirs.add('old');
     await _pump(tester, dav, server: _server, size: const Size(1280, 800));
     final row = tester.getRect(_entry('old'));
-    expect(row.width, 720);
+    expect(row.width, readableContentMaxWidth);
     expect((row.left - (1280 - row.right)).abs(), lessThan(1));
     expect(tester.getTopLeft(find.text('我的文件')).dx, closeTo(row.left + 16, 12));
+  });
+
+  testWidgets('Wave 3: uses AppDrawerPanel server sheet (zero endDrawer), presets, and auto-backup subpage', (
+    tester,
+  ) async {
+    final dav = FakeDav();
+    await _pump(tester, dav);
+    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+    expect(scaffold.endDrawer, isNull);
+
+    // Quick preset chip fills Jianguoyun URL in config dialog.
+    await tester.tap(find.byKey(const ValueKey('webdav-empty-preset-jianguoyun')));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('webdav-presets')), findsOneWidget);
+    expect(
+      tester.widget<TextFormField>(find.byKey(const ValueKey('webdav-address'))).controller!.text,
+      'https://dav.jianguoyun.com/dav/',
+    );
+    await tester.tap(find.byKey(const ValueKey('webdav-preset-nextcloud')));
+    await tester.pump();
+    expect(
+      tester.widget<TextFormField>(find.byKey(const ValueKey('webdav-address'))).controller!.text,
+      contains('remote.php/dav/files/'),
+    );
+    await tester.tap(find.text('取消'));
+    await _settle(tester);
+
+    // Server switcher opens AppDrawerPanel sheet (not Drawer).
+    await tester.tap(find.byKey(const ValueKey('webdav-servers')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('webdav-server-sheet')), findsOneWidget);
+    expect(find.byType(Drawer), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('panel-close')));
+    await tester.pumpAndSettle();
+
+    // Auto backup opens as a clean subpage (not AppDialog).
+    await tester.tap(find.byKey(const ValueKey('webdav-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('webdav-menu-auto-backup')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('webdav-auto-backup-page')), findsOneWidget);
+    expect(find.byType(AppDialog), findsNothing);
   });
 }
 

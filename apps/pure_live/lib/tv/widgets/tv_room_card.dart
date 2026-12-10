@@ -277,11 +277,18 @@ class TvCoverPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
+    final scale = TvScale.of(context);
     return ColoredBox(
       key: const ValueKey('tv-cover-placeholder'),
       color: palette.raised,
-      child: Center(
-        child: Icon(TvIcons.coverPlaceholder, size: TvScale.of(context).px(32), color: palette.outline),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxIcon = constraints.maxHeight.isFinite ? constraints.maxHeight * 0.34 : scale.px(32);
+          final size = maxIcon < scale.px(32) ? maxIcon : scale.px(32);
+          return Center(
+            child: Icon(TvIcons.coverPlaceholder, size: size, color: palette.outline),
+          );
+        },
       ),
     );
   }
@@ -310,11 +317,12 @@ class TvCoverChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
     final text = scale.font(TvTextSize.small, weight: FontWeight.w600, color: OnVideoColors.foreground, height: 1.4);
     return Container(
       padding: EdgeInsets.symmetric(horizontal: scale.px(8), vertical: scale.px(1)),
-      decoration: const ShapeDecoration(color: OnVideoColors.scrim, shape: StadiumBorder()),
+      decoration: ShapeDecoration(color: palette.badgeScrim, shape: const StadiumBorder()),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -409,22 +417,29 @@ class _TvMarqueeState extends State<TvMarquee> with SingleTickerProviderStateMix
       _overflow = width;
       if (!_ticker.isActive) _ticker.start();
       return SizedBox(
-        height: height,
+        height: height + 2,
         width: constraints.maxWidth,
-        child: ClipRect(
-          child: ValueListenableBuilder<double>(
-            valueListenable: _offset,
-            builder: (context, offset, child) => Transform.translate(offset: Offset(-offset, 0), child: child),
-            child: OverflowBox(
-              alignment: Alignment.centerLeft,
-              maxWidth: double.infinity,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(widget.text, maxLines: 1, softWrap: false, style: widget.style),
-                  SizedBox(width: _gap),
-                  Text(widget.text, maxLines: 1, softWrap: false, style: widget.style),
-                ],
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (bounds) => const LinearGradient(
+            colors: [OnVideoColors.foreground, OnVideoColors.foreground, OnVideoColors.clear],
+            stops: [0.0, 0.88, 1.0],
+          ).createShader(bounds),
+          child: ClipRect(
+            child: ValueListenableBuilder<double>(
+              valueListenable: _offset,
+              builder: (context, offset, child) => Transform.translate(offset: Offset(-offset, 0), child: child),
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                maxWidth: double.infinity,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(widget.text, maxLines: 1, softWrap: false, style: widget.style),
+                    SizedBox(width: _gap),
+                    Text(widget.text, maxLines: 1, softWrap: false, style: widget.style),
+                  ],
+                ),
               ),
             ),
           ),

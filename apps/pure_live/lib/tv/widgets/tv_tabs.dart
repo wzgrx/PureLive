@@ -186,102 +186,150 @@ class TvTabBarState extends State<TvTabBar> {
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
-    final height = scale.pxText(widget.small ? 32 : 36);
+    final height = scale.pxTextCapped(widget.small ? 32 : 36, maxScale: 1.2);
     final fontSize = widget.small ? TvTextSize.small : TvTextSize.body;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SingleChildScrollView(
-          controller: _scroll,
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: scale.px(8), vertical: scale.px(6)),
-          clipBehavior: Clip.none,
-          child: Row(
-            children: [
-              for (final (index, tab) in widget.tabs.indexed)
-                Padding(
-                  padding: EdgeInsets.only(right: scale.px(8)),
-                  child: TvFocusable(
-                    key: ValueKey('tv-tab-${tab.id}'),
-                    focusNode: _node(tab.id),
-                    radius: TvRadius.pill,
-                    onKey: _key,
-                    onFocusChange: (focused) {
-                      if (focused) {
-                        _remembered = tab.id;
-                        _center(tab.id);
-                      }
-                    },
-                    onTap: () => index == widget.selected ? widget.onRefresh?.call() : widget.onSelect(index),
-                    builder: (context, focused) {
-                      // Selected is a fill, focus is the ring (U.15a c3): the
-                      // two read apart and can be on the same tab.
-                      final selected = index == widget.selected;
-                      if (widget.secondary) {
-                        return Container(
-                          height: height,
-                          padding: EdgeInsets.symmetric(horizontal: scale.px(10)),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(
-                                color: selected ? palette.accent : OnVideoColors.clear,
-                                width: scale.px(3),
-                              ),
-                            ),
+    final outset = scale.px(TvOverscan.focusOutset);
+    final tabStrip = SingleChildScrollView(
+      controller: _scroll,
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.symmetric(horizontal: scale.px(8), vertical: outset),
+      clipBehavior: Clip.none,
+      child: Row(
+        children: [
+          for (final (index, tab) in widget.tabs.indexed)
+            Padding(
+              padding: EdgeInsets.only(right: scale.px(8)),
+              child: TvFocusable(
+                key: ValueKey('tv-tab-${tab.id}'),
+                focusNode: _node(tab.id),
+                radius: TvRadius.pill,
+                onKey: _key,
+                onFocusChange: (focused) {
+                  if (focused) {
+                    _remembered = tab.id;
+                    _center(tab.id);
+                  }
+                },
+                onTap: () => index == widget.selected ? widget.onRefresh?.call() : widget.onSelect(index),
+                builder: (context, focused) {
+                  // Selected is a fill, focus is the ring (U.15a c3): the
+                  // two read apart and can be on the same tab.
+                  final selected = index == widget.selected;
+                  if (widget.secondary) {
+                    final color = selected ? palette.accent : palette.textSecondary;
+                    return Container(
+                      height: height,
+                      padding: EdgeInsets.symmetric(horizontal: scale.px(10)),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: selected ? palette.accent : OnVideoColors.clear,
+                            width: scale.px(3),
                           ),
-                          alignment: Alignment.center,
-                          child: Text(
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
                             tab.label,
                             style: scale.font(
                               TvTextSize.small,
                               weight: selected ? FontWeight.w600 : FontWeight.w400,
-                              color: selected ? palette.accent : palette.textSecondary,
+                              color: color,
                             ),
                           ),
-                        );
-                      }
-                      final foreground = selected ? palette.onSelected : palette.textSecondary;
-                      return Container(
-                        height: height,
-                        padding: EdgeInsets.symmetric(horizontal: scale.px(widget.small ? 14 : 16)),
-                        decoration: ShapeDecoration(
-                          color: selected ? palette.selected : palette.card,
-                          shape: const StadiumBorder(),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (tab.logo != null) ...[
-                              PlatformLogo(tab.logo!, size: scale.pxText(20)),
-                              SizedBox(width: scale.px(6)),
-                            ] else if (tab.icon != null) ...[
-                              Icon(tab.icon, size: scale.pxText(20), color: foreground),
-                              SizedBox(width: scale.px(6)),
-                            ],
+                          if (tab.badge case final badge?) ...[
+                            SizedBox(width: scale.px(6)),
                             Text(
-                              tab.label,
-                              style: scale.font(
-                                fontSize,
-                                weight: selected ? FontWeight.w600 : FontWeight.w400,
-                                color: foreground,
-                              ),
+                              '$badge',
+                              key: ValueKey('tv-tab-${tab.id}-count'),
+                              style: scale
+                                  .font(
+                                    TvTextSize.small,
+                                    weight: FontWeight.w600,
+                                    color: color.withValues(alpha: selected ? 0.9 : 0.72),
+                                  )
+                                  .tabular,
                             ),
-                            if (tab.badge case final badge?) ...[
-                              SizedBox(width: scale.px(6)),
-                              Text(
-                                '$badge',
-                                key: ValueKey('tv-tab-${tab.id}-count'),
-                                style: scale.font(TvTextSize.small, weight: FontWeight.w600, color: foreground).tabular,
-                              ),
-                            ],
                           ],
+                        ],
+                      ),
+                    );
+                  }
+                  final foreground = selected ? palette.onSelected : palette.textSecondary;
+                  return Container(
+                    height: height,
+                    padding: EdgeInsets.symmetric(horizontal: scale.px(widget.small ? 14 : 16)),
+                    decoration: ShapeDecoration(
+                      color: selected ? palette.selected : palette.card,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (tab.logo != null) ...[
+                          PlatformLogo(tab.logo!, size: scale.pxTextCapped(20, maxScale: 1.2)),
+                          SizedBox(width: scale.px(6)),
+                        ] else if (tab.icon != null) ...[
+                          Icon(tab.icon, size: scale.pxTextCapped(20, maxScale: 1.2), color: foreground),
+                          SizedBox(width: scale.px(6)),
+                        ],
+                        Text(
+                          tab.label,
+                          style: scale.font(
+                            fontSize,
+                            weight: selected ? FontWeight.w600 : FontWeight.w400,
+                            color: foreground,
+                          ),
                         ),
-                      );
-                    },
-                  ),
-                ),
-            ],
+                        if (tab.badge case final badge?) ...[
+                          SizedBox(width: scale.px(6)),
+                          Text(
+                            '$badge',
+                            key: ValueKey('tv-tab-${tab.id}-count'),
+                            style: scale.font(TvTextSize.small, weight: FontWeight.w600, color: foreground).tabular,
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Clip horizontal overflow so scrolled tabs never paint behind
+        // trailing buttons, while preserving vertical focus-ring room.
+        ClipRect(
+          child: AnimatedBuilder(
+            animation: _scroll,
+            builder: (context, child) {
+              final hasClients = _scroll.hasClients && _scroll.position.hasContentDimensions;
+              final fadeLeft = hasClients && _scroll.offset > 2;
+              final fadeRight = hasClients && _scroll.offset < _scroll.position.maxScrollExtent - 2;
+              if (!fadeLeft && !fadeRight) return child!;
+              return ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (bounds) => LinearGradient(
+                  colors: [
+                    if (fadeLeft) OnVideoColors.clear else OnVideoColors.foreground,
+                    OnVideoColors.foreground,
+                    OnVideoColors.foreground,
+                    if (fadeRight) OnVideoColors.clear else OnVideoColors.foreground,
+                  ],
+                  stops: const [0.0, 0.05, 0.95, 1.0],
+                ).createShader(bounds),
+                child: child,
+              );
+            },
+            child: tabStrip,
           ),
         ),
         if (widget.secondary) Divider(height: scale.px(1), thickness: scale.px(1), color: palette.divider),

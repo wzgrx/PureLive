@@ -15,9 +15,11 @@ class TvNavItem extends StatelessWidget {
     this.selected = false,
     this.onTap,
     this.onKey,
+    this.onFocusChange,
     this.focusNode,
     this.autofocus = false,
     this.compact = false,
+    this.dense = false,
     super.key,
   });
 
@@ -39,6 +41,9 @@ class TvNavItem extends StatelessWidget {
   /// Keys before the default handling.
   final TvKeyHandler? onKey;
 
+  /// Notified when this nav item gains or loses focus.
+  final ValueChanged<bool>? onFocusChange;
+
   /// The node.
   final FocusNode? focusNode;
 
@@ -48,33 +53,63 @@ class TvNavItem extends StatelessWidget {
   /// Only the icon, centred: the collapsed side menu (A17.2 c2).
   final bool compact;
 
+  /// Compact vertical rhythm (`36dp` height, `20dp` icon) so all 9 Live rail
+  /// destinations plus Mode & Settings fit cleanly on 720p and 1080p without slicing.
+  final bool dense;
+
   @override
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
     final foreground = selected ? palette.onSelected : palette.textSecondary;
+    final minHeight = scale.pxTextCapped(dense ? 36 : 42, maxScale: 1.15);
+    final iconSize = scale.pxTextCapped(dense ? 20 : 22, maxScale: 1.15);
+    final indicatorHeight = scale.px(dense ? 16 : 18);
     return TvFocusable(
       focusNode: focusNode,
       autofocus: autofocus,
       onTap: onTap,
       onKey: onKey,
+      onFocusChange: onFocusChange,
       builder: (context, focused) => Container(
-        constraints: BoxConstraints(minHeight: scale.pxText(44)),
-        padding: EdgeInsets.symmetric(horizontal: scale.px(12), vertical: scale.px(6)),
+        constraints: BoxConstraints(minHeight: minHeight),
+        padding: EdgeInsets.symmetric(horizontal: scale.px(compact ? 8 : 12), vertical: scale.px(dense ? 4 : 6)),
         decoration: BoxDecoration(
           color: selected ? palette.selected : null,
           borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
         ),
         child: compact && icon != null
-            ? Center(
-                child: Icon(icon, color: foreground, size: scale.pxText(24)),
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (selected) ...[
+                    Container(
+                      width: scale.px(3),
+                      height: indicatorHeight,
+                      decoration: BoxDecoration(
+                        color: palette.accent,
+                        borderRadius: BorderRadius.circular(scale.px(2)),
+                      ),
+                    ),
+                    SizedBox(width: scale.px(6)),
+                  ],
+                  Icon(icon, color: foreground, size: iconSize),
+                ],
               )
             : Row(
                 children: [
-                  if (icon != null) ...[
-                    Icon(icon, color: foreground, size: scale.pxText(24)),
-                    SizedBox(width: scale.px(14)),
+                  if (selected) ...[
+                    Container(
+                      width: scale.px(3),
+                      height: indicatorHeight,
+                      decoration: BoxDecoration(
+                        color: palette.accent,
+                        borderRadius: BorderRadius.circular(scale.px(2)),
+                      ),
+                    ),
+                    SizedBox(width: scale.px(8)),
                   ],
+                  if (icon != null) ...[Icon(icon, color: foreground, size: iconSize), SizedBox(width: scale.px(12))],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

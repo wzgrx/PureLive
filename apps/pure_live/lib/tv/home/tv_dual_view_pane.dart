@@ -16,13 +16,10 @@ import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
 import 'package:pure_live/features/multiview/logic/multiview_geometry.dart';
-import 'package:pure_live/features/multiview/widgets/cell_options.dart';
-import 'package:pure_live/features/multiview/widgets/overlay_controls.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
-import 'package:pure_live/shared/record/record_panel.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/playback_interruption.dart';
 import 'package:pure_live/shared/rooms/playback_lines.dart';
@@ -31,6 +28,7 @@ import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_text_resolver.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/home/tv_multiview_canvas.dart';
+import 'package:pure_live/tv/home/tv_multiview_dialogs.dart';
 import 'package:pure_live/tv/room/tv_live_play_page.dart' show tvEngineConfig;
 import 'package:pure_live/tv/settings/tv_settings_style.dart';
 import 'package:pure_live/tv/tv_theme.dart';
@@ -280,10 +278,9 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
   Future<void> _overlay(BuildContext from) async {
     final owner = _controller;
     if (!await _ready || !mounted || !from.mounted || !_visible || !identical(owner, _controller)) return;
-    await showMultiviewOverlayControls(
+    await showTvMultiviewOverlayControls(
       from,
       owner,
-      nativeTv: true,
       onPick: (index) async {
         if (!mounted || !from.mounted || !_visible || !identical(owner, _controller)) return;
         if (index < 0 || index >= owner.cells.length) return;
@@ -350,36 +347,40 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
     _menuOpen = true;
     final _Action? action;
     try {
-      action = await showTvChoice<_Action>(
+      final paused = cell.playback.status == PlaybackStatus.paused || cell.playback.status == PlaybackStatus.stopped;
+      action = await showTvMultiviewCellActions<_Action>(
         from,
         title: room.displayNick(platformName(room.platform)),
-        options: [
-          TvChoice(value: _Action.pick, label: i18n('multiview_change_room')),
-          TvChoice(value: _Action.link, label: i18n('tv_multiview_pick_link')),
-          TvChoice(
+        items: [
+          TvMultiviewActionItem(value: _Action.pick, label: i18n('multiview_change_room'), icon: AppIcons.changeRoom),
+          TvMultiviewActionItem(value: _Action.link, label: i18n('tv_multiview_pick_link'), icon: TvIcons.menuLink),
+          TvMultiviewActionItem(
             value: _Action.play,
-            label: i18n(
-              cell.playback.status == PlaybackStatus.paused || cell.playback.status == PlaybackStatus.stopped
-                  ? 'multiview_play'
-                  : 'multiview_pause',
-            ),
+            label: i18n(paused ? 'multiview_play' : 'multiview_pause'),
+            icon: paused ? AppIcons.play : AppIcons.pause,
           ),
-          TvChoice(value: _Action.retry, label: i18n('multiview_refresh')),
+          TvMultiviewActionItem(value: _Action.retry, label: i18n('multiview_refresh'), icon: AppIcons.refresh),
           if (cell.qualities.isNotEmpty && !cell.switching)
-            TvChoice(value: _Action.quality, label: i18n('select_quality')),
+            TvMultiviewActionItem(value: _Action.quality, label: i18n('select_quality'), icon: TvIcons.quality),
           if ((cell.session?.plan?.sources.length ?? 0) > 0)
-            TvChoice(value: _Action.line, label: i18n('select_play_line')),
-          TvChoice(value: _Action.view, label: i18n('multiview_cell_options')),
+            TvMultiviewActionItem(value: _Action.line, label: i18n('select_play_line'), icon: AppIcons.switchLine),
+          TvMultiviewActionItem(value: _Action.view, label: i18n('multiview_cell_options'), icon: TvIcons.wallpaperFit),
           if (ref.read(recordingProvider)?.available ?? false)
-            TvChoice(value: _Action.record, label: i18n('tv_multiview_record')),
-          TvChoice(value: _Action.zoom, label: i18n('tv_multiview_zoom')),
-          TvChoice(value: _Action.enter, label: i18n('multiview_enter_room')),
+            TvMultiviewActionItem(value: _Action.record, label: i18n('tv_multiview_record'), icon: TvIcons.replay),
+          TvMultiviewActionItem(value: _Action.zoom, label: i18n('tv_multiview_zoom'), icon: TvIcons.focusZoom),
+          TvMultiviewActionItem(value: _Action.enter, label: i18n('multiview_enter_room'), icon: TvIcons.modeLive),
           if (owner.overlayConfig.enabled || owner.layout == MultiviewLayout.focus)
-            TvChoice(
+            TvMultiviewActionItem(
               value: _Action.promote,
               label: i18n(owner.overlayConfig.enabled ? 'multiview_overlay_promote' : 'tv_multiview_promote'),
+              icon: AppIcons.layoutFocus,
             ),
-          TvChoice(value: _Action.clear, label: i18n('tv_multiview_clear')),
+          TvMultiviewActionItem(
+            value: _Action.clear,
+            label: i18n('tv_multiview_clear'),
+            icon: TvIcons.delete,
+            danger: true,
+          ),
         ],
       );
     } finally {
@@ -434,9 +435,9 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
           await _perform(owner.selectLine(owner.cells.indexOf(cell), selected));
         }
       case _Action.view:
-        await showMultiviewCellOptions(from, owner, at);
+        await showTvMultiviewCellOptions(from, owner, at, onOpenOverlay: () => _overlay(from));
       case _Action.record:
-        showRecordPanel(from, room: () => cell.room ?? room);
+        await showTvMultiviewRecordDialog(from, room: () => cell.room ?? room);
       case _Action.zoom:
         if (_fullRoute?.isActive == true) {
           _fullKey.currentState?.zoom(cell.id);
@@ -536,9 +537,9 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
     super.dispose();
   }
 
-  Widget _toolbar(BuildContext from) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
+  Widget _toolbar(BuildContext from, TvScale scale) => Wrap(
+    spacing: scale.px(8),
+    runSpacing: scale.px(8),
     children: [
       TvButton(
         key: const ValueKey('tv-multiview-layout'),
@@ -567,18 +568,7 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
       Semantics(
         button: true,
         label: i18n('tv_multiview_help'),
-        child: TvButton(
-          small: true,
-          label: '?',
-          onTap: () => unawaited(
-            showTvChoice<bool>(
-              from,
-              title: i18n('multiview_title'),
-              subtitle: i18n('tv_multiview_controls_hint'),
-              options: [TvChoice(value: true, label: i18n('confirm'))],
-            ),
-          ),
-        ),
+        child: TvButton(small: true, label: '?', onTap: () => unawaited(showTvMultiviewHelpDialog(from))),
       ),
       if (_failed)
         TvButton(
@@ -597,34 +587,44 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
         final palette = TvTheme.of(from);
         return AnimatedBuilder(
           animation: _controller,
-          builder: (context, _) => Padding(
-            padding: EdgeInsets.all(scale.px(24)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Text(i18n('multiview_title'), style: scale.font(20, color: palette.text)),
-                    SizedBox(width: scale.px(16)),
-                    Expanded(child: _toolbar(from)),
-                  ],
+          builder: (context, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    i18n('multiview_title'),
+                    style: scale.font(TvTextSize.heading, weight: FontWeight.w600, color: palette.text),
+                  ),
+                  SizedBox(width: scale.px(16)),
+                  Expanded(child: _toolbar(from, scale)),
+                ],
+              ),
+              if (_failed)
+                Padding(
+                  padding: EdgeInsets.only(top: scale.px(6)),
+                  child: Text(
+                    i18n('tv_multiview_init_failed'),
+                    style: scale.font(TvTextSize.small, color: palette.danger),
+                  ),
                 ),
-                if (_failed)
-                  Text(i18n('tv_multiview_init_failed'), style: scale.font(TvTextSize.small, color: palette.danger)),
-                if (_preparing) const LinearProgressIndicator(),
-                SizedBox(height: scale.px(8)),
-                Expanded(
-                  child: _fullRoute != null
-                      ? const SizedBox.shrink()
-                      : TvMultiviewCanvas(
-                          controller: _controller,
-                          cellKeys: _cellKeys,
-                          focusNodes: _focusNodes,
-                          onOpen: (context, index) => unawaited(_actions(context, index)),
-                        ),
+              if (_preparing)
+                Padding(
+                  padding: EdgeInsets.only(top: scale.px(6)),
+                  child: const LinearProgressIndicator(),
                 ),
-              ],
-            ),
+              SizedBox(height: scale.px(10)),
+              Expanded(
+                child: _fullRoute != null
+                    ? const SizedBox.shrink()
+                    : TvMultiviewCanvas(
+                        controller: _controller,
+                        cellKeys: _cellKeys,
+                        focusNodes: _focusNodes,
+                        onOpen: (context, index) => unawaited(_actions(context, index)),
+                      ),
+              ),
+            ],
           ),
         );
       },
@@ -715,12 +715,17 @@ class _FullState extends State<_FullView> {
             children: [
               if (_controls)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  padding: EdgeInsets.fromLTRB(
+                    TvScale.of(context).px(TvOverscan.horizontal),
+                    TvScale.of(context).px(TvOverscan.vertical),
+                    TvScale.of(context).px(TvOverscan.horizontal),
+                    TvScale.of(context).px(8),
+                  ),
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                      spacing: TvScale.of(context).px(8),
+                      runSpacing: TvScale.of(context).px(8),
                       children: [
                         TvButton(
                           label: i18n(_zoomed == null ? 'back' : 'tv_multiview_unzoom'),
@@ -745,7 +750,7 @@ class _FullState extends State<_FullView> {
                           onTap: () => unawaited(widget.host._overlay(context)),
                         ),
                         TvButton(
-                          label: i18n('multiview_danmaku_scope'),
+                          label: i18n('danmaku'),
                           small: true,
                           onTap: () => unawaited(widget.host._chat(context)),
                         ),

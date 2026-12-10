@@ -21,10 +21,13 @@ import 'package:pure_live/routes/route_path.dart';
 /// accounts, which are a different thing.
 class AuthPage extends StatelessWidget {
   /// Creates the page for [route].
-  const new({required this.route, super.key});
+  const new({required this.route, this.onBack, super.key});
 
   /// The path and arguments the page was opened with.
   final RouteArgs route;
+
+  /// Optional back handler when embedded inside a narrow Settings pane.
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -34,10 +37,7 @@ class AuthPage extends StatelessWidget {
       Container(
         key: const ValueKey('auth-retired'),
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: scheme.primary.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(20),
-        ),
+        decoration: BoxDecoration(color: scheme.primary.withValues(alpha: 0.05), borderRadius: AppRadii.card),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -104,7 +104,7 @@ class AuthPage extends StatelessWidget {
       ),
     ];
     return Scaffold(
-      appBar: settingsPageAppBar(context, title: i18n('auth_title')),
+      appBar: settingsPageAppBar(context, title: i18n('auth_title'), onBack: onBack),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [

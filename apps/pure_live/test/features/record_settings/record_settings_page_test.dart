@@ -130,14 +130,18 @@ bool _greyed(WidgetTester tester, String title) => find
     .isNotEmpty;
 
 void main() {
-  testWidgets('issue 133: populated recording settings align with an embedded settings column', (tester) async {
+  testWidgets('issue 133: populated recording settings align with an embedded centered 820px settings column', (
+    tester,
+  ) async {
     await _pump(tester, size: const Size(1280, 900), embedded: true);
     final group = find.byType(SettingsGroup).first;
-    expect(tester.getRect(group).left, 24);
-    expect(tester.getRect(group).width, readableContentMaxWidth);
+    final rect = tester.getRect(group);
+    expect(rect.width, readableContentMaxWidth);
+    expect((rect.left - (1280 - rect.right)).abs(), lessThan(1), reason: 'centered 820px track (Wave 3 ST-012)');
     expect(
       tester.widget<Text>(find.descendant(of: find.byType(AppBar), matching: find.byType(Text)).first).style?.fontSize,
-      closeTo(16.2, 1e-9),
+      18,
+      reason: 'canonical 18px AppBar heading (Wave 3 ST-013)',
     );
     expect(tester.takeException(), isNull);
   });
@@ -158,12 +162,29 @@ void main() {
     expect(recordQueueMeaning(8192), '极致性能 (适用于 4K 录制/高负载环境)');
   });
 
-  testWidgets('phone: five groups, every row of 3.x in order, values on the right with their meaning', (tester) async {
+  testWidgets('phone: basic groups visible upfront, collapsible advanced reveals remaining groups and rows', (
+    tester,
+  ) async {
     tester.view
       ..physicalSize = const Size(393, 3600)
       ..devicePixelRatio = 1;
     await _pump(tester, size: const Size(393, 3600));
     expect(find.text('录制设置'), findsOneWidget);
+    // Basic tier is immediately visible; advanced groups start collapsed (Wave 3 D4).
+    expect(find.text('基础配置'), findsOneWidget);
+    expect(find.text('录制文件'), findsOneWidget);
+    expect(find.text('录制性能与画质'), findsNothing);
+    expect(find.text('自动重连'), findsNothing);
+    expect(find.text('开播检测'), findsNothing);
+
+    // Wave 3 ST-167 & ST-168: used space has trailing recount icon; clear row is red without chevron.
+    expect(find.descendant(of: _row('已占用'), matching: find.byIcon(AppIcons.settingsRecount)), findsOneWidget);
+    final clearRow = tester.widget<SettingsRow>(find.byKey(const ValueKey('record-clear')));
+    expect(clearRow.destructive, isTrue);
+    expect(clearRow.titleColor, Theme.of(tester.element(find.byKey(const ValueKey('record-clear')))).colorScheme.error);
+    expect(find.descendant(of: _row('清空录制文件目录'), matching: find.byIcon(AppIcons.navigate)), findsNothing);
+
+    await _tap(tester, find.byKey(const ValueKey('record-advanced-toggle')));
     final groups = ['基础配置', '录制文件', '录制性能与画质', '自动重连', '开播检测'];
     final rows = [
       '默认录制清晰度',
@@ -273,6 +294,7 @@ void main() {
     final harness = await _pump(
       tester,
       size: const Size(393, 3600),
+      arguments: recordSettingsAdvancedArg,
       legacy: {'segmentTime': 330, 'maxTaskCount': 5, 'recorder_rw_timeout': 30},
     );
     expect(find.text('5.5 分钟'), findsOneWidget, reason: 'a 3.x value between minutes keeps its half (c11)');
@@ -313,7 +335,7 @@ void main() {
   });
 
   testWidgets('the most recordings at once: − and + on the row, 1 to 10, saved at once (c9)', (tester) async {
-    final harness = await _pump(tester);
+    final harness = await _pump(tester, arguments: recordSettingsAdvancedArg);
     final plus = find.byKey(const ValueKey('record-max-tasks-increase'));
     final minus = find.byKey(const ValueKey('record-max-tasks-decrease'));
     await tester.ensureVisible(plus);
@@ -349,12 +371,13 @@ void main() {
     expect((frame()! as BoxDecoration).border, isNull);
   });
 
-  testWidgets('choice dialogs: the current one in the primary colour with a tick, a tap saves and closes (c13)', (
+  testWidgets('choice dialogs: current option ticked, cancel button shown, tap saves and closes (Wave 3 ST-182)', (
     tester,
   ) async {
-    final harness = await _pump(tester);
+    final harness = await _pump(tester, arguments: recordSettingsAdvancedArg);
     await _tap(tester, find.text('录制读写超时'));
     expect(find.byType(Radio<int>), findsNothing);
+    expect(find.text('取消'), findsOneWidget, reason: 'explicit cancel button footer');
     expect(find.text('15 秒'), findsNWidgets(2));
     final current = find.byKey(const ValueKey('record-option-15'));
     expect(find.descendant(of: current, matching: find.byIcon(AppIcons.selected)), findsOneWidget);
@@ -387,6 +410,13 @@ void main() {
     await _tap(tester, find.text('总大小上限'));
     expect(find.text('录制文件总大小上限 (MB)'), findsOneWidget);
     expect(find.text('超过时自动删除最早的录像。正在录的文件不会被删。'), findsOneWidget);
+    // Quick-pick preset chips (Wave 3 ST-183).
+    expect(find.byKey(const ValueKey('record-cache-limit-preset-5120')), findsOneWidget);
+    await _tap(tester, find.byKey(const ValueKey('record-cache-limit-preset-5120')));
+    expect(harness.settings.maxCacheMB, 5120);
+    expect(find.text('5120 MB'), findsOneWidget);
+
+    await _tap(tester, find.text('总大小上限'));
     await tester.enterText(find.byKey(const ValueKey('record-cache-limit-input')), '0');
     await tester.pump();
     expect(find.text('请输入大于零的整数'), findsOneWidget);
@@ -452,21 +482,20 @@ void main() {
     expect(harness.settings.savePath, harness.folder.path);
   });
 
-  testWidgets('landscape phone: one column at most 720 wide, centred; the short window gets a 48 bar', (tester) async {
+  testWidgets('landscape phone: one column at most 820 wide, centred; the short window gets a 48 bar', (tester) async {
     await _pump(tester, size: const Size(852, 393));
     final card = tester.getRect(_row('默认录制清晰度'));
-    expect(card.width, lessThanOrEqualTo(720));
+    expect(card.width, lessThanOrEqualTo(readableContentMaxWidth));
     expect((card.left - (852 - card.right)).abs(), lessThan(1), reason: 'centred');
     expect(tester.getSize(find.byType(AppBar)).height, 48);
   });
 
-  testWidgets('wide: one column 720 wide, centred, the title at the start (3.x)', (tester) async {
+  testWidgets('wide: one column 820 wide, centred, the title at the start', (tester) async {
     await _pump(tester, size: const Size(1280, 800));
     final card = tester.getRect(_row('默认录制清晰度'));
-    expect(card.width, 720);
+    expect(card.width, readableContentMaxWidth);
     expect((card.left - (1280 - card.right)).abs(), lessThan(1));
     expect(tester.getSize(find.byType(AppBar)).height, kToolbarHeight);
-    // 3.x's main.dart replaced the centred app bar theme: the start on Android.
     expect(tester.getTopLeft(find.text('录制设置')).dx, lessThan(80));
   });
 }

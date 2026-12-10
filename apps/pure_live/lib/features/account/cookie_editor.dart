@@ -38,11 +38,12 @@ final class CookieInput {
 /// the primary colour when focused, red with an error.
 InputDecoration accountFieldDecoration(ThemeData theme, {String? hint, String? error}) {
   OutlineInputBorder border(Color color, [double width = 1]) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(12),
+    borderRadius: AppRadii.input,
     borderSide: BorderSide(color: color, width: width),
   );
   return InputDecoration(
     hintText: hint,
+    hintMaxLines: 2,
     errorText: error,
     errorMaxLines: 3,
     hintStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6)),
@@ -124,10 +125,12 @@ class CookieEditorScaffold extends StatefulWidget {
     this.extraInputs = const [],
     this.extra = const [],
     this.banner,
+    this.modeSwitcher,
     this.accounts,
     this.storedRevision = 0,
     this.verifiesOnSave = false,
     this.onWebLogin,
+    this.onBack,
     super.key,
   });
 
@@ -166,6 +169,9 @@ class CookieEditorScaffold extends StatefulWidget {
   /// A notice above the status card.
   final Widget? banner;
 
+  /// Optional login-mode segmented control (e.g. Bilibili QR / Cookie toggle).
+  final Widget? modeSwitcher;
+
   /// The remembered sign-ins under the status card (Bilibili, K01.2).
   final Widget? accounts;
 
@@ -179,6 +185,9 @@ class CookieEditorScaffold extends StatefulWidget {
   /// Opens the platform's own sign-in page (K01.3); the cookies it brings
   /// back are saved as a pasted cookie. Null: no such page here.
   final Future<String?> Function()? onWebLogin;
+
+  /// Returns to the settings overview in the narrow form of an embedded page.
+  final VoidCallback? onBack;
 
   @override
   State<CookieEditorScaffold> createState() => _CookieEditorScaffoldState();
@@ -353,7 +362,7 @@ class _CookieEditorScaffoldState extends State<CookieEditorScaffold> {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         foregroundColor: scheme.onSurface,
         side: BorderSide(color: scheme.outlineVariant),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
         textStyle: context.textStyles.t14,
       ),
       icon: Icon(icon, size: 18),
@@ -362,6 +371,7 @@ class _CookieEditorScaffoldState extends State<CookieEditorScaffold> {
     final saving = widget.verifiesOnSave ? i18n('account_saving_verifying') : i18n('save');
     final children = <Widget>[
       if (widget.banner case final banner?) ...[banner, const SizedBox(height: 12)],
+      if (widget.modeSwitcher case final switcher?) ...[switcher, const SizedBox(height: 12)],
       AccountStatusCard(
         platformId: platform.id,
         name: platform.name,
@@ -376,7 +386,7 @@ class _CookieEditorScaffoldState extends State<CookieEditorScaffold> {
           onPressed: _busy ? null : () => unawaited(_webLogin()),
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
             textStyle: context.textStyles.t14.emphasis,
           ),
           icon: const Icon(AppIcons.webLogin, size: 20),
@@ -430,7 +440,7 @@ class _CookieEditorScaffoldState extends State<CookieEditorScaffold> {
                   onPressed: _busy || !_dirty ? null : _save,
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
                     textStyle: context.textStyles.t14.emphasis,
                   ),
                   icon: _busy
@@ -458,7 +468,7 @@ class _CookieEditorScaffoldState extends State<CookieEditorScaffold> {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               foregroundColor: scheme.error,
               side: BorderSide(color: scheme.error.withValues(alpha: 0.5)),
-              shape: const StadiumBorder(),
+              shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
               textStyle: context.textStyles.t14.emphasis,
             ),
             icon: const Icon(AppIcons.signOut, size: 18),
@@ -485,7 +495,11 @@ class _CookieEditorScaffoldState extends State<CookieEditorScaffold> {
           const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () => unawaited(_save()),
         },
         child: Scaffold(
-          appBar: AppBar(title: Text(i18n('account_editor_title', args: {'name': platform.name}))),
+          appBar: settingsPageAppBar(
+            context,
+            title: i18n('account_editor_title', args: {'name': platform.name}),
+            onBack: widget.onBack,
+          ),
           body: SafeArea(
             top: false,
             child: LayoutBuilder(
