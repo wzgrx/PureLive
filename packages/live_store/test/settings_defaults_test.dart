@@ -347,6 +347,7 @@ const Map<String, Object> newInV4 = {
   'livePlayChatCollapsed': false, // A07.5
   'livePlayWideFooter': true, // A07.44: 5.6.3's bar under the picture stays the default
   'livePlayPickersInVideo': false, // A07.46: the pickers stay above the chat by default
+  'livePlayDesktopSplitPickers': false, // v6.0 Wave 2: merged quality/line pill by default; desktop opt-in split
   'livePlayLongPressSwitchRoom': false, // Opt-in room switch gesture
   'livePlayRightEdgeSwitchRoom': false, // V02.96: explicit edge gesture
   'livePlayRewind': false, // Opt-in live back buffer

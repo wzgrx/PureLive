@@ -383,6 +383,9 @@ abstract final class Settings {
   /// Keep the quality and line pickers in the player's control bar outside the fullscreen too, rather than above.
   static const BoolSetting livePlayPickersInVideo = _PlayerSettings.livePlayPickersInVideo;
 
+  /// Split the merged quality and line pill into two separate buttons on wide desktop viewports (≥1000 px).
+  static const BoolSetting livePlayDesktopSplitPickers = _PlayerSettings.livePlayDesktopSplitPickers;
+
   /// Enables disk-backed history on the next single-room live open.
   static const BoolSetting livePlayRewind = _PlayerSettings.livePlayRewind;
 

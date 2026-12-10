@@ -207,12 +207,14 @@ void main() {
     // Compact portrait has one topic; presenter/platform/area stay in its secondary line.
     expect(find.text('主播 · 哔哩哔哩 · 英雄联盟'), findsOneWidget);
     expect(find.text('今晚开黑'), findsOneWidget);
-    // U.2a change 7: the figure is an icon and the number; its name is the
-    // tooltip (3.x wrote "热度 12.0万").
+    // U.2a change 7 + v6.0 RM-010: compact audience figure stays in the
+    // canonical header; merged quality·line pill lives in the dark video bar.
     expect(find.text('12.0万'), findsOneWidget);
     expect(find.byTooltip('热度'), findsOneWidget);
-    expect(find.text('原画'), findsOneWidget);
-    expect(find.text('线路1'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('live-play-quality')), matching: find.textContaining('原画')),
+      findsOneWidget,
+    );
     expect(find.text('弹幕列表'), findsOneWidget);
     expect(danmaku.connects, ['args-6']);
 
@@ -238,12 +240,11 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump();
     expect((await tester.runAsync(services.store.follows.all))!.single.title, '今晚开黑');
-    // U.2a change 12: "✓ 已关注" instead of 3.x's filled heart.
+    // v6.0 RM-049: unified FollowPill grammar across bar/details/video.
     final followed = find.byKey(const ValueKey('live-play-follow'));
-    expect(tester.widget<IconButton>(followed).tooltip, '已关注');
     expect(tester.getSize(followed).width, greaterThanOrEqualTo(48));
     expect(tester.getSize(followed).height, greaterThanOrEqualTo(48));
-    expect(find.byIcon(AppIcons.followed), findsOneWidget);
+    expect(find.descendant(of: followed, matching: find.byIcon(AppIcons.followedHeart)), findsOneWidget);
 
     // U.2n c8 (B-15): a small menu under the button says who and offers
     // "取消关注" in red; no centred dialog.
@@ -297,10 +298,13 @@ void main() {
     await _close(tester, services);
   });
 
-  testWidgets('block list: a word added in the tab is stored', (tester) async {
+  testWidgets('block list: a word added in the danmaku & filter drawer is stored', (tester) async {
     final services = await _pump(tester, site: FakeSite(liveRoom()), danmaku: FakeDanmaku());
     AppNavigator.toast = (_) {};
-    await tester.tap(find.text('屏蔽管理'));
+    // v6.0 RM-057/068: 2-Tab ChatPanel opens 3-Tab Danmaku & Filter drawer via ⚙.
+    await tester.tap(find.byKey(const ValueKey('chat-panel-danmaku-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('danmaku-tab-filter')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('live-play-block-input')), '剧透');
     await tester.tap(find.byKey(const ValueKey('live-play-block-add')));

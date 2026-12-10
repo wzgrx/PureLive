@@ -206,15 +206,11 @@ bool castSupported(TargetPlatform platform) => platform == TargetPlatform.androi
 bool roomHasReplayCatalog(String platform) =>
     const {SiteIds.huya, SiteIds.douyu, SiteIds.bilibili, SiteIds.soop, SiteIds.chzzk}.contains(platform);
 
-/// The groups of the room menu (U.2f M1): watching, passing the room on,
-/// then the local interaction (3.x's last entry, U.2k), only while [local]
-/// (the `localInteraction.enabled` setting) is on; an empty group is left
-/// out.
-///
-/// Cast only where [cast] ([castSupported]); the new window only with
-/// [newWindow] (`DesktopWindow.offersNewWindow`: a desktop shell that opens
-/// windows and the setting "新建独立播放窗口" on, A16.1 c12). The menu on the picture leaves out what its bars already show
-/// ([onBars], docs/A-界面设计/A07-直播间界面/A07.13-切换直播间面板 c12).
+/// The 4 semantic groups of the room menu (PureLive v6.0 Sheet 05 & 16):
+/// 0. 画面与播放 (Display & playback): videoFit, orientation, volume, timer
+/// 1. 互动与记录 (Interact & record): record, captureFrame, switchRoom, replayArchive
+/// 2. 投屏与外链 (Cast & links): cast, streamLink, localPlayer, playbackInfo, share, external, newWindow
+/// 3. 本地互动 (Local interaction): localInteraction
 List<List<RoomMenuEntry>> roomMenuGroups({
   required bool iptv,
   required bool newWindow,
@@ -228,15 +224,12 @@ List<List<RoomMenuEntry>> roomMenuGroups({
   Set<RoomMenuEntry> onBars = const {},
 }) => [
   for (final group in [
+    [RoomMenuEntry.videoFit, if (orientation) RoomMenuEntry.orientation, RoomMenuEntry.volume, RoomMenuEntry.timer],
     [
       if (record) RoomMenuEntry.record,
-      if (orientation) RoomMenuEntry.orientation,
-      RoomMenuEntry.switchRoom,
-      RoomMenuEntry.timer,
-      RoomMenuEntry.volume,
-      RoomMenuEntry.videoFit,
-      RoomMenuEntry.captureFrame,
       if (huya || replay) RoomMenuEntry.replayArchive,
+      RoomMenuEntry.switchRoom,
+      RoomMenuEntry.captureFrame,
     ],
     [
       if (cast) RoomMenuEntry.cast,
@@ -256,22 +249,41 @@ List<List<RoomMenuEntry>> roomMenuGroups({
     ],
 ];
 
-/// The room menu's entries the fullscreen bars already show (U.2m c12,
-/// audit A-08): the landscape top bar's ⇄ and cast and its bottom bar's
-/// fit; the portrait fullscreen's ⇄ and cast (its bottom bar has the
-/// portrait picture mode, not the fit). Cast only where [cast]. None for
-/// the bars of the room page (the menu in the app bar keeps every entry).
+/// Localized heading for one of the 4 canonical room menu groups (Sheet 05/16).
+String roomMenuGroupTitle(int groupIndex) => i18n(switch (groupIndex) {
+  0 => 'room_menu_group_playback',
+  1 => 'room_menu_group_interact_record',
+  2 => 'room_menu_group_cast_external',
+  _ => 'room_menu_group_local',
+});
+
+/// Returns the canonical group index (0..3) of [entry].
+int roomMenuGroupOf(RoomMenuEntry entry) => switch (entry) {
+  RoomMenuEntry.videoFit || RoomMenuEntry.orientation || RoomMenuEntry.volume || RoomMenuEntry.timer => 0,
+  RoomMenuEntry.record || RoomMenuEntry.captureFrame || RoomMenuEntry.switchRoom || RoomMenuEntry.replayArchive => 1,
+  RoomMenuEntry.cast ||
+  RoomMenuEntry.streamLink ||
+  RoomMenuEntry.localPlayer ||
+  RoomMenuEntry.playbackInfo ||
+  RoomMenuEntry.share ||
+  RoomMenuEntry.external ||
+  RoomMenuEntry.newWindow => 2,
+  RoomMenuEntry.localInteraction => 3,
+};
+
+/// The room menu's entries the fullscreen bars already show (v6.0 Sheet 22):
+/// Landscape-FS keeps SwitchRoom on the top bar (and Cast only on ≥1024 px
+/// wide screens); VideoFit & Orientation live inline inside RoomMenuPanel,
+/// and Portrait-FS single top row leaves SwitchRoom inside RoomMenuPanel.
 Set<RoomMenuEntry> menuEntriesOnBars({required bool landscape, required bool cast}) => {
-  RoomMenuEntry.switchRoom,
-  if (cast) RoomMenuEntry.cast,
-  if (landscape) RoomMenuEntry.videoFit,
+  if (landscape) RoomMenuEntry.switchRoom,
+  if (landscape && cast) RoomMenuEntry.cast,
 };
 
 /// One row of the room menu as the small menu and the panel show it.
 typedef RoomMenuItem = ({RoomMenuEntry entry, IconData icon, String label, String? description, bool enabled});
 
-/// Whether [entry] opens a panel of its own in the room: the panel's row
-/// ends in › (docs/A-界面设计/A07-直播间界面/A07.23-横屏右上角菜单升级).
+/// Whether [entry] opens a panel of its own in the room.
 bool roomMenuOpensPanel(RoomMenuEntry entry) => switch (entry) {
   RoomMenuEntry.record ||
   RoomMenuEntry.switchRoom ||
@@ -290,6 +302,15 @@ bool roomMenuOpensPanel(RoomMenuEntry entry) => switch (entry) {
   RoomMenuEntry.external ||
   RoomMenuEntry.newWindow => false,
 };
+
+/// Whether [entry] navigates to a sub-panel, modal, or external route and
+/// should display a trailing `>` disclosure chevron (RM-042).
+bool roomMenuShowsChevron(RoomMenuEntry entry) =>
+    roomMenuOpensPanel(entry) ||
+    entry == RoomMenuEntry.replayArchive ||
+    entry == RoomMenuEntry.localPlayer ||
+    entry == RoomMenuEntry.external ||
+    entry == RoomMenuEntry.newWindow;
 
 /// The room menu's rows for [controller] now, in their groups
 /// ([roomMenuGroups]; an empty group is left out): 3.x's icons, the sleep
@@ -335,7 +356,8 @@ List<List<RoomMenuItem>> roomMenuItems(
       ),
       RoomMenuEntry.cast => (AppIcons.cast, i18n('cast_screen'), null),
       RoomMenuEntry.streamLink => (AppIcons.streamLink, i18n('toolbox_get_direct_link'), null),
-      RoomMenuEntry.localPlayer => (AppIcons.openExternal, i18n('external_player_open'), null),
+      // RM-045: distinct play_circle icon for local player (never duplicate external_link).
+      RoomMenuEntry.localPlayer => (AppIcons.enterRoom, i18n('external_player_open'), null),
       RoomMenuEntry.playbackInfo => (AppIcons.playbackInfo, i18n('playback_info'), null),
       RoomMenuEntry.share => (AppIcons.share, i18n('share'), null),
       RoomMenuEntry.external => (
@@ -537,6 +559,7 @@ class RoomMenuButton extends ConsumerWidget {
         key: const ValueKey('live-play-menu'),
         tooltip: i18n('menu'),
         icon: icon,
+        onVideo: onVideo,
         onMenu: onMenu,
         onSelected: (entry) => unawaited(run(anchor, ref, controller, entry, orientation: orientation)),
         // Read when the menu opens: the bar does not rebuild for the room's

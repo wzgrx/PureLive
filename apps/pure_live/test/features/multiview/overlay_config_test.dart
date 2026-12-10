@@ -25,15 +25,25 @@ void main() {
         shape: MultiviewOverlayShape.circle,
         borderEnabled: true,
         borderArgb: 0xffabcdef,
+        opacity: 0.75,
+        showBadge: false,
       ),
     );
     expect(MultiviewOverlayConfig.fromJson(config.toJson()), config);
+    final defaults = const MultiviewOverlayStyle().toJson();
+    expect(defaults.containsKey('opacity'), isFalse);
+    expect(defaults.containsKey('showBadge'), isFalse);
+    expect(MultiviewOverlayStyle.fromJson(defaults), const MultiviewOverlayStyle());
     final invalid = config.toJson();
     invalid['sharedStyle'] = {...config.sharedStyle.toJson(), 'scale': double.nan};
     expect(MultiviewOverlayConfig.fromJson(invalid), isNull);
     invalid['sharedStyle'] = {...config.sharedStyle.toJson(), 'borderArgb': 1.5};
     expect(MultiviewOverlayConfig.fromJson(invalid), isNull);
     invalid['sharedStyle'] = {...config.sharedStyle.toJson(), 'shape': 'future'};
+    expect(MultiviewOverlayConfig.fromJson(invalid), isNull);
+    invalid['sharedStyle'] = {...config.sharedStyle.toJson(), 'opacity': 0.1};
+    expect(MultiviewOverlayConfig.fromJson(invalid), isNull);
+    invalid['sharedStyle'] = {...config.sharedStyle.toJson(), 'showBadge': 'yes'};
     expect(MultiviewOverlayConfig.fromJson(invalid), isNull);
   });
   test('duplicate anchors and bindings cannot silently hide a playing auxiliary', () {

@@ -63,6 +63,7 @@ class DanmakuOverlay extends StatefulWidget {
     this.held = false,
     this.emotes = EmoteTable.empty,
     this.giftClearance = EdgeInsets.zero,
+    this.topClearance = 0,
     this.markedUserColor,
     super.key,
   });
@@ -110,6 +111,9 @@ class DanmakuOverlay extends StatefulWidget {
   /// the controls over this picture, A08.12): it takes only the lanes in
   /// between, and stands below the top one; all lanes when none is left.
   final EdgeInsets giftClearance;
+
+  /// Safe area kept clear of top-bar controls when controls are shown (RM-088).
+  final double topClearance;
 
   /// Optional cached sender lookup for new incoming messages. It decorates
   /// presentation without changing message identity, moderation or copying.
@@ -379,7 +383,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     // A new look lays the lanes out differently: the index says where each
     // lane's last message is, so it is taken again for the messages that
     // come next. The ones on screen keep their place and speed (c2).
-    if (oldWidget.look != widget.look) _lanesStale = true;
+    if (oldWidget.look != widget.look || oldWidget.topClearance != widget.topClearance) _lanesStale = true;
     if (oldWidget.look != widget.look) {
       bool enabled(LiveMessagePlacement placement) => switch (placement) {
         LiveMessagePlacement.scroll => widget.look.scrollEnabled,

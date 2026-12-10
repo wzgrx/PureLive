@@ -234,7 +234,7 @@ void main() {
       await tester.tap(_key('live-play-menu'));
       await tester.pumpAndSettle();
       expect(_key('room-menu-localInteraction'), findsNothing);
-      expect(find.byType(PopupMenuDivider), findsOneWidget, reason: 'two groups, no third');
+      expect(find.byType(PopupMenuDivider), findsNWidgets(2), reason: 'Wave 2 3-group room menu without local entry');
       await closeLocalRoom(tester, room);
     });
 
@@ -397,7 +397,7 @@ void main() {
         ],
       );
       final previewTop = tester.getTopLeft(_key('local-style-preview')).dy;
-      await tester.drag(_key('local-style-controls'), const Offset(0, -900));
+      await tester.drag(_key('local-style-controls'), const Offset(0, -1400));
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(_key('local-style-preview')).dy, previewTop, reason: 'the preview does not scroll away');
       // Default: the outline on, the shadow off, scrolling.
@@ -421,9 +421,19 @@ void main() {
       expect(tester.widget<Slider>(_key('local-style-slider-shadowBlur')).onChanged, isNull);
       expect(_key('local-style-fixed-condition'), findsOneWidget);
       expect(tester.widget<Slider>(_key('local-style-slider-fixedDuration')).onChanged, isNull);
-      await tester.ensureVisible(_key('local-style-shadow'));
+      await tester.scrollUntilVisible(
+        _key('local-style-shadow'),
+        -200,
+        scrollable: find.descendant(of: _key('local-style-controls'), matching: find.byType(Scrollable)),
+      );
       await tester.pumpAndSettle();
       await tester.tap(_key('local-style-shadow'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        _key('local-style-slider-shadowBlur'),
+        200,
+        scrollable: find.descendant(of: _key('local-style-controls'), matching: find.byType(Scrollable)),
+      );
       await tester.pumpAndSettle();
       expect(tester.widget<Slider>(_key('local-style-slider-shadowBlur')).onChanged, isNotNull);
       final local = _session(tester).interaction;
@@ -458,8 +468,8 @@ void main() {
       expect(bar.left, greaterThan(800), reason: 'in the chat column');
       await _openPanel(tester);
       final panel = tester.getRect(_key('local-interaction-panel'));
-      // The full height under the app bar, over the chat column.
-      expect((panel.width, panel.right, panel.top, panel.bottom), (roomSidePanelWidth, 1280.0, kToolbarHeight, 800.0));
+      // The full height under the app bar, matching the right chat column cleanly (RM-004).
+      expect((panel.width, panel.right, panel.top, panel.bottom), (bar.width, 1280.0, kToolbarHeight, 800.0));
       await closeLocalRoom(tester, room);
     });
 
@@ -584,7 +594,7 @@ void main() {
           'local-settings-style',
         ],
       );
-      expect(find.byType(ChoiceChip).evaluate().length, greaterThanOrEqualTo(34 + 4));
+      expect(find.byWidgetPredicate((w) => w is ChoiceChip).evaluate().length, greaterThanOrEqualTo(34 + 4));
       await tester.tap(_key('local-pack-douyu'));
       await tester.pump();
       expect(

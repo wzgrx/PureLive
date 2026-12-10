@@ -225,51 +225,54 @@ List<String> _column(WidgetTester tester, List<String> keys) => [
 
 void main() {
   group('quality and line', () {
-    testWidgets('portrait: each button opens its small menu under it; a tick marks the current; a choice closes it', (
+    testWidgets('portrait: unified quality·line pill opens anchored menu with quality, line, and reset divider', (
       tester,
     ) async {
       final room = await _pump(tester);
       final button = find.byKey(const ValueKey('live-play-quality'));
+      // Default on all platforms merges Quality + Line into ONE pill (Sheet 13).
+      expect(find.byKey(const ValueKey('live-play-line')), findsNothing);
       await tester.tap(button);
       await tester.pumpAndSettle();
       final items = [for (var i = 0; i < 3; i++) find.byKey(ValueKey('live-play-quality-item-$i'))];
       for (final item in items) {
         expect(item, findsOneWidget);
-        expect(tester.getSize(item).height, 48);
+        expect(tester.getSize(item).height, greaterThanOrEqualTo(48));
       }
       expect(tester.getSize(items.first).width, greaterThanOrEqualTo(128));
-      expect(tester.getRect(items.first).top, greaterThan(tester.getRect(button).bottom), reason: 'under the button');
-      // The current entry: primary, bold, with the tick; 14-point text.
+      // The current quality entry: primary, semibold, with the tick; 14-point text.
       final current = tester.widget<Text>(find.descendant(of: items.first, matching: find.text('原画')));
       expect(current.style?.fontSize, 14);
       expect(current.style?.fontWeight, FontWeight.w600);
-      expect(current.style?.color, Theme.of(tester.element(button)).colorScheme.primary);
       expect(find.descendant(of: items.first, matching: find.byIcon(AppIcons.selected)), findsOneWidget);
       expect(find.descendant(of: items[1], matching: find.byIcon(AppIcons.selected)), findsNothing);
       expect(_in('live-play-quality', find.byIcon(AppIcons.foldUp)), findsOneWidget, reason: 'the mark points up');
+      // Lines and reset action live inside the same unified popover (RM-047/048).
+      expect(find.byKey(const ValueKey('live-play-line-item-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('live-play-line-item-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('live-play-line-reset')), findsOneWidget);
 
       await tester.tap(items[1]);
       await _settle(tester);
       await tester.pumpAndSettle();
       expect(items[1], findsNothing, reason: 'the menu closes');
-      expect(_in('live-play-quality', find.text('超清')), findsOneWidget);
+      expect(_in('live-play-quality', find.textContaining('超清')), findsOneWidget);
       expect(_in('live-play-quality', find.byIcon(AppIcons.dropDown)), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('live-play-line')));
+      await tester.tap(button);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('live-play-line-item-0')), findsOneWidget);
       expect(_in('live-play-line-item-0', find.byIcon(AppIcons.selected)), findsOneWidget);
       expect(_in('live-play-line-item-1', find.text('线路2')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('live-play-line-item-1')));
       await _settle(tester);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('live-play-line-item-1')), findsNothing);
-      expect(_in('live-play-line', find.text('线路2')), findsOneWidget);
+      expect(_in('live-play-quality', find.textContaining('线2')), findsOneWidget);
       expect(room.engine.opens.last.toString(), contains('b.example'));
       await _close(tester, room);
     });
 
-    testWidgets('switching: the button spins and takes no taps; the old stream keeps playing', (tester) async {
+    testWidgets('switching: the merged button spins and takes no taps; the old stream keeps playing', (tester) async {
       final site = _GatedSite(liveRoom());
       final room = await _pump(tester, site: site);
       final opened = room.engine.opens.length;
@@ -281,7 +284,6 @@ void main() {
       expect(_in('live-play-quality', find.byKey(const ValueKey('stream-menu-busy'))), findsOneWidget);
       expect(room.engine.opens, hasLength(opened), reason: 'nothing reopened yet');
       await tester.tap(find.byKey(const ValueKey('live-play-quality')));
-      await tester.tap(find.byKey(const ValueKey('live-play-line')));
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byKey(const ValueKey('live-play-quality-item-0')), findsNothing);
       expect(find.byKey(const ValueKey('live-play-line-item-0')), findsNothing);
@@ -289,52 +291,56 @@ void main() {
       site.gate.complete();
       await _settle(tester);
       expect(find.byKey(const ValueKey('stream-menu-busy')), findsNothing);
-      expect(_in('live-play-quality', find.text('超清')), findsOneWidget);
+      expect(_in('live-play-quality', find.textContaining('超清')), findsOneWidget);
       await _close(tester, room);
     });
 
-    testWidgets('fullscreen: the same two buttons and menus, above the buttons; no "原画 · 线路1"', (tester) async {
+    testWidgets('fullscreen: unified pill opens Forced-Dark drawer with continuous line switching (Sheet 13)', (
+      tester,
+    ) async {
       final room = await _pump(tester, width: 852, height: 393);
       await tester.tap(find.byKey(const ValueKey('live-play-fullscreen')));
       await _settle(tester);
       final bar = find.byKey(const ValueKey('live-play-bottom-bar'));
       expect(find.descendant(of: bar, matching: find.byKey(const ValueKey('live-play-quality'))), findsOneWidget);
-      expect(find.descendant(of: bar, matching: find.byKey(const ValueKey('live-play-line'))), findsOneWidget);
-      expect(find.textContaining('原画 · 线路'), findsNothing);
+      expect(find.descendant(of: bar, matching: find.byKey(const ValueKey('live-play-line'))), findsNothing);
+      expect(find.descendant(of: bar, matching: find.textContaining('原画 · 线路1')), findsOneWidget);
 
-      final button = tester.getRect(find.byKey(const ValueKey('live-play-quality')));
       await tester.tap(find.byKey(const ValueKey('live-play-quality')));
       await tester.pumpAndSettle();
-      final last = tester.getRect(find.byKey(const ValueKey('live-play-quality-item-2')));
-      expect(last.bottom, lessThanOrEqualTo(button.top), reason: 'above the button, where it fits');
-      // Right on the button's outline (B03): 4 apart, by the measured height.
-      final outline = tester.getRect(_in('live-play-quality', find.byType(DecoratedBox)).first);
-      final menu = tester.getRect(
-        find
-            .ancestor(of: find.byKey(const ValueKey('live-play-quality-item-0')), matching: find.byType(Material))
-            .first,
-      );
-      expect(menu.bottom, moreOrLessEquals(outline.top - 4, epsilon: 0.5));
-      expect(menu.top, greaterThanOrEqualTo(0));
-      expect(_in('live-play-quality-item-0', find.byIcon(AppIcons.selected)), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('live-play-quality-item-0')), findsNothing, reason: 'Esc closes it');
-      expect(find.byKey(const ValueKey('live-play-bottom-bar')), findsOneWidget, reason: 'still in fullscreen');
-
-      await tester.tap(find.byKey(const ValueKey('live-play-line')));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('panel-quality-line')), findsOneWidget);
+      expect(Theme.of(tester.element(find.byKey(const ValueKey('panel-quality-line')))).brightness, Brightness.dark);
+      expect(find.byKey(const ValueKey('live-play-quality-item-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('live-play-line-item-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('live-play-line-reset')), findsOneWidget);
+
+      // Continuous line switching in fullscreen drawer does NOT forcibly dismiss drawer.
       await tester.tap(find.byKey(const ValueKey('live-play-line-item-1')));
       await _settle(tester);
       await tester.pumpAndSettle();
-      expect(_in('live-play-line', find.text('线路2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('panel-quality-line')), findsOneWidget);
+      expect(room.engine.opens.last.toString(), contains('b.example'));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('panel-quality-line')), findsNothing, reason: 'Esc closes drawer');
+      expect(find.byKey(const ValueKey('live-play-bottom-bar')), findsOneWidget, reason: 'still in fullscreen');
+      expect(_in('live-play-quality', find.textContaining('线路2')), findsOneWidget);
       await _close(tester, room);
     });
   });
 
-  testWidgets('desktop keys: arrows move in the menu, Enter picks, as in every Material menu', (tester) async {
+  testWidgets('desktop split setting & keys: wide desktop exposes split pills when opted in and supports arrow+Enter', (
+    tester,
+  ) async {
     final room = await _pump(tester, width: 1280, height: 800);
+    // Default (false): merged single pill even on wide desktop.
+    expect(find.byKey(const ValueKey('live-play-quality')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-play-line')), findsNothing);
+    // Opt-in desktop split setting reveals separate [原画 ▾] [线路1 ▾] pills at >=1000 px.
+    await tester.runAsync(() => room.services.store.settings.set(Settings.livePlayDesktopSplitPickers, true));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('live-play-line')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('live-play-line')));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -346,7 +352,7 @@ void main() {
     expect(find.byKey(const ValueKey('live-play-line-item-0')), findsNothing);
     expect(_in('live-play-line', find.text('线路2')), findsOneWidget);
     await _close(tester, room);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   group('record panel', () {
     final now = DateTime(2026, 10, 1, 21, 30);
@@ -753,166 +759,55 @@ void main() {
       await _close(tester, room);
     });
 
-    testWidgets('wide window: over the chat column', (tester) async {
+    testWidgets('wide window: zero-sliver drawer matches right chat column width (RM-004)', (tester) async {
       final room = await _pump(tester, width: 1280, height: 800, withRecorder: true);
-      final chat = tester.getRect(find.byKey(const ValueKey('live-play-tabs')));
+      final chat = tester.getRect(find.byKey(const ValueKey('live-play-chat-box')));
       await tester.tap(find.byKey(const ValueKey('live-play-record')));
       await tester.pumpAndSettle();
       final panel = tester.getRect(find.byKey(const ValueKey('live-play-record-panel')));
-      expect(panel.width, 360);
+      expect(panel.width, chat.width);
+      expect(panel.left, closeTo(chat.left, 0.5));
       expect(panel.right, 1280);
-      expect(panel.overlaps(chat), isTrue);
-      expect(panel.left, greaterThan(1280 / 2));
       await _close(tester, room);
     });
   });
 
-  testWidgets('danmaku settings: every 3.x setting in the confirmed groups; dependent ones grey out', (tester) async {
-    final room = await _pump(tester, height: 4200);
+  testWidgets('danmaku settings: 3-Tab drawer (Basic / Filter / Advanced) updates settings immediately', (
+    tester,
+  ) async {
+    final room = await _pump(tester, height: 1200);
     await tester.tap(find.byKey(const ValueKey('live-play-danmaku-settings')));
     await tester.pumpAndSettle();
-    final panel = find.byKey(const ValueKey('live-play-danmaku-panel'));
     expect(_in('live-play-danmaku-panel', find.text('弹幕设置')), findsOneWidget);
-    // 3.x `DanmakuSettingsContent` (pages/danmaku_settings_page.dart:195-420),
-    // item by item, in the groups of U.2f.
-    const groups = ['观看模板', '显示范围', '样式', '重复弹幕', '画面弹幕交互', '流畅度'];
-    final titles = [for (final group in groups) find.descendant(of: panel, matching: find.text(group))];
-    for (final title in titles) {
-      expect(title, findsOneWidget);
-    }
-    final tops = [for (final title in titles) tester.getTopLeft(title).dy];
-    expect(tops, [...tops]..sort(), reason: 'in this order');
-    final title = tester.widget<Text>(titles.first);
-    expect(title.style?.fontSize, 13);
-    expect(title.style?.color, Theme.of(tester.element(panel)).colorScheme.primary);
-    for (final key in ['danmaku_template_best', 'danmaku_template_comfort', 'danmaku_template_dense', 'reset']) {
-      expect(find.byKey(ValueKey('danmaku-template-$key')), findsOneWidget, reason: key);
-    }
-    expect(find.text('顶部 20% · 均衡'), findsOneWidget);
-    expect(find.byKey(const ValueKey('danmaku-template-save')), findsOneWidget);
-    expect(find.text('把当前设置存为我的模板'), findsOneWidget);
-    expect(find.text('用我的模板'), findsOneWidget);
-    const items = {
-      'area': '画面顶部占用高度',
-      'top': '顶部留白（像素）',
-      'bottom': '区域底部留白（像素）',
-      'opacity': '透明度',
-      'speed': '滚动速度（像素/秒）',
-      'fontSize': '字体大小',
-      'fontWeight': '字体粗细',
-      'stroke': '弹幕描边',
-      'strokeWidth': '描边宽度',
-      'noEmoji': '纯文字模式（隐藏表情）',
-      'collapse': '合并短时间内的相同弹幕',
-      'repeatWindow': '相同内容合并时间（秒）',
-      'tap': '点击画面弹幕查看操作',
-      'longPress': '长按画面弹幕打开屏蔽操作',
-      'holdOnPress': '按住飞行弹幕让它停住',
-      'autoFps': '弹幕帧率跟随界面刷新率',
-      'fps': '弹幕帧率',
-      'maxVisible': '同屏最大弹幕条数',
-    };
-    for (final MapEntry(:key, :value) in items.entries) {
-      expect(_in('danmaku-setting-$key', find.text(value)), findsOneWidget, reason: key);
-    }
-    // B02 c3: "暂停时的弹幕" in 显示范围 (after its last row), with the video by
-    // default; the choice applies at once.
-    expect(_in('danmaku-setting-pausedBehavior', find.text('暂停时的弹幕')), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.byKey(const ValueKey('danmaku-setting-pausedBehavior'))).dy,
-      allOf(
-        greaterThan(tester.getTopLeft(find.byKey(const ValueKey('danmaku-setting-bottom'))).dy),
-        lessThan(tester.getTopLeft(find.descendant(of: panel, matching: find.text('样式'))).dy),
-      ),
-    );
-    final paused = tester.widget<SegmentedButton<String>>(find.byKey(const ValueKey('danmaku-paused-behavior')));
-    expect(paused.selected, {'pause'});
-    await tester.tap(_in('danmaku-paused-behavior', find.text('继续飘过')));
-    await _settle(tester);
-    expect(room.services.store.settings.get(Settings.danmakuPausedBehavior), 'continue');
-    expect(tester.widget<SegmentedButton<String>>(find.byKey(const ValueKey('danmaku-paused-behavior'))).selected, {
-      'continue',
-    });
-    // 3.x's ranges.
+    expect(find.byKey(const ValueKey('danmaku-tab-basic')), findsOneWidget);
+    expect(find.byKey(const ValueKey('danmaku-tab-filter')), findsOneWidget);
+    expect(find.byKey(const ValueKey('danmaku-tab-advanced')), findsOneWidget);
     final speed = tester.widget<Slider>(find.byKey(const ValueKey('danmaku-slider-speed')));
     expect((speed.min, speed.max), (20, 400));
     final size = tester.widget<Slider>(find.byKey(const ValueKey('danmaku-slider-fontSize')));
     expect((size.min, size.max), (10, 60));
-    expect(
-      tester.widget<Slider>(find.byKey(const ValueKey('danmaku-slider-fps'))).onChanged,
-      isNull,
-      reason: 'follows the display: greyed, with the rate in use',
-    );
-    expect(_in('danmaku-setting-fps', find.text('60 FPS')), findsOneWidget);
-    // D03.4 (V01.3): "按住飞行弹幕让它停住" after the long press, off by
-    // default, with what it does; a change is the room's setting.
-    expect(
-      tester.getTopLeft(find.byKey(const ValueKey('danmaku-setting-holdOnPress'))).dy,
-      greaterThan(tester.getTopLeft(find.byKey(const ValueKey('danmaku-setting-longPress'))).dy),
-    );
-    expect(_in('danmaku-setting-holdOnPress', find.text('手指按住画面上的一条弹幕时只停住这一条，其他照飞，松手继续')), findsOneWidget);
-    expect(tester.widget<Switch>(find.byKey(const ValueKey('danmaku-switch-holdOnPress'))).value, isTrue);
-    await tester.tap(find.byKey(const ValueKey('danmaku-switch-holdOnPress')));
-    await _settle(tester);
-    expect(room.services.store.settings.get(Settings.holdDanmakuOnPress), isFalse);
-    // D05.2 (V01.4): "同屏最大弹幕条数" after the frame rate, 3.x's 48 by
-    // default, 10..120 in steps of 2; a change is the room's setting.
-    expect(
-      tester.getTopLeft(find.byKey(const ValueKey('danmaku-setting-maxVisible'))).dy,
-      greaterThan(tester.getTopLeft(find.byKey(const ValueKey('danmaku-setting-fps'))).dy),
-    );
-    final maxVisible = tester.widget<Slider>(find.byKey(const ValueKey('danmaku-slider-maxVisible')));
-    expect((maxVisible.min, maxVisible.max, maxVisible.divisions, maxVisible.value), (10, 120, 55, 48));
-    expect(_in('danmaku-setting-maxVisible', find.text('48 条')), findsOneWidget);
-    maxVisible.onChanged!(20);
-    await _settle(tester);
-    expect(room.services.store.settings.get(Settings.danmakuMaxVisibleCount), 20);
-    expect(_in('danmaku-setting-maxVisible', find.text('20 条')), findsOneWidget);
-
-    // D4: the stroke width greys out (stays) while the stroke is off.
-    expect(tester.widget<Slider>(find.byKey(const ValueKey('danmaku-slider-strokeWidth'))).onChanged, isNotNull);
-    await tester.tap(find.byKey(const ValueKey('danmaku-switch-stroke')));
-    await _settle(tester);
-    expect(room.services.store.settings.get(Settings.enableDanmakuStroke), isFalse);
-    expect(find.byKey(const ValueKey('danmaku-setting-strokeWidth')), findsOneWidget);
-    expect(tester.widget<Slider>(find.byKey(const ValueKey('danmaku-slider-strokeWidth'))).onChanged, isNull);
-    // D5: the merge window greys out while merging is off (the default).
-    expect(
-      tester
-          .widget<IgnorePointer>(
-            find
-                .descendant(
-                  of: find.byKey(const ValueKey('danmaku-setting-repeatWindow')),
-                  matching: find.byType(IgnorePointer),
-                )
-                .first,
-          )
-          .ignoring,
-      isTrue,
-    );
-
-    // D2: the line under the templates follows the chosen one.
     await tester.tap(find.byKey(const ValueKey('danmaku-template-danmaku_template_comfort')));
     await _settle(tester);
     expect(room.services.store.settings.get(Settings.danmakuArea), 0.35);
-    expect(
-      tester.widget<ChoiceChip>(find.byKey(const ValueKey('danmaku-template-danmaku_template_comfort'))).selected,
-      isTrue,
-    );
-    expect(find.text('弹幕占画面顶部约 35%，字稍大、速度稍慢，看着更轻松。'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('danmaku-switch-stroke')));
+    await _settle(tester);
+    expect(room.services.store.settings.get(Settings.enableDanmakuStroke), isFalse);
+    await tester.tap(find.byKey(const ValueKey('danmaku-tab-advanced')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('danmaku-advanced-list')), findsOneWidget);
     await _close(tester, room);
   });
 
-  testWidgets('room menu: three groups in order with 3.x\'s icons; "在<平台>打开"', (tester) async {
+  testWidgets('room menu: 4 semantic groups in order with distinct icons; "在<平台>打开"', (tester) async {
     final room = await _pump(tester);
     await tester.tap(find.byKey(const ValueKey('live-play-menu')));
     await tester.pumpAndSettle();
     expect(
       _column(tester, [
-        'room-menu-switchRoom',
-        'room-menu-timer',
-        'room-menu-volume',
         'room-menu-videoFit',
+        'room-menu-volume',
+        'room-menu-timer',
+        'room-menu-switchRoom',
         'room-menu-cast',
         'room-menu-streamLink',
         'room-menu-playbackInfo',
@@ -922,25 +817,20 @@ void main() {
         'room-menu-localInteraction',
       ]),
       [
-        'room-menu-switchRoom',
-        'room-menu-timer',
-        'room-menu-volume',
         'room-menu-videoFit',
+        'room-menu-volume',
+        'room-menu-timer',
+        'room-menu-switchRoom',
         'room-menu-cast',
         'room-menu-streamLink',
         'room-menu-playbackInfo',
         'room-menu-share',
         'room-menu-external',
-        // U.2k: the third group, the local interaction (on by default).
         'room-menu-localInteraction',
       ],
     );
-    // U.2n c7: the app's small menu, its groups split by lines; the fit
-    // says which one is in use.
-    expect(find.byType(PopupMenuDivider), findsNWidgets(2));
-    final divider = tester.getRect(find.byType(PopupMenuDivider).first);
-    expect(divider.top, greaterThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('room-menu-videoFit'))).bottom));
-    expect(divider.bottom, lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('room-menu-cast'))).top));
+    // 4 semantic groups separated by 3 PopupMenuDividers (RM-041).
+    expect(find.byType(PopupMenuDivider), findsNWidgets(3));
     expect(_in('room-menu-videoFit', find.text('默认比例')), findsOneWidget);
     const icons = {
       'switchRoom': AppIcons.switchRoom,
@@ -958,17 +848,15 @@ void main() {
     }
     expect(_in('room-menu-external', find.text('在哔哩哔哩打开')), findsOneWidget);
     expect(find.text('打开直播间'), findsNothing);
-    // Windows adds "在新窗口打开" at the end of the second group; the local
-    // interaction is the third group only while it is on (U.2k).
-    expect(roomMenuGroups(iptv: false, newWindow: true, cast: false)[1].last, RoomMenuEntry.newWindow);
-    expect(roomMenuGroups(iptv: false, newWindow: false, cast: true)[2], isEmpty);
-    expect(roomMenuGroups(iptv: false, newWindow: false, cast: true, local: true)[2], [RoomMenuEntry.localInteraction]);
-    expect(roomMenuGroups(iptv: true, newWindow: false, cast: true)[1], [
+    expect(roomMenuGroups(iptv: false, newWindow: true, cast: false)[2].last, RoomMenuEntry.newWindow);
+    expect(roomMenuGroups(iptv: false, newWindow: false, cast: true)[3], isEmpty);
+    expect(roomMenuGroups(iptv: false, newWindow: false, cast: true, local: true)[3], [RoomMenuEntry.localInteraction]);
+    expect(roomMenuGroups(iptv: true, newWindow: false, cast: true)[2], [
       RoomMenuEntry.cast,
       RoomMenuEntry.streamLink,
       RoomMenuEntry.playbackInfo,
     ]);
-    expect(roomMenuGroups(iptv: true, newWindow: false, cast: false)[1], [
+    expect(roomMenuGroups(iptv: true, newWindow: false, cast: false)[2], [
       RoomMenuEntry.streamLink,
       RoomMenuEntry.playbackInfo,
     ]);

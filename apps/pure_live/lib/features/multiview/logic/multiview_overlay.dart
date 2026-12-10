@@ -52,6 +52,8 @@ final class MultiviewOverlayStyle {
     this.borderEnabled = false,
     this.borderWidth = 1,
     this.borderArgb,
+    this.opacity = 1,
+    this.showBadge = true,
     this.compactDanmaku = true,
   });
 
@@ -79,6 +81,12 @@ final class MultiviewOverlayStyle {
   /// Null follows the theme; explicit values are portable ARGB.
   final int? borderArgb;
 
+  /// Auxiliary window opacity (`0.3`–`1.0`); `1.0` avoids extra layer blending.
+  final double opacity;
+
+  /// Shows cell index and audio source badges (including circular bottom pills).
+  final bool showBadge;
+
   /// Uses a local look copy so small windows can retain a visible lane.
   final bool compactDanmaku;
 
@@ -96,6 +104,9 @@ final class MultiviewOverlayStyle {
       borderWidth.isFinite &&
       borderWidth >= 0 &&
       borderWidth <= 8 &&
+      opacity.isFinite &&
+      opacity >= .30 &&
+      opacity <= 1.0 &&
       (borderArgb == null || borderArgb! >= 0 && borderArgb! <= 0xffffffff);
 
   /// Copies a user request without mutating the global display/decoder policy.
@@ -109,6 +120,8 @@ final class MultiviewOverlayStyle {
     double? borderWidth,
     int? borderArgb,
     bool clearBorderArgb = false,
+    double? opacity,
+    bool? showBadge,
     bool? compactDanmaku,
   }) => MultiviewOverlayStyle(
     scale: scale ?? this.scale,
@@ -119,6 +132,8 @@ final class MultiviewOverlayStyle {
     borderEnabled: borderEnabled ?? this.borderEnabled,
     borderWidth: borderWidth ?? this.borderWidth,
     borderArgb: clearBorderArgb ? null : borderArgb ?? this.borderArgb,
+    opacity: opacity ?? this.opacity,
+    showBadge: showBadge ?? this.showBadge,
     compactDanmaku: compactDanmaku ?? this.compactDanmaku,
   );
 
@@ -132,6 +147,8 @@ final class MultiviewOverlayStyle {
     'borderEnabled': borderEnabled,
     'borderWidth': borderWidth,
     'borderArgb': borderArgb,
+    if (opacity != 1) 'opacity': opacity,
+    if (!showBadge) 'showBadge': showBadge,
     'compactDanmaku': compactDanmaku,
   };
 
@@ -144,12 +161,16 @@ final class MultiviewOverlayStyle {
     final margin = _number(raw['margin'], 0, 96);
     final radius = _number(raw['radius'], 0, 96);
     final width = _number(raw['borderWidth'], 0, 8);
+    final opacity = raw.containsKey('opacity') ? _number(raw['opacity'], .30, 1) : 1.0;
+    final showBadge = raw.containsKey('showBadge') ? raw['showBadge'] : true;
     final shape = MultiviewOverlayShape.values.asNameMap()[raw['shape']];
     final color = raw['borderArgb'];
     if (scale == null ||
         margin == null ||
         radius == null ||
         width == null ||
+        opacity == null ||
+        showBadge is! bool ||
         shape == null ||
         color != null && (color is! int || color < 0 || color > 0xffffffff)) {
       return null;
@@ -163,6 +184,8 @@ final class MultiviewOverlayStyle {
       borderEnabled: raw['borderEnabled'] as bool,
       borderWidth: width,
       borderArgb: color as int?,
+      opacity: opacity,
+      showBadge: showBadge,
       compactDanmaku: raw['compactDanmaku'] as bool,
     );
   }
@@ -178,10 +201,23 @@ final class MultiviewOverlayStyle {
       borderEnabled == other.borderEnabled &&
       borderWidth == other.borderWidth &&
       borderArgb == other.borderArgb &&
+      opacity == other.opacity &&
+      showBadge == other.showBadge &&
       compactDanmaku == other.compactDanmaku;
   @override
-  int get hashCode =>
-      Object.hash(scale, inset, margin, shape, radius, borderEnabled, borderWidth, borderArgb, compactDanmaku);
+  int get hashCode => Object.hash(
+    scale,
+    inset,
+    margin,
+    shape,
+    radius,
+    borderEnabled,
+    borderWidth,
+    borderArgb,
+    opacity,
+    showBadge,
+    compactDanmaku,
+  );
 }
 
 /// A portable auxiliary role, not a native player or durable runtime cell ID.

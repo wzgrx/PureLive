@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_player/live_player.dart';
@@ -150,7 +152,7 @@ class MultiviewCellView extends StatelessWidget {
                         onRetry: onRetry,
                         onPlayCarousel: onPlayCarousel,
                       ),
-                    if (showCornerMarks && !(frame?.circular ?? false))
+                    if (showCornerMarks && !(frame?.circular ?? false) && (frame?.style.showBadge ?? true))
                       Positioned(
                         key: ValueKey('multiview-corner-marks-$position'),
                         top: 6,
@@ -166,6 +168,23 @@ class MultiviewCellView extends StatelessWidget {
                               160 * MediaQuery.textScalerOf(context).scale(1),
                         ),
                       ),
+                    if ((frame?.circular ?? false) && (frame?.style.showBadge ?? true))
+                      Positioned(
+                        left: 4,
+                        right: 4,
+                        bottom: constraints.biggest.shortestSide < 84 ? 3 : 6,
+                        child: IgnorePointer(
+                          child: Center(
+                            child: _CircularBottomPill(
+                              position: position,
+                              room: cell.stage == CellStage.empty ? null : cell.room,
+                              audible: audible,
+                              mixAudio: mixAudio,
+                              diameter: constraints.biggest.shortestSide,
+                            ),
+                          ),
+                        ),
+                      ),
                     if (saver && video)
                       Positioned(
                         right: 6,
@@ -176,7 +195,7 @@ class MultiviewCellView extends StatelessWidget {
                         ),
                       ),
                     if (footer case final bar? when video) Positioned(left: 8, right: 8, bottom: 8, child: bar),
-                    if (audible)
+                    if (audible && !(frame?.handlesStatusRing ?? false))
                       IgnorePointer(
                         child: frame == null
                             ? DecoratedBox(
@@ -189,7 +208,7 @@ class MultiviewCellView extends StatelessWidget {
                       const Positioned.fill(
                         child: IgnorePointer(child: MultiviewOverlayOutline(color: OnVideoColors.foreground, width: 3)),
                       ),
-                    if (pickTarget)
+                    if (pickTarget && !(frame?.handlesStatusRing ?? false))
                       IgnorePointer(
                         child: frame == null
                             ? CustomPaint(key: const ValueKey('multiview-pick-frame'), painter: _DashedFrame(accent))
@@ -326,6 +345,80 @@ class _CornerMarks extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Docked lower-arc pill for A07.51 circular overlay cells (RM-144): displays
+/// cell index (`2`) and audio indicator (`🔊 2`) so circular cells are never
+/// anonymous blank discs.
+class _CircularBottomPill extends StatelessWidget {
+  const new({
+    required this.position,
+    required this.room,
+    required this.audible,
+    required this.mixAudio,
+    required this.diameter,
+  });
+
+  final int position;
+  final LiveRoom? room;
+  final bool audible;
+  final bool mixAudio;
+  final double diameter;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
+    final fill = audible ? tokens.brand : OnVideoColors.scrim;
+    final ink = audible ? InkOnColor.contrastOn(fill) : OnVideoColors.foreground;
+    final compact = diameter < 140;
+    final nick = !compact && room != null ? room!.displayNick(platformName(room!.platform)) : null;
+    final maxWidth = math.max(28, diameter * 0.68).toDouble();
+    final pill = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth, minHeight: 18),
+      child: DecoratedBox(
+        key: ValueKey('multiview-circle-pill-$position'),
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: AppRadii.pill,
+          border: Border.all(color: audible ? scheme.primary : OnVideoColors.borderSubtle),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 8, vertical: 2),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (audible) ...[
+                  Icon(AppIcons.audioFocus, key: const ValueKey('multiview-audio-badge'), size: 11, color: ink),
+                  const SizedBox(width: 3),
+                ],
+                Text('$position', style: _markStyle(context).tabular.copyWith(color: ink)),
+                if (nick != null && nick.isNotEmpty) ...[
+                  Text(' · ', style: _markStyle(context).copyWith(color: ink.withValues(alpha: 0.72))),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: math.max(36, maxWidth - 48)),
+                    child: Text(
+                      nick,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _markStyle(context).copyWith(color: ink),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!audible) return pill;
+    return Tooltip(
+      message: i18n(mixAudio ? 'multiview_sound_playing_badge' : 'multiview_audio_focus_badge'),
+      child: pill,
     );
   }
 }
@@ -500,10 +593,16 @@ class _CellStateSymbol extends StatelessWidget {
   final String label;
   final Color color;
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: label,
-    child: Center(child: Icon(icon, size: 26, color: color)),
-  );
+  Widget build(BuildContext context) {
+    final showPill = MultiviewOverlayFrameScope.maybeOf(context)?.style.showBadge ?? true;
+    return Semantics(
+      label: label,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: showPill ? 14 : 0),
+        child: Center(child: Icon(icon, size: 22, color: color)),
+      ),
+    );
+  }
 }
 
 /// "重试" on a failed cell; "播放轮播" on a carousel (E06.2 c1).

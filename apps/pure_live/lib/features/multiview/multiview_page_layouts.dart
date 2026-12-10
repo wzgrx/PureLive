@@ -12,14 +12,14 @@ extension _MultiviewPageLayouts on _MultiviewPageState {
                   Text(i18n('multiview_title')),
                   const SizedBox(width: 16),
                   Flexible(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
+                    child: FadedHorizontalScroll(
                       child: Row(
                         children: [
                           LayoutSegments(controller: _controller, onChanged: _setLayout),
                           const SizedBox(width: 8 - toolbarToggleInset),
                           ToolbarToggles(
                             controller: _controller,
+                            danmakuSettingsOpen: _overlay == _Overlay.danmaku,
                             onDanmakuSettings: _toggleDanmakuSettings,
                             onOverlaySettings: () => unawaited(_showOverlayControls()),
                           ),
@@ -91,8 +91,7 @@ extension _MultiviewPageLayouts on _MultiviewPageState {
           child: LayoutBuilder(
             builder: (context, box) => Align(
               alignment: AlignmentDirectional.centerStart,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
+              child: FadedHorizontalScroll(
                 child: LayoutSegments(
                   controller: _controller,
                   icons: icons,
@@ -108,6 +107,7 @@ extension _MultiviewPageLayouts on _MultiviewPageState {
         const SizedBox(width: 8 - toolbarToggleInset),
         ToolbarToggles(
           controller: _controller,
+          danmakuSettingsOpen: _overlay == _Overlay.danmaku,
           onDanmakuSettings: _toggleDanmakuSettings,
           onOverlaySettings: () => unawaited(_showOverlayControls()),
         ),
@@ -215,6 +215,12 @@ extension _MultiviewPageLayouts on _MultiviewPageState {
       avoid: avoid,
       onAddCell: _controller.canAddCell ? _controller.addCell : null,
       onOffscreen: _setOffscreen,
+      isCellAudible: _controller.isCellAudible,
+      isCellPickTarget: (index) =>
+          _pickerVisible &&
+          index == _targetIndex &&
+          index < _controller.cells.length &&
+          _controller.cells[index].assignable,
       cellBuilder: _cell,
     ),
   );
@@ -245,6 +251,79 @@ extension _MultiviewPageLayouts on _MultiviewPageState {
     return index < 0 || index >= cells.length || !cells[index].playing;
   }
 
+  /// Computes a safe position for the 40 px bare capsule so it never slices
+  /// across Cell 1's active outline (RM-139): uses the top/bottom black
+  /// letterbox band when at least 40 px is available, else the left/right
+  /// black sidebar when wide enough, else cleanly inset 10 px inside the
+  /// wall's border.
+  Rect _bareCapsuleRect({
+    required Size size,
+    required EdgeInsets padding,
+    required bool fullscreen,
+    required String corner,
+    required double capsuleWidth,
+  }) {
+    const capsuleHeight = _BareControlCapsule.height;
+    final wallArea = fullscreen
+        ? Offset.zero & size
+        : Rect.fromLTRB(padding.left, padding.top, size.width - padding.right, size.height - padding.bottom);
+    final geometry = WallGeometry.of(
+      _controller.overlayConfig.enabled ? MultiviewLayout.single : _controller.layout,
+      width: wallArea.width,
+      height: wallArea.height,
+      fillAvailable: _controller.fillAvailable,
+    );
+    var wallContent = Rect.zero;
+    for (final rect in [...geometry.cells, ?geometry.rail]) {
+      final shifted = rect.shift(wallArea.topLeft);
+      wallContent = wallContent.isEmpty ? shifted : wallContent.expandToInclude(shifted);
+    }
+    if (wallContent.isEmpty) wallContent = wallArea;
+
+    final right = corner.endsWith('Right');
+    final bottom = corner.startsWith('bottom');
+    final safeLeft = padding.left + 12;
+    final safeRight = size.width - padding.right - 12;
+    final safeTop = padding.top + 12;
+    final safeBottom = size.height - padding.bottom - 12;
+
+    final topBand = wallContent.top - padding.top;
+    final bottomBand = (size.height - padding.bottom) - wallContent.bottom;
+    final leftBand = wallContent.left - padding.left;
+    final rightBand = (size.width - padding.right) - wallContent.right;
+
+    double top;
+    double left;
+    if (!bottom && topBand >= capsuleHeight) {
+      top = topBand >= capsuleHeight + 24 ? safeTop : padding.top + (topBand - capsuleHeight) / 2;
+      left = right ? math.max(safeLeft, safeRight - capsuleWidth) : safeLeft;
+    } else if (bottom && bottomBand >= capsuleHeight) {
+      top = bottomBand >= capsuleHeight + 24
+          ? safeBottom - capsuleHeight
+          : wallContent.bottom + (bottomBand - capsuleHeight) / 2;
+      left = right ? math.max(safeLeft, safeRight - capsuleWidth) : safeLeft;
+    } else if (!right && leftBand >= capsuleWidth + 16) {
+      top = bottom ? math.max(safeTop, safeBottom - capsuleHeight) : safeTop;
+      left = safeLeft;
+    } else if (right && rightBand >= capsuleWidth + 16) {
+      top = bottom ? math.max(safeTop, safeBottom - capsuleHeight) : safeTop;
+      left = math.max(safeLeft, safeRight - capsuleWidth);
+    } else {
+      // Tight wall (e.g. exact 16:9 1280×720 or landscape fill): sit cleanly
+      // 10 px inside the cell frame so the capsule never slices the 2 px ring.
+      const inset = 10.0;
+      top = bottom
+          ? math.max(safeTop, wallContent.bottom - inset - capsuleHeight)
+          : math.min(safeBottom - capsuleHeight, wallContent.top + inset);
+      left = right
+          ? math.max(safeLeft, math.min(safeRight, wallContent.right - inset) - capsuleWidth)
+          : math.max(safeLeft, wallContent.left + inset);
+    }
+    final clampedLeft = left.clamp(0.0, math.max(0.0, size.width - capsuleWidth)).toDouble();
+    final clampedTop = top.clamp(0.0, math.max(0.0, size.height - capsuleHeight)).toDouble();
+    return Rect.fromLTWH(clampedLeft, clampedTop, capsuleWidth, capsuleHeight);
+  }
+
   Widget _bare(BuildContext context, Size size) {
     final fullscreen = _mode == _DisplayMode.fullscreen;
     final padding = MediaQuery.paddingOf(context);
@@ -252,18 +331,14 @@ extension _MultiviewPageLayouts on _MultiviewPageState {
     final room = cells.isEmpty ? null : cells[_selectedIndex].room;
     final canRecord = room != null && (ref.watch(recordingProvider)?.available ?? false);
     final corner = watchSetting(ref, Settings.multiviewControlsCorner);
-    final right = corner.endsWith('Right');
-    final bottom = corner.startsWith('bottom');
-    const button = kMinInteractiveDimension;
-    final width = button * (canRecord ? 5 : 4) + 8 * (canRecord ? 4 : 3);
-    final left = right ? math.max(padding.left + 12, size.width - padding.right - 12 - width) : padding.left + 12;
-    final top = bottom ? math.max(padding.top + 12, size.height - padding.bottom - 12 - button) : padding.top + 12;
-    final exit = Rect.fromLTWH(left, top, button, button);
-    final mute = exit.shift(const Offset(button + 8, 0));
-    final mix = mute.shift(const Offset(button + 8, 0));
-    final edit = mix.shift(const Offset(button + 8, 0));
-    final record = edit.shift(const Offset(button + 8, 0));
-    final controls = exit.expandToInclude(canRecord ? record : edit);
+    final capsuleWidth = _BareControlCapsule.widthFor(canRecord: canRecord);
+    final controls = _bareCapsuleRect(
+      size: size,
+      padding: padding,
+      fullscreen: fullscreen,
+      corner: corner,
+      capsuleWidth: capsuleWidth,
+    );
     final wall = fullscreen
         ? MediaQuery.removePadding(
             context: context,
@@ -299,69 +374,34 @@ extension _MultiviewPageLayouts on _MultiviewPageState {
             child: Stack(
               children: [
                 Positioned.fill(child: wall),
-                if (_bareChromeVisible) ...[
+                if (_bareChromeVisible)
                   Positioned.fromRect(
-                    rect: exit,
-                    child: _ExitButton(
-                      key: ValueKey(fullscreen ? 'multiview-fullscreen-exit' : 'multiview-immersive-exit'),
-                      icon: fullscreen ? AppIcons.gridExitFullscreen : AppIcons.exitImmersive,
-                      tooltip: i18n(fullscreen ? 'multiview_fullscreen_exit' : 'multiview_immersive_exit'),
-                      onTap: () => unawaited(_setMode(_DisplayMode.normal)),
+                    rect: controls,
+                    child: _BareControlCapsule(
+                      fullscreen: fullscreen,
+                      allMuted: _controller.allMuted,
+                      mixAudio: _controller.mixAudio,
+                      onExit: () => unawaited(_setMode(_DisplayMode.normal)),
+                      onToggleMute: _controller.toggleMuteAll,
+                      onToggleMixAudio: () => unawaited(_controller.setMixAudio(enabled: !_controller.mixAudio)),
+                      onOpenCellControls: () => _mutate(() => _overlay = _Overlay.cell),
+                      recordButton: canRecord
+                          ? RecordButton(
+                              key: const ValueKey('multiview-bare-record'),
+                              room: room,
+                              latest: () {
+                                final current = _controller.cells;
+                                final selected = _selectedIndex;
+                                return selected >= 0 && selected < current.length
+                                    ? current[selected].room ?? room
+                                    : room;
+                              },
+                              onVideo: true,
+                              enabled: !room.isRecord,
+                            )
+                          : null,
                     ),
                   ),
-                  Positioned.fromRect(
-                    rect: mute,
-                    child: Semantics(
-                      button: true,
-                      toggled: _controller.allMuted,
-                      child: _ExitButton(
-                        key: const ValueKey('multiview-bare-mute-all'),
-                        icon: _controller.allMuted ? AppIcons.mutedAll : AppIcons.muteAll,
-                        tooltip: i18n(_controller.allMuted ? 'multiview_unmute_all' : 'multiview_mute_all'),
-                        onTap: _controller.toggleMuteAll,
-                      ),
-                    ),
-                  ),
-                  Positioned.fromRect(
-                    rect: mix,
-                    child: Semantics(
-                      button: true,
-                      toggled: _controller.mixAudio,
-                      child: _ExitButton(
-                        key: const ValueKey('multiview-bare-mix-audio'),
-                        icon: AppIcons.mixAudio,
-                        tooltip: i18n('multiview_mix_audio'),
-                        onTap: () => unawaited(_controller.setMixAudio(enabled: !_controller.mixAudio)),
-                      ),
-                    ),
-                  ),
-                ],
-                if (_bareChromeVisible) ...[
-                  Positioned.fromRect(
-                    rect: edit,
-                    child: _ExitButton(
-                      key: const ValueKey('multiview-bare-cell-controls'),
-                      icon: AppIcons.settingsVideo,
-                      tooltip: i18n('multiview_cell_options'),
-                      onTap: () => _mutate(() => _overlay = _Overlay.cell),
-                    ),
-                  ),
-                  if (canRecord)
-                    Positioned.fromRect(
-                      rect: record,
-                      child: RecordButton(
-                        key: const ValueKey('multiview-bare-record'),
-                        room: room,
-                        latest: () {
-                          final current = _controller.cells;
-                          final selected = _selectedIndex;
-                          return selected >= 0 && selected < current.length ? current[selected].room ?? room : room;
-                        },
-                        onVideo: true,
-                        enabled: !room.isRecord,
-                      ),
-                    ),
-                ],
                 if (_overlay != _Overlay.none) _overlayPanel(size),
               ],
             ),
@@ -443,7 +483,8 @@ class _FoldHandle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final radius = const BorderRadiusDirectional.horizontal(start: Radius.circular(8))
+        .resolve(Directionality.of(context));
     return Tooltip(
       message: i18n(folded ? 'multiview_unfold_column' : 'multiview_fold_column'),
       child: Semantics(
@@ -460,9 +501,12 @@ class _FoldHandle extends StatelessWidget {
               alignment: AlignmentDirectional.centerEnd,
               child: ExcludeSemantics(
                 child: Material(
-                  color: scheme.surfaceContainerHighest,
-                  borderRadius: const BorderRadiusDirectional.horizontal(start: Radius.circular(8))
-                      .resolve(Directionality.of(context)),
+                  color: OnVideoColors.scrim,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: radius,
+                    side: const BorderSide(color: OnVideoColors.borderSubtle),
+                  ),
+                  clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     key: const ValueKey('multiview-fold'),
                     onTap: onTap,
@@ -472,7 +516,7 @@ class _FoldHandle extends StatelessWidget {
                       child: Icon(
                         folded ? AppIcons.unfoldLeft : AppIcons.foldRight,
                         size: 20,
-                        color: scheme.onSurfaceVariant,
+                        color: OnVideoColors.foreground,
                       ),
                     ),
                   ),
@@ -486,29 +530,145 @@ class _FoldHandle extends StatelessWidget {
   }
 }
 
-/// The round button that leaves the immersive and fullscreen modes: the same
-/// place and look in both (c12).
-class _ExitButton extends StatelessWidget {
-  const new({required this.icon, required this.tooltip, required this.onTap, super.key});
+/// Compact `40 px` translucent capsule replacing the 5 loose floating corner
+/// buttons in immersive/fullscreen bare mode (RM-139): clear `#5B93F5` active
+/// fills for `muteAll` / `mixAudio` and matching circular scrim backing for
+/// [RecordButton].
+class _BareControlCapsule extends StatelessWidget {
+  const new({
+    required this.fullscreen,
+    required this.allMuted,
+    required this.mixAudio,
+    required this.onExit,
+    required this.onToggleMute,
+    required this.onToggleMixAudio,
+    required this.onOpenCellControls,
+    this.recordButton,
+  });
 
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
+  static const double height = 40;
+  static const double _slot = 34;
+  static const double _gap = 4;
+  static const double _padH = 5;
+  static const double _divider = 9;
+
+  static double widthFor({required bool canRecord}) {
+    final count = canRecord ? 5 : 4;
+    return _padH * 2 + _slot * count + _gap * (count - 1) + _divider;
+  }
+
+  final bool fullscreen;
+  final bool allMuted;
+  final bool mixAudio;
+  final VoidCallback onExit;
+  final VoidCallback onToggleMute;
+  final VoidCallback onToggleMixAudio;
+  final VoidCallback onOpenCellControls;
+  final Widget? recordButton;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: tooltip,
-    child: Material(
-      color: OnVideoColors.scrim,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox.square(
-          dimension: kMinInteractiveDimension,
-          child: Icon(icon, size: 22, color: OnVideoColors.foreground),
+  Widget build(BuildContext context) {
+    final tokens = LiveColorTokens.of(context);
+    final activeBg = tokens.brand;
+    final activeInk = InkOnColor.contrastOn(activeBg);
+    Widget chip({
+      required Key key,
+      required IconData icon,
+      required String tooltip,
+      required VoidCallback onTap,
+      bool? toggled,
+    }) {
+      final active = toggled ?? false;
+      final button = Tooltip(
+        message: tooltip,
+        child: Material(
+          color: active ? activeBg : OnVideoColors.clear,
+          shape: const CircleBorder(),
+          child: InkWell(
+            key: key,
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox.square(
+              dimension: _slot,
+              child: Icon(icon, size: 19, color: active ? activeInk : OnVideoColors.foreground),
+            ),
+          ),
+        ),
+      );
+      if (toggled == null) return button;
+      return Semantics(button: true, toggled: toggled, child: button);
+    }
+
+    return DecoratedBox(
+      key: const ValueKey('multiview-bare-capsule'),
+      decoration: BoxDecoration(
+        color: OnVideoColors.scrim,
+        borderRadius: AppRadii.pill,
+        border: Border.all(color: OnVideoColors.borderSubtle),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: _padH),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            chip(
+              key: ValueKey(fullscreen ? 'multiview-fullscreen-exit' : 'multiview-immersive-exit'),
+              icon: fullscreen ? AppIcons.gridExitFullscreen : AppIcons.exitImmersive,
+              tooltip: i18n(fullscreen ? 'multiview_fullscreen_exit' : 'multiview_immersive_exit'),
+              onTap: onExit,
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 4),
+              child: SizedBox(width: 1, height: 18, child: ColoredBox(color: OnVideoColors.borderSubtle)),
+            ),
+            chip(
+              key: const ValueKey('multiview-bare-mute-all'),
+              icon: allMuted ? AppIcons.mutedAll : AppIcons.muteAll,
+              tooltip: i18n(allMuted ? 'multiview_unmute_all' : 'multiview_mute_all'),
+              toggled: allMuted,
+              onTap: onToggleMute,
+            ),
+            const SizedBox(width: _gap),
+            chip(
+              key: const ValueKey('multiview-bare-mix-audio'),
+              icon: AppIcons.mixAudio,
+              tooltip: i18n('multiview_mix_audio'),
+              toggled: mixAudio,
+              onTap: onToggleMixAudio,
+            ),
+            const SizedBox(width: _gap),
+            chip(
+              key: const ValueKey('multiview-bare-cell-controls'),
+              icon: AppIcons.settingsVideo,
+              tooltip: i18n('multiview_cell_options'),
+              onTap: onOpenCellControls,
+            ),
+            if (recordButton case final record?) ...[
+              const SizedBox(width: _gap),
+              DecoratedBox(
+                key: const ValueKey('multiview-bare-record-scrim'),
+                decoration: const BoxDecoration(color: OnVideoColors.surfaceChip, shape: BoxShape.circle),
+                child: SizedBox.square(
+                  dimension: _slot,
+                  child: IconButtonTheme(
+                    data: IconButtonThemeData(
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size.square(_slot),
+                        minimumSize: const Size.square(_slot),
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
+                    child: Center(
+                      child: FittedBox(fit: BoxFit.scaleDown, child: record),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }

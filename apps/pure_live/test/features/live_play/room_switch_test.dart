@@ -624,14 +624,10 @@ void main() {
       expect(RoomSwitchLayout.of('x'), RoomSwitchLayout.grid);
     });
 
-    test('c12: the menus on the picture leave out what their bars show', () {
-      expect(menuEntriesOnBars(landscape: true, cast: true), {
-        RoomMenuEntry.switchRoom,
-        RoomMenuEntry.cast,
-        RoomMenuEntry.videoFit,
-      });
-      expect(menuEntriesOnBars(landscape: false, cast: true), {RoomMenuEntry.switchRoom, RoomMenuEntry.cast});
-      expect(menuEntriesOnBars(landscape: true, cast: false), {RoomMenuEntry.switchRoom, RoomMenuEntry.videoFit});
+    test('c12: the menus on the picture leave out what their bars show (v6.0 Sheet 16 & 22)', () {
+      expect(menuEntriesOnBars(landscape: true, cast: true), {RoomMenuEntry.switchRoom, RoomMenuEntry.cast});
+      expect(menuEntriesOnBars(landscape: false, cast: true), isEmpty);
+      expect(menuEntriesOnBars(landscape: true, cast: false), {RoomMenuEntry.switchRoom});
       final landscape = roomMenuGroups(
         iptv: false,
         newWindow: false,
@@ -639,11 +635,12 @@ void main() {
         onBars: menuEntriesOnBars(landscape: true, cast: true),
       );
       expect(landscape, [
-        [RoomMenuEntry.timer, RoomMenuEntry.volume, RoomMenuEntry.captureFrame],
+        [RoomMenuEntry.videoFit, RoomMenuEntry.volume, RoomMenuEntry.timer],
+        [RoomMenuEntry.captureFrame],
         [RoomMenuEntry.streamLink, RoomMenuEntry.playbackInfo, RoomMenuEntry.share, RoomMenuEntry.external],
         <RoomMenuEntry>[],
       ]);
-      expect(roomMenuGroups(iptv: false, newWindow: false, cast: true).first.first, RoomMenuEntry.switchRoom);
+      expect(roomMenuGroups(iptv: false, newWindow: false, cast: true).first.first, RoomMenuEntry.videoFit);
     });
   });
 
@@ -677,7 +674,7 @@ void main() {
       expect(_key('switch-room-bilibili-5'), findsOneWidget);
       expect(find.descendant(of: _key('switch-room-bilibili-5'), matching: find.text('直播中')), findsOneWidget);
       expect(find.descendant(of: _key('switch-room-bilibili-5'), matching: find.text('标题5')), findsOneWidget);
-      expect(find.text('关注在播 2'), findsOneWidget, reason: 'c5: the count');
+      expect(find.text('关注 2'), findsOneWidget, reason: 'RM-112: compact non-clipped tab label with count');
       await _tap(tester, 'room-panel-close');
       expect(panel, findsNothing);
       await _close(tester, room);
@@ -726,7 +723,8 @@ void main() {
       await _tap(tester, 'live-play-fullscreen');
       expect(tester.widget<RoomPlayer>(find.byType(RoomPlayer)).display, RoomDisplay.portraitFullscreen);
       expect(_key('live-play-swipe-stage'), findsNothing, reason: 'a lone room has nothing to swipe to');
-      await _tap(tester, 'live-play-switch-room');
+      await _tap(tester, 'live-play-menu');
+      await _tap(tester, 'room-menu-switchRoom');
       await _settle(tester);
       final panel = _key('live-play-switch-panel');
       expect(find.descendant(of: _key('live-play-bottom-panel'), matching: panel), findsOneWidget);
@@ -744,11 +742,12 @@ void main() {
       await _close(tester, room);
     });
 
-    testWidgets('c1: a tablet: on the right, 360 wide and the full height over the chat column', (tester) async {
+    testWidgets('c1: a tablet: zero-sliver drawer matches right chat column width (RM-004)', (tester) async {
       final room = await _pump(tester, width: 1280, height: 800, follows: [_room('5')]);
+      final chat = tester.getRect(_key('live-play-chat-box'));
       await _openFromMenu(tester);
       final side = tester.getRect(_key('live-play-side-panel'));
-      expect(side.width, 360);
+      expect(side.width, chat.width);
       expect(side.right, 1280);
       expect(
         find.descendant(of: _key('live-play-side-panel'), matching: _key('live-play-switch-panel')),
@@ -799,9 +798,14 @@ void main() {
         history: [(_room('8'), const Duration(hours: 1))],
       );
       await _openFromMenu(tester);
-      ChoiceChip chip(String group) => tester.widget<ChoiceChip>(_key('switch-group-$group'));
-      expect(chip('source').selected, isTrue);
-      expect(find.text('来源列表 2'), findsOneWidget);
+      bool selected(String group) =>
+          tester
+              .widget<Semantics>(find.ancestor(of: _key('switch-group-$group'), matching: find.byType(Semantics)).first)
+              .properties
+              .selected ==
+          true;
+      expect(selected('source'), isTrue);
+      expect(find.text('来源 2'), findsOneWidget);
       expect(_key('switch-room-bilibili-5'), findsOneWidget);
       expect(_key('switch-room-bilibili-7'), findsNothing);
       await _tap(tester, 'switch-group-onAir');
@@ -811,8 +815,8 @@ void main() {
       expect(_key('switch-room-bilibili-6'), findsNothing, reason: 'the room itself is in the history too');
       await _tap(tester, 'room-panel-close');
       await _openFromMenu(tester);
-      expect(chip('history').selected, isTrue, reason: 'kept while the page stays');
-      expect(chip('replays').selected, isFalse);
+      expect(selected('history'), isTrue, reason: 'kept while the page stays');
+      expect(selected('replays'), isFalse);
       await _close(tester, room);
     });
 
@@ -915,7 +919,8 @@ void main() {
         final room = await _pump(tester, portraitStream: true, follows: [_room('5'), _room('7')]);
         if (fullscreen) {
           await _tap(tester, 'live-play-fullscreen');
-          await _tap(tester, 'live-play-switch-room');
+          await _tap(tester, 'live-play-menu');
+          await _tap(tester, 'room-menu-switchRoom');
           await _settle(tester);
         } else {
           await _openFromMenu(tester);
@@ -1008,9 +1013,12 @@ void main() {
       await _tap(tester, 'live-play-menu');
       expect(_menuEntries(), [
         'captureFrame',
+        'orientation',
         'replayArchive',
         'timer',
         'volume',
+        'videoFit',
+        'cast',
         'streamLink',
         'playbackInfo',
         'share',
@@ -1031,9 +1039,11 @@ void main() {
         'captureFrame',
         'orientation',
         'replayArchive',
+        'switchRoom',
         'timer',
         'volume',
         'videoFit',
+        'cast',
         'streamLink',
         'playbackInfo',
         'share',

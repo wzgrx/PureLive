@@ -17,7 +17,6 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/buttons/room_menu_button.dart';
-import 'package:pure_live/features/live_play/dialogs/player_dialogs.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/routes/app_navigator.dart';
@@ -189,25 +188,33 @@ void main() {
       expect(_in('room-menu-panel', find.text('菜单')), findsOneWidget, reason: 'the title');
       final panel = tester.getRect(_key('live-play-side-panel'));
       expect(panel, const Rect.fromLTWH(869 - 360.0, 0, 360, 400), reason: 'where every landscape panel is');
-      // The same groups as the small menu, less what the bars show; those
-      // are on the bars, so every 3.x entry is one tap away.
+      // v6.0 Sheet 16 / RM-041..046: 4 semantic groups (`画面与播放`,
+      // `互动与记录`, `投屏与外链`, `本地互动`); VideoFit & Orientation live
+      // inline inside Group 0; Cast stays in menu on phones (<1024 px).
       expect(
         roomMenuGroups(
           iptv: false,
           newWindow: false,
           cast: true,
           local: true,
-          onBars: menuEntriesOnBars(landscape: true, cast: true),
+          onBars: menuEntriesOnBars(landscape: true, cast: false),
         ),
         [
-          [RoomMenuEntry.timer, RoomMenuEntry.volume, RoomMenuEntry.captureFrame],
-          [RoomMenuEntry.streamLink, RoomMenuEntry.playbackInfo, RoomMenuEntry.share, RoomMenuEntry.external],
+          [RoomMenuEntry.videoFit, RoomMenuEntry.volume, RoomMenuEntry.timer],
+          [RoomMenuEntry.captureFrame],
+          [
+            RoomMenuEntry.cast,
+            RoomMenuEntry.streamLink,
+            RoomMenuEntry.playbackInfo,
+            RoomMenuEntry.share,
+            RoomMenuEntry.external,
+          ],
           [RoomMenuEntry.localInteraction],
         ],
       );
       expect(_key('live-play-switch-room'), findsOneWidget);
-      expect(_key('live-play-cast'), findsOneWidget);
-      expect(_key('live-play-video-fit'), findsOneWidget);
+      expect(_key('live-play-cast'), findsNothing, reason: 'RM-019: capped <=4 top-right icons on phone (<1024 px)');
+      expect(_key('live-play-video-fit'), findsNothing, reason: 'RM-021: VideoFit folded inline into RoomMenuPanel');
       Future<void> reveal(String entry) async {
         if (_key('room-menu-$entry').evaluate().isEmpty) {
           await tester.scrollUntilVisible(
@@ -218,11 +225,12 @@ void main() {
         }
       }
 
-      // 3.x's icons; › on the rows that open a panel.
+      // 3.x's icons; › on navigation rows (RM-042).
       const icons = {
         'timer': AppIcons.sleepTimer,
         'volume': AppIcons.roomVolume,
         'captureFrame': AppIcons.captureVideoFrame,
+        'cast': AppIcons.cast,
         'streamLink': AppIcons.streamLink,
         'playbackInfo': AppIcons.playbackInfo,
         'share': AppIcons.share,
@@ -232,10 +240,10 @@ void main() {
       for (final MapEntry(key: entry, value: icon) in icons.entries) {
         await reveal(entry);
         expect(_in('room-menu-$entry', find.byIcon(icon)), findsOneWidget, reason: entry);
-        final opens = entry != 'share' && entry != 'external' && entry != 'captureFrame';
+        final opens = entry != 'share' && entry != 'captureFrame';
         expect(_in('room-menu-$entry', find.byIcon(AppIcons.forward)), opens ? findsOneWidget : findsNothing);
         final row = tester.getRect(_key('room-menu-$entry'));
-        expect(row.height, greaterThanOrEqualTo(52), reason: '$entry: a 52 row (48 to tap and more)');
+        expect(row.height, greaterThanOrEqualTo(kMinInteractiveDimension), reason: '$entry: >= 48 px tap target');
         expect(row.left, greaterThanOrEqualTo(panel.left));
         expect(row.right, lessThanOrEqualTo(panel.right));
       }
@@ -283,7 +291,8 @@ void main() {
     await _openFullscreenMenu(tester);
     expect(tester.getRect(_key('live-play-side-panel')), const Rect.fromLTWH(2608 - 360.0, 0, 360, 1200));
     expect(_groups(tester), [
-      ['timer', 'volume', 'captureFrame'],
+      ['videoFit', 'volume', 'timer'],
+      ['captureFrame'],
       ['streamLink', 'playbackInfo', 'share', 'external'],
       ['localInteraction'],
     ]);
@@ -320,12 +329,13 @@ void main() {
       expect(panel.bottom, 852);
       expect(panel.width, 393);
       expect(_groups(tester), [
-        ['timer', 'volume', 'videoFit', 'captureFrame'],
-        ['streamLink', 'playbackInfo', 'share', 'external'],
+        ['videoFit', 'volume', 'timer'],
+        ['switchRoom', 'captureFrame'],
+        ['cast', 'streamLink', 'playbackInfo', 'share', 'external'],
         ['localInteraction'],
       ]);
       expect(_in('room-menu-videoFit', find.byIcon(AppIcons.aspectRatio)), findsOneWidget);
-      expect(tester.widget<Text>(_key('room-menu-videoFit-description')).data, '默认比例');
+      expect(_key('room-menu-videofit-0'), findsOneWidget);
       // S0-02: tapping the dark dismiss scrim above the portrait-FS bottom panel closes it cleanly.
       expect(_key('live-play-panel-dismiss'), findsOneWidget);
       await _tap(tester, _key('live-play-panel-dismiss'));
@@ -390,30 +400,23 @@ void main() {
     await _close(tester, room);
   });
 
-  testWidgets('portrait fullscreen: "画面比例" opens its small menu at the row; a fit closes the panel', (tester) async {
+  testWidgets('portrait fullscreen: inline segmented "画面比例" applies immediately and overflow opens full menu', (
+    tester,
+  ) async {
     final room = await _pump(tester, width: 393, height: 852, portrait: true);
     await _openFullscreenMenu(tester);
-    final row = tester.getRect(_key('room-menu-videoFit'));
-    await _tap(tester, _key('room-menu-videoFit'));
-    expect(_key('video-fit-1'), findsOneWidget);
-    final menu = tester.getRect(_key('video-fit-0'));
-    expect((menu.top - row.bottom).abs() < 8 || (row.top - menu.bottom).abs() < 400, isTrue, reason: 'next to the row');
-    await _tap(tester, _key('video-fit-1'));
+    // RM-044: inline segmented control updates videoFitIndex without nested popups.
+    await _tap(tester, _key('room-menu-videofit-1'));
     expect(room.services.store.settings.get(Settings.videoFitIndex), 1);
-    expect(_key('room-menu-panel'), findsNothing);
-    // Dismissed without a choice, the panel stays.
-    await _tap(tester, _videoMenu());
-    await _tap(tester, _key('room-menu-videoFit'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump(const Duration(seconds: 1));
-    expect(_key('room-menu-panel'), findsOneWidget);
-    expect(tester.widget<Text>(_key('room-menu-videoFit-description')).data, videoFitName(1));
-    await _tap(tester, _key('room-menu-videoFit'));
+    expect(_key('room-menu-panel'), findsOneWidget, reason: 'inline segment switches without dismissing drawer');
+    // Tapping the row title still reaches the full 7-option fit + mirror menu.
+    await _tap(tester, _in('room-menu-videoFit', find.text('画面比例')));
+    expect(_key('video-fit-6'), findsOneWidget);
     await tester.ensureVisible(_key('video-fit-6'));
     await _tap(tester, _key('video-fit-6'));
     expect(room.services.store.settings.get(Settings.videoMirror), isTrue);
     expect(room.services.store.settings.get(Settings.videoFitIndex), 1);
-    expect(_key('room-menu-panel'), findsNothing, reason: 'applying reflection closes the same picture menu');
+    expect(_key('room-menu-panel'), findsNothing, reason: 'applying reflection closes the menu panel');
 
     await _close(tester, room);
   });

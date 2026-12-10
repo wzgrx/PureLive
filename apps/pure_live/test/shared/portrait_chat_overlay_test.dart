@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/portrait_chat_overlay.dart';
 
+Finder _chatText(String text) => find.textContaining(text, findRichText: true);
+
 LiveMessage _message(int n) => LiveMessage(
   type: LiveMessageType.chat,
   userName: '观众$n',
@@ -71,15 +73,15 @@ void main() {
     messages.add(_message(2));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(tester.getCenter(find.text('第2条聊天内容')).dy, greaterThan(tester.getCenter(find.text('第1条聊天内容')).dy));
-    expect(tester.getRect(find.text('第2条聊天内容')).left, closeTo(tester.getRect(find.text('第1条聊天内容')).left, 1));
+    expect(tester.getCenter(_chatText('第2条聊天内容')).dy, greaterThan(tester.getCenter(_chatText('第1条聊天内容')).dy));
+    expect(tester.getRect(_chatText('第2条聊天内容')).left, closeTo(tester.getRect(_chatText('第1条聊天内容')).left, 1));
     for (var n = 3; n < 500; n++) {
       messages.add(_message(n));
     }
     await tester.pump(const Duration(seconds: 1));
     expect(key.currentState!.visibleCount, 6);
-    expect(find.text('第1条聊天内容'), findsNothing);
-    expect(find.text('第499条聊天内容'), findsOneWidget);
+    expect(_chatText('第1条聊天内容'), findsNothing);
+    expect(_chatText('第499条聊天内容'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -91,8 +93,8 @@ void main() {
     await pump(tester, running: false);
     messages.add(_message(2));
     await tester.pump(const Duration(seconds: 20));
-    expect(find.text('第1条聊天内容'), findsOneWidget);
-    expect(find.text('第2条聊天内容'), findsNothing);
+    expect(_chatText('第1条聊天内容'), findsOneWidget);
+    expect(_chatText('第2条聊天内容'), findsNothing);
     await pump(tester);
     await tester.pump(const Duration(seconds: 9));
     expect(key.currentState!.visibleCount, 0);
@@ -107,8 +109,8 @@ void main() {
     await tester.pump();
     retractions.add(const LiveRetraction.message('1'));
     await tester.pump();
-    expect(find.text('第1条聊天内容'), findsNothing);
-    expect(find.text('第2条聊天内容'), findsOneWidget);
+    expect(_chatText('第1条聊天内容'), findsNothing);
+    expect(_chatText('第2条聊天内容'), findsOneWidget);
     await pump(tester, visible: false);
     messages.add(_message(3));
     await tester.pump();
@@ -119,8 +121,8 @@ void main() {
     messages.add(_message(4));
     other.add(_message(5));
     await tester.pump();
-    expect(find.text('第4条聊天内容'), findsNothing);
-    expect(find.text('第5条聊天内容'), findsOneWidget);
+    expect(_chatText('第4条聊天内容'), findsNothing);
+    expect(_chatText('第5条聊天内容'), findsOneWidget);
     retractions.add(const LiveRetraction.all());
     await tester.pump();
     expect(key.currentState!.visibleCount, 0);
@@ -133,17 +135,17 @@ void main() {
     final one = _message(1);
     messages.add(one);
     await tester.pump();
-    final point = tester.getCenter(find.text('第1条聊天内容'));
+    final point = tester.getCenter(_chatText('第1条聊天内容'));
     expect(key.currentState!.messageAt(point), same(one));
     expect(key.currentState!.pinAt(point), same(one));
     messages.add(_message(2));
     await tester.pump(const Duration(seconds: 20));
-    expect(find.text('第1条聊天内容'), findsOneWidget);
-    expect(find.text('第2条聊天内容'), findsNothing);
+    expect(_chatText('第1条聊天内容'), findsOneWidget);
+    expect(_chatText('第2条聊天内容'), findsNothing);
     key.currentState!.unpin();
     messages.add(_message(3));
     await tester.pump();
-    expect(find.text('第3条聊天内容'), findsOneWidget);
+    expect(_chatText('第3条聊天内容'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -179,14 +181,14 @@ void main() {
       ..add(_message(2))
       ..add(_message(3));
     await tester.pump();
-    final before = tester.getRect(find.text('第1条聊天内容'));
+    final before = tester.getRect(_chatText('第1条聊天内容'));
     messages
       ..add(_message(4))
       ..add(_message(5));
     await tester.pump();
-    expect(find.text('第5条聊天内容'), findsOneWidget, reason: 'in the frame it arrived in');
+    expect(_chatText('第5条聊天内容'), findsOneWidget, reason: 'in the frame it arrived in');
     expect(
-      tester.getRect(find.text('第1条聊天内容')),
+      tester.getRect(_chatText('第1条聊天内容')),
       before,
       reason: 'its height came from the cache, not from laying it out again',
     );
@@ -209,11 +211,49 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('刚发的一条'), findsOneWidget);
+    expect(_chatText('刚发的一条'), findsOneWidget);
     messages.add(_message(7));
     expect(key.currentState!.visibleCount, 2, reason: 'the rows change at once; only the build waits for the frame');
     await tester.pump();
-    expect(find.text('第7条聊天内容'), findsOneWidget);
+    expect(_chatText('第7条聊天内容'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('RM-071: renders inline username + colon + message without 90px gap and uses vector star icon', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: const LiveTheme().dark,
+        home: PortraitChatOverlay(
+          key: key,
+          messages: messages.stream,
+          retractions: retractions.stream,
+          look: const DanmakuLook(),
+          markedUserColor: (_) => LivePalettes.danmakuGift,
+        ),
+      ),
+    );
+    await tester.pump();
+    messages.add(
+      const LiveMessage(
+        type: LiveMessageType.chat,
+        userName: '短名',
+        userId: 'u1',
+        message: '紧贴正文',
+        messageId: 'm1',
+        color: LiveMessageColor.white,
+      ),
+    );
+    await tester.pump();
+    expect(_chatText('短名：紧贴正文'), findsOneWidget);
+    expect(find.byIcon(AppIcons.settingsPreferPlatform), findsOneWidget);
+    expect(find.textContaining('★', findRichText: true), findsNothing);
+    // Single inline Text.rich widget — no split 90px SizedBox username column.
+    expect(find.descendant(of: find.byType(PortraitChatOverlay), matching: find.byType(Text)), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

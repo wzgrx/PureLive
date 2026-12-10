@@ -10,6 +10,7 @@ import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
 import 'package:pure_live/features/multiview/logic/multiview_overlay.dart';
 import 'package:pure_live/features/multiview/widgets/overlay_controls.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/danmaku/danmaku_color_palette.dart';
 import 'package:pure_live/tv/settings/tv_settings_style.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 
@@ -27,8 +28,6 @@ Future<void> _turn(WidgetTester tester) async {
 }
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
-  // Finish the field's native caret/inset reveal before scrolling a different
-  // target into view; the real tap must not race its pending reveal callback.
   await tester.pump();
   await tester.pump(const Duration(seconds: 1));
   if (finder.evaluate().isEmpty) {
@@ -132,19 +131,26 @@ Future<_Harness> _mount(
 }
 
 void main() {
-  testWidgets('overlay controls apply real presets after custom anchors without reloading sessions', (tester) async {
+  testWidgets('2-tab overlay sheet applies live anchor and presets with zero nested dialogs', (tester) async {
     final h = await _mount(tester);
     final c = h.controller;
     final sessions = c.cells.take(2).map((cell) => cell.session).toList();
     expect(c.overlayConfig.enabled, isFalse);
+    expect(
+      Theme.of(tester.element(_key('overlay-options'))).brightness,
+      Brightness.dark,
+      reason: '2-tab overlay sheet is Forced-Dark even in Light theme',
+    );
+    expect(_key('overlay-anchor-preview'), findsOneWidget);
     await _tap(tester, _key('overlay-enabled'));
     expect(c.overlayProjection!.visibleIndices, [0, 1]);
     expect(c.overlayConfig.requestedAuxCount, 1);
-    await _tap(tester, _key('overlay-slot-0-anchor'));
-    await _tap(tester, find.text(i18n('multiview_overlay_center')).last);
+    // Single-tap anchor move directly on the live 9-point preview canvas (zero nested dialog).
+    await _tap(tester, _key('overlay-anchor-center'));
     expect(c.overlayConfig.slots[0].anchor, MultiviewOverlayAnchor.center);
-    await _tap(tester, _key('overlay-presets'));
-    await _tap(tester, find.text(i18n('multiview_overlay_preset_fourCorners')).last);
+    expect(find.byType(AppModalDialog), findsNothing);
+    // Single-tap preset chip (zero nested dialog).
+    await _tap(tester, _key('overlay-preset-fourCorners'));
     expect(c.overlayConfig.requestedAuxCount, 4);
     expect(c.overlayConfig.slots.take(4).map((slot) => slot.anchor).toSet(), {
       MultiviewOverlayAnchor.topLeft,
@@ -158,33 +164,66 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('shared numeric size and per-slot shape retain overrides across disabling a role', (tester) async {
+  testWidgets('2-tab overlay sheet edits size, border stepper, palette, opacity, badge, and per-slot shape inline', (
+    tester,
+  ) async {
     final h = await _mount(tester);
     final c = h.controller;
     await _tap(tester, _key('overlay-enabled'));
-    await _tap(tester, _key('overlay-shared-style'));
-    await _tap(tester, _key('overlay-style-size'));
-    await _tap(tester, find.text('35%').last);
+    // Adjust shared size inline slider on Tab 1 (no showNumberDialog).
+    final sizeSlider = _key('overlay-style-size');
+    await tester.scrollUntilVisible(
+      sizeSlider,
+      180,
+      scrollable: find.descendant(of: _key('overlay-options-scroll'), matching: find.byType(Scrollable)).first,
+    );
+    await tester.pump();
+    final sliderWidget = tester.widget<Slider>(sizeSlider);
+    sliderWidget.onChanged!(35);
+    await _turn(tester);
     expect(c.overlayConfig.sharedStyle.scale, .35);
+
+    // Switch to Tab 2 (Appearance) — zero nested modals.
+    await _tap(tester, _key('overlay-tab-style'));
     await _tap(tester, _key('overlay-style-border'));
     expect(c.overlayConfig.sharedStyle.borderEnabled, isTrue);
-    await _tap(tester, _key('overlay-options-close').last);
-    await _tap(tester, _key('overlay-slot-0-style'));
+    await _tap(tester, _key('overlay-border-inc'));
+    expect(c.overlayConfig.sharedStyle.borderWidth, 1.5);
+    expect(find.byType(DanmakuColorPalette), findsOneWidget);
+    final firstSwatch = find.byKey(
+      ValueKey('danmaku-color-${danmakuColorSwatches.first.toARGB32().toRadixString(16)}'),
+    );
+    await _tap(tester, firstSwatch);
+    expect(c.overlayConfig.sharedStyle.borderArgb, danmakuColorSwatches.first.toARGB32());
+    await _tap(tester, _key('overlay-style-theme-color'));
+    expect(c.overlayConfig.sharedStyle.borderArgb, isNull);
+
+    // Opacity slider & Show badge toggle inline.
+    final opacitySlider = _key('overlay-style-opacity');
+    await tester.scrollUntilVisible(
+      opacitySlider,
+      180,
+      scrollable: find.descendant(of: _key('overlay-options-scroll'), matching: find.byType(Scrollable)).first,
+    );
+    await tester.pump();
+    tester.widget<Slider>(opacitySlider).onChanged!(75);
+    await _turn(tester);
+    expect(c.overlayConfig.sharedStyle.opacity, .75);
+    await _tap(tester, _key('overlay-style-show-badge'));
+    expect(c.overlayConfig.sharedStyle.showBadge, isFalse);
+
+    // Per-slot override on slot 0 without nested _stylePage dialog.
+    await _tap(tester, _key('overlay-scope-slot'));
     await _tap(tester, _key('overlay-style-override'));
-    await _tap(tester, _key('overlay-style-shape'));
-    await _tap(tester, find.text(i18n('multiview_overlay_circle')).last);
+    await _tap(tester, _key('overlay-tab-layout'));
+    await _tap(tester, _key('overlay-shape-circle'));
     expect(c.overlayConfig.slots[0].styleOverride!.shape, MultiviewOverlayShape.circle);
     expect(c.overlayConfig.sharedStyle.shape, MultiviewOverlayShape.rounded);
-    await _tap(tester, _key('overlay-options-close').last);
-    await _tap(tester, _key('overlay-count'));
-    await _tap(tester, find.text('2').last);
+
+    // Slot count chip + toggle slot 0 off/on retains per-slot override.
+    await _tap(tester, _key('overlay-count-2'));
     await _tap(tester, _key('overlay-slot-0'));
     expect(c.overlayConfig.slots[0].enabled, isFalse);
-    expect(
-      _key('overlay-slot-0-style'),
-      findsNothing,
-      reason: 'a disabled role keeps its toggle without redundant controls',
-    );
     await _tap(tester, _key('overlay-slot-0'));
     expect(c.overlayConfig.slots[0].styleOverride!.shape, MultiviewOverlayShape.circle);
     expect(h.engines.every((engine) => engine.opens.length == 1), isTrue);
@@ -252,55 +291,21 @@ void main() {
       await _tap(tester, _key('overlay-enabled'));
       expect(h.controller.overlayConfig.enabled, isTrue);
       await captureQaFrame(tester, 'issue325-controls-$name');
-      await _tap(tester, _key('overlay-shared-style'));
-      await _tap(tester, _key('overlay-style-size'));
-      expect(find.text('35%'), findsOneWidget);
-      // Simulate the available area with the on-screen keyboard open; the
-      // native number presenter or ordinary presets must remain dismissible.
-      if (!tv) {
-        expect(
-          _key('app-dialog-compact-scroll'),
-          findsNothing,
-          reason: 'normal available height keeps the pinned frame',
-        );
-        await tester.enterText(find.byType(TextField).last, '99');
-      }
-      final inputBeforeResize = tv ? null : tester.widget<TextField>(find.byType(TextField).last).controller;
-      final focusBeforeResize = FocusManager.instance.primaryFocus;
-      tester.view.viewInsets = const FakeViewPadding(bottom: 120);
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump();
-      if (!tv) {
-        expect(tester.widget<TextField>(find.byType(TextField).last).controller, same(inputBeforeResize));
-        expect(inputBeforeResize!.text, '99');
-        expect(FocusManager.instance.primaryFocus, same(focusBeforeResize));
-        if (size.height < 400) expect(_key('app-dialog-compact-scroll'), findsOneWidget);
-        await _tap(tester, _key('settings-number-save'));
-        expect(
-          find.text(i18n('settings_number_range', args: {'min': '10', 'max': '45'})).hitTestable(),
-          findsWidgets,
-          reason: 'the invalid-value explanation must be visible, not only present below a clipped viewport',
-        );
-        expect(h.controller.overlayConfig.sharedStyle.scale, .28);
-        await captureQaFrame(tester, 'issue325-controls-$name-keyboard-error');
-      }
-      expect(tester.takeException(), isNull);
       if (tv) {
+        await _tap(tester, _key('overlay-shared-style'));
+        await _tap(tester, _key('overlay-style-size'));
+        expect(find.text('35%'), findsOneWidget);
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await _turn(tester);
+        await _tap(tester, _key('overlay-options-close').last);
+        await _tap(tester, _key('overlay-options-close'));
       } else {
-        await tester.enterText(find.byType(TextField).last, '35');
-        await _tap(tester, _key('settings-number-save'));
-        expect(h.controller.overlayConfig.sharedStyle.scale, .35);
+        await _tap(tester, _key('overlay-tab-style'));
+        await _tap(tester, _key('overlay-style-border'));
+        expect(h.controller.overlayConfig.sharedStyle.borderEnabled, isTrue);
+        await captureQaFrame(tester, 'issue325-controls-$name-tab2');
+        await _tap(tester, _key('overlay-options-close'));
       }
-      tester.view.resetViewInsets();
-      await tester.pump();
-      await _tap(tester, _key('overlay-style-size'));
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await _turn(tester);
-      await _tap(tester, _key('overlay-options-close').last);
-      await _tap(tester, _key('overlay-options-close'));
       expect(_key('overlay-options'), findsNothing);
       expect(h.engines.every((engine) => engine.opens.length == 1), isTrue);
       expect(tester.takeException(), isNull);

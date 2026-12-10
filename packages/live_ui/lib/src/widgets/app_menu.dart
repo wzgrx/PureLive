@@ -200,7 +200,7 @@ Future<T?> showAppMenu<T>(
               section,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: styles.t12.emphasis.copyWith(color: tokens.inkMuted),
+              style: styles.t12.emphasis.copyWith(color: tokens.inkSecondary),
             ),
           ),
         KeyedSubtree(

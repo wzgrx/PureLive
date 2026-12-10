@@ -9,25 +9,32 @@ extension _MultiviewPagePanels on _MultiviewPageState {
       AppNavigator.toast(i18n('projection_failed'));
       return;
     }
-    final selection = await showDialog<String>(
+    final selection = await showAppOptionDialog<String>(
       context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(i18n('projection_title')),
-        children: [
-          Padding(padding: const EdgeInsets.all(16), child: Text(i18n('projection_hint'))),
-          SimpleDialogOption(onPressed: () => Navigator.pop(context, 'off'), child: Text(i18n('projection_off'))),
-          SimpleDialogOption(
-            key: const ValueKey('projection-current'),
-            onPressed: () => Navigator.pop(context, ''),
-            child: Text(i18n('projection_current')),
+      key: const ValueKey('multiview-projection-dialog'),
+      icon: AppIcons.deviceComputer,
+      title: i18n('projection_title'),
+      message: i18n('projection_hint'),
+      selected: _projectionDisplay ?? 'off',
+      options: [
+        AppDialogOption(
+          value: 'off',
+          label: i18n('projection_off'),
+          leading: const Icon(AppIcons.close, size: AppIconSizes.md),
+        ),
+        AppDialogOption(
+          key: const ValueKey('projection-current'),
+          value: '',
+          label: i18n('projection_current'),
+          leading: const Icon(AppIcons.deviceComputer, size: AppIconSizes.md),
+        ),
+        for (var i = 0; i < displays.length; i++)
+          AppDialogOption(
+            value: displays[i].persistenceKey,
+            label: i18n('projection_display', args: {'index': '${i + 1}', 'name': displays[i].name}),
+            leading: const Icon(AppIcons.castDevice, size: AppIconSizes.md),
           ),
-          for (var i = 0; i < displays.length; i++)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, displays[i].persistenceKey),
-              child: Text(i18n('projection_display', args: {'index': '${i + 1}', 'name': displays[i].name})),
-            ),
-        ],
-      ),
+      ],
     );
     if (!mounted || selection == null) return;
     if (selection != 'off') {
@@ -59,10 +66,12 @@ extension _MultiviewPagePanels on _MultiviewPageState {
   Widget _chromeOptions() {
     final hide = watchSetting(ref, Settings.multiviewAutoHideControls);
     final corner = watchSetting(ref, Settings.multiviewControlsCorner);
-    return PopupMenuButton<String>(
-      key: const ValueKey('multiview-chrome-options'),
+    return AppMenuButton<String>(
+      buttonKey: const ValueKey('multiview-chrome-options'),
       tooltip: i18n('multiview_chrome_options'),
-      icon: const Icon(AppIcons.settingsVideo),
+      title: i18n('multiview_chrome_options'),
+      icon: const Icon(AppIcons.moreVertical),
+      selected: corner,
       onSelected: (value) async {
         final settings = ref.read(storeProvider).settings;
         if (value == 'autoHide') {
@@ -71,24 +80,49 @@ extension _MultiviewPagePanels on _MultiviewPageState {
           await settings.set(Settings.multiviewControlsCorner, value);
         }
       },
-      itemBuilder: (_) => [
-        CheckedPopupMenuItem(
+      entries: () => [
+        AppMenuEntry<String>(
           key: const ValueKey('multiview-chrome-auto-hide'),
           value: 'autoHide',
-          checked: hide,
-          child: Text(i18n('multiview_chrome_auto_hide'), maxLines: 2, overflow: TextOverflow.ellipsis),
+          label: i18n('multiview_chrome_auto_hide'),
+          switchValue: hide,
         ),
-        const PopupMenuDivider(),
-        for (final value in const ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'])
-          CheckedPopupMenuItem(
+        for (final (index, value) in const ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'].indexed)
+          AppMenuEntry<String>(
             key: ValueKey('multiview-chrome-$value'),
             value: value,
-            checked: corner == value,
-            child: Text(i18n('multiview_chrome_$value')),
+            label: i18n('multiview_chrome_$value'),
+            divider: index == 0,
           ),
       ],
     );
   }
+
+  Widget _multiviewRoomPicker({Widget? header}) => RoomPicker(
+    keyPrefix: 'multiview',
+    shownIn: _shownIn,
+    onPicked: _pick,
+    header: header,
+    inputBuilder: (context, query, changed) =>
+        _MultiviewSearchInput(key: const ValueKey('multiview-picker-search-host'), query: query, onChanged: changed),
+    sourcesBuilder: (context, current, sources, select) => Wrap(
+      spacing: AppSpacing.xs,
+      runSpacing: AppSpacing.xs,
+      children: [
+        for (final source in sources)
+          AppChip(
+            key: ValueKey('multiview-picker-${source.name}'),
+            label: i18n(switch (source) {
+              PickerSource.follows => 'favorites_title',
+              PickerSource.history => 'history',
+              PickerSource.source => 'room_picker_source',
+            }),
+            selected: current == source,
+            onSelected: () => select(source),
+          ),
+      ],
+    ),
+  );
 
   /// The right column: the danmaku settings while open; else the controls
   /// and the picker (wide), or one of them (a landscape phone).
@@ -100,10 +134,7 @@ extension _MultiviewPagePanels on _MultiviewPageState {
     } else if (wide) {
       child = _controlsAndPicker(compact: true);
     } else if (_columnPicker || !_hasSelection) {
-      child = RoomPicker(
-        keyPrefix: 'multiview',
-        shownIn: _shownIn,
-        onPicked: _pick,
+      child = _multiviewRoomPicker(
         header: _pickerHeader(onClose: _hasSelection ? () => _mutate(() => _columnPicker = false) : null),
       );
     } else {
@@ -135,9 +166,7 @@ extension _MultiviewPagePanels on _MultiviewPageState {
             _controls(compact: compact),
           const Divider(height: 1),
         ],
-        Expanded(
-          child: RoomPicker(keyPrefix: 'multiview', shownIn: _shownIn, onPicked: _pick, header: _pickerHeader()),
-        ),
+        Expanded(child: _multiviewRoomPicker(header: _pickerHeader())),
       ],
     ),
   );
@@ -171,7 +200,7 @@ extension _MultiviewPagePanels on _MultiviewPageState {
 
   Widget _pickerHeader({VoidCallback? onClose}) {
     final (title, hint) = _pickerTitle();
-    return PickerHeader(title: title, hint: onClose == null ? hint : null, onClose: onClose);
+    return _MultiviewPickerHeader(title: title, hint: onClose == null ? hint : null, onClose: onClose);
   }
 
   Widget _danmakuPanel({bool dragToClose = false, BorderRadiusGeometry? radius, bool onVideoOverlay = false}) =>
@@ -183,7 +212,7 @@ extension _MultiviewPagePanels on _MultiviewPageState {
         borderRadius: radius,
         onVideoOverlay: onVideoOverlay,
         onClose: _closeOverlay,
-        child: const DanmakuSettingsContent(),
+        child: const DanmakuSettingsContent(showChatListSettings: false, showPipSettings: false),
       );
 
   Widget _restoreBar() {
@@ -194,7 +223,7 @@ extension _MultiviewPagePanels on _MultiviewPageState {
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
       child: Material(
         color: scheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadii.md,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 4, 0),
           child: Row(
@@ -246,7 +275,7 @@ extension _MultiviewPagePanels on _MultiviewPageState {
         borderRadius: radius,
         onVideoOverlay: true,
         onClose: close,
-        child: RoomPicker(keyPrefix: 'multiview', shownIn: _shownIn, onPicked: _pick),
+        child: _multiviewRoomPicker(),
       ),
     };
     final scrim = GestureDetector(
@@ -287,3 +316,165 @@ extension _MultiviewPagePanels on _MultiviewPageState {
 }
 
 BorderRadiusGeometry _panelRadius({required bool side}) => side ? AppRadii.panelSideDirectional : AppRadii.panelTop;
+
+/// Responsive MultiView picker header (RM-148): stacks title and hint cleanly
+/// on narrow columns (`< 300 px`) so neither truncates prematurely.
+class _MultiviewPickerHeader extends StatelessWidget {
+  const new({required this.title, required this.hint, this.onClose});
+
+  final String title;
+  final String? hint;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = LiveColorTokens.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = constraints.maxWidth < 300 && hint != null;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(16, onClose == null ? 10 : 4, onClose == null ? 16 : 4, 6),
+          child: narrow
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            key: const ValueKey('multiview-picker-title'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.emphasis.copyWith(color: tokens.ink),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            hint!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.regular.copyWith(color: tokens.inkSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (onClose case final close?)
+                      IconButton(
+                        key: const ValueKey('multiview-picker-close'),
+                        tooltip: i18n('close'),
+                        onPressed: close,
+                        icon: const Icon(AppIcons.close, size: 22),
+                      ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title,
+                        key: const ValueKey('multiview-picker-title'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.emphasis.copyWith(color: tokens.ink),
+                      ),
+                    ),
+                    if (hint case final text?) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.regular.copyWith(color: tokens.inkSecondary),
+                        ),
+                      ),
+                    ] else
+                      const Spacer(),
+                    if (onClose case final close?)
+                      IconButton(
+                        key: const ValueKey('multiview-picker-close'),
+                        tooltip: i18n('close'),
+                        onPressed: close,
+                        icon: const Icon(AppIcons.close, size: 22),
+                      ),
+                  ],
+                ),
+        );
+      },
+    );
+  }
+}
+
+/// MultiView search field with unified `12 px` radius and `✕` clear button
+/// (RM-148), keeping one stable [TextEditingController] across IME resizes.
+class _MultiviewSearchInput extends StatefulWidget {
+  const new({required this.query, required this.onChanged, super.key});
+
+  final String query;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_MultiviewSearchInput> createState() => _MultiviewSearchInputState();
+}
+
+class _MultiviewSearchInputState extends State<_MultiviewSearchInput> {
+  late final TextEditingController _controller = TextEditingController(text: widget.query);
+
+  @override
+  void didUpdateWidget(_MultiviewSearchInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.query != _controller.text) {
+      _controller.value = TextEditingValue(
+        text: widget.query,
+        selection: TextSelection.collapsed(offset: widget.query.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = LiveColorTokens.of(context);
+    final hasText = widget.query.isNotEmpty;
+    return TextField(
+      key: const ValueKey('multiview-picker-search'),
+      controller: _controller,
+      onChanged: widget.onChanged,
+      style: theme.textTheme.bodyMedium?.copyWith(fontSize: theme.textTheme.bodyLarge?.fontSize, color: tokens.ink),
+      decoration: InputDecoration(
+        isDense: true,
+        prefixIcon: Icon(AppIcons.search, size: 20, color: tokens.inkSecondary),
+        suffixIcon: hasText
+            ? IconButton(
+                key: const ValueKey('multiview-picker-clear'),
+                tooltip: i18n('clear'),
+                onPressed: () {
+                  _controller.clear();
+                  widget.onChanged('');
+                },
+                icon: Icon(AppIcons.clearQuery, size: 18, color: tokens.inkSecondary),
+              )
+            : null,
+        hintText: i18n('room_picker_filter_hint'),
+        filled: true,
+        fillColor: tokens.surface2,
+        border: OutlineInputBorder(
+          borderRadius: AppRadii.input,
+          borderSide: BorderSide(color: tokens.borderSubtle),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: AppRadii.input,
+          borderSide: BorderSide(color: tokens.borderSubtle),
+        ),
+      ),
+    );
+  }
+}

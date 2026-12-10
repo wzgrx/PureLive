@@ -172,8 +172,8 @@ int _visibleLines(WidgetTester tester) {
   return count;
 }
 
-/// The strip's figures sit in one line, as high as one, centred on the
-/// quality button.
+/// The canonical header's audience figures sit in one compact line while the
+/// merged quality·line pill sits in the dark video bar (RM-005 / RM-010).
 void _expectOneLine(WidgetTester tester, String reason) {
   final audience = tester.getRect(_key('live-play-audience'));
   expect(
@@ -182,17 +182,15 @@ void _expectOneLine(WidgetTester tester, String reason) {
     reason: reason,
   );
   expect(audience.height, lessThanOrEqualTo(24), reason: reason);
-  expect(tester.getRect(_key('live-play-audience-row')).height, roomFiguresRowHeight, reason: reason);
-  final quality = tester.getRect(_key('live-play-quality'));
-  expect((audience.center.dy - quality.center.dy).abs(), lessThan(1), reason: reason);
+  expect(_in('live-play-bottom-bar', _key('live-play-quality')), findsOneWidget, reason: reason);
 }
 
 void main() {
   group('c1 the strip', () {
-    testWidgets('one line at 393 and in a 300 column; fixed height, centred on the pickers', (tester) async {
-      final phone = await _pump(tester);
+    testWidgets('one line in the canonical header at 393 and in wide layout; merged picker on video', (tester) async {
+      final phone = await _pump(tester, width: 430);
       expect(_key('live-play-portrait-stack'), findsOneWidget);
-      _expectOneLine(tester, '393');
+      _expectOneLine(tester, '430');
       // Too narrow for all four: "看过" goes first, the online count stays.
       expect(_in('live-play-audience', find.byIcon(AppIcons.audienceTotal)), findsNothing);
       expect(_in('live-play-audience', find.byIcon(AppIcons.audienceOnline)), findsOneWidget);
@@ -200,7 +198,7 @@ void main() {
 
       final wide = await _pump(tester, width: 882, height: 800, platform: TargetPlatform.windows);
       expect(tester.getSize(_key('live-play-chat-box')).width, 300);
-      _expectOneLine(tester, '300 column');
+      _expectOneLine(tester, 'wide header');
       await _close(tester, wide);
     });
 
@@ -289,22 +287,22 @@ void main() {
       expect(find.byType(AppBar), findsOneWidget, reason: 'back, follow, record and the menu stay');
       expect(tester.getSize(_key('live-play-landscape-chat')).width, phoneLandscapeChatWidth);
       final player = tester.getRect(find.byType(RoomPlayer));
-      expect(player.height, 400 - 56, reason: 'the full height under the app bar');
+      expect(player.height, 400 - 44, reason: 'RM-013: compact 44 px landscape AppBar');
       expect(player.left, 0);
       expect(player.right, closeTo(869 - phoneLandscapeChatWidth, 1));
-      // Only the list: no strip, tabs or composer bar in the column.
-      expect(_key('live-play-info'), findsNothing);
+      // Only the list: no strip, tabs or composer bar in the chat column.
+      expect(_in('live-play-landscape-chat', _key('live-play-info')), findsNothing);
       expect(_key('live-play-tabs'), findsNothing);
       expect(_key('local-composer-bar'), findsNothing);
       await _chat(tester, room, masked: true);
       expect(_key('live-play-name-hint'), findsOneWidget);
       expect(_visibleLines(tester), greaterThanOrEqualTo(5));
-      // The strip folded into the picture's title: the figures under it, the
-      // quality and line in the bottom bar.
+      // The strip folded into the picture's title: the figures under it, and
+      // unified quality·line pill in the bottom bar.
       expect(_in('live-play-video-title-details', find.text('永不停歇对未知疆土的检视肃清')), findsOneWidget);
       expect(_in('live-play-video-title-details', _key('live-play-audience')), findsOneWidget);
       expect(_in('live-play-bottom-bar', _key('live-play-quality')), findsOneWidget);
-      expect(_in('live-play-bottom-bar', _key('live-play-line')), findsOneWidget);
+      expect(_in('live-play-bottom-bar', _key('live-play-line')), findsNothing);
       await _tap(tester, _key('live-play-video-title-details'));
       expect(_key('live-play-details'), findsOneWidget);
       expect(tester.getRect(_key('live-play-details')).left, closeTo(869 - phoneLandscapeChatWidth, 1));
@@ -379,11 +377,11 @@ void main() {
     });
   });
 
-  testWidgets('c4: the portrait fullscreen field says the short hint', (tester) async {
+  testWidgets('c4: portrait fullscreen uses the unified composer hint from its single bottom row', (tester) async {
     final room = await _pump(tester, portrait: true);
     await _tap(tester, _key('live-play-fullscreen'));
-    expect(_in('live-play-bottom-first-row', find.text('发送一条本地字幕')), findsOneWidget);
-    expect(_in('live-play-bottom-first-row', find.text('发送本地弹幕，只有你看得到')), findsNothing);
+    await _tap(tester, _in('live-play-bottom-first-row', _key('local-composer-star')));
+    expect(_in('local-composer-row', find.text('发送本地弹幕，只有你看得到')), findsOneWidget);
     await _close(tester, room);
   });
 
@@ -400,10 +398,12 @@ void main() {
       await _tap(tester, _key('live-play-details-copy-link'));
       expect(room.copied.last, 'https://live.bilibili.com/6', reason: 'the copy is the whole address');
 
-      // Not followed: filled with the theme colour like the app bar's.
-      final scheme = Theme.of(tester.element(_key('live-play-details'))).colorScheme;
+      // RM-049: unified FollowPill grammar (tokens.brandSoft -> tokens.surface2).
+      final tokens = LiveColorTokens.of(tester.element(_key('live-play-details')));
       Color? background() =>
-          tester.widget<ButtonStyleButton>(_key('live-play-details-follow')).style?.backgroundColor?.resolve({});
+          (tester.widget<DecoratedBox>(_in('live-play-details-follow', find.byType(DecoratedBox)).first).decoration
+                  as BoxDecoration)
+              .color;
       // Locate the recycled header without a synthetic overscroll, which
       // intentionally dismisses this pull-to-close panel.
       tester
@@ -413,22 +413,18 @@ void main() {
           .position
           .jumpTo(0);
       await tester.pumpAndSettle();
-      for (
-        var i = 0;
-        i < 5 && tester.widget<ButtonStyleButton>(_key('live-play-details-follow')).onPressed == null;
-        i++
-      ) {
+      for (var i = 0; i < 5 && tester.widget<InkWell>(_key('live-play-details-follow')).onTap == null; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
         await tester.pumpAndSettle();
       }
-      expect(tester.widget<ButtonStyleButton>(_key('live-play-details-follow')).onPressed, isNotNull);
-      expect(background(), scheme.primary);
+      expect(tester.widget<InkWell>(_key('live-play-details-follow')).onTap, isNotNull);
+      expect(background(), tokens.brandSoft);
       expect(_in('live-play-details-follow', find.text('关注')), findsOneWidget);
       await _tap(tester, _key('live-play-details-follow'));
       await _settle(tester);
       expect(await tester.runAsync(() => room.services.store.follows.contains(_busyRoom())), isTrue);
       expect(_in('live-play-details-follow', find.text('已关注')), findsOneWidget);
-      expect(background(), scheme.secondaryContainer, reason: 'followed: light in both places');
+      expect(background(), tokens.surface2, reason: 'followed: unified muted pill');
       await _close(tester, room);
     });
 

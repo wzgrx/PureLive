@@ -11,31 +11,26 @@ import 'package:pure_live/features/live_play/layout/room_panel.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/record/record_look.dart';
+import 'package:pure_live/shared/record/record_state.dart';
 
-// The room menu on the picture (docs/A-界面设计/A07-直播间界面/A07.23-横屏右上角菜单升级): the
-// fullscreen bars' four-square button opens it as a room panel, where the
-// other landscape panels are, instead of the small light menu squeezed into
-// the corner over the picture.
+export 'package:pure_live/features/live_play/buttons/stream_menu.dart' show RoomQualityLinePanel;
 
-/// The smallest height of a row of [RoomMenuPanel]: the six rows of the
-/// landscape menu, the gaps and the header fit a 400-high phone (the K90 on
-/// its side); the seventh row ("播放信息", A07.33) scrolls on that screen.
-const double roomMenuRowHeight = 52;
+/// The smallest height of a row of [RoomMenuPanel].
+const double roomMenuRowHeight = kMinInteractiveDimension;
 
 /// The gap between the groups of [RoomMenuPanel].
 const double roomMenuGroupGap = 8;
 
-/// The room menu as a room panel ([RoomPanelKind.menu]): the same groups,
-/// rows, icons and second lines as the small menu ([roomMenuItems]), each
-/// group a rounded card, each row 52 high with a 24-point icon, the name in
-/// 15 and its state in 13 under it; a row that opens a panel ends in ›.
-///
-/// A row that opens a panel (sleep timer, volume, stream address, playback
-/// information, cast, switch room, local interaction) puts that panel in
-/// this one's place; a
-/// row that does something at once (share, open in the platform's app, a
-/// new window) closes the panel first. "画面比例" opens its small menu next
-/// to the row and closes the panel once a fit is picked.
+/// The unified 4-group room menu panel ([RoomPanelKind.menu], PureLive v6.0
+/// Sheet 05 & 16, RM-041..RM-046):
+/// - 4 cleanly titled groups (`画面与播放`, `互动与记录`, `投屏与外链`, `本地互动`)
+///   inside hairline-divided [PanelCard]s
+/// - Inline segmented selectors for `画面比例` and `画面方向` (ending nested
+///   popups over drawers!)
+/// - Concentric [RecordGlyph] icon for recording, distinct `play_circle` vs
+///   `external_link` icons, non-truncating capture subtitle, and consistent
+///   `>` disclosure chevrons.
 class RoomMenuPanel extends ConsumerWidget {
   /// Creates the panel.
   const new({
@@ -63,12 +58,11 @@ class RoomMenuPanel extends ConsumerWidget {
   /// Moved compact portrait recording action.
   final bool recordInMenu;
 
-  /// The original direction choices, without changing saved preferences.
+  /// Per-room orientation choice (rendered inline inside Group 0).
   final RoomOrientationChoice? orientation;
 
   Future<void> _choose(BuildContext row, WidgetRef ref, RoomMenuEntry entry) async {
     if (roomMenuOpensPanel(entry)) {
-      // Opens in this panel's place.
       await RoomMenuButton.run(row, ref, controller, entry);
       return;
     }
@@ -93,19 +87,21 @@ class RoomMenuPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // The rows' second lines and the local interaction's row follow these.
-    watchSetting(ref, Settings.videoFitIndex);
+    final fitIndex = watchSetting(ref, Settings.videoFitIndex);
+    watchSetting(ref, Settings.videoMirror);
     watchSetting(ref, Settings.localInteractionEnabled);
     final settings = ref.read(storeProvider).settings;
-    final canRecord = ref.watch(recordingProvider)?.available ?? false;
+    final recording = ref.watch(recordingProvider);
+    final canRecord = recording?.available ?? false;
+    final recordTask = recording == null || !canRecord ? null : recording.taskFor(controller.room);
+    final recordState = recordGlyphState(recordCardState(recordTask));
     return RoomSidePanel(
       key: const ValueKey('room-menu-panel'),
       title: i18n('menu'),
       onClose: onClose,
       dragToClose: dragToClose,
       child: ListenableBuilder(
-        // The stage (cast and the stream address) and the sleep timer.
-        listenable: controller,
+        listenable: Listenable.merge([controller, ?orientation]),
         builder: (context, _) {
           final groups = roomMenuItems(
             controller,
@@ -116,36 +112,37 @@ class RoomMenuPanel extends ConsumerWidget {
           );
           return SingleChildScrollView(
             key: const ValueKey('room-menu-list'),
-            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final (index, group) in groups.indexed) ...[
-                  if (index > 0) const SizedBox(height: roomMenuGroupGap),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      index == 0 ? AppSpacing.xxs : AppSpacing.sm,
+                      AppSpacing.md,
+                      AppSpacing.xxs,
+                    ),
+                    child: Text(
+                      roomMenuGroupTitle(roomMenuGroupOf(group.first.entry)),
+                      style: Theme.of(context).textTheme.labelMedium?.emphasis
+                          .copyWith(color: LiveColorTokens.of(context).inkSecondary),
+                    ),
+                  ),
                   PanelCard(
                     key: ValueKey('room-menu-group-$index'),
                     children: [
-                      // The rows' ink over the card (rounded by the rows, no
-                      // clipping: docs/specs/UI.md §9.3).
-                      Material(
-                        type: MaterialType.transparency,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final (row, item) in group.indexed)
-                              Builder(
-                                builder: (context) => RoomMenuRow(
-                                  item: item,
-                                  borderRadius: BorderRadius.vertical(
-                                    top: row == 0 ? const Radius.circular(16) : Radius.zero,
-                                    bottom: row == group.length - 1 ? const Radius.circular(16) : Radius.zero,
-                                  ),
-                                  onTap: () => unawaited(_choose(context, ref, item.entry)),
-                                ),
-                              ),
-                          ],
+                      for (final (row, item) in group.indexed)
+                        _buildEntry(
+                          context,
+                          ref,
+                          item: item,
+                          fitIndex: fitIndex,
+                          recordState: recordState,
+                          isFirst: row == 0,
+                          isLast: row == group.length - 1,
                         ),
-                      ),
                     ],
                   ),
                 ],
@@ -156,18 +153,253 @@ class RoomMenuPanel extends ConsumerWidget {
       ),
     );
   }
+
+  Widget _buildEntry(
+    BuildContext context,
+    WidgetRef ref, {
+    required RoomMenuItem item,
+    required int fitIndex,
+    required RecordGlyphState recordState,
+    required bool isFirst,
+    required bool isLast,
+  }) {
+    final radius = BorderRadius.vertical(
+      top: isFirst ? const Radius.circular(12) : Radius.zero,
+      bottom: isLast ? const Radius.circular(12) : Radius.zero,
+    );
+    if (item.entry == RoomMenuEntry.videoFit) {
+      return _InlineVideoFitRow(
+        fitIndex: fitIndex,
+        onSelect: (index) => unawaited(ref.read(storeProvider).settings.set(Settings.videoFitIndex, index)),
+        onMore: (rowContext) => unawaited(_choose(rowContext, ref, item.entry)),
+      );
+    }
+    if (item.entry == RoomMenuEntry.orientation && orientation != null) {
+      return _InlineOrientationRow(
+        choice: orientation!,
+        onMore: (rowContext) => unawaited(_choose(rowContext, ref, item.entry)),
+      );
+    }
+    return Builder(
+      builder: (rowContext) => RoomMenuRow(
+        item: item,
+        leading: item.entry == RoomMenuEntry.record ? RecordGlyph(state: recordState, size: 22) : null,
+        borderRadius: radius,
+        onTap: () => unawaited(_choose(rowContext, ref, item.entry)),
+      ),
+    );
+  }
 }
 
-/// One row of [RoomMenuPanel] (key `room-menu-<entry>`, as in the small
-/// menu): the icon in the variant ink, the name in 15 and the second line
-/// in 13 under it (both wrap with large text), › when it opens a panel;
-/// greyed and not tappable when the item is not `enabled`.
+/// Inline segmented `画面比例` row directly inside Group 0 of [RoomMenuPanel]
+/// (RM-044 / Sheet 16: ends nested popup-over-drawer stacking!).
+class _InlineVideoFitRow extends StatelessWidget {
+  const new({required this.fitIndex, required this.onSelect, required this.onMore});
+
+  final int fitIndex;
+  final ValueChanged<int> onSelect;
+  final ValueChanged<BuildContext> onMore;
+
+  // The 3 high-frequency fits shown directly inline: 默认(0), 铺满(1), 拉伸(2).
+  static const List<int> _quickFits = [0, 1, 2];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
+    return Padding(
+      key: const ValueKey('room-menu-videoFit'),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.xs, AppSpacing.sm, AppSpacing.xs),
+      child: Row(
+        children: [
+          Icon(AppIcons.aspectRatio, size: AppIconSizes.md, color: scheme.onSurfaceVariant),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: InkWell(
+              key: const ValueKey('room-menu-videofit-more'),
+              borderRadius: AppRadii.sm,
+              onTap: () => onMore(context),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(
+                  i18n('settings_video_fit'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.emphasis.copyWith(color: scheme.onSurface),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: tokens.surface2,
+              borderRadius: AppRadii.sm,
+              border: Border.all(color: tokens.borderSubtle),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final idx in _quickFits)
+                    _MiniSegmentButton(
+                      key: ValueKey('room-menu-videofit-$idx'),
+                      label: _shortFitLabel(idx),
+                      selected: fitIndex == idx,
+                      onTap: () => onSelect(idx),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _shortFitLabel(int index) {
+    final full = videoFitName(index);
+    return switch (index) {
+      0 when i18nChinese => '默认',
+      1 when i18nChinese => '铺满',
+      2 when i18nChinese => '拉伸',
+      _ => full,
+    };
+  }
+}
+
+/// Inline segmented `画面方向` row directly inside Group 0 of [RoomMenuPanel]
+/// (RM-044 / Sheet 16: zero nested popups!).
+class _InlineOrientationRow extends StatelessWidget {
+  const new({required this.choice, required this.onMore});
+
+  final RoomOrientationChoice choice;
+  final ValueChanged<BuildContext> onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
+    final current = choice.value;
+    final icon = switch (current) {
+      RoomOrientation.automatic => AppIcons.orientationAuto,
+      RoomOrientation.portrait => AppIcons.orientationPortrait,
+      RoomOrientation.landscape => AppIcons.orientationLandscape,
+    };
+    return Padding(
+      key: const ValueKey('room-menu-orientation'),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.xs, AppSpacing.sm, AppSpacing.xs),
+      child: Row(
+        children: [
+          Icon(icon, size: AppIconSizes.md, color: scheme.onSurfaceVariant),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: InkWell(
+              key: const ValueKey('room-menu-orientation-more'),
+              borderRadius: AppRadii.sm,
+              onTap: () => onMore(context),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(
+                  i18n('portrait_room_override'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.emphasis.copyWith(color: scheme.onSurface),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: tokens.surface2,
+              borderRadius: AppRadii.sm,
+              border: Border.all(color: tokens.borderSubtle),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final option in const [
+                    RoomOrientation.automatic,
+                    RoomOrientation.landscape,
+                    RoomOrientation.portrait,
+                  ])
+                    _MiniSegmentButton(
+                      key: ValueKey('room-menu-orientation-${option.name}'),
+                      label: _shortOrientationLabel(option),
+                      selected: current == option,
+                      onTap: () => unawaited(choice.choose(option, remember: choice.remember)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _shortOrientationLabel(RoomOrientation option) {
+    if (!i18nChinese) return roomOrientationName(option);
+    return switch (option) {
+      RoomOrientation.automatic => '自动',
+      RoomOrientation.landscape => '横屏',
+      RoomOrientation.portrait => '竖屏',
+    };
+  }
+}
+
+class _MiniSegmentButton extends StatelessWidget {
+  const new({required this.label, required this.selected, required this.onTap, super.key});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
+    final selectedInk = theme.brightness == Brightness.dark
+        ? Color.lerp(scheme.primary, tokens.ink, 0.36)!
+        : scheme.primary;
+    return Material(
+      color: selected ? tokens.brandSoft : scheme.surface.withValues(alpha: 0),
+      borderRadius: AppRadii.xs,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          child: Text(
+            label,
+            maxLines: 1,
+            style: (selected ? theme.textTheme.labelMedium?.emphasis : theme.textTheme.labelMedium?.regular)?.copyWith(
+              color: selected ? selectedInk : tokens.inkSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One row of [RoomMenuPanel] (key `room-menu-<entry>`).
 class RoomMenuRow extends StatelessWidget {
   /// Creates the row.
-  const new({required this.item, required this.onTap, this.borderRadius, super.key});
+  const new({required this.item, required this.onTap, this.leading, this.borderRadius, super.key});
 
   /// What the row shows.
   final RoomMenuItem item;
+
+  /// Optional custom leading widget (e.g. concentric [RecordGlyph]).
+  final Widget? leading;
 
   /// The corners of the ink (the card's at the first and last rows).
   final BorderRadius? borderRadius;
@@ -179,6 +411,7 @@ class RoomMenuRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final off = scheme.onSurface.withValues(alpha: 0.38);
     final enabled = item.enabled;
     return MergeSemantics(
@@ -192,37 +425,35 @@ class RoomMenuRow extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: roomMenuRowHeight),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
               child: Row(
                 children: [
-                  Icon(item.icon, size: 24, color: enabled ? scheme.onSurfaceVariant : off),
-                  const SizedBox(width: 16),
+                  leading ?? Icon(item.icon, size: AppIconSizes.md, color: enabled ? scheme.onSurfaceVariant : off),
+                  const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           item.label,
-                          style: theme.textTheme.bodyLarge?.regular.copyWith(
-                            fontSize: 15,
-                            color: enabled ? scheme.onSurface : off,
-                          ),
+                          style: theme.textTheme.bodyMedium?.emphasis.copyWith(color: enabled ? scheme.onSurface : off),
                         ),
-                        if (item.description case final description?)
+                        if (item.description case final description?) ...[
+                          const SizedBox(height: 2),
                           Text(
                             description,
-                            key: ValueKey('room-menu-${item.entry.name}-description'),
-                            style: theme.textTheme.bodyMedium?.regular.copyWith(
-                              color: enabled ? scheme.onSurfaceVariant : off,
+                            style: theme.textTheme.bodySmall?.regular.copyWith(
+                              color: enabled ? tokens.inkSecondary : off,
                             ),
                           ),
+                        ],
                       ],
                     ),
                   ),
-                  if (roomMenuOpensPanel(item.entry)) ...[
-                    const SizedBox(width: 8),
-                    Icon(AppIcons.forward, size: 20, color: enabled ? scheme.onSurfaceVariant : off),
+                  if (roomMenuShowsChevron(item.entry)) ...[
+                    const SizedBox(width: AppSpacing.xs),
+                    Icon(AppIcons.forward, size: 18, color: enabled ? tokens.inkMuted : off),
                   ],
                 ],
               ),

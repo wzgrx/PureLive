@@ -284,6 +284,12 @@ const notTranslationKeyTemplates = {
 /// key that loses its last use must be added here (or deleted with the
 /// maintainer's consent, D-024); one that is used again must leave.
 const keptUnusedKeys = {
+  // v6.0 Wave 2: the white wide footer strip is retired while keeping
+  // Settings.livePlayWideFooter backward-compatible in live_store backups.
+  'enable_live_play_wide_footer',
+  'enable_live_play_wide_footer_subtitle',
+  // v6.0 Wave 2 RM-091: local composer copy unified onto local_message_hint.
+  'local_message_hint_short',
   // The stored GitHub source preference remains import-compatible; its
   // former toggle labels are intentionally retained from 3.x (D-024).
   'use_github_origin_for_updates',

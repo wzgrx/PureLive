@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -107,7 +108,9 @@ void main() {
     expect(blockKeywordMaxLengthOf(' /x'), 200);
   });
 
-  testWidgets('"按内容屏蔽" after the viewers: off by default, the length greys out while off (c3)', (tester) async {
+  testWidgets('"按内容屏蔽" after the viewers: off by default, dependent length slider auto-collapses while off (RM-086)', (
+    tester,
+  ) async {
     final store = await _pump(tester);
     final order = ['已屏蔽用户（0）', '按内容屏蔽', '平台弹幕过滤', '相似弹幕过滤'];
     expect(
@@ -117,19 +120,36 @@ void main() {
     expect(find.text('屏蔽只有表情的弹幕'), findsOneWidget);
     expect(find.text('超过 30 个字的弹幕不显示（一个表情算一个字）'), findsOneWidget);
     final slider = find.byKey(const ValueKey('danmaku-slider-blockLongLength'));
-    expect(tester.widget<Slider>(slider).onChanged, isNull);
-    expect(find.text('30 字'), findsOneWidget);
+    expect(slider, findsNothing, reason: 'dependent slider collapses while parent switch is off');
 
     await tester.tap(find.text('屏蔽只有表情的弹幕'));
     await tester.tap(find.text('屏蔽超长弹幕'));
     await _settle(tester);
     expect(store.settings.get(Settings.blockEmoteOnlyDanmaku), isTrue);
     expect(store.settings.get(Settings.blockLongDanmaku), isTrue);
+    expect(slider, findsOneWidget);
+    expect(find.text('30 字'), findsOneWidget);
     expect(tester.widget<Slider>(slider).onChanged, isNotNull);
     tester.widget<Slider>(slider).onChanged!(55);
     await _settle(tester);
     expect(store.settings.get(Settings.blockLongDanmakuLength), 55);
     expect(find.text('超过 55 个字的弹幕不显示（一个表情算一个字）'), findsOneWidget);
+  });
+
+  testWidgets('RM-086: Douyu anti-bot filter is context-gated in room sheet but visible on Douyu and ShieldPage', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      home: const Scaffold(body: DanmakuBlockManager(platform: SiteIds.bilibili)),
+    );
+    expect(find.text('过滤斗鱼疑似自动弹幕'), findsNothing);
+
+    await _pump(
+      tester,
+      home: const Scaffold(body: DanmakuBlockManager(platform: SiteIds.douyu)),
+    );
+    expect(find.text('过滤斗鱼疑似自动弹幕'), findsOneWidget);
   });
 
   testWidgets('in a room the first line says how many the blocks hid; the settings page has none (c4)', (tester) async {

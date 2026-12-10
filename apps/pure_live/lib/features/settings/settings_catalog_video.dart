@@ -246,20 +246,21 @@ void _addVideoSettings(_Catalog c) {
       keywords: ['竖屏', 'portrait'],
     )
     ..toggle(
-      'live_play_wide_footer',
-      'enable_live_play_wide_footer',
-      Settings.livePlayWideFooter,
-      AppIcons.homeBottomBar,
-      desc: 'enable_live_play_wide_footer_subtitle',
-      keywords: ['底栏', '信息栏', '人数', '画质', '线路', '宽屏', '布局', 'footer', 'bottom bar'],
-    )
-    ..toggle(
       'live_play_pickers_in_video',
       'enable_live_play_pickers_in_video',
       Settings.livePlayPickersInVideo,
       AppIcons.settingsQuality,
       desc: 'enable_live_play_pickers_in_video_subtitle',
       keywords: ['画质', '线路', '原画', '画面', '控制条', '弹幕窗口', 'quality', 'line', 'picker'],
+    )
+    ..toggle(
+      'live_play_desktop_split_pickers',
+      'enable_live_play_desktop_split_pickers',
+      Settings.livePlayDesktopSplitPickers,
+      AppIcons.switchLine,
+      desc: 'enable_live_play_desktop_split_pickers_subtitle',
+      keywords: ['画质', '线路', '拆分', '双按钮', '桌面', '宽屏', 'quality', 'line', 'split', 'desktop'],
+      when: _desktop,
     )
     ..toggle(
       'live_play_long_press_switch',

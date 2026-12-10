@@ -279,7 +279,6 @@ void main() {
       await _check(tester, 'room: controls');
       for (final key in [
         'live-play-quality',
-        'live-play-line',
         'live-play-menu',
         'live-play-danmaku-settings',
         'live-play-record',

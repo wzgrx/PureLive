@@ -263,9 +263,9 @@ class _SuperChatStatsHeader extends StatelessWidget {
       child: DecoratedBox(
         key: const ValueKey('super-chat-stats-card'),
         decoration: BoxDecoration(
-          color: scheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: scheme.outlineVariant, width: 0.8),
+          color: LiveColorTokens.of(context).surface2,
+          borderRadius: AppRadii.md,
+          border: Border.all(color: LiveColorTokens.of(context).borderSubtle),
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
@@ -548,16 +548,22 @@ class SuperChatCard extends StatelessWidget {
     final muted = InkOnColor.contrastMutedOn(top);
     final bodyInk = InkOnColor.contrastOn(bottom);
     const radius = Radius.circular(12);
+    final rawPrice = superChatPrice(superChat).trim().replaceFirst('￥', '¥');
+    final bareNumeric = rawPrice.isNotEmpty && RegExp(r'^\d[\d,.\s]*$').hasMatch(rawPrice);
     final price = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(AppIcons.superChatPrice, size: 16, color: LiveSemanticColors.superChatGold),
-        const SizedBox(width: 3),
+        // RM-064: only render the coin glyph when the price has no currency
+        // symbol or unit of its own (never "[¥] ¥30" or "[¥] $5.00").
+        if (bareNumeric) ...[
+          const Icon(AppIcons.superChatPrice, size: 15, color: LiveSemanticColors.superChatGold),
+          const SizedBox(width: 3),
+        ],
         // D07.2: a price in the platform's words ("1000 六币", "₫1,000,000")
         // wraps in a narrow column with large text instead of overflowing.
         Flexible(
           child: Text(
-            superChatPrice(superChat),
+            rawPrice,
             key: const ValueKey('super-chat-price'),
             style: theme.textTheme.titleSmall?.emphasis.tabular.copyWith(fontSize: 15, color: ink),
           ),

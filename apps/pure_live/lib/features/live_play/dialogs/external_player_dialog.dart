@@ -232,92 +232,115 @@ class _ExternalPlayerDialogState extends ConsumerState<ExternalPlayerDialog> {
     final selected = widget.selected;
     final headerWarning =
         selected.ready && selected.safeHeaders.isNotEmpty && _program != null && !_program!.kind.supportsSafeHeaders;
+    // RM-127 / Sheet 16: put player picker chips FIRST, unify buttons to
+    // 12 px radius (AppRadii.md), and tuck technical disclaimer into a calm
+    // footnote below the picker.
     return AppDialog(
       title: i18n('external_player_open'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(i18n('external_player_hint')),
-          const SizedBox(height: 12),
-          if (!selected.ready)
+          if (!selected.ready) ...[
             Text(
               _unavailableMessage(),
               key: const ValueKey('external-player-unavailable'),
-              style: context.textStyles.t12.copyWith(color: theme.colorScheme.error),
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
             ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
           if (selected.ready && _detected.isNotEmpty) ...[
             Text(
               i18nOr('external_player_detected', i18nChinese ? '已检测到本机播放器' : 'Detected local players'),
-              style: context.textStyles.t12.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              style: theme.textTheme.bodySmall?.emphasis.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.xs),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
               children: [
                 for (final candidate in _detected)
-                  ChoiceChip(
+                  AppChip(
                     key: ValueKey('external-player-detected-${candidate.kind.name}'),
-                    label: Text(candidate.kind.displayName),
+                    label: candidate.kind.displayName,
                     selected: _program == candidate,
-                    onSelected: _busy ? null : (_) => unawaited(_selectDetected(candidate)),
+                    onSelected: _busy ? null : () => unawaited(_selectDetected(candidate)),
                   ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.sm),
           ],
-          OutlinedButton(
+          OutlinedButton.icon(
             key: const ValueKey('external-player-choose'),
-            onPressed: _busy || !selected.ready ? null : _choose,
-            child: Text(_program?.kind.displayName ?? i18n('external_player_choose')),
-          ),
-          if (selected.ready && (selected.safeHeaders.isNotEmpty || selected.safeHeaders.strippedSensitiveHeaders)) ...[
-            const SizedBox(height: 8),
-            Text(
-              i18nOr(
-                'external_player_headers_stripped',
-                i18nChinese ? '移交时仅传递基础来源请求头，不会向第三方播放器暴露 Cookie 或登录凭据。' : 'Only basic playback headers (User-Agent/Referer/Origin) are forwarded; cookies and credentials are never passed.',
-              ),
-              key: const ValueKey('external-player-headers-note'),
-              style: context.textStyles.t12.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            style: OutlinedButton.styleFrom(
+              shape: const RoundedRectangleBorder(borderRadius: AppRadii.md),
+              minimumSize: const Size(0, 42),
             ),
-          ],
+            onPressed: _busy || !selected.ready ? null : _choose,
+            icon: const Icon(AppIcons.enterRoom, size: AppIconSizes.sm),
+            label: Text(_program?.kind.displayName ?? i18n('external_player_choose')),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: const ValueKey('external-player-builtin'),
+              style: TextButton.styleFrom(shape: const RoundedRectangleBorder(borderRadius: AppRadii.md)),
+              onPressed: _busy
+                  ? null
+                  : () {
+                      Navigator.of(context).pop();
+                      widget.onBuiltin();
+                    },
+              child: Text(i18n('player_standalone_mpv_window')),
+            ),
+          ),
           if (headerWarning) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               i18nOr(
                 'external_player_no_header_support',
                 i18nChinese ? '所选播放器不支持通过命令行传递请求头，如无法播放可改选 mpv/VLC/PotPlayer 或内置独立 mpv 窗口。' : 'The selected player does not support CLI HTTP headers. Try mpv, VLC, PotPlayer, or the built-in standalone mpv window if playback fails.',
               ),
               key: const ValueKey('external-player-header-warning'),
-              style: context.textStyles.t12.copyWith(color: theme.colorScheme.error),
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
             ),
           ],
           if (_error != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               i18n(_error!),
               key: const ValueKey('external-player-error'),
-              style: context.textStyles.t12.copyWith(color: theme.colorScheme.error),
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
             ),
           ],
-          TextButton(
-            key: const ValueKey('external-player-builtin'),
-            onPressed: _busy
-                ? null
-                : () {
-                    Navigator.of(context).pop();
-                    widget.onBuiltin();
-                  },
-            child: Text(i18n('player_standalone_mpv_window')),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            i18n('external_player_hint'),
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
+          if (selected.ready && (selected.safeHeaders.isNotEmpty || selected.safeHeaders.strippedSensitiveHeaders)) ...[
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              i18nOr(
+                'external_player_headers_stripped',
+                i18nChinese ? '移交时仅传递基础来源请求头，不会向第三方播放器暴露 Cookie 或登录凭据。' : 'Only basic playback headers (User-Agent/Referer/Origin) are forwarded; cookies and credentials are never passed.',
+              ),
+              key: const ValueKey('external-player-headers-note'),
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ],
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(i18n('cancel'))),
+        TextButton(
+          style: TextButton.styleFrom(shape: const RoundedRectangleBorder(borderRadius: AppRadii.md)),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(i18n('cancel')),
+        ),
         FilledButton(
           key: const ValueKey('external-player-confirm'),
+          style: FilledButton.styleFrom(shape: const RoundedRectangleBorder(borderRadius: AppRadii.md)),
           onPressed: _busy || _program == null || !selected.ready ? null : _confirm,
           child: Text(i18n('confirm')),
         ),
