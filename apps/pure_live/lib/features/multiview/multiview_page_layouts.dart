@@ -274,94 +274,97 @@ extension _MultiviewPageLayouts on _MultiviewPageState {
             child: _wall(avoid: controls),
           )
         : SafeArea(child: _wall(avoid: controls.shift(Offset(-padding.left, -padding.top))));
-    return Scaffold(
-      backgroundColor: OnVideoColors.ground,
-      body: Listener(
-        onPointerDown: (event) => _onChromePointer(event.pointer, down: true),
-        onPointerUp: (event) => _onChromePointer(event.pointer, down: false),
-        onPointerCancel: (event) => _onChromePointer(event.pointer, down: false),
-        child: MouseRegion(
-          onHover: (event) {
-            _keyboardChromeFocus = false;
-            _pointerOverChrome = _bareChromeVisible && controls.contains(event.localPosition);
-            if (!_barVisible) {
-              _setChromeVisible(true);
-            } else {
+    return Theme(
+      data: LiveTheme.forcedDarkOverlay(context),
+      child: Scaffold(
+        backgroundColor: OnVideoColors.ground,
+        body: Listener(
+          onPointerDown: (event) => _onChromePointer(event.pointer, down: true),
+          onPointerUp: (event) => _onChromePointer(event.pointer, down: false),
+          onPointerCancel: (event) => _onChromePointer(event.pointer, down: false),
+          child: MouseRegion(
+            onHover: (event) {
+              _keyboardChromeFocus = false;
+              _pointerOverChrome = _bareChromeVisible && controls.contains(event.localPosition);
+              if (!_barVisible) {
+                _setChromeVisible(true);
+              } else {
+                _armChromeTimer();
+              }
+            },
+            onExit: (_) {
+              _pointerOverChrome = false;
               _armChromeTimer();
-            }
-          },
-          onExit: (_) {
-            _pointerOverChrome = false;
-            _armChromeTimer();
-          },
-          child: Stack(
-            children: [
-              Positioned.fill(child: wall),
-              if (_bareChromeVisible) ...[
-                Positioned.fromRect(
-                  rect: exit,
-                  child: _ExitButton(
-                    key: ValueKey(fullscreen ? 'multiview-fullscreen-exit' : 'multiview-immersive-exit'),
-                    icon: fullscreen ? AppIcons.gridExitFullscreen : AppIcons.exitImmersive,
-                    tooltip: i18n(fullscreen ? 'multiview_fullscreen_exit' : 'multiview_immersive_exit'),
-                    onTap: () => unawaited(_setMode(_DisplayMode.normal)),
-                  ),
-                ),
-                Positioned.fromRect(
-                  rect: mute,
-                  child: Semantics(
-                    button: true,
-                    toggled: _controller.allMuted,
-                    child: _ExitButton(
-                      key: const ValueKey('multiview-bare-mute-all'),
-                      icon: _controller.allMuted ? AppIcons.mutedAll : AppIcons.muteAll,
-                      tooltip: i18n(_controller.allMuted ? 'multiview_unmute_all' : 'multiview_mute_all'),
-                      onTap: _controller.toggleMuteAll,
-                    ),
-                  ),
-                ),
-                Positioned.fromRect(
-                  rect: mix,
-                  child: Semantics(
-                    button: true,
-                    toggled: _controller.mixAudio,
-                    child: _ExitButton(
-                      key: const ValueKey('multiview-bare-mix-audio'),
-                      icon: AppIcons.mixAudio,
-                      tooltip: i18n('multiview_mix_audio'),
-                      onTap: () => unawaited(_controller.setMixAudio(enabled: !_controller.mixAudio)),
-                    ),
-                  ),
-                ),
-              ],
-              if (_bareChromeVisible) ...[
-                Positioned.fromRect(
-                  rect: edit,
-                  child: _ExitButton(
-                    key: const ValueKey('multiview-bare-cell-controls'),
-                    icon: AppIcons.settingsVideo,
-                    tooltip: i18n('multiview_cell_options'),
-                    onTap: () => _mutate(() => _overlay = _Overlay.cell),
-                  ),
-                ),
-                if (canRecord)
+            },
+            child: Stack(
+              children: [
+                Positioned.fill(child: wall),
+                if (_bareChromeVisible) ...[
                   Positioned.fromRect(
-                    rect: record,
-                    child: RecordButton(
-                      key: const ValueKey('multiview-bare-record'),
-                      room: room,
-                      latest: () {
-                        final current = _controller.cells;
-                        final selected = _selectedIndex;
-                        return selected >= 0 && selected < current.length ? current[selected].room ?? room : room;
-                      },
-                      onVideo: true,
-                      enabled: !room.isRecord,
+                    rect: exit,
+                    child: _ExitButton(
+                      key: ValueKey(fullscreen ? 'multiview-fullscreen-exit' : 'multiview-immersive-exit'),
+                      icon: fullscreen ? AppIcons.gridExitFullscreen : AppIcons.exitImmersive,
+                      tooltip: i18n(fullscreen ? 'multiview_fullscreen_exit' : 'multiview_immersive_exit'),
+                      onTap: () => unawaited(_setMode(_DisplayMode.normal)),
                     ),
                   ),
+                  Positioned.fromRect(
+                    rect: mute,
+                    child: Semantics(
+                      button: true,
+                      toggled: _controller.allMuted,
+                      child: _ExitButton(
+                        key: const ValueKey('multiview-bare-mute-all'),
+                        icon: _controller.allMuted ? AppIcons.mutedAll : AppIcons.muteAll,
+                        tooltip: i18n(_controller.allMuted ? 'multiview_unmute_all' : 'multiview_mute_all'),
+                        onTap: _controller.toggleMuteAll,
+                      ),
+                    ),
+                  ),
+                  Positioned.fromRect(
+                    rect: mix,
+                    child: Semantics(
+                      button: true,
+                      toggled: _controller.mixAudio,
+                      child: _ExitButton(
+                        key: const ValueKey('multiview-bare-mix-audio'),
+                        icon: AppIcons.mixAudio,
+                        tooltip: i18n('multiview_mix_audio'),
+                        onTap: () => unawaited(_controller.setMixAudio(enabled: !_controller.mixAudio)),
+                      ),
+                    ),
+                  ),
+                ],
+                if (_bareChromeVisible) ...[
+                  Positioned.fromRect(
+                    rect: edit,
+                    child: _ExitButton(
+                      key: const ValueKey('multiview-bare-cell-controls'),
+                      icon: AppIcons.settingsVideo,
+                      tooltip: i18n('multiview_cell_options'),
+                      onTap: () => _mutate(() => _overlay = _Overlay.cell),
+                    ),
+                  ),
+                  if (canRecord)
+                    Positioned.fromRect(
+                      rect: record,
+                      child: RecordButton(
+                        key: const ValueKey('multiview-bare-record'),
+                        room: room,
+                        latest: () {
+                          final current = _controller.cells;
+                          final selected = _selectedIndex;
+                          return selected >= 0 && selected < current.length ? current[selected].room ?? room : room;
+                        },
+                        onVideo: true,
+                        enabled: !room.isRecord,
+                      ),
+                    ),
+                ],
+                if (_overlay != _Overlay.none) _overlayPanel(size),
               ],
-              if (_overlay != _Overlay.none) _overlayPanel(size),
-            ],
+            ),
           ),
         ),
       ),

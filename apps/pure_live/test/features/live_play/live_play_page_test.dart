@@ -169,6 +169,13 @@ void main() {
     expect(gain, findsOneWidget);
     await tester.tap(gain);
     await tester.pumpAndSettle();
+    // S0-05 / RM-122: AppDialog (not raw AlertDialog), single title, non-overlapping value pill.
+    expect(find.byType(AppDialog), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('本房间音量增益'), findsOneWidget);
+    final valuePill = tester.getRect(find.byKey(const ValueKey('room-gain-value')));
+    final sliderRect = tester.getRect(find.byKey(const ValueKey('room-gain-slider')));
+    expect(valuePill.bottom, lessThanOrEqualTo(sliderRect.top));
     final slider = tester.widget<Slider>(find.byKey(const ValueKey('room-gain-slider')));
     expect((slider.min, slider.max), (-12, 12));
     slider.onChanged!(-6);

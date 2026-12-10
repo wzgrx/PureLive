@@ -110,55 +110,68 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
   );
 
   Widget _fullscreenScaffold(LiveRoomController controller, _LayoutSettings settings, {required double keyboard}) =>
-      Scaffold(
-        backgroundColor: OnVideoColors.ground,
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final arrangement = controlsArrangement(
-              display: _display,
-              page: RoomPageLayout.landscape,
-              width: constraints.maxWidth,
-              height: constraints.maxHeight,
-              mobile: _platform.mobile,
-            );
-            final portrait = _portraitStream(settings);
-            final upright = arrangement == ControlsArrangement.portraitFullscreen;
-            // U.2b2: the portrait fullscreen swipes through the list the room
-            // came from, with its setting on.
-            final playlist = _playlist;
-            final swipe =
-                upright &&
-                    _display == RoomDisplay.portraitFullscreen &&
-                    settings.swipe &&
-                    _platform.mobile &&
-                    playlist != null &&
-                    playlist.swipeable
-                ? (_swipe..neighbours(previous: playlist.neighbour(-1), next: playlist.neighbour(1)))
-                : null;
-            final player = _player(
-              controller,
-              settings,
-              arrangement: arrangement,
-              presentation: portrait
-                  ? (upright ? PicturePresentation.portraitModes : PicturePresentation.ambient)
-                  // A landscape stream in the portrait fullscreen (swiped to, or
-                  // forced landscape) sits in the middle over the ambient
-                  // background (U.2b2).
-                  : _display == RoomDisplay.portraitFullscreen && upright
-                  ? PicturePresentation.ambient
-                  : PicturePresentation.plain,
-              swipe: swipe,
-            );
-            final picture = swipe == null
-                ? player
-                : RoomSwipeStage(key: const ValueKey('live-play-swipe-stage'), controller: swipe, child: player);
-            // Panels in the portrait fullscreen rise from the bottom (U.2b →
-            // U.2f), elsewhere they come in from the right.
-            return upright
-                ? _withPanelAtBottom(controller, picture, keyboard: keyboard)
-                : _withSidePanel(controller, picture);
-          },
-        ),
+      Builder(
+        builder: (context) {
+          final darkOverlay = LiveTheme.forcedDarkOverlay(context);
+          final darkTheme = darkOverlay.copyWith(
+            snackBarTheme: darkOverlay.snackBarTheme.copyWith(
+              insetPadding: Theme.of(context).snackBarTheme.insetPadding,
+            ),
+          );
+          return Theme(
+            data: darkTheme,
+            child: Scaffold(
+              backgroundColor: OnVideoColors.ground,
+              body: LayoutBuilder(
+                builder: (context, constraints) {
+                  final arrangement = controlsArrangement(
+                    display: _display,
+                    page: RoomPageLayout.landscape,
+                    width: constraints.maxWidth,
+                    height: constraints.maxHeight,
+                    mobile: _platform.mobile,
+                  );
+                  final portrait = _portraitStream(settings);
+                  final upright = arrangement == ControlsArrangement.portraitFullscreen;
+                  // U.2b2: the portrait fullscreen swipes through the list the room
+                  // came from, with its setting on.
+                  final playlist = _playlist;
+                  final swipe =
+                      upright &&
+                          _display == RoomDisplay.portraitFullscreen &&
+                          settings.swipe &&
+                          _platform.mobile &&
+                          playlist != null &&
+                          playlist.swipeable
+                      ? (_swipe..neighbours(previous: playlist.neighbour(-1), next: playlist.neighbour(1)))
+                      : null;
+                  final player = _player(
+                    controller,
+                    settings,
+                    arrangement: arrangement,
+                    presentation: portrait
+                        ? (upright ? PicturePresentation.portraitModes : PicturePresentation.ambient)
+                        // A landscape stream in the portrait fullscreen (swiped to, or
+                        // forced landscape) sits in the middle over the ambient
+                        // background (U.2b2).
+                        : _display == RoomDisplay.portraitFullscreen && upright
+                        ? PicturePresentation.ambient
+                        : PicturePresentation.plain,
+                    swipe: swipe,
+                  );
+                  final picture = swipe == null
+                      ? player
+                      : RoomSwipeStage(key: const ValueKey('live-play-swipe-stage'), controller: swipe, child: player);
+                  // Panels in the portrait fullscreen rise from the bottom (U.2b →
+                  // U.2f), elsewhere they come in from the right.
+                  return upright
+                      ? _withPanelAtBottom(controller, picture, keyboard: keyboard, fullscreen: true)
+                      : _withSidePanel(controller, picture, fullscreen: true);
+                },
+              ),
+            ),
+          );
+        },
       );
 
   Widget _infoBar(LiveRoomController controller, {bool showFigures = true, bool showPickers = true}) =>

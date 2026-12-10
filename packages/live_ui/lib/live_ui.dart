@@ -24,7 +24,6 @@ export 'src/theme/swatches.dart';
 export 'src/theme/text_styles.dart';
 export 'src/theme/text_wrapping.dart';
 export 'src/theme/tv_colors.dart';
-export 'src/theme/xiaohongshu_colors.dart';
 export 'src/widgets/adaptive_panel.dart';
 export 'src/widgets/ambient_backdrop.dart';
 export 'src/widgets/app_chip.dart';

@@ -376,6 +376,7 @@ void main() {
       addTearDown(() => _close(tester, services));
       await _pick(tester, '1', realNativeOwner: true);
       await _overlayAction(tester, _key('multiview-overlay-options'));
+      await _overlayScrollTo(tester, _key('overlay-enabled'));
       await _overlayAction(tester, _key('overlay-enabled'));
       expect(_pageOwner(tester).overlayConfig.enabled, isTrue);
       await captureQaFrame(tester, 'issue325-app-options-${size.width.toInt()}x${size.height.toInt()}-2x');
@@ -716,6 +717,12 @@ void main() {
           await _wait(tester);
           await captureQaFrame(tester, 'multiview-direct-$mode-${theme.name}');
           expect(_key('multiview-cell-panel'), findsOneWidget);
+          expect(_key('multiview-panel-dismiss'), findsOneWidget);
+          expect(
+            Theme.of(tester.element(_key('multiview-cell-panel'))).brightness,
+            Brightness.dark,
+            reason: 'S0-01: bare/fullscreen multiview overlays are forced dark even in light mode',
+          );
           expect(
             _key('multiview-picker-search'),
             findsOneWidget,
@@ -1359,7 +1366,7 @@ void main() {
     double size(Finder finder) => tester.renderObject<RenderParagraph>(finder).text.style!.fontSize!;
     final name = find.descendant(of: _key('multiview-pick-bilibili:1'), matching: find.text('主播1'));
     var (services, _) = await _pump(tester, const Size(393, 852));
-    expect(size(_key('multiview-picker-title')), 15);
+    expect(size(_key('multiview-picker-title')), 16);
     expect(size(name), 14);
     expect(size(find.text('点击选台').first), 13);
     await _close(tester, services);

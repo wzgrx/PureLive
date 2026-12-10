@@ -709,6 +709,11 @@ void main() {
       AppNavigator.toNamed<void>(RoutePath.kSettingsHotAreas).ignore();
       await _settle(tester);
       expect(find.text('显示（2）'), findsOneWidget);
+      // S0-06: on standard phones (~393px), title and switch stay aligned on one row.
+      final huyaTitle = tester.getRect(find.byKey(const ValueKey('platform-title-huya')));
+      final huyaSwitch = tester.getRect(find.byKey(const ValueKey('platform-switch-huya')));
+      expect((huyaTitle.center.dy - huyaSwitch.center.dy).abs(), lessThan(12));
+      expect(huyaSwitch.left, greaterThan(huyaTitle.left));
 
       await tester.tap(find.byKey(const ValueKey('platform-switch-douyu')));
       await _settle(tester);

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:live_ui/live_ui.dart';
@@ -16,6 +17,31 @@ import 'package:pure_live/tv/widgets/tv_focusable.dart';
 Future<T?> showTvDialog<T>(BuildContext context, {required WidgetBuilder builder}) =>
     showDialog<T>(context: context, barrierColor: TvColors.scrim, builder: builder);
 
+/// Standardized 3-tier dialog width presets on the 960 × 540 TV canvas,
+/// always clamped to at most 88 % of the viewport width so 720p never overflows.
+enum TvDialogSize {
+  /// Compact dialogs: confirmations, choice menus, text input (480 canvas dp).
+  sm(480),
+
+  /// Medium dialogs: room detail cards, schedules, color grids (640 canvas dp).
+  md(640),
+
+  /// Wide dialogs: notices, multi-column pickers, phone QR, automation (760 canvas dp).
+  lg(760);
+
+  new(this.canvasWidth);
+
+  /// Target width in 960 × 540 logical TV canvas dp.
+  final double canvasWidth;
+
+  /// Maps legacy free-form [width] values onto the nearest canonical tier.
+  static TvDialogSize fromLegacyWidth(double width) {
+    if (width <= 500) return TvDialogSize.sm;
+    if (width <= 680) return TvDialogSize.md;
+    return TvDialogSize.lg;
+  }
+}
+
 /// The frame of every TV dialog (docs/A-界面设计/A17-电视界面/A17.1-电视设计系统和通用组件 c16, the phone's
 /// dialog in the TV style): the high surface container, corners of 24, no
 /// ring and no glow (P17); the title (22, 600), an optional line under it
@@ -31,6 +57,7 @@ class TvDialog extends StatelessWidget {
     this.header,
     this.actions = const [],
     this.leading,
+    this.size,
     this.width = 480,
     super.key,
   });
@@ -57,20 +84,25 @@ class TvDialog extends StatelessWidget {
   /// A button at the left of the button row.
   final Widget? leading;
 
-  /// The width in canvas pixels.
+  /// Canonical 3-tier dialog width; when null, [width] maps to the nearest tier.
+  final TvDialogSize? size;
+
+  /// Legacy width in canvas pixels (mapped onto [TvDialogSize]).
   final double width;
 
   @override
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
-    final height = MediaQuery.sizeOf(context).height;
+    final viewport = MediaQuery.sizeOf(context);
+    final tier = size ?? TvDialogSize.fromLegacyWidth(width);
+    final maxWidth = math.min(scale.px(tier.canvasWidth), viewport.width * 0.88);
     return Dialog(
       backgroundColor: palette.raised,
       insetPadding: EdgeInsets.symmetric(horizontal: scale.px(48), vertical: scale.px(28)),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(scale.px(TvRadius.dialog))),
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: scale.pxText(width), maxHeight: height * 0.9),
+        constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: viewport.height * 0.9),
         child: Padding(
           padding: EdgeInsets.fromLTRB(scale.px(28), scale.px(28), scale.px(28), scale.px(24)),
           child: Column(
@@ -99,14 +131,21 @@ class TvDialog extends StatelessWidget {
               if (actions.isNotEmpty || leading != null)
                 Padding(
                   padding: EdgeInsets.only(top: scale.px(24)),
-                  child: Row(
+                  child: Wrap(
+                    alignment: leading != null ? WrapAlignment.spaceBetween : WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: scale.px(12),
+                    runSpacing: scale.px(10),
                     children: [
                       ?leading,
-                      const Spacer(),
-                      for (final (index, action) in actions.indexed) ...[
-                        if (index > 0) SizedBox(width: scale.px(12)),
-                        action,
-                      ],
+                      if (actions.isNotEmpty)
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: scale.px(12),
+                          runSpacing: scale.px(10),
+                          children: actions,
+                        ),
                     ],
                   ),
                 ),
@@ -248,7 +287,7 @@ Future<T?> showTvChoice<T>(
     return TvDialog(
       title: title,
       subtitle: subtitle,
-      width: 440,
+      size: TvDialogSize.sm,
       actions: [
         TvButton(key: const ValueKey('tv-choice-close'), label: i18n('close'), onTap: () => Navigator.pop(context)),
       ],
@@ -827,7 +866,7 @@ class _TvNoticeState extends State<_TvNotice> {
         child: TvDialog(
           key: const ValueKey('tv-notice'),
           title: i18n('tv_notice_title'),
-          width: 720,
+          size: TvDialogSize.lg,
           actions: [
             TvButton(
               key: const ValueKey('tv-notice-exit'),

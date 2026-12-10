@@ -3,13 +3,13 @@ import 'package:live_ui/src/widgets/focus_ring.dart';
 import 'package:live_ui/src/widgets/network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A round avatar (3.x `CommonAvatar`, docs/A-界面设计/A02-组件/A02.1-通用组件 c9): the
-/// picture (decoded at its shown size); while it loads a light grey disc;
-/// without a picture, or when it fails, the first letter of [fallbackName]
-/// on the secondary container, or a person when there is no name either.
+/// A round avatar: decodes the network picture at its shown size, shows a
+/// neutral placeholder while loading, and falls back to the first letter of
+/// [fallbackName] (clamped with [TextScaler.noScaling] so large system font
+/// scales never overflow small avatar discs) or a person icon.
 ///
-/// With [onTap] it is a button: darker under the pointer and when pressed,
-/// the keyboard focus frame, [tooltip] on hover.
+/// With [onTap] it becomes a button with subtle hover/press darkening,
+/// [FocusRing] keyboard framing, and optional [tooltip].
 class CommonAvatar extends StatelessWidget {
   /// Creates the avatar.
   const new({
@@ -47,6 +47,7 @@ class CommonAvatar extends StatelessWidget {
     final size = r * 2;
     final url = avatarUrl?.trim() ?? '';
     final scheme = Theme.of(context).colorScheme;
+    final rimColor = scheme.outlineVariant.withValues(alpha: 0.35);
 
     Widget fallback(BuildContext context) {
       final name = fallbackName?.trim() ?? '';
@@ -55,11 +56,16 @@ class CommonAvatar extends StatelessWidget {
         width: size,
         height: size,
         alignment: Alignment.center,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: scheme.secondaryContainer),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: scheme.secondaryContainer,
+          border: Border.all(color: rimColor, width: 0.75),
+        ),
         child: name.isEmpty
             ? Icon(AppIcons.avatarPlaceholder, size: size * 0.6, color: scheme.onSecondaryContainer)
             : Text(
                 name.characters.first.toUpperCase(),
+                textScaler: TextScaler.noScaling,
                 style: TextStyle(
                   fontSize: size * 0.42,
                   height: 1,
@@ -75,13 +81,20 @@ class CommonAvatar extends StatelessWidget {
         : SizedBox(
             width: size,
             height: size,
-            child: ClipOval(
-              child: LiveNetworkImage(
-                url: url,
-                memCacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(48, 256),
-                placeholder: (context) =>
-                    ColoredBox(key: const ValueKey('avatar-loading'), color: scheme.surfaceContainer),
-                error: fallback,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: rimColor, width: 0.75),
+              ),
+              child: ClipOval(
+                child: LiveNetworkImage(
+                  url: url,
+                  memCacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(48, 256),
+                  placeholder: (context) =>
+                      ColoredBox(key: const ValueKey('avatar-loading'), color: scheme.surfaceContainer),
+                  error: fallback,
+                ),
               ),
             ),
           );

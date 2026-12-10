@@ -79,7 +79,9 @@ void main() {
       });
     }
 
-    testWidgets('a group: title, card, rows in order, a divider between them', (tester) async {
+    testWidgets('a group: title, card, rows in order, auto divider indent (16 without icon, 56 with icon)', (
+      tester,
+    ) async {
       await _pump(
         tester,
         SettingsGroup(
@@ -96,7 +98,32 @@ void main() {
         greaterThan(tester.getTopLeft(find.byKey(const ValueKey('a'))).dy),
       );
       expect(find.byType(Divider), findsOneWidget);
-      // The divider starts where the text starts.
+      // Without leading icons the divider aligns with the 16 px text start.
+      expect(tester.getTopLeft(find.byType(Divider)).dx, 16 + 16);
+
+      await _pump(
+        tester,
+        SettingsGroup(
+          title: '主题',
+          children: [
+            SettingsLinkRow(
+              key: const ValueKey('a'),
+              icon: AppIcons.themeColor,
+              title: '主题模式',
+              value: '跟随系统',
+              onTap: () {},
+            ),
+            SettingsSwitchRow(
+              key: const ValueKey('b'),
+              icon: AppIcons.themeColor,
+              title: '纯黑背景',
+              value: false,
+              onChanged: (_) {},
+            ),
+          ],
+        ),
+      );
+      // With leading icons the divider aligns with the 56 px text start.
       expect(tester.getTopLeft(find.byType(Divider)).dx, 16 + 56);
     });
 
@@ -272,7 +299,7 @@ void main() {
       var taps = 0;
       await _pump(tester, SettingsLinkRow(title: '清空本地缓存', busy: true, onTap: () => taps++), settle: false);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
+      expect(find.byIcon(AppIcons.navigate), findsNothing);
       await tester.tap(find.text('清空本地缓存'));
       expect(taps, 0);
     });

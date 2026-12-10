@@ -779,17 +779,14 @@ void main() {
       // tick; a chosen platform still swaps its logo for the tick.
       final all = find.byKey(const ValueKey('search-platform-0'));
       expect(find.descendant(of: all, matching: find.byIcon(AppIcons.allPlatforms)), findsOneWidget);
-      expect(find.descendant(of: all, matching: find.byIcon(Icons.check_rounded)), findsNothing);
+      expect(find.descendant(of: all, matching: find.byIcon(AppIcons.selected)), findsNothing);
 
       // One platform with a web search: "继续网页搜索" wraps onto the next line (c3).
       await tester.tap(find.byKey(const ValueKey('search-platform-1')));
       await tester.pumpAndSettle();
       expect(find.descendant(of: all, matching: find.byIcon(AppIcons.allPlatforms)), findsOneWidget);
       expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('search-platform-1')),
-          matching: find.byIcon(Icons.check_rounded),
-        ),
+        find.descendant(of: find.byKey(const ValueKey('search-platform-1')), matching: find.byIcon(AppIcons.selected)),
         findsOneWidget,
       );
       final web = tester.getRect(find.byKey(const ValueKey('search-web')));

@@ -2,38 +2,41 @@ import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole, lerpDouble;
 
 import 'package:flutter/scheduler.dart';
+import 'package:live_ui/src/theme/live_colors.dart';
+import 'package:live_ui/src/theme/live_theme.dart';
 import 'package:live_ui/src/theme/metrics.dart';
 import 'package:live_ui/src/widgets/window_layout.dart';
 import 'package:material_ui/material_ui.dart';
 
-// The route behind the small menu ([showSmallMenu], [showAppMenu];
-// docs/A-界面设计/A02-组件/A02.3-贴着按钮的小菜单/brief.md). Flutter's `showMenu` only takes the menu's top
-// edge and always grows downwards from it, so a menu meant to sit above its
-// button first showed as a line far above it and then dropped onto it; and
-// the side was chosen from a guessed height. Here the menu is laid out first
-// and placed by its real height, and unfolds from the edge at the button.
+// The route behind the canonical anchored menu ([AppAnchoredMenu],
+// [showAppMenu], [showSmallMenu]; PureLive v6.0 Container 1). Flutter's
+// `showMenu` only takes the menu's top edge and always grows downwards from
+// it; here the menu is laid out first, placed by its real height, and unfolds
+// from the edge next to its trigger.
 
-/// The gap between a button and its small menu.
-const double anchoredMenuGap = 4;
+/// The gap between a button and its anchored menu.
+const double anchoredMenuGap = AppSpacing.xxs;
 
-/// How far a small menu keeps from the screen's edges and unsafe areas.
-const double anchoredMenuMargin = 8;
+/// How far an anchored menu keeps from the screen's edges and unsafe areas.
+const double anchoredMenuMargin = AppSpacing.xs;
 
-/// How long the small menu takes to unfold (docs/specs/UI.md §8.6:
-/// instant feedback, 100–150 ms).
+/// How long an anchored menu takes to unfold (instant feedback, 150 ms).
 const Duration anchoredMenuOpenDuration = AppDurations.fast;
 
-/// How long it takes to fade out: a closing menu goes faster than it came.
+/// How long it takes to fade out: closing goes faster than opening.
 const Duration anchoredMenuCloseDuration = AppDurations.instant;
 
-/// The smallest menu (one 48 row and the 8 above and below it): when neither
-/// side of the button has this much room, the menu may cover the button.
+/// The smallest menu (one 48 row and 8 above and below it): when neither side
+/// of the trigger has this much room, the menu may cover the trigger.
 const double _leastHeight = kMinInteractiveDimension + 16;
 
-/// Opens [children] in the small menu next to the box of [anchor]
-/// (docs/specs/UI.md §7, the look U.2f confirmed): on
-/// `surfaceContainerHighest` with 8-point corners, 8 above and below the
-/// rows, [constraints] on its width and otherwise as wide as its rows.
+/// Opens [children] in an anchored `L3 Elevated` popover surface next to the
+/// box of [anchor] with 12-point corners (`AppRadii.menu`), a 1 px subtle
+/// hairline border, and soft elevation shadow.
+///
+/// When [onVideo] is true, the menu subtree is automatically wrapped in
+/// [LiveTheme.forcedDarkOverlay] so overlays above video never flash white in
+/// light mode.
 ///
 /// The menu is laid out first and placed by its measured height:
 /// [anchoredMenuGap] above the box when [preferAbove] and it fits there,
@@ -41,12 +44,11 @@ const double _leastHeight = kMinInteractiveDimension + 16;
 /// it is at most as high as that room and its rows scroll. It lines up with
 /// the box's edge nearer the screen's edge and stays [anchoredMenuMargin]
 /// inside the screen. It fades in and unfolds from the edge at the box
-/// ([anchoredMenuOpenDuration]); with the system's reduced motion it shows
-/// at once. A tap outside, Back and Esc close it with null; arrows move
-/// between the rows and Enter picks one. [current], the key of a row, is
-/// scrolled into view when the rows scroll. A change of the screen's size
-/// closes it (its button moved). A fold or hinge that splits the window
-/// keeps the menu on its button's side ([DisplayHinge], A04.1).
+/// ([anchoredMenuOpenDuration]); with reduced motion it shows at once. A tap
+/// outside, Back and Esc close it with null; arrows move between the rows and
+/// Enter picks one. [current], the key of a row, is scrolled into view when
+/// the rows scroll. A change of screen size closes it. A fold or hinge keeps
+/// the menu on its button's side ([DisplayHinge]).
 Future<T?> showAnchoredMenu<T>(
   BuildContext anchor, {
   required List<Widget> children,
@@ -54,11 +56,19 @@ Future<T?> showAnchoredMenu<T>(
   bool preferAbove = false,
   GlobalKey? current,
   String? semanticLabel,
+  bool onVideo = false,
 }) {
   final navigator = Navigator.of(anchor);
   final overlay = navigator.overlay!.context.findRenderObject()! as RenderBox;
   final box = anchor.findRenderObject()! as RenderBox;
   final localizations = MaterialLocalizations.of(anchor);
+  final darkOverlayTheme = onVideo ? LiveTheme.forcedDarkOverlay(anchor) : null;
+  final surface = _MenuSurface(
+    constraints: constraints,
+    current: current,
+    semanticLabel: semanticLabel ?? localizations.popupMenuLabel,
+    children: children,
+  );
   return navigator.push(
     _AnchoredMenuRoute<T>(
       anchor: MatrixUtils.transformRect(box.getTransformTo(overlay), Offset.zero & box.size),
@@ -66,12 +76,7 @@ Future<T?> showAnchoredMenu<T>(
       still: MediaQuery.maybeDisableAnimationsOf(anchor) ?? false,
       barrierLabel: localizations.menuDismissLabel,
       capturedThemes: InheritedTheme.capture(from: anchor, to: navigator.context),
-      menu: _MenuSurface(
-        constraints: constraints,
-        current: current,
-        semanticLabel: semanticLabel ?? localizations.popupMenuLabel,
-        children: children,
-      ),
+      menu: darkOverlayTheme == null ? surface : Theme(data: darkOverlayTheme, child: surface),
     ),
   );
 }
@@ -248,14 +253,14 @@ class _MenuUnfold extends StatefulWidget {
 class _MenuUnfoldState extends State<_MenuUnfold> {
   late final CurvedAnimation _fade = CurvedAnimation(
     parent: widget.animation,
-    curve: Curves.easeOut,
-    reverseCurve: Curves.easeIn,
+    curve: AppCurves.decelerate,
+    reverseCurve: AppCurves.exit,
   );
 
   // Closing keeps it whole (the threshold is 1 for every value above 0).
   late final CurvedAnimation _unfold = CurvedAnimation(
     parent: widget.animation,
-    curve: Curves.easeOutCubic,
+    curve: AppCurves.standard,
     reverseCurve: const Threshold(0),
   );
 
@@ -274,7 +279,7 @@ class _MenuUnfoldState extends State<_MenuUnfold> {
 }
 
 /// The part of the menu shown so far, grown from the edge at the button;
-/// wide enough for the shadow.
+/// wide enough for the soft elevation shadow.
 class _UnfoldClipper extends CustomClipper<Rect> {
   new(this.unfold, this.side) : super(reclip: unfold);
 
@@ -304,8 +309,8 @@ class _UnfoldClipper extends CustomClipper<Rect> {
   bool shouldReclip(_UnfoldClipper oldClipper) => oldClipper.unfold != unfold || oldClipper.side != side;
 }
 
-/// The menu's surface: the rows in a column that scrolls when the menu is
-/// held lower than they are.
+/// The menu's surface: `L3 Elevated` card with 12 px corners, 1 px hairline
+/// border, soft drop shadow, and vertically scrollable rows.
 class _MenuSurface extends StatefulWidget {
   const new({required this.constraints, required this.current, required this.semanticLabel, required this.children});
 
@@ -336,14 +341,23 @@ class _MenuSurfaceState extends State<_MenuSurface> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // Material's menu: elevation 3 in the shadow colour, no tint.
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    // Crisp 1 px hairline (~0.10 Light, ~0.12 Dark, #323237 OLED) replacing
+    // harsh thick black outlines.
+    final borderColor = Color.lerp(tokens.borderSubtle, tokens.borderStrong, 0.35) ?? tokens.borderSubtle;
     return Material(
       type: MaterialType.card,
-      color: scheme.surfaceContainerHighest,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      elevation: 3,
-      shadowColor: scheme.shadow,
+      color: tokens.elevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadii.menu,
+        side: BorderSide(color: borderColor),
+      ),
+      clipBehavior: Clip.antiAlias,
+      elevation: isDark ? 8 : 6,
+      shadowColor: scheme.shadow.withValues(alpha: isDark ? 0.45 : 0.18),
       surfaceTintColor: Colors.transparent,
       child: ConstrainedBox(
         constraints: widget.constraints,
@@ -357,7 +371,7 @@ class _MenuSurfaceState extends State<_MenuSurface> {
             explicitChildNodes: true,
             label: widget.semanticLabel,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
               child: ListBody(children: widget.children),
             ),
           ),

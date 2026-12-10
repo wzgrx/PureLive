@@ -399,10 +399,10 @@ void main() {
     for (final MapEntry(key: id, value: state) in states.entries) {
       expect(_inCard(id, _key('record-card-$state')), findsOneWidget, reason: id);
     }
-    // Recording: the clock at 24 (the panel's is 36), the figures, stop.
+    // Recording: the clock at 22 (v6.0 headlineSmall; the panel's is 36), the figures, stop.
     final clock = tester.widget<Text>(_inCard('r', _key('record-panel-clock')));
     expect(clock.data, '00:12:34');
-    expect(clock.style!.fontSize, 24);
+    expect(clock.style!.fontSize, 22);
     expect(_inCard('r', find.text('第 3 段 · 每 5 分钟一段')), findsOneWidget);
     expect(_inCard('r', find.text('已录 356 MB')), findsOneWidget);
     expect(_inCard('r', find.text('3.2 Mbps')), findsOneWidget);

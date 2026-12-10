@@ -731,6 +731,10 @@ void main() {
       final panel = _key('live-play-switch-panel');
       expect(find.descendant(of: _key('live-play-bottom-panel'), matching: panel), findsOneWidget);
       expect(tester.getRect(_key('live-play-bottom-panel')).height, closeTo(852 * 0.6, 0.5));
+      // S0-01 & S0-02: portrait-FS bottom sheet is forced dark with drag handle & dismiss scrim.
+      expect(_key('live-play-panel-dismiss'), findsOneWidget);
+      expect(_key('room-panel-handle'), findsOneWidget);
+      expect(Theme.of(tester.element(_key('room-panel'))).brightness, Brightness.dark);
       await tester.tap(_key('switch-room-bilibili-7'));
       await tester.pump();
       await _settle(tester);

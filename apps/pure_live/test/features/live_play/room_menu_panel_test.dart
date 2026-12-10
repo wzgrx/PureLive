@@ -258,16 +258,19 @@ void main() {
         lessThanOrEqualTo(400),
         reason: 'the last row can be scrolled into view',
       );
-      // Readable: the words and icons on the card at least 4.5:1.
+      // Readable: fullscreen overlays always use the Forced-Dark Theater
+      // palette (even when the app is in Light mode) with >= 4.5:1 contrast.
       await reveal('timer');
-      final scheme = theme.colorScheme;
+      final panelTheme = Theme.of(tester.element(_key('room-panel')));
+      final scheme = panelTheme.colorScheme;
+      expect(panelTheme.brightness, Brightness.dark, reason: '$name: fullscreen panel is forced dark');
       final card = Color.alphaBlend(scheme.surfaceContainerHighest.withValues(alpha: 0.55), scheme.surface);
       final label = tester.widget<Text>(_in('room-menu-timer', find.text('定时关闭')));
       expect(_contrast(label.style!.color!, card), greaterThanOrEqualTo(4.5), reason: '$name: the name');
       final icon = tester.widget<Icon>(_in('room-menu-timer', find.byIcon(AppIcons.sleepTimer)));
       expect(_contrast(icon.color!, card), greaterThanOrEqualTo(4.5), reason: '$name: the icon');
       final rowColor = tester.widget<Material>(_key('room-panel')).color!;
-      expect(rowColor, scheme.surface, reason: "the app's theme, as every panel (docs/specs/UI.md §3.7)");
+      expect(rowColor, LiveColorTokens.darkTheater.surface, reason: '$name: dark theater overlay surface');
       // The menu keeps the controls up while it is open.
       await tester.pump(const Duration(seconds: 10));
       expect(_videoMenu(), findsOneWidget);
@@ -323,8 +326,9 @@ void main() {
       ]);
       expect(_in('room-menu-videoFit', find.byIcon(AppIcons.aspectRatio)), findsOneWidget);
       expect(tester.widget<Text>(_key('room-menu-videoFit-description')).data, '默认比例');
-      // The button above the panel closes it again.
-      await _tap(tester, _videoMenu());
+      // S0-02: tapping the dark dismiss scrim above the portrait-FS bottom panel closes it cleanly.
+      expect(_key('live-play-panel-dismiss'), findsOneWidget);
+      await _tap(tester, _key('live-play-panel-dismiss'));
       expect(_key('room-menu-panel'), findsNothing);
       await _close(tester, room);
     },

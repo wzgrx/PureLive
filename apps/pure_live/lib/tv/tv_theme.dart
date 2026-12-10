@@ -126,19 +126,19 @@ final class TvScale {
   TextStyle style(num size, {FontWeight? weight, Color? color, double? height}) =>
       TextStyle(fontSize: size * unit, fontWeight: weight, color: color, height: height);
 
-  /// A text style of [size] canvas pixels (U.15a c5: at least 14).
-  TextStyle font(num size, {FontWeight? weight, Color? color, double? height}) =>
-      TextStyle(fontSize: px(size), fontWeight: weight, color: color, height: height);
+  /// A text style of [size] canvas pixels on the unified 960 × 540 logical dp
+  /// coordinate grid (U.15a c5: enforced 14dp text floor).
+  TextStyle font(num size, {FontWeight? weight, Color? color, double? height}) => TextStyle(
+    fontSize: px(math.max(TvTextSize.small, size.toDouble())),
+    fontWeight: weight,
+    color: color,
+    height: height,
+  );
 
-  /// How much text is lifted on a panel smaller than 1080 lines
-  /// (pure_live_TV `legibilityLift`: a 720p box draws at 1080 / 720, at
-  /// most 1.6). Boxes keep scaling with the screen.
-  static double legibilityLift(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final lines = media.size.height * media.devicePixelRatio;
-    if (!lines.isFinite || lines <= 0) return 1;
-    return (designHeight / lines).clamp(1.0, 1.6);
-  }
+  /// Deprecated legacy 720p lift multiplier; always returns `1` now that
+  /// [TvScale] operates on a single unified 960 × 540 logical dp coordinate
+  /// grid with an enforced 14dp text floor (eliminates 1.5× double-scaling).
+  static double legibilityLift(BuildContext context) => 1;
 }
 
 /// The text sizes of the TV (U.15a c5), in canvas pixels: one step above the

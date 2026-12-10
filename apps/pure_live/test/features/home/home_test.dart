@@ -598,7 +598,7 @@ void main() {
     );
     expect(find.byIcon(Remix.apps_2_line), findsNothing);
     expect(
-      find.descendant(of: find.byKey(const ValueKey('home-nav-record')), matching: find.byIcon(Remix.download_2_line)),
+      find.descendant(of: find.byKey(const ValueKey('home-nav-record')), matching: find.byIcon(AppIcons.homeRecord)),
       findsOneWidget,
     );
     await tester.runAsync(services.close);
@@ -608,7 +608,7 @@ void main() {
     tester,
   ) async {
     final services = await _pump(tester, width: 393);
-    final scheme = Theme.of(tester.element(find.byType(HomePage))).colorScheme;
+    final tokens = LiveColorTokens.of(tester.element(find.byType(HomePage)));
     final bar = find.widgetWithText(AppBar, '已开播');
 
     Future<void> checkMenu(Finder button, List<(String, String, IconData)> rows, {required bool right}) async {
@@ -626,8 +626,8 @@ void main() {
         final text = tester.widget<Text>(find.descendant(of: row, matching: find.text(label)));
         expect(text.style?.fontSize, 14, reason: label);
         final iconWidget = tester.widget<Icon>(find.descendant(of: row, matching: find.byIcon(icon)));
-        expect(iconWidget.size, 24, reason: label);
-        expect(iconWidget.color, scheme.onSurfaceVariant, reason: label);
+        expect(iconWidget.size, AppIconSizes.md, reason: label);
+        expect(iconWidget.color, tokens.inkSecondary, reason: label);
         // Next to the button, below it.
         expect(rect.top, greaterThan(buttonRect.bottom), reason: label);
         // Lined up with the button, but Material keeps menus 8 from the
@@ -641,8 +641,8 @@ void main() {
       final menuMaterial = tester.widget<Material>(
         find.ancestor(of: find.byKey(ValueKey(rows.first.$1)), matching: find.byType(Material)).first,
       );
-      expect(menuMaterial.color, scheme.surfaceContainerHighest);
-      expect((menuMaterial.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(8));
+      expect(menuMaterial.color, tokens.elevated);
+      expect((menuMaterial.shape! as RoundedRectangleBorder).borderRadius, AppRadii.menu);
       await tester.tapAt(const Offset(200, 600));
       await tester.pumpAndSettle();
     }

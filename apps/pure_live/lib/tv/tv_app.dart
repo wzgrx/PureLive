@@ -21,8 +21,8 @@ class TvBackIntent extends Intent {
 ///
 /// - directional navigation ([NavigationMode.directional]: disabled controls
 ///   stay reachable, sliders move only once selected);
-/// - text lifted on panels below 1080 lines ([TvScale.legibilityLift]) on
-///   top of the user's text size;
+/// - unified 960×540 logical TV coordinate grid via [TvScale] (14dp text floor,
+///   no 720p double-scaling);
 /// - the TV palette: the phone's dark colour roles from the app theme
 ///   ([TvTheme], docs/A-界面设计/A17-电视界面/A17.1-电视设计系统和通用组件 c4; the app shows its dark theme on
 ///   the TV), whether focused items grow (`tvFocusZoom`), and the toast in
@@ -69,20 +69,25 @@ class _TvAppFrameState extends ConsumerState<TvAppFrame> {
   Widget build(BuildContext context) {
     final child = widget.child;
     final media = MediaQuery.of(context);
-    final lift = TvScale.legibilityLift(context);
     final theme = Theme.of(context);
     final palette = TvPalette.of(theme.colorScheme);
     final framed = MediaQuery(
-      data: media.copyWith(
-        navigationMode: NavigationMode.directional,
-        textScaler: TextScaler.linear(media.textScaler.scale(1) * lift),
-      ),
+      data: media.copyWith(navigationMode: NavigationMode.directional),
       child: Builder(
         builder: (context) {
           final scale = TvScale.of(context);
+          final iconTarget = scale.px(48);
           return Theme(
             data: theme.copyWith(
               colorScheme: palette.scheme,
+              iconButtonTheme: iconTarget < kMinInteractiveDimension
+                  ? IconButtonThemeData(
+                      style: (theme.iconButtonTheme.style ?? const ButtonStyle()).copyWith(
+                        minimumSize: WidgetStatePropertyAll(Size.square(iconTarget)),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    )
+                  : theme.iconButtonTheme,
               snackBarTheme: theme.snackBarTheme.copyWith(
                 behavior: SnackBarBehavior.floating,
                 backgroundColor: palette.scheme.inverseSurface,

@@ -119,9 +119,12 @@ void main() {
       for (final label in ['取消', '进入房间', '从剪贴板识别到分享口令']) {
         expect(tester.renderObject<RenderParagraph>(find.text(label)).text.style?.fontSize, 14, reason: label);
       }
-      // The one dialog (U.1d): the theme's 24-point corners (3.x: 16).
+      // The one dialog (v6.0 Container 3): 16-point corners with subtle 1 px hairline.
       final dialog = tester.widget<Dialog>(find.byType(Dialog));
-      expect(dialog.shape, isNull);
+      expect(dialog.shape, isA<RoundedRectangleBorder>());
+      final shape = dialog.shape! as RoundedRectangleBorder;
+      expect(shape.borderRadius, AppRadii.dialog);
+      expect(shape.side.width, 1);
       expect(find.byKey(const ValueKey('room-prompt')), findsOneWidget);
       await tester.tap(find.text('进入房间'));
       await tester.pumpAndSettle();
@@ -170,7 +173,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final material = find.descendant(of: find.byType(Dialog), matching: find.byType(Material)).first;
-      expect(tester.getSize(material).width, lessThanOrEqualTo(400.5));
+      expect(tester.getSize(material).width, lessThanOrEqualTo(appDialogMaxWidth + 0.5));
       expect(tester.takeException(), isNull);
     });
   });

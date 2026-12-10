@@ -28,6 +28,7 @@ import 'package:pure_live/features/live_play/logic/room_layout.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/features/live_play/logic/room_status.dart';
 import 'package:pure_live/features/live_play/player/player_controls.dart';
+import 'package:pure_live/features/live_play/player/player_gestures.dart';
 import 'package:pure_live/features/live_play/player/player_view.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
@@ -160,6 +161,20 @@ Future<void> _settle(WidgetTester tester) async {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await tester.pump();
   }
+}
+
+/// Wakes auto-hidden video controls if the real-clock timer fired under heavy
+/// parallel CPU load during `_pump`'s `runAsync` window, then taps [key].
+Future<void> _tapVideoControl(WidgetTester tester, String key) async {
+  final target = find.byKey(ValueKey(key));
+  final ignoring = tester
+      .widgetList<IgnorePointer>(find.ancestor(of: target, matching: find.byType(IgnorePointer)))
+      .any((widget) => widget.ignoring);
+  if (ignoring) {
+    await tester.tap(find.byType(PlayerGestureLayer));
+    await tester.pump(const Duration(milliseconds: 350));
+  }
+  await tester.tap(target);
 }
 
 Future<void> _close(WidgetTester tester, _Room room) async {
@@ -315,7 +330,7 @@ void main() {
     try {
       room.engine.emit(const EngineVideoSize(720, 1280));
       await _settle(tester);
-      await tester.tap(find.byKey(const ValueKey('live-play-fullscreen')));
+      await _tapVideoControl(tester, 'live-play-fullscreen');
       await tester.pump(const Duration(seconds: 1));
       await _settle(tester);
       Future<void> pinch() async {
@@ -338,7 +353,7 @@ void main() {
       await pinch();
       final zoomed = scale();
       expect(zoomed, greaterThan(1));
-      await tester.tap(find.byKey(const ValueKey('live-play-lock')));
+      await _tapVideoControl(tester, 'live-play-lock');
       await _settle(tester);
       expect(find.byKey(const ValueKey('video-zoom-reset')), findsNothing);
       await pinch();
@@ -403,7 +418,7 @@ void main() {
     try {
       room.engine.emit(const EngineVideoSize(720, 1280));
       await _settle(tester);
-      await tester.tap(find.byKey(const ValueKey('live-play-fullscreen')));
+      await _tapVideoControl(tester, 'live-play-fullscreen');
       await settlePanel();
       expect(tester.widget<RoomPlayer>(find.byType(RoomPlayer)).arrangement, ControlsArrangement.portraitFullscreen);
       expect(find.byKey(const ValueKey('live-play-record')), findsNothing);
@@ -412,7 +427,7 @@ void main() {
       expect(find.descendant(of: follow, matching: find.text('关注')), findsNothing);
       expect(tester.getSize(follow).width, greaterThanOrEqualTo(48));
       await captureQaFrame(tester, 'issue314-portrait-fullscreen');
-      await tester.tap(find.byKey(const ValueKey('live-play-menu')));
+      await _tapVideoControl(tester, 'live-play-menu');
       await settlePanel();
       expect(find.byKey(const ValueKey('room-menu-record')), findsOneWidget);
       expect(find.byKey(const ValueKey('room-menu-orientation')), findsOneWidget);
@@ -421,7 +436,7 @@ void main() {
       expect(find.byKey(const ValueKey('panel-record')), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await settlePanel();
-      await tester.tap(find.byKey(const ValueKey('live-play-menu')));
+      await _tapVideoControl(tester, 'live-play-menu');
       await settlePanel();
       await tester.tap(find.byKey(const ValueKey('room-menu-orientation')));
       await settlePanel();
@@ -461,7 +476,7 @@ void main() {
       addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
       final room = await _pump(tester, width: 430, height: 932);
       addTearDown(() => _close(tester, room));
-      await tester.tap(find.byKey(const ValueKey('live-play-fullscreen')));
+      await _tapVideoControl(tester, 'live-play-fullscreen');
       await _settle(tester);
       tester.view
         ..physicalSize = const Size(932, 430)
@@ -512,7 +527,7 @@ void main() {
     final room = await _pump(tester, site: site);
     final entry = find.byKey(const ValueKey('live-play-fullscreen-super-chat'));
     expect(entry, findsNothing);
-    await tester.tap(find.byKey(const ValueKey('live-play-fullscreen')));
+    await _tapVideoControl(tester, 'live-play-fullscreen');
     await _settle(tester);
     expect(entry, findsOneWidget);
     expect(find.byKey(const ValueKey('super-chat-unread-badge')), findsOneWidget);
@@ -584,7 +599,7 @@ void main() {
     tester,
   ) async {
     final room = await _pump(tester, width: 852, height: 393);
-    await tester.tap(find.byKey(const ValueKey('live-play-fullscreen')));
+    await _tapVideoControl(tester, 'live-play-fullscreen');
     await _settle(tester);
     final entry = find.byKey(const ValueKey('live-play-fullscreen-super-chat'));
     expect(entry, findsNothing);
@@ -637,9 +652,9 @@ void main() {
     expect(find.descendant(of: bar, matching: find.byIcon(AppIcons.back)), findsOneWidget);
     expect(_in('live-play-menu', find.byIcon(AppIcons.roomMenu)), findsOneWidget);
 
-    // The one topic is 15 semi-bold; presenter and platform/area stay secondary.
+    // The one topic is 16 semi-bold (v6.0 titleMedium); presenter and platform/area stay secondary.
     final name = tester.widget<Text>(_in('live-play-title', find.text('今晚开黑')));
-    expect(name.style?.fontSize, 15);
+    expect(name.style?.fontSize, 16);
     expect(name.style?.fontWeight, FontWeight.w600);
     final area = tester.widget<Text>(find.text('主播 · 哔哩哔哩 · 英雄联盟'));
     expect(area.style?.fontSize, 12);
@@ -742,16 +757,16 @@ void main() {
     expect(find.ancestor(of: shade, matching: find.byType(IgnorePointer)), findsWidgets);
 
     // E4: hiding the danmaku says once that the list keeps them.
-    await tester.tap(find.byKey(const ValueKey('live-play-danmaku-toggle')));
+    await _tapVideoControl(tester, 'live-play-danmaku-toggle');
     await _settle(tester);
     expect(
       tester.widget<DanmakuIcon>(_in('live-play-danmaku-toggle', find.byType(DanmakuIcon))).kind,
       DanmakuIconKind.off,
     );
     expect(room.toasts, ['已隐藏画面上的弹幕，弹幕列表照常显示']);
-    await tester.tap(find.byKey(const ValueKey('live-play-danmaku-toggle')));
+    await _tapVideoControl(tester, 'live-play-danmaku-toggle');
     await _settle(tester);
-    await tester.tap(find.byKey(const ValueKey('live-play-danmaku-toggle')));
+    await _tapVideoControl(tester, 'live-play-danmaku-toggle');
     await _settle(tester);
     expect(room.toasts, hasLength(1));
 
@@ -787,7 +802,7 @@ void main() {
 
   testWidgets('fullscreen bars: back and room switcher on top; follow, pickers and fit at the bottom', (tester) async {
     final room = await _pump(tester, width: 900, height: 500);
-    await tester.tap(find.byKey(const ValueKey('live-play-fullscreen')));
+    await _tapVideoControl(tester, 'live-play-fullscreen');
     await _settle(tester);
     final top = find.byKey(const ValueKey('live-play-top-bar'));
     expect(
@@ -826,7 +841,7 @@ void main() {
     // U.2c change 6: the fit is the "画面比例" icon with a small menu.
     expect(_in('live-play-video-fit', find.byIcon(AppIcons.aspectRatio)), findsOneWidget);
     expect(_in('live-play-fullscreen', find.byIcon(AppIcons.exitFullscreen)), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('live-play-video-fit')));
+    await _tapVideoControl(tester, 'live-play-video-fit');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-fit-1')));
     await _settle(tester);
@@ -1160,7 +1175,7 @@ void main() {
     expect(find.byKey(const ValueKey('live-play-reconnecting')), findsNothing);
     expect(room.engine.opens.last.toString(), contains('b.example'));
 
-    await tester.tap(find.byKey(const ValueKey('live-play-audio-only')));
+    await _tapVideoControl(tester, 'live-play-audio-only');
     await tester.pump();
     expect(find.byKey(const ValueKey('live-play-audio-cover')), findsOneWidget);
     expect(find.text('纯音频播放中'), findsOneWidget);
@@ -1208,7 +1223,7 @@ void main() {
       final detail = liveRoom(startedAt: DateTime.now().subtract(const Duration(minutes: 30)))
           .copyWith(cover: card, data: jd);
       final room = await _pump(tester, site: FakeSite(detail), images: NoImages());
-      await tester.tap(find.byKey(const ValueKey('live-play-audio-only')));
+      await _tapVideoControl(tester, 'live-play-audio-only');
       await tester.pump();
       expect(
         find.descendant(of: find.byKey(const ValueKey('live-play-audio-cover')), matching: image(jd.background)),

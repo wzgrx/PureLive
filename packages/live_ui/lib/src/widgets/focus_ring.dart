@@ -1,18 +1,24 @@
+import 'package:live_ui/src/theme/live_colors.dart';
 import 'package:live_ui/src/theme/metrics.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Whether focus frames show: the user moves the focus with a keyboard
-/// (or a remote), not with touch (UI_PLAN §5.4: "焦点框只在用键盘时显示").
+/// Whether focus frames show: strictly gated on keyboard / remote traversal
+/// (`FocusHighlightMode.traditional`), never flashing on touch taps.
 bool get focusFramesShown => FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
 
-/// The keyboard focus frame (docs/A-界面设计/A02-组件/A02.1-通用组件 c21): 2 px in the primary
-/// colour, [gap] outside [child], drawn while [child] or a widget in it has
-/// the focus and the user moves the focus with the keyboard. Material's
-/// buttons, chips and tabs get theirs from the theme; this is for custom
-/// tappable widgets (avatars, counters, the jump buttons).
+/// The canonical keyboard focus halo: 2 px outer stroke ([width]) separated
+/// by [gap] outside [child], strictly gated by
+/// `FocusManager.highlightMode == FocusHighlightMode.traditional`.
 class FocusRing extends StatefulWidget {
   /// Frames [child].
-  const new({required this.child, this.borderRadius = AppRadii.button, this.gap = 2, this.color, super.key});
+  const new({
+    required this.child,
+    this.borderRadius = AppRadii.button,
+    this.gap = 2,
+    this.width = 2,
+    this.color,
+    super.key,
+  });
 
   /// The framed widget; it holds the focusable widget.
   final Widget child;
@@ -23,7 +29,10 @@ class FocusRing extends StatefulWidget {
   /// Space between [child] and the frame.
   final double gap;
 
-  /// The frame's colour; null is the primary colour.
+  /// Stroke width of the outer halo; defaults to 2 px.
+  final double width;
+
+  /// The frame's colour; null uses the active theme focus token.
   final Color? color;
 
   @override
@@ -62,9 +71,10 @@ class _FocusRingState extends State<FocusRing> {
       child: CustomPaint(
         foregroundPainter: shown
             ? FocusRingPainter(
-                color: widget.color ?? Theme.of(context).colorScheme.primary,
+                color: widget.color ?? LiveColorTokens.of(context).focus,
                 borderRadius: widget.borderRadius,
                 gap: widget.gap,
+                width: widget.width,
               )
             : null,
         child: widget.child,

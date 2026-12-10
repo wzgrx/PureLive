@@ -1,169 +1,144 @@
 import 'dart:math' as math;
 
-import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart' show awaitNotRequired;
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 
-// The springs and fling thresholds of every drag, paged view and panel
-// (research 2026-10-02 §2.3, docs/A-界面设计/A03-动效和手感/A03.2-翻页和面板/brief.md), named once here
-// instead of written at each use. A settling time is how long a spring
-// takes to come within 1 % of the distance from its target, how §2.3
-// counts it; Flutter's own fling (`AnimationController.fling`) stops there
-// too. Lengths are logical pixels, velocities logical pixels a second.
+// The springs and fling thresholds of every drag, paged view and panel,
+// named once here instead of written at each use. Lengths are logical
+// pixels, velocities logical pixels a second.
 
-/// The app's springs and fling thresholds.
+/// The app's springs, fling thresholds, and reduced-motion helpers.
 abstract final class AppMotion {
-  /// Tab pages (`TabBarView`): mass 1, stiffness 600, damping ratio 1. It
-  /// settles in about 0.27 s, in step with the 220 ms of a tapped tab;
-  /// Flutter's default scroll spring (mass 0.5, stiffness 100, ratio 1.1),
-  /// which the pages had before, takes about 0.51 s.
+  // ---- Four canonical v6.0 semantic springs ----
+
+  /// Crisp micro-interactions (switches, chips, toggles).
+  static final SpringDescription snappy = controlSpring;
+
+  /// Default sheet, drawer, and panel settling spring (~0.30 s).
+  static final SpringDescription standard = panelSpring;
+
+  /// Smooth route push/pop spring (~0.29 s, settles cleanly inside 320 ms).
+  static final SpringDescription gentle = pageTransitionSpring;
+
+  /// Expressive spring with slight overshoot for active indicators.
+  static final SpringDescription bounce = dropSpring;
+
+  /// Returns [Duration.zero] when the system has reduced/disabled animations
+  /// (`MediaQuery.disableAnimationsOf(context)`), otherwise [normal].
+  static Duration duration(BuildContext context, Duration normal) =>
+      MediaQuery.disableAnimationsOf(context) ? Duration.zero : normal;
+
+  // ---- Domain springs & fling thresholds ----
+
+  /// Tab pages (`TabBarView`): mass 1, stiffness 600, damping ratio 1 (~0.27 s).
   static final SpringDescription pageSpring = SpringDescription.withDampingRatio(mass: 1, stiffness: 600);
 
-  /// A page turns by itself only after a release at least this fast
-  /// (Android ViewPager's `MIN_FLING_VELOCITY`)...
+  /// A page turns by itself only after a release at least this fast.
   static const double pageFlingVelocity = 400;
 
-  /// ...that moved at least this far (ViewPager's
-  /// `MIN_DISTANCE_FOR_FLING`); otherwise it turns only when dragged past
-  /// half, so the slight sideways movement of an upward scroll does not
-  /// turn it. Flutter's default turned it from 50 a second.
+  /// ...that moved at least this far.
   static const double pageFlingDistance = 25;
 
-  /// Panels (the room's side panel, three-stop panel and details): mass 1,
-  /// stiffness 500, damping ratio 1, the spring of Flutter's bottom sheet
-  /// fling. It settles in about 0.3 s.
+  /// Panels (side panel, bottom sheet, details): mass 1, stiffness 500,
+  /// damping ratio 1 (~0.30 s).
   static final SpringDescription panelSpring = SpringDescription.withDampingRatio(mass: 1, stiffness: 500);
 
-  /// The pull-to-refresh header settling at its height, closing and a
-  /// refreshable list springing back from past its ends: [panelSpring]
-  /// (P02). 3.x used Flutter's default scroll spring, about 0.65 s.
+  /// The pull-to-refresh header settling at its height.
   static final SpringDescription refreshSpring = panelSpring;
 
-  /// A drag of a panel ending at least this fast flings it open or shut:
-  /// Flutter's bottom sheet and `Dismissible`. The panels 4.0 added used
-  /// 600; the thresholds 3.x had are kept (below).
+  /// A drag of a panel ending at least this fast flings it open or shut.
   static const double panelFlingVelocity = 700;
 
-  /// The portrait panel pulled down into the portrait fullscreen: a fling
-  /// this fast (3.x `resolvePortraitPanelDragEnd`)...
+  /// The portrait panel pulled down into portrait fullscreen: velocity.
   static const double panelFullscreenFlingVelocity = 900;
 
   /// ...after at least this far.
   static const double panelFullscreenFlingDistance = 28;
 
-  /// The portrait fullscreen swiped up back to the panel: a fling this fast
-  /// (3.x `shouldRestorePortraitPanelFromSwipe`)...
+  /// The portrait fullscreen swiped up back to the panel: velocity.
   static const double panelRestoreFlingVelocity = 850;
 
   /// ...after at least this far.
   static const double panelRestoreFlingDistance = 24;
 
-  /// The in-app floating window going to a side or tucking in after a drag
-  /// (A07.24): [panelSpring], leaving at the finger's speed on both axes.
-  /// It had a 260 ms ease-out that started from rest.
+  /// The in-app floating window going to a side or tucking in after a drag.
   static final SpringDescription floatingSpring = panelSpring;
 
-  /// Swiping between rooms in the portrait fullscreen: mass 1, stiffness
-  /// 400, damping ratio 1 (about 0.33 s).
+  /// Swiping between rooms in portrait fullscreen: mass 1, stiffness 400 (~0.33 s).
   static final SpringDescription roomSwipeSpring = SpringDescription.withDampingRatio(mass: 1, stiffness: 400);
 
-  /// A swipe between rooms switches with a fling this fast (U.2b2)...
+  /// A swipe between rooms switches with a fling this fast.
   static const double roomSwipeFlingVelocity = 800;
 
-  /// ...after at least this far (or a third of the screen without one).
+  /// ...after at least this far.
   static const double roomSwipeFlingDistance = 48;
 
-  /// Something dragged past its edge springing back: critically damped,
-  /// stiffness 250, a period of 0.4 s (HyperOS's rubber band).
+  /// Something dragged past its edge springing back (period 0.4 s).
   static final SpringDescription overscrollSpring = SpringDescription.withDampingRatio(mass: 1, stiffness: 250);
 
-  /// A page pushed or popped (A03.5): mass 1, stiffness 300, critically
-  /// damped; it settles in about 0.38 s, three quarters of the way in the
-  /// first 0.15 s and gently at the end, without passing its place.
-  static final SpringDescription pageTransitionSpring = SpringDescription.withDampingRatio(mass: 1, stiffness: 300);
+  /// A mobile page pushed or popped: mass 1, stiffness 520, critically damped;
+  /// reaches >70 % in the first third and settles cleanly inside 320 ms.
+  static final SpringDescription pageTransitionSpring = SpringDescription.withDampingRatio(mass: 1, stiffness: 520);
 
-  /// The liquid glass bar's drop going to a destination (A01.6): mass 1,
-  /// stiffness 520, damping ratio 0.72, so it overshoots a little and
-  /// settles like a drop of water, in about 0.35 s.
+  /// Floating navigation indicator drop spring: slight bounce (ratio 0.72).
   static final SpringDescription dropSpring = SpringDescription.withDampingRatio(mass: 1, stiffness: 520, ratio: 0.72);
 
-  // The liquid glass bar's feel (A01.7, after CoolApk's bar and Kyant's
-  // AndroidLiquidGlass, measured 2026-10-20): every part is a spring, so a
-  // touch can catch any of them mid-way.
-
-  /// The drop's place: critically damped and quick (about 0.13 s), it
-  /// follows the finger a hair behind and never passes its destination.
+  /// The liquid-glass drop placement spring.
   static final SpringDescription glassPlaceSpring = SpringDescription.withDampingRatio(mass: 1, stiffness: 1000);
 
-  /// How much the drop is held (0 a pill at rest, 1 a lens): as quick.
+  /// The liquid-glass held lens spring.
   static final SpringDescription glassPressSpring = glassPlaceSpring;
 
-  /// The drop's width growing when held: loose, it swells past and back.
+  /// The liquid-glass width swell spring.
   static final SpringDescription glassGrowXSpring = SpringDescription.withDampingRatio(
     mass: 1,
     stiffness: 250,
     ratio: 0.6,
   );
 
-  /// The drop's height growing when held: a little firmer than the width,
-  /// so the two wobble out of step like a drop of water.
+  /// The liquid-glass height swell spring.
   static final SpringDescription glassGrowYSpring = SpringDescription.withDampingRatio(
     mass: 1,
     stiffness: 250,
     ratio: 0.7,
   );
 
-  /// The drop's speed as its shape feels it: under-damped, so a drop that
-  /// stops squeezes once the other way before it rests.
+  /// The liquid-glass squash spring.
   static final SpringDescription glassSquashSpring = SpringDescription.withDampingRatio(
     mass: 1,
     stiffness: 300,
     ratio: 0.5,
   );
 
-  /// The whole bar back from leaning with a drag.
+  /// The liquid-glass bar lean recovery spring.
   static final SpringDescription glassLeanSpring = SpringDescription.withDampingRatio(mass: 1, stiffness: 300);
 
   /// How big a held drop grows: from the bar's 56 to 78 high.
   static const double glassHeldScale = 78 / 56;
 
-  /// Small controls (a switch's knob, a chip): Material 3's fast spatial
-  /// spring, damping ratio 0.9, stiffness 1400.
+  /// Small controls (a switch's knob, a chip): stiffness 1400, ratio 0.9.
   static final SpringDescription controlSpring = SpringDescription.withDampingRatio(
     mass: 1,
     stiffness: 1400,
     ratio: 0.9,
   );
 
-  /// How far something dragged [overscroll] past its edge moves, in a space
-  /// [extent] long (HyperOS's rubber band): R·(x − x² + x³/3) with
-  /// x = overscroll ÷ R, heavier the further it goes and at most R/3.
+  /// Rubber-band overscroll formula: `R * (x - x^2 + x^3 / 3)`, capped at `R / 3`.
   static double rubberBand(double overscroll, double extent) {
     if (extent <= 0 || overscroll == 0) return 0;
     final x = math.min<double>(overscroll.abs() / extent, 1);
     return overscroll.sign * extent * (x - x * x + x * x * x / 3);
   }
 
-  /// When a drag's spring has stopped on a screen of [devicePixelRatio]:
-  /// within a physical pixel and slower than 20 physical pixels a second
-  /// (Flutter's scroll tolerance).
+  /// Stopping tolerance for a drag spring at [devicePixelRatio].
   static Tolerance tolerance(double devicePixelRatio) =>
       Tolerance(distance: 1 / devicePixelRatio, velocity: 1 / (0.050 * devicePixelRatio));
 }
 
-/// What something dragged does after the finger lets go (research
-/// 2026-10-02 S2): [SpringSimulation] from `start` to [end], leaving at the
-/// finger's `velocity`, and never past [end]: it stops the moment it gets
-/// there, so a fast release does not overshoot.
-///
-/// With [beyond] it aims that far past [end] and stops on reaching [end]
-/// still moving, as `AnimationController.fling` does with 1 %: for
-/// something leaving the screen, where the slow tail of a spring would only
-/// make it linger.
-///
-/// Run it with [ReleaseAnimation.animateRelease] so the frame after the
-/// finger lifts already moves on.
+/// A spring simulation that leaves at the finger's release velocity and stops
+/// cleanly at [end] without overshooting.
 class ReleaseSpringSimulation extends Simulation {
   /// Creates the simulation.
   new({
@@ -179,7 +154,7 @@ class ReleaseSpringSimulation extends Simulation {
   /// Where it stops.
   final double end;
 
-  /// How far past [end] it aims.
+  /// How far past [end] it aims before cutting off at [end].
   final double beyond;
 
   final double _sign;
@@ -197,14 +172,10 @@ class ReleaseSpringSimulation extends Simulation {
   bool isDone(double time) => _arrived(time) || _spring.isDone(time);
 }
 
-/// Animations that continue a drag.
+/// Animations that continue a drag without repeating the lift frame.
 extension ReleaseAnimation on AnimationController {
-  /// Runs [simulation] for a drag the finger just let go of, timed from the
-  /// frame on screen at that moment rather than the next one. A controller
-  /// started from a pointer event shows its first frame at time 0, which
-  /// repeats the last frame of the drag: the motion would pause for a frame
-  /// as the finger lifts. It catches up by at most [refreshRate]'s one frame,
-  /// so a finger that rested before lifting does not make it jump.
+  /// Runs [simulation] timed from the frame currently on screen (capped at one
+  /// [refreshRate] frame).
   @awaitNotRequired
   TickerFuture animateRelease(Simulation simulation, {double refreshRate = 60}) => animateWith(
     _FromLastFrame(
@@ -215,8 +186,6 @@ extension ReleaseAnimation on AnimationController {
   );
 }
 
-/// [_simulation] shifted to start at the frame `_drawn` (a raw frame time
-/// stamp), by at most [_frame] seconds.
 class _FromLastFrame extends Simulation {
   new(this._simulation, {required this._drawn, required this._frame}) : super(tolerance: _simulation.tolerance);
 
@@ -229,8 +198,6 @@ class _FromLastFrame extends Simulation {
     var lead = _lead;
     if (lead == null) {
       final binding = SchedulerBinding.instance;
-      // The controller reads the start at once, outside a frame; the lead
-      // is fixed at the first tick.
       if (binding.schedulerPhase != SchedulerPhase.transientCallbacks) return time;
       final since = (binding.currentSystemFrameTimeStamp - _drawn).inMicroseconds / Duration.microsecondsPerSecond;
       lead = _lead = math.max<double>(0, math.min(since / timeDilation, _frame) - time);
@@ -248,13 +215,12 @@ class _FromLastFrame extends Simulation {
   bool isDone(double time) => _simulation.isDone(_shifted(time));
 }
 
-/// [spring] from 0 to 1 as a [Curve] over [duration] (A03.5): a route's
-/// animation runs for a fixed time, so the spring is sampled at that time
-/// and scaled to end exactly at 1.
+/// Samples [spring] from 0 to 1 as a [Curve] over [duration].
 class SpringCurve extends Curve {
   /// The curve of [spring] over [duration].
   new(this.spring, this.duration) : _simulation = SpringSimulation(spring, 0, 1, 0) {
     _end = _simulation.x(_seconds);
+    assert(_end > 0, 'SpringCurve duration must allow the spring to progress');
   }
 
   /// The spring.

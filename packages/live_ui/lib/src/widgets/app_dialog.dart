@@ -5,41 +5,37 @@ import 'package:flutter/services.dart';
 import 'package:live_ui/src/icons/app_icons.dart';
 import 'package:live_ui/src/scope.dart';
 import 'package:live_ui/src/theme/live_colors.dart';
+import 'package:live_ui/src/theme/live_theme.dart';
 import 'package:live_ui/src/theme/metrics.dart';
 import 'package:live_ui/src/widgets/dialog_buttons_theme.dart';
 import 'package:live_ui/src/widgets/dialog_keys.dart';
 import 'package:material_ui/material_ui.dart';
 
-// The one dialog of the app (docs/A-界面设计/A02-组件/A02.2-弹窗组件 c5–c9, c14; UI_PLAN §7):
-// confirm, message, input and options are the same frame with different
-// content.
+// The canonical modal dialog of PureLive v6.0 (Container 3 — [AppModalDialog]
+// / [AppDialog]): confirm, message, input, card and option dialogs share one
+// `L3 Elevated` 16 px surface with pinned 18/w600 header, auto-divided
+// scrollable 14 px body, and aligned 12 px action footer.
 
-/// The widest an ordinary dialog gets (U.1d c7: the screen less 16 on each
-/// side, at most this).
-const double appDialogMaxWidth = 400;
+/// Canonical alias for [AppDialog] (PureLive v6.0 Container 3).
+typedef AppModalDialog = AppDialog;
 
-/// The widest a dialog of long content gets ([AppDialog.wide]).
-const double appDialogWideMaxWidth = 560;
+/// The widest an ordinary modal dialog gets (440 px, clamped to viewport).
+const double appDialogMaxWidth = 440;
+
+/// The widest a wide modal dialog gets (520 px, clamped to viewport).
+const double appDialogWideMaxWidth = 520;
 
 /// The space a dialog keeps from every edge of the screen.
-const double appDialogMargin = 16;
+const double appDialogMargin = AppSpacing.md;
 
-/// The dialog (U.1d): `surfaceContainerHigh`, 24-point corners, in the
-/// middle of the screen, as wide as the screen less 32 and at most
-/// [appDialogMaxWidth] ([appDialogWideMaxWidth] when [wide]) whatever its
-/// content, at most the screen's height less 32.
+/// The canonical modal dialog (PureLive v6.0 Container 3): `L3 Elevated`
+/// surface, 16 px corners (`AppRadii.dialog`), 1 px hairline border, bounded
+/// to [appDialogMaxWidth] ([appDialogWideMaxWidth] when [wide]).
 ///
-/// From the top: the [title] (20, semi-bold), the [message] (14, the
-/// variant ink) and [content]; then [actions] at the bottom right, "取消"
-/// (a text button) before the main button ([DialogActionButton]: filled,
-/// its words say what it does, red when it destroys something), and an
-/// optional [leading] at the bottom left ("重新检测", a tick box). Only the
-/// middle scrolls: the title and the buttons stay put on a short landscape
-/// screen (U.1d Q11). Buttons that do not fit side by side stack, the main
-/// one on top (only with a very large font, U.1d D4).
-///
-/// Enter presses [onEnter] (the main button) on computers; Esc, Back and a
-/// tap outside close the dialog unless [busy] (saving: nothing closes it).
+/// Pinned 18/w600 [title] (with RTL-safe directional leading [icon] spacing),
+/// auto-divided scrollable 14 px [message] / [content] (`allowShortViewportScroll`
+/// enabled by default), and aligned 12 px Cancel (`TextButton`) & Primary
+/// (`FilledButton`) footer wired through [DialogButtonsTheme] and [DialogKeys].
 class AppDialog extends StatelessWidget {
   /// Creates the dialog.
   const new({
@@ -54,7 +50,7 @@ class AppDialog extends StatelessWidget {
     this.busy = false,
     this.autofocus = true,
     this.scrollable = true,
-    this.allowShortViewportScroll = false,
+    this.allowShortViewportScroll,
     this.contentPadding,
     this.selectable = false,
     super.key,
@@ -63,7 +59,7 @@ class AppDialog extends StatelessWidget {
   /// The title; none for a short question.
   final String? title;
 
-  /// An icon before the title, in the primary colour (the IPTV dialogs).
+  /// An icon before the title, in the primary colour.
   final IconData? icon;
 
   /// The text under the title.
@@ -72,10 +68,10 @@ class AppDialog extends StatelessWidget {
   /// What comes under the message: a field, options, a list.
   final Widget? content;
 
-  /// The buttons at the bottom right, "取消" first.
+  /// The buttons at the bottom end, "取消" first.
   final List<Widget> actions;
 
-  /// A button or tick box at the bottom left.
+  /// A button or tick box at the bottom start.
   final Widget? leading;
 
   /// Long content: up to [appDialogWideMaxWidth] wide.
@@ -96,9 +92,9 @@ class AppDialog extends StatelessWidget {
   final bool scrollable;
 
   /// Allows the whole frame to scroll when a short viewport cannot leave a
-  /// usable body below pinned chrome. Off by default; ignored when the content
-  /// owns its own scroll view ([scrollable] is false).
-  final bool allowShortViewportScroll;
+  /// usable body below pinned chrome. Enabled by default when null; ignored
+  /// when the content owns its own scroll view ([scrollable] is false).
+  final bool? allowShortViewportScroll;
 
   /// The padding of the middle; by default 24 on the sides.
   final EdgeInsetsGeometry? contentPadding;
@@ -110,72 +106,31 @@ class AppDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final title = this.title;
     final message = this.message;
     final content = this.content;
     final hasBody = message != null || content != null;
-    final top = title == null ? 24.0 : 12.0;
-    final messageStyle = theme.textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant, height: 1.5);
+    final hasButtons = actions.isNotEmpty || leading != null;
+    final messageStyle = theme.textTheme.bodyLarge?.regular.copyWith(color: tokens.inkSecondary, height: 1.5);
     final body = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (message != null)
           Padding(
-            padding: contentPadding == null ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 24),
+            padding: contentPadding == null ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
             child: selectable
                 ? SelectableText(message, key: const ValueKey('app-dialog-message'), style: messageStyle)
                 : Text(message, key: const ValueKey('app-dialog-message'), style: messageStyle),
           ),
-        if (message != null && content != null) const SizedBox(height: 12),
+        if (message != null && content != null) const SizedBox(height: AppSpacing.sm),
         if (content != null && scrollable) content,
         if (content != null && !scrollable) Flexible(child: content),
       ],
     );
-    final padding = (contentPadding ?? const EdgeInsets.symmetric(horizontal: 24)).add(EdgeInsets.only(top: top));
-    final paddedBody = Padding(padding: padding, child: body);
-    final buttons = actions.isEmpty && leading == null
-        ? const SizedBox(height: 24)
-        : Padding(
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-            child: Row(
-              children: [
-                if (leading case final leading?) ...[leading, const SizedBox(width: 8)],
-                Expanded(
-                  child: OverflowBar(
-                    alignment: MainAxisAlignment.end,
-                    spacing: 8,
-                    overflowSpacing: 8,
-                    overflowAlignment: OverflowBarAlignment.end,
-                    overflowDirection: VerticalDirection.up,
-                    children: actions,
-                  ),
-                ),
-              ],
-            ),
-          );
-    final titleStyle = theme.textTheme.titleLarge?.emphasis.copyWith(color: scheme.onSurface);
-    final heading = title == null
-        ? null
-        : Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (icon case final icon?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2, right: 12),
-                    child: Icon(icon, size: 24, color: scheme.primary),
-                  ),
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(title, key: const ValueKey('app-dialog-title'), style: titleStyle),
-                  ),
-                ),
-              ],
-            ),
-          );
+    final titleStyle = theme.textTheme.titleLarge?.emphasis.copyWith(color: tokens.ink);
     final maxWidth = wide ? appDialogWideMaxWidth : appDialogMaxWidth;
     return DialogButtonsTheme(
       child: DialogKeys(
@@ -185,14 +140,77 @@ class AppDialog extends StatelessWidget {
         child: PopScope(
           canPop: !busy,
           child: Dialog(
+            backgroundColor: tokens.elevated,
+            surfaceTintColor: Colors.transparent,
+            elevation: isDark ? 8 : 6,
+            shadowColor: scheme.shadow.withValues(alpha: isDark ? 0.45 : 0.20),
+            shape: RoundedRectangleBorder(
+              borderRadius: AppRadii.dialog,
+              side: BorderSide(color: tokens.borderSubtle),
+            ),
             insetPadding: const EdgeInsets.all(appDialogMargin),
             clipBehavior: Clip.antiAlias,
             child: SizedBox(
               width: maxWidth,
               child: LayoutBuilder(
                 builder: (context, constraints) {
+                  final tight = constraints.hasBoundedHeight && constraints.maxHeight < 420;
+                  final headerTop = tight ? 14.0 : AppSpacing.xl;
+                  final top = title == null
+                      ? (tight ? AppSpacing.md : AppSpacing.xl)
+                      : (tight ? AppSpacing.xs : AppSpacing.sm);
+                  final padding = (contentPadding ?? const EdgeInsets.symmetric(horizontal: AppSpacing.xl)).add(
+                    EdgeInsets.only(top: top, bottom: hasButtons ? 0 : (tight ? AppSpacing.md : AppSpacing.xl)),
+                  );
+                  final paddedBody = Padding(padding: padding, child: body);
+                  final buttons = !hasButtons
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            AppSpacing.md,
+                            tight ? AppSpacing.xs : AppSpacing.md,
+                            AppSpacing.md,
+                            tight ? AppSpacing.xs : AppSpacing.md,
+                          ),
+                          child: Row(
+                            children: [
+                              if (leading case final leading?) ...[leading, const SizedBox(width: AppSpacing.xs)],
+                              Expanded(
+                                child: OverflowBar(
+                                  alignment: MainAxisAlignment.end,
+                                  spacing: AppSpacing.xs,
+                                  overflowSpacing: AppSpacing.xs,
+                                  overflowAlignment: OverflowBarAlignment.end,
+                                  overflowDirection: VerticalDirection.up,
+                                  children: actions,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                  final heading = title == null
+                      ? null
+                      : Padding(
+                          padding: EdgeInsetsDirectional.fromSTEB(AppSpacing.xl, headerTop, AppSpacing.xl, 0),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (icon case final icon?)
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(top: 2, end: AppSpacing.sm),
+                                  child: Icon(icon, size: AppIconSizes.lg, color: scheme.primary),
+                                ),
+                              Expanded(
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(title, key: const ValueKey('app-dialog-title'), style: titleStyle),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
                   var compact = false;
-                  if (allowShortViewportScroll && scrollable && hasBody && constraints.hasBoundedHeight) {
+                  if ((allowShortViewportScroll ?? true) && scrollable && hasBody && constraints.hasBoundedHeight) {
                     final scaler = MediaQuery.textScalerOf(context);
                     var headerHeight = 0.0;
                     if (title != null) {
@@ -202,14 +220,14 @@ class AppDialog extends StatelessWidget {
                         textScaler: scaler,
                         locale: Localizations.maybeLocaleOf(context),
                       )..layout(maxWidth: math.max(1, constraints.maxWidth - 48 - (icon == null ? 0 : 36)));
-                      headerHeight = 24 + math.max(painter.height, icon == null ? 0 : 24);
+                      headerHeight = headerTop + math.max(painter.height, icon == null ? 0 : 24);
                       painter.dispose();
                     }
                     final bodyStyle = theme.textTheme.bodyLarge;
                     final minimumBody =
                         math.max(
                           kMinInteractiveDimension,
-                          2 * scaler.scale(bodyStyle?.fontSize ?? 16) * (bodyStyle?.height ?? 1.5),
+                          2 * scaler.scale(bodyStyle?.fontSize ?? 14) * (bodyStyle?.height ?? 1.5),
                         ) +
                         top;
                     final labelStyle = theme.textTheme.labelLarge?.copyWith(
@@ -249,17 +267,20 @@ class AppDialog extends StatelessWidget {
                     final rows = labelsKnown && actionWidth <= constraints.maxWidth - 32
                         ? 1
                         : math.max(1, actions.length);
-                    final actionBudget = actions.isEmpty && leading == null
+                    final buttonPadding = tight ? 16.0 : 32.0;
+                    final actionBudget = !hasButtons
                         ? 24.0
-                        : 36 + rows * actionHeight + math.max(0, rows - 1) * 8;
+                        : buttonPadding + rows * actionHeight + math.max(0, rows - 1) * 8;
                     compact = constraints.maxHeight < headerHeight + minimumBody + actionBudget;
                   }
                   return _DialogSections(
                     heading: heading,
                     body: hasBody ? paddedBody : null,
                     buttons: buttons,
+                    hasButtons: hasButtons,
                     compact: compact,
                     scrollable: scrollable,
+                    dividerColor: tokens.borderSubtle,
                   );
                 },
               ),
@@ -272,20 +293,26 @@ class AppDialog extends StatelessWidget {
 }
 
 // Stable subtrees retain editing/focus state when an IME changes the layout
-// between pinned chrome and whole-frame scrolling in the same open route.
+// between pinned chrome and whole-frame scrolling in the same open route, and
+// paint 1 px top/bottom scroll-boundary hairlines whenever body content overflows.
 class _DialogSections extends StatefulWidget {
   const new({
     required this.heading,
     required this.body,
     required this.buttons,
+    required this.hasButtons,
     required this.compact,
     required this.scrollable,
+    required this.dividerColor,
   });
+
   final Widget? heading;
   final Widget? body;
   final Widget buttons;
+  final bool hasButtons;
   final bool compact;
   final bool scrollable;
+  final Color dividerColor;
 
   @override
   State<_DialogSections> createState() => _DialogSectionsState();
@@ -295,6 +322,62 @@ class _DialogSectionsState extends State<_DialogSections> {
   final GlobalKey<State<StatefulWidget>> _headerKey = GlobalKey();
   final GlobalKey<State<StatefulWidget>> _bodyKey = GlobalKey();
   final GlobalKey<State<StatefulWidget>> _buttonsKey = GlobalKey();
+  final ScrollController _bodyScroll = ScrollController();
+
+  bool _scrolledTop = false;
+  bool _scrolledBottom = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleMetricsSync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DialogSections oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.compact != widget.compact || oldWidget.scrollable != widget.scrollable) {
+      _scheduleMetricsSync();
+    }
+  }
+
+  @override
+  void dispose() {
+    _bodyScroll.dispose();
+    super.dispose();
+  }
+
+  void _scheduleMetricsSync() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.compact || !widget.scrollable || !_bodyScroll.hasClients) return;
+      _updateScrollEdges(_bodyScroll.position);
+    });
+  }
+
+  void _updateScrollEdges(ScrollMetrics metrics) {
+    final top = metrics.extentBefore > 0.5;
+    final bottom = metrics.extentAfter > 0.5;
+    if (top != _scrolledTop || bottom != _scrolledBottom) {
+      setState(() {
+        _scrolledTop = top;
+        _scrolledBottom = bottom;
+      });
+    }
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.depth == 0 && notification.metrics.axis == Axis.vertical) {
+      _updateScrollEdges(notification.metrics);
+    }
+    return false;
+  }
+
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    if (notification.depth == 0 && notification.metrics.axis == Axis.vertical) {
+      _updateScrollEdges(notification.metrics);
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -306,19 +389,40 @@ class _DialogSectionsState extends State<_DialogSections> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (heading != null) KeyedSubtree(key: _headerKey, child: heading),
+        if (!widget.compact && heading != null && content != null)
+          Divider(
+            key: const ValueKey('app-dialog-top-divider'),
+            height: 1,
+            thickness: 1,
+            color: _scrolledTop ? widget.dividerColor : Colors.transparent,
+          ),
         if (content != null)
           if (widget.compact)
             content
           else
             Flexible(
-              child: widget.scrollable
-                  ? SingleChildScrollView(
-                      key: const ValueKey('app-dialog-body'),
-                      physics: const ClampingScrollPhysics(),
-                      child: content,
-                    )
-                  : content,
+              child: NotificationListener<ScrollMetricsNotification>(
+                onNotification: _onMetrics,
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _onScroll,
+                  child: widget.scrollable
+                      ? SingleChildScrollView(
+                          key: const ValueKey('app-dialog-body'),
+                          controller: _bodyScroll,
+                          physics: const ClampingScrollPhysics(),
+                          child: content,
+                        )
+                      : content,
+                ),
+              ),
             ),
+        if (!widget.compact && widget.hasButtons && content != null)
+          Divider(
+            key: const ValueKey('app-dialog-bottom-divider'),
+            height: 1,
+            thickness: 1,
+            color: _scrolledBottom ? widget.dividerColor : Colors.transparent,
+          ),
         KeyedSubtree(key: _buttonsKey, child: widget.buttons),
       ],
     );
@@ -332,10 +436,9 @@ class _DialogSectionsState extends State<_DialogSections> {
   }
 }
 
-/// The main button of a dialog (U.1d c6): filled, with the words of what it
-/// does ("退出登录", "保存", "删除"); red when it destroys something
-/// ([danger]); a spinner and no taps while it runs ([busy]). It is a
-/// [FilledButton], so the dialog's button theme applies.
+/// The main button of a dialog: filled with 12 px corners and 14/w600 ink;
+/// red when it destroys something ([danger]); a spinner and no taps while it
+/// runs ([busy]).
 class DialogActionButton extends FilledButton {
   /// Creates the button.
   new({
@@ -397,18 +500,18 @@ class _ActionLabel extends StatelessWidget {
       if (busy) ...[
         SizedBox.square(
           key: const ValueKey('dialog-action-busy'),
-          dimension: 16,
+          dimension: AppIconSizes.sm,
           child: CircularProgressIndicator(strokeWidth: 2, color: IconTheme.of(context).color),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppSpacing.xs),
       ],
       Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
     ],
   );
 }
 
-/// "取消" of a dialog: a text button that closes it with nothing (or runs
-/// [onPressed]).
+/// "取消" of a dialog: a 12 px text button that closes it with nothing (or
+/// runs [onPressed]).
 class DialogCancelButton extends StatelessWidget {
   /// Creates the button.
   const new({this.label, this.onPressed, this.autofocus = false, this.enabled = true, super.key});
@@ -422,8 +525,8 @@ class DialogCancelButton extends StatelessWidget {
   /// Whether it takes taps (not while the dialog saves).
   final bool enabled;
 
-  /// Takes the focus when the dialog opens (a destructive question, U.1d:
-  /// the focus starts on "取消").
+  /// Takes the focus when the dialog opens (a destructive question starts on
+  /// "取消").
   final bool autofocus;
 
   @override
@@ -434,9 +537,9 @@ class DialogCancelButton extends StatelessWidget {
   );
 }
 
-/// One option of a dialog (U.1d c3, c9): 48 high, 24 from the sides, the
-/// current one in the primary colour, semi-bold, with a tick at the end;
-/// an optional picture before it and a line of [description] under it.
+/// One option of a dialog: 48 min height, 24 from the sides, the current one
+/// in the primary colour, semi-bold, with a 20 px checkmark at the end; an
+/// optional leading widget and 14 px [description] under it.
 class DialogOptionRow extends StatelessWidget {
   /// Creates the row.
   const new({
@@ -446,7 +549,7 @@ class DialogOptionRow extends StatelessWidget {
     this.description,
     this.leading,
     this.enabled = true,
-    this.padding = const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+    this.padding = const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.xs),
     this.descriptionMaxLines,
     this.trailing,
     super.key,
@@ -473,18 +576,19 @@ class DialogOptionRow extends StatelessWidget {
   /// Around the row's content (24 from the dialog's edges).
   final EdgeInsetsGeometry padding;
 
-  /// At most this many lines of [description] (an address: one).
+  /// At most this many lines of [description].
   final int? descriptionMaxLines;
 
-  /// In place of the tick at the end (a spinner while the option works).
+  /// In place of the checkmark at the end (e.g. a spinner while working).
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final base = theme.textTheme.bodyLarge ?? const TextStyle();
-    final ink = !enabled ? colors.onSurface.withValues(alpha: 0.38) : (selected ? colors.primary : colors.onSurface);
+    final ink = !enabled ? tokens.ink.withValues(alpha: 0.38) : (selected ? colors.primary : tokens.ink);
     return Semantics(
       selected: selected,
       button: true,
@@ -496,7 +600,7 @@ class DialogOptionRow extends StatelessWidget {
             padding: padding,
             child: Row(
               children: [
-                if (leading case final leading?) ...[leading, const SizedBox(width: 12)],
+                if (leading case final leading?) ...[leading, const SizedBox(width: AppSpacing.sm)],
                 Expanded(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -513,21 +617,22 @@ class DialogOptionRow extends StatelessWidget {
                       if (description case final description?)
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
-                          // UI_PLAN §7: nothing under 14 in a popup.
                           child: Text(
                             description,
                             maxLines: descriptionMaxLines,
                             overflow: descriptionMaxLines == null ? null : TextOverflow.ellipsis,
-                            style: base.copyWith(height: 1.4, color: colors.onSurfaceVariant),
+                            style: base.copyWith(height: 1.4, color: tokens.inkSecondary),
                           ),
                         ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpacing.xs),
                 SizedBox(
-                  width: 24,
-                  child: trailing ?? (selected ? Icon(AppIcons.selected, size: 22, color: colors.primary) : null),
+                  width: AppIconSizes.lg,
+                  child:
+                      trailing ??
+                      (selected ? Icon(AppIcons.selected, size: AppIconSizes.md, color: colors.primary) : null),
                 ),
               ],
             ),
@@ -538,10 +643,9 @@ class DialogOptionRow extends StatelessWidget {
   }
 }
 
-/// The look of a field in a dialog (U.1d c8): an outline with 12-point
-/// corners on the dialog's colour, 2 wide in the primary colour when
-/// focused and in the error colour with [error]; the [label] on the line;
-/// [helper] or [error] and the counter under it.
+/// The unified look of a text field inside a dialog: `L2 Surface-2` fill,
+/// 12 px corners (`AppRadii.input`), 1 px hairline border, 1.5 px primary
+/// focus border and error border.
 InputDecoration dialogFieldDecoration(
   BuildContext context, {
   String? label,
@@ -552,12 +656,14 @@ InputDecoration dialogFieldDecoration(
   Widget? suffixIcon,
 }) {
   final scheme = Theme.of(context).colorScheme;
+  final tokens = LiveColorTokens.of(context);
   OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
     borderRadius: AppRadii.input,
     borderSide: BorderSide(color: color, width: width),
   );
   return InputDecoration(
-    filled: false,
+    filled: true,
+    fillColor: tokens.surface2,
     labelText: label,
     hintText: hint,
     helperText: helper,
@@ -567,33 +673,42 @@ InputDecoration dialogFieldDecoration(
     suffixText: suffix,
     suffixIcon: suffixIcon,
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-    border: border(scheme.outline, 1),
-    enabledBorder: border(scheme.outline, 1),
-    focusedBorder: border(scheme.primary, 2),
-    errorBorder: border(scheme.error, 2),
-    focusedErrorBorder: border(scheme.error, 2),
+    border: border(tokens.borderSubtle, 1),
+    enabledBorder: border(tokens.borderSubtle, 1),
+    focusedBorder: border(scheme.primary, 1.5),
+    errorBorder: border(scheme.error, 1.5),
+    focusedErrorBorder: border(scheme.error, 1.5),
   );
 }
 
 /// Opens [builder]'s dialog (usually an [AppDialog]) in the middle of the
-/// screen over a 54 % scrim; a tap outside closes it unless not
-/// [dismissible].
+/// screen over a 56% scrim ([AppScrims.modal]); a tap outside closes it unless
+/// not [dismissible]. When [forcedDark] is true, wraps the dialog subtree in
+/// [LiveTheme.forcedDarkOverlay].
 Future<T?> showAppDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool dismissible = true,
   bool useRootNavigator = true,
-}) => showDialog<T>(
-  context: context,
-  barrierDismissible: dismissible,
-  useRootNavigator: useRootNavigator,
-  builder: builder,
-);
+  bool forcedDark = false,
+}) {
+  final darkTheme = forcedDark ? LiveTheme.forcedDarkOverlay(context) : null;
+  return showDialog<T>(
+    context: context,
+    barrierDismissible: dismissible,
+    barrierColor: AppScrims.modal,
+    useRootNavigator: useRootNavigator,
+    builder: darkTheme == null
+        ? builder
+        : (dialogContext) => Theme(
+            data: darkTheme,
+            child: Builder(builder: builder),
+          ),
+  );
+}
 
-/// A question (U.1d 确认, 危险确认): [message] under an optional [title],
-/// "取消" and the button that says what happens ([confirmLabel]); red and
-/// with the focus starting on "取消" when it destroys something
-/// ([danger]). Enter answers yes otherwise. True when confirmed.
+/// A confirmation dialog: [message] under an optional [title], "取消" and
+/// [confirmLabel]; red with focus starting on "取消" when [danger] is true.
 Future<bool> showAppConfirmDialog({
   required BuildContext context,
   required String message,
@@ -602,12 +717,14 @@ Future<bool> showAppConfirmDialog({
   bool danger = false,
   String? cancelLabel,
   Widget? content,
+  bool forcedDark = false,
   Key? key,
   Key? confirmKey,
   Key? cancelKey,
 }) async =>
     await showAppDialog<bool>(
       context: context,
+      forcedDark: forcedDark,
       builder: (dialogContext) => AppDialog(
         key: key,
         title: title,
@@ -633,9 +750,8 @@ Future<bool> showAppConfirmDialog({
     ) ??
     false;
 
-/// A message (U.1d 消息, c14): one "知道了" ([buttonLabel]); with
-/// [actionLabel] a main button after it ("去设置"). True when the main
-/// button was pressed.
+/// A message dialog: one "知道了" ([buttonLabel]); with [actionLabel] a main
+/// button after it. True when the main button was pressed.
 Future<bool> showAppMessageDialog({
   required BuildContext context,
   required String message,
@@ -644,11 +760,13 @@ Future<bool> showAppMessageDialog({
   String? actionLabel,
   Widget? content,
   bool wide = false,
+  bool forcedDark = false,
   Key? key,
   Key? actionKey,
 }) async =>
     await showAppDialog<bool>(
       context: context,
+      forcedDark: forcedDark,
       builder: (dialogContext) {
         final close = buttonLabel ?? LiveUiScope.of(dialogContext).strings.gotIt;
         return AppDialog(
@@ -707,12 +825,8 @@ final class AppDialogOption<T> {
   final Key? key;
 }
 
-/// A choice (U.1d 选项, c9): the [options] as [DialogOptionRow]s, the
-/// current one ([selected]) in the primary colour with a tick; a tap picks
-/// one and closes the dialog with it. The title and "取消" stay put while
-/// a long list scrolls. Without [showCancel] there is no button (3.x's
-/// theme and language choices); [leading] is a button at the bottom left
-/// that keeps the dialog open ("重新检测"). Null when cancelled.
+/// An option picker dialog: renders [options] as [DialogOptionRow]s, marking
+/// [selected] with primary semibold ink and a checkmark.
 Future<T?> showAppOptionDialog<T>({
   required BuildContext context,
   required List<AppDialogOption<T>> options,
@@ -722,6 +836,7 @@ Future<T?> showAppOptionDialog<T>({
   String? message,
   bool showCancel = true,
   Widget? leading,
+  bool forcedDark = false,
   Key? key,
 }) {
   if (AppOptionPresenter.maybeOf(context) case final presenter?) {
@@ -755,6 +870,7 @@ Future<T?> showAppOptionDialog<T>({
     message: message,
     showCancel: showCancel,
     leading: leading,
+    forcedDark: forcedDark,
     key: key,
   );
 }
@@ -768,9 +884,11 @@ Future<T?> _showAppOptionDialog<T>({
   String? message,
   bool showCancel = true,
   Widget? leading,
+  bool forcedDark = false,
   Key? key,
 }) => showAppDialog<T>(
   context: context,
+  forcedDark: forcedDark,
   builder: (dialogContext) => AppDialog(
     key: key,
     title: title,
@@ -801,18 +919,10 @@ Future<T?> _showAppOptionDialog<T>({
 /// Checks a field's text: the reason it is not acceptable, or null.
 typedef DialogTextCheck = String? Function(String text);
 
-/// Saves a field's text (it may take a while: the dialog shows a spinner
-/// and cannot be closed): the reason it failed, or null when done.
+/// Saves a field's text: the reason it failed, or null when done.
 typedef DialogTextSave = Future<String?> Function(String text);
 
-/// A text (U.1d 输入, c8): one field, a single line by default
-/// ([maxLines]), the [label] on its outline, [helper] and the counter of
-/// [maxLength] under it; [check] puts its reason under the field in red
-/// instead of closing; [save] runs while the main button ([confirmLabel])
-/// spins and nothing closes the dialog. The field has the focus and Enter
-/// saves. Returns the text (trimmed unless not [trim]), or null when
-/// cancelled. Optional clearing, bounded context and adaptive multiline layout
-/// reuse the same frame for longer notes; ordinary fields keep their defaults.
+/// A text input dialog built on [AppDialog].
 Future<String?> showAppInputDialog({
   required BuildContext context,
   required String title,
@@ -835,6 +945,7 @@ Future<String?> showAppInputDialog({
   int? messageMaxLines,
   bool adaptiveLines = false,
   bool selectAllOnOpen = true,
+  bool forcedDark = false,
   DialogTextCheck? check,
   DialogTextSave? save,
   Widget? extra,
@@ -843,6 +954,7 @@ Future<String?> showAppInputDialog({
   Key? confirmKey,
 }) => showAppDialog<String>(
   context: context,
+  forcedDark: forcedDark,
   builder: (_) => _InputDialog(
     key: key,
     title: title,
@@ -1024,9 +1136,9 @@ class _InputDialogState extends State<_InputDialog> {
             maxLines: widget.messageMaxLines,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodyLarge
-                ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.5),
+                ?.copyWith(color: LiveColorTokens.of(context).inkSecondary, height: 1.5),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sm),
         ],
         // Room above the label on the outline.
         const SizedBox(height: 6),
@@ -1078,7 +1190,7 @@ final class AppOptionRequest {
 }
 
 /// Shows the option dialogs ([showAppOptionDialog]) below it another way:
-/// the TV's choice dialog for the phone's settings rows (A17.9 c7).
+/// the TV's choice dialog for the phone's settings rows.
 class AppOptionPresenter extends InheritedWidget {
   /// Creates the presenter.
   const new({required this.present, required super.child, super.key});
