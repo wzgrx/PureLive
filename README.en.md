@@ -28,9 +28,20 @@
 
 ---
 
-## Maintenance status (2026-11-04)
+## Maintenance notice (2026-12-11 · Effective from v6.0)
 
-Feature requests and maintainer-led development are open again. You can request a feature without providing a PR. Public replay support is maintained using the existing room UI and mini-window system. Bugs and stability remain priorities; requests are evaluated for feasibility and validation. See the [maintenance policy](MAINTENANCE.md) and [contribution guide](CONTRIBUTING.md).
+> **Please read before opening an issue or PR:**
+> 1. **Bug reports (latest v6.0+ only, version + logs required)**: Maintenance is now focused primarily on **stability and bug fixes**. Only bug reports based on the [latest v6.0+ release](https://github.com/wzgrx/PureLive/releases) are accepted, and **both the exact app version and logs are mandatory** — reports without version or logs will be closed without processing.
+> 2. **Feature requests & UI changes**: Because excessive conflicting feature requests previously made the codebase hard to maintain, feature/UI updates are considered on a **1+ month** cadence at earliest.
+> 3. **New features require a complete, reviewable AI-authored PR**:
+>    - Complete both UI design and code implementation yourself and submit a reviewable PR for maintainer review.
+>    - Both UI design and code implementation must use **Opus 5.5 high or higher**, declaring the exact model, version, reasoning effort, and usage.
+>    - Include UI design notes, before/after screenshots, and layout/state verification for any UI change (or state no UI change).
+>    - Provide full code, regression tests, full gate output, real-platform verification, default settings, upgrade compatibility, and maintenance cost notes.
+>    - Idea-only requests, mockups, or half-finished work are not accepted; model declarations do not substitute for quality review and do not guarantee scheduling or merge.
+>    - The model requirement applies to new-feature PRs; bug fixes, stability fixes, and docs follow standard [CONTRIBUTING.md](CONTRIBUTING.md) rules.
+>
+> See [MAINTENANCE.md](MAINTENANCE.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Pure Live (纯粹直播) is a third-party live-stream aggregator. It brings Chinese platforms such as Bilibili, Douyu, Huya, Douyin and Kuaishou together with international ones such as Twitch, YouTube and SOOP, plus the IPTV channels you import yourself. Follows, danmaku, recording and multiview all live in one place, so you don't need a separate app for every platform.
 
