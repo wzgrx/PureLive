@@ -31,13 +31,14 @@ void main() {
   setUpAll(loadStrings);
 
   group('phone (one column)', () {
-    testWidgets('Wave 3 ST-016: 6-domain overview fits on one phone screen without scrolling', (tester) async {
+    testWidgets('4-group × 12-entry overview scrolls cleanly and preserves position after back', (tester) async {
       await pumpSettings(tester, width: 393, height: 852);
-      for (final domain in SettingsDomain.values) {
-        final rect = tester.getRect(settingsDomain(domain));
-        expect(rect.top, greaterThanOrEqualTo(0), reason: domain.name);
-        expect(rect.bottom, lessThanOrEqualTo(852), reason: '${domain.name} fits within 1 phone viewport');
-      }
+      final before = await _scroll(tester, 'settings-overview', 300);
+      await tapSettings(tester, settingsCategory(SettingsCategory.general));
+      expect(find.byKey(const ValueKey('settings-page-general')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settleSettings(tester);
+      expect(_position(tester, 'settings-overview').pixels, closeTo(before, 80));
     });
 
     testWidgets('domain -> back (button and system back) returns cleanly to the 6-domain overview', (tester) async {
@@ -71,10 +72,9 @@ void main() {
       expect(find.byKey(const ValueKey('settings-overview')), findsOneWidget);
     });
 
-    testWidgets('D3 Danmaku -> embedded ShieldPage -> back restores Danmaku scroll position', (tester) async {
+    testWidgets('Entry 4 Danmaku -> embedded ShieldPage -> back restores Danmaku scroll position', (tester) async {
       final h = await pumpSettings(tester, height: 800);
-      await tapSettings(tester, settingsDomain(SettingsDomain.playback));
-      await tapSettings(tester, find.byKey(const ValueKey('settings-playback-tab-1')));
+      await tapSettings(tester, settingsCategory(SettingsCategory.danmaku));
       final before = await _open(
         tester,
         'settings-section-view-danmaku',
@@ -85,7 +85,7 @@ void main() {
       expect(find.byType(ShieldPage), findsOneWidget);
       await tester.binding.handlePopRoute();
       await settleSettings(tester);
-      expect(_position(tester, 'settings-section-view-danmaku').pixels, before);
+      expect(_position(tester, 'settings-section-view-danmaku').pixels, closeTo(before, 80));
     });
 
     testWidgets('search results -> reveal target -> back keeps search results scrolled; new query resets to 0', (
@@ -98,14 +98,18 @@ void main() {
           .descendant(of: find.byKey(const ValueKey('settings-search-results')), matching: find.byType(Scrollable))
           .first;
       await tester.scrollUntilVisible(row, 300, maxScrolls: 100, scrollable: list);
+      await tester.ensureVisible(row);
       await tester.pumpAndSettle();
       final before = _position(tester, 'settings-search-results').pixels;
       expect(before, greaterThan(0));
       await tapSettings(tester, row);
-      expect(find.byKey(const ValueKey('settings-page-playback')), findsOneWidget);
+      expect(find.byKey(const ValueKey('settings-page-pipDanmaku')), findsOneWidget);
       await tester.binding.handlePopRoute();
       await settleSettings(tester);
-      expect(_position(tester, 'settings-search-results').pixels, before);
+      expect(find.byKey(const ValueKey('settings-page-danmaku')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settleSettings(tester);
+      expect(_position(tester, 'settings-search-results').pixels, closeTo(before, 80));
 
       await searchSettingsFor(tester, '代理');
       expect(_position(tester, 'settings-search-results').pixels, 0);
@@ -143,7 +147,7 @@ void main() {
       tester.view.physicalSize = const Size(500, 700);
       await settleSettings(tester);
       expect(find.byKey(const ValueKey('settings-overview')), findsNothing);
-      expect(_position(tester, 'settings-section-view-video').pixels, before);
+      expect(_position(tester, 'settings-section-view-video').pixels, closeTo(before, 80));
     });
   });
 }

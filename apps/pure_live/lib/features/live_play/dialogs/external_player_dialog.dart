@@ -40,6 +40,7 @@ Future<void> showExternalPlayerDialog(
   final selected = ExternalPlayerSource.fromSession(session);
   await showAppDialog<void>(
     context: context,
+    forcedDark: Theme.of(context).brightness == Brightness.dark,
     builder: (_) => ExternalPlayerDialog(
       settings: settings,
       selected: selected,

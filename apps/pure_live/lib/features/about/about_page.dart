@@ -11,6 +11,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/settings/settings_content_navigation.dart';
 import 'package:pure_live/shared/version/app_version.dart';
 import 'package:pure_live/shared/version/update_feed.dart';
 
@@ -181,7 +182,7 @@ class _AboutViewState extends ConsumerState<AboutView> {
                         valueWidget: update == null || !update.isNewer
                             ? null
                             : _NewVersionBadge(updateVersionLabel(update)),
-                        onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kVersionPage)),
+                        onTap: () => unawaited(openSettingsDestination<void>(context, RoutePath.kVersionPage)),
                       ),
                     ),
                     SettingsLinkRow(
@@ -189,7 +190,7 @@ class _AboutViewState extends ConsumerState<AboutView> {
                       icon: AppIcons.versionHistory,
                       title: i18n('version_history'),
                       subtitle: i18n('history_desc'),
-                      onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kVersionHistory)),
+                      onTap: () => unawaited(openSettingsDestination<void>(context, RoutePath.kVersionHistory)),
                     ),
                     SettingsLinkRow(
                       key: const ValueKey('about-licenses'),

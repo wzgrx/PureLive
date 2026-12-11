@@ -38,13 +38,8 @@ void main() {
             'asmr_sleep',
             'asmr_minutes',
             'clipboard_rooms',
-            'auto_update',
-            'online_update_entry',
-            'version_history_entry',
-            'about_entry',
             'app_proxy',
             'player_proxy',
-            'local_backup_entry',
             'cache_size',
             'history_limit',
           ])
@@ -148,27 +143,26 @@ void main() {
     });
   });
 
-  group('D2 sources, inline accounts card, platforms & refresh (ST-054..ST-080)', () {
+  group('Group 3: platforms, refresh & live alert (Entry 7)', () {
     testWidgets(
-      'inline PlatformAccountsSummaryCard tops D2; Basic platforms/IPTV/tags; Advanced discovery & triggers',
+      'Entry 7 Basic has platforms, tags, audience & refresh; IPTV/Accounts are dedicated top-level entries',
       (tester) async {
         final h = await pumpSettings(tester, height: 3600, arguments: 'platforms');
-        expect(find.byType(PlatformAccountsSummaryCard), findsOneWidget);
+        expect(find.byType(PlatformAccountsSummaryCard), findsNothing);
+        expect(settingsRow('iptv_sources_link'), findsNothing, reason: 'IPTV is dedicated Entry 8');
         expectInOrder(tester, [
-          find.byType(PlatformAccountsSummaryCard),
           settingsRow('platform_list'),
           settingsRow('prefer_platform'),
-          settingsRow('iptv_sources_link'),
           settingsRow('tags'),
+          settingsRow('audience'),
           settingsRow('auto_refresh'),
           settingsRow('refresh_interval'),
         ]);
-        // Duplicate douyu_renew removed from D2 Discover (ST-060).
+        // Duplicate douyu_renew removed from Discover.
         expect(settingsRow('douyu_renew'), findsNothing);
         // Advanced rows start collapsed.
         expect(settingsRow('show_unplayable'), findsNothing);
         expect(settingsRow('refresh_concurrency'), findsNothing);
-        expect(settingsRow('audience'), findsNothing);
 
         expect(_inRow('prefer_platform', find.byType(PlatformLogo)), findsOneWidget);
         expect(_inRow('prefer_platform', _text('哔哩哔哩')), findsOneWidget);
@@ -187,11 +181,10 @@ void main() {
         await settleSettings(tester);
 
         // Expand D2 Advanced to access triggers, concurrency, covers, and audience.
-        await expandSettingsAdvanced(tester, 'settings-advanced-sources');
+        await expandSettingsAdvanced(tester, 'settings-advanced-platforms');
         expectInOrder(tester, [
           settingsRow('show_unplayable'),
           settingsRow('twitch_languages'),
-          settingsRow('audience'),
           settingsRow('refresh_on_resume'),
           settingsRow('refresh_concurrency'),
           settingsRow('refresh_on_start'),
@@ -208,8 +201,7 @@ void main() {
       tester,
     ) async {
       await withPlatform(TargetPlatform.windows, () async {
-        final h = await pumpSettings(tester, arguments: 'appearance', height: 2600);
-        await expandSettingsAdvanced(tester, 'settings-advanced-appearance');
+        final h = await pumpSettings(tester, arguments: 'navigation', height: 2600);
         await tapSettings(tester, settingsRow('page_settings'));
         expect(h.settings.get(Settings.favoritePagingMode), 'auto');
         expect(h.settings.get(Settings.favoritePageSize), 0);
@@ -223,7 +215,7 @@ void main() {
       });
 
       final h = await pumpSettings(tester, arguments: 'refresh', height: 3600);
-      await expandSettingsAdvanced(tester, 'settings-advanced-sources');
+      await expandSettingsAdvanced(tester, 'settings-advanced-platforms');
       for (final (id, setting, initial) in [
         ('refresh_on_start', Settings.refreshFavoriteOnStart, true),
         ('refresh_on_reselect', Settings.refreshFavoriteOnReselect, true),
@@ -266,7 +258,7 @@ void main() {
       expect(h.settings.get(Settings.autoRefreshInterval), 90);
       expect(_inRow('refresh_interval', _text('1.5 小时')), findsOneWidget);
 
-      await expandSettingsAdvanced(tester, 'settings-advanced-sources');
+      await expandSettingsAdvanced(tester, 'settings-advanced-platforms');
       final plus = find.byKey(const ValueKey('settings-entry-refresh_concurrency-increase'));
       await tapSettings(tester, plus);
       expect(h.settings.get(Settings.maxConcurrentRefresh), 2);

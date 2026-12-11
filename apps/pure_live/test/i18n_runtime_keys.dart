@@ -245,6 +245,8 @@ Map<String, Iterable<String>> variableKeyTables() => {
       ?entry.description,
       if (!settingsUntitledGroup(entry.group)) entry.group,
     ],
+    for (final group in SettingsNavGroup.values) group.titleKey,
+    for (final category in SettingsCategory.values) ...[category.titleKey, category.descriptionKey],
     for (final domain in SettingsDomain.values) ...[domain.titleKey, domain.descriptionKey],
     for (final area in SettingsArea.values) area.titleKey,
     for (final section in SettingsSection.values) ...[section.titleKey, section.descriptionKey],

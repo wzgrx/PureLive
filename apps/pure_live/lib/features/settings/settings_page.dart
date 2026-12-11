@@ -7,6 +7,7 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/ui_mode.dart';
+import 'package:pure_live/features/account/account_page.dart';
 import 'package:pure_live/features/settings/data_tools.dart';
 import 'package:pure_live/features/settings/playback_tiles.dart';
 import 'package:pure_live/features/settings/settings_catalog.dart';
@@ -19,28 +20,32 @@ import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/routes/settings_route_pages.dart';
 import 'package:pure_live/shared/settings/settings_content_navigation.dart';
+import 'package:pure_live/shared/version/app_version.dart';
+import 'package:pure_live/shared/version/update_feed.dart';
 
 /// From this width (of the page, not the screen) the compact 248 px rail and
-/// the centered 820 px content pane sit side by side (Wave 3 ST-001).
+/// the centered 820 px content pane sit side by side.
 const double settingsTwoPaneBreakpoint = 840;
 
-/// Compact desktop left navigation rail width (`248px`, down from 360px phone
-/// cards, Wave 3 ST-001 & Sheet 09).
+/// Compact desktop left navigation rail width (`248px`).
 const double settingsOverviewWidth = 248;
 
-/// Settings (Wave 3 6-Domain Architecture, Sheet 09, ST-001..ST-016):
-/// - Desktop (`>= 840px` or foldable hinge): compact `248px` left rail with 6
-///   single-line domain items (`D1`..`D6`, zero subtitles, zero `>` chevrons,
-///   auto-scrolling active item via `Scrollable.ensureVisible`) beside a
+/// Settings (4-Group × 12-Entry Architecture):
+/// - Desktop (`>= 840px` or foldable hinge): compact `248px` left rail with 4
+///   compact group headers + 12 single-line `38px` items (zero subtitles, zero
+///   `>` chevrons, auto-scrolling active item via `Scrollable.ensureVisible` —
+///   fits inside an `800px`-tall desktop window without scrolling) beside a
 ///   centered `820px` right detail pane (`SettingsPane`).
-/// - Mobile (`< 840px`): 6 clean domain cards fitting on ONE viewport without
-///   scrolling; tapping any domain opens it cleanly in-place.
+/// - Mobile (`< 840px`): top `SettingsSearchField` + 4 clean `SettingsGroup`
+///   cards with group headers totaling 12 direct 1-tap entries.
 /// - Universal Search (`Ctrl+F` / `Esc`): searches 100% of catalog + custom
-///   settings controls with leading Remix icons and domain breadcrumbs.
+///   settings controls with leading Remix icons and 4×12 group breadcrumbs.
 ///
-/// Routes: `RoutePath.kSettings`; arguments may name any [SettingsDomain] or
-/// legacy [SettingsSection] (e.g. `'appearance'`, `'network'`, `'playerKernel'`,
-/// `'danmaku'`, `'log'`, `'backup'`) to open directly.
+/// Routes: `RoutePath.kSettings`; arguments may name any [SettingsCategory],
+/// legacy [SettingsDomain], or legacy [SettingsSection] (e.g. `'appearance'`,
+/// `'navigation'`, `'video'`, `'danmaku'`, `'playerKernel'`, `'recording'`,
+/// `'accounts'`, `'platforms'`, `'iptv'`, `'backup'`, `'playbackRemote'`,
+/// `'network'`, `'log'`, `'configPreview'`, `'pipDanmaku'`, `'about'`).
 class SettingsPage extends ConsumerStatefulWidget {
   /// Creates the page for [route].
   const new({required this.route, super.key});
@@ -57,9 +62,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   final _searchFocus = FocusNode();
   final _content = GlobalKey<NavigatorState>();
   late final _contentObserver = _ContentObserver(_contentChanged);
-  late SettingsDomain? _open = _initialDomain(widget.route.arguments);
-  late int _playbackTab = _initialPlaybackTab(widget.route.arguments);
+  late SettingsCategory? _open = _initialCategory(widget.route.arguments);
   late final SettingsSection? _initialSection = SettingsSection.byName(widget.route.arguments);
+  Object? _initialRouteArgs;
   String _query = '';
   bool _revealedFromSearch = false;
   String? _highlight;
@@ -67,16 +72,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   bool _contentCanPop = false;
   Timer? _debounce;
 
-  static SettingsDomain? _initialDomain(Object? arguments) => SettingsDomain.byName(arguments);
-
-  static int _initialPlaybackTab(Object? arguments) {
-    final section = SettingsSection.byName(arguments);
-    return switch (section) {
-      SettingsSection.danmaku => 1,
-      SettingsSection.playerKernel => 2,
-      _ => 0,
-    };
-  }
+  static SettingsCategory? _initialCategory(Object? arguments) => SettingsCategory.byName(arguments);
 
   @override
   void initState() {
@@ -86,16 +82,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _pushInitialLegacyTarget();
   }
 
-  /// Preserves legacy deep links like `arguments: 'log'`, `'backup'`, `'iptv'`,
-  /// `'pipDanmaku'`, `'configPreview'`, `'playbackRemote'`, `'localInteraction'`
-  /// by pushing the exact requested screen inside the content navigator.
+  /// Preserves legacy deep links that target nested subpages (`log`,
+  /// `configPreview`, `pipDanmaku`, `localInteraction`) while top-level
+  /// route-backed entries (`recording`, `iptv`, `backup`, `playbackRemote`)
+  /// already render directly as their category root.
   void _pushInitialLegacyTarget() {
     final section = _initialSection;
     if (section == null) return;
-    if (section == SettingsSection.recording) return; // D4 root IS RecordSettingsPage
-    final route = section.route;
+    final category = section.category;
     final isSpecialSubpage = section == SettingsSection.pipDanmaku || section == SettingsSection.configPreview;
-    if (route == null && !isSpecialSubpage) return;
+    final route = section.route;
+    final needsRoutePush = route != null && route != category.rootRoute;
+    if (!needsRoutePush && !isSpecialSubpage) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final navigator = _content.currentState;
       if (navigator == null || !navigator.mounted) return;
@@ -103,7 +101,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         navigator.push(MaterialPageRoute<void>(builder: (_) => const PipDanmakuPage()));
       } else if (section == SettingsSection.configPreview) {
         navigator.push(MaterialPageRoute<void>(builder: (_) => const ConfigPreviewPage()));
-      } else if (route != null) {
+      } else if (needsRoutePush) {
         unawaited(openSettingsDestination<void>(navigator.context, route));
       }
     });
@@ -143,37 +141,45 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (canPop != _contentCanPop && mounted) setState(() => _contentCanPop = canPop);
   }
 
-  void _openDomain(SettingsDomain domain) {
+  void _openCategory(SettingsCategory category) {
     FocusScope.of(context).unfocus();
     if (_search.text.isNotEmpty) _search.clear();
     setState(() {
       _query = '';
       _revealedFromSearch = false;
-      _open = domain;
-      _playbackTab = 0;
+      _open = category;
+      _initialRouteArgs = null;
       _highlight = null;
       _shown++;
       _contentCanPop = false;
     });
   }
 
-  /// Opens the exact domain/tab/subpage/route for a search result and highlights it.
+  /// Opens the exact category/subpage/route for a search result and highlights
+  /// it, avoiding duplicate pushes when the target route is already the
+  /// category's root page.
   void _reveal(SettingsEntry entry) {
     FocusScope.of(context).unfocus();
-    final targetDomain = entry.domain;
-    final targetPlaybackTab = switch (entry.section) {
-      SettingsSection.danmaku => 1,
-      SettingsSection.playerKernel => 2,
-      _ => 0,
-    };
+    final targetCategory = entry.category;
+    final directRecordingArgs =
+        entry.searchRoute == RoutePath.kRecordSettings && targetCategory == SettingsCategory.recording
+        ? entry.searchRouteArgs
+        : null;
+    final routeMatchesRoot =
+        entry.searchRoute != null &&
+        entry.searchRoute == targetCategory.rootRoute &&
+        (entry.searchRouteArgs == null || directRecordingArgs != null);
+
     setState(() {
       _revealedFromSearch = true;
-      _open = targetDomain;
-      _playbackTab = targetPlaybackTab;
+      _open = targetCategory;
+      _initialRouteArgs = directRecordingArgs;
       _highlight = (entry.subpage == null && entry.searchRoute == null && entry.searchPage == null) ? entry.id : null;
       _shown++;
       _contentCanPop = false;
     });
+
+    if (routeMatchesRoot) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final navigator = _content.currentState;
       if (navigator == null || !navigator.mounted) return;
@@ -182,22 +188,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       } else if (entry.searchPage case final pageBuilder?) {
         navigator.push(MaterialPageRoute<void>(builder: pageBuilder));
       } else if (entry.searchRoute case final routePath?) {
-        if (routePath != RoutePath.kRecordSettings || entry.searchRouteArgs != null) {
-          unawaited(openSettingsDestination<void>(navigator.context, routePath, arguments: entry.searchRouteArgs));
-        }
+        unawaited(openSettingsDestination<void>(navigator.context, routePath, arguments: entry.searchRouteArgs));
       } else if (entry.section == SettingsSection.pipDanmaku) {
         navigator.push(MaterialPageRoute<void>(builder: (_) => const PipDanmakuPage()));
       }
     });
   }
 
-  void _closeDomain() => setState(() {
+  void _closeCategory() => setState(() {
     _open = null;
+    _initialRouteArgs = null;
     _highlight = null;
     _contentCanPop = false;
   });
 
-  Widget _contentNavigator(SettingsDomain domain, {required bool twoPane}) => SettingsContentNavigation(
+  Widget _contentNavigator(SettingsCategory category, {required bool twoPane}) => SettingsContentNavigation(
     pageBuilder: buildSettingsRoutePage,
     child: HeroControllerScope.none(
       child: Navigator(
@@ -206,12 +211,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         observers: [_contentObserver],
         pages: [
           MaterialPage<void>(
-            key: ValueKey('settings-content-${domain.name}-$_shown'),
-            child: SettingsDomainPage(
-              domain: domain,
+            key: ValueKey('settings-content-${category.name}-$_shown'),
+            child: SettingsCategoryPage(
+              category: category,
               highlight: _highlight,
-              initialPlaybackTab: _playbackTab,
-              onBack: twoPane ? null : _closeDomain,
+              initialRouteArgs: _initialRouteArgs,
+              onBack: twoPane ? null : _closeCategory,
             ),
           ),
         ],
@@ -226,9 +231,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     return SettingsEnv.current(isTelevision: tv);
   }
 
-  Widget _overviewBody({required bool twoPane, required SettingsDomain? selected}) {
+  Widget _overviewBody({required bool twoPane, required SettingsCategory? selected}) {
     if (twoPane || _query.isEmpty) {
-      return _Overview(selected: selected, onOpen: _openDomain, twoPane: twoPane);
+      return _Overview(selected: selected, onOpen: _openCategory, twoPane: twoPane);
     }
     return SettingsReveal(
       reveal: _reveal,
@@ -267,7 +272,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       final tokens = LiveColorTokens.of(context);
       final Widget page;
       if (twoPane) {
-        final domain = _open ?? SettingsDomain.appearance;
+        final category = _open ?? SettingsCategory.appearance;
         final short = WindowClass.of(constraints.biggest).isShort;
         final showTwoPaneSearch = _query.isNotEmpty && !_revealedFromSearch;
         page = Scaffold(
@@ -296,30 +301,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                     style: context.textStyles.t20.emphasis,
                                   ),
                                 ),
-                                if (MediaQuery.textScalerOf(context).scale(14) <= 18) ...[
-                                  const SizedBox(width: AppSpacing.xs),
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(maxWidth: 96),
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(color: tokens.brandSoft, borderRadius: AppRadii.pill),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 2),
-                                        child: Text(
-                                          i18n('settings_domains_badge'),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: context.textStyles.t12.emphasis.copyWith(color: tokens.brand),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
                               ],
                             ),
                           ),
                         ),
-                        Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 8), child: _searchField()),
-                        Expanded(child: _overviewBody(twoPane: true, selected: showTwoPaneSearch ? null : domain)),
+                        Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 6), child: _searchField()),
+                        Expanded(child: _overviewBody(twoPane: true, selected: showTwoPaneSearch ? null : category)),
                       ],
                     ),
                   ),
@@ -329,15 +316,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   child: SettingsPane(
                     child: showTwoPaneSearch
                         ? _twoPaneSearchScaffold(context)
-                        : _contentNavigator(domain, twoPane: true),
+                        : _contentNavigator(category, twoPane: true),
                   ),
                 ),
               ],
             ),
           ),
         );
-      } else if (_open case final domain?) {
-        page = _contentNavigator(domain, twoPane: false);
+      } else if (_open case final category?) {
+        page = _contentNavigator(category, twoPane: false);
       } else {
         page = Scaffold(
           appBar: settingsAppBar(context, title: i18n('settings_title')),
@@ -362,7 +349,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           if (_contentCanPop) {
             _content.currentState?.maybePop();
           } else if (!twoPane && _open != null) {
-            _closeDomain();
+            _closeCategory();
           }
         },
         child: Shortcuts(
@@ -375,7 +362,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             actions: {
               _FindIntent: CallbackAction<_FindIntent>(
                 onInvoke: (_) {
-                  if (!twoPane && _open != null) _closeDomain();
+                  if (!twoPane && _open != null) _closeCategory();
                   _searchFocus.requestFocus();
                   return null;
                 },
@@ -432,17 +419,18 @@ class _ContentObserver extends NavigatorObserver {
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => _later();
 }
 
-/// 6-Domain Overview:
-/// - In two-pane mode (`248px` rail): 6 compact single-line icon+title items
-///   (zero subtitles, zero `>` chevrons, auto-scrolling active item via
-///   `Scrollable.ensureVisible`, ST-001..ST-003).
-/// - In mobile single-pane mode: 6 clean domain cards fitting on 1 viewport
-///   without scrolling (ST-016).
+/// 4-Group × 12-Entry Overview:
+/// - In desktop two-pane mode (`248px` rail): 4 compact group headers + 12
+///   single-line `38px` items (zero subtitles, zero `>` chevrons, auto-scrolling
+///   active item via `Scrollable.ensureVisible` — ~600px total height fits
+///   cleanly inside an `800px`-tall desktop window without scrolling).
+/// - In mobile single-pane mode (`<840px`): 4 clean `SettingsGroup` cards with
+///   group headers totaling 12 direct 1-tap entries, zero overflow at 2× scale.
 class _Overview extends StatefulWidget {
   const new({required this.selected, required this.onOpen, required this.twoPane});
 
-  final SettingsDomain? selected;
-  final ValueChanged<SettingsDomain> onOpen;
+  final SettingsCategory? selected;
+  final ValueChanged<SettingsCategory> onOpen;
   final bool twoPane;
 
   @override
@@ -450,7 +438,9 @@ class _Overview extends StatefulWidget {
 }
 
 class _OverviewState extends State<_Overview> {
-  final Map<SettingsDomain, GlobalKey> _itemKeys = {for (final domain in SettingsDomain.values) domain: GlobalKey()};
+  final Map<SettingsCategory, GlobalKey> _itemKeys = {
+    for (final category in SettingsCategory.values) category: GlobalKey(),
+  };
 
   @override
   void initState() {
@@ -481,66 +471,141 @@ class _OverviewState extends State<_Overview> {
   @override
   Widget build(BuildContext context) {
     if (widget.twoPane) {
+      final tokens = LiveColorTokens.of(context);
       return KeepScrollPosition(
         id: 'settings-overview',
         child: ListView(
           key: const ValueKey('settings-overview'),
           physics: const PureLiveScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
           children: [
-            for (final domain in SettingsDomain.values)
-              KeyedSubtree(
-                key: _itemKeys[domain],
-                child: _RailDomainItem(
-                  domain: domain,
-                  selected: domain == widget.selected,
-                  onTap: () => widget.onOpen(domain),
+            for (final (groupIndex, group) in SettingsNavGroup.values.indexed) ...[
+              Padding(
+                key: ValueKey('settings-nav-group-${group.name}'),
+                padding: EdgeInsets.fromLTRB(12, groupIndex == 0 ? 4 : 12, 12, 4),
+                child: Text(
+                  i18n(group.titleKey),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textStyles.t12.emphasis.copyWith(color: tokens.inkSecondary),
                 ),
               ),
+              for (final category in group.categories)
+                KeyedSubtree(
+                  key: _itemKeys[category],
+                  child: _RailCategoryItem(
+                    category: category,
+                    selected: category == widget.selected,
+                    onTap: () => widget.onOpen(category),
+                  ),
+                ),
+            ],
           ],
         ),
       );
     }
 
-    // Mobile 1-screen 6-domain overview (ST-016).
+    // Mobile 4-group × 12-entry overview.
     return KeepScrollPosition(
       id: 'settings-overview',
       child: ListView(
         key: const ValueKey('settings-overview'),
         physics: const PureLiveScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: readableContentMaxWidth),
-              child: SettingsGroup(
-                first: true,
-                children: [
-                  for (final domain in SettingsDomain.values)
-                    SettingsLinkRow(
-                      key: ValueKey('settings-domain-${domain.name}'),
-                      icon: domain.icon,
-                      title: i18n(domain.titleKey),
-                      subtitle: i18n(domain.descriptionKey),
-                      subtitleMaxLines: 1,
-                      onTap: () => widget.onOpen(domain),
-                    ),
-                ],
+          for (final (groupIndex, group) in SettingsNavGroup.values.indexed)
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: readableContentMaxWidth),
+                child: SettingsGroup(
+                  key: ValueKey('settings-nav-group-${group.name}'),
+                  first: groupIndex == 0,
+                  title: i18n(group.titleKey),
+                  children: [
+                    for (final category in group.categories)
+                      _MobileCategoryRow(category: category, onTap: () => widget.onOpen(category)),
+                  ],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
   }
 }
 
-/// Compact single-line rail item (`40–44px` visual pill inside a `48px`
-/// accessible hit target; zero subtitles, zero `>` chevrons, Sheet 09).
-class _RailDomainItem extends StatelessWidget {
-  const new({required this.domain, required this.selected, required this.onTap});
+/// One row of the mobile 4×12 overview; surfaces live login status on
+/// [SettingsCategory.accounts] and version / update status on
+/// [SettingsCategory.about].
+class _MobileCategoryRow extends StatelessWidget {
+  const new({required this.category, required this.onTap});
 
-  final SettingsDomain domain;
+  final SettingsCategory category;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (category == SettingsCategory.accounts) {
+      return SettingsLinkRow(
+        key: ValueKey('settings-category-${category.name}'),
+        icon: category.icon,
+        title: i18n(category.titleKey),
+        subtitle: i18n(category.descriptionKey),
+        subtitleMaxLines: 1,
+        valueWidget: const PlatformAccountsStatusPill(),
+        onTap: onTap,
+      );
+    }
+    if (category == SettingsCategory.about) {
+      return ValueListenableBuilder<UpdateInfo?>(
+        valueListenable: foundUpdate,
+        builder: (context, update, _) {
+          final hasNewer = update != null && update.isNewer;
+          final colors = Theme.of(context).colorScheme;
+          return SettingsLinkRow(
+            key: ValueKey('settings-category-${category.name}'),
+            icon: category.icon,
+            title: i18n(category.titleKey),
+            subtitle: i18n(category.descriptionKey),
+            subtitleMaxLines: 1,
+            value: hasNewer ? null : 'v$appVersion',
+            valueWidget: hasNewer
+                ? DecoratedBox(
+                    decoration: BoxDecoration(color: colors.primary, borderRadius: AppRadii.sm),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 3),
+                      child: Text(
+                        i18n('about_new_version', args: {'version': updateVersionLabel(update)}),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textStyles.t12.emphasis.copyWith(color: colors.onPrimary),
+                      ),
+                    ),
+                  )
+                : null,
+            onTap: onTap,
+          );
+        },
+      );
+    }
+    return SettingsLinkRow(
+      key: ValueKey('settings-category-${category.name}'),
+      icon: category.icon,
+      title: i18n(category.titleKey),
+      subtitle: i18n(category.descriptionKey),
+      subtitleMaxLines: 1,
+      onTap: onTap,
+    );
+  }
+}
+
+/// Compact single-line desktop rail item (`38px` minHeight; zero subtitles,
+/// zero `>` chevrons). Fits all 4 group headers + 12 entries inside an 800px
+/// tall desktop window without scrolling.
+class _RailCategoryItem extends StatelessWidget {
+  const new({required this.category, required this.selected, required this.onTap});
+
+  final SettingsCategory category;
   final bool selected;
   final VoidCallback onTap;
 
@@ -550,41 +615,33 @@ class _RailDomainItem extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
-      label: i18n(domain.titleKey),
+      label: i18n(category.titleKey),
       child: FocusRing(
         child: InkWell(
-          key: ValueKey('settings-domain-${domain.name}'),
+          key: ValueKey('settings-category-${category.name}'),
           borderRadius: AppRadii.md,
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+            constraints: const BoxConstraints(minHeight: 38),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
+              padding: const EdgeInsets.symmetric(vertical: 1),
               child: DecoratedBox(
                 decoration: BoxDecoration(color: selected ? tokens.brandSoft : null, borderRadius: AppRadii.md),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 7),
                   child: Row(
                     children: [
-                      Icon(domain.icon, size: AppIconSizes.md, color: selected ? tokens.brand : tokens.inkSecondary),
+                      Icon(category.icon, size: AppIconSizes.md, color: selected ? tokens.brand : tokens.inkSecondary),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: Text(
-                          i18n(domain.titleKey),
+                          i18n(category.titleKey),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: context.textStyles.t14.copyWith(
                             fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                             color: selected ? tokens.brand : tokens.ink,
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.xxs),
-                      Text(
-                        domain.code,
-                        style: context.textStyles.t12.tabular.copyWith(
-                          fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                          color: selected ? tokens.brand : tokens.inkMuted,
                         ),
                       ),
                     ],
@@ -599,7 +656,7 @@ class _RailDomainItem extends StatelessWidget {
   }
 }
 
-/// Universal Search results under domain-aware breadcrumbs (ST-004, ST-005).
+/// Universal Search results under 4×12 group/entry breadcrumbs.
 class _SearchResults extends StatelessWidget {
   const new({required this.query, required this.env, required this.twoPane});
 

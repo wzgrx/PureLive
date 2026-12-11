@@ -114,6 +114,7 @@ Future<void> showRoomPanelSheet(
   return showAdaptivePanel<void>(
     context,
     side: side,
+    forcedDark: Theme.of(context).brightness == Brightness.dark,
     builder: (sheetContext) {
       final panel = builder(sheetContext, () => Navigator.of(sheetContext).pop());
       return side ? panel : SizedBox(height: MediaQuery.sizeOf(sheetContext).height * heightFactor, child: panel);

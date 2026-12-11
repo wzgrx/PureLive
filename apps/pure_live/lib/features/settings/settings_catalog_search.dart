@@ -189,7 +189,7 @@ void _addUniversalSearchEntries(_Catalog c) {
       routeArgs: 'advanced',
       keywords: ['录制', '启动恢复', '待录任务', 'boot'],
     )
-    // ---- D2: Platform Accounts (all real platforms + Douyu auto-renew ST-060) & IPTV ----
+    // ---- Entry 6: Platform Accounts (all real platforms + Douyu auto-renew) & Entry 8: IPTV ----
     ..section = SettingsSection.platforms
     ..tier = SettingsTier.basic
     ..group = 'settings_accounts'
@@ -198,6 +198,7 @@ void _addUniversalSearchEntries(_Catalog c) {
       'settings_accounts',
       AppIcons.platformAccounts,
       desc: 'settings_accounts_desc',
+      category: SettingsCategory.accounts,
       route: RoutePath.kSettingsAccount,
       keywords: ['账号', 'Cookie', '登录', '多账号', '扫码', 'account', 'login'],
     )
@@ -206,6 +207,7 @@ void _addUniversalSearchEntries(_Catalog c) {
       'site_bilibili',
       AppIcons.platformAccounts,
       desc: 'settings_accounts_desc',
+      category: SettingsCategory.accounts,
       route: RoutePath.kSettingsAccount,
       routeArgs: SiteIds.bilibili,
       keywords: ['B站', '哔哩哔哩', 'bilibili', '扫码', '二维码', 'Cookie', '登录', '账号'],
@@ -215,6 +217,7 @@ void _addUniversalSearchEntries(_Catalog c) {
       'site_douyu',
       AppIcons.platformAccounts,
       desc: 'settings_accounts_desc',
+      category: SettingsCategory.accounts,
       route: RoutePath.kSettingsAccount,
       routeArgs: SiteIds.douyu,
       keywords: ['斗鱼', 'douyu', 'Cookie', '登录', '账号'],
@@ -224,6 +227,7 @@ void _addUniversalSearchEntries(_Catalog c) {
       'settings_douyu_renew',
       AppIcons.settingsDouyuRenew,
       desc: 'settings_douyu_renew_desc',
+      category: SettingsCategory.accounts,
       route: RoutePath.kSettingsAccount,
       routeArgs: SiteIds.douyu,
       settings: [Settings.douyuForceRenew],
@@ -234,6 +238,7 @@ void _addUniversalSearchEntries(_Catalog c) {
       'site_huya',
       AppIcons.platformAccounts,
       desc: 'settings_accounts_desc',
+      category: SettingsCategory.accounts,
       route: RoutePath.kSettingsAccount,
       routeArgs: SiteIds.huya,
       keywords: ['虎牙', 'huya', 'Cookie', '登录', '账号'],
@@ -243,6 +248,7 @@ void _addUniversalSearchEntries(_Catalog c) {
       'site_douyin',
       AppIcons.platformAccounts,
       desc: 'settings_accounts_desc',
+      category: SettingsCategory.accounts,
       route: RoutePath.kSettingsAccount,
       routeArgs: SiteIds.douyin,
       keywords: ['抖音', 'douyin', 'Cookie', '登录', '账号'],
@@ -252,6 +258,7 @@ void _addUniversalSearchEntries(_Catalog c) {
       'site_kuaishou',
       AppIcons.platformAccounts,
       desc: 'settings_accounts_desc',
+      category: SettingsCategory.accounts,
       route: RoutePath.kSettingsAccount,
       routeArgs: SiteIds.kuaishou,
       keywords: ['快手', 'kuaishou', 'Cookie', '登录', '账号'],
@@ -261,6 +268,7 @@ void _addUniversalSearchEntries(_Catalog c) {
       'site_twitch',
       AppIcons.platformAccounts,
       desc: 'settings_accounts_desc',
+      category: SettingsCategory.accounts,
       route: RoutePath.kSettingsAccount,
       routeArgs: SiteIds.twitch,
       keywords: ['Twitch', 'Cookie', '登录', '账号'],
@@ -270,6 +278,7 @@ void _addUniversalSearchEntries(_Catalog c) {
       'site_yy',
       AppIcons.platformAccounts,
       desc: 'settings_accounts_desc',
+      category: SettingsCategory.accounts,
       route: RoutePath.kSettingsAccount,
       routeArgs: SiteIds.yy,
       keywords: ['YY', 'Cookie', '登录', '账号'],
@@ -279,6 +288,7 @@ void _addUniversalSearchEntries(_Catalog c) {
       'site_soop',
       AppIcons.platformAccounts,
       desc: 'settings_accounts_desc',
+      category: SettingsCategory.accounts,
       route: RoutePath.kSettingsAccount,
       routeArgs: SiteIds.soop,
       keywords: ['SOOP', 'Afreeca', 'Cookie', '登录', '账号'],
@@ -288,12 +298,22 @@ void _addUniversalSearchEntries(_Catalog c) {
       'site_xiaohongshu',
       AppIcons.platformAccounts,
       desc: 'settings_accounts_desc',
+      category: SettingsCategory.accounts,
       route: RoutePath.kSettingsAccount,
       routeArgs: SiteIds.xiaohongshu,
       keywords: ['小红书', 'xiaohongshu', 'Cookie', '登录', '账号'],
     )
     ..section = SettingsSection.iptv
     ..group = 'iptv_settings'
+    ..searchItem(
+      'iptv_sources_link',
+      'iptv_settings',
+      AppIcons.settingsIptv,
+      desc: 'manage_iptv_sources',
+      category: SettingsCategory.iptv,
+      route: RoutePath.kIptv,
+      keywords: ['IPTV', '电视', '节目单', 'EPG', 'm3u', '订阅源', '直播源'],
+    )
     ..searchItem(
       'iptv_epg_guide',
       'import_epg_source',
@@ -557,6 +577,17 @@ void _addUniversalSearchEntries(_Catalog c) {
       page: (_) => const PlaybackHudPage(),
       keywords: ['HUD', '颜色', 'color'],
     )
+    ..section = SettingsSection.playerKernel
+    ..tier = SettingsTier.basic
+    ..group = 'settings_group_decode'
+    ..searchItem(
+      'player_kernel_entry',
+      'player_kernel',
+      AppIcons.settingsKernel,
+      desc: 'settings_player_kernel_desc',
+      category: SettingsCategory.playback,
+      keywords: ['解码', '内核', '播放器', 'MPV', 'MediaCodec', 'decoder', 'kernel'],
+    )
     ..section = SettingsSection.danmaku
     ..tier = SettingsTier.basic
     ..group = 'settings_danmaku_font_block_group'
@@ -602,8 +633,24 @@ void _addUniversalSearchEntries(_Catalog c) {
         'shield',
       ],
     )
-    // ---- D5: Connect, WebDAV, LAN Sync, Remote, Screen Share ----
-    ..section = SettingsSection.playbackRemote
+    ..searchItem(
+      'pip_danmaku_entry',
+      'pip_danmaku',
+      AppIcons.settingsPipDanmaku,
+      desc: 'settings_pip_danmaku_page_desc',
+      page: (_) => const PipDanmakuPage(),
+      keywords: ['小窗', '弹幕', 'PiP', '画中画'],
+    )
+    ..searchItem(
+      'local_interaction_entry',
+      'local_interaction_title',
+      AppIcons.settingsLocalInteraction,
+      desc: 'local_interaction_settings_desc',
+      route: RoutePath.kLocalInteraction,
+      keywords: ['本地互动', '体验币', '昵称', '礼物特效', '常用语', 'local interaction'],
+    )
+    // ---- Entry 9: Backup & Sync (WebDAV, LAN Sync, TV Sync, Local Backup) & Entry 10: Remote & Cast ----
+    ..section = SettingsSection.backup
     ..tier = SettingsTier.basic
     ..group = 'settings_connect_cloud_group'
     ..searchItem(
@@ -611,7 +658,7 @@ void _addUniversalSearchEntries(_Catalog c) {
       'webdav',
       AppIcons.backup,
       desc: 'backup_to_webdav',
-      domain: SettingsDomain.connect,
+      category: SettingsCategory.backupSync,
       route: RoutePath.kWebDavPage,
       keywords: ['WebDAV', '云端', '坚果云', 'Nextcloud', '同步', '备份', 'cloud'],
     )
@@ -620,7 +667,7 @@ void _addUniversalSearchEntries(_Catalog c) {
       'webdav_auto_backup',
       AppIcons.settingsAutoRefresh,
       desc: 'backup_to_webdav',
-      domain: SettingsDomain.connect,
+      category: SettingsCategory.backupSync,
       route: RoutePath.kWebDavPage,
       keywords: ['WebDAV', '自动备份', '定时备份', 'auto backup'],
     )
@@ -630,7 +677,7 @@ void _addUniversalSearchEntries(_Catalog c) {
       'remote_sync',
       AppIcons.deviceSync,
       desc: 'remote_sync_subtitle',
-      domain: SettingsDomain.connect,
+      category: SettingsCategory.backupSync,
       route: RoutePath.kRemoteSync,
       keywords: ['局域网', '设备同步', '二维码', 'mDNS', 'LAN', 'sync'],
     )
@@ -639,16 +686,27 @@ void _addUniversalSearchEntries(_Catalog c) {
       'sync_tv_data',
       AppIcons.syncTv,
       desc: 'sync_tv_data_subtitle',
-      domain: SettingsDomain.connect,
+      category: SettingsCategory.backupSync,
       route: RoutePath.kBackup,
       keywords: ['电视', 'TV', '同步', '推送配置'],
+    )
+    ..section = SettingsSection.playbackRemote
+    ..group = '_remote_control'
+    ..searchItem(
+      'playback_remote',
+      'remote_control_title',
+      AppIcons.cast,
+      desc: 'remote_control_settings_desc',
+      category: SettingsCategory.remoteCast,
+      route: RoutePath.kPlaybackRemote,
+      keywords: ['遥控', '互联', '配对', '方向键', 'D-Pad', 'remote', 'LAN', 'pair'],
     )
     ..searchItem(
       'connect_screen_mirror',
       'settings_connect_screen_mirror',
       AppIcons.castDevice,
       desc: 'settings_connect_screen_mirror_desc',
-      domain: SettingsDomain.connect,
+      category: SettingsCategory.remoteCast,
       route: RoutePath.kPlaybackRemote,
       keywords: ['屏幕镜像', '投屏', '共享画面', 'mirror', 'screen share', 'WebRTC'],
     )
@@ -744,10 +802,58 @@ void _addUniversalSearchEntries(_Catalog c) {
     ..tier = SettingsTier.basic
     ..group = 'local_backup'
     ..searchItem(
+      'local_backup_entry',
+      'backup_recover',
+      AppIcons.settingsBackup,
+      desc: 'settings_backup_page_desc',
+      category: SettingsCategory.backupSync,
+      route: RoutePath.kBackup,
+      keywords: ['备份', '恢复', '导出', '导入', 'backup', 'restore'],
+    )
+    ..searchItem(
       'backup_dir_search',
       'backup_directory',
       AppIcons.backupFolder,
+      category: SettingsCategory.backupSync,
       route: RoutePath.kBackup,
       keywords: ['备份目录', '本地备份', '还原', 'JSON', 'folder'],
+    )
+    // ---- Entry 12: About & Updates ----
+    ..section = SettingsSection.general
+    ..tier = SettingsTier.basic
+    ..group = 'about'
+    ..searchItem(
+      'auto_update',
+      'enable_auto_check_update',
+      AppIcons.settingsAutoUpdate,
+      category: SettingsCategory.about,
+      route: RoutePath.kAbout,
+      settings: [Settings.enableAutoCheckUpdate],
+      keywords: ['更新', 'update', '自动检查'],
+    )
+    ..searchItem(
+      'online_update_entry',
+      'online_update',
+      AppIcons.download,
+      desc: 'about_update_subtitle',
+      category: SettingsCategory.about,
+      route: RoutePath.kVersionPage,
+      keywords: ['更新', '版本', '检查更新', 'update', 'release', 'GitHub'],
+    )
+    ..searchItem(
+      'version_history_entry',
+      'version_history',
+      AppIcons.settingsGitHub,
+      category: SettingsCategory.about,
+      route: RoutePath.kVersionHistory,
+      keywords: ['版本历史', '更新日志', 'changelog', 'releases', 'GitHub'],
+    )
+    ..searchItem(
+      'about_entry',
+      'about',
+      AppIcons.about,
+      category: SettingsCategory.about,
+      route: RoutePath.kAbout,
+      keywords: ['关于', '开源', '协议', '项目', 'about', 'license', '版本'],
     );
 }

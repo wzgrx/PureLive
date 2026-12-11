@@ -38,7 +38,7 @@ void main() {
         await settings.set(Settings.videoOutputDriver, 'gpu-next');
       },
     );
-    await expandSettingsAdvanced(tester, 'settings-advanced-kernel');
+    await expandSettingsAdvanced(tester, 'settings-advanced-playback');
     expect(
       find.descendant(
         of: settingsRow('video_output'),
@@ -125,7 +125,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await metadata.close();
     });
-    await expandSettingsAdvanced(tester, 'settings-advanced-kernel');
+    await expandSettingsAdvanced(tester, 'settings-advanced-playback');
     await tapSettings(tester, settingsRow('hardware_decoder'));
     expect(find.byKey(const ValueKey('settings-mpv-option-vulkan')), findsOneWidget);
     metadata.add(MpvHardwareCapabilities.known(const {'vaapi', 'vdpau', 'cuda'}));

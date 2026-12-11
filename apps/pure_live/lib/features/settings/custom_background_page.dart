@@ -204,39 +204,66 @@ class _BackgroundPreviewCard extends StatelessWidget {
             borderRadius: AppRadii.card,
             border: Border.all(color: tokens.borderSubtle),
           ),
-          child: SizedBox(
-            height: 112,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 112),
             child: FutureBuilder<File?>(
               future: imageFuture,
               builder: (context, snapshot) {
                 final imageFile = snapshot.data;
                 return Stack(
-                  fit: StackFit.expand,
                   children: [
-                    if (imageFile != null)
-                      Image.file(imageFile, fit: fit, errorBuilder: (_, _, _) => const SizedBox.shrink()),
-                    ColoredBox(color: colors.surface.withValues(alpha: mask)),
+                    Positioned.fill(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (imageFile != null)
+                            Image.file(imageFile, fit: fit, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                          ColoredBox(color: colors.surface.withValues(alpha: mask)),
+                        ],
+                      ),
+                    ),
                     Padding(
                       padding: const EdgeInsets.all(AppSpacing.md),
                       child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        spacing: AppSpacing.lg,
                         children: [
                           Row(
                             children: [
-                              Icon(AppIcons.settingsAutoCovers, size: AppIconSizes.sm, color: tokens.brand),
-                              const SizedBox(width: AppSpacing.xs),
                               Expanded(
-                                child: Text(
-                                  i18n('settings_custom_bg_preview'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: context.textStyles.t14.emphasis.copyWith(color: tokens.ink),
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: tokens.surface.withValues(alpha: 0.88),
+                                      borderRadius: AppRadii.chip,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 2),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(AppIcons.settingsAutoCovers, size: AppIconSizes.sm, color: tokens.brand),
+                                          const SizedBox(width: AppSpacing.xs),
+                                          Flexible(
+                                            child: Text(
+                                              i18n('settings_custom_bg_preview'),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: context.textStyles.t14.emphasis.copyWith(color: tokens.ink),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
+                              const SizedBox(width: AppSpacing.xs),
                               DecoratedBox(
                                 decoration: BoxDecoration(
-                                  color: tokens.surface.withValues(alpha: 0.85),
+                                  color: tokens.surface.withValues(alpha: 0.88),
                                   borderRadius: AppRadii.chip,
                                 ),
                                 child: Padding(
@@ -249,11 +276,20 @@ class _BackgroundPreviewCard extends StatelessWidget {
                               ),
                             ],
                           ),
-                          Text(
-                            i18n('custom_background_${config.fit}'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.textStyles.t12.copyWith(color: tokens.inkSecondary),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: tokens.surface.withValues(alpha: 0.88),
+                              borderRadius: AppRadii.chip,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 2),
+                              child: Text(
+                                i18n('custom_background_${config.fit}'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.textStyles.t12.copyWith(color: tokens.inkSecondary),
+                              ),
+                            ),
                           ),
                         ],
                       ),

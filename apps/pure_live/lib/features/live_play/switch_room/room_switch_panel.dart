@@ -49,6 +49,7 @@ void showRoomSwitchPanel(BuildContext context, LiveRoomController controller) {
     showAdaptivePanel<void>(
       context,
       side: false,
+      forcedDark: Theme.of(context).brightness == Brightness.dark,
       builder: (sheetContext) => SizedBox(
         height: MediaQuery.sizeOf(sheetContext).height * 0.6,
         child: RoomSwitchPanel(
@@ -279,6 +280,7 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
     // RM-113 / Sheet 16: replace raw SimpleDialog with dark-aware AppModalDialog.
     final action = await showAppDialog<_SavedRoomAction>(
       context: context,
+      forcedDark: Theme.of(context).brightness == Brightness.dark,
       builder: (dialogContext) => AppDialog(
         title: i18n('room_switch_saved'),
         contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),

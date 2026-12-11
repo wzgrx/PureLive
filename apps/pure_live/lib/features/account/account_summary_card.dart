@@ -160,3 +160,43 @@ class _PlatformAccountsSummaryCardState extends ConsumerState<PlatformAccountsSu
     );
   }
 }
+
+/// Compact live login status pill (`已登录 X/Y`) for the 4×12 Settings overview
+/// row and the AccountListView header; updates reactively on cookie changes.
+class PlatformAccountsStatusPill extends ConsumerStatefulWidget {
+  /// Creates the reactive status pill.
+  const new({super.key});
+
+  @override
+  ConsumerState<PlatformAccountsStatusPill> createState() => _PlatformAccountsStatusPillState();
+}
+
+class _PlatformAccountsStatusPillState extends ConsumerState<PlatformAccountsStatusPill> {
+  late final AccountActions _actions = ref.read(accountActionsProvider);
+  StreamSubscription<String>? _changes;
+
+  @override
+  void initState() {
+    super.initState();
+    _changes = _actions.store.secrets.cookieChanges.listen((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_changes?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final platforms = activeAccountPlatforms;
+    final signed = platforms.where((p) => accountStored(_actions.snapshot(p.id))).length;
+    final total = platforms.length;
+    final label = i18n('account_summary_signed_count', args: {'signed': '$signed', 'total': '$total'});
+    final color = signed > 0 ? LiveSemanticColors.success(theme.brightness) : theme.colorScheme.onSurfaceVariant;
+    return AccountStatusBadge(key: const ValueKey('platform-accounts-status-pill'), label: label, color: color);
+  }
+}

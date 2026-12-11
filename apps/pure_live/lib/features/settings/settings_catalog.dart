@@ -384,6 +384,7 @@ final class _Catalog {
     String? route,
     Object? routeArgs,
     WidgetBuilder? page,
+    SettingsCategory? category,
     SettingsDomain? domain,
     List<Setting<Object>> settings = const [],
     List<String> keywords = const [],
@@ -392,6 +393,7 @@ final class _Catalog {
     SettingsEntry(
       id: id,
       section: section,
+      categoryOverride: category,
       domainOverride: domain,
       subpage: subpage,
       group: group,
@@ -420,7 +422,6 @@ const Map<String, (String?, String?)> settingsGroupNotes = {
   'settings_group_audience_heat_only': (null, 'audience_metric_fallback_desc'),
   'settings_group_download': (null, 'settings_download_note'),
   'background_guide_group': ('background_guide_intro', null),
-  'settings_about_updates_group': (null, 'settings_about_updates_footer'),
 };
 
 /// Something under a group other than a line of text, by group title key
@@ -431,7 +432,7 @@ final Map<String, WidgetBuilder> settingsGroupFooters = {'mpv_advanced_settings'
 /// the "restore defaults" row at its end).
 bool settingsUntitledGroup(String group) => group.startsWith('_');
 
-/// Every settings row and searchable metadata descriptor across all 6 domains.
+/// Every settings row and searchable metadata descriptor across all 4 groups and 12 entries.
 final List<SettingsEntry> settingsCatalog = _build();
 
 List<SettingsEntry> _build() {

@@ -39,6 +39,11 @@ class RoomMenuPanel extends ConsumerWidget {
     this.onBars = const {},
     this.dragToClose = false,
     this.recordInMenu = false,
+    this.audioOnlyInMenu = false,
+    this.refreshInMenu = false,
+    this.danmakuSettingsInMenu = false,
+    this.pipInMenu = false,
+    this.onPip,
     this.orientation,
     super.key,
   });
@@ -58,6 +63,21 @@ class RoomMenuPanel extends ConsumerWidget {
   /// Moved compact portrait recording action.
   final bool recordInMenu;
 
+  /// Expose Audio-Only when omitted from the active fullscreen top bar.
+  final bool audioOnlyInMenu;
+
+  /// Expose Refresh when omitted from the active fullscreen bottom bar.
+  final bool refreshInMenu;
+
+  /// Expose 3-Tab Danmaku Settings when omitted from the Portrait-FS bottom bar.
+  final bool danmakuSettingsInMenu;
+
+  /// Expose PiP / Mini-window when omitted from the mobile Landscape-FS top bar.
+  final bool pipInMenu;
+
+  /// Enters PiP / Mini-window using the live room page context.
+  final VoidCallback? onPip;
+
   /// Per-room orientation choice (rendered inline inside Group 0).
   final RoomOrientationChoice? orientation;
 
@@ -70,7 +90,7 @@ class RoomMenuPanel extends ConsumerWidget {
       final choice = orientation;
       if (choice == null) return;
       final before = choice.value;
-      await showRoomOrientationMenu(row, choice);
+      await showRoomOrientationMenu(row, choice, onVideo: Theme.of(row).brightness == Brightness.dark);
       if (choice.value != before) onClose();
       return;
     }
@@ -82,7 +102,7 @@ class RoomMenuPanel extends ConsumerWidget {
       return;
     }
     onClose();
-    await RoomMenuButton.run(row, ref, controller, entry);
+    await RoomMenuButton.run(row, ref, controller, entry, onPip: onPip);
   }
 
   @override
@@ -108,6 +128,10 @@ class RoomMenuPanel extends ConsumerWidget {
             settings,
             onBars: onBars,
             record: recordInMenu && canRecord,
+            audioOnly: audioOnlyInMenu,
+            refresh: refreshInMenu,
+            danmakuSettings: danmakuSettingsInMenu,
+            pip: pipInMenu,
             orientation: orientation,
           );
           return SingleChildScrollView(
@@ -183,7 +207,15 @@ class RoomMenuPanel extends ConsumerWidget {
     return Builder(
       builder: (rowContext) => RoomMenuRow(
         item: item,
-        leading: item.entry == RoomMenuEntry.record ? RecordGlyph(state: recordState, size: 22) : null,
+        leading: switch (item.entry) {
+          RoomMenuEntry.record => RecordGlyph(state: recordState, size: 22),
+          RoomMenuEntry.audioOnly when controller.audioOnly => Icon(
+            item.icon,
+            size: AppIconSizes.md,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          _ => null,
+        },
         borderRadius: radius,
         onTap: () => unawaited(_choose(rowContext, ref, item.entry)),
       ),

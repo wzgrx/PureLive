@@ -197,6 +197,7 @@ class _VolumeSliderState extends State<VolumeSlider> {
                   context,
                   settings: widget.controller.store.settings,
                   room: widget.controller.room,
+                  forcedDark: true,
                 );
               } finally {
                 onHolding?.call(false);
@@ -283,19 +284,22 @@ class VideoFitButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final index = watchSetting(ref, Settings.videoFitIndex).clamp(0, videoFits.length - 1);
-    return Builder(
-      builder: (anchor) => IconButton(
-        key: const ValueKey('live-play-video-fit'),
-        tooltip: '${i18n('settings_video_fit')}：${videoFitName(index)}',
-        color: OnVideoColors.foreground,
-        constraints: const BoxConstraints(minWidth: kMinInteractiveDimension, minHeight: kMinInteractiveDimension),
-        onPressed: () async {
-          onMenu?.call(true);
-          // The room menu's "画面比例" opens the same menu (U.2n c5).
-          await showVideoFitMenu(anchor, ref.read(storeProvider).settings, preferAbove: true);
-          onMenu?.call(false);
-        },
-        icon: const Icon(AppIcons.aspectRatio, size: 22),
+    return Theme(
+      data: LiveTheme.forcedDarkOverlay(context),
+      child: Builder(
+        builder: (anchor) => IconButton(
+          key: const ValueKey('live-play-video-fit'),
+          tooltip: '${i18n('settings_video_fit')}：${videoFitName(index)}',
+          color: OnVideoColors.foreground,
+          constraints: const BoxConstraints(minWidth: kMinInteractiveDimension, minHeight: kMinInteractiveDimension),
+          onPressed: () async {
+            onMenu?.call(true);
+            // The room menu's "画面比例" opens the same menu (U.2n c5).
+            await showVideoFitMenu(anchor, ref.read(storeProvider).settings, preferAbove: true);
+            onMenu?.call(false);
+          },
+          icon: const Icon(AppIcons.aspectRatio, size: 22),
+        ),
       ),
     );
   }
@@ -337,6 +341,7 @@ class PortraitModeButton extends ConsumerWidget {
             current: mode.index,
             entryKey: 'portrait-mode',
             preferAbove: true,
+            onVideo: true,
           );
           onMenu?.call(false);
           if (chosen != null && chosen != mode.index) {

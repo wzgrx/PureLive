@@ -538,8 +538,8 @@ class _PlaybackRemotePageState extends ConsumerState<PlaybackRemotePage> {
                               },
                             ),
                           ),
-                          SizedBox(
-                            width: 44,
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 44),
                             child: Text(
                               '${(selectedVolume * 100).round()}%',
                               textAlign: TextAlign.end,

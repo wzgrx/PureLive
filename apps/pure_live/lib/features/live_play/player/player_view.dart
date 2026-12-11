@@ -1242,8 +1242,10 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
                                     fps: fps,
                                     pausedBehavior: pausedBehavior,
                                     maxVisible: maxVisible,
-                                    topClearance: !_inline && _controls && !_locked
-                                        ? padding.top + controlBarHeight + 4
+                                    // Keep flying danmaku clear of visible top-bar icons in BOTH
+                                    // fullscreen and inline modes (fixes inline overlap with [🎧][📺][⧉]).
+                                    topClearance: _controls && !_locked && pictureHasControls(_room.stage)
+                                        ? (_inline ? controlBarHeight : padding.top + controlBarHeight + 4)
                                         : 0,
                                     stacked: portraitRows && portraitChatLayout == 'stacked',
                                   ),
@@ -1312,7 +1314,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
             if (!pip && !_locked && _controls)
               Positioned(
                 right: 16 + (_inline ? 0 : padding.right),
-                top: _inline ? 10 : badgeTop,
+                top: _inline ? controlBarHeight : badgeTop,
                 child: Row(
                   key: const ValueKey('live-play-top-right-badges'),
                   mainAxisSize: MainAxisSize.min,

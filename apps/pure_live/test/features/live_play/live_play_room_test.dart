@@ -427,6 +427,8 @@ void main() {
       await settlePanel();
       expect(find.byKey(const ValueKey('room-menu-record')), findsOneWidget);
       expect(find.byKey(const ValueKey('room-menu-orientation')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('room-menu-record')));
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('room-menu-record')));
       await settlePanel();
       expect(find.byKey(const ValueKey('panel-record')), findsOneWidget);

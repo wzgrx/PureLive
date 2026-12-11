@@ -28,7 +28,6 @@ void main() {
   group('D3 Tab 0: video page (ST-081..ST-115)', () {
     testWidgets('Android Basic rows in order; duplicates removed; cellular gated to mobile', (tester) async {
       await pumpSettings(tester, height: 3200, arguments: 'video');
-      expect(find.byKey(const ValueKey('settings-playback-tabs')), findsOneWidget);
       expectInOrder(tester, [
         for (final id in [
           'prefer_resolution',
@@ -41,6 +40,7 @@ void main() {
           'fullscreen_default',
           'screen_keep_on',
           'portrait',
+          'playback_hud',
           'background_play',
           'background_guide',
           'float_play',
@@ -86,14 +86,11 @@ void main() {
           settingsRow('pip_on_top'),
         ]);
 
-        // Advanced desktop rows live behind collapsible toggle.
+        // PlaybackHud promoted to Basic; advanced desktop rows live behind collapsible toggle.
+        expect(settingsRow('playback_hud'), findsOneWidget);
         expect(settingsRow('pip_remember_position'), findsNothing);
-        await expandSettingsAdvanced(tester, 'settings-advanced-video');
-        expectInOrder(tester, [
-          settingsRow('playback_hud'),
-          settingsRow('pip_remember_position'),
-          settingsRow('pip_reset_position'),
-        ]);
+        await expandSettingsAdvanced(tester, 'settings-advanced-playback');
+        expectInOrder(tester, [settingsRow('pip_remember_position'), settingsRow('pip_reset_position')]);
       });
     });
 
@@ -131,8 +128,10 @@ void main() {
       await tapSettings(tester, find.byKey(const ValueKey('settings-choice-large')));
       expect(h.settings.get(Settings.floatWindowSize), 'large');
 
-      // Switch to Danmaku tab and verify block list opens embedded ShieldPage.
-      await tapSettings(tester, find.byKey(const ValueKey('settings-playback-tab-1')));
+      // Direct Danmaku entry opens embedded ShieldPage cleanly.
+      await tester.binding.handlePopRoute();
+      await settleSettings(tester);
+      await tapSettings(tester, settingsCategory(SettingsCategory.danmaku));
       await tapSettings(tester, find.byKey(const ValueKey('danmaku-link-block')));
       expect(find.byType(ShieldPage), findsOneWidget);
     });
@@ -186,9 +185,8 @@ void main() {
       expect(h.settings.get(Settings.portraitRoomOverrides), isEmpty);
     });
 
-    testWidgets('audience subpage relocated to D2 Advanced; AudienceInfoPage uses SettingsGroup', (tester) async {
+    testWidgets('audience subpage in Entry 7 Platforms Basic; AudienceInfoPage uses SettingsGroup', (tester) async {
       final h = await pumpSettings(tester, height: 3600, arguments: 'platforms');
-      await expandSettingsAdvanced(tester, 'settings-advanced-sources');
       await tapSettings(tester, settingsRow('audience'));
       expectInOrder(tester, [
         settingsRow('audience_heat'),
@@ -215,7 +213,7 @@ void main() {
     testWidgets('dead kernel & redundant player_proxy_link removed; MT9655 gated to TV; MPV drivers in Advanced', (
       tester,
     ) async {
-      final h = await pumpSettings(tester, height: 2400, arguments: 'playerKernel');
+      final h = await pumpSettings(tester, height: 4200, arguments: 'playerKernel');
       expect(settingsRow('kernel'), findsNothing, reason: 'dead KernelTile removed (ST-135)');
       expect(settingsRow('player_proxy_link'), findsNothing, reason: 'redundant proxy redirect removed (ST-146)');
       expect(settingsRow('tv_native_surface_view'), findsNothing, reason: 'MT9655 gated strictly to TV (ST-144)');
@@ -224,7 +222,7 @@ void main() {
       expectInOrder(tester, [settingsRow('hardware_decoding'), settingsRow('compat_mode'), settingsRow('hard_stop')]);
       // MPV low-level drivers collapsed in Advanced.
       expect(settingsRow('custom_output'), findsNothing);
-      await expandSettingsAdvanced(tester, 'settings-advanced-kernel');
+      await expandSettingsAdvanced(tester, 'settings-advanced-playback');
       expectInOrder(tester, [
         settingsRow('custom_output'),
         settingsRow('video_output'),
@@ -263,7 +261,7 @@ void main() {
           await s.set(Settings.useHardStopOnExit, true);
         },
       );
-      await expandSettingsAdvanced(tester, 'settings-advanced-kernel');
+      await expandSettingsAdvanced(tester, 'settings-advanced-playback');
       await tapSettings(tester, settingsRow('hardware_decoder'));
       expect(find.byKey(const ValueKey('settings-mpv-decoder')), findsOneWidget);
       await tapSettings(tester, find.byKey(const ValueKey('settings-mpv-option-mediacodec')));

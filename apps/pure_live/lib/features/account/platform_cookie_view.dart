@@ -16,6 +16,7 @@ import 'package:pure_live/features/account/platform_web_login.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/settings/settings_content_navigation.dart';
 
 /// The cookie page of one platform (3.x `HuyaCookiePage`, `DouyinCookiePage`,
 /// `KuaishouCookiePage`, `TwitchCookiePage`, `YyCookiePage`,
@@ -250,7 +251,7 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
   /// card show the login stored then.
   Future<void> _addAccount() async {
     final before = _actions.cookieOf(_id);
-    await AppNavigator.toNamed<Object?>(RoutePath.kBiliBiliQRLogin);
+    await openSettingsDestination<Object?>(context, RoutePath.kBiliBiliQRLogin);
     if (mounted && _actions.cookieOf(_id) != before) await _reloadStored();
   }
 

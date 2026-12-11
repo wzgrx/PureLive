@@ -127,19 +127,27 @@ extension _LivePlayPagePanels on _LivePlayPageState {
       dragToClose: portrait,
     ),
     // A07.23 / v6.0 Sheet 16: unified 4-group room menu with inline
-    // aspect-ratio & orientation controls.
-    RoomPanelKind.menu => RoomMenuPanel(
-      key: const ValueKey('panel-menu'),
-      controller: controller,
-      onBars: menuEntriesOnBars(
-        landscape: !portrait,
-        cast: castSupported(_platform.platform) && MediaQuery.sizeOf(context).width >= 1024,
-      ),
-      onClose: _panels.close,
-      dragToClose: portrait,
-      recordInMenu: _compactPortraitChrome,
-      orientation: _platform.mobile ? _orientation : null,
-    ),
+    // aspect-ratio & orientation controls, exposing every control omitted from
+    // the active fullscreen bars (AudioOnly, Refresh, DanmakuSettings, PiP).
+    RoomPanelKind.menu => () {
+      final wideTopBar = MediaQuery.sizeOf(context).width >= 1024;
+      final iptv = controller.site.id == SiteIds.iptv;
+      final canPip = _mini != null && _mini!.supportedNow != false && _platform.platform != TargetPlatform.fuchsia;
+      return RoomMenuPanel(
+        key: const ValueKey('panel-menu'),
+        controller: controller,
+        onBars: menuEntriesOnBars(landscape: !portrait, cast: castSupported(_platform.platform) && wideTopBar),
+        onClose: _panels.close,
+        dragToClose: portrait,
+        recordInMenu: portrait && _compactPortraitChrome,
+        audioOnlyInMenu: portrait || (!wideTopBar && iptv),
+        refreshInMenu: portrait,
+        danmakuSettingsInMenu: portrait,
+        pipInMenu: !portrait && !wideTopBar && canPip,
+        onPip: () => unawaited(_mini?.enter(context)),
+        orientation: _platform.mobile ? _orientation : null,
+      );
+    }(),
     // v6.0 Sheet 13 Forms C & D: unified Forced-Dark quality & line drawer.
     RoomPanelKind.qualityLine => RoomQualityLinePanel(
       key: const ValueKey('panel-quality-line'),

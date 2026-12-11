@@ -10,7 +10,8 @@ import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/in_app_web.dart';
 
-export 'package:pure_live/features/account/account_summary_card.dart' show PlatformAccountsSummaryCard;
+export 'package:pure_live/features/account/account_summary_card.dart'
+    show PlatformAccountsStatusPill, PlatformAccountsSummaryCard;
 
 /// Accounts, the Bilibili login and the platform cookies (3.x
 /// `lib/modules/account`).

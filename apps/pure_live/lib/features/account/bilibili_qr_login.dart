@@ -13,6 +13,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/in_app_web.dart';
+import 'package:pure_live/shared/settings/settings_content_navigation.dart';
 
 /// Where the QR login is.
 enum BilibiliQrPhase {
@@ -263,7 +264,9 @@ class _BilibiliQrLoginViewState extends ConsumerState<BilibiliQrLoginView> {
                 selected: BilibiliLoginMode.qr,
                 onChanged: (mode) {
                   if (mode == BilibiliLoginMode.cookie) {
-                    unawaited(AppNavigator.toNamed<void>(RoutePath.kSettingsAccount, arguments: SiteIds.bilibili));
+                    unawaited(
+                      openSettingsDestination<void>(context, RoutePath.kSettingsAccount, arguments: SiteIds.bilibili),
+                    );
                   }
                 },
               ),
@@ -307,8 +310,9 @@ class _BilibiliQrLoginViewState extends ConsumerState<BilibiliQrLoginView> {
                 ),
               TextButton.icon(
                 key: const ValueKey('bilibili-qr-paste-cookie'),
-                onPressed: () =>
-                    unawaited(AppNavigator.toNamed<void>(RoutePath.kSettingsAccount, arguments: SiteIds.bilibili)),
+                onPressed: () => unawaited(
+                  openSettingsDestination<void>(context, RoutePath.kSettingsAccount, arguments: SiteIds.bilibili),
+                ),
                 icon: const Icon(AppIcons.pasteText, size: 18),
                 label: Text(i18n('account_paste_cookie')),
               ),
