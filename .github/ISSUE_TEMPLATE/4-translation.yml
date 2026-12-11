@@ -44,8 +44,8 @@ body:
     id: version
     attributes:
       label: 应用版本 / App version
-      description: 设置 → 关于 / Settings → About
-      placeholder: 5.4.4（5108）
+      description: 设置 → 关于与更新（仅限 6.0+ 最新版）/ Settings → About
+      placeholder: 6.0.0（6000）
     validations:
       required: true
   - type: textarea

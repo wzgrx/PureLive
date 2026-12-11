@@ -1,12 +1,12 @@
-# 不接受空白 issue：所有反馈都走下面的表单，见 CONTRIBUTING.md。
+# 不接受空白 issue，亦不接受纯想法功能需求 issue；仅受理 6.0 最新版（带版本号与日志）Bug 反馈。
 blank_issues_enabled: false
 contact_links:
-  - name: 下载最新版本 / Latest release
-    url: https://github.com/wzgrx/PureLive/releases/latest
-    about: 提交前先更新到最新版本，很多问题已经修好了。Please update first.
-  - name: 功能说明和常见问题 / Features and FAQ
-    url: https://github.com/wzgrx/PureLive#功能详解
-    about: 先看看功能是不是已经有了、在哪里设置。
+  - name: 新功能需求 / UI 改动说明（不接受纯想法 Issue，需自行使用 AI 提交完整 PR）
+    url: https://github.com/wzgrx/PureLive/blob/master/MAINTENANCE.md
+    about: 功能/UI 类更新一般一个月以上才考虑。需要新功能请使用 Opus 5.5 high 或更高规格 AI 模型自行完成 UI 设计与代码实现后提交可审查 PR，点击查看完整规范。
+  - name: 下载 6.0 最新版本 / Latest v6.0 Release
+    url: https://github.com/wzgrx/PureLive/releases
+    about: 仅处理基于 6.0 最新版本的 Bug 反馈，提交前请先升级到 6.0 最新版并准备运行日志。
   - name: 安全漏洞（不要公开提交）/ Security vulnerability
     url: https://github.com/wzgrx/PureLive/security/advisories/new
     about: Cookie 泄露、更新通道被劫持这类问题请私下报告，见 SECURITY.md。
