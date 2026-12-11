@@ -7,43 +7,58 @@
 <p align="center"><a href="README.md">简体中文</a> · <b>English</b></p>
 
 <p align="center">
-  34 live-streaming platforms and IPTV in one app.<br>
-  Danmaku (bullet chat), recording, multiview, floating window and background play. No sign-up, no ads, free and open source.
+  34 live-streaming platforms and IPTV in one cross-platform player.<br>
+  Danmaku, recording, multiview, floating windows and background play for Android, Android TV, Windows, Linux, macOS and iOS. Free, open source, no sign-up, no ads.
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/wzgrx/PureLive?label=release&color=2e6fe0"></a>
+  <a href="https://github.com/wzgrx/PureLive/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/wzgrx/PureLive?include_prereleases&label=release&color=2e6fe0"></a>
   <a href="https://github.com/wzgrx/PureLive/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/wzgrx/PureLive/total?label=downloads&color=2e6fe0"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/wzgrx/PureLive?label=license&color=555"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>Download 5.7.4</b></a>
-  &nbsp;·&nbsp; <a href="docs/Y-发布和运营/Y03-发布说明和README/releases/5.7.3.md">Release notes (Chinese)</a>
+  <a href="https://github.com/wzgrx/PureLive/releases/tag/v6.0.0%2B6000"><b>Download v6.0.0 (Build 6000 · Pre-release)</b></a>
+  &nbsp;·&nbsp; <a href="https://github.com/wzgrx/PureLive/releases">All Releases</a>
+  &nbsp;·&nbsp; <a href="https://github.com/wzgrx/PureLive/issues/353">Notice</a>
   &nbsp;·&nbsp; <a href="#features">Features</a>
   &nbsp;·&nbsp; <a href="#supported-platforms">Platforms</a>
   &nbsp;·&nbsp; <a href="#building-from-source">Build</a>
-  &nbsp;·&nbsp; <a href="#roadmap">Roadmap</a>
 </p>
 
 ---
 
 ## Maintenance notice (2026-12-11 · Effective from v6.0)
 
-> **Please read before opening an issue or PR:**
-> 1. **Bug reports (latest v6.0+ only, version + logs required)**: Maintenance is now focused primarily on **stability and bug fixes**. Only bug reports based on the [latest v6.0+ release](https://github.com/wzgrx/PureLive/releases) are accepted, and **both the exact app version and logs are mandatory** — reports without version or logs will be closed without processing.
-> 2. **Feature requests & UI changes**: Because excessive conflicting feature requests previously made the codebase hard to maintain, feature/UI updates are considered on a **1+ month** cadence at earliest.
+> **Please read before opening an issue or PR (pinned at [Issue #353](https://github.com/wzgrx/PureLive/issues/353)):**
+> 1. **Bug reports (latest v6.0+ only, version + logs required)**: Maintenance is now focused primarily on **stability and bug fixes**. Only bug reports reproduced on the [latest v6.0+ release](https://github.com/wzgrx/PureLive/releases) are accepted, and **both the exact app version (`Settings → About & Updates`) and logs (`Settings → General & Network → Advanced Diagnostics → Logs`) are mandatory** — reports without version or logs will be closed without processing. Legacy pre-6.0 issues have been cleared.
+> 2. **Feature requests & UI changes**: Because excessive conflicting feature requests previously made maintenance unsustainable, feature/UI updates are considered on a **1+ month** cadence at earliest, and idea-only feature issues are no longer accepted.
 > 3. **New features require a complete, reviewable AI-authored PR**:
->    - Complete both UI design and code implementation yourself and submit a reviewable PR for maintainer review.
+>    - Complete both UI design and full code implementation yourself and submit a reviewable PR for maintainer review.
 >    - Both UI design and code implementation must use **Opus 5.5 high or higher**, declaring the exact model, version, reasoning effort, and usage.
 >    - Include UI design notes, before/after screenshots, and layout/state verification for any UI change (or state no UI change).
->    - Provide full code, regression tests, full gate output, real-platform verification, default settings, upgrade compatibility, and maintenance cost notes.
->    - Idea-only requests, mockups, or half-finished work are not accepted; model declarations do not substitute for quality review and do not guarantee scheduling or merge.
+>    - Provide full code, regression tests, full gate results (`bash tools/gate/gate.sh --all`), real-platform verification, default settings, upgrade compatibility, and maintenance cost notes.
+>    - Idea-only requests, mockups, or partial work are not accepted; model declarations do not substitute for quality acceptance and do not guarantee scheduling or merge.
 >    - The model requirement applies to new-feature PRs; bug fixes, stability fixes, and docs follow standard [CONTRIBUTING.md](CONTRIBUTING.md) rules.
 >
 > See [MAINTENANCE.md](MAINTENANCE.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Pure Live (纯粹直播) is a third-party live-stream aggregator. It brings Chinese platforms such as Bilibili, Douyu, Huya, Douyin and Kuaishou together with international ones such as Twitch, YouTube and SOOP, plus the IPTV channels you import yourself. Follows, danmaku, recording and multiview all live in one place, so you don't need a separate app for every platform.
+---
+
+## About Pure Live & the v6.0 Progressive UI Overhaul
+
+Pure Live aggregates 34 domestic and international live-streaming platforms plus custom IPTV playlists into one native client powered by `mpv` and SQLite.
+
+**v6.0.0 (Pre-release)** preserves 100% of 5.x playback, danmaku, recording, backup and upgrade compatibility while delivering a 4-wave progressive UI redesign across **Phone, Tablet, Desktop, and Android TV**:
+
+- **Unified Design System**: Light Paper, Dark Theater, and OLED Pure Black surface tiers, single Remix linear icon family, and 3 canonical containers (`AppAnchoredMenu`, `AppDrawerPanel`, `AppModalDialog`).
+- **100% Forced-Dark Fullscreen & 5 Room Layouts**: Every fullscreen drawer, picker, and dialog stays Forced-Dark over video even in Light mode; integrated 42px desktop titlebar & zero-sliver 360px wide theater; merged single Quality/Line pill by default (with an optional Desktop split toggle in Settings); Douyin Portrait-FS restores top-right PiP and pins Display Mode (`完整画面 / 沉浸背景`) beside Exit Fullscreen with zero horizontal scroll.
+- **2-Tab Chat + 3-Tab Danmaku & Shield + Mini/MultiView Polish**: 84 danmaku & filter controls organized into 3 clean tabs with live Noto CJK preview; refined 3-tier mobile floating window & 1px-rimmed desktop mini window; outer anti-aliased MultiView circular overlay ring & 2-tab live-preview overlay sheet.
+- **4-Group × 12-Entry Settings + 100% Universal Search**: 4 structured groups covering 12 direct entries (248px zero-scroll desktop rail + 820px centered detail track), 260+ searchable settings with breadcrumbs, rebuilt 3×3 LAN playback remote, and WebDAV drawer.
+- **Android TV 10-Foot Suite**: Unified `960×540` scale, global 5% overscan safe area, `#F1F3F9` 3px focus ring, 380dp Forced-Dark remote drawers, and 6 curated native TV settings categories.
+
+<details>
+<summary>Version history archive (5.0 – 5.9)</summary>
 
 **5.0 was the first release for every platform.** Since 4.0 the network layer, platform adapters, danmaku, playback, recording, storage and every screen have been rewritten (features are based on 3.x, playback is mpv only). 5.0 ships **Android phones and tablets, Android TV, Windows and Linux** from one codebase and one design. You can install over 3.x and 4.x and keep your follows, settings and history.
 
@@ -129,231 +144,93 @@ Pure Live (纯粹直播) is a third-party live-stream aggregator. It brings Chin
 
 5.8.0 adds room tools, batch presets, disk-backed session rewind, five public video catalogs and four TV views, and improves pasted links and six contributions. See [release notes and verification limits](docs/Y-发布和运营/Y03-发布说明和README/releases/5.8.0.md).
 
+</details>
+
 ## Highlights
 
 <table>
   <tr>
     <td width="33%" valign="top">
-      <b>34 platforms plus IPTV</b><br>
-      18 Chinese and 16 international platforms, plus IPTV channels and EPGs you import, with one follow list, one search and one room design.
+      <b>34 Platforms + IPTV</b><br>
+      18 Chinese platforms, 16 international platforms, plus custom IPTV playlists and EPG schedules in one unified app.
     </td>
     <td width="33%" valign="top">
-      <b>A redesigned room</b><br>
-      Separate layouts for portrait, landscape fullscreen, vertical streams and tablets; loading, offline, restricted and dropped streams all say why and what to do next.
+      <b>v6.0 Forced-Dark Theater</b><br>
+      5 tailored room layouts (Portrait, Portrait-FS, Landscape Split, True Landscape-FS, Desktop Wide), 100% Forced-Dark overlays, and merged Quality/Line pill.
     </td>
     <td width="33%" valign="top">
-      <b>Danmaku on 28 platforms</b><br>
-      Up from 8 in 3.x. Flying danmaku is timed, so it moves at the same speed on 60 to 144 Hz screens, and shows emote images.
+      <b>Danmaku on 28 Platforms</b><br>
+      Time-based velocity across 60–144Hz displays, emote pictures, SuperChat history, and a 3-tab appearance/regex-filter/starred-user drawer.
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <b>Recording</b><br>
-      One tap, or automatically when a streamer goes live. Segmented recording merged into MP4, optionally with danmaku; follow progress or stop from the recording centre or the notification.
+      <b>Reliable Recording</b><br>
+      One-tap or auto-record on live start, segmented FFmpeg capture merged to MP4 with `.xml` danmaku, plus storage cap and tray/notification controls.
     </td>
     <td valign="top">
-      <b>Multiview</b><br>
-      Four layouts to watch several streams at once; tap a tile to switch audio, and set quality, line and volume per tile.
+      <b>Multiview &amp; Circular Overlay</b><br>
+      Multi-grid and picture-in-picture circular overlay layouts with per-cell quality/line/volume and a 2-tab live-preview configuration sheet.
     </td>
     <td valign="top">
-      <b>Floating window, PiP, background play</b><br>
-      One mini window inside the app and over other apps: move it anywhere, tuck it into a side, resize it steplessly; or use system picture-in-picture; background play with a media notification, audio-only mode and a sleep timer.
+      <b>Floating, Mini &amp; PiP Windows</b><br>
+      In-app &amp; cross-app floating windows, 1px-rimmed always-on-top desktop mini window, native Android/iOS PiP, audio-only and sleep timer.
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <b>Smooth</b><br>
-      mpv for playback; damped overscroll, spring page transitions and a liquid-glass bottom bar; data in SQLite, written row by row.
+      <b>4×12 Settings &amp; 100% Search</b><br>
+      12 direct top-level entries across 4 groups, 260+ searchable items, built-in platform accounts, WebDAV, LAN sync, and 3×3 playback remote.
     </td>
     <td valign="top">
-      <b>Your data stays yours</b><br>
-      No account, no ads, no analytics. When you do sign in, it's on the platform's own page inside the app; cookies and passwords are encrypted with the system keystore. Backup, WebDAV and LAN sync are up to you.
+      <b>Android TV 10-Foot Experience</b><br>
+      Live, Video, Music, and Wallpaper modes with 5% overscan protection, `#F1F3F9` focus rings, and 6 native TV settings categories.
     </td>
     <td valign="top">
-      <b>Seamless upgrade from 3.x</b><br>
-      Just install over it: the first launch imports follows, settings, history, groups, blocked words, cookies, recording tasks and IPTV lists.
+      <b>Private &amp; Seamless Upgrade</b><br>
+      No account required, no ads, no analytics; OS keystore encryption for cookies; direct in-place upgrade from 3.x / 4.x / 5.x.
     </td>
   </tr>
 </table>
 
-## Screenshots
+## Screenshots (v6.0.0+6000)
 
-> All screenshots are of 5.3.0 on a Xiaomi phone (Android), with the interface in Chinese. Avatars, covers, titles and danmaku are from rooms that were live at the time.
-
-### Home, categories and search
+> Mobile captures taken on real Android 17 hardware (Redmi); Desktop, Multiview, and Android TV captures rendered from the same v6.0.0+6000 build.
 
 <table>
   <tr>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/home-follow.jpg" width="240" alt="Follows"><br><sub>Follows: live, replay and offline groups, filtered by platform; the bottom bar is liquid glass</sub></td>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/popular.jpg" width="240" alt="Popular"><br><sub>Popular: recommendations per platform, swipe to switch</sub></td>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/popular-dark.jpg" width="240" alt="Dark mode"><br><sub>Dark mode: the same interface in dark colours</sub></td>
+    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/v6/phone-home.jpg" width="230" alt="Home"><br><sub>Home Favorites &amp; frosted nav</sub></td>
+    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/v6/phone-room.jpg" width="230" alt="Portrait Room"><br><sub>Portrait Room: merged quality pill &amp; 2-tab chat</sub></td>
+    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/v6/phone-douyin-fs.jpg" width="230" alt="Douyin Portrait-FS"><br><sub>Portrait-FS: top-right PiP &amp; pinned display mode</sub></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/areas.jpg" width="240" alt="Categories"><br><sub>Categories: browse by platform and group, follow a category</sub></td>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/search.jpg" width="240" alt="Search"><br><sub>Search: every platform and IPTV at once, results labelled by platform</sub></td>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/settings.jpg" width="240" alt="Settings"><br><sub>Settings: five groups, searchable by name</sub></td>
+    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/v6/phone-settings.jpg" width="230" alt="4x12 Settings"><br><sub>4-Group × 12-Entry Settings + Search</sub></td>
+    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/v6/phone-popular.jpg" width="230" alt="Popular"><br><sub>Popular 2-col grid</sub></td>
+    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/v6/phone-search.jpg" width="230" alt="Search"><br><sub>2-Layer Global Search</sub></td>
   </tr>
 </table>
 
-### Live room
-
 <table>
   <tr>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/room-portrait.jpg" width="240" alt="Portrait room"><br><sub>Portrait: video, info row, quality and line, danmaku list</sub></td>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/room-dark.jpg" width="240" alt="Dark room"><br><sub>Dark mode: danmaku list and local danmaku input</sub></td>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/danmaku-settings.jpg" width="240" alt="Danmaku settings"><br><sub>Danmaku settings: presets, display area and style, applied instantly</sub></td>
+    <td align="center" width="50%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/v6/desktop-room.jpg" width="420" alt="Desktop Room"><br><sub>Desktop Wide Theater (42px bar &amp; 360px chat)</sub></td>
+    <td align="center" width="50%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/v6/desktop-settings.jpg" width="420" alt="Desktop Settings"><br><sub>Desktop Settings (248px 4×12 rail + 820px track)</sub></td>
   </tr>
   <tr>
-    <td align="center" colspan="3"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/room-landscape.jpg" width="760" alt="Landscape fullscreen"><br><sub>Landscape fullscreen: flying danmaku, clock and battery, lock, local danmaku, quality and line</sub></td>
-  </tr>
-</table>
-
-### Multiview, recording and official sign-in
-
-<table>
-  <tr>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/multiview.jpg" width="240" alt="Multiview"><br><sub>Multiview: 2×2 layout, tap a tile to switch audio or change channel</sub></td>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/record-panel.jpg" width="240" alt="Recording panel"><br><sub>Recording panel in the room: time, size, bitrate</sub></td>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/recorder.jpg" width="240" alt="Recording centre"><br><sub>Recording centre: filter by state, stop any time</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/accounts.jpg" width="240" alt="Platform accounts"><br><sub>Platform accounts: Chinese and international platforms</sub></td>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/official-login.jpg" width="240" alt="Douyu account"><br><sub>The “sign in with Douyu” button on the account page</sub></td>
-    <td align="center" width="33%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/official-login-page.jpg" width="240" alt="Douyu sign-in page"><br><sub>The platform's own sign-in page, saved automatically once signed in</sub></td>
-  </tr>
-</table>
-
-### TV interface
-
-<table>
-  <tr>
-    <td align="center" colspan="3"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/tv-home.jpg" width="760" alt="TV interface"><br><sub>TV interface: remote-control navigation, side rail, follows filtered by platform</sub></td>
+    <td align="center" width="50%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/v6/multiview-fs.jpg" width="420" alt="Multiview"><br><sub>Forced-Dark Multiview Fullscreen</sub></td>
+    <td align="center" width="50%"><img src="docs/Y-发布和运营/Y03-发布说明和README/readme/v6/tv-home.jpg" width="420" alt="Android TV"><br><sub>Android TV 1080p (5% overscan &amp; #F1F3F9 ring)</sub></td>
   </tr>
 </table>
 
 ## Features
 
-### Watching
-
-- **Three entry points**: Follows, Popular (recommendations per platform) and Categories; choose which platforms show, their order and the default one.
-- **Quality and line**: separate default quality for Wi-Fi and mobile data. Switching quality or line keeps the old picture playing until the new one is ready. If the platform delivers lower quality than you picked, the app tells you.
-- **Auto recovery**: reconnects after a dropped stream, refreshing the URL, switching lines or falling back to software decoding as needed; suggests another line if nothing shows after 8 seconds.
-- **Clear states**: offline, banned, replay, sign-in required, paid, region-locked and interrupted each come with an explanation and a button. Offline rooms are checked every 60 seconds and start playing when the stream goes live.
-- **Gestures**: tap for controls, double-tap for fullscreen; swipe the left half for brightness, the right half for volume; lock in fullscreen, with clock and battery in the top bar.
-- **Vertical streams**: taller video, a three-step panel in portrait fullscreen, swipe up to bring the danmaku back; orientation is remembered per room.
-- **More**: audio-only, auto sleep (audio-only on entry and a timer), sleep timer, per-room volume, a volume boost (a few dB for streams quieter than the platform app), aspect ratio, keep screen on (optional), DLNA casting, copy stream URL, share room, open in the platform's app or browser; keyboard shortcuts (Space, arrows, R, F, Esc).
-
-### Danmaku
-
-- **28 platforms** with danmaku. The list follows new messages and shows how many arrived while you scrolled up; names and messages are separate, names can be hidden, font size and line spacing are adjustable. Super chats get their own tab on 11 platforms, priced in the platform's unit and removed when they expire.
-- **Gifts**: one style for every platform with image, count and value; combos merge into one line; show only valuable gifts, convert value to CNY, or let gifts fly across the video.
-- **Flying danmaku**: display area, margins, opacity, speed, size, weight, outline, font and frame rate are all adjustable, plus a text-only mode; three presets and your own.
-- **Emotes**: on platforms that have them, emote images appear in the list and in flying danmaku.
-- **Filtering**: blocked keywords (regex supported), blocked users, emote-only and overlong messages, merged duplicates, similar-message filtering, and suspected bot filtering on Douyu.
-- **Tap a message**: long-press one in the list, or tap / long-press a flying one (enable in danmaku settings) to copy it, block the user or block a keyword; danmaku pauses while the panel is open.
-- **Matches your screen**: speed is time-based, the same on 60, 90, 120 and 144 Hz screens; danmaku pauses with the video.
-
-### Local interaction
-
-Send danmaku only you can see, send local gifts and watch their effects, with coins, levels and titles; watching and daily check-ins level you up, quick phrases send with one tap, the log can be reviewed, and your messages come back when you re-enter a room. Profile, coins and log stay on the device and are never sent to any platform.
-
-### Recording
-
-- **Start**: “record now” in the room, or “record when live”: starts when the streamer goes live and stops when they go offline. Choose the quality and optionally save danmaku as a matching `.xml` file (PotPlayer and others can load it).
-- **Reliable**: FFmpeg segmented recording merged into one MP4 with progress; reconnects with back-off without losing what was recorded; tasks resume after an app restart.
-- **Recording centre**: All, Recording, Waiting, Saved and Failed filters with counts; play, open the folder or record again; failures show the full reason.
-- **Notification**: an ongoing notification with streamer and time, “stop recording” and a link to the recording centre; if the system stops it, you're told and the recording is still saved.
-- **Storage**: pick the folder and an optional size limit; the oldest recordings are deleted when it's exceeded.
-
-### Follows and live status
-
-- Follows are grouped into live, replay and offline, filterable by platform and by your own tags.
-- Live status is checked at launch, then periodically and when returning to the foreground; tap “Follows” again to refresh. Concurrency is capped and slow rooms time out, so the list never hangs.
-- With live alerts on, you get a notification when a followed streamer goes live; tap it to enter the room. Alerts can be limited to selected streamers. On Android the system lets the app check about every 15 minutes even after it's been killed (allow autostart on Xiaomi/Redmi).
-- To record automatically, turn on “record when live” in the room's recording panel.
-
-### Search and categories
-
-- Search every platform at once or just one; include offline rooms, sort four ways, search rooms or streamers.
-- Paste a room link into search to open it; a copied share code prompts you when you return to the app (can be turned off). Sharing a room link to Pure Live from another app opens it directly.
-- The search scope is adjustable (e.g. Chinese platforms only). When some platforms fail you can retry or use web search: the platform's page opens in the in-app browser and recognised rooms can be opened.
-- Categories by platform and group; followed categories have their own list.
-
-### Multiview
-
-1×1, 1×2, 2×2 and 1+3 layouts, up to 4 tiles on phones. Tap a tile to switch audio or mute all; each tile has its own volume, quality and line, small tiles save data automatically; pick channels from follows, history or search; every tile has danmaku; immersive and fullscreen modes.
-
-### IPTV
-
-- Import M3U and TXT playlists from a URL or a file, and XML, GZ or JSON EPGs; sync on an interval or manually.
-- Custom User-Agent and per-channel headers.
-- Programme guide in the room; tap a catch-up programme to replay it and return to live any time.
-- Share an M3U file from another app, or “open with” Pure Live, to import it.
-
-### TV interface
-
-- The same APK as the phone; on a TV it starts in a remote-control interface. The mode button at the top of the rail switches between Live, Video and Music.
-- **Live**: follows, popular (with an all-platforms panel), categories and followed categories, search (rooms or streamers, offline rooms, sorting, type on your phone), history, link playback, IPTV; channel switching, room list and playback settings in the room.
-- **Video** (Bilibili VOD, sign-in required): home, categories, movies and series, mine, search, details, anime, uploader pages; the player has danmaku, subtitles, episodes and comments.
-- **Music**: playlists (importable from NetEase Cloud Music, Kugou and QQ Music), recommendations, search; the player has scrolling lyrics and a queue, keeps playing when you leave and can be controlled from the notification.
-- **Wallpapers**: solid colours, gradients, Bing and Wallhaven images, random, video; adjustable dim and blur.
-- **Settings**: a TV-style settings directory; rail entries can be reordered, hidden and given icons; scan a QR code to enter cookies or addresses or view logs on your phone.
-
-### Floating window and picture-in-picture
-
-- **Mini window**: the room's mini window button (or leaving a room with "mini window when leaving the room" on) shrinks the video into a floating window; "back to the room" carries on without reloading. Drag it up to the status bar or down to the gesture bar, it slides to the nearer side; fling it into a side to tuck it away while it keeps playing; resize it steplessly with the bottom-right grip or two fingers; its place and size are kept across restarts. Separate danmaku settings.
-- **Over other apps**: with "Display over other apps" allowed, leaving the app keeps the same window on top of other apps, working as it does in the app.
-- **System PiP**: with "use system picture-in-picture instead" on, the mini window button and leaving the app use the system's picture-in-picture with play/pause buttons. If the system has disabled PiP for the app, it explains why and opens the right settings page.
-
-### Background play
-
-With background play on, audio continues after you leave the app, with a notification showing title, streamer, cover and pause/stop buttons. The first time, the app explains and then asks for notification permission and to ignore battery optimisation. With it off, playback pauses about 1.5 s after you leave and resumes when you return.
-
-### Backup, WebDAV and device sync
-
-- **Local backup**: full backup (settings, follows, history, groups, blocked words, search history; not account cookies or the WebDAV password) or follows only; preview the changes before restoring. Backups exported by 3.x can be restored too.
-- **WebDAV**: back up to your own WebDAV server (e.g. Nutstore), Basic and Digest auth; browse, upload, restore and delete.
-- **Device sync**: pair two devices on the same LAN with a QR code and send or receive configuration, choosing what to sync; 3.x devices are discovered too. Syncing account cookies must be turned on manually and is only recommended between trusted devices.
-
-### Accounts
-
-- Bilibili: QR code, web (SMS) sign-in or cookie; remember several accounts and switch with one tap.
-- Douyu (auto-renewed), Huya, Douyin, Kuaishou, YY, NetEase CC, Twitch and SOOP: open the platform's own sign-in page in the app (QR code, SMS or password); the login is saved automatically. Cookies can still be entered by hand.
-- Signing in can unlock higher quality and rooms that require it (per the platform's rules). It's optional; everything else works without it.
-
-### Appearance
-
-Theme mode (system, light, dark), pure black, theme colour and dynamic colour; a liquid-glass bottom bar on the home screen (edge refraction, the selected item is a glass drop you can hold and drag; can be turned off); damped overscroll on every list and pager and spring page transitions; five font sizes and downloadable fonts; 85 loading animations; which details room cards show and their spacing; which bottom-bar pages show and their order; 15 interface languages (Simplified and Traditional Chinese, English, Japanese, Korean and more; it follows the system until you pick one). Settings are split into Interface, Sources, Playback, General & network and Data, and searchable by name.
-
-### Privacy
-
-- **No data collection**: no account needed; the project collects no data, has no ads, analytics, crash reporting or cloud services (the Google-based cloud account of 3.x is gone). Logs stay on the device and only leave it when you export them in Settings → Log Management.
-- **Account data**: follows, history and settings stay on the device. Account cookies and the WebDAV password are encrypted: Android Keystore on Android, per-user DPAPI on Windows. Neither local nor WebDAV backups include them; device sync doesn't either unless you turn on “sync account cookies”. Cookies, tokens, passwords and signatures are stripped from logs.
-- **Where the app connects**:
-  - The platforms you watch: pages, danmaku, images and streams.
-  - Addresses you enter yourself: IPTV playlists and EPGs, WebDAV servers, proxies. Device sync and casting stay on the LAN.
-  - GitHub and third-party mirrors: update checks, installer downloads, fonts and Huya's player config are requested from GitHub and a dozen public mirrors (e.g. gh-proxy, kkgithub, jsDelivr) at once, using whichever answers first. Those mirrors are run by third parties and can see your IP and the file requested. With “use the official GitHub update source” on, update checks and installer downloads only contact GitHub (fonts and the Huya config still use mirrors); the automatic update check at launch can be turned off.
-  - The project has no server of its own.
-- **Proxy**: the app proxy (platform requests, danmaku, images) and the playback proxy (streams) are set separately.
-- **Platform samples in the repository**: recorded API samples are only used by automated tests and are scrubbed before commit (client addresses become the documentation range `203.0.113.x`; visitor IDs, device IDs, tokens and cookies become synthetic values of the same shape; no real accounts). The gate's fixture privacy check scans every sample, including Base64, integer forms and danmaku frames, and rejects any address outside the documentation and private ranges.
+- **Watching & Room Controls**: 5 responsive layouts (Portrait, Portrait-FS, Landscape Split, True Landscape-FS, Desktop/iPad Wide), 100% Forced-Dark fullscreen panels, merged Quality/Line pill (optional Desktop split toggle), automatic reconnection, audio-only, sleep timer, per-room volume gain, DLNA casting, external player launch, and keyboard shortcuts.
+- **Danmaku & Local Interaction**: 28 danmaku platforms, 11 SuperChat platforms, emote pictures, 3-tab Appearance / Filter & Starred / Advanced drawer, safe top-bar clearance, and local-only interaction effects.
+- **Recording, Multiview, Mini Windows & IPTV**: Segmented FFmpeg MP4 + `.xml` danmaku recording, grid & circular-overlay multiview, 3-tier mobile floating windows, 1px-rimmed desktop mini window, native system PiP, and multi-playlist IPTV with EPG & catchup.
+- **Settings, Accounts, Sync & TV**: 4-Group × 12-Entry Settings with 100% search coverage, official platform sign-in / Cookie storage, local backup + WebDAV + LAN sync + 3×3 LAN playback remote, and full 10-foot Android TV suite.
 
 ## Design and performance
 
-Since 4.0 every screen follows the same principles:
-
-- **Keep the 3.x habits**: entry points, gestures, shortcuts and settings remain and 3.x data still applies; every change to look or behaviour was compared and confirmed item by item.
-- **One way to do one thing**: one icon, one component and one wording per action; phones and tablets share components, screen size only decides placement.
-- **Every state covered**: loading, empty, error, restricted, offline, permission denied, in progress and done all explain the reason and the next step the same way.
-- **Follow the window**: layouts use the page's own available width and adapt to rotation, split screen and foldables; grid columns are computed from width.
-
-Performance:
-
-- **mpv only** (our own media_kit fork, libmpv 0.42.0; self-built Android/Linux/Apple playback uses FFmpeg 9.1, while the official Windows playback bundle carries its own FFmpeg Git snapshot; all recording bundles use FFmpeg 9.1); switching quality or line doesn't rebuild the player.
-- **Refresh rate**: the 3.x power-saving, balanced and performance modes remain; during playback the display rate is matched to the video frame rate, only when the switch is seamless.
-- **Danmaku**: layouts are cached as images, the frame rate is an integer fraction of the refresh rate, and the on-screen count is capped; outlines only, no blur shadows.
-- **Interface**: state changes rebuild only what uses them, lists are lazy, images are decoded at display size with a capped cache and downloaded on a separate isolate; no blur over video.
-- **Motion** (since 5.2): damped overscroll on lists and pagers, spring page transitions with gesture-following back navigation; the home bottom bar is liquid glass, with shader-based edge refraction and a draggable glass drop for the selected item, falling back to frosted glass where shaders aren't supported.
-- **Storage**: SQLite (drift), row-level writes in transactions, on a background isolate.
+Built on unified `packages/live_ui` v6.0 tokens (Light Paper / Dark Theater / OLED Pure Black + Forced-Dark Fullscreen), `libmpv 0.42.0` + FFmpeg 9.1 (switching quality/line without recreating the player), Picture-cached danmaku painting, lazy image decoding, and background-threaded SQLite (`drift`).
 
 ## Supported platforms
 
@@ -418,27 +295,20 @@ Platforms without danmaku either have no public chat API or require sign-in or s
 
 ## Download and install
 
-Download the package for your platform from [Releases](https://github.com/wzgrx/PureLive/releases/latest).
+Download packages from [Releases](https://github.com/wzgrx/PureLive/releases) (latest pre-release: **[v6.0.0+6000](https://github.com/wzgrx/PureLive/releases/tag/v6.0.0%2B6000)** with `SHA256SUMS.txt`):
 
-| Platform | Requirements | Package |
+| Platform | Requirement | Package |
 |---|---|---|
-| **Android phones and tablets** | Android 8.0+ | `…-android-arm64-v8a-release.apk` (almost every device; pick this if unsure); `armeabi-v7a` for old 32-bit devices, `x86_64` for emulators |
-| **Android TV and TV boxes** | Android 8.0+ | The same APK as the phone: it starts in the TV interface on a TV (switch in Settings → Appearance → Interface mode) |
-| **Windows** | Windows 10, 11 (64-bit) | `…-windows-x64-setup.exe` (installer) or `…-windows-x64-portable.zip` (portable, data in `UserData` next to the program) |
-| **Linux** | x86_64, GTK 3/OpenGL; glibc ≥ 2.38, GLIBCXX ≥ 3.4.32 | `…-linux-x64.tar.gz`: extract and run `pure_live`; the README.txt inside explains adding it to the app menu |
-| **macOS** | macOS 12+, Intel and Apple silicon | `…-macos-universal.dmg`: open it and drag PureLive into Applications. It is not signed by Apple: if macOS cannot verify the developer the first time, click “Open Anyway” in System Settings → Privacy & Security |
-| **iPhone, iPad** | iOS, iPadOS 15+ | `…-ios-unsigned.ipa` with AltStore or SideStore (signed with your own Apple ID; a free account renews every 7 days); `…-ios-trollstore.ipa` on devices with TrollStore (TrollStore also installs it on iOS 14 and earlier, but it will not open there: Flutter, the framework, needs iOS 15) |
+| **Android Phone / Tablet** | Android 8.0+ | `…-android-arm64-v8a-release.apk` (most devices), `armeabi-v7a`, `x86_64`, or `universal` |
+| **Android TV / Box** | Android 8.0+ | Same APK (auto-enters TV UI; also switchable in Settings → Appearance → UI Mode) |
+| **Windows** | Windows 10 / 11 (64-bit) | `…-windows-x64-setup.exe` or `…-windows-x64-portable.zip` |
+| **Linux** | x86_64, GTK 3, OpenGL, glibc ≥ 2.38 | `…-linux-x64.tar.gz` (extract and run `pure_live`) |
+| **macOS** | macOS 12+ (Intel & Apple Silicon) | `…-macos-universal.dmg` (unsigned Apple CI build) |
+| **iPhone / iPad** | iOS / iPadOS 15+ | `…-ios-unsigned.ipa` or `…-ios-trollstore.ipa` |
 
-Optional Linux guest website operations use WebKitGTK4.1 (Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-0`). The application and ordinary live playback remain usable without it, while website-only entries show an actionable capability message. A browser runtime does not remove platform, region or sign-in restrictions.
+### Upgrading from 3.x / 4.x / 5.x
 
-- If Android says “install unknown apps”, allow your browser or file manager in the settings it opens.
-- The Linux build has no in-app web sign-in (official sign-in, Bilibili web sign-in): enter a cookie, or sign in on a phone or Windows and bring the account over with device sync.
-
-### Upgrading from 3.x or 4.x
-
-- **Install over the old version, don't uninstall first**: uninstalling deletes your data. The Windows installer installs into the existing folder.
-- From 3.x, the first launch imports settings, follows (including followed categories), history, groups, blocked words, account cookies, WebDAV settings, recording tasks and IPTV lists. The import only reads 3.x files; it never changes or deletes them.
-- To be safe, make a full backup in 3.x's “Backup & restore” first; the new version can restore 3.x backups directly.
+Install directly over your existing version without uninstalling to preserve all follows, settings, cookies, recording tasks, and IPTV sources. Creating a local backup under `Settings → Backup & Sync` before testing pre-releases is recommended.
 
 ## Building from source
 
@@ -504,25 +374,21 @@ docs/                   Plans, module records, UI design and feature inventory (
 
 Plans and progress: [docs/PLAN.md](docs/PLAN.md); UI design: [docs/specs/UI.md](docs/specs/UI.md); feature inventory: [docs/inventory/FEATURES.md](docs/inventory/FEATURES.md) (all in Chinese).
 
-## Roadmap
+## Platform status (v6.0.0+6000 Pre-release)
 
-Feature requests and development are open under [D-092 / maintenance policy](MAINTENANCE.md). The table records shipped scope; further work depends on feasibility and validation.
-
-| Client | 5.7.4 (now) | Later |
+| Client | v6.0.0+6000 Status | Notes |
 |---|---|---|
-| **Android phones and tablets** | Stable: liquid-glass bottom bar, damped and spring motion, official sign-in for eight platforms, 15 interface languages | Keep up with platform changes |
-| **Android TV** | Stable: Live, Video (Bilibili VOD) and Music modes, wallpapers, TV-style settings, type on your phone via QR code | Verify and tune on more TVs |
-| **Windows** | Stable: custom title bar, tray, close behaviour, launch at startup, desktop floating window, rooms in new windows, official sign-in, KICK playback and chat | Sustained playback and installer upgrade verification |
-| **Linux** | Stable: the same desktop shell as Windows | Bug fixes and stability; sign-in requests subject to validation |
-| **macOS** | Beta: the Mac's title bar, menu bar and shortcuts, closing the window without quitting, menu bar icon; built on GitHub's macOS runners, not yet used on a real Mac | Bug fixes, stability and verification |
-| **iOS, iPadOS** | Beta: the Android interface, ⌘ shortcuts and their list on an iPad keyboard, sharing in from other apps, background and lock-screen playback; unsigned IPA and TrollStore IPA, only opened in the simulator | Bug fixes, stability and verification; feature requests subject to validation |
+| **Android Phone / Tablet** | Pre-release (verified on Android 17 hardware) | Full v6.0 UI, 4×12 settings, Douyin Portrait-FS & in-place upgrade verified |
+| **Android TV** | Pre-release (720p / 1080p regression verified) | 5% overscan, 380dp dark remote drawers, 6 native TV settings categories |
+| **Windows x64** | Pre-release (packaged & launch-smoked) | 42px integrated titlebar, tray recording dot, 1px mini window, portable + installer |
+| **Linux x64** | Pre-release (packaged & launch-smoked) | Shared desktop chrome & `tar.gz` bundle |
+| **macOS / iOS / iPadOS** | Pre-release (GitHub Apple CI) | Built via `apple.yml`; real Apple hardware bug reports (with version + logs) welcome |
 
 ## Feedback and contributing
 
-- Report in-scope bugs through one of the [issue forms](https://github.com/wzgrx/PureLive/issues/new/choose): bug report, platform broken, or translation (English is fine). Version, device and steps to reproduce are required; for playback, crash and platform problems attach the log exported from Settings → Log Management (set the level to Debug first).
-- What happens after you submit (labels, response times, bug scope and the feature freeze) is in [CONTRIBUTING.md](CONTRIBUTING.md) (Chinese).
-- Security issues (e.g. anything that could leak accounts or cookies): please don't open a public issue; see [SECURITY.md](SECURITY.md) and report privately via a GitHub [Security Advisory](https://github.com/wzgrx/PureLive/security/advisories/new), visible only to maintainers until fixed.
-- Pull requests are welcome; see section 6 of [CONTRIBUTING.md](CONTRIBUTING.md). Please make the gate pass first; code style is very_good_analysis, 120-character lines, and doc comments on public APIs.
+- **Bug reports (v6.0+ latest only, version & logs mandatory)**: Use [Bug report](https://github.com/wzgrx/PureLive/issues/new?template=1-bug.yml), [Platform broken](https://github.com/wzgrx/PureLive/issues/new?template=2-platform.yml), or [Translation](https://github.com/wzgrx/PureLive/issues/new?template=4-translation.yml). Reports without exact version or logs are closed without processing.
+- **New feature / UI PRs**: Idea-only requests are not accepted. Read [MAINTENANCE.md](MAINTENANCE.md) and [CONTRIBUTING.md](CONTRIBUTING.md), complete UI design & code using **Opus 5.5 high or higher** with full declarations, before/after screenshots, regression tests, `bash tools/gate/gate.sh --all`, and real-platform verification.
+- **Security**: Report privately via [Security Advisory](https://github.com/wzgrx/PureLive/security/advisories/new) (see [SECURITY.md](SECURITY.md)).
 
 ## License
 
