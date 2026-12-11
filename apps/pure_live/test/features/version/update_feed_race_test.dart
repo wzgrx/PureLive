@@ -30,7 +30,7 @@ final class _Http implements LiveHttp {
 bool _origin(LiveRequest request) => request.url.host == 'raw.githubusercontent.com';
 bool _mirror(LiveRequest request) => request.url.host == 'metadata-alt.invalid';
 List<Uri> _raceSources(String path) => [updateRepository.raw(path), Uri.https('metadata-alt.invalid', path)];
-Map<String, Object?> _version(String version, [int build = 6000]) => {'version': version, 'build_number': build};
+Map<String, Object?> _version(String version, [int build = 7000]) => {'version': version, 'build_number': build};
 
 void main() {
   test('issue310: startup checks use only official metadata for both persisted source preferences', () async {
@@ -88,14 +88,14 @@ void main() {
     for (final higherFirst in [false, true]) {
       final slower = Completer<Object?>();
       final http = _Http((request) async {
-        if (_origin(request)) return _version('9.0.0', higherFirst ? 6001 : 6000);
+        if (_origin(request)) return _version('9.0.0', higherFirst ? 7001 : 7000);
         if (_mirror(request)) return await slower.future;
         return null;
       });
       final pending = UpdateFeed(http, githubOrigin: false, sourceUrls: _raceSources).latest();
       await pumpEventQueue();
-      slower.complete(_version('9.0.0', higherFirst ? 6000 : 6001));
-      expect((await pending)?.buildNumber, 6001);
+      slower.complete(_version('9.0.0', higherFirst ? 7000 : 7001));
+      expect((await pending)?.buildNumber, 7001);
     }
   });
 

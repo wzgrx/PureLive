@@ -77,35 +77,74 @@ void main() {
     expect(find.byType(StretchingOverscrollIndicator), findsWidgets);
   });
 
-  group('Wave 3 6-Domain shell & 248px + 820px two-pane layout (ST-001..ST-016)', () {
-    testWidgets('mobile 1-screen overview shows 6 clean domain cards fitting inside 393×852', (tester) async {
-      await pumpSettings(tester, width: 393, height: 852);
+  group('4-Group × 12-Entry Settings IA & 248px + 820px two-pane layout', () {
+    testWidgets('mobile overview shows 4 clean SettingsGroup cards totaling 12 entries with status/version', (
+      tester,
+    ) async {
+      await pumpSettings(tester, width: 393, height: 2400);
       expect(find.widgetWithText(AppBar, '设置'), findsOneWidget);
-      expectInOrder(tester, [for (final domain in SettingsDomain.values) settingsDomain(domain)]);
-      for (final domain in SettingsDomain.values) {
-        final rect = tester.getRect(settingsDomain(domain));
-        expect(rect.bottom, lessThanOrEqualTo(852), reason: '${domain.name} fits in one phone screen');
-        expect(find.descendant(of: settingsDomain(domain), matching: find.byIcon(domain.icon)), findsOneWidget);
+      expect(SettingsNavGroup.values.length, 4);
+      expect(SettingsCategory.values.length, 12);
+      expectInOrder(tester, [
+        for (final group in SettingsNavGroup.values) find.byKey(ValueKey('settings-nav-group-${group.name}')),
+      ]);
+      expectInOrder(tester, [for (final category in SettingsCategory.values) settingsCategory(category)]);
+      for (final category in SettingsCategory.values) {
+        expect(find.descendant(of: settingsCategory(category), matching: find.byIcon(category.icon)), findsOneWidget);
       }
+      // Login status summary on accounts row; version label on about row.
+      expect(
+        find.descendant(
+          of: settingsCategory(SettingsCategory.accounts),
+          matching: find.byKey(const ValueKey('platform-accounts-status-pill')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: settingsCategory(SettingsCategory.about), matching: find.textContaining('v')),
+        findsOneWidget,
+      );
       // Legacy enum order stays intact for TV / deep-link compatibility.
       expect(SettingsSection.values.length, 18);
     });
 
-    testWidgets('840 wide and up: compact 248px left rail (no chevrons/subtitles) + centered 820px right track', (
+    testWidgets('mobile 340px narrow width at 2x text scale in German & Thai has zero overflow', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      addTearDown(loadStrings);
+      for (final lang in [AppLanguage.de, AppLanguage.th]) {
+        await tester.runAsync(() => loadStrings(lang));
+        await pumpSettings(tester, width: 340, height: 3200);
+        for (final category in SettingsCategory.values) {
+          final row = settingsCategory(category);
+          expect(row, findsOneWidget, reason: '${lang.code} ${category.name}');
+          expect(tester.getRect(row).right, lessThanOrEqualTo(340), reason: '${lang.code} ${category.name}');
+        }
+        expect(tester.takeException(), isNull, reason: lang.code);
+      }
+    });
+
+    testWidgets('840+ desktop: compact 248px left rail (4 headers + 12 38px rows fit in 800px) + 820px right track', (
       tester,
     ) async {
-      await pumpSettings(tester, width: 1400, height: 1000);
+      await pumpSettings(tester, width: 1400, height: 800);
       expect(settingsOverviewWidth, 248);
       expect(readableContentMaxWidth, 820);
       final rail = find.byKey(const ValueKey('settings-overview'));
       expect(tester.getSize(rail).width, settingsOverviewWidth);
-      // Zero chevrons and zero descriptions inside the compact 248px rail (Sheet 09).
+      // Zero chevrons and zero subtitles inside the compact 248px rail.
       expect(find.descendant(of: rail, matching: find.byIcon(AppIcons.navigate)), findsNothing);
-      for (final domain in SettingsDomain.values) {
-        expect(find.descendant(of: rail, matching: find.text(i18n(domain.descriptionKey))), findsNothing);
+      for (final category in SettingsCategory.values) {
+        expect(find.descendant(of: rail, matching: find.text(i18n(category.descriptionKey))), findsNothing);
+        final rect = tester.getRect(settingsCategory(category));
+        expect(
+          rect.bottom,
+          lessThanOrEqualTo(800),
+          reason: '${category.name} fits in 800px desktop rail without scroll',
+        );
       }
 
-      // Centered 820px track in right pane (ST-012).
+      // Centered 820px track in right pane.
       final rightGroup = find
           .descendant(of: find.byKey(const ValueKey('settings-page-appearance')), matching: find.byType(SettingsGroup))
           .first;
@@ -116,7 +155,7 @@ void main() {
       const expectedLeft = rightPaneLeft + (rightPaneWidth - readableContentMaxWidth) / 2;
       expect((groupRect.left - expectedLeft).abs(), lessThan(2), reason: 'centered 820px content track');
 
-      // Subpage stays inside right pane beside rail; switching domains updates right pane.
+      // Subpage stays inside right pane beside rail; switching categories updates right pane.
       await tapSettings(tester, settingsRow('room_card'));
       expect(find.byKey(const ValueKey('settings-room-card-preview')), findsOneWidget);
       expect(tester.getTopLeft(find.text('应用到')).dx, greaterThan(settingsOverviewWidth));
@@ -124,10 +163,10 @@ void main() {
       await settleSettings(tester);
       expect(find.byKey(const ValueKey('settings-page-appearance')), findsOneWidget);
 
-      await tapSettings(tester, settingsDomain(SettingsDomain.general));
+      await tapSettings(tester, settingsCategory(SettingsCategory.general));
       expect(find.byKey(const ValueKey('settings-page-general')), findsOneWidget);
 
-      await tester.tap(settingsDomain(SettingsDomain.recording));
+      await tester.tap(settingsCategory(SettingsCategory.recording));
       await tester.pump();
       await settleSettingsFiles(tester);
       expect(find.byType(RecordSettingsPage), findsOneWidget);
@@ -179,7 +218,7 @@ void main() {
         // Recording (previously 1/22, now 22/22!).
         await searchSettingsFor(tester, '录制 切片');
         expect(settingsRow('rec_segment_duration'), findsOneWidget);
-        expect(find.text('录制 › 录制性能与画质'), findsOneWidget);
+        expect(find.text('播放与互动 › 录制设置 › 录制性能与画质'), findsOneWidget);
 
         await searchSettingsFor(tester, '录制 超时');
         expect(settingsRow('rec_rw_timeout'), findsOneWidget);
@@ -246,7 +285,7 @@ void main() {
       await searchSettingsFor(tester, '录制');
       final results = find.byKey(const ValueKey('settings-search-results'));
       expect(results, findsOneWidget);
-      expect(find.byKey(const ValueKey('settings-overview')), findsOneWidget, reason: 'left rail keeps 6 domains');
+      expect(find.byKey(const ValueKey('settings-overview')), findsOneWidget, reason: 'left rail keeps 4×12 overview');
       final resultsRect = tester.getRect(results);
       expect(resultsRect.left, greaterThanOrEqualTo(settingsOverviewWidth));
       expect(resultsRect.width, greaterThan(600), reason: 'search results render in 820px right detail pane');
@@ -259,8 +298,8 @@ void main() {
     });
   });
 
-  group('D1 appearance & navigation (ST-017..ST-053)', () {
-    testWidgets('Basic rows visible upfront; inline 3-way theme segmented chips; Advanced rows collapsed', (
+  group('Group 1: appearance & navigation (Entries 1 & 2)', () {
+    testWidgets('Entry 1 Appearance Basic rows visible upfront; inline 3-way theme chips; Advanced rows collapsed', (
       tester,
     ) async {
       await withPlatform(TargetPlatform.android, () async {
@@ -277,10 +316,6 @@ void main() {
             'text_scale',
             'room_card',
             'page_scroll_top',
-            'multiview',
-            'home_bottom_bar_wide',
-            'home_bottom_bar_compact',
-            'home_menus',
           ])
             settingsRow(id),
         ]);
@@ -303,14 +338,15 @@ void main() {
       });
     });
 
-    testWidgets('Desktop hides home_bottom_bar_compact and renames nav group to "桌面侧边导航" (ST-025, ST-052)', (
+    testWidgets('Entry 2 Navigation hides mobile compact toggle on desktop, shows desktop rail & list paging', (
       tester,
     ) async {
       await withPlatform(TargetPlatform.windows, () async {
-        await pumpSettings(tester, width: 1280, height: 2400, arguments: 'appearance');
+        await pumpSettings(tester, width: 1280, height: 2400, arguments: 'navigation');
         expect(settingsRow('home_bottom_bar_compact'), findsNothing);
         expect(find.text('桌面侧边导航'), findsOneWidget);
         expect(find.text('底部导航栏'), findsNothing);
+        expect(settingsRow('page_settings'), findsOneWidget);
       });
     });
 
@@ -367,7 +403,8 @@ void main() {
         await tapSettings(tester, find.byKey(const ValueKey('settings-spacing-minus-mainAxisSpacing')));
         expect(h.settings.get(Settings.mainAxisSpacing), 5);
 
-        // Unified Desktop Pager subpage (with AppChip page sizes).
+        // Unified Desktop Pager subpage lives directly in Entry 2 Navigation Basic.
+        await tapSettings(tester, settingsCategory(SettingsCategory.navigation));
         await tapSettings(tester, settingsRow('page_settings'));
         expect(find.byKey(const ValueKey('settings-section-view-paging')), findsOneWidget);
         await tapSettings(tester, settingsRow('page_size_options'));
@@ -378,6 +415,8 @@ void main() {
         expect(h.settings.get(Settings.pageSizeOptions), contains('30'));
         await tester.binding.handlePopRoute();
         await settleSettings(tester);
+        await tapSettings(tester, settingsCategory(SettingsCategory.appearance));
+        await expandSettingsAdvanced(tester, 'settings-advanced-appearance');
 
         // Font sizes with specimen preview & confirmed reset (ST-045).
         await tapSettings(tester, settingsRow('font_sizes'));
@@ -523,6 +562,7 @@ void main() {
       double length(String text) => text.runes.fold(0, (sum, rune) => sum + (rune < 0x2E80 ? 0.5 : 1));
       final explanations = <String, String>{
         for (final entry in settingsCatalog) ?entry.description: entry.descriptionText ?? '',
+        for (final category in SettingsCategory.values) category.descriptionKey: i18n(category.descriptionKey),
         for (final domain in SettingsDomain.values) domain.descriptionKey: i18n(domain.descriptionKey),
         for (final section in SettingsSection.values) section.descriptionKey: i18n(section.descriptionKey),
         for (final key in ['account_douyu_force_renew_desc', 'auto_start_boot_desc', 'record_danmaku_desc'])

@@ -1,13 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/ui_mode.dart';
-import 'package:pure_live/features/account/account_page.dart';
-import 'package:pure_live/features/record_settings/record_settings_page.dart';
 import 'package:pure_live/features/settings/danmaku_page.dart';
 import 'package:pure_live/features/settings/data_tools.dart';
 import 'package:pure_live/features/settings/playback_tiles.dart';
@@ -16,8 +12,7 @@ import 'package:pure_live/features/settings/settings_model.dart';
 import 'package:pure_live/features/settings/settings_tiles.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/route_args.dart';
-import 'package:pure_live/routes/route_path.dart';
-import 'package:pure_live/shared/settings/settings_content_navigation.dart';
+import 'package:pure_live/routes/settings_route_pages.dart';
 
 /// The groups and rows of one [section] (or its [subpage]), built from
 /// [settingsCatalog]. Retained for TV settings and direct section views.
@@ -82,34 +77,18 @@ class _SettingsSectionViewState extends ConsumerState<SettingsSectionView> {
       key: ValueKey('settings-section-view-${widget.subpage?.name ?? widget.section.name}'),
       children: [
         for (final (index, (group, entries)) in groups.indexed)
-          _catalogGroup(
+          _buildSettingsGroup(
             context,
             group: group,
             entries: entries,
             first: index == 0,
             highlight: widget.highlight,
+            highlightKey: _highlighted,
             env: env,
           ),
       ],
     );
   }
-
-  Widget _catalogGroup(
-    BuildContext context, {
-    required String group,
-    required List<SettingsEntry> entries,
-    required bool first,
-    required String? highlight,
-    required SettingsEnv env,
-  }) => _buildSettingsGroup(
-    context,
-    group: group,
-    entries: entries,
-    first: first,
-    highlight: highlight,
-    highlightKey: _highlighted,
-    env: env,
-  );
 }
 
 Widget _buildSettingsGroup(
@@ -168,34 +147,36 @@ class _Flash extends StatelessWidget {
   }
 }
 
-/// A 6-domain Settings view (`D1`..`D6`) with Basic/Advanced tiers, inline
-/// Accounts summary card on D2, 3-tab Playback/Danmaku/Decoder hub on D3,
-/// embedded Recording on D4, Devices & Sync hub on D5, and General/Data/About
-/// + Advanced Diagnostics on D6 (Wave 3, Sheet 09).
-class SettingsDomainPage extends ConsumerStatefulWidget {
-  /// Creates the domain page.
-  const new({required this.domain, this.highlight, this.initialPlaybackTab = 0, this.onBack, super.key});
+/// Detail page for one of the 12 top-level [SettingsCategory] entries in the
+/// 4-Group × 12-Entry Settings architecture.
+///
+/// Route-backed entries (`recording`, `accounts`, `iptv`, `backupSync`,
+/// `remoteCast`, `about`) mount directly via [buildSettingsRoutePage];
+/// `danmaku` mounts [DanmakuSettingsPage]; catalog-driven entries render Basic
+/// groups plus collapsible [SettingsAdvancedSection].
+class SettingsCategoryPage extends ConsumerStatefulWidget {
+  /// Creates the category detail page.
+  const new({required this.category, this.highlight, this.initialRouteArgs, this.onBack, super.key});
 
-  /// The domain shown (`D1`..`D6`).
-  final SettingsDomain domain;
+  /// The top-level category shown (`1`..`12`).
+  final SettingsCategory category;
 
   /// Entry id to scroll to, expand if advanced, and flash.
   final String? highlight;
 
-  /// Active tab index when [domain] is [SettingsDomain.playback]:
-  /// `0` = Playback Core, `1` = Danmaku, `2` = Decoder Kernel.
-  final int initialPlaybackTab;
+  /// Optional route arguments forwarded to a direct route-backed entry root
+  /// (e.g. `'advanced'` or `recordSettingsMaxTasks` for `RecordSettingsPage`).
+  final Object? initialRouteArgs;
 
   /// Back callback in single-pane mobile layout.
   final VoidCallback? onBack;
 
   @override
-  ConsumerState<SettingsDomainPage> createState() => _SettingsDomainPageState();
+  ConsumerState<SettingsCategoryPage> createState() => _SettingsCategoryPageState();
 }
 
-class _SettingsDomainPageState extends ConsumerState<SettingsDomainPage> {
+class _SettingsCategoryPageState extends ConsumerState<SettingsCategoryPage> {
   final GlobalKey _highlighted = GlobalKey();
-  late int _playbackTab = widget.initialPlaybackTab.clamp(0, 2);
 
   @override
   void initState() {
@@ -204,12 +185,9 @@ class _SettingsDomainPageState extends ConsumerState<SettingsDomainPage> {
   }
 
   @override
-  void didUpdateWidget(covariant SettingsDomainPage oldWidget) {
+  void didUpdateWidget(covariant SettingsCategoryPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.domain != oldWidget.domain || widget.initialPlaybackTab != oldWidget.initialPlaybackTab) {
-      _playbackTab = widget.initialPlaybackTab.clamp(0, 2);
-    }
-    if (widget.highlight != oldWidget.highlight || widget.domain != oldWidget.domain) {
+    if (widget.highlight != oldWidget.highlight || widget.category != oldWidget.category) {
       _scroll();
     }
   }
@@ -232,51 +210,69 @@ class _SettingsDomainPageState extends ConsumerState<SettingsDomainPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.domain == SettingsDomain.recording) {
-      return RecordSettingsPage(route: const RouteArgs(RoutePath.kRecordSettings), onBack: widget.onBack);
+    if (widget.category.rootRoute case final rootRoute?) {
+      final direct = buildSettingsRoutePage(
+        RouteArgs(rootRoute, arguments: widget.initialRouteArgs),
+        onBack: widget.onBack,
+      );
+      if (direct != null) return direct;
+    }
+    if (widget.category == SettingsCategory.danmaku) {
+      return DanmakuSettingsPage(onBack: widget.onBack, highlight: widget.highlight);
     }
 
     final env = _env();
     final embedded = SettingsPane.of(context);
-    final body = switch (widget.domain) {
-      SettingsDomain.appearance => _tieredDomainBody(
+    final body = switch (widget.category) {
+      SettingsCategory.appearance => _tieredCategoryBody(
         context,
         env: env,
         viewKey: 'settings-section-view-appearance',
-        sections: const [SettingsSection.appearance, SettingsSection.navigation],
+        sections: const [SettingsSection.appearance],
         advancedToggleKey: const ValueKey('settings-advanced-appearance'),
       ),
-      SettingsDomain.sources => _tieredDomainBody(
+      SettingsCategory.navigation => _tieredCategoryBody(
         context,
         env: env,
-        viewKey: 'settings-section-view-sources',
-        sections: const [SettingsSection.platforms, SettingsSection.refresh],
-        advancedToggleKey: const ValueKey('settings-advanced-sources'),
-        leading: [
-          PlatformAccountsSummaryCard(
-            onOpenAccounts: () => unawaited(openSettingsDestination<void>(context, RoutePath.kSettingsAccount)),
-            onOpenPlatform: (siteId) =>
-                unawaited(openSettingsDestination<void>(context, RoutePath.kSettingsAccount, arguments: siteId)),
-          ),
-        ],
+        viewKey: 'settings-section-view-navigation',
+        sections: const [SettingsSection.navigation],
+        advancedToggleKey: const ValueKey('settings-advanced-navigation'),
       ),
-      SettingsDomain.playback => _playbackBody(context, env),
-      SettingsDomain.recording => const SizedBox.shrink(),
-      SettingsDomain.connect => _connectBody(context),
-      SettingsDomain.general => _tieredDomainBody(
+      SettingsCategory.playback => _tieredCategoryBody(
+        context,
+        env: env,
+        viewKey: 'settings-section-view-video',
+        sections: const [SettingsSection.video, SettingsSection.playerKernel],
+        advancedToggleKey: const ValueKey('settings-advanced-playback'),
+      ),
+      SettingsCategory.platforms => _tieredCategoryBody(
+        context,
+        env: env,
+        viewKey: 'settings-section-view-platforms',
+        sections: const [SettingsSection.platforms, SettingsSection.refresh],
+        advancedToggleKey: const ValueKey('settings-advanced-platforms'),
+      ),
+      SettingsCategory.general => _tieredCategoryBody(
         context,
         env: env,
         viewKey: 'settings-section-view-general',
         sections: const [SettingsSection.general, SettingsSection.network, SettingsSection.cache],
         advancedToggleKey: const ValueKey('settings-advanced-general'),
       ),
+      SettingsCategory.danmaku ||
+      SettingsCategory.recording ||
+      SettingsCategory.accounts ||
+      SettingsCategory.iptv ||
+      SettingsCategory.backupSync ||
+      SettingsCategory.remoteCast ||
+      SettingsCategory.about => const SizedBox.shrink(),
     };
 
     return Scaffold(
-      key: ValueKey('settings-page-${widget.domain.name}'),
+      key: ValueKey('settings-page-${widget.category.name}'),
       appBar: settingsAppBar(
         context,
-        title: i18n(widget.domain.titleKey),
+        title: i18n(widget.category.titleKey),
         embedded: embedded,
         leading: widget.onBack == null ? null : BackButton(onPressed: widget.onBack),
       ),
@@ -284,14 +280,12 @@ class _SettingsDomainPageState extends ConsumerState<SettingsDomainPage> {
     );
   }
 
-  Widget _tieredDomainBody(
+  Widget _tieredCategoryBody(
     BuildContext context, {
     required SettingsEnv env,
     required String viewKey,
     required List<SettingsSection> sections,
     required Key advancedToggleKey,
-    List<Widget> leading = const [],
-    Widget? topWidget,
   }) {
     final basic = groupsOfSections(settingsCatalog, sections, env, tier: SettingsTier.basic);
     final advanced = groupsOfSections(settingsCatalog, sections, env, tier: SettingsTier.advanced);
@@ -302,14 +296,12 @@ class _SettingsDomainPageState extends ConsumerState<SettingsDomainPage> {
     return SettingsPageBody(
       key: ValueKey(viewKey),
       children: [
-        ?topWidget,
-        ...leading,
         for (final (index, (group, entries)) in basic.indexed)
           _buildSettingsGroup(
             context,
             group: group,
             entries: entries,
-            first: index == 0 && leading.isEmpty && topWidget == null,
+            first: index == 0,
             highlight: widget.highlight,
             highlightKey: _highlighted,
             env: env,
@@ -333,162 +325,6 @@ class _SettingsDomainPageState extends ConsumerState<SettingsDomainPage> {
             ],
           ),
       ],
-    );
-  }
-
-  Widget _playbackBody(BuildContext context, SettingsEnv env) {
-    final tabBar = _PlaybackTabStrip(
-      selected: _playbackTab,
-      onSelected: (index) => setState(() => _playbackTab = index),
-    );
-    return switch (_playbackTab) {
-      1 => DanmakuSettingsBody(highlight: widget.highlight, topWidget: tabBar),
-      2 => _tieredDomainBody(
-        context,
-        env: env,
-        viewKey: 'settings-section-view-playerKernel',
-        sections: const [SettingsSection.playerKernel],
-        advancedToggleKey: const ValueKey('settings-advanced-kernel'),
-        topWidget: tabBar,
-      ),
-      _ => _tieredDomainBody(
-        context,
-        env: env,
-        viewKey: 'settings-section-view-video',
-        sections: const [SettingsSection.video],
-        advancedToggleKey: const ValueKey('settings-advanced-video'),
-        topWidget: tabBar,
-      ),
-    };
-  }
-
-  Widget _connectBody(BuildContext context) => SettingsPageBody(
-    key: const ValueKey('settings-section-view-connect'),
-    children: [
-      SettingsGroup(
-        first: true,
-        title: i18n('settings_connect_cloud_group'),
-        children: [
-          SettingsLinkRow(
-            key: const ValueKey('settings-connect-webdav'),
-            icon: AppIcons.backup,
-            title: i18n('webdav'),
-            subtitle: i18n('backup_to_webdav'),
-            onTap: () => unawaited(openSettingsDestination<void>(context, RoutePath.kWebDavPage)),
-          ),
-        ],
-      ),
-      SettingsGroup(
-        title: i18n('settings_connect_lan_group'),
-        children: [
-          SettingsLinkRow(
-            key: const ValueKey('settings-connect-lan-sync'),
-            icon: AppIcons.deviceSync,
-            title: i18n('remote_sync'),
-            subtitle: i18n('remote_sync_subtitle'),
-            onTap: () => unawaited(openSettingsDestination<void>(context, RoutePath.kRemoteSync)),
-          ),
-          SettingsLinkRow(
-            key: const ValueKey('settings-connect-playback-remote'),
-            icon: AppIcons.cast,
-            title: i18n('remote_control_title'),
-            subtitle: i18n('remote_control_settings_desc'),
-            onTap: () => unawaited(openSettingsDestination<void>(context, RoutePath.kPlaybackRemote)),
-          ),
-          SettingsLinkRow(
-            key: const ValueKey('settings-connect-screen-mirror'),
-            icon: AppIcons.castDevice,
-            title: i18n('settings_connect_screen_mirror'),
-            subtitle: i18n('settings_connect_screen_mirror_desc'),
-            onTap: () => unawaited(openSettingsDestination<void>(context, RoutePath.kPlaybackRemote)),
-          ),
-        ],
-      ),
-    ],
-  );
-}
-
-/// 3-tab segmented switcher for D3 (`播放核心 | 弹幕 | 解码内核`, Sheet 09).
-class _PlaybackTabStrip extends StatelessWidget {
-  const new({required this.selected, required this.onSelected});
-
-  final int selected;
-  final ValueChanged<int> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = LiveColorTokens.of(context);
-    final tabs = [
-      (0, 'settings_playback_tab_core', AppIcons.settingsVideo),
-      (1, 'settings_playback_tab_danmaku', AppIcons.settingsDanmakuStyle),
-      (2, 'settings_playback_tab_decoder', AppIcons.settingsKernel),
-    ];
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.sm),
-      child: DecoratedBox(
-        key: const ValueKey('settings-playback-tabs'),
-        decoration: BoxDecoration(
-          color: tokens.surface2,
-          borderRadius: AppRadii.md,
-          border: Border.all(color: tokens.borderSubtle),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xxs),
-          child: Row(
-            children: [
-              for (final (index, key, icon) in tabs)
-                Expanded(
-                  child: Semantics(
-                    selected: selected == index,
-                    button: true,
-                    label: i18n(key),
-                    child: FocusRing(
-                      borderRadius: AppRadii.sm,
-                      child: Material(
-                        type: selected == index ? MaterialType.canvas : MaterialType.transparency,
-                        color: selected == index ? tokens.surface : null,
-                        borderRadius: AppRadii.sm,
-                        child: InkWell(
-                          key: ValueKey('settings-playback-tab-$index'),
-                          borderRadius: AppRadii.sm,
-                          onTap: () => onSelected(index),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                spacing: AppSpacing.xxs,
-                                children: [
-                                  Icon(
-                                    icon,
-                                    size: AppIconSizes.sm,
-                                    color: selected == index ? tokens.brand : tokens.inkSecondary,
-                                  ),
-                                  Flexible(
-                                    child: Text(
-                                      i18n(key),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: context.textStyles.t14.copyWith(
-                                        fontWeight: selected == index ? FontWeight.w600 : FontWeight.w400,
-                                        color: selected == index ? tokens.brand : tokens.ink,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

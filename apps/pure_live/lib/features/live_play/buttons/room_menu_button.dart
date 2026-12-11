@@ -10,6 +10,7 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/live_play/danmaku/danmaku_settings_panel.dart';
 import 'package:pure_live/features/live_play/dialogs/external_player_dialog.dart';
 import 'package:pure_live/features/live_play/dialogs/playback_info_panel.dart';
 import 'package:pure_live/features/live_play/dialogs/player_dialogs.dart';
@@ -19,6 +20,7 @@ import 'package:pure_live/features/live_play/layout/room_panel.dart';
 import 'package:pure_live/features/live_play/logic/external_player_handoff.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
+import 'package:pure_live/features/live_play/mini/room_mini_window.dart';
 import 'package:pure_live/features/live_play/player/video_frame_export.dart';
 import 'package:pure_live/features/live_play/switch_room/room_switch_panel.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -155,6 +157,18 @@ enum RoomMenuEntry {
   /// The original per-room picture orientation picker.
   orientation,
 
+  /// Toggle audio-only mode when hidden from compact fullscreen bars.
+  audioOnly,
+
+  /// Reload the room when Refresh is hidden from compact fullscreen bars.
+  refresh,
+
+  /// Open 3-Tab Danmaku Settings when the gear is hidden from Portrait-FS bar.
+  danmakuSettings,
+
+  /// Enter floating mini-window / PiP when hidden from mobile Landscape-FS bar.
+  pip,
+
   /// Official Huya recordings of this presenter.
   replayArchive,
 
@@ -207,9 +221,9 @@ bool roomHasReplayCatalog(String platform) =>
     const {SiteIds.huya, SiteIds.douyu, SiteIds.bilibili, SiteIds.soop, SiteIds.chzzk}.contains(platform);
 
 /// The 4 semantic groups of the room menu (PureLive v6.0 Sheet 05 & 16):
-/// 0. 画面与播放 (Display & playback): videoFit, orientation, volume, timer
-/// 1. 互动与记录 (Interact & record): record, captureFrame, switchRoom, replayArchive
-/// 2. 投屏与外链 (Cast & links): cast, streamLink, localPlayer, playbackInfo, share, external, newWindow
+/// 0. 画面与播放 (Display & playback): videoFit, orientation, audioOnly, refresh, volume, timer
+/// 1. 互动与记录 (Interact & record): danmakuSettings, record, replayArchive, switchRoom, captureFrame
+/// 2. 投屏与外链 (Cast & links): pip, cast, streamLink, localPlayer, playbackInfo, share, external, newWindow
 /// 3. 本地互动 (Local interaction): localInteraction
 List<List<RoomMenuEntry>> roomMenuGroups({
   required bool iptv,
@@ -221,17 +235,30 @@ List<List<RoomMenuEntry>> roomMenuGroups({
   bool record = false,
   bool orientation = false,
   bool localPlayer = false,
+  bool audioOnly = false,
+  bool refresh = false,
+  bool danmakuSettings = false,
+  bool pip = false,
   Set<RoomMenuEntry> onBars = const {},
 }) => [
   for (final group in [
-    [RoomMenuEntry.videoFit, if (orientation) RoomMenuEntry.orientation, RoomMenuEntry.volume, RoomMenuEntry.timer],
     [
+      RoomMenuEntry.videoFit,
+      if (orientation) RoomMenuEntry.orientation,
+      if (audioOnly) RoomMenuEntry.audioOnly,
+      if (refresh) RoomMenuEntry.refresh,
+      RoomMenuEntry.volume,
+      RoomMenuEntry.timer,
+    ],
+    [
+      RoomMenuEntry.switchRoom,
+      if (danmakuSettings) RoomMenuEntry.danmakuSettings,
       if (record) RoomMenuEntry.record,
       if (huya || replay) RoomMenuEntry.replayArchive,
-      RoomMenuEntry.switchRoom,
       RoomMenuEntry.captureFrame,
     ],
     [
+      if (pip) RoomMenuEntry.pip,
       if (cast) RoomMenuEntry.cast,
       RoomMenuEntry.streamLink,
       if (localPlayer) RoomMenuEntry.localPlayer,
@@ -259,8 +286,18 @@ String roomMenuGroupTitle(int groupIndex) => i18n(switch (groupIndex) {
 
 /// Returns the canonical group index (0..3) of [entry].
 int roomMenuGroupOf(RoomMenuEntry entry) => switch (entry) {
-  RoomMenuEntry.videoFit || RoomMenuEntry.orientation || RoomMenuEntry.volume || RoomMenuEntry.timer => 0,
-  RoomMenuEntry.record || RoomMenuEntry.captureFrame || RoomMenuEntry.switchRoom || RoomMenuEntry.replayArchive => 1,
+  RoomMenuEntry.videoFit ||
+  RoomMenuEntry.orientation ||
+  RoomMenuEntry.audioOnly ||
+  RoomMenuEntry.refresh ||
+  RoomMenuEntry.volume ||
+  RoomMenuEntry.timer => 0,
+  RoomMenuEntry.danmakuSettings ||
+  RoomMenuEntry.record ||
+  RoomMenuEntry.captureFrame ||
+  RoomMenuEntry.switchRoom ||
+  RoomMenuEntry.replayArchive => 1,
+  RoomMenuEntry.pip ||
   RoomMenuEntry.cast ||
   RoomMenuEntry.streamLink ||
   RoomMenuEntry.localPlayer ||
@@ -285,6 +322,7 @@ typedef RoomMenuItem = ({RoomMenuEntry entry, IconData icon, String label, Strin
 
 /// Whether [entry] opens a panel of its own in the room.
 bool roomMenuOpensPanel(RoomMenuEntry entry) => switch (entry) {
+  RoomMenuEntry.danmakuSettings ||
   RoomMenuEntry.record ||
   RoomMenuEntry.switchRoom ||
   RoomMenuEntry.timer ||
@@ -296,6 +334,9 @@ bool roomMenuOpensPanel(RoomMenuEntry entry) => switch (entry) {
   RoomMenuEntry.captureFrame ||
   RoomMenuEntry.localPlayer ||
   RoomMenuEntry.orientation ||
+  RoomMenuEntry.audioOnly ||
+  RoomMenuEntry.refresh ||
+  RoomMenuEntry.pip ||
   RoomMenuEntry.replayArchive ||
   RoomMenuEntry.videoFit ||
   RoomMenuEntry.share ||
@@ -322,6 +363,10 @@ List<List<RoomMenuItem>> roomMenuItems(
   SettingsStore settings, {
   Set<RoomMenuEntry> onBars = const {},
   bool record = false,
+  bool audioOnly = false,
+  bool refresh = false,
+  bool danmakuSettings = false,
+  bool pip = false,
   RoomOrientationChoice? orientation,
 }) {
   final playing = controller.stage == RoomStage.playing;
@@ -339,6 +384,14 @@ List<List<RoomMenuItem>> roomMenuItems(
         i18n('portrait_room_override'),
         orientation == null ? null : roomOrientationName(orientation.value),
       ),
+      RoomMenuEntry.audioOnly => (
+        controller.audioOnly ? AppIcons.audioOnlyActive : AppIcons.audioOnly,
+        i18n(controller.audioOnly ? 'restore_video_mode' : 'switch_audio_only_mode'),
+        null,
+      ),
+      RoomMenuEntry.refresh => (AppIcons.refresh, i18n('live_play_refresh_room'), null),
+      RoomMenuEntry.danmakuSettings => (AppIcons.settingsDanmakuStyle, i18n('danmaku_settings'), null),
+      RoomMenuEntry.pip => (AppIcons.floatWindow, i18n('float_window_play'), null),
       RoomMenuEntry.replayArchive => (AppIcons.vodCatalog, i18n('replay_title'), null),
       RoomMenuEntry.switchRoom => (AppIcons.switchRoom, i18n('switch_live_room'), null),
       RoomMenuEntry.timer => (
@@ -373,10 +426,14 @@ List<List<RoomMenuItem>> roomMenuItems(
       icon: icon,
       label: label,
       description: description,
-      // Cast and the stream address need a stream (as before).
+      // Cast, stream address, audio-only and PiP need an active stream.
       enabled: entry == RoomMenuEntry.captureFrame
           ? controller.session.canCaptureVideoFrame
-          : playing || (entry != RoomMenuEntry.cast && entry != RoomMenuEntry.streamLink),
+          : playing ||
+                (entry != RoomMenuEntry.cast &&
+                    entry != RoomMenuEntry.streamLink &&
+                    entry != RoomMenuEntry.audioOnly &&
+                    entry != RoomMenuEntry.pip),
     );
   }
 
@@ -390,6 +447,10 @@ List<List<RoomMenuItem>> roomMenuItems(
       onBars: onBars,
       record: record && !controller.isArchive && controller.site.id != SiteIds.iptv,
       orientation: orientation != null,
+      audioOnly: audioOnly,
+      refresh: refresh,
+      danmakuSettings: danmakuSettings,
+      pip: pip,
       localPlayer: externalPlayerSupported(defaultTargetPlatform),
     ))
       if (group.isNotEmpty) [for (final entry in group) item(entry)],
@@ -449,6 +510,7 @@ class RoomMenuButton extends ConsumerWidget {
     LiveRoomController controller,
     RoomMenuEntry entry, {
     RoomOrientationChoice? orientation,
+    VoidCallback? onPip,
   }) async {
     final room = controller.room;
     switch (entry) {
@@ -476,7 +538,28 @@ class RoomMenuButton extends ConsumerWidget {
           RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.record);
         }
       case RoomMenuEntry.orientation:
-        if (orientation != null) await showRoomOrientationMenu(context, orientation, preferAbove: false);
+        if (orientation != null) {
+          await showRoomOrientationMenu(
+            context,
+            orientation,
+            preferAbove: false,
+            onVideo: Theme.of(context).brightness == Brightness.dark,
+          );
+        }
+      case RoomMenuEntry.audioOnly:
+        if (controller.stage == RoomStage.playing) {
+          await controller.setAudioOnly(enabled: !controller.audioOnly);
+        }
+      case RoomMenuEntry.refresh:
+        unawaited(controller.load());
+      case RoomMenuEntry.danmakuSettings:
+        showRoomDanmakuSettings(context, controller);
+      case RoomMenuEntry.pip:
+        if (onPip != null) {
+          onPip();
+        } else {
+          await RoomMiniScope.maybeOf(context)?.enter(context);
+        }
       case RoomMenuEntry.replayArchive:
         if (_archiveVisits[controller] ?? false) return;
         _archiveVisits[controller] = true;

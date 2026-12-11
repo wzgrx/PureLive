@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/settings/settings_content_navigation.dart';
 
 /// How to set up a WebDAV server, with Jianguoyun as the example (3.x
 /// `WebDavHelpPage`): 3.x's steps, each with its screenshot (tap to view it
@@ -123,7 +124,7 @@ class WebDavHelpPage extends StatelessWidget {
                 icon: AppIcons.cloudOff,
                 title: i18n('backup_cloud_retired'),
                 subtitle: i18n('backup_cloud_retired_desc'),
-                onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kMine)),
+                onTap: () => unawaited(openSettingsDestination<void>(context, RoutePath.kMine)),
               ),
             ],
           ),

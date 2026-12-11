@@ -136,6 +136,7 @@ class StreamPickers extends ConsumerWidget {
     this.onVideo = false,
     this.preferAbove = false,
     this.fullscreen = false,
+    this.compactLabel = false,
     this.availableWidth,
     this.onReopen,
     this.onMenu,
@@ -154,6 +155,10 @@ class StreamPickers extends ConsumerWidget {
   /// When true inside a [RoomPanelScope], opens the Forced-Dark
   /// [RoomPanelKind.qualityLine] drawer for continuous line switching.
   final bool fullscreen;
+
+  /// Shortens the merged pill label to quality only (e.g. Portrait-FS Plan A
+  /// zero-scroll bar); tapping still opens the full Quality + Line chooser.
+  final bool compactLabel;
 
   /// Optional bar width override for the 3-tier pill degradation.
   final double? availableWidth;
@@ -230,6 +235,7 @@ class StreamPickers extends ConsumerWidget {
               onVideo: onVideo,
               preferAbove: preferAbove,
               fullscreen: fullscreen,
+              compactLabel: compactLabel,
               viewportWidth: viewportWidth,
               onReopen: onReopen,
               onMenu: onMenu,
@@ -342,6 +348,7 @@ class _MergedStreamButton extends StatefulWidget {
     required this.onVideo,
     required this.preferAbove,
     required this.fullscreen,
+    required this.compactLabel,
     required this.viewportWidth,
     this.onReopen,
     this.onMenu,
@@ -359,6 +366,7 @@ class _MergedStreamButton extends StatefulWidget {
   final bool onVideo;
   final bool preferAbove;
   final bool fullscreen;
+  final bool compactLabel;
   final double viewportWidth;
   final VoidCallback? onReopen;
   final ValueChanged<bool>? onMenu;
@@ -471,7 +479,9 @@ class _MergedStreamButtonState extends State<_MergedStreamButton> {
     final scheme = theme.colorScheme;
     final tokens = LiveColorTokens.of(context);
     final qualityLabel = platformQualityLabel(widget.current);
-    final lineLabel = widget.playback.lineCount > 1 ? widget.lines.name(widget.playback.lineIndex) : '';
+    final lineLabel = !widget.compactLabel && widget.playback.lineCount > 1
+        ? widget.lines.name(widget.playback.lineIndex)
+        : '';
     final label = mergedStreamPillLabel(quality: qualityLabel, line: lineLabel, viewportWidth: widget.viewportWidth);
     final active = !widget.switching;
     final ink = widget.onVideo

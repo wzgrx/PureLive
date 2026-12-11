@@ -40,47 +40,31 @@ void main() {
         ],
       );
 
-      // D4 Recording opens directly inside the right pane.
-      await tapSettings(tester, settingsDomain(SettingsDomain.recording));
+      // Entry 5 Recording opens directly inside the right pane.
+      await tapSettings(tester, settingsCategory(SettingsCategory.recording));
       expect(h.opened, isEmpty);
       expect(find.byType(RecordSettingsPage), findsOneWidget);
       expect(tester.getTopLeft(find.byType(RecordSettingsPage)).dx, greaterThanOrEqualTo(settingsOverviewWidth));
 
-      // D2 Sources -> IPTV & Accounts stay inside the right pane.
-      await tapSettings(tester, settingsDomain(SettingsDomain.sources));
-      await tapSettings(tester, settingsRow('iptv_sources_link'));
+      // Entry 6 Platform Accounts opens directly inside the right pane with live status pill; subpages stay inside!
+      await tapSettings(tester, settingsCategory(SettingsCategory.accounts));
+      expect(h.opened, isEmpty);
+      expect(find.byType(AccountPage), findsOneWidget);
+      expect(find.byKey(const ValueKey('platform-accounts-status-pill')), findsOneWidget);
+      expect(tester.getTopLeft(find.byType(AccountPage)).dx, greaterThanOrEqualTo(settingsOverviewWidth));
+      await tapSettings(tester, find.byKey(const ValueKey('account-huya')));
+      expect(h.opened, isEmpty, reason: 'platform cookie view stays inside desktop SettingsPane');
+      await tester.binding.handlePopRoute();
+      await settleSettings(tester);
+
+      // Entry 8 IPTV opens directly inside the right pane.
+      await tapSettings(tester, settingsCategory(SettingsCategory.iptv));
       expect(h.opened, isEmpty);
       expect(find.byType(IptvPage), findsOneWidget);
       expect(tester.getTopLeft(find.byType(IptvPage)).dx, greaterThanOrEqualTo(settingsOverviewWidth));
-      await tester.binding.handlePopRoute();
-      await settleSettings(tester);
 
-      await tapSettings(tester, find.byKey(const ValueKey('platform-accounts-summary-row')));
-      expect(h.opened, isEmpty);
-      expect(find.byType(AccountPage), findsOneWidget);
-      expect(tester.getTopLeft(find.byType(AccountPage)).dx, greaterThanOrEqualTo(settingsOverviewWidth));
-
-      // D5 Connect -> WebDAV & PlaybackRemote stay inside the right pane.
-      await tapSettings(tester, settingsDomain(SettingsDomain.connect));
-      await tapSettings(tester, find.byKey(const ValueKey('settings-connect-playback-remote')));
-      expect(h.opened, isEmpty);
-      expect(find.byType(PlaybackRemotePage), findsOneWidget);
-      final remoteRow = find.byKey(const ValueKey('remote-control-enable'));
-      expect(tester.getRect(remoteRow).width, lessThanOrEqualTo(readableContentMaxWidth));
-      await tester.binding.handlePopRoute();
-      await settleSettings(tester);
-
-      await tester.tap(find.byKey(const ValueKey('settings-connect-webdav')));
-      await settleSettingsFiles(tester);
-      expect(h.opened, isEmpty);
-      expect(find.byType(WebDavPage), findsOneWidget);
-      expect(tester.getTopLeft(find.byType(WebDavPage)).dx, greaterThanOrEqualTo(settingsOverviewWidth));
-
-      // D6 General -> Backup, About, LocalInteraction & Diagnostics Logs stay inside the centered right pane.
-      await tapSettings(tester, settingsDomain(SettingsDomain.general));
-      await tester.ensureVisible(settingsRow('local_backup_entry'));
-      await tester.pumpAndSettle();
-      await tester.tap(settingsRow('local_backup_entry'));
+      // Entry 9 Backup & Sync unifies WebDAV + LAN sync + local backup directly in right pane.
+      await tester.tap(settingsCategory(SettingsCategory.backupSync));
       await settleSettingsFiles(tester);
       expect(h.opened, isEmpty);
       expect(find.byType(BackupPage), findsOneWidget);
@@ -92,17 +76,28 @@ void main() {
         18,
         reason: 'canonical 18px AppBar heading across all embedded pages',
       );
-      await tester.binding.handlePopRoute();
-      await settleSettings(tester);
+      await tester.tap(find.byKey(const ValueKey('backup-webdav')));
+      await settleSettingsFiles(tester);
+      expect(h.opened, isEmpty);
+      expect(find.byType(WebDavPage), findsOneWidget);
+      expect(tester.getTopLeft(find.byType(WebDavPage)).dx, greaterThanOrEqualTo(settingsOverviewWidth));
 
-      await tapSettings(tester, settingsRow('about_entry'));
+      // Entry 10 Remote & Cast opens rebuilt 3×3 PlaybackRemotePage directly in right pane.
+      await tapSettings(tester, settingsCategory(SettingsCategory.remoteCast));
+      expect(h.opened, isEmpty);
+      expect(find.byType(PlaybackRemotePage), findsOneWidget);
+      final remoteRow = find.byKey(const ValueKey('remote-control-enable'));
+      expect(tester.getRect(remoteRow).width, lessThanOrEqualTo(readableContentMaxWidth));
+
+      // Entry 12 About & Updates opens AboutPage directly; subpages stay inside right pane.
+      await tapSettings(tester, settingsCategory(SettingsCategory.about));
       expect(h.opened, isEmpty);
       expect(find.byType(AboutPage), findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await settleSettings(tester);
+      expect(tester.getTopLeft(find.byType(AboutPage)).dx, greaterThanOrEqualTo(settingsOverviewWidth));
 
-      await expandSettingsAdvanced(tester, 'settings-advanced-general');
-      await tapSettings(tester, settingsRow('local_interaction_entry'));
+      // Entry 4 Danmaku -> LocalInteraction stays inside centered 820px right pane.
+      await tapSettings(tester, settingsCategory(SettingsCategory.danmaku));
+      await tapSettings(tester, find.byKey(const ValueKey('danmaku-link-local-interaction')));
       expect(h.opened, isEmpty);
       expect(find.byType(LocalInteractionSettingsPage), findsOneWidget);
       final localCard = find
@@ -151,18 +146,17 @@ void main() {
     });
   });
 
-  testWidgets('issue56: narrow Backup & Log deep links use the immediate content stack and pop to overview', (
+  testWidgets('issue56: narrow Danmaku -> LocalInteraction uses immediate content stack and pops to overview', (
     tester,
   ) async {
     final h = await pumpSettings(tester);
-    await tapSettings(tester, settingsDomain(SettingsDomain.general));
-    await expandSettingsAdvanced(tester, 'settings-advanced-general');
-    await tapSettings(tester, settingsRow('local_interaction_entry'));
+    await tapSettings(tester, settingsCategory(SettingsCategory.danmaku));
+    await tapSettings(tester, find.byKey(const ValueKey('danmaku-link-local-interaction')));
     expect(h.opened, isEmpty);
     expect(find.byType(LocalInteractionSettingsPage), findsOneWidget);
     await tester.binding.handlePopRoute();
     await settleSettings(tester);
-    expect(find.byKey(const ValueKey('settings-page-general')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-page-danmaku')), findsOneWidget);
     await tester.binding.handlePopRoute();
     await settleSettings(tester);
     expect(find.byKey(const ValueKey('settings-overview')), findsOneWidget);

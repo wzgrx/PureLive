@@ -5,43 +5,195 @@ import 'package:live_ui/live_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/route_path.dart';
 
-/// The six top-level domains of the v6.0 Settings architecture (Wave 3,
-/// Sheet 09, ST-001..ST-016).
-enum SettingsDomain {
-  /// D1: Theme, colors, fonts, cards, paging, navigation.
-  appearance('D1', 'settings_domain_appearance', 'settings_domain_appearance_desc', AppIcons.settingsAppearance),
+/// The four navigation groups of the v6.0 4-Group × 12-Entry Settings IA.
+enum SettingsNavGroup {
+  /// Group 1: Appearance & theme, navigation & layout.
+  interface('settings_nav_group_appearance'),
 
-  /// D2: Platform accounts, display/order, refresh, IPTV, tags, audience.
-  sources('D2', 'settings_domain_sources', 'settings_domain_sources_desc', AppIcons.settingsPlatforms),
+  /// Group 2: Playback & decoding, danmaku & filters, recording.
+  playback('settings_nav_group_playback'),
 
-  /// D3: Playback core, canonical Danmaku, PiP danmaku, decoder/MPV kernel.
-  playback('D3', 'settings_domain_playback', 'settings_domain_playback_desc', AppIcons.settingsVideo),
+  /// Group 3: Platform accounts, platforms & refresh, IPTV sources.
+  sources('settings_nav_group_sources'),
 
-  /// D4: Recording settings (22 controls, Basic + collapsible Advanced).
-  recording('D4', 'settings_domain_recording', 'settings_domain_recording_desc', AppIcons.settingsRecording),
+  /// Group 4: Backup & sync, remote & cast, general & network, about & updates.
+  system('settings_nav_group_system');
 
-  /// D5: WebDAV cloud sync, LAN device sync, LAN playback remote & screen mirror.
-  connect('D5', 'settings_domain_connect', 'settings_domain_connect_desc', AppIcons.deviceSync),
+  new(this.titleKey);
 
-  /// D6: General, network proxy, local backup, cache, about/updates, diagnostics.
-  general('D6', 'settings_domain_general', 'settings_domain_general_desc', AppIcons.settingsGeneral);
-
-  new(this.code, this.titleKey, this.descriptionKey, this.icon);
-
-  /// Short domain code (`D1`..`D6`).
-  final String code;
-
-  /// Domain title translation key.
+  /// The group header translation key.
   final String titleKey;
 
-  /// Concise 1-line summary key for the 1-screen mobile overview.
+  /// The top-level settings entries belonging to this group, in display order.
+  List<SettingsCategory> get categories => [
+    for (final category in SettingsCategory.values)
+      if (category.group == this) category,
+  ];
+}
+
+/// The twelve top-level entries of the v6.0 4-Group × 12-Entry Settings IA.
+enum SettingsCategory {
+  /// 1. Theme, pure-black OLED, colors, fonts, cards, custom bg, native loaders.
+  appearance(
+    SettingsNavGroup.interface,
+    'settings_cat_appearance',
+    'settings_cat_appearance_desc',
+    AppIcons.settingsAppearance,
+  ),
+
+  /// 2. Home bottom bar / desktop rail, MultiView entry, list pagination.
+  navigation(
+    SettingsNavGroup.interface,
+    'settings_cat_navigation',
+    'settings_cat_navigation_desc',
+    AppIcons.settingsNavigation,
+  ),
+
+  /// 3. Quality, desktop split pickers, fit, mini-window/bg, MPV kernel, HUD.
+  playback(SettingsNavGroup.playback, 'settings_cat_playback', 'settings_cat_playback_desc', AppIcons.settingsVideo),
+
+  /// 4. Canonical 1-tap Danmaku, live preview, presets, shield, PiP, local interaction.
+  danmaku(
+    SettingsNavGroup.playback,
+    'settings_cat_danmaku',
+    'settings_cat_danmaku_desc',
+    AppIcons.settingsDanmakuStyle,
+  ),
+
+  /// 5. Recording settings (22/22 controls, Basic + collapsible Advanced).
+  recording(
+    SettingsNavGroup.playback,
+    'settings_cat_recording',
+    'settings_cat_recording_desc',
+    AppIcons.settingsRecording,
+    rootRoute: RoutePath.kRecordSettings,
+  ),
+
+  /// 6. Platform accounts (Bilibili QR/multi-account, Douyu, Huya, etc.).
+  accounts(
+    SettingsNavGroup.sources,
+    'settings_cat_accounts',
+    'settings_cat_accounts_desc',
+    AppIcons.platformAccounts,
+    rootRoute: RoutePath.kSettingsAccount,
+  ),
+
+  /// 7. Platform display/order, preferred platform, refresh, live alerts, tags, audience.
+  platforms(
+    SettingsNavGroup.sources,
+    'settings_cat_platforms',
+    'settings_cat_platforms_desc',
+    AppIcons.settingsPlatforms,
+  ),
+
+  /// 8. IPTV playlists, EPG guides, and source synchronization.
+  iptv(
+    SettingsNavGroup.sources,
+    'settings_cat_iptv',
+    'settings_cat_iptv_desc',
+    AppIcons.settingsIptv,
+    rootRoute: RoutePath.kIptv,
+  ),
+
+  /// 9. Unified WebDAV cloud sync, LAN device sync, TV sync, local backup/restore.
+  backupSync(
+    SettingsNavGroup.system,
+    'settings_cat_backup_sync',
+    'settings_cat_backup_sync_desc',
+    AppIcons.settingsBackup,
+    rootRoute: RoutePath.kBackup,
+  ),
+
+  /// 10. Rebuilt 3×3 LAN playback remote & screen mirroring.
+  remoteCast(
+    SettingsNavGroup.system,
+    'settings_cat_remote_cast',
+    'settings_cat_remote_cast_desc',
+    AppIcons.cast,
+    rootRoute: RoutePath.kPlaybackRemote,
+  ),
+
+  /// 11. Refresh rate, network proxy, timer, clipboard, cache, diagnostics.
+  general(SettingsNavGroup.system, 'settings_cat_general', 'settings_cat_general_desc', AppIcons.settingsGeneral),
+
+  /// 12. Current version, auto/manual online update, release history, licences.
+  about(
+    SettingsNavGroup.system,
+    'settings_cat_about',
+    'settings_cat_about_desc',
+    AppIcons.about,
+    rootRoute: RoutePath.kAbout,
+  );
+
+  new(this.group, this.titleKey, this.descriptionKey, this.icon, {this.rootRoute});
+
+  /// Parent navigation group (`1`..`4`).
+  final SettingsNavGroup group;
+
+  /// Top-level entry title translation key.
+  final String titleKey;
+
+  /// Concise 1-line summary key for the mobile overview.
   final String descriptionKey;
 
   /// Leading Remix icon.
   final IconData icon;
 
+  /// Optional standalone route whose page renders directly as this entry root.
+  final String? rootRoute;
+
+  /// Resolves [name] from a [SettingsCategory], legacy [SettingsDomain], or
+  /// legacy [SettingsSection] (enum or string) so old deep links never break.
+  static SettingsCategory? byName(Object? name) {
+    if (name is SettingsCategory) return name;
+    if (name is SettingsSection) return name.category;
+    if (name is SettingsDomain) return name.category;
+    if (name is String) {
+      if (values.asNameMap()[name] case final category?) return category;
+      if (SettingsSection.byName(name) case final section?) return section.category;
+      if (SettingsDomain.values.asNameMap()[name] case final domain?) return domain.category;
+    }
+    return null;
+  }
+}
+
+/// Legacy six-domain routing alias retained for backward compatibility with
+/// Wave 3 deep-link arguments; maps each domain cleanly onto [SettingsCategory].
+enum SettingsDomain {
+  /// Appearance & theme.
+  appearance(SettingsCategory.appearance),
+
+  /// Platforms & refresh.
+  sources(SettingsCategory.platforms),
+
+  /// Playback & decoding.
+  playback(SettingsCategory.playback),
+
+  /// Recording settings.
+  recording(SettingsCategory.recording),
+
+  /// Unified backup & sync.
+  connect(SettingsCategory.backupSync),
+
+  /// General & network.
+  general(SettingsCategory.general);
+
+  new(this.category);
+
+  /// Target top-level entry in the 4-Group × 12-Entry Settings IA.
+  final SettingsCategory category;
+
+  /// Title translation key delegated to [category].
+  String get titleKey => category.titleKey;
+
+  /// Description translation key delegated to [category].
+  String get descriptionKey => category.descriptionKey;
+
+  /// Leading Remix icon delegated to [category].
+  IconData get icon => category.icon;
+
   /// Resolves [name] from a [SettingsDomain], domain name, or legacy
-  /// [SettingsSection] / section name so old deep links never break.
+  /// [SettingsSection] / section name so old callers keep working.
   static SettingsDomain? byName(Object? name) {
     if (name is SettingsDomain) return name;
     if (name is SettingsSection) return name.domain;
@@ -87,166 +239,204 @@ enum SettingsArea {
 }
 
 /// The settings pages: retained intact for legacy route deep links, TV
-/// settings, and catalog grouping while mapped onto [SettingsDomain] (`D1`..`D6`).
+/// settings, and catalog grouping while mapped onto [SettingsCategory].
 enum SettingsSection {
-  /// Theme, colours, loading animation, cards, spacing, language, fonts
-  /// (3.x "主题定制", U.6b).
+  /// Theme, colours, loading animation, cards, spacing, language, fonts.
   appearance(
     SettingsArea.interface,
     SettingsDomain.appearance,
+    SettingsCategory.appearance,
     'settings_appearance',
     'settings_appearance_desc',
     AppIcons.settingsAppearance,
   ),
 
-  /// The bottom navigation bar and the multi-view entry (U.6b).
+  /// The bottom navigation bar / desktop rail, MultiView entry, and list paging.
   navigation(
     SettingsArea.interface,
     SettingsDomain.appearance,
+    SettingsCategory.navigation,
     'navigation_display_settings',
     'settings_navigation_desc',
     AppIcons.settingsNavigation,
   ),
 
-  /// Platforms, accounts, tags (U.6d).
+  /// Platforms, display order, preferred platform, tags, audience metrics.
   platforms(
     SettingsArea.sources,
     SettingsDomain.sources,
+    SettingsCategory.platforms,
     'platform_settings',
     'settings_platforms_desc',
     AppIcons.settingsPlatforms,
   ),
 
-  /// Follow and cover refresh, history (U.6d).
+  /// Follow and cover refresh, live alerts.
   refresh(
     SettingsArea.sources,
     SettingsDomain.sources,
+    SettingsCategory.platforms,
     'refresh_settings',
     'refresh_settings_subtitle',
     AppIcons.settingsRefresh,
   ),
 
-  /// IPTV sources (U.9).
+  /// IPTV sources.
   iptv(
     SettingsArea.sources,
     SettingsDomain.sources,
+    SettingsCategory.iptv,
     'iptv_settings',
     'manage_iptv_sources',
     AppIcons.settingsIptv,
     route: RoutePath.kIptv,
   ),
 
-  /// Video playback (U.6c).
-  video(SettingsArea.playback, SettingsDomain.playback, 'video', 'settings_video_desc', AppIcons.settingsVideo),
+  /// Video playback.
+  video(
+    SettingsArea.playback,
+    SettingsDomain.playback,
+    SettingsCategory.playback,
+    'video',
+    'settings_video_desc',
+    AppIcons.settingsVideo,
+  ),
 
-  /// Danmaku (canonical single entry, harmonized Remix icon ST-008).
+  /// Danmaku (canonical top-level entry).
   danmaku(
     SettingsArea.playback,
     SettingsDomain.playback,
+    SettingsCategory.danmaku,
     'settings_section_danmaku',
     'settings_danmaku_desc',
     AppIcons.settingsDanmakuStyle,
   ),
 
-  /// Danmaku of the floating windows (nested subpage under D3).
+  /// Danmaku of the floating windows (nested subpage under Danmaku).
   pipDanmaku(
     SettingsArea.playback,
     SettingsDomain.playback,
+    SettingsCategory.danmaku,
     'pip_danmaku',
     'settings_pip_danmaku_page_desc',
     AppIcons.settingsPipDanmaku,
   ),
 
-  /// The player and decoding (U.6c).
+  /// The player and decoding.
   playerKernel(
     SettingsArea.playback,
     SettingsDomain.playback,
+    SettingsCategory.playback,
     'player_kernel',
     'settings_player_kernel_desc',
     AppIcons.settingsPlayerKernel,
   ),
 
-  /// Recording settings (D4).
+  /// Recording settings.
   recording(
     SettingsArea.playback,
     SettingsDomain.recording,
+    SettingsCategory.recording,
     'settings_section_recording',
     'settings_recording_desc',
     AppIcons.settingsRecording,
     route: RoutePath.kRecordSettings,
   ),
 
-  /// Refresh rate, start-up, updates, window, exit timer (D6).
-  general(SettingsArea.general, SettingsDomain.general, 'general', 'settings_general_desc', AppIcons.settingsGeneral),
+  /// Refresh rate, start-up, window, exit timer, clipboard, diagnostics.
+  general(
+    SettingsArea.general,
+    SettingsDomain.general,
+    SettingsCategory.general,
+    'general',
+    'settings_general_desc',
+    AppIcons.settingsGeneral,
+  ),
 
-  /// Proxies (merged into D6).
+  /// Network proxies.
   network(
     SettingsArea.general,
     SettingsDomain.general,
+    SettingsCategory.general,
     'custom_network_proxy',
     'custom_network_proxy_desc',
     AppIcons.settingsNetwork,
   ),
 
-  /// Paired local-network playback control (D5).
+  /// Paired local-network playback remote & screen mirroring.
   playbackRemote(
     SettingsArea.general,
     SettingsDomain.connect,
+    SettingsCategory.remoteCast,
     'remote_control_title',
     'remote_control_settings_desc',
     AppIcons.deviceSync,
     route: RoutePath.kPlaybackRemote,
   ),
 
-  /// Local interaction (D6 advanced).
+  /// Local interaction (nested under Danmaku & Filters).
   localInteraction(
     SettingsArea.general,
-    SettingsDomain.general,
+    SettingsDomain.playback,
+    SettingsCategory.danmaku,
     'local_interaction_title',
     'local_interaction_settings_desc',
     AppIcons.settingsLocalInteraction,
     route: RoutePath.kLocalInteraction,
   ),
 
-  /// Cache and data (D6).
-  cache(SettingsArea.data, SettingsDomain.general, 'cache_and_data', 'settings_cache_desc', AppIcons.settingsCache),
-
-  /// Backup and restore (D6 local backup / D5 cloud & LAN sync).
-  backup(
+  /// Cache and storage.
+  cache(
     SettingsArea.data,
     SettingsDomain.general,
+    SettingsCategory.general,
+    'cache_and_data',
+    'settings_cache_desc',
+    AppIcons.settingsCache,
+  ),
+
+  /// Unified backup & sync (WebDAV, LAN device sync, local backup/restore).
+  backup(
+    SettingsArea.data,
+    SettingsDomain.connect,
+    SettingsCategory.backupSync,
     'backup_recover',
     'settings_backup_page_desc',
     AppIcons.settingsBackup,
     route: RoutePath.kBackup,
   ),
 
-  /// The local configuration, read only (D6 Diagnostics subpage).
+  /// The local configuration, read only (Diagnostics subpage).
   configPreview(
     SettingsArea.data,
     SettingsDomain.general,
+    SettingsCategory.general,
     'settings_config_preview',
     'settings_config_preview_local_desc',
     AppIcons.settingsConfigPreview,
   ),
 
-  /// The log (D6 Diagnostics subpage).
+  /// The log (Diagnostics subpage).
   log(
     SettingsArea.data,
     SettingsDomain.general,
+    SettingsCategory.general,
     'log_manage',
     'settings_log_desc',
     AppIcons.settingsLog,
     route: RoutePath.kLogs,
   );
 
-  new(this.area, this.domain, this.titleKey, this.descriptionKey, this.icon, {this.route});
+  new(this.area, this.domain, this.category, this.titleKey, this.descriptionKey, this.icon, {this.route});
 
   /// The legacy overview group it is in (used by TV compatibility tests).
   final SettingsArea area;
 
-  /// The v6.0 6-domain category it belongs to.
+  /// The legacy 6-domain mapping retained for compatibility.
   final SettingsDomain domain;
+
+  /// The v6.0 4×12 top-level entry it belongs to.
+  final SettingsCategory category;
 
   /// The title's translation key.
   final String titleKey;
@@ -271,19 +461,19 @@ enum SettingsSection {
 /// A page inside a settings page (opened from one of its rows) whose rows
 /// are in the catalogue too, so search finds them.
 enum SettingsSubpage {
-  /// Unified list pagination (desktop pager + favorites paging, D1 Advanced).
-  paging(SettingsSection.appearance, 'page_settings'),
+  /// Unified list pagination (desktop pager + favorites paging, under Navigation & Layout).
+  paging(SettingsSection.navigation, 'page_settings'),
 
-  /// Portrait streams (opened from D3 Playback).
+  /// Portrait streams (opened from Playback & Decoding).
   portrait(SettingsSection.video, 'portrait_live_settings'),
 
-  /// Audience counts and ranking (moved from Video to D2 Sources, ST-104).
+  /// Audience counts and ranking (opened from Platforms & Refresh).
   audience(SettingsSection.platforms, 'audience_metric_settings'),
 
-  /// Background play: this phone's checks and the vendor's pages (D3 Android).
+  /// Background play: this phone's checks and the vendor's pages (Android).
   backgroundPlay(SettingsSection.video, 'background_play_settings'),
 
-  /// Advanced diagnostics: logs + local config JSON preview (D6).
+  /// Advanced diagnostics: logs + local config JSON preview (under General & Network).
   diagnostics(SettingsSection.general, 'settings_diagnostics_title');
 
   new(this.section, this.titleKey);
@@ -368,6 +558,7 @@ final class SettingsEntry {
     this.searchRoute,
     this.searchRouteArgs,
     this.searchPage,
+    this.categoryOverride,
     this.domainOverride,
   });
 
@@ -377,7 +568,10 @@ final class SettingsEntry {
   /// The page it is on.
   final SettingsSection section;
 
-  /// Optional explicit domain override (for cross-section search descriptors).
+  /// Optional explicit 4×12 category override (for cross-section search descriptors).
+  final SettingsCategory? categoryOverride;
+
+  /// Optional legacy domain override.
   final SettingsDomain? domainOverride;
 
   /// The sub-page of [section] it is on, or null.
@@ -428,7 +622,10 @@ final class SettingsEntry {
   /// Draws the row.
   final Widget Function(BuildContext context, SettingsEntry entry) build;
 
-  /// Resolved domain of this entry.
+  /// Resolved 4×12 top-level category of this entry.
+  SettingsCategory get category => categoryOverride ?? domainOverride?.category ?? section.category;
+
+  /// Resolved legacy domain of this entry.
   SettingsDomain get domain => domainOverride ?? section.domain;
 
   /// The key of the drawn row.
@@ -443,23 +640,28 @@ final class SettingsEntry {
     null => null,
   };
 
-  /// "领域 › 分组" (or "领域 › 子页 › 分组") of a search result (ST-005).
+  /// "分组 › 条目 › 小节" (matching the 4-Group × 12-Entry Settings hierarchy).
   String get crumb {
-    final domainTitle = i18n(domain.titleKey);
-    final pageTitle = i18n(subpage?.titleKey ?? section.titleKey);
+    final navGroupTitle = i18n(category.group.titleKey);
+    final categoryTitle = i18n(category.titleKey);
+    final subpageTitle = subpage == null ? null : i18n(subpage!.titleKey);
     final hasGroup = !group.startsWith('_') && group.isNotEmpty;
     final groupTitle = hasGroup ? i18n(group) : null;
     final parts = <String>[
-      domainTitle,
-      if (subpage != null && pageTitle != domainTitle) pageTitle,
-      if (groupTitle != null && groupTitle != domainTitle && groupTitle != pageTitle) groupTitle,
+      navGroupTitle,
+      if (categoryTitle != navGroupTitle) categoryTitle,
+      if (subpageTitle != null && subpageTitle != categoryTitle) subpageTitle,
+      if (groupTitle != null &&
+          groupTitle != navGroupTitle &&
+          groupTitle != categoryTitle &&
+          groupTitle != subpageTitle)
+        groupTitle,
     ];
     return parts.join(' › ');
   }
 
   /// Whether [query] (lower case, trimmed, not empty) finds this entry.
-  /// Filters `_`-prefixed internal untitled group keys out of search tokens
-  /// (ST-005).
+  /// Filters `_`-prefixed internal untitled group keys out of search tokens.
   bool matches(String query) {
     final words = [
       titleText,
@@ -467,7 +669,8 @@ final class SettingsEntry {
       ...keywords,
       if (!group.startsWith('_') && group.isNotEmpty) i18n(group),
       i18n(section.titleKey),
-      i18n(domain.titleKey),
+      i18n(category.titleKey),
+      i18n(category.group.titleKey),
       if (subpage case final sub?) i18n(sub.titleKey),
     ];
     return words.any((word) => word.toLowerCase().contains(query));

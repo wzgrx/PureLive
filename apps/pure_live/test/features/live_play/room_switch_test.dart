@@ -724,6 +724,8 @@ void main() {
       expect(tester.widget<RoomPlayer>(find.byType(RoomPlayer)).display, RoomDisplay.portraitFullscreen);
       expect(_key('live-play-swipe-stage'), findsNothing, reason: 'a lone room has nothing to swipe to');
       await _tap(tester, 'live-play-menu');
+      await tester.ensureVisible(_key('room-menu-switchRoom'));
+      await tester.pump();
       await _tap(tester, 'room-menu-switchRoom');
       await _settle(tester);
       final panel = _key('live-play-switch-panel');
@@ -1038,6 +1040,9 @@ void main() {
       expect(_menuEntries(), [
         'captureFrame',
         'orientation',
+        'audioOnly',
+        'refresh',
+        'danmakuSettings',
         'replayArchive',
         'switchRoom',
         'timer',

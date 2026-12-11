@@ -82,12 +82,12 @@ void main() {
 
   test('an offline or stale refresh retains a coherent last-known snapshot, not a latest claim', () async {
     final feed = _Feed(
-      info: const UpdateInfo(version: '9.0.0', buildNumber: 6000),
-      history: _history('9.0.0', 6000),
+      info: const UpdateInfo(version: '9.0.0', buildNumber: 7000),
+      history: _history('9.0.0', 7000),
     );
     final initial = (await feed.check())!;
     expect(initial.lastKnown, isFalse);
-    expect(initial.files.single.name, contains('9.0.0-6000'));
+    expect(initial.files.single.name, contains('9.0.0-7000'));
     expect(initial.files.clear, throwsUnsupportedError);
     feed.info = null;
     final offline = (await feed.check())!;
@@ -112,18 +112,18 @@ void main() {
 
   test('missing history does not reuse another version or build of packages', () async {
     final feed = _Feed(
-      info: const UpdateInfo(version: '9.0.0', buildNumber: 6001),
-      history: _history('9.0.0', 6000),
+      info: const UpdateInfo(version: '9.0.0', buildNumber: 7001),
+      history: _history('9.0.0', 7000),
     );
     expect((await feed.check())!.files, isEmpty);
-    feed.history = _history('8.0.0', 6001);
+    feed.history = _history('8.0.0', 7001);
     expect((await feed.check())!.files, isEmpty);
-    feed.history = _history('9.0.0', 6001);
+    feed.history = _history('9.0.0', 7001);
     final correct = (await feed.check())!;
-    expect(correct.files.single.name, contains('9.0.0-6001'));
+    expect(correct.files.single.name, contains('9.0.0-7001'));
     feed.history = const [];
     expect((await feed.check())!.lastKnown, isTrue);
-    feed.info = const UpdateInfo(version: '9.1.0', buildNumber: 6002);
+    feed.info = const UpdateInfo(version: '9.1.0', buildNumber: 7002);
     final newer = (await feed.check())!;
     expect(newer.info.version, '9.1.0');
     expect(newer.files, isEmpty);
@@ -132,33 +132,33 @@ void main() {
 
   test('a late concurrent check cannot replace the newer cached identity', () async {
     final olderGate = Completer<List<ReleaseInfo>?>();
-    final feed = _Feed(info: const UpdateInfo(version: '9.0.0', buildNumber: 6000))..historyGate = olderGate;
+    final feed = _Feed(info: const UpdateInfo(version: '9.0.0', buildNumber: 7000))..historyGate = olderGate;
     final older = feed.check();
     await pumpEventQueue();
     feed
-      ..info = const UpdateInfo(version: '9.1.0', buildNumber: 6001)
+      ..info = const UpdateInfo(version: '9.1.0', buildNumber: 7001)
       ..historyGate = null
-      ..history = _history('9.1.0', 6001);
+      ..history = _history('9.1.0', 7001);
     expect((await feed.check())!.info.version, '9.1.0');
-    olderGate.complete(_history('9.0.0', 6000));
+    olderGate.complete(_history('9.0.0', 7000));
     final late = (await older)!;
     expect(late.info.version, '9.1.0');
-    expect(late.files.single.name, contains('9.1.0-6001'));
+    expect(late.files.single.name, contains('9.1.0-7001'));
     feed.info = null;
     expect((await feed.check())!.info.version, '9.1.0');
   });
 
   test('a newer valid identity learned by an earlier check is not forgotten offline', () async {
     final earlierGate = Completer<List<ReleaseInfo>?>();
-    final feed = _Feed(info: const UpdateInfo(version: '9.1.0', buildNumber: 6001))..historyGate = earlierGate;
+    final feed = _Feed(info: const UpdateInfo(version: '9.1.0', buildNumber: 7001))..historyGate = earlierGate;
     final earlier = feed.check();
     await pumpEventQueue();
     feed
-      ..info = const UpdateInfo(version: '9.0.0', buildNumber: 6000)
+      ..info = const UpdateInfo(version: '9.0.0', buildNumber: 7000)
       ..historyGate = null
-      ..history = _history('9.0.0', 6000);
+      ..history = _history('9.0.0', 7000);
     expect((await feed.check())!.info.version, '9.0.0');
-    earlierGate.complete(_history('9.1.0', 6001));
+    earlierGate.complete(_history('9.1.0', 7001));
     expect((await earlier)!.info.version, '9.1.0');
     feed.info = null;
     expect((await feed.check())!.info.version, '9.1.0');
@@ -169,8 +169,8 @@ void main() {
       null,
       {'bad': true},
       [],
-      _jsonHistory('8.0.0', 6000),
-      _jsonHistory('9.0.0', 5999),
+      _jsonHistory('8.0.0', 7000),
+      _jsonHistory('9.0.0', 6999),
     ]) {
       final delayed = Completer<Object?>();
       final http = _Http((request) async {
@@ -178,19 +178,19 @@ void main() {
         return bad;
       });
       final feed = UpdateFeed(http, githubOrigin: false, platform: 'android', sourceUrls: _historySources);
-      final pending = feed.releases(matching: const UpdateInfo(version: '9.0.0', buildNumber: 6000));
+      final pending = feed.releases(matching: const UpdateInfo(version: '9.0.0', buildNumber: 7000));
       await pumpEventQueue();
-      delayed.complete(_jsonHistory('9.0.0', 6000));
-      expect((await pending)!.single.files.single.name, contains('9.0.0-6000'));
+      delayed.complete(_jsonHistory('9.0.0', 7000));
+      expect((await pending)!.single.files.single.name, contains('9.0.0-7000'));
     }
   });
 
   test('a partial history cannot hide the Android ABIs declared by the matching version', () async {
     final delayed = Completer<Object?>();
-    const info = UpdateInfo(version: '9.0.0', buildNumber: 6000, androidAbis: {'arm64-v8a', 'armeabi-v7a'});
+    const info = UpdateInfo(version: '9.0.0', buildNumber: 7000, androidAbis: {'arm64-v8a', 'armeabi-v7a'});
     final http = _Http((request) async {
       if (request.url.host == 'metadata-alt.invalid') return await delayed.future;
-      return _jsonHistory('9.0.0', 6000);
+      return _jsonHistory('9.0.0', 7000);
     });
     final pending = UpdateFeed(
       http,
@@ -199,12 +199,12 @@ void main() {
       sourceUrls: _historySources,
     ).releases(matching: info);
     await pumpEventQueue();
-    final arm32 = _file('9.0.0', 6000, suffix: 'android-armeabi-v7a-release.apk');
+    final arm32 = _file('9.0.0', 7000, suffix: 'android-armeabi-v7a-release.apk');
     delayed.complete([
       {
         'version': '9.0.0',
         'files': [
-          {'name': _file('9.0.0', 6000).name, 'url': _file('9.0.0', 6000).url},
+          {'name': _file('9.0.0', 7000).name, 'url': _file('9.0.0', 7000).url},
           {'name': arm32.name, 'url': arm32.url},
         ],
       },
@@ -213,11 +213,11 @@ void main() {
   });
 
   test('Windows x64 selectors never auto-pick an explicitly arm64 package', () {
-    final setup = _file('9.0.0', 6000, suffix: 'windows-arm64-setup.exe');
-    final portable = _file('9.0.0', 6000, suffix: 'windows-arm64-portable.zip');
+    final setup = _file('9.0.0', 7000, suffix: 'windows-arm64-setup.exe');
+    final portable = _file('9.0.0', 7000, suffix: 'windows-arm64-portable.zip');
     expect(PackageKind.windowsSetup.pick([setup]), isNull);
     expect(PackageKind.windowsPortable.pick([portable]), isNull);
-    expect(PackageKind.windowsSetup.pick([setup, _file('9.0.0', 6000, suffix: 'windows-x64-setup.exe')]), isNotNull);
+    expect(PackageKind.windowsSetup.pick([setup, _file('9.0.0', 7000, suffix: 'windows-x64-setup.exe')]), isNotNull);
   });
 
   test('every current platform package binds to the effective feed version and build', () {
@@ -239,21 +239,21 @@ void main() {
   test('snapshot ABI availability cannot be mutated through the input or output', () {
     final abis = {'arm64-v8a'};
     final snapshot = UpdateSnapshot(
-      info: UpdateInfo(version: '9.0.0', buildNumber: 6000, androidAbis: abis),
+      info: UpdateInfo(version: '9.0.0', buildNumber: 7000, androidAbis: abis),
     );
     abis.clear();
     expect(snapshot.info.androidAbis, {'arm64-v8a'});
     expect(snapshot.info.androidAbis.clear, throwsUnsupportedError);
     final parsed = UpdateInfo.fromJson({
       'version': '9.0.0',
-      'build_number': 6000,
+      'build_number': 7000,
       'android_abis': ['arm64-v8a'],
     }, platform: 'android');
     expect(parsed.androidAbis.clear, throwsUnsupportedError);
   });
 
   test('ambiguous legacy names and URL basename mismatches are not update candidates', () {
-    const info = UpdateInfo(version: '9.0.0', buildNumber: 6000);
+    const info = UpdateInfo(version: '9.0.0', buildNumber: 7000);
     const legacy = ReleaseFile(
       name: 'PureLive-9.0.0-android-arm64-v8a-release.apk',
       size: '',
@@ -261,10 +261,10 @@ void main() {
       url: 'https://x/a.apk',
     );
     expect(fileMatchesUpdate(info, legacy), isFalse);
-    final correct = _file('9.0.0', 6000);
+    final correct = _file('9.0.0', 7000);
     expect(fileMatchesUpdate(info, correct), isTrue);
-    final wrong = ReleaseFile(name: correct.name, size: '', downloads: 0, url: _file('8.0.0', 6000).url);
+    final wrong = ReleaseFile(name: correct.name, size: '', downloads: 0, url: _file('8.0.0', 7000).url);
     expect(fileMatchesUpdate(info, wrong), isFalse);
-    expect(fileMatchesUpdate(const UpdateInfo(version: 'v9.0.0', buildNumber: 6000), correct), isTrue);
+    expect(fileMatchesUpdate(const UpdateInfo(version: 'v9.0.0', buildNumber: 7000), correct), isTrue);
   });
 }

@@ -45,7 +45,7 @@ class DanmakuSettingsPage extends StatelessWidget {
     key: const ValueKey('settings-page-danmaku'),
     appBar: settingsAppBar(
       context,
-      title: i18n(SettingsSection.danmaku.titleKey),
+      title: i18n(SettingsCategory.danmaku.titleKey),
       embedded: SettingsPane.of(context),
       leading: onBack == null ? null : BackButton(onPressed: onBack),
     ),
@@ -157,6 +157,13 @@ class _DanmakuSettingsBodyState extends ConsumerState<DanmakuSettingsBody> {
               subtitle: i18n('settings_pip_danmaku_page_desc'),
               value: i18n(pipEnabled ? 'enabled' : 'disabled'),
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PipDanmakuPage())),
+            ),
+            SettingsLinkRow(
+              key: const ValueKey('danmaku-link-local-interaction'),
+              icon: AppIcons.settingsLocalInteraction,
+              title: i18n('local_interaction_title'),
+              subtitle: i18n('local_interaction_settings_desc'),
+              onTap: () => unawaited(openSettingsDestination<void>(context, RoutePath.kLocalInteraction)),
             ),
           ],
         ),

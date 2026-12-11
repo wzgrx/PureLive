@@ -21,6 +21,7 @@ import 'package:pure_live/features/live_play/dialogs/stream_dialogs.dart';
 import 'package:pure_live/features/live_play/layout/room_info_bar.dart';
 import 'package:pure_live/features/live_play/layout/room_panel.dart';
 import 'package:pure_live/features/live_play/local_interaction/local_composer.dart';
+import 'package:pure_live/features/live_play/local_interaction/local_interaction_scope.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/logic/room_layout.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
@@ -245,13 +246,25 @@ final class PlayerBarActions {
 /// 48 × 48.
 class VideoIconButton extends StatelessWidget {
   /// Creates the button.
-  const new({required this.tooltip, required this.onPressed, required this.icon, this.color, this.iconSize, super.key});
+  const new({
+    required this.tooltip,
+    required this.onPressed,
+    required this.icon,
+    this.onLongPress,
+    this.color,
+    this.iconSize,
+    super.key,
+  });
 
   /// What it does.
   final String tooltip;
 
   /// The action; null greys it out.
   final VoidCallback? onPressed;
+
+  /// Optional secondary long-press action (e.g. long-press Danmaku toggle to
+  /// open 3-Tab Danmaku Settings in Portrait-FS).
+  final VoidCallback? onLongPress;
 
   /// The icon.
   final Widget icon;
@@ -268,6 +281,7 @@ class VideoIconButton extends StatelessWidget {
     IconButton(
       tooltip: tooltip,
       onPressed: onPressed,
+      onLongPress: onLongPress,
       iconSize: iconSize,
       color: color ?? OnVideoColors.foreground,
       disabledColor: OnVideoColors.disabled,
@@ -376,32 +390,24 @@ class PlayerTopBar extends ConsumerWidget {
           ],
         ),
       ),
-      // RM-020 / Sheet 06 & 14: single clean top row in Portrait-FS (`←`,
-      // compact clock, title, unified FollowPill, Menu).
+      // Single clean Portrait-FS top row: OS status bar already shows time, so
+      // omit duplicate PlayerClock and restore top-right [_PipSlot] beside
+      // [RoomMenuButton]. Narrow phones (<360 dp) keep [_follow] ultra-compact.
       ControlsArrangement.portraitFullscreen => SizedBox(
         height: controlBarHeight,
         child: Row(
           children: [
             _back(context),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 6),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: OnVideoColors.scrim,
-                  border: Border.all(color: OnVideoColors.borderSubtle),
-                  borderRadius: AppRadii.xs,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  child: PlayerClock(
-                    style: Theme.of(context).textTheme.labelSmall?.emphasis.tabular
-                        .copyWith(fontSize: batteryFontSize, color: OnVideoColors.foreground, height: 1.1),
-                  ),
-                ),
-              ),
-            ),
             Expanded(child: _VideoTitle(controller: actions.controller, programme: false)),
-            _follow(context),
+            _follow(context, viewportWidth: viewportWidth),
+            if (actions.controller.site.id == SiteIds.iptv)
+              VideoIconButton(
+                key: const ValueKey('live-play-guide'),
+                tooltip: i18n('view_schedule'),
+                onPressed: () => unawaited(showIptvGuide(context, actions.controller)),
+                icon: const Icon(AppIcons.iptvGuide),
+              ),
+            if (!actions.reduced && actions.platform.platform != TargetPlatform.fuchsia) _PipSlot(actions: actions),
             ..._roomActions(
               landscape: false,
               compact: actions.platform.mobile && MediaQuery.navigationModeOf(context) != NavigationMode.directional,
@@ -431,7 +437,7 @@ class PlayerTopBar extends ConsumerWidget {
     icon: const Icon(AppIcons.back),
   );
 
-  Widget _follow(BuildContext context) =>
+  Widget _follow(BuildContext context, {double? viewportWidth}) =>
       actions.controller.isArchive && actions.controller.archiveSelection?.room == null
       ? const SizedBox.shrink()
       : ListenableSelector<String>(
@@ -442,9 +448,9 @@ class PlayerTopBar extends ConsumerWidget {
             latest: () => actions.controller.archiveSelection?.room ?? actions.controller.room,
             place: FollowButtonPlace.video,
             compact:
-                actions.platform.mobile &&
-                MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
-                actions.arrangement == ControlsArrangement.portraitFullscreen,
+                actions.arrangement == ControlsArrangement.portraitFullscreen &&
+                ((viewportWidth != null && viewportWidth < 360) ||
+                    (actions.platform.mobile && MediaQuery.navigationModeOf(context) != NavigationMode.directional)),
           ),
         );
 
@@ -807,17 +813,22 @@ class PlayerBottomBar extends ConsumerWidget {
       },
       icon: const Icon(AppIcons.refresh),
     );
+    final danmakuToggle = VideoIconButton(
+      key: const ValueKey('live-play-danmaku-toggle'),
+      tooltip: i18n(actions.showDanmaku ? 'live_play_hide_danmaku' : 'show_danmaku'),
+      onPressed: () {
+        actions.onInteract();
+        unawaited(_toggleDanmaku(store));
+      },
+      onLongPress: () {
+        actions.onInteract();
+        showRoomDanmakuSettings(context, controller);
+      },
+      icon: DanmakuIcon(actions.showDanmaku ? DanmakuIconKind.on : DanmakuIconKind.off),
+    );
     final danmaku = [
       if (display) ...[
-        VideoIconButton(
-          key: const ValueKey('live-play-danmaku-toggle'),
-          tooltip: i18n(actions.showDanmaku ? 'live_play_hide_danmaku' : 'show_danmaku'),
-          onPressed: () {
-            actions.onInteract();
-            unawaited(_toggleDanmaku(store));
-          },
-          icon: DanmakuIcon(actions.showDanmaku ? DanmakuIconKind.on : DanmakuIconKind.off),
-        ),
+        danmakuToggle,
         VideoIconButton(
           key: const ValueKey('live-play-danmaku-settings'),
           tooltip: i18n('danmaku_settings'),
@@ -826,6 +837,7 @@ class PlayerBottomBar extends ConsumerWidget {
         ),
       ],
     ];
+    final hasLocalComposer = LocalRoomScope.maybeOf(context) != null && localInteractionAvailable(ref);
     final follow = ListenableSelector<String>(
       listenable: controller,
       selector: () => controller.room.identityKey,
@@ -833,11 +845,12 @@ class PlayerBottomBar extends ConsumerWidget {
           FollowButton(room: controller.room, latest: () => controller.room, place: FollowButtonPlace.video),
     );
     final isFullscreen = actions.display != RoomDisplay.inline;
-    Widget streamsFor(double width) => StreamPickers(
+    Widget streamsFor(double width, {bool compactLabel = false}) => StreamPickers(
       controller: controller,
       onVideo: true,
       preferAbove: true,
       fullscreen: isFullscreen,
+      compactLabel: compactLabel,
       availableWidth: width,
       onReopen: actions.onReopen,
       onMenu: actions.onMenu,
@@ -859,13 +872,19 @@ class PlayerBottomBar extends ConsumerWidget {
           builder: (context, constraints) {
             final pinThree = constraints.maxWidth >= 360;
             final pinTwo = constraints.maxWidth >= 200;
+            final compactMobileInline = volume == null && constraints.maxWidth < 380;
+            final pinStreams =
+                actions.pickersInBar && volume == null && constraints.maxWidth < 360 && constraints.maxWidth >= 240;
+            final streams = actions.pickersInBar
+                ? streamsFor(constraints.maxWidth, compactLabel: compactMobileInline)
+                : null;
             final pinnedLeft = [playPause, if (pinTwo) refresh, if (pinThree && danmaku.isNotEmpty) danmaku.first];
             final scrollLeft = [if (!pinTwo) refresh, if (pinThree) ...danmaku.skip(1) else ...danmaku];
             return _InlineRow(
               pinnedLeft: pinnedLeft,
               left: scrollLeft,
               right: [
-                if (actions.pickersInBar) streamsFor(constraints.maxWidth),
+                if (streams != null && !pinStreams) streams,
                 ?orientation,
                 ?volume,
                 if (actions.wide case final wide?)
@@ -877,21 +896,21 @@ class PlayerBottomBar extends ConsumerWidget {
                   ),
                 if (actions.onWindowFullscreen case final onWindow?) _WindowFullscreenButton(onPressed: onWindow),
               ],
-              pinned: fullscreen,
+              pinnedRight: [if (streams != null && pinStreams) streams, fullscreen],
             );
           },
         ),
       ),
       // Sheet 22 / RM-022: Orientation & VideoFit moved into RoomMenuPanel
       // inline segmented rows; [Pause][Refresh] pinned left and
-      // [StreamPickers][Volume?][ExitFS] pinned right outside any scroll!
+      // [StreamPickers][ExitFS] pinned right outside any scroll!
       ControlsArrangement.landscape => _bar(
         LayoutBuilder(
           builder: (context, constraints) {
             final exitButton = actions.display == RoomDisplay.windowFullscreen && actions.onWindowFullscreen != null
                 ? _WindowFullscreenButton(onPressed: actions.onWindowFullscreen!, active: true)
                 : fullscreen;
-            final streams = streamsFor(constraints.maxWidth);
+            final streams = streamsFor(constraints.maxWidth, compactLabel: constraints.maxWidth < 420);
             final composer = LocalDanmakuComposer.onVideo(onHold: actions.onMenu);
             if (constraints.maxWidth < composerFoldMinWidth) {
               final compactFollow = ListenableSelector<String>(
@@ -904,15 +923,16 @@ class PlayerBottomBar extends ConsumerWidget {
                   compact: true,
                 ),
               );
+              final pinStreams = constraints.maxWidth >= 320;
               return _InlineRow(
                 pinnedLeft: [playPause, refresh],
                 left: [
                   compactFollow,
                   ...danmaku,
-                  SizedBox(width: 48, child: composer),
+                  if (hasLocalComposer) SizedBox(width: 48, child: composer),
                 ],
-                right: [streams, ?volume],
-                pinned: exitButton,
+                right: [if (!pinStreams) streams, ?volume],
+                pinnedRight: [if (pinStreams) streams, exitButton],
               );
             }
             return Row(
@@ -937,9 +957,10 @@ class PlayerBottomBar extends ConsumerWidget {
           },
         ),
       ),
-      // RM-023 / Sheet 06 & 14: collapse 2 stacked Portrait-FS bottom rows
-      // into ONE crisp bottom row with [⏸] pinned left, [⛶] pinned right, and
-      // horizontal scroll fallback below 380 px (zero overflow even at 280 px).
+      // Plan A Zero-Scroll Portrait-FS Single Row: [Pause] pinned left,
+      // [PortraitModeButton?][ExitFS] locked outside scroll on the right so
+      // PortraitModeButton is 100% always visible; DanmakuSettings lives in
+      // RoomMenuPanel and on long-press of DanmakuToggle.
       ControlsArrangement.portraitFullscreen => _bar(
         LayoutBuilder(
           builder: (context, constraints) => KeyedSubtree(
@@ -947,14 +968,14 @@ class PlayerBottomBar extends ConsumerWidget {
             child: _InlineRow(
               pinnedLeft: [playPause],
               left: [
-                ...danmaku,
-                SizedBox(width: 48, child: LocalDanmakuComposer.onVideo(onHold: actions.onMenu)),
+                if (display) danmakuToggle,
+                if (hasLocalComposer) SizedBox(width: 48, child: LocalDanmakuComposer.onVideo(onHold: actions.onMenu)),
               ],
-              right: [
-                streamsFor(constraints.maxWidth),
+              right: [streamsFor(constraints.maxWidth, compactLabel: true)],
+              pinnedRight: [
                 if (actions.portraitStream) PortraitModeButton(onMenu: actions.onMenu),
+                fullscreen,
               ],
-              pinned: fullscreen,
             ),
           ),
         ),
@@ -994,17 +1015,18 @@ class PlayerBottomBar extends ConsumerWidget {
   );
 }
 
-/// A row of the bars: [pinnedLeft] stays locked at the start, [pinned] (the
-/// fullscreen) stays locked at the end, and [left]/[right] fill the middle,
-/// scrolling sideways only when a narrow viewport cannot hold them without
-/// clipping the locked primary controls (RM-021, B09 c3).
+/// A row of the bars: [pinnedLeft] stays locked at the start, [pinnedRight]
+/// (fullscreen, and PortraitModeButton / compact StreamPickers when locked)
+/// stays locked at the end, and [left]/[right] fill the middle, scrolling
+/// sideways only when a narrow viewport cannot hold them without clipping the
+/// locked primary controls (RM-021, B09 c3).
 class _InlineRow extends StatelessWidget {
-  const new({required this.left, required this.right, this.pinnedLeft = const [], this.pinned});
+  const new({required this.left, required this.right, this.pinnedLeft = const [], this.pinnedRight = const []});
 
   final List<Widget> pinnedLeft;
   final List<Widget> left;
   final List<Widget> right;
-  final Widget? pinned;
+  final List<Widget> pinnedRight;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -1027,7 +1049,7 @@ class _InlineRow extends StatelessWidget {
           ),
         ),
       ),
-      ?pinned,
+      ...pinnedRight,
     ],
   );
 }
@@ -1073,7 +1095,7 @@ class _OrientationButton extends StatelessWidget {
         color: value == RoomOrientation.automatic ? null : OnVideoColors.active,
         onPressed: () async {
           onMenu?.call(true);
-          await showRoomOrientationMenu(context, choice);
+          await showRoomOrientationMenu(context, choice, onVideo: true);
           onMenu?.call(false);
         },
         icon: Icon(switch (value) {

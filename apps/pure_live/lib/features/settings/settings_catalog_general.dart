@@ -158,37 +158,6 @@ void _addGeneralNetworkAndData(_Catalog c) {
       desc: 'settings_clipboard_rooms_desc',
       keywords: ['剪贴板', '口令', '分享', 'clipboard', 'share'],
     )
-    // ---- D6: Integrated About & Updates (dead github_updates ST-194 REMOVED!) ----
-    ..group = 'settings_about_updates_group'
-    ..toggle(
-      'auto_update',
-      'enable_auto_check_update',
-      Settings.enableAutoCheckUpdate,
-      AppIcons.settingsAutoUpdate,
-      keywords: ['更新', 'update', '自动检查'],
-    )
-    ..link(
-      'online_update_entry',
-      'online_update',
-      AppIcons.download,
-      route: RoutePath.kVersionPage,
-      desc: 'about_update_subtitle',
-      keywords: ['更新', '版本', '检查更新', 'update', 'release', 'GitHub'],
-    )
-    ..link(
-      'version_history_entry',
-      'version_history',
-      AppIcons.settingsGitHub,
-      route: RoutePath.kVersionHistory,
-      keywords: ['版本历史', '更新日志', 'changelog', 'releases', 'GitHub'],
-    )
-    ..link(
-      'about_entry',
-      'about',
-      AppIcons.about,
-      route: RoutePath.kAbout,
-      keywords: ['关于', '开源', '协议', '项目', 'about', 'license'],
-    )
     // ---- D6: General (Advanced) ----
     ..tier = SettingsTier.advanced
     ..group = 'settings_group_launch'
@@ -202,14 +171,6 @@ void _addGeneralNetworkAndData(_Catalog c) {
       searchIcon: AppIcons.settingsWindowSize,
     )
     ..group = 'settings_diagnostics_title'
-    ..link(
-      'local_interaction_entry',
-      'local_interaction_title',
-      AppIcons.settingsLocalInteraction,
-      route: RoutePath.kLocalInteraction,
-      desc: 'local_interaction_settings_desc',
-      keywords: ['本地互动', '体验币', '昵称', '礼物特效', '常用语', 'local interaction'],
-    )
     ..link(
       'local_watch_journal',
       'watch_journal_title',
@@ -271,31 +232,10 @@ void _addGeneralNetworkAndData(_Catalog c) {
       keywords: ['代理', '播放器代理', '测试', 'proxy', 'HTTP'],
       searchIcon: AppIcons.settingsStreamProxy,
     )
-    // ---- D5: playback remote search anchor ----
-    ..section = SettingsSection.playbackRemote
-    ..tier = SettingsTier.basic
-    ..group = '_remote_control'
-    ..searchItem(
-      'playback_remote',
-      'remote_control_title',
-      AppIcons.deviceSync,
-      domain: SettingsDomain.connect,
-      route: RoutePath.kPlaybackRemote,
-      desc: 'remote_control_settings_desc',
-      keywords: ['遥控', '互联', '配对', '方向键', 'D-Pad', 'remote', 'LAN', 'pair'],
-    )
-    // ---- D6: Storage, Local Backup & Cache (Basic / Advanced) ----
+    // ---- Group 4 Entry 11: Storage & Cache (Basic / Advanced) ----
     ..section = SettingsSection.cache
     ..tier = SettingsTier.basic
     ..group = 'settings_group_cache'
-    ..link(
-      'local_backup_entry',
-      'backup_recover',
-      AppIcons.settingsBackup,
-      route: RoutePath.kBackup,
-      desc: 'settings_backup_page_desc',
-      keywords: ['备份', '恢复', '导出', '导入', 'backup', 'restore'],
-    )
     ..add(
       'cache_size',
       'current_cache_size',

@@ -63,7 +63,7 @@ void main() {
     await pumpSettings(tester);
     await searchSettingsFor(tester, '反向');
     expect(settingsRow('danmaku_reverse'), findsOneWidget);
-    expect(find.text('播放与弹幕 › 画面样式'), findsOneWidget);
+    expect(find.text('播放与互动 › 弹幕与屏蔽 › 画面样式'), findsOneWidget);
     await searchSettingsFor(tester, '列表 行数');
     expect(settingsRow('danmaku_list_rows'), findsOneWidget);
     expect(tester.takeException(), isNull);

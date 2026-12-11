@@ -68,10 +68,13 @@ final class ProjectionReceiver {
     try {
       final bytes = <int>[];
       if (request.method == 'POST') {
+        var total = 0;
         await for (final chunk in request.timeout(const Duration(seconds: 10))) {
-          bytes.addAll(chunk);
-          if (bytes.length > 16384) throw const FormatException('oversized');
+          total += chunk.length;
+          if (total <= 16384) bytes.addAll(chunk);
+          if (total > 65536) throw const FormatException('oversized');
         }
+        if (total > 16384) throw const FormatException('oversized');
       }
       if (_disposed ||
           request.headers.value('origin') != null ||

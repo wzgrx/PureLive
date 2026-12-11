@@ -23,6 +23,7 @@ import 'package:pure_live/features/live_play/buttons/room_menu_button.dart';
 import 'package:pure_live/features/live_play/buttons/stream_menu.dart';
 import 'package:pure_live/features/live_play/layout/room_info_bar.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
+import 'package:pure_live/features/live_play/logic/background_playback.dart';
 import 'package:pure_live/features/live_play/logic/room_layout.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/features/live_play/player/bar_parts.dart';
@@ -32,6 +33,7 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/danmaku/portrait_chat_overlay.dart';
+import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 
 import '../../qa_capture.dart';
 import '../../support.dart';
@@ -902,21 +904,30 @@ void main() {
       await _tap(tester, 'live-play-fullscreen');
       expect(_key('live-play-portrait-hint'), findsOneWidget);
       final top = _key('live-play-top-bar');
-      // RM-020 / RM-023: collapsed 4 stacked rows into 1 clean top row + 1 clean bottom row.
+      // Single clean Portrait-FS top row: OS status bar owns time (no duplicate
+      // PlayerClock), compact FollowPill, PiP (when supported), and Menu.
       expect(_key('live-play-top-second-row'), findsNothing);
       expect(_key('live-play-bottom-second-row'), findsNothing);
+      expect(find.descendant(of: top, matching: _key('live-play-clock')), findsNothing);
       expect(_order(tester, top, _topKeys), ['live-play-back', 'live-play-video-title', 'live-play-menu']);
       expect(find.descendant(of: top, matching: _key('live-play-video-follow')), findsOneWidget);
       final bottom = _key('live-play-bottom-first-row');
+      // Plan A Zero-Scroll Portrait-FS row: Pause pinned left, Danmaku toggle
+      // (long-press → Danmaku Settings), local composer, compact StreamPickers,
+      // and PortraitModeButton + ExitFS locked outside scroll on the right.
       expect(_order(tester, bottom, _bottomKeys), [
         'live-play-pause',
         'live-play-danmaku-toggle',
-        'live-play-danmaku-settings',
         'local-composer-star',
         'live-play-quality',
         'live-play-portrait-mode',
         'live-play-fullscreen',
       ]);
+      expect(_key('live-play-danmaku-settings'), findsNothing);
+      final bottomScroll = tester.state<ScrollableState>(
+        find.descendant(of: bottom, matching: find.byType(Scrollable)),
+      );
+      expect(bottomScroll.position.maxScrollExtent, 0, reason: 'Plan A zero-scroll on 393 dp');
       expect(_in('live-play-portrait-mode', find.byIcon(AppIcons.aspectRatio)), findsOneWidget);
       expect(_in('live-play-fullscreen', find.byIcon(AppIcons.exitFullscreen)), findsOneWidget);
       expect(_key('live-play-lock'), findsOneWidget);
@@ -955,32 +966,31 @@ void main() {
       await _close(tester, room);
     });
 
-    testWidgets('B09 c3: 360/300/280 wide, 1.3x text: zero overflow; single bottom row pins ExitFS and scrolls', (
+    testWidgets('B09 c3: 360/320/300/280 wide, 1.3x text: zero overflow; Plan A pins PortraitModeButton & ExitFS', (
       tester,
     ) async {
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      for (final width in [360.0, 300.0, 280.0]) {
+      for (final width in [360.0, 320.0, 300.0, 280.0]) {
         final room = await _pump(tester, width: width, height: 640, portrait: true);
         await _tap(tester, 'live-play-fullscreen');
         expect(tester.takeException(), isNull, reason: '$width');
         final row = _key('live-play-bottom-first-row');
         expect(row, findsOneWidget);
-        // Pause stays pinned left and ExitFS stays pinned right on screen.
+        // Pause stays pinned left; PortraitModeButton and ExitFS stay pinned right on screen WITHOUT scrolling!
         final pause = tester.getRect(_key('live-play-pause'));
+        final portraitMode = tester.getRect(_key('live-play-portrait-mode'));
         final exit = tester.getRect(_key('live-play-fullscreen'));
         expect(pause.left, greaterThanOrEqualTo(0), reason: '$width');
+        expect(portraitMode.right, lessThanOrEqualTo(exit.left + 1), reason: '$width');
+        expect(portraitMode.left, greaterThanOrEqualTo(0), reason: '$width');
         expect(exit.right, lessThanOrEqualTo(width), reason: '$width');
         expect(tester.getRect(row).right, lessThanOrEqualTo(width), reason: '$width');
         final scroll = find.descendant(of: row, matching: find.byType(Scrollable));
         expect(scroll, findsOneWidget, reason: '$width');
-        if (width < 340) {
-          final bottom = tester.state<ScrollableState>(scroll);
-          expect(bottom.position.maxScrollExtent, greaterThan(0), reason: '$width');
-          await tester.drag(row, const Offset(-200, 0));
-          await tester.pump();
-          await tester.pump(const Duration(seconds: 1));
-          expect(tester.getRect(_key('live-play-portrait-mode')).right, lessThanOrEqualTo(exit.left + 1));
+        final bottom = tester.state<ScrollableState>(scroll);
+        if (width >= 360) {
+          expect(bottom.position.maxScrollExtent, 0, reason: 'Plan A zero-scroll at $width');
         }
         await _close(tester, room);
       }
@@ -1188,10 +1198,15 @@ void main() {
       await _close(tester, room);
     });
 
-    testWidgets('panels in the portrait fullscreen rise from the bottom', (tester) async {
+    testWidgets('panels in the portrait fullscreen rise from the bottom (via long-press Danmaku or RoomMenuPanel)', (
+      tester,
+    ) async {
       final room = await _pump(tester, portrait: true);
       await _tap(tester, 'live-play-fullscreen');
-      await _tap(tester, 'live-play-danmaku-settings');
+      // Long-press Danmaku toggle opens 3-Tab Danmaku Settings rising from bottom.
+      await tester.longPress(_key('live-play-danmaku-toggle'));
+      await _settle(tester);
+      expect(_key('live-play-danmaku-panel'), findsOneWidget);
       final panel = tester.getRect(_key('live-play-bottom-panel'));
       expect(panel.bottom, 852);
       expect(panel.width, 393);
@@ -1514,6 +1529,147 @@ void main() {
         portraitFullscreenEligible(mobile: true, portraitStream: true, adaptation: true, policy: 'landscape'),
         isFalse,
       );
+    });
+  });
+
+  group('Douyin Portrait-FS & Deep Live Room Audit', () {
+    testWidgets('Portrait-FS top bar restores PiP beside Menu, drops duplicate clock, keeps <360dp follow compact', (
+      tester,
+    ) async {
+      PictureInPicture.debugAndroid = true;
+      addTearDown(() => PictureInPicture.debugAndroid = null);
+      for (final width in [320.0, 360.0, 393.0]) {
+        final room = await _pump(tester, width: width, height: 760, portrait: true);
+        await _tap(tester, 'live-play-fullscreen');
+        final top = _key('live-play-top-bar');
+        expect(
+          find.descendant(of: top, matching: _key('live-play-clock')),
+          findsNothing,
+          reason: '$width',
+        );
+        expect(_order(tester, top, _topKeys), [
+          'live-play-back',
+          'live-play-video-title',
+          'live-play-pip',
+          'live-play-menu',
+        ], reason: '$width');
+        // Follow stays icon-only circle; title never clips or overflows.
+        expect(find.descendant(of: top, matching: _key('live-play-video-follow')), findsOneWidget);
+        expect(find.descendant(of: _key('live-play-video-follow'), matching: find.text('关注')), findsNothing);
+        expect(
+          tester.getRect(_key('live-play-pip')).right,
+          lessThanOrEqualTo(tester.getRect(_key('live-play-menu')).left + 1),
+        );
+        expect(tester.getRect(_key('live-play-menu')).right, lessThanOrEqualTo(width));
+        expect(tester.takeException(), isNull, reason: '$width');
+        await _close(tester, room);
+      }
+    });
+
+    testWidgets(
+      'Portrait-FS Plan A bottom bar: zero-scroll, compact stream pill, Forced-Dark PortraitModeButton, full RoomMenu reachability',
+      (tester) async {
+        final room = await _pump(tester, width: 360, height: 780, portrait: true);
+        await _tap(tester, 'live-play-fullscreen');
+        final bottom = _key('live-play-bottom-first-row');
+        final scroll = tester.state<ScrollableState>(find.descendant(of: bottom, matching: find.byType(Scrollable)));
+        expect(scroll.position.maxScrollExtent, 0, reason: 'Plan A zero scroll on 360 dp');
+        // Compact stream pill shows short quality label (no line suffix) while tapping opens full chooser.
+        expect(find.descendant(of: _key('live-play-quality'), matching: find.text('原画')), findsOneWidget);
+        await _tap(tester, 'live-play-quality');
+        expect(_key('room-quality-line-panel'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        // PortraitModeButton popup menu renders Forced-Dark even in Light app theme.
+        await _tap(tester, 'live-play-portrait-mode');
+        expect(Theme.of(tester.element(_key('portrait-mode-0'))).brightness, Brightness.dark);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        // RoomMenuPanel exposes AudioOnly, Refresh, DanmakuSettings, SwitchRoom, Cast so nothing is unreachable!
+        await _tap(tester, 'live-play-menu');
+        expect(_key('room-menu-audioOnly'), findsOneWidget);
+        expect(_key('room-menu-refresh'), findsOneWidget);
+        expect(_key('room-menu-danmakuSettings'), findsOneWidget);
+        expect(_key('room-menu-switchRoom'), findsOneWidget);
+        expect(_key('room-menu-cast'), findsOneWidget);
+        expect(_key('room-menu-pip'), findsNothing, reason: 'PiP is already on Portrait-FS top bar');
+        // Tapping DanmakuSettings inside RoomMenuPanel opens 3-Tab Danmaku Settings drawer.
+        await tester.ensureVisible(_key('room-menu-danmakuSettings'));
+        await tester.pump();
+        await _tap(tester, 'room-menu-danmakuSettings');
+        expect(_key('live-play-danmaku-panel'), findsOneWidget);
+        await _close(tester, room);
+      },
+    );
+
+    testWidgets(
+      'Mobile Landscape-FS keeps PiP OFF top bar yet reachable inside RoomMenuPanel without duplicating Record',
+      (tester) async {
+        PictureInPicture.debugAndroid = true;
+        addTearDown(() => PictureInPicture.debugAndroid = null);
+        final room = await _pump(tester, width: 852, height: 393);
+        await _tap(tester, 'live-play-fullscreen');
+        expect(_key('live-play-pip'), findsNothing, reason: 'PiP must stay off mobile Landscape-FS top bar');
+        expect(_key('live-play-cast'), findsNothing);
+        await _tap(tester, 'live-play-menu');
+        expect(_key('room-menu-pip'), findsOneWidget, reason: 'PiP is cleanly reachable in RoomMenuPanel');
+        expect(_key('room-menu-cast'), findsOneWidget);
+        expect(_key('room-menu-record'), findsNothing, reason: 'Record is already on Landscape-FS top bar');
+        expect(_key('room-menu-audioOnly'), findsNothing, reason: 'AudioOnly is on Landscape-FS top bar');
+        await _close(tester, room);
+      },
+    );
+
+    testWidgets(
+      'Inline Portrait: danmaku topClearance & top-right zoom badge clear visible top bar, and 320/360dp bottom bar never clips StreamPickers',
+      (tester) async {
+        for (final width in [320.0, 360.0]) {
+          final room = await _pump(tester, width: width, height: 780);
+          final overlay = tester.widget<StyledDanmakuOverlay>(find.byType(StyledDanmakuOverlay));
+          expect(
+            overlay.topClearance,
+            controlBarHeight,
+            reason: 'Inline danmaku clears [🎧][📺][⧉] while controls show',
+          );
+          final badges = tester.getRect(_key('live-play-top-right-badges'));
+          final topBar = tester.getRect(_key('live-play-top-bar'));
+          expect(badges.top, greaterThanOrEqualTo(topBar.top + controlBarHeight - 0.5));
+          // StreamPickers & Fullscreen stay on-screen at both 320dp and 360dp.
+          final quality = tester.getRect(_key('live-play-quality'));
+          final fs = tester.getRect(_key('live-play-fullscreen'));
+          expect(quality.left, greaterThanOrEqualTo(0), reason: '$width');
+          expect(quality.right, lessThanOrEqualTo(fs.left + 1), reason: '$width');
+          expect(fs.right, lessThanOrEqualTo(width), reason: '$width');
+          if (width >= 360) {
+            final scroll = tester.state<ScrollableState>(
+              find.descendant(of: _key('live-play-bottom-bar'), matching: find.byType(Scrollable)),
+            );
+            expect(scroll.position.maxScrollExtent, 0, reason: '360dp inline bottom bar fits without scroll');
+          }
+          // When controls hide, inline topClearance returns to 0.
+          await tester.tap(find.byType(LiveVideoView));
+          await tester.pump(const Duration(seconds: 1));
+          expect(tester.widget<StyledDanmakuOverlay>(find.byType(StyledDanmakuOverlay)).topClearance, 0);
+          await _close(tester, room);
+        }
+      },
+    );
+
+    testWidgets('Narrow Landscape-FS (<640dp) pins StreamPickers right beside ExitFS outside scroll', (tester) async {
+      final room = await _pump(tester, width: 600, height: 340);
+      await _tap(tester, 'live-play-fullscreen');
+      tester.view.physicalSize = const Size(420, 340);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      final quality = tester.getRect(_key('live-play-quality'));
+      final exit = tester.getRect(_key('live-play-fullscreen'));
+      expect(quality.left, greaterThanOrEqualTo(0));
+      expect(quality.right, lessThanOrEqualTo(exit.left + 1));
+      expect(exit.right, lessThanOrEqualTo(420));
+      expect(tester.takeException(), isNull);
+      await _close(tester, room);
     });
   });
 }

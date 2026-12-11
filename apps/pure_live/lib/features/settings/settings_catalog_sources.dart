@@ -26,20 +26,20 @@ void _addSourcesAndRefresh(_Catalog c) {
       searchIcon: AppIcons.settingsPreferPlatform,
     )
     ..link(
-      'iptv_sources_link',
-      'iptv_settings',
-      AppIcons.settingsIptv,
-      route: RoutePath.kIptv,
-      desc: 'manage_iptv_sources',
-      keywords: ['IPTV', '电视', '节目单', 'EPG', 'm3u', '订阅源'],
-    )
-    ..link(
       'tags',
       'tag_management',
       AppIcons.tag,
       route: RoutePath.kSettingsTags,
       desc: 'tag_management_subtitle',
       keywords: ['分组', '标签', 'tag'],
+    )
+    ..link(
+      'audience',
+      'audience_metric_settings',
+      AppIcons.settingsAudience,
+      subpage: SettingsSubpage.audience,
+      desc: 'audience_metric_settings_desc',
+      keywords: ['人数', '热度', '在线', '排行', 'viewers'],
     )
     // ---- D2: platforms (Advanced; duplicate douyu_renew removed ST-060, audience moved from Video ST-104) ----
     ..tier = SettingsTier.advanced
@@ -61,15 +61,7 @@ void _addSourcesAndRefresh(_Catalog c) {
       keywords: ['Twitch', '语言', 'language'],
       searchIcon: AppIcons.settingsTwitchLanguages,
     )
-    ..link(
-      'audience',
-      'audience_metric_settings',
-      AppIcons.settingsAudience,
-      subpage: SettingsSubpage.audience,
-      desc: 'audience_metric_settings_desc',
-      keywords: ['人数', '热度', '在线', '排行', 'viewers'],
-    )
-    // ---- D2: audience subpage (re-homed from Video, ST-104, ST-120..ST-121) ----
+    // ---- Group 3: audience subpage (re-homed from Video, ST-104, ST-120..ST-121) ----
     ..tier = SettingsTier.basic
     ..subpage = SettingsSubpage.audience
     ..group = 'audience_display_mode'

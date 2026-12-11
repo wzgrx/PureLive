@@ -186,12 +186,15 @@ class MultiviewCellControls extends ConsumerWidget {
                             children: [
                               Expanded(child: header),
                               const SizedBox(width: AppSpacing.xs),
-                              MultiviewStreamPicker(
-                                controller: controller,
-                                index: index,
-                                cell: cell,
-                                compactLabel: box.maxWidth < 340,
-                                onMenu: onMenu,
+                              ConstrainedBox(
+                                constraints: BoxConstraints(maxWidth: box.maxWidth * 0.48),
+                                child: MultiviewStreamPicker(
+                                  controller: controller,
+                                  index: index,
+                                  cell: cell,
+                                  compactLabel: box.maxWidth < 340,
+                                  onMenu: onMenu,
+                                ),
                               ),
                             ],
                           ),

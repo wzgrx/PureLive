@@ -163,6 +163,15 @@ void _addVideoSettings(_Catalog c) {
       desc: 'portrait_live_settings_desc',
       keywords: ['竖屏', 'portrait'],
     )
+    ..link(
+      'playback_hud',
+      'playback_hud_title',
+      AppIcons.playbackInfo,
+      page: (_) => const PlaybackHudPage(),
+      desc: 'playback_hud_desc',
+      settings: [Settings.playbackHud],
+      keywords: ['时间', '时钟', '网速', '常驻', 'clock', 'speed', 'HUD'],
+    )
     ..add(
       'background_play',
       'enable_background_play',
@@ -246,15 +255,6 @@ void _addVideoSettings(_Catalog c) {
     // ---- D3 Tab 0: Playback Core (Advanced) ----
     ..tier = SettingsTier.advanced
     ..group = 'settings_playback_ui_gestures_group'
-    ..link(
-      'playback_hud',
-      'playback_hud_title',
-      AppIcons.playbackInfo,
-      page: (_) => const PlaybackHudPage(),
-      desc: 'playback_hud_desc',
-      settings: [Settings.playbackHud],
-      keywords: ['时间', '时钟', '网速', '常驻', 'clock', 'speed', 'HUD'],
-    )
     ..toggle(
       'playback_line_details',
       'playback_line_details',
@@ -418,14 +418,6 @@ void _addVideoSettings(_Catalog c) {
       keywords: ['画中画', '小窗', 'PiP'],
       when: _desktop,
       searchIcon: AppIcons.settingsPipReset,
-    )
-    ..link(
-      'pip_danmaku_entry',
-      'pip_danmaku',
-      AppIcons.settingsPipDanmaku,
-      page: (_) => const PipDanmakuPage(),
-      desc: 'settings_pip_danmaku_page_desc',
-      keywords: ['小窗', '弹幕', 'PiP', '画中画'],
     )
     // ---- portrait streams subpage ----
     ..tier = SettingsTier.basic

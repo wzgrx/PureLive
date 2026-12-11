@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/features/live_play/local_interaction/local_interaction_settings_page.dart';
 import 'package:pure_live/features/settings/danmaku_page.dart';
 import 'package:pure_live/features/settings/playback_tiles.dart';
 import 'package:pure_live/features/settings/settings_model.dart';
@@ -27,8 +28,7 @@ void main() {
     tester,
   ) async {
     final h = await pumpSettings(tester, height: 3200);
-    await tapSettings(tester, settingsDomain(SettingsDomain.playback));
-    await tapSettings(tester, find.byKey(const ValueKey('settings-playback-tab-1')));
+    await tapSettings(tester, settingsCategory(SettingsCategory.danmaku));
 
     expect(find.byKey(const ValueKey('settings-section-view-danmaku')), findsOneWidget);
     expect(find.byKey(const ValueKey('danmaku-live-preview')), findsOneWidget);
@@ -88,6 +88,11 @@ void main() {
     await tester.binding.handlePopRoute();
     await settleSettings(tester);
 
+    await tapSettings(tester, find.byKey(const ValueKey('danmaku-link-local-interaction')));
+    expect(find.byType(LocalInteractionSettingsPage), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settleSettings(tester);
+
     // Back returns to the 6-domain overview.
     await tester.tap(find.byType(BackButton));
     await settleSettings(tester);
@@ -99,7 +104,7 @@ void main() {
     expect(find.byKey(const ValueKey('settings-overview')), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-section-view-danmaku')), findsOneWidget);
     expect(
-      tester.getTopLeft(find.byKey(const ValueKey('settings-page-playback'))).dx,
+      tester.getTopLeft(find.byKey(const ValueKey('settings-page-danmaku'))).dx,
       greaterThanOrEqualTo(settingsOverviewWidth),
     );
     expect(
@@ -116,14 +121,14 @@ void main() {
 
     await searchSettingsFor(tester, '弹幕 速度');
     expect(settingsRow('danmaku_speed'), findsOneWidget);
-    expect(find.text('播放与弹幕 › 样式'), findsOneWidget);
+    expect(find.text('播放与互动 › 弹幕与屏蔽 › 样式'), findsOneWidget);
 
     await searchSettingsFor(tester, '暂停');
     expect(settingsRow('danmaku_paused'), findsOneWidget);
 
     await searchSettingsFor(tester, '礼物');
     expect(settingsRow('danmaku_show_gifts'), findsOneWidget);
-    expect(find.text('播放与弹幕 › 弹幕列表'), findsWidgets);
+    expect(find.text('播放与互动 › 弹幕与屏蔽 › 弹幕列表'), findsWidgets);
 
     await searchSettingsFor(tester, '列表样式');
     expect(settingsRow('danmaku_list_style'), findsOneWidget);
@@ -160,10 +165,10 @@ void main() {
     await pumpSettings(tester);
     await searchSettingsFor(tester, '同屏');
     expect(settingsRow('danmaku_max_visible'), findsOneWidget);
-    expect(find.text('播放与弹幕 › 流畅度'), findsOneWidget);
+    expect(find.text('播放与互动 › 弹幕与屏蔽 › 流畅度'), findsOneWidget);
     await searchSettingsFor(tester, '按住');
     expect(settingsRow('danmaku_hold_on_press'), findsOneWidget);
-    expect(find.text('播放与弹幕 › 画面弹幕交互'), findsOneWidget);
+    expect(find.text('播放与互动 › 弹幕与屏蔽 › 画面弹幕交互'), findsOneWidget);
   });
 
   test('its route opens the canonical DanmakuSettingsPage', () {
@@ -222,14 +227,14 @@ void main() {
       await pumpSettings(tester);
       await searchSettingsFor(tester, '值钱');
       expect(settingsRow('danmaku_valuable_gifts'), findsOneWidget);
-      expect(find.text('播放与弹幕 › 弹幕列表'), findsOneWidget);
+      expect(find.text('播放与互动 › 弹幕与屏蔽 › 弹幕列表'), findsOneWidget);
 
       await searchSettingsFor(tester, '换算成元');
       expect(settingsRow('danmaku_gift_yuan'), findsOneWidget);
 
       await searchSettingsFor(tester, '飞行 礼物');
       expect(settingsRow('danmaku_fly_gifts'), findsOneWidget);
-      expect(find.text('播放与弹幕 › 显示范围'), findsOneWidget);
+      expect(find.text('播放与互动 › 弹幕与屏蔽 › 显示范围'), findsOneWidget);
 
       for (final words in ['上舰', '醒目留言 会员']) {
         await searchSettingsFor(tester, words);

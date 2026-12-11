@@ -8,10 +8,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/account/account_platforms.dart';
 import 'package:pure_live/features/account/account_services.dart';
 import 'package:pure_live/features/account/account_state.dart';
+import 'package:pure_live/features/account/account_summary_card.dart';
 import 'package:pure_live/features/account/account_widgets.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/settings/settings_content_navigation.dart';
 
 /// "平台账号" (3.x `AccountPage` "三方认证", docs/A-界面设计/A12-账号和数据界面/A12.1-账号总览): every
 /// platform's login state in two groups; a tap opens the platform's page,
@@ -129,7 +131,7 @@ class _AccountListViewState extends ConsumerState<AccountListView> {
       path = RoutePath.kSettingsAccount;
       arguments = platform.id;
     }
-    unawaited(AppNavigator.toNamed<void>(path, arguments: arguments));
+    unawaited(openSettingsDestination<void>(context, path, arguments: arguments));
   }
 
   Future<void> _signOut(AccountPlatform platform) async {
@@ -174,10 +176,20 @@ class _AccountListViewState extends ConsumerState<AccountListView> {
       ] else
         Padding(
           padding: const EdgeInsets.fromLTRB(AppSpacing.xs, 0, AppSpacing.xs, AppSpacing.md),
-          child: Text(
-            i18n('account_intro'),
-            key: const ValueKey('account-intro'),
-            style: context.textStyles.t13.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.55),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpacing.xs,
+            children: [
+              const PlatformAccountsStatusPill(),
+              Text(
+                i18n('account_intro'),
+                key: const ValueKey('account-intro'),
+                style: context.textStyles.t13.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  height: 1.55,
+                ),
+              ),
+            ],
           ),
         ),
       group(i18n('account_group_domestic'), overseas: false),

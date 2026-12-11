@@ -213,8 +213,11 @@ Finder settingsRow(String id) => find.byKey(ValueKey('settings-entry-$id'));
 /// The overview row of a legacy section.
 Finder settingsSection(SettingsSection section) => find.byKey(ValueKey('settings-section-${section.name}'));
 
-/// The overview row of a Wave 3 domain (`D1`..`D6`).
-Finder settingsDomain(SettingsDomain domain) => find.byKey(ValueKey('settings-domain-${domain.name}'));
+/// The overview row of a 4-Group × 12-Entry category (`1`..`12`).
+Finder settingsCategory(SettingsCategory category) => find.byKey(ValueKey('settings-category-${category.name}'));
+
+/// The overview row of a legacy domain, mapped to its 4×12 category.
+Finder settingsDomain(SettingsDomain domain) => settingsCategory(domain.category);
 
 /// Expands a collapsible Wave 3 Advanced disclosure section by its toggle key.
 Future<void> expandSettingsAdvanced(WidgetTester tester, String toggleKey) async {

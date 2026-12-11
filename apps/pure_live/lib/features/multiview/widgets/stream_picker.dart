@@ -9,6 +9,16 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/playback_lines.dart';
 
+/// Strips trailing codec parentheses (`线路1（H.265）` → `线路1`) so MultiView
+/// trigger pills stay compact while the expanded menu retains full metadata.
+String _stripCodecMeta(String label) {
+  final fullWidth = label.indexOf('（');
+  if (fullWidth > 0) return label.substring(0, fullWidth).trim();
+  final ascii = label.indexOf('(');
+  if (ascii > 0) return label.substring(0, ascii).trim();
+  return label.trim();
+}
+
 /// Unified Sheet 13 Form E Quality + Line picker pill for MultiView cell
 /// controls and focus control bars.
 ///
@@ -153,7 +163,8 @@ class _MultiviewStreamPickerState extends State<MultiviewStreamPicker> {
       session: session,
       builder: (context, playback, lines) {
         final hasLine = playback.lineCount > 0;
-        final lineName = hasLine ? lines.name(playback.lineIndex) : null;
+        final rawLineName = hasLine ? lines.name(playback.lineIndex) : null;
+        final lineName = rawLineName == null ? null : _stripCodecMeta(rawLineName);
         final pillText = hasLine && !widget.compactLabel && lineName != null && lineName.isNotEmpty
             ? '$qualityText · $lineName'
             : qualityText;

@@ -191,78 +191,6 @@ void _addAppearanceAndNavigation(_Catalog c) {
       keywords: ['间距', 'spacing', '网格', '行间距'],
       searchIcon: AppIcons.rowSpacing,
     )
-    ..link(
-      'page_settings',
-      'page_settings',
-      AppIcons.pageSettings,
-      subpage: SettingsSubpage.paging,
-      desc: 'settings_page_settings_desc',
-      keywords: ['分页', 'page', '关注分页', '每页数量'],
-    )
-    // ---- Unified List Pagination subpage (desktop pager + favorites paging, ST-031, ST-068, ST-069) ----
-    ..tier = SettingsTier.basic
-    ..subpage = SettingsSubpage.paging
-    ..group = 'settings_group_pager'
-    ..toggle(
-      'page_size_selector',
-      'show_page_size_selector',
-      Settings.pageShowSizeSelector,
-      AppIcons.pageSizeSelector,
-      desc: 'show_page_size_selector_subtitle',
-      keywords: ['分页', 'page'],
-      when: _desktop,
-    )
-    ..toggle(
-      'page_goto',
-      'show_goto_button',
-      Settings.pageShowGotoButton,
-      AppIcons.pageGoto,
-      desc: 'show_goto_button_subtitle',
-      keywords: ['分页', '跳转', 'page'],
-      when: _desktop,
-    )
-    ..add(
-      'page_size_options',
-      'page_size_options_manage',
-      (context, entry) => PageSizeOptionsTile(entry: entry),
-      settings: [Settings.pageSizeOptions],
-      keywords: ['分页', 'page'],
-      when: _desktop,
-      searchIcon: AppIcons.pageSizeOptions,
-    )
-    ..number(
-      'page_default_size',
-      'settings_page_default_size_title',
-      Settings.pageDefaultSize,
-      AppIcons.pageDefaultSize,
-      presets: const [0, 12, 20, 30, 40, 60],
-      label: (value) => value == 0 ? i18n('settings_page_size_auto') : '$value',
-      desc: 'settings_page_default_size_hint',
-      unit: 'items_per_page',
-      keywords: ['分页', 'page'],
-      when: _desktop,
-    )
-    ..choice<String>(
-      'favorite_paging_mode',
-      'favorite_paging_mode_title',
-      Settings.favoritePagingMode,
-      AppIcons.pageSettings,
-      () => _keyed({'auto': 'favorite_paging_auto', 'on': 'favorite_paging_on', 'off': 'favorite_paging_off'}),
-      desc: 'favorite_paging_mode_desc',
-      keywords: ['关注', '分页', 'favorite', 'page'],
-    )
-    ..number(
-      'favorite_page_size',
-      'favorite_page_size_title',
-      Settings.favoritePageSize,
-      AppIcons.pageSizeSelector,
-      presets: const [0, 12, 20, 30, 50, 100],
-      label: (value) => value == 0 ? i18n('favorite_page_size_inherit') : '$value',
-      unit: 'items_per_page',
-      desc: 'favorite_page_size_desc',
-      keywords: ['关注', '分页', 'favorite', 'page'],
-    )
-    ..subpage = null
     // ---- D1: navigation (Basic, merged into D1, ST-024..ST-025, ST-049..ST-053) ----
     ..section = SettingsSection.navigation
     ..tier = SettingsTier.basic
@@ -325,5 +253,78 @@ void _addAppearanceAndNavigation(_Catalog c) {
       settings: [Settings.savedMenuIds],
       keywords: ['菜单', '底栏', '导航', 'menu', 'tab', '关注', '热门', '分区', '录制中心'],
       searchIcon: AppIcons.settingsNavigation,
-    );
+    )
+    ..group = 'settings_group_pager'
+    ..link(
+      'page_settings',
+      'page_settings',
+      AppIcons.pageSettings,
+      subpage: SettingsSubpage.paging,
+      desc: 'settings_page_settings_desc',
+      keywords: ['分页', 'page', '关注分页', '每页数量'],
+    )
+    // ---- Unified List Pagination subpage (desktop pager + favorites paging) ----
+    ..tier = SettingsTier.basic
+    ..subpage = SettingsSubpage.paging
+    ..group = 'settings_group_pager'
+    ..toggle(
+      'page_size_selector',
+      'show_page_size_selector',
+      Settings.pageShowSizeSelector,
+      AppIcons.pageSizeSelector,
+      desc: 'show_page_size_selector_subtitle',
+      keywords: ['分页', 'page'],
+      when: _desktop,
+    )
+    ..toggle(
+      'page_goto',
+      'show_goto_button',
+      Settings.pageShowGotoButton,
+      AppIcons.pageGoto,
+      desc: 'show_goto_button_subtitle',
+      keywords: ['分页', '跳转', 'page'],
+      when: _desktop,
+    )
+    ..add(
+      'page_size_options',
+      'page_size_options_manage',
+      (context, entry) => PageSizeOptionsTile(entry: entry),
+      settings: [Settings.pageSizeOptions],
+      keywords: ['分页', 'page'],
+      when: _desktop,
+      searchIcon: AppIcons.pageSizeOptions,
+    )
+    ..number(
+      'page_default_size',
+      'settings_page_default_size_title',
+      Settings.pageDefaultSize,
+      AppIcons.pageDefaultSize,
+      presets: const [0, 12, 20, 30, 40, 60],
+      label: (value) => value == 0 ? i18n('settings_page_size_auto') : '$value',
+      desc: 'settings_page_default_size_hint',
+      unit: 'items_per_page',
+      keywords: ['分页', 'page'],
+      when: _desktop,
+    )
+    ..choice<String>(
+      'favorite_paging_mode',
+      'favorite_paging_mode_title',
+      Settings.favoritePagingMode,
+      AppIcons.pageSettings,
+      () => _keyed({'auto': 'favorite_paging_auto', 'on': 'favorite_paging_on', 'off': 'favorite_paging_off'}),
+      desc: 'favorite_paging_mode_desc',
+      keywords: ['关注', '分页', 'favorite', 'page'],
+    )
+    ..number(
+      'favorite_page_size',
+      'favorite_page_size_title',
+      Settings.favoritePageSize,
+      AppIcons.pageSizeSelector,
+      presets: const [0, 12, 20, 30, 50, 100],
+      label: (value) => value == 0 ? i18n('favorite_page_size_inherit') : '$value',
+      unit: 'items_per_page',
+      desc: 'favorite_page_size_desc',
+      keywords: ['关注', '分页', 'favorite', 'page'],
+    )
+    ..subpage = null;
 }
