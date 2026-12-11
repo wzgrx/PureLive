@@ -1,21 +1,37 @@
-# 当前维护方针
+# 当前维护方针与公告（v6.0 起生效）
 
-生效：2026-11-03，依据维护者直接决定D-092。恢复接收功能需求、维护者开发和公开直播回放维护；此前功能冻结与回放停维公告已撤销，历史决定仅保留追溯。
+生效日期：2026-12-11
 
-## 功能需求与bug
+为保证项目长期可维护、稳定运行，自 **v6.0** 起执行以下维护与反馈规范，请提交任何 Issue 或 PR 前务必阅读。
 
-- 用户可以通过GitHub功能需求表单请求新增功能、平台、设置或操作优化，不要求先提供实现或PR。
-- 说明使用场景、涉及平台、期望操作和参考资料。先搜索已有及已关闭issue，一条issue聚焦一个主题。需求会评估可行性、维护成本和优先级，不以提交即承诺排期。
-- 已有功能bug、崩溃、卡死、兼容性、资源泄漏和数据安全继续优先处理；性能问题尽量附复现或测量。
-- 斗鱼、虎牙、哔哩哔哩公开直播回放继续维护，沿用现有直播间横竖屏、小窗与共享播放器体系增强。平台未公开或账号无权限的内容不伪装成已支持。
-- 因旧停维决定关闭的回放问题重新评估，验证修复或交付后再按completed关闭；不能把恢复维护本身说成bug已修复。
+## 一、Bug 反馈受理规则（仅限 6.0 最新版，缺版本或日志不予处理）
 
-## 贡献与验收
+- **当前重心**：项目现阶段主要维护**稳定性与 Bug 修复**。
+- **仅受理 6.0 最新版本**：只处理基于 **6.0 最新版本**（如 [v6.0.0+6000](https://github.com/wzgrx/PureLive/releases/tag/v6.0.0%2B6000) 及后续 6.0+ 最新版本）的 Bug 反馈。旧版本（5.x / 4.x / 3.x）的历史 Issue 已统一关闭；如问题在 6.0 最新版仍存在，请按表单重新提交。
+- **必填版本号与日志**：提交 Bug 反馈**必须写明完整应用版本号，并附上完整运行日志**（导出路径：`设置 → 通用与网络 → 高级诊断 → 日志管理`，打开调试级别复现后导出）。**未填写版本号或未提供日志的反馈将不予处理，直接关闭。**
 
-欢迎提交PR，也欢迎仅提交需求。不以使用某一AI模型作为需求受理门槛；贡献者说明实现、设计和实际验证材料即可，工具或模型声明可帮助审查，但不代替质量验收。
+## 二、功能需求与 UI 相关改动说明
 
-UI变化附设计或前后截图、受影响布局与焦点/大字/加载/错误等状态；代码说明默认值、升级兼容和维护成本，附合适回归。正式交付要求完整门禁、同源包验证、发布附件和更新源校验。没有原设备证据时如实保留验证边界。
+此前版本因个人化需求过多（不同用户需求各异且相互冲突），导致项目代码急剧膨胀、难以持续维护。因此：
 
-旧的明确拒绝或原设备暂缓决定不因开放需求自动取消；有新证据或维护者明确新决定再评估。安全漏洞按SECURITY.md私下反馈，不公开Cookie、令牌、密码或个人资料。
+- **更新节奏**：功能需求与 UI 相关改动，一般**一个月以上**才会视情况考虑评估或统一更新，日常不再受理零散功能许愿。
+- **新功能请自行使用 AI 完整实现后提交可审查 PR**：
 
-English: Feature requests and maintainer-led development are open again. Users may request features without providing a PR. Public replay support is maintained using the existing room UI and playback ownership. Requests and contributions are reviewed for feasibility, quality, compatibility and validation; acceptance does not guarantee a schedule. Historical deferred or explicitly rejected reports remain governed by their specific decisions.
+> 需要新功能，请自行完成 UI 设计和代码实现 后提交可审查的 PR，再由维护者后续审核。
+>
+> - **UI 设计与代码实现均须使用 Opus 5.5 high 或更高规格 AI 模型**，并声明实际使用的模型、版本、推理档位和用途。
+> - **有界面变化须附设计说明、实现前后截图，以及受影响布局和状态的验证**；无界面变化请说明。
+> - **提供完整代码、适当回归测试、完整门禁结果和实际平台验证材料**，并说明设置默认值、升级兼容及维护成本。
+> - **不接受仅有想法、设计稿或半成品的功能开发请求**。模型声明本身不等于质量验收，提交 PR 不保证排期或合并。
+> - **上述模型要求针对新功能 PR**。维护范围内的 bug 修复、稳定性修复和文档贡献，继续按贡献规范审查。
+
+## 三、安全问题与隐私
+
+安全漏洞请按 [SECURITY.md](SECURITY.md) 私下反馈；任何 Issue、日志与截图中均严禁包含 Cookie、令牌、账号密码或真实 IP。
+
+---
+
+### English Summary (Effective 2026-12-11)
+
+- **Bug reports (v6.0+ latest only)**: Maintenance is currently focused on stability and bug fixes. Only bug reports reproduced on the **latest v6.0+ release** are accepted, and **both the exact app version and logs are strictly required** (reports missing version or logs will be closed without processing).
+- **Feature requests & UI changes**: To prevent unbounded maintenance sprawl, feature/UI updates are reviewed on a 1+ month cadence at earliest. Idea-only requests, mockups, or partial work are not accepted. Contributors requesting new features must complete both UI design and full code implementation using **Opus 5.5 high or higher** (declaring model, version, reasoning effort, and usage), attach before/after UI screenshots and layout/state verification, full regression tests, full gate results, real-platform evidence, defaults, upgrade compatibility, and maintenance cost analysis, and submit a reviewable PR. Bug fixes, stability fixes, and documentation PRs follow standard [CONTRIBUTING.md](CONTRIBUTING.md) rules.
