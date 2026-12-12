@@ -5,8 +5,17 @@ enum MatrixLayout { single, duo, grid, overlay }
 /// Stable room IDs are provided by the host, and include the platform ID.
 @immutable
 class Channel {
-  const Channel(this.id, this.host, this.title, {this.preview});
+  const Channel(
+    this.id,
+    this.host,
+    this.title, {
+    this.preview,
+    this.description,
+    this.live = true,
+  });
   final String id, host, title;
+  final String? description;
+  final bool live;
   final ImageProvider? preview;
 }
 
@@ -113,6 +122,13 @@ class MultiRoomPanel extends StatefulWidget {
     required this.catalogue,
     required this.onBack,
     required this.onSettings,
+    this.immersive = false,
+    this.mixed = false,
+    this.onLink,
+    this.onSource,
+    this.onSlotMenu,
+    this.obscureLabels = false,
+    this.vertical = false,
   });
   final ViewingSelection value;
   final ValueChanged<ViewingSelection> onChange;
@@ -120,6 +136,9 @@ class MultiRoomPanel extends StatefulWidget {
   final List<Channel> catalogue;
   final Map<String, List<String>> sources;
   final VoidCallback onBack, onSettings;
+  final bool immersive, mixed, obscureLabels, vertical;
+  final ValueChanged<String>? onLink, onSource;
+  final ValueChanged<int>? onSlotMenu;
   @override
   State<MultiRoomPanel> createState() => _MultiRoomPanelState();
 }
@@ -128,8 +147,11 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
   ViewingSelection get v => widget.value;
   final input = TextEditingController();
   String? source;
-  String get sound =>
-      v.sound < 0 ? '已静音' : '声音 · ' + (v.sound + 1).toString() + ' 号';
+  String get sound => v.sound < 0
+      ? '已静音'
+      : widget.mixed
+      ? '多路声音'
+      : '声音 · ' + (v.sound + 1).toString() + ' 号';
   String get caption =>
       (v.slots[v.active] == null ? '添加到第 ' : '更换第 ') +
       (v.active + 1).toString() +
@@ -249,6 +271,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
           ),
           TextField(
             controller: input,
+            onSubmitted: widget.onLink,
             onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
               isDense: true,
@@ -263,10 +286,13 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
               children: [
                 for (final name in widget.sources.keys)
                   TextButton(
-                    onPressed: () => setState(() {
-                      source = name;
-                      input.clear();
-                    }),
+                    onPressed: () {
+                      setState(() {
+                        source = name;
+                        input.clear();
+                      });
+                      widget.onSource?.call(name);
+                    },
                     child: Text(
                       name,
                       style: TextStyle(
@@ -323,10 +349,12 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                         ),
                         subtitle: Text(
                           (slot < 0
-                                  ? '直播中'
+                                  ? room.live
+                                        ? '直播中'
+                                        : '选台'
                                   : '第 ' + (slot + 1).toString() + ' 格') +
                               ' · ' +
-                              room.id,
+                              (room.description ?? room.id),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -360,12 +388,18 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
       child: InkWell(
         key: ValueKey('slot-' + i.toString()),
         onTap: () => widget.onChange(v.select(i)),
+        onSecondaryTap: widget.onSlotMenu == null
+            ? null
+            : () => widget.onSlotMenu!(i),
+        onLongPress: widget.onSlotMenu == null
+            ? null
+            : () => widget.onSlotMenu!(i),
         child: Container(
           margin: const EdgeInsets.all(2),
           clipBehavior: Clip.antiAlias,
           foregroundDecoration: BoxDecoration(
             border: Border.all(
-              color: v.active == i
+              color: v.active == i && !widget.immersive
                   ? const Color(0xff68adff)
                   : Colors.transparent,
               width: 2,
@@ -385,29 +419,33 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                 const Center(
                   child: Icon(Icons.add_circle_outline, color: Colors.white),
                 ),
-              Positioned(
-                top: 4,
-                left: 5,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: v.active == i
-                        ? const Color(0xff235bc6)
-                        : Colors.black54,
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
+              if (!widget.immersive && !widget.obscureLabels)
+                Positioned(
+                  top: 4,
+                  left: 5,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: v.active == i
+                          ? const Color(0xff235bc6)
+                          : Colors.black54,
+                      borderRadius: BorderRadius.circular(5),
                     ),
-                    child: Text(
-                      (i + 1).toString(),
-                      style: const TextStyle(fontSize: 11, color: Colors.white),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        (i + 1).toString(),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              if (id != null)
+              if (id != null && !widget.immersive && !widget.obscureLabels)
                 Align(
                   alignment: Alignment.bottomLeft,
                   child: FractionallySizedBox(
@@ -433,7 +471,9 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                               ),
                             ),
                             Icon(
-                              v.sound == i ? Icons.volume_up : Icons.volume_off,
+                              v.sound == i || (widget.mixed && v.sound >= 0)
+                                  ? Icons.volume_up
+                                  : Icons.volume_off,
                               color: Colors.white,
                               size: 17,
                             ),
@@ -456,7 +496,10 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
       builder: (_, c) {
         final overlay = v.layout == MatrixLayout.overlay;
         final count = v.count;
-        final cols = portrait && (v.full || count == 2) || count == 1 ? 1 : 2;
+        final cols =
+            widget.vertical || portrait && (v.full || count == 2) || count == 1
+            ? 1
+            : 2;
         final w = c.maxWidth / cols, h = c.maxHeight / (count / cols);
         return Stack(
           fit: StackFit.expand,
@@ -490,7 +533,10 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     child: SafeArea(
       child: LayoutBuilder(
         builder: (_, c) {
-          final portrait = c.maxWidth < 600 && c.maxWidth <= c.maxHeight;
+          final portrait =
+              c.maxWidth < 600 && c.maxWidth <= c.maxHeight || c.maxWidth < 480;
+          if (c.maxHeight < 285) return wall(portrait);
+          if (v.full && widget.immersive) return wall(portrait);
           if (v.full)
             return Column(
               children: [
@@ -509,6 +555,8 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                     ),
                     Text(sound, style: const TextStyle(fontSize: 12)),
                     soundPicker,
+                    if (widget.onSlotMenu != null)
+                      button(Icons.more_horiz, '更多', widget.onSettings),
                     actions,
                     expand,
                   ],
@@ -547,7 +595,10 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                           SizedBox(
                             height: (c.maxWidth * .65).clamp(
                               0.0,
-                              body.maxHeight * .48,
+                              (body.maxHeight - 161).clamp(
+                                0.0,
+                                body.maxHeight * .48,
+                              ),
                             ),
                             child: wall(true),
                           ),

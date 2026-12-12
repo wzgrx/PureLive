@@ -51,6 +51,8 @@ final class AndroidDecoder implements Decoder {
     }
     _texture = id;
     _sessions[id] = this;
+    if (_volume != 100) await volume(_volume);
+    if (_closed) return;
     await _port.invokeMethod<void>('open', {
       'id': id,
       'uri': line.uri.toString(),
@@ -64,9 +66,17 @@ final class AndroidDecoder implements Decoder {
   @override
   Future<void> pause(bool paused) =>
       _port.invokeMethod<void>('pause', {'id': _texture, 'paused': paused});
+  double _volume = 100;
   @override
-  Future<void> volume(double percent) =>
-      _port.invokeMethod<void>('volume', {'id': _texture, 'value': percent});
+  Future<void> volume(double percent) async {
+    _volume = percent;
+    if (_texture != null && !_closed)
+      await _port.invokeMethod<void>('volume', {
+        'id': _texture,
+        'value': percent,
+      });
+  }
+
   @override
   Future<void> close() async {
     if (_closed) return;

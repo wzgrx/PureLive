@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:astra_contracts/astra_contracts.dart';
 
 export 'src/lanes.dart';
+export 'src/mixer.dart';
 export 'src/conversation.dart';
 
 final class Catalog {
@@ -63,12 +64,14 @@ final class WatchSession {
     this.changed, {
     DateTime Function()? clock,
     this.software,
+    this.initialVolume,
     this.firstFrameTimeout = const Duration(seconds: 22),
   }) : clock = clock ?? DateTime.now;
   final Catalog catalog;
   final Library store;
   final Decoder Function() create;
   final Decoder Function()? software;
+  final double Function()? initialVolume;
   final _attempted = <int>{};
   int _request = 0;
   bool _usedSoftware = false;
@@ -271,6 +274,10 @@ final class WatchSession {
       final device = _active = soft ? software!() : create();
       _errors = device.failures.listen((e) => _fail(token, e));
       changed();
+      if (initialVolume != null) {
+        await device.volume(initialVolume!());
+        if (!_owns(token)) return;
+      }
       final clockRunning = Stopwatch()..start();
       await device.open(result.lines[index]).timeout(firstFrameTimeout);
       if (!_owns(token)) return;

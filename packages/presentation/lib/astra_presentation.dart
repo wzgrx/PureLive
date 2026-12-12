@@ -8,6 +8,7 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
 part 'src/flight.dart';
+part 'src/wall.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
 part 'src/room.dart';
@@ -132,6 +133,12 @@ class _ClientState extends State<PureClient> {
       );
       return;
     }
+    if (i == 7) {
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => _Wall(s)),
+      );
+      return;
+    }
     if (i == 4) {
       search();
       return;
@@ -171,6 +178,16 @@ class _ClientState extends State<PureClient> {
       builder: (ctx) => ListView(
         shrinkWrap: true,
         children: [
+          ListTile(
+            leading: const Icon(Icons.grid_view),
+            title: const Text('多画面'),
+            onTap: () {
+              Navigator.pop(ctx);
+              navigator.currentState!.push(
+                MaterialPageRoute<void>(builder: (_) => _Wall(s)),
+              );
+            },
+          ),
           for (final row in [
             (Icons.search, '搜索或粘贴链接', 4),
             (Icons.history, '观看历史', 5),
@@ -527,6 +544,7 @@ class _ClientState extends State<PureClient> {
                                         (Icons.search, '搜索'),
                                         (Icons.history, '历史'),
                                         (Icons.settings, '设置'),
+                                        (Icons.view_quilt_outlined, '多画面'),
                                       ].indexed)
                                         _TvRow(
                                           e.$2.$2,

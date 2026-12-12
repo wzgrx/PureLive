@@ -56,3 +56,9 @@ Android TV 模拟器用方向键选中热门卡片，进房后控制栏自动收
 哔哩哔哩的联网样本显示 12 条候选，包含 AVC 和 HEVC。请求原画 10000，实返超清 250。斗鱼返回四个档位，实测从蓝光 4M 切换至高清。可通过 [variant_probe.dart](../apps/client/tool/variant_probe.dart) 手动复核，结果随直播间和访客权限变化。编码偏好只在已有可选项内匹配，未识别时不猜测。
 
 [会话测试](../apps/client/test/playback_test.dart)验证旧请求失效、一次软解、最多两条不同的备用线路以及失败时不记录历史。播放设置可关闭自动恢复。Android 已加入缓冲超时、会话级音频增益和资源释放，x86_64 调试编译通过。真实扬声器、旧电视连续换房、长时间播放和驱动兼容仍需要目标硬件。
+
+## 多画面
+
+[Studio 画布 233–250](../native/astra_ui/lib/src/multiview.dart)使用受控布局。实际应用的[选台与操作](../packages/presentation/lib/src/wall.dart)按房间身份向[多路会话](../packages/application/lib/src/mixer.dart)提交可见名单。格子交换保留解码器，关闭和缩容先释放。初次打开前设置音量。
+
+Linux 在虚拟显示器从历史选择两路直播，检查 M 静音、F 全屏、操作栏收起、Esc 退出。Android TV 模拟器用热门页中的四个房间同时播放，切单路时 Media3 创建 4、释放 3，返回后创建 4、释放 4。使用模拟器点按选台，尚未核对低内存电视、长时间轮播、混音输出和多路同时重连。
