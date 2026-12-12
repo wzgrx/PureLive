@@ -120,9 +120,11 @@ class _TvLayout extends StatelessWidget {
                 Expanded(
                   child: Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _tvInk,
-                      fontSize: 28,
+                      fontSize: MediaQuery.sizeOf(context).width < 900
+                          ? 20
+                          : 28,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -488,16 +490,20 @@ class TelevisionLists extends StatelessWidget {
     required this.items,
     required this.current,
     required this.onImport,
+    required this.actions,
+    required this.summary,
     required this.onSelect,
     required this.onDelete,
   });
   final Map<String, String> items;
   final String? current;
   final ValueChanged<bool> onImport;
+  final Map<String, VoidCallback> actions;
+  final String summary;
   final ValueChanged<String> onSelect, onDelete;
   @override
   Widget build(BuildContext context) => _TvLayout(
-    'IPTV 设置',
+    'IPTV 设置  ·  ' + summary,
     Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -512,6 +518,7 @@ class TelevisionLists extends StatelessWidget {
                 autofocus: true,
               ),
               _TvRow('从文件导入', () => onImport(false), icon: Icons.file_open),
+              for (final e in actions.entries) _TvRow(e.key, e.value),
             ],
           ),
         ),

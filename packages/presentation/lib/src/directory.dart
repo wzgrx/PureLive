@@ -181,6 +181,10 @@ class _BrowserState extends State<_Browser> {
     });
     final requested = page + 1;
     try {
+      if (source == 'iptv' && widget.area == null) {
+        await widget.s.guide.ensureChannels();
+        if (!mounted || token != epoch) return;
+      }
       final batch = widget.area != null
           ? await widget.s.area(widget.area!, requested)
           : await widget.s.catalog
@@ -279,6 +283,36 @@ class _BrowserState extends State<_Browser> {
                     tooltip: '刷新',
                     icon: const Icon(Icons.refresh),
                     onPressed: () => load(),
+                  ),
+              ],
+            ),
+          ),
+        if (source == 'iptv' && widget.s.guide.playlists.length > 1)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final e in widget.s.guide.playlists.entries)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 4,
+                    ),
+                    child: ChoiceChip(
+                      label: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 220),
+                        child: Text(
+                          e.value,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      selected: e.key == widget.s.guide.current,
+                      onSelected: (_) {
+                        widget.s.guide.select(e.key);
+                        load();
+                      },
+                    ),
                   ),
               ],
             ),

@@ -35,3 +35,9 @@ ASTRA_TEST_MEDIA="$dir/probe.mp4" build/linux/x64/debug/bundle/astra
 ~~~
 
 该检查要求活动的音频后端。只确认解码、播放时钟、接口输出和离房，物理扬声器及硬件解码需单独验证。重新构建常规客户端时用 `-t lib/main.dart`。
+
+## 网络电视
+
+在设置中打开 IPTV，或在热门选择网络电视。可以从文件或链接导入 M3U、TXT，多列表可直接切换。在 IPTV 设置里选择当前在线列表后，可启用每日自动同步。默认关闭，启用后进入网络电视或设置时检查 24 小时间隔。订阅地址保存在本机资料库中，移除列表会一并清除。若地址含访问参数，请勿公开资料库。
+
+内置频道取自 [iptv-org](https://iptv-org.github.io/iptv/countries/cn.m3u)，共享节目单取自 [XMLTV](https://epg.zsdc.eu.org/t.xml.gz)。支持按播放列表导入 XML 或 gzip 文件。播放器内打开节目单，使用匹配按钮指定电视台。

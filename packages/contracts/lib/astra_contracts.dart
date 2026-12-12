@@ -49,9 +49,10 @@ final class Room {
     this.link,
     this.group = '',
     this.programmeId = '',
+    this.playlist = '',
   });
   final RoomId id;
-  final String name, title, group, programmeId;
+  final String name, title, group, programmeId, playlist;
   final DateTime? started;
   final Broadcast status;
   final Uri? cover, avatar, link;
@@ -67,6 +68,7 @@ final class Room {
     if (avatar != null) 'avatar': avatar.toString(),
     if (link != null) 'link': link.toString(),
     if (started != null) 'startedAt': started!.toIso8601String(),
+    if (playlist.isNotEmpty) 'playlist': playlist,
     if (group.isNotEmpty) 'area': group,
     if (programmeId.isNotEmpty) 'epgId': programmeId,
   };
@@ -95,6 +97,7 @@ final class Room {
       link: uri('link'),
       group: field('area'),
       programmeId: field('epgId'),
+      playlist: field('playlist'),
       started: DateTime.tryParse(field('startedAt')),
     );
   }
@@ -217,4 +220,38 @@ abstract interface class Duplex {
 abstract interface class Sockets {
   Future<Duplex> dial(Uri url, {Map<String, String> headers});
   List<int> inflate(List<int> compressed, {required int maxBytes});
+}
+
+final class Programme {
+  const Programme(this.start, this.end, this.name, {this.detail = ''});
+  final DateTime start, end;
+  final String name, detail;
+  bool contains(DateTime instant) =>
+      !instant.isBefore(start) && instant.isBefore(end);
+  List<Object> encode() => [
+    start.millisecondsSinceEpoch,
+    end.millisecondsSinceEpoch,
+    name,
+    detail,
+  ];
+  factory Programme.decode(List data) => Programme(
+    DateTime.fromMillisecondsSinceEpoch(data[0] as int),
+    DateTime.fromMillisecondsSinceEpoch(data[1] as int),
+    data[2] as String,
+    detail: data[3] as String,
+  );
+}
+
+abstract interface class Guide {
+  Future<void> ensureChannels();
+  Map<String, String> get playlists;
+  String get current;
+  void select(String key);
+  List<String> get guideIds;
+  List<Room> get channels;
+  void map(Room room, String? name);
+  List<Programme> programmes(Room channel);
+  int get count;
+  String? get error;
+  Future<void> reload({required bool channels});
 }

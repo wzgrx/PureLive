@@ -33,4 +33,4 @@ order,source_id,room_id_equality,visual_mode,play_owner,play_factory,play_ref,ch
 32,sixroom,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:248,D01,有工厂,apps/pure_live/lib/app/platforms.dart:328,71,packages/providers/sixroom,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
 33,looklive,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:249,D01,有工厂,apps/pure_live/lib/app/platforms.dart:329,34,packages/providers/looklive,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
 34,17live,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:250,D01,有工厂,apps/pure_live/lib/app/platforms.dart:331,47,packages/providers/17live,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
-35,iptv,保持大小写,常规,L01,需 iptv 实例,apps/pure_live/lib/app/platforms.dart:251,无,未见注册,—,0,packages/providers/iptv,待运行验证,部分实现，M3U、TXT 和播放列表切换验证，节目单待接入
+35,iptv,保持大小写,常规,L01,需 iptv 实例,apps/pure_live/lib/app/platforms.dart:251,无,未见注册,—,0,packages/providers/iptv,待运行验证,已接入播放列表和 XMLTV，Android TV 模拟器 RTP 单播通过，组播和其他端待验证

@@ -8,6 +8,7 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
 part 'src/flight.dart';
+part 'src/guide.dart';
 part 'src/television.dart';
 part 'src/room.dart';
 part 'src/directory.dart';
@@ -17,6 +18,7 @@ class Services {
     required this.catalog,
     this.chat = const {},
     required this.library,
+    required this.guide,
     required this.player,
     required this.display,
     required this.openFile,
@@ -31,6 +33,7 @@ class Services {
   final Catalog catalog;
   final Map<String, LiveChat> chat;
   final Library library;
+  final Guide guide;
   final Decoder Function() player;
   final Widget Function(Decoder, BoxFit) display;
   final Future<Room?> Function() openFile;

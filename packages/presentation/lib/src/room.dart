@@ -455,9 +455,15 @@ class _Playing extends State<_RoomScreen> {
                     ),
                   IconButton(
                     color: Colors.white,
-                    tooltip: '播放设置',
-                    onPressed: () => menu(RoomAction.more),
-                    icon: const Icon(Icons.more_horiz),
+                    tooltip: room.id.source == 'iptv' ? '查看节目单' : '播放设置',
+                    onPressed: room.id.source == 'iptv'
+                        ? _guideSheet
+                        : () => menu(RoomAction.more),
+                    icon: Icon(
+                      room.id.source == 'iptv'
+                          ? Icons.calendar_month
+                          : Icons.more_horiz,
+                    ),
                   ),
                 ],
               ),
@@ -503,7 +509,24 @@ class _Playing extends State<_RoomScreen> {
     if (source != null) conversation.attach(room.id, source);
   }
 
-  Widget panel() => ValueListenableBuilder(
+  Future<void> _guideSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => FractionallySizedBox(
+        heightFactor: .82,
+        child: _ProgrammeList(widget.s.guide, room),
+      ),
+    );
+  }
+
+  Widget panel() => room.id.source == 'iptv'
+      ? _ProgrammeList(widget.s.guide, room)
+      : _chatPanel();
+
+  Widget _chatPanel() => ValueListenableBuilder(
     valueListenable: revision,
     builder: (context, _, child) {
       final status = conversation.state;

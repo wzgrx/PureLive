@@ -4,7 +4,7 @@
 3,https://github.com/wzgrx/PureLive/issues/3,closed,[需求] 反馈,维护记录,1,0,0,0,2026-10-20T09:49:24Z,历史资料
 4,https://github.com/wzgrx/PureLive/issues/4,closed,[需求] 平板可以有玻璃低栏吗，现在只能侧栏,手机与平板导航,2,0,0,0,2026-10-20T18:46:22Z,待对照
 5,https://github.com/wzgrx/PureLive/issues/5,closed,[问题] 平板退出直播播放的全屏时会变成横着的竖屏,手机与平板导航,1,0,0,0,2026-10-20T18:46:06Z,待对照
-6,https://github.com/wzgrx/PureLive/issues/6,closed,[问题] Iptv导入直播源之后无法切换,IPTV 与节目,2,0,0,0,2026-10-21T09:01:58Z,已做双列表切换，原播放列表待验证
+6,https://github.com/wzgrx/PureLive/issues/6,closed,[问题] Iptv导入直播源之后无法切换,IPTV 与节目,2,0,0,0,2026-10-21T09:01:58Z,热门切换和删除持久化已实现，TV 覆盖安装后无内置列表，已手动恢复
 7,https://github.com/wzgrx/PureLive/issues/7,closed,[问题]ipad OS 14.3 巨魔安装后打开闪退。,Apple 宿主,2,1,0,0,2026-10-22T07:23:40Z,待对照
 8,https://github.com/wzgrx/PureLive/issues/8,closed,[问题] Android TV 设置备份功能，无法发送和接受,备份与同步,2,0,0,0,2026-10-22T12:18:45Z,待对照
 9,https://github.com/wzgrx/PureLive/issues/9,closed,[需求] 外观建议，底栏的高度及缩放策略能否优化一下。,手机与平板导航,3,0,0,0,2026-10-22T12:18:50Z,待对照
@@ -46,7 +46,7 @@
 45,https://github.com/wzgrx/PureLive/pull/45,合入,[A13.5] 沉浸和全屏音量下方直接换台（5.4.14）,综合改动,0,0,0,0,2026-10-24T17:58:11Z,待对照
 46,https://github.com/wzgrx/PureLive/issues/46,closed,[问题] 菜单栏首位选项焦点框不全,TV 焦点与返回,2,0,0,0,2026-10-25T11:34:01Z,待对照
 47,https://github.com/wzgrx/PureLive/issues/47,closed,[问题] Windows版有时打开后会白屏，无启动logo，也无法进入主页,桌面启动与恢复,19,0,0,0,2026-10-31T05:40:30Z,待对照
-48,https://github.com/wzgrx/PureLive/issues/48,closed,[问题] IPTV播放时，不会显示节目单,IPTV 与节目,4,1,0,0,2026-11-30T20:24:37Z,待对照
+48,https://github.com/wzgrx/PureLive/issues/48,closed,[问题] IPTV播放时，不会显示节目单,IPTV 与节目,4,1,0,0,2026-11-30T20:24:37Z,已接入 XMLTV、频道匹配和 RTP，Android TV 模拟器单播画面通过，Windows 与组播待复核
 49,https://github.com/wzgrx/PureLive/issues/49,closed,[问题] TV端多平台播放异常：黑屏无声但有弹幕（最初为快手）,电视解码,32,1,0,0,2026-11-02T03:10:17Z,模拟器实测播放和换线，原设备待复核
 50,https://github.com/wzgrx/PureLive/pull/50,合入,[Y01.26] 电视焦点与代理导航、IPTV、WebDAV备份（5.4.15）,综合改动,0,0,0,0,2026-10-25T12:10:02Z,待对照
 51,https://github.com/wzgrx/PureLive/pull/51,合入,[J04.2] 应用运行时的定时 WebDAV 备份,备份与同步,1,0,0,0,2026-10-25T12:11:20Z,待对照
@@ -66,10 +66,10 @@
 65,https://github.com/wzgrx/PureLive/issues/65,closed,[需求] 导航栏设置和快捷键,手机与平板导航,2,0,0,0,2026-10-27T03:57:58Z,待对照
 66,https://github.com/wzgrx/PureLive/pull/66,合入,[V03.8] 历史问题复核、稳定工具链升级与5.4.18修复,综合改动,0,0,0,0,2026-10-27T03:52:40Z,待对照
 68,https://github.com/wzgrx/PureLive/issues/68,closed,[需求] 建议：请考虑，新增“已关播”或“播放失败”的情况下，自动换下一个正在开播的直播间的功能,定时与换台,4,1,0,0,2026-10-28T14:46:27Z,待对照
-69,https://github.com/wzgrx/PureLive/issues/69,closed,[问题] TV端，IPTV设置页顶部“播放列表、频道、节目单”栏显示不全,IPTV 与节目,1,0,0,0,2026-10-28T11:47:35Z,待对照
+69,https://github.com/wzgrx/PureLive/issues/69,closed,[问题] TV端，IPTV设置页顶部“播放列表、频道、节目单”栏显示不全,IPTV 与节目,1,0,0,0,2026-10-28T11:47:35Z,电视顶栏在 1280×720 完整显示列表、频道、节目数量，原机待核对
 70,https://github.com/wzgrx/PureLive/issues/70,closed,[问题] TV端，设置-关于-在线更新页风格不统一，并且检测结果不稳定,TV 焦点与返回,3,0,0,0,2026-10-28T12:23:57Z,待对照
 71,https://github.com/wzgrx/PureLive/issues/71,closed,[需求] TV端，备份文件上的“…”按钮无法点击,备份与同步,2,0,0,0,2026-10-28T11:47:38Z,待对照
-72,https://github.com/wzgrx/PureLive/issues/72,closed,[问题],IPTV 与节目,2,0,0,0,2026-10-28T11:47:42Z,待对照
+72,https://github.com/wzgrx/PureLive/issues/72,closed,[问题],IPTV 与节目,2,0,0,0,2026-10-28T11:47:42Z,电视设置首次打开可独立获取内置频道，已核对 164 个频道
 73,https://github.com/wzgrx/PureLive/issues/73,closed,[需求] 热门和分区两个板块，各平台统一内容和显示样式,热门与分区,1,0,0,0,2026-10-28T11:47:45Z,待对照
 74,https://github.com/wzgrx/PureLive/issues/74,closed,[问题] TV端，热门-全部平台，进入后焦点框不是固定在首位，并且焦点框绘制不全,TV 焦点与返回,2,0,0,0,2026-10-28T11:47:48Z,待对照
 75,https://github.com/wzgrx/PureLive/issues/75,closed,[需求] 全屏功能快捷键,桌面交互,2,0,0,0,2026-10-28T11:47:52Z,待对照
@@ -87,7 +87,7 @@
 87,https://github.com/wzgrx/PureLive/issues/87,closed,[需求] 多画面模式，2*2、1*4 能否同时播放声音,多画面,2,0,0,0,2026-10-28T17:03:08Z,待对照
 88,https://github.com/wzgrx/PureLive/issues/88,closed,[需求] 增加微博直播流不同档位的画质,直播平台,4,0,0,0,2026-10-28T17:03:12Z,待对照
 89,https://github.com/wzgrx/PureLive/pull/89,合入,[Y01.30] 同步5.4.19更新通道与发布验证记录,版本发布与文档,0,0,0,0,2026-10-28T12:24:43Z,历史资料
-90,https://github.com/wzgrx/PureLive/issues/90,closed,[需求] IPTV设置默认节目单栏，去掉边框,IPTV 与节目,1,0,0,0,2026-10-28T17:03:15Z,待对照
+90,https://github.com/wzgrx/PureLive/issues/90,closed,[需求] IPTV设置默认节目单栏，去掉边框,IPTV 与节目,1,0,0,0,2026-10-28T17:03:15Z,默认节目单已使用同级菜单，无额外边框
 91,https://github.com/wzgrx/PureLive/issues/91,closed,电视模式下的房间列表、播放控制栏主播名称字号偏小,TV 排版,1,0,0,0,2026-10-30T02:04:38Z,待对照
 92,https://github.com/wzgrx/PureLive/pull/92,合入,[V01.12] 多路声音、微博清晰度和电视可读性（5.4.20）,综合改动,0,0,0,0,2026-10-28T17:22:57Z,待对照
 93,https://github.com/wzgrx/PureLive/issues/93,closed,[问题] 竖屏直播间全屏手势问题,手机与平板导航,3,0,0,0,2026-10-28T21:55:13Z,待对照
@@ -101,7 +101,7 @@
 101,https://github.com/wzgrx/PureLive/issues/101,closed,[需求] 请考虑，在未登录的情况下，新增抖音直播间信息栏内容,直播平台,4,1,0,0,2026-10-31T05:08:30Z,待对照
 102,https://github.com/wzgrx/PureLive/issues/102,closed,[需求],多画面,2,0,0,0,2026-10-30T18:11:28Z,待对照
 103,https://github.com/wzgrx/PureLive/issues/103,closed,[需求] TV端设置-平台显示与授权-首选直播平台能不能加上logo,TV 焦点与返回,1,0,0,0,2026-10-30T03:33:38Z,待对照
-104,https://github.com/wzgrx/PureLive/issues/104,closed,[需求] TV端，IPTV设置-自动同步选项框改一下样式,IPTV 与节目,1,0,0,0,2026-10-30T03:33:41Z,待对照
+104,https://github.com/wzgrx/PureLive/issues/104,closed,[需求] TV端，IPTV设置-自动同步选项框改一下样式,IPTV 与节目,1,0,0,0,2026-10-30T03:33:41Z,遥控器按单次确认启用每日同步，再按一次关闭，焦点保留
 105,https://github.com/wzgrx/PureLive/issues/105,closed,[需求] 假如有机会，请考虑，进一步整合优化，多端app互联、遥控等功能,局域网互联,4,1,0,0,2026-10-31T05:05:00Z,待对照
 106,https://github.com/wzgrx/PureLive/issues/106,closed,[需求] 请求增加横屏多画面下，调整音量以及亮度,多画面,2,0,0,0,2026-10-30T18:11:32Z,待对照
 107,https://github.com/wzgrx/PureLive/pull/107,合入,[A07.33] 新增直播间播放信息面板,综合改动,1,0,0,0,2026-10-30T03:34:07Z,待对照
@@ -167,7 +167,7 @@
 167,https://github.com/wzgrx/PureLive/pull/167,合入,Update README with version 5.6.1 changes,版本发布与文档,1,0,0,0,2026-11-03T08:46:57Z,历史资料
 168,https://github.com/wzgrx/PureLive/pull/168,合入,Revise release notes and feature highlights,版本发布与文档,1,0,0,0,2026-11-03T08:47:02Z,历史资料
 169,https://github.com/wzgrx/PureLive/issues/169,closed,[问题] Windows端软件更新无法正常自动关闭软件,桌面交互,1,0,0,0,2026-11-03T21:02:08Z,待对照
-170,https://github.com/wzgrx/PureLive/issues/170,closed,[问题] Win版IPTV设置，当有多个播放列表时会出现选择框,IPTV 与节目,1,0,0,0,2026-11-03T21:02:11Z,待对照
+170,https://github.com/wzgrx/PureLive/issues/170,closed,[问题] Win版IPTV设置，当有多个播放列表时会出现选择框,IPTV 与节目,1,0,0,0,2026-11-03T21:02:11Z,列表为平级选项，无二次选择弹窗，Windows 多列表待复核
 171,https://github.com/wzgrx/PureLive/pull/171,合入,[C03.4] 统一三平台回放与倍速，修复匿名昵称漏取及提示常驻,综合改动,0,0,0,0,2026-11-02T18:22:54Z,待对照
 172,https://github.com/wzgrx/PureLive/pull/172,合入,[A15.4] 回放第五版竖横屏布局与 Android 测试预览,综合改动,0,0,0,0,2026-11-03T03:10:17Z,待对照
 173,https://github.com/wzgrx/PureLive/pull/173,合入,[A15.5] 在原直播间接入回放布局与小窗,综合改动,0,0,0,0,2026-11-03T08:15:38Z,待对照

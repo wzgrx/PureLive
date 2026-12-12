@@ -1,3 +1,5 @@
+import 'guide.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -59,6 +61,7 @@ Future<void> main(List<String> args) async {
         bili.id: BiliChat(bili, WebSockets()),
       },
       library: store,
+      guide: host.guide,
       television: tv,
       player: () => Platform.isAndroid
           ? AndroidDecoder(hardware: store.preference('hardware') != false)
@@ -107,6 +110,7 @@ class Host {
   final Directory root;
   final RoomStore store;
   final WebTransport net;
+  late final guide = ChannelGuide(store, net);
   Future<File?> pick([FileType type = FileType.any]) async {
     final choices = await FilePicker.pickFiles(type: type);
     final path = choices.firstOrNull?.path;
@@ -173,7 +177,8 @@ class Host {
         );
         if (!ok || !ctx.mounted) return;
       }
-      store.savePlaylist(id, name, channels);
+      guide.invalidate(id);
+      store.savePlaylist(id, name, channels, subscription: base);
       refresh(() {});
     } catch (e) {
       if (ctx.mounted)
@@ -199,21 +204,73 @@ class Host {
     final wide =
         (store.preference('tvMode') as bool? ?? deviceTv) &&
         MediaQuery.sizeOf(context).width >= 640;
+    var loading = true;
+    final initial = guide.ensureChannels();
+    bool started = false;
     final panel = StatefulBuilder(
       builder: (ctx, refresh) {
+        if (!started) {
+          started = true;
+          initial.whenComplete(() {
+            if (ctx.mounted) refresh(() => loading = false);
+          });
+        }
+        final summary = loading
+            ? '读取中'
+            : store.playlists.length.toString() +
+                  ' 个列表 · ' +
+                  guide.channels.length.toString() +
+                  ' 个频道 · ' +
+                  guide.count.toString() +
+                  ' 个节目';
+        Future<void> run(Future<void> Function() job) async {
+          if (loading) return;
+          refresh(() => loading = true);
+          try {
+            await job();
+          } catch (_) {
+            if (ctx.mounted) notice(ctx, '导入失败，原有内容已保留');
+          } finally {
+            if (ctx.mounted) refresh(() => loading = false);
+          }
+        }
+
+        final actions = <String, VoidCallback>{
+          store.playlists.containsKey(ChannelGuide.builtin)
+              ? '更新内置频道'
+              : '恢复内置频道': () =>
+              run(() => guide.reload(channels: true)),
+          if (guide.canSync && guide.current != ChannelGuide.builtin)
+            '同步当前播放列表': () => run(() => guide.sync(guide.current)),
+          if (guide.canSync)
+            '每日自动同步  ' + (guide.auto ? '开' : '关'): () =>
+                refresh(guide.toggleSync),
+          '更新默认节目单': () => run(() => guide.reload(channels: false)),
+          if (guide.current.isNotEmpty)
+            '导入 XMLTV 文件': () => run(() async {
+              final scope = guide.current;
+              final file = await pick();
+              if (file == null) return;
+              if (await file.length() > 48 * 1024 * 1024)
+                throw const FormatException('文件过大');
+              await guide.loadGuide(await file.readAsBytes(), scope: scope);
+            }),
+        };
         if (wide)
           return TelevisionLists(
             items: store.playlists,
+            actions: actions,
+            summary: !loading && guide.error != null ? guide.error! : summary,
             current: store.preference('playlist') as String?,
             onImport: (network) => addChannels(ctx, refresh, network),
             onSelect: (key) {
-              store.setPreference('playlist', key);
+              guide.select(key);
               Navigator.pop(ctx);
             },
             onDelete: (key) async {
               if (await confirm(ctx, '移除播放列表？', store.playlists[key] ?? '') &&
                   ctx.mounted) {
-                store.deletePlaylist(key);
+                guide.remove(key);
                 refresh(() {});
               }
             },
@@ -221,10 +278,13 @@ class Host {
         return ListView(
           shrinkWrap: true,
           children: [
-            const ListTile(
-              title: Text('网络电视'),
-              subtitle: Text('添加 M3U 或 TXT，选择后在热门页查看频道。'),
-            ),
+            ListTile(title: const Text('网络电视'), subtitle: Text(summary)),
+            if (loading) const LinearProgressIndicator(),
+            if (!loading && guide.error != null)
+              ListTile(title: Text(guide.error!)),
+            for (final e in actions.entries)
+              ListTile(title: Text(e.key), onTap: loading ? null : e.value),
+
             for (final row in store.playlists.entries)
               ListTile(
                 title: Text(row.value),
@@ -235,7 +295,7 @@ class Host {
                       : Icons.radio_button_off,
                 ),
                 onTap: () {
-                  store.setPreference('playlist', row.key);
+                  guide.select(row.key);
                   Navigator.pop(ctx);
                 },
                 trailing: IconButton(
@@ -244,7 +304,7 @@ class Host {
                   onPressed: () async {
                     if (await confirm(ctx, '移除播放列表？', row.value) &&
                         ctx.mounted) {
-                      store.deletePlaylist(row.key);
+                      guide.remove(row.key);
                       refresh(() {});
                     }
                   },

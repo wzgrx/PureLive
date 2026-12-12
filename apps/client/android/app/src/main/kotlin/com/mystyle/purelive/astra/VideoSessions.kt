@@ -1,6 +1,7 @@
 package com.mystyle.purelive.astra
 
 import android.content.Context
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -89,11 +90,18 @@ internal class VideoSessions(private val context: Context, private val engine: F
 
         fun open(call: MethodCall) {
             val uri = Uri.parse(call.argument<String>("uri")!!)
-            require(uri.scheme in setOf("https", "http", "file", "rtsp"))
+            require(uri.scheme in setOf("https", "http", "file", "rtsp", "udp", "rtp"))
             http.setDefaultRequestProperties(call.argument<Map<String,String>>("headers") ?: emptyMap())
             val media = MediaItem.Builder().setUri(uri)
             if (call.argument<Boolean>("hls") == true) media.setMimeType(MimeTypes.APPLICATION_M3U8)
-            player.setMediaItem(media.build())
+            if (uri.scheme == "rtp" || uri.scheme == "udp") {
+                media.setMimeType(MimeTypes.VIDEO_MP2T)
+                val source = ProgressiveMediaSource.Factory { DatagramStream(context) }
+                    .createMediaSource(media.build())
+                player.setMediaSource(source)
+            } else {
+                player.setMediaItem(media.build())
+            }
             player.prepare()
             player.playWhenReady = true
         }

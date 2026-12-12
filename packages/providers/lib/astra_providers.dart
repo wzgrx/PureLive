@@ -104,6 +104,7 @@ final class PlaylistSource implements Source {
     Capability.directory,
     Capability.search,
     Capability.playback,
+    Capability.guide,
   };
   @override
   Room? recognize(String input) => null;
@@ -182,6 +183,7 @@ final class PlaylistSource implements Source {
           title: group.isEmpty ? category : group,
           group: group.isEmpty ? category : group,
           programmeId: epg,
+          playlist: playlist,
           link: link,
           avatar: logo != null && ['http', 'https'].contains(logo.scheme)
               ? logo

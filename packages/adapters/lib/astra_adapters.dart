@@ -8,21 +8,19 @@ import 'package:http/http.dart' as http;
 import 'package:sqlite3/sqlite3.dart';
 part 'legacy.dart';
 
-final class WebTransport implements Transport {
-  @override
-  Future<String> read(
+class WebTransport implements Transport {
+  Future<Uint8List> bytes(
     Uri url, {
     Map<String, String> headers = const {},
     Map<String, String>? form,
     int maxBytes = 4194304,
   }) async {
-    if (!{'https', 'http'}.contains(url.scheme) ||
-        url.host.isEmpty ||
-        url.userInfo.isNotEmpty) {
-      throw const Failure(Problem.malformed, '请使用有效的 HTTP 地址');
-    }
     final client = http.Client();
     try {
+      if (!{'https', 'http'}.contains(url.scheme) ||
+          url.host.isEmpty ||
+          url.userInfo.isNotEmpty)
+        throw const FormatException('请使用 HTTP 或 HTTPS 地址');
       final request = http.Request(form == null ? 'GET' : 'POST', url)
         ..headers.addAll(headers);
       if (form != null) request.bodyFields = form;
@@ -36,18 +34,41 @@ final class WebTransport implements Transport {
           Problem.transport,
           '服务器返回 HTTP ' + response.statusCode.toString(),
         );
-      final bytes = BytesBuilder(copy: false);
-      await for (final chunk in response.stream.timeout(
+      final sink = _LimitedBytes(maxBytes);
+      await for (final part in response.stream.timeout(
         const Duration(seconds: 10),
       )) {
-        if (bytes.length + chunk.length > maxBytes)
-          throw const Failure(Problem.malformed, '文件过大');
-        bytes.add(chunk);
+        sink.add(part);
       }
-      return utf8.decode(bytes.takeBytes(), allowMalformed: true);
+      return sink.buffer.takeBytes();
     } finally {
       client.close();
     }
+  }
+
+  static Uint8List unpack(Uint8List data, {int limit = 48 * 1024 * 1024}) {
+    if (data.length < 2 || data[0] != 31 || data[1] != 139) return data;
+    final sink = _LimitedBytes(limit);
+    gzip.decoder.startChunkedConversion(sink)
+      ..add(data)
+      ..close();
+    return sink.buffer.takeBytes();
+  }
+
+  @override
+  Future<String> read(
+    Uri url, {
+    Map<String, String> headers = const {},
+    Map<String, String>? form,
+    int maxBytes = 4194304,
+  }) async {
+    final data = await bytes(
+      url,
+      headers: headers,
+      form: form,
+      maxBytes: maxBytes,
+    );
+    return utf8.decode(unpack(data, limit: maxBytes), allowMalformed: true);
   }
 }
 
@@ -75,6 +96,9 @@ CREATE INDEX IF NOT EXISTS library_order ON library(kind,seq);
 CREATE TABLE IF NOT EXISTS preferences (name TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS room_labels (identity TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(identity,tag));
 CREATE TABLE IF NOT EXISTS imports (hash TEXT PRIMARY KEY, imported INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS guide (scope TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL,PRIMARY KEY(scope,name));
+CREATE TABLE IF NOT EXISTS guide_names (scope TEXT NOT NULL, alias TEXT NOT NULL, name TEXT NOT NULL,PRIMARY KEY(scope,alias));
+CREATE TABLE IF NOT EXISTS guide_map (room TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, data TEXT NOT NULL);
 ''');
         db.select('SELECT kind,identity,data,seq,at FROM library LIMIT 0');
@@ -206,23 +230,129 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
         .toList();
   }
 
-  void savePlaylist(String id, String label, List<Room> rooms) {
+  void savePlaylist(
+    String id,
+    String label,
+    List<Room> rooms, {
+    bool activate = true,
+    Uri? subscription,
+  }) {
     if (rooms.isEmpty) throw const FormatException('未解析到有效频道');
     _write(() {
       _db.execute(
         'INSERT INTO playlists VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,data=excluded.data',
         [id, label, jsonEncode(rooms.map((r) => r.toJson()).toList())],
       );
-      setPreference('playlist', id);
+      setPreference('feed.' + id, subscription?.toString());
+      setPreference('feedTime.' + id, DateTime.now().millisecondsSinceEpoch);
+      if (activate || !playlists.containsKey(preference('playlist')))
+        setPreference('playlist', id);
     });
   }
 
   void deletePlaylist(String id) {
     _write(() {
+      final drop = _db.prepare('DELETE FROM guide_map WHERE room=?');
+      try {
+        for (final room in channels(id)) {
+          drop.execute([room.id.key]);
+        }
+      } finally {
+        drop.close();
+      }
+      for (final key in [
+        'guideCount.',
+        'guideTime.',
+        'feed.',
+        'feedTime.',
+        'sync.',
+      ]) {
+        _db.execute('DELETE FROM preferences WHERE name=?', [key + id]);
+      }
+      if (id == 'builtin-cn') setPreference('builtinRemoved', true);
       _db.execute('DELETE FROM playlists WHERE id=?', [id]);
+      _db.execute('DELETE FROM guide WHERE scope=?', [id]);
+      _db.execute('DELETE FROM guide_names WHERE scope=?', [id]);
       if (preference('playlist') == id)
         setPreference('playlist', playlists.keys.firstOrNull);
     });
+  }
+}
+
+extension ProgrammeStore on RoomStore {
+  void replaceGuide(
+    String scope,
+    Map<String, String> schedules,
+    Map<String, String> names,
+    int count,
+  ) {
+    if (count < 1 || schedules.isEmpty) throw const FormatException('节目单为空');
+    _write(() {
+      _db.execute('DELETE FROM guide WHERE scope=?', [scope]);
+      _db.execute('DELETE FROM guide_names WHERE scope=?', [scope]);
+      final insert = _db.prepare('INSERT INTO guide VALUES (?,?,?)');
+      final alias = _db.prepare('INSERT INTO guide_names VALUES (?,?,?)');
+      try {
+        schedules.forEach((key, value) => insert.execute([scope, key, value]));
+        names.forEach((key, value) => alias.execute([scope, key, value]));
+      } finally {
+        insert.close();
+        alias.close();
+      }
+      setPreference('guideCount.' + scope, count);
+      setPreference(
+        'guideTime.' + scope,
+        DateTime.now().millisecondsSinceEpoch,
+      );
+    });
+  }
+
+  List<String> guideIds(String scope) => _db
+      .select('SELECT name FROM guide WHERE scope=? ORDER BY name', [scope])
+      .map((v) => v['name'] as String)
+      .toList();
+  void setMapping(RoomId id, String? name) {
+    if (name == null) {
+      _db.execute('DELETE FROM guide_map WHERE room=?', [id.key]);
+    } else {
+      _db.execute('INSERT OR REPLACE INTO guide_map VALUES(?,?)', [
+        id.key,
+        name,
+      ]);
+    }
+  }
+
+  List<Programme> guideRows(String scope, Room channel, List<String> aliases) {
+    final mapped = _db.select('SELECT name FROM guide_map WHERE room=?', [
+      channel.id.key,
+    ]).firstOrNull?['name'];
+    // An explicit choice in either guide wins over an inferred station.
+    final buckets = {scope, 'shared'};
+    final candidates = [
+      if (mapped is String)
+        for (final bucket in buckets) (bucket, mapped),
+      for (final bucket in buckets)
+        for (final name in {channel.programmeId, channel.name, ...aliases})
+          (bucket, name),
+    ];
+    for (final (bucket, name) in candidates) {
+      if (name == '') continue;
+      final data =
+          _db.select('SELECT data FROM guide WHERE scope=? AND name=?', [
+            bucket,
+            name,
+          ]).firstOrNull?['data'] ??
+          _db.select(
+            'SELECT data FROM guide WHERE scope=? AND name=(SELECT name FROM guide_names WHERE scope=? AND alias=?)',
+            [bucket, bucket, name],
+          ).firstOrNull?['data'];
+      if (data is String)
+        return (jsonDecode(data) as List)
+            .cast<List>()
+            .map(Programme.decode)
+            .toList();
+    }
+    return const [];
   }
 }
 
@@ -256,7 +386,7 @@ class _LimitedBytes extends ByteConversionSink {
   @override
   void add(List<int> chunk) {
     if (chunk.length + buffer.length > max)
-      throw const FormatException('弹幕包过大');
+      throw const FormatException('读取数据超过上限');
     buffer.add(chunk);
   }
 
