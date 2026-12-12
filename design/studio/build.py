@@ -1,0 +1,139 @@
+"""Build PureLive Studio locally with Python 3.10+ and no network."""
+from pathlib import Path
+import argparse,base64,hashlib,json,mimetypes,re,uuid
+here=Path(__file__).resolve().parent
+d=here.parent
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--output',type=Path)
+parser.add_argument('--probe',type=Path)
+parser.add_argument('--project',type=Path)
+parser.add_argument('--evidence',type=Path,help='Optional local design/ directory with full Neon and runtime evidence')
+args=parser.parse_args()
+if args.output and args.output.resolve().is_relative_to(here):
+ raise SystemExit('Choose a destination outside studio sources.')
+local=args.evidence.resolve() if args.evidence else None
+if local and not all((local/name).is_file()for name in ['studio/neon-index.json','studio/reference-library.json','studio/sources.json','audit/runtime/index.json']):
+ raise SystemExit('Expected a complete local design/ directory')
+
+def read(p):return p.read_text('utf-8')
+def load(n):
+ if n in ('neon-index','reference-library','sources'):
+  return json.loads(read(local/('studio/'+n+'.json') if local else here/(n+'.map.json')))
+ return json.loads(read(here/(n+'.json')))
+def js(v):return json.dumps(v,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c')
+def asset(p):return 'data:'+({'ttf':'font/ttf','otf':'font/otf','webp':'image/webp'}.get(p.suffix[1:]) or mimetypes.guess_type(p.name)[0])+';base64,'+base64.b64encode(p.read_bytes()).decode()
+data={k:load(k) for k in ['catalog','inventory','providers','extension']}
+inv=data['inventory']
+inv['scrolls']={}
+for key,plan in load('blueprints').items():
+ if plan['stage'].startswith('scroll'):
+  prefix=key.rsplit('--',1)[0];inv['scrolls'][prefix]=max(inv['scrolls'].get(prefix,0),int(plan['stage'][6:]))
+inv['plans']=load('blueprints');inv['symbols']=load('neon-symbols')
+names=json.loads(re.search(r"const sourceNames=(\[.*?\]);",read(here/'state.js'))[1].replace("'",'"'))
+inv['platforms']=[dict(p,name=name) for name,p in zip(names,data['providers'],strict=True)]
+trace=data['trace']=load('neon-index')
+trace['matrix']=load('targets')
+photos=data['assets']={p.name:asset(p) for p in sorted((d/'assets').iterdir()) if p.suffix in ['.jpg','.ttf','.otf','.webp']}
+if local:
+ photos['CustomIcons.ttf']=asset(local/'assets/CustomIcons.ttf')
+ for item in json.loads(read(d/'assets/reference-marks.json'))['marks']:
+  name=item['asset']
+  if Path(name).name!=name or not name.startswith('mark_'):raise ValueError(name)
+  photos[name]=asset(local/'assets'/name)
+else:
+ # The source checkout has no client assets. Use text avatars only for local design work.
+ from html import escape
+ def badge(label):
+  body='<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect rx="12" width="48" height="48" fill="#234f96"/><text fill="white" x="24" y="32" font-size="23" font-family="sans-serif" text-anchor="middle">'+escape(label)+'</text></svg>'
+  return 'data:image/svg+xml;base64,'+base64.b64encode(body.encode()).decode()
+ names={row['source_id']:row['name'][:1] for row in inv['platforms']}
+ for item in json.loads(read(d/'assets/reference-marks.json'))['marks']:
+  photos[item['asset']]=badge(names.get(item['asset'][5:-5],'P'))
+ for i in range(4):photos['emoji_'+str(i)+'.png']=badge(['笑','赞','好','哇'][i])
+for i,p in enumerate(x for x in trace['images'] if x.endswith('.png') and 'emo/images/bilibili/' in x):
+ if i>=4:break
+ photos['emoji_'+str(i)+'.png']='data:image/png;base64,'+trace['images'][p]
+data['licenses']={p.name:read(p) for p in sorted((d/'assets').glob('*.txt'))}
+e=load('reviews')
+stamp=here/'render-proof.json'
+# The browser expands the base catalogue with provider templates and extensions.
+# All three collections use the same keys as the Flutter preview host.
+matrix=json.loads(read(here.parents[1]/'native/astra_ui/test/boards.json'))
+if len(inv['plans'])!=len(matrix) or {b['key'] for b in matrix}!=set(inv['plans']):
+ raise ValueError('Duplicate, missing or unexpected Flutter board key')
+if stamp.is_file():
+ proof=load('render-proof')
+ current=hashlib.sha256()
+ assets={p.name:p for p in (d/'assets').glob('*')}
+ if local:
+  for p in (local/'assets').glob('*'):
+   if p.name.startswith('mark_')or p.name in ('CustomIcons.ttf','sources.json'):assets[p.name]=p
+ for path in [here/'blueprints.json',here/'inventory.json',here/'neon-symbols.json',here/'providers.json',*sorted((here/'renderer').glob('*'),key=lambda p:p.name.casefold()),*[assets[k] for k in sorted(assets,key=str.casefold)]]:
+  if path.is_file() and path.suffix not in ('.png','.svg'):current.update(path.read_bytes())
+ if local and current.hexdigest()==proof['renderer']:
+  for key,row in proof['checks'].items():e[key].update(row)
+ elif local:print('Design changed. Hiding stale geometry results until refreshed.')
+ else:print('Source edition: letter badges and code index. Use --evidence for the original reference comparison.')
+if not e or list(inv['plans'])!=list(e):raise ValueError('Inconsistent design and review keys')
+data['audit']=dict(pictures=load('reference-library'),sources=load('sources'),catalog=e,rev=trace['summary']['rev'],summary=[format(len(e),',')+' 张图按设备、状态和源码入口重排。每张图都可单独编辑，标记与备注只随本机项目保存。','Neon 参照包含客户端截图、组件测试和同类入口。配对图不能证明该设备已运行。','设计分析依赖源码、原图与布局规则。自动检查不会标为人工已复核。系统菜单、权限、外部登录与真实播放仍需原生验收。'])
+assert all(r['image'] in data['audit']['pictures'] for r in e.values())
+trace['summary'].update(extra=4206,allBoards=len(e),addedScenes=103,allEntries=len({r["id"] for r in inv["plans"].values()}),adaptations=3661,referenceCount=len(data['audit']['pictures']))
+traced={};trace['renderer']={}
+css=[];code=[read(d/'assets/icons.js')]
+for path in sorted((here/'renderer').iterdir(),key=lambda p:('0' if p.stem in ('base','core') else '2' if p.stem=='render' else '1',p.name)):
+ body=read(path);fn=path.relative_to(d).as_posix();trace['renderer'][fn]=body
+ if path.suffix=='.css':css.append(body);continue
+ code.append(body)
+ for m in re.finditer(r'(?m)^function (\w+)\s*\(',body):
+  if m[1] not in ('ic','reflowPage','focusMark'):
+   assert m[1] not in traced
+   traced[m[1]]=[fn,body[:m.start()].count('\n')+1]
+for s in ['preview.js','review-preview.js','browse-preview.js','live-preview.js','multiview-preview.js','find-preview.js','options-preview.js','vault-preview.js','remote-preview.js','info-preview.js','history-preview.js','account-preview.js','danmaku-preview.js','platforms-preview.js','archives-preview.js','stations-preview.js','locator-preview.js','preferences-preview.js','utilities-preview.js','television-preview.js','shelves-preview.js','tools-preview.js','theater-preview.js','runtime/proof.js','runtime/main.dart','runtime/fixtures.dart','stage.js','state.js','main.js']:trace['renderer']['studio/'+s]=read(here/s)
+data['styles']='\n'.join(css)
+data['source']='\n;\n'.join(code)+';\nwindow.drawnBy=new Set();\n'
+for name in traced:
+ data['source']+=f'{{const render={name};{name}=function(...args){{const result=render.apply(this,args);if(result)window.drawnBy.add("{name}");return result}}}}\n'
+trace['functions']=traced
+from studio_links import combine
+combine(here,trace,inv['plans'],e,data['audit']['pictures'],export=False,local=local)
+if not local:
+ archives=data['audit']['pictures']
+ data['audit']['pictures']={}
+ for key,note in trace['verification']['notes'].items():
+  base=proof['checks'].get(key,{}) if stamp.exists() else {}
+  note['archived']=bool(base.get('sha') and note['revised']==base['sha'] and note['ref']==inv['plans'][key]['ref'] and e[key]['image']==note['reference'] and note['referenceSha']==archives[note['reference']]['sha256'])
+
+ data['audit']['sourceOnly']=True
+ data['audit']['delivery']=json.loads(read(d/'audit/review-progress.json'))
+
+ data['audit']['summary'][1]='当前为源码工作区。用 --evidence 指向本地 design 目录可载入 Neon 原图和已核验的运行图。'
+
+
+
+data['runtime']=trace.pop('runtime',{})
+if args.probe:
+ args.probe.write_text(js(dict(styles=data['styles'],code=data['source'],assets=photos,inventory=inv,profiles=data['catalog']['profiles'])),encoding='utf8')
+tpl=read(here/'screen.html')
+tpl=tpl.replace('<!--styles-->','<style>'+read(here/'studio.css')+'\n'+read(here/'review.css')+'\n'+read(here/'trace.css')+'\n'+read(here/'runtime/proof.css')+'</style>')
+tpl=tpl.replace('<!--payload-->','<script id="atlasData" type="application/json">'+js(data)+'</script>')
+logic='\n;\n'.join(read(here/p) for p in ['state.js','stage.js','inspector.js','io.js','review.js','review-preview.js','browse-preview.js','live-preview.js','multiview-preview.js','find-preview.js','options-preview.js','vault-preview.js','remote-preview.js','info-preview.js','history-preview.js','account-preview.js','danmaku-preview.js','platforms-preview.js','archives-preview.js','stations-preview.js','locator-preview.js','preferences-preview.js','utilities-preview.js','television-preview.js','shelves-preview.js','tools-preview.js','theater-preview.js','runtime/proof.js','preview.js','trace.js','main.js'])
+assert '</script' not in logic.lower()
+tpl=tpl.replace('<!--logic-->','<script>'+logic+'</script>')
+dst=args.output or d/'PureLive-Studio.html'
+if args.project:
+    if not args.output or dst.resolve()==(d/'PureLive-Studio.html').resolve():
+        raise SystemExit('Use --output to create a separate editable HTML file')
+    if dst.exists():
+        raise SystemExit('Choose a new output file')
+    seed=json.loads(args.project.read_text(encoding='utf-8-sig'))
+    if seed.get('project',{}).get('format')!='purelive-studio/1':
+        raise SystemExit('Unsupported project format')
+    seed['project']['project']=str(uuid.uuid4())
+    ids=set(data['audit']['catalog'])
+    missing=[key for key in seed['project']['canvas'] if not key.startswith(('custom.','site.','kit.')) and key not in ids]
+    if missing:print('Review missing keys:',missing)
+    tpl=tpl.replace('<script id="seed" type="application/json">null</script>','<script id="seed" type="application/json">'+js(seed)+'</script>',1)
+if dst.suffix.lower()!='.html':
+    raise SystemExit('Use .html for the output')
+dst.write_bytes(tpl.encode())
+print(dst.name,len(tpl.encode()),hashlib.sha256(dst.read_bytes()).hexdigest())

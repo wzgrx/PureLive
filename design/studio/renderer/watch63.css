@@ -1,0 +1,86 @@
+/* Reserve one hit area per command, even if the source supplies a long resolution label. */
+.livePage .vbot{gap:2px}
+.livePage .vbot .act,.livePage .vtop .act{flex:0 0 var(--touch)}
+.livePage .vbot .flex{min-width:8px;flex:1 1 16px}
+.livePage .quality{font-feature-settings:"tnum";color:#fff;font-size:13px;flex:0 1 auto;min-width:58px;max-width:min(215px,32%);padding-inline:9px;gap:4px}
+.livePage .quality .contentText{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.livePage .quality i{flex:none}
+.livePage .quality:before{background:rgba(18,24,36,.6);border-radius:9px}
+.livePage .chatTune,.livePage .chatSwitch{color:inherit}
+.livePage .vtop{background:linear-gradient(#080d19bd,transparent);padding-bottom:23px}
+.livePage .transport{background:linear-gradient(transparent,#060916d1);padding-top:30px}
+.livePage .vbot .quality+.act{margin-left:2px}
+.phone:not(.land) .livePage .vbot{gap:0}
+.phone:not(.land) .livePage .quality{min-width:55px;max-width:calc(100% - 230px);padding-inline:8px}
+.phone:not(.land) .livePage .quality .contentText{font-weight:590}
+.phone:not(.land) .livePage .vbot .flex{min-width:6px}
+.livePage .playerSlot{background:#03050a}
+.livePage .playerSlot>.picture{height:100%;width:100%}
+.livePage:not(.live-vertical) .picture>.film{object-fit:cover}
+.desktop .livePage .playerSlot>.picture>.film,.tablet .livePage .playerSlot>.picture>.film{position:absolute;inset:0;margin:auto;width:100%;height:auto;max-height:100%;aspect-ratio:16/9}
+.livePage .picture.full>.film{position:absolute;inset:0;margin:auto;max-width:100%;width:min(100vw,177.778vh);height:min(56.25vw,100vh);object-fit:cover}
+.livePage .picture.full .vtop>.cut{font-weight:600;max-width:min(36%,340px);flex:0 1 auto}
+.livePage .filmState{gap:10px;pointer-events:auto;background:rgba(4,8,17,.85)}
+.livePage .filmState .btn{border:1px solid #ffffff24;min-height:44px;pointer-events:auto}
+.livePage .filmState .retryStream{background:#235bc6}
+.livePage .filmState .row{gap:10px}
+.livePage .liveExit{position:absolute;left:14px;top:14px;background:#0005;border-radius:50%}
+.livePage .lockControl{right:17px;top:50%;left:auto;transform:translateY(-50%);border:1px solid #ffffff3d;border-radius:50%;background:#0509168c;z-index:3}
+.livePage .lockControl .act{width:44px;height:44px}
+.ios.land .livePage .lockControl{right:48px}.ios.land .livePage .liveExit{left:48px}
+.livePage .picture .resumeLive{background:#060817a6;border:1px solid #fff6;display:grid;place-items:center;width:58px;height:58px;padding:0}
+.livePage .resumeLive .ic{transform:translateX(2px)}
+.livePage .miniHud{padding:3px 7px;gap:5px;font-size:12px;line-height:18px;color:white;font-variant-numeric:tabular-nums;border-radius:7px;background:#06091691;white-space:nowrap}
+.livePage .miniHud+div{min-width:4px}
+.livePage .liveQuickSend{border-radius:22px;flex:0 1 200px;min-width:44px;padding:0 12px;height:var(--touch);margin-right:auto;gap:8px;position:relative;isolation:isolate;color:#fff;font-size:13px}
+.livePage .liveQuickSend:before{content:"";position:absolute;inset:4px 0;border-radius:22px;background:#11182699;border:1px solid #ffffff50;z-index:-1}
+.livePage .liveQuickSend .cut{flex:1}
+.livePage .liveQuickSend i{flex:none}
+.land .livePage .liveQuickSend{flex-basis:156px}
+.livePage .vtop{gap:4px}
+.livePage .fly{font-weight:600;text-shadow:0 1px 3px #000,1px 0 2px #000,-1px 0 2px #000}
+.livePage .one{top:29%;right:35%}.livePage .two{top:42%;right:12%}
+.livePage .full .one{right:42%}.livePage .full .two{right:20%}
+.phone:not(.land) .livePage .full .one{top:42%}
+.phone:not(.land) .livePage .full .two{top:52%;right:24%}
+.phone:not(.land) .livePage.live-vertical .one{top:21%}
+.phone:not(.land) .livePage.live-vertical .two{top:31%}
+.livePage .vertInfo{left:0;right:0;bottom:0;padding:56px 15px 87px;gap:9px;background:linear-gradient(transparent,#0009 48%,#0009);pointer-events:none}
+.livePage .vertInfo .follow{pointer-events:auto}
+.livePage .vertInfo .meta{color:#ebedf5}
+.livePage .vertInfo .name{font-weight:650}.livePage .vertInfo .ava{width:38px;height:38px;border:1px solid white}
+.livePage .chats{padding:11px 14px 15px;mask-image:none}
+.livePage .chatHead .tabs{padding:0 8px 0 14px}
+.livePage .send{color:white;background:#235bc6;box-shadow:none;flex:none}
+.livePage .send i{font-size:21px!important}
+.livePage .composer{padding-inline:12px;gap:10px}
+.livePage .composer .input{border-width:1px;padding-inline:13px}
+.livePage .superSummary,.livePage .chatRetry{flex:none;min-height:45px;padding:0 13px;gap:7px;font-size:13px;color:var(--brand);background:var(--soft)}
+.livePage .chatRetry .btn,.livePage .superSummary .btn{font-size:13px;min-height:44px}
+.livePage .chats .letter{border:1px solid var(--line);background:var(--canvas);border-left:3px solid var(--blue);margin:4px 0}
+.livePage .chats .letter .words{margin-top:9px}
+.livePage .chats .letter .badge{background:var(--soft);color:var(--brand);font-size:13px}
+.livePage .pipDock{flex:none;background:var(--canvas);border:1px solid var(--line);border-radius:14px;padding:7px;margin:0 var(--gap) var(--gap);gap:8px}
+.livePage .pipDock .miniPlayer{position:relative;width:min(27%,190px);aspect-ratio:16/9;inset:auto;flex:none;border-radius:9px;box-shadow:none}
+.livePage .pipDock .miniPause{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#080e1966;border-radius:50%;color:white;width:44px;height:44px}
+.livePage .pipDock .act{flex:none}
+.phone .livePage .pipDock{gap:3px}.phone .livePage .pipDock .miniPlayer{width:32%}
+.livePage .pipDock .name{font-size:14px}.livePage .pipDock .meta{font-size:12px}
+.livePage .pipDock .col{min-width:0}
+
+
+.livePage.live-vertical .transport,.livePage.live-vertical .vtop{z-index:2}
+.livePage.live-vertical .transport{background:linear-gradient(transparent,#02040bd1)}
+.livePage.live-vertical .vtop{background:linear-gradient(#050915d9,#05091563 68%,transparent)}
+.livePage.live-vertical .vertInfo{padding-bottom:82px;background:linear-gradient(transparent,#060813a6 45%,#080b1355)}
+.livePage .pipDock .miniPlayer{margin-right:6px}
+.livePage .filmState>.cut{color:white;font-weight:570}
+.livePage .miniHud{margin-left:6px}
+.phone:not(.land) .livePage .full .vtop{gap:1px}
+.phone:not(.land) .livePage:not(.live-vertical) .picture.full .one{top:45%;right:38%}
+.phone:not(.land) .livePage:not(.live-vertical) .picture.full .two{top:51%;right:14%}
+.desktop .livePage .vbot,.tablet .livePage .vbot{gap:6px}
+.livePage .chats .chatStatus:only-child{margin:auto}
+
+.phone:not(.land) .livePage.live-full .picture.full .two{right:76px}
+.phone .livePage .pipDock .name{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}

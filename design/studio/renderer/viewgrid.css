@@ -1,0 +1,60 @@
+/* Multi-view: global controls are separate from pane labels. */
+.multi63 .viewTools{padding:0 8px 5px var(--pad);gap:4px;flex:none}
+.multi63 .viewTools .modeStrip{gap:5px;flex:0 1 auto}
+.multi63 .opt{min-height:39px;padding:6px 12px;font-size:13px}
+.multi63 .viewTools .act{flex:none}
+.multi63 .viewWall{background:#06080c;min-height:0;display:grid;gap:4px;padding:4px;position:relative;isolation:isolate;flex:1;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+.multi63 .cell{border-radius:6px;cursor:pointer;background:#101620}
+.multi63 .cell>.film{object-fit:cover}
+.multi63 .slot{background:#101620;font-weight:500;font-size:13px}
+.multi63 .slotNo{position:absolute;top:6px;left:7px;display:grid;place-items:center;min-width:21px;height:21px;border-radius:6px;font-size:12px;font-weight:650;color:white;background:#0a101dba}
+.multi63 .active .slotNo{background:#235bc6}
+.multi63 .cell.active:after{box-shadow:inset 0 0 0 2px #63adff;border:0;pointer-events:none;border-radius:inherit}
+.multi63 .cellLabel{color:white;font-size:13px;font-weight:500;background:linear-gradient(transparent,#060a12ed);padding:22px 9px 8px;gap:4px}
+.multi63 .cellLabel i{flex:none}
+.multi63 .playingAudio .cellLabel i{border-radius:20px;background:#235bc6;padding:4px}
+.multi63 .viewWall.duo{grid-template-rows:minmax(0,1fr)}
+.multi63 .viewWall.single{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.multi63 .vertical .viewWall{flex:none;width:100%;aspect-ratio:16/10;max-height:48%}
+.multi63 .vertical .duo{grid-template-columns:1fr;grid-template-rows:repeat(2,minmax(0,1fr));aspect-ratio:1.35;max-height:49%}
+.multi63 .viewWall.floating{display:block}
+.multi63 .floating .cell:first-child{height:100%}
+.multi63 .floating .cell:not(:first-child){position:absolute;right:2%;top:3%;width:29%;height:29%;border:1px solid #ffffff75;box-shadow:0 1px 6px #0508127d}
+.multi63 .floating .cell:nth-child(3){top:35.5%}
+.multi63 .floating .cell:nth-child(4){top:68%}
+.multi63 .floating .cell:first-child .cellLabel{padding-right:33%}
+.multi63 .floating .cell:not(:first-child) .cellLabel{font-size:12px;padding:10px 7px 5px}
+.multi63 .pickList{min-height:0;display:flex;flex-direction:column;padding:0 13px 7px;background:var(--canvas);overflow:hidden}
+.multi63 .vertical .pickList{flex:1}
+.multi63 .horizontal .pickList{width:clamp(298px,31%,398px)}
+.multi63 .pickHeading{min-height:44px;flex:none;gap:6px}
+.multi63 .soundAt{font-size:12px;font-weight:550;color:var(--brand);white-space:nowrap}
+.multi63 .pickList .searchbox,.multi63 .pickList .chips{flex:none}
+.multi63 .pickList .sourceChoice{margin-block:3px}
+.multi63 .pickScroll{overflow:auto;flex:1;min-height:0}
+.multi63 .pickScroll .mediaRow{margin:1px 0;padding:7px 4px;gap:9px}
+.multi63 .pickScroll .nowSelected{background:var(--soft);color:var(--brand);border-radius:10px}
+.multi63 .pickScroll .thumb{width:70px;height:40px;object-fit:cover;border-radius:7px}
+.multi63 .pickScroll .name{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block}
+.multi63 .pickScroll .empty{min-height:120px;padding:12px}
+.multi63 .fullBar{background:#0b0e16;color:white;padding:5px 12px;min-height:54px;gap:5px;flex:none}
+.multi63 .fullBar .btn,.multi63 .fullBar .soundAt{color:#e7f1ff;min-height:44px;display:flex;align-items:center}
+.multi63 .fullBar .btn{padding-inline:8px}
+.multi63.portraitWall .viewWall.duo{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}
+.multi63.portraitWall .viewWall.grid{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(4,minmax(0,1fr))}
+.phone:not(.land) .multi63 .opt{padding:6px 10px}
+.phone:not(.land) .multi63 .viewTools{padding:0 5px 3px 9px;gap:1px}
+.phone:not(.land) .multi63 .fullBar{gap:1px;padding-inline:7px;padding-bottom:16px}
+.phone:not(.land) .multi63 .fullBar .btn{font-size:13px;padding-inline:5px}
+.phone:not(.land) .multi63 .cellLabel{font-size:12px;padding:15px 7px 5px}
+.phone:not(.land) .multi63 .floating .cell:not(:first-child) .cellLabel{font-size:11px;padding:7px 4px 3px}
+.phone:not(.land) .multi63 .floating .cell:not(:first-child) .slotNo{min-width:16px;height:16px;top:4px;left:4px}
+.narrow .multi63 .viewTools .opt{padding-inline:6px}
+.land .multi63 .titlebar,.land .multi63 .viewTools{min-height:44px;padding-block:0}
+.land .multi63 .pickHeading{min-height:35px}
+.land .multi63 .viewTools .modeStrip{min-height:44px}
+.land .multi63 .pickScroll .mediaRow{padding:5px}
+.land .multi63 .fullBar{min-height:46px;padding-block:0}
+.ios.land .canvas:has(.multi63),.ios.land .multi63.isWideView{padding-inline:36px}
+.ios:not(.land) .multi63 .fullBar{padding-bottom:24px}
+

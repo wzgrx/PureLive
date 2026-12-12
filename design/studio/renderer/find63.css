@@ -1,0 +1,59 @@
+.search63 .queryBody{display:flex;flex-direction:column;height:100%;margin:0 auto;max-width:1060px;width:100%;min-height:0}
+.search63 .findBar{padding-inline:10px;border-bottom:1px solid var(--line);flex:none}
+.search63 .findTop,.search63 .findControls{min-height:54px;gap:5px}
+.search63 .findControls{padding-left:6px}
+.search63 .findTop{padding-top:5px}
+.search63 .findTop .queryField{min-height:44px;flex:1;padding:0 0 0 13px;gap:5px;background:var(--canvas);border:1px solid var(--line)}
+.search63 .findTop .queryField:focus-within{border-color:var(--blue)}
+.search63 .queryField .queryText{flex:1;min-width:0;font-size:14px;text-overflow:ellipsis}
+.search63 .queryField .queryText[contenteditable]{outline:none;overflow:hidden;white-space:nowrap}
+.search63 .queryField .queryText[contenteditable]:empty:before{content:attr(data-hint);color:var(--dim)}
+.search63 .queryField .flex{display:none}
+.search63 .queryField .act{flex:none}
+.search63 .btn{min-width:44px;min-height:44px;font-size:14px}
+.search63 .findControls .findScope{max-width:min(165px,35vw);padding-inline:8px;gap:3px}
+.search63 .findScope .contentText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.search63 .findKind .opt{padding:6px 15px;min-height:38px}
+.search63 .findKind{gap:5px;overflow:visible}
+.search63 .searchResults{padding:6px 16px 20px;min-height:0;overflow:auto}
+.search63 .queryState{display:flex;align-items:center;justify-content:center}
+.search63 .queryState .empty{max-width:500px;max-height:100%;padding:12px;min-height:0}
+.search63 .queryState .words,.search63 .queryState .strong{overflow-wrap:anywhere;max-width:100%;white-space:normal}
+.search63 .queryState .halo{margin:0}
+.search63 .findLabel,.search63 .findSummary{min-height:46px}
+.search63 .findLabel .btn{padding-right:1px;font-size:13px}
+.search63 .findSummary .meta{font-size:12px}
+.search63 .queryWords{flex-wrap:wrap;padding:2px 0 14px;gap:7px}
+.search63 .queryWords .opt{background:var(--bar);min-height:37px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:100%}
+.search63 .foundGrid,.search63 .recentGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}
+.search63 .found,.search63 .mediaRow{padding:10px 2px;min-height:72px;gap:11px;background:none;border-bottom:1px solid var(--line)}
+.search63 .found .ava{width:42px;height:42px}.search63 .found .btn{padding-inline:13px;border-radius:24px}
+.search63 .found .thumb,.search63 .mediaRow .thumb{width:88px;height:50px;object-fit:cover;border-radius:9px;flex:none}
+.search63 .found .name,.search63 .mediaRow .name{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:600}
+.search63 .found .meta{font-size:12px}
+.phone:not(.land) .search63 .foundGrid,.phone:not(.land) .search63 .recentGrid{grid-template-columns:1fr}
+.phone .search63 .findBar{padding-inline:4px}
+.phone .search63 .findTop,.phone .search63 .findControls{gap:1px}
+.phone:not(.land) .search63 .searchResults{padding-inline:13px}
+.narrow .search63 .findKind .opt{padding-inline:9px}
+.narrow .search63 .queryField .queryText{font-size:13px}
+.narrow .search63 .findTop .queryField{padding-left:8px;gap:2px}
+.narrow .search63 .findScope{padding-inline:4px;font-size:13px}
+.narrow .search63 .found .ava{width:36px;height:36px}
+.ios.land .search63 .queryBody{padding-inline:36px}
+.land .search63 .findBar{display:flex;align-items:center;gap:16px}
+.land .search63 .findTop{flex:1;padding-top:0}
+.land .search63 .findControls{flex:0 0 auto;gap:4px}
+.land .search63 .findControls .flex{display:none}
+.land .search63 .queryState .empty{display:grid;align-content:center;grid-template-columns:60px minmax(146px,1fr) auto;grid-template-rows:auto auto;text-align:left;gap:5px 15px}
+.land .search63 .empty .halo{grid-row:1/3;width:52px;height:52px}
+.land .search63 .empty .btn{grid-row:1/3;grid-column:3}
+.land .search63 .empty .words{grid-column:2}
+.land .search63 .foundGrid,.land .search63 .recentGrid{gap:0 17px}
+.land .search63 .found,.land .search63 .mediaRow{min-height:63px;padding-block:6px}
+
+
+.search63 .foundGrid .found,.search63 .recentGrid .mediaRow{border-top:0}
+.search63 .queryText{line-height:1.8;min-height:25px}
+.search63 .found .personFollow{flex:none}
+.search63 .queryState .empty .strong{max-height:3em;overflow:hidden}

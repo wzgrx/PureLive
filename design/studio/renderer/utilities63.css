@@ -1,0 +1,92 @@
+.ut63 .titlebar{padding:6px 8px;min-height:54px;border-bottom:1px solid var(--line);gap:2px}
+.ut63 .titlebar h1{font-size:1.18em}
+.ut63 .uScroll{flex:1;min-height:0;padding:6px var(--pad) 32px;overflow:auto;overscroll-behavior:contain;max-width:858px;width:100%;margin:auto;position:relative}
+.ut63 .uRecords{max-width:1480px;padding-top:10px}
+.phone:not(.land) .ut63.uHome .uScroll{padding-bottom:117px}
+.ut63 .uLine{min-height:62px;gap:11px;padding-block:12px}
+.ut63 .uLine .meta,.ut63 .uLine .name,.ut63 .uHero .meta,.ut63 .uTag .name,.ut63 .uTitle .name,.ut63 .uTitle .meta{display:block;white-space:normal;overflow:visible;-webkit-line-clamp:unset;overflow-wrap:anywhere;line-height:1.45}
+.ut63 .uLine .meta,.ut63 .uHero .meta,.ut63 .uTitle .meta{font-size:.91em;color:var(--dim)}
+.ut63 .uTail{margin-left:auto;gap:4px;max-width:35%;flex:none;color:var(--sub)}
+.ut63 .uPick{text-align:right;overflow-wrap:anywhere}
+.ut63 .uLine.uOff .uTail,.ut63 .uOff .toggle{opacity:.5}
+.ut63 .uOff .meta{color:var(--brand)}
+.ut63 .uLine.uWarn .name,.ut63 .uLine.uWarn i,.ut63 .uTag [title=移除]{color:var(--red)}
+.ut63 .uHero,.ut63 .uStats,.ut63 .uDomain{min-height:84px;margin:12px 0;gap:14px;border-radius:16px;padding:16px;background:var(--soft)}
+.ut63 .uStats .col{align-items:center}
+.ut63 .uHero>.ic{color:var(--brand)}
+.ut63 .uHero .name,.ut63 .uStats .name{font-size:1.18em;font-weight:670}
+.ut63 .uDomain{display:flex;align-items:flex-start;justify-content:center;flex-direction:column;gap:4px;background:var(--canvas);overflow-wrap:anywhere}
+.ut63 .uParts{gap:7px;padding:5px var(--pad);max-width:100%;flex:none}
+.ut63 .uScroll .uParts{padding-left:0}
+.ut63 .uParts .opt{min-height:44px;font-size:.97em;background:var(--bar);cursor:pointer}
+.ut63 .uParts .on{background:var(--soft);color:var(--brand);font-weight:650;box-shadow:inset 0 0 0 1px var(--blue)}
+.ut63 .uScroll>.btn,.ut63 .list>.btn{display:flex;min-height:46px;margin:10px 0}
+.ut63 .list>.btn{margin-block:0 10px}
+.ut63 .uVacant{padding:30px 8px;display:flex;align-items:center;flex-direction:column;gap:7px}
+.ut63 .empty{min-height:0;padding:23px 12px}
+.ut63 .uGrid,.ut63 .uTiles{display:grid;grid-template-columns:1fr;gap:13px}
+.ut63 .uJob,.ut63 .uTile{background:var(--canvas);border-radius:16px;box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.ut63 .uJob{display:flex;flex-direction:column;gap:11px;padding:14px 12px 11px}
+.ut63 .uCover{width:68px;height:48px;object-fit:cover;flex:none;border-radius:8px}
+.ut63 .uTitle{gap:11px}
+.ut63 .uMeta{gap:12px;flex:1}
+.ut63 .uNote,.ut63 .uTime{color:var(--sub);font-size:.94em;font-variant-numeric:tabular-nums}
+.ut63 .uStatus{color:var(--brand);font-weight:600;flex:none}
+.ut63 .uStatus.err,.ut63 .level3{color:var(--red)}
+.ut63 .uCommands{border-top:1px solid var(--line);padding-top:8px}
+.ut63 .uCommands .btn{min-height:44px;padding:0 12px}
+.ut63 .uTag{min-height:65px;gap:3px;cursor:grab}
+.ut63 .uTag>.ic{color:var(--sub);margin-right:9px}
+.ut63 .uTag+.uTag,.ut63 .uLog,.ut63 .uChat{border-top:1px solid var(--line)}
+.ut63 .uTag .meta{font-size:.88em;overflow:visible;white-space:normal}
+.ut63 .uLog{padding-block:11px;gap:12px;min-height:50px}
+.ut63 .uLevel,.ut63 .uTime{flex:none}
+.ut63 .uLevel{font-weight:600;font-size:.89em}
+.ut63 .level1{color:var(--brand)}
+.ut63 .level2{color:#a55c00}.dark .ut63 .level2{color:#ffc87f}
+.ut63 .uAnchored{border-radius:16px;box-shadow:0 0 0 2px var(--blue)}
+.ut63 .uAnchored>.label{padding-inline:13px}
+.ut63 .uTiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ut63 .uHost{padding:9px;gap:7px}
+.ut63 .uHost .name,.ut63 .uHost .meta{max-width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.ut63 .uHost .ava{width:28px;height:28px}
+.ut63 .uChat{min-height:60px;gap:12px;padding-block:10px}
+.ut63 .uCompose{flex:none;padding:10px 14px;border-top:1px solid var(--line);background:var(--canvas)}
+.ut63 .uMessage{border-radius:26px;min-height:46px;flex:1;background:var(--bar);color:var(--sub);padding:0 14px}
+.ut63 .uCompose .act{border-radius:50%;background:var(--blue);color:white;min-height:44px;width:44px}
+.ut63 .uPlayer{position:relative;background:#070e1a;overflow:hidden;border-radius:16px;margin-top:9px}
+.ut63 .uVideo{display:block;width:100%;height:clamp(166px,28vh,290px);object-fit:cover}
+.ut63 .uControls{background:linear-gradient(transparent,#000c);padding:19px 5px 5px;position:absolute;color:white;bottom:0;right:0;left:0;gap:2px}
+.ut63 .uControls .act{width:44px;min-height:44px}
+.ut63 .uControls .btn{padding:0 9px;background:#192337cb;color:white;font-size:.94em;max-width:calc(100% - 184px)}
+.ut63.uCamera{background:#080c13;color:#f6f8fe}
+.ut63 .uScan{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:0;gap:clamp(20px,6vh,72px)}
+.ut63 .uLens{position:relative;width:min(70vw,47vh,360px);aspect-ratio:1;color:#a3c6fc55;display:grid;place-items:center;background:#0e1420}
+.ut63 .uEdge{position:absolute;inset:0 auto auto 0;height:13%;width:13%;border:solid #bdd6ff;border-width:4px 0 0 4px;border-top-left-radius:14px}
+.ut63 .uEdge.a1{left:auto;right:0;transform:rotate(90deg)}
+.ut63 .uEdge.a2{top:auto;bottom:0;left:auto;right:0;transform:rotate(180deg)}
+.ut63 .uEdge.a3{top:auto;bottom:0;transform:rotate(270deg)}
+.ut63 .uLight{position:absolute;top:61%;left:9%;right:9%;height:2px;background:#87bcfe;box-shadow:0 0 16px #639eff88}
+.ut63 .uScanHelp{display:flex;align-items:center;flex-direction:column;gap:8px}
+.ut63 .uPrompt{color:#b6c6dc}
+.ut63 .uScanHelp .btn{margin-top:16px;min-height:47px;background:#213859;color:#d4e5ff}
+.ut63 [data-utility]{cursor:pointer}
+.ut63 [data-utility]:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+@media(min-width:760px){.ut63 .uGrid{grid-template-columns:1fr 1fr}.ut63 .uTiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1200px){.ut63 .uGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-height:480px){.ut63 .uScan{flex-direction:row}.ut63 .uLens{width:min(40vw,65vh)}.ut63 .titlebar{padding:1px 8px;min-height:46px}.ut63 .uParts{min-height:40px;padding-block:2px}}
+@media(max-width:359px){.ut63 .uTag .act{width:44px}.ut63 .uTitle{gap:7px}.ut63 .uLine{padding-inline:0;gap:8px}}
+
+.ut63 .uDot{height:9px;width:9px;border-radius:50%;margin-right:7px;background:hsl(var(--h),60%,55%)}.ut63 .uSample{width:42px;height:42px;border-radius:100%}
+.ut63 .uMessage{min-width:0}.ut63 .uLog .words,.ut63 .uChat .words{min-width:0;overflow-wrap:anywhere}.ut63 .uPlayer .btn .contentText{white-space:nowrap;font-variant-numeric:tabular-nums}.ut63 .uTitle .act{flex:none}
+
+.ut63 .uFrame{position:relative;aspect-ratio:16/9}
+.ut63 .uArt{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.ut63 .uBadge{position:absolute;top:7px;left:7px;padding:4px 6px;color:white;font-size:12px;background:#030610ad;border-radius:6px}
+@media(max-height:480px){
+ .ut63 .uRecords .uVacant{padding:5px 12px}
+ .ut63 .uRecords .empty{padding:7px;gap:8px}
+ .ut63 .uRecords .empty .halo{display:none}
+ .ut63.uHandoff .uHero,.ut63.uHandoff .uDomain{min-height:58px;padding:8px 14px;margin:6px 0}
+ .ut63.uHandoff .hint{margin:6px 0;padding:6px 10px}
+}

@@ -1,0 +1,50 @@
+#modal.auditModal:has(.proofRoot){width:min(1640px,97vw);height:min(94vh,1200px);max-width:97vw}
+#modal.auditModal:has(.proofRoot) #modalBody{max-height:none;min-height:0;display:flex}
+.proofRoot{display:flex;flex-direction:column;gap:10px;flex:1;min-width:0}
+.proofControls{display:flex;gap:7px;align-items:center;flex-wrap:wrap;flex:none}
+.proofControls button,.proofControls select{font-size:13px;min-height:35px;white-space:nowrap}
+.manualForm .words:empty:before{content:attr(data-hint)}
+.proofControls .proofIndex{min-width:180px;flex:1;max-width:490px}
+.proofGallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:1;min-height:0;gap:10px}
+.proofGallery.pairOnly{grid-template-columns:repeat(2,minmax(0,1fr))}
+.proofGallery.pairOnly .proofCol:first-child{display:none}
+.proofCol{min-width:0;min-height:0;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:4px;padding:12px;background:#10151b;border-radius:9px;border:1px solid var(--line)}
+.proofCol b{color:var(--ink);font-size:15px}
+.proofCol:nth-child(2) b{color:var(--brand)}
+.proofCol:nth-child(3) b{color:#91bdff}
+.proofCol code,.proofCaption,.proofMeta{font-size:12px;color:#b6c4d3;line-height:1.6;overflow-wrap:anywhere;margin:0}
+.proofCol code{font-size:11px;color:#a8b6c7;margin-top:5px;user-select:all}
+.proofCaption{min-height:21px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.proofPhoto,.proofPhoto:hover{display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;width:100%;height:100%;padding:0;background:#0c1016;border:0;cursor:zoom-in;overflow:hidden}
+.proofPhoto img{display:block;object-fit:contain;width:100%;height:100%}
+.proofNotice,.proofError{color:#d7bd94}
+.proofError{white-space:normal;padding:12px}
+.auditing #designActions #proofView{color:#a8ccff}
+@media(max-width:940px){.proofGallery,.proofGallery.pairOnly{display:flex;flex-direction:column;overflow-y:auto}.proofCol{min-height:68vh}.proofControls{gap:4px}.proofControls .proofIndex{width:100px;min-width:120px}.proofMeta{font-size:11px}.auditing #designActions button{font-size:11px;padding-inline:5px;flex:0 1 auto}.auditing #designActions{gap:4px;flex-wrap:wrap}}
+
+
+#modal.auditModal[open]:has(.proofRoot){display:flex;flex-direction:column;overflow:hidden;padding:16px 20px}
+#modal.auditModal:has(.proofRoot) #modalBody{min-height:0;overflow:hidden;margin-top:6px}
+#modalBody .proofControls>select{width:auto;max-width:100%}
+#modalBody .proofControls .proofIndex{max-width:420px}
+#modalBody .proofControls>button{margin:0}
+#modalBody .proofControls{min-width:0}
+#modalBody .proofRoot p{margin:0;line-height:1.6}
+#modalBody .proofCol .proofPhoto{margin:0;min-width:0;min-height:0}
+@media(max-width:720px){
+ #modal.auditModal[open]:has(.proofRoot){padding:10px 9px}
+ #modalBody .proofControls .proofIndex{max-width:none;min-width:100px;width:124px}
+ #modalBody .proofControls select{max-width:49%;min-width:0;padding:4px;font-size:12px}
+ #modalBody .proofControls button{font-size:12px;padding-inline:7px}
+ #modalBody .proofRoot .proofMeta{font-size:11px}
+ #modalBody .proofRoot .proofNotice{max-height:3.2em;overflow:auto}
+}
+
+@media(max-width:940px){
+ .proofGallery.wideProof .proofCol{min-height:0;height:auto;flex:none;grid-template-rows:auto auto auto auto}
+ .proofGallery.wideProof .proofPhoto{height:auto;aspect-ratio:1.65}
+ .proofGallery.wideProof .proofPhoto img{max-height:42vh}
+}
+
+.readRelease{overflow-wrap:anywhere;max-width:82ch;margin:0 auto;white-space:pre-wrap}
+.readRelease button{white-space:normal;text-align:left;overflow-wrap:anywhere}

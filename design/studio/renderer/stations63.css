@@ -1,0 +1,100 @@
+.station63{display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.station63 .rhead .cardinfo{flex:1;overflow:hidden;min-width:0}
+.station63 .rhead .feedtitle,.station63 .stTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.station63 .rhead .byline .logo{height:15px;width:15px}
+.station63 .stFollow{flex:none}
+.station63 .stContent{display:flex;flex:1;min-height:0;flex-direction:column}
+.station63 .stContent .stPlayer{width:100%;height:auto;aspect-ratio:16/9;flex:none}
+.station63 .stPanel{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.station63 .stPanel .chatHead{position:static;flex:none}
+.station63 .stChat{display:flex;flex:1;min-height:0;flex-direction:column;padding:10px 14px;overflow:auto}
+.station63 .stLines{margin-top:auto}
+.station63 .stMsg{line-height:1.55;overflow-wrap:anywhere;padding:6px 0}
+.station63 .stNick{color:var(--brand);font-weight:600;margin-right:5px}
+.station63 .n1{color:#187461}.station63 .n2{color:#954591}
+.dark .station63 .n1{color:#7dd3bc}.dark .station63 .n2{color:#dab2ef}
+.station63 .stWait{text-align:center;margin:auto;display:grid;justify-items:center;gap:8px;font-size:13px;padding:16px}
+.station63 .stWait .ic{color:var(--brand)}
+.station63 .stLocal{flex:none;border-top:1px solid var(--line);padding:9px 13px;gap:9px}
+.station63 .stField{flex:1;gap:8px;border-radius:28px;border:1px solid var(--line);padding:0 12px;background:var(--canvas);min-height:44px}
+.station63 .stField:focus-within{border-color:var(--brand)}
+.station63 .stDraft{white-space:pre-wrap;min-height:36px;max-height:76px;overflow:auto;font-size:13px;flex:1;outline:none;line-height:1.5;overflow-wrap:anywhere;padding-block:8px}
+.station63 .stDraft:empty:before{content:'发送本地弹幕，仅自己可见';color:var(--sub)}
+.station63 .stField>.ic{color:var(--brand)}
+.station63 .stSend{border-radius:50%;width:44px;height:44px;flex:none;color:#fff;background:#275bbd}
+.dark .station63 .stSend{color:#111f3c;background:#b8cbff}
+.station63 .stEpgHead{padding:6px 12px;gap:10px;border-bottom:1px solid var(--line)}
+.station63 .stProgram{padding:14px;gap:14px}
+.station63 .stGuideList{overflow-y:auto}
+.station63 .stPlayer{isolation:isolate;position:relative;overflow:hidden;background:#06090f;color:#fff;min-width:0;min-height:0}
+.station63.stCinema .stPlayer{flex:1;width:100%;height:100%}
+.station63 .stCanvas,.station63 .stRadio,.station63 .stTap{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;display:grid;place-items:center}
+.station63 .stCanvas{container-type:size}
+.station63 .stFrame{position:absolute;object-fit:cover}
+.station63 .stLandscape .stFrame{width:min(100cqw,177.7778cqh);height:min(56.25cqw,100cqh)}
+.station63 .stPortrait .stFrame{height:min(100cqh,177.7778cqw);width:min(56.25cqh,100cqw)}
+.station63 .stBackdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.32;filter:blur(24px);transform:scale(1.12)}
+.station63 .stHost{display:grid;justify-items:center;gap:7px}
+.station63 .stHost .ava{width:64px;height:64px;border:2px solid #ffffff42}
+.station63 .stRadio{background:radial-gradient(ellipse at center,#293458,#0b1020 74%)}
+.station63 .stAudioCaption{font-size:13px;gap:6px;color:#cbdaf7}
+.station63 .stFly{position:absolute;top:31%;right:16%;font-weight:650;font-size:16px;text-shadow:0 1px 3px #000,0 0 3px #000,1px 1px 1px #000;max-width:68%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+.station63 .stChip{gap:6px;color:#fff;flex:none;font-size:13px}
+.station63 .stChip .logo{border-radius:5px;width:20px;height:20px}
+.station63 .stTitle{max-width:32%;font-weight:600}
+.station63 .stPlayer .vtop{align-items:center;padding:6px 9px 20px}
+.station63 .stPlayer .transport{padding:22px 6px 6px}
+.station63 .stPlayer .stQuick{color:#fff;border-radius:24px;font-size:13px;margin-right:6px;background:#0007}
+.station63 .stPlayer .act{min-width:44px;min-height:44px}
+.station63 .stPlayer .stTap{z-index:0;border:none;border-radius:0;background:transparent}
+.station63 .stPlayer .stSelect{min-height:44px;cursor:pointer}
+.station63 .stPlayer .vbot{padding:0;flex-wrap:nowrap}
+.station63 .stPlayer .stUnlock{position:absolute;right:14px;top:46%;border-radius:50%;background:#081220cc}
+.station63 .stPlayer .stMask{display:flex;align-items:center;justify-content:center;flex-direction:column;position:absolute;inset:0;gap:10px;background:#030710db;color:#fff}
+.station63 .stState{font-weight:600}
+.station63 .stRecover{gap:12px}
+.station63 .stChoose{color:white;background:#ffffff1a}
+.station63 .stGuide .stWait{padding-top:9px;padding-bottom:9px}
+.station63 .stGuide .btn,.station63 .stPanel .btn{min-height:44px}
+.station63 .stPanel .stWait .words{line-height:1.45}
+.station63.stTv .stTvTop,.station63.stTv .stTvStrip{position:absolute;left:0;right:0;padding:32px 54px;z-index:5}
+.station63 .stTvTop{top:0;background:linear-gradient(#000a,transparent);gap:24px;font-size:24px}
+.station63 .stTvTop .stChip{font-size:20px;gap:12px}
+.station63 .stTvTop .logo{width:32px;height:32px;border-radius:8px}
+.station63 .stTvStrip{bottom:0;background:linear-gradient(transparent,#050911ef 50%);padding-top:70px!important}
+.station63 .stTvInfo,.station63 .stTvActions{gap:20px;margin-bottom:18px}
+.station63 .stTvInfo .strong{font-size:26px}
+.station63 .stOn{font-size:17px;color:#acd6ff}
+.station63.stTv .stTvKey{background:#191e2cef;border:2px solid #ffffff3b;border-radius:14px;color:white;padding:8px 20px;height:57px;font-size:20px}
+.station63.stTv .stTvKey.tvfocus,.station63.stTv .stTvKey:focus{background:#d9e6ff;color:#0c244a;border-color:white;outline:3px solid #5189ee;outline-offset:2px;transform:none}
+.station63.stTv .stTap{display:none}
+.station63.stTv .stTvHelp{font-size:16px;color:#e1e5f6}
+.station63.stTv .stState{font-size:24px}
+.station63.stTv .stFly{font-size:23px}
+@media(max-width:540px){
+ .station63 .stChip .cut{display:none}
+ .station63 .stTitle{max-width:25%}
+ .station63 .stContent .stFly{top:36%;font-size:14px}
+ .station63 .stContent .stHost{gap:2px}
+ .station63 .stContent .stHost .ava{width:44px;height:44px}
+ .station63 .stPlayer .stFrame{max-width:none;max-height:none}
+}
+@media(min-width:700px){
+ .station63 .stContent{flex-direction:row}
+ .station63 .stContent .stPlayer{flex:1;width:auto;height:100%;aspect-ratio:auto}
+ .station63 .stContent .stPanel{width:clamp(295px,30vw,395px);flex:none;border-left:1px solid var(--line)}
+}
+@media(max-height:430px){
+ .station63:not(.stCinema) .rhead{min-height:48px;height:49px}
+ .station63 .stLocal{padding:4px 8px}
+ .station63 .stPanel .tabs{padding:0 6px;font-size:13px}
+ .station63 .stPanel .stWait{padding:6px;gap:5px}
+ .station63 .stPanel .stWait .words{font-size:12px}
+ .station63 .stContent .stSelect{max-width:145px}
+ .station63 .stPlayer .miniHud{flex:none}
+ .station63 .stContent .stHost .ava{width:48px;height:48px}
+ .station63 .stContent .stMsg{font-size:13px;padding:3px 0}
+ .station63 .stContent .stDraft:empty:before{content:'本地弹幕，仅自己可见'}
+ .ios.land .station63 .stPlayer.full .vtop,.ios.land .station63 .stPlayer.full .transport{padding-inline:43px}
+}
+

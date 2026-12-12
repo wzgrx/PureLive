@@ -1,0 +1,33 @@
+.options63 .optionsHeader{background:var(--bg);flex:none;padding:0 13px 10px;border-bottom:1px solid var(--line)}
+.options63 .optionsHeader .titlebar{padding-inline:0;margin-left:-7px}
+.options63 .prefSearch{margin:0;min-height:44px;gap:7px;padding:0 2px 0 13px;border:1px solid var(--line);background:var(--bar)}
+.options63 .prefSearch.active,.options63 .prefSearch:focus-within{border-color:var(--blue)}
+.options63 .prefSearch .optText{flex:1;min-width:0;line-height:1.7;outline:0;min-height:25px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.options63 .prefSearch .optText[contenteditable]:empty:before{content:'搜索设置';color:var(--sub)}
+.options63 .optList{padding:2px 13px 16px}
+.options63 .label{min-height:34px;margin-top:4px;padding:5px 4px 4px}
+.options63 .settingsLink,.options63 .settingHit{gap:10px;min-height:60px;padding-block:10px}
+.options63 .loginNote{background:var(--bar);color:var(--dim);font-size:12px}
+.options63 .item .col{min-width:0}
+.options63 .item .meta,.options63 .item .name{white-space:normal;overflow-wrap:anywhere;display:block}
+.options63 .settingsTree{width:clamp(239px,24vw,295px)}
+.options63 .settingsTree .settingsLink{min-height:44px;padding:9px 7px;gap:8px}
+.options63 .settingsTree .label{min-height:30px}
+.options63 .settingsTree .list{background:none}
+.options63 .settingsTree .prefSearch{background:var(--bg)}
+.options63 .settingsMain>.titlebar{margin:0;padding-inline:clamp(18px,3vw,48px);border-bottom:1px solid var(--line)}
+.options63 .settingsMain .optPane{padding-inline:clamp(18px,3vw,48px);max-width:888px;width:100%;align-self:center}
+.options63 .settingsMain .prefRow .item{min-height:54px}
+.options63 .themeLine{gap:9px}
+.options63 .chooseMode{gap:3px;flex:none;overflow:visible}
+.options63 .chooseMode .opt{min-height:38px;padding:7px 11px}
+.options63 .searching .settingsTree .settingsLink.on{background:transparent;color:inherit}
+.options63 .optList>.empty,.options63 .optPane>.empty{min-height:0;padding:24px 6px}
+.narrow .options63 .settingsLink{gap:7px}
+.narrow .options63 .item .meta{font-size:12px}
+.land .options63 .optionsHeader{padding-bottom:2px}
+.land .options63 .optionsHeader .prefSearch{width:min(56vw,400px);flex:none;margin-left:auto}
+.land .options63 .settingsLink{min-height:51px;padding-block:5px}
+.ios.land .options63{padding-inline:36px}
+.options63 .prefSearch .act{flex:none}
+.miniwin .options63 .settingsMain .optPane{padding-bottom:8px}

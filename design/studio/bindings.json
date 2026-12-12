@@ -1,0 +1,8650 @@
+{
+  "files": [
+    "native/astra_ui/lib/src/home.dart",
+    "native/astra_ui/lib/src/launch.dart",
+    "native/astra_ui/lib/src/following.dart",
+    "native/astra_ui/lib/src/room_card.dart",
+    "native/astra_ui/lib/purelive_astra_ui.dart",
+    "native/astra_ui/test/following_test.dart",
+    "native/astra_ui/test/boards.json",
+    "native/astra_ui/test/browse_test.dart",
+    "native/astra_ui/lib/src/browse.dart",
+    "native/astra_ui/lib/src/live_room.dart",
+    "native/astra_ui/test/live_room_test.dart",
+    "native/astra_ui/lib/src/multiview.dart",
+    "native/astra_ui/test/multiview_test.dart",
+    "native/astra_ui/lib/src/search.dart",
+    "native/astra_ui/test/search_test.dart",
+    "native/astra_ui/lib/src/settings.dart",
+    "native/astra_ui/test/settings_test.dart",
+    "native/astra_ui/test/options_catalog.json",
+    "native/astra_ui/lib/src/backup.dart",
+    "native/astra_ui/test/backup_test.dart",
+    "native/astra_ui/lib/src/peer.dart",
+    "native/astra_ui/test/peer_test.dart",
+    "native/astra_ui/lib/src/info.dart",
+    "native/astra_ui/test/info_test.dart",
+    "native/astra_ui/lib/src/history.dart",
+    "native/astra_ui/test/history_test.dart",
+    "native/astra_ui/lib/src/account.dart",
+    "native/astra_ui/test/account_test.dart",
+    "native/astra_ui/lib/src/danmaku.dart",
+    "native/astra_ui/test/danmaku_test.dart",
+    "native/astra_ui/lib/src/platforms.dart",
+    "native/astra_ui/test/platforms_test.dart",
+    "native/astra_ui/lib/src/archives.dart",
+    "native/astra_ui/test/archives_test.dart",
+    "native/astra_ui/lib/src/stations.dart",
+    "native/astra_ui/test/stations_test.dart",
+    "native/astra_ui/lib/src/locator.dart",
+    "native/astra_ui/test/locator_test.dart",
+    "native/astra_ui/lib/src/lookup_index.dart",
+    "native/astra_ui/lib/src/preferences.dart",
+    "native/astra_ui/test/preferences_test.dart",
+    "native/astra_ui/lib/src/preferences_index.dart",
+    "native/astra_ui/lib/src/utilities.dart",
+    "native/astra_ui/test/utilities_test.dart",
+    "native/astra_ui/lib/src/utilities_index.dart",
+    "native/astra_ui/lib/src/television.dart",
+    "native/astra_ui/test/television_test.dart",
+    "native/astra_ui/lib/src/television_index.dart",
+    "native/astra_ui/lib/src/shelves.dart",
+    "native/astra_ui/test/shelves_test.dart",
+    "native/astra_ui/lib/src/shelves_index.dart",
+    "native/astra_ui/lib/src/scene_panel.dart",
+    "native/astra_ui/lib/src/tools.dart",
+    "native/astra_ui/test/tools_test.dart",
+    "native/astra_ui/lib/src/tools_index.dart",
+    "native/astra_ui/lib/src/theater.dart",
+    "native/astra_ui/test/theater_test.dart",
+    "native/astra_ui/lib/src/theater_index.dart"
+  ],
+  "matrix": "native/astra_ui/test/boards.json",
+  "test": "native/astra_ui/test/following_test.dart",
+  "routes": {
+    "route.Favorite": [
+      [
+        "FollowingView",
+        "native/astra_ui/lib/src/following.dart"
+      ],
+      [
+        "FollowRoomCard",
+        "native/astra_ui/lib/src/room_card.dart"
+      ],
+      [
+        "AstraHomeShell",
+        "native/astra_ui/lib/src/home.dart"
+      ]
+    ],
+    "route.Initial": [
+      [
+        "AstraHomeShell",
+        "native/astra_ui/lib/src/home.dart"
+      ],
+      [
+        "FollowingView",
+        "native/astra_ui/lib/src/following.dart"
+      ],
+      [
+        "FollowRoomCard",
+        "native/astra_ui/lib/src/room_card.dart"
+      ]
+    ],
+    "route.Splash": [
+      [
+        "AstraLaunchView",
+        "native/astra_ui/lib/src/launch.dart"
+      ]
+    ],
+    "route.Areas": [
+      [
+        "BrowsePanel",
+        "native/astra_ui/lib/src/browse.dart"
+      ],
+      [
+        "AreaTile",
+        "native/astra_ui/lib/src/browse.dart"
+      ],
+      [
+        "AstraHomeShell",
+        "native/astra_ui/lib/src/home.dart"
+      ]
+    ],
+    "route.FavoriteAreas": [
+      [
+        "BrowsePanel",
+        "native/astra_ui/lib/src/browse.dart"
+      ],
+      [
+        "AreaTile",
+        "native/astra_ui/lib/src/browse.dart"
+      ],
+      [
+        "AstraHomeShell",
+        "native/astra_ui/lib/src/home.dart"
+      ]
+    ],
+    "route.Popular": [
+      [
+        "BrowsePanel",
+        "native/astra_ui/lib/src/browse.dart"
+      ],
+      [
+        "FollowRoomCard",
+        "native/astra_ui/lib/src/room_card.dart"
+      ],
+      [
+        "AstraHomeShell",
+        "native/astra_ui/lib/src/home.dart"
+      ]
+    ],
+    "route.AreaRooms": [
+      [
+        "BrowsePanel",
+        "native/astra_ui/lib/src/browse.dart"
+      ],
+      [
+        "FollowRoomCard",
+        "native/astra_ui/lib/src/room_card.dart"
+      ],
+      [
+        "AstraHomeShell",
+        "native/astra_ui/lib/src/home.dart"
+      ]
+    ],
+    "route.LivePlay": [
+      [
+        "LiveRoomSurface",
+        "native/astra_ui/lib/src/live_room.dart"
+      ],
+      [
+        "LiveControlBar",
+        "native/astra_ui/lib/src/live_room.dart"
+      ],
+      [
+        "LocalMessageBar",
+        "native/astra_ui/lib/src/live_room.dart"
+      ]
+    ],
+    "route.Multiview": [
+      [
+        "MultiRoomPanel",
+        "native/astra_ui/lib/src/multiview.dart"
+      ],
+      [
+        "ViewingSelection",
+        "native/astra_ui/lib/src/multiview.dart"
+      ]
+    ],
+    "route.Search": [
+      [
+        "AstraSearchPanel",
+        "native/astra_ui/lib/src/search.dart"
+      ],
+      [
+        "RoomAddress",
+        "native/astra_ui/lib/src/search.dart"
+      ],
+      [
+        "SearchHit",
+        "native/astra_ui/lib/src/search.dart"
+      ]
+    ],
+    "route.Settings": [
+      [
+        "AstraSettingsPanel",
+        "native/astra_ui/lib/src/settings.dart"
+      ],
+      [
+        "SettingsEntry",
+        "native/astra_ui/lib/src/settings.dart"
+      ]
+    ],
+    "route.Backup": [
+      [
+        "BackupPanel",
+        "native/astra_ui/lib/src/backup.dart"
+      ],
+      [
+        "BackupRecord",
+        "native/astra_ui/lib/src/backup.dart"
+      ]
+    ],
+    "route.RemoteSync": [
+      [
+        "PeerPanel",
+        "native/astra_ui/lib/src/peer.dart"
+      ]
+    ],
+    "route.PlaybackRemote": [
+      [
+        "PeerPanel",
+        "native/astra_ui/lib/src/peer.dart"
+      ]
+    ],
+    "route.ScreenMirror": [
+      [
+        "IncomingMirror",
+        "native/astra_ui/lib/src/peer.dart"
+      ]
+    ],
+    "route.About": [
+      [
+        "ProductInfoPanel",
+        "native/astra_ui/lib/src/info.dart"
+      ]
+    ],
+    "route.VersionHistory": [
+      [
+        "ReleaseIndexPanel",
+        "native/astra_ui/lib/src/info.dart"
+      ],
+      [
+        "ReleaseEntry",
+        "native/astra_ui/lib/src/info.dart"
+      ]
+    ],
+    "route.History": [
+      [
+        "HistorySurface",
+        "native/astra_ui/lib/src/history.dart"
+      ]
+    ],
+    "route.WatchJournal": [
+      [
+        "HistorySurface",
+        "native/astra_ui/lib/src/history.dart"
+      ]
+    ],
+    "route.FollowBatch": [
+      [
+        "FollowImportPanel",
+        "native/astra_ui/lib/src/account.dart"
+      ]
+    ],
+    "route.Mine": [
+      [
+        "LegacyAccountPanel",
+        "native/astra_ui/lib/src/account.dart"
+      ]
+    ],
+    "route.SignIn": [
+      [
+        "LegacyAccountPanel",
+        "native/astra_ui/lib/src/account.dart"
+      ]
+    ],
+    "route.UserManage": [
+      [
+        "LegacyAccountPanel",
+        "native/astra_ui/lib/src/account.dart"
+      ]
+    ],
+    "route.SettingsDanmuShield": [
+      [
+        "ShieldEditor",
+        "native/astra_ui/lib/src/danmaku.dart"
+      ]
+    ],
+    "route.DanmakuSettings": [
+      [
+        "DanmakuPreferences",
+        "native/astra_ui/lib/src/danmaku.dart"
+      ]
+    ],
+    "route.SettingsHotAreas": [
+      [
+        "PlatformOrderPanel",
+        "native/astra_ui/lib/src/danmaku.dart"
+      ]
+    ],
+    "route.SettingsAccount": [
+      [
+        "PlatformHub",
+        "native/astra_ui/lib/src/platforms.dart"
+      ]
+    ],
+    "route.BiliBiliQRLogin": [
+      [
+        "BiliLoginChoice",
+        "native/astra_ui/lib/src/platforms.dart"
+      ]
+    ],
+    "route.BiliBiliWebLogin": [
+      [
+        "BiliLoginChoice",
+        "native/astra_ui/lib/src/platforms.dart"
+      ]
+    ],
+    "route.Toolbox": [
+      [
+        "RoomLinkTools",
+        "native/astra_ui/lib/src/platforms.dart"
+      ]
+    ],
+    "route.HuyaCookie": [
+      [
+        "PlatformAccountView",
+        "native/astra_ui/lib/src/platforms.dart"
+      ]
+    ],
+    "route.DouyuAccountCookie": [
+      [
+        "PlatformAccountView",
+        "native/astra_ui/lib/src/platforms.dart"
+      ]
+    ],
+    "route.DouyinCookie": [
+      [
+        "PlatformAccountView",
+        "native/astra_ui/lib/src/platforms.dart"
+      ]
+    ],
+    "route.TwitchCookie": [
+      [
+        "PlatformAccountView",
+        "native/astra_ui/lib/src/platforms.dart"
+      ]
+    ],
+    "route.YyCookie": [
+      [
+        "PlatformAccountView",
+        "native/astra_ui/lib/src/platforms.dart"
+      ]
+    ],
+    "route.Soop": [
+      [
+        "PlatformAccountView",
+        "native/astra_ui/lib/src/platforms.dart"
+      ]
+    ],
+    "route.DouyuCookie": [
+      [
+        "PlatformAccountView",
+        "native/astra_ui/lib/src/platforms.dart"
+      ]
+    ],
+    "route.KuaishouCookie": [
+      [
+        "PlatformAccountView",
+        "native/astra_ui/lib/src/platforms.dart"
+      ]
+    ],
+    "route.VideoCatalog": [
+      [
+        "ArchiveShelf",
+        "native/astra_ui/lib/src/archives.dart"
+      ]
+    ],
+    "route.DouyuVod": [
+      [
+        "ArchiveShelf",
+        "native/astra_ui/lib/src/archives.dart"
+      ]
+    ],
+    "route.HuyaArchives": [
+      [
+        "ArchiveShelf",
+        "native/astra_ui/lib/src/archives.dart"
+      ]
+    ],
+    "route.ReplayArchives": [
+      [
+        "ArchiveShelf",
+        "native/astra_ui/lib/src/archives.dart"
+      ]
+    ],
+    "route.ArchivePlayer": [
+      [
+        "ArchivePlayback",
+        "native/astra_ui/lib/src/archives.dart"
+      ]
+    ],
+    "site.bilibili": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.douyu": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.huya": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.douyin": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.kuaishou": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.cc": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.twitch": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.soop": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.yy": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.acfun": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.picarto": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.twitcasting": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.missevan": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.inke": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.kilakila": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.xiaohongshu": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.niconico": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.weibo": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.showroom": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.chzzk": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.kick": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.liveme": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.tiktok": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.youtube": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.bigo": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.pandalive": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.fc2live": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.steambroadcast": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.jdlive": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.kugoulive": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.baidulive": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.sixroom": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.looklive": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.17live": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "site.iptv": [
+      [
+        "PlatformStation",
+        "native/astra_ui/lib/src/stations.dart"
+      ]
+    ],
+    "search.rec_default_quality": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_pinyin_folder": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_danmaku": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_directory": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_size_limit": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_size_cap": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_used_space": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_clear_all": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_prefer_best_stream": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_rw_timeout": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_queue_size": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_segment_duration": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_max_tasks": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_auto_reconnect": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_max_retries": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_retry_delay": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_enable_polling": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_check_interval": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_enable_backoff": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_max_check_interval": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.rec_auto_start_boot": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.accounts": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.account_bilibili": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.account_douyu": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.douyu_renew": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.account_huya": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.account_douyin": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.account_kuaishou": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.account_twitch": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.account_yy": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.account_soop": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.account_xiaohongshu": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.iptv_sources_link": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.iptv_epg_guide": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.iptv_sync_sources": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.bg_pick_image": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.bg_pick_color": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.bg_fit": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.bg_mask": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.bg_clear": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.font_import_local": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.font_size_body_small": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.font_size_body_medium": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.font_size_body_large": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.font_size_title_medium": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.font_size_title_large": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.loading_color": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.card_presets": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.card_show_avatar": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.card_show_anchor": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.card_show_duration": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.card_text_scroll": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.card_show_platform": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.card_show_audience": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.card_show_replay": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.card_size": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.card_layout": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.card_radius": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.hud_mode": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.hud_clock": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.hud_speed": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.hud_separate": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.hud_position": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.hud_font": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.hud_size": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.hud_color": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.player_kernel_entry": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.video_danmaku_font": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.video_block_list": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.pip_danmaku_entry": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.local_interaction_entry": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.connect_webdav": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.connect_webdav_auto": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.connect_lan_sync": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.connect_tv_sync": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.playback_remote": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.connect_screen_mirror": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.local_enable": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.local_profile": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.local_growth": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.local_overlay": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.local_badge": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.local_level": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.local_replay": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.local_gift_fx": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.local_style": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.local_phrases": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.local_packs": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.local_backup_entry": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.backup_dir_search": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.auto_update": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.online_update_entry": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.version_history_entry": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "search.about_entry": [
+      [
+        "SettingsLookup",
+        "native/astra_ui/lib/src/locator.dart"
+      ]
+    ],
+    "category.appearance": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "category.navigation": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "category.playback": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "category.danmaku": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "category.recording": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "category.accounts": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "category.platforms": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "category.iptv": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "category.backupSync": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "category.remoteCast": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "category.general": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "category.about": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "subpage.paging": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "subpage.portrait": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "subpage.audience": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "subpage.backgroundPlay": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "subpage.diagnostics": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.theme_mode": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pure_black": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.theme_color": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.dynamic_color": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.language": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.ui_mode": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.app_font": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.text_scale": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.room_card": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.page_scroll_top": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.liquid_glass": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.liquid_glass_frost": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.custom_background": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.loading_style": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.font_sizes": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.cross_spacing": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.main_spacing": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.multiview": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.home_bottom_bar_wide": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.home_bottom_bar_compact": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.navigation_auto_hide": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.navigation_mobile_labels": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.navigation_desktop_labels": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.home_menus": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.page_settings": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.page_size_selector": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.page_goto": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.page_size_options": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.page_default_size": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.favorite_paging_mode": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.favorite_page_size": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.platform_list": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.prefer_platform": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.tags": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.audience": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.show_unplayable": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.twitch_languages": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.audience_heat": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.audience_online": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.audience_platforms": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.audience_heat_only": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.audience_info": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.auto_refresh": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.refresh_interval": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.live_alert": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.live_alert_tags": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.refresh_on_resume": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.refresh_concurrency": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.refresh_on_start": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.refresh_on_reselect": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.refresh_on_page_change": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.refresh_on_category_change": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.live_alert_background": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.refresh_covers": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.cover_interval": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.prefer_resolution": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.prefer_resolution_cellular": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.show_cellular_warning": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.preferred_codec": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.video_fit": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.audio_mixing": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.global_mute": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.mobile_volume": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.desktop_volume": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.volume_boost": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.desktop_pause_when_minimized": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.fullscreen_default": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.screen_keep_on": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.live_play_desktop_split_pickers": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.portrait": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.playback_hud": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.background_play": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.background_guide": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.float_play": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.float_window_size": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.auto_pip": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.overlay_permission": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.system_pip": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_on_top": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.playback_line_details": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.live_play_pickers_in_video": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.live_play_long_press_switch": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.live_play_right_edge_switch": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.live_play_rewind": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.live_play_rewind_storage": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.bilibili_raw": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.video_mirror": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.remember_room_playback": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.reset_room_playback": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.auto_switch_live_follows": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.auto_switch_probe_all": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.auto_switch_candidate_limit": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.auto_switch_fallback": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.room_switch_preferences": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_remember_position": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_reset_position": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.portrait_detect": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.portrait_height": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.portrait_layout": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.portrait_fullscreen": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.portrait_display": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.portrait_swipe": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.portrait_pip": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.portrait_chat_layout": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.portrait_danmaku": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.portrait_remember": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.portrait_diagnostics": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.portrait_reset": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.background_guide_checks": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.background_audio_only": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.background_pause_danmaku": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pause_on_pip_close": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_danmaku": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_opacity": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_speed": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_size": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_weight": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_auto_scale": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_no_emoji": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_original_color": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_color": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_area": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_max_visible": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_interval": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_auto_fps": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_fps": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.pip_reset": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.hardware_decoding": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.compat_mode": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.tv_native_surface_view": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.rtx_vsr": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.standalone_mpv_window": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.hard_stop": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.custom_output": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.video_output": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.audio_output": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.hardware_decoder": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.kernel_reset": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.refresh_rate": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.match_video_frame_rate": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.startup": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.remember_window_geometry": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.splash": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.close_window": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.menu_bar_icon": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.new_window": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.auto_exit": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.auto_exit_minutes": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.asmr_sleep": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.asmr_minutes": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.clipboard_rooms": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.window_size": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.local_watch_journal": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.diagnostics_entry": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.diagnostics_logs": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.diagnostics_config_preview": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.app_proxy": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.player_proxy": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.cache_size": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.refresh_covers_now": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.clear_cache": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.history_limit": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.download_directory": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.download_reset": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_show": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_on_video": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_area": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_opacity": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_speed": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_font_size": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_stroke": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.collapse_repeated": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_list_style": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_list_font_size": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_show_gifts": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_scroll_enabled": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_reverse": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_top_enabled": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_bottom_enabled": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_list_enabled": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_fixed_seconds": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_list_rows": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_top": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_bottom": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_paused": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_fly_gifts": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_font_weight": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_stroke_width": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_no_emoji": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.repeat_window": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_tap": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_long_press": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_hold_on_press": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_auto_fps": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_fps": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_max_visible": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_list_spacing": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_show_names": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_valuable_gifts": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_gift_yuan": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_fullscreen_super_chat": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.danmaku_membership_cards": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.youtube_all_chat": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "setting.record_danmaku_gifts": [
+      [
+        "PreferencesView",
+        "native/astra_ui/lib/src/preferences.dart"
+      ]
+    ],
+    "route.QrScan": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "route.WebDavPage": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "route.VersionPage": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "route.RecordPage": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "route.Recorder": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "route.RecordSettings": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "route.WebSearch": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "route.Iptv": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "route.SettingsTags": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "route.LocalInteraction": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "route.Logs": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "kit.type": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "kit.control": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "kit.media": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "kit.nav": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "kit.chat": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "kit.notice": [
+      [
+        "WorkspacePanel",
+        "native/astra_ui/lib/src/utilities.dart"
+      ]
+    ],
+    "tv.route.Initial": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.route.LivePlay": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.route.AreaRooms": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.route.Search": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.route.SettingsHotAreas": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.shell.Mine": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.shell.SettingsAccount": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.shell.SettingsTags": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.shell.WebDavPage": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.shell.RemoteSync": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.shell.PlaybackRemote": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.shell.Iptv": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.shell.RecordSettings": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.shell.LocalInteraction": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.shell.Backup": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.shell.Logs": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.shell.About": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.shell.VersionPage": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "tv.shell.VersionHistory": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.refresh": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.refresh-name": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.refresh-time": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.refresh-job-value": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.favorites": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.popular": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.areas": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.followed-areas": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.link": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.search": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.history": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.iptv": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.multi": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-search": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-mine": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-home": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-areas": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-cinema": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-now": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-search": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-playlists": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-discover": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-mine": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.settings": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.first-run": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.exit": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.mode": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.appearance": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.navigation": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.playback": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.danmaku": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.accounts": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.general": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.section": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.danmaku-page": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.menu-settings": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.icons": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.icon-picker": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.colors": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.wallpaper": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.wallpaper-clear": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.wallpaper-video": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.wallpaper-send": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.wallpaper-solid": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.wallpaper-library": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.wallpaper-grid": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.wallpaper-api": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.wallpaper-preview": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.wallpaper-display": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.clear-history": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.history-limit": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.history-prune": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.platforms": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.recent-clear": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.sort": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.phone-input": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.phone-view": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.phone-url": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.multi-link": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.multi-confirm": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.multi-layout": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.multi-danmaku": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.multi-quality": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.multi-line": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.multi-full": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.multi-actions": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.multi-help": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.multi-record": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.multi-options": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.multi-overlay": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.shared-overlay": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.overlay-choice": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.overlay-preset": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.room-settings": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.room-danmaku": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.room-shield": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.room-record": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.room-tools": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.keyword": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.delete-block": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.chat": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.super": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.rotation-order": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.rotation-time": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.queue-item": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.timer": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.timer-number": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.rewind": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.rewind-position": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.queue": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.quality": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.line": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.gain": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.area": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.area-delete": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.batch": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.one": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.picker-key": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.picker-source": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.picker-select": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.custom": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.related": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.relate-merge": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.relate-delete": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.appointment": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.appointment-time": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.edit-time-type": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.edit-time": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.appointment-actions": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.appointment-cancel": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.automation": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.automation-tags": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.automation-actions": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.automation-remove": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.automation-batch": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.automation-filter": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.automation-targets": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.automation-cancel": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.room-card": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.alert": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.unfollow": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.tags": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.tag-add": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.room-notes": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.batch-follow": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.room-sort": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.room-order": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.scope": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.journal": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.add-queue": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.list-choice": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.follow-tags": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.order-shared": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.text": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.tags-list": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.switch": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-login": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-dynamics": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-recommended": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-popular": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-following": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-later": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-folders": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-history": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.anime": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.series": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-detail": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-favorite": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-season": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.unfollow-season": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-space": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.unfollow-creator": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-order": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-folder": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-player": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-quality": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-parts": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-comments": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-actions": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.video-confirm": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-album": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-author": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-list": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-rename": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-delete": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-add": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-daily": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-dynamics": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-ranking": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-source": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-artists": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-follow": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-recent": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-clear": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-cloud": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-import": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-import-url": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-mode": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.song": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-save": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-mini": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-player": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-quality": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.music-queue": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.playback-state": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.channel": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.controls": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.room-list": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.area-name": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.custom-limit": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.keyboard": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.tv.screenshot": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "detail.tvLoad": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "detail.tvEmpty": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "detail.tvLong": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "detail.tvEdge": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "detail.tvReturn": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "detail.tvProxy": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "detail.tvLine": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "detail.tvPair": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "detail.tvMotion": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "detail.tvRestore": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "detail.tvLogs": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "detail.tvDual": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "detail.tvUpdate": [
+      [
+        "TelevisionHub",
+        "native/astra_ui/lib/src/television.dart"
+      ]
+    ],
+    "ui.home.phone": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.rail": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.actions": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.platforms": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.refresh": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.refresh-view": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.refresh-job": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.refresh-delete": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.refresh-range": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.refresh-tag": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.refresh-view-editor": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.refresh-job-editor": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.refresh-date": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.refresh-time": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.clear-history": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.history-menu": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.history-limit": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.tag-editor": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.tag-detail": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.tag-delete": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.batch": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.export": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.list-order": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.bind-special": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.create-special": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.organize": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.follow-and-tag": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.batch-tags": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.manual-order": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.edit-text": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.choose-tags": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.alert-limit": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.room-note": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.room-tags": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.cards": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.card-menu": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.unfollow": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.pre-follow": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.card-tags": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.related": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.relate-merge": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.relate-remove": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.paging": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.direct-quality": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.direct-line": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.presets": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.remove-presets": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.add-queue": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.preset-by-tag": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.preset-actions": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.preset-delete": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.edit-targets": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.queue": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.queue-confirm": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.live-policy": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.fallback": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.fallback-scope": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.fallback-followed": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.fallback-platform": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.fallback-area": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.appointment-remove": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.appointment-type": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.appointment-time": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.appointment": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.remove-one": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.history-filter": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.live-notice": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.jump": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.cellular": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.home.login-required": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.refresh": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.refreshStop": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.longName": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.cardFallback": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.batchFile": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.batchSkip": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.undoDelete": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.foldHome": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.split": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.safe": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.discover.platforms": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.discover.area-platforms": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.discover.area-platform": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.discover.area-actions": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.discover.custom-area": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.discover.custom-name": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.discover.custom-follow": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.discover.default-platform": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.areaSafe": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.platformCold": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.search.scope": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.search.missing-webview": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.search.platforms": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.search.history": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.search.options": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.search.rooms": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.search.anchors": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.search.sort": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.search.coverage": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.search.link": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.search.room-banner": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.search.web-error": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.picarto": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.searchPartial": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.searchEmpty": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.shareSelect": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.clipboardCancel": [
+      [
+        "ShelvesPanel",
+        "native/astra_ui/lib/src/shelves.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.two-pane": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.one-pane": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.search": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.color": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.language": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.spacing": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.typography": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.font-reset": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.loaders": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.loader-reset": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.loader-color": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.room-cards": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.card-reset": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.page-size": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.audience-data": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.background-guide": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.background": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.background-clear": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.background-color": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.background-fit": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.cache": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.config": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.fonts": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.font-delete": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.font-style": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.font-menu": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.danmaku-fonts": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.hud": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.hud-choice": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.hud-reset": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.mini-size": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.mpv": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.playback-reset": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.pip": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.room-defaults": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.separate-window": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.reset-window": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.prefer-platform": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.platform-search": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.twitch": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.proxy": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.window-size": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.close": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.value-choice": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.value-number": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.value-color": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.settings.templates": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.scale": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.contrast": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.reduce": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.wallpaperPane": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.transient": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.download-dir": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.release": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.download-confirm": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.progress": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.new-version": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.download-source": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.close": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.quit-record": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.desktop-title": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.mac-title": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.tray": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.mini-window": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.mac-app": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.mac-file": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.mac-edit": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.mac-view": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.mac-play": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.mac-window": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.mac-help": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.open-link": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.failure": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.browser": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.battery": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.notification": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.notification-disabled": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.record-notice": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.all-files": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.remote-input": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.pip": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.android-float": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.installer-permission": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.lan-permission": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.native-notice": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.native-battery": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.notification-system": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.native-storage": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.ios-keys": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.ios-share": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.windows-install": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.windows-blocked": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.licenses": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.details": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.native-window": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.share": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.files": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.save": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.system.directory": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.updateError": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.updateComplete": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.desktopHide": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.winKey": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.iosBars": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.iosRemote": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.androidPermission": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.dragFile": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.macControls": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.shortcuts": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.restoreWindow": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.clear-session": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.clear-journal": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.backup-delete": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.restore-mode": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.files": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.contents": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.overwrite": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.logs-clear": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.log-level": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.tv-address": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.tv-scan": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.auto": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.auto-interval": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.auto-content": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.auto-count": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.webdav-config": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.webdav-help": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.webdav-illustration": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.webdav-delete": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.webdav-restore": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.webdav-actions": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.data.preview": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.journal": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.journalRange": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.restoreAsk": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.webdavConflict": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.account.sign-out": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.account.douyu-editor": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.account.web": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.account.xhs": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.account.manual": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.account.douyu-renew": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.account.bili-accounts": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.account.qr-status": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.qrExpired": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.qrWait": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.cookieBad": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.loginCloud": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.address": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.pair-code": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.send-parts": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.receive-preview": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.allow": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.mode": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.capture-hint": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.receiver": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.sender": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.dpad": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.push": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.screen": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.choose-screen": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.capture": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.cast": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.phone-form": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.phone-result": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.phone-read": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.web-pair": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.web-remote": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.web-mirror": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.screen-notice": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.remote.manual": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.remoteRefuse": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.channels": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.source-action": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.origin": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.path": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.replace": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.url": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.text": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.guide": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.delete": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.popular": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.interval": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.ua": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.epg": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.epg-wide": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.iptv.catchup": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.iptvEmpty": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.iptvSync": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.iptvRtp": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.badge": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.panel": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.filters": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.polling": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.delete": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.task": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.reason": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.player": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.speed": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.erase": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.directory": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.max-size": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.quality": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.timeout": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.buffer": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.stop-alert": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.record.running": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.recWait": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.recFinish": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.recFail": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.recLimit": [
+      [
+        "ToolsPanel",
+        "native/astra_ui/lib/src/tools.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.rotation": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.switch-pref": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.pick": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.pick-many": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.clipboard-room": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.portrait": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.details": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.top": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.bottom": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.playback-status": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.failure": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.audio-only": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.catch-up": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.portrait-fit": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.lock": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.portrait-tip": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.portrait-diagnostics": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.swipe": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.zoom": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.hud": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.mini": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.mini-player": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.jump-denied": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.menu": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.menu-panel": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.stream": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.external": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.info": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.orientation": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.sleep": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.volume": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.direct": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.fit": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.gain": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.switch": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.rotation-list": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.media-notice": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.rewind": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.quality-menu": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.line-menu": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.merged-menu": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.room.float-tip": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.foldRoom": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.switchIme": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.switchEmpty": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.switchEdge": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.qualityTight": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.portraitInfo": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.voice": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.portraitStream": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.buffer": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.offline": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.network": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.gainRail": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.hudLeft": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.hudStyle": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.unreadOff": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.grab": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.floating": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.shot": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.handOff": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.desktopNew": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.mini-chat": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.chat-wide": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.chat-full": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.conversation": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.drawer": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.look": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.filter": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.more": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.message": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.keyword": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.super": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.running": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.portrait": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.blocks": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.connection-number": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.connection-time": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.marks": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.mark-style": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.mark-note": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.mark-actions": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.composer": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.local": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.top-up": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.gifts": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.nickname": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.local-history": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.phrase": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.local-style": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.gift-effect": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.preview": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.gift-banner": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.diagnostics": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.chat.reconnect": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.toast": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.verticalChat": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.guest": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.chatMixed": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.giftCombo": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.superUnread": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.superEmpty": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.chatBackoff": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.messagePlus": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.localSend": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.emote": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.miniColor": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.mode": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.portrait": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.landscape": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.wide": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.projection": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.chrome": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.chat": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.restore": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.selected": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.picker": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.options": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.settings": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.frame": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.aspect": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.area": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.overlay": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.presets": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.style": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.danmaku": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.number": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.border": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.multi.focus": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.multiMute": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.multiSwap": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.wallDetach": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.replay.collection": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.replay.date": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.replay.douyu": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.replay.clear": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.replay.speed": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.replay.speed-panel": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.replay.scenes": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.replay.seek": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.replay.controls": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.replay.creator": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.replay.date-range": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.archiveFind": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.archiveEmpty": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.archiveMore": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.archiveEnd": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.seek": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.media.filter": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.media.author-order": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "ui.media.platforms": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ],
+    "detail.videoBrowser": [
+      [
+        "TheaterPanel",
+        "native/astra_ui/lib/src/theater.dart"
+      ],
+      [
+        "ScenePanel",
+        "native/astra_ui/lib/src/scene_panel.dart"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,59 @@
+/* Keep the platform, current view and content aligned. The wide navigation remains scrollable. */
+.browsePage .browseHead,.browsePage .browseSort{min-height:52px;flex:none;padding:2px var(--pad);gap:4px}
+.browsePage .browseHead{border-bottom:1px solid var(--line)}
+.browsePage .browseHead .btn,.browsePage .browseSort .btn{padding:0 11px;min-height:44px;min-width:44px;flex:none}
+.browsePage .browseSites{padding:0 4px;gap:17px;flex:1;font-size:14px}
+.browsePage .browseSites .platform{min-height:44px}
+.browsePage .browseSites .logo{width:18px;height:18px}
+.browsePage .browseHead .col{justify-content:center;line-height:1.3}
+.browsePage .browseHead .col .name{font-size:16px;font-weight:650}
+.browsePage .browseHead .col .meta{font-size:11.5px}
+.browsePage>.tabs{padding-inline:var(--pad);flex:none;gap:19px}
+.browsePage>.tabs .tab{min-height:43px;margin:0}
+.browsePage .sortSwitch{gap:4px;font-size:13px}
+.browsePage .sortSwitch .opt{min-height:40px;padding:5px 10px}
+.browsePage .browseFeed{padding-block:var(--gap) 18px}
+.browsePage .roomSlot{position:relative}.browsePage .roomSlot.inChoice .card{box-shadow:0 0 0 2px var(--blue)}
+.browsePage .roomSlot .selectDot{pointer-events:none}
+.browsePage .browseFeed.waiting{display:flex;flex-direction:column}
+.browsePage .waiting .empty{align-self:center;min-height:0;max-width:470px;padding:15px 18px}
+.browsePage .waiting .cards{flex:none}
+.browsePage .waiting .followBone .identity{gap:8px;min-height:56px}
+.browsePage .avatarBone,.browsePage .textBone s,.browsePage .zoneBone .zoneName{background:var(--bar);display:block}
+.browsePage .avatarBone{width:29px;height:29px;border-radius:50%}
+.browsePage .textBone{flex:1;display:grid;gap:6px}
+.browsePage .textBone s{height:10px;border-radius:4px}.browsePage .textBone s+s{width:57%;height:8px}
+.browsePage .zoneGrid{display:grid;grid-template-columns:repeat(var(--zone-cols),minmax(0,1fr));gap:var(--gap);flex:none}
+.browsePage .zoneTile{display:flex;flex-direction:column;padding:0;gap:0;border-radius:12px;overflow:hidden;background:var(--canvas)}
+.browsePage .zoneArt{position:relative;isolation:isolate;display:grid;place-items:center;width:100%;aspect-ratio:1.63;background:var(--bar);container-type:inline-size}
+.browsePage .zoneArt:has(span){background:linear-gradient(125deg,var(--a),var(--b))}
+.browsePage .zoneArt:has(span):before{content:"";position:absolute;inset:-45% 8% -32% auto;width:27%;background:#ffffff12;transform:skewX(-24deg);box-shadow:-6cqw 0 #ffffff0b;z-index:-1}
+.browsePage .zoneArt{overflow:hidden}.browsePage .monoMark{font:italic 800 clamp(20px,20cqw,36px)/1.2 Arial,sans-serif;letter-spacing:-.045em;color:white;text-shadow:0 2px 3px #10192f4d}
+.browsePage .monoMark.longer{font-size:clamp(16px,16cqw,29px)}
+.browsePage .zoneName{display:block;margin:8px 9px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;line-height:18px;font-weight:570}
+.browsePage .zoneTile.activeTile{box-shadow:0 0 0 2px var(--blue)}
+.browsePage .zoneOrigin{margin:-4px 9px 9px;font-size:11px;line-height:16px;color:var(--sub);gap:5px;font-weight:460}
+.browsePage .zoneOrigin .logo{width:14px;height:14px}
+.browsePage .zoneBone .zoneName{height:12px;width:58%;border-radius:4px;margin:11px 9px 12px}
+.browsePage .tone0{--a:#63285e;--b:#bb457e}.browsePage .tone1{--a:#0f2342;--b:#1d5969}
+.browsePage .tone2{--a:#41192e;--b:#bd384e}.browsePage .tone3{--a:#072e29;--b:#097565}
+.browsePage .tone4{--a:#253368;--b:#2c53a4}.browsePage .tone5{--a:#383033;--b:#876134}
+.browsePage .tone6{--a:#6d2621;--b:#bc4912}.browsePage .tone7{--a:#30264f;--b:#574998}
+.phone:not(.land) .browsePage:has(.bottom) .browseFeed{margin-bottom:89px}
+.phone.ios:not(.land) .browsePage .browseFeed{padding-bottom:30px}
+.phone:not(.land) .browsePage .browseHead,.phone:not(.land) .browsePage .browseSort{gap:0;padding-inline:6px}
+.phone:not(.land) .browsePage .browseSites{gap:11px}
+.phone:not(.land) .browsePage .browseSites .platform{gap:4px}
+.phone:not(.land) .browsePage .browseSort .btn{font-size:13px;padding-inline:7px}
+.narrow .browsePage .sortSwitch .opt{padding-inline:6px}
+.narrow .browsePage .browseSites{font-size:13px}
+.narrow .browsePage .zoneName{margin-inline:6px}
+.ios.land .canvas:has(.browsePage){padding-inline:38px}
+.land .canvas:has(.browsePage) .rail .nav{min-height:42px;gap:0;font-size:11px}
+.land .canvas:has(.browsePage) .rail .orbit{height:23px}
+.land .browsePage .browseSort,.land .browsePage .browseHead{min-height:44px;padding-block:0}
+.land .browsePage .empty{display:grid;grid-template-columns:55px minmax(120px,1fr) auto;grid-template-rows:auto auto;align-content:center;text-align:left;gap:4px 16px;padding:8px}
+.land .browsePage .empty .halo{height:52px;width:52px;margin:0;grid-row:1/3}
+.land .browsePage .empty .btn{grid-column:3;grid-row:1/3}
+.land .browsePage .empty .muted{grid-column:2}
+

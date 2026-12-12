@@ -1,0 +1,116 @@
+.arShelf .arMain{padding:0 clamp(12px,2.6vw,36px) 25px;overflow:auto}
+.arShelf .arControls,.arShelf .arResults{max-width:1480px;margin:auto}
+.arShelf .arSites,.arShelf .arSource,.arShelf .arActions{gap:5px;min-height:48px}
+.arShelf .arSites{flex-wrap:wrap;overflow-x:visible;scrollbar-width:none;padding:3px 1px}
+.arShelf .arSource{gap:10px}
+.arShelf .logo{width:20px;height:20px;border-radius:6px}
+.arShelf .arSite{flex:none;gap:6px;padding:0 11px;display:flex}
+.arShelf .arSite.plain{color:var(--sub);background:var(--canvas)}
+.arShelf .arFilters{padding:6px 0}
+.arShelf .arQuery{border-radius:12px;background:var(--canvas);gap:9px;min-height:44px;padding-left:12px;border:1px solid var(--line)}
+.arShelf .arQuery:focus-within{border-color:var(--brand)}
+.arShelf .arKey,.arWatch .arLocal{outline:none;flex:1;min-width:0;min-height:35px;padding:8px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.arShelf .arKey:empty:before{content:'筛选回放标题或主播';color:var(--sub)}
+.arFilms .arKey:empty:before{content:'筛选标题或作者';color:var(--sub)}
+.arShelf .arRead{font-size:12px;color:var(--sub);gap:8px;padding:4px 1px 10px}
+.arShelf .arGrid{display:grid;gap:16px 12px;grid-template-columns:repeat(var(--num),minmax(0,1fr))}
+.arShelf .arCard{display:grid;gap:5px;min-width:0;box-shadow:none;border-radius:0;background:transparent;outline-offset:3px}
+.arShelf .arPhoto,.arShelf .arDummy,.arWatch .arSmall{aspect-ratio:16/9;position:relative;overflow:hidden;border-radius:11px;background:var(--bar)}
+.arShelf .arPhoto img,.arWatch .arSmall img{width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
+.arShelf .arStamp{position:absolute;bottom:6px;right:6px;background:#050810d6;color:#fff;font-size:12px;padding:2px 6px;border-radius:5px;font-variant-numeric:tabular-nums}
+.arShelf .arProgress{position:absolute;bottom:0;left:0;width:41%;height:3px;background:#86bbff}
+.arShelf .arName,.arShelf .arBy{display:block;line-height:1.35;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arShelf .arBy{font-size:12px;color:var(--sub);font-weight:400}
+.arShelf .arLine{height:10px;border-radius:7px;background:var(--bar);width:84%;margin-top:9px}
+.arShelf .arShort{width:56%}
+.arShelf .arDummy{background:var(--line)}
+.arShelf .arNotice{display:grid;justify-items:center;gap:11px;text-align:center;padding:clamp(18px,12vh,106px) 6px 12px}
+.arShelf .arNotice .halo{display:grid;place-items:center;color:var(--brand)}
+.arEnd{display:block;padding:20px;text-align:center;color:var(--sub);font-size:13px}
+.arShelf .arActions{margin-top:6px}
+.arShelf .arCategories{gap:4px}
+.arShelf .opt,.arShelf .arActions .btn{font-size:13px;padding-inline:10px;min-width:44px;min-height:44px;align-content:center;justify-content:center}
+.arShelf .arSubmenu{padding:9px;background:var(--canvas);border-radius:12px;gap:10px}
+.arShelf .arPeriods{flex-wrap:wrap}
+.arWatch .arHeader{display:flex;align-items:center;min-height:54px;gap:6px;padding:4px 6px}
+.arWatch .arHeader .ava{width:32px;height:32px}
+.arWatch .arRoom{display:flex;flex:1;min-height:0;flex-direction:column}
+.arWatch .arPlayer{position:relative;overflow:hidden;background:#030509;color:white;width:100%;aspect-ratio:16/9;flex:none}
+.arWatch .arImage,.arWatch .arTap,.arWatch .arMiddleArea{position:absolute;inset:0;display:grid;place-items:center}
+.arWatch .arStill{width:min(100%,177.777cqh);height:auto;aspect-ratio:16/9;object-fit:cover}
+.arWatch .arImage{container-type:size}
+.arWatch.arFullMode .arPlayer{height:100%;flex:1}
+.arWatch .arTap{width:100%;height:100%;z-index:0;border-radius:0;background:none}
+.arWatch .arTop,.arWatch .arBottom{position:absolute;inset-inline:0;z-index:2;color:#fff;text-shadow:0 1px 4px #000}
+.arWatch .arTop{top:0;padding:0 6px;background:linear-gradient(#000a,transparent)}
+.arWatch .arBottom{bottom:0;padding:0 6px 2px;background:linear-gradient(transparent,#03050bbb 26%,#03050bf5)}
+.arWatch .arMark{margin-left:6px;background:#0008;padding:4px 8px;border-radius:6px;font-size:12px}
+.arWatch .arMiddleArea{z-index:1;pointer-events:none}
+.arWatch .arMiddleArea>*{pointer-events:auto}
+.arWatch .arMiddle{border-radius:50%;background:#06090f94}
+.arWatch .arTransport{gap:0;min-height:44px}
+.arWatch .arTransport .btn{padding:0 6px;flex:none;color:white;font-size:13px;font-weight:600}
+.arWatch .arTransport .arQuality{background:#ffffff24;max-width:115px}
+.arWatch .arTransport .arQuality .contentText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arWatch .arProgressBar{gap:9px;padding:0 7px;font-size:12px;font-variant-numeric:tabular-nums}
+.arWatch .arTrack{display:block;margin:0;flex:1;min-width:0;height:32px;accent-color:#99c4ff;cursor:pointer}
+.arWatch .arProblem .arImage{opacity:.34}
+.arWatch .arLoad,.arWatch .arFail{gap:10px;display:flex;align-items:center}
+.arWatch .arFail{flex-direction:column}
+.arWatch .arRecovery{position:absolute;top:4px;left:6px;z-index:2}
+.arWatch .arBubble{background:#070d1cec;border-radius:10px;padding:10px 14px;font-variant-numeric:tabular-nums}
+.arWatch .arSidebar{min-height:0;flex:1;display:flex;flex-direction:column;background:var(--bg)}
+.arWatch .arEpisodes{flex:1;min-height:0;overflow:auto;padding:3px 12px 14px}
+.arWatch .arEpisode{padding:9px 8px;gap:12px;border-radius:11px;min-height:70px}
+.arWatch .arSmall{width:86px;flex:none;border-radius:8px}
+.arWatch .arEpisode .name{font-size:14px}
+.arWatch .arCurrent{background:var(--soft);color:var(--brand)}
+.arWatch .arCompose{padding:6px 12px;gap:12px}
+.arWatch .arLocal{background:var(--canvas);border:1px solid var(--line);border-radius:18px;padding:10px 12px}
+.arWatch .arLocal:empty:before{content:'发送本地弹幕';color:var(--sub)}
+.arWatch .arPublish{border-radius:22px;color:var(--brand);background:var(--soft)}
+.arWatch .arPopup{color:var(--ink);background:var(--bg);width:min(100%,414px);max-height:100%;overflow:auto;position:absolute;right:0;bottom:0;padding:6px 12px 12px;border-radius:16px 0 0 0;z-index:4}
+.arWatch .arPopup>.arSidebar>.tabs{display:none}
+.arWatch .arOptions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.arWatch .arOptions .opt{font-size:13px;align-content:center;text-align:center;min-height:44px;padding-inline:3px}
+.arShelf .act,.arShelf .btn,.arWatch .act,.arWatch .btn{min-height:44px;min-width:44px}
+@media(min-width:720px){
+ .arShelf .arFilters{display:flex;gap:20px;align-items:center}
+ .arShelf .arActions{margin:0}
+ .arShelf .arQuery{flex:1}
+}
+@media(min-width:760px) and (min-height:500px){
+ .arWatch .arRoom{flex-direction:row}
+ .arWatch .arRoom .arPlayer{flex:1;min-width:0;height:100%;width:auto;aspect-ratio:auto}
+ .arWatch .arRoom .arSidebar{width:clamp(310px,30vw,405px);flex:none}
+}
+@media(max-height:450px){
+ .arShelf .arNotice{padding:9px;gap:5px}
+ .arShelf .arNotice .halo{display:none}
+ .arShelf .arFilters{padding-block:0}
+ .arShelf .arRead{padding-bottom:5px}
+}
+@media(max-width:385px){
+ .arShelf .arGrid{gap:12px 8px}
+ .arShelf .arActions .btn{padding-inline:7px}
+ .arWatch .arHeader{gap:3px;padding-inline:2px}
+ .arWatch .arTransport .arQuality{max-width:68px}
+ .arWatch .arTransport .btn{padding-inline:3px}
+ .arWatch .arTransport{padding-inline:0}
+ .arWatch .arSmall{width:77px}
+}
+
+
+.arShelf .arHostInput{outline:none;min-height:44px;line-height:44px;flex:1;overflow-wrap:anywhere}
+.arShelf .arHostInput:empty:before{content:'房间号或主播主页';color:var(--sub)}
+.arShelf .arMoreSites{margin-left:auto}
+.arWatch .arHeader .name,.arWatch .arHeader .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arWatch .arTop .cut{max-width:calc(100% - 150px)}
+@media(max-width:719px){
+ .arShelf .arSite{padding-inline:8px;font-size:13px;gap:5px}
+ .arShelf .arSite .logo{width:18px;height:18px}
+}
+
+.arWatch .arHeader>.col{flex:1;min-width:0;overflow:hidden;display:flex;align-items:stretch}
+.arWatch .arHeader>.col>*{display:block;width:100%;max-width:100%;text-overflow:ellipsis}
+.arWatch .arHeader>.arFollow{margin-right:5px;flex:none}

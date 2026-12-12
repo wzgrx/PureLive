@@ -1,0 +1,45 @@
+.television63{position:absolute;top:0;left:0;transform-origin:top left;color:#f3f6ff;width:1280px;height:720px;overflow:hidden;background:#0d1017;font-size:21px;line-height:1.32;isolation:isolate}
+.telEl{position:absolute;display:flex;align-items:center;gap:16px;font-variant-numeric:tabular-nums}
+.telEl[data-tel]{background:#1c222f;border-radius:13px;padding-inline:20px;cursor:pointer;font-weight:500;overflow:hidden}
+.telEl.telChosen{background:#253e66;color:#dbeaff}
+.telEl.tvfocus,.telEl:focus-visible{outline:3px solid #f2f6ff;outline-offset:-3px;background:#2a487a!important;color:#fff!important;z-index:3}
+.telEl.telLift{outline-color:#ffda78}
+.tel-panel{background:#171c27;box-shadow:0 16px 45px #0002;border-radius:22px}
+.tel-veil{background:#040811bf}
+.tel-shade{background:linear-gradient(#000a,transparent 26%,transparent 50%,#030610eb 90%)}
+.telMain,.telSmall,.telEnd{display:block;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tel-text .telMain{white-space:pre-line;overflow-wrap:anywhere;width:100%;line-height:1.5}
+.tel-text[style*="32px;"],.tel-text[style*="28px;"],.tel-text[style*="35px;"]{font-weight:690;letter-spacing:.02em}
+.tel-right{text-align:right}
+.tel-tip,.tel-sub,.telSmall{color:#b8c3d8}
+.tel-tip,.tel-center{text-align:center}
+.tel-accent,.telEnd{color:#b5ceff}
+.telEnd{flex:none;font-size:18px;max-width:68%}
+.telLabel{flex:1;min-width:0}
+.telSmall{font-size:17px;margin-top:2px}
+.telEl .yes{color:#98edcf}
+.telEl.tel-danger{color:#ffadae}
+.telEl.tvfocus .telSmall,.telEl.tvfocus .telEnd{color:#e6efff}
+.telEl.tel-chip{padding-inline:7px;text-align:center;font-size:20px;justify-content:center;background:#1b2334f7}
+.tel-chip.telChosen{background:#29436a;box-shadow:inset 0 -3px #a4c4ff}
+.tel-chip .ic+.telLabel{flex:0 1 auto}
+.tel-tile[data-tel],.tel-painting[data-tel]{padding:0;display:flex;flex-direction:column;align-items:stretch;gap:0;background:#1b2130}
+.telPhoto{width:100%;height:100%;display:block;object-fit:cover}
+.telThumb{width:60px;height:46px;border-radius:8px}
+.telFilm{flex:1;min-height:0;position:relative}
+.telStamp,.telFloat{position:absolute;background:#080e19db;font-size:16px;padding:4px 10px;border-radius:7px;color:white;right:10px;bottom:9px}
+.telFloat{left:14px;bottom:12px;right:auto;font-size:19px}
+.telCaption{padding:10px 16px 12px;min-height:77px}
+.tel-painting.tvfocus,.tel-tile.tvfocus{outline-offset:3px}
+.tel-color[data-tel]{gap:10px;padding-inline:13px}
+.telColor{width:50px;height:45px;flex:none;border-radius:10px;border:1px solid #ffffff30}
+.telTrack{height:5px;flex:1;border-radius:8px;background:linear-gradient(to right,#86adff 27%,#ffffff66 27%)}
+.tel-qr svg{width:100%;height:100%;background:white;shape-rendering:crispEdges;border-radius:12px}
+.telEl .ava{width:50px;height:50px}
+.tel-slab{background:linear-gradient(to bottom,#202836 68%,#1b222e 68%);border-radius:15px}
+.tel-slab span{width:57%;height:15px;bottom:12%;position:absolute;left:15px;border-radius:7px;background:#283242}
+@keyframes telTextScroll{0%,16%{transform:translateX(0)}85%,100%{transform:translateX(-54%)}}
+@media(prefers-reduced-motion:no-preference){
+ .telCase254 .tel-tile.tvfocus .telSmall{width:max-content;max-width:none;animation:telTextScroll 7s 1s linear alternate infinite}
+}
+.telToast{position:absolute;top:44px;right:56px;border-radius:14px;z-index:9;background:#f4f6ff;padding:16px 23px;color:#0c111c;max-width:640px}

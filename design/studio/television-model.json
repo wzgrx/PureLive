@@ -1,0 +1,3406 @@
+{
+ "states": [
+  {
+   "id": "tv.route.Initial",
+   "stage": "main",
+   "seq": 1,
+   "title": "关注",
+   "type": "home",
+   "opts": [
+    "关注",
+    "热门",
+    "分区",
+    "已关注分区",
+    "链接播放",
+    "搜索",
+    "历史记录",
+    "网络电视",
+    "多画面",
+    "设置"
+   ]
+  },
+  {
+   "id": "tv.route.LivePlay",
+   "stage": "main",
+   "seq": 2,
+   "title": "山野阿澈 · 雪山之上",
+   "type": "play",
+   "opts": [
+    "暂停",
+    "原画1080P60",
+    "线路1",
+    "弹幕",
+    "关注",
+    "刷新",
+    "房间列表",
+    "设置"
+   ]
+  },
+  {
+   "id": "tv.route.LivePlay",
+   "stage": "paused",
+   "seq": 3,
+   "title": "已暂停",
+   "type": "play",
+   "opts": [
+    "继续播放"
+   ]
+  },
+  {
+   "id": "tv.route.LivePlay",
+   "stage": "clean",
+   "seq": 4,
+   "title": "净屏",
+   "type": "play",
+   "opts": []
+  },
+  {
+   "id": "tv.route.LivePlay",
+   "stage": "loading",
+   "seq": 5,
+   "title": "正在连接直播间",
+   "type": "play",
+   "opts": [
+    "返回"
+   ]
+  },
+  {
+   "id": "tv.route.LivePlay",
+   "stage": "error",
+   "seq": 6,
+   "title": "连接中断",
+   "type": "play",
+   "opts": [
+    "重新连接",
+    "切换线路"
+   ]
+  },
+  {
+   "id": "tv.route.LivePlay",
+   "stage": "lock",
+   "seq": 7,
+   "title": "已锁定",
+   "type": "play",
+   "opts": [
+    "解锁"
+   ]
+  },
+  {
+   "id": "tv.route.AreaRooms",
+   "stage": "main",
+   "seq": 8,
+   "title": "户外旅行",
+   "type": "grid",
+   "opts": [
+    "独立关注",
+    "关注",
+    "排序"
+   ]
+  },
+  {
+   "id": "tv.route.AreaRooms",
+   "stage": "empty",
+   "seq": 9,
+   "title": "这个分区暂时没有直播",
+   "type": "state",
+   "opts": [
+    "刷新",
+    "返回分区"
+   ]
+  },
+  {
+   "id": "tv.route.AreaRooms",
+   "stage": "loading",
+   "seq": 10,
+   "title": "户外旅行",
+   "type": "skeleton",
+   "opts": [
+    "返回分区"
+   ]
+  },
+  {
+   "id": "tv.route.AreaRooms",
+   "stage": "error",
+   "seq": 11,
+   "title": "分区加载失败",
+   "type": "state",
+   "opts": [
+    "重试",
+    "返回分区"
+   ]
+  },
+  {
+   "id": "tv.route.Search",
+   "stage": "main",
+   "seq": 12,
+   "title": "搜索直播",
+   "type": "search",
+   "opts": [
+    "输入关键词",
+    "手机输入",
+    "全部平台",
+    "搜索"
+   ]
+  },
+  {
+   "id": "tv.route.Search",
+   "stage": "people",
+   "seq": 13,
+   "title": "搜索主播",
+   "type": "people",
+   "opts": [
+    "户外旅行",
+    "手机输入",
+    "全部平台",
+    "搜索"
+   ]
+  },
+  {
+   "id": "tv.route.Search",
+   "stage": "recent",
+   "seq": 14,
+   "title": "最近搜索",
+   "type": "recent",
+   "opts": [
+    "户外旅行",
+    "音乐现场",
+    "游戏直播",
+    "清空历史"
+   ]
+  },
+  {
+   "id": "tv.route.Search",
+   "stage": "empty",
+   "seq": 15,
+   "title": "没有找到对应直播间",
+   "type": "state",
+   "opts": [
+    "修改关键词",
+    "全部平台"
+   ]
+  },
+  {
+   "id": "tv.route.Search",
+   "stage": "loading",
+   "seq": 16,
+   "title": "正在搜索 · 全部平台",
+   "type": "skeleton",
+   "opts": [
+    "取消搜索"
+   ]
+  },
+  {
+   "id": "tv.route.Search",
+   "stage": "error",
+   "seq": 17,
+   "title": "搜索未完成",
+   "type": "state",
+   "opts": [
+    "重新搜索",
+    "修改关键词"
+   ]
+  },
+  {
+   "id": "tv.route.SettingsHotAreas",
+   "stage": "main",
+   "seq": 18,
+   "title": "平台显示与排序",
+   "type": "platform",
+   "opts": [
+    "哔哩哔哩",
+    "斗鱼",
+    "虎牙",
+    "抖音",
+    "快手",
+    "网易CC"
+   ]
+  },
+  {
+   "id": "tv.route.SettingsHotAreas",
+   "stage": "scroll1",
+   "seq": 19,
+   "title": "平台显示与排序",
+   "type": "platform",
+   "opts": [
+    "酷狗直播",
+    "百度直播",
+    "六间房直播",
+    "LOOK直播",
+    "17LIVE",
+    "网络电视"
+   ]
+  },
+  {
+   "id": "tv.shell.Mine",
+   "stage": "main",
+   "seq": 20,
+   "title": "云端账号已停用",
+   "type": "list",
+   "opts": [
+    "WebDAV",
+    "设备同步",
+    "备份与恢复",
+    "平台账号"
+   ]
+  },
+  {
+   "id": "tv.shell.SettingsAccount",
+   "stage": "main",
+   "seq": 21,
+   "title": "平台账号",
+   "type": "list",
+   "opts": [
+    "哔哩哔哩=已登录",
+    "斗鱼=未登录",
+    "虎牙=未登录",
+    "抖音=未登录",
+    "快手=未登录",
+    "添加账号"
+   ]
+  },
+  {
+   "id": "tv.shell.SettingsAccount",
+   "stage": "scroll1",
+   "seq": 22,
+   "title": "平台账号",
+   "type": "list",
+   "opts": [
+    "网易CC=未登录",
+    "Twitch=未登录",
+    "YouTube=未登录",
+    "小红书=未登录",
+    "添加账号"
+   ]
+  },
+  {
+   "id": "tv.shell.SettingsTags",
+   "stage": "main",
+   "seq": 23,
+   "title": "标签管理",
+   "type": "tags",
+   "opts": [
+    "户外=18个直播间",
+    "音乐=12个直播间",
+    "赛事=9个直播间",
+    "生活=6个直播间",
+    "添加分组"
+   ]
+  },
+  {
+   "id": "tv.shell.SettingsTags",
+   "stage": "scroll1",
+   "seq": 24,
+   "title": "标签管理",
+   "type": "tags",
+   "opts": [
+    "旅行=5个直播间",
+    "技术=4个直播间",
+    "游戏=3个直播间",
+    "影音=2个直播间",
+    "添加分组"
+   ]
+  },
+  {
+   "id": "tv.shell.WebDavPage",
+   "stage": "main",
+   "seq": 25,
+   "title": "尚未连接 WebDAV",
+   "type": "state",
+   "opts": [
+    "添加服务器",
+    "通过手机配置"
+   ]
+  },
+  {
+   "id": "tv.shell.WebDavPage",
+   "stage": "scroll1",
+   "seq": 26,
+   "title": "家庭云盘 · PureLive",
+   "type": "list",
+   "opts": [
+    "今天=配置与关注",
+    "昨天=仅关注",
+    "上周=全部设置",
+    "上传备份",
+    "自动备份"
+   ]
+  },
+  {
+   "id": "tv.shell.RemoteSync",
+   "stage": "main",
+   "seq": 27,
+   "title": "设备同步",
+   "type": "list",
+   "opts": [
+    "开启局域网同步=关",
+    "发现的设备=暂无",
+    "同步账号Cookie=关",
+    "手动连接"
+   ]
+  },
+  {
+   "id": "tv.shell.RemoteSync",
+   "stage": "scroll1",
+   "seq": 28,
+   "title": "设备同步",
+   "type": "list",
+   "opts": [
+    "手动输入配对码",
+    "重新搜索",
+    "同步关注=开",
+    "同步播放设置=开",
+    "同步账号Cookie=关"
+   ]
+  },
+  {
+   "id": "tv.shell.PlaybackRemote",
+   "stage": "main",
+   "seq": 29,
+   "title": "局域网遥控",
+   "type": "list",
+   "opts": [
+    "开启接收端=关",
+    "扫码连接",
+    "输入配对码",
+    "已配对设备=暂无"
+   ]
+  },
+  {
+   "id": "tv.shell.PlaybackRemote",
+   "stage": "scroll1",
+   "seq": 30,
+   "title": "遥控与投屏",
+   "type": "list",
+   "opts": [
+    "允许推送链接=关",
+    "屏幕镜像=未连接",
+    "配对有效期=10分钟",
+    "清除配对"
+   ]
+  },
+  {
+   "id": "tv.shell.Iptv",
+   "stage": "main",
+   "seq": 31,
+   "title": "IPTV 设置",
+   "type": "list",
+   "opts": [
+    "导入播放列表",
+    "播放列表=0个",
+    "热门频道来源",
+    "节目单=未选择",
+    "导入节目单"
+   ]
+  },
+  {
+   "id": "tv.shell.Iptv",
+   "stage": "scroll1",
+   "seq": 32,
+   "title": "节目单与同步",
+   "type": "list",
+   "opts": [
+    "选择节目单",
+    "导入节目单",
+    "重试默认节目单",
+    "启动时同步=关",
+    "自定义请求头"
+   ]
+  },
+  {
+   "id": "tv.shell.RecordSettings",
+   "stage": "main",
+   "seq": 33,
+   "title": "录制设置",
+   "type": "list",
+   "opts": [
+    "默认录制清晰度=原画",
+    "使用拼音文件夹名=关",
+    "同时录制弹幕=关",
+    "包含礼物=关",
+    "录制目录",
+    "性能与画质"
+   ]
+  },
+  {
+   "id": "tv.shell.RecordSettings",
+   "stage": "scroll1",
+   "seq": 34,
+   "title": "文件与录制策略",
+   "type": "list",
+   "opts": [
+    "限制目录容量=关",
+    "总大小上限=1024MiB",
+    "自动断线重连=开",
+    "开播检测=关",
+    "清空录制文件目录"
+   ]
+  },
+  {
+   "id": "tv.shell.LocalInteraction",
+   "stage": "main",
+   "seq": 35,
+   "title": "本地用户与互动",
+   "type": "list",
+   "opts": [
+    "启用本地互动=开",
+    "本地昵称=PureLive",
+    "本地头衔=新人",
+    "本地等级=Lv.1",
+    "本地弹幕样式",
+    "互动历史"
+   ]
+  },
+  {
+   "id": "tv.shell.Backup",
+   "stage": "main",
+   "seq": 36,
+   "title": "备份与恢复",
+   "type": "list",
+   "opts": [
+    "WebDAV",
+    "设备同步",
+    "创建本地备份",
+    "从文件恢复",
+    "自动备份=关"
+   ]
+  },
+  {
+   "id": "tv.shell.Backup",
+   "stage": "scroll1",
+   "seq": 37,
+   "title": "本地备份",
+   "type": "list",
+   "opts": [
+    "恢复备份",
+    "导出关注列表",
+    "导入关注列表",
+    "自动备份",
+    "打开备份目录"
+   ]
+  },
+  {
+   "id": "tv.shell.Logs",
+   "stage": "main",
+   "seq": 38,
+   "title": "日志管理",
+   "type": "list",
+   "opts": [
+    "启用本地日志=关",
+    "记录级别=信息",
+    "日志目录",
+    "本次运行日志",
+    "导出日志",
+    "清空日志"
+   ]
+  },
+  {
+   "id": "tv.shell.Logs",
+   "stage": "scroll1",
+   "seq": 39,
+   "title": "本次运行日志",
+   "type": "list",
+   "opts": [
+    "全部级别",
+    "12:28:10·加载频道=信息",
+    "12:28:11·连接中断=错误",
+    "12:28:12·恢复连接=信息",
+    "12:28:15·封面超时=警告"
+   ]
+  },
+  {
+   "id": "tv.shell.About",
+   "stage": "main",
+   "seq": 40,
+   "title": "PureLive · Astra 6.3",
+   "type": "about",
+   "opts": [
+    "自动检查更新=开",
+    "检查更新",
+    "版本历史",
+    "开源许可",
+    "项目主页"
+   ]
+  },
+  {
+   "id": "tv.shell.VersionPage",
+   "stage": "main",
+   "seq": 41,
+   "title": "版本更新",
+   "type": "about",
+   "opts": [
+    "检查更新",
+    "下载来源=GitHub",
+    "版本历史",
+    "打开发布页"
+   ]
+  },
+  {
+   "id": "tv.shell.VersionHistory",
+   "stage": "main",
+   "seq": 42,
+   "title": "版本历史",
+   "type": "split",
+   "opts": [
+    "6.0.0",
+    "5.8.0",
+    "5.7.0",
+    "5.6.6"
+   ]
+  },
+  {
+   "id": "ui.tv.refresh",
+   "stage": "main",
+   "seq": 43,
+   "title": "分类与刷新",
+   "type": "dialog",
+   "opts": [
+    "刷新当前页",
+    "刷新当前列表",
+    "刷新全部关注",
+    "分类视图",
+    "刷新计划"
+   ]
+  },
+  {
+   "id": "ui.tv.refresh-name",
+   "stage": "main",
+   "seq": 44,
+   "title": "编辑关注视图",
+   "type": "form",
+   "opts": [
+    "分类名称=户外旅行",
+    "匹配关键词=旅行",
+    "保存"
+   ]
+  },
+  {
+   "id": "ui.tv.refresh-time",
+   "stage": "main",
+   "seq": 45,
+   "title": "定时刷新",
+   "type": "form",
+   "opts": [
+    "本地日期=2026-12-13",
+    "时分=19:30",
+    "保存"
+   ]
+  },
+  {
+   "id": "ui.tv.refresh-job-value",
+   "stage": "main",
+   "seq": 46,
+   "title": "编辑刷新计划",
+   "type": "form",
+   "opts": [
+    "计划名称=晚间刷新",
+    "间隔分钟=30",
+    "倒计时秒数=10",
+    "保存"
+   ]
+  },
+  {
+   "id": "ui.tv.favorites",
+   "stage": "main",
+   "seq": 47,
+   "title": "关注",
+   "type": "grid",
+   "opts": [
+    "全部",
+    "直播中",
+    "未开播",
+    "标签",
+    "排序",
+    "刷新"
+   ]
+  },
+  {
+   "id": "ui.tv.popular",
+   "stage": "main",
+   "seq": 48,
+   "title": "热门直播",
+   "type": "grid",
+   "opts": [
+    "全部平台",
+    "哔哩哔哩",
+    "斗鱼",
+    "虎牙",
+    "抖音",
+    "更多平台"
+   ]
+  },
+  {
+   "id": "ui.tv.areas",
+   "stage": "main",
+   "seq": 49,
+   "title": "直播分区",
+   "type": "areas",
+   "opts": [
+    "哔哩哔哩",
+    "斗鱼",
+    "虎牙",
+    "抖音",
+    "快手",
+    "已关注分区"
+   ]
+  },
+  {
+   "id": "ui.tv.followed-areas",
+   "stage": "main",
+   "seq": 50,
+   "title": "已关注分区",
+   "type": "areas",
+   "opts": [
+    "全部平台",
+    "编辑关注"
+   ]
+  },
+  {
+   "id": "ui.tv.link",
+   "stage": "main",
+   "seq": 51,
+   "title": "链接播放",
+   "type": "form",
+   "opts": [
+    "直播间链接=粘贴网址或分享文本",
+    "手机输入",
+    "打开链接"
+   ]
+  },
+  {
+   "id": "ui.tv.search",
+   "stage": "main",
+   "seq": 52,
+   "title": "搜索直播",
+   "type": "search",
+   "opts": [
+    "输入关键词",
+    "手机输入",
+    "全部平台",
+    "搜索"
+   ]
+  },
+  {
+   "id": "ui.tv.history",
+   "stage": "main",
+   "seq": 53,
+   "title": "观看历史",
+   "type": "history",
+   "opts": [
+    "全部",
+    "直播",
+    "回放",
+    "保留数量",
+    "清空历史"
+   ]
+  },
+  {
+   "id": "ui.tv.iptv",
+   "stage": "main",
+   "seq": 54,
+   "title": "网络电视",
+   "type": "iptv",
+   "opts": [
+    "热门频道",
+    "我的收藏",
+    "节目单",
+    "IPTV设置"
+   ]
+  },
+  {
+   "id": "ui.tv.iptv",
+   "stage": "scroll1",
+   "seq": 55,
+   "title": "网络电视",
+   "type": "iptv",
+   "opts": [
+    "热门频道",
+    "我的收藏",
+    "节目单",
+    "IPTV设置"
+   ]
+  },
+  {
+   "id": "ui.tv.multi",
+   "stage": "main",
+   "seq": 56,
+   "title": "多画面",
+   "type": "multi",
+   "opts": [
+    "画面布局",
+    "主辅叠加",
+    "弹幕范围",
+    "全屏",
+    "帮助"
+   ]
+  },
+  {
+   "id": "ui.tv.video-search",
+   "stage": "main",
+   "seq": 57,
+   "title": "搜索视频",
+   "type": "search",
+   "opts": [
+    "输入关键词",
+    "手机输入",
+    "视频",
+    "用户",
+    "番剧",
+    "影视"
+   ]
+  },
+  {
+   "id": "ui.tv.video-mine",
+   "stage": "main",
+   "seq": 58,
+   "title": "我的视频",
+   "type": "video",
+   "opts": [
+    "关注",
+    "稍后再看",
+    "收藏夹",
+    "历史记录",
+    "追番",
+    "追剧"
+   ]
+  },
+  {
+   "id": "ui.tv.video-home",
+   "stage": "main",
+   "seq": 59,
+   "title": "视频首页",
+   "type": "video",
+   "opts": [
+    "动态",
+    "推荐",
+    "热门"
+   ]
+  },
+  {
+   "id": "ui.tv.video-areas",
+   "stage": "main",
+   "seq": 60,
+   "title": "视频分区",
+   "type": "video",
+   "opts": [
+    "全部",
+    "动画",
+    "音乐",
+    "游戏",
+    "科技",
+    "知识",
+    "排行榜"
+   ]
+  },
+  {
+   "id": "ui.tv.video-cinema",
+   "stage": "main",
+   "seq": 61,
+   "title": "影视",
+   "type": "cinema",
+   "opts": [
+    "番剧",
+    "国创",
+    "电影",
+    "电视剧",
+    "纪录片",
+    "综艺"
+   ]
+  },
+  {
+   "id": "ui.tv.music-now",
+   "stage": "main",
+   "seq": 62,
+   "title": "正在播放",
+   "type": "music",
+   "opts": [
+    "打开播放器",
+    "播放队列",
+    "播放模式"
+   ]
+  },
+  {
+   "id": "ui.tv.music-search",
+   "stage": "main",
+   "seq": 63,
+   "title": "音乐搜索",
+   "type": "tracks",
+   "opts": [
+    "输入关键词",
+    "手机输入",
+    "最近搜索",
+    "清空历史"
+   ]
+  },
+  {
+   "id": "ui.tv.music-search",
+   "stage": "scroll1",
+   "seq": 64,
+   "title": "音乐搜索",
+   "type": "tracks",
+   "opts": [
+    "输入关键词",
+    "手机输入",
+    "最近搜索",
+    "热搜"
+   ]
+  },
+  {
+   "id": "ui.tv.music-playlists",
+   "stage": "main",
+   "seq": 65,
+   "title": "我的歌单",
+   "type": "albums",
+   "opts": [
+    "新建歌单",
+    "导入歌单",
+    "同步收藏夹",
+    "喜欢的音乐"
+   ]
+  },
+  {
+   "id": "ui.tv.music-discover",
+   "stage": "main",
+   "seq": 66,
+   "title": "发现音乐",
+   "type": "music",
+   "opts": [
+    "每日推荐",
+    "动态",
+    "排行榜",
+    "选择来源"
+   ]
+  },
+  {
+   "id": "ui.tv.music-mine",
+   "stage": "main",
+   "seq": 67,
+   "title": "我的音乐",
+   "type": "music",
+   "opts": [
+    "关注的音乐人",
+    "哔哩哔哩关注",
+    "最近播放",
+    "云端记录"
+   ]
+  },
+  {
+   "id": "ui.tv.settings",
+   "stage": "main",
+   "seq": 68,
+   "title": "设置",
+   "type": "settings",
+   "opts": [
+    "界面模式=电视",
+    "焦点放大=开",
+    "导航栏始终展开=关",
+    "壁纸设置",
+    "主题色=海蓝",
+    "语言=简体中文"
+   ]
+  },
+  {
+   "id": "ui.tv.first-run",
+   "stage": "main",
+   "seq": 69,
+   "title": "使用须知",
+   "type": "notice",
+   "opts": [
+    "已阅读并同意",
+    "退出"
+   ]
+  },
+  {
+   "id": "ui.tv.exit",
+   "stage": "main",
+   "seq": 70,
+   "title": "退出纯粹直播？",
+   "type": "confirm",
+   "opts": [
+    "继续观看",
+    "退出应用"
+   ]
+  },
+  {
+   "id": "ui.tv.mode",
+   "stage": "main",
+   "seq": 71,
+   "title": "切换内容模式",
+   "type": "choice",
+   "opts": [
+    "直播",
+    "视频",
+    "音乐"
+   ]
+  },
+  {
+   "id": "ui.tv.appearance",
+   "stage": "main",
+   "seq": 72,
+   "title": "外观与界面",
+   "type": "settings",
+   "opts": [
+    "界面模式=电视",
+    "焦点放大=开",
+    "导航栏始终展开=关",
+    "壁纸设置",
+    "主题色=海蓝",
+    "文字大小=100%"
+   ]
+  },
+  {
+   "id": "ui.tv.navigation",
+   "stage": "main",
+   "seq": 73,
+   "title": "导航与平台",
+   "type": "settings",
+   "opts": [
+    "导航显示",
+    "平台显示",
+    "平台设置",
+    "关注刷新",
+    "IPTV设置",
+    "标签管理"
+   ]
+  },
+  {
+   "id": "ui.tv.playback",
+   "stage": "main",
+   "seq": 74,
+   "title": "播放与录制",
+   "type": "settings",
+   "opts": [
+    "首选清晰度=原画",
+    "优先硬件解码=开",
+    "画面比例=自动",
+    "音量增益=100%",
+    "缓存回看",
+    "录制设置"
+   ]
+  },
+  {
+   "id": "ui.tv.danmaku",
+   "stage": "main",
+   "seq": 75,
+   "title": "弹幕设置",
+   "type": "settings",
+   "opts": [
+    "显示弹幕=开",
+    "显示区域=100%",
+    "透明度=100%",
+    "弹幕字号=16",
+    "弹幕列表",
+    "弹幕屏蔽"
+   ]
+  },
+  {
+   "id": "ui.tv.accounts",
+   "stage": "main",
+   "seq": 76,
+   "title": "账号与同步",
+   "type": "settings",
+   "opts": [
+    "平台账号",
+    "WebDAV",
+    "设备同步",
+    "局域网遥控",
+    "备份与恢复"
+   ]
+  },
+  {
+   "id": "ui.tv.general",
+   "stage": "main",
+   "seq": 77,
+   "title": "系统与诊断",
+   "type": "settings",
+   "opts": [
+    "通用设置",
+    "网络设置",
+    "本地用户与互动",
+    "清理缓存",
+    "日志管理",
+    "检查更新",
+    "关于"
+   ]
+  },
+  {
+   "id": "ui.tv.section",
+   "stage": "main",
+   "seq": 78,
+   "title": "外观",
+   "type": "list",
+   "opts": [
+    "界面模式=电视",
+    "焦点放大=开",
+    "导航栏始终展开=关",
+    "壁纸设置",
+    "主题色=海蓝",
+    "文字大小=100%"
+   ]
+  },
+  {
+   "id": "ui.tv.danmaku-page",
+   "stage": "main",
+   "seq": 79,
+   "title": "弹幕渲染",
+   "type": "list",
+   "opts": [
+    "开启弹幕显示=开",
+    "显示区域=100%",
+    "弹幕字号=16",
+    "弹幕透明度=100%",
+    "弹幕速度=120",
+    "弹幕描边=开"
+   ]
+  },
+  {
+   "id": "ui.tv.danmaku-page",
+   "stage": "scroll1",
+   "seq": 80,
+   "title": "弹幕列表与屏蔽",
+   "type": "list",
+   "opts": [
+    "飞行弹幕显示礼物=关",
+    "弹幕列表=关",
+    "列表样式=紧凑",
+    "弹幕屏蔽"
+   ]
+  },
+  {
+   "id": "ui.tv.menu-settings",
+   "stage": "main",
+   "seq": 81,
+   "title": "导航显示",
+   "type": "platform",
+   "opts": [
+    "关注",
+    "热门",
+    "分区",
+    "已关注分区",
+    "链接播放",
+    "搜索"
+   ]
+  },
+  {
+   "id": "ui.tv.icons",
+   "stage": "main",
+   "seq": 82,
+   "title": "导航图标 · 直播",
+   "type": "icons",
+   "opts": [
+    "关注",
+    "热门",
+    "分区",
+    "已关注分区",
+    "链接播放",
+    "搜索"
+   ]
+  },
+  {
+   "id": "ui.tv.icons",
+   "stage": "scroll1",
+   "seq": 83,
+   "title": "导航图标 · 直播",
+   "type": "icons",
+   "opts": [
+    "搜索",
+    "观看历史",
+    "网络电视",
+    "多画面",
+    "设置"
+   ]
+  },
+  {
+   "id": "ui.tv.icon-picker",
+   "stage": "main",
+   "seq": 84,
+   "title": "关注 · 选择图标",
+   "type": "choice",
+   "opts": [
+    "默认图标",
+    "爱心",
+    "星星",
+    "火焰",
+    "形状",
+    "应用"
+   ]
+  },
+  {
+   "id": "ui.tv.colors",
+   "stage": "main",
+   "seq": 85,
+   "title": "主题颜色",
+   "type": "colors",
+   "opts": [
+    "海蓝",
+    "青空",
+    "紫藤",
+    "薄荷",
+    "珊瑚",
+    "暖橙",
+    "琥珀",
+    "靛蓝",
+    "松石",
+    "玫红",
+    "银灰",
+    "暮色"
+   ]
+  },
+  {
+   "id": "ui.tv.wallpaper",
+   "stage": "main",
+   "seq": 86,
+   "title": "背景设置",
+   "type": "wall",
+   "opts": [
+    "纯色与渐变",
+    "壁纸图库",
+    "网络来源",
+    "视频壁纸",
+    "手机发送",
+    "显示参数",
+    "清除背景"
+   ]
+  },
+  {
+   "id": "ui.tv.wallpaper-clear",
+   "stage": "main",
+   "seq": 87,
+   "title": "清除当前背景？",
+   "type": "confirm",
+   "opts": [
+    "取消",
+    "清除背景"
+   ]
+  },
+  {
+   "id": "ui.tv.wallpaper-video",
+   "stage": "main",
+   "seq": 88,
+   "title": "视频壁纸",
+   "type": "form",
+   "opts": [
+    "视频地址=输入视频链接",
+    "手机发送",
+    "预览"
+   ]
+  },
+  {
+   "id": "ui.tv.wallpaper-send",
+   "stage": "main",
+   "seq": 89,
+   "title": "从手机发送壁纸",
+   "type": "qr",
+   "opts": [
+    "同一网络下用手机输入图片或视频地址"
+   ]
+  },
+  {
+   "id": "ui.tv.wallpaper-solid",
+   "stage": "main",
+   "seq": 90,
+   "title": "纯色与渐变",
+   "type": "colors",
+   "opts": [
+    "海蓝",
+    "青空",
+    "紫藤",
+    "薄荷",
+    "珊瑚",
+    "暖橙",
+    "午夜",
+    "山雾",
+    "暮色",
+    "春水",
+    "晚霞",
+    "海岸"
+   ]
+  },
+  {
+   "id": "ui.tv.wallpaper-library",
+   "stage": "main",
+   "seq": 91,
+   "title": "壁纸图库",
+   "type": "wallgrid",
+   "opts": [
+    "风景",
+    "城市",
+    "建筑",
+    "人文"
+   ]
+  },
+  {
+   "id": "ui.tv.wallpaper-library",
+   "stage": "scroll1",
+   "seq": 92,
+   "title": "壁纸图库",
+   "type": "wallgrid",
+   "opts": [
+    "风景",
+    "城市",
+    "建筑",
+    "人文"
+   ]
+  },
+  {
+   "id": "ui.tv.wallpaper-grid",
+   "stage": "main",
+   "seq": 93,
+   "title": "风景壁纸",
+   "type": "landscapes",
+   "opts": [
+    "全部",
+    "山川",
+    "海岸",
+    "冬日"
+   ]
+  },
+  {
+   "id": "ui.tv.wallpaper-grid",
+   "stage": "scroll1",
+   "seq": 94,
+   "title": "风景壁纸",
+   "type": "landscapes",
+   "opts": [
+    "全部",
+    "山川",
+    "海岸",
+    "冬日"
+   ]
+  },
+  {
+   "id": "ui.tv.wallpaper-api",
+   "stage": "main",
+   "seq": 95,
+   "title": "网络壁纸来源",
+   "type": "list",
+   "opts": [
+    "每日壁纸=等待加载",
+    "自定义来源=未配置",
+    "重试",
+    "壁纸图库"
+   ]
+  },
+  {
+   "id": "ui.tv.wallpaper-preview",
+   "stage": "main",
+   "seq": 96,
+   "title": "壁纸预览",
+   "type": "wallpreview",
+   "opts": [
+    "显示参数",
+    "下一张",
+    "沉浸预览",
+    "设为壁纸"
+   ]
+  },
+  {
+   "id": "ui.tv.wallpaper-display",
+   "stage": "main",
+   "seq": 97,
+   "title": "显示参数",
+   "type": "dialog",
+   "opts": [
+    "适配方式=填充",
+    "遮罩浓度=30%",
+    "模糊程度=0%",
+    "完成"
+   ]
+  },
+  {
+   "id": "ui.tv.clear-history",
+   "stage": "main",
+   "seq": 98,
+   "title": "清空这 22 条观看记录？",
+   "type": "confirm",
+   "opts": [
+    "取消",
+    "清空历史"
+   ]
+  },
+  {
+   "id": "ui.tv.history-limit",
+   "stage": "main",
+   "seq": 99,
+   "title": "观看记录保留数量",
+   "type": "choice",
+   "opts": [
+    "20条",
+    "50条",
+    "100条",
+    "200条",
+    "不限",
+    "自定义数量"
+   ]
+  },
+  {
+   "id": "ui.tv.history-prune",
+   "stage": "main",
+   "seq": 100,
+   "title": "移除最早的 35 条记录？",
+   "type": "confirm",
+   "opts": [
+    "取消",
+    "保存并移除"
+   ]
+  },
+  {
+   "id": "ui.tv.platforms",
+   "stage": "main",
+   "seq": 101,
+   "title": "全部平台",
+   "type": "matrix",
+   "opts": [
+    "全部平台",
+    "哔哩哔哩",
+    "斗鱼",
+    "虎牙",
+    "抖音",
+    "快手",
+    "小红书",
+    "网易CC",
+    "Twitch",
+    "YY",
+    "SOOP",
+    "平台显示"
+   ]
+  },
+  {
+   "id": "ui.tv.recent-clear",
+   "stage": "main",
+   "seq": 102,
+   "title": "清空这 75 条最近搜索？",
+   "type": "confirm",
+   "opts": [
+    "取消",
+    "清空搜索"
+   ]
+  },
+  {
+   "id": "ui.tv.sort",
+   "stage": "main",
+   "seq": 103,
+   "title": "排序 · 仅已加载的结果",
+   "type": "choice",
+   "opts": [
+    "综合",
+    "平台优先",
+    "观众优先",
+    "热度优先",
+    "默认顺序",
+    "直播平台"
+   ]
+  },
+  {
+   "id": "ui.tv.phone-input",
+   "stage": "main",
+   "seq": 104,
+   "title": "用手机输入",
+   "type": "qr",
+   "opts": [
+    "连接同一网络，在手机输入后发送到电视"
+   ]
+  },
+  {
+   "id": "ui.tv.phone-view",
+   "stage": "main",
+   "seq": 105,
+   "title": "用手机查看日志",
+   "type": "qr",
+   "opts": [
+    "同一网络下打开只读内容，退出后连接结束"
+   ]
+  },
+  {
+   "id": "ui.tv.phone-url",
+   "stage": "main",
+   "seq": 106,
+   "title": "在手机上查看网页",
+   "type": "qr",
+   "opts": [
+    "请先核对域名，再通过手机打开"
+   ]
+  },
+  {
+   "id": "ui.tv.multi-link",
+   "stage": "main",
+   "seq": 107,
+   "title": "为画面 1 添加直播间",
+   "type": "form",
+   "opts": [
+    "房间链接或分享码=粘贴分享内容",
+    "手机输入",
+    "识别房间"
+   ]
+  },
+  {
+   "id": "ui.tv.multi-confirm",
+   "stage": "main",
+   "seq": 108,
+   "title": "将山野阿澈 · 斗鱼加入画面 1？",
+   "type": "confirm",
+   "opts": [
+    "取消",
+    "确认加入"
+   ]
+  },
+  {
+   "id": "ui.tv.multi-confirm",
+   "stage": "scroll1",
+   "seq": 109,
+   "title": "将海岸日记 · 哔哩哔哩加入画面 2？",
+   "type": "confirm",
+   "opts": [
+    "取消",
+    "确认加入"
+   ]
+  },
+  {
+   "id": "ui.tv.multi-layout",
+   "stage": "main",
+   "seq": 110,
+   "title": "画面布局",
+   "type": "choice",
+   "opts": [
+    "左右双屏",
+    "上下双屏",
+    "2×2",
+    "2×3",
+    "3×3",
+    "主辅叠加"
+   ]
+  },
+  {
+   "id": "ui.tv.multi-danmaku",
+   "stage": "main",
+   "seq": 111,
+   "title": "弹幕范围",
+   "type": "choice",
+   "opts": [
+    "未开启",
+    "仅选中画面",
+    "全部画面"
+   ]
+  },
+  {
+   "id": "ui.tv.multi-quality",
+   "stage": "main",
+   "seq": 112,
+   "title": "画面 1 · 画质",
+   "type": "choice",
+   "opts": [
+    "原画1080P60",
+    "超清1080P",
+    "高清720P",
+    "流畅"
+   ]
+  },
+  {
+   "id": "ui.tv.multi-line",
+   "stage": "main",
+   "seq": 113,
+   "title": "画面 1 · 山野阿澈",
+   "type": "choice",
+   "opts": [
+    "线路1",
+    "线路2",
+    "线路3"
+   ]
+  },
+  {
+   "id": "ui.tv.multi-full",
+   "stage": "main",
+   "seq": 114,
+   "title": "多画面全屏",
+   "type": "full",
+   "opts": [
+    "操作菜单",
+    "退出全屏"
+   ]
+  },
+  {
+   "id": "ui.tv.multi-actions",
+   "stage": "main",
+   "seq": 115,
+   "title": "画面 1 · 正在播放",
+   "type": "drawer",
+   "opts": [
+    "更换房间",
+    "暂停",
+    "刷新",
+    "画质",
+    "线路",
+    "画面设置"
+   ]
+  },
+  {
+   "id": "ui.tv.multi-help",
+   "stage": "main",
+   "seq": 116,
+   "title": "多画面操作",
+   "type": "help",
+   "opts": [
+    "知道了"
+   ]
+  },
+  {
+   "id": "ui.tv.multi-record",
+   "stage": "main",
+   "seq": 117,
+   "title": "录制画面 1 · 尚未开始",
+   "type": "dialog",
+   "opts": [
+    "开始录制",
+    "录制设置",
+    "关闭"
+   ]
+  },
+  {
+   "id": "ui.tv.multi-options",
+   "stage": "main",
+   "seq": 118,
+   "title": "画面 1 · 设置",
+   "type": "drawer",
+   "opts": [
+    "画面边框=开",
+    "画面比例=自动",
+    "独立弹幕=关",
+    "音量=80%",
+    "主辅叠加"
+   ]
+  },
+  {
+   "id": "ui.tv.multi-overlay",
+   "stage": "main",
+   "seq": 119,
+   "title": "主辅叠加",
+   "type": "drawer",
+   "opts": [
+    "主画面=画面1",
+    "辅画面=画面2",
+    "位置=右上角",
+    "形状=圆角",
+    "大小=30%",
+    "边框=开"
+   ]
+  },
+  {
+   "id": "ui.tv.shared-overlay",
+   "stage": "main",
+   "seq": 120,
+   "title": "主辅叠加",
+   "type": "dialog",
+   "opts": [
+    "启用主辅叠加=开",
+    "布局方案=单角悬浮",
+    "主画面=画面1",
+    "辅画面数量=1",
+    "完成"
+   ]
+  },
+  {
+   "id": "ui.tv.overlay-choice",
+   "stage": "main",
+   "seq": 121,
+   "title": "选择主画面",
+   "type": "choice",
+   "opts": [
+    "画面1·山野阿澈",
+    "画面2·小北的厨房"
+   ]
+  },
+  {
+   "id": "ui.tv.overlay-preset",
+   "stage": "main",
+   "seq": 122,
+   "title": "布局方案",
+   "type": "choice",
+   "opts": [
+    "单角悬浮",
+    "四角铺开",
+    "四角与中心"
+   ]
+  },
+  {
+   "id": "ui.tv.room-settings",
+   "stage": "main",
+   "seq": 123,
+   "title": "播放设置",
+   "type": "drawer",
+   "opts": [
+    "弹幕设置",
+    "弹幕屏蔽",
+    "录制",
+    "直播工具"
+   ]
+  },
+  {
+   "id": "ui.tv.room-danmaku",
+   "stage": "main",
+   "seq": 124,
+   "title": "弹幕设置",
+   "type": "drawer",
+   "opts": [
+    "显示弹幕=开",
+    "弹幕模板=默认",
+    "显示区域=100%",
+    "弹幕字号=16",
+    "透明度=100%",
+    "弹幕速度=120"
+   ]
+  },
+  {
+   "id": "ui.tv.room-danmaku",
+   "stage": "scroll1",
+   "seq": 125,
+   "title": "弹幕设置",
+   "type": "drawer",
+   "opts": [
+    "弹幕速度=120",
+    "弹幕描边=开",
+    "描边宽度=1.5",
+    "弹幕列表=关",
+    "弹幕屏蔽"
+   ]
+  },
+  {
+   "id": "ui.tv.room-shield",
+   "stage": "main",
+   "seq": 126,
+   "title": "弹幕屏蔽",
+   "type": "drawer",
+   "opts": [
+    "添加关键词",
+    "关键词列表",
+    "屏蔽纯表情=关",
+    "屏蔽超长弹幕=关",
+    "只显示彩色弹幕=关"
+   ]
+  },
+  {
+   "id": "ui.tv.room-record",
+   "stage": "main",
+   "seq": 127,
+   "title": "山野阿澈 · 未录制",
+   "type": "drawer",
+   "opts": [
+    "开始录制",
+    "录制设置",
+    "录制中心"
+   ]
+  },
+  {
+   "id": "ui.tv.room-tools",
+   "stage": "main",
+   "seq": 128,
+   "title": "直播工具",
+   "type": "drawer",
+   "opts": [
+    "弹幕列表",
+    "醒目留言",
+    "刷新",
+    "音量增益",
+    "截取视频帧",
+    "定时关闭"
+   ]
+  },
+  {
+   "id": "ui.tv.keyword",
+   "stage": "main",
+   "seq": 129,
+   "title": "屏蔽弹幕关键词",
+   "type": "form",
+   "opts": [
+    "关键词=输入要屏蔽的内容",
+    "添加"
+   ]
+  },
+  {
+   "id": "ui.tv.delete-block",
+   "stage": "main",
+   "seq": 130,
+   "title": "移除屏蔽词「自动签到」？",
+   "type": "confirm",
+   "opts": [
+    "取消",
+    "移除屏蔽词"
+   ]
+  },
+  {
+   "id": "ui.tv.chat",
+   "stage": "main",
+   "seq": 131,
+   "title": "弹幕列表",
+   "type": "chat",
+   "opts": [
+    "回到最新",
+    "暂停滚动"
+   ]
+  },
+  {
+   "id": "ui.tv.super",
+   "stage": "main",
+   "seq": 132,
+   "title": "醒目留言 · 本场记录",
+   "type": "super",
+   "opts": [
+    "关闭"
+   ]
+  },
+  {
+   "id": "ui.tv.rotation-order",
+   "stage": "main",
+   "seq": 133,
+   "title": "轮播顺序",
+   "type": "choice",
+   "opts": [
+    "按列表顺序",
+    "随机顺序"
+   ]
+  },
+  {
+   "id": "ui.tv.rotation-time",
+   "stage": "main",
+   "seq": 134,
+   "title": "每间播放 5 至 86400 秒",
+   "type": "form",
+   "opts": [
+    "播放秒数=60",
+    "确认"
+   ]
+  },
+  {
+   "id": "ui.tv.queue-item",
+   "stage": "main",
+   "seq": 135,
+   "title": "小北的厨房 · 房间操作",
+   "type": "drawer",
+   "opts": [
+    "切换直播间",
+    "开始轮播",
+    "定时打开",
+    "上移",
+    "下移",
+    "移出队列"
+   ]
+  },
+  {
+   "id": "ui.tv.timer",
+   "stage": "main",
+   "seq": 136,
+   "title": "定时关闭",
+   "type": "choice",
+   "opts": [
+    "未开启",
+    "15分钟",
+    "30分钟",
+    "45分钟",
+    "60分钟",
+    "90分钟",
+    "自定义时长"
+   ]
+  },
+  {
+   "id": "ui.tv.timer-number",
+   "stage": "main",
+   "seq": 137,
+   "title": "定时关闭 · 1 分钟至 365 天",
+   "type": "form",
+   "opts": [
+    "分钟数=45",
+    "确认"
+   ]
+  },
+  {
+   "id": "ui.tv.rewind",
+   "stage": "main",
+   "seq": 138,
+   "title": "缓存回看 · 已缓存 1:40",
+   "type": "choice",
+   "opts": [
+    "后退30秒",
+    "后退1分钟",
+    "缓存起点",
+    "自定义位置",
+    "返回直播"
+   ]
+  },
+  {
+   "id": "ui.tv.rewind-position",
+   "stage": "main",
+   "seq": 139,
+   "title": "从缓存起点定位 · 0 至 100 秒",
+   "type": "form",
+   "opts": [
+    "位置秒数=40",
+    "跳转"
+   ]
+  },
+  {
+   "id": "ui.tv.queue",
+   "stage": "main",
+   "seq": 140,
+   "title": "房间列表",
+   "type": "drawer",
+   "opts": [
+    "添加当前房间",
+    "批量选择",
+    "开始轮播",
+    "定时打开",
+    "山野阿澈",
+    "小北的厨房"
+   ]
+  },
+  {
+   "id": "ui.tv.queue",
+   "stage": "scroll1",
+   "seq": 141,
+   "title": "房间列表 · 已保存",
+   "type": "drawer",
+   "opts": [
+    "16·海岸日记",
+    "17·画室笔记",
+    "18·小北的厨房",
+    "19·山野阿澈",
+    "20·街头音乐"
+   ]
+  },
+  {
+   "id": "ui.tv.quality",
+   "stage": "main",
+   "seq": 142,
+   "title": "本房间画质",
+   "type": "choice",
+   "opts": [
+    "原画1080P60",
+    "超清1080P",
+    "高清720P",
+    "流畅",
+    "恢复全局默认"
+   ]
+  },
+  {
+   "id": "ui.tv.line",
+   "stage": "main",
+   "seq": 143,
+   "title": "本房间线路",
+   "type": "choice",
+   "opts": [
+    "线路1",
+    "线路2",
+    "线路3",
+    "恢复自动选择"
+   ]
+  },
+  {
+   "id": "ui.tv.gain",
+   "stage": "main",
+   "seq": 144,
+   "title": "本房间音量增益",
+   "type": "dialog",
+   "opts": [
+    "音量增益=0dB",
+    "恢复全局默认",
+    "完成"
+   ]
+  },
+  {
+   "id": "ui.tv.area",
+   "stage": "main",
+   "seq": 145,
+   "title": "户外生活 · 斗鱼",
+   "type": "dialog",
+   "opts": [
+    "打开分区",
+    "修改本地名称",
+    "取消关注"
+   ]
+  },
+  {
+   "id": "ui.tv.area-delete",
+   "stage": "main",
+   "seq": 146,
+   "title": "取消关注分区「户外生活」？",
+   "type": "confirm",
+   "opts": [
+    "保留",
+    "取消关注"
+   ]
+  },
+  {
+   "id": "ui.tv.batch",
+   "stage": "main",
+   "seq": 147,
+   "title": "批量选择直播间",
+   "type": "batch",
+   "opts": [
+    "关注",
+    "历史",
+    "筛选",
+    "全选",
+    "反选",
+    "确认"
+   ]
+  },
+  {
+   "id": "ui.tv.batch",
+   "stage": "scroll1",
+   "seq": 148,
+   "title": "批量选择 · 后续房间",
+   "type": "batch",
+   "opts": [
+    "关注",
+    "历史",
+    "筛选",
+    "全选",
+    "反选",
+    "确认"
+   ]
+  },
+  {
+   "id": "ui.tv.one",
+   "stage": "main",
+   "seq": 149,
+   "title": "选择直播间",
+   "type": "one",
+   "opts": [
+    "关注",
+    "历史",
+    "筛选"
+   ]
+  },
+  {
+   "id": "ui.tv.one",
+   "stage": "scroll1",
+   "seq": 150,
+   "title": "选择直播间 · 后续房间",
+   "type": "one",
+   "opts": [
+    "关注",
+    "历史",
+    "筛选"
+   ]
+  },
+  {
+   "id": "ui.tv.picker-key",
+   "stage": "main",
+   "seq": 151,
+   "title": "筛选直播间",
+   "type": "form",
+   "opts": [
+    "关键词=主播、标题或房间号",
+    "筛选"
+   ]
+  },
+  {
+   "id": "ui.tv.picker-source",
+   "stage": "main",
+   "seq": 152,
+   "title": "来源列表",
+   "type": "choice",
+   "opts": [
+    "关注",
+    "历史",
+    "当前分区"
+   ]
+  },
+  {
+   "id": "ui.tv.picker-select",
+   "stage": "main",
+   "seq": 153,
+   "title": "当前筛选结果",
+   "type": "dialog",
+   "opts": [
+    "全选",
+    "反选"
+   ]
+  },
+  {
+   "id": "ui.tv.custom",
+   "stage": "main",
+   "seq": 154,
+   "title": "补充分区",
+   "type": "form",
+   "opts": [
+    "分区关键词=输入分区名称",
+    "查找",
+    "关闭"
+   ]
+  },
+  {
+   "id": "ui.tv.related",
+   "stage": "main",
+   "seq": 155,
+   "title": "山野阿澈 · 关联房间",
+   "type": "dialog",
+   "opts": [
+    "输入房间链接",
+    "从关注选择",
+    "从历史选择",
+    "合并关联组",
+    "解除关联"
+   ]
+  },
+  {
+   "id": "ui.tv.relate-merge",
+   "stage": "main",
+   "seq": 156,
+   "title": "合并两个关联组，共 4 个房间？",
+   "type": "confirm",
+   "opts": [
+    "取消",
+    "合并关联"
+   ]
+  },
+  {
+   "id": "ui.tv.relate-delete",
+   "stage": "main",
+   "seq": 157,
+   "title": "将「山野阿澈」移出关联组？",
+   "type": "confirm",
+   "opts": [
+    "取消",
+    "解除关联"
+   ]
+  },
+  {
+   "id": "ui.tv.appointment",
+   "stage": "main",
+   "seq": 158,
+   "title": "定时打开方式",
+   "type": "choice",
+   "opts": [
+    "每天",
+    "倒计时"
+   ]
+  },
+  {
+   "id": "ui.tv.appointment-time",
+   "stage": "main",
+   "seq": 159,
+   "title": "每天定时打开",
+   "type": "form",
+   "opts": [
+    "每天时间=08:00",
+    "保存"
+   ]
+  },
+  {
+   "id": "ui.tv.edit-time-type",
+   "stage": "main",
+   "seq": 160,
+   "title": "修改定时类型",
+   "type": "choice",
+   "opts": [
+    "每天",
+    "倒计时"
+   ]
+  },
+  {
+   "id": "ui.tv.edit-time",
+   "stage": "main",
+   "seq": 161,
+   "title": "修改打开时间",
+   "type": "form",
+   "opts": [
+    "每天时间=19:30",
+    "保存"
+   ]
+  },
+  {
+   "id": "ui.tv.appointment-actions",
+   "stage": "main",
+   "seq": 162,
+   "title": "每天 19:30 · 已启用",
+   "type": "dialog",
+   "opts": [
+    "修改时间",
+    "暂停任务",
+    "取消定时"
+   ]
+  },
+  {
+   "id": "ui.tv.appointment-cancel",
+   "stage": "main",
+   "seq": 163,
+   "title": "取消每天 19:30 的定时任务？",
+   "type": "confirm",
+   "opts": [
+    "保留",
+    "取消定时"
+   ]
+  },
+  {
+   "id": "ui.tv.automation",
+   "stage": "main",
+   "seq": 164,
+   "title": "直播间预设",
+   "type": "dialog",
+   "opts": [
+    "定时打开",
+    "开播时打开",
+    "添加直播间",
+    "按标签预设",
+    "批量操作"
+   ]
+  },
+  {
+   "id": "ui.tv.automation-tags",
+   "stage": "main",
+   "seq": 165,
+   "title": "按标签预设",
+   "type": "choice",
+   "opts": [
+    "户外·18间",
+    "音乐·12间",
+    "旅行·5间"
+   ]
+  },
+  {
+   "id": "ui.tv.automation-actions",
+   "stage": "main",
+   "seq": 166,
+   "title": "户外 · 开播时打开",
+   "type": "dialog",
+   "opts": [
+    "暂停预设",
+    "删除预设"
+   ]
+  },
+  {
+   "id": "ui.tv.automation-remove",
+   "stage": "main",
+   "seq": 167,
+   "title": "删除「户外」的开播规则？",
+   "type": "confirm",
+   "opts": [
+    "保留",
+    "删除规则"
+   ]
+  },
+  {
+   "id": "ui.tv.automation-batch",
+   "stage": "main",
+   "seq": 168,
+   "title": "批量管理预设",
+   "type": "batch",
+   "opts": [
+    "筛选",
+    "全选",
+    "反选",
+    "暂停预设",
+    "启用预设",
+    "取消所选"
+   ]
+  },
+  {
+   "id": "ui.tv.automation-filter",
+   "stage": "main",
+   "seq": 169,
+   "title": "筛选预设目标",
+   "type": "form",
+   "opts": [
+    "关键词=主播、标题或房间号",
+    "确认"
+   ]
+  },
+  {
+   "id": "ui.tv.automation-targets",
+   "stage": "main",
+   "seq": 170,
+   "title": "修改目标集合",
+   "type": "batch",
+   "opts": [
+    "筛选",
+    "全选",
+    "反选",
+    "确认"
+   ]
+  },
+  {
+   "id": "ui.tv.automation-cancel",
+   "stage": "main",
+   "seq": 171,
+   "title": "取消选中的 2 条预设？",
+   "type": "confirm",
+   "opts": [
+    "保留",
+    "取消预设"
+   ]
+  },
+  {
+   "id": "ui.tv.room-card",
+   "stage": "main",
+   "seq": 172,
+   "title": "山野阿澈 · 斗鱼",
+   "type": "dialog",
+   "opts": [
+    "设置标签",
+    "定时打开",
+    "开播提醒",
+    "加入房间列表",
+    "查看回放",
+    "房间备注",
+    "取消关注"
+   ]
+  },
+  {
+   "id": "ui.tv.alert",
+   "stage": "main",
+   "seq": 173,
+   "title": "开播提醒只保留选中主播？",
+   "type": "confirm",
+   "opts": [
+    "保留全部",
+    "仅提醒选中"
+   ]
+  },
+  {
+   "id": "ui.tv.unfollow",
+   "stage": "main",
+   "seq": 174,
+   "title": "取消关注「斗鱼 · 山野阿澈」？",
+   "type": "confirm",
+   "opts": [
+    "保留",
+    "取消关注"
+   ]
+  },
+  {
+   "id": "ui.tv.tags",
+   "stage": "main",
+   "seq": 175,
+   "title": "山野阿澈 · 设置标签",
+   "type": "check",
+   "opts": [
+    "户外",
+    "音乐",
+    "旅行",
+    "赛事",
+    "新建标签",
+    "保存"
+   ]
+  },
+  {
+   "id": "ui.tv.tag-add",
+   "stage": "main",
+   "seq": 176,
+   "title": "新建标签 · 最多 15 字",
+   "type": "form",
+   "opts": [
+    "标签名称=输入新名称",
+    "保存"
+   ]
+  },
+  {
+   "id": "ui.tv.room-notes",
+   "stage": "main",
+   "seq": 177,
+   "title": "山野阿澈 · 本地备注",
+   "type": "form",
+   "opts": [
+    "备注内容=常看的户外直播",
+    "清空备注",
+    "保存"
+   ]
+  },
+  {
+   "id": "ui.tv.batch-follow",
+   "stage": "main",
+   "seq": 178,
+   "title": "批量关注",
+   "type": "dialog",
+   "opts": [
+    "选择本页房间",
+    "导入关注",
+    "导出关注"
+   ]
+  },
+  {
+   "id": "ui.tv.room-sort",
+   "stage": "main",
+   "seq": 179,
+   "title": "当前列表排序",
+   "type": "choice",
+   "opts": [
+    "默认顺序",
+    "经常观看",
+    "直播平台",
+    "最近关注",
+    "主播名A→Z",
+    "主播名Z→A"
+   ]
+  },
+  {
+   "id": "ui.tv.room-order",
+   "stage": "main",
+   "seq": 180,
+   "title": "手动排列直播间",
+   "type": "order",
+   "opts": [
+    "山野阿澈",
+    "小北的厨房",
+    "海岸日记",
+    "画室笔记",
+    "街头音乐",
+    "保存顺序"
+   ]
+  },
+  {
+   "id": "ui.tv.scope",
+   "stage": "main",
+   "seq": 181,
+   "title": "搜索范围",
+   "type": "check",
+   "opts": [
+    "全部平台",
+    "哔哩哔哩",
+    "斗鱼",
+    "虎牙",
+    "抖音",
+    "快手",
+    "保存"
+   ]
+  },
+  {
+   "id": "ui.tv.journal",
+   "stage": "main",
+   "seq": 182,
+   "title": "山野阿澈 · 未开启本地观看记录",
+   "type": "state",
+   "opts": [
+    "关闭"
+   ]
+  },
+  {
+   "id": "ui.tv.add-queue",
+   "stage": "main",
+   "seq": 183,
+   "title": "添加到房间列表",
+   "type": "form",
+   "opts": [
+    "房间链接或分享码=输入分享内容",
+    "批量选择",
+    "添加"
+   ]
+  },
+  {
+   "id": "ui.tv.list-choice",
+   "stage": "main",
+   "seq": 184,
+   "title": "整理列表",
+   "type": "choice",
+   "opts": [
+    "默认顺序",
+    "直播平台",
+    "主播名A→Z",
+    "主播名Z→A",
+    "筛选与整理"
+   ]
+  },
+  {
+   "id": "ui.tv.follow-tags",
+   "stage": "main",
+   "seq": 185,
+   "title": "关注 2 个房间并加入「户外」？",
+   "type": "confirm",
+   "opts": [
+    "取消",
+    "关注并加入"
+   ]
+  },
+  {
+   "id": "ui.tv.order-shared",
+   "stage": "main",
+   "seq": 186,
+   "title": "保存所选顺序",
+   "type": "order",
+   "opts": [
+    "海岸日记",
+    "山野阿澈",
+    "游戏时光",
+    "音乐现场",
+    "保存顺序"
+   ]
+  },
+  {
+   "id": "ui.tv.text",
+   "stage": "main",
+   "seq": 187,
+   "title": "新建标签",
+   "type": "form",
+   "opts": [
+    "标签名称=填写标签名称",
+    "保存"
+   ]
+  },
+  {
+   "id": "ui.tv.tags-list",
+   "stage": "main",
+   "seq": 188,
+   "title": "优先标签",
+   "type": "check",
+   "opts": [
+    "户外",
+    "音乐",
+    "旅行",
+    "新建标签",
+    "清空选择",
+    "保存"
+   ]
+  },
+  {
+   "id": "ui.tv.switch",
+   "stage": "main",
+   "seq": 189,
+   "title": "换台偏好",
+   "type": "dialog",
+   "opts": [
+    "优先关键词",
+    "优先标签",
+    "次选关键词",
+    "次选标签",
+    "恢复默认",
+    "保存"
+   ]
+  },
+  {
+   "id": "ui.tv.video-login",
+   "stage": "main",
+   "seq": 190,
+   "title": "登录哔哩哔哩后查看视频和音乐",
+   "type": "state",
+   "opts": [
+    "前往登录",
+    "返回"
+   ]
+  },
+  {
+   "id": "ui.tv.video-dynamics",
+   "stage": "main",
+   "seq": 191,
+   "title": "关注动态",
+   "type": "video",
+   "opts": [
+    "动态",
+    "推荐",
+    "热门",
+    "刷新"
+   ]
+  },
+  {
+   "id": "ui.tv.video-recommended",
+   "stage": "main",
+   "seq": 192,
+   "title": "推荐视频",
+   "type": "video",
+   "opts": [
+    "推荐",
+    "动态",
+    "热门",
+    "换一批"
+   ]
+  },
+  {
+   "id": "ui.tv.video-popular",
+   "stage": "main",
+   "seq": 193,
+   "title": "热门视频",
+   "type": "video",
+   "opts": [
+    "热门",
+    "动态",
+    "推荐",
+    "刷新"
+   ]
+  },
+  {
+   "id": "ui.tv.video-following",
+   "stage": "main",
+   "seq": 194,
+   "title": "我关注的创作者",
+   "type": "people",
+   "opts": [
+    "全部",
+    "最近更新"
+   ]
+  },
+  {
+   "id": "ui.tv.video-later",
+   "stage": "main",
+   "seq": 195,
+   "title": "稍后再看",
+   "type": "video",
+   "opts": [
+    "全部",
+    "未看完",
+    "移出列表"
+   ]
+  },
+  {
+   "id": "ui.tv.video-folders",
+   "stage": "main",
+   "seq": 196,
+   "title": "我的收藏夹",
+   "type": "folders",
+   "opts": [
+    "全部收藏",
+    "最近更新"
+   ]
+  },
+  {
+   "id": "ui.tv.video-history",
+   "stage": "main",
+   "seq": 197,
+   "title": "视频历史",
+   "type": "history",
+   "opts": [
+    "最近观看",
+    "删除记录"
+   ]
+  },
+  {
+   "id": "ui.tv.anime",
+   "stage": "main",
+   "seq": 198,
+   "title": "我的追番",
+   "type": "cinema",
+   "opts": [
+    "最近更新",
+    "继续观看",
+    "取消追番"
+   ]
+  },
+  {
+   "id": "ui.tv.series",
+   "stage": "main",
+   "seq": 199,
+   "title": "我的追剧",
+   "type": "cinema",
+   "opts": [
+    "最近更新",
+    "已完结",
+    "正在追"
+   ]
+  },
+  {
+   "id": "ui.tv.video-detail",
+   "stage": "main",
+   "seq": 200,
+   "title": "雪山之巅 · 旅行纪录片",
+   "type": "detail",
+   "opts": [
+    "播放",
+    "点赞",
+    "投币",
+    "收藏",
+    "稍后再看",
+    "评论",
+    "创作者空间"
+   ]
+  },
+  {
+   "id": "ui.tv.video-detail",
+   "stage": "scroll1",
+   "seq": 201,
+   "title": "雪山之巅 · 相关视频",
+   "type": "detail",
+   "opts": [
+    "播放",
+    "选集",
+    "收藏",
+    "评论"
+   ]
+  },
+  {
+   "id": "ui.tv.video-favorite",
+   "stage": "main",
+   "seq": 202,
+   "title": "收藏到",
+   "type": "choice",
+   "opts": [
+    "稍后欣赏",
+    "户外纪录片",
+    "音乐现场",
+    "移出收藏"
+   ]
+  },
+  {
+   "id": "ui.tv.video-season",
+   "stage": "main",
+   "seq": 203,
+   "title": "穿越山海 · 第一季",
+   "type": "episodes",
+   "opts": [
+    "继续播放",
+    "追番",
+    "评分·9.2"
+   ]
+  },
+  {
+   "id": "ui.tv.video-season",
+   "stage": "scroll1",
+   "seq": 204,
+   "title": "穿越山海 · 第 19 至 36 集",
+   "type": "episodes",
+   "opts": [
+    "继续播放",
+    "追番"
+   ]
+  },
+  {
+   "id": "ui.tv.unfollow-season",
+   "stage": "main",
+   "seq": 205,
+   "title": "不再追《穿越山海》？",
+   "type": "confirm",
+   "opts": [
+    "保留",
+    "取消追番"
+   ]
+  },
+  {
+   "id": "ui.tv.video-space",
+   "stage": "main",
+   "seq": 206,
+   "title": "山野阿澈 · 12.6 万粉丝",
+   "type": "creator",
+   "opts": [
+    "已关注",
+    "最新发布",
+    "作品排序"
+   ]
+  },
+  {
+   "id": "ui.tv.video-space",
+   "stage": "scroll1",
+   "seq": 207,
+   "title": "山野阿澈 · 更多作品",
+   "type": "creator",
+   "opts": [
+    "已关注",
+    "最新发布",
+    "作品排序"
+   ]
+  },
+  {
+   "id": "ui.tv.unfollow-creator",
+   "stage": "main",
+   "seq": 208,
+   "title": "取消关注创作者「山野阿澈」？",
+   "type": "confirm",
+   "opts": [
+    "保留",
+    "取消关注"
+   ]
+  },
+  {
+   "id": "ui.tv.video-order",
+   "stage": "main",
+   "seq": 209,
+   "title": "作品排序",
+   "type": "choice",
+   "opts": [
+    "最新发布",
+    "最多播放",
+    "最多收藏"
+   ]
+  },
+  {
+   "id": "ui.tv.video-folder",
+   "stage": "main",
+   "seq": 210,
+   "title": "稍后欣赏 · 26 个视频",
+   "type": "video",
+   "opts": [
+    "全部播放",
+    "按收藏时间排序"
+   ]
+  },
+  {
+   "id": "ui.tv.video-folder",
+   "stage": "scroll1",
+   "seq": 211,
+   "title": "稍后欣赏 · 第 21 至 26 个",
+   "type": "video",
+   "opts": [
+    "全部播放",
+    "按收藏时间排序"
+   ]
+  },
+  {
+   "id": "ui.tv.video-player",
+   "stage": "main",
+   "seq": 212,
+   "title": "雪山之巅 · 第 1 段",
+   "type": "play",
+   "opts": [
+    "上一段",
+    "暂停",
+    "下一段",
+    "画质",
+    "倍速",
+    "弹幕",
+    "弹幕设置",
+    "评论",
+    "选集"
+   ]
+  },
+  {
+   "id": "ui.tv.video-quality",
+   "stage": "main",
+   "seq": 213,
+   "title": "视频画质",
+   "type": "choice",
+   "opts": [
+    "720P高清",
+    "480P流畅",
+    "1080P·需登录",
+    "4K·需会员"
+   ]
+  },
+  {
+   "id": "ui.tv.video-parts",
+   "stage": "main",
+   "seq": 214,
+   "title": "选集 · 正在播放第 1 段",
+   "type": "drawer",
+   "opts": [
+    "第1段·启程=播放中",
+    "第2段·前行",
+    "第3段·营地"
+   ]
+  },
+  {
+   "id": "ui.tv.video-comments",
+   "stage": "main",
+   "seq": 215,
+   "title": "视频评论",
+   "type": "comments",
+   "opts": [
+    "热门",
+    "最新",
+    "加载更多"
+   ]
+  },
+  {
+   "id": "ui.tv.video-actions",
+   "stage": "main",
+   "seq": 216,
+   "title": "雪山之巅 · 视频操作",
+   "type": "dialog",
+   "opts": [
+    "稍后再看",
+    "创作者空间",
+    "删除记录"
+   ]
+  },
+  {
+   "id": "ui.tv.video-confirm",
+   "stage": "main",
+   "seq": 217,
+   "title": "从播放历史移除《雪山之巅》？",
+   "type": "confirm",
+   "opts": [
+    "取消",
+    "移除记录"
+   ]
+  },
+  {
+   "id": "ui.tv.music-album",
+   "stage": "main",
+   "seq": 218,
+   "title": "海岸之声 · 专辑",
+   "type": "tracks",
+   "opts": [
+    "播放全部",
+    "收藏专辑",
+    "加入歌单",
+    "作者主页"
+   ]
+  },
+  {
+   "id": "ui.tv.music-author",
+   "stage": "main",
+   "seq": 219,
+   "title": "音乐人 · 北辰",
+   "type": "tracks",
+   "opts": [
+    "已关注",
+    "最新投稿",
+    "播放全部"
+   ]
+  },
+  {
+   "id": "ui.tv.music-list",
+   "stage": "main",
+   "seq": 220,
+   "title": "收藏的歌单 · 6 首",
+   "type": "tracks",
+   "opts": [
+    "播放全部",
+    "重命名",
+    "同步",
+    "删除歌单"
+   ]
+  },
+  {
+   "id": "ui.tv.music-rename",
+   "stage": "main",
+   "seq": 221,
+   "title": "重命名歌单",
+   "type": "form",
+   "opts": [
+    "歌单名称=收藏的歌单",
+    "保存"
+   ]
+  },
+  {
+   "id": "ui.tv.music-delete",
+   "stage": "main",
+   "seq": 222,
+   "title": "删除「收藏的歌单」？",
+   "type": "confirm",
+   "opts": [
+    "取消",
+    "删除歌单"
+   ]
+  },
+  {
+   "id": "ui.tv.music-add",
+   "stage": "main",
+   "seq": 223,
+   "title": "新建歌单",
+   "type": "form",
+   "opts": [
+    "歌单名称=输入歌单名称",
+    "创建"
+   ]
+  },
+  {
+   "id": "ui.tv.music-daily",
+   "stage": "main",
+   "seq": 224,
+   "title": "每日音乐推荐",
+   "type": "tracks",
+   "opts": [
+    "播放全部",
+    "选择推荐来源",
+    "刷新"
+   ]
+  },
+  {
+   "id": "ui.tv.music-dynamics",
+   "stage": "main",
+   "seq": 225,
+   "title": "音乐动态",
+   "type": "albums",
+   "opts": [
+    "最新发布",
+    "关注的音乐人"
+   ]
+  },
+  {
+   "id": "ui.tv.music-ranking",
+   "stage": "main",
+   "seq": 226,
+   "title": "音乐排行榜",
+   "type": "tracks",
+   "opts": [
+    "本周排行",
+    "最新入榜",
+    "播放全部"
+   ]
+  },
+  {
+   "id": "ui.tv.music-source",
+   "stage": "main",
+   "seq": 227,
+   "title": "选择每日推荐来源",
+   "type": "choice",
+   "opts": [
+    "稍后欣赏",
+    "音乐现场",
+    "收藏的歌单"
+   ]
+  },
+  {
+   "id": "ui.tv.music-artists",
+   "stage": "main",
+   "seq": 228,
+   "title": "关注的音乐人",
+   "type": "people",
+   "opts": [
+    "最新关注",
+    "最近更新"
+   ]
+  },
+  {
+   "id": "ui.tv.music-follow",
+   "stage": "main",
+   "seq": 229,
+   "title": "哔哩哔哩关注",
+   "type": "people",
+   "opts": [
+    "全部",
+    "近期投稿"
+   ]
+  },
+  {
+   "id": "ui.tv.music-recent",
+   "stage": "main",
+   "seq": 230,
+   "title": "最近播放",
+   "type": "tracks",
+   "opts": [
+    "播放全部",
+    "清空最近播放"
+   ]
+  },
+  {
+   "id": "ui.tv.music-clear",
+   "stage": "main",
+   "seq": 231,
+   "title": "清空本机的最近播放记录？",
+   "type": "confirm",
+   "opts": [
+    "取消",
+    "清空最近播放"
+   ]
+  },
+  {
+   "id": "ui.tv.music-cloud",
+   "stage": "main",
+   "seq": 232,
+   "title": "云端音乐记录",
+   "type": "tracks",
+   "opts": [
+    "刷新",
+    "删除记录"
+   ]
+  },
+  {
+   "id": "ui.tv.music-import",
+   "stage": "main",
+   "seq": 233,
+   "title": "导入外部歌单",
+   "type": "dialog",
+   "opts": [
+    "网易云",
+    "酷狗",
+    "QQ音乐",
+    "输入歌单链接"
+   ]
+  },
+  {
+   "id": "ui.tv.music-import",
+   "stage": "scroll1",
+   "seq": 234,
+   "title": "已识别 4 首 · 跳过 1 首",
+   "type": "batch",
+   "opts": [
+    "全选",
+    "反选",
+    "确认导入"
+   ]
+  },
+  {
+   "id": "ui.tv.music-import-url",
+   "stage": "main",
+   "seq": 235,
+   "title": "输入外部歌单",
+   "type": "form",
+   "opts": [
+    "歌单链接或编号=粘贴分享内容",
+    "手机输入",
+    "识别歌单"
+   ]
+  },
+  {
+   "id": "ui.tv.music-mode",
+   "stage": "main",
+   "seq": 236,
+   "title": "音乐播放模式",
+   "type": "choice",
+   "opts": [
+    "列表循环",
+    "单曲循环",
+    "随机播放"
+   ]
+  },
+  {
+   "id": "ui.tv.song",
+   "stage": "main",
+   "seq": 237,
+   "title": "夏日海岸 · 歌曲操作",
+   "type": "dialog",
+   "opts": [
+    "下一首播放",
+    "加入播放队列",
+    "喜欢",
+    "加入歌单",
+    "创作者空间"
+   ]
+  },
+  {
+   "id": "ui.tv.music-save",
+   "stage": "main",
+   "seq": 238,
+   "title": "加入歌单",
+   "type": "dialog",
+   "opts": [
+    "新建歌单并加入",
+    "喜欢的音乐=已收录",
+    "收藏的歌单",
+    "晚间曲目"
+   ]
+  },
+  {
+   "id": "ui.tv.music-mini",
+   "stage": "main",
+   "seq": 239,
+   "title": "我的歌单",
+   "type": "mini",
+   "opts": [
+    "新建歌单",
+    "导入歌单",
+    "同步收藏夹"
+   ]
+  },
+  {
+   "id": "ui.tv.music-player",
+   "stage": "main",
+   "seq": 240,
+   "title": "夏日海岸 · 北辰",
+   "type": "songplayer",
+   "opts": [
+    "上一首",
+    "暂停",
+    "下一首",
+    "播放模式",
+    "歌词",
+    "音质",
+    "喜欢",
+    "播放队列"
+   ]
+  },
+  {
+   "id": "ui.tv.music-quality",
+   "stage": "main",
+   "seq": 241,
+   "title": "音乐音质",
+   "type": "choice",
+   "opts": [
+    "标准",
+    "无损·需音源支持"
+   ]
+  },
+  {
+   "id": "ui.tv.music-queue",
+   "stage": "main",
+   "seq": 242,
+   "title": "播放队列 · 6 首",
+   "type": "drawer",
+   "opts": [
+    "夏日海岸=播放中",
+    "云朵的形状=04:12",
+    "沿河慢行=03:48",
+    "在路上=03:16",
+    "城市晚风=04:08",
+    "入夜=03:51"
+   ]
+  },
+  {
+   "id": "ui.tv.playback-state",
+   "stage": "main",
+   "seq": 243,
+   "title": "主播暂未开播",
+   "type": "play",
+   "opts": [
+    "刷新",
+    "换台"
+   ]
+  },
+  {
+   "id": "ui.tv.channel",
+   "stage": "main",
+   "seq": 244,
+   "title": "山野阿澈 · 斗鱼 · 2 / 22",
+   "type": "play",
+   "opts": []
+  },
+  {
+   "id": "ui.tv.controls",
+   "stage": "main",
+   "seq": 245,
+   "title": "山野阿澈 · 斗鱼",
+   "type": "play",
+   "opts": [
+    "原画1080P60",
+    "线路1",
+    "弹幕",
+    "关注",
+    "房间列表",
+    "更多设置"
+   ]
+  },
+  {
+   "id": "ui.tv.room-list",
+   "stage": "main",
+   "seq": 246,
+   "title": "房间列表 · 22 间",
+   "type": "drawer",
+   "opts": [
+    "01·小北的厨房",
+    "02·山野阿澈=播放中",
+    "03·海岸日记",
+    "04·音乐现场",
+    "05·画室笔记",
+    "06·街头摄影"
+   ]
+  },
+  {
+   "id": "ui.tv.room-list",
+   "stage": "scroll1",
+   "seq": 247,
+   "title": "房间列表 · 22 间",
+   "type": "drawer",
+   "opts": [
+    "17·水岸",
+    "18·古镇",
+    "19·山居",
+    "20·旅程",
+    "21·街边小店",
+    "22·雪山之巅"
+   ]
+  },
+  {
+   "id": "ui.tv.area-name",
+   "stage": "main",
+   "seq": 248,
+   "title": "修改分区名 · 仅本机",
+   "type": "form",
+   "opts": [
+    "本地名称=户外生活",
+    "保存"
+   ]
+  },
+  {
+   "id": "ui.tv.custom-limit",
+   "stage": "main",
+   "seq": 249,
+   "title": "自定义历史保留数量",
+   "type": "form",
+   "opts": [
+    "保留数量=50",
+    "确认"
+   ]
+  },
+  {
+   "id": "ui.tv.keyboard",
+   "stage": "main",
+   "seq": 250,
+   "title": "输入内容",
+   "type": "form",
+   "opts": [
+    "文本=请输入内容",
+    "确认",
+    "取消"
+   ]
+  },
+  {
+   "id": "ui.tv.screenshot",
+   "stage": "main",
+   "seq": 251,
+   "title": "截图已保存",
+   "type": "play",
+   "opts": []
+  },
+  {
+   "id": "detail.tvLoad",
+   "stage": "main",
+   "seq": 252,
+   "title": "正在加载热门直播",
+   "type": "skeleton",
+   "opts": [
+    "全部平台",
+    "哔哩哔哩",
+    "斗鱼",
+    "虎牙"
+   ]
+  },
+  {
+   "id": "detail.tvEmpty",
+   "stage": "main",
+   "seq": 253,
+   "title": "还没有关注的主播",
+   "type": "state",
+   "opts": [
+    "搜索",
+    "返回"
+   ]
+  },
+  {
+   "id": "detail.tvLong",
+   "stage": "main",
+   "seq": 254,
+   "title": "关注",
+   "type": "long",
+   "opts": [
+    "全部",
+    "直播中",
+    "未开播"
+   ]
+  },
+  {
+   "id": "detail.tvEdge",
+   "stage": "main",
+   "seq": 255,
+   "title": "分区直播",
+   "type": "edge",
+   "opts": [
+    "全部平台",
+    "斗鱼",
+    "虎牙"
+   ]
+  },
+  {
+   "id": "detail.tvReturn",
+   "stage": "main",
+   "seq": 256,
+   "title": "播放与录制",
+   "type": "settings",
+   "opts": [
+    "首选画质=原画",
+    "画面比例=自动",
+    "音量增益=100%",
+    "录制设置",
+    "缓存回看"
+   ]
+  },
+  {
+   "id": "detail.tvProxy",
+   "stage": "main",
+   "seq": 257,
+   "title": "网络与代理",
+   "type": "proxy",
+   "opts": [
+    "启用代理=关",
+    "网络设置",
+    "返回"
+   ]
+  },
+  {
+   "id": "detail.tvLine",
+   "stage": "main",
+   "seq": 258,
+   "title": "当前只有一种画质",
+   "type": "choice",
+   "opts": [
+    "原画1080P60",
+    "返回直播"
+   ]
+  },
+  {
+   "id": "detail.tvPair",
+   "stage": "main",
+   "seq": 259,
+   "title": "手机连接已断开",
+   "type": "state",
+   "opts": [
+    "重新配对",
+    "手动输入",
+    "返回"
+   ]
+  },
+  {
+   "id": "detail.tvMotion",
+   "stage": "main",
+   "seq": 260,
+   "title": "背景视频已暂停",
+   "type": "wall",
+   "opts": [
+    "正在播放直播",
+    "返回直播",
+    "显示参数"
+   ]
+  },
+  {
+   "id": "detail.tvRestore",
+   "stage": "main",
+   "seq": 261,
+   "title": "界面模式",
+   "type": "choice",
+   "opts": [
+    "自动",
+    "电视模式",
+    "手机模式"
+   ]
+  },
+  {
+   "id": "detail.tvLogs",
+   "stage": "main",
+   "seq": 262,
+   "title": "诊断日志 · 连接已失效",
+   "type": "qr",
+   "opts": [
+    "重新生成后可从同一网络的手机查看，返回会结束分享"
+   ]
+  },
+  {
+   "id": "detail.tvDual",
+   "stage": "main",
+   "seq": 263,
+   "title": "双画面",
+   "type": "duo",
+   "opts": [
+    "切换声音",
+    "画面设置",
+    "退出全屏"
+   ]
+  },
+  {
+   "id": "detail.tvUpdate",
+   "stage": "main",
+   "seq": 264,
+   "title": "有新版本可用",
+   "type": "confirm",
+   "opts": [
+    "稍后",
+    "版本说明",
+    "下载更新"
+   ]
+  }
+ ],
+ "qr": [
+  "11111110100011110111101111111",
+  "10000010100101001100101000001",
+  "10111010011000001010101011101",
+  "10111010111000110100101011101",
+  "10111010001000101101001011101",
+  "10000010011001011011101000001",
+  "11111110101010101010101111111",
+  "00000000110110011110000000000",
+  "10110111001011010111001001011",
+  "11011001100001110001111111011",
+  "10100111001001001010110001110",
+  "11001001111010001010001100000",
+  "01100011111010110110100100010",
+  "00011000110000101101001001011",
+  "01101010010011011001000001011",
+  "00101100001000101010000111000",
+  "00001110110100111010010010010",
+  "01010101110100101101100101110",
+  "10101110111001111100001101000",
+  "00010000111011100110111101100",
+  "01001111100101101111111110101",
+  "00000000101110011110100011000",
+  "11111110110110110011101010010",
+  "10000010110111110001100010000",
+  "10111010001010000100111110101",
+  "10111010101100000001100001110",
+  "10111010101001100010100100001",
+  "10000010010110010010110010010",
+  "11111110101010011010100100010"
+ ],
+ "notice": "纯粹直播是开源免费的直播聚合软件，只用于学习和个人观看。\n直播内容来自各平台，版权归平台和主播所有。请遵守各平台的用户协议和当地法律法规。\n软件不收集你的个人信息。关注、观看记录和设置都只保存在这台设备上。"
+}

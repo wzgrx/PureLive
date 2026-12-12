@@ -1,0 +1,37 @@
+# PureLive · Astra 6.3 Max
+
+这个分支从[空根提交](https://github.com/wzgrx/PureLive/commit/a7dd8f47384b543c7156558401f1054df7a06209)开始，包含 **PureLive Studio 编辑器**和[独立 Flutter 界面组件包](native/astra_ui/)。设计参考固定在 [Neon 6.0](https://github.com/wzgrx/PureLive/commit/9e67030e1059b07fceb4c97540c06ff318ae108e)。
+
+## 打开编辑器
+
+在仓库根目录使用 Python 3.10 或更高版本运行以下命令。生成过程仅使用标准库，无需启动服务器。
+
+~~~sh
+python -X utf8 design/studio/build.py
+~~~
+
+用 Edge 或 Chrome 打开 `design/PureLive-Studio.html`。在“界面”搜索“画质”或 `detail.qualityTight`，选择窄屏，点击“预览”试用按钮。“代码”可定位绘图函数、Flutter 类、关联画布和测试。修改后点击“保存项目”导出 JSON。
+
+源码版包含全部可编辑画布、脱敏示例、Flutter 代码和**交付记录**。Neon 旧代码正文、设备原图、品牌图和运行截图单独保存在本地。源码版以文字标识替代品牌图，实时图像核验与交付记录分别显示。有本地完整版时，使用[维护说明](design/STUDIO.md)中的命令恢复对比。
+
+## 审核范围
+
+[按图查代码与结论](design/board-code.csv) · [按平台与入口查进度](design/audit/review-progress.json) · [逐图观察和改动](design/studio/visual-notes.json)
+
+| 交付内容 | 本轮记录 |
+| --- | --- |
+| 入口与预设 | 1,104 个入口，35 个来源，20 种设备预设 |
+| 设计审核 | 8,893 / 8,893 张，待审 0 张。8,801 种不同的渲染结果，92 张与其他画布同画面，可分别编辑 |
+| Neon 对照 | 1,587 张不同参照，含原组件、布局和关联场景。来源范围随图标明 |
+| Flutter 输出 | 全部 8,893 张都有 Linux 宿主组件图。其中 3,373 张另有 Android 模拟器系统截图，1,078 张另有 Windows 组件图 |
+| 目标平台 | 5,410 张有对应平台预览，含 Linux 目标 959 张。其余 3,483 张仅在 Linux 上按目标尺寸渲染 |
+| 自动验证 | 增量累计 8,893 条画布用例和 79 条行为用例。逐图审阅记录独立维护 |
+
+这里交付的是界面、状态、操作回调和离线预览。生产播放器、登录、真实数据、系统权限与各端原生工程尚待接入。Apple 设备及其他仅模拟尺寸的页面仍需目标平台验收。未发布客户端版本。
+
+## 日常开发
+
+- [维护、对照与截图](design/STUDIO.md)
+- [组件使用与针对性测试](native/astra_ui/README.md)
+- [编辑器源码](design/studio/) · [模拟场景宿主](design/studio/runtime/)
+- 字体、图标和样例图片的许可与来源随 [design/assets](design/assets/) 保留。编辑器和设计证据只供开发使用。

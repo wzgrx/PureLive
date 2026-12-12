@@ -1,0 +1,73 @@
+.following .followTop,.following .followTools,.following .batchDock{flex:none;gap:0;min-width:0;padding:1px 7px;align-items:center}
+.following .followTop{min-height:52px}.following .followTabs{flex:1;gap:20px;border-bottom:none;max-width:none}
+.following .followTabs .tab{margin:0;gap:4px;min-height:46px;font-weight:620;flex:none;line-height:1.2}
+.following .laneCount{font-size:.87em;font-weight:500;font-variant-numeric:tabular-nums}
+.phone:not(.land) .following .followTabs{justify-content:space-evenly;gap:2px}
+.phone:not(.land) .following .followTop .flex{flex:none;width:0}
+.narrow .following .followTabs{font-size:13px}
+.following .followTools{padding-bottom:6px;min-height:48px}
+.following .sourceStrip{flex:1;gap:7px;padding:0 2px}
+.phone:not(.land) .following .sourceStrip .platform{padding-inline:7px}.following .sourceStrip .platform{border-radius:10px;min-height:34px;padding:6px 10px;color:var(--dim);font-size:.92em;gap:5px;background:var(--bar)}
+.following .platform.on{color:var(--brand);background:var(--soft);font-weight:650}
+.following .platform.on:after{display:none}
+.following .platform .logo{width:16px;height:16px;border-radius:4px}
+.following .followFeed{padding-bottom:var(--gap)}
+.following .followFeed.phase{display:flex;flex-direction:column}
+.following .phase.loading .cards{flex:none}
+.following .phase .empty{min-height:0;max-width:490px;align-self:center;padding:15px 18px}
+.phone:not(.land) .following:not(.selecting) .followFeed{margin-bottom:90px}
+.ios:not(.land) .following:not(.selecting) .followFeed{margin-bottom:100px}
+.following .batchDock{gap:7px;background:var(--canvas);border-top:1px solid var(--line);padding:12px var(--pad) 15px}
+.following .batchDock .btn{padding:0 12px}
+.ios .following .batchDock{padding-bottom:26px}
+.following .bulkCount{gap:7px}.following .pickedCount{font-weight:600}
+.following .followCard{cursor:pointer}
+.following .followCard.selected:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--blue);pointer-events:none}
+.following .selected .identity{background:var(--soft)}
+.following .selected .selectDot{background:white;color:#235bc6}
+.following .followCard .selectDot{top:7px;right:7px}
+.following .followCard .identity{align-items:center;gap:8px;padding:9px}
+.following .followCard .ava{width:29px;height:29px}.following .followCard .feedtitle{font-size:13.5px}
+.following .nickWindow,.following .elapsed{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.5;color:var(--sub);font-size:12px}
+.following .nickname{display:inline;white-space:nowrap}
+.prototype .following .nickWindow{overflow:hidden}
+.prototype .following .nickname{display:inline-block}
+.following .elapsed{font-size:11.5px;color:var(--dim);font-variant-numeric:tabular-nums;margin-top:2px}
+.following .roomOrigin{position:absolute;left:5px;top:5px;color:white;background:#080f1ed9;padding:3px 6px 3px 4px;gap:4px;font-size:11px;line-height:1.2;max-width:70%;border-radius:7px;z-index:1}
+.following .roomOrigin .logo{width:14px;height:14px;border-radius:3px}
+.following .followCard .mast{padding:6% 6% 11%;justify-content:center}
+.following .followCard .eyebrow{display:none}
+.following .followCard .artTitle{font-size:10cqw;text-shadow:0 1px 5px #000a;transform:none}
+.following .followCard .offFrame .film{filter:grayscale(.7) brightness(.8)}
+.following .offFrame .stamp{left:auto;top:auto;bottom:5px;right:5px;background:#161922dd}
+.following .followBone{box-shadow:none}
+.following .followBone .identity{min-height:56px}
+.following .avatarBone{border-radius:50%;width:29px;height:29px;flex:none;background:var(--bar)}
+.following .textBone{display:grid;gap:6px;flex:1}
+.following .textBone s{background:var(--bar);height:10px;border-radius:3px}
+.following .textBone s+s{width:60%;height:8px}
+.tablet .following .followTop,.desktop .following .followTop{padding-inline:15px}
+.tablet .following .followTabs,.desktop .following .followTabs,.land .following .followTabs{flex:0 1 auto}
+.desktop .following .followTools,.tablet .following .followTools{padding-inline:12px}
+.ios.land .canvas:has(.following){padding-inline:38px}
+.land .canvas:has(.following) .rail .nav{min-height:42px;gap:0;font-size:11px}
+.land .canvas:has(.following) .rail .orbit{height:23px}
+.land .following .followTop,.land .following .followTools{padding-block:0;min-height:44px}
+.land .following .followTabs{min-height:44px;gap:14px}
+.land .following .phase .empty{display:grid;grid-template-columns:55px minmax(120px,1fr) auto;grid-template-rows:auto auto;align-content:center;text-align:left;gap:4px 16px;padding:8px}
+.land .following .empty .halo{height:52px;width:52px;margin:0;grid-row:1/3}
+.land .following .empty .btn{grid-column:3;grid-row:1/3}
+.land .following .empty .muted{grid-column:2}
+.narrow .following .followCard .ava{height:24px;width:24px}
+.narrow .following .followCard .identity{padding:7px;gap:5px}
+.narrow .following .followCard .feedtitle{font-size:13px}
+.narrow .following .followTabs .tab{padding-inline:2px}
+.splashNew{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:22px;background:linear-gradient(155deg,var(--bg) 28%,color-mix(in srgb,var(--blue) 12%,var(--bg)));padding-bottom:min(8vh,48px)}
+.launchLogo{position:relative;margin-top:18px;width:clamp(76px,19vmin,103px);aspect-ratio:1.23;display:grid;place-items:center;color:var(--bg);background:linear-gradient(140deg,#41cafd,#2864d8);border-radius:24%;box-shadow:0 12px 29px #386de429}
+.launchLogo s,.launchLogo b{position:absolute;top:-19%;left:38%;width:8%;height:32%;transform:rotate(-44deg);border-radius:9px;background:#41c4f7}
+.launchLogo b{left:55%;transform:rotate(44deg);background:#369ff4}.launchLogo i{transform:translateX(2px)}
+.splashNew .strong{font-size:20px;font-weight:670;letter-spacing:.06em}
+.launchProgress{width:min(180px,45vw);height:4px;border-radius:3px;overflow:hidden;background:var(--line)}
+.launchProgress>span{display:block;margin-left:25%;width:50%;height:100%;background:var(--blue);border-radius:inherit}
+@media(prefers-reduced-motion:no-preference){.prototype .launchProgress>span{animation:bootLine 1300ms ease-in-out infinite alternate}}
+@keyframes bootLine{from{transform:translateX(-50%)}to{transform:translateX(50%)}}

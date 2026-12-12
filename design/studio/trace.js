@@ -1,0 +1,445 @@
+'use strict';
+// Source and inspection stay in the same project. All repository text is treated as plain data.
+const atlas=lib.trace, fileMeta=atlas.files, recentCode=new Map();
+const sourceCategories={view:'应用与视图',design:'共享视觉组件',logic:'应用逻辑与库',system:'原生宿主',strings:'界面文案',vendor:'第三方适配',tools:'开发工具',art:'图形资源',assets:'其他资源',spec:'设计文档',docs:'项目文档',test:'测试和样例',other:'工程与配置'};
+const escapePath=p=>p.split('/').map(encodeURIComponent).join('/');
+function sourceLink(label,p,line=0){
+ const a=E('a','sourceLink',label+' ↗');a.target='_blank';a.rel='noopener noreferrer';
+ a.href='https://github.com/wzgrx/PureLive/blob/'+atlas.summary.rev+'/'+escapePath(p)+(line?'#L'+line:'');return a
+}
+async function openText(path){
+ if(atlas.renderer[path])return atlas.renderer[path].split('\n');
+ if(recentCode.has(path))return recentCode.get(path);
+ const unit=fileMeta[path];if(!unit?.z)return [];
+ const raw=fromData('data:application/octet-stream;base64,'+unit.z);
+ const text=await new Response(raw.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ const l=text.split('\n');if(recentCode.size>=20)recentCode.delete(recentCode.keys().next().value);
+ recentCode.set(path,l);return l
+}
+function showOriginal(initial){
+ const key=entry.base||entry.id;const refs=atlas.refs[key]||[],snap=current.key;
+ const wrap=E('div','codeStation'),nav=E('div','codeTabs'),main=E('div','codeBody'),info=E('div','codeContext');
+ const kinds=[['current','本图源码'],['binding','画布与代码'],['ledger','逐图进度'],['roadmap','接入方案'],['layout','Studio 实现'],['tree','项目索引'],['calls','提示与弹层'],['design','设计规范'],['art','视觉资源'],['map','覆盖情况']];
+ const stats=atlas.summary,specs=Object.entries(atlas.specs).sort(([a],[b])=>a.localeCompare(b,'en',{numeric:true})),hit=(a,s)=>String(a).toLowerCase().includes(s.trim().toLowerCase());
+ const traceDialog=$('modal');
+ let viewId='',token=0;
+ const listItem=(title,description,fn)=>{
+  const n=B('',fn,'fileItem');n.append(E('b','',title),E('small','',description));n.title=description;return n
+ };
+ function jump(id,profile=current.profile,stage='main'){
+  const item=getRecord(id);if(!item)return;
+  const b=selectSpec(item,profile,stage);if(!b)return;
+  closeModal();reviewRange='';reviewKey='';go(b)
+ }
+ const base=path=>path.split('/').pop(),stack=(...els)=>{const n=E('div','codeStack');n.append(...els);return n};
+ const note=t=>E('div','codeNote',t);
+ function split(){
+  const side=E('div','traceLeft'),panel=E('div','traceRight');
+  main.replaceChildren(side,panel);main.className='codeBody';return [side,panel]
+ }
+ function quickjump(host,ids,label='相关画布'){
+  const ids2=[...new Set(ids.filter(id=>known.has(id)))];if(!ids2.length)return;
+  const select=E('select','sourceJump');select.setAttribute('aria-label',label);
+  opts(select,[['',label+' · '+ids2.length],...ids2.map(id=>[id,getRecord(id).title+' · '+id])],'');select.onchange=()=>{if(select.value)jump(select.value)};host.append(select)
+ }
+ async function inspect(panel,p,num=1,desc='',related=[]){
+  const request=++token,meta=fileMeta[p];
+  const header=E('div','fileDetail'),top=E('div','codeActions'),controls=E('div','codeControls'),slot=E('pre','sourceText');slot.tabIndex=0;
+  if(panel.parentElement!==main) return;
+  panel.replaceChildren(header,controls,slot);
+  header.append(E('div','filePath',p),top);
+  if(desc)top.append(E('span','codeTag',desc));
+  if(!atlas.renderer[p])top.append(sourceLink('原文件',p,num));
+  if(!meta&&!atlas.renderer[p]){controls.append(note('项目中有该路径。非运行时代码仅索引文件名，可查看固定版本原文件。'));slot.remove();return}
+  let lines;
+  try{lines=await openText(p)}catch{slot.textContent='浏览器无法解压此文件，请使用新版 Edge 或 Chrome。';return}
+  if(request!==token||snap!==current.key||!panel.isConnected)return;
+  if(meta?.why)header.append(note(meta.why));
+  const jumpLine=E('input','lineBox');jumpLine.type='number';jumpLine.min=1;jumpLine.max=lines.length;jumpLine.setAttribute('aria-label','跳转到行');
+  const find=E('input','codeFind');find.type='search';find.placeholder='在文件中查找';find.setAttribute('aria-label','在文件中查找');
+  const sym=E('select','sourceJump');sym.setAttribute('aria-label','定位定义和条件');
+  const where=[...(meta?.s||[]).map(v=>[v[1],v[0]]),...(meta?.c||[]).map(v=>[v[0],'分支 · '+v[1]]),...(meta?.a||[]).map(v=>[v[0],v[1]+' '+v[2]])].sort((a,b)=>a[0]-b[0]);
+  if(!meta)lines.forEach((v,i)=>{let s=v.match(/^(?:function |const |async function |class |enum |abstract class )(\w+)/);if(s)where.push([i+1,s[1]])});
+  opts(sym,[['','定义、分支与调用 · '+where.length],...where.map(([n,t])=>[n,n+'  '+t.slice(0,84)])],'');
+  if(where.length)controls.append(sym);controls.append(find,jumpLine);
+  const count=E('span','codeCount','／'+lines.length);controls.append(count);quickjump(top,related.concat(meta?.ids||[]));
+  let first=0,last=0,selected=1;
+  function position(n){
+   selected=Math.max(1,Math.min(lines.length,Math.round(Number(n)||1)));jumpLine.value=selected;
+   first=lines.length>3000?Math.max(1,selected-130):1;
+   last=lines.length>3000?Math.min(lines.length,selected+240):lines.length;
+   const content=document.createDocumentFragment();
+   if(first>1)content.append(B('前一段',()=>position(first-1)));
+   let el;
+   for(let i=first;i<=last;i++){
+    const n=E(i===selected?'b':'span','codeLine');n.append(E('small','',String(i)),document.createTextNode(lines[i-1]||' '));
+    content.append(n);if(i===selected)el=n
+   }
+   if(last<lines.length)content.append(B('后一段',()=>position(last+1)));
+   slot.replaceChildren(content);
+   if(el)slot.scrollTop=Math.max(0,el.getBoundingClientRect().top-slot.getBoundingClientRect().top-66)
+  }
+  function findNext(){
+   const val=find.value.trim();if(!val)return;
+   for(let j=0;j<lines.length;j++){const k=(selected+j)%lines.length;if(hit(lines[k],val)){position(k+1);return}}
+   count.textContent='无匹配'
+  }
+  sym.onchange=()=>{if(sym.value)position(+sym.value)};jumpLine.onchange=()=>position(jumpLine.value);
+  find.oninput=()=>{count.textContent='／'+lines.length};find.onkeydown=e=>{if(e.key==='Enter')findNext()};
+  jumpLine.onkeydown=e=>{if(e.key==='Enter')position(jumpLine.value)};
+  controls.append(B('查找',findNext));position(num)
+ }
+ function localCode(start){
+  const [side,panel]=split(),block=E('div','traceList'),r=lib.inventory.surfaces.concat(lib.inventory.searchOnly).find(u=>u.id===key);
+  side.append(E('b','traceTitle',getRecord(key)?.title||'自建画布'),note([key,r?.route,r?.availability,r?.condition].filter(Boolean).join('  ·  ')),block);
+  let first=null;
+  for(const [p,n,t] of refs){
+   const sym=fileMeta[p]?.s?.filter(s=>s[1]<=n&&s[2]>=n).sort((a,b)=>a[2]-a[1]-b[2]+b[1])[0];
+   const bt=listItem(t+' · L'+n,base(p)+(sym?'  /  '+sym[0]:''),()=>{qa('button',block).forEach(t=>t.classList.remove('on'));bt.classList.add('on');inspect(panel,p,n,t)});block.append(bt);
+   if(!first||start===p)first=bt
+  }
+  if(!first){panel.append(note('自建空白画布没有 Neon 来源。可切换到 Studio 实现或项目索引。'));return}
+  const topics=specs.filter(([id,v])=>v[3].includes(key));if(topics.length){
+   block.append(E('b','traceTitle','设计依据'));
+   for(const [id,v] of topics)block.append(listItem(id+'  '+v[0],'查看设计目标和关联界面',()=>{switchView('design');const q=main.querySelector('.repoFilter');q.value=id+' '+v[0];q.oninput()}))
+  }
+  first.click();
+  const other=atlas.flows[key]||[];quickjump(side,other,'补充状态');
+  const more=atlas.scenes[key];if(more)side.append(B('查看宿主画布',()=>jump(more.parent)));
+ }
+ function renderer(){
+  const [side,panel]=split(),items=E('div','traceList');
+  const used=[...(frame.drawnBy||[])].filter(n=>atlas.functions[n]&&n!=='continuation').reverse();
+  side.append(E('b','traceTitle','本次绘制调用'),note('按本图实际返回了界面的函数列出。图层样式可在右侧浏览，个人修改仍由项目保存。'),items);
+  let first;
+  function add(title,p,line,reason){
+   const el=listItem(title,base(p)+' · L'+line,()=>{qa('button',items).forEach(n=>n.classList.remove('on'));el.classList.add('on');inspect(panel,p,line,reason)});items.append(el);first??=el
+  }
+  const renderPath='studio/renderer/scenes.js',scene=atlas.scenes[key];
+  if(scene){
+   const num=atlas.renderer[renderPath].split('\n').findIndex(v=>v.includes("'"+key.split('.').at(-1)+"'"))+1;
+   if(num)add('当前状态 · '+scene.mode,renderPath,num,'布局分支')
+  }
+  for(const n of used){const [p,i]=atlas.functions[n];
+   const special=atlas.renderer[p].split('\n').findIndex(s=>s.includes("'"+key+"'"))+1;
+   add(n+'()',p,special||i,'当前渲染路径')
+  }
+  const element=layerMap.get(selected)?.el||iframeDoc.querySelector('.panel,.picture,.card,.item,.titlebar,.btn')||iframeDoc.querySelector('#app');
+  const cl=[...element.classList].find(t=>t!=='row'&&t!=='on'&&t!=='grow')||'row';
+  items.append(E('b','traceTitle','图层样式 · .'+cl));
+  for(const [p,body] of Object.entries(atlas.renderer)){
+   if(p.endsWith('.css')){
+    const line=body.split('\n').findIndex(v=>v.includes('.'+cl))+1;
+    if(line)add('样式检索 · .'+cl,p,line,'相关选择器')
+   }
+  }
+  for(const p of ['studio/preview.js','studio/stage.js','studio/renderer/render.js']){
+   let line=atlas.renderer[p].split('\n').findIndex(v=>v.includes("'"+key+"'"))+1;
+   add(p==='studio/preview.js'?'交互预览':base(p),p,line||1,'Studio 本地代码')
+  }
+  first?.click()
+ }
+ function searchable(side,ctx,items,filterFn,make,labels=[]){
+  const q=E('input','repoFilter'),list=E('div','traceList'),count=E('div','codeCount'),select=E('select','repoClass');
+  q.type='search';q.placeholder=ctx;q.setAttribute('aria-label',ctx);select.setAttribute('aria-label','筛选分类');
+  side.append(q);if(labels.length){opts(select,[['','全部分类'],...labels],'');side.append(select)}
+  side.append(count,list);
+  function fill(){
+   const matched=items.filter(item=>filterFn(item,q.value,select.value));let offset=0;
+   count.textContent=matched.length.toLocaleString()+' 项';list.replaceChildren();
+   function next(){
+    list.querySelector('.moreTrace')?.remove();
+    for(const data of matched.slice(offset,offset+65)){
+     const el=make(data);el.addEventListener('click',()=>{qa('button.on',list).forEach(t=>t.classList.remove('on'));el.classList.add('on')});list.append(el)
+    }
+    offset+=65;if(offset<matched.length)list.append(B('载入更多',next,'moreTrace'))
+   }
+   next();list.scrollTop=0;if(list.firstElementChild)list.firstElementChild.click();else if(side.nextElementSibling)side.nextElementSibling.replaceChildren(note('当前没有匹配，试试其他名称或文件路径。'))
+  }
+  q.oninput=select.onchange=fill;fill()
+ }
+ function tree(){
+  const [side,panel]=split(),data=Object.entries(fileMeta).map(([p,v])=>[p,v.f,v.s.map(r=>r[0]).join(' '),v.ids.length]);
+  data.push(...Object.keys(atlas.images).map(p=>[p,'art','',0]),...atlas.index.map(a=>[...a,'',0]));
+  searchable(side,'搜文件、类、方法或路径',data,([p,f,sy,n],q,c)=>((!c||c===f)||(c==='loose'&&['view','system','design'].includes(f)&&!n))&&hit(p+' '+sy,q),([p,f,sy,n])=>listItem(base(p),sourceCategories[f]+' · '+p+' · '+n+' 个入口',()=>{if(atlas.images[p])imageView(panel,p);else inspect(panel,p,1,sourceCategories[f])}),[...Object.entries(sourceCategories),['loose','非独立界面与待核对文件']]);
+ }
+ function calls(){
+  const [side,panel]=split(),items=[];
+  for(const [p,v] of Object.entries(fileMeta))for(const [n,name,t,end] of v.a)items.push([p,n,name,t,end,v.ids]);
+  const types=name=>name.includes('toast')||name.includes('Toast')?'toast':name==='系统界面'?'native':/push|Navigator|Route/.test(name)?'route':'panel';
+  searchable(side,'查提示原文、控件、路径',items,([p,n,f,t],q,c)=>(!c||c===types(f))&&hit(p+' '+f+' '+t,q),([p,n,f,t,end,ids])=>listItem(t||f,base(p)+' · L'+n+' · '+f,()=>inspect(panel,p,n,'静态调用 · L'+n+(end>n?'–'+end:''),ids)),[['toast','短提示'],['panel','弹层与菜单'],['route','路由'],['native','系统调用']]);
+ }
+ function specsPage(){
+  const [side,panel]=split();
+  searchable(side,'搜设计编号或标题',specs,([k,v],q,c)=>(!c||k.startsWith(c+'.'))&&hit(k+' '+v[0]+' '+v[2].join(' '),q),([k,[name,p,paths,pinned,adjacent]])=>listItem(k+'　'+name,pinned.length+' 个指定入口 · '+paths.length+' 个文件引用',()=>{
+   ++token;panel.replaceChildren(E('h2','traceTitle',k+'　'+name),sourceLink('阅读设计文档',p),note('设计文档是历史依据。已实现行为以固定提交的运行代码为准。关联文件可能被多个页面共用。'));
+   const sc=E('div','traceList');
+   if(!pinned.length)sc.append(note('该条按文档中列出的实现文件反查，以下均为同文件候选。'));
+   for(const id of [...new Set(pinned.concat(adjacent))]){
+    const r=getRecord(id);if(r)sc.append(listItem(r.title,(pinned.includes(id)?'指定入口':'同文件关联')+' · '+r.id,()=>jump(id)))
+   }
+   for(const path of paths)if(fileMeta[path])sc.append(listItem(base(path),path,()=>inspect(panel,path,1,k)));
+   panel.append(sc)
+  }),[...new Set(specs.map(([k])=>k.split('.')[0]))].map(k=>[k,k]))
+ }
+ function imgUrl(p){let type=p.split('.').pop().toLowerCase();return 'data:image/'+(type==='jpg'?'jpeg':type)+';base64,'+atlas.images[p]}
+ function imageView(panel,p){
+  ++token;const el=E('img','assetLarge');el.alt=base(p);el.src=imgUrl(p);
+  const inf=note(p);el.onload=()=>inf.textContent=el.naturalWidth+' × '+el.naturalHeight+'  ·  '+p;
+  panel.replaceChildren(E('div','filePath',base(p)),inf,el,sourceLink('固定版本文件',p));
+  quickjump(panel,p.includes('/emo/')?['detail.emote','ui.chat.conversation']:p.includes('webdav')?['ui.data.webdav-illustration']:p.includes('platforms')?['ui.discover.platforms','ui.search.platforms']:['route.Splash'])
+ }
+ function visuals(){
+  if(lib.audit.sourceOnly){const [,panel]=split();panel.append(note('图像库在本地保存。使用 --evidence 载入含图片的设计目录。'));return}
+  const [side,panel]=split(),paths=Object.keys(atlas.images),family=p=>p.includes('/emo/')?p.split('/').at(-2):p.includes('/platforms/')?'平台标志':p.includes('/webdav/')?'WebDAV':'客户端图标';
+  paths.sort((a,b)=>Number(a.includes('/emo/'))-Number(b.includes('/emo/')));
+  searchable(side,'按平台、表情或文件名查找',paths,(p,q,c)=>(!c||family(p)===c)&&hit(p+' '+family(p),q),p=>{
+   const bt=listItem(base(p),family(p),()=>imageView(panel,p)),icon=E('img','assetIcon');icon.alt='';icon.loading='lazy';icon.src=imgUrl(p);bt.classList.add('imageLink');bt.prepend(icon);return bt
+  },[...new Set(paths.map(family))].map(k=>[k,k]))
+ }
+ function coverage(){
+  const [side,panel]=split(),group=E('div','mapSwitch'),grid=E('div','mapContent');
+  const totals=E('div','summaryRows');
+  const set=[['界面入口',stats.allEntries],['画布组合',stats.allBoards],['专项场景',stats.addedScenes],['跨端适配',stats.adaptations],['尺寸配置',Object.keys(profiles).length],['原始设计条目',stats.designDocs],['原项目文件',stats.project],['可读源码文件',stats.sourceFiles],['图形资源',stats.pictures],['对照图库',stats.referenceCount],['应用及共享库 Dart',stats.core]];
+  for(const [t,n] of set)totals.append(E('span','',t),E('b','',n.toLocaleString()));
+  side.append(E('b','traceTitle','Neon 6.0.0　·　'+stats.rev.slice(0,9)),totals,note('基准为固定提交的应用与共享库。20 种预设用于对应的客户端和交互，平台条件、登录和实际设备另验。'),
+   note('路由、设置和组件按入口计数，尺寸和状态按画布计数。项目索引包括测试和文档路径，原生支撑文件与占位控件没有独立页面。'),
+   note('可在项目索引中筛选非独立界面。设计、关联图与实机画面分开标注。')) ;
+  panel.append(group,grid);
+  const select=E('select');select.setAttribute('aria-label','查看设备布局');
+  opts(select,[['','当前画布的设备'],...Object.keys(profiles).map(p=>[p,profiles[p].name])],'');
+  group.append(select);
+  function load(){
+   const dev=select.value,which=dev?boards.filter(b=>b.profile===dev):variants(getRecord(key)||entry);
+   const heading=E('h3','traceTitle',dev?(profiles[dev].name+' · '+which.length+' 张'):entry.title);
+   grid.replaceChildren(heading,note('跨端尺寸与场景使用相关原图比较，未取得同设备画面时不标为实机。受设备、账号、权限或网络条件限制的项目需要运行验证。'));
+   const jumpTools=E('div','traceTools');
+   for(const [k,t] of [['allNew','103 个专项场景'],['supplement','直播间与弹幕'],['shared','画面相同的入口'],['os','待系统验证']]){
+    const set=boards.filter(b=>inRange(b,k));
+    if(set.length)jumpTools.append(B(t+'　'+set.length+' 张',()=>{closeModal();reviewRange=k;reviewKey='';if(!auditActive)toggleReview(true);go(set[0]);setAnalysis(true)}))
+   }
+   const items=E('div','traceList');grid.append(jumpTools,items);let start=0;
+   function pageItems(){
+    items.querySelector('.moreTrace')?.remove();
+    for(const b of which.slice(start,start+80)){
+     const e=reviewLib.catalog[b.key];items.append(listItem((dev?getRecord(b.id).title:profiles[b.profile].name)+' · '+(stateName[b.stage]||b.stage),profiles[b.profile].w+' × '+profiles[b.profile].h+'　'+(e?.shared?.length?'共享画面':'重画')+' · '+(e?.match||''),()=>jump(b.id,b.profile,b.stage)))
+    }
+    start+=80;if(start<which.length)items.append(B('载入更多',pageItems,'moreTrace'))
+   }
+   pageItems()
+  }
+  select.onchange=load;load()
+ }
+ function binding(){
+  const [side,panel]=split(),list=E('div','traceList'),n=verification.notes[snap],plan=lib.inventory.plans[snap],ev=evidence();
+  let first;
+  const group=t=>list.append(E('b','traceTitle',t));
+  function location(label,p,line,hint){
+   const el=listItem(label,base(p)+'  ·  L'+line,()=>{
+    qa('button',list).forEach(x=>x.classList.remove('on'));el.classList.add('on');
+    inspect(panel,p,line,hint)
+   });
+   list.append(el);first??=el
+  }
+  side.append(E('b','traceTitle',plan?'#'+plan.no+'  '+entry.title:entry.title),note(snap),list);
+  if(n)list.append(note(n.active?'交付稿已逐图核对':reviewLib.sourceOnly?'交付稿记录 · 本机证据未载入':'记录已过期'),note(n.observation),note(n.decision));
+  else list.append(note('尚待逐图对比，以下是可定位的源码。'));
+  group('Astra 6.3 组件');
+  if(n?.client.length){
+   list.append(note((n.test?'Flutter '+verification.testedVersion+' 组件测试通过':'测试待更新')+' · 客户端待接入'));
+   for(const [sym,p,line] of n.client)location(sym,p,line,'Astra · '+sym);
+   if(n.testLine)location('本图测试参数',verification.matrix,n.testLine,snap);
+   location('测试实现',n.spec,1,'Flutter 组件测试');
+   const affected=Object.keys(verification.notes).filter(k=>verification.notes[k].client.some(([sym])=>n.client.some(([a])=>sym===a)));
+   const select=E('select','sourceJump');select.setAttribute('aria-label','共享组件的画布');
+   opts(select,[['','共享组件的画布 · '+affected.length],...affected.map(k=>[k,'#'+verification.notes[k].no+'  '+k])],'');
+   select.onchange=()=>{if(select.value){closeModal();reviewRange='';reviewKey='';go(lookup(select.value))}};list.append(select)
+  }else list.append(note('尚未绑定 Flutter 实现'));
+  group('Studio 绘图函数');
+  if(!ev.sha)list.append(note('缺少本版渲染证据'));
+  else for(const fn of [...(verification.drawn[snap]||[])].reverse()){
+   const [path,line]=atlas.functions[fn];location(fn,path,line,'本图渲染时调用')
+  }
+  if(plan&&(['route.Favorite','route.Initial','route.Splash'].includes(plan.id)||(plan.id==='route.LivePlay'&&plan.stage==='pip'))){
+   location('布局与样式','studio/renderer/following.css',1,'浏览器样式');
+   location('预览操作','studio/review-preview.js',1,'本地交互')
+  }
+  if(plan&&['route.FavoriteAreas','route.Popular','route.Areas','route.AreaRooms'].includes(plan.id)){
+   location('布局与样式','studio/renderer/explore.css',1,'浏览器样式');
+   location('预览操作','studio/browse-preview.js',1,'本地交互')
+  }
+  if(plan?.id==='route.LivePlay'){
+   location('控件与样式','studio/renderer/watch63.css',1,'播放画面和控制栏');
+   location('预览操作','studio/live-preview.js',1,'本地交互')
+  }
+  if(plan?.id==='route.Multiview'){
+   location('多画面布局','studio/renderer/viewgrid.css',1,'格位与工具');
+   location('选台和声音','studio/multiview-preview.js',1,'本地交互')
+  }
+  if(plan?.id==='route.Search'){
+   location('搜索排版','studio/renderer/find63.css',1,'输入、筛选和结果');
+   location('关键词和分享链接','studio/find-preview.js',1,'本地交互')
+  }
+  if(plan?.id==='route.Settings'){
+   location('设置总览排版','studio/renderer/options63.css',1,'导航和设置内容');
+   location('设置目录与搜索','studio/options-preview.js',1,'本地预览')
+  }
+  if(plan?.id==='route.Backup'){
+   location('备份目录布局','studio/renderer/vault63.css',1,'位置、操作和文件');
+   location('备份与恢复','studio/vault-preview.js',1,'本地预览')
+  }
+  if(['route.RemoteSync','route.PlaybackRemote','route.ScreenMirror'].includes(plan?.id)){
+   location('局域网和镜像布局','studio/renderer/remote63.css',1,'收发设备与状态');
+   location('设备交互','studio/remote-preview.js',1,'本地预览')
+  }
+  if(lib.runtime?.items?.[snap]){
+   group('Flutter 运行图');
+   list.append(B('查看三图对照',()=>openRuntime(snap),'wide'));
+   location('预览应用','studio/runtime/main.dart',1,'Flutter 运行图来源')
+  }
+  if(['route.About','route.VersionHistory'].includes(plan?.id)){
+   location('版本与项目布局','studio/renderer/info63.css',1,'产品信息与历史说明');
+   location('版本搜索和选择','studio/info-preview.js',1,'离线历史记录')
+  }
+  if(['route.History','route.WatchJournal'].includes(plan?.id)){
+   location('历史与日志','studio/renderer/history63.css',1,'按日期分组和观看事件');
+   location('记录管理与筛选','studio/history-preview.js',1,'本地示例状态')
+  }
+  if(['route.Mine','route.SignIn','route.UserManage','route.FollowBatch'].includes(plan?.id)){
+   location('账号和导入布局','studio/renderer/account63.css',1,'备份路径和批量核对');
+   location('导入筛选与账号跳转','studio/account-preview.js',1,'仅在本地操作示例数据')
+  }
+  if(['route.SettingsDanmuShield','route.SettingsHotAreas','route.DanmakuSettings'].includes(plan?.id)){
+   location('弹幕与平台布局','studio/renderer/danmaku63.css',1,'屏蔽、预设和平台顺序');
+   location('筛选与拖动','studio/danmaku-preview.js',1,'预览设置和点击操作')
+  }
+  if(["route.SettingsAccount", "route.BiliBiliQRLogin", "route.BiliBiliWebLogin", "route.Toolbox", "route.HuyaCookie", "route.DouyuAccountCookie", "route.DouyinCookie", "route.TwitchCookie", "route.YyCookie", "route.Soop", "route.DouyuCookie", "route.KuaishouCookie"].includes(plan?.id)){
+   location('账号与工具布局','studio/renderer/platforms63.css',1,'登录方式、有效平台与分享链接');
+   location('账号与链接交互','studio/platforms-preview.js',1,'本地示例与分享文字识别')
+  }
+  if(["route.VideoCatalog", "route.DouyuVod", "route.HuyaArchives", "route.ReplayArchives", "route.ArchivePlayer"].includes(plan?.id)){
+   location('视频和回放布局','studio/renderer/archives63.css',1,'目录、进度、选集与播放器');
+   location('视频和回放交互','studio/archives-preview.js',1,'本地筛选、选集、拖动与倍速')
+  }
+  if(plan?.id.startsWith('site.')){
+   location('直播间布局','studio/renderer/stations63.css',1,'宽窄屏、竖播、语音和频道节目单');
+   location('直播间交互','studio/stations-preview.js',1,'同房间重试、全屏、锁定和本地消息')
+  }
+  if(plan?.id.startsWith('search.')){
+   location('同名选项和关键字','studio/renderer/locator63.js',1,'结果排序、同组入口');
+   location('结果布局','studio/renderer/locator63.css',1,'窄屏与分栏');
+   location('跳转与键盘','studio/locator-preview.js',1,'查询、输入和返回')
+  }
+  if(/^(category|setting|subpage)\./.test(plan?.id||'')){
+   location('控件和关联条件','studio/renderer/preferences63.js',1,'平台与前置项');
+   location('外观和触控范围','studio/renderer/preferences63.css',1,'分类与设置单项');
+   location('操作逻辑','studio/preferences-preview.js',1,'临时设置、排序与恢复')
+  }
+  if(["route.QrScan", "route.WebDavPage", "route.VersionPage", "route.RecordPage", "route.Recorder", "route.RecordSettings", "route.WebSearch", "route.Iptv", "route.SettingsTags", "route.LocalInteraction", "route.Logs", "kit.type", "kit.control", "kit.media", "kit.nav", "kit.chat", "kit.notice"].includes(plan?.id)){
+   location('工具和组件','studio/renderer/utilities63.js',1,'页面内容、状态和定位');
+   location('布局与操作范围','studio/renderer/utilities63.css',1,'窄屏、宽屏和电视');
+   location('操作逻辑','studio/utilities-preview.js',1,'排序、筛选、回退和确认')
+  }
+  if(/^(tv\.|ui\.tv\.|detail\.tv)/.test(plan?.id||'')){
+   location('电视布局与焦点','studio/renderer/television63.js',1,'卡片、选项和预览');
+   location('配色与焦点边界','studio/renderer/television63.css',1,'电视与 Fire TV');
+   location('遥控器操作','studio/television-preview.js',1,'方向键、确认与返回')
+  }
+  if(["ui.home.phone", "ui.home.rail", "ui.home.actions", "ui.home.platforms", "ui.home.refresh", "ui.home.refresh-view", "ui.home.refresh-job", "ui.home.refresh-delete", "ui.home.refresh-range", "ui.home.refresh-tag", "ui.home.refresh-view-editor", "ui.home.refresh-job-editor", "ui.home.refresh-date", "ui.home.refresh-time", "ui.home.clear-history", "ui.home.history-menu", "ui.home.history-limit", "ui.home.tag-editor", "ui.home.tag-detail", "ui.home.tag-delete", "ui.home.batch", "ui.home.export", "ui.home.list-order", "ui.home.bind-special", "ui.home.create-special", "ui.home.organize", "ui.home.follow-and-tag", "ui.home.batch-tags", "ui.home.manual-order", "ui.home.edit-text", "ui.home.choose-tags", "ui.home.alert-limit", "ui.home.room-note", "ui.home.room-tags", "ui.home.cards", "ui.home.card-menu", "ui.home.unfollow", "ui.home.pre-follow", "ui.home.card-tags", "ui.home.related", "ui.home.relate-merge", "ui.home.relate-remove", "ui.home.paging", "ui.home.direct-quality", "ui.home.direct-line", "ui.home.presets", "ui.home.remove-presets", "ui.home.add-queue", "ui.home.preset-by-tag", "ui.home.preset-actions", "ui.home.preset-delete", "ui.home.edit-targets", "ui.home.queue", "ui.home.queue-confirm", "ui.home.live-policy", "ui.home.fallback", "ui.home.fallback-scope", "ui.home.fallback-followed", "ui.home.fallback-platform", "ui.home.fallback-area", "ui.home.appointment-remove", "ui.home.appointment-type", "ui.home.appointment-time", "ui.home.appointment", "ui.home.remove-one", "ui.home.history-filter", "ui.home.live-notice", "ui.home.jump", "ui.home.cellular", "ui.home.login-required", "detail.refresh", "detail.refreshStop", "detail.longName", "detail.cardFallback", "detail.batchFile", "detail.batchSkip", "detail.undoDelete", "detail.foldHome", "detail.split", "detail.safe", "ui.discover.platforms", "ui.discover.area-platforms", "ui.discover.area-platform", "ui.discover.area-actions", "ui.discover.custom-area", "ui.discover.custom-name", "ui.discover.custom-follow", "ui.discover.default-platform", "detail.areaSafe", "detail.platformCold", "ui.search.scope", "ui.search.missing-webview", "ui.search.platforms", "ui.search.history", "ui.search.options", "ui.search.rooms", "ui.search.anchors", "ui.search.sort", "ui.search.coverage", "ui.search.link", "ui.search.room-banner", "ui.search.web-error", "detail.picarto", "detail.searchPartial", "detail.searchEmpty", "detail.shareSelect", "detail.clipboardCancel"].includes(plan?.id)){
+   location('首页、分区与搜索','studio/renderer/shelves63.js',1,'页面和导航');
+   location('多选、弹窗与日期','studio/renderer/scene_panel.js',1,'交互控件');
+   location('尺寸与颜色','studio/renderer/scene_panel.css',1,'响应式布局');
+   location('预览操作','studio/shelves-preview.js',1,'筛选和路由')
+  }
+  if(["ui.settings.two-pane", "ui.settings.one-pane", "ui.settings.search", "ui.settings.color", "ui.settings.language", "ui.settings.spacing", "ui.settings.typography", "ui.settings.font-reset", "ui.settings.loaders", "ui.settings.loader-reset", "ui.settings.loader-color", "ui.settings.room-cards", "ui.settings.card-reset", "ui.settings.page-size", "ui.settings.audience-data", "ui.settings.background-guide", "ui.settings.background", "ui.settings.background-clear", "ui.settings.background-color", "ui.settings.background-fit", "ui.settings.cache", "ui.settings.config", "ui.settings.fonts", "ui.settings.font-delete", "ui.settings.font-style", "ui.settings.font-menu", "ui.settings.danmaku-fonts", "ui.settings.hud", "ui.settings.hud-choice", "ui.settings.hud-reset", "ui.settings.mini-size", "ui.settings.mpv", "ui.settings.playback-reset", "ui.settings.pip", "ui.settings.room-defaults", "ui.settings.separate-window", "ui.settings.reset-window", "ui.settings.prefer-platform", "ui.settings.platform-search", "ui.settings.twitch", "ui.settings.proxy", "ui.settings.window-size", "ui.settings.close", "ui.settings.value-choice", "ui.settings.value-number", "ui.settings.value-color", "ui.settings.templates", "detail.scale", "detail.contrast", "detail.reduce", "detail.wallpaperPane", "detail.transient", "ui.system.download-dir", "ui.system.release", "ui.system.download-confirm", "ui.system.progress", "ui.system.new-version", "ui.system.download-source", "ui.system.close", "ui.system.quit-record", "ui.system.desktop-title", "ui.system.mac-title", "ui.system.tray", "ui.system.mini-window", "ui.system.mac-app", "ui.system.mac-file", "ui.system.mac-edit", "ui.system.mac-view", "ui.system.mac-play", "ui.system.mac-window", "ui.system.mac-help", "ui.system.open-link", "ui.system.failure", "ui.system.browser", "ui.system.battery", "ui.system.notification", "ui.system.notification-disabled", "ui.system.record-notice", "ui.system.all-files", "ui.system.remote-input", "ui.system.pip", "ui.system.android-float", "ui.system.installer-permission", "ui.system.lan-permission", "ui.system.native-notice", "ui.system.native-battery", "ui.system.notification-system", "ui.system.native-storage", "ui.system.ios-keys", "ui.system.ios-share", "ui.system.windows-install", "ui.system.windows-blocked", "ui.system.licenses", "ui.system.details", "ui.system.native-window", "ui.system.share", "ui.system.files", "ui.system.save", "ui.system.directory", "detail.updateError", "detail.updateComplete", "detail.desktopHide", "detail.winKey", "detail.iosBars", "detail.iosRemote", "detail.androidPermission", "detail.dragFile", "detail.macControls", "detail.shortcuts", "detail.restoreWindow", "ui.data.clear-session", "ui.data.clear-journal", "ui.data.backup-delete", "ui.data.restore-mode", "ui.data.files", "ui.data.contents", "ui.data.overwrite", "ui.data.logs-clear", "ui.data.log-level", "ui.data.tv-address", "ui.data.tv-scan", "ui.data.auto", "ui.data.auto-interval", "ui.data.auto-content", "ui.data.auto-count", "ui.data.webdav-config", "ui.data.webdav-help", "ui.data.webdav-illustration", "ui.data.webdav-delete", "ui.data.webdav-restore", "ui.data.webdav-actions", "ui.data.preview", "detail.journal", "detail.journalRange", "detail.restoreAsk", "detail.webdavConflict", "ui.account.sign-out", "ui.account.douyu-editor", "ui.account.web", "ui.account.xhs", "ui.account.manual", "ui.account.douyu-renew", "ui.account.bili-accounts", "ui.account.qr-status", "detail.qrExpired", "detail.qrWait", "detail.cookieBad", "detail.loginCloud", "ui.remote.address", "ui.remote.pair-code", "ui.remote.send-parts", "ui.remote.receive-preview", "ui.remote.allow", "ui.remote.mode", "ui.remote.capture-hint", "ui.remote.receiver", "ui.remote.sender", "ui.remote.dpad", "ui.remote.push", "ui.remote.screen", "ui.remote.choose-screen", "ui.remote.capture", "ui.remote.cast", "ui.remote.phone-form", "ui.remote.phone-result", "ui.remote.phone-read", "ui.remote.web-pair", "ui.remote.web-remote", "ui.remote.web-mirror", "ui.remote.screen-notice", "ui.remote.manual", "detail.remoteRefuse", "ui.iptv.channels", "ui.iptv.source-action", "ui.iptv.origin", "ui.iptv.path", "ui.iptv.replace", "ui.iptv.url", "ui.iptv.text", "ui.iptv.guide", "ui.iptv.delete", "ui.iptv.popular", "ui.iptv.interval", "ui.iptv.ua", "ui.iptv.epg", "ui.iptv.epg-wide", "ui.iptv.catchup", "detail.iptvEmpty", "detail.iptvSync", "detail.iptvRtp", "ui.record.badge", "ui.record.panel", "ui.record.filters", "ui.record.polling", "ui.record.delete", "ui.record.task", "ui.record.reason", "ui.record.player", "ui.record.speed", "ui.record.erase", "ui.record.directory", "ui.record.max-size", "ui.record.quality", "ui.record.timeout", "ui.record.buffer", "ui.record.stop-alert", "ui.record.running", "detail.recWait", "detail.recFinish", "detail.recFail", "detail.recLimit"].includes(plan?.id)){
+   location('设置、设备与录制','studio/renderer/tools63.js',1,'页面及状态');
+   location('响应布局','studio/renderer/tools63.css',1,'视觉规则');
+   location('操作预览','studio/tools-preview.js',1,'输入与跳转');
+   location('控件','studio/renderer/scene_panel.js',1,'弹窗和选择')
+  }
+  if(["ui.room.rotation", "ui.room.switch-pref", "ui.room.pick", "ui.room.pick-many", "ui.room.clipboard-room", "ui.room.portrait", "ui.room.details", "ui.room.top", "ui.room.bottom", "ui.room.playback-status", "ui.room.failure", "ui.room.audio-only", "ui.room.catch-up", "ui.room.portrait-fit", "ui.room.lock", "ui.room.portrait-tip", "ui.room.portrait-diagnostics", "ui.room.swipe", "ui.room.zoom", "ui.room.hud", "ui.room.mini", "ui.room.mini-player", "ui.room.jump-denied", "ui.room.menu", "ui.room.menu-panel", "ui.room.stream", "ui.room.external", "ui.room.info", "ui.room.orientation", "ui.room.sleep", "ui.room.volume", "ui.room.direct", "ui.room.fit", "ui.room.gain", "ui.room.switch", "ui.room.rotation-list", "ui.room.media-notice", "ui.room.rewind", "ui.room.quality-menu", "ui.room.line-menu", "ui.room.merged-menu", "ui.room.float-tip", "detail.foldRoom", "detail.switchIme", "detail.switchEmpty", "detail.switchEdge", "detail.qualityTight", "detail.portraitInfo", "detail.voice", "detail.portraitStream", "detail.buffer", "detail.offline", "detail.network", "detail.gainRail", "detail.hudLeft", "detail.hudStyle", "detail.unreadOff", "detail.grab", "detail.floating", "detail.shot", "detail.handOff", "detail.desktopNew", "ui.chat.mini-chat", "ui.chat.chat-wide", "ui.chat.chat-full", "ui.chat.conversation", "ui.chat.drawer", "ui.chat.look", "ui.chat.filter", "ui.chat.more", "ui.chat.message", "ui.chat.keyword", "ui.chat.super", "ui.chat.running", "ui.chat.portrait", "ui.chat.blocks", "ui.chat.connection-number", "ui.chat.connection-time", "ui.chat.marks", "ui.chat.mark-style", "ui.chat.mark-note", "ui.chat.mark-actions", "ui.chat.composer", "ui.chat.local", "ui.chat.top-up", "ui.chat.gifts", "ui.chat.nickname", "ui.chat.local-history", "ui.chat.phrase", "ui.chat.local-style", "ui.chat.gift-effect", "ui.chat.preview", "ui.chat.gift-banner", "ui.chat.diagnostics", "ui.chat.reconnect", "detail.toast", "detail.verticalChat", "detail.guest", "detail.chatMixed", "detail.giftCombo", "detail.superUnread", "detail.superEmpty", "detail.chatBackoff", "detail.messagePlus", "detail.localSend", "detail.emote", "detail.miniColor", "ui.multi.mode", "ui.multi.portrait", "ui.multi.landscape", "ui.multi.wide", "ui.multi.projection", "ui.multi.chrome", "ui.multi.chat", "ui.multi.restore", "ui.multi.selected", "ui.multi.picker", "ui.multi.options", "ui.multi.settings", "ui.multi.frame", "ui.multi.aspect", "ui.multi.area", "ui.multi.overlay", "ui.multi.presets", "ui.multi.style", "ui.multi.danmaku", "ui.multi.number", "ui.multi.border", "ui.multi.focus", "detail.multiMute", "detail.multiSwap", "detail.wallDetach", "ui.replay.collection", "ui.replay.date", "ui.replay.douyu", "ui.replay.clear", "ui.replay.speed", "ui.replay.speed-panel", "ui.replay.scenes", "ui.replay.seek", "ui.replay.controls", "ui.replay.creator", "ui.replay.date-range", "detail.archiveFind", "detail.archiveEmpty", "detail.archiveMore", "detail.archiveEnd", "detail.seek", "ui.media.filter", "ui.media.author-order", "ui.media.platforms", "detail.videoBrowser"].includes(plan?.id)){
+   location('直播间、弹幕、多画面与回放','studio/renderer/theater63.js',1,'页面及状态');
+   location('控制栏与侧栏','studio/renderer/theater63.css',1,'视觉规则');
+   location('操作预览','studio/theater-preview.js',1,'输入与跳转');
+   location('控件','studio/renderer/scene_panel.js',1,'弹窗和选择')
+  }
+  group('Neon 6.0 原版');
+  if(plan){list.append(note(ev.match+' · '+plan.ref));location(plan.method||'入口',plan.source,plan.line,'Neon 6.0')}
+  if(plan?.id==='route.FavoriteAreas')for(const [p,line]of refs)if(p.endsWith('/favorite_areas_view.dart'))location('关注分区视图',p,line,'Neon 6.0 · 具体页面');
+  if(!first)panel.append(note('自建画布还没有代码记录。'));else first.click()
+ }
+ function ledger(){
+  const [side,panel]=split(),entries=new Map(),search=E('input'),list=E('div','traceList'),target=E('div','traceList'),filter=E('select','sourceJump');
+  side.classList.add('ledgerTools');panel.classList.add('ledgerDetail');
+  const verified=k=>reviewLib.sourceOnly?verification.notes[k]?.archived:verification.notes[k]?.active;
+  const tally=bs=>bs.filter(b=>verified(b.key)).length;
+  const sources=bs=>new Set(bs.filter(b=>verified(b.key)).map(b=>reviewLib.catalog[b.key].image)).size;
+  for(const b of boards){
+   if(!entries.has(b.id))entries.set(b.id,[]);
+   entries.get(b.id).push(b)
+  }
+  const evidence=lib.runtime?.evidence||{};
+  const names={android:'Android 模拟器',windows:'Windows 组件图',linux:'Linux 组件图',layout:'仅 Linux 模拟尺寸',pending:reviewLib.sourceOnly?'未加载本地实图':'实图待采集'};
+  const proof=b=>evidence[b.key]||'pending';
+  const matching=b=>['android','windows','linux'].includes(proof(b));
+  const totalOnOS=boards.filter(matching).length,layout=boards.filter(b=>proof(b)==='layout').length;
+  const first=boards.find(b=>!verified(b.key));
+  const source=reviewLib.sourceOnly;
+  const title=E('b','traceTitle',source?'工作区与交付记录':'逐图进度 · 交付稿');
+  if(source)panel.append(note('完整交付稿已核对 '+reviewLib.delivery.reviewed+' / '+reviewLib.delivery.total+' 张。下方显示归档记录。当前精简素材工作区未载入原图和实图，请用 --evidence 核验本机文件。'));
+  const status=source?note('归档参照 '+sources(boards)+' 张。当前 Flutter 测试记录覆盖 '+verification.componentCases+' 张。'):note('目视对照 '+verifiedTotal+' / '+boards.length+' 张，涉及 '+sources(boards)+' 张不同的 Neon 参照。Flutter 组件测试覆盖 '+verification.componentCases+' 张。目标平台预览 '+totalOnOS+' 张，仅 Linux 模拟尺寸 '+layout+' 张。');
+  function selectBoard(b){
+   closeModal();reviewRange='';reviewKey='';go(b);if(!auditActive)toggleReview(true);else setAnalysis(true)
+  }
+  if(first)side.append(B('继续查看  #'+(reviewSet.get(first.key)+1)+'　'+getRecord(first.id).title,()=>selectBoard(first),'solid'));
+  search.type='search';search.placeholder='按入口名或界面 ID 找画布';search.setAttribute('aria-label','搜索审核进度');
+  opts(filter,[['','全部入口'],['open','还有待看画布'],['seen','已有逐图记录'],['flutter','有组件测试'],['host','目标平台预览 · '+totalOnOS],['layout','仅模拟尺寸 · '+layout],['pending',names.pending+' · '+(boards.length-totalOnOS-layout)]],'');
+  filter.setAttribute('aria-label','进度范围');
+  side.append(search,filter,list);
+  panel.append(title,status,note('相同的原图可能用于多个尺寸和状态。客户端、原组件、布局和关联参照分开标注。已看表示比对过该编号的原稿和修改稿，设备验收另计。'),target);
+  const keep=b=>filter.value==='host'?matching(b):['layout','pending'].includes(filter.value)?proof(b)===filter.value:true;
+  function open(id){
+   const bs=entries.get(id)?.filter(keep);target.replaceChildren();
+   if(!bs){target.append(note('没有符合条件的入口'));return}
+   target.append(E('b','traceTitle',getRecord(id).title+'　'+tally(bs)+' / '+bs.length+' 张已看 · '+sources(bs)+' 张不同参照已比对'));
+   for(const b of bs){
+    const key=b.key,n=verification.notes[key],ev=reviewLib.catalog[key];
+    const item=listItem('#'+(reviewSet.get(key)+1)+'　'+profiles[b.profile].name+' · '+(stateName[b.stage]||b.stage),
+     (source&&n?.archived?'交付记录':n?.active?'已看':n?'待重新对照':'待看')+'　'+ev.match+'　'+(n?.test?'Flutter 已测':'组件待验收')+'　'+names[proof(b)]+(n?.active?'　'+n.decision:''),()=>selectBoard(b));
+    item.dataset.key=key;item.dataset.proof=proof(b);target.append(item)
+   }
+   qa('button',list).forEach(b=>b.classList.toggle('on',b.dataset.id===id))
+  }
+  const refresh=()=>{
+   list.replaceChildren();
+   const selected=[...entries].filter(([id,items])=>hit(id+getRecord(id).title,search.value)&&(!filter.value||filter.value==='open'&&tally(items)<items.length||filter.value==='seen'&&tally(items)>0||filter.value==='flutter'&&items.some(b=>verification.notes[b.key]?.test)||['host','layout','pending'].includes(filter.value)&&items.some(keep)));
+   for(const [id,items]of selected){
+    const shown=items.filter(keep),item=listItem(getRecord(id).title+'　'+tally(shown)+' / '+shown.length,id,()=>open(id));item.dataset.id=id;list.append(item)
+   }
+   const chosen=selected.some(x=>x[0]===key)?key:selected[0]?.[0];open(chosen);
+   const active=list.querySelector('button.on');if(active)list.scrollTop=active.offsetTop-list.offsetTop
+  };
+  search.oninput=refresh;filter.onchange=refresh;refresh()
+ }
+ function roadmap(){
+  const [side,panel]=split(),nav=E('div','traceList'),body=E('div','roadmapText');
+  side.append(E('b','traceTitle','项目维护'),note('已接入 astra-6.3-max 开发分支'),nav);
+  panel.append(body);body.append(E('h2','','让每次界面修改都能追溯到代码'),E('p','',(reviewLib.sourceOnly?'交付记录 '+reviewLib.delivery.reviewed:verifiedTotal)+' / '+boards.length+' 张已逐图查看，'+verification.componentCases+' 张有 Flutter 组件测试。当前没有正式客户端接入记录。'));
+  if(lib.runtime?.counts)body.append(E('p','','本地预览已采集 '+lib.runtime.counts.all+' 张 Linux 组件运行图和 '+lib.runtime.counts.android+' 张 Android 模拟器系统截图，另有 '+lib.runtime.counts.windows+' 张 Windows 组件运行图。点击画布下的 Flutter 实图可查看原图。'));
+  verification.summary.forEach(([heading,description],i)=>{
+   const h=E('h3','',heading);body.append(h,E('p','',description));
+   const link=B(String(i+1).padStart(2,'0')+'　'+heading,()=>{body.scrollTop+=h.getBoundingClientRect().top-body.getBoundingClientRect().top-8});
+   nav.append(link)
+  })
+ }
+ function switchView(tab){
+  ++token;viewId=tab;
+  qa('button',nav).forEach(b=>{b.classList.toggle('on',b.dataset.tab===tab);b.setAttribute('aria-pressed',b.dataset.tab===tab?'true':'false')});
+  ({current:localCode,binding,ledger,roadmap,layout:renderer,tree,calls,design:specsPage,art:visuals,map:coverage})[tab]()
+ }
+ for(const [tab,title] of kinds){const bt=B(title,()=>switchView(tab));bt.dataset.tab=tab;nav.append(bt)}
+ info.append(E('span','',getRecord(key)?.title||entry.title),E('small','',prof.name+'  /  '+(stateName[current.stage]||current.stage)+'  ·  '+key));
+ wrap.append(info,nav,main);bigModal('代码与覆盖',wrap);traceDialog.classList.add('traceDialog');
+ traceDialog.addEventListener('close',()=>{++token;traceDialog.classList.remove('traceDialog')},{once:true});
+ switchView(typeof initial==='string'?initial:'current')
+}

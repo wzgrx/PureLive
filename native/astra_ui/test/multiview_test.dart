@@ -1,0 +1,136 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:purelive_astra_ui/purelive_astra_ui.dart';
+
+ViewingSelection initial(String stage) => ViewingSelection(
+  slots: ['a', stage == 'add' ? null : 'b', 'c', 'd'],
+  active: stage == 'add' ? 1 : 0,
+  layout: switch (stage) {
+    'duo' => MatrixLayout.duo,
+    'overlay' => MatrixLayout.overlay,
+    _ => MatrixLayout.grid,
+  },
+  full: stage == 'full',
+);
+Future<void> display(WidgetTester t, String stage, Size size, bool dark) async {
+  t.view.physicalSize = size;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.resetPhysicalSize);
+  addTearDown(t.view.resetDevicePixelRatio);
+  var state = initial(stage);
+  await t.pumpWidget(
+    MaterialApp(
+      theme: ThemeData(brightness: dark ? Brightness.dark : Brightness.light),
+      home: Scaffold(
+        body: StatefulBuilder(
+          builder: (_, setState) => MultiRoomPanel(
+            value: state,
+            onChange: (v) => setState(() => state = v),
+            video: (id, audible) => ColoredBox(
+              color: Colors.blueGrey,
+              key: ValueKey('video-' + id),
+              child: Center(child: Text(audible ? '发声' : '静音')),
+            ),
+            sources: const {
+              '关注': ['a', 'b', 'c', 'd', 'e'],
+              '历史记录': ['b', 'c'],
+              '热门': ['e'],
+            },
+            catalogue: [
+              for (final i in ['a', 'b', 'c', 'd', 'e'])
+                Channel(i, '主播' + i, '多画面测试 · 第一个很长的房间标题 ' + i),
+            ],
+            onBack: () {},
+            onSettings: () {},
+          ),
+        ),
+      ),
+    ),
+  );
+  await t.pump();
+}
+
+void main() {
+  final items =
+      jsonDecode(File('test/boards.json').readAsStringSync()) as List<dynamic>;
+  for (final b in items.where((x) => x['view'] == 'multi')) {
+    testWidgets(b['key'] as String, (t) async {
+      final mode = b['stage'] as String,
+          size = Size(
+            (b['width'] as num).toDouble(),
+            (b['height'] as num).toDouble(),
+          );
+      await display(t, mode, size, b['dark'] == true);
+      expect(t.takeException(), isNull);
+      expect(find.text('发声'), findsOneWidget);
+      final count = mode == 'duo' ? 2 : 4;
+      for (int i = 0; i < count; i++) {
+        final tile = find.byKey(ValueKey('slot-' + i.toString()));
+        expect(tile, findsOneWidget);
+        final rect = t.getRect(tile);
+        expect(rect.shortestSide, greaterThanOrEqualTo(44));
+        expect(rect.right, lessThanOrEqualTo(size.width + 0.5));
+        expect(rect.bottom, lessThanOrEqualTo(size.height + 0.5));
+      }
+      if (mode == 'add') expect(find.text('添加到第 2 格'), findsOneWidget);
+      if (mode == 'full')
+        expect(find.byTooltip('退出全屏').hitTestable(), findsOneWidget);
+      if (mode == 'overlay') {
+        final main = t.getRect(find.byKey(const ValueKey('slot-0')));
+        for (int i = 1; i < 4; i++) {
+          final auxiliary = t.getRect(
+            find.byKey(ValueKey('slot-' + i.toString())),
+          );
+          expect(main.contains(auxiliary.center), isTrue);
+        }
+      }
+    });
+  }
+  test('Moving the audible room carries its audio', () {
+    final value = initial('main').select(2).replace('a');
+    expect(value.slots, ['c', 'b', 'a', 'd']);
+    expect(value.sound, 2);
+    expect(value.replace(null).sound, -1);
+  });
+  test('An empty slot never becomes the audio source', () {
+    final value = initial('add');
+    expect(value.active, 1);
+    expect(value.replace('e').slots, ['a', 'e', 'c', 'd']);
+    expect(value.sound, 0);
+    expect(() => value.copy(sound: 1), throwsArgumentError);
+  });
+  test('A single-room view retains the selected room and hidden slots', () {
+    final value = initial('main').select(3).changeLayout(MatrixLayout.single);
+    expect(value.slots.first, 'd');
+    expect(value.active, 0);
+    expect(value.sound, -1);
+    expect(value.changeLayout(MatrixLayout.grid).slots.toSet(), {
+      'd',
+      'b',
+      'c',
+      'a',
+    });
+  });
+  test('Hidden audio never jumps to an unrelated room', () {
+    final original = initial('main').copy(sound: 3);
+    expect(original.changeLayout(MatrixLayout.duo).sound, -1);
+    expect(original.select(3).changeLayout(MatrixLayout.single).sound, 0);
+  });
+  testWidgets('Picker targets the empty cell and can return from fullscreen', (
+    t,
+  ) async {
+    await display(t, 'add', const Size(393, 852), false);
+    await t.tap(find.byKey(const ValueKey('candidate-b')));
+    await t.pumpAndSettle();
+    expect(find.text('更换第 2 格'), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-b')), findsOneWidget);
+    await t.tap(find.byTooltip('全屏'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('退出全屏'));
+    await t.pumpAndSettle();
+    expect(find.text('更换第 2 格'), findsOneWidget);
+  });
+}

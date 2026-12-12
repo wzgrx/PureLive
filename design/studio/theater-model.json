@@ -1,0 +1,2293 @@
+[
+ {
+  "seq": 1,
+  "id": "ui.room.rotation",
+  "stage": "main",
+  "layout": "rotation",
+  "title": "开始轮播",
+  "options": [
+   "按列表顺序",
+   "随机顺序",
+   "每间播放秒数=60"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 2,
+  "id": "ui.room.switch-pref",
+  "stage": "main",
+  "layout": "prefer",
+  "title": "换台偏好",
+  "options": [
+   "关键词=户外旅行",
+   "标签>特别关注",
+   "特别关注优先-"
+  ],
+  "note": "关注列表 其他推荐"
+ },
+ {
+  "seq": 3,
+  "id": "ui.room.pick",
+  "stage": "main",
+  "layout": "roomPick",
+  "title": "选择直播间",
+  "options": [
+   "关注",
+   "观看记录",
+   "当前列表"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 4,
+  "id": "ui.room.pick",
+  "stage": "scroll1",
+  "layout": "roomPick",
+  "title": "选择直播间",
+  "options": [
+   "关注",
+   "观看记录",
+   "当前列表"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 5,
+  "id": "ui.room.pick-many",
+  "stage": "main",
+  "layout": "roomMany",
+  "title": "批量选择直播间",
+  "options": [
+   "关注",
+   "观看记录",
+   "当前列表"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 6,
+  "id": "ui.room.pick-many",
+  "stage": "scroll1",
+  "layout": "roomMany",
+  "title": "批量选择直播间",
+  "options": [
+   "关注",
+   "观看记录",
+   "当前列表"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 7,
+  "id": "ui.room.clipboard-room",
+  "stage": "main",
+  "layout": "prompt",
+  "title": "打开分享的直播间？",
+  "options": [
+   "取消",
+   "进入房间"
+  ],
+  "note": "来自剪贴板 · 斗鱼 · 房间号 1000"
+ },
+ {
+  "seq": 8,
+  "id": "ui.room.portrait",
+  "stage": "main",
+  "layout": "portrait",
+  "title": "竖屏直播",
+  "options": [
+   "最低",
+   "中间",
+   "最高",
+   "进入全屏"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 9,
+  "id": "ui.room.details",
+  "stage": "main",
+  "layout": "detailRoom",
+  "title": "直播间详情",
+  "options": [
+   "直播中",
+   "户外旅行",
+   "12.6万人",
+   "关注",
+   "直播回放",
+   "房间备注",
+   "关注标签",
+   "复制房间号",
+   "复制链接",
+   "分享直播间"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 10,
+  "id": "ui.room.details",
+  "stage": "scroll1",
+  "layout": "detailRoom",
+  "title": "直播间详情",
+  "options": [
+   "房间备注",
+   "关注标签",
+   "复制房间号",
+   "复制链接",
+   "分享直播间"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 11,
+  "id": "ui.room.top",
+  "stage": "main",
+  "layout": "room",
+  "title": "播放器顶部控制",
+  "options": [
+   "切换直播间",
+   "仅音频",
+   "投屏",
+   "小窗"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 12,
+  "id": "ui.room.bottom",
+  "stage": "main",
+  "layout": "room",
+  "title": "播放器底部控制",
+  "options": [
+   "暂停",
+   "刷新",
+   "弹幕",
+   "弹幕设置",
+   "原画1080P60",
+   "全屏"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 13,
+  "id": "ui.room.playback-status",
+  "stage": "main",
+  "layout": "status",
+  "title": "正在进入直播间",
+  "options": [],
+  "note": "正在连接直播源"
+ },
+ {
+  "seq": 14,
+  "id": "ui.room.failure",
+  "stage": "main",
+  "layout": "status",
+  "title": "网络连接失败",
+  "options": [
+   "重试",
+   "切换线路"
+  ],
+  "note": "请检查网络或切换线路"
+ },
+ {
+  "seq": 15,
+  "id": "ui.room.audio-only",
+  "stage": "main",
+  "layout": "audio",
+  "title": "仅音频播放",
+  "options": [
+   "恢复视频"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 16,
+  "id": "ui.room.catch-up",
+  "stage": "main",
+  "layout": "rewind",
+  "title": "回看 19:30",
+  "options": [
+   "节目单",
+   "返回直播"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 17,
+  "id": "ui.room.portrait-fit",
+  "stage": "main",
+  "layout": "mode",
+  "title": "竖屏全屏画面模式",
+  "options": [
+   "自动识别",
+   "强制竖屏",
+   "强制横屏",
+   "记住本直播间+"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 18,
+  "id": "ui.room.lock",
+  "stage": "main",
+  "layout": "locked",
+  "title": "已锁定",
+  "options": [
+   "解锁"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 19,
+  "id": "ui.room.portrait-tip",
+  "stage": "main",
+  "layout": "entry",
+  "title": "已进入竖屏全屏",
+  "options": [
+   "上滑恢复弹幕栏"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 20,
+  "id": "ui.room.portrait-diagnostics",
+  "stage": "main",
+  "layout": "diagnosis",
+  "title": "1080 × 1920 · 9:16",
+  "options": [
+   "自动识别",
+   "竖屏"
+  ],
+  "note": "画面来源 · 解码器"
+ },
+ {
+  "seq": 21,
+  "id": "ui.room.swipe",
+  "stage": "main",
+  "layout": "swipe",
+  "title": "小北的厨房",
+  "options": [
+   "松手切换直播间"
+  ],
+  "note": "虎牙 · 美食"
+ },
+ {
+  "seq": 22,
+  "id": "ui.room.zoom",
+  "stage": "main",
+  "layout": "zoom",
+  "title": "1.5×",
+  "options": [
+   "还原画面"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 23,
+  "id": "ui.room.hud",
+  "stage": "main",
+  "layout": "hud",
+  "title": "播放信息常驻",
+  "options": [
+   "12:28",
+   "86%",
+   "1.4MB/s"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 24,
+  "id": "ui.room.mini",
+  "stage": "main",
+  "layout": "floating",
+  "title": "应用内小窗",
+  "options": [
+   "恢复",
+   "暂停",
+   "静音",
+   "关闭"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 25,
+  "id": "ui.room.mini-player",
+  "stage": "main",
+  "layout": "floating",
+  "title": "小窗播放控制",
+  "options": [
+   "恢复",
+   "静音",
+   "弹幕",
+   "画中画",
+   "关闭"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 26,
+  "id": "ui.room.jump-denied",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "外部跳转被系统拦截",
+  "options": [
+   "取消",
+   "打开应用信息"
+  ],
+  "note": "请在应用信息中查看跳转相关权限，返回后可重新尝试。"
+ },
+ {
+  "seq": 27,
+  "id": "ui.room.menu",
+  "stage": "main",
+  "layout": "menu",
+  "title": "直播间菜单",
+  "options": [
+   "切换直播间",
+   "弹幕设置",
+   "定时关闭",
+   "房间音量",
+   "投屏",
+   "录制",
+   "直播回放",
+   "分享直播间",
+   "更多功能"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 28,
+  "id": "ui.room.menu-panel",
+  "stage": "main",
+  "layout": "list",
+  "title": "更多功能",
+  "options": [
+   "画面比例",
+   "画面方向",
+   "画面调节",
+   "获取直链",
+   "外部播放器",
+   "播放信息",
+   "本地互动",
+   "在浏览器打开"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 29,
+  "id": "ui.room.stream",
+  "stage": "main",
+  "layout": "stream",
+  "title": "画质与线路",
+  "options": [
+   "原画1080P60",
+   "蓝光",
+   "超清",
+   "流畅"
+  ],
+  "note": "线路1 线路2"
+ },
+ {
+  "seq": 30,
+  "id": "ui.room.stream",
+  "stage": "detail",
+  "layout": "stream",
+  "title": "画质与线路",
+  "options": [
+   "原画1080P60",
+   "蓝光",
+   "超清",
+   "流畅"
+  ],
+  "note": "线路1 线路2"
+ },
+ {
+  "seq": 31,
+  "id": "ui.room.external",
+  "stage": "main",
+  "layout": "external",
+  "title": "在其他播放器打开",
+  "options": [
+   "系统默认",
+   "选择播放器",
+   "独立播放器窗口"
+  ],
+  "note": "可用播放器由设备决定，离线预览不启动外部应用。"
+ },
+ {
+  "seq": 32,
+  "id": "ui.room.info",
+  "stage": "main",
+  "layout": "metrics",
+  "title": "播放信息",
+  "options": [
+   "内核:media_kit",
+   "视频输出:GPU",
+   "硬件解码:自动",
+   "视频:H.264",
+   "分辨率:1920×1080",
+   "帧率:60fps",
+   "音频:AAC",
+   "下载速度:1.8MB/s",
+   "缓存:2.4秒",
+   "线路:线路1"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 33,
+  "id": "ui.room.info",
+  "stage": "scroll1",
+  "layout": "metrics",
+  "title": "播放信息",
+  "options": [
+   "线路:线路1",
+   "下载速度:1.8MB/s",
+   "丢帧:0",
+   "延迟:42ms",
+   "12时26分:连接成功",
+   "12时27分:缓冲结束"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 34,
+  "id": "ui.room.orientation",
+  "stage": "main",
+  "layout": "mode",
+  "title": "画面方向",
+  "options": [
+   "自动识别",
+   "强制竖屏",
+   "强制横屏",
+   "记住本直播间+"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 35,
+  "id": "ui.room.sleep",
+  "stage": "main",
+  "layout": "timer",
+  "title": "定时关闭",
+  "options": [
+   "15",
+   "30",
+   "45",
+   "60",
+   "90",
+   "120",
+   "240",
+   "480"
+  ],
+  "note": "自定义分钟数"
+ },
+ {
+  "seq": 36,
+  "id": "ui.room.volume",
+  "stage": "main",
+  "layout": "volume",
+  "title": "房间音量",
+  "options": [
+   "音量=70",
+   "静音-",
+   "本房间增益"
+  ],
+  "note": "音量只在当前播放方式下生效"
+ },
+ {
+  "seq": 37,
+  "id": "ui.room.direct",
+  "stage": "main",
+  "layout": "direct",
+  "title": "获取直链",
+  "options": [
+   "原画",
+   "蓝光",
+   "超清",
+   "流畅"
+  ],
+  "note": "线路1 线路2"
+ },
+ {
+  "seq": 38,
+  "id": "ui.room.fit",
+  "stage": "main",
+  "layout": "mode",
+  "title": "画面比例",
+  "options": [
+   "默认比例",
+   "居中裁剪",
+   "填充屏幕",
+   "适应高度",
+   "适应宽度",
+   "等比缩小",
+   "水平镜像-"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 39,
+  "id": "ui.room.gain",
+  "stage": "main",
+  "layout": "gain",
+  "title": "本房间音量增益",
+  "options": [
+   "增益=0",
+   "恢复全局默认"
+  ],
+  "note": "仅作用于本房间，过高可能导致失真。"
+ },
+ {
+  "seq": 40,
+  "id": "ui.room.switch",
+  "stage": "main",
+  "layout": "switchRoom",
+  "title": "切换直播间",
+  "options": [
+   "关注",
+   "来源",
+   "历史",
+   "回放",
+   "列表"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 41,
+  "id": "ui.room.switch",
+  "stage": "history",
+  "layout": "switchRoom",
+  "title": "切换直播间",
+  "options": [
+   "关注",
+   "来源",
+   "历史",
+   "回放",
+   "列表"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 42,
+  "id": "ui.room.rotation-list",
+  "stage": "main",
+  "layout": "rotAction",
+  "title": "山野阿澈",
+  "options": [
+   "开始轮播",
+   "下移",
+   "从列表移除"
+  ],
+  "note": "第1间，共12间"
+ },
+ {
+  "seq": 43,
+  "id": "ui.room.rotation-list",
+  "stage": "scroll1",
+  "layout": "rotAction",
+  "title": "耳朵电台",
+  "options": [
+   "开始轮播",
+   "上移",
+   "下移",
+   "从列表移除"
+  ],
+  "note": "第5间，共12间"
+ },
+ {
+  "seq": 44,
+  "id": "ui.room.rotation-list",
+  "stage": "scroll2",
+  "layout": "rotAction",
+  "title": "半夏咖啡",
+  "options": [
+   "开始轮播",
+   "上移",
+   "从列表移除"
+  ],
+  "note": "第12间，共12间"
+ },
+ {
+  "seq": 45,
+  "id": "ui.room.media-notice",
+  "stage": "main",
+  "layout": "notice",
+  "title": "雪山之巅",
+  "options": [
+   "上一间",
+   "暂停",
+   "下一间",
+   "停止"
+  ],
+  "note": "山野阿澈 · 正在后台播放"
+ },
+ {
+  "seq": 46,
+  "id": "ui.room.rewind",
+  "stage": "main",
+  "layout": "rewind",
+  "title": "直播回看",
+  "options": [
+   "回到直播"
+  ],
+  "note": "已缓存 01:40"
+ },
+ {
+  "seq": 47,
+  "id": "ui.room.quality-menu",
+  "stage": "main",
+  "layout": "quality",
+  "title": "清晰度",
+  "options": [
+   "原画·1080P60",
+   "蓝光",
+   "超清",
+   "高清",
+   "流畅",
+   "恢复默认画质"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 48,
+  "id": "ui.room.line-menu",
+  "stage": "main",
+  "layout": "line",
+  "title": "播放线路",
+  "options": [
+   "线路1",
+   "线路2",
+   "线路3",
+   "恢复自动选择"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 49,
+  "id": "ui.room.merged-menu",
+  "stage": "main",
+  "layout": "streams",
+  "title": "画质与线路",
+  "options": [
+   "原画·1080P60",
+   "蓝光",
+   "超清",
+   "高清"
+  ],
+  "note": "线路1 线路2 线路3"
+ },
+ {
+  "seq": 50,
+  "id": "ui.room.merged-menu",
+  "stage": "detail",
+  "layout": "streams",
+  "title": "画质与线路",
+  "options": [
+   "原画·1080P60",
+   "蓝光",
+   "超清",
+   "高清"
+  ],
+  "note": "线路1·主线路·32ms 线路2·备用线路·48ms"
+ },
+ {
+  "seq": 51,
+  "id": "ui.room.float-tip",
+  "stage": "main",
+  "layout": "floatHelp",
+  "title": "小窗播放",
+  "options": [
+   "去开启",
+   "暂不开启"
+  ],
+  "note": "允许悬浮窗后，小窗能显示在其他应用上方。"
+ },
+ {
+  "seq": 52,
+  "id": "detail.foldRoom",
+  "stage": "main",
+  "layout": "room",
+  "title": "雪山之巅",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 53,
+  "id": "detail.switchIme",
+  "stage": "main",
+  "layout": "switchRoom",
+  "title": "切换直播间",
+  "options": [
+   "关注",
+   "来源",
+   "历史",
+   "回放",
+   "列表"
+  ],
+  "note": "雪"
+ },
+ {
+  "seq": 54,
+  "id": "detail.switchEmpty",
+  "stage": "main",
+  "layout": "switchRoom",
+  "title": "切换直播间",
+  "options": [
+   "关注",
+   "来源",
+   "历史",
+   "回放",
+   "列表"
+  ],
+  "note": "深海小店"
+ },
+ {
+  "seq": 55,
+  "id": "detail.switchEdge",
+  "stage": "main",
+  "layout": "full",
+  "title": "雪山之巅",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 56,
+  "id": "detail.qualityTight",
+  "stage": "main",
+  "layout": "room",
+  "title": "雪山之巅",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 57,
+  "id": "detail.portraitInfo",
+  "stage": "main",
+  "layout": "room",
+  "title": "雪山之巅，徒步穿越云海后等一次日落",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 58,
+  "id": "detail.voice",
+  "stage": "main",
+  "layout": "voice",
+  "title": "耳朵电台",
+  "options": [
+   "正在收听"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 59,
+  "id": "detail.portraitStream",
+  "stage": "main",
+  "layout": "vertical",
+  "title": "蓝色汽车的午后",
+  "options": [
+   "京东"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 60,
+  "id": "detail.buffer",
+  "stage": "main",
+  "layout": "buffer",
+  "title": "雪山之巅",
+  "options": [
+   "缓冲中"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 61,
+  "id": "detail.offline",
+  "stage": "main",
+  "layout": "offline",
+  "title": "主播已下播",
+  "options": [
+   "查看回放",
+   "切换直播间"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 62,
+  "id": "detail.network",
+  "stage": "main",
+  "layout": "failure",
+  "title": "网络连接中断",
+  "options": [
+   "重试",
+   "换线路"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 63,
+  "id": "detail.gainRail",
+  "stage": "main",
+  "layout": "rail",
+  "title": "房间增益",
+  "options": [
+   "恢复默认"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 64,
+  "id": "detail.hudLeft",
+  "stage": "main",
+  "layout": "hud",
+  "title": "雪山之巅",
+  "options": [
+   "12:28",
+   "76%",
+   "1.8MB/s"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 65,
+  "id": "detail.hudStyle",
+  "stage": "main",
+  "layout": "hud",
+  "title": "雪山之巅",
+  "options": [
+   "1.8MB/s"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 66,
+  "id": "detail.unreadOff",
+  "stage": "main",
+  "layout": "full",
+  "title": "雪山之巅",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 67,
+  "id": "detail.grab",
+  "stage": "main",
+  "layout": "divider",
+  "title": "雪山之巅",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 68,
+  "id": "detail.floating",
+  "stage": "main",
+  "layout": "mini",
+  "title": "雪山之巅",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 69,
+  "id": "detail.shot",
+  "stage": "main",
+  "layout": "shot",
+  "title": "截图预览",
+  "options": [
+   "原始画面",
+   "包含弹幕",
+   "分享",
+   "保存图片"
+  ],
+  "note": "1920 × 1080"
+ },
+ {
+  "seq": 70,
+  "id": "detail.handOff",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "找不到可用的播放器",
+  "options": [
+   "重选应用",
+   "继续播放"
+  ],
+  "note": "当前直播间已保留，可使用内置播放器。"
+ },
+ {
+  "seq": 71,
+  "id": "detail.desktopNew",
+  "stage": "main",
+  "layout": "window",
+  "title": "小北的厨房",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 72,
+  "id": "ui.chat.mini-chat",
+  "stage": "main",
+  "layout": "mini",
+  "title": "小窗弹幕",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 73,
+  "id": "ui.chat.chat-wide",
+  "stage": "main",
+  "layout": "chat",
+  "title": "弹幕列表",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 74,
+  "id": "ui.chat.chat-full",
+  "stage": "main",
+  "layout": "chatFull",
+  "title": "弹幕列表",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 75,
+  "id": "ui.chat.conversation",
+  "stage": "main",
+  "layout": "room",
+  "title": "雪山之巅",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 76,
+  "id": "ui.chat.drawer",
+  "stage": "main",
+  "layout": "chatPrefs",
+  "title": "弹幕设置",
+  "options": [
+   "外观",
+   "屏蔽管理",
+   "更多"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 77,
+  "id": "ui.chat.drawer",
+  "stage": "scroll1",
+  "layout": "chatPrefs",
+  "title": "弹幕设置",
+  "options": [
+   "外观",
+   "屏蔽管理",
+   "更多"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 78,
+  "id": "ui.chat.drawer",
+  "stage": "scroll2",
+  "layout": "chatPrefs",
+  "title": "弹幕设置",
+  "options": [
+   "外观",
+   "屏蔽管理",
+   "更多"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 79,
+  "id": "ui.chat.look",
+  "stage": "main",
+  "layout": "chatPrefs",
+  "title": "弹幕设置",
+  "options": [
+   "外观",
+   "屏蔽管理",
+   "更多"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 80,
+  "id": "ui.chat.look",
+  "stage": "scroll1",
+  "layout": "chatPrefs",
+  "title": "弹幕设置",
+  "options": [
+   "外观",
+   "屏蔽管理",
+   "更多"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 81,
+  "id": "ui.chat.look",
+  "stage": "scroll2",
+  "layout": "chatPrefs",
+  "title": "弹幕设置",
+  "options": [
+   "外观",
+   "屏蔽管理",
+   "更多"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 82,
+  "id": "ui.chat.filter",
+  "stage": "main",
+  "layout": "chatPrefs",
+  "title": "弹幕设置",
+  "options": [
+   "外观",
+   "屏蔽管理",
+   "更多"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 83,
+  "id": "ui.chat.filter",
+  "stage": "scroll1",
+  "layout": "chatPrefs",
+  "title": "弹幕设置",
+  "options": [
+   "外观",
+   "屏蔽管理",
+   "更多"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 84,
+  "id": "ui.chat.more",
+  "stage": "main",
+  "layout": "chatPrefs",
+  "title": "弹幕设置",
+  "options": [
+   "外观",
+   "屏蔽管理",
+   "更多"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 85,
+  "id": "ui.chat.more",
+  "stage": "scroll1",
+  "layout": "chatPrefs",
+  "title": "弹幕设置",
+  "options": [
+   "外观",
+   "屏蔽管理",
+   "更多"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 86,
+  "id": "ui.chat.message",
+  "stage": "main",
+  "layout": "message",
+  "title": "弹幕操作",
+  "options": [
+   "复制文字",
+   "标记用户",
+   "屏蔽用户",
+   "屏蔽关键词",
+   "保存为常用语"
+  ],
+  "note": "小梨 · 山顶风景真好"
+ },
+ {
+  "seq": 87,
+  "id": "ui.chat.keyword",
+  "stage": "main",
+  "layout": "edit",
+  "title": "屏蔽关键词",
+  "options": [
+   "关键词=山顶风景真好"
+  ],
+  "note": "屏蔽"
+ },
+ {
+  "seq": 88,
+  "id": "ui.chat.super",
+  "stage": "main",
+  "layout": "paid",
+  "title": "醒目留言",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 89,
+  "id": "ui.chat.running",
+  "stage": "main",
+  "layout": "fly",
+  "title": "雪山之巅",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 90,
+  "id": "ui.chat.portrait",
+  "stage": "main",
+  "layout": "portraitChat",
+  "title": "雪山之巅",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 91,
+  "id": "ui.chat.blocks",
+  "stage": "main",
+  "layout": "blocks",
+  "title": "已屏蔽的内容",
+  "options": [
+   "关键词",
+   "用户"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 92,
+  "id": "ui.chat.connection-number",
+  "stage": "main",
+  "layout": "retry",
+  "title": "失败后重试间隔",
+  "options": [
+   "5",
+   "15",
+   "30",
+   "60",
+   "120",
+   "300"
+  ],
+  "note": "自定义秒数"
+ },
+ {
+  "seq": 93,
+  "id": "ui.chat.connection-time",
+  "stage": "main",
+  "layout": "time",
+  "title": "每日时间",
+  "options": [
+   "20:00"
+  ],
+  "note": "按 24 小时制输入，例如 20:00"
+ },
+ {
+  "seq": 94,
+  "id": "ui.chat.marks",
+  "stage": "main",
+  "layout": "marks",
+  "title": "标记用户",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 95,
+  "id": "ui.chat.mark-style",
+  "stage": "main",
+  "layout": "markStyle",
+  "title": "标记样式",
+  "options": [
+   "主题色",
+   "暖色",
+   "冷色",
+   "紫色"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 96,
+  "id": "ui.chat.mark-note",
+  "stage": "main",
+  "layout": "edit",
+  "title": "标记备注",
+  "options": [
+   "备注=直播好友"
+  ],
+  "note": "保存"
+ },
+ {
+  "seq": 97,
+  "id": "ui.chat.mark-actions",
+  "stage": "main",
+  "layout": "menu",
+  "title": "小梨 · 标记管理",
+  "options": [
+   "标记备注",
+   "标记样式",
+   "取消标记"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 98,
+  "id": "ui.chat.composer",
+  "stage": "main",
+  "layout": "composer",
+  "title": "雪山之巅",
+  "options": [
+   "今天的雪山真美"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 99,
+  "id": "ui.chat.local",
+  "stage": "main",
+  "layout": "local",
+  "title": "本地互动",
+  "options": [
+   "本地礼物",
+   "弹幕样式",
+   "互动记录"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 100,
+  "id": "ui.chat.top-up",
+  "stage": "main",
+  "layout": "coins",
+  "title": "增加本地余额",
+  "options": [
+   "+500",
+   "+2000",
+   "+10000"
+  ],
+  "note": "仅用于本机礼物，无需支付"
+ },
+ {
+  "seq": 101,
+  "id": "ui.chat.gifts",
+  "stage": "main",
+  "layout": "quantity",
+  "title": "棒棒糖 · 选择数量",
+  "options": [
+   "1",
+   "10",
+   "66",
+   "520"
+  ],
+  "note": "余额 1,200 本地币"
+ },
+ {
+  "seq": 102,
+  "id": "ui.chat.nickname",
+  "stage": "main",
+  "layout": "edit",
+  "title": "本地昵称",
+  "options": [
+   "昵称=山野阿澈"
+  ],
+  "note": "保存"
+ },
+ {
+  "seq": 103,
+  "id": "ui.chat.local-history",
+  "stage": "main",
+  "layout": "localLog",
+  "title": "本地互动记录",
+  "options": [
+   "全部",
+   "弹幕",
+   "礼物",
+   "其他"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 104,
+  "id": "ui.chat.phrase",
+  "stage": "main",
+  "layout": "edit",
+  "title": "添加常用语",
+  "options": [
+   "常用语="
+  ],
+  "note": "保存"
+ },
+ {
+  "seq": 105,
+  "id": "ui.chat.local-style",
+  "stage": "main",
+  "layout": "localStyle",
+  "title": "本地弹幕样式",
+  "options": [
+   "清爽",
+   "暖阳",
+   "霓虹",
+   "极简",
+   "自带字幕",
+   "青柠"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 106,
+  "id": "ui.chat.local-style",
+  "stage": "scroll1",
+  "layout": "localStyle",
+  "title": "本地弹幕样式",
+  "options": [
+   "清爽",
+   "暖阳",
+   "霓虹",
+   "极简",
+   "自带字幕",
+   "青柠"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 107,
+  "id": "ui.chat.gift-effect",
+  "stage": "main",
+  "layout": "rocket",
+  "title": "本地礼物特效",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 108,
+  "id": "ui.chat.preview",
+  "stage": "main",
+  "layout": "localStyle",
+  "title": "弹幕预览",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 109,
+  "id": "ui.chat.gift-banner",
+  "stage": "main",
+  "layout": "gift",
+  "title": "小梨送出小电视",
+  "options": [
+   "×36"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 110,
+  "id": "ui.chat.diagnostics",
+  "stage": "main",
+  "layout": "diag",
+  "title": "弹幕连接诊断",
+  "options": [
+   "平台:哔哩哔哩",
+   "连接状态:等待重试",
+   "最近消息:12:26:13",
+   "重试次数:1/3",
+   "下次动作:15秒后重连",
+   "立即重连",
+   "重连设置"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 111,
+  "id": "ui.chat.reconnect",
+  "stage": "main",
+  "layout": "reconnect",
+  "title": "弹幕重连",
+  "options": [
+   "启用附加策略-",
+   "失败后重试+",
+   "额外重试次数>3",
+   "间隔>15秒",
+   "定期刷新-",
+   "刷新间隔>600秒",
+   "倒计时重连-",
+   "倒计时长>600秒",
+   "每日定时-",
+   "每日时间>20:00"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 112,
+  "id": "ui.chat.reconnect",
+  "stage": "scroll1",
+  "layout": "reconnect",
+  "title": "弹幕重连",
+  "options": [
+   "启用附加策略+",
+   "倒计时重连+",
+   "倒计时长>600秒",
+   "每日定时+",
+   "每日时间>20:00"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 113,
+  "id": "detail.toast",
+  "stage": "main",
+  "layout": "blocks",
+  "title": "屏蔽管理",
+  "options": [
+   "关键词",
+   "用户"
+  ],
+  "note": "已移除“广告”"
+ },
+ {
+  "seq": 114,
+  "id": "detail.verticalChat",
+  "stage": "main",
+  "layout": "portraitChat",
+  "title": "竖屏聊天",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 115,
+  "id": "detail.guest",
+  "stage": "main",
+  "layout": "guest",
+  "title": "雪山之巅",
+  "options": [
+   "知道了"
+  ],
+  "note": "部分消息未返回昵称"
+ },
+ {
+  "seq": 116,
+  "id": "detail.chatMixed",
+  "stage": "main",
+  "layout": "mixed",
+  "title": "雪山之巅",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 117,
+  "id": "detail.giftCombo",
+  "stage": "main",
+  "layout": "combo",
+  "title": "雪山之巅",
+  "options": [
+   "×999"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 118,
+  "id": "detail.superUnread",
+  "stage": "main",
+  "layout": "unread",
+  "title": "醒目留言",
+  "options": [
+   "3"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 119,
+  "id": "detail.superEmpty",
+  "stage": "main",
+  "layout": "paid",
+  "title": "醒目留言",
+  "options": [],
+  "note": "本场暂无醒目留言"
+ },
+ {
+  "seq": 120,
+  "id": "detail.chatBackoff",
+  "stage": "main",
+  "layout": "backoff",
+  "title": "弹幕重连",
+  "options": [
+   "立即重连"
+  ],
+  "note": "5秒后重试"
+ },
+ {
+  "seq": 121,
+  "id": "detail.messagePlus",
+  "stage": "main",
+  "layout": "message",
+  "title": "弹幕详情",
+  "options": [
+   "跟发到本机",
+   "复制文字",
+   "屏蔽用户"
+  ],
+  "note": "小梨 · 这段风景太美了"
+ },
+ {
+  "seq": 122,
+  "id": "detail.localSend",
+  "stage": "main",
+  "layout": "composer",
+  "title": "本地弹幕",
+  "options": [
+   "今天的雪山真美"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 123,
+  "id": "detail.emote",
+  "stage": "main",
+  "layout": "emote",
+  "title": "雪山之巅",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 124,
+  "id": "detail.miniColor",
+  "stage": "main",
+  "layout": "localStyle",
+  "title": "小窗弹幕颜色",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 125,
+  "id": "ui.multi.mode",
+  "stage": "main",
+  "layout": "multiMode",
+  "title": "显示模式",
+  "options": [
+   "常规",
+   "沉浸",
+   "全屏"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 126,
+  "id": "ui.multi.portrait",
+  "stage": "main",
+  "layout": "multi",
+  "title": "多画面",
+  "options": [
+   "关注",
+   "观看记录",
+   "热门"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 127,
+  "id": "ui.multi.landscape",
+  "stage": "main",
+  "layout": "multi",
+  "title": "多画面",
+  "options": [
+   "关注",
+   "观看记录",
+   "热门"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 128,
+  "id": "ui.multi.wide",
+  "stage": "main",
+  "layout": "multi",
+  "title": "多画面",
+  "options": [
+   "关注",
+   "观看记录",
+   "热门"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 129,
+  "id": "ui.multi.projection",
+  "stage": "main",
+  "layout": "multiChoice",
+  "title": "多屏联动",
+  "options": [
+   "关闭联动",
+   "当前屏幕与桌面",
+   "显示器2·1920×1080"
+  ],
+  "note": "显示器按连接情况列出"
+ },
+ {
+  "seq": 130,
+  "id": "ui.multi.chrome",
+  "stage": "main",
+  "layout": "multiMenu",
+  "title": "全屏控件",
+  "options": [
+   "自动隐藏+",
+   "控件位置>底部",
+   "点按显示+"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 131,
+  "id": "ui.multi.chat",
+  "stage": "main",
+  "layout": "multiStyle",
+  "title": "多画面弹幕",
+  "options": [
+   "跟随出声画面+",
+   "调整弹幕样式"
+  ],
+  "note": "第1格 · 山野阿澈"
+ },
+ {
+  "seq": 132,
+  "id": "ui.multi.restore",
+  "stage": "main",
+  "layout": "restoreWall",
+  "title": "恢复上次的多画面？",
+  "options": [
+   "不用了",
+   "恢复"
+  ],
+  "note": "上次共保存4个房间，恢复后将按原顺序排列。"
+ },
+ {
+  "seq": 133,
+  "id": "ui.multi.selected",
+  "stage": "main",
+  "layout": "multiMenu",
+  "title": "第2格 · 小北的厨房",
+  "options": [
+   "暂停",
+   "刷新",
+   "在此出声",
+   "切换直播间",
+   "房间画质>原画",
+   "播放线路>线路1",
+   "设为主画面",
+   "画面比例",
+   "关闭本格"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 134,
+  "id": "ui.multi.selected",
+  "stage": "scroll1",
+  "layout": "multiMenu",
+  "title": "第2格 · 小北的厨房",
+  "options": [
+   "房间画质>原画",
+   "播放线路>线路1",
+   "设为主画面",
+   "画面比例",
+   "关闭本格"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 135,
+  "id": "ui.multi.selected",
+  "stage": "scroll2",
+  "layout": "multiMenu",
+  "title": "第2格 · 小北的厨房",
+  "options": [
+   "设为主画面",
+   "画面比例",
+   "关闭本格"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 136,
+  "id": "ui.multi.picker",
+  "stage": "main",
+  "layout": "multiPick",
+  "title": "为第2格选台",
+  "options": [
+   "关注",
+   "历史记录",
+   "来源"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 137,
+  "id": "ui.multi.picker",
+  "stage": "scroll1",
+  "layout": "multiPick",
+  "title": "为第2格选台",
+  "options": [
+   "关注",
+   "历史记录",
+   "来源"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 138,
+  "id": "ui.multi.picker",
+  "stage": "scroll2",
+  "layout": "multiPick",
+  "title": "为第2格选台",
+  "options": [
+   "关注",
+   "历史记录",
+   "来源"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 139,
+  "id": "ui.multi.options",
+  "stage": "main",
+  "layout": "multiMenu",
+  "title": "第1格 · 山野阿澈",
+  "options": [
+   "本画面比例>跟随全局",
+   "画面框布局>16:9",
+   "主辅叠加",
+   "房间画质>原画",
+   "播放线路>线路1",
+   "出声+",
+   "全屏画面",
+   "移除当前画面"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 140,
+  "id": "ui.multi.options",
+  "stage": "scroll1",
+  "layout": "multiMenu",
+  "title": "第1格 · 山野阿澈",
+  "options": [
+   "画面框布局>16:9",
+   "主辅叠加",
+   "房间画质>原画",
+   "播放线路>线路1",
+   "出声+"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 141,
+  "id": "ui.multi.options",
+  "stage": "scroll2",
+  "layout": "multiMenu",
+  "title": "第1格 · 山野阿澈",
+  "options": [
+   "播放线路>线路1",
+   "出声+",
+   "全屏画面",
+   "移除当前画面"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 142,
+  "id": "ui.multi.settings",
+  "stage": "main",
+  "layout": "multiMenu",
+  "title": "第2格 · 更多设置",
+  "options": [
+   "主辅叠加",
+   "设为主画面",
+   "本画面比例",
+   "画面框布局"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 143,
+  "id": "ui.multi.frame",
+  "stage": "main",
+  "layout": "multiChoice",
+  "title": "画面框布局",
+  "options": [
+   "保留16:9画面框",
+   "铺满画面区"
+  ],
+  "note": "应用到整个多画面区域"
+ },
+ {
+  "seq": 144,
+  "id": "ui.multi.aspect",
+  "stage": "main",
+  "layout": "multiChoice",
+  "title": "第2格 · 本画面比例",
+  "options": [
+   "跟随全局画面比例",
+   "默认比例",
+   "居中裁剪",
+   "填充屏幕",
+   "适应高度",
+   "适应宽度",
+   "等比缩小"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 145,
+  "id": "ui.multi.area",
+  "stage": "main",
+  "layout": "multiChoice",
+  "title": "弹幕显示范围",
+  "options": [
+   "仅选中画面",
+   "所有画面"
+  ],
+  "note": "不会修改出声画面"
+ },
+ {
+  "seq": 146,
+  "id": "ui.multi.overlay",
+  "stage": "main",
+  "layout": "overlay",
+  "title": "主辅叠加",
+  "options": [
+   "画面布局",
+   "外观"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 147,
+  "id": "ui.multi.presets",
+  "stage": "main",
+  "layout": "presets",
+  "title": "布局方案",
+  "options": [
+   "右侧纵排",
+   "底部横排",
+   "对角分布"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 148,
+  "id": "ui.multi.style",
+  "stage": "main",
+  "layout": "wallStyle",
+  "title": "辅画面外观",
+  "options": [
+   "位置>右上角",
+   "形状>圆角矩形",
+   "边框颜色"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 149,
+  "id": "ui.multi.danmaku",
+  "stage": "main",
+  "layout": "scope",
+  "title": "主辅画面弹幕",
+  "options": [
+   "仅主画面",
+   "所有可见画面"
+  ],
+  "note": "统一样式 单独自定义"
+ },
+ {
+  "seq": 150,
+  "id": "ui.multi.number",
+  "stage": "main",
+  "layout": "wallNumber",
+  "title": "辅画面大小",
+  "options": [
+   "10",
+   "15",
+   "20",
+   "25",
+   "30",
+   "35",
+   "40",
+   "45"
+  ],
+  "note": "自定义百分比"
+ },
+ {
+  "seq": 151,
+  "id": "ui.multi.border",
+  "stage": "main",
+  "layout": "border",
+  "title": "辅画面边框",
+  "options": [
+   "跟随主题",
+   "自定义颜色"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 152,
+  "id": "ui.multi.focus",
+  "stage": "main",
+  "layout": "focus",
+  "title": "第1格 · 山野阿澈",
+  "options": [
+   "暂停",
+   "刷新",
+   "弹幕",
+   "弹幕设置",
+   "音量",
+   "全屏"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 153,
+  "id": "detail.multiMute",
+  "stage": "main",
+  "layout": "multi",
+  "title": "全部静音",
+  "options": [
+   "关注",
+   "观看记录",
+   "热门"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 154,
+  "id": "detail.multiSwap",
+  "stage": "main",
+  "layout": "swap",
+  "title": "主辅画面",
+  "options": [
+   "关注",
+   "观看记录",
+   "热门"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 155,
+  "id": "detail.wallDetach",
+  "stage": "main",
+  "layout": "detach",
+  "title": "多画面",
+  "options": [
+   "重新选择"
+  ],
+  "note": "外接屏幕已断开，画面已移回主屏"
+ },
+ {
+  "seq": 156,
+  "id": "ui.replay.collection",
+  "stage": "main",
+  "layout": "collection",
+  "title": "回放合集",
+  "options": [
+   "全部合集",
+   "户外旅行",
+   "雪山徒步",
+   "城市漫游"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 157,
+  "id": "ui.replay.date",
+  "stage": "main",
+  "layout": "datePick",
+  "title": "选择日期",
+  "options": [
+   "全部",
+   "今天",
+   "昨天",
+   "近3天",
+   "近7天",
+   "近30天",
+   "近90天",
+   "近365天",
+   "自定义日期"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 158,
+  "id": "ui.replay.douyu",
+  "stage": "main",
+  "layout": "library",
+  "title": "斗鱼回放",
+  "options": [
+   "回放推荐",
+   "回看记录"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 159,
+  "id": "ui.replay.clear",
+  "stage": "main",
+  "layout": "wipe",
+  "title": "清空回看记录？",
+  "options": [
+   "取消",
+   "清空记录"
+  ],
+  "note": "仅删除当前设备的回看记录和播放进度，关注列表不变。"
+ },
+ {
+  "seq": 160,
+  "id": "ui.replay.speed",
+  "stage": "main",
+  "layout": "speed",
+  "title": "播放速度",
+  "options": [
+   "0.25",
+   "0.5",
+   "0.75",
+   "1.0",
+   "1.25",
+   "1.5",
+   "1.75",
+   "2.0",
+   "2.5",
+   "3.0",
+   "3.5",
+   "4.0"
+  ],
+  "note": "1.5"
+ },
+ {
+  "seq": 161,
+  "id": "ui.replay.speed",
+  "stage": "scroll1",
+  "layout": "speed",
+  "title": "精细调节",
+  "options": [
+   "0.25",
+   "0.5",
+   "0.75",
+   "1.0",
+   "1.25",
+   "1.5",
+   "1.75",
+   "2.0",
+   "2.5",
+   "3.0",
+   "3.5",
+   "4.0"
+  ],
+  "note": "1.5"
+ },
+ {
+  "seq": 162,
+  "id": "ui.replay.speed-panel",
+  "stage": "main",
+  "layout": "speed",
+  "title": "回放倍速",
+  "options": [
+   "0.25",
+   "0.5",
+   "0.75",
+   "1.0",
+   "1.25",
+   "1.5",
+   "1.75",
+   "2.0",
+   "2.5",
+   "3.0",
+   "3.5",
+   "4.0"
+  ],
+  "note": "1.0"
+ },
+ {
+  "seq": 163,
+  "id": "ui.replay.speed-panel",
+  "stage": "scroll1",
+  "layout": "speed",
+  "title": "回放倍速",
+  "options": [
+   "0.25",
+   "0.5",
+   "0.75",
+   "1.0",
+   "1.25",
+   "1.5",
+   "1.75",
+   "2.0",
+   "2.5",
+   "3.0",
+   "3.5",
+   "4.0"
+  ],
+  "note": "1.35"
+ },
+ {
+  "seq": 164,
+  "id": "ui.replay.scenes",
+  "stage": "main",
+  "layout": "episodes",
+  "title": "选择回放场次",
+  "options": [
+   "分集",
+   "主播回放"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 165,
+  "id": "ui.replay.seek",
+  "stage": "main",
+  "layout": "seek",
+  "title": "回放预览",
+  "options": [
+   "18:32"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 166,
+  "id": "ui.replay.controls",
+  "stage": "main",
+  "layout": "archive",
+  "title": "回放播放",
+  "options": [
+   "后退10秒",
+   "快进10秒",
+   "倍速",
+   "场次",
+   "返回直播"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 167,
+  "id": "ui.replay.creator",
+  "stage": "main",
+  "layout": "library",
+  "title": "主播回放",
+  "options": [
+   "主播回放",
+   "分集"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 168,
+  "id": "ui.replay.date-range",
+  "stage": "main",
+  "layout": "dates",
+  "title": "自定义回放日期",
+  "options": [
+   "2026-11-07",
+   "2026-11-21"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 169,
+  "id": "detail.archiveFind",
+  "stage": "main",
+  "layout": "find",
+  "title": "直播回放",
+  "options": [
+   "雪山"
+  ],
+  "note": "11月1日至11月30日"
+ },
+ {
+  "seq": 170,
+  "id": "detail.archiveEmpty",
+  "stage": "main",
+  "layout": "empty",
+  "title": "直播回放",
+  "options": [
+   "雪山"
+  ],
+  "note": "11月1日至11月3日"
+ },
+ {
+  "seq": 171,
+  "id": "detail.archiveMore",
+  "stage": "main",
+  "layout": "append",
+  "title": "直播回放",
+  "options": [
+   "重试"
+  ],
+  "note": "加载下一批失败"
+ },
+ {
+  "seq": 172,
+  "id": "detail.archiveEnd",
+  "stage": "main",
+  "layout": "end",
+  "title": "直播回放",
+  "options": [],
+  "note": ""
+ },
+ {
+  "seq": 173,
+  "id": "detail.seek",
+  "stage": "main",
+  "layout": "seek",
+  "title": "正在定位",
+  "options": [
+   "24:18"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 174,
+  "id": "ui.media.filter",
+  "stage": "main",
+  "layout": "filter",
+  "title": "筛选视频",
+  "options": [
+   "标题或作者=旅行",
+   "清除筛选"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 175,
+  "id": "ui.media.author-order",
+  "stage": "main",
+  "layout": "sort",
+  "title": "视频排序",
+  "options": [
+   "默认顺序",
+   "直播平台",
+   "作者名称升序",
+   "作者名称降序"
+  ],
+  "note": "仅对已加载的视频排序"
+ },
+ {
+  "seq": 176,
+  "id": "ui.media.platforms",
+  "stage": "main",
+  "layout": "videos",
+  "title": "热门视频",
+  "options": [
+   "哔哩哔哩",
+   "斗鱼",
+   "虎牙",
+   "YouTube"
+  ],
+  "note": "热门 科技与数码 美食 旅行"
+ },
+ {
+  "seq": 177,
+  "id": "detail.videoBrowser",
+  "stage": "main",
+  "layout": "videos",
+  "title": "公开视频",
+  "options": [
+   "哔哩哔哩",
+   "斗鱼",
+   "虎牙",
+   "YouTube"
+  ],
+  "note": "热门 科技与数码 美食 旅行"
+ }
+]

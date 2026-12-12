@@ -1,0 +1,52 @@
+.info63 .infoLayout{max-width:760px;margin:auto;padding:0 1px 12px}
+.info63 .previewText{background:var(--soft);color:var(--blue);font-size:12px;padding:4px 10px;border-radius:15px;flex:none}
+.info63 .infoHero{display:flex;align-items:center;padding:22px 9px 12px;gap:19px}
+.info63 .infoHero .logo{width:76px;height:76px;border-radius:20px;flex:none}
+.info63 .versionName{display:grid;gap:4px}
+.info63 .versionName .btn{min-height:44px;justify-self:start;padding:0;font-size:13px}
+.info63 .appName,.archive63 .appName{font-size:21px;font-weight:650}
+.info63 .item{min-height:56px;padding-block:10px}
+.info63 .col .meta,.info63 .col .name{white-space:normal;overflow-wrap:anywhere}
+.info63 .label{margin-top:3px;min-height:34px}
+.info63 .item .meta{font-size:12px}
+.desktop .info63 .infoLayout,.tablet .info63 .infoLayout,.land .info63 .infoLayout{display:grid;grid-template-columns:minmax(210px,31%) minmax(0,1fr);gap:24px;max-width:960px;margin-top:clamp(8px,5vh,54px)}
+.desktop .info63 .infoHero,.tablet .info63 .infoHero,.land .info63 .infoHero{flex-direction:column;align-items:center;text-align:center;gap:12px;padding-top:34px;position:sticky;top:0;align-self:start}
+.desktop .info63 .versionName .btn,.tablet .info63 .versionName .btn,.land .info63 .versionName .btn{justify-self:center}
+.land .info63 .infoLayout{margin-top:0}
+.land .info63 .item{min-height:48px;padding-block:6px}
+.land .info63 .label{margin:0;padding-block:2px;min-height:28px}
+.ios.land .info63,.ios.land .archive63{padding-inline:36px}
+.archive63 .archiveBody{display:flex;flex:1;min-height:0;width:min(1250px,100%);align-self:center}
+.archive63 .archiveList{width:min(750px,100%);display:flex;flex-direction:column;min-height:0;padding:4px 12px 0;margin:0 auto}
+.archive63 .splitArchive .archiveList{width:clamp(265px,25vw,334px);border-right:1px solid var(--line)}
+.archive63 .archiveBox{flex:none;margin:0;min-height:44px;padding-right:2px;gap:6px}
+.archive63 .archiveBox .flex{display:none}
+.archive63 .archiveQuery{line-height:1.8;font-size:13px;outline:none;flex:1}
+.archive63 .archiveQuery[contenteditable]:empty:before{content:'查版本号、构建号或更新内容';color:var(--sub)}
+.archive63 .archiveBox:focus-within{box-shadow:inset 0 0 0 1px var(--blue)}
+.archive63 .archiveBox .cutArchive{flex:none}
+.archive63 .archiveHint{min-height:36px;margin:1px 3px;font-size:12px}
+.archive63 .archiveRows{border-radius:14px 14px 0 0;background:var(--canvas);padding:0 10px 14px}
+.archive63 .versionChoice{padding:9px;min-height:62px;gap:7px}
+.archive63 .versionChoice .name{font-size:15px;font-weight:650}
+.archive63 .versionChoice .meta{font-size:12px}
+.archive63 .versionChoice.on{background:var(--soft);border-radius:11px}
+.archive63 .releaseVersion .badge{font-size:11px}
+.archive63 .archiveNote{padding:0 clamp(20px,3vw,48px) 38px}
+.archive63 .detailTitle{min-height:48px}
+.archive63 .releasePoint{margin-bottom:13px;line-height:1.75}
+.archive63 .noteParagraphs{background:var(--canvas);border-radius:16px;padding:16px 18px 8px;overflow-wrap:anywhere}
+.archive63 .releasePoint .words,.archive63 .packageName .name{white-space:normal;overflow-wrap:anywhere}
+.archive63 .item.packageName{gap:9px}
+.archive63 .archiveRows>.empty{min-height:0;padding:16px 0}
+.land .archive63 .archiveRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}
+.land .archive63 .archiveRows .empty{grid-column:1/-1}
+.land .archive63 .archiveList{width:100%}
+
+
+.archive63 .archiveBox .cutArchive.disabled{visibility:hidden}
+.archive63 .archiveBox{padding-block:0;flex:0 0 auto}
+.archive63 .archiveRows{padding-bottom:16px!important}
+.archive63 .splitArchive .archiveQuery[contenteditable]:empty:before{content:'版本、构建或内容'}
+.info63 .infoHero .logo{object-fit:contain}
+.dark .info63 .previewText{color:#bad6ff}.land .info63 .infoLayout{padding-bottom:51px}

@@ -1,0 +1,15 @@
+**/.dart_tool/
+**/build/
+**/__pycache__/
+*.log
+*.zip
+.pub-cache/
+design/*.html
+design/studio/reference-library.json
+design/studio/neon-index.json
+design/studio/sources.json
+design/assets/mark_*.webp
+design/assets/CustomIcons.ttf
+design/audit/*
+!design/audit/review-progress.json
+.local/

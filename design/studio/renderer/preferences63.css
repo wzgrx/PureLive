@@ -1,0 +1,57 @@
+.preferences63 .pfLayout{flex:1;gap:0;align-items:stretch;min-height:0}
+.preferences63 .pfBody,.preferences63 .pfSide{display:flex;flex-direction:column;flex:1;min-height:0}
+.preferences63 .pfSide{width:clamp(212px,24vw,266px);background:var(--bar);border-right:1px solid var(--line);flex:none}
+.preferences63 .titlebar{border-bottom:1px solid var(--line);padding:4px 8px;min-height:54px}
+.preferences63 .pfSide .titlebar{padding-inline:22px}
+.preferences63 .sidePref{padding:10px}
+.preferences63 .pfNav{padding:10px 13px;gap:14px;min-height:47px;border-radius:11px;margin-bottom:3px;cursor:pointer}
+.preferences63 .pfNav.selected{color:var(--brand);background:var(--canvas)}
+.preferences63 .pfContent{max-width:828px;width:100%;margin:auto;flex:1;padding:2px clamp(12px,2.4vw,35px) 32px}
+.preferences63 .pfCard{background:var(--canvas);border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:16px}
+.preferences63 .pfRow{padding:11px 15px;position:relative;cursor:pointer;border-radius:14px}
+.preferences63 .pfRow+.pfRow::before{content:'';height:1px;background:var(--line);position:absolute;left:46px;right:15px;top:0}
+.preferences63 .pfRow.prefFocus{background:var(--soft);margin:0;box-shadow:inset 3px 0 var(--blue)}
+.preferences63 .pfRow.prefFocus::before,.preferences63 .prefFocus+.pfRow::before{display:none}
+.preferences63 .pfRow.prefFocus .name{color:var(--brand);font-weight:700}
+.preferences63 .pfLine{min-height:36px;gap:12px}
+.preferences63 .pfLine>.ic,.preferences63 .pfInfo .ic,.preferences63 .pfMore{color:var(--brand)}
+.preferences63 .pfLine .meta,.preferences63 .pfLine .name,.preferences63 .pfInfo .meta{display:block;white-space:normal;overflow:visible;line-height:1.45;overflow-wrap:anywhere}
+.preferences63 .pfLine .name{font-size:1.055em}
+.preferences63 .pfLine .meta,.preferences63 .pfInfo .meta{font-size:.9em;color:var(--sub)}
+.preferences63 .pfOff .pfLine .meta{color:var(--brand)}
+.preferences63 .pfOff .pfTail,.preferences63 .pfOff .pfLine>.ic,.preferences63 input:disabled{opacity:.52}
+.preferences63 .pfTail{max-width:36%;flex:none;gap:4px;color:var(--dim);text-align:right;font-size:.94em;font-variant-numeric:tabular-nums}
+.preferences63 .pfValue{overflow-wrap:anywhere}
+.preferences63 .pfMeter{color:var(--brand);font-weight:650}
+.preferences63 .pfInfo,.preferences63 .pfDemo{margin-top:16px;padding:17px;border-radius:16px;gap:15px;min-height:78px}
+.preferences63 .pfInfo{background:var(--soft)}
+.preferences63 .pfInfo .name{font-size:1.15em;font-weight:650}
+.preferences63 .pfInfo .logo{width:40px;height:40px;border-radius:10px}
+.preferences63 .pfLine .logo{width:25px;height:25px;object-fit:contain;border-radius:7px}
+.preferences63 .pfDemo{display:flex;flex-direction:column;background:linear-gradient(112deg,#19273a,#162032 65%,#203452);color:#fff;padding:13px 17px;gap:6px}
+.preferences63 .pfHint{color:#c7d6ed;font-size:.92em}
+.preferences63 .pfSample{align-self:center;overflow-wrap:anywhere}
+.preferences63 .pfRange{appearance:none;display:block;height:33px;width:calc(100% - 32px);margin:4px 0 -4px 32px;background:transparent;cursor:pointer}
+.preferences63 .pfRange::-webkit-slider-runnable-track{height:5px;border-radius:6px;background:linear-gradient(to right,var(--blue) var(--pct),var(--line) var(--pct))}
+.preferences63 .pfRange::-webkit-slider-thumb{appearance:none;height:17px;width:17px;border-radius:50%;background:var(--blue);margin-top:-6px;border:2px solid var(--canvas);box-shadow:0 1px 4px #17274340}
+.preferences63 .pfRadio,.preferences63 .pfSwatch{display:block;width:20px;height:20px;border-radius:50%;border:1.6px solid var(--sub)}
+.preferences63 .pfRadio.active{border:6px solid var(--blue)}
+.preferences63 .pfSwatch{border:1px solid #818b9d55;margin-right:4px}
+.preferences63 .pfSegments{background:var(--bar);padding:4px;gap:3px;border-radius:14px;margin:12px 0 1px}
+.preferences63 button{background:transparent;color:var(--dim);border:none;font:inherit;border-radius:10px;cursor:pointer}
+.preferences63 .pfSegment{flex:1;min-height:42px}
+.preferences63 .pfSegment.selected{background:var(--canvas);box-shadow:0 2px 5px #172e531a;font-weight:650;color:var(--brand)}
+.preferences63 .pfSort{margin-top:8px}
+.preferences63 .pfMove{border-top:1px solid var(--line);gap:10px;cursor:grab}
+.preferences63 .pfMove button{width:44px;height:44px}
+.preferences63 .pfMove button:disabled{opacity:.24}
+.preferences63 .pfDanger .name,.preferences63 .pfDanger .pfLine>.ic,.preferences63 .pfDanger.prefFocus .name{color:var(--red)}
+.preferences63 .pfMore{min-height:52px;justify-content:center;cursor:pointer;margin-top:7px}
+.preferences63 [tabindex]:focus-visible,.preferences63 button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.preferences63 .label{font-size:.96em;min-height:39px;padding:8px 4px 6px}
+.tv .preferences63 .pfRow{padding:17px 21px}
+.tv .preferences63 .pfNav{min-height:58px}
+.tv .preferences63 .pfRow.tvfocus .name{color:white}
+@media(max-width:375px){.preferences63 .pfRow{padding-inline:11px}.preferences63 .pfLine{gap:9px}.preferences63 .pfLine .meta{font-size:12px}}
+@media(max-height:480px){.preferences63 .titlebar{min-height:46px;padding-block:1px}.preferences63 .pfRow{padding-block:8px}}
+.preferences63 .pfContent{overflow:auto;overscroll-behavior:contain;min-height:0;position:relative}

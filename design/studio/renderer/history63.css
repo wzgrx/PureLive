@@ -1,0 +1,60 @@
+.past63 .titlebar{min-height:58px;gap:0}
+.past63 .pastName{flex:1;display:grid}
+.past63 .pastName .meta{font-size:12px}
+.past63 .pastNav{padding:0 var(--pad);border-bottom:1px solid var(--line);flex:none;justify-content:space-between}
+.past63 .tabs{border:0;padding:0;gap:14px}
+.past63 .tab{margin:0;min-height:44px}
+.past63 .pastGroup,.past63 .pastSelected{min-height:44px;flex:none}
+.past63 .pastSelected{padding:0 var(--pad)}
+.past63 .pastDate{color:var(--brand);font-size:14px;font-weight:620}
+.past63 .pastTools .btn{padding-inline:9px;color:var(--brand);font-size:13px}
+.past63 .pastBody{padding:0 var(--pad) 12px}
+.past63 .pastBody>.cards{margin-bottom:8px}
+.past63 .pastRoom .identity{padding:8px 8px 5px;gap:7px}
+.past63 .pastRoom .ava{width:27px;height:27px}
+.past63 .pastRoom .feedtitle{font-size:14px}
+.past63 .pastRoom .meta{font-size:12px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.past63 .pastSource,.past63 .pastMark{position:absolute;left:6px;top:6px;color:white;background:rgb(8 12 18 / 82%);padding:2px 6px;border-radius:6px;font-size:11px}
+.past63 .pastMark{left:auto;right:6px;display:flex;padding:2px}
+.past63 .picked{box-shadow:0 0 0 2px var(--brand)}
+.past63 .pastRange{margin:0 8px;padding:7px 0;gap:5px;border-top:1px solid var(--line);font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.past63 .pastStatus{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:12px 0;text-align:center}
+.past63 .pastStatus .halo{width:54px;height:54px;background:var(--soft);color:var(--brand);display:grid;place-items:center;border-radius:50%}
+.past63 .pastStatus .btn{margin-top:6px;font-size:14px;min-width:104px;min-height:44px}
+.past63 .pastGhost{background:var(--canvas);border-radius:12px;overflow:hidden;padding-bottom:13px}
+.past63 .pastBlock{aspect-ratio:16/9;background:var(--bar)}
+.past63 .pastLine{margin:12px 10px 0;background:var(--bar);border-radius:5px;height:14px;width:70%}
+.past63 .shortLine{width:45%;height:11px}
+.past63 .pastField{flex:none;background:var(--canvas);border-radius:12px;margin:8px var(--pad) 0;gap:8px;padding-left:12px}
+.past63 .pastQuery{flex:1;outline:none;min-height:24px;white-space:nowrap;overflow-x:auto;user-select:text}
+.past63 .pastQuery:empty:before{content:"主播、房间或平台";color:var(--sub)}
+.past63 .journalFlex{max-width:1040px;margin:auto;padding-block:14px;display:grid;gap:16px}
+.past63 .journalSwitches .item{padding-block:9px;min-height:49px}
+.past63 .journalEvents .chips{padding:0;gap:8px}
+.past63 .journalEvents .opt{font-size:13px;padding:0 13px;min-height:40px}
+.past63 .journalEvents .label{margin:4px 0}
+.past63 .journalEvents .pastStatus{min-height:120px}
+.past63 .logHelp{display:block;font-size:13px;padding:10px 6px 0}
+.past63 .logEvent{padding:10px;min-height:64px;gap:8px}
+.past63 .logEvent+.logEvent{border-top:1px solid var(--line)}
+.past63 .logStart{color:var(--brand)}
+.past63 .logStop,.past63 .logTime{color:var(--dim)}
+.past63 .logTime{font-size:12px;font-variant-numeric:tabular-nums;max-width:88px;text-align:right}
+.past63 .logEvent .meta{font-size:12px;white-space:normal}
+@media(min-width:730px){.past63 .journalFlex{grid-template-columns:minmax(256px,35%) 1fr;padding-top:20px;gap:24px}}
+@media(max-height:480px){
+ .past63 .titlebar{min-height:48px;padding-block:0}
+ .past63 .pastName{display:flex;gap:12px;align-items:center}
+ .past63 .pastName h1{flex:none}
+ .past63 .pastNav{height:45px}
+ .past63 .pastGroup{min-height:34px}
+ .past63 .pastStatus{gap:4px;padding:0}
+ .past63 .pastStatus .halo{height:40px;width:40px}
+ .past63 .pastRoom .identity{padding-block:4px}
+ .past63 .pastRange{padding-block:3px}
+ .past63 .journalFlex{padding-block:10px}
+ .past63 .journalEvents .label{margin:0;min-height:30px}
+ .land .past63 .pastBody{padding-inline:28px}
+}
+@media(max-width:350px){.past63 .journalEvents .opt{padding-inline:10px}.past63 .pastRoom .identity{gap:5px;padding-inline:6px}}
+

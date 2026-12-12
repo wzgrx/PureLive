@@ -1,0 +1,104 @@
+# key | group | client | parent | source identifier(s) | spec | title | scenario and operation | panel
+toast|chat|common|ui.chat.blocks|block_manager app_toast|A02.4|移除屏蔽词后撤销|撤销提示跟随当前面板，开启辅助导航时预留充分阅读时间。|undo
+refresh|home|touch|route.Favorite|refresh_view favorite_page|A03.1|下拉刷新与松手|刷新期间保留上一批卡片。没有新内容时回到原滚动位置。|refresh
+refreshStop|home|common|route.Favorite|follow_refresher favorite_refresh_tools|A09.19|部分平台刷新失败|只重试失败的平台。已成功的分组仍可浏览，避免整页报错。|partial
+longName|home|common|route.Favorite|live_room_card overflow_marquee_text|A09.15|超长主播名与开播时长|默认隐藏时长且不滚动。主动打开时长时单独留位，名字不能被时间遮住。|long
+cardFallback|home|common|route.Favorite|network_image room_card|A09.16|封面失效与重新加载|封面加载失败不挤走名称、平台与状态，也不让旧房间照片留在新卡片上。|image
+batchFile|home|common|route.FollowBatch|follow_batch_page|A09.18|关注文件导入预览|识别完成后，先列出重复、无效和可导入条目，确认前不改变关注列表。|import
+batchSkip|home|common|route.FollowBatch|follow_batch_page|A09.18|重复关注和失败明细|允许只修改有问题的行，已识别的直播间保持原选择。|invalid
+journal|data|common|route.WatchJournal|watch_journal_page history_journal_tab|A09.17|本地记录已暂停|停止记入新内容后，已有记录仍可查看和导出，明确区分清空。|pausedLog
+journalRange|data|common|route.WatchJournal|watch_journal_page|A09.17|观看记录区间无数据|无记录时保留时间和事件类型。改变范围时不改记录开关。|noLog
+undoDelete|home|common|route.History|history_page app_toast|A09.9|确认删除单条历史后的提示|删除前需要确认。操作完成后给出一次结果，不提供原版不存在的撤销操作。|undoHistory
+foldHome|home|fold|route.Favorite|window_layout home_page grid_columns|A04.1|折叠屏双区首页|左右列表避开物理铰链。折叠时保留所选分组，阅读顺序与窄屏一致。|fold
+foldRoom|room|fold|route.LivePlay|window_layout live_play_page_layouts|A04.1|折叠屏播放与弹幕|播放器和聊天各占一侧，两边控制都不跨铰链。|book
+split|home|short|route.Favorite|window_layout grid_columns home_page|A06.6|分屏短窗与导航收起|缩减工具栏高度，侧栏可以滚动。最后一个设置入口不能被挤出屏幕。|short
+scale|settings|large|route.Settings|text_styles text_wrapping settings_row|A05.1|大字号与辅助阅读|标题可以换行，开关保留独立点击区域。用键盘或读屏软件另行验证阅读顺序。|scale
+contrast|settings|common|category.appearance|live_colors live_theme settings_row|A01.2|深色与强调色对比|把图标、文字和选中底色一起核对。开关用位置和文字重复表达状态。|color
+reduce|settings|common|route.Settings|motion page_transitions app_dialog|A03.5|减少动态效果|在系统降低动画时直接落到目标状态。对照转场前后焦点，避免双层弹窗。|motion
+safe|home|touch|ui.home.jump|jump_buttons liquid_glass_bar|A06.8|浮动返回按钮与安全区|回到顶部按钮始终高于底部操作区。底栏收起后仍预留系统手势区。|jump
+areaSafe|discover|touch|route.Areas|jump_buttons area_card|A06.10|分区页浮动按钮避让|分区筛选和返回顶部不遮住最后一排卡片。|areas
+platformCold|discover|common|route.Areas|area_card area_catalog|A09.4|平台分区骨架|切换站点后清除上一站点图标和封面，骨架保持列宽。|skeleton
+picarto|search|common|route.Search|search_page|A09.11|Picarto 主播简介|优先保留主播名、直播状态与简介前两行，长简介可展开。|picarto
+searchPartial|search|common|route.Search|search_page|A09.7|搜索部分来源失败|保留已有结果。显示失败的平台数量和重试入口，避免误以为全站无结果。|searchPartial
+searchEmpty|search|common|route.Search|search_page|A09.7|限定搜索范围无结果|显示当前范围，允许扩大范围后沿用原关键词。|emptySearch
+shareSelect|search|common|ui.system.open-link|system_intake share_intake|A06.3|分享内容的用途选择|按房间、直播源、节目单和网页分流。无明确用途时由用户选择。|intake
+clipboardCancel|search|common|ui.system.open-link|system_intake room_prompt|A06.3|忽略剪贴板口令|拒绝后保留搜索内容，不循环提示同一段文本。|ignored
+switchIme|room|touch|ui.room.switch|room_switch_panel room_switch_tiles|A07.18|切换房间时输入法弹出|输入键盘弹起后保持搜索栏和至少一行结果，返回先收键盘。|keyboard
+switchEmpty|room|common|ui.room.switch|room_switch_panel room_switch_tiles|A07.13|切换列表没有匹配房间|空筛选不关闭直播间。清空后恢复原列表和当前播放标记。|switchEmpty
+switchEdge|room|touch|route.LivePlay|room_switch_edge_gesture room_swipe|A07.15|边缘滑动取消换台|边缘交还系统手势，未跨过换台阈值时显示回弹后的原房间。|edge
+qualityTight|room|phone|route.LivePlay|bar_parts player_controls stream_dialogs|A07.49|窄屏长画质与弹幕设置|画质文字收缩，播放、弹幕设置、全屏保留独立点击区。点击查看完整档位。|quality
+portraitInfo|room|phone|route.LivePlay|room_info_bar room_header|A07.21|标题过长与空分区|无有效分区时隐藏占位词。主播名、平台、关注按钮保持可辨。|heading
+voice|room|common|ui.room.audio-only|room_backdrop player_view|A07.20|语音房封面与音频状态|语音源以房间封面和音频状态替代空白视频。不能误报播放失败。|voice
+portraitStream|room|common|route.LivePlay|room_backdrop player_view|A07.16|竖流两侧背景|竖屏视频保留原始比例。模糊延展层不遮盖主体和控制栏。|verticalFeed
+buffer|room|common|ui.room.playback-status|player_status video_state_view|A07.7|播放中短时缓冲|短时等待保留上一帧，不重置弹幕、画质和播放位置。|buffer
+offline|room|common|ui.room.failure|room_status player_status|A07.7|主播已下播|和拉流失败分开处理，提供其他直播或回放入口，不自动无限重试。|finished
+network|room|common|ui.room.failure|player_status room_controller_playback|A07.7|网络中断后等待恢复|保留当前房间和弹幕，网络恢复后再重试，允许手动切换线路。|network
+gainRail|room|wide|ui.room.gain|bar_parts player_controls|A07.35|播放条直接调整增益|显示当前房间的增益与复位按钮，区分系统音量和房间增益。|gain
+hudLeft|room|land|ui.room.hud|playback_telemetry playback_info|A07.36|横屏左上角常驻信息|时间、电量与速率保持在同一安全区域。竖屏普通模式由系统显示时间。|hud
+hudStyle|room|land|ui.settings.hud|playback_telemetry|A07.37|时间与速率独立样式|只开启一项时回收空位。浅色画面保留足够的文字衬底。|speedHud
+verticalChat|chat|phone|ui.chat.running|chat_list styled_danmaku_overlay|A08.17|竖屏全屏滚动弹幕|消息层在底部控件上方结束，提及和礼物不能盖住退出操作。|rolling
+guest|chat|common|ui.chat.conversation|chat_list_states chat_list|A08.1|访客昵称被平台隐藏|仅在返回内容确实缺少昵称时提示。隐藏说明后不应长期挤占列表。|guest
+chatMixed|chat|common|ui.chat.conversation|chat_list_line_view chat_text fan_badge|A08.10|长昵称、粉丝牌与多行文字|消息正文独立换行，徽章随昵称保持完整，字号放大后正文仍有可用宽度。|badge
+giftCombo|chat|common|ui.chat.gifts|gift_count_pulse gift_line|A08.11|礼物连击数量合并|同种礼物的数量更新固定在同一行，不因位数增加把昵称全部挤掉。|combo
+superUnread|chat|common|ui.chat.super|super_chat_unread super_chats|A07.45|醒目留言未读角标|标识未读数，关闭入口时仍保留本房间会话内容，离开房间后清空。|unread
+superEmpty|chat|common|ui.chat.super|super_chats super_chat_stats|A08.1|本场暂无醒目留言|空状态只表示本场还没有留言，不能和弹幕断开混淆。|superEmpty
+chatBackoff|chat|common|ui.chat.reconnect|reconnect_watch chat_list_states|A08.19|弹幕重连倒计时|只更新弹幕通道，不中断视频。自动等待中依然可以手动重试。|chatWait
+messagePlus|chat|common|ui.chat.message|message_panel chat_list_line_view|A08.14|长按消息跟发到本地|明确跟发仅本机可见。复制、屏蔽和本地跟发分开放置。|plus
+localSend|chat|phone|ui.chat.composer|local_chat_line local_interaction_panel|A08.2|本地弹幕输入与发送|软键盘上方保留输入栏。实心发送图标与本机提示同在，未输入时禁止发送。|input
+emote|chat|common|ui.chat.conversation|emote_text emotes chat_text|A08.1|表情与文字混排|以各平台自带资源核对表情大小和基线，图片加载失败时显示文字替代。|emoji
+miniColor|chat|common|ui.settings.pip|pip_danmaku_settings danmaku_color_palette|A08.7|小窗弹幕颜色面板|颜色预览贴近小窗，当前颜色同时标出选中标识和文字。|palette
+unreadOff|room|desk|ui.room.menu|fullscreen_super_chat_button super_chat_unread|A07.34|全屏留言入口已关闭|关闭后回收工具栏空间，保留常规面板；显示时跟随控制栏。|superOff
+grab|room|wide|route.LivePlay|live_play_page_layouts room_info_bar|A07.41|宽屏聊天分隔线调整|拖动宽度时保留视频底部操作和消息发送区，过窄时改成抽屉。|resize
+floating|room|common|ui.room.mini-player|pip_danmaku_preview player_view|A07.24|小窗贴边与恢复|小窗拖动到边缘后仍可找到还原和关闭，避免覆盖系统手势条。|float
+shot|room|common|ui.room.zoom|video_frame_export player_controls|A07.50|原帧截图结果|区分原帧和含弹幕的屏幕截图，失败时不显示保存成功。|frame
+archiveFind|replay|common|route.ReplayArchives|replay_catalog_page replay_query|A15.6|关键词与日期联合筛选|保持已选日期，清空搜索词时仅移除关键词限制。|archive
+archiveEmpty|replay|common|route.ReplayArchives|replay_catalog_page replay_query|A15.6|回放筛选无结果|空结果保留筛选条件，扩大时间范围无需重新输入关键词。|noReplay
+archiveMore|replay|common|route.ReplayArchives|replay_catalog_page replay_media_card|A15.6|回放下滑追加失败|保留上方已加载的回放，重试只请求下一批。|loadMore
+archiveEnd|replay|common|route.ReplayArchives|replay_catalog_page replay_media_card|A15.6|回放列表已到底|保留当前筛选结果，不重复请求最后一页。|end
+seek|replay|common|ui.replay.seek|replay_seek_preview replay_scrub|A07.27|回放拖动时等待进度回读|当前拖动值高于旧回读值，等待时仍可继续调整。|seek
+videoBrowser|media|common|route.VideoCatalog|video_catalog_page video_catalog_order|A09.7|公开视频按站点浏览|公开目录与直播回放分开展示。排序只影响已加载条目。|catalog
+recWait|record|common|route.RecordPage|recorder_task_card record_status_card|A10.1|录制等待开播|等待任务与写入中的任务分开，显示预约对象和取消操作。|recWait
+recFinish|record|common|route.RecordPage|record_status_card recorder_view|A10.3|录制收尾写入|结束时保留状态卡，不允许重复停止，文件完成后才显示播放入口。|recFinish
+recFail|record|common|ui.record.reason|recorder_task_card recorder_texts|A10.1|录制目录不可用|保留原任务和错误原因，修复路径后可重试。|recFail
+recLimit|record|common|ui.record.max-size|record_settings_dialogs record_settings_page|A10.2|录制容量即将用尽|解释清理范围和最早文件顺序，未确认前不删除内容。|storage
+iptvEmpty|iptv|common|ui.iptv.epg|iptv_guide_rows iptv_guide|A13.6|节目单未匹配|频道仍可播放，节目单允许重新匹配，不能把空列表当作停播。|noEpg
+iptvSync|iptv|common|route.Iptv|iptv_cards iptv_page|A13.6|节目单更新失败|列出上次成功时间与失败来源。在用户重试前继续使用原节目单。|epgFail
+iptvRtp|iptv|common|ui.iptv.text|iptv_import iptv_data|A13.6|组播地址导入预览|显示地址类型与局域网依赖，导入有效不代表当前网络可播放。|rtp
+multiMute|multi|common|route.Multiview|cell_controls cell_view|A13.3|多画面全部静音|每格显示静音图标，恢复一路声音时同步头部和选中画面。|mute
+multiSwap|multi|common|ui.multi.focus|overlay_cell_frame focus_bar|A13.7|主辅画面交换|明确主画面和声音归属，交换后按钮与当前画面一致。|swap
+wallDetach|multi|desk|ui.multi.projection|display_geometry multiview_page_layouts|A13.8|外接屏断开后恢复|投放屏幕消失时移回可见工作区，保留画面与音量设置。|gone
+qrExpired|account|common|route.BiliBiliQRLogin|bilibili_qr_login|A12.2|登录码过期|过期后提供刷新入口，账号选择与返回路径不丢失。|qr
+qrWait|account|common|route.BiliBiliQRLogin|bilibili_qr_login|A12.2|已扫码待手机确认|和已登录区分，取消或过期后不覆盖原账号。|scanned
+cookieBad|account|common|ui.account.manual|cookie_editor account_state|A12.2|平台登录信息失效|显示当前平台与检查结果，保留重新登录路径，禁止在示例中显示真实凭据。|cookie
+restoreAsk|data|common|ui.data.preview|backup_preview_dialog restore_merge|A12.4|合并与覆盖差异预览|按类型标记本机数量和备份数量，覆盖需二次确认。|restore
+remoteRefuse|remote|common|ui.remote.allow|playback_remote_page remote_access|A16.6|遥控请求被拒绝|提示对端拒绝，取消后不自动重新请求权限。|rejected
+webdavConflict|data|common|ui.data.webdav-config|web_dav_page web_dav_auto_backup|A12.5|云端验证失败|保留非敏感的服务器设置，重试不能在云端留下半份备份。|dav
+loginCloud|account|common|route.Mine|account_summary_card account_list_view|A12.3|云账号停用后的迁移|清楚区分本机平台凭据和已停用的云端账号，引导到设备同步。|cloud
+updateError|system|common|ui.system.progress|update_download update_prompt|A15.2|更新下载中断|失败时当前客户端仍可使用。重新下载和浏览器打开是不同操作。|update
+updateComplete|system|common|ui.system.progress|update_download|A15.2|下载已结束等待处理|完成下载不能显示已安装，平台能力决定下一步。|ready
+desktopHide|system|desk|ui.system.mini-window|desktop_window title_bar|A16.3|桌面窗口最小化播放|显示恢复后的播放状态，区分用户暂停和因遮挡暂停。|desktop
+winKey|system|desk|ui.system.desktop-title|commands playback_keyboard_scope|A16.5|桌面播放快捷键|在搜索和弹幕输入框聚焦时，播放快捷键不能截获文字输入。|keys
+iosBars|system|ios|route.LivePlay|system_bars player_gestures|A18.1|iPhone 横屏安全区|左右留出缺口区域，底部进度条与系统手势分离。|ios
+iosRemote|system|ios|route.LivePlay|PlayerDeviceControls|A18.1|苹果系统播放控制|标明系统播放器与当前房间的关系。锁屏按钮依可用操作展示。|iosRemote
+androidPermission|system|android|ui.system.lan-permission|PermissionsPlugin|A14.1|局域网权限拒绝后恢复|未授权时保留本地播放，用户可稍后重新进入系统设置。|denied
+dragFile|system|desk|ui.system.files|plugins directory_picker_path|A14.1|导入文件类型不匹配|打开导入页前标明可接受的格式，取消返回原界面。|format
+macControls|system|mac|ui.system.mac-play|mac_menu_bar commands|A18.2|无房间时的播放菜单|没有播放目标时不响应播放命令，窗口控制仍然可用。|disabled
+tvLoad|tv|tv|ui.tv.popular|tv_status tv_room_grid|A17.3|电视首屏加载与默认焦点|先落在稳定的导航目标，内容到达后再转入可用卡片。|tvLoad
+tvEmpty|tv|tv|ui.tv.favorites|tv_favorites_pane tv_status|A17.12|电视关注为空|焦点应能到达搜索与返回，空列表不吞方向键。|tvEmpty
+tvLong|tv|tv|ui.tv.favorites|tv_room_card tv_focusable|A17.23|电视长标题焦点移动|只滚动当前焦点项，离开后复位，边缘保留焦点描边。|tvLong
+tvEdge|tv|tv|ui.tv.areas|tv_focus_region tv_grid|A17.16|电视网格边缘焦点|首末卡片的外框完整可见，向左可返回侧栏。|tvEdge
+tvReturn|tv|tv|ui.tv.settings|tv_settings_rows tv_settings_section_page|A17.11|电视设置返回焦点|退出二级设置后回到原行，方向键不从输入区跳到被禁用的控件。|tvReturn
+tvProxy|tv|tv|ui.tv.settings|tv_settings_rows tv_settings_catalog|A17.17|电视关闭代理后的导航|开关关闭时跳过不可编辑的代理地址和端口。|tvProxy
+tvLine|tv|tv|ui.tv.quality|tv_room_overlays tv_live_play_page|A17.25|电视只有一档画质|只有一个选项时焦点能回到播放区，不在空列表中循环。|tvLine
+tvPair|tv|tv|ui.tv.phone-input|tv_phone_dialogs tv_qr_panel|A17.21|电视手机输入已断开|保留手动输入路径，明确连接已失效。|tvPair
+tvMotion|tv|tv|ui.tv.settings|tv_wallpaper_layer tv_wallpaper_preview|A17.24|电视播放时暂停视频壁纸|直播开始后静态背景替代视频壁纸，退出后按设置恢复。|tvMotion
+tvRestore|tv|tv|ui.tv.settings|tv_app tv_navigation|A17.26|电视模式切换与恢复|切换前提示导航方式，确认后焦点回到可用入口。|tvRestore
+tvLogs|tv|tv|tv.shell.Logs|tv_phone_dialogs log_page|A17.18|电视诊断日志扫码导出|二维码失效后允许重新生成。返回时结束分享，验证接收端和电视端状态一致。|tvLogs
+tvDual|tv|tv|ui.tv.multi|tv_multiview_canvas tv_room_card|A13.9|电视双画面焦点与声音|当前操作的画面和正在发声的画面用两种标志区分。|tvDual
+tvUpdate|tv|tv|tv.shell.VersionPage|update_prompt tv_focusable|A17.27|电视版本提示初始焦点|初始焦点不应触发破坏性动作。下载、取消和版本说明可独立访问。|tvUpdate
+shortcuts|system|android|ui.system.open-link|ShareIntakePlugin system_intake|A14.1|桌面图标长按快捷方式|确认最近房间、搜索和录制分别进入目标。没有记录时不显示空房间。|shortcuts
+restoreWindow|system|windows|ui.system.desktop-title|startup_surface_recovery win32_window|A16.8|启动时窗口位置失效|上次屏幕已移除时回到当前屏幕，标题栏和关闭按钮必须可见。|window
+wallpaperPane|settings|wide|ui.settings.background|custom_background glass|A06.11|自定义壁纸与导航可读性|强调色和标题在照片明暗交界处都要可读，关闭图片后恢复纯色。|wallpaper
+transient|settings|short|ui.settings.value-number|dialog_keys app_dialog|A02.5|短窗口表单校验错误|错误文字紧跟输入框，底部保留取消与确认。软键盘弹出时内容区可滚动。|validation
+handOff|room|common|ui.room.external|external_player_handoff external_player_dialog|A07.11|系统找不到外部播放器|外部打开失败时保留当前房间，可返回应用内继续播放。|external
+desktopNew|room|desk|ui.room.menu|desktop_window title_bar|A16.2|新窗口打开房间|独立窗口保留自己的标题、尺寸和播放控制，关闭时不影响主窗口。|newWindow

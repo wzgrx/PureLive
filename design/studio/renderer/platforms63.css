@@ -1,0 +1,89 @@
+.pl63 .plViewport{padding:6px clamp(14px,3vw,34px) 30px;overflow-y:auto}
+.pl63 .plFrame,.pl63 .plAccount{margin:auto;max-width:580px;line-height:1.5}
+.pl63 .plStatus,.pl63 .plIdent{gap:13px;font-size:15px;padding:14px 16px;border-radius:15px;background:var(--canvas)}
+.pl63 .plIdent .logo{width:38px;height:38px;border-radius:10px}
+.pl63 .plStatus .ic,.pl63 .plRule{color:var(--brand)}
+.pl63 .label{color:var(--brand);min-height:35px;margin:5px 0 1px;padding-left:3px}
+.pl63 .plState,.pl63 .plInfo{font-size:12px;color:var(--sub);flex-shrink:0}
+.pl63 .plStatus .meta{white-space:normal;max-height:none}
+.pl63 .plFilter,.pl63 .plMode{display:flex;width:100%;margin:12px 0 6px;gap:5px;padding:3px;background:var(--bar);border-radius:12px}
+.pl63 .plMode{max-width:440px;margin:7px auto 20px}
+.pl63 .opt{flex:1;min-height:42px;align-content:center;text-align:center;border-radius:10px;font-size:14px}
+.pl63 .opt.on{background:var(--canvas);color:var(--brand);font-weight:650;box-shadow:0 1px 3px #15243b17}
+.pl63 .item{min-height:64px;gap:10px;padding:9px 0}
+.pl63 .plRow .logo{width:29px;height:29px;border-radius:8px}
+.pl63 .item>.ic,.pl63 .plState+.ic{color:var(--sub)}
+.pl63 .item>.ic:first-child{color:var(--brand)}
+.pl63 .meta{font-size:12px;margin-top:2px}
+.pl63 .plHelp,.pl63 .plNote,.pl63 .plFallback{display:grid;gap:7px;background:var(--soft);border-radius:13px;margin-top:12px;padding:13px 16px 6px;color:var(--sub);font-size:13px}
+.pl63 .plRule,.pl63 .plBrand{gap:8px}
+.pl63 .btn,.pl63 .act{min-height:44px;min-width:44px;border-radius:11px}
+.pl63 .btn.plain{color:var(--brand)}
+.pl63 .plHelp .btn{justify-self:start;margin-left:-10px}
+.pl63 .plPanel,.pl63 .plScan,.pl63 .plReply{border-radius:15px;background:var(--canvas);padding:14px}
+.pl63 .plSecret,.pl63 .plEntry{border:1px solid var(--line);border-radius:11px;padding:12px;min-height:106px;background:var(--bg);font-size:14px;color:var(--sub);overflow-wrap:anywhere}
+.pl63 .plInfo{display:block;margin:9px 2px}
+.pl63 .plInvalid{border:1px solid var(--red)}
+.pl63 .plError{display:block;color:var(--red);font-size:13px;margin-top:7px}
+.pl63 .plButtons{margin-top:10px;gap:5px}
+.pl63 .plButtons .btn{padding-inline:13px}
+.pl63 .disabled{color:var(--sub);background:var(--bar);opacity:.76}
+.pl63 .btn.plain.disabled{background:transparent;opacity:.55}
+.pl63 .plSave{min-width:86px}
+.pl63 .plNote{display:block;padding:12px 14px;background:var(--canvas);overflow-wrap:anywhere}
+.pl63 .plRenewText{font-size:13px;color:var(--sub);padding-block:10px}
+.pl63 .plRenewText .row{margin-top:4px}
+.pl63 .plFallback{display:flex;gap:9px;padding:12px 14px;margin:0 auto 12px;max-width:580px}
+.pl63 .plScan{text-align:center;margin:auto;padding:26px 16px;display:grid;justify-items:center;gap:18px}
+.pl63 .plScanImage{width:190px;height:190px;border-radius:17px;display:flex;align-items:center;justify-content:center;gap:12px;flex-direction:column;border:1px solid var(--line);background:var(--bg);color:var(--brand);font-size:13px}
+.pl63 .expired{color:var(--red)}
+.pl63 .plPrompt{display:grid;gap:8px;justify-items:center;font-size:13px}
+.pl63 .plBrand .logo{width:24px;height:24px;border-radius:6px}
+.pl63 .plCall{font-weight:700;font-size:18px}
+.pl63 .plPrompt .btn{margin-top:6px}
+.pl63 .plEntry{align-items:flex-start;padding:6px;margin-top:12px;min-height:94px;gap:6px}
+.pl63 .plEntry:focus-within{border-color:var(--brand)}
+.pl63 .plLink{flex:1;outline:none;text-align:left;display:block;min-height:72px;padding:7px;color:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+.pl63 .plLink:empty:before{content:'粘贴链接或分享文字';color:var(--sub)}
+.pl63 .plWorkbench .plPanel .btn{flex:1}
+.pl63 .plCaption,.pl63 .plReply{font-size:13px;color:var(--sub)}
+.pl63 .plGuideBox,.pl63 .plReply{margin-top:12px}
+.pl63 .plReply{overflow-wrap:anywhere}
+.pl63 .plPick{margin:8px 0}
+.pl63 .plPick .opt{color:var(--brand);background:var(--soft)}
+@media(min-width:720px){
+ .pl63 .plHub,.pl63 .plLogin,.pl63 .plAccount,.pl63 .plWorkbench{max-width:884px}
+ .pl63 .plGroups,.pl63 .plAccount,.pl63 .plWorkbench{display:grid;align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+ .pl63 .plAccount{grid-template-columns: minmax(0,36fr) minmax(0,64fr)}
+ .pl63 .plGroups>div:only-child{grid-column:1/-1}
+ .pl63 .plEditor>.label:first-child{margin-top:0}
+ .pl63 .plScan{max-width:620px;grid-template-columns:1fr 1.2fr;align-items:center;padding:24px}
+}
+@media(max-height:440px){
+ .pl63 .plMode{margin:0 auto 7px}
+ .pl63 .plScan{padding:9px 12px}
+ .pl63 .plScanImage{width:155px;height:155px}
+ .pl63 .plPrompt{gap:2px}
+ .pl63 .plSecret{min-height:74px}
+ .pl63 .plEditor>.label:first-child{min-height:25px}
+ .pl63 .plPanel{padding:10px}
+ .pl63 .plEntry{min-height:58px;margin-top:7px}
+ .pl63 .plLink{min-height:48px}
+ .pl63 .plInfo{margin:4px 2px}
+ .pl63 .plViewport{padding-top:1px}
+}
+@media(max-width:354px){
+ .pl63 .plButtons .btn{padding-inline:9px}
+ .pl63 .plRow{gap:6px}
+ .pl63 .plRow .logo{width:25px;height:25px}
+ .pl63 .plRow .meta{font-size:11px}
+}
+
+
+@media(max-height:440px){
+ .pl63 .plLogin .plFallback{padding:7px 10px;margin-bottom:5px}
+ .pl63 .plLogin .plSecret{min-height:56px}
+ .pl63 .plLogin .plIdent{padding-block:7px}
+ .pl63 .plLogin .plHelp{margin-top:6px;padding-block:6px;gap:2px}
+ .pl63 .plLogin .plButtons{margin-top:4px}
+}

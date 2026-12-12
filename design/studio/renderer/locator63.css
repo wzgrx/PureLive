@@ -1,0 +1,39 @@
+.locator63 .lookupTop{flex:none;border-bottom:1px solid var(--line);padding:8px 16px 8px 5px;gap:6px;background:var(--bg)}
+.locator63 .lookupBox{gap:10px;flex:1;margin:0;max-width:790px;min-height:46px;padding:0 0 0 14px;color:var(--ink);background:var(--canvas);border:1px solid var(--line);border-radius:15px}
+.locator63 .lookupBox:focus-within{border-color:var(--blue)}
+.locator63 .lookupText{flex:1;display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.65;min-height:26px;outline:none;cursor:text;font-size:15px;user-select:text}
+.locator63 .lookupText:empty::before{content:"搜索设置";color:var(--dim)}
+.locator63 .blank .lookupClear{visibility:hidden}
+.locator63 .lookupBody{align-items:stretch;gap:0;flex:1;min-height:0;overflow:hidden}
+.locator63 .lookupSidebar{display:flex;flex-direction:column;min-height:0;width:clamp(225px,24vw,278px);flex:none;border-right:1px solid var(--line);background:var(--bar)}
+.locator63 .titlebar{min-height:54px;padding-inline:22px;flex:none}
+.locator63 .sidePref{min-height:0;overflow:auto;flex:1;padding:0 10px 24px}
+.locator63 .lookupGroup{border:0;min-height:48px;gap:11px;padding:8px 12px;border-radius:11px}
+.locator63 .lookupGroup.selected{background:var(--soft);color:var(--brand)}
+.locator63 .lookupResultsPane{padding:0 14px 24px;margin-inline:auto;max-width:816px;flex:1;min-height:0;overflow-y:auto}
+.locator63 .label{margin:8px 0 4px;padding-inline:4px;font-size:14px;min-height:36px}
+.locator63 .list{padding:0 3px;overflow:hidden}
+.locator63 .lookupLink{min-height:65px;gap:12px;padding:12px 13px;cursor:pointer}
+.locator63 .lookupPrimary{background:#edf3fc;border-radius:13px;margin-inline:-3px;padding-inline:16px}
+.locator63 .lookupIcon{flex:none;display:grid;place-items:center;color:var(--brand);width:31px;height:31px}
+.locator63 .lookupIcon .logo{width:25px;height:25px;object-fit:contain;border-radius:7px}
+.locator63 .lookupLink .col{min-width:0;gap:4px}
+.locator63 .lookupLink .name,.locator63 .lookupLink .meta{display:block;white-space:normal;overflow-wrap:anywhere;-webkit-line-clamp:unset}
+.locator63 .lookupLink .name{font-size:15px;line-height:1.4;font-weight:550}
+.locator63 .lookupLink .meta{font-size:13px;line-height:1.4;color:var(--dim)}
+.locator63 .lookupPrimary .name{color:var(--brand);font-weight:700}
+.locator63 .lookupResultsPane .empty{min-height:0;padding:32px 8px}
+.locator63 .lookupGroup:focus-visible,.locator63 .lookupLink:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+@media(min-width:760px){
+.locator63 .lookupTop{padding:12px 20px 12px 12px}
+.locator63 .lookupResultsPane{padding-inline:clamp(19px,3vw,36px)}
+.locator63 .label{margin-top:13px}
+}
+@media(max-height:480px){
+.locator63 .lookupTop{padding-block:5px}
+.locator63 .lookupLink{min-height:59px;padding-block:8px}
+.locator63 .label{min-height:29px;margin-block:4px}
+}
+
+.dark .locator63 .lookupPrimary{background:#1d293e}
+

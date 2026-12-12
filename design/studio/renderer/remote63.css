@@ -1,0 +1,65 @@
+.remote63 .peerBody{padding:0 13px 22px}
+.remote63 .peerGrid{max-width:1010px;margin:0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.phone:not(.land) .remote63 .peerGrid{grid-template-columns:minmax(0,1fr);gap:0}
+.remote63 .list,.remote63 .controllerCard{border:1px solid var(--line);background:var(--canvas);box-shadow:none;border-radius:16px}
+.remote63 .label{margin-top:4px;min-height:34px}
+.remote63 .item{gap:10px;min-height:62px;padding:10px 1px}
+.remote63 .item .col{min-width:0}
+.remote63 .item .meta,.remote63 .item .name{white-space:normal;overflow-wrap:anywhere;display:block}
+.remote63 .item .meta,.remote63 .words,.remote63 .peerBody .mediaRow .meta{font-size:12px;line-height:1.5}
+.remote63 .linked{font-size:13px;color:var(--blue);margin-right:7px}
+.remote63 .peerName .btn,.remote63 .btn,.remote63 .act{min-height:44px;min-width:44px;flex:none}
+.remote63 .peerName .btn{padding:7px 14px}
+.remote63 .pairInfo,.remote63 .linkReason,.remote63 .pairHint{padding:8px 2px 12px;border-top:1px solid var(--line)}
+.remote63 .pairInfo+.item,.remote63 .peerName+.mediaRow,.remote63 .dataDir{border-top:1px solid var(--line)}
+.remote63 .pairHead{min-height:38px}
+.remote63 .pairCode{font-size:25px;font-variant-numeric:tabular-nums;letter-spacing:.11em;font-weight:650}
+.remote63 .pairInfo .act{color:var(--blue)}
+.remote63 .resolveLink{justify-content:flex-end;gap:6px;margin-top:14px}
+.remote63 .dataDir{padding-block:12px;gap:9px}
+.remote63 .dataDir .btn{flex:1;padding-inline:6px;font-size:14px}
+.remote63 .newPeer.item{padding-inline:11px;margin-top:10px}
+.remote63 .peerName+.mediaRow{padding:14px 0}
+.remote63 .controllerPad{width:196px;height:196px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);place-items:center;gap:1px;border:1px solid var(--line);border-radius:50%;margin:0 auto;background:var(--bar);padding:9px}
+.remote63 .peerKey{border-radius:50%;min-height:48px;min-width:48px}
+.remote63 .cmdOK{width:54px;height:54px;padding:0;grid-area:2 / 2}
+.remote63 .keyUp{grid-area:1 / 2}.remote63 .keyDown{grid-area:3 / 2}.remote63 .keyLeft{grid-area:2 / 1}.remote63 .keyRight{grid-area:2 / 3}
+.remote63 .controllerNav{justify-content:space-around;max-width:320px;margin:5px auto}
+.remote63 .controllerCard{padding:14px 8px}
+.remote63 .levelRow{max-width:350px;margin:auto;gap:5px}
+.remote63 .levelTrack{flex:1}
+.remote63 .levelTrack .slideLine{padding:0}
+.remote63 .levelTrack .slide{margin-inline:0}
+.remote63 .disabled{opacity:.65}
+.remote63 .allowMirror.disabled{opacity:.82}
+.remote63.mirroring63{background:#07090e;color:#fff}
+.mirroring63 .titlebar,.mirroring63 .mirrorBottom{background:#12151c;color:#f7f8fa;flex:none}
+.mirroring63 .titlebar .stopMirror{font-size:14px;color:#ffd1cf}
+.mirroring63 .frameArea{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.mirroring63 .receiveFrame{height:100%;width:100%;object-fit:contain}
+.mirroring63 .mirrorBottom{min-height:62px;padding-inline:18px;gap:12px}
+.mirroring63 .mirrorBottom .meta{color:#c0c6d3;font-size:12px}
+.mirroring63 .mirrorBottom .name,.mirroring63 .act,.mirroring63 h1,.mirroring63 .act>.ic{color:white}
+.land .remote63 .peerGrid{gap:14px}
+.land .remote63 .item{min-height:53px;padding-block:7px}
+.land .remote63 .label{min-height:30px;padding-block:4px}
+.land .remote63 .pairInfo{padding-block:3px 8px}
+.land .remote63 .titlebar,.land .mirroring63 .mirrorBottom{min-height:46px;padding-block:0}
+.ios.land .remote63{padding-inline:34px}
+.narrow .remote63 .list{padding-inline:10px}
+.narrow .remote63 .dataDir .btn{font-size:13px}
+.narrow .remote63 .stopMirror{padding-inline:5px}
+.narrow .remote63 .peerBody{padding-inline:10px}
+.remote63 .btn:focus-visible,.remote63 .act:focus-visible,.remote63 .item:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+
+
+.remote63 .titlebar h1{flex:1;white-space:nowrap}
+.remote63 .manualForm{background:var(--canvas);border:1px solid var(--line);border-radius:15px;padding:0 14px 12px}
+.remote63 .manualForm .input{margin-bottom:9px;min-height:44px;overflow:hidden}
+.remote63 .manualForm .btn{min-height:44px}
+.remote63 .manualForm .words{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:1.6}
+.land .remote63 .peerBody{padding-bottom:8px}
+.land .remote63 .peerGrid{padding-bottom:4px}
+.land .remote63 .peerLocal>.list>.item{min-height:51px}
+.land .remote63 .peerRemote .item{min-height:48px;padding-block:5px}
+.land .remote63 .peerRemote .label{min-height:27px;margin-top:2px}

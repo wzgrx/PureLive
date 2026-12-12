@@ -1,0 +1,118 @@
+#split{display:flex;flex:1;min-height:0;min-width:0}#viewport{min-width:0}#reference{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden;border-right:1px solid var(--line);background:#0d1116}
+#auditDetails .comparisonRecord button.openLedger{font-size:12px;padding:0;margin:0;color:#b7c8d6;background:transparent}
+#auditDetails .comparisonRecord button.openLedger:hover{color:var(--brand);text-decoration:underline}
+.comparisonRecord{padding:9px 0 10px;margin:0 0 8px;border-bottom:1px solid var(--line)}
+#auditDetails .comparisonRecord .scopeRow{grid-template-columns:1fr 1fr;margin:6px 0}
+#auditDetails .comparisonRecord b{font-size:12px;color:var(--brand)}
+#auditDetails .comparisonRecord b.needs{color:#ffc082}
+#auditDetails .comparisonRecord .decision{color:var(--ink);padding-left:9px;border-left:2px solid var(--brand)}
+#auditDetails .comparisonRecord .scopeRow button{font-size:12px;font-variant-numeric:tabular-nums;padding:7px 2px}
+#auditDetails .comparisonRecord .progressButtons button:first-child,#auditDetails .comparisonRecord button.on{background:#1b4140;color:#9be5d8}
+#auditDetails .comparisonRecord button.on{box-shadow:inset 0 0 0 1px #75d7c8}
+#reference[hidden],#auditTools[hidden],#auditDetails[hidden],#refBody>[hidden]{display:none!important}
+#auditTools,#refActions{display:flex;flex:none;align-items:center;gap:5px;padding:6px 12px;min-width:0;background:var(--surface);border-bottom:1px solid var(--line)}
+#refActions{justify-content:center;border:0;border-top:1px solid var(--line);background:transparent}
+#auditMode{min-width:62px;width:auto;padding-right:8px;margin-left:auto}#auditTools button,#refActions button{background:var(--alt);white-space:nowrap;padding-inline:9px;min-height:30px}
+#auditNumber{font-variant-numeric:tabular-nums;font-size:12px;color:var(--sub)}#auditToggle{color:var(--brand);background:var(--soft);font-weight:600}#auditToggle.on{background:var(--brand)!important;color:#0a2631!important}
+#refLabel{color:var(--sub);flex:none;padding:12px 12px 4px;font-size:12px;line-height:1.45;text-align:center;text-wrap:balance}#refLabel b{color:var(--ink)}
+#refBody{position:relative;margin:10px 16px;flex:1;min-height:0;overflow:hidden;display:grid;place-items:center}#refPic{position:absolute;display:block;width:100%;height:100%;object-fit:contain;cursor:zoom-in}#noRef{max-width:440px;word-break:break-word;white-space:pre-wrap;color:var(--sub);line-height:1.9;font-size:13px;padding:8px 14px;align-self:center;max-height:100%;overflow:auto}
+
+.analysis #left>#filters,.analysis #left>#list,.analysis #left>.asideFoot{display:none}
+#auditDetails{padding:15px 15px 36px;display:block;min-height:0;flex:1;overflow:auto;font-size:13px;line-height:1.65}
+#auditDetails h3{font-size:16px;color:var(--ink);line-height:1.45;margin:7px 0 6px;letter-spacing:.2px}
+#auditDetails h4{color:var(--brand);font-size:12px;font-weight:600;margin:14px 0 4px}
+#auditDetails p{margin:2px 0 8px;overflow-wrap:anywhere;color:#c4ceda}#auditDetails .quiet,.eNote{color:var(--sub);font-size:12px;overflow-wrap:anywhere}
+#auditDetails button,#auditDetails textarea,#auditDetails select{display:block;width:100%;margin:7px 0 0;background:var(--alt)}#auditDetails button{text-align:left;line-height:1.5;white-space:normal;padding:8px 10px}
+#auditDetails .auditBadge{color:var(--brand);font-size:12px;font-weight:580;border-bottom:1px solid var(--line);padding-bottom:11px}#auditDetails textarea{resize:vertical;font-family:inherit;line-height:1.6}
+#auditDetails .needs{color:#ffc082}#auditDetails hr{margin:12px 0;border:0;border-top:1px solid var(--line)}
+.auditLarge main{grid-template-columns:minmax(0,1fr) clamp(254px,20vw,318px)}
+.auditLarge #left{display:none}.auditLarge.leftOpen #left{display:flex;position:absolute;inset:59px auto 0 0;width:295px;z-index:9;box-shadow:12px 0 40px #0005}
+#modal.auditModal{width:min(1120px,96vw);max-width:96vw;height:min(88vh,920px);max-height:96vh}
+#modal.auditModal #modalBody{flex:1;max-height:calc(88vh - 66px);overflow:auto}
+.evidenceFull{max-width:100%;display:block;max-height:calc(88vh - 130px);margin:0 auto;cursor:zoom-in}.evidenceFull.actual{max-width:none;max-height:none;cursor:zoom-out}
+.neonGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;align-items:stretch}.neonGrid button{height:auto;min-height:149px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:var(--alt);padding:10px;gap:8px;white-space:normal;overflow-wrap:anywhere}
+.neonGrid img{display:block;width:100%;height:132px;object-fit:contain;background:#0b1015;border-radius:5px}
+.sourceText{white-space:pre-wrap;word-break:break-word;background:#10141c;padding:16px;border-radius:10px;color:#c3d7ee;font:13px/1.7 Consolas,monospace;user-select:text}
+.sourceText b{color:#8beddc;background:#163532;display:block}.sourceLink{color:var(--brand);user-select:text;overflow-wrap:anywhere}
+#modalBody .eNav{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.eNav input,.eNav select{width:auto;min-width:0;max-width:100%;flex:1 1 164px}
+#auditDetails .ePair{display:grid;grid-template-columns:1fr 1fr;gap:6px}.ePair button{min-width:0}
+#modalBody .eList{display:grid;gap:4px}.eList button{white-space:normal;overflow-wrap:anywhere;text-align:left;padding:8px;line-height:1.4}.eList .on{background:var(--soft)}
+.auditing #status #dim:before{content:"Astra  ·  ";color:var(--brand)}.auditing #status #info{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#auditDetails .meter{height:4px;margin:12px 0;border-radius:2px;background:var(--line)}.meter span{display:block;height:100%;border-radius:2px;background:var(--brand)}
+@media(max-width:1130px){#auditTools,#refActions{gap:3px;padding-inline:5px}#auditTools button,#refActions button{font-size:12px;padding-inline:6px}#auditMode{font-size:12px}#compare{display:none}#auditDetails{padding:10px}}
+@media(max-width:920px){#wideAudit{display:none}.auditLarge main{display:flex}.auditLarge.leftOpen #left{top:0}#auditDetails{padding:14px}body.auditing #insert{display:none}}
+@media(max-width:460px){.identity strong{display:none}#auditTools{gap:3px}#auditTools button{padding-inline:6px}#auditTools #auditPrev,#auditTools #auditNext{min-width:26px}#auditTools #auditNumber{padding-inline:2px;min-width:auto}#auditMode{padding-inline:2px}#refLabel{padding:5px}#refBody{margin:5px}#refActions{padding-block:3px}header #compare{display:none}}
+
+#auditDetails .scopeRow{display:grid;grid-template-columns:1.4fr 1fr;gap:6px;margin-bottom:12px}#auditDetails .scopeRow button{text-align:center;margin:0}#auditDetails .evidenceLevel{margin:12px 0;padding:10px 11px;background:#2a2720;border-left:2px solid #e6b86e;border-radius:4px;color:#ffd093}#auditDetails .evidenceLevel.matched{background:#192d2c;border-color:#63d5be;color:#76e4cc}#auditDetails .evidenceLevel p{margin:3px 0 0;font-size:12px;line-height:1.6}
+
+/* Shared comparison stage. Both images remain visible, including in a narrow editor. */
+#astraPane{display:contents}
+.pairTitle,#designActions{display:none}
+.auditing #split{--pairPad:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr);overflow:hidden}
+.auditing #reference,.auditing #astraPane{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative;background:#10151a}
+.auditing #reference{border-right:1px solid var(--line)}
+.auditing .pairTitle{display:flex;flex:none;gap:3px;flex-direction:column;text-align:center;padding:10px 10px 8px;min-width:0;line-height:1.4;background:var(--surface);border-bottom:1px solid var(--line)}
+.pairTitle>div{display:flex;align-items:center;justify-content:center;gap:9px;white-space:nowrap}
+.pairTitle strong{font-size:15px;letter-spacing:.01em;color:#f3f6fb;font-weight:650}
+.pairTitle span{font-size:11px;background:#223657;color:#b8d2ff;border-radius:6px;line-height:18px;padding:1px 7px}
+#astraPane .pairTitle span{background:#113c35;color:#7af4d7}
+.pairTitle small,.pairTitle #refLabel{padding:0;min-width:0;display:block;line-height:17px;font-size:11px;overflow:hidden;color:var(--sub);white-space:nowrap;text-overflow:ellipsis;text-align:center}
+.auditing #refBody{margin:var(--pairPad)}
+.auditing #viewport,.auditing #reference{background:radial-gradient(#46576652 .8px,transparent .8px) 0 0/18px 18px,#10151a}
+.auditing #board{padding:var(--pairPad);width:max-content;height:max-content}
+.auditing #refActions,.auditing #designActions{display:flex;align-items:center;justify-content:center;flex:none;gap:6px;min-width:0;min-height:43px;padding:5px 4px;border-top:1px solid var(--line);background:var(--surface)}
+.auditing #refActions button,.auditing #designActions button{background:var(--alt);color:var(--ink);min-width:0;padding:6px 10px;font-size:12px;line-height:18px;white-space:nowrap}
+.auditing #designActions #editAstra{color:var(--brand);background:var(--soft)}
+#pairJump,#auditMode{font-size:12px;min-width:0;max-width:155px;flex:1;padding:6px 4px}
+#pairJump{margin-left:auto}#auditMode{margin-left:0;max-width:100px}
+#auditNumber{padding-inline:7px;min-width:0}
+#auditTools button{flex:none}
+.auditing #auditNotes{color:var(--brand)}
+.auditing.auditLarge main{grid-template-columns:minmax(0,1fr)}
+.auditing.auditLarge #right{display:none}
+.auditing.auditLarge #left{width:min(314px,86vw)}
+.auditing #dim::before{content:none}
+@media(max-width:1130px){
+ #auditMode,#pairJump{padding-inline:2px}
+ #wideAudit{font-size:11px}
+ #auditTools button{padding-inline:6px}
+ .auditing .pairTitle{padding-inline:6px}
+}
+@media(max-width:920px){
+ .auditing.auditLarge main{display:flex}
+ .auditing.auditLarge.rightOpen #right{display:flex}
+ #auditTools #wideAudit{display:none}
+ #auditTools{padding-inline:7px}
+}
+@media(max-width:680px){
+ .auditing #split{--pairPad:6px}
+ .auditing.widePair #split{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}
+ .auditing.widePair #reference{border-right:0;border-bottom:1px solid var(--line)}
+ .auditing .pairTitle{padding:7px 4px 6px;gap:2px}
+ .pairTitle strong{font-size:13px}
+ .pairTitle>div{gap:5px}
+ .pairTitle span{font-size:10.5px;padding:0 5px}
+ .pairTitle small,.pairTitle #refLabel{font-size:10.5px;line-height:15px}
+ .auditing #refActions,.auditing #designActions{gap:3px;padding:4px 3px;min-height:38px}
+ .auditing #refActions button,.auditing #designActions button{font-size:11px;padding:4px 6px;min-height:30px}
+ .auditing.widePair .pairTitle{flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px}
+ .widePair .pairTitle>div{flex:none}
+ .auditing #status{display:none}
+ #auditTools{padding:5px;gap:3px}
+ #auditNumber{font-size:11px}
+ #auditMode{max-width:79px}
+ #auditTools button{font-size:11px;padding-inline:5px}
+ #auditTools #auditPrev,#auditTools #auditNext{min-width:24px}
+}
+@media(max-width:395px){
+ #auditTools #auditNumber{padding-inline:1px;font-size:10.5px}
+ #auditMode,#pairJump{font-size:11px;padding-inline:1px}
+ .auditing #refActions button,.auditing #designActions button{padding-inline:5px}
+}
+@media(max-height:480px){
+ .auditing .pairTitle{padding:5px 8px;flex-direction:row;align-items:center;justify-content:space-between;gap:6px}
+ .auditing .pairTitle>div{flex:none}
+ .auditing #refActions,.auditing #designActions{padding-block:1px;min-height:31px}
+ .auditing #auditTools{padding-block:1px}
+ .auditing #split{--pairPad:5px}
+}

@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data: blob:; img-src 'self' data: blob:; frame-src 'self' about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>PureLive Studio · Neon 6.0 与 Astra 6.3 对比</title><!--styles--></head>
+<body><header>
+<div class="identity"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="10" fill="#53e2c3"/><path fill="#092827" d="M10 8Q10 6 12 7L25 15Q27 16 25 17L12 25Q10 26 10 24Z"/></svg><strong>PureLive <span>Studio</span></strong></div>
+<div class="projectTitle"><span id="name">Astra 6.3 · 新绘</span><span id="saveState">载入中</span></div>
+<div class="spacer"></div>
+<button data-tip="撤销 Ctrl Z" id="undo" aria-label="撤销">↶</button><button data-tip="重做 Ctrl Y" id="redo" aria-label="重做">↷</button>
+<button id="auditToggle" aria-pressed="false" title="切换双图对比与单图编辑">双图对比</button><button id="compare" title="切换原稿对照">原稿</button><button id="viewOnly">预览</button>
+<span class="line"></span><button id="traceOpen" title="查看原组件、样式及全项目覆盖">代码</button><button id="help">说明</button><button id="open">导入</button><button id="save" title="另存项目 JSON">保存项目</button><button class="ok" id="output">导出 ⌄</button>
+</header>
+<main><aside id="left">
+<div class="switch"><button data-left="boards" class="on">界面</button><button data-left="layers">图层</button><button data-left="library">素材</button></div>
+<div id="auditDetails" class="scroll" hidden></div><div id="filters"></div><div id="list" class="scroll"></div><div class="asideFoot"><span id="summary"></span><button id="new">＋ 新画布</button></div>
+</aside>
+<section id="center">
+<div id="top"><div class="headrow"><div class="heading"><span id="crumb"></span><h1 id="title"></h1></div><div class="spacer"></div><button id="prev" aria-label="上一页">‹</button><button id="next" aria-label="下一页">›</button><button id="clone">复制画布</button></div>
+<div id="viewbar"><select id="device" aria-label="选择设备"></select><select id="state" aria-label="选择状态"></select><select id="themeMode" aria-label="选择主题"><option value="default">跟随原稿</option><option value="light">浅色</option><option value="dark">深色</option></select><span class="spacer"></span><button id="less" aria-label="缩小">−</button><button id="fit" title="自适应画布">适应</button><button id="more" aria-label="放大">＋</button></div></div>
+<div id="auditTools" hidden><button id="auditNotes" aria-label="查看本图分析与源码">分析</button><button id="auditPrev" aria-label="上一张设计状态">‹</button><button id="auditNumber" aria-label="跳转画布编号"></button><button id="auditNext" aria-label="下一张设计状态">›</button><select id="pairJump" aria-label="常用界面对比" title="跳到常用画面"></select><select id="auditMode" aria-label="选择左侧对照"><option value="neon">Neon 6.0</option><option value="user">我的参照</option></select><button id="wideAudit">展开</button></div>
+<div id="split"><div id="reference" hidden><div class="pairTitle"><div><strong id="refVersion">Neon 6.0</strong><span id="refKind">原版参照</span></div><small id="refLabel"></small></div><div id="refBody"><img id="refPic" hidden alt="Neon 对照截图"><div id="noRef" hidden></div></div><div id="refActions"><button id="enlarge">放大</button><button id="pickEvidence">换图</button><button id="addRef">上传</button></div></div><div id="astraPane"><div class="pairTitle"><div><strong>Astra 6.3</strong><span id="astraKind">新设计</span></div><small id="designLabel"></small></div><div id="viewport"><div id="board"><div class="paper"><iframe id="surface" title="可编辑设计画布" scrolling="no"></iframe><div id="hit"></div><div id="highlight" hidden></div><div id="selectBox" hidden><b></b><i data-grip="nw"></i><i data-grip="ne"></i><i data-grip="sw"></i><i data-grip="se"></i></div></div></div></div>
+<div id="designActions"><button id="editAstra">单图编辑</button><button id="tryAstra">交互预览</button><button id="proofView" title="Neon、设计稿与 Flutter 组件运行图">Flutter 实图</button></div></div></div><div id="status"><span id="dim"></span><span id="info"></span><span class="spacer"></span><button id="insert">＋ 添加元素</button></div>
+</section>
+<aside id="right">
+<div class="switch"><button data-right="props" class="on">属性</button><button data-right="tokens">全局样式</button><button data-right="history">修改</button></div>
+<div id="props" class="scroll"></div><div class="asideFoot" id="propbar"><button id="up">↑ 父层</button><button id="restore">还原图层</button><button id="hide">隐藏</button></div>
+</aside>
+</main>
+<div id="dock"><button id="mobileList">界面</button><button id="mobileLayers">图层</button><button id="mobileEdit">属性</button><button id="mobileSkin">全局样式</button><button id="mobileFiles">文件</button></div>
+<dialog id="modal"><div class="modalHead"><h2 id="modalTitle"></h2><button id="close" aria-label="关闭">×</button></div><div id="modalBody"></div></dialog>
+<input id="newRef" type="file" accept="image/png,image/jpeg,image/webp" hidden><input id="upload" type="file" accept=".json,application/json" hidden><input id="replace" type="file" accept="image/png,image/jpeg,image/webp" hidden><div id="toast" role="status" hidden></div>
+<div id="loading">PureLive Studio　·　正在载入 Neon 和 Astra 对比画布</div>
+<script id="seed" type="application/json">null</script>
+<!--payload--><!--logic--></body></html>

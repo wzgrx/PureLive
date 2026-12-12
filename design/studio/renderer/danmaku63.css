@@ -1,0 +1,72 @@
+.dm63 .dmScroll,.dm63 .orderScroll{padding-top:7px}
+.dm63 .dmBody{max-width:720px;margin:auto}
+.dm63 .dmIntro,.dm63 .dmStyleBody{min-width:0}
+.dm63 .dmPreview{background:#101722;border:1px solid #303b4a;color:#ffdc88;border-radius:14px;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:14px 16px;min-height:89px;margin-bottom:10px;overflow:hidden}
+.dm63 .dmSamples{font-weight:570;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm63 .dmStats{color:#d4dfee;font-size:12px;font-variant-numeric:tabular-nums}
+.dm63 .dmPreview.dormant{text-align:center}
+.dm63 .label,.dm63 .orderLabel{min-height:34px;margin:5px 0 0;color:var(--brand);padding:4px 2px}
+.dm63 .item{padding:8px 0;min-height:50px}
+.dm63 .item .name{white-space:normal}
+.dm63 .dmPresets,.dm63 .dmStyle{padding:0;gap:6px}
+.dm63 .dmPresets .opt{padding:0 8px;flex:1;min-height:44px}
+.dm63 .dmSaved{justify-content:space-between;gap:1px}
+.dm63 .dmSaved .btn,.dm63 .dmStyle .opt{font-size:13px;min-height:44px}
+.dm63 .disabled{opacity:.65}
+.dm63 .dmLine{padding:12px 1px 9px;min-height:64px}
+.dm63 .dmLine+.dmLine,.dm63 .dmLine+.item,.dm63 .dmStep,.dm63 .dmStyleLine+.dmLine{border-top:1px solid var(--line)}
+.dm63 .dmLine .slide{margin:13px 7px 7px}
+.dm63 .dmValue,.dm63 .dmCount{color:var(--brand);font-size:13px;font-weight:545;min-width:24px;text-align:center;font-variant-numeric:tabular-nums}
+.dm63 .dmAdvanced{margin-top:14px}
+.dm63 .dmLine:focus-visible,.dm63 [contenteditable]:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.dm63 .dmField{flex:1;background:var(--canvas);min-height:46px;border-radius:13px;padding-inline:12px}
+.dm63 .dmDraft,.dm63 .orderQuery{flex:1;white-space:nowrap;overflow:auto;outline:none;user-select:text;min-height:23px}
+.dm63 .dmDraft:empty:before{content:'输入关键词';color:var(--sub)}
+.dm63 .orderQuery:empty:before{content:'输入平台名称';color:var(--sub)}
+.dm63 .dmHelp{display:block;padding:7px 4px 1px;font-size:12px}
+.dm63 .dmStep{gap:1px;min-height:50px}
+.dm63 .dmStep .act{color:var(--brand)}
+.dm63 .orderFrame{max-width:720px;margin:auto}
+.dm63 .orderGuide{display:block;color:var(--dim);font-size:13px;background:var(--bar);border-radius:12px;line-height:1.6;padding:12px 14px}
+.dm63 .orderField{margin-bottom:8px}
+.dm63 .orderList{padding-inline:14px 2px}
+.dm63 .orderItem{min-height:56px;gap:8px}
+.dm63 .orderItem+.orderItem{border-top:1px solid var(--line)}
+.dm63 .orderItem .logo{height:26px;width:26px;object-fit:contain;border-radius:7px;flex:none}
+.dm63 .orderName{font-size:14px;overflow-wrap:anywhere}
+.dm63 .orderItem .dmVisible{width:52px;min-height:44px}
+.dm63 .orderSpace,.dm63 .dmHandle{width:44px;min-height:44px;flex:none}
+.dm63 .dmHandle{touch-action:none;cursor:grab!important}
+.dm63 .dmHandle i{background:radial-gradient(circle,var(--sub) 1.5px,transparent 1.8px);background-size:7px 7px;width:14px;height:21px}
+.dm63 .orderItem.destination{background:var(--soft);box-shadow:inset 0 2px 0 var(--brand)}
+.dm63 .orderNone{display:grid;justify-items:center;gap:10px;padding:42px 0}
+@media(min-width:730px){
+ .dm63 .dmBody{display:grid;grid-template-columns:minmax(295px,40%) 1fr;gap:24px;align-items:start;max-width:1000px;padding-top:8px}
+ .dm63 .dmIntro{position:sticky;top:0}
+ .dm63 .dmStyleBody>.label:first-child{margin:0;padding-top:0;min-height:28px}
+}
+@media(max-height:490px){
+ .dm63 .titlebar{padding-block:0;min-height:45px}
+ .dm63 .dmBody{padding-top:0;gap:16px}
+ .dm63 .dmIntro{max-height:calc(100vh - 62px);overflow:auto}
+ .dm63 .dmPreview{min-height:68px;padding:9px 14px;gap:6px;margin-bottom:5px}
+ .dm63 .item,.dm63 .dmStep{min-height:45px;padding-block:6px}
+ .dm63 .dmLine{min-height:55px;padding-block:7px}
+ .dm63 .orderGuide{padding-block:8px}
+ .dm63 .orderItem{min-height:51px}
+ .land .dm63 .pageInner{padding-inline:24px}
+}
+@media(max-width:350px){
+ .dm63 .dmStep .name{font-size:13px}
+ .dm63 .dmStep .act{width:44px}
+ .dm63 .dmPresets .opt{padding:0 4px}
+ .dm63 .dmSaved .btn{padding-inline:5px}
+ .dm63 .orderItem{gap:6px}
+}
+
+
+.shield63 .dmManage .ic:first-child{color:var(--brand)}
+.shield63 [data-dm-manage=marked] .ic:first-child{color:#9a6b0a}
+.dark .shield63 [data-dm-manage=marked] .ic:first-child{color:#f8cf73}
+.shield63 [data-dm-manage=blocked] .ic:first-child{color:var(--red)}
+.dm63 .dmManage .dmCount{background:var(--bar);border-radius:8px}

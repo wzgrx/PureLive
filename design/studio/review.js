@@ -1,0 +1,254 @@
+'use strict';
+// The baseline library is embedded. Captures from the separate Flutter host load locally on demand.
+const pairNotes={
+ "route.LivePlay--androidDark": "两版都把弹幕放在画面下方。Neon 这张截图的画质文字紧挨弹幕设置，Astra 把两者分开，画质名按可用宽度缩短。底部发送键换成了实心纸飞机。",
+ "ui.room.merged-menu--androidDark": "两版都在画质按钮下方选择清晰度和线路。Astra 把当前画质和当前线路分别高亮，将底部两项恢复操作收为一个入口。后续需复核单独恢复线路的路径。",
+ "ui.chat.look--androidDark": "Neon 在预览下方放了多项区域预设。Astra 保留三个设置分组，字号、描边、速度与透明度各占一行，当前数值放在行尾。",
+ "ui.room.switch--phone360": "两版都用双列封面选台。Astra 把主播名移到封面下方，保留当前房间提示。360 宽的界面只展示搜索和关闭，原版的刷新与列表切换还需核对窄屏入口。",
+ "route.Popular--androidDark": "Neon 和 Astra 都用双列直播卡片和悬浮底栏。Astra 缩小了平台栏与首排封面间的留白，标题和主播各占一行。",
+ "route.Areas--androidDark": "Neon 用具体游戏标志帮助识别分区，Astra 用分区简称与全名识别内容。两版都保留三列与顶部分类。新稿还需验证常用游戏能否被快速找到。",
+ "route.Favorite--androidDark": "沿用 Neon 的开播、录播与未开播顺序。第二行合并平台、排序和整理，卡片默认静止并隐藏时长。",
+ "route.Search--androidDark": "两版都保留搜索、平台和直播间类型筛选。Astra 把搜索范围与当前范围放在同一行，空状态说明更靠近筛选区。",
+ "route.History--androidDark": "两版均区分历史记录和本地观看记录。Astra 在封面下方显示观看时间，用卡片底部细线提示进度。原图只有一条记录，卡片数量不作比较。",
+ "route.ReplayArchives--androidDark": "Neon 参照停在选择平台与输入房间号的入口。Astra 展示已有回放后的搜索、日期与分类。两图所处步骤不同，应分开核对入口和列表。",
+ "route.Multiview--androidDark": "Neon 处于等待选台状态，Astra 展示已有四路画面时的控制方式。蓝框标记当前选中的格子，扬声器图标单独指示声音来源。",
+ "route.Settings--androidDark": "两版都将搜索放在分类上方。Astra 用右侧数字概括账号状态，分类标题下继续保留常用设置摘要，便于从列表直接定位。",
+ "route.LivePlay--windows": "两版都在右侧显示弹幕。Astra 让聊天栏占比较小，并把播放按钮收在视频边界内。Neon 使用浅色主题，Astra 当前预设为深色，可切换为浅色核对。",
+ "ui.room.switch--windows": "Neon 在右栏单列显示大封面。Astra 把换台区加宽为双列，保留左侧直播画面，更容易同时比较候选房间。",
+ "ui.tv.settings--tv": "左侧参照来自 Linux 客户端的电视布局。Astra 保留导航、设置分类与内容三栏，当前分类同时显示勾选和焦点边框。",
+ "ui.tv.playback--tv": "两版都把视频和声音设置分组。Astra 在右侧突出当前值，保留左侧的分类焦点。左图是 Linux 的电视布局，实体遥控器操作仍需单独测试。"
+};
+const reviewLib=lib.audit, reviewSet=new Map(boards.map((b,i)=>[b.key,i]));
+let auditActive=false,reviewKey='',refType='neon',auditCursor,refSelection='',refBase='';
+const currentReview=()=>project.reviews?.[current.key]||{};
+const evidence=()=>reviewLib?.catalog?.[current.key]||{};
+const realSource=()=>reviewLib?.sources?.[entry.base||entry.id]||[];
+const hasRef=k=>k&&Object.hasOwn(reviewLib.pictures,k);
+function setAnalysis(on){
+ document.body.classList.toggle('analysis',on&&auditActive);$('auditDetails').hidden=!on||!auditActive;
+ $('auditNotes').classList.toggle('on',!!on&&auditActive)
+}
+function toggleReview(on){
+ if(!reviewLib)return;
+ if(present){$('viewOnly').click();if(auditActive===on)return}if(compare)$('compare').click();
+ auditActive=on;mobileOff();zoom=0;reviewKey='';
+ $('auditToggle').classList.toggle('on',on);$('auditToggle').setAttribute('aria-pressed',String(on));
+ $('auditTools').hidden=$('reference').hidden=!on;
+ document.body.classList.toggle('auditing',on);document.body.classList.remove('auditLarge','widePair');
+ $('auditToggle').title=on?'退出双图对比，单独编辑 Astra':'并排对比 Neon 6.0 与 Astra 6.3';
+ setAnalysis(on);if(on){renderReview();renderRight()}
+ else{$('refPic').removeAttribute('src');renderSidebar();renderRight()}
+ requestAnimationFrame(fitBoard)
+}
+const verification=lib.trace.verification;
+const verifiedTotal=Object.values(verification.notes).filter(n=>n.active).length;
+const reviewFilters=[['','全部新设计'],['inspected','本轮已逐图对比'],['unseen','本轮待逐图查看'],['implemented','Flutter 组件已测试'],['allNew','各端场景'],['supplement','直播间'],['direct','同场景参照'],['related','关联参照'],['captured','客户端参照'],['shared','共享画面'],['unique','无重复画面'],['os','需原生复核'],['issues','有布局约束'],['review','我标记待复核'],['done','我已复核']];
+let reviewRange='';
+function inRange(b,k){
+ const e=reviewLib.catalog[b.key],r=project.reviews?.[b.key]||{};
+ return !!e&&(!k||!!({inspected:verification.notes[b.key]?.active,unseen:!verification.notes[b.key]?.active,implemented:verification.notes[b.key]?.test,here:b.profile===current.profile,allNew:b.id.startsWith('detail.'),supplement:['player','provider','chat','playerPanel'].includes(e.reviewClass),direct:e.sameScene,related:!e.sameScene,captured:e.native,shared:e.shared?.length>0,unique:e.layers>0&&!e.shared?.length,os:e.needSystem,issues:e.flags.length,review:['需改进','待真机'].includes(r.status),done:r.status==='已复核'})[k])
+}
+function stepReview(d){
+ let i=reviewSet.get(current.key)??-1;
+ for(let n=0;n<boards.length;n++){i=(i+d+boards.length)%boards.length;if(inRange(boards[i],reviewRange)){go(boards[i]);return}}
+ say('当前范围没有其他画布，请点击序号更换筛选。')
+}
+function bindReview(){
+ $('auditToggle').hidden=!reviewLib;
+ $('auditToggle').onclick=()=>toggleReview(!auditActive);
+ $('auditNotes').onclick=()=>{
+  const open=document.body.classList.contains('leftOpen');
+  setAnalysis(true);mobileOff();if(!open&&(innerWidth<=920||document.body.classList.contains('auditLarge')))document.body.classList.add('leftOpen')
+ };
+ $('auditNext').onclick=()=>stepReview(1);$('auditPrev').onclick=()=>stepReview(-1);
+ $('auditNumber').onclick=jumpReview;
+ $('wideAudit').onclick=()=>{mobileOff();document.body.classList.toggle('auditLarge');$('wideAudit').textContent=document.body.classList.contains('auditLarge')?'收起':'扩大对比';fitBoard()};
+ $('auditMode').onchange=e=>{refType=e.target.value;if(refType==='user'&&!currentReview().photo){refType='neon';e.target.value=refType;$('newRef').click();return}reviewKey='';renderReview()};
+ $('editAstra').onclick=()=>toggleReview(false);
+ $('tryAstra').onclick=()=>$('viewOnly').click();
+ const choices=[
+  ['route.LivePlay--androidDark','竖屏直播间'],['ui.room.merged-menu--androidDark','画质与线路'],['ui.chat.look--androidDark','弹幕设置'],
+  ['ui.room.switch--phone360','换台列表'],['route.Popular--androidDark','热门直播'],['route.Areas--androidDark','直播分区'],
+  ['route.Favorite--androidDark','我的关注'],['route.Search--androidDark','搜索'],['route.History--androidDark','观看记录'],
+  ['route.ReplayArchives--androidDark','直播回放'],['route.Multiview--androidDark','多画面'],['route.Settings--androidDark','手机设置'],
+  ['route.LivePlay--windows','桌面直播间'],['ui.room.switch--windows','桌面换台'],['ui.tv.settings--tv','电视设置'],['ui.tv.playback--tv','电视播放设置']
+ ];
+ opts($('pairJump'),[['','常用界面'],...choices.filter(([k])=>lookup(k)&&hasRef(reviewLib.catalog[k].image))],'');
+ $('pairJump').onchange=e=>{const b=lookup(e.target.value);if(b){reviewRange='';refType='neon';reviewKey='';go(b)}else paneTitle()};
+ $('refPic').onerror=()=>{if(!auditActive||!$('refPic').hasAttribute('src'))return;$('refPic').hidden=true;$('noRef').hidden=false;$('noRef').textContent='参照图载入失败，请从图库重新选择。';$('enlarge').disabled=true};
+
+ $('enlarge').onclick=$('refPic').onclick=enlargeReference;
+ $('pickEvidence').onclick=pictureList;
+ $('addRef').onclick=()=>$('newRef').click();$('newRef').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)attachRef(file)};
+ $('modal').addEventListener('close',()=>{$('modal').classList.remove('auditModal');if(!$('modal').open)$('modalBody').replaceChildren()});
+
+}
+function paneTitle(){
+ const {w,h}=vSize(),room=w>=h;
+ document.body.classList.toggle('widePair',room);
+ const item=$('pairJump');item.value=[...item.options].some(x=>x.value===current.key)?current.key:'';
+ $('astraKind').textContent=compare?'新稿底图':entry.custom?'自建画布':'新设计';
+ const d=prof.name+' · '+w+' × '+h+' · '+(stateName[current.stage]||current.stage);
+ $('designLabel').textContent=d;$('designLabel').title=d;
+ }
+function bigModal(t,...items){$('modal').classList.add('auditModal');modal(t,...items);$('modalBody').scrollTop=0}
+function renderReference(){
+ const ev=evidence(),personal=currentReview(),photo=$('refPic'),msg=$('noRef'),caption=$('refLabel');
+ if(refType==='user'&&!personal.photo)refType='neon';
+ $('auditMode').value=refType;photo.hidden=msg.hidden=true;photo.removeAttribute('src');$('enlarge').disabled=true;refBase='';
+ $('refVersion').textContent='Neon 6.0';$('refKind').textContent='暂无配图';caption.title='';
+ const fail=t=>{msg.hidden=false;msg.textContent=t};
+ refSelection=hasRef(personal.ref)?personal.ref:ev.image;
+ const pic=hasRef(refSelection)?reviewLib.pictures[refSelection]:null;
+ if(refType==='user'&&personal.photo){refBase=project.images[personal.photo];caption.textContent='我的参照  ·  仅本机项目'}
+ else if(pic){
+  refBase=pic.data;caption.textContent=pic.from+'  ·  '+pic.label+'  /  '+(personal.ref?'手动配对':ev.match)
+ }else{
+  const it=realSource()[0];caption.textContent='Neon 6.0  ·  源码对照';if(reviewLib.sourceOnly){fail('当前为源码工作区。请添加本机参照，或使用 --evidence 载入已归档的图像。');return}
+  fail('缺少对应截图，暂不判断像素差异。\n\n'+(it?(it.path.split('/').pop()+'  ·  L'+it.line+'\n\n'+it.code.split('\n').slice(0,7).join('\n')):'可在图库手动选择或添加本机截图。'));return
+ }
+ const text=caption.textContent;
+ caption.title=text;photo.alt=text;
+ const personalView=refType==='user'&&personal.photo;
+ $('refVersion').textContent=personalView?'我的参照':'Neon 6.0';
+ $('refKind').textContent=personalView?'本机图片':personal.ref?'手动配对':ev.match||'原版参照';
+ if(!personalView)caption.textContent=pic.from+' · '+pic.label;
+ photo.src=refBase;photo.hidden=false;$('enlarge').disabled=false;
+}
+function enlargeReference(){
+ if(!refBase)return;const img=E('img','evidenceFull');img.src=refBase;img.alt=$('refLabel').textContent;img.onclick=()=>img.classList.toggle('actual');
+ bigModal('参照图 · 点击切换原始尺寸',E('div','eNote',img.alt),img)
+}
+function reviewChange(name,v,t){commit([[['reviews',current.key,name],v||undefined]],t);reviewKey='';renderReview()}
+async function attachRef(file){
+ const key=current.key;
+ try{
+  if(!['image/webp','image/jpeg','image/png'].includes(file.type)||file.size>12*1024*1024)throw Error('请选择不超过 12 MB 的 PNG、JPEG 或 WebP');
+  const url=await new Promise((yes,no)=>{const r=new FileReader();r.onload=()=>yes(r.result);r.onerror=no;r.readAsDataURL(file)});
+  const im=new Image();im.src=url;await im.decode();if(!im.width||im.width*im.height>35000000)throw Error('图片尺寸超出范围');
+  if(key!==current.key)return;
+  const k='image_'+uid(),last=currentReview().photo;
+  const ops=[[['images',k],url],[['reviews',key,'photo'],k]];if(last&&!JSON.stringify(project.canvas).includes(last))ops.push([['images',last],undefined]);
+  commit(ops,'更新对照截图');refType='user';reviewKey='';renderReview();say('已加入当前画布，导出项目时将包含这张截图。')
+ }catch(e){say(e.message||'图片读取失败')}
+}
+function legacySnippet(){
+ const items=[E('div','eNote','Neon 6.0.0  ·  '+reviewLib.rev+'  ·  可在代码面板查看关联位置')];
+ for(const it of realSource()){
+  const link=E('a','sourceLink',it.title+'  ·  '+it.path+'#L'+it.line);link.href='https://github.com/wzgrx/PureLive/blob/'+reviewLib.rev+'/'+it.path+'#L'+it.line;link.target='_blank';link.rel='noopener noreferrer';
+  const pre=E('pre','sourceText');it.code.split('\n').forEach((t,i)=>{let n=i+it.start;pre.append(E(n===it.line?'b':'span','',String(n).padStart(4,' ')+'   '+t+(n===it.line?'':'\n')))});
+  items.push(link,pre)
+ }
+ bigModal(entry.title+' · 原始代码',...items)
+}
+function jumpReview(){
+ const row=E('div','eNav'),q=E('input'),list=E('div','eList'),filter=E('select'),status=E('div','eNote');
+ q.placeholder='输入序号、名称或界面 ID';q.type='search';
+ opts(filter,[...reviewFilters,['here','相同设备']],reviewRange);
+ filter.setAttribute('aria-label','逐张核对范围');
+ row.append(q,filter);let items=[],limit=0;
+ function page(){
+  list.querySelector('.loadPage')?.remove();
+  for(const b of items.slice(limit,limit+80)){
+   const e=reviewLib.catalog[b.key],rec=getRecord(b.id);
+   const bt=B(String(reviewSet.get(b.key)+1).padStart(4,'0')+'　'+rec.title+'  ·  '+profiles[b.profile].name+'  ·  '+(stateName[b.stage]||b.stage)+'　'+(project.reviews?.[b.key]?.status||e.match||'源码'),()=>{reviewRange=filter.value;reviewKey='';closeModal();go(b);setAnalysis(true)},b===current?'on':'');list.append(bt)
+  }
+  limit+=80;if(items.length>limit)list.append(B('继续载入',page,'loadPage'))
+ }
+ function refresh(){
+  const s=q.value.trim().toLowerCase();
+  items=boards.filter((b,i)=>{
+   const e=reviewLib.catalog[b.key],r=project.reviews?.[b.key]||{};
+   if(!e)return false;
+   if(s&&(/^\d+$/.test(s)?i+1!==+s:!(b.key+getRecord(b.id).title+profiles[b.profile].name+e.match+(e.proof||'')+(reviewLib.pictures[e.image]?.from||'')).toLowerCase().includes(s)))return false;
+   return inRange(b,filter.value)
+  });limit=0;list.replaceChildren();status.textContent=items.length+' / '+boards.length+' 张';page()
+ }
+ q.oninput=filter.onchange=refresh;refresh();bigModal('逐张核对',row,status,list);q.focus()
+}
+function pictureList(){
+ const row=E('div','eNav'),filter=E('select'),q=E('input'),grid=E('div','neonGrid'),all=Object.entries(reviewLib.pictures);
+ opts(filter,[['','全部来源'],...[...new Set(all.map(x=>x[1].from))].map(t=>[t,t])],'');
+ q.placeholder='按页面、设备或文件名查找';q.type='search';row.append(q,filter);
+ const info=E('div','eNote');
+ function fill(){
+  grid.replaceChildren();let count=0,limit=80;
+  const found=all.filter(([k,item])=>(!filter.value||item.from===filter.value)&&(k+item.label+item.from).toLowerCase().includes(q.value.toLowerCase()));
+  function addPage(){grid.querySelector('.loadPage')?.remove();
+  for(const [k,item] of found.slice(count,limit)){
+   if(filter.value&&item.from!==filter.value||!(k+item.label+item.from).toLowerCase().includes(q.value.toLowerCase()))continue;
+   const n=B('',()=>{refType='neon';closeModal();reviewChange('ref',k,'手动匹配 Neon 截图')});const img=E('img');img.alt=item.label;img.loading='lazy';img.src=item.data;
+   n.append(img,E('span','',item.label),E('small','eNote',item.from));grid.append(n);count++
+  }if(count<found.length)grid.append(B('继续载入',()=>{limit+=80;addPage()},'loadPage'));info.textContent=count+' / '+found.length+' 张  ·  选择后仅替换当前画布的参照。'}addPage()
+ }
+ q.oninput=filter.onchange=fill;fill();bigModal('Neon 截图库',row,info,grid)
+}
+function reviewedBoardInfo(p,title,ev,r){
+ const n=verification.notes[current.key],local=Boolean(r.ref||refType==='user'||Object.keys(boardData()).length||theme!=='default');
+ const box=E('div','comparisonRecord'),scope=E('div','scopeRow progressButtons');
+ function scopeTo(part){
+  const first=boards.find(b=>inRange(b,part));
+  if(!first){say('这个范围没有画布');return}
+  reviewRange=part===reviewRange?'':part;reviewKey='';
+  if(reviewRange)go(first);else renderReview()
+ }
+ const tally=(label,num,tag)=>B(label+' '+num,()=>scopeTo(tag),reviewRange===tag?'on':'');
+ if(reviewLib.sourceOnly)scope.append(E('span','quiet','交付记录 · 原图未载入'));
+ else scope.append(tally('已看',verifiedTotal,'inspected'),tally('待看',boards.length-verifiedTotal,'unseen'));
+ box.append(B((reviewLib.sourceOnly?'交付记录　'+reviewLib.delivery.reviewed:'逐图进度　'+verifiedTotal)+' / '+boards.length+'　›',()=>showOriginal('ledger'),'openLedger'),scope);
+ if(n){
+  box.append(E('b',n.active&&!local?'':'needs',!n.active?reviewLib.sourceOnly?(n.archived?'交付稿记录 · 本机证据未载入':'待建立交付记录'):'版本已变化，待复核':local?'当前有改动，以下为交付稿记录':'已看原图和改稿 · #'+n.no));
+  if(n.limit)box.append(E('div','quiet',n.limit));
+  box.append(E('p','observation',n.observation),E('p','decision',n.decision));
+  box.append(E('div','quiet',(n.test?'Flutter 组件测试通过':n.client.length?'组件待测':'Flutter 待实现')+' · 客户端待接入'))
+ }else box.append(E('div','quiet','本图待逐图查看 · Flutter 待实现'));
+ const rt=lib.runtime?.items?.[current.key];
+ if(rt)box.append(B(rt.android?'实图对照 · Android ＋ Linux':rt.windows?'实图对照 · Windows ＋ Linux':'实图对照 · Linux 组件',()=>openRuntime(),'openLedger'));
+ const tools=E('div','scopeRow reviewLinks');
+ tools.append(B('画布与代码',()=>showOriginal('binding')),B('接入方案',()=>showOriginal('roadmap')));box.append(tools);
+ p.insertBefore(box,title)
+}
+function renderReview(){
+ if(!auditActive)return;
+ const ev=evidence(),r=currentReview(),idx=reviewSet.get(current.key);
+ const stamp=JSON.stringify([current.key,r.ref,r.photo,r.status,reviewRange,refType,theme,!!Object.keys(boardData()).length]);
+ if(stamp===reviewKey){paneTitle();const note=$('auditDetails').querySelector('textarea');if(note&&document.activeElement!==note)note.value=project.notes[current.key]||'';fitBoard();return}reviewKey=stamp;
+ const p=$('auditDetails'),line=E('div','meter'),span=E('span');
+ $('auditNumber').textContent=idx==null?'自建画布':(idx+1)+' / '+boards.length;
+ $('wideAudit').textContent=document.body.classList.contains('auditLarge')?'收起':'扩大对比';paneTitle();renderReference();
+ const title=E('h3','',ev.title||entry.title),desc=E('p','',ev.reason||'自建画布可绑定本机参照。');
+ const divider=E('div','auditBadge',ev.verdict||'自行对照');span.style.width=(idx==null?0:100*(idx+1)/boards.length)+'%';line.append(span);
+ p.replaceChildren(divider,title,E('div','quiet',ev.device||prof.name),desc);
+ const section=(name,text)=>{p.append(E('h4','',name),E('p','',text))};
+ const scope=E('div','scopeRow'),show=B('直播间',()=>{reviewRange=reviewRange==='supplement'?'':'supplement';reviewKey='';if(!inRange(current,reviewRange))stepReview(1);else renderReview()},reviewRange==='supplement'?'on':''),pick=B('筛选',jumpReview);
+ const more=B('各端场景',()=>{reviewRange=reviewRange==='allNew'?'':'allNew';reviewKey='';if(!inRange(current,reviewRange))stepReview(1);else renderReview()},reviewRange==='allNew'?'on':'');
+ scope.append(more,pick,show,B('代码与覆盖',()=>showOriginal()));p.prepend(scope);
+ if(reviewRange){const subset=boards.filter(x=>inRange(x,reviewRange)),num=subset.findIndex(x=>x.key===current.key);const tag=E('div','quiet',((reviewFilters.find(x=>x[0]===reviewRange)||[])[1]||'相同设备')+' · '+(num<0?'当前不在筛选内':(num+1)+' / '+subset.length));p.insertBefore(tag,divider)}
+ if(ev.planned){
+  const method=E('div','evidenceLevel'+(ev.sameScene?' matched':''));method.append(E('strong','',personalEvidence()),E('p','',r.ref||refType==='user'?'当前使用个人选择的参照。以下结论来自交付稿。':ev.proof));
+  function personalEvidence(){return r.ref||refType==='user'?'个人配对':ev.match}
+  p.insertBefore(method,desc)
+ }
+ if(idx!=null)reviewedBoardInfo(p,title,ev,r);
+ if(!verification.notes[current.key]&&pairNotes[current.key]&&!r.ref&&refType==='neon')section('两版差异 · 默认画面',pairNotes[current.key]);
+ if(ev.action)section('布局与操作',ev.action);
+ const design=lib.inventory.plans[current.key];if(design){p.append(E('div','quiet','原版定位 · '+design.source.split('/').at(-1)+'  L'+design.line+(design.method?'  ·  '+design.method:'')))}
+ if(ev.shared?.length){
+   const sh=E('div','scopeRow');section('画面相同的入口','本次出图与以下编号内容一致。每张仍可独立编辑，修改后请重新核对。');for(const i of ev.shared)sh.append(B('#'+i,()=>go(boards[i-1])));p.append(sh)
+ }
+ if(ev.sha)p.append(E('div','quiet','本次截图 SHA-256  ·  '+ev.sha.slice(0,14)));
+ if(ev.sourceKey&&lookup(ev.sourceKey))p.append(B('定位原参照画布',()=>{reviewRange='';go(lookup(ev.sourceKey))},'wide'));
+ if(ev.match&&ev.match.includes('同组'))p.append(E('p','quiet','同组截图用于比较导航和分区。具体开关以源码为准。'));
+ if(ev.check)section('复核要点',ev.check);
+
+ if(ev.layers)p.append(E('div','quiet','交付稿检查 · '+ev.layers+' 个图层，'+ev.tested+' 处纯色文字对比。'+(ev.now?.length?'需检查 '+ev.now.join('、'):'规则未报异常。')+'手动修改后需复查。'));
+ if(realSource().length)p.append(B('查看源码  ↗  L'+realSource()[0].line,showOriginal));
+ p.append(E('hr'),E('h4','','本图审阅'),line);
+ const st=E('select');st.setAttribute('aria-label','审阅状态');opts(st,['未标记','需改进','待真机','已复核'].map(t=>[t,t]),r.status||'未标记');st.onchange=()=>reviewChange('status',st.value,'设置审阅状态');
+ const memo=E('textarea');memo.rows=3;memo.placeholder='写下要修改的地方…';memo.setAttribute('aria-label','画布审阅备注');memo.value=project.notes[current.key]||'';
+ const key=current.key;memo.oninput=()=>commit([[['notes',key],memo.value||undefined]],'编辑审阅备注',true);
+ p.append(st,memo,B('浏览全部画布与筛选',jumpReview));
+ if(r.ref)p.append(B('恢复自动匹配',()=>{refType='neon';reviewChange('ref',null,'恢复自动配对')}));
+ if(r.photo)p.append(B('移除我的参照',()=>{const ops=[[['reviews',key,'photo'],undefined]];if(!JSON.stringify(project.canvas).includes(r.photo))ops.push([['images',r.photo],undefined]);commit(ops,'移除对照图');refType='neon';reviewKey='';renderReview()}));
+ p.append(B('核对范围与限制',()=>bigModal('本次核对范围',...reviewLib.summary.map(t=>E('p','',t)))),E('div','quiet','修改随项目保存。Neon 参照和原始代码均只读。'));p.scrollTop=0
+}

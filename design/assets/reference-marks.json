@@ -1,0 +1,186 @@
+{
+  "revision": "9e67030e1059b07fceb4c97540c06ff318ae108e",
+  "scope": "Local UI comparison only. Marks and their commercial use remain subject to their respective rights.",
+  "marks": [
+    {
+      "asset": "mark_17live.webp",
+      "source": "packages/live_ui/assets/platforms/17live.png",
+      "sha256": "c3e14c60976396ed69b1b0930c36eca449dd7504f59bcd3d9c4e5e87676149c7"
+    },
+    {
+      "asset": "mark_acfun.webp",
+      "source": "packages/live_ui/assets/platforms/acfun.png",
+      "sha256": "950860ebf3c124401c5cdd2bdae66f476ef1166c0f5d751ab871abd3dda37637"
+    },
+    {
+      "asset": "mark_app.webp",
+      "source": "packages/live_ui/assets/platforms/app.png",
+      "sha256": "cb04c7f0065f773d597dc1108ae63f13518f9103308dbbe267798461e5b48814"
+    },
+    {
+      "asset": "mark_baidulive.webp",
+      "source": "packages/live_ui/assets/platforms/baidulive.png",
+      "sha256": "158bdaef3e293bcf2deca6cec7c3ab44f5ad2a8e70e721bb62f29c7dfd85c906"
+    },
+    {
+      "asset": "mark_bigo.webp",
+      "source": "packages/live_ui/assets/platforms/bigo.png",
+      "sha256": "3cbbed290d63ff045af1aee038c6f32d1e8e00e6405940b333e854cf45fa4f2b"
+    },
+    {
+      "asset": "mark_bilibili.webp",
+      "source": "packages/live_ui/assets/platforms/bilibili.png",
+      "sha256": "0812d1f923e88ebfcff03b82050fc4a66d34ad258fda2c0db46d923d0394bf88"
+    },
+    {
+      "asset": "mark_cc.webp",
+      "source": "packages/live_ui/assets/platforms/cc.png",
+      "sha256": "4b6b4aaf2ea91a7817cdebeeabce184af44535a2bc291b1e3f65039bd1f04d0f"
+    },
+    {
+      "asset": "mark_chzzk.webp",
+      "source": "packages/live_ui/assets/platforms/chzzk.png",
+      "sha256": "254c9ef58156a2dac6bba66f6871dac8d39eb9ee679d56a8367c4d98be0434d7"
+    },
+    {
+      "asset": "mark_douyin.webp",
+      "source": "packages/live_ui/assets/platforms/douyin.png",
+      "sha256": "dd801c419f90c63ad8a48d1b9fb11278d0d744fb0641f6aca6dda6720ae7cc8e"
+    },
+    {
+      "asset": "mark_douyu.webp",
+      "source": "packages/live_ui/assets/platforms/douyu.png",
+      "sha256": "38b00b0e72c96c213b5440cdaa964972450669ad7cc4b41ec87caa72a5569ad3"
+    },
+    {
+      "asset": "mark_fc2live.webp",
+      "source": "packages/live_ui/assets/platforms/fc2live.png",
+      "sha256": "da2ed38ca15591075a25e50127d74471a196f03dcec77c13aab2ba3de9492b7f"
+    },
+    {
+      "asset": "mark_huya.webp",
+      "source": "packages/live_ui/assets/platforms/huya.png",
+      "sha256": "cc342878e49f239df3cb23853e5f12769590ec2576838d513a33d8ca315bd341"
+    },
+    {
+      "asset": "mark_inke.webp",
+      "source": "packages/live_ui/assets/platforms/inke.png",
+      "sha256": "ebe76912da90d0df042a18f64abfe30945743b6035e290f839fc764bf4802253"
+    },
+    {
+      "asset": "mark_iptv.webp",
+      "source": "packages/live_ui/assets/platforms/iptv.png",
+      "sha256": "c55cf3f1391fcef4152f39e4589714434a8c0bb19ee8bf4716d8c5b4f046d975"
+    },
+    {
+      "asset": "mark_jdlive.webp",
+      "source": "packages/live_ui/assets/platforms/jdlive.png",
+      "sha256": "643198804061cb05bb8ad857c44d2cb8673d508667eb395afc5491a7a35e4eeb"
+    },
+    {
+      "asset": "mark_kick.webp",
+      "source": "packages/live_ui/assets/platforms/kick.png",
+      "sha256": "971bb7d48ae0a5f6c2a782c748631b162cd21c0f4cd05f2fa51bf4500217738f"
+    },
+    {
+      "asset": "mark_kilakila.webp",
+      "source": "packages/live_ui/assets/platforms/kilakila.png",
+      "sha256": "20657c0c95e19d228097f2e9bfac4ae67eba8c9e163065f456f0efcf3451dcdd"
+    },
+    {
+      "asset": "mark_kuaishou.webp",
+      "source": "packages/live_ui/assets/platforms/kuaishou.png",
+      "sha256": "bd05cc2169494c646650693927fc7db9cb91746b475bb8e76ae50c7507d300a3"
+    },
+    {
+      "asset": "mark_kugoulive.webp",
+      "source": "packages/live_ui/assets/platforms/kugoulive.png",
+      "sha256": "93ace8ae21f305ad454c7ec23067d69b2cc75948b6206fc98dae2cdd4f6a65d1"
+    },
+    {
+      "asset": "mark_liveme.webp",
+      "source": "packages/live_ui/assets/platforms/liveme.png",
+      "sha256": "f7547cc764bafa69f34479fad0f726c2a20f0dce5bb752c942031b6152b0df34"
+    },
+    {
+      "asset": "mark_looklive.webp",
+      "source": "packages/live_ui/assets/platforms/looklive.png",
+      "sha256": "aa186c600c408dd00c93c3017e09442827650923fbc24c40c6241e934bfa9274"
+    },
+    {
+      "asset": "mark_missevan.webp",
+      "source": "packages/live_ui/assets/platforms/missevan.png",
+      "sha256": "2bbf7e7dff3df87af6521608e290f6737de8763c7bc246e4fc1592629c3ddedb"
+    },
+    {
+      "asset": "mark_niconico.webp",
+      "source": "packages/live_ui/assets/platforms/niconico.png",
+      "sha256": "773345aaf5a560ffe17a78c5b9249ef41997809e8c9d59ad6bf27286cc92efc1"
+    },
+    {
+      "asset": "mark_pandalive.webp",
+      "source": "packages/live_ui/assets/platforms/pandalive.png",
+      "sha256": "82f6b96aa4b6903ddcb514d9aef9ba848a06fcd790e2b7cef9e63cb359b9eed5"
+    },
+    {
+      "asset": "mark_picarto.webp",
+      "source": "packages/live_ui/assets/platforms/picarto.png",
+      "sha256": "809a8cac143256cee7325305357bbd9f35356493c6f0b86ee594dee717a820c5"
+    },
+    {
+      "asset": "mark_showroom.webp",
+      "source": "packages/live_ui/assets/platforms/showroom.png",
+      "sha256": "b088acb465756ab82b957f522d675d76e3d1198107e50a5e4b46dee47bd05006"
+    },
+    {
+      "asset": "mark_sixroom.webp",
+      "source": "packages/live_ui/assets/platforms/sixroom.png",
+      "sha256": "111f7487ae9fd008b1599a5da1a58739199930b763fc2777d2c2b0b6fd6db61d"
+    },
+    {
+      "asset": "mark_soop.webp",
+      "source": "packages/live_ui/assets/platforms/soop.png",
+      "sha256": "54dc9df3c51170779847d3212e468abc42f5609b9461945900085fdd50c9a9eb"
+    },
+    {
+      "asset": "mark_steambroadcast.webp",
+      "source": "packages/live_ui/assets/platforms/steambroadcast.png",
+      "sha256": "302f5a3d3c3817059cb714ff3df576ee172e5550e4d9b56e891daae00d4db29e"
+    },
+    {
+      "asset": "mark_tiktok.webp",
+      "source": "packages/live_ui/assets/platforms/tiktok.png",
+      "sha256": "14add9d4ebdb9e5851286ef116964b970387ee0aca4acd0d4c2d8dfd846c60a4"
+    },
+    {
+      "asset": "mark_twitcasting.webp",
+      "source": "packages/live_ui/assets/platforms/twitcasting.png",
+      "sha256": "0b0b741cfd108964df4bc3e08edb526de3c608a8ab6ad00eeafc90368fcf92fc"
+    },
+    {
+      "asset": "mark_twitch.webp",
+      "source": "packages/live_ui/assets/platforms/twitch.png",
+      "sha256": "98ccc3d5d2984c3a8c0f2dc312a7854c263ee35feae59edf3ed644ecc65dac8f"
+    },
+    {
+      "asset": "mark_weibo.webp",
+      "source": "packages/live_ui/assets/platforms/weibo.png",
+      "sha256": "4802ebf9d42c6d7c1b041929d32cb18269aad314141ca86a4400c7f982476e6a"
+    },
+    {
+      "asset": "mark_xiaohongshu.webp",
+      "source": "packages/live_ui/assets/platforms/xiaohongshu.png",
+      "sha256": "0656d69260fb29ce4492bab62c38358e0695c39fd91ac64e7410ffc7f10499ee"
+    },
+    {
+      "asset": "mark_youtube.webp",
+      "source": "packages/live_ui/assets/platforms/youtube.png",
+      "sha256": "7911dcadeb21c5d491a93db863d076ac4a5abe8030d159dd04b06e50f7c392d6"
+    },
+    {
+      "asset": "mark_yy.webp",
+      "source": "packages/live_ui/assets/platforms/yy.png",
+      "sha256": "04767ac6fd2e5c237bb21642ed995a4446740928f9a14efe16eda1a63c8d0d6b"
+    }
+  ]
+}

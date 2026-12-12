@@ -1,0 +1,80 @@
+// The full player, the list below it and PiP have independent settings.
+const dmPresets63=[
+ ['清爽',20,92,118,16,1.5],['舒适',35,90,105,17,1.5],['密集',55,88,138,15,1.2],['默认',100,100,120,16,1.5]
+];
+const dmRanges63={
+ area:['顶部显示范围',0,100,1,'%'],opacity:['不透明度',0,100,1,'%'],speed:['滚动速度',20,400,1,' px/s'],size:['画面字号',10,60,.5,' px'],
+ textSize:['列表字号',11,22,1,' px'],threshold:['相似度阈值',50,100,1,'%'],cache:['缓存时长',1,60,1,' 秒'],max:['缓存条数',20,1000,10,' 条'],length:['长度上限',10,100,1,' 字']
+};
+function dmState63(){
+ return {enabled:true,onVideo:true,stroke:true,collapse:false,style:0,gifts:true,area:100,opacity:100,speed:120,size:16,border:1.5,textSize:11,
+  custom:null,advanced:mode.startsWith('scroll'),auto:true,scroll:true,reverse:false,top:true,bottom:true,
+  words:['签到','打卡'],marked:[],blocked:[],draft:'',color:false,user:0,fans:0,emoji:false,long:false,bot:false,similar:false,threshold:85,cache:3,max:100,length:30,
+  query:'',find:false,ordered:Array.from({length:34},(_,i)=>i),preferred:0}
+}
+function dmRange63(key,s){
+ const [name,min,max,,unit]=dmRanges63[key],value=s[key];
+ const amount=key==='textSize'&&value===11?'跟随系统':(key==='size'?value.toFixed(1):value)+unit;
+ return '<div data-dm-range="'+key+'" class="dmLine">'+row(txt(name,'name')+spacer+txt(amount,'dmValue'))+track(100*(value-min)/(max-min))+'</div>'
+}
+function dmSwitch63(key,name,s,hint=''){
+ return item('',name,hint,toggle(s[key]),'dmSwitch').replace('<div ','<div data-dm-switch="'+key+'" ')
+}
+function dmSample63(s){
+ const hide=!s.enabled||!s.onVideo||!s.area||!s.opacity;
+ const detail=!s.enabled?'弹幕已关闭':!s.onVideo?'画面弹幕已关闭':!s.area?'显示范围为零':!s.opacity?'不透明度为零':'顶部 '+s.area+'% · '+s.speed+' px/s · '+s.size+' px';
+ const style='font-size:'+s.size+'px;opacity:'+s.opacity/100+';text-shadow:'+(s.stroke?'0 0 '+s.border+'px #000':'none');
+ return box((hide?'':'<span class="dmSamples" style="'+style+'">今晚的月色真好</span>')+txt(detail,'dmStats'),'dmPreview'+(hide?' dormant':''))
+}
+function danmuView63(s=dmState63()){
+ const presets=dmPresets63.findIndex(([,a,b,c,d,e])=>s.area===a&&s.opacity===b&&s.speed===c&&s.size===d&&s.border===e&&s.stroke);
+ const intro=dmSample63(s)+list(dmSwitch63('enabled','显示弹幕',s)+dmSwitch63('onVideo','在画面上显示',s),'dmMaster');
+ const preset=label('外观预设')+chips(dmPresets63.map(x=>x[0]),presets,'dmPresets')+row(btn('保存我的预设','','plain dmSave')+btn('应用我的预设','','plain dmUse'+(s.custom?'':' disabled')),'dmSaved');
+ const styles=label('画面样式')+list(['area','opacity','speed','size'].map(k=>dmRange63(k,s)).join('')+dmSwitch63('stroke','文字描边',s)+dmSwitch63('collapse','合并重复弹幕',s));
+ const chat=label('弹幕列表')+list(row(txt('列表样式','name')+spacer+chips('紧凑|卡片',s.style,'dmStyle'),'dmStyleLine')+dmRange63('textSize',s)+dmSwitch63('gifts','显示礼物消息',s));
+ const links=label('字体与其他设置')+list([['弹幕字体','ui.settings.danmaku-fonts'],['弹幕屏蔽','route.SettingsDanmuShield'],['小窗弹幕','setting.pip_danmaku'],['本地互动','route.LocalInteraction']].map(([lab,to])=>item('',lab,'',ic('arrow_right_s',18),'dmDestination').replace('<div ','<div data-dm-to="'+to+'" ')).join(''));
+ const adv=list(item('','高级设置','',ic(s.advanced?'arrow_up_s':'arrow_down_s',18),'dmAdvance')+(s.advanced?
+   dmSwitch63('auto','跟随屏幕刷新率',s)+dmSwitch63('scroll','滚动弹幕',s)+(s.scroll?dmSwitch63('reverse','反向滚动',s):'')+dmSwitch63('top','顶部固定弹幕',s)+dmSwitch63('bottom','底部固定弹幕',s):''),'dmAdvanced');
+ return shell(head('弹幕设置')+box(box(box(intro+preset,'dmIntro')+box(styles+chat+links+adv,'dmStyleBody'),'dmBody'),'pageInner dmScroll'),-1,'dm63')
+}
+function shieldView63(s=dmState63()){
+ const overview=list([['marked','标记用户'],['words','关键词'],['blocked','屏蔽用户']].map(([k,title])=>item(({marked:'star',words:'filter',blocked:'forbid'})[k],title,'',txt(s[k].length,'dmCount')+ic('arrow_right_s',17),'dmManage').replace('<div ','<div data-dm-manage="'+k+'" ')).join(''));
+ const add=label('添加屏蔽词')+row(row(txt(s.draft,'dmDraft')+txt(s.draft.length+'/40','meta dmLength'),'dmField')+btn('添加','add','primary dmAdd'),'dmEditor')+txt('对所有直播间生效。以 / 包围的内容按正则表达式匹配。','words muted dmHelp');
+ const step=(k,name)=>row(txt(name,'name')+spacer+act('subtract','降低'+name,'dmLess',16)+txt(s[k],'dmCount')+act('add','提高'+name,'dmMore',16),'dmStep').replace('<div ','<div data-dm-step="'+k+'" ');
+ const attr=label('弹幕属性')+list(dmSwitch63('color','只显示彩色弹幕',s)+step('user','最低用户等级')+step('fans','最低粉丝牌等级'))+txt('0 表示不限。平台未提供等级时保留弹幕。','words muted dmHelp');
+ const content=label('按内容屏蔽')+list(dmSwitch63('emoji','屏蔽纯表情弹幕',s)+dmSwitch63('long','屏蔽超长弹幕',s,'超过 '+s.length+' 字时屏蔽')+(s.long?dmRange63('length',s):''));
+ const platform=label('平台过滤')+list(dmSwitch63('bot','过滤斗鱼疑似自动消息',s));
+ const similarity=label('相似弹幕')+list(dmSwitch63('similar','过滤相似弹幕',s)+(s.similar?['threshold','cache','max'].map(k=>dmRange63(k,s)).join(''):''));
+ return shell(head('弹幕屏蔽')+box(box(box(overview+add,'dmIntro')+box(attr+content+platform+similarity,'dmStyleBody'),'dmBody'),'pageInner dmScroll'),-1,'dm63 shield63')
+}
+function platformRows63(s){
+ const active=s.ordered,hidden=data.platforms.map((_,i)=>i).filter(i=>!active.includes(i));
+ const group=(rows,shown)=>{
+  const filtered=rows.filter(i=>(data.platforms[i].name+' '+data.platforms[i].source_id).toLowerCase().includes(s.query.trim().toLowerCase()));
+  if(!filtered.length)return '';
+  const header=row(txt((shown?'显示':'隐藏')+'（'+filtered.length+'）','name')+spacer+(shown&&!s.query?btn('恢复默认','','plain dmDefault'):''),'orderLabel');
+  return header+list(filtered.map(i=>{
+   const move=shown&&active.length>1&&!s.query;
+   const node=logo(i)+txt(data.platforms[i].name,'orderName')+(shown&&i===s.preferred?tag('首选'):'')+spacer+
+    '<div class="act dmVisible" aria-label="'+(shown?'隐藏':'显示')+safe(data.platforms[i].name)+'">'+toggle(shown)+'</div>'+
+    (move?'<span class="act dmHandle" aria-label="调整'+safe(data.platforms[i].name)+'顺序"><i></i></span>':box('','orderSpace'));
+   return '<div data-dm-site="'+i+'" class="row orderItem">'+node+'</div>'
+  }).join(''),'orderList')
+ };
+ return group(active,true)+group(hidden,false)||box(txt('未找到平台','name')+btn('清空搜索','','pale resetOrder'),'orderNone')
+}
+function platformOrder63(s=dmState63()){
+ const find=s.find?row(ic('search',18)+txt(s.query,'orderQuery')+act('close_circle','清空搜索','resetOrder',17),'dmField orderField'):'';
+ const guide=txt('拖动右侧手柄调整顺序。更改会影响热门、分区、关注和搜索，至少保留一个平台。','words orderGuide');
+ return shell(head('平台显示与排序',act(s.find?'close':'search',s.find?'结束搜索':'搜索平台','orderSearch'))+
+   box(box(find+guide+box(platformRows63(s),'platformRows'),'orderFrame'),'pageInner orderScroll'),-1,'dm63 order63')
+}
+const priorDmReflow=window.reflowPage;
+window.reflowPage=()=>{
+ priorDmReflow();
+ if(!mode.startsWith('scroll')||!$('.dm63'))return;
+ const host=$('.dm63 .pageInner');
+ const marker=id==='route.SettingsHotAreas'?$('.orderItem[data-dm-site="'+(mode==='scroll2'?28:9)+'"]'):id==='route.DanmakuSettings'?(mode==='scroll2'?$('.dmAdvanced'):$('.dmStyleLine')):$('.dmStep');
+ if(marker&&host)host.scrollTop+=marker.getBoundingClientRect().top-host.getBoundingClientRect().top-6
+};
+

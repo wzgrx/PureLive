@@ -1,0 +1,21 @@
+name: preview_host
+description: PureLive Studio component renderer
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: ">=3.14.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.13.0
+  purelive_astra_ui:
+    path: ../ui
+flutter:
+  uses-material-design: true
+  assets:
+    - samples/
+  fonts:
+    - family: StudioSans
+      fonts:
+        - asset: fonts/NotoSansSC.ttf
+

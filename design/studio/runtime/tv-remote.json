@@ -1,0 +1,36 @@
+{
+ "apk": "e8012cc2779f9ae3ab3e2ee6ec8bd1ed1e29d03bbc0541d60baa1a33c5454dfb",
+ "source": "Android TV API 36 · 1280 × 720 · StudioTV19",
+ "steps": [
+  {
+   "src": "audit/runtime/remote/tv19d-1.png",
+   "title": "右键进入第一间房间",
+   "code": 22,
+   "sha": "e15194c321cb3335ab74d7afd5a83f6bebb380cdf9463645edce6571d83371c9"
+  },
+  {
+   "src": "audit/runtime/remote/tv19d-2.png",
+   "title": "右键选择小北的厨房",
+   "code": 22,
+   "sha": "874ab8cb702b0e285ca09c5ece9bc35b139b0d7396f4ed7e60c210359908a3bf"
+  },
+  {
+   "src": "audit/runtime/remote/tv19d-3.png",
+   "title": "确认后进入对应直播预览",
+   "code": 23,
+   "sha": "d8cdd6386a702aa4e3a4e564e8dd1f3ef2ad3b1c801e13cd963420fa2d114397"
+  },
+  {
+   "src": "audit/runtime/remote/tv19d-4.png",
+   "title": "返回一次收起播放控件",
+   "code": 4,
+   "sha": "39caf2bdf9f2323a6b80efc57d67bf1d7dccc62cf506479acc8d61494c8e1aee"
+  },
+  {
+   "src": "audit/runtime/remote/tv19d-5.png",
+   "title": "再次返回保留第二间焦点",
+   "code": 4,
+   "sha": "874ab8cb702b0e285ca09c5ece9bc35b139b0d7396f4ed7e60c210359908a3bf"
+  }
+ ]
+}

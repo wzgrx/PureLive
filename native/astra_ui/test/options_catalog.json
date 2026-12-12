@@ -1,0 +1,2482 @@
+[
+ {
+  "id": "category.appearance",
+  "title": "外观与主题",
+  "section": "界面与外观",
+  "appearance": false,
+  "availability": "通用",
+  "hint": ""
+ },
+ {
+  "id": "category.navigation",
+  "title": "导航与布局",
+  "section": "界面与外观",
+  "appearance": false,
+  "availability": "通用",
+  "hint": ""
+ },
+ {
+  "id": "category.playback",
+  "title": "播放与解码",
+  "section": "播放与互动",
+  "appearance": false,
+  "availability": "通用",
+  "hint": ""
+ },
+ {
+  "id": "category.danmaku",
+  "title": "弹幕与屏蔽",
+  "section": "播放与互动",
+  "appearance": false,
+  "availability": "通用",
+  "hint": ""
+ },
+ {
+  "id": "category.recording",
+  "title": "录制设置",
+  "section": "播放与互动",
+  "appearance": false,
+  "availability": "通用",
+  "hint": ""
+ },
+ {
+  "id": "category.accounts",
+  "title": "平台账号",
+  "section": "平台与来源",
+  "appearance": false,
+  "availability": "通用",
+  "hint": ""
+ },
+ {
+  "id": "category.platforms",
+  "title": "平台与刷新",
+  "section": "平台与来源",
+  "appearance": false,
+  "availability": "通用",
+  "hint": ""
+ },
+ {
+  "id": "category.iptv",
+  "title": "IPTV 直播源",
+  "section": "平台与来源",
+  "appearance": false,
+  "availability": "通用",
+  "hint": ""
+ },
+ {
+  "id": "category.backupSync",
+  "title": "备份与同步",
+  "section": "互联、数据与系统",
+  "appearance": false,
+  "availability": "通用",
+  "hint": ""
+ },
+ {
+  "id": "category.remoteCast",
+  "title": "遥控与投屏",
+  "section": "互联、数据与系统",
+  "appearance": false,
+  "availability": "通用",
+  "hint": ""
+ },
+ {
+  "id": "category.general",
+  "title": "通用与网络",
+  "section": "互联、数据与系统",
+  "appearance": false,
+  "availability": "通用",
+  "hint": ""
+ },
+ {
+  "id": "category.about",
+  "title": "关于与更新",
+  "section": "互联、数据与系统",
+  "appearance": false,
+  "availability": "通用",
+  "hint": ""
+ },
+ {
+  "id": "setting.theme_mode",
+  "title": "主题模式",
+  "section": "主题",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "主题"
+ },
+ {
+  "id": "setting.pure_black",
+  "title": "纯黑背景",
+  "section": "主题",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "主题"
+ },
+ {
+  "id": "setting.theme_color",
+  "title": "主题颜色",
+  "section": "主题",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "主题"
+ },
+ {
+  "id": "setting.dynamic_color",
+  "title": "动态取色",
+  "section": "主题",
+  "appearance": true,
+  "availability": "除 iOS 外",
+  "hint": "主题"
+ },
+ {
+  "id": "setting.language",
+  "title": "切换语言",
+  "section": "语言和界面",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "语言和界面"
+ },
+ {
+  "id": "setting.ui_mode",
+  "title": "界面模式",
+  "section": "语言和界面",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "语言和界面"
+ },
+ {
+  "id": "setting.app_font",
+  "title": "字体",
+  "section": "字体和字号",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "字体和字号"
+ },
+ {
+  "id": "setting.text_scale",
+  "title": "文字大小",
+  "section": "字体和字号",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "字体和字号"
+ },
+ {
+  "id": "setting.room_card",
+  "title": "房间卡片设置",
+  "section": "房间卡片和列表",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "房间卡片和列表"
+ },
+ {
+  "id": "setting.page_scroll_top",
+  "title": "显示一键置顶按钮",
+  "section": "房间卡片和列表",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "房间卡片和列表"
+ },
+ {
+  "id": "setting.liquid_glass",
+  "title": "液体玻璃",
+  "section": "高级视觉与布局",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "高级视觉与布局"
+ },
+ {
+  "id": "setting.liquid_glass_frost",
+  "title": "玻璃质感",
+  "section": "高级视觉与布局",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "高级视觉与布局"
+ },
+ {
+  "id": "setting.custom_background",
+  "title": "自定义背景",
+  "section": "高级视觉与布局",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "高级视觉与布局"
+ },
+ {
+  "id": "setting.loading_style",
+  "title": "修改加载动画",
+  "section": "高级视觉与布局",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "高级视觉与布局"
+ },
+ {
+  "id": "setting.font_sizes",
+  "title": "精细化字号微调",
+  "section": "高级视觉与布局",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "高级视觉与布局"
+ },
+ {
+  "id": "setting.cross_spacing",
+  "title": "列间距 (横向)",
+  "section": "高级视觉与布局",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "高级视觉与布局"
+ },
+ {
+  "id": "setting.main_spacing",
+  "title": "行间距 (纵向)",
+  "section": "高级视觉与布局",
+  "appearance": true,
+  "availability": "通用",
+  "hint": "高级视觉与布局"
+ },
+ {
+  "id": "setting.multiview",
+  "title": "多画面",
+  "section": "导航与布局",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "首页入口"
+ },
+ {
+  "id": "setting.home_bottom_bar_wide",
+  "title": "平板也用底栏",
+  "section": "导航与布局",
+  "appearance": false,
+  "availability": "Android 或 iOS",
+  "hint": "底部导航栏"
+ },
+ {
+  "id": "setting.home_bottom_bar_compact",
+  "title": "紧凑底栏",
+  "section": "导航与布局",
+  "appearance": false,
+  "availability": "Android 或 iOS",
+  "hint": "底部导航栏"
+ },
+ {
+  "id": "setting.navigation_auto_hide",
+  "title": "滚动时自动隐藏导航栏",
+  "section": "导航与布局",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "底部导航栏"
+ },
+ {
+  "id": "setting.navigation_mobile_labels",
+  "title": "显示底部导航文字",
+  "section": "导航与布局",
+  "appearance": false,
+  "availability": "Android 或 iOS",
+  "hint": "底部导航栏"
+ },
+ {
+  "id": "setting.navigation_desktop_labels",
+  "title": "显示侧边导航文字",
+  "section": "导航与布局",
+  "appearance": false,
+  "availability": "桌面端",
+  "hint": "底部导航栏"
+ },
+ {
+  "id": "setting.home_menus",
+  "title": "首页菜单",
+  "section": "导航与布局",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "底部导航栏"
+ },
+ {
+  "id": "setting.page_settings",
+  "title": "分页设置",
+  "section": "导航与布局",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "分页条（电脑）"
+ },
+ {
+  "id": "setting.page_size_selector",
+  "title": "显示单页数量选择器",
+  "section": "分页设置",
+  "appearance": false,
+  "availability": "桌面端",
+  "hint": "导航与布局 › 分页条（电脑）"
+ },
+ {
+  "id": "setting.page_goto",
+  "title": "显示页码跳转按钮",
+  "section": "分页设置",
+  "appearance": false,
+  "availability": "桌面端",
+  "hint": "导航与布局 › 分页条（电脑）"
+ },
+ {
+  "id": "setting.page_size_options",
+  "title": "单页可选数量列表",
+  "section": "分页设置",
+  "appearance": false,
+  "availability": "桌面端",
+  "hint": "导航与布局 › 分页条（电脑）"
+ },
+ {
+  "id": "setting.page_default_size",
+  "title": "默认每页条数",
+  "section": "分页设置",
+  "appearance": false,
+  "availability": "桌面端",
+  "hint": "导航与布局 › 分页条（电脑）"
+ },
+ {
+  "id": "setting.favorite_paging_mode",
+  "title": "关注列表分页",
+  "section": "分页设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "导航与布局 › 分页条（电脑）"
+ },
+ {
+  "id": "setting.favorite_page_size",
+  "title": "关注每页数量",
+  "section": "分页设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "导航与布局 › 分页条（电脑）"
+ },
+ {
+  "id": "setting.platform_list",
+  "title": "平台显示",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台"
+ },
+ {
+  "id": "setting.prefer_platform",
+  "title": "首选直播平台",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台"
+ },
+ {
+  "id": "setting.tags",
+  "title": "标签管理",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台"
+ },
+ {
+  "id": "setting.audience",
+  "title": "观看数据与排行口径",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台"
+ },
+ {
+  "id": "setting.show_unplayable",
+  "title": "显示不能直接播放的直播",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "发现与列表"
+ },
+ {
+  "id": "setting.twitch_languages",
+  "title": "Twitch 语言筛选",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "发现与列表"
+ },
+ {
+  "id": "setting.audience_heat",
+  "title": "平台热度优先",
+  "section": "观看数据与排行口径",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台与刷新 › 卡片显示与排行方式"
+ },
+ {
+  "id": "setting.audience_online",
+  "title": "真实在线人数优先",
+  "section": "观看数据与排行口径",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台与刷新 › 卡片显示与排行方式"
+ },
+ {
+  "id": "setting.audience_platforms",
+  "title": "真实在线平台开关",
+  "section": "观看数据与排行口径",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台与刷新 › 真实在线平台开关"
+ },
+ {
+  "id": "setting.audience_heat_only",
+  "title": "只有热度或累计观看的平台",
+  "section": "观看数据与排行口径",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台与刷新 › 只有热度或累计观看的平台"
+ },
+ {
+  "id": "setting.audience_info",
+  "title": "各平台口径说明",
+  "section": "观看数据与排行口径",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台与刷新 › 只有热度或累计观看的平台"
+ },
+ {
+  "id": "setting.auto_refresh",
+  "title": "开启关注自动刷新",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "关注列表"
+ },
+ {
+  "id": "setting.refresh_interval",
+  "title": "刷新间隔时间",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "关注列表"
+ },
+ {
+  "id": "setting.live_alert",
+  "title": "开播提醒",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "开播提醒"
+ },
+ {
+  "id": "setting.live_alert_tags",
+  "title": "只提醒这些标签的关注",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "开播提醒"
+ },
+ {
+  "id": "setting.refresh_on_resume",
+  "title": "返回应用时刷新关注",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "刷新触发时机与并发"
+ },
+ {
+  "id": "setting.refresh_concurrency",
+  "title": "首页并发刷新任务",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "刷新触发时机与并发"
+ },
+ {
+  "id": "setting.refresh_on_start",
+  "title": "启动时刷新关注",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "刷新触发时机与并发"
+ },
+ {
+  "id": "setting.refresh_on_reselect",
+  "title": "再次选择关注页时刷新",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "刷新触发时机与并发"
+ },
+ {
+  "id": "setting.refresh_on_page_change",
+  "title": "翻页后自动刷新",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "刷新触发时机与并发"
+ },
+ {
+  "id": "setting.refresh_on_category_change",
+  "title": "切换分类后自动刷新",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "刷新触发时机与并发"
+ },
+ {
+  "id": "setting.live_alert_background",
+  "title": "应用被清理后也检查",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "刷新触发时机与并发"
+ },
+ {
+  "id": "setting.refresh_covers",
+  "title": "自动刷新直播缩略图",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "直播缩略图"
+ },
+ {
+  "id": "setting.cover_interval",
+  "title": "缩略图刷新间隔",
+  "section": "平台与刷新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "直播缩略图"
+ },
+ {
+  "id": "setting.prefer_resolution",
+  "title": "首选清晰度",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "画质设置"
+ },
+ {
+  "id": "setting.prefer_resolution_cellular",
+  "title": "移动网络清晰度",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "Android 或 iOS",
+  "hint": "画质设置"
+ },
+ {
+  "id": "setting.show_cellular_warning",
+  "title": "移动数据提醒",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "Android 或 iOS",
+  "hint": "画质设置"
+ },
+ {
+  "id": "setting.preferred_codec",
+  "title": "优先视频编码",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "画质设置"
+ },
+ {
+  "id": "setting.video_fit",
+  "title": "画面比例",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "画质设置"
+ },
+ {
+  "id": "setting.audio_mixing",
+  "title": "与其他媒体同时播放",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "Android 或 iOS",
+  "hint": "音频设置"
+ },
+ {
+  "id": "setting.global_mute",
+  "title": "全局静音",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "音频设置"
+ },
+ {
+  "id": "setting.mobile_volume",
+  "title": "手机端默认音量",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "Android 或 iOS",
+  "hint": "音频设置"
+ },
+ {
+  "id": "setting.desktop_volume",
+  "title": "电脑端默认音量",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "桌面端",
+  "hint": "音频设置"
+ },
+ {
+  "id": "setting.volume_boost",
+  "title": "音量增强",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "音频设置"
+ },
+ {
+  "id": "setting.desktop_pause_when_minimized",
+  "title": "最小化窗口时暂停播放",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "桌面端",
+  "hint": "播放行为设置"
+ },
+ {
+  "id": "setting.fullscreen_default",
+  "title": "自动全屏",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放行为设置"
+ },
+ {
+  "id": "setting.screen_keep_on",
+  "title": "屏幕常亮",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "播放行为设置"
+ },
+ {
+  "id": "setting.live_play_desktop_split_pickers",
+  "title": "桌面端拆分画质与线路按钮",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "桌面端",
+  "hint": "播放行为设置"
+ },
+ {
+  "id": "setting.portrait",
+  "title": "竖屏直播适配",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放行为设置"
+ },
+ {
+  "id": "setting.playback_hud",
+  "title": "播放信息常驻显示",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放行为设置"
+ },
+ {
+  "id": "setting.background_play",
+  "title": "后台播放",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "Android 或 iOS",
+  "hint": "播放行为设置"
+ },
+ {
+  "id": "setting.background_guide",
+  "title": "后台播放设置",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "播放行为设置"
+ },
+ {
+  "id": "setting.float_play",
+  "title": "离开直播间时小窗播放",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "小窗"
+ },
+ {
+  "id": "setting.float_window_size",
+  "title": "小窗大小",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "小窗"
+ },
+ {
+  "id": "setting.auto_pip",
+  "title": "离开应用时自动小窗",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "Android 或 iOS",
+  "hint": "小窗"
+ },
+ {
+  "id": "setting.overlay_permission",
+  "title": "在其他应用上层显示小窗",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "小窗"
+ },
+ {
+  "id": "setting.system_pip",
+  "title": "改用系统画中画",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "小窗"
+ },
+ {
+  "id": "setting.pip_on_top",
+  "title": "小窗始终置顶",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "桌面端",
+  "hint": "小窗"
+ },
+ {
+  "id": "setting.playback_line_details",
+  "title": "线路详细信息",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "直播间界面与手势"
+ },
+ {
+  "id": "setting.live_play_pickers_in_video",
+  "title": "画质和线路放在播放器控制栏",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "直播间界面与手势"
+ },
+ {
+  "id": "setting.live_play_long_press_switch",
+  "title": "长按画面切换直播间",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "直播间界面与手势"
+ },
+ {
+  "id": "setting.live_play_right_edge_switch",
+  "title": "右缘左滑切换直播间",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "直播间界面与手势"
+ },
+ {
+  "id": "setting.live_play_rewind",
+  "title": "直播缓存回看",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "直播回看与时移"
+ },
+ {
+  "id": "setting.live_play_rewind_storage",
+  "title": "回看缓存容量",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "直播回看与时移"
+ },
+ {
+  "id": "setting.bilibili_raw",
+  "title": "B站尝试 Raw 原画",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "高级画质与单房间记忆"
+ },
+ {
+  "id": "setting.video_mirror",
+  "title": "水平镜像",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "高级画质与单房间记忆"
+ },
+ {
+  "id": "setting.remember_room_playback",
+  "title": "记住房间画质和线路",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "高级画质与单房间记忆"
+ },
+ {
+  "id": "setting.reset_room_playback",
+  "title": "清除全部房间播放偏好",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "高级画质与单房间记忆"
+ },
+ {
+  "id": "setting.auto_switch_live_follows",
+  "title": "关注列表自动换台",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "自动切房与偏好"
+ },
+ {
+  "id": "setting.auto_switch_probe_all",
+  "title": "全面检查关注候选",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "自动切房与偏好"
+ },
+ {
+  "id": "setting.auto_switch_candidate_limit",
+  "title": "每轮检查数量",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "自动切房与偏好"
+ },
+ {
+  "id": "setting.auto_switch_fallback",
+  "title": "无可用关注时的备用来源",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "自动切房与偏好"
+ },
+ {
+  "id": "setting.room_switch_preferences",
+  "title": "换台偏好",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "自动切房与偏好"
+ },
+ {
+  "id": "setting.pip_remember_position",
+  "title": "记住小窗位置和大小",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "桌面端",
+  "hint": "小窗"
+ },
+ {
+  "id": "setting.pip_reset_position",
+  "title": "重置小窗位置和大小",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "桌面端",
+  "hint": "小窗"
+ },
+ {
+  "id": "setting.portrait_detect",
+  "title": "智能识别竖屏直播源",
+  "section": "竖屏直播适配",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放与解码 › 识别与普通页布局"
+ },
+ {
+  "id": "setting.portrait_height",
+  "title": "普通页自适应视频高度",
+  "section": "竖屏直播适配",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放与解码 › 识别与普通页布局"
+ },
+ {
+  "id": "setting.portrait_layout",
+  "title": "普通页布局模式",
+  "section": "竖屏直播适配",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放与解码 › 识别与普通页布局"
+ },
+ {
+  "id": "setting.portrait_fullscreen",
+  "title": "进入全屏时的方向",
+  "section": "竖屏直播适配",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放与解码 › 全屏、小窗与弹幕"
+ },
+ {
+  "id": "setting.portrait_display",
+  "title": "竖屏全屏画面模式",
+  "section": "竖屏直播适配",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放与解码 › 全屏、小窗与弹幕"
+ },
+ {
+  "id": "setting.portrait_swipe",
+  "title": "竖屏全屏上下滑换台",
+  "section": "竖屏直播适配",
+  "appearance": false,
+  "availability": "Android 或 iOS",
+  "hint": "播放与解码 › 全屏、小窗与弹幕"
+ },
+ {
+  "id": "setting.portrait_pip",
+  "title": "小窗跟随真实画面比例",
+  "section": "竖屏直播适配",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "播放与解码 › 全屏、小窗与弹幕"
+ },
+ {
+  "id": "setting.portrait_chat_layout",
+  "title": "竖屏全屏弹幕布局",
+  "section": "竖屏直播适配",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放与解码 › 全屏、小窗与弹幕"
+ },
+ {
+  "id": "setting.portrait_danmaku",
+  "title": "竖屏弹幕布局",
+  "section": "竖屏直播适配",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放与解码 › 全屏、小窗与弹幕"
+ },
+ {
+  "id": "setting.portrait_remember",
+  "title": "记住单个直播间方向",
+  "section": "竖屏直播适配",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放与解码 › 全屏、小窗与弹幕"
+ },
+ {
+  "id": "setting.portrait_diagnostics",
+  "title": "显示识别状态",
+  "section": "竖屏直播适配",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放与解码 › 诊断与恢复"
+ },
+ {
+  "id": "setting.portrait_reset",
+  "title": "恢复竖屏适配默认设置",
+  "section": "竖屏直播适配",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放与解码 › 诊断与恢复"
+ },
+ {
+  "id": "setting.background_guide_checks",
+  "title": "后台播放检查",
+  "section": "后台播放设置",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "播放与解码 › 这台手机"
+ },
+ {
+  "id": "setting.background_audio_only",
+  "title": "后台只播声音",
+  "section": "后台播放设置",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "播放与解码 › 离开应用时"
+ },
+ {
+  "id": "setting.background_pause_danmaku",
+  "title": "后台断开弹幕",
+  "section": "后台播放设置",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "播放与解码 › 离开应用时"
+ },
+ {
+  "id": "setting.pause_on_pip_close",
+  "title": "关闭画中画时暂停",
+  "section": "后台播放设置",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "播放与解码 › 离开应用时"
+ },
+ {
+  "id": "setting.pip_danmaku",
+  "title": "小窗显示弹幕",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽"
+ },
+ {
+  "id": "setting.pip_opacity",
+  "title": "小窗弹幕不透明度",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽 › 样式"
+ },
+ {
+  "id": "setting.pip_speed",
+  "title": "小窗弹幕滚动速度",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽 › 样式"
+ },
+ {
+  "id": "setting.pip_size",
+  "title": "小窗弹幕字体大小",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽 › 样式"
+ },
+ {
+  "id": "setting.pip_weight",
+  "title": "小窗弹幕字体粗细",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽 › 样式"
+ },
+ {
+  "id": "setting.pip_auto_scale",
+  "title": "根据小窗尺寸自动缩放",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽 › 样式"
+ },
+ {
+  "id": "setting.pip_no_emoji",
+  "title": "小窗屏蔽表情字符",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽 › 样式"
+ },
+ {
+  "id": "setting.pip_original_color",
+  "title": "保留平台弹幕颜色",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽 › 样式"
+ },
+ {
+  "id": "setting.pip_color",
+  "title": "统一弹幕颜色",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽 › 样式"
+ },
+ {
+  "id": "setting.pip_area",
+  "title": "小窗弹幕显示区域",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽 › 显示范围"
+ },
+ {
+  "id": "setting.pip_max_visible",
+  "title": "最大同时显示数量",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽 › 显示范围"
+ },
+ {
+  "id": "setting.pip_interval",
+  "title": "发送间隔",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽 › 显示范围"
+ },
+ {
+  "id": "setting.pip_auto_fps",
+  "title": "弹幕帧率跟随界面刷新率",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽 › 流畅度"
+ },
+ {
+  "id": "setting.pip_fps",
+  "title": "小窗弹幕帧率上限",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽 › 流畅度"
+ },
+ {
+  "id": "setting.pip_reset",
+  "title": "恢复小窗弹幕默认值",
+  "section": "小窗弹幕",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕与屏蔽"
+ },
+ {
+  "id": "setting.hardware_decoding",
+  "title": "开启硬解码",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "解码"
+ },
+ {
+  "id": "setting.compat_mode",
+  "title": "兼容模式",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "解码"
+ },
+ {
+  "id": "setting.tv_native_surface_view",
+  "title": "电视原生硬件画面",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "电视模式",
+  "hint": "解码"
+ },
+ {
+  "id": "setting.rtx_vsr",
+  "title": "启用 RTX VSR",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "Windows",
+  "hint": "解码"
+ },
+ {
+  "id": "setting.standalone_mpv_window",
+  "title": "独立 mpv 窗口",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "Windows 或 Linux",
+  "hint": "内核"
+ },
+ {
+  "id": "setting.hard_stop",
+  "title": "播放器强制销毁",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "内核"
+ },
+ {
+  "id": "setting.custom_output",
+  "title": "自定义驱动与硬件加速",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "MPV 高级设置"
+ },
+ {
+  "id": "setting.video_output",
+  "title": "视频输出驱动(--vo)",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "MPV 高级设置"
+ },
+ {
+  "id": "setting.audio_output",
+  "title": "音频输出驱动(--ao)",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "MPV 高级设置"
+ },
+ {
+  "id": "setting.hardware_decoder",
+  "title": "硬件解码器(--hwdec)",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "MPV 高级设置"
+ },
+ {
+  "id": "setting.kernel_reset",
+  "title": "恢复默认设置",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放器内核"
+ },
+ {
+  "id": "setting.refresh_rate",
+  "title": "界面刷新率",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "Android、Windows 或支持高刷新率的 iOS 设备",
+  "hint": "显示"
+ },
+ {
+  "id": "setting.match_video_frame_rate",
+  "title": "播放时匹配视频帧率",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "显示"
+ },
+ {
+  "id": "setting.startup",
+  "title": "开机启动",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "Windows 或 Linux",
+  "hint": "启动"
+ },
+ {
+  "id": "setting.remember_window_geometry",
+  "title": "记住上次窗口",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "Windows 或 Linux",
+  "hint": "启动"
+ },
+ {
+  "id": "setting.splash",
+  "title": "启动动画",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "启动"
+ },
+ {
+  "id": "setting.close_window",
+  "title": "关闭窗口时",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "Windows 或 Linux",
+  "hint": "启动"
+ },
+ {
+  "id": "setting.menu_bar_icon",
+  "title": "在菜单栏显示图标",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "macOS",
+  "hint": "启动"
+ },
+ {
+  "id": "setting.new_window",
+  "title": "新建独立播放窗口",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "Windows 或 Linux",
+  "hint": "启动"
+ },
+ {
+  "id": "setting.auto_exit",
+  "title": "应用定时退出",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "定时退出"
+ },
+ {
+  "id": "setting.auto_exit_minutes",
+  "title": "退出前等待时间",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "定时退出"
+ },
+ {
+  "id": "setting.asmr_sleep",
+  "title": "新直播间自动助眠",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "定时退出"
+ },
+ {
+  "id": "setting.asmr_minutes",
+  "title": "自动助眠播放时长",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "Android",
+  "hint": "定时退出"
+ },
+ {
+  "id": "setting.clipboard_rooms",
+  "title": "识别剪贴板中的分享口令",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "分享与剪贴板"
+ },
+ {
+  "id": "setting.window_size",
+  "title": "开机窗口尺寸",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "Windows 或 Linux",
+  "hint": "启动"
+ },
+ {
+  "id": "setting.local_watch_journal",
+  "title": "本地观看记录",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "高级诊断"
+ },
+ {
+  "id": "setting.diagnostics_entry",
+  "title": "高级诊断",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "高级诊断"
+ },
+ {
+  "id": "setting.diagnostics_logs",
+  "title": "日志管理",
+  "section": "高级诊断",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "通用与网络"
+ },
+ {
+  "id": "setting.diagnostics_config_preview",
+  "title": "本地配置预览",
+  "section": "高级诊断",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "通用与网络"
+ },
+ {
+  "id": "setting.app_proxy",
+  "title": "启用应用层代理",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "软件应用层代理 (解决启动、刷列表)"
+ },
+ {
+  "id": "setting.player_proxy",
+  "title": "启用播放代理",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放器内核代理 (解决直播流拉取)"
+ },
+ {
+  "id": "setting.cache_size",
+  "title": "当前缓存大小",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "缓存"
+ },
+ {
+  "id": "setting.refresh_covers_now",
+  "title": "刷新直播缩略图",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "缓存"
+ },
+ {
+  "id": "setting.clear_cache",
+  "title": "清空本地缓存",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "缓存"
+ },
+ {
+  "id": "setting.history_limit",
+  "title": "观看记录保留数量",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "缓存"
+ },
+ {
+  "id": "setting.download_directory",
+  "title": "下载目录",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "下载"
+ },
+ {
+  "id": "setting.download_reset",
+  "title": "恢复默认下载目录",
+  "section": "通用与网络",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "下载"
+ },
+ {
+  "id": "setting.danmaku_show",
+  "title": "显示弹幕",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕"
+ },
+ {
+  "id": "setting.danmaku_on_video",
+  "title": "在画面上显示飞行弹幕",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕"
+ },
+ {
+  "id": "setting.danmaku_area",
+  "title": "画面顶部占用高度",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "样式"
+ },
+ {
+  "id": "setting.danmaku_opacity",
+  "title": "透明度",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "样式"
+ },
+ {
+  "id": "setting.danmaku_speed",
+  "title": "滚动速度（像素/秒）",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "样式"
+ },
+ {
+  "id": "setting.danmaku_font_size",
+  "title": "字体大小",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "样式"
+ },
+ {
+  "id": "setting.danmaku_stroke",
+  "title": "弹幕描边",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "样式"
+ },
+ {
+  "id": "setting.collapse_repeated",
+  "title": "合并短时间内的相同弹幕",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "样式"
+ },
+ {
+  "id": "setting.danmaku_list_style",
+  "title": "弹幕列表样式",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕列表"
+ },
+ {
+  "id": "setting.danmaku_list_font_size",
+  "title": "列表文字大小",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕列表"
+ },
+ {
+  "id": "setting.danmaku_show_gifts",
+  "title": "在聊天列表显示礼物",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕列表"
+ },
+ {
+  "id": "setting.danmaku_scroll_enabled",
+  "title": "滚动弹幕",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "画面样式"
+ },
+ {
+  "id": "setting.danmaku_reverse",
+  "title": "滚动方向",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "画面样式"
+ },
+ {
+  "id": "setting.danmaku_top_enabled",
+  "title": "顶部固定",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "画面样式"
+ },
+ {
+  "id": "setting.danmaku_bottom_enabled",
+  "title": "底部固定",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "画面样式"
+ },
+ {
+  "id": "setting.danmaku_list_enabled",
+  "title": "列表弹幕",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "画面样式"
+ },
+ {
+  "id": "setting.danmaku_fixed_seconds",
+  "title": "停留时间",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "画面样式"
+ },
+ {
+  "id": "setting.danmaku_list_rows",
+  "title": "列表行数",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "画面样式"
+ },
+ {
+  "id": "setting.danmaku_top",
+  "title": "顶部留白（像素）",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "显示范围"
+ },
+ {
+  "id": "setting.danmaku_bottom",
+  "title": "区域底部留白（像素）",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "显示范围"
+ },
+ {
+  "id": "setting.danmaku_paused",
+  "title": "暂停时的弹幕",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "显示范围"
+ },
+ {
+  "id": "setting.danmaku_fly_gifts",
+  "title": "飞行弹幕显示礼物",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "显示范围"
+ },
+ {
+  "id": "setting.danmaku_font_weight",
+  "title": "字体粗细",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "样式"
+ },
+ {
+  "id": "setting.danmaku_stroke_width",
+  "title": "描边宽度",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "样式"
+ },
+ {
+  "id": "setting.danmaku_no_emoji",
+  "title": "纯文字模式（隐藏表情）",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "样式"
+ },
+ {
+  "id": "setting.repeat_window",
+  "title": "相同内容合并时间（秒）",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "重复弹幕"
+ },
+ {
+  "id": "setting.danmaku_tap",
+  "title": "点击画面弹幕查看操作",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "画面弹幕交互"
+ },
+ {
+  "id": "setting.danmaku_long_press",
+  "title": "长按画面弹幕打开屏蔽操作",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "画面弹幕交互"
+ },
+ {
+  "id": "setting.danmaku_hold_on_press",
+  "title": "按住飞行弹幕让它停住",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "画面弹幕交互"
+ },
+ {
+  "id": "setting.danmaku_auto_fps",
+  "title": "弹幕帧率跟随界面刷新率",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "流畅度"
+ },
+ {
+  "id": "setting.danmaku_fps",
+  "title": "弹幕帧率",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "流畅度"
+ },
+ {
+  "id": "setting.danmaku_max_visible",
+  "title": "同屏最大弹幕条数",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "流畅度"
+ },
+ {
+  "id": "setting.danmaku_list_spacing",
+  "title": "行间距",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕列表"
+ },
+ {
+  "id": "setting.danmaku_show_names",
+  "title": "显示用户名",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕列表"
+ },
+ {
+  "id": "setting.danmaku_valuable_gifts",
+  "title": "只显示值钱的礼物",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕列表"
+ },
+ {
+  "id": "setting.danmaku_gift_yuan",
+  "title": "礼物价值换算成元",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕列表"
+ },
+ {
+  "id": "setting.danmaku_fullscreen_super_chat",
+  "title": "全屏醒目留言入口",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕列表"
+ },
+ {
+  "id": "setting.danmaku_membership_cards",
+  "title": "上舰和开会员进醒目留言",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "弹幕列表"
+ },
+ {
+  "id": "setting.youtube_all_chat",
+  "title": "YouTube 显示全部聊天",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "更多"
+ },
+ {
+  "id": "setting.record_danmaku_gifts",
+  "title": "录制弹幕时包含礼物",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "基础配置"
+ },
+ {
+  "id": "search.rec_default_quality",
+  "title": "默认录制清晰度",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "基础配置"
+ },
+ {
+  "id": "search.rec_pinyin_folder",
+  "title": "使用拼音文件夹名",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "基础配置"
+ },
+ {
+  "id": "search.rec_danmaku",
+  "title": "同时录制弹幕",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "基础配置"
+ },
+ {
+  "id": "search.rec_directory",
+  "title": "Pure Live 录制文件目录",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "录制文件"
+ },
+ {
+  "id": "search.rec_size_limit",
+  "title": "限制录制文件总大小",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "录制文件"
+ },
+ {
+  "id": "search.rec_size_cap",
+  "title": "总大小上限",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "录制文件"
+ },
+ {
+  "id": "search.rec_used_space",
+  "title": "已占用",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "录制文件"
+ },
+ {
+  "id": "search.rec_clear_all",
+  "title": "清空录制文件目录",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "录制文件"
+ },
+ {
+  "id": "search.rec_prefer_best_stream",
+  "title": "优先录制原画轨道",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "录制性能与画质"
+ },
+ {
+  "id": "search.rec_rw_timeout",
+  "title": "录制读写超时",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "录制性能与画质"
+ },
+ {
+  "id": "search.rec_queue_size",
+  "title": "输入缓冲队列",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "录制性能与画质"
+ },
+ {
+  "id": "search.rec_segment_duration",
+  "title": "视频切片时长",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "录制性能与画质"
+ },
+ {
+  "id": "search.rec_max_tasks",
+  "title": "最大同时录制任务数",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "录制性能与画质"
+ },
+ {
+  "id": "search.rec_auto_reconnect",
+  "title": "自动断线重连",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "自动重连"
+ },
+ {
+  "id": "search.rec_max_retries",
+  "title": "最大重试次数",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "自动重连"
+ },
+ {
+  "id": "search.rec_retry_delay",
+  "title": "重连间隔时间",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "自动重连"
+ },
+ {
+  "id": "search.rec_enable_polling",
+  "title": "启用开播检测",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "开播检测"
+ },
+ {
+  "id": "search.rec_check_interval",
+  "title": "检测间隔时间",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "开播检测"
+ },
+ {
+  "id": "search.rec_enable_backoff",
+  "title": "启用指数退避",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "开播检测"
+ },
+ {
+  "id": "search.rec_max_check_interval",
+  "title": "最大检测间隔",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "开播检测"
+ },
+ {
+  "id": "search.rec_auto_start_boot",
+  "title": "应用启动时恢复待录任务",
+  "section": "录制设置",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "开播检测"
+ },
+ {
+  "id": "search.accounts",
+  "title": "平台账号",
+  "section": "平台账号",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台显示与授权"
+ },
+ {
+  "id": "search.account_bilibili",
+  "title": "哔哩哔哩",
+  "section": "平台账号",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台显示与授权"
+ },
+ {
+  "id": "search.account_douyu",
+  "title": "斗鱼",
+  "section": "平台账号",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台显示与授权"
+ },
+ {
+  "id": "search.douyu_renew",
+  "title": "斗鱼登录后强制续期",
+  "section": "平台账号",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台显示与授权"
+ },
+ {
+  "id": "search.account_huya",
+  "title": "虎牙",
+  "section": "平台账号",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台显示与授权"
+ },
+ {
+  "id": "search.account_douyin",
+  "title": "抖音",
+  "section": "平台账号",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台显示与授权"
+ },
+ {
+  "id": "search.account_kuaishou",
+  "title": "快手",
+  "section": "平台账号",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台显示与授权"
+ },
+ {
+  "id": "search.account_twitch",
+  "title": "Twitch",
+  "section": "平台账号",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台显示与授权"
+ },
+ {
+  "id": "search.account_yy",
+  "title": "YY",
+  "section": "平台账号",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台显示与授权"
+ },
+ {
+  "id": "search.account_soop",
+  "title": "SOOP",
+  "section": "平台账号",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台显示与授权"
+ },
+ {
+  "id": "search.account_xiaohongshu",
+  "title": "小红书",
+  "section": "平台账号",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "平台显示与授权"
+ },
+ {
+  "id": "search.iptv_sources_link",
+  "title": "IPTV 设置",
+  "section": "IPTV 直播源",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "IPTV 设置"
+ },
+ {
+  "id": "search.iptv_epg_guide",
+  "title": "导入节目单",
+  "section": "IPTV 直播源",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "IPTV 设置"
+ },
+ {
+  "id": "search.iptv_sync_sources",
+  "title": "同步全部网络来源",
+  "section": "IPTV 直播源",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "IPTV 设置"
+ },
+ {
+  "id": "search.bg_pick_image",
+  "title": "选择背景图片",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "自定义背景"
+ },
+ {
+  "id": "search.bg_pick_color",
+  "title": "选择背景颜色",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "自定义背景"
+ },
+ {
+  "id": "search.bg_fit",
+  "title": "图片适配方式",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "自定义背景"
+ },
+ {
+  "id": "search.bg_mask",
+  "title": "主题遮罩",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "自定义背景"
+ },
+ {
+  "id": "search.bg_clear",
+  "title": "清除背景",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "自定义背景"
+ },
+ {
+  "id": "search.font_import_local",
+  "title": "导入字体",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "字体和字号"
+ },
+ {
+  "id": "search.font_size_body_small",
+  "title": "微型辅助文本 (Body Small)",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "字体和字号"
+ },
+ {
+  "id": "search.font_size_body_medium",
+  "title": "标准正文大小 (Body Medium)",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "字体和字号"
+ },
+ {
+  "id": "search.font_size_body_large",
+  "title": "加粗段落正文 (Body Large)",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "字体和字号"
+ },
+ {
+  "id": "search.font_size_title_medium",
+  "title": "中号卡片标题 (Title Medium)",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "字体和字号"
+ },
+ {
+  "id": "search.font_size_title_large",
+  "title": "大号顶栏标题 (Title Large)",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "字体和字号"
+ },
+ {
+  "id": "search.loading_color",
+  "title": "修改加载颜色",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "修改加载动画"
+ },
+ {
+  "id": "search.card_presets",
+  "title": "快捷预设",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "房间卡片设置"
+ },
+ {
+  "id": "search.card_show_avatar",
+  "title": "显示主播头像",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "房间卡片设置"
+ },
+ {
+  "id": "search.card_show_anchor",
+  "title": "显示主播名称",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "房间卡片设置"
+ },
+ {
+  "id": "search.card_show_duration",
+  "title": "显示已播时长",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "房间卡片设置"
+ },
+ {
+  "id": "search.card_text_scroll",
+  "title": "溢出文字滚动",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "房间卡片设置"
+ },
+ {
+  "id": "search.card_show_platform",
+  "title": "显示平台徽章",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "房间卡片设置"
+ },
+ {
+  "id": "search.card_show_audience",
+  "title": "显示观众指标",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "房间卡片设置"
+ },
+ {
+  "id": "search.card_show_replay",
+  "title": "显示回放徽章",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "房间卡片设置"
+ },
+ {
+  "id": "search.card_size",
+  "title": "房间卡片大小",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "房间卡片设置"
+ },
+ {
+  "id": "search.card_layout",
+  "title": "卡片布局",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "房间卡片设置"
+ },
+ {
+  "id": "search.card_radius",
+  "title": "圆角大小",
+  "section": "外观与主题",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "房间卡片设置"
+ },
+ {
+  "id": "search.hud_mode",
+  "title": "显示方式",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放信息常驻显示"
+ },
+ {
+  "id": "search.hud_clock",
+  "title": "显示时间",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放信息常驻显示"
+ },
+ {
+  "id": "search.hud_speed",
+  "title": "直播流网速",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放信息常驻显示"
+ },
+ {
+  "id": "search.hud_separate",
+  "title": "时间和网速分别设置",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放信息常驻显示"
+ },
+ {
+  "id": "search.hud_position",
+  "title": "显示位置",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放信息常驻显示"
+ },
+ {
+  "id": "search.hud_font",
+  "title": "字体",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放信息常驻显示"
+ },
+ {
+  "id": "search.hud_size",
+  "title": "字号",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放信息常驻显示"
+ },
+ {
+  "id": "search.hud_color",
+  "title": "文字颜色",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "播放信息常驻显示"
+ },
+ {
+  "id": "search.player_kernel_entry",
+  "title": "播放器内核",
+  "section": "播放与解码",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "解码"
+ },
+ {
+  "id": "search.video_danmaku_font",
+  "title": "更换弹幕字体",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "字体、屏蔽与互动"
+ },
+ {
+  "id": "search.video_block_list",
+  "title": "弹幕屏蔽",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "字体、屏蔽与互动"
+ },
+ {
+  "id": "search.pip_danmaku_entry",
+  "title": "小窗弹幕",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "字体、屏蔽与互动"
+ },
+ {
+  "id": "search.local_interaction_entry",
+  "title": "本地互动体验",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "字体、屏蔽与互动"
+ },
+ {
+  "id": "search.connect_webdav",
+  "title": "WebDAV",
+  "section": "备份与同步",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "云端同步"
+ },
+ {
+  "id": "search.connect_webdav_auto",
+  "title": "自动备份",
+  "section": "备份与同步",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "云端同步"
+ },
+ {
+  "id": "search.connect_lan_sync",
+  "title": "设备同步",
+  "section": "备份与同步",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "局域网互联与遥控"
+ },
+ {
+  "id": "search.connect_tv_sync",
+  "title": "同步TV数据",
+  "section": "备份与同步",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "局域网互联与遥控"
+ },
+ {
+  "id": "search.playback_remote",
+  "title": "局域网遥控",
+  "section": "遥控与投屏",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "局域网遥控"
+ },
+ {
+  "id": "search.connect_screen_mirror",
+  "title": "局域网屏幕镜像",
+  "section": "遥控与投屏",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "局域网遥控"
+ },
+ {
+  "id": "search.local_enable",
+  "title": "启用本地互动体验",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "本地互动体验"
+ },
+ {
+  "id": "search.local_profile",
+  "title": "本地用户资料",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "本地互动体验"
+ },
+ {
+  "id": "search.local_growth",
+  "title": "本地成长",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "本地互动体验"
+ },
+ {
+  "id": "search.local_overlay",
+  "title": "本地弹幕在画面上飞过",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "本地互动体验"
+ },
+ {
+  "id": "search.local_badge",
+  "title": "显示平台身份徽章",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "本地互动体验"
+ },
+ {
+  "id": "search.local_level",
+  "title": "显示本地体验等级",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "本地互动体验"
+ },
+ {
+  "id": "search.local_replay",
+  "title": "进房放回之前发的本地弹幕",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "本地互动体验"
+ },
+ {
+  "id": "search.local_gift_fx",
+  "title": "显示本地礼物特效",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "本地互动体验"
+ },
+ {
+  "id": "search.local_style",
+  "title": "本地弹幕样式",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "本地互动体验"
+ },
+ {
+  "id": "search.local_phrases",
+  "title": "常用语",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "本地互动体验"
+ },
+ {
+  "id": "search.local_packs",
+  "title": "平台体验资源包",
+  "section": "弹幕与屏蔽",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "本地互动体验"
+ },
+ {
+  "id": "search.local_backup_entry",
+  "title": "备份与恢复",
+  "section": "备份与同步",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "本地备份"
+ },
+ {
+  "id": "search.backup_dir_search",
+  "title": "备份目录",
+  "section": "备份与同步",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "本地备份"
+ },
+ {
+  "id": "search.auto_update",
+  "title": "自动检查更新",
+  "section": "关于与更新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "关于"
+ },
+ {
+  "id": "search.online_update_entry",
+  "title": "在线更新",
+  "section": "关于与更新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "关于"
+ },
+ {
+  "id": "search.version_history_entry",
+  "title": "版本历史",
+  "section": "关于与更新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "关于"
+ },
+ {
+  "id": "search.about_entry",
+  "title": "关于",
+  "section": "关于与更新",
+  "appearance": false,
+  "availability": "通用",
+  "hint": "关于"
+ }
+]

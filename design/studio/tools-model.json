@@ -1,0 +1,2941 @@
+[
+ {
+  "seq": 1,
+  "id": "ui.settings.two-pane",
+  "stage": "main",
+  "layout": "settings",
+  "title": "外观与主题",
+  "options": [
+   "深色模式>跟随系统",
+   "动态配色-",
+   "主题颜色>海蓝",
+   "界面间距>6px",
+   "字号设置",
+   "加载动画",
+   "卡片显示"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 2,
+  "id": "ui.settings.one-pane",
+  "stage": "main",
+  "layout": "settings",
+  "title": "设置",
+  "options": [
+   "外观与主题",
+   "导航与布局",
+   "播放与录制",
+   "弹幕与屏蔽",
+   "录制设置",
+   "平台账号>0/9",
+   "平台与刷新",
+   "IPTV直播源",
+   "备份与同步",
+   "遥控与投屏",
+   "通用与网络",
+   "关于与更新"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 3,
+  "id": "ui.settings.one-pane",
+  "stage": "scroll1",
+  "layout": "settings",
+  "title": "设置",
+  "options": [
+   "平台账号>0/9",
+   "平台与刷新",
+   "IPTV直播源",
+   "备份与同步",
+   "遥控与投屏",
+   "通用与网络",
+   "日志管理",
+   "关于与更新>本地版本"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 4,
+  "id": "ui.settings.search",
+  "stage": "main",
+  "layout": "find",
+  "title": "搜索设置",
+  "options": [
+   "默认清晰度>播放设置",
+   "移动网络画质>播放设置",
+   "录制清晰度>录制设置",
+   "记住画质选择+",
+   "画质切换提示+"
+  ],
+  "note": "画质"
+ },
+ {
+  "seq": 5,
+  "id": "ui.settings.color",
+  "stage": "main",
+  "layout": "colors",
+  "title": "主题颜色",
+  "options": [
+   "推荐",
+   "常用色",
+   "浅色",
+   "深色"
+  ],
+  "note": "#295FBE"
+ },
+ {
+  "seq": 6,
+  "id": "ui.settings.language",
+  "stage": "main",
+  "layout": "choice",
+  "title": "应用语言",
+  "options": [
+   "跟随系统",
+   "简体中文",
+   "繁體中文",
+   "English",
+   "日本語",
+   "한국어",
+   "Español",
+   "Français",
+   "Deutsch",
+   "Português",
+   "Русский",
+   "Italiano",
+   "TiếngViệt",
+   "ไทย",
+   "BahasaIndonesia",
+   "Türkçe"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 7,
+  "id": "ui.settings.spacing",
+  "stage": "main",
+  "layout": "number",
+  "title": "横向列间距",
+  "options": [
+   "0",
+   "4",
+   "6",
+   "8",
+   "12",
+   "16"
+  ],
+  "note": "6 px 0 64"
+ },
+ {
+  "seq": 8,
+  "id": "ui.settings.typography",
+  "stage": "main",
+  "layout": "type",
+  "title": "精细字号",
+  "options": [
+   "小正文=12",
+   "正文=13",
+   "大正文=14",
+   "小标题=15",
+   "标题=18",
+   "恢复默认"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 9,
+  "id": "ui.settings.font-reset",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "恢复默认字号？",
+  "options": [
+   "取消",
+   "恢复字号"
+  ],
+  "note": "将重置标题、正文与辅助文字的字号。"
+ },
+ {
+  "seq": 10,
+  "id": "ui.settings.loaders",
+  "stage": "main",
+  "layout": "loaders",
+  "title": "加载动画",
+  "options": [
+   "默认圆环",
+   "三点跳动",
+   "声波律动",
+   "行星轨道",
+   "波动水滴",
+   "矩阵方格",
+   "圆点旋转",
+   "心率脉冲"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 11,
+  "id": "ui.settings.loader-reset",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "恢复加载动画？",
+  "options": [
+   "取消",
+   "恢复默认"
+  ],
+  "note": "切换回默认圆环，并使用当前主题色。"
+ },
+ {
+  "seq": 12,
+  "id": "ui.settings.loader-color",
+  "stage": "main",
+  "layout": "colors",
+  "title": "加载动画颜色",
+  "options": [
+   "推荐",
+   "常用色",
+   "浅色",
+   "深色"
+  ],
+  "note": "#4268AB"
+ },
+ {
+  "seq": 13,
+  "id": "ui.settings.room-cards",
+  "stage": "main",
+  "layout": "cards",
+  "title": "房间卡片",
+  "options": [
+   "显示已播时长-",
+   "文字滚动>不滚动",
+   "卡片样式>标准",
+   "重置当前布局"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 14,
+  "id": "ui.settings.card-reset",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "重置当前布局？",
+  "options": [
+   "取消",
+   "重置卡片"
+  ],
+  "note": "仅恢复此布局的卡片样式，其他布局会保留。"
+ },
+ {
+  "seq": 15,
+  "id": "ui.settings.page-size",
+  "stage": "main",
+  "layout": "presets",
+  "title": "每页可选数量",
+  "options": [
+   "12",
+   "24",
+   "36",
+   "48"
+  ],
+  "note": "输入 1 至 100 的整数，至少保留一个选项。"
+ },
+ {
+  "seq": 16,
+  "id": "ui.settings.audience-data",
+  "stage": "main",
+  "layout": "audience",
+  "title": "人数与热度说明",
+  "options": [
+   "哔哩哔哩",
+   "斗鱼",
+   "虎牙",
+   "抖音",
+   "快手",
+   "网易CC",
+   "Twitch",
+   "SOOP",
+   "YY",
+   "AcFun",
+   "Picarto"
+  ],
+  "note": "各平台的指标定义不同，热度不可直接换算为观看人数。"
+ },
+ {
+  "seq": 17,
+  "id": "ui.settings.background-guide",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "后台播放受限制？",
+  "options": [
+   "以后再说",
+   "去设置"
+  ],
+  "note": "系统的后台活动限制可能中断播放。打开应用设置查看后台运行选项。"
+ },
+ {
+  "seq": 18,
+  "id": "ui.settings.background",
+  "stage": "main",
+  "layout": "wall",
+  "title": "自定义背景",
+  "options": [
+   "选择图片",
+   "背景颜色",
+   "适配方式>裁剪填满",
+   "遮罩强度=70",
+   "清除背景"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 19,
+  "id": "ui.settings.background-clear",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "清除当前背景？",
+  "options": [
+   "取消",
+   "清除背景"
+  ],
+  "note": "界面将恢复主题背景，本地图片不会删除。"
+ },
+ {
+  "seq": 20,
+  "id": "ui.settings.background-color",
+  "stage": "main",
+  "layout": "colors",
+  "title": "背景颜色",
+  "options": [
+   "推荐",
+   "常用色",
+   "浅色",
+   "深色"
+  ],
+  "note": "#264769"
+ },
+ {
+  "seq": 21,
+  "id": "ui.settings.background-fit",
+  "stage": "main",
+  "layout": "choice",
+  "title": "图片适配",
+  "options": [
+   "裁剪填满",
+   "完整显示",
+   "拉伸填满"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 22,
+  "id": "ui.settings.cache",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "清空 86 MB 缓存？",
+  "options": [
+   "取消",
+   "清空缓存"
+  ],
+  "note": "只移除临时缓存，保留关注、弹幕设置和录制文件。"
+ },
+ {
+  "seq": 23,
+  "id": "ui.settings.config",
+  "stage": "main",
+  "layout": "find",
+  "title": "本地配置预览",
+  "options": [
+   "backupVersion:6",
+   "settingsIncluded:true",
+   "app.autoRefreshTime:3",
+   "app.danmaku:true",
+   "app.player:auto",
+   "app.record:false"
+  ],
+  "note": "app"
+ },
+ {
+  "seq": 24,
+  "id": "ui.settings.fonts",
+  "stage": "main",
+  "layout": "fonts",
+  "title": "应用字体",
+  "options": [
+   "系统默认",
+   "DejaVuSans",
+   "思源黑体",
+   "霞鹜文楷",
+   "更纱黑体"
+  ],
+  "note": "早安，今天一起看直播"
+ },
+ {
+  "seq": 25,
+  "id": "ui.settings.font-delete",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "删除 DejaVu Sans？",
+  "options": [
+   "取消",
+   "删除字体"
+  ],
+  "note": "移除两个本地字体文件，当前正在使用时恢复系统字体。"
+ },
+ {
+  "seq": 26,
+  "id": "ui.settings.font-style",
+  "stage": "main",
+  "layout": "choice",
+  "title": "字体样式",
+  "options": [
+   "智能跟随系统=推荐",
+   "Regular=常规",
+   "Bold=粗体"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 27,
+  "id": "ui.settings.font-menu",
+  "stage": "main",
+  "layout": "menu",
+  "title": "DejaVu Sans",
+  "options": [
+   "打开所在文件夹",
+   "删除字体"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 28,
+  "id": "ui.settings.danmaku-fonts",
+  "stage": "main",
+  "layout": "fonts",
+  "title": "弹幕字体",
+  "options": [
+   "系统默认",
+   "DejaVuSans",
+   "思源黑体",
+   "霞鹜文楷",
+   "更纱黑体"
+  ],
+  "note": "山顶的风景真好，想去看看"
+ },
+ {
+  "seq": 29,
+  "id": "ui.settings.hud",
+  "stage": "main",
+  "layout": "hud",
+  "title": "播放信息常驻显示",
+  "options": [
+   "显示模式>全屏常驻",
+   "显示时钟+",
+   "显示网速-",
+   "显示位置>左上角",
+   "字体>跟随系统",
+   "文字颜色>白色"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 30,
+  "id": "ui.settings.hud",
+  "stage": "scroll1",
+  "layout": "settings",
+  "title": "常驻信息样式",
+  "options": [
+   "显示位置>左上角",
+   "字体>跟随系统",
+   "字号>11",
+   "文字颜色>白色",
+   "背景透明度>30%",
+   "恢复默认"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 31,
+  "id": "ui.settings.hud-choice",
+  "stage": "main",
+  "layout": "choice",
+  "title": "常驻信息显示方式",
+  "options": [
+   "全屏常驻",
+   "关闭",
+   "跟随控制栏",
+   "始终显示"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 32,
+  "id": "ui.settings.hud-reset",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "恢复常驻信息样式？",
+  "options": [
+   "取消",
+   "恢复样式"
+  ],
+  "note": "重置显示方式、位置、字号和颜色，其他播放设置保持不变。"
+ },
+ {
+  "seq": 33,
+  "id": "ui.settings.mini-size",
+  "stage": "main",
+  "layout": "choice",
+  "title": "桌面小窗大小",
+  "options": [
+   "中=推荐",
+   "小",
+   "大"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 34,
+  "id": "ui.settings.mpv",
+  "stage": "main",
+  "layout": "choice",
+  "title": "视频输出方式",
+  "options": [
+   "GPU=默认",
+   "GPU-Next",
+   "MediaCodec-Embed",
+   "libmpv",
+   "不输出"
+  ],
+  "note": "可用选项由客户端和设备决定，兼容异常时恢复默认。"
+ },
+ {
+  "seq": 35,
+  "id": "ui.settings.playback-reset",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "恢复播放控制默认值？",
+  "options": [
+   "取消",
+   "恢复默认"
+  ],
+  "note": "自动播放、播放手势与画面缩放将恢复默认，房间偏好单独管理。"
+ },
+ {
+  "seq": 36,
+  "id": "ui.settings.pip",
+  "stage": "main",
+  "layout": "pip",
+  "title": "小窗弹幕",
+  "options": [
+   "小窗显示弹幕+",
+   "不透明度=90",
+   "速度=90",
+   "字号=12",
+   "行距=6",
+   "跟随小窗自适应+",
+   "恢复默认"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 37,
+  "id": "ui.settings.room-defaults",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "清除全部房间偏好？",
+  "options": [
+   "取消",
+   "清除偏好"
+  ],
+  "note": "所有房间记住的画质和线路将被清除，下次进入会按全局设置选择。"
+ },
+ {
+  "seq": 38,
+  "id": "ui.settings.separate-window",
+  "stage": "main",
+  "layout": "notice",
+  "title": "独立 mpv 窗口",
+  "options": [
+   "知道了"
+  ],
+  "note": "此选项用于桌面系统，视频在单独窗口播放。窗口管理由系统处理，部分应用内的叠层和交互会受限。"
+ },
+ {
+  "seq": 39,
+  "id": "ui.settings.reset-window",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "重置小窗位置与大小？",
+  "options": [
+   "取消",
+   "重置小窗"
+  ],
+  "note": "已保存的位置和大小将清除，下次开启小窗时使用默认位置与尺寸。"
+ },
+ {
+  "seq": 40,
+  "id": "ui.settings.prefer-platform",
+  "stage": "main",
+  "layout": "sites",
+  "title": "首选直播平台",
+  "options": [
+   "哔哩哔哩",
+   "斗鱼",
+   "虎牙",
+   "抖音",
+   "快手",
+   "网易CC",
+   "Twitch",
+   "SOOP",
+   "YY",
+   "AcFun",
+   "Picarto",
+   "TwitCasting",
+   "猫耳FM"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 41,
+  "id": "ui.settings.platform-search",
+  "stage": "main",
+  "layout": "sites",
+  "title": "首选直播平台",
+  "options": [
+   "哔哩哔哩",
+   "斗鱼",
+   "虎牙",
+   "抖音",
+   "快手",
+   "网易CC",
+   "Twitch",
+   "SOOP",
+   "YY",
+   "AcFun",
+   "Picarto",
+   "TwitCasting",
+   "猫耳FM"
+  ],
+  "note": "斗鱼"
+ },
+ {
+  "seq": 42,
+  "id": "ui.settings.twitch",
+  "stage": "main",
+  "layout": "chips",
+  "title": "Twitch 直播语言",
+  "options": [
+   "全部语言",
+   "中文＋韩语（旧版）",
+   "中文",
+   "英语",
+   "韩语",
+   "日语",
+   "西班牙语",
+   "葡萄牙语",
+   "德语",
+   "法语",
+   "俄语",
+   "意大利语",
+   "泰语",
+   "越南语",
+   "印尼语",
+   "土耳其语",
+   "波兰语"
+  ],
+  "note": "未指定语言时显示全部直播。"
+ },
+ {
+  "seq": 43,
+  "id": "ui.settings.proxy",
+  "stage": "main",
+  "layout": "proxy",
+  "title": "应用代理",
+  "options": [
+   "使用应用代理-",
+   "地址=127.0.0.1",
+   "端口=7897",
+   "测试连接"
+  ],
+  "note": "端口范围 1–65535，关闭代理后保留已填写的值。"
+ },
+ {
+  "seq": 44,
+  "id": "ui.settings.window-size",
+  "stage": "main",
+  "layout": "window",
+  "title": "窗口大小",
+  "options": [
+   "1080×720",
+   "1280×720",
+   "1600×900",
+   "1920×1080",
+   "2560×1440"
+  ],
+  "note": "应用后使用固定尺寸，停止记忆上次窗口大小。"
+ },
+ {
+  "seq": 45,
+  "id": "ui.settings.close",
+  "stage": "main",
+  "layout": "choice",
+  "title": "关闭窗口时",
+  "options": [
+   "每次询问",
+   "最小化=保持运行",
+   "退出应用=结束播放"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 46,
+  "id": "ui.settings.value-choice",
+  "stage": "main",
+  "layout": "choice",
+  "title": "首选画质",
+  "options": [
+   "原画",
+   "超清",
+   "高清",
+   "流畅"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 47,
+  "id": "ui.settings.value-number",
+  "stage": "main",
+  "layout": "number",
+  "title": "退出前等待时间",
+  "options": [
+   "15",
+   "30",
+   "45",
+   "60",
+   "90",
+   "120",
+   "180"
+  ],
+  "note": "120 分钟 1 525600"
+ },
+ {
+  "seq": 48,
+  "id": "ui.settings.value-color",
+  "stage": "main",
+  "layout": "colors",
+  "title": "选择颜色",
+  "options": [
+   "推荐",
+   "常用色",
+   "浅色",
+   "深色"
+  ],
+  "note": "#3064BE"
+ },
+ {
+  "seq": 49,
+  "id": "ui.settings.templates",
+  "stage": "main",
+  "layout": "templates",
+  "title": "弹幕预设",
+  "options": [
+   "顶部20%",
+   "均衡35%",
+   "热闹55%",
+   "重置",
+   "保存我的方案",
+   "应用我的方案"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 50,
+  "id": "detail.scale",
+  "stage": "main",
+  "layout": "type",
+  "title": "文字大小",
+  "options": [
+   "标题=22",
+   "正文=18",
+   "辅助文字=16",
+   "按钮=16",
+   "恢复默认"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 51,
+  "id": "detail.contrast",
+  "stage": "main",
+  "layout": "contrast",
+  "title": "颜色与对比",
+  "options": [
+   "浅色",
+   "深色",
+   "纯黑"
+  ],
+  "note": "使用高对比度+"
+ },
+ {
+  "seq": 52,
+  "id": "detail.reduce",
+  "stage": "main",
+  "layout": "motion",
+  "title": "减少动态效果",
+  "options": [
+   "跟随系统+",
+   "减少动画+",
+   "预览操作菜单"
+  ],
+  "note": "减少动画时，菜单会直接展开，关闭后焦点回到原入口。"
+ },
+ {
+  "seq": 53,
+  "id": "detail.wallpaperPane",
+  "stage": "main",
+  "layout": "wall",
+  "title": "自定义壁纸与导航",
+  "options": [
+   "选择图片",
+   "适配方式>裁剪填满",
+   "遮罩强度=65",
+   "清除背景"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 54,
+  "id": "detail.transient",
+  "stage": "main",
+  "layout": "number",
+  "title": "退出前等待时间",
+  "options": [
+   "15",
+   "30",
+   "60",
+   "120"
+  ],
+  "note": "0 分钟 1 525600"
+ },
+ {
+  "seq": 55,
+  "id": "ui.system.download-dir",
+  "stage": "main",
+  "layout": "menu",
+  "title": "选择下载目录",
+  "options": [
+   "使用默认目录",
+   "选择其他目录"
+  ],
+  "note": "默认目录为 Downloads。可在设置中更换下载位置。"
+ },
+ {
+  "seq": 56,
+  "id": "ui.system.release",
+  "stage": "main",
+  "layout": "releases",
+  "title": "PureLive 5.8.0",
+  "options": [
+   "更新说明",
+   "下载文件"
+  ],
+  "note": "构建 5152 · 2026-12-03"
+ },
+ {
+  "seq": 57,
+  "id": "ui.system.download-confirm",
+  "stage": "main",
+  "layout": "package",
+  "title": "下载历史版本？",
+  "options": [
+   "取消",
+   "下载"
+  ],
+  "note": "下载后按系统提示打开安装包。"
+ },
+ {
+  "seq": 58,
+  "id": "ui.system.progress",
+  "stage": "main",
+  "layout": "progress",
+  "title": "正在下载",
+  "options": [
+   "取消下载"
+  ],
+  "note": "下载结束后可打开文件。"
+ },
+ {
+  "seq": 59,
+  "id": "ui.system.new-version",
+  "stage": "main",
+  "layout": "upgrade",
+  "title": "发现新版本 5.8.0",
+  "options": [
+   "跳过此版本-",
+   "其他下载方式",
+   "稍后",
+   "下载"
+  ],
+  "note": "当前 5.7.0 · 历史版本示例"
+ },
+ {
+  "seq": 60,
+  "id": "ui.system.download-source",
+  "stage": "main",
+  "layout": "source",
+  "title": "GitHub 官方源",
+  "options": [
+   "在应用内下载",
+   "浏览器打开",
+   "复制链接"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 61,
+  "id": "ui.system.close",
+  "stage": "main",
+  "layout": "quit",
+  "title": "关闭窗口",
+  "options": [
+   "记住这次选择-",
+   "最小化到托盘",
+   "退出应用"
+  ],
+  "note": "最小化可在后台继续播放，退出后停止播放。"
+ },
+ {
+  "seq": 62,
+  "id": "ui.system.quit-record",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "仍有 2 间正在录制",
+  "options": [
+   "继续录制",
+   "退出应用"
+  ],
+  "note": "退出会中断当前录制，未结束的录制文件可能不完整。"
+ },
+ {
+  "seq": 63,
+  "id": "ui.system.desktop-title",
+  "stage": "main",
+  "layout": "desktop",
+  "title": "山野阿澈的直播间",
+  "options": [
+   "置顶",
+   "最小化",
+   "最大化",
+   "关闭"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 64,
+  "id": "ui.system.mac-title",
+  "stage": "main",
+  "layout": "desktop",
+  "title": "纯粹直播",
+  "options": [
+   "关闭",
+   "最小化",
+   "缩放"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 65,
+  "id": "ui.system.tray",
+  "stage": "main",
+  "layout": "tray",
+  "title": "纯粹直播",
+  "options": [
+   "正在录制:2间",
+   "录制中心",
+   "隐藏窗口",
+   "退出应用"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 66,
+  "id": "ui.system.mini-window",
+  "stage": "main",
+  "layout": "float",
+  "title": "独立小窗",
+  "options": [
+   "返回",
+   "暂停",
+   "静音",
+   "关闭"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 67,
+  "id": "ui.system.mac-app",
+  "stage": "main",
+  "layout": "mac",
+  "title": "纯粹直播",
+  "options": [
+   "关于纯粹直播",
+   "检查更新",
+   "设置=⌘,",
+   "隐藏纯粹直播=⌘H",
+   "退出纯粹直播=⌘Q"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 68,
+  "id": "ui.system.mac-file",
+  "stage": "main",
+  "layout": "mac",
+  "title": "文件",
+  "options": [
+   "关闭窗口=⌘W"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 69,
+  "id": "ui.system.mac-edit",
+  "stage": "main",
+  "layout": "mac",
+  "title": "编辑",
+  "options": [
+   "撤销=⌘Z",
+   "重做=⇧⌘Z",
+   "剪切=⌘X",
+   "拷贝=⌘C",
+   "粘贴=⌘V",
+   "全选=⌘A"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 70,
+  "id": "ui.system.mac-view",
+  "stage": "main",
+  "layout": "mac",
+  "title": "显示",
+  "options": [
+   "关注=⌘1",
+   "热门=⌘2",
+   "分区=⌘3",
+   "录制中心=⌘4",
+   "观看记录=⌘Y",
+   "返回=⌘["
+  ],
+  "note": ""
+ },
+ {
+  "seq": 71,
+  "id": "ui.system.mac-play",
+  "stage": "main",
+  "layout": "mac",
+  "title": "播放",
+  "options": [
+   "播放与暂停=⌘P",
+   "刷新=⌘R",
+   "音量=⇧⌘M",
+   "显示弹幕=⌘D",
+   "弹幕设置=⇧⌘D",
+   "仅音频=⇧⌘A",
+   "录制=⇧⌘R",
+   "播放全屏=⇧⌘F",
+   "窗口全屏=⌥⌘F"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 72,
+  "id": "ui.system.mac-window",
+  "stage": "main",
+  "layout": "mac",
+  "title": "窗口",
+  "options": [
+   "最小化=⌘M",
+   "缩放",
+   "全部移到前面"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 73,
+  "id": "ui.system.mac-help",
+  "stage": "main",
+  "layout": "mac",
+  "title": "帮助",
+  "options": [
+   "项目主页"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 74,
+  "id": "ui.system.open-link",
+  "stage": "main",
+  "layout": "roomlink",
+  "title": "打开分享的直播间？",
+  "options": [
+   "取消",
+   "进入房间"
+  ],
+  "note": "来自剪贴板 · 哔哩哔哩 · 房间号 35627"
+ },
+ {
+  "seq": 75,
+  "id": "ui.system.failure",
+  "stage": "main",
+  "layout": "failure",
+  "title": "纯粹直播启动失败",
+  "options": [
+   "重试",
+   "导出日志"
+  ],
+  "note": "读取本地配置时发生错误。请先重试，问题持续时可导出日志以便排查。"
+ },
+ {
+  "seq": 76,
+  "id": "ui.system.browser",
+  "stage": "main",
+  "layout": "web",
+  "title": "网页搜索",
+  "options": [
+   "在系统浏览器打开"
+  ],
+  "note": "此设备的内置网页组件未就绪，可在系统浏览器继续浏览。"
+ },
+ {
+  "seq": 77,
+  "id": "ui.system.battery",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "允许后台不受限运行？",
+  "options": [
+   "暂不开启",
+   "去设置"
+  ],
+  "note": "关闭电池优化有助于锁屏后继续播放，也可能增加耗电。"
+ },
+ {
+  "seq": 78,
+  "id": "ui.system.notification",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "允许播放通知？",
+  "options": [
+   "暂时不用",
+   "去开启"
+  ],
+  "note": "开启后可以使用通知栏的播放、暂停和停止按钮。"
+ },
+ {
+  "seq": 79,
+  "id": "ui.system.notification-disabled",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "播放通知已关闭",
+  "options": [
+   "取消",
+   "去设置"
+  ],
+  "note": "系统已关闭此应用的通知，开启后可在通知栏控制播放。"
+ },
+ {
+  "seq": 80,
+  "id": "ui.system.record-notice",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "开启录制通知？",
+  "options": [
+   "以后再说",
+   "去开启"
+  ],
+  "note": "通知可显示录制状态并快速停止录制。稍后也可在录制中心管理。"
+ },
+ {
+  "seq": 81,
+  "id": "ui.system.all-files",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "访问自定义录制目录",
+  "options": [
+   "取消",
+   "去设置"
+  ],
+  "note": "此目录需要系统的所有文件访问权限。也可以返回后使用应用默认目录。"
+ },
+ {
+  "seq": 82,
+  "id": "ui.system.remote-input",
+  "stage": "main",
+  "layout": "form",
+  "title": "搜索直播间",
+  "options": [
+   "关键词=户外旅行"
+  ],
+  "note": "确认后把关键词发送到电视。"
+ },
+ {
+  "seq": 83,
+  "id": "ui.system.pip",
+  "stage": "main",
+  "layout": "float",
+  "title": "系统画中画",
+  "options": [
+   "返回",
+   "暂停",
+   "静音",
+   "关闭"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 84,
+  "id": "ui.system.android-float",
+  "stage": "main",
+  "layout": "float",
+  "title": "悬浮播放窗",
+  "options": [
+   "缩放",
+   "暂停",
+   "收起",
+   "关闭"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 85,
+  "id": "ui.system.installer-permission",
+  "stage": "main",
+  "layout": "system",
+  "title": "安装未知应用",
+  "options": [
+   "允许来自此来源的应用-"
+  ],
+  "note": "仅在确认安装包来源后开启。安装完成后可在系统设置关闭。"
+ },
+ {
+  "seq": 86,
+  "id": "ui.system.lan-permission",
+  "stage": "main",
+  "layout": "permit",
+  "title": "允许访问本地网络？",
+  "options": [
+   "拒绝",
+   "允许"
+  ],
+  "note": "纯粹直播将用此权限发现同一网络中的电视和投屏设备。"
+ },
+ {
+  "seq": 87,
+  "id": "ui.system.native-notice",
+  "stage": "main",
+  "layout": "permit",
+  "title": "允许纯粹直播发送通知？",
+  "options": [
+   "不允许",
+   "允许"
+  ],
+  "note": "用于展示播放控制和录制状态。"
+ },
+ {
+  "seq": 88,
+  "id": "ui.system.native-battery",
+  "stage": "main",
+  "layout": "permit",
+  "title": "允许在后台运行？",
+  "options": [
+   "取消",
+   "允许"
+  ],
+  "note": "纯粹直播可持续在后台播放，可能降低电池续航。"
+ },
+ {
+  "seq": 89,
+  "id": "ui.system.notification-system",
+  "stage": "main",
+  "layout": "system",
+  "title": "应用通知",
+  "options": [
+   "允许通知-"
+  ],
+  "note": "已关闭纯粹直播的通知。"
+ },
+ {
+  "seq": 90,
+  "id": "ui.system.native-storage",
+  "stage": "main",
+  "layout": "system",
+  "title": "所有文件访问权限",
+  "options": [
+   "允许管理所有文件-"
+  ],
+  "note": "此权限允许应用访问设备上的共享文件，请根据需要决定。"
+ },
+ {
+  "seq": 91,
+  "id": "ui.system.ios-keys",
+  "stage": "main",
+  "layout": "shortcuts",
+  "title": "纯粹直播",
+  "options": [
+   "搜索=⌘F",
+   "打开链接=⌘L",
+   "观看记录=⌘Y",
+   "关注=⌘1",
+   "热门=⌘2",
+   "分区=⌘3",
+   "录制中心=⌘4",
+   "返回=⌘["
+  ],
+  "note": ""
+ },
+ {
+  "seq": 92,
+  "id": "ui.system.ios-share",
+  "stage": "main",
+  "layout": "roomlink",
+  "title": "在纯粹直播中打开？",
+  "options": [
+   "取消",
+   "打开应用"
+  ],
+  "note": "收到分享 · 斗鱼 · 房间号 1000"
+ },
+ {
+  "seq": 93,
+  "id": "ui.system.windows-install",
+  "stage": "main",
+  "layout": "install",
+  "title": "安装纯粹直播",
+  "options": [
+   "界面语言>简体中文",
+   "安装目录=C:\\Apps\\PureLive",
+   "浏览",
+   "创建桌面快捷方式-"
+  ],
+  "note": "Windows 安装向导 · 预览"
+ },
+ {
+  "seq": 94,
+  "id": "ui.system.windows-blocked",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "纯粹直播尚未退出",
+  "options": [
+   "取消",
+   "重试"
+  ],
+  "note": "请先关闭应用及附加窗口，再重试更新。本次尚未替换应用文件。"
+ },
+ {
+  "seq": 95,
+  "id": "ui.system.licenses",
+  "stage": "main",
+  "layout": "find",
+  "title": "开源软件许可",
+  "options": [
+   "Flutter",
+   "Dart",
+   "NotoSansSC",
+   "MaterialIcons",
+   "RemixIcon",
+   "media_kit"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 96,
+  "id": "ui.system.details",
+  "stage": "main",
+  "layout": "details",
+  "title": "错误详情",
+  "options": [
+   "关闭",
+   "复制"
+  ],
+  "note": "连接超时。读取直播间信息时服务未响应，已保留上次加载结果。TimeoutException · 15s"
+ },
+ {
+  "seq": 97,
+  "id": "ui.system.native-window",
+  "stage": "main",
+  "layout": "tray",
+  "title": "窗口",
+  "options": [
+   "还原",
+   "移动",
+   "大小",
+   "最小化",
+   "最大化",
+   "关闭"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 98,
+  "id": "ui.system.share",
+  "stage": "main",
+  "layout": "share",
+  "title": "分享直播间",
+  "options": [
+   "复制链接",
+   "系统分享"
+  ],
+  "note": "山野阿澈 · 雪山之巅"
+ },
+ {
+  "seq": 99,
+  "id": "ui.system.files",
+  "stage": "main",
+  "layout": "files",
+  "title": "选择关注文件",
+  "options": [
+   "PureLive",
+   "录制文件",
+   "关注列表.json"
+  ],
+  "note": "下载"
+ },
+ {
+  "seq": 100,
+  "id": "ui.system.save",
+  "stage": "main",
+  "layout": "files",
+  "title": "保存到",
+  "options": [
+   "PureLive",
+   "备份",
+   "关注列表.json"
+  ],
+  "note": "下载"
+ },
+ {
+  "seq": 101,
+  "id": "ui.system.directory",
+  "stage": "main",
+  "layout": "files",
+  "title": "选择录制目录",
+  "options": [
+   "PureLive",
+   "电影",
+   "直播录制"
+  ],
+  "note": "本地存储"
+ },
+ {
+  "seq": 102,
+  "id": "detail.updateError",
+  "stage": "main",
+  "layout": "progress",
+  "title": "下载中断",
+  "options": [
+   "在浏览器打开",
+   "重试"
+  ],
+  "note": "网络连接已中断，当前版本仍可正常使用。"
+ },
+ {
+  "seq": 103,
+  "id": "detail.updateComplete",
+  "stage": "main",
+  "layout": "progress",
+  "title": "已下载到本地",
+  "options": [
+   "关闭",
+   "打开文件"
+  ],
+  "note": "已保存文件，尚未安装。"
+ },
+ {
+  "seq": 104,
+  "id": "detail.desktopHide",
+  "stage": "main",
+  "layout": "player",
+  "title": "窗口已恢复",
+  "options": [
+   "继续播放",
+   "更改播放策略"
+  ],
+  "note": "因窗口最小化而暂停"
+ },
+ {
+  "seq": 105,
+  "id": "detail.winKey",
+  "stage": "main",
+  "layout": "shortcuts",
+  "title": "播放快捷键",
+  "options": [
+   "播放或暂停=Space",
+   "刷新=R",
+   "音量=↑↓",
+   "播放全屏=F",
+   "窗口全屏=F11",
+   "多画面静音=M",
+   "多画面沉浸=I",
+   "返回=Esc"
+  ],
+  "note": "正在输入文字时，字母键用于输入。"
+ },
+ {
+  "seq": 106,
+  "id": "detail.iosBars",
+  "stage": "main",
+  "layout": "player",
+  "title": "雪山之巅",
+  "options": [
+   "暂停",
+   "弹幕",
+   "画质",
+   "全屏"
+  ],
+  "note": "原画 1080P60"
+ },
+ {
+  "seq": 107,
+  "id": "detail.iosRemote",
+  "stage": "main",
+  "layout": "lock",
+  "title": "雪山之巅",
+  "options": [
+   "暂停",
+   "返回直播间"
+  ],
+  "note": "斗鱼 · 山野阿澈"
+ },
+ {
+  "seq": 108,
+  "id": "detail.androidPermission",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "尚未允许访问本地网络",
+  "options": [
+   "稍后",
+   "去设置"
+  ],
+  "note": "设备发现和同步已暂停，仍可正常观看直播。"
+ },
+ {
+  "seq": 109,
+  "id": "detail.dragFile",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "文件格式不匹配",
+  "options": [
+   "取消",
+   "重新选择"
+  ],
+  "note": "房间封面.jpg 不是关注文件。请选择导出的 JSON 关注列表，当前数据已保留。"
+ },
+ {
+  "seq": 110,
+  "id": "detail.macControls",
+  "stage": "main",
+  "layout": "mac",
+  "title": "播放",
+  "options": [
+   "播放与暂停=⌘P",
+   "刷新=⌘R",
+   "音量=⇧⌘M",
+   "显示弹幕=⌘D",
+   "弹幕设置=⇧⌘D",
+   "仅音频=⇧⌘A",
+   "录制=⇧⌘R",
+   "播放全屏=⇧⌘F",
+   "窗口全屏=⌥⌘F"
+  ],
+  "note": "当前没有打开直播间"
+ },
+ {
+  "seq": 111,
+  "id": "detail.shortcuts",
+  "stage": "main",
+  "layout": "launch",
+  "title": "纯粹直播",
+  "options": [
+   "山野阿澈=最近观看",
+   "小北的厨房=最近观看",
+   "搜索直播",
+   "录制中心"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 112,
+  "id": "detail.restoreWindow",
+  "stage": "main",
+  "layout": "desktop",
+  "title": "纯粹直播",
+  "options": [
+   "置顶",
+   "最小化",
+   "最大化",
+   "关闭"
+  ],
+  "note": "上次使用的显示器已移除，窗口已移回当前屏幕。"
+ },
+ {
+  "seq": 113,
+  "id": "ui.data.clear-session",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "清空全部本地观看记录？",
+  "options": [
+   "取消",
+   "清空记录"
+  ],
+  "note": "将删除本机所有房间的观看日志，保留关注和录制文件。"
+ },
+ {
+  "seq": 114,
+  "id": "ui.data.clear-journal",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "清空山野阿澈的观看日志？",
+  "options": [
+   "取消",
+   "清空日志"
+  ],
+  "note": "只删除该房间的本地记录，其他房间的记录将保留。"
+ },
+ {
+  "seq": 115,
+  "id": "ui.data.backup-delete",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "删除本地备份？",
+  "options": [
+   "取消",
+   "删除备份"
+  ],
+  "note": "PureLive_2026-12-03.json 将从本机删除，删除后不可恢复。"
+ },
+ {
+  "seq": 116,
+  "id": "ui.data.restore-mode",
+  "stage": "main",
+  "layout": "menu",
+  "title": "本地备份操作",
+  "options": [
+   "恢复全部设置",
+   "仅恢复关注列表",
+   "删除备份"
+  ],
+  "note": "PureLive_2026-12-03.json · 268 KB"
+ },
+ {
+  "seq": 117,
+  "id": "ui.data.files",
+  "stage": "main",
+  "layout": "files",
+  "title": "选择本地备份",
+  "options": [
+   "存档",
+   "PureLive_2026-12-03.json",
+   "PureLive_2026-11-22.json"
+  ],
+  "note": "PureLive/备份"
+ },
+ {
+  "seq": 118,
+  "id": "ui.data.contents",
+  "stage": "main",
+  "layout": "choice",
+  "title": "新备份包含哪些内容？",
+  "options": [
+   "仅应用数据",
+   "应用与设置=不含账号",
+   "应用与设置及账号=含敏感数据"
+  ],
+  "note": "包含登录信息的文件请妥善保管。"
+ },
+ {
+  "seq": 119,
+  "id": "ui.data.overwrite",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "覆盖本机选中的数据？",
+  "options": [
+   "取消",
+   "覆盖恢复"
+  ],
+  "note": "所选类别将由备份替换，本机独有记录也会被移除。其他类别会保留。"
+ },
+ {
+  "seq": 120,
+  "id": "ui.data.logs-clear",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "清除运行日志？",
+  "options": [
+   "取消",
+   "清除日志"
+  ],
+  "note": "移除本次运行记录和本机已保存的日志文件，不影响观看历史。"
+ },
+ {
+  "seq": 121,
+  "id": "ui.data.log-level",
+  "stage": "main",
+  "layout": "choice",
+  "title": "记录等级",
+  "options": [
+   "调试",
+   "信息",
+   "警告",
+   "错误"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 122,
+  "id": "ui.data.tv-address",
+  "stage": "main",
+  "layout": "form",
+  "title": "同步到电视",
+  "options": [
+   "设备地址=192.0.2.10:8888",
+   "扫一扫"
+  ],
+  "note": "请在同一局域网内，输入电视同步页显示的地址和端口。"
+ },
+ {
+  "seq": 123,
+  "id": "ui.data.tv-scan",
+  "stage": "main",
+  "layout": "scan",
+  "title": "扫描电视二维码",
+  "options": [
+   "重试",
+   "输入地址"
+  ],
+  "note": "将相机对准电视同步页的二维码"
+ },
+ {
+  "seq": 124,
+  "id": "ui.data.auto",
+  "stage": "main",
+  "layout": "editor",
+  "title": "WebDAV 自动备份",
+  "options": [
+   "应用运行时自动备份-",
+   "备份间隔>每24小时",
+   "备份内容>全部设置",
+   "保留份数>最近7份",
+   "远端目录=purelive",
+   "包含账号-",
+   "保存"
+  ],
+  "note": "尚未连接 WebDAV，需先配置服务器。"
+ },
+ {
+  "seq": 125,
+  "id": "ui.data.auto-interval",
+  "stage": "main",
+  "layout": "choice",
+  "title": "备份间隔",
+  "options": [
+   "每1小时",
+   "每6小时",
+   "每12小时",
+   "每24小时",
+   "每48小时",
+   "每72小时",
+   "每168小时"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 126,
+  "id": "ui.data.auto-content",
+  "stage": "main",
+  "layout": "choice",
+  "title": "自动备份内容",
+  "options": [
+   "全部设置",
+   "仅关注列表"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 127,
+  "id": "ui.data.auto-count",
+  "stage": "main",
+  "layout": "choice",
+  "title": "保留最近的备份",
+  "options": [
+   "1份",
+   "3份",
+   "7份",
+   "15份",
+   "30份"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 128,
+  "id": "ui.data.webdav-config",
+  "stage": "main",
+  "layout": "server",
+  "title": "添加 WebDAV 配置",
+  "options": [
+   "配置名称=个人云盘",
+   "服务器地址=https://dav.example.org/",
+   "用户名=",
+   "密码=",
+   "测试连接"
+  ],
+  "note": "坚果云 Nextcloud OwnCloud 自定义"
+ },
+ {
+  "seq": 129,
+  "id": "ui.data.webdav-help",
+  "stage": "main",
+  "layout": "help",
+  "title": "WebDAV 设置帮助",
+  "options": [
+   "准备服务",
+   "填写连接参数",
+   "测试与备份",
+   "查看示意图",
+   "官方页面"
+  ],
+  "note": "请在服务提供方启用 WebDAV 并为纯粹直播创建单独的应用密码。"
+ },
+ {
+  "seq": 130,
+  "id": "ui.data.webdav-illustration",
+  "stage": "main",
+  "layout": "diagram",
+  "title": "WebDAV 同步示意",
+  "options": [
+   "本机",
+   "WebDAV",
+   "其他设备"
+  ],
+  "note": "在本机创建备份，另一台设备选定备份后预览恢复。"
+ },
+ {
+  "seq": 131,
+  "id": "ui.data.webdav-delete",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "删除云端备份？",
+  "options": [
+   "取消",
+   "删除备份"
+  ],
+  "note": "将从个人云盘移除 PureLive_2026-12-03.json。本机数据会保留。"
+ },
+ {
+  "seq": 132,
+  "id": "ui.data.webdav-restore",
+  "stage": "main",
+  "layout": "menu",
+  "title": "云端备份操作",
+  "options": [
+   "恢复全部设置",
+   "仅恢复关注列表",
+   "删除备份"
+  ],
+  "note": "个人云盘 · PureLive_2026-12-03.json"
+ },
+ {
+  "seq": 133,
+  "id": "ui.data.webdav-actions",
+  "stage": "main",
+  "layout": "menu",
+  "title": "WebDAV",
+  "options": [
+   "仅上传关注列表",
+   "自动备份",
+   "使用帮助"
+  ],
+  "note": "个人云盘 · purelive"
+ },
+ {
+  "seq": 134,
+  "id": "ui.data.preview",
+  "stage": "main",
+  "layout": "restore",
+  "title": "恢复备份",
+  "options": [
+   "关注直播间=24→32",
+   "关注分区=2→4",
+   "分类标签=5→6",
+   "应用设置=38→48"
+  ],
+  "note": "PureLive_2026-12-03.json"
+ },
+ {
+  "seq": 135,
+  "id": "detail.journal",
+  "stage": "main",
+  "layout": "journal",
+  "title": "本地观看记录",
+  "options": [
+   "记录本地观看信息-",
+   "导出记录",
+   "清空记录"
+  ],
+  "note": "已暂停记录，之前的观看信息仍可查看与导出。"
+ },
+ {
+  "seq": 136,
+  "id": "detail.journalRange",
+  "stage": "main",
+  "layout": "journal",
+  "title": "本地观看记录",
+  "options": [
+   "记录本地观看信息+",
+   "导出记录",
+   "清空记录"
+  ],
+  "note": "当前范围内暂无记录。"
+ },
+ {
+  "seq": 137,
+  "id": "detail.restoreAsk",
+  "stage": "main",
+  "layout": "restore",
+  "title": "核对数据变化",
+  "options": [
+   "关注直播间=24→32",
+   "分类标签=6→5",
+   "观看记录=120→128",
+   "应用设置=39→48"
+  ],
+  "note": "个人云盘 · 12 月 3 日"
+ },
+ {
+  "seq": 138,
+  "id": "detail.webdavConflict",
+  "stage": "main",
+  "layout": "server",
+  "title": "WebDAV 验证失败",
+  "options": [
+   "配置名称=个人云盘",
+   "服务器地址=https://dav.example.org/",
+   "用户名=",
+   "密码=",
+   "重新测试"
+  ],
+  "note": "坚果云 Nextcloud OwnCloud 自定义"
+ },
+ {
+  "seq": 139,
+  "id": "ui.account.sign-out",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "退出哔哩哔哩账号？",
+  "options": [
+   "取消",
+   "退出登录"
+  ],
+  "note": "仅清除当前账号在本机的登录状态，其他平台和本地关注会保留。"
+ },
+ {
+  "seq": 140,
+  "id": "ui.account.douyu-editor",
+  "stage": "main",
+  "layout": "login",
+  "title": "斗鱼账号",
+  "options": [
+   "登录信息=",
+   "清空",
+   "使用说明",
+   "验证并保存",
+   "高级续期设置"
+  ],
+  "note": "预览不保存账号信息，请勿输入真实凭据。"
+ },
+ {
+  "seq": 141,
+  "id": "ui.account.web",
+  "stage": "main",
+  "layout": "weblogin",
+  "title": "哔哩哔哩网页登录",
+  "options": [
+   "重新加载",
+   "已登录并保存"
+  ],
+  "note": "passport.bilibili.com"
+ },
+ {
+  "seq": 142,
+  "id": "ui.account.xhs",
+  "stage": "main",
+  "layout": "login",
+  "title": "小红书账号",
+  "options": [
+   "登录信息=",
+   "清空",
+   "使用说明",
+   "验证并保存"
+  ],
+  "note": "预览仅展示验证流程，不会连接平台。"
+ },
+ {
+  "seq": 143,
+  "id": "ui.account.manual",
+  "stage": "main",
+  "layout": "login",
+  "title": "抖音账号",
+  "options": [
+   "登录信息=",
+   "清空",
+   "使用说明",
+   "验证并保存"
+  ],
+  "note": "当前设备未启用内置网页，可使用手动方式。"
+ },
+ {
+  "seq": 144,
+  "id": "ui.account.douyu-renew",
+  "stage": "main",
+  "layout": "login",
+  "title": "斗鱼高级续期",
+  "options": [
+   "LTP0=",
+   "dy_did=",
+   "立即续期",
+   "登录后强制续期-",
+   "使用说明"
+  ],
+  "note": "仅用于本机的斗鱼账号，预览不连接平台。"
+ },
+ {
+  "seq": 145,
+  "id": "ui.account.bili-accounts",
+  "stage": "main",
+  "layout": "accounts",
+  "title": "哔哩哔哩账号",
+  "options": [
+   "山野阿澈",
+   "耳朵电台",
+   "添加账号",
+   "检查登录状态"
+  ],
+  "note": "已记住的账号"
+ },
+ {
+  "seq": 146,
+  "id": "ui.account.qr-status",
+  "stage": "main",
+  "layout": "qr",
+  "title": "哔哩哔哩登录",
+  "options": [
+   "刷新二维码",
+   "手动填写"
+  ],
+  "note": "等待扫码"
+ },
+ {
+  "seq": 147,
+  "id": "detail.qrExpired",
+  "stage": "main",
+  "layout": "qr",
+  "title": "哔哩哔哩登录",
+  "options": [
+   "刷新二维码",
+   "手动填写"
+  ],
+  "note": "二维码已过期"
+ },
+ {
+  "seq": 148,
+  "id": "detail.qrWait",
+  "stage": "main",
+  "layout": "qr",
+  "title": "哔哩哔哩登录",
+  "options": [
+   "重新扫码",
+   "取消"
+  ],
+  "note": "已扫码，请在手机上确认"
+ },
+ {
+  "seq": 149,
+  "id": "detail.cookieBad",
+  "stage": "main",
+  "layout": "login",
+  "title": "抖音登录已失效",
+  "options": [
+   "登录信息=",
+   "清空",
+   "重新登录",
+   "验证并保存"
+  ],
+  "note": "上次校验未通过，请重新登录后再试。"
+ },
+ {
+  "seq": 150,
+  "id": "detail.loginCloud",
+  "stage": "main",
+  "layout": "settings",
+  "title": "云账号已停用",
+  "options": [
+   "WebDAV同步",
+   "设备同步",
+   "备份与恢复",
+   "平台账号"
+  ],
+  "note": "原云端账号服务已停用。本机的平台登录和关注仍可使用。"
+ },
+ {
+  "seq": 151,
+  "id": "ui.remote.address",
+  "stage": "main",
+  "layout": "permit",
+  "title": "允许同步请求？",
+  "options": [
+   "拒绝",
+   "允许"
+  ],
+  "note": "客厅电视 · 192.0.2.10 请求读取本机配置。下一步可选择发送内容。"
+ },
+ {
+  "seq": 152,
+  "id": "ui.remote.pair-code",
+  "stage": "main",
+  "layout": "pair",
+  "title": "连接客厅电视",
+  "options": [
+   "配对码="
+  ],
+  "note": "输入电视同步页的六位数字，预览不会发起连接。"
+ },
+ {
+  "seq": 153,
+  "id": "ui.remote.send-parts",
+  "stage": "main",
+  "layout": "parts",
+  "title": "发送到客厅电视",
+  "options": [
+   "关注直播间=32",
+   "关注分区=4",
+   "观看历史=128",
+   "屏蔽词=8",
+   "关注标签=6"
+  ],
+  "note": "确认后将请求对方接收所选内容。"
+ },
+ {
+  "seq": 154,
+  "id": "ui.remote.receive-preview",
+  "stage": "main",
+  "layout": "parts",
+  "title": "从手机接收",
+  "options": [
+   "关注直播间=32",
+   "关注分区=4",
+   "观看历史=128",
+   "屏蔽词=8",
+   "关注标签=6"
+  ],
+  "note": "来自随身手机 · 192.0.2.21"
+ },
+ {
+  "seq": 155,
+  "id": "ui.remote.allow",
+  "stage": "main",
+  "layout": "parts",
+  "title": "设备请求同步",
+  "options": [
+   "关注直播间=32",
+   "关注分区=4",
+   "观看历史=128",
+   "屏蔽词=8",
+   "关注标签=6"
+  ],
+  "note": "客厅电视 · 192.0.2.10 希望向本机写入所选配置。"
+ },
+ {
+  "seq": 156,
+  "id": "ui.remote.mode",
+  "stage": "main",
+  "layout": "menu",
+  "title": "选择同步方向",
+  "options": [
+   "从电视接收",
+   "向电视发送"
+  ],
+  "note": "客厅电视 · 192.0.2.10"
+ },
+ {
+  "seq": 157,
+  "id": "ui.remote.capture-hint",
+  "stage": "main",
+  "layout": "choice",
+  "title": "屏幕共享提示",
+  "options": [
+   "完整提示",
+   "紧凑停止按钮",
+   "隐藏应用提示"
+  ],
+  "note": "系统提供的共享提示和停止入口不受影响。"
+ },
+ {
+  "seq": 158,
+  "id": "ui.remote.receiver",
+  "stage": "main",
+  "layout": "receiver",
+  "title": "接收遥控",
+  "options": [
+   "开启接收-",
+   "复制配对码",
+   "撤销配对"
+  ],
+  "note": "只在受信任的局域网使用，每台新设备需单独配对。"
+ },
+ {
+  "seq": 159,
+  "id": "ui.remote.sender",
+  "stage": "main",
+  "layout": "editor",
+  "title": "连接接收端",
+  "options": [
+   "查找局域网设备",
+   "扫码连接",
+   "接收地址=192.0.2.10:8888",
+   "配对码=",
+   "连接"
+  ],
+  "note": "请在接收端打开局域网遥控，确认目标设备。"
+ },
+ {
+  "seq": 160,
+  "id": "ui.remote.dpad",
+  "stage": "main",
+  "layout": "remote",
+  "title": "客厅电视",
+  "options": [
+   "上一台",
+   "播放",
+   "暂停",
+   "下一台",
+   "返回",
+   "首页",
+   "刷新",
+   "全屏",
+   "静音"
+  ],
+  "note": "已连接 · 山野阿澈"
+ },
+ {
+  "seq": 161,
+  "id": "ui.remote.push",
+  "stage": "main",
+  "layout": "editor",
+  "title": "推送到客厅电视",
+  "options": [
+   "直播间链接或口令=",
+   "推送并播放",
+   "文字=",
+   "输入到接收端"
+  ],
+  "note": "仅在接收端已连接时可用"
+ },
+ {
+  "seq": 162,
+  "id": "ui.remote.screen",
+  "stage": "main",
+  "layout": "settings",
+  "title": "屏幕共享",
+  "options": [
+   "允许接收共享-",
+   "共享提示>完整提示",
+   "共享本机屏幕",
+   "镜像到接收端",
+   "在浏览器查看"
+  ],
+  "note": "只共享画面，开始前请先隐藏个人信息。"
+ },
+ {
+  "seq": 163,
+  "id": "ui.remote.choose-screen",
+  "stage": "main",
+  "layout": "pick",
+  "title": "选择共享内容",
+  "options": [
+   "显示器1",
+   "显示器2",
+   "纯粹直播窗口"
+  ],
+  "note": "只共享选中内容，每次共享前都需要在本机确认。"
+ },
+ {
+  "seq": 164,
+  "id": "ui.remote.capture",
+  "stage": "main",
+  "layout": "sharing",
+  "title": "正在共享屏幕",
+  "options": [
+   "停止共享"
+  ],
+  "note": "本机 → 客厅电视"
+ },
+ {
+  "seq": 165,
+  "id": "ui.remote.cast",
+  "stage": "main",
+  "layout": "cast",
+  "title": "DLNA 投屏",
+  "options": [
+   "画质>原画",
+   "线路>线路1",
+   "客厅电视",
+   "书房投影",
+   "刷新设备"
+  ],
+  "note": "请选择同一网络内的接收设备"
+ },
+ {
+  "seq": 166,
+  "id": "ui.remote.phone-form",
+  "stage": "main",
+  "layout": "browser",
+  "title": "在电视上搜索",
+  "options": [
+   "关键词=",
+   "发送到电视"
+  ],
+  "note": "输入主播名或房间号"
+ },
+ {
+  "seq": 167,
+  "id": "ui.remote.phone-result",
+  "stage": "main",
+  "layout": "success",
+  "title": "已发送到电视",
+  "options": [
+   "返回输入"
+  ],
+  "note": "请在电视上查看搜索结果，本页可关闭。"
+ },
+ {
+  "seq": 168,
+  "id": "ui.remote.phone-read",
+  "stage": "main",
+  "layout": "read",
+  "title": "直播间信息",
+  "options": [
+   "复制全文"
+  ],
+  "note": "山野阿澈 · 斗鱼 / 房间号 1000 / 今晚七点继续徒步直播，欢迎一起看雪山。"
+ },
+ {
+  "seq": 169,
+  "id": "ui.remote.web-pair",
+  "stage": "main",
+  "layout": "browser",
+  "title": "局域网遥控",
+  "options": [
+   "配对码=",
+   "连接"
+  ],
+  "note": "尚未连接，填写接收端显示的六位数字"
+ },
+ {
+  "seq": 170,
+  "id": "ui.remote.web-remote",
+  "stage": "main",
+  "layout": "remote",
+  "title": "网页遥控",
+  "options": [
+   "上一台",
+   "播放",
+   "暂停",
+   "下一台",
+   "返回",
+   "首页",
+   "刷新",
+   "全屏",
+   "静音"
+  ],
+  "note": "已连接 · 客厅电视"
+ },
+ {
+  "seq": 171,
+  "id": "ui.remote.web-mirror",
+  "stage": "main",
+  "layout": "mirror",
+  "title": "浏览器镜像",
+  "options": [
+   "停止查看",
+   "截图",
+   "开始录制",
+   "下载"
+  ],
+  "note": "客厅电视 · 共享画面"
+ },
+ {
+  "seq": 172,
+  "id": "ui.remote.screen-notice",
+  "stage": "main",
+  "layout": "sharing",
+  "title": "屏幕共享中",
+  "options": [
+   "停止共享"
+  ],
+  "note": "纯粹直播 · 正在共享本机屏幕"
+ },
+ {
+  "seq": 173,
+  "id": "ui.remote.manual",
+  "stage": "main",
+  "layout": "manual",
+  "title": "手动添加同步设备",
+  "options": [
+   "设备地址=192.0.2.10:8888",
+   "扫一扫",
+   "接收配置",
+   "发送配置"
+  ],
+  "note": "请先确认对端设备地址与端口。"
+ },
+ {
+  "seq": 174,
+  "id": "detail.remoteRefuse",
+  "stage": "main",
+  "layout": "failure",
+  "title": "客厅电视已拒绝连接",
+  "options": [
+   "返回设备列表",
+   "重新请求"
+  ],
+  "note": "此次连接已结束，未发送任何配置。"
+ },
+ {
+  "seq": 175,
+  "id": "ui.iptv.channels",
+  "stage": "main",
+  "layout": "channels",
+  "title": "网络电视",
+  "options": [
+   "全部频道",
+   "热门",
+   "卫视",
+   "体育",
+   "纪录片"
+  ],
+  "note": "家庭电视 · 12 个频道"
+ },
+ {
+  "seq": 176,
+  "id": "ui.iptv.source-action",
+  "stage": "main",
+  "layout": "menu",
+  "title": "家庭电视",
+  "options": [
+   "同步播放列表",
+   "复制地址",
+   "删除播放列表"
+  ],
+  "note": "网络订阅 · 12 个频道"
+ },
+ {
+  "seq": 177,
+  "id": "ui.iptv.origin",
+  "stage": "main",
+  "layout": "menu",
+  "title": "导入播放列表",
+  "options": [
+   "本地导入",
+   "网络导入",
+   "粘贴文本"
+  ],
+  "note": "支持 M3U、M3U8 和 TXT 播放列表"
+ },
+ {
+  "seq": 178,
+  "id": "ui.iptv.path",
+  "stage": "main",
+  "layout": "form",
+  "title": "输入文件路径",
+  "options": [
+   "文件路径=/storage/emulated/0/Download/家庭电视.m3u"
+  ],
+  "note": "请提供可读取的完整路径。也可以选择网络导入或粘贴文本。"
+ },
+ {
+  "seq": 179,
+  "id": "ui.iptv.replace",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "替换「家庭电视」？",
+  "options": [
+   "保留原列表",
+   "替换列表"
+  ],
+  "note": "已存在同名播放列表。替换将覆盖该列表内的原有频道。"
+ },
+ {
+  "seq": 180,
+  "id": "ui.iptv.url",
+  "stage": "main",
+  "layout": "form",
+  "title": "网络导入",
+  "options": [
+   "订阅地址=https://example.org/live.m3u",
+   "名称（可选）=家庭电视"
+  ],
+  "note": "留空名称时使用文件名。"
+ },
+ {
+  "seq": 181,
+  "id": "ui.iptv.text",
+  "stage": "main",
+  "layout": "form",
+  "title": "粘贴播放列表",
+  "options": [
+   "文件名=家庭电视.txt",
+   "频道文本=旅行频道,https://example.org/travel.m3u8"
+  ],
+  "note": "每行填写频道名与地址，支持 M3U 与 TXT。"
+ },
+ {
+  "seq": 182,
+  "id": "ui.iptv.guide",
+  "stage": "main",
+  "layout": "choice",
+  "title": "当前节目单",
+  "options": [
+   "家庭电视=当前",
+   "纪录片频道",
+   "卫视节目单"
+  ],
+  "note": "没有合适的节目单时，请先导入来源。"
+ },
+ {
+  "seq": 183,
+  "id": "ui.iptv.delete",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "删除「家庭电视」？",
+  "options": [
+   "取消",
+   "删除列表"
+  ],
+  "note": "将移除这个播放列表和其中的 12 个频道，其他列表与节目单保留。"
+ },
+ {
+  "seq": 184,
+  "id": "ui.iptv.popular",
+  "stage": "main",
+  "layout": "choice",
+  "title": "热门页显示",
+  "options": [
+   "热门频道=内置",
+   "家庭电视",
+   "体育赛事",
+   "纪录片"
+  ],
+  "note": "选择后将应用到热门页的网络电视入口。"
+ },
+ {
+  "seq": 185,
+  "id": "ui.iptv.interval",
+  "stage": "main",
+  "layout": "choice",
+  "title": "自动同步间隔",
+  "options": [
+   "2小时",
+   "6小时",
+   "12小时",
+   "24小时",
+   "48小时",
+   "72小时"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 186,
+  "id": "ui.iptv.ua",
+  "stage": "main",
+  "layout": "form",
+  "title": "播放请求头",
+  "options": [
+   "User-Agent=PureLive",
+   "清空"
+  ],
+  "note": "最多 500 个字符。留空后使用默认标识。"
+ },
+ {
+  "seq": 187,
+  "id": "ui.iptv.epg",
+  "stage": "main",
+  "layout": "guide",
+  "title": "旅行频道",
+  "options": [
+   "昨天",
+   "今天",
+   "明天"
+  ],
+  "note": "节目单"
+ },
+ {
+  "seq": 188,
+  "id": "ui.iptv.epg-wide",
+  "stage": "main",
+  "layout": "guide",
+  "title": "旅行频道",
+  "options": [
+   "昨天",
+   "今天",
+   "明天"
+  ],
+  "note": "节目单"
+ },
+ {
+  "seq": 189,
+  "id": "ui.iptv.catchup",
+  "stage": "main",
+  "layout": "guide",
+  "title": "旅行频道",
+  "options": [
+   "昨天",
+   "今天",
+   "明天"
+  ],
+  "note": "正在回看 · 17:00 山间小镇"
+ },
+ {
+  "seq": 190,
+  "id": "detail.iptvEmpty",
+  "stage": "main",
+  "layout": "guide",
+  "title": "旅行频道",
+  "options": [
+   "昨天",
+   "今天",
+   "明天"
+  ],
+  "note": "未匹配节目单"
+ },
+ {
+  "seq": 191,
+  "id": "detail.iptvSync",
+  "stage": "main",
+  "layout": "channels",
+  "title": "网络电视",
+  "options": [
+   "全部频道",
+   "热门",
+   "卫视",
+   "体育",
+   "纪录片"
+  ],
+  "note": "家庭电视节目单刷新失败，沿用今天 09:30 的版本。"
+ },
+ {
+  "seq": 192,
+  "id": "detail.iptvRtp",
+  "stage": "main",
+  "layout": "pick",
+  "title": "组播导入预览",
+  "options": [
+   "旅行频道=RTP",
+   "城市频道=UDP"
+  ],
+  "note": "已识别两条组播地址，尚未试播。播放取决于当前局域网。"
+ },
+ {
+  "seq": 193,
+  "id": "ui.record.badge",
+  "stage": "main",
+  "layout": "player",
+  "title": "雪山之巅",
+  "options": [
+   "暂停",
+   "弹幕",
+   "画质",
+   "全屏"
+  ],
+  "note": "录制中 04:16"
+ },
+ {
+  "seq": 194,
+  "id": "ui.record.panel",
+  "stage": "main",
+  "layout": "recording",
+  "title": "山野阿澈",
+  "options": [
+   "停止录制",
+   "录制中心",
+   "收起"
+  ],
+  "note": "录制中 · 04:16 · 原画"
+ },
+ {
+  "seq": 195,
+  "id": "ui.record.filters",
+  "stage": "main",
+  "layout": "tasks",
+  "title": "录制中心",
+  "options": [
+   "全部",
+   "进行中",
+   "等待中",
+   "已保存",
+   "空闲",
+   "失败"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 196,
+  "id": "ui.record.polling",
+  "stage": "main",
+  "layout": "tasks",
+  "title": "开播检测已关闭",
+  "options": [
+   "全部",
+   "进行中",
+   "等待中",
+   "已保存",
+   "空闲",
+   "失败"
+  ],
+  "note": "等待开播的任务暂时不会自动开始。"
+ },
+ {
+  "seq": 197,
+  "id": "ui.record.delete",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "删除山野阿澈的录制任务？",
+  "options": [
+   "取消",
+   "删除任务"
+  ],
+  "note": "录制将停止，任务会从列表移除，已写入的录像文件保留。"
+ },
+ {
+  "seq": 198,
+  "id": "ui.record.task",
+  "stage": "main",
+  "layout": "menu",
+  "title": "山野阿澈 · 录制任务",
+  "options": [
+   "进入直播间",
+   "开播自动录-",
+   "删除任务"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 199,
+  "id": "ui.record.reason",
+  "stage": "main",
+  "layout": "notice",
+  "title": "录制失败原因",
+  "options": [
+   "关闭"
+  ],
+  "note": "未能连接到直播源。请先检查网络和直播间状态，再回到录制中心重试。"
+ },
+ {
+  "seq": 200,
+  "id": "ui.record.player",
+  "stage": "main",
+  "layout": "player",
+  "title": "旅行记录_02.mp4",
+  "options": [
+   "上一段",
+   "暂停",
+   "下一段",
+   "1×",
+   "全屏"
+  ],
+  "note": "08:16 / 32:00"
+ },
+ {
+  "seq": 201,
+  "id": "ui.record.speed",
+  "stage": "main",
+  "layout": "choice",
+  "title": "录像倍速",
+  "options": [
+   "0.5×",
+   "0.75×",
+   "1×",
+   "1.25×",
+   "1.5×",
+   "2×",
+   "3×"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 202,
+  "id": "ui.record.erase",
+  "stage": "main",
+  "layout": "confirm",
+  "title": "清空 1.2 GB 录像？",
+  "options": [
+   "取消",
+   "清空录像"
+  ],
+  "note": "只清理纯粹直播专用录制目录中的录像，删除后不可恢复。"
+ },
+ {
+  "seq": 203,
+  "id": "ui.record.directory",
+  "stage": "main",
+  "layout": "form",
+  "title": "录制目录",
+  "options": [
+   "上级目录=Downloads",
+   "选择文件夹",
+   "使用默认目录"
+  ],
+  "note": "选定父目录后，应用会使用其下专门的录像文件夹。"
+ },
+ {
+  "seq": 204,
+  "id": "ui.record.max-size",
+  "stage": "main",
+  "layout": "number",
+  "title": "录制总容量上限",
+  "options": [
+   "1024",
+   "5120",
+   "20480",
+   "51200"
+  ],
+  "note": "1024 MB 1 0"
+ },
+ {
+  "seq": 205,
+  "id": "ui.record.quality",
+  "stage": "main",
+  "layout": "choice",
+  "title": "默认录制画质",
+  "options": [
+   "原画",
+   "蓝光8M",
+   "蓝光4M",
+   "超清",
+   "流畅"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 206,
+  "id": "ui.record.timeout",
+  "stage": "main",
+  "layout": "choice",
+  "title": "录制读写超时",
+  "options": [
+   "15秒=快速重试",
+   "30秒=一般网络",
+   "60秒=网络波动"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 207,
+  "id": "ui.record.buffer",
+  "stage": "main",
+  "layout": "choice",
+  "title": "输入缓冲队列",
+  "options": [
+   "512=低延迟",
+   "1024=均衡",
+   "2048=高清",
+   "4096=高码率",
+   "8192=较高内存占用"
+  ],
+  "note": ""
+ },
+ {
+  "seq": 208,
+  "id": "ui.record.stop-alert",
+  "stage": "main",
+  "layout": "notification",
+  "title": "录制已停止",
+  "options": [
+   "查看任务"
+  ],
+  "note": "山野阿澈 · 直播已结束"
+ },
+ {
+  "seq": 209,
+  "id": "ui.record.running",
+  "stage": "main",
+  "layout": "notification",
+  "title": "正在录制",
+  "options": [
+   "停止录制",
+   "录制中心"
+  ],
+  "note": "山野阿澈 · 00:04:16"
+ },
+ {
+  "seq": 210,
+  "id": "detail.recWait",
+  "stage": "main",
+  "layout": "tasks",
+  "title": "等待开播",
+  "options": [
+   "全部",
+   "进行中",
+   "等待中",
+   "已保存",
+   "空闲",
+   "失败"
+  ],
+  "note": "正在等待开播，开播后自动录制。"
+ },
+ {
+  "seq": 211,
+  "id": "detail.recFinish",
+  "stage": "main",
+  "layout": "tasks",
+  "title": "正在保存",
+  "options": [
+   "全部",
+   "进行中",
+   "等待中",
+   "已保存",
+   "空闲",
+   "失败"
+  ],
+  "note": "正在写入最后一段录像，完成后即可播放。"
+ },
+ {
+  "seq": 212,
+  "id": "detail.recFail",
+  "stage": "main",
+  "layout": "tasks",
+  "title": "录制目录不可用",
+  "options": [
+   "全部",
+   "进行中",
+   "等待中",
+   "已保存",
+   "空闲",
+   "失败"
+  ],
+  "note": "当前目录没有写入权限，请选择可用目录后重试。"
+ },
+ {
+  "seq": 213,
+  "id": "detail.recLimit",
+  "stage": "main",
+  "layout": "tasks",
+  "title": "录制容量即将用尽",
+  "options": [
+   "全部",
+   "进行中",
+   "等待中",
+   "已保存",
+   "空闲",
+   "失败"
+  ],
+  "note": "已用 4.8 / 5 GB。开启容量限制后优先清理最早完成的录像，保留正在写入的文件。"
+ }
+]

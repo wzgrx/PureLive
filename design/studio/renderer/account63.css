@@ -1,0 +1,72 @@
+.hub63 .hubScroll{padding-top:8px}
+.hub63 .legacyGrid{display:grid;gap:2px;max-width:940px;margin:auto;align-items:start}
+.hub63 .legacyNotice{display:grid;gap:10px;padding:17px 18px;background:var(--soft);border-radius:16px;line-height:1.65}
+.hub63 .legacyNotice .muted{color:var(--dim)}
+.hub63 .oldCloud{gap:9px;color:var(--brand)}
+.hub63 .transferHint{display:grid;gap:3px;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--brand) 18%,transparent);font-size:13px}
+.hub63 .hubLinks .item{min-height:63px;padding-block:9px}
+.hub63 .hubLinks .meta,.hub63 .hubLinks .name{white-space:normal;overflow:visible}
+.hub63 .hubLinks .meta{font-size:12.5px}
+.hub63 .hubLinks .label{min-height:34px;padding-block:5px;margin:5px 0 0}
+@media(min-width:720px){
+ .hub63 .legacyGrid{grid-template-columns:minmax(280px,4fr) minmax(330px,5fr);gap:26px;padding-top:20px}
+ .hub63 .hubLinks .label:first-child{margin:0 0 6px;padding-top:0;min-height:25px}
+ .hub63 .transferHint{font-size:14px}
+ .hub63 .legacyNotice{padding:20px;gap:14px}
+}
+@media(max-height:465px){
+ .land .hub63 .hubScroll{padding:0 26px 12px}
+ .hub63 .legacyGrid{gap:16px;padding-top:0}
+ .hub63 .legacyNotice{padding:12px;gap:6px}
+ .hub63 .transferHint{padding-top:6px;font-size:13px}
+ .hub63 .hubLinks .item{min-height:54px;padding-block:6px}
+ .hub63 .hubLinks .label,.hub63 .hubLinks .label:first-child{min-height:26px;margin:1px 0;padding:2px 0}
+}
+@media(max-width:349px){
+ .hub63 .legacyNotice{padding:12px 14px;gap:5px;font-size:13px}
+ .hub63 .hubLinks .item{min-height:57px;padding-block:6px}
+}
+.bulk63 .batchFrame{display:flex;flex-direction:column;flex:1;min-height:0;width:100%;max-width:1020px;margin:0 auto}
+.bulk63 .batchTop,.bulk63 .batchFoot{padding-inline:var(--pad);flex:none}
+.bulk63 .batchSourceRow{gap:10px;min-height:52px;padding-left:6px}
+.bulk63 .batchSourceRow .ic{color:var(--brand)}
+.bulk63 .batchSourceRow .col,.bulk63 .batchList .col{flex:1}
+.bulk63 .batchSourceRow .name{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bulk63 .batchQuery{padding-left:12px;gap:8px;border-radius:12px;background:var(--canvas);min-height:44px}
+.bulk63 .batchFilter{flex:1;white-space:nowrap;overflow-x:auto;user-select:text;outline:0;min-height:22px;font-size:13px}
+.bulk63 .batchFilter[contenteditable]:empty:before{content:'筛选主播、平台或房间号';color:var(--sub)}
+.bulk63 .batchQuery .disabled{visibility:hidden}
+.bulk63 .batchCriteria{margin-top:8px}
+.bulk63 .batchActions{justify-content:flex-end}
+.bulk63 .batchScroll{padding-block:0 12px}
+.bulk63 .batchList .batchChoice{min-height:60px;padding:8px 1px;gap:10px}
+.bulk63 .batchChoice .name{font-size:14px;overflow-wrap:anywhere;white-space:normal}
+.bulk63 .batchChoice .ava{width:32px;height:32px;border-radius:50%;flex:none}
+.bulk63 .batchChoice .ic{color:var(--sub)}
+.bulk63 .chosen .ic,.bulk63 .fixSite{color:var(--brand)}
+.bulk63 .lockedRow,.bulk63 .fixSite{font-size:12px;flex:none;padding:4px 7px;border-radius:9px}
+.bulk63 .lockedRow{background:var(--bar);color:var(--dim)}
+.bulk63 .fixSite{background:var(--soft)}
+.bulk63 .batchChoice.disabled{opacity:1;color:var(--sub)}
+.bulk63 .batchFoot{min-height:64px;gap:8px;border-top:1px solid var(--line);padding-block:9px}
+.bulk63 .batchFoot .btn{min-width:118px;min-height:44px}
+.bulk63 .batchTally,.bulk63 .batchNone{display:grid;gap:3px}
+.bulk63 .batchNone{justify-items:center;padding-block:32px;gap:14px}
+@media(min-width:680px){
+ .bulk63 .batchCriteria{display:flex;gap:8px;margin:0 0 8px;align-items:center}
+ .bulk63 .batchQuery{flex:1}
+ .bulk63 .batchList{display:grid;grid-template-columns:1fr 1fr;column-gap:24px;padding-inline:14px}
+ .bulk63 .batchList>.item{border-bottom:1px solid var(--line)}
+ .bulk63 .batchList>.item:nth-child(2){border-top:0}
+ .bulk63 .batchList .batchChoice{min-height:62px}
+}
+@media(max-height:465px){
+ .bulk63 .titlebar{padding-block:0;min-height:45px}
+ .bulk63 .batchTop{display:grid;grid-template-columns:41% 1fr;gap:10px;padding-inline:24px;align-items:center;margin-bottom:6px}
+ .bulk63 .batchSourceRow{gap:6px}
+ .bulk63 .batchCriteria{margin:0}
+ .bulk63 .batchScroll,.bulk63 .batchFoot{padding-inline:24px}
+ .bulk63 .batchFoot{min-height:52px;padding-block:4px}
+ .bulk63 .batchList .batchChoice{min-height:62px}
+}
+

@@ -1,0 +1,27 @@
+.vault63 .titlebar .refreshVault{margin-left:auto}
+.vault63 .vaultContent{padding:2px 13px 14px}
+.vault63 .vaultGrid{margin:auto;max-width:800px}
+.vault63 .settingsTree{width:clamp(214px,21vw,282px)}
+.vault63 .sidePref .item{min-height:44px;gap:7px}
+.vault63 .sidePref .loginNote{font-size:11px;background:var(--bar);color:var(--dim)}
+.vault63 .sidePref .label{min-height:28px;margin:0}
+.vault63 .settingsMain>.titlebar{border-bottom:1px solid var(--line);padding-inline:17px;margin:0}
+.vault63 .label{margin-top:4px;min-height:34px;padding:5px 2px 4px}
+.vault63 .vaultLink,.vault63 .inspectBackup{min-height:60px;padding:8px 1px;gap:11px}
+.vault63 .vaultLink .meta,.vault63 .inspectBackup .meta{font-size:12px;white-space:normal;overflow-wrap:anywhere}
+.vault63 .inspectBackup{flex:1}
+.vault63 .vaultFile+.vaultFile{border-top:1px solid var(--line)}
+.vault63 .backupMenu{width:44px;height:44px;flex:none;color:var(--dim)}
+.vault63 .noneSaved{display:grid;gap:6px;text-align:center;padding:20px}
+.wide .vault63 .vaultGrid{max-width:830px}
+.desktop .vault63 .vaultGrid,.tablet .vault63 .vaultGrid{padding:0 8px 5px}
+.land .vault63 .titlebar{min-height:46px;padding-block:1px}
+.land .vault63 .vaultLink,.land .vault63 .inspectBackup{min-height:51px;padding-block:4px}
+.land .vault63 .label{min-height:29px}
+.ios.land .vault63{padding-inline:36px}
+.ios.land .vault63 .vaultGrid,.padmini .vault63 .vaultGrid,.ipad .vault63 .vaultGrid,.windows .vault63 .vaultGrid,.mac .vault63 .vaultGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;max-width:1000px}
+.padmini .vault63 .vaultGrid{gap:12px;padding-inline:0}
+.ios.land .vault63 .vaultGrid{gap:12px}
+.vault63 .vaultGrid .item .name{white-space:normal;overflow-wrap:anywhere}
+.narrow .vault63 .vaultLink{gap:8px}
+

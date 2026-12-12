@@ -1,0 +1,1864 @@
+{
+ "search.rec_default_quality": [
+  "录制",
+  "清晰度",
+  "画质",
+  "原画",
+  "record",
+  "quality"
+ ],
+ "search.rec_pinyin_folder": [
+  "录制",
+  "拼音",
+  "文件夹",
+  "目录",
+  "pinyin",
+  "folder"
+ ],
+ "search.rec_danmaku": [
+  "录制",
+  "弹幕",
+  "XML",
+  "danmaku",
+  "record"
+ ],
+ "search.rec_directory": [
+  "录制",
+  "目录",
+  "路径",
+  "保存位置",
+  "directory",
+  "folder"
+ ],
+ "search.rec_size_limit": [
+  "录制",
+  "大小",
+  "限制",
+  "空间",
+  "limit",
+  "storage"
+ ],
+ "search.rec_size_cap": [
+  "录制",
+  "上限",
+  "容量",
+  "MB",
+  "GB",
+  "cap",
+  "quota"
+ ],
+ "search.rec_used_space": [
+  "录制",
+  "已占用",
+  "空间",
+  "重新计算",
+  "used",
+  "space"
+ ],
+ "search.rec_clear_all": [
+  "录制",
+  "清空",
+  "清理",
+  "删除",
+  "clear",
+  "delete"
+ ],
+ "search.rec_prefer_best_stream": [
+  "录制",
+  "原画轨道",
+  "FFmpeg",
+  "stream"
+ ],
+ "search.rec_rw_timeout": [
+  "录制",
+  "超时",
+  "FFmpeg",
+  "rw_timeout",
+  "timeout"
+ ],
+ "search.rec_queue_size": [
+  "录制",
+  "缓冲",
+  "队列",
+  "FFmpeg",
+  "queue_size"
+ ],
+ "search.rec_segment_duration": [
+  "录制",
+  "切片",
+  "分段",
+  "时长",
+  "segment"
+ ],
+ "search.rec_max_tasks": [
+  "录制",
+  "并发",
+  "同时",
+  "任务数",
+  "max tasks"
+ ],
+ "search.rec_auto_reconnect": [
+  "录制",
+  "断线",
+  "重连",
+  "reconnect"
+ ],
+ "search.rec_max_retries": [
+  "录制",
+  "重试",
+  "次数",
+  "retries"
+ ],
+ "search.rec_retry_delay": [
+  "录制",
+  "重连",
+  "间隔",
+  "delay"
+ ],
+ "search.rec_enable_polling": [
+  "录制",
+  "开播检测",
+  "轮询",
+  "polling"
+ ],
+ "search.rec_check_interval": [
+  "录制",
+  "检测间隔",
+  "轮询",
+  "interval"
+ ],
+ "search.rec_enable_backoff": [
+  "录制",
+  "退避",
+  "指数退避",
+  "backoff"
+ ],
+ "search.rec_max_check_interval": [
+  "录制",
+  "最大检测间隔",
+  "轮询"
+ ],
+ "search.rec_auto_start_boot": [
+  "录制",
+  "启动恢复",
+  "待录任务",
+  "boot"
+ ],
+ "search.accounts": [
+  "账号",
+  "Cookie",
+  "登录",
+  "多账号",
+  "扫码",
+  "account",
+  "login"
+ ],
+ "search.account_bilibili": [
+  "B站",
+  "哔哩哔哩",
+  "bilibili",
+  "扫码",
+  "二维码",
+  "Cookie",
+  "登录",
+  "账号"
+ ],
+ "search.account_douyu": [
+  "斗鱼",
+  "douyu",
+  "Cookie",
+  "登录",
+  "账号"
+ ],
+ "search.douyu_renew": [
+  "斗鱼",
+  "douyu",
+  "Cookie",
+  "续期",
+  "LTP0",
+  "dy_did"
+ ],
+ "search.account_huya": [
+  "虎牙",
+  "huya",
+  "Cookie",
+  "登录",
+  "账号"
+ ],
+ "search.account_douyin": [
+  "抖音",
+  "douyin",
+  "Cookie",
+  "登录",
+  "账号"
+ ],
+ "search.account_kuaishou": [
+  "快手",
+  "kuaishou",
+  "Cookie",
+  "登录",
+  "账号"
+ ],
+ "search.account_twitch": [
+  "Twitch",
+  "Cookie",
+  "登录",
+  "账号"
+ ],
+ "search.account_yy": [
+  "YY",
+  "Cookie",
+  "登录",
+  "账号"
+ ],
+ "search.account_soop": [
+  "SOOP",
+  "Afreeca",
+  "Cookie",
+  "登录",
+  "账号"
+ ],
+ "search.account_xiaohongshu": [
+  "小红书",
+  "xiaohongshu",
+  "Cookie",
+  "登录",
+  "账号"
+ ],
+ "search.iptv_sources_link": [
+  "IPTV",
+  "电视",
+  "节目单",
+  "EPG",
+  "m3u",
+  "订阅源",
+  "直播源"
+ ],
+ "search.iptv_epg_guide": [
+  "IPTV",
+  "EPG",
+  "节目单",
+  "电视",
+  "频道",
+  "m3u"
+ ],
+ "search.iptv_sync_sources": [
+  "IPTV",
+  "同步",
+  "刷新",
+  "订阅源",
+  "m3u8"
+ ],
+ "search.bg_pick_image": [
+  "背景",
+  "图片",
+  "壁纸",
+  "wallpaper",
+  "image"
+ ],
+ "search.bg_pick_color": [
+  "背景",
+  "纯色",
+  "颜色",
+  "background color"
+ ],
+ "search.bg_fit": [
+  "背景",
+  "填充",
+  "适配",
+  "裁剪",
+  "fit"
+ ],
+ "search.bg_mask": [
+  "背景",
+  "遮罩",
+  "透明",
+  "模糊",
+  "mask",
+  "scrim"
+ ],
+ "search.bg_clear": [
+  "背景",
+  "清除",
+  "恢复默认",
+  "clear background"
+ ],
+ "search.font_import_local": [
+  "本地字体",
+  "导入",
+  "ttf",
+  "otf",
+  "font"
+ ],
+ "search.font_size_body_small": [
+  "字号",
+  "小字",
+  "bodySmall",
+  "font"
+ ],
+ "search.font_size_body_medium": [
+  "字号",
+  "正文",
+  "bodyMedium",
+  "font"
+ ],
+ "search.font_size_body_large": [
+  "字号",
+  "列表标题",
+  "bodyLarge",
+  "font"
+ ],
+ "search.font_size_title_medium": [
+  "字号",
+  "卡片标题",
+  "titleMedium",
+  "font"
+ ],
+ "search.font_size_title_large": [
+  "字号",
+  "页面标题",
+  "titleLarge",
+  "font"
+ ],
+ "search.loading_color": [
+  "加载",
+  "动画",
+  "颜色",
+  "loading",
+  "spinner"
+ ],
+ "search.card_presets": [
+  "卡片",
+  "紧凑",
+  "标准",
+  "详细",
+  "preset"
+ ],
+ "search.card_show_avatar": [
+  "卡片",
+  "头像",
+  "avatar"
+ ],
+ "search.card_show_anchor": [
+  "卡片",
+  "主播",
+  "昵称",
+  "anchor"
+ ],
+ "search.card_show_duration": [
+  "卡片",
+  "开播时长",
+  "时间",
+  "duration"
+ ],
+ "search.card_text_scroll": [
+  "卡片",
+  "跑马灯",
+  "滚动",
+  "marquee"
+ ],
+ "search.card_show_platform": [
+  "卡片",
+  "平台角标",
+  "platform"
+ ],
+ "search.card_show_audience": [
+  "卡片",
+  "人数",
+  "热度",
+  "audience"
+ ],
+ "search.card_show_replay": [
+  "卡片",
+  "轮播",
+  "录播",
+  "replay"
+ ],
+ "search.card_size": [
+  "卡片",
+  "尺寸",
+  "大小",
+  "size"
+ ],
+ "search.card_layout": [
+  "卡片",
+  "封面",
+  "布局",
+  "layout"
+ ],
+ "search.card_radius": [
+  "卡片",
+  "圆角",
+  "radius"
+ ],
+ "search.hud_mode": [
+  "HUD",
+  "常驻",
+  "显示模式",
+  "时钟",
+  "网速"
+ ],
+ "search.hud_clock": [
+  "HUD",
+  "时间",
+  "时钟",
+  "clock"
+ ],
+ "search.hud_speed": [
+  "HUD",
+  "网速",
+  "码率",
+  "speed"
+ ],
+ "search.hud_separate": [
+  "HUD",
+  "分开设置",
+  "时钟",
+  "网速"
+ ],
+ "search.hud_position": [
+  "HUD",
+  "角落",
+  "位置",
+  "position"
+ ],
+ "search.hud_font": [
+  "HUD",
+  "字体",
+  "font"
+ ],
+ "search.hud_size": [
+  "HUD",
+  "字号",
+  "size"
+ ],
+ "search.hud_color": [
+  "HUD",
+  "颜色",
+  "color"
+ ],
+ "search.player_kernel_entry": [
+  "解码",
+  "内核",
+  "播放器",
+  "MPV",
+  "MediaCodec",
+  "decoder",
+  "kernel"
+ ],
+ "search.video_danmaku_font": [
+  "弹幕字体",
+  "字体",
+  "font",
+  "danmaku"
+ ],
+ "search.video_block_list": [
+  "屏蔽",
+  "关键词",
+  "过滤",
+  "block",
+  "相似",
+  "刷屏",
+  "斗鱼",
+  "机器人",
+  "正则",
+  "regex",
+  "只有表情",
+  "超长",
+  "字数",
+  "标星",
+  "shield"
+ ],
+ "search.pip_danmaku_entry": [
+  "小窗",
+  "弹幕",
+  "PiP",
+  "画中画"
+ ],
+ "search.local_interaction_entry": [
+  "本地互动",
+  "体验币",
+  "昵称",
+  "礼物特效",
+  "常用语",
+  "local interaction"
+ ],
+ "search.connect_webdav": [
+  "WebDAV",
+  "云端",
+  "坚果云",
+  "Nextcloud",
+  "同步",
+  "备份",
+  "cloud"
+ ],
+ "search.connect_webdav_auto": [
+  "WebDAV",
+  "自动备份",
+  "定时备份",
+  "auto backup"
+ ],
+ "search.connect_lan_sync": [
+  "局域网",
+  "设备同步",
+  "二维码",
+  "mDNS",
+  "LAN",
+  "sync"
+ ],
+ "search.connect_tv_sync": [
+  "电视",
+  "TV",
+  "同步",
+  "推送配置"
+ ],
+ "search.playback_remote": [
+  "遥控",
+  "互联",
+  "配对",
+  "方向键",
+  "D-Pad",
+  "remote",
+  "LAN",
+  "pair"
+ ],
+ "search.connect_screen_mirror": [
+  "屏幕镜像",
+  "投屏",
+  "共享画面",
+  "mirror",
+  "screen share",
+  "WebRTC"
+ ],
+ "search.local_enable": [
+  "本地互动",
+  "发弹幕",
+  "体验"
+ ],
+ "search.local_profile": [
+  "本地昵称",
+  "头衔",
+  "个人资料",
+  "profile"
+ ],
+ "search.local_growth": [
+  "成长",
+  "等级",
+  "经验",
+  "growth",
+  "level"
+ ],
+ "search.local_overlay": [
+  "本地弹幕",
+  "飘屏",
+  "overlay"
+ ],
+ "search.local_badge": [
+  "粉丝牌",
+  "徽章",
+  "badge"
+ ],
+ "search.local_level": [
+  "等级牌",
+  "等级",
+  "level"
+ ],
+ "search.local_replay": [
+  "回放",
+  "历史弹幕",
+  "进入房间"
+ ],
+ "search.local_gift_fx": [
+  "礼物",
+  "特效",
+  "动画",
+  "gift effects"
+ ],
+ "search.local_style": [
+  "弹幕颜色",
+  "样式",
+  "调色板",
+  "color"
+ ],
+ "search.local_phrases": [
+  "常用语",
+  "快捷短语",
+  "phrases"
+ ],
+ "search.local_packs": [
+  "平台主题",
+  "礼盒",
+  "体验币",
+  "economy"
+ ],
+ "search.local_backup_entry": [
+  "备份",
+  "恢复",
+  "导出",
+  "导入",
+  "backup",
+  "restore"
+ ],
+ "search.backup_dir_search": [
+  "备份目录",
+  "本地备份",
+  "还原",
+  "JSON",
+  "folder"
+ ],
+ "search.auto_update": [
+  "更新",
+  "update",
+  "自动检查"
+ ],
+ "search.online_update_entry": [
+  "更新",
+  "版本",
+  "检查更新",
+  "update",
+  "release",
+  "GitHub"
+ ],
+ "search.version_history_entry": [
+  "版本历史",
+  "更新日志",
+  "changelog",
+  "releases",
+  "GitHub"
+ ],
+ "search.about_entry": [
+  "关于",
+  "开源",
+  "协议",
+  "项目",
+  "about",
+  "license",
+  "版本"
+ ],
+ "setting.theme_mode": [
+  "dark",
+  "light",
+  "深色",
+  "浅色",
+  "夜间",
+  "暗色",
+  "主题"
+ ],
+ "setting.pure_black": [
+  "black",
+  "OLED",
+  "AMOLED",
+  "黑色",
+  "夜间",
+  "纯黑"
+ ],
+ "setting.theme_color": [
+  "color",
+  "colour",
+  "颜色",
+  "主题色",
+  "品牌色"
+ ],
+ "setting.dynamic_color": [
+  "Material You",
+  "monet",
+  "壁纸",
+  "动态取色"
+ ],
+ "setting.language": [
+  "language",
+  "语言",
+  "中文"
+ ],
+ "setting.ui_mode": [
+  "TV",
+  "电视",
+  "遥控器",
+  "remote",
+  "phone",
+  "手机",
+  "界面"
+ ],
+ "setting.app_font": [
+  "font",
+  "字体"
+ ],
+ "setting.text_scale": [
+  "font",
+  "字号",
+  "缩放",
+  "文字",
+  "text size"
+ ],
+ "setting.room_card": [
+  "card",
+  "卡片",
+  "封面",
+  "圆角",
+  "预设"
+ ],
+ "setting.page_scroll_top": [
+  "置顶",
+  "top",
+  "返回顶部"
+ ],
+ "setting.liquid_glass": [
+  "Liquid Glass",
+  "glass",
+  "blur",
+  "玻璃",
+  "毛玻璃",
+  "透明",
+  "磨砂"
+ ],
+ "setting.liquid_glass_frost": [
+  "Liquid Glass",
+  "glass",
+  "frost",
+  "玻璃",
+  "毛玻璃",
+  "磨砂",
+  "透明",
+  "通透"
+ ],
+ "setting.custom_background": [
+  "壁纸",
+  "背景",
+  "background",
+  "wallpaper",
+  "遮罩"
+ ],
+ "setting.loading_style": [
+  "loading",
+  "加载",
+  "动画",
+  "转圈"
+ ],
+ "setting.font_sizes": [
+  "字号",
+  "font size",
+  "精细化"
+ ],
+ "setting.cross_spacing": [
+  "间距",
+  "spacing",
+  "网格",
+  "列间距"
+ ],
+ "setting.main_spacing": [
+  "间距",
+  "spacing",
+  "网格",
+  "行间距"
+ ],
+ "setting.multiview": [
+  "多画面",
+  "multi"
+ ],
+ "setting.home_bottom_bar_wide": [
+  "平板",
+  "折叠屏",
+  "底栏",
+  "侧栏",
+  "导航栏",
+  "tablet",
+  "bottom bar",
+  "rail"
+ ],
+ "setting.home_bottom_bar_compact": [
+  "底栏",
+  "导航栏",
+  "高度",
+  "紧凑",
+  "矮",
+  "bottom bar",
+  "height",
+  "compact"
+ ],
+ "setting.navigation_auto_hide": [],
+ "setting.navigation_mobile_labels": [],
+ "setting.navigation_desktop_labels": [],
+ "setting.home_menus": [
+  "菜单",
+  "底栏",
+  "导航",
+  "menu",
+  "tab",
+  "关注",
+  "热门",
+  "分区",
+  "录制中心"
+ ],
+ "setting.page_settings": [
+  "分页",
+  "page",
+  "关注分页",
+  "每页数量"
+ ],
+ "setting.page_size_selector": [
+  "分页",
+  "page"
+ ],
+ "setting.page_goto": [
+  "分页",
+  "跳转",
+  "page"
+ ],
+ "setting.page_size_options": [
+  "分页",
+  "page"
+ ],
+ "setting.page_default_size": [
+  "分页",
+  "page"
+ ],
+ "setting.favorite_paging_mode": [
+  "关注",
+  "分页",
+  "favorite",
+  "page"
+ ],
+ "setting.favorite_page_size": [
+  "关注",
+  "分页",
+  "favorite",
+  "page"
+ ],
+ "setting.platform_list": [
+  "平台",
+  "排序",
+  "隐藏",
+  "platform"
+ ],
+ "setting.prefer_platform": [
+  "平台",
+  "首选",
+  "platform"
+ ],
+ "setting.tags": [
+  "分组",
+  "标签",
+  "tag"
+ ],
+ "setting.audience": [
+  "人数",
+  "热度",
+  "在线",
+  "排行",
+  "viewers"
+ ],
+ "setting.show_unplayable": [
+  "付费",
+  "加锁",
+  "受限",
+  "不可播放"
+ ],
+ "setting.twitch_languages": [
+  "Twitch",
+  "语言",
+  "language"
+ ],
+ "setting.audience_heat": [
+  "人数",
+  "热度",
+  "viewers"
+ ],
+ "setting.audience_online": [
+  "人数",
+  "在线",
+  "viewers"
+ ],
+ "setting.audience_platforms": [
+  "人数",
+  "在线",
+  "viewers",
+  "平台"
+ ],
+ "setting.audience_heat_only": [
+  "人数",
+  "热度",
+  "累计"
+ ],
+ "setting.audience_info": [
+  "人数",
+  "口径",
+  "来源"
+ ],
+ "setting.auto_refresh": [
+  "刷新",
+  "refresh",
+  "关注"
+ ],
+ "setting.refresh_interval": [
+  "刷新",
+  "间隔",
+  "refresh"
+ ],
+ "setting.live_alert": [
+  "开播",
+  "提醒",
+  "通知",
+  "notification"
+ ],
+ "setting.live_alert_tags": [
+  "开播",
+  "提醒",
+  "标签",
+  "tag"
+ ],
+ "setting.refresh_on_resume": [
+  "刷新",
+  "refresh",
+  "收藏",
+  "切回"
+ ],
+ "setting.refresh_concurrency": [
+  "刷新",
+  "refresh",
+  "并发"
+ ],
+ "setting.refresh_on_start": [
+  "关注",
+  "启动",
+  "刷新",
+  "refresh"
+ ],
+ "setting.refresh_on_reselect": [
+  "关注",
+  "导航",
+  "刷新",
+  "refresh"
+ ],
+ "setting.refresh_on_page_change": [
+  "关注",
+  "分页",
+  "刷新",
+  "refresh"
+ ],
+ "setting.refresh_on_category_change": [
+  "关注",
+  "标签",
+  "分类",
+  "刷新",
+  "refresh"
+ ],
+ "setting.live_alert_background": [
+  "开播",
+  "提醒",
+  "后台",
+  "background"
+ ],
+ "setting.refresh_covers": [
+  "封面",
+  "cover"
+ ],
+ "setting.cover_interval": [
+  "封面",
+  "cover",
+  "间隔"
+ ],
+ "setting.prefer_resolution": [
+  "画质",
+  "清晰度",
+  "quality",
+  "Wi-Fi"
+ ],
+ "setting.prefer_resolution_cellular": [
+  "画质",
+  "quality",
+  "流量",
+  "4G",
+  "5G"
+ ],
+ "setting.show_cellular_warning": [
+  "流量",
+  "蜂窝",
+  "mobile data",
+  "cellular"
+ ],
+ "setting.preferred_codec": [
+  "HEVC",
+  "H.265",
+  "H264",
+  "H.264",
+  "AV1",
+  "VP9",
+  "VP8",
+  "编码",
+  "codec"
+ ],
+ "setting.video_fit": [
+  "比例",
+  "裁剪",
+  "fit",
+  "crop"
+ ],
+ "setting.audio_mixing": [
+  "同时播放",
+  "混音",
+  "mix",
+  "audio"
+ ],
+ "setting.global_mute": [
+  "静音",
+  "mute"
+ ],
+ "setting.mobile_volume": [
+  "音量",
+  "volume"
+ ],
+ "setting.desktop_volume": [
+  "音量",
+  "volume"
+ ],
+ "setting.volume_boost": [
+  "音量",
+  "声音小",
+  "增强",
+  "响度",
+  "volume",
+  "boost",
+  "gain",
+  "loud"
+ ],
+ "setting.desktop_pause_when_minimized": [
+  "最小化",
+  "暂停",
+  "minimize",
+  "pause"
+ ],
+ "setting.fullscreen_default": [
+  "全屏",
+  "fullscreen"
+ ],
+ "setting.screen_keep_on": [],
+ "setting.live_play_desktop_split_pickers": [
+  "画质",
+  "线路",
+  "拆分",
+  "双按钮",
+  "桌面",
+  "宽屏",
+  "quality",
+  "line",
+  "split",
+  "desktop"
+ ],
+ "setting.portrait": [
+  "竖屏",
+  "portrait"
+ ],
+ "setting.playback_hud": [
+  "时间",
+  "时钟",
+  "网速",
+  "常驻",
+  "clock",
+  "speed",
+  "HUD"
+ ],
+ "setting.background_play": [
+  "后台",
+  "background"
+ ],
+ "setting.background_guide": [],
+ "setting.float_play": [
+  "画中画",
+  "小窗",
+  "PiP",
+  "悬浮窗"
+ ],
+ "setting.float_window_size": [
+  "小窗",
+  "大小",
+  "尺寸",
+  "悬浮窗",
+  "画中画"
+ ],
+ "setting.auto_pip": [
+  "画中画",
+  "小窗",
+  "悬浮窗",
+  "PiP"
+ ],
+ "setting.overlay_permission": [
+  "悬浮窗",
+  "权限",
+  "其他应用的上层",
+  "小窗"
+ ],
+ "setting.system_pip": [
+  "画中画",
+  "小窗",
+  "悬浮窗",
+  "PiP"
+ ],
+ "setting.pip_on_top": [
+  "画中画",
+  "小窗",
+  "PiP",
+  "置顶"
+ ],
+ "setting.playback_line_details": [
+  "线路",
+  "编码",
+  "Raw",
+  "CDN",
+  "codec",
+  "line"
+ ],
+ "setting.live_play_pickers_in_video": [
+  "画质",
+  "线路",
+  "原画",
+  "画面",
+  "控制条",
+  "弹幕窗口",
+  "quality",
+  "line",
+  "picker"
+ ],
+ "setting.live_play_long_press_switch": [
+  "长按",
+  "切换直播间",
+  "手势",
+  "long press",
+  "switch room"
+ ],
+ "setting.live_play_right_edge_switch": [
+  "右缘",
+  "边缘",
+  "手势",
+  "切换直播间",
+  "edge",
+  "swipe",
+  "switch room"
+ ],
+ "setting.live_play_rewind": [
+  "直播回退",
+  "直播缓存",
+  "回到直播",
+  "rewind",
+  "cache"
+ ],
+ "setting.live_play_rewind_storage": [
+  "直播回看",
+  "磁盘",
+  "容量",
+  "rewind",
+  "storage"
+ ],
+ "setting.bilibili_raw": [
+  "B站",
+  "原画",
+  "Raw",
+  "码率",
+  "bilibili"
+ ],
+ "setting.video_mirror": [
+  "镜像",
+  "翻转",
+  "左右",
+  "mirror",
+  "flip"
+ ],
+ "setting.remember_room_playback": [
+  "房间",
+  "画质",
+  "线路",
+  "记住",
+  "room",
+  "quality",
+  "line"
+ ],
+ "setting.reset_room_playback": [
+  "房间",
+  "画质",
+  "线路",
+  "重置",
+  "clear"
+ ],
+ "setting.auto_switch_live_follows": [
+  "自动换台",
+  "下播",
+  "播放失败",
+  "关注",
+  "多画面",
+  "auto",
+  "next"
+ ],
+ "setting.auto_switch_probe_all": [
+  "异常",
+  "未开播",
+  "全面检查",
+  "cookies",
+  "fallback"
+ ],
+ "setting.auto_switch_candidate_limit": [
+  "检查",
+  "数量",
+  "全部",
+  "备用",
+  "candidate"
+ ],
+ "setting.auto_switch_fallback": [
+  "二级",
+  "候播",
+  "热门",
+  "分区",
+  "备用",
+  "fallback"
+ ],
+ "setting.room_switch_preferences": [
+  "一级",
+  "二级",
+  "关键词",
+  "标签",
+  "特别关注",
+  "排序",
+  "priority"
+ ],
+ "setting.pip_remember_position": [
+  "画中画",
+  "小窗",
+  "PiP"
+ ],
+ "setting.pip_reset_position": [
+  "画中画",
+  "小窗",
+  "PiP"
+ ],
+ "setting.portrait_detect": [
+  "竖屏",
+  "portrait"
+ ],
+ "setting.portrait_height": [
+  "竖屏",
+  "portrait"
+ ],
+ "setting.portrait_layout": [
+  "竖屏",
+  "portrait"
+ ],
+ "setting.portrait_fullscreen": [
+  "竖屏",
+  "portrait",
+  "全屏"
+ ],
+ "setting.portrait_display": [
+  "竖屏",
+  "portrait",
+  "全屏"
+ ],
+ "setting.portrait_swipe": [
+  "竖屏",
+  "portrait",
+  "全屏",
+  "换台",
+  "上下滑",
+  "swipe"
+ ],
+ "setting.portrait_pip": [
+  "竖屏",
+  "portrait",
+  "小窗"
+ ],
+ "setting.portrait_chat_layout": [
+  "竖屏",
+  "portrait",
+  "弹幕",
+  "上滚",
+  "chat"
+ ],
+ "setting.portrait_danmaku": [
+  "竖屏",
+  "portrait",
+  "弹幕"
+ ],
+ "setting.portrait_remember": [
+  "竖屏",
+  "portrait"
+ ],
+ "setting.portrait_diagnostics": [
+  "竖屏",
+  "portrait"
+ ],
+ "setting.portrait_reset": [
+  "竖屏",
+  "portrait",
+  "默认",
+  "reset"
+ ],
+ "setting.background_guide_checks": [],
+ "setting.background_audio_only": [
+  "后台",
+  "纯音频",
+  "声音",
+  "省电",
+  "audio"
+ ],
+ "setting.background_pause_danmaku": [
+  "后台",
+  "弹幕",
+  "省电",
+  "流量",
+  "danmaku"
+ ],
+ "setting.pause_on_pip_close": [
+  "画中画",
+  "小窗",
+  "关闭",
+  "暂停",
+  "PiP"
+ ],
+ "setting.pip_danmaku": [
+  "画中画",
+  "小窗",
+  "PiP",
+  "弹幕"
+ ],
+ "setting.pip_opacity": [
+  "小窗",
+  "透明",
+  "opacity",
+  "弹幕"
+ ],
+ "setting.pip_speed": [
+  "小窗",
+  "速度",
+  "speed",
+  "弹幕"
+ ],
+ "setting.pip_size": [
+  "小窗",
+  "字号",
+  "size",
+  "弹幕"
+ ],
+ "setting.pip_weight": [
+  "小窗",
+  "粗细",
+  "weight",
+  "弹幕"
+ ],
+ "setting.pip_auto_scale": [
+  "小窗",
+  "缩放",
+  "弹幕"
+ ],
+ "setting.pip_no_emoji": [
+  "小窗",
+  "表情",
+  "emoji",
+  "弹幕"
+ ],
+ "setting.pip_original_color": [
+  "小窗",
+  "颜色",
+  "color",
+  "弹幕"
+ ],
+ "setting.pip_color": [
+  "小窗",
+  "颜色",
+  "color",
+  "弹幕"
+ ],
+ "setting.pip_area": [
+  "小窗",
+  "区域",
+  "area",
+  "弹幕"
+ ],
+ "setting.pip_max_visible": [
+  "小窗",
+  "数量",
+  "弹幕"
+ ],
+ "setting.pip_interval": [
+  "小窗",
+  "间隔",
+  "弹幕"
+ ],
+ "setting.pip_auto_fps": [
+  "小窗",
+  "帧率",
+  "fps",
+  "弹幕"
+ ],
+ "setting.pip_fps": [
+  "小窗",
+  "帧率",
+  "fps",
+  "弹幕"
+ ],
+ "setting.pip_reset": [
+  "小窗",
+  "默认",
+  "reset",
+  "弹幕"
+ ],
+ "setting.hardware_decoding": [
+  "硬解",
+  "decode",
+  "GPU",
+  "解码"
+ ],
+ "setting.compat_mode": [
+  "黑屏",
+  "MediaCodec",
+  "卡顿",
+  "兼容"
+ ],
+ "setting.tv_native_surface_view": [
+  "电视",
+  "SurfaceView",
+  "硬解",
+  "直通",
+  "2K",
+  "MT9655"
+ ],
+ "setting.rtx_vsr": [
+  "NVIDIA",
+  "RTX",
+  "超分"
+ ],
+ "setting.standalone_mpv_window": [
+  "mpv",
+  "独立窗口",
+  "standalone",
+  "window"
+ ],
+ "setting.hard_stop": [
+  "停止",
+  "释放",
+  "进程",
+  "mpv"
+ ],
+ "setting.custom_output": [
+  "mpv",
+  "vo",
+  "ao",
+  "hwdec",
+  "驱动"
+ ],
+ "setting.video_output": [
+  "mpv",
+  "vo",
+  "视频驱动"
+ ],
+ "setting.audio_output": [
+  "mpv",
+  "ao",
+  "音频驱动"
+ ],
+ "setting.hardware_decoder": [
+  "mpv",
+  "hwdec",
+  "硬件解码器"
+ ],
+ "setting.kernel_reset": [
+  "默认",
+  "reset",
+  "mpv",
+  "恢复"
+ ],
+ "setting.refresh_rate": [
+  "Hz",
+  "高刷",
+  "refresh rate",
+  "刷新率",
+  "显示器"
+ ],
+ "setting.match_video_frame_rate": [
+  "Hz",
+  "帧率",
+  "frame rate"
+ ],
+ "setting.startup": [
+  "开机",
+  "startup"
+ ],
+ "setting.remember_window_geometry": [
+  "窗口",
+  "位置",
+  "记住",
+  "window"
+ ],
+ "setting.splash": [
+  "启动",
+  "Logo",
+  "splash",
+  "动画"
+ ],
+ "setting.close_window": [
+  "托盘",
+  "关闭",
+  "close",
+  "退出",
+  "不再询问"
+ ],
+ "setting.menu_bar_icon": [
+  "菜单栏",
+  "托盘",
+  "menu bar"
+ ],
+ "setting.new_window": [
+  "窗口",
+  "window"
+ ],
+ "setting.auto_exit": [
+  "定时",
+  "关闭",
+  "退出",
+  "睡眠",
+  "timer",
+  "sleep"
+ ],
+ "setting.auto_exit_minutes": [
+  "定时",
+  "关闭",
+  "时长",
+  "timer"
+ ],
+ "setting.asmr_sleep": [
+  "睡眠",
+  "定时",
+  "sleep",
+  "助眠",
+  "ASMR"
+ ],
+ "setting.asmr_minutes": [
+  "睡眠",
+  "定时",
+  "sleep",
+  "助眠",
+  "ASMR"
+ ],
+ "setting.clipboard_rooms": [
+  "剪贴板",
+  "口令",
+  "分享",
+  "clipboard",
+  "share"
+ ],
+ "setting.window_size": [
+  "窗口",
+  "尺寸",
+  "window"
+ ],
+ "setting.local_watch_journal": [
+  "本地",
+  "观看",
+  "时间",
+  "统计",
+  "watch",
+  "journal"
+ ],
+ "setting.diagnostics_entry": [
+  "诊断",
+  "日志",
+  "配置",
+  "JSON",
+  "log",
+  "config",
+  "diagnostics"
+ ],
+ "setting.diagnostics_logs": [
+  "日志",
+  "导出",
+  "log",
+  "debug",
+  "诊断"
+ ],
+ "setting.diagnostics_config_preview": [
+  "配置",
+  "JSON",
+  "预览",
+  "config",
+  "preview",
+  "诊断"
+ ],
+ "setting.app_proxy": [
+  "代理",
+  "测试",
+  "proxy",
+  "HTTP"
+ ],
+ "setting.player_proxy": [
+  "代理",
+  "播放器代理",
+  "测试",
+  "proxy",
+  "HTTP"
+ ],
+ "setting.cache_size": [
+  "缓存",
+  "大小",
+  "cache"
+ ],
+ "setting.refresh_covers_now": [
+  "封面",
+  "缩略图",
+  "cover",
+  "thumbnail"
+ ],
+ "setting.clear_cache": [
+  "缓存",
+  "cache",
+  "清理",
+  "清除"
+ ],
+ "setting.history_limit": [
+  "历史",
+  "上限",
+  "history"
+ ],
+ "setting.download_directory": [
+  "下载",
+  "更新",
+  "download",
+  "目录"
+ ],
+ "setting.download_reset": [
+  "下载",
+  "download",
+  "默认"
+ ],
+ "setting.danmaku_show": [
+  "弹幕",
+  "danmaku",
+  "总开关"
+ ],
+ "setting.danmaku_on_video": [
+  "弹幕",
+  "飞行"
+ ],
+ "setting.danmaku_area": [
+  "范围",
+  "区域",
+  "弹幕",
+  "area"
+ ],
+ "setting.danmaku_opacity": [
+  "透明",
+  "opacity",
+  "弹幕"
+ ],
+ "setting.danmaku_speed": [
+  "速度",
+  "speed",
+  "弹幕"
+ ],
+ "setting.danmaku_font_size": [
+  "字号",
+  "size",
+  "弹幕"
+ ],
+ "setting.danmaku_stroke": [
+  "描边",
+  "弹幕",
+  "stroke"
+ ],
+ "setting.collapse_repeated": [
+  "重复",
+  "刷屏",
+  "合并",
+  "弹幕"
+ ],
+ "setting.danmaku_list_style": [
+  "聊天",
+  "列表",
+  "卡片",
+  "紧凑"
+ ],
+ "setting.danmaku_list_font_size": [
+  "字号",
+  "文字大小",
+  "字体大小",
+  "字大",
+  "聊天",
+  "列表"
+ ],
+ "setting.danmaku_show_gifts": [
+  "礼物",
+  "聊天",
+  "gift"
+ ],
+ "setting.danmaku_scroll_enabled": [
+  "滚动",
+  "画面",
+  "弹幕"
+ ],
+ "setting.danmaku_reverse": [
+  "方向",
+  "反向",
+  "弹幕"
+ ],
+ "setting.danmaku_top_enabled": [
+  "顶部",
+  "固定",
+  "弹幕"
+ ],
+ "setting.danmaku_bottom_enabled": [
+  "底部",
+  "固定",
+  "弹幕"
+ ],
+ "setting.danmaku_list_enabled": [
+  "最近",
+  "列表",
+  "画面",
+  "弹幕"
+ ],
+ "setting.danmaku_fixed_seconds": [
+  "停留",
+  "秒",
+  "弹幕"
+ ],
+ "setting.danmaku_list_rows": [
+  "行数",
+  "列表",
+  "弹幕"
+ ],
+ "setting.danmaku_top": [
+  "边距",
+  "上边距",
+  "弹幕"
+ ],
+ "setting.danmaku_bottom": [
+  "边距",
+  "下边距",
+  "弹幕"
+ ],
+ "setting.danmaku_paused": [
+  "暂停",
+  "弹幕"
+ ],
+ "setting.danmaku_fly_gifts": [
+  "礼物",
+  "飞行",
+  "画面",
+  "横屏",
+  "全屏",
+  "弹幕",
+  "gift"
+ ],
+ "setting.danmaku_font_weight": [
+  "粗细",
+  "weight",
+  "弹幕"
+ ],
+ "setting.danmaku_stroke_width": [
+  "描边",
+  "宽度",
+  "stroke",
+  "弹幕"
+ ],
+ "setting.danmaku_no_emoji": [
+  "表情",
+  "emoji",
+  "弹幕"
+ ],
+ "setting.repeat_window": [
+  "重复",
+  "刷屏",
+  "窗口"
+ ],
+ "setting.danmaku_tap": [
+  "点击",
+  "弹幕"
+ ],
+ "setting.danmaku_long_press": [
+  "长按",
+  "弹幕"
+ ],
+ "setting.danmaku_hold_on_press": [
+  "按住",
+  "停住",
+  "定住",
+  "弹幕"
+ ],
+ "setting.danmaku_auto_fps": [
+  "帧率",
+  "fps",
+  "弹幕"
+ ],
+ "setting.danmaku_fps": [
+  "帧率",
+  "fps",
+  "弹幕"
+ ],
+ "setting.danmaku_max_visible": [
+  "同屏",
+  "条数",
+  "数量",
+  "密度",
+  "弹幕"
+ ],
+ "setting.danmaku_list_spacing": [
+  "行距",
+  "行间距",
+  "间距",
+  "间隔",
+  "密度",
+  "聊天",
+  "列表"
+ ],
+ "setting.danmaku_show_names": [
+  "用户名",
+  "昵称",
+  "名字",
+  "聊天",
+  "列表"
+ ],
+ "setting.danmaku_valuable_gifts": [
+  "礼物",
+  "值钱",
+  "贵",
+  "过滤",
+  "聊天",
+  "gift"
+ ],
+ "setting.danmaku_gift_yuan": [
+  "礼物",
+  "价值",
+  "元",
+  "人民币",
+  "金瓜子",
+  "钻石",
+  "抖币",
+  "gift"
+ ],
+ "setting.danmaku_fullscreen_super_chat": [
+  "醒目留言",
+  "SC",
+  "全屏",
+  "fullscreen"
+ ],
+ "setting.danmaku_membership_cards": [
+  "醒目留言",
+  "SC",
+  "上舰",
+  "舰长",
+  "会员",
+  "订阅",
+  "membership",
+  "subscription"
+ ],
+ "setting.youtube_all_chat": [
+  "YouTube",
+  "聊天",
+  "弹幕"
+ ],
+ "setting.record_danmaku_gifts": [
+  "录制",
+  "录像",
+  "弹幕",
+  "礼物",
+  "醒目留言",
+  "SC",
+  "XML",
+  "gift"
+ ]
+}
