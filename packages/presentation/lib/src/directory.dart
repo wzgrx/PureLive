@@ -170,6 +170,23 @@ class _Browser extends StatefulWidget {
 class _BrowserState extends State<_Browser> {
   final query = TextEditingController();
   var source = 'bilibili';
+  bool available(Source s)=>s.capabilities.contains(widget.search?Capability.search:Capability.directory);
+  void switchSource(String id){
+    final selected=widget.s.catalog.all.firstWhere((v)=>v.id==id);
+    source=id;
+    word=query.text.trim();
+    if(word.isEmpty&&!selected.capabilities.contains(Capability.directory)){
+      epoch++;
+      setState((){
+        busy=false;
+        submitted=false;
+        rooms=[];
+        error='请填写 '+selected.title+' 账号或直播间链接';
+      });
+      return;
+    }
+    load();
+  }
   List<Room> rooms = [];
   String? error;
   int epoch = 0, page = 0;
@@ -315,13 +332,11 @@ class _BrowserState extends State<_Browser> {
                 tooltip: '选择平台',
                 icon: const Icon(Icons.grid_view),
                 onSelected: (key) {
-                  source = key;
-                  word = query.text.trim();
-                  load();
+                  switchSource(key);
                 },
                 itemBuilder: (_) => [
                   for (final item in widget.s.catalog.all.where(
-                    (v) => v.capabilities.contains(Capability.directory),
+                    available,
                   ))
                     CheckedPopupMenuItem(
                       value: item.id,
@@ -336,7 +351,7 @@ class _BrowserState extends State<_Browser> {
                   child: Row(
                     children: [
                       for (final item in widget.s.catalog.all.where(
-                        (v) => v.capabilities.contains(Capability.directory),
+                        available,
                       ))
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 5),
@@ -344,9 +359,7 @@ class _BrowserState extends State<_Browser> {
                             label: Text(item.title),
                             selected: source == item.id,
                             onSelected: (_) {
-                              source = item.id;
-                              word = query.text.trim();
-                              load();
+                              switchSource(item.id);
                             },
                           ),
                         ),

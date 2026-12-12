@@ -75,3 +75,7 @@ ASTRA_TEST_MEDIA="$dir/probe.mp4" build/linux/x64/debug/bundle/astra
 Android 手机播放时可用播放器上的画中画按钮。自动进入小窗默认关闭，关闭小窗后默认暂停，设置中可以调整。播放防息屏随会话启停，房间音量单独保存在本机。
 
 五个客户端从 Studio 的 [蓝色电视标识](../../design/studio/brand.svg)生成原生应用图标。安装 Node 26 和 @napi-rs/canvas 0.1.100，在仓库根目录运行 `node design/studio/build_icons.mjs`。生成器会写入 Android、Apple、Windows、Linux 各宿主的图标资源。客户端运行时不需要生成器。
+
+## 按链接和账号打开直播
+
+搜索栏可直接粘贴分享文本，也可以先在平台列表选站。仅支持按账号或分享链接进入的来源只出现在搜索页。直播间有权限要求、没有公开线路或访客接口不可用时，保留关注信息。各站开发及验证范围见[来源台账](../../governance/sources.csv)。
