@@ -1,0 +1,39 @@
+part of 'astra_providers.dart';
+
+/// The application supplies network and native resources. Keep a single
+/// instance of each provider for lists, favorites, playback and chat.
+final class SourceRegistry {
+  SourceRegistry(Transport web, Sockets sockets, PlaylistRelay relay,
+      DateTime Function(String) readDate, {required List<Room> Function() channels})
+      : bili = Bilibili(web) {
+    final huya = Huya(web);
+    final douyu = Douyu(web);
+    final twitch = Twitch(web);
+    all = List<Source>.unmodifiable([
+      ReplayArchive(web),
+      bili, douyu, huya,
+      Douyin(web), Kuaishou(web), NeteaseCC(web),
+      twitch, Soop(web), YyLive(web), AcFun(web),
+      Picarto(web), TwitCasting(web), MissEvan(web),
+      Inke(web), Kilakila(web), Xiaohongshu(web),
+      Niconico(web, sockets, relay, readDate),
+      WeiboLive(web), Showroom(web), Chzzk(web),
+      Kick(web), LiveMe(web), TikTokLive(web), YouTubeLive(web),
+      Bigo(web), PandaLive(web), Fc2Live(web, sockets),
+      SteamBroadcast(web), JdLive(web), KugouLive(web),
+      BaiduLive(web), SixRooms(web), LookLive(web),
+      SeventeenLive(web), PlaylistSource(channels),
+      const DirectSource(),
+    ]);
+    chat = Map<String,LiveChat>.unmodifiable({
+      bili.id: BiliChat(bili, sockets),
+      douyu.id: DouyuChat(sockets),
+      huya.id: HuyaChat(huya, sockets),
+      twitch.id: TwitchChat(sockets),
+    });
+  }
+
+  final Bilibili bili;
+  late final List<Source> all;
+  late final Map<String,LiveChat> chat;
+}

@@ -50,7 +50,7 @@ class ChatSession {
       _listen?.cancel();
       reason = error is Failure ? error.description : '连接已结束';
       if (error is Failure &&
-              {Problem.login, Problem.throttled}.contains(error.kind) ||
+              {Problem.login, Problem.throttled, Problem.unsupported, Problem.offline}.contains(error.kind) ||
           _attempts >= 4) {
         state = ChatStatus.unavailable;
       } else {
@@ -73,12 +73,13 @@ class ChatSession {
                   refresh();
                   return;
                 case ChatKind.deletion:
+                  if (e.id.isEmpty) return;
                   highlights.remove(e.id);
                   messages.removeWhere(
-                    (v) => v.kind == ChatKind.highlight && v.id == e.id,
+                    (v) => v.id == e.id,
                   );
                   _buffer.removeWhere(
-                    (v) => v.kind == ChatKind.highlight && v.id == e.id,
+                    (v) => v.id == e.id,
                   );
                   refresh();
                   return;

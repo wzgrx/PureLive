@@ -1,0 +1,127 @@
+part of 'astra_providers.dart';
+
+/// Closing the subscription tears down waiting sockets as well as active ones.
+/// Chat reconnect policy lives in Conversation, separate from the media lease.
+Stream<ChatEvent> _textEvents({
+  required Future<Duplex> Function() connect,
+  required void Function(TextDuplex) start,
+  required Iterable<ChatEvent> Function(TextDuplex,String) decode,
+  Duration silent = const Duration(minutes:7),
+  Duration? interval,
+  void Function(TextDuplex)? tick,
+}) {
+  late final StreamController<ChatEvent> output;
+  StreamSubscription<List<int>>? subscription;
+  Duplex? socket;
+  Timer? timer;
+  bool done = false;
+  Future<void> finish([Object? error]) async {
+    if (done) return;
+    done = true;
+    timer?.cancel();
+    if (error != null && !output.isClosed) {
+      output.addError(error is Failure ? error : const Failure(Problem.transport,'弹幕连接已中断'));
+    }
+    unawaited(output.close());
+    try { await subscription?.cancel(); } catch (_) {}
+    try { await socket?.close(); } catch (_) {}
+  }
+  Future<void> begin() async {
+    try {
+      final wire = await connect();
+      if (done) { await wire.close(); return; }
+      socket = wire;
+      if (wire is! TextDuplex) throw const Failure(Problem.unsupported,'当前连接不支持文字消息');
+      subscription = wire.frames.timeout(silent).listen((data) {
+        if (done) return;
+        try {
+          if (data.length > 2097152) throw const FormatException('消息过大');
+          final text = utf8.decode(data, allowMalformed:true);
+          for (final event in decode(wire,text)) {
+            if (done) break;
+            output.add(event);
+          }
+        } catch (e) { unawaited(finish(e)); }
+      },onDone:() => unawaited(finish()),onError:(Object e) => unawaited(finish(e)),cancelOnError:true);
+      start(wire);
+      if (interval != null && tick != null) {
+        timer = Timer.periodic(interval, (_) {
+          try { if (!done) tick(wire); } catch (e) { unawaited(finish(e)); }
+        });
+      }
+    } catch (e) { await finish(e); }
+  }
+  output = StreamController<ChatEvent>(
+    onListen:() => unawaited(begin()),onCancel:() => finish(),
+    onPause:() => subscription?.pause(),onResume:() => subscription?.resume(),
+  );
+  return output.stream;
+}
+
+/// Read-only IRC. No user-entered text ever goes to a remote channel.
+class TwitchChat implements LiveChat {
+  TwitchChat(this.sockets);
+  final Sockets sockets;
+
+  String _unescape(String value) => value.replaceAllMapped(RegExp(r'\\(.)'), (m) =>
+      switch (m[1]) { 's' => ' ', ':' => ';', 'r' || 'n' => ' ', _ => m[1]! });
+
+  @override
+  Stream<ChatEvent> listen(RoomId id) {
+    final login = id.value.toLowerCase();
+    if (id.source != 'twitch' || !RegExp(r'^[a-z0-9_]{1,25}$').hasMatch(login)) {
+      throw const Failure(Problem.malformed,'频道标识无效');
+    }
+    final channel = '#' + login;
+    final nick = 'justinfan' + (10000 + Random.secure().nextInt(899999)).toString();
+    bool joined = false;
+    return _textEvents(
+      connect:() => sockets.dial(Uri.parse('wss://irc-ws.chat.twitch.tv/'),
+          headers:{'Origin':'https://www.twitch.tv'}),
+      start:(wire) {
+        wire.sendText('CAP REQ :twitch.tv/tags twitch.tv/commands');
+        wire.sendText('NICK $nick');
+        wire.sendText('JOIN $channel');
+      },
+      decode:(wire,text) sync* {
+        for (var line in const LineSplitter().convert(text)) {
+          if (line.startsWith('PING ')) {
+            wire.sendText('PONG ' + line.substring(5));
+            continue;
+          }
+          final tags = <String,String>{};
+          if (line.startsWith('@')) {
+            final cut = line.indexOf(' ');
+            if (cut < 1) continue;
+            for (final part in line.substring(1,cut).split(';')) {
+              final eq = part.indexOf('=');
+              if (eq > 0) tags[part.substring(0,eq)] = _unescape(part.substring(eq + 1));
+            }
+            line = line.substring(cut + 1);
+          }
+          final match = RegExp(r'^:([^ ]+) ([A-Z]+)(?: ([^ ]+))?(?: :(.*))?$').firstMatch(line);
+          if (match == null) continue;
+          final event = match[2], where = match[3], content = match[4] ?? '';
+          if (event == 'RECONNECT') throw const Failure(Problem.transport,'Twitch 请求重新连接');
+          if (where?.toLowerCase() != channel) continue;
+          if (!joined && ['JOIN','USERSTATE','ROOMSTATE','PRIVMSG'].contains(event)) {
+            joined = true;
+            yield const ChatEvent(ChatKind.connected,'已连接');
+          }
+          final author = _firstLabel([tags['display-name'],match[1]!.split('!').first]);
+          if (event == 'CLEARMSG' && (tags['target-msg-id'] ?? '').isNotEmpty) {
+            yield ChatEvent(ChatKind.deletion,'',id:tags['target-msg-id']!);
+          } else if (event == 'PRIVMSG' && content.isNotEmpty) {
+            final bits = _number(tags['bits']);
+            final color = int.tryParse((tags['color'] ?? '').replaceFirst('#',''),radix:16);
+            final body = content.replaceFirst('\u0001ACTION ','').replaceAll('\u0001','');
+            yield ChatEvent(bits > 0 ? ChatKind.gift : ChatKind.text,body,author:author,
+              amount:bits, id:tags['id'] ?? '', color:color ?? 0xffffff);
+          } else if (event == 'USERNOTICE' && (tags['system-msg'] ?? '').isNotEmpty) {
+            yield ChatEvent(ChatKind.system,tags['system-msg']!,id:tags['id'] ?? '');
+          }
+        }
+      },
+    );
+  }
+}

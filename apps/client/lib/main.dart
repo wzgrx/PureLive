@@ -35,47 +35,12 @@ Future<void> main(List<String> args) async {
     await root.create(recursive: true);
     final store = RoomStore.open(root.path + '/rooms.db');
     final transport = WebTransport();
-    final huya = Huya(transport);
-    final bili = Bilibili(transport);
-    final playlists = PlaylistSource(
-      () => store.channels(store.preference('playlist') as String? ?? ''),
+    final sources = SourceRegistry(
+      transport, WebSockets(), const LocalHls(), HttpDate.parse,
+      channels: () => store.channels(store.preference('playlist') as String? ?? ''),
     );
     final catalog = Catalog(
-      [
-        ReplayArchive(transport),
-        bili,
-        Douyu(transport),
-        huya,
-        Douyin(transport),
-        Kuaishou(transport),
-        NeteaseCC(transport),
-        MissEvan(transport),
-        Showroom(transport),
-        Chzzk(transport),
-        Picarto(transport),
-        Soop(transport),
-        Kick(transport),
-        TwitCasting(transport),
-        AcFun(transport),
-        Xiaohongshu(transport),
-        Inke(transport),
-        Kilakila(transport),
-        WeiboLive(transport),
-        SeventeenLive(transport),
-        TikTokLive(transport),
-        YouTubeLive(transport),
-        SteamBroadcast(transport),
-        PandaLive(transport),
-        JdLive(transport),
-        KugouLive(transport),
-        SixRooms(transport),
-        LookLive(transport),
-        BaiduLive(transport),
-        Fc2Live(transport, WebSockets()),
-        Niconico(transport, WebSockets(), const LocalHls(), HttpDate.parse),
-        playlists,
-        const DirectSource(),
-      ],
+      sources.all,
       expand: (text) async {
         for (final link in shareLinks(text).take(3)) {
           final destination = await transport.expandedRoomLink(link);
@@ -96,11 +61,7 @@ Future<void> main(List<String> args) async {
         tv = false;
       }
     }
-    final chats = <String, LiveChat>{
-      'douyu': DouyuChat(WebSockets()),
-      huya.id: HuyaChat(huya, WebSockets()),
-      bili.id: BiliChat(bili, WebSockets()),
-    };
+    final chats = sources.chat;
     final archive = DiskArchive(
       Directory(root.path + '/recordings'),
       packager: Platform.isAndroid
@@ -148,8 +109,8 @@ Future<void> main(List<String> args) async {
       openFile: host.media,
       manageTv: (context) => host.tv(context, tv),
       transfer: host.transfer,
-      categories: bili.categories,
-      area: bili.area,
+      categories: sources.bili.categories,
+      area: sources.bili.area,
       wallpaper: host.background,
       pickWallpaper: host.chooseBackground,
     );

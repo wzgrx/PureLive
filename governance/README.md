@@ -112,3 +112,7 @@ Android 16 x86_64 独立手机模拟器从斗鱼进入小窗，系统回报 mode
 第四批接入京东直播、酷狗直播、六间房、LOOK 直播、百度直播、FC2 Live 和 Niconico。累计 31 个来源有部分实现。LOOK 使用 cryptography 处理请求，依赖解析和锁文件留在最终整合阶段。百度房间与回放入口不需要推荐列表的配置。未提供推荐配置时只在搜索页展示百度直播。
 
 FC2 和 Niconico 的播放、录制各持有一次连接引用，最后一个使用方退出后回收。Niconico 的 [HLS 转发器](../packages/adapters/lib/playlist_relay.dart)只监听本机回环地址，按资源路径分配临时 Cookie，拒绝外部重定向。Android 仅对该回环地址放行明文 HTTP，macOS 沙盒需允许创建监听端口。连接异常、延迟授权、并发录制、各平台真机兼容等都待集中验收。
+
+## 来源装配进度
+
+[来源注册表](../packages/providers/lib/registry.dart)统一装配 35 个基线来源、媒体直链及跨站回放。各站详情见[来源台账](sources.csv)。有代码入口只代表开发进度。YY 的桌面多线路、LiveMe 的访客请求配置、BIGO 的部分媒体封装、各站登录和多数弹幕均需继续补齐。Twitch 增加批量状态与只读 IRC，删除消息时同步移除缓冲中的内容。未做本批编译、联网或设备验收。

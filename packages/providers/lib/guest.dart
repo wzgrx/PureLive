@@ -116,8 +116,17 @@ abstract class _DirectorySite implements Source, StatusSource {
   Room? recognize(String input) {
     final text = input.trim();
     for (final uri in shareLinks(text)) {
-      final v = pathId(uri);
-      if (v != null && valid(v)) return stub(v);
+      if (uri.scheme != 'https' && uri.scheme != 'http') continue;
+      if (uri.hasPort || uri.hasFragment && id != 'jdlive' && uri.path.isEmpty) continue;
+      try {
+        final v = pathId(uri);
+        if (v != null && valid(v)) return stub(v);
+      } on FormatException {
+        // A malformed escape in one link must not swallow the next link.
+        continue;
+      } on ArgumentError {
+        continue;
+      }
     }
     return null;
   }

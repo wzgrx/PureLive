@@ -5,9 +5,9 @@ order,source_id,room_id_equality,visual_mode,play_owner,play_factory,play_ref,ch
 4,douyin,保持大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:200,D01,有工厂,apps/pure_live/lib/app/platforms.dart:295,78,packages/providers/douyin,待运行验证,Linux 热门进房出画，重开解析通过，分享和弹幕待验
 5,kuaishou,按源折叠大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:201,D01,有工厂,apps/pure_live/lib/app/platforms.dart:296,76,packages/providers/kuaishou,待运行验证,Linux 推荐流出画，独立房间访客响应不稳定，弹幕待接
 6,cc,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:202,无,有工厂,apps/pure_live/lib/app/platforms.dart:301,81,packages/providers/cc,有出入，优先补测,Linux 进房出画，清晰度和弹幕待验
-7,twitch,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:203,D01,有工厂,apps/pure_live/lib/app/platforms.dart:297,77,packages/providers/twitch,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
+7,twitch,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:203,D01,有工厂,apps/pure_live/lib/app/platforms.dart:297,77,packages/providers/lib/twitch.dart,开发中,访客目录、搜索、批量状态、HLS 与匿名 IRC，登录和更多画质待接，待集中验证
 8,soop,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:212,D01,有工厂,apps/pure_live/lib/app/platforms.dart:302,94,packages/providers/lib/global_channels.dart,开发中,公开直播线路与清晰度，登录和批量状态待接，待集中验证
-9,yy,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:221,D01,有工厂,apps/pure_live/lib/app/platforms.dart:303,104,packages/providers/yy,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
+9,yy,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:221,D01,有工厂,apps/pure_live/lib/app/platforms.dart:303,104,packages/providers/lib/yy.dart,开发中,短号与正式频道关联、房间搜索及移动端 HLS，桌面线路与弹幕待接，待集中验证
 10,acfun,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:222,D01,有工厂,apps/pure_live/lib/app/platforms.dart:304,43,packages/providers/lib/acfun.dart,开发中,临时访客会话与播放清单，待集中验证
 11,picarto,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:223,D01,有工厂,apps/pure_live/lib/app/platforms.dart:305,60,packages/providers/picarto,待运行验证,目录、房间和媒体前缀取样，实际播放和弹幕待验
 12,twitcasting,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:224,D01,有工厂,apps/pure_live/lib/app/platforms.dart:306,48,packages/providers/lib/global_channels.dart,开发中,访客房间与 HLS，待集中验证
@@ -20,10 +20,10 @@ order,source_id,room_id_equality,visual_mode,play_owner,play_factory,play_ref,ch
 19,showroom,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:235,D01,有工厂,apps/pure_live/lib/app/platforms.dart:312,35,packages/providers/showroom,待运行验证,目录、房间和媒体前缀取样，实际播放和弹幕待验
 20,chzzk,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:236,D01,有工厂,apps/pure_live/lib/app/platforms.dart:313,81,packages/providers/chzzk,待运行验证,目录、房间和媒体前缀取样，实际播放和弹幕待验
 21,kick,按源折叠大小写,常规,E03,需 kickApi,apps/pure_live/lib/app/platforms.dart:237,D01,有工厂,apps/pure_live/lib/app/platforms.dart:315,43,packages/providers/lib/global_channels.dart,开发中,访客目录与直播信息，待集中验证
-22,liveme,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:238,D01,未见注册,—,37,packages/providers/liveme,有出入，优先补测,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
+22,liveme,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:238,D01,未见注册,—,37,packages/providers/lib/liveme.dart,开发中,目录、关键词和链接，场次详情使用 LIVEME_WEB_SUFFIX，未配置时仅使用推荐页已有线路，待集中验证
 23,tiktok,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:239,D01,需 tiktokGuest,apps/pure_live/lib/app/platforms.dart:287,13,packages/providers/lib/web_channels.dart,开发中,账号或房间链接，暂不展示目录，待集中验证
 24,youtube,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:240,D01,有工厂,apps/pure_live/lib/app/platforms.dart:317,81,packages/providers/lib/more_channels.dart,开发中,公开页面 HLS，受限内容不播放，待集中验证
-25,bigo,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:241,D01,有工厂,apps/pure_live/lib/app/platforms.dart:319,35,packages/providers/bigo,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
+25,bigo,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:241,D01,有工厂,apps/pure_live/lib/app/platforms.dart:319,35,packages/providers/lib/bigo.dart,开发中,公开快照、房间状态、访客 HLS，特殊媒体封装待补，待集中验证
 26,pandalive,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:242,D01,有工厂,apps/pure_live/lib/app/platforms.dart:320,41,packages/providers/lib/more_channels.dart,开发中,公开免费场次和 HLS 清单，待集中验证
 27,fc2live,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:243,D01,有工厂,apps/pure_live/lib/app/platforms.dart:322,32,packages/providers/lib/control.dart,开发中,公开频道和控制连接，录制与播放器分开持有，待集中验证
 28,steambroadcast,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:244,D01,有工厂,apps/pure_live/lib/app/platforms.dart:323,51,packages/providers/lib/more_channels.dart,开发中,公开直播状态和 HLS 清单，待集中验证
