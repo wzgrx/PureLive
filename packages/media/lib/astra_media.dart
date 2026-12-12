@@ -7,7 +7,14 @@ import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
-class MpvDecoder implements Decoder {
+class MpvDecoder implements Decoder, Timeline {
+  @override
+  Future<({Duration position, Duration length})> readPosition() async =>
+      (position: player.state.position, length: player.state.duration);
+  @override
+  Future<void> seek(Duration target) => player.seek(target);
+  @override
+  Future<void> rate(double value) => player.setRate(value.clamp(.25, 4));
   static void initialize() => MediaKit.ensureInitialized();
 
   MpvDecoder({bool hardware = true}) {

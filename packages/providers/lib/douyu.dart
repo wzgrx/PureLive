@@ -238,7 +238,7 @@ class Douyu implements StatusSource, Source, VariantSource {
           uri,
           quality: levels[selected] ?? (selected == '0' ? '原画' : '自动'),
           label: routes[current] ?? current,
-          headers: _headers(canonical),
+          headers: {..._headers(canonical), 'Accept': '*/*'},
         ),
       ],
       levels: levels,

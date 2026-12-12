@@ -26,10 +26,15 @@ class _Playing extends State<_RoomScreen> {
   );
   Room get room => session.room ?? widget.initial;
   Timer? _hide;
+  bool dragging = false;
   final _cinemaFocus = FocusNode(debugLabel: 'Player canvas');
   void _armHide() {
     _hide?.cancel();
-    if (!mounted || !controls || locked || session.stage != Stage.playing)
+    if (!mounted ||
+        !controls ||
+        locked ||
+        dragging ||
+        session.stage != Stage.playing)
       return;
     _hide = Timer(const Duration(seconds: 4), () {
       if (!mounted || locked || session.stage != Stage.playing || !controls)
@@ -60,6 +65,16 @@ class _Playing extends State<_RoomScreen> {
       _reveal();
       return KeyEventResult.handled;
     }
+    if (seekable &&
+        _cinemaFocus.hasPrimaryFocus &&
+        (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
+            event.logicalKey == LogicalKeyboardKey.arrowRight)) {
+      _reveal();
+      timeline.currentState?.jump(
+        event.logicalKey == LogicalKeyboardKey.arrowLeft ? -10 : 10,
+      );
+      return KeyEventResult.handled;
+    }
     final wake = {
       LogicalKeyboardKey.enter,
       LogicalKeyboardKey.select,
@@ -87,6 +102,15 @@ class _Playing extends State<_RoomScreen> {
     return KeyEventResult.ignored;
   }
 
+  bool get seekable =>
+      room.id.source == 'replay' ||
+      (room.id.source == 'direct' &&
+          (room.link?.scheme == 'file' ||
+              RegExp(
+                r'\.(mp4|mov|mkv|webm|mp3|m4a)$',
+                caseSensitive: false,
+              ).hasMatch(room.link?.path ?? '')));
+  final timeline = GlobalKey<_TimelineControlsState>();
   bool full = false, locked = false, controls = true, leaving = false;
   late bool chat = widget.s.library.preference('localOverlay') != false;
   double volume = 100;
@@ -205,10 +229,35 @@ class _Playing extends State<_RoomScreen> {
 
   Future<void> switchTo(Room next) async {
     if (!mounted || next.id == room.id) return;
+    if (next.id.source != 'replay') liveParent = null;
     conversation.close();
     conversation = _newConversation();
     special = false;
     await session.enter(next);
+  }
+
+  Room? liveParent;
+  bool get canReplay =>
+      (widget.s.catalog.lookup('replay', Capability.replay) as ReplayDirectory)
+          .sites
+          .contains(room.id.source);
+  Future<void> archives() async {
+    final creator = liveParent ?? room;
+    final selection = await Navigator.push<Room>(
+      context,
+      MaterialPageRoute(builder: (_) => _Archives(widget.s, creator: creator)),
+    );
+    if (!mounted || selection == null) return;
+    liveParent = creator;
+    await switchTo(selection);
+  }
+
+  Future<void> toLive() async {
+    final original = liveParent;
+    if (original != null) {
+      liveParent = null;
+      await switchTo(original);
+    }
   }
 
   void follow() {
@@ -422,7 +471,24 @@ class _Playing extends State<_RoomScreen> {
                         details();
                       },
                     ),
-                    _RecordAction(widget.s, session, row: true),
+                    if (canReplay || liveParent != null)
+                      ListTile(
+                        leading: const Icon(Icons.video_library_outlined),
+                        title: const Text('直播回放'),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          archives();
+                        },
+                      ),
+                    if (liveParent != null)
+                      ListTile(
+                        title: const Text('返回直播'),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          toLive();
+                        },
+                      ),
+                    if (!seekable) _RecordAction(widget.s, session, row: true),
                     ListTile(
                       leading: IconButton(
                         tooltip: muted ? '取消静音' : '静音',
@@ -570,6 +636,23 @@ class _Playing extends State<_RoomScreen> {
               }
             },
             onDoubleTap: locked ? null : session.toggle,
+            onHorizontalDragStart: !seekable || locked
+                ? null
+                : (_) {
+                    _reveal();
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) timeline.currentState?.start();
+                    });
+                  },
+            onHorizontalDragUpdate: !seekable || locked
+                ? null
+                : (event) => timeline.currentState?.slide(event.delta.dx),
+            onHorizontalDragEnd: !seekable || locked
+                ? null
+                : (_) => timeline.currentState?.finish(),
+            onHorizontalDragCancel: !seekable || locked
+                ? null
+                : () => timeline.currentState?.cancel(),
           ),
           if (connecting)
             Center(
@@ -656,7 +739,16 @@ class _Playing extends State<_RoomScreen> {
                       onPressed: () => setState(() => locked = true),
                       icon: const Icon(Icons.lock_open),
                     ),
-                  if (!cinema || MediaQuery.sizeOf(context).width >= 340)
+                  if (liveParent != null)
+                    TextButton(
+                      onPressed: toLive,
+                      child: const Text(
+                        '返回直播',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    )
+                  else if (!seekable &&
+                      (!cinema || MediaQuery.sizeOf(context).width >= 340))
                     _RecordAction(widget.s, session),
                   IconButton(
                     color: Colors.white,
@@ -673,12 +765,35 @@ class _Playing extends State<_RoomScreen> {
                 ],
               ),
             ),
-            if (!connecting && session.stage != Stage.failed)
+            if (!seekable && !connecting && session.stage != Stage.failed)
               Align(
                 alignment: Alignment.bottomCenter,
                 child: SizedBox(height: 56, child: bar(cinema)),
               ),
           ],
+          if (seekable &&
+              player is Timeline &&
+              !connecting &&
+              session.stage != Stage.failed)
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: Offstage(
+                offstage: !controls || locked,
+                child: _TimelineControls(
+                  key: timeline,
+                  decoder: player as Timeline,
+                  id: room.id,
+                  library: widget.s.library,
+                  paused: session.stage == Stage.paused,
+                  full: cinema,
+                  onDrag: (v) {
+                    dragging = v;
+                    _armHide();
+                  },
+                  onAction: menu,
+                ),
+              ),
+            ),
           if (locked)
             Align(
               alignment: Alignment.centerRight,
@@ -931,6 +1046,12 @@ class _Playing extends State<_RoomScreen> {
                     ],
                   ),
                   actions: [
+                    if (canReplay || liveParent != null)
+                      IconButton(
+                        onPressed: archives,
+                        tooltip: '直播回放',
+                        icon: const Icon(Icons.video_library_outlined),
+                      ),
                     IconButton(
                       tooltip: '备注与关联直播间',
                       icon: const Icon(Icons.hub_outlined),

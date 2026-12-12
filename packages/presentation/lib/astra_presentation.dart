@@ -10,6 +10,8 @@ import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 part 'src/flight.dart';
 part 'src/wall.dart';
 part 'src/record.dart';
+part 'src/timeline.dart';
+part 'src/archives.dart';
 part 'src/room_details.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
@@ -251,6 +253,10 @@ class _ClientState extends State<PureClient> {
       );
       return;
     }
+    if (i == 8) {
+      archives();
+      return;
+    }
     if (i == 7) {
       navigator.currentState!.push(
         MaterialPageRoute<void>(builder: (_) => _Wall(s)),
@@ -262,6 +268,13 @@ class _ClientState extends State<PureClient> {
       return;
     }
     setState(() => tab = i);
+  }
+
+  Future<void> archives() async {
+    final result = await navigator.currentState!.push<Room>(
+      MaterialPageRoute(builder: (_) => _Archives(s)),
+    );
+    if (result != null && mounted) await open(result);
   }
 
   Future<void> search() async {
@@ -308,6 +321,7 @@ class _ClientState extends State<PureClient> {
           ),
           for (final row in [
             (Icons.search, '搜索或粘贴链接', 4),
+            (Icons.video_library_outlined, '直播回放', 8),
             (Icons.history, '观看历史', 5),
             (Icons.settings_outlined, '设置', 6),
           ])
@@ -680,6 +694,7 @@ class _ClientState extends State<PureClient> {
                                         (Icons.history, '历史'),
                                         (Icons.settings, '设置'),
                                         (Icons.view_quilt_outlined, '多画面'),
+                                        (Icons.video_library_outlined, '直播回放'),
                                       ].indexed)
                                         _TvRow(
                                           e.$2.$2,

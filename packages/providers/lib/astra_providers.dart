@@ -12,6 +12,8 @@ part 'huya_chat.dart';
 part 'douyu_chat.dart';
 part 'chat.dart';
 part 'guest.dart';
+part 'replay.dart';
+part 'douyu_video.dart';
 part 'cn_streams.dart';
 part 'international.dart';
 

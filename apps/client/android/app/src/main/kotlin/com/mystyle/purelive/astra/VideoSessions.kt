@@ -15,7 +15,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -29,6 +31,12 @@ import io.flutter.view.TextureRegistry
 internal class VideoSessions(private val context: Context, private val engine: FlutterEngine) {
     private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/media")
     private val sessions = mutableMapOf<Long, Output>()
+    // Share connections but keep request headers scoped to a single output.
+    private val mediaHttp = OkHttpClient.Builder()
+        .connectTimeout(9500, TimeUnit.MILLISECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .followSslRedirects(false)
+        .build()
 
     init { channel.setMethodCallHandler(::handle) }
 
@@ -55,6 +63,16 @@ internal class VideoSessions(private val context: Context, private val engine: F
             }
             when (call.method) {
                 "open" -> target.open(call)
+                "position" -> {
+                    result.success(listOf(target.player.currentPosition.coerceAtLeast(0L), target.player.duration.coerceAtLeast(0L)))
+                    return
+                }
+                "seek" -> {
+                    check(target.player.isCurrentMediaItemSeekable)
+                    val ms = call.argument<Number>("ms")!!.toLong()
+                    target.player.seekTo(ms.coerceIn(0L, target.player.duration.coerceAtLeast(0L)))
+                }
+                "rate" -> target.player.setPlaybackSpeed(call.argument<Number>("speed")!!.toFloat().coerceIn(.25f, 4f))
                 "pause" -> target.player.playWhenReady = call.argument<Boolean>("paused") != true
                 "volume" -> target.setVolume(call.argument<Number>("value")!!.toDouble())
                 "close" -> sessions.remove(id)?.close()
@@ -70,8 +88,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
         private val texture: TextureRegistry.SurfaceProducer,
         hardware: Boolean
     ) : Player.Listener, TextureRegistry.SurfaceProducer.Callback {
-        private val http = DefaultHttpDataSource.Factory()
-            .setConnectTimeoutMs(9500).setReadTimeoutMs(15000)
+        private val http = OkHttpDataSource.Factory(mediaHttp)
         val player: ExoPlayer
         private var ended = false
         private var first = false
@@ -211,5 +228,6 @@ internal class VideoSessions(private val context: Context, private val engine: F
         channel.setMethodCallHandler(null)
         sessions.values.forEach { it.close() }
         sessions.clear()
+        mediaHttp.connectionPool.evictAll()
     }
 }

@@ -225,6 +225,17 @@ abstract interface class Library {
 }
 
 /// One decoder per attempt. Opening a file is not evidence of a visible frame.
+abstract interface class ReplayDirectory {
+  Set<String> get sites;
+  Future<List<Room>> archives(Room room, int page);
+}
+
+abstract interface class Timeline {
+  Future<({Duration position, Duration length})> readPosition();
+  Future<void> seek(Duration target);
+  Future<void> rate(double value);
+}
+
 abstract interface class Decoder {
   Future<void> open(Line line);
   Future<void> get rendered;

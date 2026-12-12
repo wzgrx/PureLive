@@ -6,7 +6,38 @@ import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder {
+final class AndroidDecoder implements Decoder, Timeline {
+  @override
+  Future<({Duration position, Duration length})> readPosition() async {
+    if (_closed || _texture == null)
+      return (position: Duration.zero, length: Duration.zero);
+    final pair = await _port.invokeListMethod<int>('position', {
+      'id': _texture,
+    });
+    return (
+      position: Duration(milliseconds: pair?.first ?? 0),
+      length: Duration(milliseconds: pair?.last ?? 0),
+    );
+  }
+
+  @override
+  Future<void> seek(Duration target) async {
+    if (!_closed && _texture != null)
+      await _port.invokeMethod<void>('seek', {
+        'id': _texture,
+        'ms': target.inMilliseconds,
+      });
+  }
+
+  @override
+  Future<void> rate(double value) async {
+    if (!_closed && _texture != null)
+      await _port.invokeMethod<void>('rate', {
+        'id': _texture,
+        'speed': value.clamp(.25, 4),
+      });
+  }
+
   AndroidDecoder({required this.hardware});
   final bool hardware;
   static const _port = MethodChannel('astra/media');

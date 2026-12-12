@@ -39,6 +39,7 @@ Future<void> main(List<String> args) async {
     );
     final catalog = Catalog(
       [
+        ReplayArchive(transport),
         bili,
         Douyu(transport),
         huya,
