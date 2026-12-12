@@ -65,7 +65,7 @@
 64,https://github.com/wzgrx/PureLive/pull/64,合入,[A16.3] 桌面遮挡播放与鼠标操作（5.4.17）,综合改动,0,0,0,0,2026-10-25T23:41:09Z,待对照
 65,https://github.com/wzgrx/PureLive/issues/65,closed,[需求] 导航栏设置和快捷键,手机与平板导航,2,0,0,0,2026-10-27T03:57:58Z,待对照
 66,https://github.com/wzgrx/PureLive/pull/66,合入,[V03.8] 历史问题复核、稳定工具链升级与5.4.18修复,综合改动,0,0,0,0,2026-10-27T03:52:40Z,待对照
-68,https://github.com/wzgrx/PureLive/issues/68,closed,[需求] 建议：请考虑，新增“已关播”或“播放失败”的情况下，自动换下一个正在开播的直播间的功能,定时与换台,4,1,0,0,2026-10-28T14:46:27Z,待对照
+68,https://github.com/wzgrx/PureLive/issues/68,closed,[需求] 建议：请考虑，新增“已关播”或“播放失败”的情况下，自动换下一个正在开播的直播间的功能,定时与换台,4,1,0,0,2026-10-28T14:46:27Z,AutoAdvance 在单间和多画面按关注在播状态选台，保留焦点与音量，等待实测
 69,https://github.com/wzgrx/PureLive/issues/69,closed,[问题] TV端，IPTV设置页顶部“播放列表、频道、节目单”栏显示不全,IPTV 与节目,1,0,0,0,2026-10-28T11:47:35Z,电视顶栏在 1280×720 完整显示列表、频道、节目数量，原机待核对
 70,https://github.com/wzgrx/PureLive/issues/70,closed,[问题] TV端，设置-关于-在线更新页风格不统一，并且检测结果不稳定,TV 焦点与返回,3,0,0,0,2026-10-28T12:23:57Z,待对照
 71,https://github.com/wzgrx/PureLive/issues/71,closed,[需求] TV端，备份文件上的“…”按钮无法点击,备份与同步,2,0,0,0,2026-10-28T11:47:38Z,待对照
@@ -112,7 +112,7 @@
 112,https://github.com/wzgrx/PureLive/issues/112,closed,TV全屏播放：房间列表主播名字体加粗、长标题滚动显示，控制栏字体同步加粗,TV 排版,4,0,0,0,2026-10-31T08:54:28Z,待对照
 113,https://github.com/wzgrx/PureLive/pull/113,合入,[Y01.33] 同步 5.4.22 更新文件与验证记录,版本发布与文档,1,0,0,0,2026-10-30T03:50:21Z,历史资料
 114,https://github.com/wzgrx/PureLive/pull/114,合入,"fix: recover stalled playback, restore video and preserve pause (5.4.23)",综合改动,0,0,0,0,2026-10-30T07:22:39Z,待对照
-115,https://github.com/wzgrx/PureLive/issues/115,closed,[问题] 关于“自动跳转直播间”功能的后续反馈和建议,定时与换台,3,1,0,0,2026-10-31T05:04:26Z,待对照
+115,https://github.com/wzgrx/PureLive/issues/115,closed,[问题] 关于“自动跳转直播间”功能的后续反馈和建议,定时与换台,3,1,0,0,2026-10-31T05:04:26Z,常规恢复耗尽后重取当前场次两次，原主播恢复或手动选择会取消候选，弱网待验
 116,https://github.com/wzgrx/PureLive/pull/116,合入,chore: publish verified 5.4.23 update feeds and recovery evidence,版本发布与文档,1,0,0,0,2026-10-30T07:22:47Z,历史资料
 117,https://github.com/wzgrx/PureLive/pull/117,合入,[G02.12] Deliver all nine requests together in Pure Live 5.4.24,综合改动,0,0,0,0,2026-10-30T18:23:44Z,待对照
 118,https://github.com/wzgrx/PureLive/pull/118,合入,[G02.12] Sync verified 5.4.24 feeds and nine-feature release evidence,版本发布与文档,0,0,0,0,2026-10-30T18:13:46Z,历史资料
@@ -223,7 +223,7 @@
 223,https://github.com/wzgrx/PureLive/issues/223,closed,[需求] 假如有时间，请考虑在TV端软件，新增“多画面”功能,多画面,5,1,0,0,2026-12-03T08:09:58Z,待对照
 224,https://github.com/wzgrx/PureLive/issues/224,closed,[需求] 斗鱼平台支持 批量更新,批量状态,2,0,0,0,2026-11-26T08:30:50Z,斗鱼批量接口缺少录播标记的记录保留待查，样本单间补查 4/4
 225,https://github.com/wzgrx/PureLive/issues/225,closed,[需求] 请考虑，在各端软件，新增“定时打开”功能,定时与换台,5,2,0,0,2026-12-03T09:45:10Z,待对照
-226,https://github.com/wzgrx/PureLive/issues/226,closed,[需求] 请考虑，在各端软件，创新性优化“房间列表”功能,定时与换台,11,5,0,0,2026-12-11T09:11:53Z,待对照
+226,https://github.com/wzgrx/PureLive/issues/226,closed,[需求] 请考虑，在各端软件，创新性优化“房间列表”功能,定时与换台,11,5,0,0,2026-12-11T09:11:53Z,独立轮播列表、关注与历史批量导入，链接添加、分区与热门卡片加入，顺序与随机间隔待验
 227,https://github.com/wzgrx/PureLive/issues/227,closed,[需求] 多画面下的录屏按钮,录制,2,0,0,0,2026-12-02T19:17:20Z,多画面画格菜单提供独立录制开关，横屏可用，设备组合待验
 228,https://github.com/wzgrx/PureLive/issues/228,closed,[需求] bilibili 免登陆 获取 蓝光以上流,编码与线路,2,0,0,0,2026-12-02T19:17:25Z,待对照
 229,https://github.com/wzgrx/PureLive/issues/229,closed,[需求] 请考虑进一步完善TikTok Live的各项细节功能,直播平台,6,1,0,0,2026-12-11T00:10:03Z,待对照
@@ -231,7 +231,7 @@
 231,https://github.com/wzgrx/PureLive/issues/231,closed,[需求] 希望增加批量添加标签功能及延伸功能。,关注与资料,2,0,0,0,2026-12-02T19:17:42Z,批量标签和单间标签已接入，资料备份可往返
 232,https://github.com/wzgrx/PureLive/issues/232,closed,[需求] 希望增加一个备注直播间的功能,关注与资料,2,0,0,0,2026-12-02T19:17:46Z,房间备注保存、清空、合并保护已有资料，已验证往返
 233,https://github.com/wzgrx/PureLive/issues/233,closed,[需求] 考虑新增关联直播间功能,关注与资料,2,0,0,0,2026-12-02T19:17:51Z,支持从链接、关注和历史关联，双向关系已验证
-234,https://github.com/wzgrx/PureLive/issues/234,closed,[需求] 关于“关注列表自动换台”功能的优化方案建议,定时与换台,10,2,0,0,2026-12-11T00:36:02Z,待对照
+234,https://github.com/wzgrx/PureLive/issues/234,closed,[需求] 关于“关注列表自动换台”功能的优化方案建议,定时与换台,10,2,0,0,2026-12-11T00:36:02Z,备用来源仅在关注已查完才请求，支持列表、热门或关注分区，待验
 235,https://github.com/wzgrx/PureLive/pull/235,合入,[D04.2] 弹幕高峰卡顿：大帧解码移出界面线程（B站/斗鱼/抖音/虎牙）,弹幕表现,1,0,0,0,2026-11-26T14:53:03Z,待对照
 236,https://github.com/wzgrx/PureLive/issues/236,closed,[需求],关注与资料,3,1,0,0,2026-12-03T07:36:21Z,待对照
 237,https://github.com/wzgrx/PureLive/issues/237,closed,[问题] windows多画面模式，多屏连动，经常使用不超过1小时就会闪退。,多画面,1,0,0,0,2026-11-26T08:31:05Z,待对照
@@ -282,7 +282,7 @@
 282,https://github.com/wzgrx/PureLive/issues/282,closed,[需求] 新增调整关注页卡片大小,关注与资料,3,0,0,0,2026-12-02T19:19:13Z,待对照
 283,https://github.com/wzgrx/PureLive/pull/283,合入,[X02.1] 修复 KDE Wayland 下标题栏重复与点击位置偏移,桌面交互,0,0,0,0,2026-11-30T20:16:57Z,待对照
 284,https://github.com/wzgrx/PureLive/issues/284,closed,[需求] 直播回访,回放与视频,3,0,0,0,2026-12-02T19:19:17Z,待对照
-285,https://github.com/wzgrx/PureLive/issues/285,closed,[问题] 请修复并考虑优化“关注列表自动换台”功能,定时与换台,6,3,0,0,2026-12-02T14:05:15Z,待对照
+285,https://github.com/wzgrx/PureLive/issues/285,closed,[问题] 请修复并考虑优化“关注列表自动换台”功能,定时与换台,6,3,0,0,2026-12-02T14:05:15Z,失败后重查原房间、逐个确认候选，候选无响应时不切换，断网恢复与盒子待验
 286,https://github.com/wzgrx/PureLive/pull/286,合入,[V02.95] Upgrade dependencies and integrate eight reviewed contributions,综合改动,0,0,0,0,2026-11-30T21:05:12Z,待对照
 287,https://github.com/wzgrx/PureLive/pull/287,合入,[V02.96] 虎牙: 按播放 URL 判断编码，同 CDN 的 AVC/HEVC 拆成两条线,编码与线路,1,0,1,1,2026-12-02T07:55:50Z,待对照
 288,https://github.com/wzgrx/PureLive/pull/288,合入,[V02.95] Bilibili: 蓝光及以上走 play-gateway，并标记免登录档位,编码与线路,1,0,1,2,2026-12-02T07:55:47Z,待对照

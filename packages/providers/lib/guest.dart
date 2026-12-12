@@ -214,8 +214,14 @@ abstract class _DirectorySite implements Source, StatusSource {
   Future<Map<RoomId, Room>> statusBatch(List<Room> rooms) async => {};
   @override
   Future<Room> status(Room room) async {
+    // Never use the recommendation card as proof that a fallback is live.
+    _fresh.remove(room.id);
     try {
-      return (await resolve(room)).room;
+      final resolved = await resolve(room);
+      if (resolved.lines.every((line) => line.lease == null) && resolved.levels.isEmpty) {
+        remember(resolved.room,resolved.lines);
+      }
+      return resolved.room;
     } on Failure catch (e) {
       if (e.kind != Problem.offline) rethrow;
       return Room.read(

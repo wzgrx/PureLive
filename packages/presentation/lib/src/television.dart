@@ -398,6 +398,12 @@ class _TvSettingsState extends State<_TvSettings> {
           ),
           toggle('mirror', '默认水平镜像', false),
           toggle('detailedLines', '显示详细线路信息', false),
+          _TvRow('自动换台与轮播',() async {
+            await _autoSettings(context,s);
+            if (mounted) changed();
+          },icon:Icons.switch_video_outlined),
+          _TvRow('弹幕屏蔽',() => Navigator.push(context,MaterialPageRoute<void>(
+            builder:(_) => _Shield(store))),icon:Icons.shield_outlined),
         ];
       case 3:
         return [

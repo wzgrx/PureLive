@@ -21,6 +21,7 @@ part 'src/directory.dart';
 part 'src/areas.dart';
 part 'src/shield.dart';
 part 'src/marks.dart';
+part 'src/auto_settings.dart';
 part 'src/history.dart';
 
 class Services {
@@ -479,6 +480,13 @@ class _ClientState extends State<PureClient> {
           subtitle:const Text('关键词、用户和相似弹幕'),
           trailing:const Icon(Icons.chevron_right),
           onTap:() => Navigator.push(ctx,MaterialPageRoute<void>(builder:(_) => _Shield(store))),
+        ),
+        ListTile(
+          leading:const Icon(Icons.switch_video_outlined),
+          title:const Text('自动换台与轮播'),
+          subtitle:const Text('关注列表、备用来源和轮播顺序'),
+          trailing:const Icon(Icons.chevron_right),
+          onTap:() => _autoSettings(ctx,s),
         ),
         flag('detailedLines', '显示详细线路信息', Icons.route),
         flag('showElapsed', '关注卡片显示已播时长', Icons.timer_outlined),

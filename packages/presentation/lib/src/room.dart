@@ -30,7 +30,82 @@ class _Playing extends State<_RoomScreen> {
     revision.value++;
   }
 
-  late final session = WatchSession(
+  late final AutoAdvance _advance = AutoAdvance(widget.s.catalog,widget.s.library,
+    canMove:() => mounted && !leaving && _rotation == null && !floating &&
+        ModalRoute.of(context)?.isCurrent == true,
+    occupied:(candidate) => candidate.id == room.id,
+    replace:(candidate) {
+      if (!mounted) return;
+      notice(context,'自动换台至 ' + candidate.name);
+      unawaited(switchTo(candidate,automatic:true));
+    },
+    exhausted:() { if (mounted) notice(context,'本轮没有确认到其他在播房间'); },
+  );
+  Timer? _rotation;
+  final _shuffle = math.Random();
+  final _round = <RoomId>{};
+
+  void _rotate() {
+    if (!mounted || leaving || locked || floating || ModalRoute.of(context)?.isCurrent != true ||
+        session.stage == Stage.paused || session.stage == Stage.resolving ||
+        session.stage == Stage.buffering || room.id.source == 'replay') return;
+    final candidates = RoomQueue(widget.s.library).read();
+    if (candidates.isEmpty) {
+      _rotation?.cancel();
+      setState(() => _rotation = null);
+      notice(context,'轮播列表已清空');
+      return;
+    }
+    final available = candidates.where((r) => r.id != room.id).toList();
+    if (available.isEmpty) return;
+    Room next;
+    if (widget.s.library.preference('roomRotationOrder') == 'shuffled') {
+      _round.add(room.id);
+      if (available.every((r) => _round.contains(r.id))) _round.clear();
+      available.removeWhere((r) => _round.contains(r.id));
+      next = available[_shuffle.nextInt(available.length)];
+    } else {
+      final i = candidates.indexWhere((r) => r.id == room.id);
+      next = candidates[(i + 1) % candidates.length];
+    }
+    _round.add(next.id);
+    unawaited(switchTo(next));
+  }
+
+  void _toggleRotation() {
+    if (_rotation != null) {
+      _rotation!.cancel();
+      setState(() => _rotation = null);
+      _advance.observe(session);
+      return;
+    }
+    final queue = RoomQueue(widget.s.library).read();
+    if (queue.isEmpty) { notice(context,'请先在自动换台设置中添加轮播房间'); return; }
+    final seconds = preferenceRules['roomRotationSeconds']!
+        .normalize(widget.s.library.preference('roomRotationSeconds')) as int;
+    _advance.reset();
+    _round.clear();
+    setState(() => _rotation = Timer.periodic(Duration(seconds:seconds),(_) => _rotate()));
+    if (!queue.any((v) => v.id == room.id)) unawaited(switchTo(queue.first));
+  }
+
+  Future<void> _switchSettings() async {
+    final rotating = _rotation != null;
+    _rotation?.cancel();
+    _rotation = null;
+    _advance.reset();
+    await _autoSettings(context,widget.s);
+    if (!mounted) return;
+    if (rotating) _toggleRotation();
+    _advance.observe(session);
+  }
+
+  Future<void> _retry() {
+    _advance.reset();
+    return session.retry();
+  }
+
+  late final WatchSession session = WatchSession(
     widget.s.catalog,
     widget.s.library,
     widget.s.player,
@@ -39,6 +114,7 @@ class _Playing extends State<_RoomScreen> {
         setState(() {});
         _updateWindow();
         scheduleMicrotask(bindChat);
+        _advance.observe(session);
         _armHide();
       }
     },
@@ -80,7 +156,10 @@ class _Playing extends State<_RoomScreen> {
         session.stage == Stage.playing) {
       session.toggle();
     }
-    if (mode == WindowMode.normal && !locked) _reveal();
+    if (mode == WindowMode.normal && !locked) {
+      _reveal();
+      _advance.observe(session);
+    }
   }
 
   bool dragging = false;
@@ -219,6 +298,8 @@ class _Playing extends State<_RoomScreen> {
 
   @override
   void dispose() {
+    _rotation?.cancel();
+    _advance.dispose();
     _windowEvents?.cancel();
     widget.s.window.active(this, on: false, auto: false, awake: false);
     FocusManager.instance.removeListener(_armHide);
@@ -300,8 +381,9 @@ class _Playing extends State<_RoomScreen> {
     await switchTo(next);
   }
 
-  Future<void> switchTo(Room next) async {
+  Future<void> switchTo(Room next,{bool automatic = false}) async {
     if (!mounted || next.id == room.id) return;
+    if (!automatic) _advance.reset();
     if (next.id.source != 'replay') liveParent = null;
     conversation.close();
     _flight = GlobalKey<_FlightCanvasState>();
@@ -378,7 +460,7 @@ class _Playing extends State<_RoomScreen> {
         return;
       case RoomAction.refresh:
       case RoomAction.retry:
-        await session.retry();
+        await _retry();
         return;
       case RoomAction.full:
         setState(() => full = !full);
@@ -620,6 +702,18 @@ class _Playing extends State<_RoomScreen> {
                           widget.s.library.setPreference('overlaySpeed', v),
                     ),
                   ] else ...[
+                    if (RoomQueue.eligible(room)) ...[
+                      ListTile(leading:const Icon(Icons.switch_video_outlined),
+                        title:const Text('自动换台与轮播'),onTap:() {
+                          Navigator.pop(ctx);
+                          _switchSettings();
+                        }),
+                      ListTile(leading:Icon(_rotation == null ? Icons.playlist_play : Icons.stop_circle_outlined),
+                        title:Text(_rotation == null ? '开始轮播' : '结束轮播'),onTap:() {
+                          Navigator.pop(ctx);
+                          _toggleRotation();
+                        }),
+                    ],
                     ListTile(
                       leading: const Icon(Icons.hub_outlined),
                       title: const Text('备注与关联直播间'),
@@ -723,6 +817,7 @@ class _Playing extends State<_RoomScreen> {
             },
           ),
         );
+        if (mounted) _advance.observe(session);
         return;
       default:
         return;
@@ -864,7 +959,7 @@ class _Playing extends State<_RoomScreen> {
                     Wrap(
                       children: [
                         TextButton(
-                          onPressed: session.retry,
+                          onPressed: _retry,
                           child: const Text('重试'),
                         ),
                         if (session.info != null)

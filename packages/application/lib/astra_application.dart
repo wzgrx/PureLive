@@ -9,6 +9,7 @@ export 'src/recorder.dart';
 export 'src/conversation.dart';
 export 'src/chat_filter.dart';
 export 'src/marks.dart';
+export 'src/automatic.dart';
 
 final class Catalog {
   Catalog(Iterable<Source> providers, {this.expand}) {

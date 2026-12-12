@@ -486,5 +486,43 @@
         "final message = _flight.currentState?.messageAt"
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.auto_switch_live_follows",
+      "setting.auto_switch_probe_all",
+      "setting.auto_switch_candidate_limit",
+      "setting.auto_switch_fallback",
+      "ui.room.rotation",
+      "ui.room.rotation-list"
+    ],
+    "note": "候选按次复核，故障切换与定时轮播独立。暂停恢复、断网、候选与遥控器待实测。",
+    "links": [
+      [
+        "换台策略",
+        "packages/application/lib/src/automatic.dart",
+        "final class AutoAdvance {"
+      ],
+      [
+        "轮播设置",
+        "packages/presentation/lib/src/auto_settings.dart",
+        "class _AutoSettingsState extends"
+      ],
+      [
+        "列表管理",
+        "packages/presentation/lib/src/auto_settings.dart",
+        "class _QueueState extends"
+      ],
+      [
+        "单间轮播",
+        "packages/presentation/lib/src/room.dart",
+        "void _toggleRotation()"
+      ],
+      [
+        "多画面接替",
+        "packages/presentation/lib/src/wall.dart",
+        "AutoAdvance _makeAdvance("
+      ]
+    ]
   }
 ]

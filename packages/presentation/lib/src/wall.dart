@@ -10,10 +10,53 @@ class _Wall extends StatefulWidget {
 class _WallState extends State<_Wall> {
   Services get s => widget.services;
   Library get store => s.library;
-  late final mixer = Mixer(s.catalog, store, s.player, () {
+  final _advances = <String,AutoAdvance>{};
+
+  AutoAdvance _makeAdvance(String identity) {
+    var key = identity;
+    late final AutoAdvance advance;
+    advance = AutoAdvance(s.catalog,store,
+      canMove:() => mounted && ModalRoute.of(context)?.isCurrent == true &&
+          visible.contains(key) && !(rotating && slotsToRotate.contains(selection.slots.indexOf(key))),
+      occupied:(room) => selection.slots.contains(room.id.key),
+      replace:(room) {
+        if (!mounted || selection.slots.contains(room.id.key)) return;
+        final index = selection.slots.indexOf(key);
+        if (index < 0 || index >= selection.count) return;
+        if (_advances[key] != advance) return;
+        _advances.remove(key);
+        final previous = key;
+        key = room.id.key;
+        rooms[key] = room;
+        mixer.setLevel(key,mixer.level(previous));
+        _advances[key] = advance;
+        final slots = [...selection.slots]..[index] = key;
+        // Do not move focus or transfer the current audio owner.
+        setState(() => selection = selection.copy(slots:slots));
+        sync();
+      },
+      exhausted:() { if (mounted) notice(context,'本格没有可接替的在播房间'); },
+    );
+    return advance;
+  }
+
+  void _observe() {
+    final keys = visible.toSet();
+    for (final key in _advances.keys.where((k) => !keys.contains(k)).toList()) {
+      _advances.remove(key)?.dispose();
+    }
+    for (final key in keys) {
+      final session = mixer[key];
+      if (session == null) continue;
+      _advances.putIfAbsent(key,() => _makeAdvance(key)).observe(session);
+    }
+  }
+
+  late final Mixer mixer = Mixer(s.catalog, store, s.player, () {
     if (mounted) {
       setState(() {});
       updateScreen();
+      _observe();
     }
   }, software: s.software);
   void updateScreen() => s.window.active(
@@ -58,6 +101,7 @@ class _WallState extends State<_Wall> {
   void initState() {
     super.initState();
     group('关注', store.favorites);
+    group('轮播列表', RoomQueue(store).read());
     group('历史记录', store.history);
     group('热门', []);
     group('网络电视', s.guide.channels);
@@ -79,11 +123,14 @@ class _WallState extends State<_Wall> {
     rotation?.cancel();
     focus.dispose();
     s.window.active(this, on: false, auto: false, awake: false);
+    for (final advance in _advances.values) { advance.dispose(); }
+    _advances.clear();
     unawaited(mixer.dispose());
     super.dispose();
   }
 
   void sync() {
+    _observe();
     updateScreen();
     final audio = selection.sound;
     unawaited(
@@ -169,6 +216,8 @@ class _WallState extends State<_Wall> {
         group(name, s.guide.channels);
       } else if (name == '历史记录') {
         group(name, store.history);
+      } else if (name == '轮播列表') {
+        group(name,RoomQueue(store).read());
       } else if (name == '关注') {
         group(name, store.favorites);
       }
@@ -227,9 +276,12 @@ class _WallState extends State<_Wall> {
           .where((id) => rooms[id]?.status != Broadcast.offline)
           .toList();
       if (candidates.isEmpty) return;
+      if (store.preference('roomRotationOrder') == 'shuffled') candidates.shuffle();
       var next = selection;
       for (final slot in slotsToRotate) {
         if (slot >= selection.count) continue;
+        final current = selection.slots[slot];
+        if (current != null && mixer[current]?.stage == Stage.paused) continue;
         final start =
             lastIndex[slot] ?? candidates.indexOf(selection.slots[slot] ?? '');
         for (var i = 1; i <= candidates.length; i++) {
@@ -303,6 +355,7 @@ class _WallState extends State<_Wall> {
                     title: const Text('重新连接'),
                     onTap: () {
                       Navigator.pop(ctx);
+                      _advances[id]?.reset();
                       unawaited(session.retry());
                     },
                   ),
@@ -375,8 +428,21 @@ class _WallState extends State<_Wall> {
                     },
                   ),
                 ),
+                ListTile(
+                  title:const Text('播放失败自动换台'),
+                  subtitle:const Text('仅替换故障格子，保留声音与焦点'),
+                  onTap:() async {
+                    Navigator.pop(ctx);
+                    for (final control in _advances.values) { control.reset(); }
+                    await _autoSettings(context,s);
+                    if (!mounted) return;
+                    group('轮播列表',RoomQueue(store).read());
+                    _observe();
+                    setState(() {});
+                  },
+                ),
                 SwitchListTile(
-                  title: const Text('自动换台'),
+                  title: const Text('定时轮播'),
                   subtitle: Text('使用当前来源 · ' + currentGroup),
                   value: rotating,
                   onChanged: (v) => edit(() {
@@ -427,7 +493,7 @@ class _WallState extends State<_Wall> {
         },
       ),
     );
-    if (mounted) wake();
+    if (mounted) { wake(); _observe(); }
   }
 
   Widget video(String id, bool audible) {

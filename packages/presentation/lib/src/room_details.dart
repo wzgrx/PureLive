@@ -274,6 +274,15 @@ class _DetailsState extends State<_RoomDetails> {
                           setState(() => store.favorite(room, !current)),
                     ),
                   ),
+                  if (RoomQueue.eligible(room))
+                    ListTile(
+                      leading:const Icon(Icons.playlist_add),
+                      title:const Text('加入轮播列表'),
+                      onTap:() {
+                        RoomQueue(store).add([room]);
+                        notice(context,'已加入轮播列表');
+                      },
+                    ),
                   if (area != null)
                     ListTile(
                       leading: const Icon(Icons.grid_view),
