@@ -75,6 +75,21 @@ internal class VideoSessions(private val context: Context, private val engine: F
         val player: ExoPlayer
         private var ended = false
         private var first = false
+        private var audioOnly = false
+        private val waitAudio = object: Runnable {
+            override fun run() {
+                if (ended || !audioOnly || first || !player.isPlaying) return
+                if (player.currentPosition > 0 && player.audioFormat != null) {
+                    first = true
+                    emit("rendered")
+                } else timer.postDelayed(this, 100)
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            timer.removeCallbacks(waitAudio)
+            if (audioOnly && isPlaying && !first) timer.post(waitAudio)
+        }
         private var resyncCount = 0
         private var boost: LoudnessEnhancer? = null
         private var volume = 100.0
@@ -130,6 +145,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
         }
 
         fun open(call: MethodCall) {
+            audioOnly = call.argument<Boolean>("audioOnly") == true
             val uri = Uri.parse(call.argument<String>("uri")!!)
             require(uri.scheme in setOf("https", "http", "file", "rtsp", "udp", "rtp"))
             http.setDefaultRequestProperties(call.argument<Map<String,String>>("headers") ?: emptyMap())
@@ -184,6 +200,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
             timer.removeCallbacks(stall)
             boost?.release()
             boost = null
+            timer.removeCallbacks(waitAudio)
             player.removeListener(this)
             texture.setCallback(null)
             try { player.release() } finally { texture.release() }

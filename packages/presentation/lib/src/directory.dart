@@ -292,42 +292,67 @@ class _BrowserState extends State<_Browser> {
             ),
           ),
         if (widget.area == null)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final item in widget.s.catalog.all.where(
-                  (v) => v.capabilities.contains(Capability.directory),
-                ))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    child: ChoiceChip(
-                      label: Text(item.title),
-                      selected: source == item.id,
-                      onSelected: (_) {
-                        source = item.id;
-                        word = query.text.trim();
-                        load();
-                      },
+          Row(
+            children: [
+              PopupMenuButton<String>(
+                tooltip: '选择平台',
+                icon: const Icon(Icons.grid_view),
+                onSelected: (key) {
+                  source = key;
+                  word = query.text.trim();
+                  load();
+                },
+                itemBuilder: (_) => [
+                  for (final item in widget.s.catalog.all.where(
+                    (v) => v.capabilities.contains(Capability.directory),
+                  ))
+                    CheckedPopupMenuItem(
+                      value: item.id,
+                      checked: source == item.id,
+                      child: Text(item.title),
                     ),
+                ],
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final item in widget.s.catalog.all.where(
+                        (v) => v.capabilities.contains(Capability.directory),
+                      ))
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          child: ChoiceChip(
+                            label: Text(item.title),
+                            selected: source == item.id,
+                            onSelected: (_) {
+                              source = item.id;
+                              word = query.text.trim();
+                              load();
+                            },
+                          ),
+                        ),
+                      if (source == 'iptv')
+                        IconButton(
+                          tooltip: '管理频道',
+                          icon: const Icon(Icons.playlist_add),
+                          onPressed: () async {
+                            await widget.s.manageTv(context);
+                            if (mounted) load();
+                          },
+                        ),
+                      if (submitted)
+                        IconButton(
+                          tooltip: '刷新',
+                          icon: const Icon(Icons.refresh),
+                          onPressed: () => load(),
+                        ),
+                    ],
                   ),
-                if (source == 'iptv')
-                  IconButton(
-                    tooltip: '管理频道',
-                    icon: const Icon(Icons.playlist_add),
-                    onPressed: () async {
-                      await widget.s.manageTv(context);
-                      if (mounted) load();
-                    },
-                  ),
-                if (submitted)
-                  IconButton(
-                    tooltip: '刷新',
-                    icon: const Icon(Icons.refresh),
-                    onPressed: () => load(),
-                  ),
-              ],
-            ),
+                ),
+              ),
+            ],
           ),
         if (source == 'iptv' && widget.s.guide.playlists.length > 1)
           SingleChildScrollView(

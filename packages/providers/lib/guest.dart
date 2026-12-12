@@ -1,0 +1,381 @@
+part of 'astra_providers.dart';
+
+String _str(Object? v) => v?.toString().trim() ?? '';
+Json _map(Object? v) => v is Json ? v : const {};
+List<Json> _rows(Object? v) => v is List ? v.whereType<Json>().toList() : [];
+int _number(Object? v) => int.tryParse(_str(v)) ?? 0;
+Uri? _webUrl(Object? raw) {
+  if (raw is Json) raw = raw['url_list'];
+  if (raw is List) raw = raw.firstOrNull;
+  final s = _str(raw);
+  final uri = Uri.tryParse(s.startsWith('//') ? 'https:' + s : s);
+  if (!_safe(uri) || !{'http', 'https'}.contains(uri!.scheme)) return null;
+  return uri;
+}
+
+DateTime? _time(Object? raw) {
+  final epoch = _number(raw);
+  if (epoch > 900000000 && epoch < 10000000000000)
+    return DateTime.fromMillisecondsSinceEpoch(
+      epoch < 10000000000 ? epoch * 1000 : epoch,
+    );
+  return DateTime.tryParse(_str(raw))?.toLocal();
+}
+
+/// Decode a single embedded JSON value. Ignore page scripts and never evaluate them.
+Object? _jsonAt(String page, int start) {
+  if (start < 0 || start >= page.length) return null;
+  var depth = 0;
+  bool quoted = false, escaped = false;
+  final fragments = StringBuffer();
+  var segment = start;
+  for (int i = start; i < page.length; i++) {
+    final c = page.codeUnitAt(i);
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (quoted && c == 92) {
+      escaped = true;
+      continue;
+    }
+    if (c == 34) {
+      quoted = !quoted;
+      if (quoted || depth > 0) continue;
+    } else if (quoted)
+      continue;
+    else if (c == 91 || c == 123) {
+      depth++;
+      if (depth > 180) return null;
+    } else if (c == 93 || c == 125) {
+      depth--;
+    } else if (depth == 0 && c <= 32) {
+      continue;
+    }
+    // Some embedded JS assignments use a bare undefined for absent fields.
+    // Keep user text intact and accept only literal data.
+    if (!quoted && depth > 0 && c == 117 && page.startsWith('undefined', i)) {
+      fragments.write(page.substring(segment, i));
+      fragments.write('null');
+      segment = i + 9;
+      i += 8;
+      continue;
+    }
+    if (depth <= 0) {
+      try {
+        fragments.write(page.substring(segment, i + 1));
+        return jsonDecode(fragments.toString());
+      } on FormatException {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+abstract class _DirectorySite implements Source, StatusSource {
+  _DirectorySite(this.http, this.id, this.title, this.home);
+  final Transport http;
+  final String home;
+  @override
+  final String id, title;
+  @override
+  Set<Capability> get capabilities => const {
+    Capability.directory,
+    Capability.playback,
+    Capability.search,
+  };
+  Map<String, String> get headers => {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36',
+    'Referer': 'https://' + home + '/',
+  };
+  final _fresh = <RoomId, (DateTime, StreamInfo)>{};
+  final _pending = <RoomId, Future<StreamInfo>>{};
+  Future<Json> data(
+    String host,
+    String path, [
+    Map<String, String> query = const {},
+  ]) async {
+    final body = await http.read(
+      Uri.https(host, path, query.isEmpty ? null : query),
+      headers: headers,
+      maxBytes: 8388608,
+    );
+    if (body.trim().isEmpty)
+      throw const Failure(Problem.unavailable, '平台未返回访客数据');
+    final result = jsonDecode(body);
+    if (result is! Json) throw const Failure(Problem.malformed, '未识别平台响应');
+    return result;
+  }
+
+  String? pathId(Uri uri);
+  bool valid(String value) =>
+      RegExp(r'^[a-zA-Z0-9._@+-]{1,128}$').hasMatch(value) &&
+      !['.', '..', 'null', 'undefined'].contains(value);
+  @override
+  Room? recognize(String input) {
+    final text = input.trim();
+    for (final uri in shareLinks(
+      text.contains('://') ? text : 'https://' + text,
+    )) {
+      final v = pathId(uri);
+      if (v != null && valid(v)) return stub(v);
+    }
+    return null;
+  }
+
+  Room stub(String value) =>
+      Room(RoomId(id, value), name: title + ' · ' + value, title: title);
+  Future<List<Room>> directory(int page);
+  Future<List<Room>> search(String text, int page) async {
+    final direct = recognize(text);
+    if (direct != null) return page == 1 ? [direct] : [];
+    final items = await directory(page);
+    final q = text.toLowerCase();
+    final choices = items
+        .where(
+          (r) =>
+              [r.name, r.title, r.id.value].join(' ').toLowerCase().contains(q),
+        )
+        .toList();
+    if (choices.isEmpty && page == 1 && valid(text)) choices.add(stub(text));
+    return choices;
+  }
+
+  @override
+  Future<List<Room>> browse({String keyword = '', int page = 1}) async {
+    final list = keyword.trim().isEmpty
+        ? await directory(page)
+        : await search(keyword.trim(), page);
+    return {
+      for (final r in list)
+        if (valid(r.id.value)) r.id: r,
+    }.values.toList();
+  }
+
+  void remember(Room room, List<Line> lines) {
+    if (lines.isEmpty) return;
+    _fresh.remove(room.id);
+    if (_fresh.length >= 180) _fresh.remove(_fresh.keys.first);
+    _fresh[room.id] = (DateTime.now(), StreamInfo(room, lines));
+  }
+
+  void add(
+    List<Line> list,
+    Object? raw, {
+    String label = '',
+    String name = '自动',
+    String codec = '',
+    bool audio = false,
+  }) {
+    final link = _webUrl(raw);
+    if (link == null || list.any((l) => l.uri == link)) return;
+    list.add(
+      Line(
+        link,
+        headers: headers,
+        codec: codec,
+        label: label,
+        quality: name.isEmpty ? '自动' : name,
+        audioOnly: audio,
+      ),
+    );
+  }
+
+  Future<StreamInfo> detail(Room room);
+  @override
+  Future<StreamInfo> resolve(Room room) async {
+    if (room.id.source != id || !valid(room.id.value))
+      throw const Failure(Problem.malformed, '房间标识无效');
+    final recent = _fresh.remove(room.id);
+    if (recent != null &&
+        DateTime.now().difference(recent.$1) < const Duration(seconds: 50))
+      return recent.$2;
+    return _pending[room.id] ??= detail(room).whenComplete(() {
+      _pending.remove(room.id);
+    });
+  }
+
+  @override
+  Future<Map<RoomId, Room>> statusBatch(List<Room> rooms) async => {};
+  @override
+  Future<Room> status(Room room) async {
+    try {
+      return (await resolve(room)).room;
+    } on Failure catch (e) {
+      if (e.kind != Problem.offline) rethrow;
+      return Room.read(
+        {...room.toJson(), 'broadcast': 'offline'}..remove('startedAt'),
+      );
+    }
+  }
+}
+
+class Douyin extends _DirectorySite {
+  Douyin(Transport web) : super(web, 'douyin', '抖音', 'live.douyin.com');
+  @override
+  bool valid(String value) => RegExp(r'^[0-9]{1,22}$').hasMatch(value);
+  @override
+  String? pathId(Uri uri) {
+    if (uri.host == home) return uri.pathSegments.firstOrNull;
+    if (['www.douyin.com', 'douyin.com'].contains(uri.host) &&
+        uri.path.startsWith('/live/'))
+      return uri.pathSegments.elementAtOrNull(1);
+    return null;
+  }
+
+  final _ids = <String, String>{};
+  Room card(Json data, String number) {
+    final user = _map(data['owner']);
+    final full = _str(data['id_str']);
+    if (valid(full)) {
+      if (_ids.length > 512) _ids.remove(_ids.keys.first);
+      _ids[number] = full;
+    }
+    final name = _str(user['nickname']);
+    return Room(
+      RoomId(id, number),
+      name: name.isEmpty ? number : name,
+      userId: _str(user['id_str']),
+      title: _str(data['title']),
+      cover: _webUrl(data['cover']),
+      avatar: _webUrl(user['avatar_thumb']),
+      started: _time(data['create_time']),
+      status: Broadcast.live,
+    );
+  }
+
+  List<Line> qualities(Json room) {
+    final stream = _map(room['stream_url']);
+    final pull = _map(_map(stream['live_core_sdk_data'])['pull_data']);
+    final levels = _rows(_map(pull['options'])['qualities']);
+    final mapping = {
+      for (final level in levels) _str(level['sdk_key']): _str(level['name']),
+    };
+    final lines = <Line>[];
+    for (final field in ['stream_data', 'stream_data_h265']) {
+      var obj = pull[field];
+      if (obj is String && obj.startsWith('{')) {
+        try {
+          obj = jsonDecode(obj);
+        } on FormatException {
+          continue;
+        }
+      }
+      final media = _map(_map(obj)['data']);
+      for (final key in {
+        ...mapping.keys.toList().reversed,
+        'origin',
+        'uhd',
+        'hd',
+        'sd',
+        'ld',
+      }) {
+        final row = _map(_map(media[key])['main']);
+        final name = mapping[key] ?? key;
+        for (final protocol in ['flv', 'hls']) {
+          add(
+            lines,
+            row[protocol],
+            name: name,
+            label: protocol,
+            codec: field.endsWith('265') ? 'hevc' : '',
+          );
+        }
+      }
+    }
+    if (lines.isEmpty) {
+      final flv = _map(stream['flv_pull_url']);
+      for (final e in flv.entries) {
+        add(lines, e.value, name: e.key, label: 'flv');
+      }
+      add(lines, stream['hls_pull_url'], label: 'hls');
+    }
+    return lines;
+  }
+
+  @override
+  Future<List<Room>> directory(int page) async {
+    final response = await data(home, '/webcast/feed/', {
+      'aid': '6383',
+      'app_name': 'douyin_web',
+      'need_map': '1',
+      'is_draw': '1',
+      'inner_from_drawer': '0',
+      'enter_source': 'web_homepage_hot_web_live_card',
+      'source_key': 'web_homepage_hot_web_live_card',
+    });
+    final list = <Room>[];
+    for (final entry in _rows(response['data'])) {
+      final row = _map(entry['data']);
+      final key = _str(_map(row['owner'])['web_rid']);
+      if (!valid(key)) continue;
+      final item = card(row, key);
+      remember(item, qualities(row));
+      list.add(item);
+    }
+    return list;
+  }
+
+  @override
+  Future<StreamInfo> detail(Room room) async {
+    final number = room.id.value;
+    String? long = _ids[number];
+    Json info = {};
+    if (long == null) {
+      final html = await http.read(
+        Uri.https(home, '/' + number),
+        headers: headers,
+        maxBytes: 8388608,
+      );
+      final fragments = StringBuffer();
+      for (final marker in RegExp(r'__pace_f\.push\(\s*\[').allMatches(html)) {
+        final packet = _jsonAt(html, marker.end - 1);
+        if (packet is List && packet.length > 1 && packet[1] is String)
+          fragments.write(packet[1]);
+      }
+      final text = fragments.isEmpty ? html : fragments.toString();
+      for (final tag in RegExp(r'"roomStore"\s*:\s*\{').allMatches(text)) {
+        final store = _map(_jsonAt(text, tag.end - 1));
+        final state = _map(store['roomInfo']);
+        final actual = _map(state['room']);
+        if (actual.isEmpty) continue;
+        info = actual;
+        final candidate = _str(
+          actual['id_str'] ?? actual['id'] ?? state['roomId'],
+        );
+        if (valid(candidate)) {
+          long = candidate;
+          break;
+        }
+      }
+    }
+    if (long != null) {
+      try {
+        final reply = await data(
+          'webcast.amemv.com',
+          '/webcast/room/reflow/info/',
+          {
+            'type_id': '0',
+            'live_id': '1',
+            'room_id': long,
+            'sec_user_id': '',
+            'version_code': '99.99.99',
+            'app_id': '6383',
+          },
+        );
+        final item = _map(_map(reply['data'])['room']);
+        if (item.isNotEmpty) info = item;
+      } catch (_) {
+        if (info.isEmpty) rethrow;
+      }
+    }
+    if (info.isEmpty) throw const Failure(Problem.unavailable, '抖音暂未返回直播详情');
+    if (_number(info['status']) == 4)
+      throw const Failure(Problem.offline, '主播已下播');
+    final returned = _str(_map(info['owner'])['web_rid']);
+    if (valid(returned) && returned != number)
+      throw const Failure(Problem.unavailable, '平台返回的主播与请求不一致');
+    return StreamInfo(card(info, number), qualities(info));
+  }
+}

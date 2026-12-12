@@ -38,6 +38,7 @@ class MpvDecoder implements Decoder {
   );
   late final VideoController controller;
   bool _closed = false;
+  bool _audio = false;
   @override
   Future<void> open(Line line) async {
     if (_closed) return;
@@ -45,11 +46,22 @@ class MpvDecoder implements Decoder {
       final api = player.platform as NativePlayer;
       await api.setProperty('gpu-sw', 'yes');
     }
+    _audio = line.audioOnly;
     await player.open(Media(line.uri.toString(), httpHeaders: line.headers));
   }
 
   @override
   Future<void> get rendered async {
+    if (_audio) {
+      while (!_closed) {
+        if (player.state.playing &&
+            player.state.position > Duration.zero &&
+            (await property('audio-codec')).isNotEmpty)
+          return;
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+      }
+      throw const Failure(Problem.cancelled, '播放已结束');
+    }
     await controller.waitUntilFirstFrameRendered;
     // Some native backends initially report the 1x1 texture as a frame.
     // Require a populated video plane and give the widget a paint pass.

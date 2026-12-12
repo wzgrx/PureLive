@@ -530,6 +530,21 @@ class _Playing extends State<_RoomScreen> {
         children: [
           if (player != null)
             Transform.flip(flipX: mirror, child: widget.s.display(player, fit)),
+          if (session.info?.lines[session.selected].audioOnly == true)
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.graphic_eq, color: Colors.white, size: 36),
+                  Text(
+                    room.name,
+                    style: const TextStyle(color: Colors.white),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
           if (chat)
             KeyedSubtree(
               key: ValueKey(room.id),

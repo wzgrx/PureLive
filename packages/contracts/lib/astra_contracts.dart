@@ -133,12 +133,14 @@ final class Line {
   Line(
     this.uri, {
     this.quality = '原画',
+    this.audioOnly = false,
     this.codec = '',
     this.label = '',
     Map<String, String> headers = const {},
   }) : headers = Map.unmodifiable(headers);
   final Uri uri;
   final String quality, codec, label;
+  final bool audioOnly;
   final Map<String, String> headers;
 }
 

@@ -11,6 +11,9 @@ part 'huya.dart';
 part 'huya_chat.dart';
 part 'douyu_chat.dart';
 part 'chat.dart';
+part 'guest.dart';
+part 'cn_streams.dart';
+part 'international.dart';
 
 String _identity(String value) => sha256.convert(utf8.encode(value)).toString();
 bool _safe(Uri? uri) =>

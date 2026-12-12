@@ -1,0 +1,265 @@
+part of 'astra_providers.dart';
+
+class Kuaishou extends _DirectorySite {
+  Kuaishou(Transport web) : super(web, 'kuaishou', '快手', 'live.kuaishou.com');
+  @override
+  String? pathId(Uri uri) {
+    if (![home, 'live.kuaishou.cn'].contains(uri.host) ||
+        uri.pathSegments.firstOrNull != 'u')
+      return null;
+    return uri.pathSegments.elementAtOrNull(1);
+  }
+
+  List<Line> qualities(Object? raw) {
+    final lines = <Line>[];
+    final values = raw is Json ? [raw] : _rows(raw);
+    final ranked = <(int, String, Json)>[];
+    for (final v in values) {
+      for (final key in ['', 'h264', 'avc', 'hevc', 'h265']) {
+        final group = key.isEmpty ? v : _map(v[key]);
+        final packets = group['adaptationSet'];
+        for (final set in packets is Json ? [packets] : _rows(packets)) {
+          for (final line in _rows(set['representation'])) {
+            if (line['hidden'] == true) continue;
+            ranked.add((_number(line['level'] ?? line['bitrate']), key, line));
+          }
+        }
+      }
+    }
+    ranked.sort((a, b) => b.$1.compareTo(a.$1));
+    for (final (_, codec, value) in ranked) {
+      add(
+        lines,
+        value['url'],
+        name: _str(value['name'] ?? value['shortName'] ?? value['qualityType']),
+        codec: codec,
+        label: 'flv',
+      );
+    }
+    return lines;
+  }
+
+  Room _card(Json info, Json user, Json stream, String code) => Room(
+    RoomId(id, code),
+    name: _str(user['name']).isEmpty ? code : _str(user['name']),
+    title: _str(stream['caption']),
+    avatar: _webUrl(user['avatar']),
+    cover: _webUrl(stream['poster']),
+    group: _str(_map(info['gameInfo'])['name']),
+    started: _time(stream['startTime'] ?? stream['statrtTime']),
+    status: Broadcast.live,
+  );
+  @override
+  Future<List<Room>> directory(int page) async {
+    if (page > 1) return [];
+    final response = await data(home, '/live_api/home/list');
+    final result = <Room>[];
+    for (final block in _rows(_map(response['data'])['list'])) {
+      for (final category in _rows(block['gameLiveInfo'])) {
+        for (final item in _rows(category['liveInfo'])) {
+          final user = _map(item['author']);
+          final code = _str(user['id']);
+          if (!valid(code)) continue;
+          // Recommendations can report living=false even for live items.
+          // Require an actual stream identifier and a playable representation.
+          final lines = qualities(item['playUrls']);
+          if (lines.isEmpty || _str(item['id']).isEmpty) continue;
+          final room = _card(item, user, item, code);
+          remember(room, lines);
+          result.add(room);
+        }
+      }
+    }
+    return result;
+  }
+
+  @override
+  Future<StreamInfo> detail(Room room) async {
+    final page = await http.read(
+      Uri.https(home, '/u/' + room.id.value),
+      headers: headers,
+      maxBytes: 8388608,
+    );
+    final tag = RegExp(r'window\.__INITIAL_STATE__\s*=\s*\{').firstMatch(page);
+    if (tag == null) throw const Failure(Problem.unavailable, '快手未提供直播数据');
+    final state = _map(_jsonAt(page, tag.end - 1));
+    final list = _rows(_map(state['liveroom'])['playList']);
+    if (list.isEmpty) throw const Failure(Problem.unavailable, '快手未提供直播详情');
+    final r = list.first;
+    if (r['errorType'] != null)
+      throw const Failure(Problem.unavailable, '该房间暂不支持访客观看');
+    if (r['isLiving'] == false) throw const Failure(Problem.offline, '主播已下播');
+    final user = _map(r['author']), streams = _map(r['liveStream']);
+    if (user['id'] != null &&
+        _str(user['id']).toLowerCase() != room.id.value.toLowerCase())
+      throw const Failure(Problem.unavailable, '快手返回的房间不一致');
+    return StreamInfo(
+      _card(r, user, streams, room.id.value),
+      qualities(streams['playUrls']),
+    );
+  }
+}
+
+class NeteaseCC extends _DirectorySite implements VariantSource {
+  NeteaseCC(Transport web) : super(web, 'cc', '网易 CC', 'cc.163.com');
+  @override
+  bool valid(String value) => RegExp(r'^[1-9][0-9]{0,17}$').hasMatch(value);
+  @override
+  String? pathId(Uri uri) {
+    if (uri.host == 'ds.163.com' && uri.path.startsWith('/glive'))
+      return uri.queryParameters['ccid'];
+    if (uri.host == 'h5.cc.163.com' && uri.pathSegments.firstOrNull == 'cc')
+      return uri.pathSegments.elementAtOrNull(1);
+    return uri.host == home ? uri.pathSegments.firstOrNull : null;
+  }
+
+  List<Room> cards(Object? raw) {
+    final result = <Room>[];
+    for (final row in _rows(raw)) {
+      final value = _str(row['ccid'] ?? row['cc_id']);
+      if (!valid(value)) continue;
+      result.add(
+        Room(
+          RoomId(id, value),
+          name: _str(row['nickname'] ?? row['name'] ?? value),
+          title: _str(row['title'] ?? row['live_title']),
+          avatar: _webUrl(row['purl'] ?? row['avatar']),
+          cover: _webUrl(row['static_cover169'] ?? row['cover']),
+          group: _str(row['gamename']),
+          status: row['is_live'] == false ? Broadcast.offline : Broadcast.live,
+        ),
+      );
+    }
+    return result;
+  }
+
+  @override
+  Future<List<Room>> directory(int page) async => cards(
+    (await data(home, '/api/category/live/', {
+      'format': 'json',
+      'start': ((page - 1) * 30).toString(),
+      'size': '30',
+    }))['lives'],
+  );
+  @override
+  Future<List<Room>> search(String text, int page) async {
+    if (valid(text)) return page == 1 ? [stub(text)] : [];
+    final r = await data(home, '/search/anchor/', {
+      'query': text,
+      'page': page.toString(),
+      'size': '30',
+    });
+    return cards(r['anchors'] ?? r['data'] ?? r['result']);
+  }
+
+  @override
+  Future<StreamInfo> detail(Room room) =>
+      variant(room, level: '', route: '', codec: 'auto');
+  @override
+  Future<StreamInfo> variant(
+    Room room, {
+    required String level,
+    required String route,
+    required String codec,
+  }) async {
+    final info = await data(
+      'vapi.cc.163.com',
+      '/video_play_url/' + room.id.value,
+      {
+        'src': 'webcc_h5',
+        'vbrmode': '1',
+        'use_new_vbrmap': '1',
+        'secure': '1',
+        if (level.isNotEmpty) 'vbrname': level,
+        if (route.isNotEmpty) 'cdn': route,
+      },
+    );
+    const descriptions = {
+      'original': '原画',
+      'ultra': '蓝光',
+      'high': '超清',
+      'standard': '高清',
+      'medium': '高清',
+      'low': '标清',
+    };
+    final label = _str(info['vbrname_sel']);
+    final lines = <Line>[];
+    for (final key in ['videourl', 'bakvideourl']) {
+      add(
+        lines,
+        info[key],
+        name: descriptions[label] ?? label,
+        label: _str(info[key == 'videourl' ? 'cdn_sel' : 'bakcdn_sel']),
+      );
+    }
+    final levels = info['vbrname_list'], cdns = info['cdn_list'];
+    return StreamInfo(
+      room,
+      lines,
+      levels: {
+        if (levels is List)
+          for (final v in levels.whereType<String>()) v: descriptions[v] ?? v,
+      },
+      routes: {
+        if (cdns is List && cdns.length > 1)
+          for (final v in cdns.whereType<String>()) v: v,
+      },
+      currentLevel: label,
+      currentRoute: _str(info['cdn_sel']),
+    );
+  }
+}
+
+class MissEvan extends _DirectorySite {
+  MissEvan(Transport http)
+    : super(http, 'missevan', '猫耳 FM', 'fm.missevan.com');
+  @override
+  String? pathId(Uri uri) =>
+      uri.host == home && uri.pathSegments.firstOrNull == 'live'
+      ? uri.pathSegments.elementAtOrNull(1)
+      : null;
+  @override
+  bool valid(String value) => RegExp(r'^[1-9][0-9]{0,17}$').hasMatch(value);
+  Room _card(Json row, {Json author = const {}}) => Room(
+    RoomId(id, _str(row['room_id'])),
+    name: _str(row['creator_username'] ?? author['username']),
+    title: _str(row['name']),
+    userId: _str(row['creator_id']),
+    cover: _webUrl(row['cover_url']),
+    avatar: _webUrl(row['creator_iconurl'] ?? author['iconurl']),
+    group: _str(row['catalog_name']),
+    started: _time(_map(row['status'])['open_time']),
+    status: Broadcast.live,
+  );
+  @override
+  Future<List<Room>> directory(int page) async {
+    final raw = await data(home, '/api/v2/chatroom/open/list', {
+      'p': page.toString(),
+    });
+    return [
+      for (final row in _rows(_map(raw['info'])['Datas']))
+        if (valid(_str(row['room_id']))) _card(row),
+    ];
+  }
+
+  @override
+  Future<StreamInfo> detail(Room room) async {
+    final response = await data(home, '/api/v2/live/' + room.id.value);
+    final info = _map(response['info']), row = _map(info['room']);
+    if (_str(row['room_id']) != room.id.value)
+      throw const Failure(Problem.unavailable, '未找到该声音直播间');
+    if (_str(_map(row['status'])['open']) == '0')
+      throw const Failure(Problem.offline, '主播未开播');
+    final channels = _map(row['channel']);
+    final lines = <Line>[];
+    for (final ext in ['hls', 'flv'])
+      add(
+        lines,
+        channels[ext + '_pull_url'],
+        label: ext,
+        audio: true,
+        name: '音频',
+      );
+    return StreamInfo(_card(row, author: _map(info['creator'])), lines);
+  }
+}

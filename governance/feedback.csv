@@ -276,8 +276,8 @@
 276,https://github.com/wzgrx/PureLive/pull/276,合入,压缩图片,架构和外部能力,1,0,1,0,2026-11-30T23:48:15Z,待对照
 277,https://github.com/wzgrx/PureLive/pull/277,合入,Feat(backup) 优化备份，支持压缩等,备份与同步,1,0,1,0,2026-11-30T23:48:16Z,支持资料备份 gzip 压缩和预览，完整 WebDAV 行为待接入
 278,https://github.com/wzgrx/PureLive/pull/278,合入,feat(ui) 优先h264编码 改为 可自主选择偏好的视频编码,编码与线路,1,0,1,0,2026-11-30T23:48:16Z,已接入编码偏好及旧值转换
-279,https://github.com/wzgrx/PureLive/issues/279,closed,[问题] 抖音画质错误,编码与线路,1,0,0,0,2026-11-27T15:59:47Z,待对照
-280,https://github.com/wzgrx/PureLive/issues/280,closed,抖音直播原画不是最高，蓝光才是,编码与线路,2,0,0,0,2026-12-02T19:19:01Z,待对照
+279,https://github.com/wzgrx/PureLive/issues/279,closed,[问题] 抖音画质错误,编码与线路,1,0,0,0,2026-11-27T15:59:47Z,按抖音公开返回的画质名与实际分流生成选项，原房间待复核
+280,https://github.com/wzgrx/PureLive/issues/280,closed,抖音直播原画不是最高，蓝光才是,编码与线路,2,0,0,0,2026-12-02T19:19:01Z,样本按抖音档位名称显示蓝光，更多档位仍待比对
 281,https://github.com/wzgrx/PureLive/issues/281,closed,[问题] 打开软件时 房间卡片不显示 所有功能都点不了,桌面启动与恢复,10,0,0,0,2026-12-09T19:17:21Z,待对照
 282,https://github.com/wzgrx/PureLive/issues/282,closed,[需求] 新增调整关注页卡片大小,关注与资料,3,0,0,0,2026-12-02T19:19:13Z,待对照
 283,https://github.com/wzgrx/PureLive/pull/283,合入,[X02.1] 修复 KDE Wayland 下标题栏重复与点击位置偏移,桌面交互,0,0,0,0,2026-11-30T20:16:57Z,待对照
@@ -331,7 +331,7 @@
 331,https://github.com/wzgrx/PureLive/pull/331,合入,fix(chat): 非斗鱼平台也显示用户等级,弹幕表现,1,0,0,0,2026-12-09T19:13:59Z,待对照
 332,https://github.com/wzgrx/PureLive/issues/332,closed,[需求] 汇总建议：在各端软件，同步优化“弹幕样式”功能,弹幕表现,7,1,0,0,2026-12-11T02:03:34Z,待对照
 333,https://github.com/wzgrx/PureLive/issues/333,closed,[需求],关注与资料,1,0,0,0,2026-12-09T19:15:06Z,待对照
-334,https://github.com/wzgrx/PureLive/issues/334,closed,[需求] 搜索页可以像热门页头部一样，右边有筛选按钮快速选站点,分享与搜索,1,0,0,0,2026-12-09T19:15:00Z,待对照
+334,https://github.com/wzgrx/PureLive/issues/334,closed,[需求] 搜索页可以像热门页头部一样，右边有筛选按钮快速选站点,分享与搜索,1,0,0,0,2026-12-09T19:15:00Z,搜索和热门页新增平台选择菜单，窄屏和电视待复核
 335,https://github.com/wzgrx/PureLive/issues/335,closed,[需求] 关联直播间希望用主播头像并有站点logo,关注与资料,1,0,0,0,2026-12-09T19:14:54Z,关联列表显示头像、站点名、房号和主播名，站点标志待接入
 336,https://github.com/wzgrx/PureLive/issues/336,closed,[问题] “搜索”功能，在未登录的情况下，“抖音”直接“搜索”可能存在异常情况,分享与搜索,2,1,0,0,2026-12-11T02:10:15Z,待对照
 337,https://github.com/wzgrx/PureLive/issues/337,closed,[需求] 请改进mpv独立窗口播放功能，和增加让用户选择播放器功能,桌面交互,1,0,0,0,2026-12-09T19:14:42Z,待对照

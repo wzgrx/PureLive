@@ -39,6 +39,13 @@ Future<void> main(List<String> args) async {
       bili,
       Douyu(transport),
       huya,
+      Douyin(transport),
+      Kuaishou(transport),
+      NeteaseCC(transport),
+      MissEvan(transport),
+      Showroom(transport),
+      Chzzk(transport),
+      Picarto(transport),
       playlists,
       const DirectSource(),
     ]);

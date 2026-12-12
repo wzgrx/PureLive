@@ -57,7 +57,9 @@ final class AndroidDecoder implements Decoder {
       'id': id,
       'uri': line.uri.toString(),
       'headers': line.headers,
+      'audioOnly': line.audioOnly,
       'hls':
+          line.label == 'hls' ||
           line.uri.path.toLowerCase().endsWith('.m3u8') ||
           {'ts', 'fmp4'}.contains(line.label),
     });

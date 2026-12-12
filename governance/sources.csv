@@ -2,23 +2,23 @@ order,source_id,room_id_equality,visual_mode,play_owner,play_factory,play_ref,ch
 1,bilibili,保持大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:185,D01,有工厂,apps/pure_live/lib/app/platforms.dart:283,120,packages/providers/bilibili,待运行验证,部分实现，Linux 和 Android 模拟器实际播放，访客聊天取样
 2,douyu,按源折叠大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:192,D01,有工厂,apps/pure_live/lib/app/platforms.dart:284,114,packages/providers/douyu,待运行验证,部分实现，Linux 和 Android TV 模拟器实际播放，访客聊天取样
 3,huya,保持大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:199,D01,有工厂,apps/pure_live/lib/app/platforms.dart:285,91,packages/providers/huya,待运行验证,部分实现，Linux 实际播放，访客聊天取样
-4,douyin,保持大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:200,D01,有工厂,apps/pure_live/lib/app/platforms.dart:295,78,packages/providers/douyin,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
-5,kuaishou,按源折叠大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:201,D01,有工厂,apps/pure_live/lib/app/platforms.dart:296,76,packages/providers/kuaishou,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
-6,cc,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:202,无,有工厂,apps/pure_live/lib/app/platforms.dart:301,81,packages/providers/cc,有出入，优先补测,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
+4,douyin,保持大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:200,D01,有工厂,apps/pure_live/lib/app/platforms.dart:295,78,packages/providers/douyin,待运行验证,Linux 热门进房出画，重开解析通过，分享和弹幕待验
+5,kuaishou,按源折叠大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:201,D01,有工厂,apps/pure_live/lib/app/platforms.dart:296,76,packages/providers/kuaishou,待运行验证,Linux 推荐流出画，独立房间访客响应不稳定，弹幕待接
+6,cc,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:202,无,有工厂,apps/pure_live/lib/app/platforms.dart:301,81,packages/providers/cc,有出入，优先补测,Linux 进房出画，清晰度和弹幕待验
 7,twitch,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:203,D01,有工厂,apps/pure_live/lib/app/platforms.dart:297,77,packages/providers/twitch,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
 8,soop,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:212,D01,有工厂,apps/pure_live/lib/app/platforms.dart:302,94,packages/providers/soop,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
 9,yy,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:221,D01,有工厂,apps/pure_live/lib/app/platforms.dart:303,104,packages/providers/yy,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
 10,acfun,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:222,D01,有工厂,apps/pure_live/lib/app/platforms.dart:304,43,packages/providers/acfun,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
-11,picarto,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:223,D01,有工厂,apps/pure_live/lib/app/platforms.dart:305,60,packages/providers/picarto,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
+11,picarto,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:223,D01,有工厂,apps/pure_live/lib/app/platforms.dart:305,60,packages/providers/picarto,待运行验证,目录、房间和媒体前缀取样，实际播放和弹幕待验
 12,twitcasting,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:224,D01,有工厂,apps/pure_live/lib/app/platforms.dart:306,48,packages/providers/twitcasting,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
-13,missevan,保持大小写,语音封面,E02,有工厂,apps/pure_live/lib/app/platforms.dart:225,D01,有工厂,apps/pure_live/lib/app/platforms.dart:308,54,packages/providers/missevan,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息，占位画面与音频焦点
+13,missevan,保持大小写,语音封面,E02,有工厂,apps/pure_live/lib/app/platforms.dart:225,D01,有工厂,apps/pure_live/lib/app/platforms.dart:308,54,packages/providers/missevan,待运行验证,Linux 进入音频播放状态，物理输出与弹幕待验
 14,inke,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:226,无,未见注册,—,37,packages/providers/inke,待运行验证,身份、离线、分享、首帧、换源与退出，无弹幕提示及不重试
 15,kilakila,保持大小写,语音封面,E02,有工厂,apps/pure_live/lib/app/platforms.dart:227,D01,有工厂,apps/pure_live/lib/app/platforms.dart:310,62,packages/providers/kilakila,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息，占位画面与音频焦点
 16,xiaohongshu,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:228,D01,需游客或房间 API,apps/pure_live/lib/app/platforms.dart:289,13,packages/providers/xiaohongshu,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息，分别验证依赖存在与缺失
 17,niconico,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:233,D01,有工厂,apps/pure_live/lib/app/platforms.dart:311,49,packages/providers/niconico,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
 18,weibo,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:234,无,未见注册,—,33,packages/providers/weibo,待运行验证,身份、离线、分享、首帧、换源与退出，无弹幕提示及不重试
-19,showroom,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:235,D01,有工厂,apps/pure_live/lib/app/platforms.dart:312,35,packages/providers/showroom,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
-20,chzzk,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:236,D01,有工厂,apps/pure_live/lib/app/platforms.dart:313,81,packages/providers/chzzk,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
+19,showroom,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:235,D01,有工厂,apps/pure_live/lib/app/platforms.dart:312,35,packages/providers/showroom,待运行验证,目录、房间和媒体前缀取样，实际播放和弹幕待验
+20,chzzk,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:236,D01,有工厂,apps/pure_live/lib/app/platforms.dart:313,81,packages/providers/chzzk,待运行验证,目录、房间和媒体前缀取样，实际播放和弹幕待验
 21,kick,按源折叠大小写,常规,E03,需 kickApi,apps/pure_live/lib/app/platforms.dart:237,D01,有工厂,apps/pure_live/lib/app/platforms.dart:315,43,packages/providers/kick,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息，分别验证依赖存在与缺失
 22,liveme,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:238,D01,未见注册,—,37,packages/providers/liveme,有出入，优先补测,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
 23,tiktok,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:239,D01,需 tiktokGuest,apps/pure_live/lib/app/platforms.dart:287,13,packages/providers/tiktok,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息，分别验证依赖存在与缺失
