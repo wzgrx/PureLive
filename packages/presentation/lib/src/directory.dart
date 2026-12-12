@@ -133,6 +133,14 @@ class _BrowserState extends State<_Browser> {
   @override
   void initState() {
     super.initState();
+    final preferred = widget.s.library.preference('defaultSource');
+    if (preferred is String &&
+        widget.s.catalog.all.any(
+          (v) =>
+              v.id == preferred &&
+              v.capabilities.contains(Capability.directory),
+        ))
+      source = preferred;
     if (!widget.search) load();
   }
 

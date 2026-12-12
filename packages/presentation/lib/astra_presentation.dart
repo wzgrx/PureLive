@@ -8,6 +8,7 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
 part 'src/flight.dart';
+part 'src/television.dart';
 part 'src/room.dart';
 part 'src/directory.dart';
 
@@ -110,6 +111,20 @@ class _ClientState extends State<PureClient> {
   }
 
   void select(int i) {
+    if (tv && i == 6) {
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => _TvSettings(s, () {
+            if (mounted)
+              setState(() {
+                tv = store.preference('tvMode') as bool? ?? s.television;
+                background = s.wallpaper();
+              });
+          }),
+        ),
+      );
+      return;
+    }
     if (i == 4) {
       search();
       return;
@@ -260,6 +275,7 @@ class _ClientState extends State<PureClient> {
       children: [
         flag('useDark', '深色模式', Icons.dark_mode_outlined, defaultValue: true),
         flag('tvMode', '电视模式', Icons.tv, defaultValue: s.television),
+        flag('detailedLines', '显示详细线路信息', Icons.route),
         flag('showElapsed', '关注卡片显示已播时长', Icons.timer_outlined),
         flag('scrollHost', '主播名滚动', Icons.title),
         flag('hardware', '优先硬件解码（下次进房生效）', Icons.memory, defaultValue: true),
@@ -463,6 +479,47 @@ class _ClientState extends State<PureClient> {
                 child: Builder(
                   builder: (c) {
                     final size = MediaQuery.sizeOf(c);
+                    if (tv && size.width >= 640) {
+                      return Scaffold(
+                        body: SafeArea(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 20, 8),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: size.width >= 1000 ? 185 : 154,
+                                  child: ListView(
+                                    children: [
+                                      for (final e in const [
+                                        (Icons.favorite_border, '关注'),
+                                        (
+                                          Icons.local_fire_department_outlined,
+                                          '热门',
+                                        ),
+                                        (Icons.grid_view, '分区'),
+                                        (Icons.folder_open, '本地媒体'),
+                                        (Icons.search, '搜索'),
+                                        (Icons.history, '历史'),
+                                        (Icons.settings, '设置'),
+                                      ].indexed)
+                                        _TvRow(
+                                          e.$2.$2,
+                                          () => select(e.$1),
+                                          icon: e.$2.$1,
+                                          autofocus: e.$1 == 0,
+                                          selected: tab == e.$1,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 18),
+                                Expanded(child: body(c, (_) {})),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }
                     if (tab > 3 &&
                         size.width < 600 &&
                         size.height >= size.width)

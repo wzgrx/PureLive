@@ -1,0 +1,552 @@
+part of '../astra_presentation.dart';
+
+const _tvInk = Color(0xfff3f6ff);
+const _tvSoft = Color(0xffb8c3d8);
+const _tvPanel = Color(0xff1c2331);
+const _tvActive = Color(0xff2a4879);
+
+/// One label style for all settings levels. Selection and focus are independent.
+class _TvRow extends StatefulWidget {
+  const _TvRow(
+    this.label,
+    this.act, {
+    this.icon,
+    this.value,
+    this.autofocus = false,
+    this.selected = false,
+    this.focus,
+  });
+  final String label;
+  final IconData? icon;
+  final String? value;
+  final bool autofocus, selected;
+  final VoidCallback act;
+  final FocusNode? focus;
+  @override
+  State<_TvRow> createState() => _TvRowState();
+}
+
+class _TvRowState extends State<_TvRow> {
+  bool focused = false;
+  @override
+  Widget build(BuildContext context) {
+    final text = TextStyle(
+      fontSize: MediaQuery.sizeOf(context).width < 860 ? 16 : 19,
+      color: _tvInk,
+      fontWeight: FontWeight.w600,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 3),
+      child: Material(
+        clipBehavior: Clip.antiAlias,
+        color: focused || widget.selected ? _tvActive : _tvPanel,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(
+            color: focused ? _tvInk : Colors.transparent,
+            width: 2.5,
+          ),
+        ),
+        child: InkWell(
+          onTap: widget.act,
+          focusNode: widget.focus,
+          autofocus: widget.autofocus,
+          onFocusChange: (v) {
+            setState(() => focused = v);
+            if (v)
+              Scrollable.ensureVisible(
+                context,
+                alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+              );
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 58),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 12),
+              child: Row(
+                children: [
+                  if (widget.icon != null) ...[
+                    Icon(widget.icon, size: 21, color: _tvInk),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Text(
+                      widget.label,
+                      style: text,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (widget.value != null) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        widget.value!,
+                        textAlign: TextAlign.right,
+                        style: text.copyWith(
+                          color: _tvSoft,
+                          fontWeight: FontWeight.w400,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TvLayout extends StatelessWidget {
+  const _TvLayout(this.title, this.body);
+  final String title;
+  final Widget body;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xff0c1017),
+    body: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 38, vertical: 17),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                BackButton(color: _tvInk),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      color: _tvInk,
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                Text(
+                  MaterialLocalizations.of(context).formatTimeOfDay(
+                    TimeOfDay.now(),
+                    alwaysUse24HourFormat: true,
+                  ),
+                  style: const TextStyle(color: _tvInk, fontSize: 17),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Expanded(child: body),
+            const Padding(
+              padding: EdgeInsets.only(top: 14),
+              child: Text(
+                '方向键移动      确认打开或切换      返回上一级',
+                style: TextStyle(color: _tvSoft, fontSize: 15),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Navigator owns Back. No second handler on the focused row or TV activity.
+class _TvSettings extends StatefulWidget {
+  const _TvSettings(this.services, this.onUpdate);
+  final Services services;
+  final VoidCallback onUpdate;
+  @override
+  State<_TvSettings> createState() => _TvSettingsState();
+}
+
+class _TvSettingsState extends State<_TvSettings> {
+  Services get s => widget.services;
+  Library get store => s.library;
+  final groups = const [
+    (Icons.grid_view_rounded, '外观与界面'),
+    (Icons.push_pin_outlined, '导航与平台'),
+    (Icons.play_circle_outline, '播放与声音'),
+    (Icons.subtitles_outlined, '弹幕设置'),
+    (Icons.sync, '备份与同步'),
+    (Icons.info_outline, '系统与诊断'),
+  ];
+  final first = FocusNode();
+  final rail = List.generate(6, (_) => FocusNode());
+  int selected = 0;
+  @override
+  void dispose() {
+    first.dispose();
+    for (final n in rail) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  void changed() {
+    if (!mounted) return;
+    setState(() {});
+    widget.onUpdate();
+  }
+
+  Future<void> choose(
+    String title,
+    List<(String, String)> options,
+    String key,
+    String initial,
+  ) async {
+    final current = store.preference(key) as String? ?? initial;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: const Color(0xff151b28),
+        child: SizedBox(
+          width: 570,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: _tvInk,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final option in options)
+                        _TvRow(
+                          option.$2,
+                          () => Navigator.pop(ctx, option.$1),
+                          selected: current == option.$1,
+                          autofocus:
+                              current == option.$1 ||
+                              (!options.any((e) => e.$1 == current) &&
+                                  options.first == option),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (choice != null && mounted) {
+      store.setPreference(key, choice);
+      changed();
+    }
+  }
+
+  Widget toggle(String key, String label, bool fallback, {bool top = false}) {
+    final checked = store.preference(key) as bool? ?? fallback;
+    return _TvRow(
+      label,
+      () {
+        store.setPreference(key, !checked);
+        changed();
+        if (key == 'tvMode' && checked) Navigator.pop(context);
+      },
+      value: checked ? '开' : '关',
+      focus: top ? first : null,
+    );
+  }
+
+  List<Widget> lines() {
+    switch (selected) {
+      case 0:
+        return [
+          toggle('tvMode', '电视界面', s.television, top: true),
+          toggle('useDark', '深色模式', true),
+          _TvRow('背景设置', () async {
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (ctx) => StatefulBuilder(
+                  builder: (ctx, redraw) {
+                    final image = s.wallpaper();
+                    return _TvLayout(
+                      '背景设置',
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 240,
+                            child: ListView(
+                              children: [
+                                _TvRow('选择本地图片', () async {
+                                  try {
+                                    if (await s.pickWallpaper() &&
+                                        ctx.mounted) {
+                                      redraw(() {});
+                                      changed();
+                                    }
+                                  } catch (_) {
+                                    if (ctx.mounted) notice(ctx, '图片读取失败');
+                                  }
+                                }, autofocus: true),
+                                _TvRow('清除背景', () {
+                                  store.setPreference('wallpaper', null);
+                                  redraw(() {});
+                                  changed();
+                                }),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 20),
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: image == null
+                                  ? const ColoredBox(
+                                      color: _tvPanel,
+                                      child: Center(
+                                        child: Text(
+                                          '纯色背景',
+                                          style: TextStyle(color: _tvSoft),
+                                        ),
+                                      ),
+                                    )
+                                  : Image(image: image, fit: BoxFit.cover),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            );
+          }),
+          toggle('showElapsed', '关注卡片显示已播时长', false),
+          toggle('scrollHost', '主播名滚动', false),
+        ];
+      case 1:
+        final catalog = s.catalog.all.where(
+          (e) => e.capabilities.contains(Capability.directory),
+        );
+        final key = store.preference('defaultSource') ?? 'bilibili';
+        return [
+          _TvRow(
+            '首选直播平台',
+            () => choose(
+              '首选直播平台',
+              [for (final row in catalog) (row.id, row.title)],
+              'defaultSource',
+              'bilibili',
+            ),
+            focus: first,
+            value:
+                catalog.where((e) => e.id == key).firstOrNull?.title ?? '选择平台',
+          ),
+          _TvRow(
+            '平台显示与授权',
+            () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (ctx) => _TvLayout(
+                  '平台显示与授权',
+                  ListView(
+                    children: [
+                      for (final provider in catalog)
+                        _TvRow(
+                          provider.title,
+                          () {
+                            store.setPreference('defaultSource', provider.id);
+                            changed();
+                            Navigator.pop(ctx);
+                          },
+                          value: provider.id == key ? '首选 · 访客' : '设为首选',
+                          autofocus: provider.id == key,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          _TvRow('IPTV 设置', () async {
+            await s.manageTv(context);
+            changed();
+          }),
+        ];
+      case 2:
+        return [
+          toggle('hardware', '优先硬件解码', true, top: true),
+          toggle('mirror', '默认水平镜像', false),
+          toggle('detailedLines', '显示详细线路信息', false),
+        ];
+      case 3:
+        return [
+          toggle('localOverlay', '画面弹幕', true, top: true),
+          _TvRow(
+            '弹幕字号',
+            () => choose(
+              '弹幕字号',
+              [
+                for (final size in [12, 16, 20, 24, 28, 32, 36])
+                  ('$size', '$size'),
+              ],
+              'tvFont',
+              '20',
+            ),
+            value: (store.preference('tvFont') ?? '20').toString(),
+          ),
+          _TvRow(
+            '弹幕速度',
+            () => choose(
+              '弹幕速度',
+              [
+                for (final speed in [60, 95, 130, 170, 210, 250])
+                  ('$speed', '$speed 像素/秒'),
+              ],
+              'tvSpeed',
+              '95',
+            ),
+            value: (store.preference('tvSpeed') ?? '95').toString(),
+          ),
+        ];
+      case 4:
+        return [
+          _TvRow('导入与备份', () async {
+            await s.transfer(context);
+            changed();
+          }, focus: first),
+        ];
+      default:
+        return [
+          _TvRow(
+            '关于 PureLive',
+            () => showAboutDialog(
+              context: context,
+              applicationName: 'PureLive Astra',
+              applicationVersion: '6.3.0-dev.1',
+            ),
+            focus: first,
+            value: '6.3.0 开发版',
+          ),
+        ];
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _TvLayout(
+    selected == 0 ? '设置' : groups[selected].$2,
+    Row(
+      children: [
+        SizedBox(
+          width: MediaQuery.sizeOf(context).width * .218,
+          child: ListView(
+            children: [
+              for (final e in groups.indexed)
+                _TvRow(
+                  e.$2.$2,
+                  () {
+                    setState(() => selected = e.$1);
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) first.requestFocus();
+                    });
+                  },
+                  icon: e.$2.$1,
+                  selected: selected == e.$1,
+                  autofocus: e.$1 == 0,
+                  focus: rail[e.$1],
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 23),
+        Expanded(
+          child: Focus(
+            onKeyEvent: (_, e) {
+              if (e is KeyDownEvent &&
+                  e.logicalKey == LogicalKeyboardKey.arrowLeft) {
+                rail[selected].requestFocus();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
+            child: ListView(key: ValueKey(selected), children: lines()),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class TelevisionLists extends StatelessWidget {
+  const TelevisionLists({
+    super.key,
+    required this.items,
+    required this.current,
+    required this.onImport,
+    required this.onSelect,
+    required this.onDelete,
+  });
+  final Map<String, String> items;
+  final String? current;
+  final ValueChanged<bool> onImport;
+  final ValueChanged<String> onSelect, onDelete;
+  @override
+  Widget build(BuildContext context) => _TvLayout(
+    'IPTV 设置',
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: MediaQuery.sizeOf(context).width * .25,
+          child: ListView(
+            children: [
+              _TvRow(
+                '从链接导入',
+                () => onImport(true),
+                icon: Icons.link,
+                autofocus: true,
+              ),
+              _TvRow('从文件导入', () => onImport(false), icon: Icons.file_open),
+            ],
+          ),
+        ),
+        const SizedBox(width: 20),
+        Expanded(
+          child: items.isEmpty
+              ? const Center(
+                  child: Text(
+                    '支持 M3U 和 TXT 播放列表',
+                    style: TextStyle(color: _tvSoft, fontSize: 18),
+                  ),
+                )
+              : ListView(
+                  children: [
+                    for (final pair in items.entries)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _TvRow(
+                              pair.value,
+                              () => onSelect(pair.key),
+                              value: current == pair.key ? '当前列表' : '切换',
+                              selected: current == pair.key,
+                            ),
+                          ),
+                          SizedBox(
+                            width: 105,
+                            child: _TvRow('移除', () => onDelete(pair.key)),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    ),
+  );
+}

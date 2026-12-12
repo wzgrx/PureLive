@@ -55,7 +55,7 @@ Future<void> main(List<String> args) async {
           ? decoder.display(fit: fit)
           : (decoder as MpvDecoder).display(fit: fit),
       openFile: host.media,
-      manageTv: host.tv,
+      manageTv: (context) => host.tv(context, tv),
       transfer: host.transfer,
       categories: bili.categories,
       area: bili.area,
@@ -126,117 +126,145 @@ class Host {
     return true;
   }
 
-  Future<void> tv(BuildContext context) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheet) => StatefulBuilder(
-        builder: (ctx, refresh) {
-          Future<void> add(bool network) async {
-            try {
-              String raw, label;
-              Uri? base;
-              if (network) {
-                final input = await ask(
-                  ctx,
-                  '添加播放列表',
-                  'https://…/channels.m3u',
-                );
-                if (input == null || input.isEmpty) return;
-                base = Uri.parse(input);
-                label = base.host;
-                raw = await net.read(base, maxBytes: 16 * 1024 * 1024);
-              } else {
-                final file = await pick();
-                if (file == null) return;
-                if (await file.length() > 16 * 1024 * 1024)
-                  throw const FormatException('文件超过 16 MB');
-                label = file.uri.pathSegments.last;
-                raw = await file.readAsString();
-              }
-              if (!ctx.mounted) return;
-              final name = await ask(ctx, '播放列表名称', '如「家庭电视」', initial: label);
-              if (name == null || name.isEmpty || !ctx.mounted) return;
-              final id = PlaylistSource.identifier(name);
-              final channels = PlaylistSource.parse(raw, id, base: base);
-              if (store.playlists.containsKey(id)) {
-                final ok = await confirm(
-                  ctx,
-                  '替换同名的播放列表？',
-                  '新列表包含 ' + channels.length.toString() + ' 个频道。',
-                );
-                if (!ok || !ctx.mounted) return;
-              }
-              store.savePlaylist(id, name, channels);
-              refresh(() {});
-            } catch (e) {
-              if (ctx.mounted)
-                await showDialog<void>(
-                  context: ctx,
-                  builder: (c) => AlertDialog(
-                    title: const Text('未导入播放列表'),
-                    content: Text(
-                      e is FormatException ? e.message : '请检查播放列表地址、文件编码或网络。',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(c),
-                        child: const Text('关闭'),
-                      ),
-                    ],
-                  ),
-                );
-            }
-          }
-
-          return ListView(
-            shrinkWrap: true,
-            children: [
-              const ListTile(
-                title: Text('网络电视'),
-                subtitle: Text('添加 M3U 或 TXT，选择后在热门页查看频道。'),
-              ),
-              for (final row in store.playlists.entries)
-                ListTile(
-                  title: Text(row.value),
-                  selected: store.preference('playlist') == row.key,
-                  leading: Icon(
-                    store.preference('playlist') == row.key
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_off,
-                  ),
-                  onTap: () {
-                    store.setPreference('playlist', row.key);
-                    Navigator.pop(sheet);
-                  },
-                  trailing: IconButton(
-                    tooltip: '移除',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () async {
-                      if (await confirm(ctx, '移除播放列表？', row.value) &&
-                          ctx.mounted) {
-                        store.deletePlaylist(row.key);
-                        refresh(() {});
-                      }
-                    },
-                  ),
-                ),
-              ListTile(
-                leading: const Icon(Icons.link),
-                title: const Text('从链接导入'),
-                onTap: () => add(true),
-              ),
-              ListTile(
-                leading: const Icon(Icons.file_open),
-                title: const Text('从文件导入'),
-                onTap: () => add(false),
+  Future<void> addChannels(
+    BuildContext ctx,
+    StateSetter refresh,
+    bool network,
+  ) async {
+    try {
+      String raw, label;
+      Uri? base;
+      if (network) {
+        final input = await ask(ctx, '添加播放列表', 'https://…/channels.m3u');
+        if (input == null || input.isEmpty) return;
+        base = Uri.parse(input);
+        label = base.host;
+        raw = await net.read(base, maxBytes: 16 * 1024 * 1024);
+      } else {
+        final file = await pick();
+        if (file == null) return;
+        if (await file.length() > 16 * 1024 * 1024)
+          throw const FormatException('文件超过 16 MB');
+        label = file.uri.pathSegments.last;
+        raw = await file.readAsString();
+      }
+      if (!ctx.mounted) return;
+      final name = await ask(ctx, '播放列表名称', '如「家庭电视」', initial: label);
+      if (name == null || name.isEmpty || !ctx.mounted) return;
+      final id = PlaylistSource.identifier(name);
+      final channels = PlaylistSource.parse(raw, id, base: base);
+      if (store.playlists.containsKey(id)) {
+        final ok = await confirm(
+          ctx,
+          '替换同名的播放列表？',
+          '新列表包含 ' + channels.length.toString() + ' 个频道。',
+        );
+        if (!ok || !ctx.mounted) return;
+      }
+      store.savePlaylist(id, name, channels);
+      refresh(() {});
+    } catch (e) {
+      if (ctx.mounted)
+        await showDialog<void>(
+          context: ctx,
+          builder: (c) => AlertDialog(
+            title: const Text('未导入播放列表'),
+            content: Text(
+              e is FormatException ? e.message : '请检查播放列表地址、文件编码或网络。',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('关闭'),
               ),
             ],
+          ),
+        );
+    }
+  }
+
+  Future<void> tv(BuildContext context, bool deviceTv) async {
+    final wide =
+        (store.preference('tvMode') as bool? ?? deviceTv) &&
+        MediaQuery.sizeOf(context).width >= 640;
+    final panel = StatefulBuilder(
+      builder: (ctx, refresh) {
+        if (wide)
+          return TelevisionLists(
+            items: store.playlists,
+            current: store.preference('playlist') as String?,
+            onImport: (network) => addChannels(ctx, refresh, network),
+            onSelect: (key) {
+              store.setPreference('playlist', key);
+              Navigator.pop(ctx);
+            },
+            onDelete: (key) async {
+              if (await confirm(ctx, '移除播放列表？', store.playlists[key] ?? '') &&
+                  ctx.mounted) {
+                store.deletePlaylist(key);
+                refresh(() {});
+              }
+            },
           );
-        },
-      ),
+        return ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(
+              title: Text('网络电视'),
+              subtitle: Text('添加 M3U 或 TXT，选择后在热门页查看频道。'),
+            ),
+            for (final row in store.playlists.entries)
+              ListTile(
+                title: Text(row.value),
+                selected: store.preference('playlist') == row.key,
+                leading: Icon(
+                  store.preference('playlist') == row.key
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                ),
+                onTap: () {
+                  store.setPreference('playlist', row.key);
+                  Navigator.pop(ctx);
+                },
+                trailing: IconButton(
+                  tooltip: '移除',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () async {
+                    if (await confirm(ctx, '移除播放列表？', row.value) &&
+                        ctx.mounted) {
+                      store.deletePlaylist(row.key);
+                      refresh(() {});
+                    }
+                  },
+                ),
+              ),
+            ListTile(
+              leading: const Icon(Icons.link),
+              title: const Text('从链接导入'),
+              onTap: () => addChannels(ctx, refresh, true),
+            ),
+            ListTile(
+              leading: const Icon(Icons.file_open),
+              title: const Text('从文件导入'),
+              onTap: () => addChannels(ctx, refresh, false),
+            ),
+          ],
+        );
+      },
     );
+    if (wide) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => panel),
+      );
+    } else {
+      await showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (_) => panel,
+      );
+    }
   }
 
   Future<bool> confirm(BuildContext ctx, String title, String content) async =>

@@ -35,6 +35,21 @@ class _Playing extends State<_RoomScreen> {
   @override
   void initState() {
     super.initState();
+    mirror = widget.s.library.preference('mirror') == true;
+    if (widget.s.library.preference('tvMode') == true ||
+        (widget.s.television &&
+            widget.s.library.preference('tvMode') != false)) {
+      font =
+          double.tryParse(
+            widget.s.library.preference('tvFont')?.toString() ?? '20',
+          ) ??
+          20;
+      speed =
+          double.tryParse(
+            widget.s.library.preference('tvSpeed')?.toString() ?? '95',
+          ) ??
+          95;
+    }
     session.enter(widget.initial);
   }
 
@@ -113,12 +128,14 @@ class _Playing extends State<_RoomScreen> {
               final item = info.lines[i];
               return ListTile(
                 title: Text(item.quality + ' · 线路 ' + (i + 1).toString()),
-                subtitle: Text(
-                  [
-                    item.label,
-                    item.codec,
-                  ].where((v) => v.isNotEmpty).join(' · '),
-                ),
+                subtitle: widget.s.library.preference('detailedLines') != true
+                    ? null
+                    : Text(
+                        [
+                          item.label,
+                          item.codec,
+                        ].where((v) => v.isNotEmpty).join(' · '),
+                      ),
                 selected: i == session.selected,
                 trailing: i == session.selected
                     ? const Icon(Icons.check)
@@ -395,7 +412,10 @@ class _Playing extends State<_RoomScreen> {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final cinema = full || size.height < 440;
+    final cinema =
+        full ||
+        size.height < 440 ||
+        (widget.s.television && widget.s.library.preference('tvMode') != false);
     final wide = size.width >= 780;
     final followed = widget.s.library.follows(room.id);
     return PopScope(
@@ -414,8 +434,9 @@ class _Playing extends State<_RoomScreen> {
             includeRepeats: false,
           ): () {
             if (!locked &&
-                FocusManager.instance.primaryFocus?.context?.widget
-                    is! EditableText)
+                FocusManager.instance.primaryFocus?.context
+                        ?.findAncestorStateOfType<EditableTextState>() ==
+                    null)
               menu(RoomAction.full);
           },
         },

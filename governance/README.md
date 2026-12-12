@@ -28,3 +28,8 @@
 | #266、#300 | Linux 虚拟显示器实测 640×360，48 kHz，PulseAudio 输出，软件解码 | 多音频后端、物理扬声器和显卡硬解 |
 
 尚待接入的大项包括其余平台、远端弹幕与账号、回放、录制、节目单、多画面、局域网与投屏、完整数据迁移、自动更新和各端生命周期。跨端功能验收完成前不以阶段构建替代正式客户端。
+## 电视路径验证
+
+[Apple CI](https://github.com/wzgrx/PureLive/actions/runs/49018444829)在 e2d45d5a0 完成 macOS 调试和 iOS 无签名调试编译。该记录不覆盖后续提交或 Apple 真机。
+
+Android TV API 36、1280 × 720、160 dpi，使用独立模拟器。安装后全程使用方向键、确认键和系统返回键。进入[设置](tv/tv-b.png)，选择导航与平台，打开 [IPTV 设置](tv/tv-list-b.png)，单按返回后[焦点仍在 IPTV 设置](tv/tv-list-return.png)。上移两次打开[首选平台](tv/tv-preference.png)，返回后[焦点落回首选平台](tv/tv-preference-return.png)。另核对了背景设置和平台选择列表。以上路径未出现连续退两层。未在原反馈机型 Sony KD-65X8566E、Android 9 复核。
