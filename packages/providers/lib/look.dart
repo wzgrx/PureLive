@@ -2,7 +2,14 @@ part of 'astra_providers.dart';
 
 /// NetEase's form uses two CBC layers and the web application's public
 /// RSA modulus. Generate a fresh content key per POST. No user credentials.
-class LookLive extends _DirectorySite {
+class LookLive extends _DirectorySite implements AreaSource {
+  @override
+  Set<Capability> get capabilities => {...super.capabilities,Capability.categories};
+  @override
+  Future<Map<String,String>> categories() async => const {'video':'视频','audio':'语音'};
+  @override
+  Future<List<Room>> area(String area,int page) => _list(page,audio:area == 'audio');
+
   LookLive(Transport web) : super(web, 'looklive', 'LOOK 直播', 'look.163.com');
   static final _publicKey = BigInt.parse(
     'e0b509f6259df8642dbc35662901477df22677ec152b5ff68ace615bb7b72515'

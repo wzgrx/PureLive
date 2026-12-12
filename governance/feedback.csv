@@ -61,7 +61,7 @@
 60,https://github.com/wzgrx/PureLive/issues/60,closed,[需求] #56提到的5个菜单，在手机端点击后的动画与其他菜单不同,手机与平板导航,2,0,0,0,2026-10-27T03:57:02Z,待对照
 61,https://github.com/wzgrx/PureLive/issues/61,closed,[问题] TV端设置中7个菜单显示方式与其他不同，且背景色不受设置影响,TV 焦点与返回,2,0,0,0,2026-10-27T03:57:16Z,待对照
 62,https://github.com/wzgrx/PureLive/issues/62,closed,[需求] TV端打开软件后，左侧菜单栏当前选中项只有蓝色背景，无焦点框,TV 焦点与返回,2,0,0,0,2026-10-27T03:57:30Z,待对照
-63,https://github.com/wzgrx/PureLive/issues/63,closed,[需求] Win端和手机端分区中各平台名字旁边加入平台logo,热门与分区,2,0,0,0,2026-10-27T03:57:45Z,待对照
+63,https://github.com/wzgrx/PureLive/issues/63,closed,[需求] Win端和手机端分区中各平台名字旁边加入平台logo,热门与分区,2,0,0,0,2026-10-27T03:57:45Z,共用 _SiteStrip 的平台名称和彩色字标，专属 Logo 待接入
 64,https://github.com/wzgrx/PureLive/pull/64,合入,[A16.3] 桌面遮挡播放与鼠标操作（5.4.17）,综合改动,0,0,0,0,2026-10-25T23:41:09Z,待对照
 65,https://github.com/wzgrx/PureLive/issues/65,closed,[需求] 导航栏设置和快捷键,手机与平板导航,2,0,0,0,2026-10-27T03:57:58Z,待对照
 66,https://github.com/wzgrx/PureLive/pull/66,合入,[V03.8] 历史问题复核、稳定工具链升级与5.4.18修复,综合改动,0,0,0,0,2026-10-27T03:52:40Z,待对照
@@ -70,7 +70,7 @@
 70,https://github.com/wzgrx/PureLive/issues/70,closed,[问题] TV端，设置-关于-在线更新页风格不统一，并且检测结果不稳定,TV 焦点与返回,3,0,0,0,2026-10-28T12:23:57Z,待对照
 71,https://github.com/wzgrx/PureLive/issues/71,closed,[需求] TV端，备份文件上的“…”按钮无法点击,备份与同步,2,0,0,0,2026-10-28T11:47:38Z,待对照
 72,https://github.com/wzgrx/PureLive/issues/72,closed,[问题],IPTV 与节目,2,0,0,0,2026-10-28T11:47:42Z,电视设置首次打开可独立获取内置频道，已核对 164 个频道
-73,https://github.com/wzgrx/PureLive/issues/73,closed,[需求] 热门和分区两个板块，各平台统一内容和显示样式,热门与分区,1,0,0,0,2026-10-28T11:47:45Z,待对照
+73,https://github.com/wzgrx/PureLive/issues/73,closed,[需求] 热门和分区两个板块，各平台统一内容和显示样式,热门与分区,1,0,0,0,2026-10-28T11:47:45Z,热门与分区共用切换栏，分区只列具备分区能力的来源，TV 独立入口待核对
 74,https://github.com/wzgrx/PureLive/issues/74,closed,[问题] TV端，热门-全部平台，进入后焦点框不是固定在首位，并且焦点框绘制不全,TV 焦点与返回,2,0,0,0,2026-10-28T11:47:48Z,待对照
 75,https://github.com/wzgrx/PureLive/issues/75,closed,[需求] 全屏功能快捷键,桌面交互,2,0,0,0,2026-10-28T11:47:52Z,待对照
 76,https://github.com/wzgrx/PureLive/pull/76,合入,[G02.9] Isolate stale playback recovery and discovery errors,综合改动,0,0,0,0,2026-10-31T01:26:26Z,待对照
@@ -79,7 +79,7 @@
 79,https://github.com/wzgrx/PureLive/issues/79,closed,[需求] 斗鱼直播间的贵宾数一直播放，怎么关闭？,弹幕表现,1,0,0,0,2026-10-28T11:48:04Z,待对照
 80,https://github.com/wzgrx/PureLive/pull/80,合入,[A08.4] `长安画面弹幕打开屏蔽操作`开关关闭时，按住画面弹幕不再打开屏蔽操作,弹幕表现,1,0,0,0,2026-10-28T11:36:36Z,待对照
 81,https://github.com/wzgrx/PureLive/pull/81,合入,[V02.59] 区分桌面全屏快捷键并校验更新包,综合改动,0,0,0,0,2026-10-31T01:26:48Z,待对照
-82,https://github.com/wzgrx/PureLive/issues/82,closed,[需求] 分区,热门与分区,1,0,0,0,2026-10-28T11:48:07Z,待对照
+82,https://github.com/wzgrx/PureLive/issues/82,closed,[需求] 分区,热门与分区,1,0,0,0,2026-10-28T11:48:07Z,复用 AreaTile，按可用宽度与字体缩放调整分区网格，待验收
 83,https://github.com/wzgrx/PureLive/pull/83,合入,[A15.3] Fix TV update and release-history navigation,综合改动,0,0,0,0,2026-10-31T01:26:16Z,待对照
 84,https://github.com/wzgrx/PureLive/issues/84,closed,[需求] 希望tv版播放界面房间列表主播名与标题名对调,TV 排版,1,0,0,0,2026-10-28T11:48:13Z,待对照
 85,https://github.com/wzgrx/PureLive/issues/85,closed,[需求] 希望增加多画面录制按钮,录制,1,0,0,0,2026-10-28T11:48:16Z,多画面长按或右键可录制指定格，iOS 右滑另行核对
@@ -219,7 +219,7 @@
 219,https://github.com/wzgrx/PureLive/pull/219,合入,[Y01.45] 同步 5.6.5 自动更新清单和发布记录,版本发布与文档,0,0,0,0,2026-11-08T05:48:12Z,历史资料
 220,https://github.com/wzgrx/PureLive/pull/220,合入,[A07.46] 增加“画质和线路固定在画面”设置,综合改动,0,0,0,0,2026-11-26T14:52:53Z,待对照
 221,https://github.com/wzgrx/PureLive/issues/221,closed,[问题] bilibili 批量更新功能没有起效,批量状态,1,0,0,0,2026-11-26T08:30:53Z,UID 从列表、进房与旧记录补查写回，23 个关注分批回归，真实样本 4/4
-222,https://github.com/wzgrx/PureLive/issues/222,closed,[需求] bilibili 优先使用 keyframe 视频关键帧 字段 作为封面,热门与分区,2,0,0,0,2026-12-02T19:16:58Z,待对照
+222,https://github.com/wzgrx/PureLive/issues/222,closed,[需求] bilibili 优先使用 keyframe 视频关键帧 字段 作为封面,热门与分区,2,0,0,0,2026-12-02T19:16:58Z,哔哩哔哩目录、直播详情和批量状态优先取 keyframe，待核对各接口图片
 223,https://github.com/wzgrx/PureLive/issues/223,closed,[需求] 假如有时间，请考虑在TV端软件，新增“多画面”功能,多画面,5,1,0,0,2026-12-03T08:09:58Z,待对照
 224,https://github.com/wzgrx/PureLive/issues/224,closed,[需求] 斗鱼平台支持 批量更新,批量状态,2,0,0,0,2026-11-26T08:30:50Z,斗鱼批量接口缺少录播标记的记录保留待查，样本单间补查 4/4
 225,https://github.com/wzgrx/PureLive/issues/225,closed,[需求] 请考虑，在各端软件，新增“定时打开”功能,定时与换台,5,2,0,0,2026-12-03T09:45:10Z,待对照
@@ -238,7 +238,7 @@
 238,https://github.com/wzgrx/PureLive/issues/238,closed,[问题],桌面交互,1,0,0,0,2026-11-26T08:30:59Z,待对照
 239,https://github.com/wzgrx/PureLive/issues/239,closed,Bug：直播录制偶发录制完成后仅存在原始流文件，未转封装为MP4,录制,1,0,0,0,2026-11-26T08:31:02Z,Linux 与 Android TV 模拟器转封装得到 H264 和 AAC 轨道，保留原片和手动重试，原反馈长流待验
 240,https://github.com/wzgrx/PureLive/issues/240,closed,[平台] SOOP 一直转圈圈 换线路也不行,直播平台,1,0,0,0,2026-11-26T08:31:08Z,待对照
-241,https://github.com/wzgrx/PureLive/issues/241,closed,[需求] 支持添加抖音未展示的子分区或自定义分区（如通过分区搜索 / 直播间解析加入关注分区）,热门与分区,2,0,0,0,2026-12-02T19:18:04Z,待对照
+241,https://github.com/wzgrx/PureLive/issues/241,closed,[需求] 支持添加抖音未展示的子分区或自定义分区（如通过分区搜索 / 直播间解析加入关注分区）,热门与分区,2,0,0,0,2026-12-02T19:18:04Z,抖音支持目录子分区、在线搜索、分区编号与类型输入、收藏，房间提取最细分区，待验收
 242,https://github.com/wzgrx/PureLive/issues/242,closed,[问题] 安卓端安装到电视上，遥控器操作无效,TV 焦点与返回,1,0,0,0,2026-11-26T08:30:56Z,待对照
 243,https://github.com/wzgrx/PureLive/issues/243,closed,[需求] 安卓端的斗鱼直播回放在直播间有选项可直接进去,回放与视频,2,0,0,0,2026-12-02T19:18:21Z,Android 手机模拟器从斗鱼直播间标题栏进入列表
 244,https://github.com/wzgrx/PureLive/issues/244,closed,,弹幕表现,2,0,0,0,2026-12-02T19:18:26Z,待对照
@@ -295,13 +295,13 @@
 295,https://github.com/wzgrx/PureLive/issues/295,closed,[需求] 希望加一个画面镜像翻转的功能,播放与小窗,4,1,0,0,2026-12-03T22:00:39Z,待对照
 296,https://github.com/wzgrx/PureLive/issues/296,closed,[问题] mac 端左上角没有操作按钮,Apple 宿主,2,0,0,0,2026-12-02T19:19:47Z,待对照
 297,https://github.com/wzgrx/PureLive/issues/297,closed,[问题] macOS 开启硬解码后仍使用软解，播放直播时发热,Apple 宿主,2,0,0,0,2026-12-02T19:19:52Z,待对照
-298,https://github.com/wzgrx/PureLive/pull/298,合入,feat(area): 直播间分区 ID 与直达分区（同步 feat/area-jump）,热门与分区,0,0,0,0,2026-12-02T07:55:45Z,待对照
+298,https://github.com/wzgrx/PureLive/pull/298,合入,feat(area): 直播间分区 ID 与直达分区（同步 feat/area-jump）,热门与分区,0,0,0,0,2026-12-02T07:55:45Z,Room.areaId 持久化，卡片和资料支持按来源直接打开分区，其他站点待补
 299,https://github.com/wzgrx/PureLive/pull/299,合入,[V02.96] 5.8.0 全量贡献、房间工具与播放稳定性整合,综合改动,0,0,0,0,2026-12-02T07:23:31Z,待对照
 300,https://github.com/wzgrx/PureLive/issues/300,closed,[问题] ubuntu 开启硬解仍旧为软解,Linux 媒体,7,1,0,0,2026-12-10T11:30:33Z,当前验证为软件解码，硬件解码待核对
 301,https://github.com/wzgrx/PureLive/pull/301,合入,feat(xiaohongshu): 纯 HTTP 接口、登录态与红moji 表情，优化加载速度,直播平台,0,0,0,0,2026-12-02T07:55:53Z,待对照
 302,https://github.com/wzgrx/PureLive/pull/302,合入,feat(danmaku): 统一粉丝牌样式，小红书观众活动按站内提示处理,弹幕表现,0,0,0,0,2026-12-02T11:23:03Z,待对照
 303,https://github.com/wzgrx/PureLive/pull/303,合入,[V02.96] 完善302并冻结八项贡献的5.8.0交付,综合改动,0,0,0,0,2026-12-02T11:25:01Z,待对照
-304,https://github.com/wzgrx/PureLive/issues/304,closed,[问题] 快速切几个站点热门区，最后一个热门区的图片要等很久才加载出来,热门与分区,2,0,0,0,2026-12-02T19:20:00Z,待对照
+304,https://github.com/wzgrx/PureLive/issues/304,closed,[问题] 快速切几个站点热门区，最后一个热门区的图片要等很久才加载出来,热门与分区,2,0,0,0,2026-12-02T19:20:00Z,CoverPool 取消旧站列表无订阅的封面任务，保留共享下载。快速切站和网络延迟待测
 305,https://github.com/wzgrx/PureLive/pull/305,合入,[A09.15/A09.16] 修复热门图片积压、弹幕阻塞和卡片名称布局,综合改动,0,0,0,0,2026-12-02T19:52:03Z,待对照
 306,https://github.com/wzgrx/PureLive/issues/306,closed,[问题] 抖音热门海量弹幕直播间飞行弹幕卡顿,弹幕表现,2,0,0,0,2026-12-02T19:20:04Z,待对照
 307,https://github.com/wzgrx/PureLive/issues/307,closed,[问题] 虎牙飞行弹幕卡顿,弹幕表现,2,0,0,0,2026-12-02T19:20:09Z,待对照
@@ -315,7 +315,7 @@
 315,https://github.com/wzgrx/PureLive/issues/315,closed,[问题] 在直播房间页，非全屏状态，窗口非聚焦飞行弹幕窗口时，飞行弹幕有时会卡顿; 桌面小窗口非聚焦时有时飞行弹幕也会卡顿,弹幕表现,2,0,0,0,2026-12-09T19:16:33Z,待对照
 316,https://github.com/wzgrx/PureLive/issues/316,closed,[需求] 直播间播放器可以像B站一样双指发大和缩小视频画面,播放与小窗,2,0,0,0,2026-12-09T19:16:27Z,待对照
 317,https://github.com/wzgrx/PureLive/issues/317,closed,[需求] 播放器添加截图功能,播放与小窗,2,0,0,0,2026-12-09T19:16:21Z,待对照
-318,https://github.com/wzgrx/PureLive/issues/318,closed,[问题] 热门区域等网格列表滚动有点卡顿,热门与分区,6,0,0,0,2026-12-09T19:16:14Z,待对照
+318,https://github.com/wzgrx/PureLive/issues/318,closed,[问题] 热门区域等网格列表滚动有点卡顿,热门与分区,6,0,0,0,2026-12-09T19:16:14Z,关注标签与备注改为两次批量查询，缓存关注 ID、按尺寸解码及取消离屏封面。真机帧率待测
 319,https://github.com/wzgrx/PureLive/issues/319,closed,[问题] 斗鱼sc重复,醒目留言,2,0,0,0,2026-12-09T19:16:08Z,已做同一留言重发与撤回验证，待真实消息核对
 320,https://github.com/wzgrx/PureLive/issues/320,closed,[需求] 直播间页，屏蔽关键词和屏蔽用户 可以像 标记用户那样收起来,弹幕表现,2,0,0,0,2026-12-09T19:16:01Z,待对照
 321,https://github.com/wzgrx/PureLive/issues/321,closed,[需求] 请考虑，在各端软件，同步新增“批量关注”功能,关注与资料,7,2,0,0,2026-12-11T01:25:32Z,待对照

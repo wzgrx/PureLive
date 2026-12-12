@@ -16,7 +16,15 @@ class _RoomList extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final columns = (box.maxWidth / 284).floor().clamp(1, 6);
+      final scaler = MediaQuery.textScalerOf(context);
+      final compact = box.maxWidth < 600;
+      final minWidth = (compact ? 152.0 : 225.0) * math.max(1.0,scaler.scale(14) / 18);
+      final columns = (box.maxWidth / minWidth).floor().clamp(1,7);
+      final gap = compact ? 8.0 : 12.0;
+      final width = math.max(1.0,(box.maxWidth - 24 - (columns - 1)*gap) / columns);
+      final preview = (width * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(180,640);
+      final titleSize = compact ? 14.0 : 16.0;
+      final captionSize = compact ? 12.0 : 14.0;
       return NotificationListener<ScrollNotification>(
         onNotification: (n) {
           if (n.metrics.extentAfter < 260 &&
@@ -30,11 +38,10 @@ class _RoomList extends StatelessWidget {
           itemCount: rooms.length + (next == null ? 0 : 1),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 16,
-            mainAxisExtent:
-                ((box.maxWidth - 24 - (columns - 1) * 12) / columns) * 9 / 16 +
-                72,
+            crossAxisSpacing: gap,
+            mainAxisSpacing: gap,
+            mainAxisExtent: width * 9 / 16 + 18 +
+                (scaler.scale(titleSize) + scaler.scale(captionSize)) * 1.42,
           ),
           itemBuilder: (context, index) {
             if (index == rooms.length)
@@ -44,11 +51,7 @@ class _RoomList extends StatelessWidget {
                     : TextButton(onPressed: next, child: const Text('加载更多')),
               );
             final r = rooms[index];
-            final image = _image(r.cover);
-            final fallback = ColoredBox(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              child: const Center(child: Icon(Icons.live_tv, size: 34)),
-            );
+            final area = _AreaLink.fromRoom(services,r);
             return _RoomFocus(
               key: ValueKey(r.id.key),
               child: Material(
@@ -68,15 +71,7 @@ class _RoomList extends StatelessWidget {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            SizedBox.expand(
-                              child: image == null
-                                  ? fallback
-                                  : Image(
-                                      image: image,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) => fallback,
-                                    ),
-                            ),
+                            _VisibleCover(services.covers,r.cover,preview),
                             if (services.library.follows(r.id))
                               const Positioned(
                                 right: 8,
@@ -108,7 +103,7 @@ class _RoomList extends StatelessWidget {
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
+                          horizontal: compact ? 7 : 12,
                           vertical: 6,
                         ),
                         child: Column(
@@ -116,7 +111,7 @@ class _RoomList extends StatelessWidget {
                           children: [
                             Text(
                               r.title.isEmpty ? r.name : r.title,
-                              style: Theme.of(context).textTheme.titleMedium,
+                              style: TextStyle(fontSize:titleSize,height:1.35,fontWeight:FontWeight.w600),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -125,19 +120,27 @@ class _RoomList extends StatelessWidget {
                                 Expanded(
                                   child: Text(
                                     r.name,
+                                    style:TextStyle(fontSize:captionSize,height:1.35),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
-                                if (r.group.isNotEmpty)
+                                if (r.group.isNotEmpty && (width >= 210 || area != null))
                                   Flexible(
-                                    child: Text(
-                                      r.group,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                    child: InkWell(
+                                      onTap:area == null ? null : () => Navigator.of(context).push(
+                                        MaterialPageRoute<void>(builder:(_) => _AreaRooms(services,area,open))),
+                                      child:Padding(
+                                        padding:const EdgeInsets.only(left:6),
+                                        child:Text(
+                                          r.group,
+                                          style:TextStyle(fontSize:captionSize,height:1.35,
+                                            color:area == null ? Theme.of(context).colorScheme.onSurfaceVariant :
+                                                Theme.of(context).colorScheme.primary),
+                                          maxLines:1,
+                                          overflow:TextOverflow.ellipsis,
+                                        ),
+                                      ),
                                     ),
                                   ),
                               ],
@@ -158,11 +161,11 @@ class _RoomList extends StatelessWidget {
 }
 
 class _Browser extends StatefulWidget {
-  const _Browser(this.s, this.open, {this.search = false, this.area});
+  const _Browser(this.s, this.open, {super.key, this.search = false, this.area});
   final Services s;
   final Future<void> Function(Room room) open;
   final bool search;
-  final String? area;
+  final _AreaLink? area;
   @override
   State<_Browser> createState() => _BrowserState();
 }
@@ -203,6 +206,7 @@ class _BrowserState extends State<_Browser> {
               v.capabilities.contains(Capability.directory),
         ))
       source = preferred;
+    if (widget.area != null) source = widget.area!.site.id;
     if (!widget.search) load();
   }
 
@@ -260,7 +264,7 @@ class _BrowserState extends State<_Browser> {
         if (!mounted || token != epoch) return;
       }
       final batch = widget.area != null
-          ? await widget.s.area(widget.area!, requested)
+          ? await widget.area!.site.area(widget.area!.code, requested)
           : await widget.s.catalog
                 .lookup(
                   source,
@@ -269,7 +273,11 @@ class _BrowserState extends State<_Browser> {
                 .browse(page: requested, keyword: word);
       if (epoch != token || !mounted) return;
       final known = rooms.map((r) => r.id).toSet();
-      final fresh = batch.where((r) => known.add(r.id)).toList();
+      final area = widget.area;
+      final fresh = batch.where((r) => known.add(r.id)).map((r) {
+        if (area == null || r.id.source != area.site.id || r.areaId.isNotEmpty) return r;
+        return Room.read({...r.toJson(), 'areaId':area.code, 'area':area.title});
+      }).toList();
       setState(() {
         rooms.addAll(fresh);
         page = requested;
@@ -326,63 +334,20 @@ class _BrowserState extends State<_Browser> {
             ),
           ),
         if (widget.area == null)
-          Row(
-            children: [
-              PopupMenuButton<String>(
-                tooltip: '选择平台',
-                icon: const Icon(Icons.grid_view),
-                onSelected: (key) {
-                  switchSource(key);
-                },
-                itemBuilder: (_) => [
-                  for (final item in widget.s.catalog.all.where(
-                    available,
-                  ))
-                    CheckedPopupMenuItem(
-                      value: item.id,
-                      checked: source == item.id,
-                      child: Text(item.title),
-                    ),
-                ],
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final item in widget.s.catalog.all.where(
-                        available,
-                      ))
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 5),
-                          child: ChoiceChip(
-                            label: Text(item.title),
-                            selected: source == item.id,
-                            onSelected: (_) {
-                              switchSource(item.id);
-                            },
-                          ),
-                        ),
-                      if (source == 'iptv')
-                        IconButton(
-                          tooltip: '管理频道',
-                          icon: const Icon(Icons.playlist_add),
-                          onPressed: () async {
-                            await widget.s.manageTv(context);
-                            if (mounted) load();
-                          },
-                        ),
-                      if (submitted)
-                        IconButton(
-                          tooltip: '刷新',
-                          icon: const Icon(Icons.refresh),
-                          onPressed: () => load(),
-                        ),
-                    ],
-                  ),
+          _SiteStrip(
+            widget.s.catalog.all.where(available).toList(), source, switchSource,
+            after:Row(mainAxisSize:MainAxisSize.min,children:[
+              if (source == 'iptv')
+                IconButton(
+                  tooltip:'管理频道',icon:const Icon(Icons.playlist_add),
+                  onPressed:() async {
+                    await widget.s.manageTv(context);
+                    if (mounted) load();
+                  },
                 ),
-              ),
-            ],
+              if (submitted)
+                IconButton(tooltip:'刷新', icon:const Icon(Icons.refresh),onPressed:busy ? null : () => load()),
+            ]),
           ),
         if (source == 'iptv' && widget.s.guide.playlists.length > 1)
           SingleChildScrollView(
@@ -418,7 +383,7 @@ class _BrowserState extends State<_Browser> {
           ListTile(
             title: Text(error!),
             trailing: TextButton(
-              onPressed: () => load(append: false),
+              onPressed: () => switchSource(source),
               child: const Text('重试'),
             ),
           ),
@@ -426,7 +391,10 @@ class _BrowserState extends State<_Browser> {
           child: rooms.isNotEmpty
               ? _RoomList(
                   rooms,
-                  widget.open,
+                  (room) async {
+                    await widget.open(room);
+                    if (mounted) setState(() {});
+                  },
                   services: widget.s,
                   busy: busy,
                   next: more ? () => load(append: true) : null,
@@ -456,53 +424,6 @@ class _BrowserState extends State<_Browser> {
   }
 }
 
-class _Categories extends StatefulWidget {
-  const _Categories(this.s, this.open);
-  final Services s;
-  final Future<void> Function(Room room) open;
-  @override
-  State<_Categories> createState() => _CategoryState();
-}
-
-class _CategoryState extends State<_Categories> {
-  late Future<Map<String, String>> items = widget.s.categories();
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: items,
-    builder: (context, snap) {
-      if (snap.hasError || snap.data?.isEmpty == true)
-        return Center(
-          child: TextButton(
-            onPressed: () => setState(() => items = widget.s.categories()),
-            child: const Text('分区加载失败，点击重试'),
-          ),
-        );
-      if (!snap.hasData)
-        return const Center(child: CircularProgressIndicator());
-      final list = snap.data!.entries.toList();
-      return ListView.builder(
-        itemCount: list.length,
-        itemBuilder: (ctx, i) {
-          final pair = list[i];
-          return ListTile(
-            title: Text(pair.value),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.push(
-              ctx,
-              MaterialPageRoute<void>(
-                builder: (_) => Scaffold(
-                  appBar: AppBar(title: Text(pair.value)),
-                  body: _Browser(widget.s, widget.open, area: pair.key),
-                ),
-              ),
-            ),
-          );
-        },
-      );
-    },
-  );
-}
-
 class _RoomFocus extends StatelessWidget {
   const _RoomFocus({required this.child, super.key});
   final Widget child;
@@ -530,4 +451,60 @@ class _RoomFocus extends StatelessWidget {
       },
     ),
   );
+}
+
+class _VisibleCover extends StatefulWidget {
+  const _VisibleCover(this.pool,this.address,this.pixels);
+  final Covers pool;
+  final Uri? address;
+  final int pixels;
+  @override
+  State<_VisibleCover> createState() => _VisibleCoverState();
+}
+
+class _VisibleCoverState extends State<_VisibleCover> {
+  CoverRequest? _request;
+  Uint8List? _bytes;
+  @override
+  void initState() { super.initState(); _load(); }
+
+  void _load() {
+    _request?.release();
+    _request = null;
+    _bytes = null;
+    final uri = widget.address;
+    if (uri == null) return;
+    final job = widget.pool.watch(uri);
+    _request = job;
+    job.image.then((data) {
+      if (!mounted || _request?.image != job.image || data == null) return;
+      setState(() => _bytes = data);
+    });
+  }
+
+  @override
+  void didUpdateWidget(_VisibleCover old) {
+    super.didUpdateWidget(old);
+    if (old.address != widget.address || old.pool != widget.pool) _load();
+  }
+
+  @override
+  void dispose() {
+    _request?.release();
+    _request = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget empty() => ColoredBox(
+      color:Theme.of(context).colorScheme.surfaceContainerHighest,
+      child:const Center(child:Icon(Icons.live_tv,size:30)),
+    );
+    final bytes = _bytes;
+    if (bytes == null) return empty();
+    return Image.memory(bytes,cacheWidth:widget.pixels,fit:BoxFit.cover,
+        excludeFromSemantics:true,filterQuality:FilterQuality.low,
+        errorBuilder:(_,_,_) => empty());
+  }
 }

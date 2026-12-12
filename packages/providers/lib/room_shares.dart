@@ -2,9 +2,20 @@ part of 'astra_providers.dart';
 
 /// Room IDs here identify a broadcast. A user ID alone must not become a
 /// room ID, nor should the last viewed broadcast be replaced silently.
-class Xiaohongshu extends _DirectorySite {
+class Xiaohongshu extends _DirectorySite implements AreaSource {
   Xiaohongshu(Transport http):super(http,'xiaohongshu','小红书','www.xiaohongshu.com');
-  final _pages=<int,String>{1:'0'};
+  final _cursors = <String,Map<int,String>>{};
+  @override
+  Set<Capability> get capabilities => {...super.capabilities,Capability.categories};
+  @override
+  Future<Map<String,String>> categories() async {
+    final raw = await data('live-room.xiaohongshu.com','/api/sns/red/live/web/feed/category');
+    final groups = _rows(_map(raw['data'])['categories']);
+    if (groups.isEmpty) throw const Failure(Problem.login,'小红书未开放访客分区，可使用分享链接');
+    return {for (final row in groups.take(100))
+      if (RegExp(r'^\d{1,8}$').hasMatch(_str(row['id'])) && _str(row['desc']).isNotEmpty)
+        _str(row['id']):_str(row['desc'])};
+  }
   @override bool valid(String v)=>RegExp(r'^[1-9]\d{0,19}$').hasMatch(v);
   @override String? pathId(Uri uri){
     if(![home,'xiaohongshu.com','live-room.xiaohongshu.com'].contains(uri.host))return null;
@@ -12,11 +23,16 @@ class Xiaohongshu extends _DirectorySite {
     return hit?[1];
   }
 
-  @override Future<List<Room>> directory(int page)async{
-    final cursor=_pages[page];
+  @override Future<List<Room>> directory(int page) => area('0',page);
+  @override Future<List<Room>> area(String area,int page)async{
+    if (!RegExp(r'^\d{1,8}$').hasMatch(area)) throw const Failure(Problem.malformed,'小红书分区号无效');
+    if(page==1) _cursors[area]={1:'0'};
+    final pages=_cursors[area];
+    if(pages==null)return [];
+    final cursor=pages[page];
     if(cursor==null)return [];
     final res=await data('live-room.xiaohongshu.com','/api/sns/red/live/web/feed/v1/squarefeed',{
-      'category':'0','source':'13','pre_source':'','extra_info':'{"image_formats":["jpg","webp","avif"]}',
+      'category':area,'source':'13','pre_source':'','extra_info':'{"image_formats":["jpg","webp","avif"]}',
       'size':'27','cursor_score':cursor
     });
     final list=_map(res['data'])['feeds'];
@@ -24,7 +40,6 @@ class Xiaohongshu extends _DirectorySite {
       if(res['success']==false)throw const Failure(Problem.login,'小红书暂未开放访客目录，可粘贴公开直播间链接');
       throw const Failure(Problem.unavailable,'未取得直播列表，请尝试通过直播间链接进入');
     }
-    if(page==1)_pages.removeWhere((i,_)=>i>1);
     final cards=<Room>[];
     String next='';
     for(final row in list.whereType<Json>().take(200)){
@@ -37,7 +52,7 @@ class Xiaohongshu extends _DirectorySite {
       cards.add(Room(RoomId(id,value),name:_str(user['nickname']),userId:_str(user['user_id']),
         avatar:_webUrl(user['avatar']),title:_str(info['name']),cover:_webUrl(info['cover']),status:Broadcast.live));
     }
-    if(next.isNotEmpty&&next!=cursor)_pages[page+1]=next;
+    if(next.isNotEmpty&&next!=cursor)pages[page+1]=next;
     return cards;
   }
   @override Future<List<Room>> search(String text,int page)async{

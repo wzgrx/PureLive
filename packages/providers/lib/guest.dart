@@ -225,7 +225,7 @@ abstract class _DirectorySite implements Source, StatusSource {
   }
 }
 
-class Douyin extends _DirectorySite {
+class Douyin extends _DirectorySite implements SearchableAreas {
   Douyin(Transport web) : super(web, 'douyin', '抖音', 'live.douyin.com');
   @override
   bool valid(String value) => RegExp(r'^[0-9]{1,22}$').hasMatch(value);
@@ -239,7 +239,62 @@ class Douyin extends _DirectorySite {
   }
 
   @override
-  Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
+  Set<Capability> get capabilities => {...super.capabilities,Capability.chat,Capability.categories};
+
+  @override
+  Future<Map<String,String>> categories() async {
+    final page = await http.read(Uri.https(home,'/',{'from_nav':'1'}),headers:headers,maxBytes:8388608);
+    final fragments = StringBuffer();
+    for (final start in RegExp(r'__pace_f\.push\(\s*\[').allMatches(page)) {
+      final fragment = _jsonAt(page,start.end - 1);
+      if (fragment is List && fragment.length > 1 && fragment[1] is String) fragments.write(fragment[1]);
+    }
+    final source = fragments.isEmpty ? page : fragments.toString();
+    final result = <String,String>{};
+    void collect(Json node,String parent,int depth) {
+      final entry = _map(node['partition']);
+      final key = _str(entry['id_str']) + ',' + _str(entry['type']);
+      final name = _str(entry['title']);
+      final section = parent.isEmpty ? name : parent;
+      if (name.isNotEmpty && RegExp(r'^\d{1,24},\d{1,5}$').hasMatch(key)) {
+        result[key] = section + ' · ' + (parent.isEmpty ? '全部' + name : name);
+      }
+      if (depth == 2) return;
+      for (final item in _rows(node['sub_partition'])) { collect(item,section,depth + 1); }
+    }
+    for (final start in RegExp(r'"categoryData"\s*:\s*\[').allMatches(source).take(6)) {
+      for (final item in _rows(_jsonAt(source,start.end-1))) { collect(item,'',0); }
+      if (result.isNotEmpty) break;
+    }
+    if (result.isEmpty) throw const Failure(Problem.unavailable,'未取得抖音分区，可手动添加分区');
+    return result;
+  }
+
+  @override
+  Future<List<Room>> area(String area,int page) async {
+    if (!RegExp(r'^\d{1,24},\d{1,5}$').hasMatch(area)) throw const Failure(Problem.malformed,'请填写分区号和类型');
+    final parts = area.split(',');
+    final response = await data('webcast.amemv.com','/webcast/web/partition/detail/room/v2/',{
+      'aid':'6383','app_name':'douyin_web','live_id':'1','device_platform':'web',
+      'language':'zh-CN','browser_language':'zh-CN','browser_platform':'Win32',
+      'browser_name':'Chrome','browser_version':'120.0.0.0','cookie_enabled':'true',
+      'screen_width':'1920','screen_height':'1080','partition':parts.first,
+      'partition_type':parts.last,'count':'15','offset':((page-1)*15).toString(),
+    });
+    final rows = _map(response['data'])['data'];
+    if (rows is! List) throw const Failure(Problem.unavailable,'抖音未返回该分区的房间');
+    final rooms = <Room>[];
+    for (final item in _rows(rows)) {
+      final raw = _map(item['room']);
+      final code = _firstLabel([item['web_rid'],_map(raw['owner'])['web_rid'],raw['id_str']]);
+      if (!valid(code)) continue;
+      final room = card(raw,code);
+      remember(room,qualities(raw));
+      rooms.add(room);
+    }
+    return rooms;
+  }
+
   final _shows = _Broadcasts();
   String? _visitor;
 
@@ -248,7 +303,48 @@ class Douyin extends _DirectorySite {
     if (_shows.recent(room) == null) await resolve(stub(room.value));
     return _shows.recent(room) ?? (throw const Failure(Problem.unavailable,'未取得抖音场次'));
   }
+  @override
+  Future<Map<String,String>> searchAreas(String keyword) async {
+    final body = await data(home,'/webcast/web/partition/search/',{'keyword':keyword,'aid':'6383'});
+    final rows = _rows(_map(body['data'])['SearchResult']);
+    final result = <String,String>{};
+    for (final row in rows) {
+      final area = _map(row['partition']);
+      final key = _str(area['id_str']) + ',' + _str(area['type']);
+      final name = _str(area['title']);
+      if (RegExp(r'^\d{1,24},\d{1,5}$').hasMatch(key) && name.isNotEmpty) result[key] = name;
+    }
+    return result;
+  }
+
+  (String,String) _partition(Json room) {
+    final raw = room['partition_road_map'] ?? room['partitionRoadMap'];
+    final route = _map(raw);
+    Json selected = {};
+    void visit(Object? value,int depth) {
+      if (depth > 5) return;
+      final item = _map(value);
+      if (item.isEmpty) return;
+      final area = _map(item['partition'] ?? item);
+      final key = _str(area['id_str']) + ',' + _str(area['type']);
+      if (RegExp(r'^\d{1,24},\d{1,5}$').hasMatch(key)) selected = area;
+      visit(item['sub_partition'] ?? item['child_partition'],depth+1);
+    }
+    if (raw is List) {
+      for (final part in raw.take(6)) { visit(part,0); }
+    } else {
+      visit(route['parent_partition'],0);
+      visit(route,0);
+    }
+    final game = _map(_map(room['game_data'])['game_tag_info']);
+    final tag = _str(game['game_tag_id'] ?? room['game_tag_id']);
+    final key = selected.isNotEmpty ? _str(selected['id_str']) + ',' + _str(selected['type'])
+        : RegExp(r'^[1-9]\d{0,23}$').hasMatch(tag) ? '$tag,1' : '';
+    return (key,_firstLabel([selected['title'],room['tag_name'],game['game_tag_name']]));
+  }
+
   Room card(Json data, String number) {
+    final (area,group) = _partition(data);
     final user = _map(data['owner']);
     final full = _str(data['id_str'] ?? data['id']);
     if (valid(full)) _shows.update(RoomId(id,number), full);
@@ -257,6 +353,7 @@ class Douyin extends _DirectorySite {
       RoomId(id, number),
       name: name.isEmpty ? number : name,
       userId: _str(user['id_str']),
+      areaId:area,group:group,
       title: _str(data['title']),
       cover: _webUrl(data['cover']),
       avatar: _webUrl(user['avatar_thumb']),

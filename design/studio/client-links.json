@@ -256,5 +256,67 @@
         "final class PlaylistSource"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.FavoriteAreas",
+      "route.Areas",
+      "route.AreaRooms"
+    ],
+    "note": "平台分区、搜索、关注和批量取消。运行与平台目录可用性待验。",
+    "links": [
+      [
+        "多平台分区",
+        "packages/presentation/lib/src/areas.dart",
+        "class _CategoryState extends"
+      ],
+      [
+        "分区收藏",
+        "packages/presentation/lib/src/areas.dart",
+        "class _AreaShelf {"
+      ],
+      [
+        "直达分区",
+        "packages/presentation/lib/src/areas.dart",
+        "class _AreaRoomsState extends"
+      ],
+      [
+        "公开分区协议",
+        "packages/contracts/lib/astra_contracts.dart",
+        "abstract interface class AreaSource implements"
+      ],
+      [
+        "抖音分区",
+        "packages/providers/lib/guest.dart",
+        "Future<Map<String,String>> searchAreas("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.Favorite",
+      "route.Popular",
+      "route.AreaRooms",
+      "route.Search",
+      "route.History"
+    ],
+    "note": "按可见卡片管理封面任务，滚动帧率和快速切换仍待验。",
+    "links": [
+      [
+        "可见封面",
+        "packages/presentation/lib/src/directory.dart",
+        "class _VisibleCoverState extends"
+      ],
+      [
+        "下载与释放",
+        "packages/adapters/lib/covers.dart",
+        "final class CoverPool implements"
+      ],
+      [
+        "关注资料",
+        "packages/adapters/lib/astra_adapters.dart",
+        "RoomNotes loadFollowNotes()"
+      ]
+    ]
   }
 ]

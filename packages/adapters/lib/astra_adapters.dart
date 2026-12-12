@@ -131,7 +131,22 @@ class WebTransport implements Transport, JsonPoster {
   }
 }
 
-final class RoomStore implements Library {
+final class RoomStore implements Library, FollowNotes {
+  @override
+  RoomNotes loadFollowNotes() {
+    final notes = <String,String>{};
+    final labels = <String,List<String>>{};
+    for (final row in _db.select(
+      "SELECT n.identity, n.note FROM room_notes n INNER JOIN library f ON f.identity=n.identity WHERE f.kind='follow'")) {
+      notes[row['identity'] as String] = row['note'] as String;
+    }
+    for (final row in _db.select(
+      "SELECT t.identity, t.tag FROM room_labels t INNER JOIN library f ON f.identity=t.identity WHERE f.kind='follow' ORDER BY t.tag")) {
+      (labels[row['identity'] as String] ??= []).add(row['tag'] as String);
+    }
+    return (notes:notes,labels:labels);
+  }
+
   RoomStore._(this._db);
   factory RoomStore.open(String path) {
     final db = path == ':memory:' ? sqlite3.openInMemory() : sqlite3.open(path);
@@ -195,6 +210,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   @override
   List<Room> get history => _list('history');
   void _save(String kind, Room room, {bool keep = false, int? at}) {
+    if (kind == 'follow') _followKeys = null;
     _db.execute(
       'INSERT INTO library(kind,identity,data,seq,at) VALUES (?,?,?,(SELECT coalesce(max(seq),0)+1 FROM library WHERE kind=?),?) ON CONFLICT(kind,identity) DO ' +
           (keep
@@ -204,13 +220,15 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     );
   }
 
+  Set<String>? _followKeys;
   @override
-  bool follows(RoomId id) => _db.select(
-    "SELECT 1 FROM library WHERE kind='follow' AND identity=?",
-    [id.key],
-  ).isNotEmpty;
+  bool follows(RoomId id) => (_followKeys ??= _db
+      .select("SELECT identity FROM library WHERE kind='follow'")
+      .map((row) => row['identity'] as String)
+      .toSet()).contains(id.key);
   @override
   void favorite(Room room, bool value) {
+    _followKeys = null;
     if (value) {
       _save('follow', room, keep: true);
     } else {

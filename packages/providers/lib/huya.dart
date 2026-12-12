@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-final class Huya implements StatusSource, Source {
+final class Huya implements StatusSource, AreaSource {
   Huya(this.net);
   final Transport net;
   final _presenters = <String, int>{};
@@ -16,6 +16,7 @@ final class Huya implements StatusSource, Source {
   @override
   Set<Capability> get capabilities => const {
     Capability.directory,
+    Capability.categories,
     Capability.playback,
     Capability.search,
     Capability.chat,
@@ -81,6 +82,38 @@ final class Huya implements StatusSource, Source {
           .whereType<Json>()
           .toList();
     }
+    return _rooms(rows);
+  }
+
+  @override
+  Future<Map<String,String>> categories() async {
+    const groups = {'1':'网游','2':'单机','8':'娱乐','3':'手游'};
+    final batches = await Future.wait(groups.entries.map((group) async {
+      final result = <String,String>{};
+      try {
+        final data = _map(await _get('live.cdn.huya.com','/liveconfig/game/bussLive',{'bussType':group.key}));
+        for (final item in _rows(data['data'])) {
+          final id = _str(item['gid']), name = _str(item['gameFullName']);
+          if (_number(id) > 0 && name.isNotEmpty) result[id] = group.value + ' · ' + name;
+        }
+      } on Failure catch (e) {
+        if (e.kind == Problem.throttled) rethrow;
+      }
+      return result;
+    }));
+    return {for (final group in batches) ...group};
+  }
+
+  @override
+  Future<List<Room>> area(String area, int page) async {
+    if (!RegExp(r'^\d{1,12}$').hasMatch(area)) throw const Failure(Problem.malformed,'虎牙分区编号无效');
+    final raw = _map(await _get('www.huya.com','/cache.php',{
+      'm':'LiveList','do':'getLiveListByPage','tagAll':'0','gameId':area,'page':page.toString(),
+    }));
+    return _rooms(_rows(_map(raw['data'])['datas']));
+  }
+
+  List<Room> _rooms(List<Json> rows) {
     final result = <String, Room>{};
     for (final row in rows) {
       final number = (row['profileRoom'] ?? row['room_id']).toString();
@@ -99,6 +132,7 @@ final class Huya implements StatusSource, Source {
         avatar: _img(row['avatar180'] ?? row['game_imgUrl']),
         status: Broadcast.live,
         group: (row['gameName'] ?? row['gameFullName'] ?? '').toString(),
+        areaId:_str(row['gid'] ?? row['gameId']),
       );
     }
     return result.values.toList();
@@ -160,6 +194,7 @@ final class Huya implements StatusSource, Source {
       avatar: _img(owner['avatar180']) ?? room.avatar,
       status: Broadcast.live,
       group: (live['gameFullName'] ?? room.group).toString(),
+      areaId:_str(live['gid'] ?? live['gameId'] ?? room.areaId),
       started: start == null || start <= 0
           ? null
           : DateTime.fromMillisecondsSinceEpoch(start * 1000),

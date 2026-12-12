@@ -38,6 +38,8 @@ extension Transfer on RoomStore {
     'mirror',
     'detailedLines',
     'localOverlay',
+    'savedAreas',
+    'areaSource',
     'showChatGifts',
     'danmakuShowGifts',
     'chatGiftsAboveTier',
@@ -90,6 +92,23 @@ extension Transfer on RoomStore {
       'overlaySpeed',
     })) {
       if (settings[k] is bool) result[k] = settings[k];
+    }
+    final areaSource = settings['areaSource'];
+    if (areaSource is String && RegExp(r'^[a-z0-9_.-]{1,48}$').hasMatch(areaSource)) {
+      result['areaSource'] = areaSource;
+    }
+    final areas = settings['savedAreas'];
+    if (areas is List) {
+      final entries = <Json>[];
+      for (final row in areas.whereType<Json>().take(2048)) {
+        final site = row['source'], code = row['code'], name = row['name'];
+        if (site is String && RegExp(r'^[a-z0-9_.-]{1,48}$').hasMatch(site) &&
+            code is String && RegExp(r'^[\w,.-]{1,96}$').hasMatch(code) &&
+            name is String && name.trim().isNotEmpty && name.length <= 150) {
+          entries.add({'source':site,'code':code,'name':name});
+        }
+      }
+      if (entries.isNotEmpty || areas.isEmpty) result['savedAreas'] = entries;
     }
     if (settings['defaultSource'] is String)
       result['defaultSource'] = settings['defaultSource'];
@@ -391,6 +410,7 @@ extension Transfer on RoomStore {
         return;
       if (replaceFollows) {
         if (plan.favorites.isEmpty) throw const FormatException('备份中没有可替换的关注');
+        _followKeys = null;
         _db.execute(
           "DELETE FROM library WHERE kind='follow' AND identity NOT LIKE 'direct:%' AND identity NOT LIKE 'iptv:%'",
         );

@@ -19,6 +19,7 @@ import 'package:astra_media/android_decoder.dart';
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_adapters/recordings.dart';
 import 'package:astra_adapters/playlist_relay.dart';
+import 'package:astra_adapters/covers.dart';
 import 'package:astra_providers/astra_providers.dart';
 
 Future<void> main(List<String> args) async {
@@ -89,6 +90,7 @@ Future<void> main(List<String> args) async {
       }
     }
     final services = Services(
+      covers: CoverPool(),
       incoming: shares.stream,
       window: DevicePlayback(),
       catalog: catalog,
@@ -110,8 +112,6 @@ Future<void> main(List<String> args) async {
       openFile: host.media,
       manageTv: (context) => host.tv(context, tv),
       transfer: host.transfer,
-      categories: sources.bili.categories,
-      area: sources.bili.area,
       wallpaper: host.background,
       pickWallpaper: host.chooseBackground,
     );

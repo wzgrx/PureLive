@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -17,10 +18,12 @@ part 'src/guide.dart';
 part 'src/television.dart';
 part 'src/room.dart';
 part 'src/directory.dart';
+part 'src/areas.dart';
 
 class Services {
   const Services({
     required this.catalog,
+    required this.covers,
     required this.window,
     this.incoming = const Stream.empty(),
     this.chat = const {},
@@ -34,13 +37,12 @@ class Services {
     required this.openFile,
     required this.transfer,
     required this.manageTv,
-    required this.categories,
-    required this.area,
     required this.wallpaper,
     required this.pickWallpaper,
     this.television = false,
   });
   final Catalog catalog;
+  final Covers covers;
   final PlaybackWindow window;
   final Stream<String> incoming;
   final Recorder recorder;
@@ -53,8 +55,6 @@ class Services {
   final Widget Function(Decoder, BoxFit) display;
   final Future<Room?> Function() openFile;
   final Future<void> Function(BuildContext) manageTv, transfer;
-  final Future<Map<String, String>> Function() categories;
-  final Future<List<Room>> Function(String, int) area;
   final ImageProvider? Function() wallpaper;
   final Future<bool> Function() pickWallpaper;
   final bool television;
@@ -114,6 +114,7 @@ class _ClientState extends State<PureClient> {
   late ImageProvider? background = s.wallpaper();
   late bool tv = store.preference('tvMode') as bool? ?? s.television;
   final navigator = GlobalKey<NavigatorState>();
+  final _areas = GlobalKey<_CategoryState>();
   late final AppLifecycleListener lifecycle;
   StreamSubscription<String>? shared;
   Timer? _return;
@@ -357,9 +358,9 @@ class _ClientState extends State<PureClient> {
     }
   }
 
-  FollowRoom card(Room r) {
-    final labels = store.tagsFor(r.id);
-    final note = store.note(r.id);
+  FollowRoom card(Room r, RoomNotes? annotations) {
+    final labels = annotations == null ? store.tagsFor(r.id) : annotations.labels[r.id.key] ?? const <String>[];
+    final note = annotations == null ? store.note(r.id) : annotations.notes[r.id.key] ?? '';
     return FollowRoom(
       id: r.id.key,
       host: r.name,
@@ -376,8 +377,8 @@ class _ClientState extends State<PureClient> {
         Broadcast.replay => FollowLane.recorded,
         _ => FollowLane.live,
       },
-      cover: _image(r.cover),
-      avatar: _image(r.avatar),
+      visibleCover: _VisibleCover(s.covers,r.cover,480),
+      avatar: _image(r.avatar,pixels:96),
       elapsed: r.started == null ? null : DateTime.now().difference(r.started!),
     );
   }
@@ -390,6 +391,7 @@ class _ClientState extends State<PureClient> {
     _return?.cancel();
     shared?.cancel();
     refresher.cancel();
+    s.covers.dispose();
     unawaited(s.recorder.dispose());
     super.dispose();
   }
@@ -557,7 +559,7 @@ class _ClientState extends State<PureClient> {
       case 1:
         return bar(ctx, '热门', _Browser(s, open));
       case 2:
-        return bar(ctx, '分区', _Categories(s, open));
+        return bar(ctx, '分区', _Categories(s, open, key:_areas));
       case 3:
         return bar(
           ctx,
@@ -616,9 +618,12 @@ class _ClientState extends State<PureClient> {
         return bar(ctx, '设置', settings(ctx));
       default:
         final rooms = store.favorites;
+        final metadata = store;
+        final annotations = metadata is FollowNotes && rooms.isNotEmpty
+            ? (metadata as FollowNotes).loadFollowNotes() : null;
         final byKey = {for (final r in rooms) r.id.key: r};
         return FollowingView(
-          rooms: rooms.map(card).toList(),
+          rooms: [for (final r in rooms) card(r,annotations)],
           onSearch: search,
           onOpen: (r) => open(byKey[r.id]!),
           onRoomMenu: (r) async {
@@ -664,7 +669,9 @@ class _ClientState extends State<PureClient> {
         builder: (ctx) => PopScope(
           canPop: tab == 0,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && tab != 0) select(0);
+            if (didPop || tab == 0) return;
+            if (tab == 2 && _areas.currentState?.back() == true) return;
+            select(0);
           },
           child: Stack(
             fit: StackFit.expand,
@@ -752,9 +759,9 @@ class _ClientState extends State<PureClient> {
   }
 }
 
-ImageProvider? _image(Uri? link) =>
+ImageProvider? _image(Uri? link, {int pixels = 480}) =>
     link != null &&
         ['https', 'http'].contains(link.scheme) &&
         link.host.isNotEmpty
-    ? ResizeImage.resizeIfNeeded(480, null, NetworkImage(link.toString()))
+    ? ResizeImage.resizeIfNeeded(pixels, null, NetworkImage(link.toString()))
     : null;

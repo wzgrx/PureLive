@@ -66,7 +66,9 @@ class FollowRoomCard extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (room.cover != null)
+                        if (room.visibleCover != null)
+                          room.visibleCover!
+                        else if (room.cover != null)
                           Image(
                             image: room.cover!,
                             fit: BoxFit.cover,

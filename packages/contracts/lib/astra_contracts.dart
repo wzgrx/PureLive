@@ -1,4 +1,5 @@
 library;
+import 'dart:typed_data';
 
 typedef Json = Map<String, Object?>;
 
@@ -48,12 +49,13 @@ final class Room {
     this.status = Broadcast.unknown,
     this.link,
     this.group = '',
+    this.areaId = '',
     this.userId = '',
     this.programmeId = '',
     this.playlist = '',
   });
   final RoomId id;
-  final String name, title, group, programmeId, playlist, userId;
+  final String name, title, group, areaId, programmeId, playlist, userId;
   final DateTime? started;
   final Broadcast status;
   final Uri? cover, avatar, link;
@@ -72,6 +74,7 @@ final class Room {
     if (started != null) 'startedAt': started!.toIso8601String(),
     if (playlist.isNotEmpty) 'playlist': playlist,
     if (group.isNotEmpty) 'area': group,
+    if (areaId.isNotEmpty) 'areaId': areaId,
     if (programmeId.isNotEmpty) 'epgId': programmeId,
   };
   factory Room.read(Json map) {
@@ -98,6 +101,7 @@ final class Room {
       avatar: uri('avatar'),
       link: uri('link'),
       group: field('area'),
+      areaId: field('areaId'),
       userId: field('userId').isEmpty ? field('uid') : field('userId'),
       programmeId: field('epgId'),
       playlist: field('playlist'),
@@ -220,6 +224,28 @@ abstract interface class Source {
   Room? recognize(String input);
   Future<List<Room>> browse({String keyword, int page});
   Future<StreamInfo> resolve(Room room);
+}
+
+/// Keys are opaque within their provider. A bookmark must store both.
+/// Two-part display labels use the separator " · " for the parent tab.
+abstract interface class AreaSource implements Source {
+  Future<Map<String,String>> categories();
+  Future<List<Room>> area(String area, int page);
+}
+
+abstract interface class SearchableAreas implements AreaSource {
+  Future<Map<String,String>> searchAreas(String keyword);
+}
+
+typedef CoverRequest = ({Future<Uint8List?> image, void Function() release});
+abstract interface class Covers {
+  CoverRequest watch(Uri uri);
+  void dispose();
+}
+
+typedef RoomNotes = ({Map<String,String> notes, Map<String,List<String>> labels});
+abstract interface class FollowNotes {
+  RoomNotes loadFollowNotes();
 }
 
 abstract interface class Library {

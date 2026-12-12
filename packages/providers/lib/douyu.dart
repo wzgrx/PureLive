@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-class Douyu implements StatusSource, Source, VariantSource {
+class Douyu implements StatusSource, AreaSource, VariantSource {
   Douyu(this.http) : _guest = _newIdentity();
   final Transport http;
   final String _guest;
@@ -19,6 +19,7 @@ class Douyu implements StatusSource, Source, VariantSource {
   @override
   Set<Capability> get capabilities => const {
     Capability.directory,
+    Capability.categories,
     Capability.playback,
     Capability.search,
     Capability.chat,
@@ -82,6 +83,31 @@ class Douyu implements StatusSource, Source, VariantSource {
             'pageSize': '20',
           })
         : await _get('/japi/weblist/apinc/allpage/6/$page');
+    return _rooms(root, search);
+  }
+
+  @override
+  Future<Map<String,String>> categories() async {
+    final response = await http.read(Uri.https('m.douyu.com','/api/cate/list'),headers:_headers());
+    final body = _map(_map(jsonDecode(response))['data']);
+    final groups = {for (final top in _rows(body['cate1Info'])) _str(top['cate1Id']):_str(top['cate1Name'])};
+    final result = <String,String>{};
+    for (final row in _rows(body['cate2Info'])) {
+      final key = _str(row['cate2Id']), title = _str(row['cate2Name']);
+      if (!RegExp(r'^\d{1,12}$').hasMatch(key) || title.isEmpty) continue;
+      final top = groups[_str(row['cate1Id'])] ?? '其他';
+      result[key] = '$top · $title'.replaceAll('&amp;','&');
+    }
+    return result;
+  }
+
+  @override
+  Future<List<Room>> area(String area, int page) async {
+    if (!RegExp(r'^\d{1,12}$').hasMatch(area)) throw const Failure(Problem.malformed,'斗鱼分区编号无效');
+    return _rooms(await _get('/gapi/rkc/directory/mixList/2_$area/$page'),false);
+  }
+
+  List<Room> _rooms(Json root,bool search) {
     final data = root['data'];
     if (data is! Json) throw const Failure(Problem.transport, '斗鱼未返回房间列表');
     final items = data[search ? 'relateShow' : 'rl'];
@@ -98,6 +124,7 @@ class Douyu implements StatusSource, Source, VariantSource {
           avatar: _picture(row['av'] ?? row['avatar']),
           cover: _picture(row['rs16'] ?? row['rs1'] ?? row['roomSrc']),
           group: (row['c2name'] ?? row['cateName'] ?? '').toString(),
+          areaId:_str(row['cid2'] ?? row['cate2_id']),
           status: row['isLive'] == 0
               ? Broadcast.offline
               : row['roomType'] == 3
@@ -181,7 +208,8 @@ class Douyu implements StatusSource, Source, VariantSource {
       title: details['room_name']?.toString() ?? room.title,
       cover: _picture(details['room_pic']) ?? room.cover,
       avatar: _picture(details['owner_avatar']) ?? room.avatar,
-      group: room.group,
+      group: _firstLabel([details['cate2_name'],room.group]),
+      areaId:_str(details['cate2_id'] ?? room.areaId),
       status: Broadcast.live,
     );
     return variant(target, level: '-1', route: '', codec: 'auto');
@@ -296,6 +324,7 @@ class Douyu implements StatusSource, Source, VariantSource {
         avatar: current.avatar,
         cover: _picture(row['roomCover']) ?? current.cover,
         group: current.group,
+        areaId: current.areaId,
         started: status == Broadcast.live ? current.started : null,
         status: status,
       );
@@ -327,7 +356,8 @@ class Douyu implements StatusSource, Source, VariantSource {
       started: state == Broadcast.live
           ? DateTime.tryParse(d['start_time'].toString()) ?? room.started
           : null,
-      group: room.group,
+      group: _firstLabel([d['cate2_name'],room.group]),
+      areaId:_str(d['cate2_id'] ?? room.areaId),
       status: state,
     );
   }

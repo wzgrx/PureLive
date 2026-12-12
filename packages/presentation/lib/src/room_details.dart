@@ -96,6 +96,7 @@ class _DetailsState extends State<_RoomDetails> {
 
   @override
   Widget build(BuildContext context) {
+    final area = _AreaLink.fromRoom(widget.s,room);
     final stats = store.visits(room.id);
     final linked = store.related(room.id);
     final tags = store.tagsFor(room.id);
@@ -273,6 +274,20 @@ class _DetailsState extends State<_RoomDetails> {
                           setState(() => store.favorite(room, !current)),
                     ),
                   ),
+                  if (area != null)
+                    ListTile(
+                      leading: const Icon(Icons.grid_view),
+                      title: Text(area.title,maxLines:1,overflow:TextOverflow.ellipsis),
+                      subtitle: Text(area.site.title + ' · 进入分区'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap:() async {
+                        final selected = await Navigator.of(context).push<Room>(
+                          MaterialPageRoute<Room>(builder:(ctx) =>
+                            _AreaRooms(widget.s,area,(other) async => Navigator.of(ctx).pop(other))),
+                        );
+                        if (mounted && selected != null) Navigator.of(context).pop(selected);
+                      },
+                    ),
                   if (stats.visits > 0 || room.started != null)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 18),

@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-final class Bilibili implements StatusSource, Source, VariantSource {
+final class Bilibili implements StatusSource, AreaSource, VariantSource {
   Bilibili(this.http);
   final Transport http;
   @override
@@ -82,7 +82,8 @@ final class Bilibili implements StatusSource, Source, VariantSource {
             picture(row['user_cover']),
         avatar: picture(row['face']),
         status: Broadcast.live,
-        group: text(row['area_v2_name']),
+        group: text(row['area_v2_name'] ?? row['area_name']),
+        areaId: text(row['area_v2_id'] ?? row['area_id']),
       );
     }
     return out.values.toList();
@@ -109,6 +110,7 @@ final class Bilibili implements StatusSource, Source, VariantSource {
     return rooms(v?['result']);
   }
 
+  @override
   Future<Map<String, String>> categories() async {
     final result = <String, String>{};
     final parents = await data('/room/v1/Area/getList', {
@@ -124,6 +126,7 @@ final class Bilibili implements StatusSource, Source, VariantSource {
     return result;
   }
 
+  @override
   Future<List<Room>> area(String area, int page) async {
     final body = await data('/room/v1/area/getRoomList', {
       'area_id': area,
@@ -203,6 +206,7 @@ final class Bilibili implements StatusSource, Source, VariantSource {
       title: text(info['title']),
       name: room.name,
       group: text(info['area_name']),
+      areaId: text(info['area_id'] ?? room.areaId),
       avatar: room.avatar,
       cover:
           picture(info['keyframe']) ??
@@ -319,6 +323,7 @@ final class Bilibili implements StatusSource, Source, VariantSource {
           image ??
           before.cover,
       group: before.group,
+      areaId: text(row['area_id'] ?? before.areaId),
       started: state == 1 ? time : null,
       status: state == 1
           ? Broadcast.live

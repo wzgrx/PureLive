@@ -1,9 +1,76 @@
 part of 'astra_providers.dart';
 
-class Kuaishou extends _DirectorySite {
+class Kuaishou extends _DirectorySite implements AreaSource {
   Kuaishou(Transport web) : super(web, 'kuaishou', '快手', 'live.kuaishou.com');
   @override
-  Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
+  Set<Capability> get capabilities => {...super.capabilities,Capability.chat,Capability.categories};
+  static const _parents = ['热门','网游','单机','手游','棋牌','娱乐','综合','文化'];
+  final _pages = <String,Map<int,String>>{};
+
+  @override
+  Future<Map<String,String>> categories() async {
+    Future<Map<String,String>> load(int index) async {
+      final areas = <String,String>{};
+      for (int page = 1; page <= 24; page++) {
+        final raw = await data(home,'/live_api/category/data',{
+          'type':(index+1).toString(),'page':page.toString(),'size':'30',
+        });
+        final body = _map(raw['data']);
+        final count = areas.length;
+        for (final item in _rows(body['list'])) {
+          final code = _str(item['id']), label = _str(item['name']);
+          if (!valid(code) || label.isEmpty) continue;
+          areas[code] = _parents[index] + ' · ' + label;
+        }
+        if (count == areas.length || ![true,1,'1'].contains(body['hasMore'])) break;
+      }
+      return areas;
+    }
+    final result = <String,String>{};
+    for (int start = 0; start < _parents.length; start += 2) {
+      final groups = await Future.wait([load(start),load(start+1)]);
+      for (final group in groups) {
+        for (final item in group.entries) {
+          result.putIfAbsent(item.key,() => item.value);
+        }
+      }
+    }
+    return result;
+  }
+
+  @override
+  Future<List<Room>> area(String area, int page) async {
+    if (!valid(area)) throw const Failure(Problem.malformed,'快手分区编号无效');
+    if (page == 1) {
+      _pages.remove(area);
+      if (_pages.length >= 64) _pages.remove(_pages.keys.first);
+      _pages[area] = {1:''};
+    }
+    final pages = _pages[area];
+    if (pages == null || !pages.containsKey(page)) return [];
+    final cursor = pages[page]!, board = area.length < 7 ? 'gameboard' : 'non-gameboard';
+    final raw = await data(home,'/live_api/$board/list',{
+      'filterType':'0','pageSize':'20','gameId':area,'page':page.toString(),
+      if (cursor.isNotEmpty) 'cursor':cursor,
+    });
+    final body = _map(raw['data']);
+    final result = <Room>[];
+    for (final item in _rows(body['list'])) {
+      final author = _map(item['author']), key = _str(author['id']);
+      if (!valid(key)) continue;
+      final room = _card(item,author,item,key);
+      _shows.update(room.id,_str(item['id']));
+      remember(room,qualities(item['playUrls']));
+      result.add(room);
+    }
+    final next = _str(body['cursor']);
+    if (result.isNotEmpty && [1,'1',true].contains(body['hasMore']) && next.length < 4096 &&
+        (board == 'gameboard' || next.isNotEmpty && next != cursor)) {
+      pages[page+1] = next;
+    }
+    return result;
+  }
+
   final _shows = _Broadcasts();
 
   Future<String> broadcast(RoomId id) async {
@@ -87,6 +154,7 @@ class Kuaishou extends _DirectorySite {
     avatar: _webUrl(user['avatar']),
     cover: _webUrl(stream['poster']),
     group: _str(_map(info['gameInfo'])['name']),
+    areaId: _str(_map(info['gameInfo'])['id']),
     started: _time(stream['startTime'] ?? stream['statrtTime']),
     status: Broadcast.live,
   );
