@@ -2,7 +2,19 @@
 
 这个分支从[空根提交](https://github.com/wzgrx/PureLive/commit/a7dd8f47384b543c7156558401f1054df7a06209)开始，包含 **PureLive Studio 编辑器**和[独立 Flutter 界面组件包](native/astra_ui/)。设计参考固定在 [Neon 6.0](https://github.com/wzgrx/PureLive/commit/9e67030e1059b07fceb4c97540c06ff318ae108e)。
 
-## 打开编辑器
+## 完整离线版
+
+[下载编辑器和全部运行图](https://github.com/wzgrx/PureLive/releases/tag/studio-6.3-max-8893) · [只下载可编辑主包](https://github.com/wzgrx/PureLive/releases/download/studio-6.3-max-8893/PureLive-Studio.zip)
+
+在仓库根目录使用 Python 3.10 或更高版本，一条命令下载、核对 SHA-256 并解压至仓库外的新目录。请预留约 8 GB 可用空间。中断后重复相同命令即可继续。只需编辑器、Neon 对照及代码时，可加 `--editor-only`，以后去掉此项即可补全运行图。
+
+~~~sh
+python -X utf8 design/studio/install.py ../PureLive-Studio-8893
+~~~
+
+用 Edge 或 Chrome 打开 `../PureLive-Studio-8893/design/PureLive-Studio.html`。下载完成后可以离线使用。此版本的组件图与源码固定在 [da75c5d5b](https://github.com/wzgrx/PureLive/commit/da75c5d5b7fd3b76d1894b7bae908e879873150c)。设备图与平台预览范围见下表。
+
+## 使用工作区源码构建
 
 在仓库根目录使用 Python 3.10 或更高版本运行以下命令。生成过程仅使用标准库，无需启动服务器。
 
@@ -12,7 +24,7 @@ python -X utf8 design/studio/build.py
 
 用 Edge 或 Chrome 打开 `design/PureLive-Studio.html`。在“界面”搜索“画质”或 `detail.qualityTight`，选择窄屏，点击“预览”试用按钮。“代码”可定位绘图函数、Flutter 类、关联画布和测试。修改后点击“保存项目”导出 JSON。
 
-源码版包含全部可编辑画布、脱敏示例、Flutter 代码和**交付记录**。Neon 旧代码正文、设备原图、品牌图和运行截图单独保存在本地。源码版以文字标识替代品牌图，实时图像核验与交付记录分别显示。有本地完整版时，使用[维护说明](design/STUDIO.md)中的命令恢复对比。
+源码版包含全部可编辑画布、脱敏示例、Flutter 代码和**交付记录**。Neon 对照、品牌图和运行截图由完整离线版提供。源码版以文字标识替代品牌图，实时图像核验与交付记录分别显示。有本地完整版时，使用[维护说明](design/STUDIO.md)中的命令恢复对比。
 
 ## 审核范围
 
