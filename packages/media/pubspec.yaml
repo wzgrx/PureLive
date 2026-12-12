@@ -1,0 +1,12 @@
+name: astra_media
+publish_to: none
+version: 0.1.0
+environment:
+  sdk: ^3.14.3
+dependencies:
+  flutter: {sdk: flutter}
+  astra_contracts: {path: ../contracts}
+  media_kit: 1.2.6
+  media_kit_video: 2.0.1
+  media_kit_libs_video: 1.0.7
+resolution: workspace

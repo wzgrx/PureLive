@@ -1,0 +1,122 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:astra_contracts/astra_contracts.dart';
+import 'package:flutter/widgets.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+
+class MpvDecoder implements Decoder {
+  static void initialize() => MediaKit.ensureInitialized();
+
+  MpvDecoder({bool hardware = true}) {
+    controller = VideoController(
+      player,
+      configuration: VideoControllerConfiguration(
+        enableHardwareAcceleration: hardware,
+        hwdec: hardware ? (Platform.isAndroid ? null : 'auto-safe') : 'no',
+      ),
+    );
+  }
+  final Player player = Player(
+    configuration: const PlayerConfiguration(
+      protocolWhitelist: [
+        'udp',
+        'rtp',
+        'tcp',
+        'tls',
+        'file',
+        'http',
+        'https',
+        'crypto',
+        'rtsp',
+        'rtmp',
+        'rtmps',
+      ],
+    ),
+  );
+  late final VideoController controller;
+  bool _closed = false;
+  @override
+  Future<void> open(Line line) async {
+    if (_closed) return;
+    if (Platform.isAndroid && player.platform is NativePlayer) {
+      final api = player.platform as NativePlayer;
+      await api.setProperty('gpu-sw', 'yes');
+    }
+    await player.open(Media(line.uri.toString(), httpHeaders: line.headers));
+  }
+
+  @override
+  Future<void> get rendered async {
+    await controller.waitUntilFirstFrameRendered;
+    // Some native backends initially report the 1x1 texture as a frame.
+    // Require a populated video plane and give the widget a paint pass.
+    var polls = 0;
+    while (!_closed) {
+      if (kDebugMode && polls++ % 40 == 0)
+        debugPrint(
+          'Astra plane: vo=' +
+              await property('current-vo') +
+              ' configured=' +
+              await property('vo-configured') +
+              ' audio=' +
+              await property('current-ao') +
+              ' hw=' +
+              await property('hwdec-current') +
+              ' frames=' +
+              await property('estimated-frame-number'),
+        );
+      final rect = controller.rect.value;
+      if (rect != null &&
+          rect.width > 1 &&
+          rect.height > 1 &&
+          (player.state.width ?? 0) > 1 &&
+          (player.state.height ?? 0) > 1 &&
+          player.state.position > Duration.zero &&
+          (!Platform.isAndroid ||
+              (await property('current-vo') == 'gpu' &&
+                  await property('vo-configured') == 'yes'))) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!_closed) return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 35));
+    }
+    throw const Failure(Problem.cancelled, '播放已结束');
+  }
+
+  Future<String> property(String key) async {
+    final backend = player.platform;
+    if (!_closed && backend is NativePlayer) {
+      try {
+        return await backend.getProperty(key);
+      } catch (_) {}
+    }
+    return '';
+  }
+
+  @override
+  Stream<Failure> get failures => player.stream.error
+      .where((s) => s.isNotEmpty && !_closed)
+      .map((_) => const Failure(Problem.decoder, '解码器未能播放此线路，试试其他线路或关闭硬解'));
+  @override
+  Future<void> pause(bool paused) => paused ? player.pause() : player.play();
+  @override
+  Future<void> volume(double percent) =>
+      player.setVolume(percent.clamp(0, 150).toDouble());
+  Widget display({BoxFit fit = BoxFit.contain}) => Video(
+    key: ObjectKey(controller),
+    controller: controller,
+    controls: NoVideoControls,
+    fit: fit,
+    pauseUponEnteringBackgroundMode: false,
+    resumeUponEnteringForegroundMode: false,
+  );
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await player.dispose();
+  }
+}

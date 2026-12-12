@@ -1,6 +1,10 @@
 # PureLive · Astra 6.3 Max
 
-这个分支从[空根提交](https://github.com/wzgrx/PureLive/commit/a7dd8f47384b543c7156558401f1054df7a06209)开始，包含 **PureLive Studio 编辑器**和[独立 Flutter 界面组件包](native/astra_ui/)。设计参考固定在 [Neon 6.0](https://github.com/wzgrx/PureLive/commit/9e67030e1059b07fceb4c97540c06ff318ae108e)。
+这个分支从[空根提交](https://github.com/wzgrx/PureLive/commit/a7dd8f47384b543c7156558401f1054df7a06209)开始，包含 **PureLive Studio 编辑器**、[独立 Flutter 界面组件包](native/astra_ui/)和[开发中的客户端](apps/client/)。设计参考固定在 [Neon 6.0](https://github.com/wzgrx/PureLive/commit/9e67030e1059b07fceb4c97540c06ff318ae108e)。
+
+## 客户端开发
+
+当前为 6.3.0 开发分支，正式用户继续使用原更新渠道。请查看 [启动和验证](apps/client/README.md)、[功能与历史反馈核对](governance/README.md)。下方的设计审核数字属于 Studio 固定版本，客户端功能单独统计。
 
 ## 完整离线版
 

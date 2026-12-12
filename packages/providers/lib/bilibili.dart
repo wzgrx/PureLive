@@ -1,0 +1,215 @@
+part of 'astra_providers.dart';
+
+final class Bilibili implements Source {
+  Bilibili(this.http);
+  final Transport http;
+  @override
+  String get id => 'bilibili';
+  @override
+  String get title => '哔哩哔哩';
+  @override
+  Set<Capability> get capabilities => const {
+    Capability.playback,
+    Capability.directory,
+    Capability.search,
+    Capability.categories,
+  };
+  static const _headers = {
+    'User-Agent': 'Mozilla/5.0',
+    'Referer': 'https://live.bilibili.com/',
+  };
+  static const _api = 'api.live.bilibili.com';
+  static String text(Object? v) => v?.toString().trim() ?? '';
+  static Uri? picture(Object? v) {
+    var raw = text(v);
+    if (raw.startsWith('//')) raw = 'https:$raw';
+    final uri = Uri.tryParse(raw);
+    return uri != null && ['http', 'https'].contains(uri.scheme) ? uri : null;
+  }
+
+  @override
+  Room? recognize(String input) {
+    for (final uri in shareLinks(input)) {
+      if (uri.host != 'live.bilibili.com') continue;
+      final code = uri.pathSegments
+          .where((x) => RegExp(r'^\d+$').hasMatch(x))
+          .firstOrNull;
+      if (code != null)
+        return Room(RoomId(id, code), name: '房间 $code', title: title);
+    }
+    return null;
+  }
+
+  Future<dynamic> data(
+    String path,
+    Map<String, String> args, {
+    String host = _api,
+  }) async {
+    final body = await http.read(
+      Uri.https(host, path, args),
+      headers: _headers,
+    );
+    final root = jsonDecode(body);
+    if (root is! Json) throw const Failure(Problem.malformed, '直播数据格式异常');
+    if (root['code'] != 0) {
+      throw switch (root['code']) {
+        -101 => const Failure(Problem.login, '该操作需要登录'),
+        -412 || -352 => const Failure(Problem.throttled, '当前请求受到限制，请稍后重试'),
+        _ => const Failure(Problem.unavailable, '平台暂时未返回直播数据'),
+      };
+    }
+    return root['data'];
+  }
+
+  static List<Json> rows(Object? input) =>
+      input is List ? input.whereType<Json>().toList() : [];
+  List<Room> rooms(Object? input) {
+    final out = <RoomId, Room>{};
+    for (final row in rows(input)) {
+      final code = text(row['roomid'] ?? row['room_id']);
+      if (!RegExp(r'^[1-9]\d*$').hasMatch(code) || row['is_ad'] == 1) continue;
+      final key = RoomId(id, code);
+      final user = text(row['uname']).replaceAll(RegExp('<[^>]*>'), '');
+      out[key] = Room(
+        key,
+        name: user.isEmpty ? '房间 $code' : user,
+        title: text(row['title']).replaceAll(RegExp('<[^>]*>'), ''),
+        cover:
+            picture(row['keyframe']) ??
+            picture(row['cover']) ??
+            picture(row['user_cover']),
+        avatar: picture(row['face']),
+        status: Broadcast.live,
+        group: text(row['area_v2_name']),
+      );
+    }
+    return out.values.toList();
+  }
+
+  @override
+  Future<List<Room>> browse({String keyword = '', int page = 1}) async {
+    if (keyword.trim().isEmpty) {
+      final v = await data('/xlive/web-interface/v1/webMain/getMoreRecList', {
+        'platform': 'web',
+        'page': '$page',
+      });
+      return rooms(v?['recommend_room_list']);
+    }
+    final target = recognize(keyword);
+    if (target != null) return [target];
+    if (RegExp(r'^\d+$').hasMatch(keyword))
+      return [Room(RoomId(id, keyword), name: '房间 $keyword', title: title)];
+    final v = await data('/x/web-interface/search/type', {
+      'search_type': 'live_room',
+      'keyword': keyword,
+      'page': '$page',
+    }, host: 'api.bilibili.com');
+    return rooms(v?['result']);
+  }
+
+  Future<Map<String, String>> categories() async {
+    final result = <String, String>{};
+    final parents = await data('/room/v1/Area/getList', {
+      'need_entrance': '1',
+      'parent_id': '0',
+    });
+    for (final parent in rows(parents)) {
+      for (final child in rows(parent['list'])) {
+        result[text(child['id'])] =
+            text(parent['name']) + ' · ' + text(child['name']);
+      }
+    }
+    return result;
+  }
+
+  Future<List<Room>> area(String area, int page) async {
+    final body = await data('/room/v1/area/getRoomList', {
+      'area_id': area,
+      'page': '$page',
+      'page_size': '30',
+      'sort_type': 'online',
+    });
+    return rooms(body is List ? body : body?['list']);
+  }
+
+  Future<List<Line>> _lines(String room, String codecs) async {
+    final info = await data('/xlive/web-room/v2/index/getRoomPlayInfo', {
+      'room_id': room,
+      'protocol': '0,1',
+      'format': '0,1,2',
+      'codec': codecs,
+      'qn': '10000',
+      'platform': 'web',
+      'ptype': '8',
+    });
+    final play = info?['playurl_info']?['playurl'];
+    final names = {
+      for (final q in rows(play?['g_qn_desc'])) text(q['qn']): text(q['desc']),
+    };
+    final out = <Uri, Line>{};
+    for (final stream in rows(play?['stream'])) {
+      for (final format in rows(stream['format'])) {
+        for (final codec in rows(format['codec'])) {
+          final path = text(codec['base_url']);
+          if (path.isEmpty) continue;
+          for (final cdn in rows(codec['url_info'])) {
+            final uri = Uri.tryParse(
+              text(cdn['host']) + path + text(cdn['extra']),
+            );
+            if (uri == null ||
+                !['http', 'https'].contains(uri.scheme) ||
+                uri.host.isEmpty)
+              continue;
+            out[uri] = Line(
+              uri,
+              quality: names[text(codec['current_qn'])] ?? '自动',
+              codec: text(codec['codec_name']),
+              label: text(format['format_name']),
+              headers: _headers,
+            );
+          }
+        }
+      }
+    }
+    return out.values.toList();
+  }
+
+  @override
+  Future<StreamInfo> resolve(Room room) async {
+    final info = await data('/room/v1/Room/get_info', {
+      'room_id': room.id.value,
+    });
+    if (info is! Json) throw const Failure(Problem.malformed, '直播间不存在');
+    if (info['live_status'] == 0)
+      throw const Failure(Problem.offline, '主播还未开播');
+    final number = text(info['room_id']);
+    if (number.isEmpty) throw const Failure(Problem.malformed, '缺少直播间编号');
+    final target = Room(
+      RoomId(id, number),
+      title: text(info['title']),
+      name: room.name,
+      group: text(info['area_name']),
+      avatar: room.avatar,
+      cover:
+          picture(info['keyframe']) ??
+          room.cover ??
+          picture(info['user_cover']),
+      started: DateTime.tryParse(text(info['live_time'])),
+      status: info['live_status'] == 2 ? Broadcast.replay : Broadcast.live,
+    );
+    List<Line> options;
+    try {
+      options = await _lines(number, '0,1,2');
+    } on Failure catch (e) {
+      if (e.kind == Problem.login || e.kind == Problem.throttled) rethrow;
+      options = [];
+    } on FormatException {
+      options = [];
+    }
+    if (options.isEmpty) options = await _lines(number, '0');
+    options.sort(
+      (a, b) => (a.codec == 'avc' ? 0 : 1).compareTo(b.codec == 'avc' ? 0 : 1),
+    );
+    return StreamInfo(target, options);
+  }
+}

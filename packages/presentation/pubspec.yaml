@@ -1,0 +1,12 @@
+name: astra_presentation
+publish_to: none
+version: 0.1.0
+environment:
+  sdk: ^3.14.3
+dependencies:
+  flutter: {sdk: flutter}
+  material_ui: 1.13.0
+  astra_contracts: {path: ../contracts}
+  astra_application: {path: ../application}
+  purelive_astra_ui: {path: ../../native/astra_ui}
+resolution: workspace

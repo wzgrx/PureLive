@@ -1,0 +1,23 @@
+legacy_table,introduced_schema,ddl_ref,target,acceptance,status
+block_rules,1,packages/live_store/lib/src/database.dart:68,packages/adapters/storage/chat,规则类型、大小写和原始值,待旧库副本验证
+follow_areas,1,packages/live_store/lib/src/database.dart:65,packages/adapters/storage/directory,来源、区域标识和顺序,待旧库副本验证
+follows,1,packages/live_store/lib/src/database.dart:63,packages/adapters/storage/library,身份与排序，别名合并无漏项,待旧库副本验证
+history,1,packages/live_store/lib/src/database.dart:64,packages/adapters/storage/history,去重与访问先后，旧时间精度可还原,待旧库副本验证
+iptv_channels,应用按需建表，独立核对,apps/pure_live/lib/app/iptv_library.dart:42,packages/adapters/storage/iptv,频道归属、排序和重名,待旧库副本验证
+iptv_epg_channels,应用按需建表，独立核对,apps/pure_live/lib/app/iptv_library.dart:46,packages/adapters/storage/iptv,来源隔离和匹配标识,待旧库副本验证
+iptv_epg_mappings,应用按需建表，独立核对,apps/pure_live/lib/app/iptv_library.dart:44,packages/adapters/storage/iptv,频道和节目表绑定，无悬空关联,待旧库副本验证
+iptv_epg_programmes,应用按需建表，独立核对,apps/pure_live/lib/app/iptv_library.dart:48,packages/adapters/storage/iptv,时间范围、时区、跨天及回看,待旧库副本验证
+iptv_epg_sources,应用按需建表，独立核对,apps/pure_live/lib/app/iptv_library.dart:45,packages/adapters/storage/iptv,来源与刷新失败状态，日志无真实地址,待旧库副本验证
+iptv_playlists,应用按需建表，独立核对,apps/pure_live/lib/app/iptv_library.dart:41,packages/adapters/storage/iptv,订阅身份、顺序及文件授权状态,待旧库副本验证
+legacy_values,1,packages/live_store/lib/src/database.dart:73,packages/adapters/storage/legacy,未领用的值隔离保留，禁止清空,待旧库副本验证
+local_events,2,packages/live_store/lib/src/database.dart:83,packages/adapters/storage/local_interaction,事件序号、撤销及合计，避免重复入账,待旧库副本验证
+marked_chat_users,3,packages/live_store/lib/src/database.dart:97,packages/adapters/storage/chat,跨平台重名不合并，样式保留,待旧库副本验证
+meta,1,packages/live_store/lib/src/database.dart:72,packages/adapters/storage/migration,保留来源版本，新迁移账本独立,待旧库副本验证
+room_associations,3,packages/live_store/lib/src/database.dart:95,packages/adapters/storage/library,关联双向对称与组内顺序,待旧库副本验证
+room_notes,3,packages/live_store/lib/src/database.dart:94,packages/adapters/storage/library,备注归属和更新时间，冲突可见,待旧库副本验证
+room_tags,1,packages/live_store/lib/src/database.dart:67,packages/adapters/storage/library,标签与房间关联，无悬空或重排,待旧库副本验证
+secrets,1,packages/live_store/lib/src/database.dart:70,packages/adapters/storage/vault,只核对引用和可解状态，密钥丢失不覆盖旧密文,待旧库副本验证
+settings,1,packages/live_store/lib/src/database.dart:69,packages/adapters/storage/preferences,逐键、类型与作用域核对 settings.csv,待旧库副本验证
+tags,1,packages/live_store/lib/src/database.dart:66,packages/adapters/storage/library,名称、描述及顺序冲突,待旧库副本验证
+watch_journal,4,packages/live_store/lib/src/database.dart:101,packages/adapters/storage/history,只在明确启用时新增，本机记录不混入普通导出,待旧库副本验证
+webdav_profiles,1,packages/live_store/lib/src/database.dart:71,packages/adapters/storage/backup,地址与密钥引用分离，导出默认排除敏感项,待旧库副本验证

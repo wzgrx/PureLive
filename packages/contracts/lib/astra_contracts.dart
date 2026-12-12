@@ -1,0 +1,183 @@
+library;
+
+typedef Json = Map<String, Object?>;
+
+/// The spelling is preserved for provider requests. Only the identity used
+/// for equality and persistence is folded, for sources known to allow it.
+final class RoomId {
+  RoomId(String platform, String room)
+    : source = platform.trim().toLowerCase(),
+      value = room.trim() {
+    if (!RegExp(r'^[a-z0-9_.-]+$').hasMatch(source) ||
+        value.isEmpty ||
+        value.contains('\u0000')) {
+      throw const FormatException('无效的直播间标识');
+    }
+  }
+  static const folded = {
+    'douyu',
+    'kuaishou',
+    'twitch',
+    'soop',
+    'picarto',
+    'twitcasting',
+    'kick',
+    'tiktok',
+    'bigo',
+    'pandalive',
+  };
+  final String source, value;
+  String get key =>
+      '$source:${folded.contains(source) ? value.toLowerCase() : value}';
+  @override
+  bool operator ==(Object other) => other is RoomId && other.key == key;
+  @override
+  int get hashCode => key.hashCode;
+}
+
+enum Broadcast { unknown, live, replay, offline }
+
+final class Room {
+  const Room(
+    this.id, {
+    required this.name,
+    required this.title,
+    this.cover,
+    this.avatar,
+    this.started,
+    this.status = Broadcast.unknown,
+    this.link,
+    this.group = '',
+    this.programmeId = '',
+  });
+  final RoomId id;
+  final String name, title, group, programmeId;
+  final DateTime? started;
+  final Broadcast status;
+  final Uri? cover, avatar, link;
+  Json toJson() => {
+    'platform': id.source,
+    'roomId': id.value,
+    'nick': name,
+    'title': title,
+    'broadcast': status.name,
+    'status': status == Broadcast.live,
+    'isRecord': status == Broadcast.replay,
+    if (cover != null) 'cover': cover.toString(),
+    if (avatar != null) 'avatar': avatar.toString(),
+    if (link != null) 'link': link.toString(),
+    if (started != null) 'startedAt': started!.toIso8601String(),
+    if (group.isNotEmpty) 'area': group,
+    if (programmeId.isNotEmpty) 'epgId': programmeId,
+  };
+  factory Room.read(Json map) {
+    String field(String k) => switch (map[k]) {
+      String s => s.trim(),
+      num n => n.toString(),
+      _ => '',
+    };
+    final id = RoomId(field('platform'), field('roomId'));
+    Uri? uri(String k) => field(k).isEmpty ? null : Uri.tryParse(field(k));
+    final name = field('nick');
+    return Room(
+      id,
+      name: name.isEmpty ? id.value : name,
+      title: field('title'),
+      status:
+          Broadcast.values.asNameMap()[field('broadcast')] ??
+          (map['isRecord'] == true
+              ? Broadcast.replay
+              : map['status'] == true
+              ? Broadcast.live
+              : Broadcast.unknown),
+      cover: uri('cover'),
+      avatar: uri('avatar'),
+      link: uri('link'),
+      group: field('area'),
+      programmeId: field('epgId'),
+      started: DateTime.tryParse(field('startedAt')),
+    );
+  }
+}
+
+enum Capability { directory, search, playback, chat, replay, guide, categories }
+
+enum Problem {
+  offline,
+  unsupported,
+  login,
+  unavailable,
+  throttled,
+  transport,
+  malformed,
+  decoder,
+  cancelled,
+}
+
+final class Failure implements Exception {
+  const Failure(this.kind, this.description);
+  final Problem kind;
+  final String description;
+  @override
+  String toString() => description;
+}
+
+/// Transient media authorization never belongs in the room snapshot.
+final class Line {
+  Line(
+    this.uri, {
+    this.quality = '原画',
+    this.codec = '',
+    this.label = '',
+    Map<String, String> headers = const {},
+  }) : headers = Map.unmodifiable(headers);
+  final Uri uri;
+  final String quality, codec, label;
+  final Map<String, String> headers;
+}
+
+final class StreamInfo {
+  StreamInfo(this.room, Iterable<Line> options)
+    : lines = List.unmodifiable(options) {
+    if (lines.isEmpty) throw const Failure(Problem.unavailable, '暂无可播放线路');
+  }
+  final Room room;
+  final List<Line> lines;
+}
+
+abstract interface class Transport {
+  Future<String> read(Uri url, {Map<String, String> headers, int maxBytes});
+}
+
+abstract interface class Source {
+  String get id;
+  String get title;
+  Set<Capability> get capabilities;
+  Room? recognize(String input);
+  Future<List<Room>> browse({String keyword, int page});
+  Future<StreamInfo> resolve(Room room);
+}
+
+abstract interface class Library {
+  List<Room> get favorites;
+  List<Room> get history;
+  bool follows(RoomId id);
+  void favorite(Room room, bool value);
+  void refreshRoom(Room room);
+  void watched(Room room, DateTime at);
+  void clearHistory();
+  Object? preference(String key);
+  void setPreference(String key, Object? value);
+  void setTags(Iterable<String> identities, String tag, {required bool remove});
+  List<String> tagsFor(RoomId id);
+}
+
+/// One decoder per attempt. Opening a file is not evidence of a visible frame.
+abstract interface class Decoder {
+  Future<void> open(Line line);
+  Future<void> get rendered;
+  Stream<Failure> get failures;
+  Future<void> pause(bool paused);
+  Future<void> volume(double percent);
+  Future<void> close();
+}

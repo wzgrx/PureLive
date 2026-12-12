@@ -1,0 +1,9 @@
+name: astra_providers
+publish_to: none
+version: 0.1.0
+environment:
+  sdk: ^3.14.3
+dependencies:
+  astra_contracts: {path: ../contracts}
+  crypto: ^3.0.8
+resolution: workspace

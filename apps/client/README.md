@@ -1,0 +1,37 @@
+# PureLive Astra 客户端
+
+此目录是开发入口。Android 开发包标识为 `com.mystyle.purelive.astra`，使用独立资料库，不覆盖旧版。没有配置生产签名或自动更新。
+
+## 本地启动
+
+使用 Flutter 3.50.3 与 Dart 3.14.3，从仓库根目录进入应用目录。工作区锁文件在根目录。Android 使用 Java 21、Android SDK 37.2、NDK 30.0.16248370、Gradle 9.9.4 和 AGP 9.5.3。
+
+~~~sh
+cd apps/client
+flutter pub get --enforce-lockfile
+flutter run -d <设备标识>
+~~~
+
+Linux 需要 GTK 3、epoxy、mpv 开发包和标准 Flutter 桌面构建工具。x86-64 开发机可先从仓库根目录执行 `source toolchain/linux-mpv.sh`，将已校验的 mpv 0.42.0 引入当前 shell，重新配置 CMake 后随开发包复制 libmpv。独立启动仍需系统音频服务。打包发行前另行核对第三方库和许可证。
+
+## 当前可走通的路径
+
+- 热门页打开哔哩哔哩房间，切换线路、关注和返回。可从搜索栏输入房间号、分享链接或媒体直链。
+- 使用菜单选择本地视频或 IPTV 播放列表。旧库与备份只做显式导入，确认后合并缺失的关注、历史和部分设置。备份导出当前仅包含平台关注。
+- 播放器保留本地弹幕、全屏、锁定、音量、镜像和画面适配。Android 由 Media3 的首帧事件驱动，桌面由 mpv、有效视频平面与时钟共同确认。真实解码能力依赖设备、线路和编码。
+- [功能范围和缺口](../../governance/README.md)按实际进展更新。开发版包含尚在接入的入口。
+
+## 快速验证
+
+在本目录运行 `flutter test --no-pub test/workflows_test.dart`，覆盖会话竞争、重复合并、弹幕间距和播放列表切换。只调整某个组件时可从仓库根目录按 [Studio 说明](../../native/astra_ui/README.md) 运行该画布的测试。
+
+Linux 可运行真实离线媒体检查。使用一个新目录存储临时样片。
+
+~~~sh
+dir=$(mktemp -d)
+ffmpeg -v error -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=frequency=440:sample_rate=48000 -c:v mpeg4 -c:a aac -t 6 "$dir/probe.mp4"
+flutter build linux --debug -t tool/playback_check.dart
+ASTRA_TEST_MEDIA="$dir/probe.mp4" build/linux/x64/debug/bundle/astra
+~~~
+
+该检查要求活动的音频后端。只确认解码、播放时钟、接口输出和离房，物理扬声器及硬件解码需单独验证。重新构建常规客户端时用 `-t lib/main.dart`。

@@ -1,0 +1,23 @@
+name: astra
+publish_to: none
+version: 6.3.0-dev.1+6300
+environment:
+  sdk: ^3.14.3
+dependencies:
+  flutter: {sdk: flutter}
+  flutter_localizations: {sdk: flutter}
+  material_ui: 1.13.0
+  astra_contracts: {path: ../../packages/contracts}
+  astra_application: {path: ../../packages/application}
+  astra_providers: {path: ../../packages/providers}
+  astra_adapters: {path: ../../packages/adapters}
+  astra_media: {path: ../../packages/media}
+  astra_presentation: {path: ../../packages/presentation}
+  file_picker: 13.6.1
+  path_provider: 2.1.6
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+resolution: workspace

@@ -1,0 +1,134 @@
+package com.mystyle.purelive.astra
+
+import android.content.Context
+import android.net.Uri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import io.flutter.view.TextureRegistry
+
+@UnstableApi
+internal class VideoSessions(private val context: Context, private val engine: FlutterEngine) {
+    private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/media")
+    private val sessions = mutableMapOf<Long, Output>()
+
+    init { channel.setMethodCallHandler(::handle) }
+
+    private fun handle(call: MethodCall, result: MethodChannel.Result) {
+        val id = call.argument<Number>("id")?.toLong()
+        try {
+            if (call.method == "create") {
+                val producer = engine.renderer.createSurfaceProducer()
+                try {
+                    val output = Output(producer, call.argument<Boolean>("hardware") != false)
+                    sessions[producer.id()] = output
+                    result.success(producer.id())
+                } catch (err: Exception) {
+                    producer.release()
+                    throw err
+                }
+                return
+            }
+            val target = sessions[id]
+            if (target == null) {
+                if (call.method == "close") result.success(null)
+                else result.error("disposed", "Session ended", null)
+                return
+            }
+            when (call.method) {
+                "open" -> target.open(call)
+                "pause" -> target.player.playWhenReady = call.argument<Boolean>("paused") != true
+                "volume" -> target.player.volume = (call.argument<Number>("value")!!.toFloat() / 100).coerceIn(0f, 1f)
+                "close" -> sessions.remove(id)?.close()
+                else -> { result.notImplemented(); return }
+            }
+            result.success(null)
+        } catch (e: Exception) {
+            result.error("media", e.javaClass.simpleName, null)
+        }
+    }
+
+    private inner class Output(
+        private val texture: TextureRegistry.SurfaceProducer,
+        hardware: Boolean
+    ) : Player.Listener, TextureRegistry.SurfaceProducer.Callback {
+        private val http = DefaultHttpDataSource.Factory()
+            .setConnectTimeoutMs(9500).setReadTimeoutMs(15000)
+        val player: ExoPlayer
+        private var ended = false
+        private var first = false
+        private var width = 0
+        private var height = 0
+
+        init {
+            val renderer = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+            if (!hardware) renderer.setMediaCodecSelector { mime, secure, tunnel ->
+                MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
+                    .filter { it.softwareOnly || !mime.startsWith("video/") }
+            }
+            val source = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http))
+            player = ExoPlayer.Builder(context, renderer).setMediaSourceFactory(source).build()
+            texture.setCallback(this)
+            texture.setSize(16, 16)
+            player.addListener(this)
+            player.setVideoSurface(texture.surface)
+        }
+
+        fun open(call: MethodCall) {
+            val uri = Uri.parse(call.argument<String>("uri")!!)
+            require(uri.scheme in setOf("https", "http", "file", "rtsp"))
+            http.setDefaultRequestProperties(call.argument<Map<String,String>>("headers") ?: emptyMap())
+            val media = MediaItem.Builder().setUri(uri)
+            if (call.argument<Boolean>("hls") == true) media.setMimeType(MimeTypes.APPLICATION_M3U8)
+            player.setMediaItem(media.build())
+            player.prepare()
+            player.playWhenReady = true
+        }
+
+        private fun emit(method: String, code: Int = 0) {
+            if (ended) return
+            channel.invokeMethod(method, mapOf("id" to texture.id(), "width" to width, "height" to height, "code" to code))
+        }
+
+        override fun onVideoSizeChanged(size: VideoSize) {
+            if (ended || size.width <= 1 || size.height <= 1) return
+            width = size.width
+            height = size.height
+            texture.setSize(width, height)
+            emit("resize")
+            if (first) emit("rendered")
+        }
+        override fun onRenderedFirstFrame() {
+            first = true
+            if (width > 1 && height > 1) emit("rendered")
+        }
+        override fun onPlayerError(error: PlaybackException) = emit("failure", error.errorCode)
+        override fun onSurfaceAvailable() { if (!ended) player.setVideoSurface(texture.surface) }
+        override fun onSurfaceCleanup() { if (!ended) player.clearVideoSurface() }
+        fun close() {
+            if (ended) return
+            ended = true
+            player.removeListener(this)
+            texture.setCallback(null)
+            try { player.release() } finally { texture.release() }
+        }
+    }
+
+    fun dispose() {
+        channel.setMethodCallHandler(null)
+        sessions.values.forEach { it.close() }
+        sessions.clear()
+    }
+}

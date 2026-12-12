@@ -1,0 +1,319 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:astra_presentation/astra_presentation.dart';
+import 'package:astra_contracts/astra_contracts.dart';
+import 'package:astra_application/astra_application.dart';
+import 'package:astra_media/astra_media.dart';
+import 'package:astra_media/android_decoder.dart';
+import 'package:astra_adapters/astra_adapters.dart';
+import 'package:astra_providers/astra_providers.dart';
+
+Future<void> main(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    if (Platform.isAndroid) {
+      AndroidDecoder.initialize();
+    } else {
+      MpvDecoder.initialize();
+    }
+    final root = Directory(
+      (await getApplicationSupportDirectory()).path + '/astra-v1',
+    );
+    await root.create(recursive: true);
+    final store = RoomStore.open(root.path + '/rooms.db');
+    final transport = WebTransport();
+    final bili = Bilibili(transport);
+    final playlists = PlaylistSource(
+      () => store.channels(store.preference('playlist') as String? ?? ''),
+    );
+    final catalog = Catalog([bili, playlists, const DirectSource()]);
+    final host = Host(root, store, transport);
+    bool tv = false;
+    if (Platform.isAndroid) {
+      try {
+        tv =
+            await const MethodChannel('astra/host')
+                .invokeMethod<bool>('television') ??
+            false;
+      } on PlatformException {
+        tv = false;
+      }
+    }
+    final services = Services(
+      catalog: catalog,
+      library: store,
+      television: tv,
+      player: () => Platform.isAndroid
+          ? AndroidDecoder(hardware: store.preference('hardware') != false)
+          : MpvDecoder(hardware: store.preference('hardware') != false),
+      display: (decoder, fit) => decoder is AndroidDecoder
+          ? decoder.display(fit: fit)
+          : (decoder as MpvDecoder).display(fit: fit),
+      openFile: host.media,
+      manageTv: host.tv,
+      transfer: host.transfer,
+      categories: bili.categories,
+      area: bili.area,
+      wallpaper: host.background,
+      pickWallpaper: host.chooseBackground,
+    );
+    Room? initial;
+    if (args.isNotEmpty) {
+      final file = File(args.first);
+      initial = await file.exists()
+          ? DirectSource.media(file.absolute.uri)
+          : catalog.identify(args.first);
+    }
+    runApp(PureClient(services, initial: initial));
+  } catch (e) {
+    runApp(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'PureLive 启动失败（' +
+                    e.runtimeType.toString() +
+                    '）。请检查磁盘与播放组件。应用未重置本地资料。',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class Host {
+  Host(this.root, this.store, this.net);
+  final Directory root;
+  final RoomStore store;
+  final WebTransport net;
+  Future<File?> pick([FileType type = FileType.any]) async {
+    final choices = await FilePicker.pickFiles(type: type);
+    final path = choices.firstOrNull?.path;
+    return path == null ? null : File(path);
+  }
+
+  Future<Room?> media() async {
+    final file = await pick(FileType.video);
+    return file == null ? null : DirectSource.media(file.absolute.uri);
+  }
+
+  ImageProvider? background() {
+    final name = store.preference('wallpaper');
+    if (name is! String || !RegExp(r'^wall-\d+$').hasMatch(name)) return null;
+    final f = File(root.path + '/' + name);
+    return !f.existsSync()
+        ? null
+        : ResizeImage.resizeIfNeeded(1920, null, FileImage(f));
+  }
+
+  Future<bool> chooseBackground() async {
+    final f = await pick(FileType.image);
+    if (f == null) return false;
+    if (await f.length() > 32 * 1024 * 1024)
+      throw const FormatException('图片过大');
+    final name = 'wall-' + DateTime.now().microsecondsSinceEpoch.toString();
+    await f.copy(root.path + '/' + name);
+    store.setPreference('wallpaper', name);
+    return true;
+  }
+
+  Future<void> tv(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (ctx, refresh) {
+          Future<void> add(bool network) async {
+            try {
+              String raw, label;
+              Uri? base;
+              if (network) {
+                final input = await ask(
+                  ctx,
+                  '添加播放列表',
+                  'https://…/channels.m3u',
+                );
+                if (input == null || input.isEmpty) return;
+                base = Uri.parse(input);
+                label = base.host;
+                raw = await net.read(base, maxBytes: 16 * 1024 * 1024);
+              } else {
+                final file = await pick();
+                if (file == null) return;
+                if (await file.length() > 16 * 1024 * 1024)
+                  throw const FormatException('文件超过 16 MB');
+                label = file.uri.pathSegments.last;
+                raw = await file.readAsString();
+              }
+              if (!ctx.mounted) return;
+              final name = await ask(ctx, '播放列表名称', '如「家庭电视」', initial: label);
+              if (name == null || name.isEmpty || !ctx.mounted) return;
+              final id = PlaylistSource.identifier(name);
+              final channels = PlaylistSource.parse(raw, id, base: base);
+              if (store.playlists.containsKey(id)) {
+                final ok = await confirm(
+                  ctx,
+                  '替换同名的播放列表？',
+                  '新列表包含 ' + channels.length.toString() + ' 个频道。',
+                );
+                if (!ok || !ctx.mounted) return;
+              }
+              store.savePlaylist(id, name, channels);
+              refresh(() {});
+            } catch (e) {
+              if (ctx.mounted)
+                await showDialog<void>(
+                  context: ctx,
+                  builder: (c) => AlertDialog(
+                    title: const Text('未导入播放列表'),
+                    content: Text(
+                      e is FormatException ? e.message : '请检查播放列表地址、文件编码或网络。',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(c),
+                        child: const Text('关闭'),
+                      ),
+                    ],
+                  ),
+                );
+            }
+          }
+
+          return ListView(
+            shrinkWrap: true,
+            children: [
+              const ListTile(
+                title: Text('网络电视'),
+                subtitle: Text('添加 M3U 或 TXT，选择后在热门页查看频道。'),
+              ),
+              for (final row in store.playlists.entries)
+                ListTile(
+                  title: Text(row.value),
+                  selected: store.preference('playlist') == row.key,
+                  leading: Icon(
+                    store.preference('playlist') == row.key
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                  ),
+                  onTap: () {
+                    store.setPreference('playlist', row.key);
+                    Navigator.pop(sheet);
+                  },
+                  trailing: IconButton(
+                    tooltip: '移除',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () async {
+                      if (await confirm(ctx, '移除播放列表？', row.value) &&
+                          ctx.mounted) {
+                        store.deletePlaylist(row.key);
+                        refresh(() {});
+                      }
+                    },
+                  ),
+                ),
+              ListTile(
+                leading: const Icon(Icons.link),
+                title: const Text('从链接导入'),
+                onTap: () => add(true),
+              ),
+              ListTile(
+                leading: const Icon(Icons.file_open),
+                title: const Text('从文件导入'),
+                onTap: () => add(false),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<bool> confirm(BuildContext ctx, String title, String content) async =>
+      await showDialog<bool>(
+        context: ctx,
+        builder: (c) => AlertDialog(
+          title: Text(title),
+          content: Text(content),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('确认'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  Future<void> transfer(BuildContext ctx) async {
+    final action = await showModalBottomSheet<int>(
+      context: ctx,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (s) => ListView(
+        shrinkWrap: true,
+        children: [
+          for (final entry in const [
+            '合并 JSON 备份',
+            '读取旧 SQLite 副本',
+            '导出平台关注（排除本地视频与直链）',
+          ].indexed)
+            ListTile(
+              title: Text(entry.$2),
+              onTap: () => Navigator.pop(s, entry.$1),
+            ),
+        ],
+      ),
+    );
+    if (action == null || !ctx.mounted) return;
+    try {
+      if (action == 2) {
+        final bytes = Uint8List.fromList(utf8.encode(store.exportFavorites()));
+        final path = await FilePicker.saveFile(
+          fileName: 'PureLive-favorites.json',
+          bytes: bytes,
+        );
+        if (path != null && ctx.mounted) notice(ctx, '已导出关注列表');
+        return;
+      }
+      final file = await pick();
+      if (file == null || !ctx.mounted) return;
+      if (action == 0 && await file.length() > 32 * 1024 * 1024)
+        throw const FormatException('文件过大');
+      final plan = action == 1
+          ? store.previewLegacy(file)
+          : store.previewBackup(await file.readAsString());
+      if (!ctx.mounted) return;
+      final summary =
+          '关注 ' +
+          plan.favorites.length.toString() +
+          '，历史 ' +
+          plan.history.length.toString() +
+          '，兼容设置 ' +
+          plan.settings.length.toString() +
+          '。只合并缺失项，不覆盖已有资料。' +
+          (plan.untouched.isEmpty
+              ? ''
+              : '另有 ' + plan.untouched.length.toString() + ' 张表留在原库。');
+      if (await confirm(ctx, '合并备份？', summary) && ctx.mounted) {
+        notice(ctx, store.merge(plan) ? '合并完成' : '这份内容已经导入过');
+      }
+    } catch (_) {
+      if (ctx.mounted) notice(ctx, '操作未完成，请核对文件内容和版本');
+    }
+  }
+}

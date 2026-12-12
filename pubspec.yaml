@@ -1,0 +1,12 @@
+name: purelive_workspace
+publish_to: none
+environment:
+  sdk: ^3.14.3
+workspace:
+  - packages/contracts
+  - packages/application
+  - packages/providers
+  - packages/adapters
+  - packages/media
+  - packages/presentation
+  - apps/client

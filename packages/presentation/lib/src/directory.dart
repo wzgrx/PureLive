@@ -1,0 +1,361 @@
+part of '../astra_presentation.dart';
+
+class _RoomList extends StatelessWidget {
+  const _RoomList(this.rooms, this.open, {this.next, this.busy = false});
+  final List<Room> rooms;
+  final Future<void> Function(Room room) open;
+  final VoidCallback? next;
+  final bool busy;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final columns = (box.maxWidth / 284).floor().clamp(1, 6);
+      return NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n.metrics.extentAfter < 260 &&
+              n is ScrollUpdateNotification &&
+              !busy)
+            next?.call();
+          return false;
+        },
+        child: GridView.builder(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
+          itemCount: rooms.length + (next == null ? 0 : 1),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 16,
+            mainAxisExtent:
+                ((box.maxWidth - 24 - (columns - 1) * 12) / columns) * 9 / 16 +
+                72,
+          ),
+          itemBuilder: (context, index) {
+            if (index == rooms.length)
+              return Center(
+                child: busy
+                    ? const CircularProgressIndicator()
+                    : TextButton(onPressed: next, child: const Text('加载更多')),
+              );
+            final r = rooms[index];
+            final image = _image(r.cover);
+            final fallback = ColoredBox(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              child: const Center(child: Icon(Icons.live_tv, size: 34)),
+            );
+            return Material(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => open(r),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: SizedBox.expand(
+                        child: image == null
+                            ? fallback
+                            : Image(
+                                image: image,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => fallback,
+                              ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            r.title.isEmpty ? r.name : r.title,
+                            style: Theme.of(context).textTheme.titleMedium,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  r.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (r.group.isNotEmpty)
+                                Flexible(
+                                  child: Text(
+                                    r.group,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    },
+  );
+}
+
+class _Browser extends StatefulWidget {
+  const _Browser(this.s, this.open, {this.search = false, this.area});
+  final Services s;
+  final Future<void> Function(Room room) open;
+  final bool search;
+  final String? area;
+  @override
+  State<_Browser> createState() => _BrowserState();
+}
+
+class _BrowserState extends State<_Browser> {
+  final query = TextEditingController();
+  var source = 'bilibili';
+  List<Room> rooms = [];
+  String? error;
+  int epoch = 0, page = 0;
+  String word = '';
+  bool busy = false, more = true, submitted = false;
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.search) load();
+  }
+
+  @override
+  void dispose() {
+    epoch++;
+    query.dispose();
+    super.dispose();
+  }
+
+  Future<void> submit() async {
+    final input = query.text.trim();
+    if (input.isEmpty) return;
+    final direct = widget.s.catalog.identify(input);
+    if (direct != null) {
+      await widget.open(direct);
+      return;
+    }
+    word = input;
+    await load();
+  }
+
+  Future<void> load({bool append = false}) async {
+    if (append && (busy || !more)) return;
+    final token = ++epoch;
+    setState(() {
+      if (!append) {
+        page = 0;
+        rooms = [];
+        more = true;
+      }
+      error = null;
+      busy = true;
+      submitted = true;
+    });
+    final requested = page + 1;
+    try {
+      final batch = widget.area != null
+          ? await widget.s.area(widget.area!, requested)
+          : await widget.s.catalog
+                .lookup(
+                  source,
+                  word.isEmpty ? Capability.directory : Capability.search,
+                )
+                .browse(page: requested, keyword: word);
+      if (epoch != token || !mounted) return;
+      final known = rooms.map((r) => r.id).toSet();
+      final fresh = batch.where((r) => known.add(r.id)).toList();
+      setState(() {
+        rooms.addAll(fresh);
+        page = requested;
+        more = fresh.isNotEmpty;
+      });
+    } catch (e) {
+      if (mounted && epoch == token)
+        setState(() {
+          error = e is Failure ? e.description : '暂时无法读取直播列表，请检查网络';
+          more = false;
+        });
+    } finally {
+      if (mounted && epoch == token) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Column(
+      children: [
+        if (widget.search)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: TextField(
+              autofocus: true,
+              controller: query,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => submit(),
+              decoration: InputDecoration(
+                hintText: '主播、房间号或播放链接',
+                border: const OutlineInputBorder(),
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: '粘贴',
+                      icon: const Icon(Icons.content_paste),
+                      onPressed: () async {
+                        final text = await Clipboard.getData('text/plain');
+                        if (mounted && text != null)
+                          query.text = text.text ?? '';
+                      },
+                    ),
+                    IconButton(
+                      tooltip: '搜索',
+                      icon: const Icon(Icons.search),
+                      onPressed: submit,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (widget.area == null)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final item in widget.s.catalog.all.where(
+                  (v) => v.capabilities.contains(Capability.directory),
+                ))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: ChoiceChip(
+                      label: Text(item.title),
+                      selected: source == item.id,
+                      onSelected: (_) {
+                        source = item.id;
+                        word = query.text.trim();
+                        load();
+                      },
+                    ),
+                  ),
+                if (source == 'iptv')
+                  IconButton(
+                    tooltip: '管理频道',
+                    icon: const Icon(Icons.playlist_add),
+                    onPressed: () async {
+                      await widget.s.manageTv(context);
+                      if (mounted) load();
+                    },
+                  ),
+                if (submitted)
+                  IconButton(
+                    tooltip: '刷新',
+                    icon: const Icon(Icons.refresh),
+                    onPressed: () => load(),
+                  ),
+              ],
+            ),
+          ),
+        if (error != null)
+          ListTile(
+            title: Text(error!),
+            trailing: TextButton(
+              onPressed: () => load(append: false),
+              child: const Text('重试'),
+            ),
+          ),
+        Expanded(
+          child: rooms.isNotEmpty
+              ? _RoomList(
+                  rooms,
+                  widget.open,
+                  busy: busy,
+                  next: more ? () => load(append: true) : null,
+                )
+              : Center(
+                  child: busy
+                      ? const CircularProgressIndicator()
+                      : Text(
+                          error != null
+                              ? ''
+                              : !submitted
+                              ? '输入关键词或粘贴分享内容'
+                              : source == 'iptv'
+                              ? '暂无频道，请先添加播放列表'
+                              : '没有符合条件的直播间',
+                        ),
+                ),
+        ),
+      ],
+    );
+    return widget.search
+        ? Scaffold(
+            appBar: AppBar(title: const Text('搜索')),
+            body: SafeArea(child: content),
+          )
+        : content;
+  }
+}
+
+class _Categories extends StatefulWidget {
+  const _Categories(this.s, this.open);
+  final Services s;
+  final Future<void> Function(Room room) open;
+  @override
+  State<_Categories> createState() => _CategoryState();
+}
+
+class _CategoryState extends State<_Categories> {
+  late Future<Map<String, String>> items = widget.s.categories();
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: items,
+    builder: (context, snap) {
+      if (snap.hasError || snap.data?.isEmpty == true)
+        return Center(
+          child: TextButton(
+            onPressed: () => setState(() => items = widget.s.categories()),
+            child: const Text('分区加载失败，点击重试'),
+          ),
+        );
+      if (!snap.hasData)
+        return const Center(child: CircularProgressIndicator());
+      final list = snap.data!.entries.toList();
+      return ListView.builder(
+        itemCount: list.length,
+        itemBuilder: (ctx, i) {
+          final pair = list[i];
+          return ListTile(
+            title: Text(pair.value),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              ctx,
+              MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(title: Text(pair.value)),
+                  body: _Browser(widget.s, widget.open, area: pair.key),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
