@@ -13,6 +13,7 @@ final class TransferPlan {
     this.visits, [
     this.observations = const [],
     this.interactions = const [],
+    this.television,
   ]);
   final String signature;
   final List<Room> favorites, history;
@@ -24,6 +25,7 @@ final class TransferPlan {
   final List<(String, int)> visits;
   final List<WatchObservation> observations;
   final List<InteractionRecord> interactions;
+  final TvTransfer? television;
 }
 
 extension Transfer on RoomStore {
@@ -460,6 +462,7 @@ extension Transfer on RoomStore {
         }
         handled.add('watch_journal');
       }
+      final television = TvTransfer.read(old,tables,handled);
       final plan = _preview(
         jsonEncode({
           ...extra,
@@ -476,7 +479,7 @@ extension Transfer on RoomStore {
                 r['key'] as String: jsonDecode(r['value'] as String),
           },
         }),
-        hasLocalEvents:observationRows.isNotEmpty,
+        hasLocalEvents:observationRows.isNotEmpty || television?.empty == false,
       );
       return TransferPlan._(
         plan.signature,
@@ -490,6 +493,7 @@ extension Transfer on RoomStore {
         plan.visits,
         observationRows,
         plan.interactions,
+        television,
       );
     } finally {
       old.close();
@@ -507,15 +511,16 @@ extension Transfer on RoomStore {
     return index;
   }
 
-  bool merge(TransferPlan plan, {bool replaceFollows = false, bool withLocalEvents = false,bool withInteractions = false}) {
+  bool merge(TransferPlan plan, {bool replaceFollows = false, bool withLocalEvents = false,bool withInteractions = false,bool withTv = false}) {
     bool applied = false;
     _write(() {
+      if (withTv) applied = plan.television?._apply(this) ?? false;
       if (withLocalEvents && plan.observations.isNotEmpty) {
         final before = _db.select('SELECT total_changes() AS n').first['n'];
         for (final event in plan.observations.reversed) {
           _insertObservation(event);
         }
-        applied = before != _db.select('SELECT total_changes() AS n').first['n'];
+        applied = applied || before != _db.select('SELECT total_changes() AS n').first['n'];
         _expireObservations();
       }
       if (withInteractions && plan.interactions.isNotEmpty) {

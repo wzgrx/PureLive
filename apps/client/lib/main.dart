@@ -24,6 +24,8 @@ import 'package:astra_adapters/playlist_relay.dart';
 import 'package:astra_adapters/covers.dart';
 import 'package:astra_providers/astra_providers.dart';
 
+part 'channel_management.dart';
+
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
@@ -42,6 +44,7 @@ Future<void> main(List<String> args) async {
       transport, WebSockets(), const LocalHls(), HttpDate.parse,
       visitors: PublicRedPages(),
       unzip: (data) => WebTransport.unpack(data, limit: 4194304),
+      channelHeaders:() => Station.cleanHeaders({'User-Agent':store.preference('customIptvUserAgent')}),
       channels: () => store.channels(store.preference('playlist') as String? ?? ''),
     );
     final catalog = Catalog(
@@ -251,17 +254,20 @@ class Host {
   Future<void> addChannels(
     BuildContext ctx,
     StateSetter refresh,
-    bool network,
+    bool network,{String? pasted}
   ) async {
     try {
       String raw, label;
       Uri? base;
-      if (network) {
+      if (pasted != null) {
+        label = '粘贴的播放列表';
+        raw = pasted;
+      } else if (network) {
         final input = await ask(ctx, '添加播放列表', 'https://…/channels.m3u');
         if (input == null || input.isEmpty) return;
         base = Uri.parse(input);
         label = base.host;
-        raw = await net.read(base, maxBytes: 16 * 1024 * 1024);
+        raw = await net.read(base, headers:guide.headers,maxBytes: 16 * 1024 * 1024);
       } else {
         final file = await pick();
         if (file == null) return;
@@ -346,12 +352,29 @@ class Host {
               ? '更新内置频道'
               : '恢复内置频道': () =>
               run(() => guide.reload(channels: true)),
+          '粘贴播放列表':() => _importText(ctx,refresh),
+          if (guide.current.isNotEmpty) '管理频道':() => _stations(ctx,refresh),
+          if (store.importedGuides.isNotEmpty) '选择节目源':() => _guideSources(ctx,refresh),
+          '同步间隔 · ' + guide.syncHours.toString() + ' 小时':() => _interval(ctx,refresh),
+          'IPTV 用户代理':() => _agent(ctx,refresh),
           if (guide.canSync && guide.current != ChannelGuide.builtin)
             '同步当前播放列表': () => run(() => guide.sync(guide.current)),
           if (guide.canSync)
-            '每日自动同步  ' + (guide.auto ? '开' : '关'): () =>
+            '自动同步  ' + (guide.auto ? '开' : '关'): () =>
                 refresh(guide.toggleSync),
-          '更新默认节目单': () => run(() => guide.reload(channels: false)),
+          '更新默认节目单': () => run(guide.reloadDefault),
+          '添加节目源':() => run(() async {
+            final raw = await ask(ctx,'添加节目源','XMLTV 的 HTTP 或 HTTPS 链接');
+            if (!ctx.mounted || raw == null || raw.isEmpty) return;
+            final uri = Uri.parse(raw);
+            if (!['https','http'].contains(uri.scheme) || uri.userInfo.isNotEmpty || uri.host.isEmpty) {
+              notice(ctx,'节目源需使用 HTTP 或 HTTPS 链接');
+              return;
+            }
+            final label = await ask(ctx,'节目源名称','输入名称',initial:uri.host);
+            if (!ctx.mounted || label == null || label.isEmpty) return;
+            await guide.addGuide(uri,label);
+          }),
           if (guide.current.isNotEmpty)
             '导入 XMLTV 文件': () => run(() async {
               final scope = guide.current;
@@ -389,17 +412,16 @@ class Host {
             if (!loading && guide.error != null)
               ListTile(title: Text(guide.error!)),
             for (final e in actions.entries)
-              ListTile(title: Text(e.key), onTap: loading ? null : e.value),
+              if (e.key.startsWith('自动同步  '))
+                SwitchListTile(title:const Text('自动同步'),value:guide.auto,onChanged:loading ? null : (_) => e.value())
+              else
+                ListTile(title: Text(e.key), onTap: loading ? null : e.value),
 
             for (final row in store.playlists.entries)
               ListTile(
                 title: Text(row.value),
                 selected: store.preference('playlist') == row.key,
-                leading: Icon(
-                  store.preference('playlist') == row.key
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_off,
-                ),
+                leading:Icon(store.preference('playlist') == row.key ? Icons.check : Icons.playlist_play),
                 onTap: () {
                   guide.select(row.key);
                   Navigator.pop(ctx);
@@ -532,7 +554,8 @@ class Host {
           (plan.untouched.isEmpty
               ? ''
               : '另有 ' + plan.untouched.length.toString() + ' 张表留在原库。');
-      var withLocalEvents = false, withInteractions = false;
+      var withLocalEvents = false, withInteractions = false, withTv = false;
+      final tv = plan.television;
       final replace = await showDialog<bool>(
         context: ctx,
         builder: (c) => AlertDialog(
@@ -540,6 +563,15 @@ class Host {
           scrollable: true,
           content: Column(mainAxisSize:MainAxisSize.min,children:[
             Text(summary + '合并会保留已有资料。替换仅更新平台关注，其他项目继续合并。'),
+            if (tv != null && !tv.empty)
+              StatefulBuilder(builder:(_,refresh) => CheckboxListTile(
+                contentPadding:EdgeInsets.zero,
+                title:Text('导入 ' + tv.playlists.toString() + ' 个列表、' + tv.channels.toString() +
+                  ' 个频道、' + tv.sources.toString() + ' 个节目源和 ' + tv.programmes.toString() + ' 个节目'),
+                subtitle:Text('播放和订阅地址可能含私人参数，仅存本机。默认关闭同步，忽略文件路径和认证请求头。' +
+                    (tv.skipped == 0 ? '' : '已跳过 ' + tv.skipped.toString() + ' 条不完整记录。')),
+                value:withTv,onChanged:(v) => refresh(() => withTv = v == true),
+              )),
             if (plan.interactions.isNotEmpty)
               StatefulBuilder(builder:(_,refresh) => CheckboxListTile(
                 contentPadding:EdgeInsets.zero,
@@ -575,7 +607,7 @@ class Host {
         ),
       );
       if (replace == null || !ctx.mounted) return;
-      if (!withInteractions && !withLocalEvents && plan.favorites.isEmpty && plan.history.isEmpty &&
+      if (!withTv && !withInteractions && !withLocalEvents && plan.favorites.isEmpty && plan.history.isEmpty &&
           plan.notes.isEmpty && plan.groups.isEmpty && plan.visits.isEmpty && plan.tags.isEmpty && plan.settings.isEmpty) {
         notice(ctx,'未选择要导入的记录');
         return;
@@ -592,7 +624,7 @@ class Host {
       if (ctx.mounted)
         notice(
           ctx,
-          store.merge(plan, replaceFollows: replace, withLocalEvents:withLocalEvents,withInteractions:withInteractions) ? '导入完成' : '这份内容已经导入过',
+          store.merge(plan, replaceFollows: replace, withLocalEvents:withLocalEvents,withInteractions:withInteractions,withTv:withTv) ? '导入完成' : '这份内容已经导入过',
         );
     } catch (_) {
       if (ctx.mounted) notice(ctx, '操作未完成，请核对文件内容和版本');

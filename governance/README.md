@@ -160,3 +160,7 @@ Android 使用独立 WebView 配置并在访问前后清理。缺少多配置、
 ## 本地互动
 
 Studio 2073、2081、2089、2097、2101、2863、8569、8604 对应 [互动面板](../packages/presentation/lib/src/interaction.dart)、[弹幕样式](../packages/presentation/lib/src/local_style.dart)、[本地经验及礼物](../packages/application/lib/src/interaction.dart)。依照 #96 的决定只做本地展示，应用不向直播平台发消息或付款。保留原礼物标识和点数，最近 2000 条私有记录单独存储和导出。进入房间可显示最近一天的 20 条本地弹幕，手动重放不再次结算。历史文字没有原始日期时显示日期未知。旧数据库及 JSON 导入须显式选择互动记录，普通资料不带互动正文。六种文字样式、连送、午夜结算、前后台与多尺寸实际呈现待集中验收。
+
+## IPTV 资料迁移与节目回看
+
+Studio 1711、1724、1726、1732、1734、1736、1977、2833 分别关联 [频道管理](../apps/client/lib/channel_management.dart)、[旧资料读取](../packages/adapters/lib/tv_transfer.dart)、[节目单](../packages/presentation/lib/src/guide.dart) 和 [频道回看](../packages/contracts/lib/src/station.dart)。手动选择导入旧库时合并有效的网络频道、收藏和隐藏状态、节目源与映射。旧节目时间由微秒转为毫秒，按本地日期展示。带参数的订阅只留在本机，旧文件路径与认证头不迁移，自动同步默认关闭。当前导入上限为 1000 个列表、5 万频道、200 个节目源、40 万节目。剩余风险包括缺少节目内容的空源、同名且无稳定标识的频道、组播和供应商模板兼容。尚未以真实旧库和播放器验收本批。

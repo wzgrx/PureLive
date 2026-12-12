@@ -7,10 +7,11 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:astra_providers/astra_providers.dart';
 import 'package:astra_providers/guide.dart';
 
-class ChannelGuide implements Guide {
+class ChannelGuide implements Guide,ScopedGuide {
   ChannelGuide(this.store, this.web);
   final RoomStore store;
   final WebTransport web;
+  Map<String,String> get headers => Station.cleanHeaders({'User-Agent':store.preference('customIptvUserAgent')});
   static const builtin = 'builtin-cn';
   static final directory = Uri.parse(
     'https://iptv-org.github.io/iptv/countries/cn.m3u',
@@ -33,7 +34,10 @@ class ChannelGuide implements Guide {
   Map<String, String> get playlists => store.playlists;
   @override
   void select(String key) {
-    if (playlists.containsKey(key)) store.setPreference('playlist', key);
+    if (playlists.containsKey(key) && current != key) {
+      store.setPreference('playlist', key);
+      error = null;
+    }
   }
 
   @override
@@ -43,13 +47,21 @@ class ChannelGuide implements Guide {
   @override
   int get count => current.isEmpty
       ? 0
-      : store.preference('guideCount.' + current) as int? ??
-            store.preference('guideCount.shared') as int? ??
-            0;
+      : store.scopes(current).fold<int>(0,(n,key) =>
+          n + (store.preference('guideCount.' + key) as int? ?? 0));
   @override
   List<String> get guideIds =>
-      {...store.guideIds(current), ...store.guideIds('shared')}.toList()
+      {for(final scope in store.scopes(current)) ...store.guideIds(scope)}.toList()
         ..sort();
+  String _scope(Room channel) => channel.playlist.isEmpty ? current : channel.playlist;
+
+  @override
+  List<String> namesFor(Room channel) =>
+      {for(final scope in store.scopes(_scope(channel))) ...store.guideIds(scope)}.toList()..sort();
+
+  @override
+  Future<void> refreshFor(Room channel) => _reloadGuide(_scope(channel));
+
   @override
   List<Programme> programmes(Room channel) => store.guideRows(
     channel.playlist.isEmpty ? current : channel.playlist,
@@ -57,6 +69,8 @@ class ChannelGuide implements Guide {
     [
       normalizedName(channel.programmeId),
       normalizedName(channel.name),
+      channel.station.alias,
+      normalizedName(channel.station.alias),
       ?cnStation(channel.programmeId),
     ],
   );
@@ -83,17 +97,18 @@ class ChannelGuide implements Guide {
   bool get canSync =>
       current == builtin || store.preference('feed.' + current) is String;
   bool get auto => store.preference('sync.' + current) == true;
+  int get syncHours => preferenceRules['autoSyncHoursInterval']!.normalize(store.preference('autoSyncHoursInterval')) as int;
   void toggleSync() => store.setPreference('sync.' + current, !auto);
   bool _expired(String key) {
     final t = store.preference(key) as int?;
     return t == null ||
         DateTime.now().millisecondsSinceEpoch - t >=
-            const Duration(hours: 24).inMilliseconds;
+            Duration(hours:syncHours).inMilliseconds;
   }
 
   @override
   Future<void> ensureChannels() async {
-    if (store.preference('builtinRemoved') != true &&
+    if ((store.preference('builtinRemoved') ?? store.preference('iptvHotRemoved')) != true &&
         !store.playlists.containsKey(builtin)) {
       await reload(channels: true);
     }
@@ -103,8 +118,9 @@ class ChannelGuide implements Guide {
     if (key == current &&
         auto &&
         store.preference('guideCount.' + key) == null &&
-        _expired('guideTime.shared'))
-      await reload(channels: false);
+        _expired('guideTime.' + (store.selectedGuide(key) ?? 'shared'))) {
+      await reload(channels:false);
+    }
   }
 
   Future<void> sync(String key) {
@@ -121,7 +137,7 @@ class ChannelGuide implements Guide {
 
   Future<void> _refresh(String key, Uri uri, int token) async {
     try {
-      final raw = await web.read(uri, maxBytes: 16777216);
+      final raw = await web.read(uri, headers:headers,maxBytes: 16777216);
       if ((_tokens[key] ?? 0) != token) return;
       final title = playlists[key];
       if (title == null) return;
@@ -135,7 +151,7 @@ class ChannelGuide implements Guide {
 
   Future<void> _builtIn(int request) async {
     try {
-      final normalized = await web.read(directory, maxBytes: 16777216);
+      final normalized = await web.read(directory, headers:headers,maxBytes: 16777216);
       if (request != _generation || store.preference('builtinRemoved') == true)
         return;
       final items = PlaylistSource.parse(normalized, builtin, base: directory);
@@ -143,6 +159,23 @@ class ChannelGuide implements Guide {
       error = null;
     } catch (_) {
       if (request == _generation) error = '默认频道更新失败，请重试或导入自己的播放列表';
+    }
+  }
+
+  Future<void> syncGuide(String scope) async {
+    final url = store.guideFeed(scope);
+    if (url == null) return;
+    final revision = ++_revision;
+    try {
+      final bytes = await web.bytes(url,headers:headers,maxBytes:48 * 1024 * 1024);
+      if (_revision != revision) return;
+      final result = await Isolate.run(() => _decode(bytes));
+      if (revision == _revision && store.guideFeed(scope) == url) {
+        store.updateExternalGuide(scope,result.programmes,result.names,result.count);
+        error = null;
+      }
+    } catch (_) {
+      if (revision == _revision) error = '节目源更新失败，原有节目已保留';
     }
   }
 
@@ -164,13 +197,33 @@ class ChannelGuide implements Guide {
       store.setPreference('builtinRemoved', false);
       return _loading ??= _loadBuiltIn();
     }
+    return _reloadGuide(current);
+  }
+
+  Future<void> addGuide(Uri feed,String label) async {
+    final scope = 'tv-' + PlaylistSource.identifier(feed.toString());
+    final revision = ++_revision;
+    final data = await web.bytes(feed,headers:headers,maxBytes:48 * 1024 * 1024);
+    final result = await Isolate.run(() => _decode(data));
+    if (revision != _revision) return;
+    store.updateExternalGuide(scope,result.programmes,result.names,result.count,newLabel:label,feed:feed);
+    error = null;
+  }
+
+  Future<void> _reloadGuide(String playlist) {
+    final chosen = store.selectedGuide(playlist);
+    if (chosen != null && store.guideFeed(chosen) != null) return syncGuide(chosen);
+    return reloadDefault();
+  }
+
+  Future<void> reloadDefault() {
     return _schedule ??= _fetch().whenComplete(() => _schedule = null);
   }
 
   Future<void> _fetch() async {
     final revision = _revision;
     try {
-      final data = await web.bytes(xml, maxBytes: 16777216);
+      final data = await web.bytes(xml, headers:headers,maxBytes: 16777216);
       if (revision == _revision) await loadGuide(data, scope: 'shared');
     } catch (_) {
       error = '节目单更新失败，已保留原数据';

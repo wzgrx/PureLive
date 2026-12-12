@@ -657,5 +657,73 @@
         "void paintPinned(Canvas canvas)"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Iptv",
+      "category.iptv",
+      "ui.iptv.channels",
+      "ui.iptv.source-action",
+      "ui.iptv.origin",
+      "ui.iptv.text",
+      "ui.iptv.interval",
+      "ui.iptv.ua",
+      "detail.iptvSync"
+    ],
+    "note": "频道搜索和分组、显示与隐藏、文本导入、独立同步间隔和用户代理。只读导入旧 IPTV 列表需单独选择，旧地址不自动刷新。待跨端集中验收。",
+    "links": [
+      [
+        "频道设置",
+        "apps/client/lib/channel_management.dart",
+        "extension ChannelManagement on Host"
+      ],
+      [
+        "导入旧资料",
+        "packages/adapters/lib/tv_transfer.dart",
+        "final class TvTransfer {"
+      ],
+      [
+        "频道匹配",
+        "packages/adapters/lib/astra_adapters.dart",
+        "List<Room> _retainStations("
+      ],
+      [
+        "读取列表",
+        "packages/providers/lib/astra_providers.dart",
+        "final class PlaylistSource implements Source"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.iptv.guide",
+      "ui.iptv.epg",
+      "ui.iptv.epg-wide",
+      "ui.iptv.catchup",
+      "search.iptv_epg_guide"
+    ],
+    "note": "手动绑定优先，播放列表独立选择节目源。节目按本地日期和时间展示，依据频道声明和时限判断能否回看。时间转换、手动刷新及回看播放待验。",
+    "links": [
+      [
+        "节目列表",
+        "packages/presentation/lib/src/guide.dart",
+        "class _ProgrammeListState extends"
+      ],
+      [
+        "回看格式",
+        "packages/contracts/lib/src/station.dart",
+        "Uri playback("
+      ],
+      [
+        "选择节目",
+        "packages/presentation/lib/src/room.dart",
+        "void _selectShow("
+      ],
+      [
+        "同步节目源",
+        "apps/client/lib/guide.dart",
+        "Future<void> syncGuide("
+      ]
+    ]
   }
 ]

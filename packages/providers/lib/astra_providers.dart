@@ -119,7 +119,8 @@ final class DirectSource implements Source {
 }
 
 final class PlaylistSource implements Source {
-  PlaylistSource(this.channels);
+  PlaylistSource(this.channels,{this.defaults});
+  final Map<String,String> Function()? defaults;
   final List<Room> Function() channels;
   @override
   String get id => 'iptv';
@@ -149,7 +150,11 @@ final class PlaylistSource implements Source {
     final link = room.link;
     if (link == null || !_safe(link))
       throw const Failure(Problem.malformed, '频道缺少有效播放地址');
-    return StreamInfo(room, [Line(link, quality: '原始')]);
+    final selected = room.timeshift;
+    final uri = selected == null ? link : room.station.playback(link,selected,DateTime.now());
+    final headers = link.host == uri.host && link.scheme == uri.scheme && link.port == uri.port
+        ? room.station.headers : const <String,String>{};
+    return StreamInfo(room,[Line(uri,quality:selected == null ? '原始' : '节目回看',headers:{...?defaults?.call(),...headers})]);
   }
 
   static String identifier(String name) => _identity(name.trim());
@@ -159,18 +164,44 @@ final class PlaylistSource implements Source {
     if (raw.length > 16 * 1024 * 1024)
       throw const FormatException('播放列表超过 16 MB');
     final records = <String, Room>{};
+    Map<String,String> fieldsOf(String line) => {
+      for (final match in RegExp(r'''([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s,]+))''').allMatches(line))
+        match[1]!.toLowerCase(): match[2] ?? match[3] ?? match[4] ?? '',
+    };
+    Map<String,String> defaults = {}, metadata = {}, options = {};
     var category = '', group = '', name = '', epg = '', icon = '';
     for (final row in const LineSplitter().convert(
       raw.replaceFirst('\ufeff', ''),
     )) {
       var line = row.trim();
       if (line.isEmpty) continue;
+      if (line.startsWith('#EXTM3U')) {
+        defaults = fieldsOf(line);
+        continue;
+      }
+      if (line.startsWith('#EXTVLCOPT:')) {
+        final separator = line.indexOf('=');
+        if (separator > 11) options[line.substring(11,separator).trim()] = line.substring(separator+1);
+        continue;
+      }
       if (line.startsWith('#EXTINF:')) {
-        final fields = <String, String>{
-          for (final m in RegExp(r'([\w-]+)="([^"]*)"').allMatches(line))
-            m[1]!.toLowerCase(): m[2]!,
-        };
-        final comma = line.indexOf(',', line.lastIndexOf('"') + 1);
+        metadata = {};
+        options = {};
+        int comma = -1;
+        int? quote;
+        for (var pos = 8;pos < line.length;pos++) {
+          final char = line.codeUnitAt(pos);
+          if (quote != null) {
+            if (quote == char) quote = null;
+          } else if (char == 34 || char == 39) {
+            quote = char;
+          } else if (char == 44) {
+            comma = pos;
+            break;
+          }
+        }
+        metadata = fieldsOf(comma > 0 ? line.substring(0,comma) : line);
+        final fields = {...defaults,...metadata};
         name = comma < 0 ? '' : line.substring(comma + 1).trim();
         if (name.isEmpty) name = fields['tvg-name'] ?? '';
         group = fields['group-title'] ?? '';
@@ -195,6 +226,13 @@ final class PlaylistSource implements Source {
           continue;
         }
       }
+      final suffix = line.indexOf('|');
+      if (suffix > 0) {
+        try {
+          options.addAll(Uri.splitQueryString(line.substring(suffix + 1)));
+        } on FormatException { /* Ignore malformed optional headers. */ }
+        line = line.substring(0,suffix);
+      }
       final ref = Uri.tryParse(line);
       final link = ref != null && base != null ? base.resolveUri(ref) : ref;
       if (link != null && _safe(link)) {
@@ -203,12 +241,22 @@ final class PlaylistSource implements Source {
           jsonEncode([playlist, epg, label, link.toString()]),
         );
         final logo = Uri.tryParse(icon);
+        final attributes = {...defaults,...metadata};
+        final window = attributes['timeshift'] ?? attributes['tvg-rec'];
+        final station = Station.read({
+          'mode':metadata['catchup'] ?? metadata['catchup-type'] ?? defaults['catchup'] ??
+              defaults['catchup-type'] ?? (window != null ? 'shift' : attributes.containsKey('catchup-source') ? 'default' : ''),
+          'template':attributes['catchup-source'],'days':attributes['catchup-days'] ?? window,
+          'adjust':attributes['catchup-correction'],'number':attributes['tvg-chno'],'alias':attributes['tvg-name'],
+          'headers':{...attributes,...options},
+        });
         records[code] = Room(
           RoomId('iptv', code),
           name: label,
           title: group.isEmpty ? category : group,
           group: group.isEmpty ? category : group,
           programmeId: epg,
+          station:station,
           playlist: playlist,
           link: link,
           avatar: logo != null && ['http', 'https'].contains(logo.scheme)
@@ -221,6 +269,8 @@ final class PlaylistSource implements Source {
       epg = '';
       icon = '';
       group = '';
+      metadata = {};
+      options = {};
     }
     if (records.isEmpty) throw const FormatException('没有找到可播放频道');
     return records.values.toList(growable: false);

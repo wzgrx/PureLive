@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqlite3/sqlite3.dart';
 part 'legacy.dart';
+part 'tv_transfer.dart';
 part 'history_store.dart';
 part 'interactions.dart';
 
@@ -187,6 +188,7 @@ CREATE INDEX IF NOT EXISTS activity_room ON local_activity(room,at);
 CREATE TABLE IF NOT EXISTS imports (hash TEXT PRIMARY KEY, imported INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS guide (scope TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL,PRIMARY KEY(scope,name));
 CREATE TABLE IF NOT EXISTS guide_names (scope TEXT NOT NULL, alias TEXT NOT NULL, name TEXT NOT NULL,PRIMARY KEY(scope,alias));
+CREATE TABLE IF NOT EXISTS imported_guides (scope TEXT NOT NULL PRIMARY KEY,name TEXT NOT NULL,feed TEXT,updated INTEGER);
 CREATE TABLE IF NOT EXISTS guide_map (room TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, data TEXT NOT NULL);
 ''');
@@ -421,13 +423,58 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     ))
       row['id'] as String: row['label'] as String,
   };
-  List<Room> channels(String id) {
+  List<Room> channels(String id,{bool includeHidden = false}) {
     final result = _db.select('SELECT data FROM playlists WHERE id=?', [id]);
     if (result.isEmpty) return [];
     return (jsonDecode(result.first['data'] as String) as List)
         .cast<Json>()
         .map(Room.read)
+        .where((room) => includeHidden || !room.station.hidden)
         .toList();
+  }
+
+  void editStations(String id,Map<String,bool> hidden) {
+    _write(() {
+      final values = channels(id,includeHidden:true);
+      if (values.isEmpty) return;
+      final data = [for(final r in values) {
+        ...r.toJson(),
+        if (hidden.containsKey(r.id.key)) 'station':{...r.station.data,'hidden':hidden[r.id.key]},
+      }];
+      _db.execute('UPDATE playlists SET data=? WHERE id=?',[jsonEncode(data),id]);
+    });
+  }
+
+  // Exact address and station identity first, then an unambiguous guide/name
+  // pair for refreshed signed URLs. Never merge ambiguous names.
+  List<Room> _retainStations(String id,List<Room> fresh) {
+    final previous = channels(id,includeHidden:true);
+    if (previous.isEmpty) return fresh;
+    String key(Room r) => jsonEncode([r.programmeId,r.name,r.group]);
+    final exact = <(String,Uri?),Room?>{};
+    final unique = <String,Room?>{};
+    final counts = <String,int>{};
+    for (final old in previous) {
+      final fingerprint = (key(old),old.link);
+      exact[fingerprint] = exact.containsKey(fingerprint) ? null : old;
+      unique[key(old)] = unique.containsKey(key(old)) ? null : old;
+    }
+    for (final r in fresh) {
+      counts.update(key(r),(n) => n+1,ifAbsent:() => 1);
+    }
+    final known = _db.select("SELECT identity FROM library WHERE identity LIKE 'iptv:%'")
+        .map((r) => r['identity'] as String).toSet();
+    final seen = <RoomId>{};
+    return fresh.map((r) {
+      final old = exact[(key(r),r.link)] ?? (counts[key(r)] == 1 ? unique[key(r)] : null);
+      if (old == null || !seen.add(old.id)) return r;
+      final next = Room.read({...r.toJson(),'roomId':old.id.value,
+        'station':{...r.station.data,'hidden':old.station.hidden}});
+      if (known.contains(old.id.key)) {
+        _db.execute('UPDATE library SET data=? WHERE identity=?',[jsonEncode(next.toJson()),old.id.key]);
+      }
+      return next;
+    }).toList();
   }
 
   void savePlaylist(
@@ -441,7 +488,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     _write(() {
       _db.execute(
         'INSERT INTO playlists VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,data=excluded.data',
-        [id, label, jsonEncode(rooms.map((r) => r.toJson()).toList())],
+        [id, label, jsonEncode(_retainStations(id,rooms).map((r) => r.toJson()).toList())],
       );
       setPreference('feed.' + id, subscription?.toString());
       setPreference('feedTime.' + id, DateTime.now().millisecondsSinceEpoch);
@@ -454,7 +501,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     _write(() {
       final drop = _db.prepare('DELETE FROM guide_map WHERE room=?');
       try {
-        for (final room in channels(id)) {
+        for (final room in channels(id,includeHidden:true)) {
           drop.execute([room.id.key]);
         }
       } finally {
@@ -466,6 +513,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
         'feed.',
         'feedTime.',
         'sync.',
+        'selectedGuide.',
       ]) {
         _db.execute('DELETE FROM preferences WHERE name=?', [key + id]);
       }
@@ -480,14 +528,75 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
 }
 
 extension ProgrammeStore on RoomStore {
+  Map<String,String> get importedGuides => {
+    for (final r in _db.select('SELECT scope,name FROM imported_guides ORDER BY rowid'))
+      r['scope'] as String:r['name'] as String,
+  };
+
+  String? selectedGuide(String playlist) {
+    final saved = preference('selectedGuide.' + playlist);
+    return saved is String && importedGuides.containsKey(saved) ? saved : null;
+  }
+
+  List<String> scopes(String playlist) {
+    final extra = importedGuides.keys;
+    final choice = preference('selectedGuide.' + playlist);
+    return [if (choice is String && extra.contains(choice)) choice,
+      playlist,...extra.where((e) => e != choice),'shared'];
+  }
+
+  void removeGuide(String scope) {
+    if (!importedGuides.containsKey(scope)) return;
+    _write(() {
+      _db.execute('DELETE FROM guide_map WHERE name IN (SELECT name FROM guide WHERE scope=?)',[scope]);
+      _db.execute('DELETE FROM guide WHERE scope=?',[scope]);
+      _db.execute('DELETE FROM guide_names WHERE scope=?',[scope]);
+      _db.execute('DELETE FROM imported_guides WHERE scope=?',[scope]);
+      _db.execute('DELETE FROM preferences WHERE name IN (?,?)',['guideCount.' + scope,'guideTime.' + scope]);
+      for (final key in playlists.keys) {
+        if (preference('selectedGuide.' + key) == scope) setPreference('selectedGuide.' + key,null);
+      }
+    });
+  }
+
+  Uri? guideFeed(String scope) {
+    final row = _db.select('SELECT feed FROM imported_guides WHERE scope=?',[scope]).firstOrNull;
+    return TvTransfer._url(row?['feed']);
+  }
+
+  void updateExternalGuide(String scope,Map<String,String> schedules,Map<String,String> names,int count,
+      {String? newLabel,Uri? feed}) {
+    final label = importedGuides[scope] ?? newLabel;
+    if (label == null || !scope.startsWith('tv-') || scope.length < 11) return;
+    final tag = ' · ' + label + ' [' + scope.substring(3,11) + ']';
+    final existing = <String,String>{};
+    for (final r in _db.select('SELECT alias,name FROM guide_names WHERE scope=?',[scope])) {
+      existing[r['alias'] as String] = r['name'] as String;
+    }
+    final ids = <String,String>{};
+    final used = <String>{};
+    for (final key in schedules.keys) {
+      final known = existing[key];
+      final preferred = known != null && (known == key + tag || known.endsWith(' · ' + key + tag))
+          ? known : key + tag;
+      ids[key] = used.add(preferred) ? preferred : key + tag + ' (' + ids.length.toString() + ')';
+    }
+    replaceGuide(scope,{for (final e in schedules.entries) ids[e.key]!:e.value},
+        {for(final n in names.entries) if (ids.containsKey(n.value)) n.key:ids[n.value]!,...ids},count,
+        external:() => _db.execute('INSERT INTO imported_guides(scope,name,feed,updated) VALUES(?,?,?,?) '
+          'ON CONFLICT(scope) DO UPDATE SET updated=excluded.updated',
+          [scope,label,feed?.toString(),DateTime.now().millisecondsSinceEpoch]));
+  }
+
   void replaceGuide(
     String scope,
     Map<String, String> schedules,
     Map<String, String> names,
-    int count,
+    int count,{void Function()? external}
   ) {
     if (count < 1 || schedules.isEmpty) throw const FormatException('节目单为空');
     _write(() {
+      external?.call();
       _db.execute('DELETE FROM guide WHERE scope=?', [scope]);
       _db.execute('DELETE FROM guide_names WHERE scope=?', [scope]);
       final insert = _db.prepare('INSERT INTO guide VALUES (?,?,?)');
@@ -527,7 +636,7 @@ extension ProgrammeStore on RoomStore {
       channel.id.key,
     ]).firstOrNull?['name'];
     // An explicit choice in either guide wins over an inferred station.
-    final buckets = {scope, 'shared'};
+    final buckets = scopes(scope);
     final candidates = [
       if (mapped is String)
         for (final bucket in buckets) (bucket, mapped),

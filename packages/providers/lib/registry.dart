@@ -6,6 +6,7 @@ final class SourceRegistry {
   SourceRegistry(Transport web, Sockets sockets, PlaylistRelay relay,
       DateTime Function(String) readDate, {required List<Room> Function() channels,
       required PublicLivePages visitors,
+      Map<String,String> Function()? channelHeaders,
       required List<int> Function(Uint8List) unzip})
       : bili = Bilibili(web) {
     final huya = Huya(web);
@@ -27,7 +28,7 @@ final class SourceRegistry {
       Bigo(web), PandaLive(web), Fc2Live(web, sockets),
       SteamBroadcast(web), JdLive(web), KugouLive(web),
       BaiduLive(web), SixRooms(web), LookLive(web),
-      SeventeenLive(web), PlaylistSource(channels),
+      SeventeenLive(web), PlaylistSource(channels,defaults:channelHeaders),
       const DirectSource(),
     ]);
     chat = Map<String,LiveChat>.unmodifiable({

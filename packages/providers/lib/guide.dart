@@ -55,6 +55,7 @@ GuideSnapshot parseGuide(String xml) {
   final listings = <String, Map<int, Programme>>{};
   String channel = '', field = '', display = '', title = '', detail = '';
   DateTime? begin, end;
+  String archive = '';
   var count = 0;
   for (final event in parseEvents(xml, validateNesting: true)) {
     if (event is XmlStartElementEvent) {
@@ -74,6 +75,8 @@ GuideSnapshot parseGuide(String xml) {
           begin = readGuideTime(attribute('start'));
           end = readGuideTime(attribute('stop'));
           title = detail = '';
+          archive = attribute('catchup-id');
+          if (archive.isEmpty) archive = attribute('catchup_id');
         case 'display-name':
         case 'title':
         case 'desc':
@@ -99,6 +102,7 @@ GuideSnapshot parseGuide(String xml) {
           end,
           title.trim(),
           detail: detail.trim(),
+          catchupId:archive,
         );
       }
     } else {

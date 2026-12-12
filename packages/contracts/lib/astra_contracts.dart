@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:convert';
 part 'src/preferences.dart';
 part 'src/interactions.dart';
+part 'src/station.dart';
 part 'src/preference_rules.dart';
 
 typedef Json = Map<String, Object?>;
@@ -57,9 +58,16 @@ final class Room {
     this.userId = '',
     this.programmeId = '',
     this.playlist = '',
+    this.station = const Station(),
+    this.timeshift,
   });
   final RoomId id;
   final String name, title, group, areaId, programmeId, playlist, userId;
+  final Station station;
+  final Programme? timeshift;
+  Room atProgramme(Programme? selection) => Room(id,name:name,title:title,group:group,
+      areaId:areaId,playlist:playlist,programmeId:programmeId,link:link,avatar:avatar,cover:cover,
+      userId:userId,started:started,status:status,station:station,timeshift:selection);
   final DateTime? started;
   final Broadcast status;
   final Uri? cover, avatar, link;
@@ -77,6 +85,7 @@ final class Room {
     if (link != null) 'link': link.toString(),
     if (started != null) 'startedAt': started!.toIso8601String(),
     if (playlist.isNotEmpty) 'playlist': playlist,
+    if (id.source == 'iptv' && station.data.isNotEmpty) 'station':station.data,
     if (group.isNotEmpty) 'area': group,
     if (areaId.isNotEmpty) 'areaId': areaId,
     if (programmeId.isNotEmpty) 'epgId': programmeId,
@@ -109,6 +118,7 @@ final class Room {
       userId: field('userId').isEmpty ? field('uid') : field('userId'),
       programmeId: field('epgId'),
       playlist: field('playlist'),
+      station:id.source == 'iptv' && map['station'] is Json ? Station.read(map['station'] as Json) : const Station(),
       started: DateTime.tryParse(field('startedAt')),
     );
   }
@@ -426,7 +436,8 @@ abstract interface class Sockets {
 }
 
 final class Programme {
-  const Programme(this.start, this.end, this.name, {this.detail = ''});
+  const Programme(this.start, this.end, this.name, {this.detail = '',this.catchupId = ''});
+  final String catchupId;
   final DateTime start, end;
   final String name, detail;
   bool contains(DateTime instant) =>
@@ -436,13 +447,20 @@ final class Programme {
     end.millisecondsSinceEpoch,
     name,
     detail,
+    if (catchupId.isNotEmpty) catchupId,
   ];
   factory Programme.decode(List data) => Programme(
     DateTime.fromMillisecondsSinceEpoch(data[0] as int),
     DateTime.fromMillisecondsSinceEpoch(data[1] as int),
     data[2] as String,
     detail: data[3] as String,
+    catchupId:data.length > 4 && data[4] is String ? data[4] as String : '',
   );
+}
+
+abstract interface class ScopedGuide {
+  List<String> namesFor(Room channel);
+  Future<void> refreshFor(Room channel);
 }
 
 abstract interface class Guide {

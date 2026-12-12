@@ -343,6 +343,7 @@ class _Playing extends State<_RoomScreen> {
   }
 
   bool get seekable =>
+      room.timeshift != null ||
       room.id.source == 'replay' ||
       (room.id.source == 'direct' &&
           (room.link?.scheme == 'file' ||
@@ -512,7 +513,7 @@ class _Playing extends State<_RoomScreen> {
   }
 
   Future<void> switchTo(Room next,{bool automatic = false,bool interrupting = false}) async {
-    if (!mounted || next.id == room.id) return;
+    if (!mounted || next.id == room.id && next.timeshift?.start == room.timeshift?.start) return;
     if (!interrupting || next.id == _interruptedFrom?.id) _interruptedFrom = null;
     if (!automatic) _advance.reset();
     if (next.id.source != 'replay') liveParent = null;
@@ -570,6 +571,10 @@ class _Playing extends State<_RoomScreen> {
         full = false;
         controls = true;
       });
+      return;
+    }
+    if (room.timeshift != null) {
+      _selectShow(null);
       return;
     }
     final resume = _interruptedFrom;
@@ -1196,7 +1201,10 @@ class _Playing extends State<_RoomScreen> {
                       ),
                       onPressed: session.stage == Stage.playing ? _float : null,
                     ),
-                  if (liveParent != null)
+                  if (room.timeshift != null)
+                    IconButton(tooltip:'返回频道直播',onPressed:() => _selectShow(null),
+                      icon:const Icon(Icons.live_tv,color:Colors.white))
+                  else if (liveParent != null)
                     TextButton(
                       onPressed: toLive,
                       child: const Text(
@@ -1303,6 +1311,11 @@ class _Playing extends State<_RoomScreen> {
     }
   }
 
+  void _selectShow(Programme? selection) {
+    if (!mounted || room.id.source != 'iptv') return;
+    unawaited(switchTo(room.atProgramme(selection)));
+  }
+
   Future<void> _guideSheet() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -1311,13 +1324,16 @@ class _Playing extends State<_RoomScreen> {
       isScrollControlled: true,
       builder: (ctx) => FractionallySizedBox(
         heightFactor: .82,
-        child: _ProgrammeList(widget.s.guide, room),
+        child:_ProgrammeList(widget.s.guide,room,(value) {
+          Navigator.pop(ctx);
+          _selectShow(value);
+        }),
       ),
     );
   }
 
   Widget panel() => room.id.source == 'iptv'
-      ? _ProgrammeList(widget.s.guide, room)
+      ? _ProgrammeList(widget.s.guide,room,_selectShow,key:ValueKey(room.id))
       : _chatPanel();
 
   Future<void> _moderate(ChatEvent event) async {
@@ -1567,7 +1583,7 @@ class _Playing extends State<_RoomScreen> {
     final wide = size.width >= 780;
     final followed = widget.s.library.follows(room.id);
     return PopScope(
-      canPop: !locked && !full && _interruptedFrom == null,
+      canPop: !locked && !full && _interruptedFrom == null && room.timeshift == null,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) back();
       },
