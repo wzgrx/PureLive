@@ -10,6 +10,7 @@ export 'src/conversation.dart';
 export 'src/chat_filter.dart';
 export 'src/marks.dart';
 export 'src/automatic.dart';
+export 'src/agenda.dart';
 
 final class Catalog {
   Catalog(Iterable<Source> providers, {this.expand}) {
@@ -330,7 +331,9 @@ final class WatchSession {
       if (!_owns(token)) return;
       _hold(result.lines[index].lease);
       final device = _active = soft ? software!() : create();
-      _errors = device.failures.listen((e) => _fail(token, e));
+      _errors = device.failures.listen((e) {
+        if (identical(_active,device) && _stage != Stage.paused) _fail(_epoch,e);
+      });
       changed();
       if (initialVolume != null) {
         await device.volume(initialVolume!());
@@ -359,8 +362,38 @@ final class WatchSession {
     }
   }
 
+  /// A timer may expire during a resolver or a decoder retry. Disown both
+  /// before releasing the live transport. Keep the room for explicit resume.
+  Future<void> sleep({bool keepPosition = false}) async {
+    if (_disposed || room == null) return;
+    _endObservation('sleep');
+    final tick = ++_epoch;
+    recovery = null;
+    problem = null;
+    final player = _active;
+    final retain = keepPosition && (stage == Stage.playing || stage == Stage.paused);
+    _set(Stage.paused);
+    if (retain && player != null) {
+      try {
+        await player.pause(true).timeout(const Duration(seconds:2));
+        return;
+      } catch (_) {
+        if (!_owns(tick)) return;
+      }
+    }
+    _hold(null);
+    info = null;
+    final stopped = _release();
+    _set(Stage.paused);
+    await stopped;
+  }
+
   Future<void> toggle() async {
     if (!{Stage.playing, Stage.paused}.contains(stage)) return;
+    if (stage == Stage.paused && _active == null) {
+      await retry();
+      return;
+    }
     final token = _epoch;
     final stop = stage == Stage.playing;
     try {

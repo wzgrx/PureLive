@@ -276,6 +276,12 @@ class _DetailsState extends State<_RoomDetails> {
                   ),
                   if (RoomQueue.eligible(room))
                     ListTile(
+                      leading:const Icon(Icons.event_available_outlined),
+                      title:const Text('观看计划'),
+                      onTap:() => _watchPlans(context,widget.s,room),
+                    ),
+                  if (RoomQueue.eligible(room))
+                    ListTile(
                       leading:const Icon(Icons.playlist_add),
                       title:const Text('加入轮播列表'),
                       onTap:() {

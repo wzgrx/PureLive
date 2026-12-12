@@ -31,7 +31,7 @@ class _Playing extends State<_RoomScreen> {
   }
 
   late final AutoAdvance _advance = AutoAdvance(widget.s.catalog,widget.s.library,
-    canMove:() => mounted && !leaving && _rotation == null && !floating &&
+    canMove:() => mounted && !leaving && _rotation == null && _interruptedFrom == null && !floating &&
         ModalRoute.of(context)?.isCurrent == true,
     occupied:(candidate) => candidate.id == room.id,
     replace:(candidate) {
@@ -122,6 +122,79 @@ class _Playing extends State<_RoomScreen> {
   );
   Room get room => session.room ?? widget.initial;
   Timer? _hide;
+  Timer? _sleepTimer;
+  DateTime? _deadline, _notifiedDeadline;
+  DialogRoute<int>? _warning;
+  AppLifecycleListener? _sleepLifecycle;
+  int _lastMinutes = 30;
+
+  Future<void> _setTimer() async {
+    final previous = _deadline;
+    final value = await _durationPicker(context,title:'定时关闭',initial:_lastMinutes,
+        running:previous,sleep:true);
+    if (!mounted || value == null) return;
+    if (value > 0) _lastMinutes = value;
+    _scheduleSleep(value == 0 ? null : DateTime.now().add(Duration(minutes:value)));
+    notice(context,value == 0 ? '本次定时已取消' : value.toString() + ' 分钟后暂停播放');
+  }
+
+  void _scheduleSleep(DateTime? end) {
+    _sleepTimer?.cancel();
+    _notifiedDeadline = null;
+    setState(() => _deadline = end);
+    if (end != null) _tickSleep();
+  }
+
+  void _tickSleep() {
+    _sleepTimer?.cancel();
+    final end = _deadline;
+    if (!mounted || leaving || end == null) return;
+    final left = end.difference(DateTime.now());
+    if (left <= Duration.zero) {
+      _deadline = null;
+      final route = _warning;
+      _warning = null;
+      if (route != null && route.isActive) route.navigator?.removeRoute(route);
+      _rotation?.cancel();
+      _rotation = null;
+      _advance.reset();
+      conversation.suspend();
+      _hide?.cancel();
+      controls = true;
+      unawaited(session.sleep(keepPosition:seekable));
+      notice(context,'已到定时时间，播放已暂停');
+      return;
+    }
+    const warning = Duration(seconds:30);
+    if (left > warning) {
+      // Long timers are split so a clock correction or device wake is observed.
+      final wait = left - warning;
+      _sleepTimer = Timer(wait > const Duration(hours:6) ? const Duration(hours:6) : wait,_tickSleep);
+      return;
+    }
+    if (_notifiedDeadline != end && _warning == null) {
+      if (floating || locked || ModalRoute.of(context)?.isCurrent != true ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        _sleepTimer = Timer(left < const Duration(seconds:1) ? left : const Duration(seconds:1),_tickSleep);
+        return;
+      }
+      _notifiedDeadline = end;
+      unawaited(_showWarning(end));
+    }
+    _sleepTimer = Timer(left,_tickSleep);
+  }
+
+  Future<void> _showWarning(DateTime end) async {
+    final route = DialogRoute<int>(context:context,barrierDismissible:false,
+      builder:(_) => _SleepWarning(end));
+    _warning = route;
+    final result = await Navigator.of(context).push(route);
+    if (_warning != route || !mounted) return;
+    _warning = null;
+    if (_deadline != end || result == null) return;
+    _scheduleSleep(result == 0 ? null : end.add(Duration(minutes:result)));
+  }
+
   StreamSubscription<WindowMode>? _windowEvents;
   bool floating = false;
   void _updateWindow() {
@@ -293,12 +366,17 @@ class _Playing extends State<_RoomScreen> {
     FocusManager.instance.addListener(_armHide);
     volume = savedVolume(widget.initial.id);
     _windowEvents = widget.s.window.modes.listen(_windowChanged);
+    _sleepLifecycle = AppLifecycleListener(onResume:() {
+      if (_deadline != null) _tickSleep();
+    });
     session.enter(widget.initial);
   }
 
   @override
   void dispose() {
     _rotation?.cancel();
+    _sleepLifecycle?.dispose();
+    _sleepTimer?.cancel();
     _advance.dispose();
     _windowEvents?.cancel();
     widget.s.window.active(this, on: false, auto: false, awake: false);
@@ -381,8 +459,23 @@ class _Playing extends State<_RoomScreen> {
     await switchTo(next);
   }
 
-  Future<void> switchTo(Room next,{bool automatic = false}) async {
+  Room? _interruptedFrom;
+  bool get interruptible => mounted && !locked && !floating && !leaving &&
+      _rotation == null && _deadline == null && RoomQueue.eligible(room) &&
+      (session.stage == Stage.playing || session.stage == Stage.failed) &&
+      ModalRoute.of(context)?.isCurrent == true;
+
+  void interrupt(Room next) {
+    if (room.id == next.id) return;
+    _interruptedFrom ??= room;
+    _advance.reset();
+    notice(context,'观看计划已打开 ' + next.name + '，返回可继续观看原直播间');
+    unawaited(switchTo(next,interrupting:true));
+  }
+
+  Future<void> switchTo(Room next,{bool automatic = false,bool interrupting = false}) async {
     if (!mounted || next.id == room.id) return;
+    if (!interrupting || next.id == _interruptedFrom?.id) _interruptedFrom = null;
     if (!automatic) _advance.reset();
     if (next.id.source != 'replay') liveParent = null;
     conversation.close();
@@ -436,6 +529,12 @@ class _Playing extends State<_RoomScreen> {
         full = false;
         controls = true;
       });
+      return;
+    }
+    final resume = _interruptedFrom;
+    if (resume != null) {
+      setState(() => _interruptedFrom = null);
+      unawaited(switchTo(resume));
       return;
     }
     leaving = true;
@@ -702,7 +801,22 @@ class _Playing extends State<_RoomScreen> {
                           widget.s.library.setPreference('overlaySpeed', v),
                     ),
                   ] else ...[
+                    ListTile(
+                      leading:const Icon(Icons.bedtime_outlined),
+                      title:const Text('定时关闭'),
+                      subtitle:Text(_deadline == null ? '暂停播放前 30 秒提醒' :
+                        '预计 ' + _clockText(_deadline!.hour * 60 + _deadline!.minute) + ' 暂停播放'),
+                      onTap:() {
+                        Navigator.pop(ctx);
+                        unawaited(_setTimer());
+                      },
+                    ),
                     if (RoomQueue.eligible(room)) ...[
+                      ListTile(leading:const Icon(Icons.event_available_outlined),
+                        title:const Text('观看计划'),onTap:() {
+                          Navigator.pop(ctx);
+                          _watchPlans(context,widget.s,room);
+                        }),
                       ListTile(leading:const Icon(Icons.switch_video_outlined),
                         title:const Text('自动换台与轮播'),onTap:() {
                           Navigator.pop(ctx);
@@ -945,6 +1059,9 @@ class _Playing extends State<_RoomScreen> {
                 ],
               ),
             ),
+          if (session.stage == Stage.paused && session.active == null && !locked)
+            Center(child:FilledButton.tonalIcon(onPressed:session.toggle,
+              icon:const Icon(Icons.play_arrow),label:const Text('继续观看'))),
           if (session.stage == Stage.failed)
             Center(
               child: SingleChildScrollView(
@@ -1383,7 +1500,7 @@ class _Playing extends State<_RoomScreen> {
     final wide = size.width >= 780;
     final followed = widget.s.library.follows(room.id);
     return PopScope(
-      canPop: !locked && !full,
+      canPop: !locked && !full && _interruptedFrom == null,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) back();
       },

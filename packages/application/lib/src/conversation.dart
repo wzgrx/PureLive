@@ -178,6 +178,20 @@ class ChatSession {
     refresh();
   }
 
+  void suspend() {
+    if (_closed) return;
+    _generation++;
+    _drain?.cancel();
+    _drain = null;
+    _retry?.cancel();
+    _listen?.cancel();
+    _listen = null;
+    _buffer.clear();
+    _service = null;
+    _room = null;
+    state = ChatStatus.idle;
+  }
+
   void close() {
     _closed = true;
     _generation++;

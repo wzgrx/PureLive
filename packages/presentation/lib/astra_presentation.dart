@@ -23,10 +23,13 @@ part 'src/shield.dart';
 part 'src/marks.dart';
 part 'src/auto_settings.dart';
 part 'src/history.dart';
+part 'src/agenda.dart';
+part 'src/sleep.dart';
 
 class Services {
   const Services({
     required this.catalog,
+    required this.agenda,
     required this.covers,
     required this.window,
     this.incoming = const Stream.empty(),
@@ -47,6 +50,7 @@ class Services {
     this.television = false,
   });
   final Catalog catalog;
+  final WatchAgenda agenda;
   final Covers covers;
   final PlaybackWindow window;
   final Stream<String> incoming;
@@ -210,7 +214,32 @@ class _ClientState extends State<PureClient> {
     }
   }
 
+  bool _available() {
+    final nav = navigator.currentState;
+    if (!mounted || occupied || nav == null ||
+        FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null) return false;
+    final p = playback.currentState;
+    return p == null ? !pushing && !nav.canPop() : p.interruptible;
+  }
+
+  bool _interrupt(Room target) {
+    if (!_available()) return false;
+    final p = playback.currentState;
+    if (p == null) {
+      unawaited(open(target));
+    } else {
+      p.interrupt(target);
+    }
+    return true;
+  }
+
+  void _suspend() {
+    _return?.cancel();
+    s.agenda.foreground(false);
+  }
+
   void resume() {
+    s.agenda.foreground(true);
     _return?.cancel();
     if (store.preference('detectClipboardRooms') == true)
       _return = Timer(const Duration(milliseconds: 850), () => checkInput());
@@ -219,14 +248,25 @@ class _ClientState extends State<PureClient> {
   @override
   void initState() {
     super.initState();
+    s.agenda.attach(canOpen:_available,dispatch:_interrupt);
     lifecycle = AppLifecycleListener(
       onResume: resume,
-      onPause: () => _return?.cancel(),
+      onPause:_suspend,
+      onInactive:_suspend,
+      onHide:_suspend,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       shared = s.incoming.listen((text) => checkInput(incoming: text));
-      if (widget.initial == null) resume();
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        if (widget.initial == null) {
+          resume();
+        } else {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) s.agenda.foreground(true);
+          });
+        }
+      }
     });
     if (widget.initial != null)
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -397,6 +437,7 @@ class _ClientState extends State<PureClient> {
     _return?.cancel();
     shared?.cancel();
     refresher.cancel();
+    s.agenda.dispose();
     s.covers.dispose();
     unawaited(s.recorder.dispose());
     super.dispose();
@@ -406,7 +447,9 @@ class _ClientState extends State<PureClient> {
     if (refreshing) return;
     refreshing = true;
     try {
+      final revision = s.agenda.revision;
       final result = await refresher.run(
+        observed:(room) => s.agenda.observed(room,revision),
         changed: () {
           if (mounted) setState(() {});
         },
@@ -487,6 +530,13 @@ class _ClientState extends State<PureClient> {
           subtitle:const Text('关注列表、备用来源和轮播顺序'),
           trailing:const Icon(Icons.chevron_right),
           onTap:() => _autoSettings(ctx,s),
+        ),
+        ListTile(
+          leading:const Icon(Icons.event_available_outlined),
+          title:const Text('观看计划'),
+          subtitle:const Text('每日定时、倒计时打开和开播插播'),
+          trailing:const Icon(Icons.chevron_right),
+          onTap:() => _watchPlans(ctx,s),
         ),
         flag('detailedLines', '显示详细线路信息', Icons.route),
         flag('showElapsed', '关注卡片显示已播时长', Icons.timer_outlined),

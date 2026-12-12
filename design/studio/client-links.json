@@ -524,5 +524,63 @@
         "AutoAdvance _makeAdvance("
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.home.jump",
+      "ui.room.switch",
+      "ui.room.rotation-list"
+    ],
+    "note": "观看计划仅在前台触发。可按主播、标题、标签搜索后批量安排、暂停或删除，开播插播保留原房间。触发时序和遥控器待验。",
+    "links": [
+      [
+        "执行计划",
+        "packages/application/lib/src/agenda.dart",
+        "class WatchAgenda {"
+      ],
+      [
+        "管理计划",
+        "packages/presentation/lib/src/agenda.dart",
+        "class _PlansState extends"
+      ],
+      [
+        "选择房间",
+        "packages/presentation/lib/src/agenda.dart",
+        "class _PlanPickerState extends"
+      ],
+      [
+        "直播间返回",
+        "packages/presentation/lib/src/room.dart",
+        "void interrupt(Room next)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.room.sleep"
+    ],
+    "note": "八个常用时长和自定义分钟数。到期前 30 秒可延长或取消，定时结束暂停播放，录制独立。仍待集中验收。",
+    "links": [
+      [
+        "定时面板",
+        "packages/presentation/lib/src/sleep.dart",
+        "class _MinutePanelState extends"
+      ],
+      [
+        "到期提示",
+        "packages/presentation/lib/src/sleep.dart",
+        "class _SleepWarningState extends"
+      ],
+      [
+        "前后台与到期",
+        "packages/presentation/lib/src/room.dart",
+        "void _tickSleep()"
+      ],
+      [
+        "停止重连",
+        "packages/application/lib/astra_application.dart",
+        "Future<void> sleep("
+      ]
+    ]
   }
 ]

@@ -222,7 +222,7 @@
 222,https://github.com/wzgrx/PureLive/issues/222,closed,[需求] bilibili 优先使用 keyframe 视频关键帧 字段 作为封面,热门与分区,2,0,0,0,2026-12-02T19:16:58Z,哔哩哔哩目录、直播详情和批量状态优先取 keyframe，待核对各接口图片
 223,https://github.com/wzgrx/PureLive/issues/223,closed,[需求] 假如有时间，请考虑在TV端软件，新增“多画面”功能,多画面,5,1,0,0,2026-12-03T08:09:58Z,待对照
 224,https://github.com/wzgrx/PureLive/issues/224,closed,[需求] 斗鱼平台支持 批量更新,批量状态,2,0,0,0,2026-11-26T08:30:50Z,斗鱼批量接口缺少录播标记的记录保留待查，样本单间补查 4/4
-225,https://github.com/wzgrx/PureLive/issues/225,closed,[需求] 请考虑，在各端软件，新增“定时打开”功能,定时与换台,5,2,0,0,2026-12-03T09:45:10Z,待对照
+225,https://github.com/wzgrx/PureLive/issues/225,closed,[需求] 请考虑，在各端软件，新增“定时打开”功能,定时与换台,5,2,0,0,2026-12-03T09:45:10Z,agenda.dart 前台定时与倒计时打开，电视、通用设置和房间入口，本地时区与休眠恢复待验
 226,https://github.com/wzgrx/PureLive/issues/226,closed,[需求] 请考虑，在各端软件，创新性优化“房间列表”功能,定时与换台,11,5,0,0,2026-12-11T09:11:53Z,独立轮播列表、关注与历史批量导入，链接添加、分区与热门卡片加入，顺序与随机间隔待验
 227,https://github.com/wzgrx/PureLive/issues/227,closed,[需求] 多画面下的录屏按钮,录制,2,0,0,0,2026-12-02T19:17:20Z,多画面画格菜单提供独立录制开关，横屏可用，设备组合待验
 228,https://github.com/wzgrx/PureLive/issues/228,closed,[需求] bilibili 免登陆 获取 蓝光以上流,编码与线路,2,0,0,0,2026-12-02T19:17:25Z,待对照
@@ -290,7 +290,7 @@
 290,https://github.com/wzgrx/PureLive/pull/290,合入,"[Y01.51] Sync 5.7.4 feeds, README and delivery evidence",版本发布与文档,0,0,0,0,2026-11-30T21:05:19Z,历史资料
 291,https://github.com/wzgrx/PureLive/pull/291,合入,feat(soop): 接入选定语言并优先使用翻译标题,直播平台,0,0,0,0,2026-12-02T07:55:51Z,待对照
 292,https://github.com/wzgrx/PureLive/pull/292,合入,feat(douyu): 封面改用 webp 并统一头像中号尺寸,直播平台,0,0,0,0,2026-12-02T07:55:48Z,待对照
-293,https://github.com/wzgrx/PureLive/issues/293,closed,[需求] 请考虑，在各端软件，同步新增“刷新到立刻打开直播间”功能,定时与换台,8,2,0,0,2026-12-11T06:39:31Z,待对照
+293,https://github.com/wzgrx/PureLive/issues/293,closed,[需求] 请考虑，在各端软件，同步新增“刷新到立刻打开直播间”功能,定时与换台,8,2,0,0,2026-12-11T06:39:31Z,WatchAgenda 从关注刷新或独立状态查询确认在播，优先级、重复保护与返回原房间已编码，待验
 294,https://github.com/wzgrx/PureLive/issues/294,closed,醒目留言历史按钮,醒目留言,2,0,0,0,2026-12-02T19:19:38Z,待对照
 295,https://github.com/wzgrx/PureLive/issues/295,closed,[需求] 希望加一个画面镜像翻转的功能,播放与小窗,4,1,0,0,2026-12-03T22:00:39Z,待对照
 296,https://github.com/wzgrx/PureLive/issues/296,closed,[问题] mac 端左上角没有操作按钮,Apple 宿主,2,0,0,0,2026-12-02T19:19:47Z,待对照
@@ -321,7 +321,7 @@
 321,https://github.com/wzgrx/PureLive/issues/321,closed,[需求] 请考虑，在各端软件，同步新增“批量关注”功能,关注与资料,7,2,0,0,2026-12-11T01:25:32Z,待对照
 322,https://github.com/wzgrx/PureLive/pull/322,合入,[V02.105] 5.9.0：多端观看、运行时修复与需求整合,综合改动,1,0,0,0,2026-12-09T19:14:05Z,待对照
 323,https://github.com/wzgrx/PureLive/issues/323,closed,[需求] 请考虑，在各端软件，同步新增分类、分页“关注列表”刷新功能,关注与资料,5,2,0,0,2026-12-11T07:45:39Z,待对照
-324,https://github.com/wzgrx/PureLive/issues/324,closed,[需求] 补充建议：“定时打开”、“开播插播”等功能的优化方案,定时与换台,3,1,0,0,2026-12-11T02:18:01Z,待对照
+324,https://github.com/wzgrx/PureLive/issues/324,closed,[需求] 补充建议：“定时打开”、“开播插播”等功能的优化方案,定时与换台,3,1,0,0,2026-12-11T02:18:01Z,观看计划按标签、房间、主播、标题筛选，多选改时、暂停、启用和删除，跨端待验
 325,https://github.com/wzgrx/PureLive/issues/325,closed,[需求] 请考虑，在各端软件，同步新增“画中画”功能,播放与小窗,4,2,0,0,2026-12-11T03:32:12Z,待对照
 326,https://github.com/wzgrx/PureLive/issues/326,closed,[需求] 请考虑，在各端软件，同步新增“弹幕自动重连”的多项细节功能,弹幕协议,2,1,0,0,2026-12-11T01:56:07Z,待对照
 327,https://github.com/wzgrx/PureLive/issues/327,closed,[问题] [Bug] Windows：5.8.0 启动失败（room_notes 表已存在）；显示 GPU≠渲染 GPU 时黑屏/崩溃（5.7.3 同现）,桌面启动与恢复,3,0,0,0,2026-12-09T19:15:25Z,新库与旧库隔离，尚待完整旧库验证
@@ -348,7 +348,7 @@
 348,https://github.com/wzgrx/PureLive/issues/348,closed,[问题] 偶尔闪退,桌面启动与恢复,1,0,0,0,2026-12-11T09:46:48Z,待对照
 349,https://github.com/wzgrx/PureLive/issues/349,closed,[需求] 请考虑，在直播间界面，新增“音量百分比”、.“超额增大音量”、“开/关音量”等控件。,播放与小窗,1,0,0,0,2026-12-11T09:46:52Z,播放设置有百分比输入、静音、增益，Android 真机输出待核对
 350,https://github.com/wzgrx/PureLive/issues/350,closed,[需求] 汇总建议：在各处已有功能界面，引入“统计功能”。,关注与资料,1,0,0,0,2026-12-11T09:46:56Z,待对照
-351,https://github.com/wzgrx/PureLive/issues/351,closed,[需求] 请问能否加个倒计时弹窗,定时与换台,1,0,0,0,2026-12-11T09:46:59Z,待对照
+351,https://github.com/wzgrx/PureLive/issues/351,closed,[需求] 请问能否加个倒计时弹窗,定时与换台,1,0,0,0,2026-12-11T09:46:59Z,sleep.dart 结束前 30 秒倒计时，可取消和延长，保留独立录制，缓冲和后台恢复待验
 352,https://github.com/wzgrx/PureLive/issues/352,closed,[需求] 请考虑，在“多画面”功能里，引入“轮播功能”、“自动换台功能”。,多画面,4,3,0,0,2026-12-11T21:01:46Z,可按来源和指定格定时轮播，断流自动换台待接入
 353,https://github.com/wzgrx/PureLive/issues/353,open,[公告] PureLive v6.0 维护与反馈规范：仅受理 6.0 最新版（带版本号与日志）Bug；新功能请提交 AI 完整 PR,维护记录,0,0,0,0,2026-12-11T09:48:59Z,历史资料
 355,https://github.com/wzgrx/PureLive/issues/355,open,[问题] 当网络卡顿之后，飞行弹幕有些重合，之前版本没有,弹幕表现,0,0,0,0,2026-12-11T12:34:51Z,Lanes 以已绘时间、实测文字宽度和末条轨迹分配，停止时暂停、恢复限制单帧位移。新代码未运行，K90 复验待做

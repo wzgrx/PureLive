@@ -93,6 +93,7 @@ Future<void> main(List<String> args) async {
       }
     }
     final services = Services(
+      agenda: WatchAgenda(store,catalog),
       covers: CoverPool(),
       exportJournal:() async {
         final data = Uint8List.fromList(utf8.encode(store.exportObservations()));

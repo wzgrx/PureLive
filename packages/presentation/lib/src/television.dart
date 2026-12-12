@@ -398,6 +398,7 @@ class _TvSettingsState extends State<_TvSettings> {
           ),
           toggle('mirror', '默认水平镜像', false),
           toggle('detailedLines', '显示详细线路信息', false),
+          _TvRow('观看计划',() => _watchPlans(context,s),icon:Icons.event_available_outlined),
           _TvRow('自动换台与轮播',() async {
             await _autoSettings(context,s);
             if (mounted) changed();

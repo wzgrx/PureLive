@@ -15,7 +15,7 @@ final class FollowRefresh {
     _epoch++;
   }
 
-  Future<({int updated, int pending})> run({void Function()? changed}) async {
+  Future<({int updated, int pending})> run({void Function()? changed,void Function(Room)? observed}) async {
     final ticket = ++_epoch;
     final bySource = <String, List<Room>>{};
     for (final room in library.favorites) {
@@ -43,6 +43,7 @@ final class FollowRefresh {
     bool commit(Room room) {
       if (ticket != _epoch || !library.follows(room.id)) return false;
       library.refreshRoom(room);
+      observed?.call(room);
       updated++;
       return true;
     }
