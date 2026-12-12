@@ -154,6 +154,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var visitors: VisitorPages? = null
     private var videos: VideoSessions? = null
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
@@ -164,6 +165,8 @@ class MainActivity : FlutterActivity() {
         intake?.setMethodCallHandler(null)
         intake = null
         export.dispose()
+        visitors?.dispose()
+        visitors = null
         videos?.dispose()
         videos = null
         super.cleanUpFlutterEngine(engine)
@@ -171,6 +174,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        visitors = VisitorPages(this, engine.dartExecutor.binaryMessenger)
         videos = VideoSessions(applicationContext, engine)
         floating = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/window").apply {
             setMethodCallHandler { call, result ->

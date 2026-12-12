@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'device_playback.dart';
+import 'public_red_pages.dart';
 
 import 'guide.dart';
 
@@ -38,6 +39,7 @@ Future<void> main(List<String> args) async {
     final transport = WebTransport();
     final sources = SourceRegistry(
       transport, WebSockets(), const LocalHls(), HttpDate.parse,
+      visitors: PublicRedPages(),
       unzip: (data) => WebTransport.unpack(data, limit: 4194304),
       channels: () => store.channels(store.preference('playlist') as String? ?? ''),
     );

@@ -1,0 +1,186 @@
+package com.mystyle.purelive.astra
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.net.Uri
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebStorageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import io.flutter.FlutterInjector
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.io.ByteArrayInputStream
+
+/** Bounded, separate visitor profiles. No general URL, script or cookie bridge. */
+internal class VisitorPages(private val activity: Activity, messenger: BinaryMessenger) {
+    private val channel = MethodChannel(messenger, "astra/public-visitor")
+    private val views = mutableMapOf<String, Pair<String, WebView>>()
+    private val slots = (1..6).map { "astra-public-xhs-" + it }
+    private val busy = mutableSetOf<String>()
+    private val opening = mutableMapOf<String, String>()
+    private var disposed = false
+    private val origin = "https://www.xiaohongshu.com"
+    private val script by lazy {
+        val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/guest/xhs.js")
+        activity.assets.open(key).bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
+
+    init {
+        channel.setMethodCallHandler { call, reply ->
+            val id = call.argument<String>("id").orEmpty()
+            if (disposed || !id.matches(Regex("[0-9]{1,20}"))) {
+                reply.error("invalid","Invalid visitor session",null)
+            } else when (call.method) {
+                "start" -> start(id,call,reply)
+                "read" -> read(id,reply)
+                "end" -> { release(id); reply.success(null) }
+                else -> reply.notImplemented()
+            }
+        }
+    }
+
+    private fun start(id: String, call: MethodCall, reply: MethodChannel.Result) {
+        val room = call.argument<String>("room")
+        val category = call.argument<String>("category")
+        val cursor = call.argument<String>("cursor").orEmpty()
+        if ((room != null && !room.matches(Regex("[1-9][0-9]{0,19}"))) ||
+            (category != null && !category.matches(Regex("[0-9]{1,8}"))) ||
+            cursor.length > 128 || views.containsKey(id) || opening.containsKey(id)) {
+            reply.error("invalid","Invalid public page",null)
+            return
+        }
+        val slot = slots.firstOrNull { it !in busy }
+        if (slot == null) { reply.error("busy","All visitor windows in use",null); return }
+        try {
+            if (!listOf(WebViewFeature.MULTI_PROFILE, WebViewFeature.DOCUMENT_START_SCRIPT,
+                    WebViewFeature.DELETE_BROWSING_DATA).all { WebViewFeature.isFeatureSupported(it) }) {
+                reply.error("unsupported","Isolated WebView profiles unavailable",null)
+                return
+            }
+            val data = JSONObject().put("room",room).put("category",category).put("cursor",cursor)
+            val page = if (room == null) "$origin/livelist" else "$origin/livestream/$room"
+            val observer = script.replace("__VISITOR_TASK__", data.toString())
+            busy.add(slot)
+            opening[id] = slot
+            clear(slot) {
+                if (opening.remove(id) != slot || disposed || activity.isFinishing || activity.isDestroyed) {
+                    busy.remove(slot)
+                    reply.error("cancelled","Page closed",null)
+                    return@clear
+                }
+                try {
+                    open(slot,id,page,observer)
+                    reply.success(null)
+                } catch (_: Throwable) {
+                    if (views.containsKey(id)) release(id) else busy.remove(slot)
+                    reply.error("unavailable","Public page unavailable",null)
+                }
+            }
+        } catch (_: Throwable) {
+            opening.remove(id)
+            busy.remove(slot)
+            reply.error("unsupported","WebView runtime unavailable",null)
+        }
+    }
+
+    private fun clear(slot: String, done: () -> Unit) {
+        val storage = ProfileStore.getInstance().getOrCreateProfile(slot).webStorage
+        WebStorageCompat.deleteBrowsingData(storage) { done() }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun open(slot: String, id: String, page: String, observer: String) {
+        val view = WebView(activity)
+        views[id] = Pair(slot,view)
+        WebViewCompat.setProfile(view,slot)
+        view.isFocusable = false
+        view.isFocusableInTouchMode = false
+        view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        view.alpha = 0f
+        view.settings.apply {
+            allowContentAccess = false
+            allowFileAccess = false
+            domStorageEnabled = true
+            javaScriptEnabled = true
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+            mediaPlaybackRequiresUserGesture = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/139.0.0.0 Safari/537.36"
+        }
+        view.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(browser: WebView, request: WebResourceRequest): Boolean =
+                request.isForMainFrame && !permitted(request.url, page)
+
+            override fun shouldInterceptRequest(browser: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val uri = request.url
+                if (request.isForMainFrame && !permitted(uri,page) ||
+                    uri.scheme == "https" && uri.path.orEmpty().lowercase()
+                        .matches(Regex(".*\\.(m3u8|flv|mp4|m4s|ts|aac)"))) {
+                    return WebResourceResponse("text/plain","utf-8", ByteArrayInputStream(ByteArray(0)))
+                }
+                return null
+            }
+
+            override fun onRenderProcessGone(browser: WebView, detail: RenderProcessGoneDetail): Boolean {
+                release(id)
+                return true
+            }
+        }
+        WebViewCompat.addDocumentStartJavaScript(view,observer,setOf(origin))
+        val root = activity.findViewById<ViewGroup>(android.R.id.content)
+        root.addView(view,0,ViewGroup.LayoutParams(1280,900))
+        view.measure(View.MeasureSpec.makeMeasureSpec(1280,View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(900,View.MeasureSpec.EXACTLY))
+        view.layout(0,0,1280,900)
+        view.loadUrl(page)
+    }
+
+    private fun permitted(uri: Uri, page: String): Boolean =
+        uri.scheme == "https" && uri.host == "www.xiaohongshu.com" && uri.port == -1 &&
+            uri.userInfo == null && uri.path == Uri.parse(page).path
+
+    private fun read(id: String, reply: MethodChannel.Result) {
+        val view = views[id]?.second
+        if (view == null) { reply.error("closed","Page ended",null); return }
+        try {
+            view.evaluateJavascript("window.__astraPublicItems ? window.__astraPublicItems() : ''") { result ->
+                val item = try { JSONTokener(result).nextValue() as? String } catch (_: Exception) { null }
+                if (item != null && item.length > 2097152) {
+                    reply.error("oversize","Response too large",null)
+                } else {
+                    reply.success(item.orEmpty())
+                }
+            }
+        } catch (_: Exception) { reply.error("closed","Page ended",null) }
+    }
+
+    private fun release(id: String) {
+        opening.remove(id)
+        val (slot, view) = views.remove(id) ?: return
+        runCatching { (view.parent as? ViewGroup)?.removeView(view) }
+        runCatching { view.stopLoading() }
+        runCatching { view.destroy() }
+        // A failed clear retires this slot, never falls back to the main profile.
+        runCatching { clear(slot) { busy.remove(slot) } }
+    }
+
+    fun dispose() {
+        disposed = true
+        channel.setMethodCallHandler(null)
+        opening.clear()
+        views.keys.toList().forEach { release(it) }
+    }
+}

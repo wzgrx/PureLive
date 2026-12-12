@@ -45,6 +45,7 @@ flutter {
 }
 
 dependencies {
+    implementation("androidx.webkit:webkit:1.18.0")
     val media3 = "1.11.1"
     implementation("androidx.media3:media3-datasource-okhttp:$media3")
     implementation("androidx.media3:media3-transformer:$media3")

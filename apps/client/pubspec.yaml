@@ -14,6 +14,7 @@ dependencies:
   astra_media: {path: ../../packages/media}
   astra_presentation: {path: ../../packages/presentation}
   file_picker: 13.6.1
+  flutter_inappwebview: 6.2.0-beta.3
   path_provider: 2.1.6
   wakelock_plus: 1.8.2
 dev_dependencies:
@@ -21,4 +22,6 @@ dev_dependencies:
     sdk: flutter
 flutter:
   uses-material-design: true
+  assets:
+    - assets/guest/xhs.js
 resolution: workspace

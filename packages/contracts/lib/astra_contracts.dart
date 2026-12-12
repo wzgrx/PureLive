@@ -340,6 +340,12 @@ final class ChatEvent {
   final int color, amount;
 }
 
+/// Only public user-facing data crosses the guest-page boundary.
+abstract interface class PublicLivePages {
+  Future<Json> directory({String? category, String cursor});
+  Stream<Json> messages(String room);
+}
+
 abstract interface class LiveChat {
   Stream<ChatEvent> listen(RoomId id);
 }

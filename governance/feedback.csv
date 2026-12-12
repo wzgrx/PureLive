@@ -174,7 +174,7 @@
 174,https://github.com/wzgrx/PureLive/pull/174,合入,5.6.2：恢复需求与回放，修复播放兼容和多画面显隐,综合改动,0,0,0,0,2026-11-03T21:16:32Z,待对照
 175,https://github.com/wzgrx/PureLive/issues/175,closed,[问题] 能否增加自定义添加字体？,弹幕表现,2,0,0,0,2026-11-03T21:02:14Z,待对照
 176,https://github.com/wzgrx/PureLive/issues/176,closed,播放器初始化失败,播放与小窗,4,0,0,0,2026-11-03T23:26:20Z,待对照
-177,https://github.com/wzgrx/PureLive/issues/177,closed,[需求] 请考虑进一步完善小红书直播的各项细节功能,直播平台,30,1,0,0,2026-12-03T08:02:05Z,待对照
+177,https://github.com/wzgrx/PureLive/issues/177,closed,[需求] 请考虑进一步完善小红书直播的各项细节功能,直播平台,30,1,0,0,2026-12-03T08:02:05Z,Xiaohongshu、PublicRedPages、VisitorPages 分离游客目录与账号，消息按房号过滤。旧 TV 缺少隔离、首条弹幕延迟及播放平滑度待实测
 178,https://github.com/wzgrx/PureLive/issues/178,closed,[问题] 多画面下，能否隐藏主画面的上面按钮以及主播信息,多画面,2,0,0,0,2026-11-03T21:02:17Z,支持隐藏主播与格号，全屏可自动收起
 179,https://github.com/wzgrx/PureLive/pull/179,合入,同步5.6.2正式更新源与发布验证记录,版本发布与文档,0,0,0,0,2026-11-03T21:16:42Z,历史资料
 180,https://github.com/wzgrx/PureLive/issues/180,closed,[需求] UI优化建议,手机与平板导航,3,1,0,0,2026-11-08T05:10:45Z,待对照
@@ -299,7 +299,7 @@
 299,https://github.com/wzgrx/PureLive/pull/299,合入,[V02.96] 5.8.0 全量贡献、房间工具与播放稳定性整合,综合改动,0,0,0,0,2026-12-02T07:23:31Z,待对照
 300,https://github.com/wzgrx/PureLive/issues/300,closed,[问题] ubuntu 开启硬解仍旧为软解,Linux 媒体,7,1,0,0,2026-12-10T11:30:33Z,当前验证为软件解码，硬件解码待核对
 301,https://github.com/wzgrx/PureLive/pull/301,合入,feat(xiaohongshu): 纯 HTTP 接口、登录态与红moji 表情，优化加载速度,直播平台,0,0,0,0,2026-12-02T07:55:53Z,待对照
-302,https://github.com/wzgrx/PureLive/pull/302,合入,feat(danmaku): 统一粉丝牌样式，小红书观众活动按站内提示处理,弹幕表现,0,0,0,0,2026-12-02T11:23:03Z,待对照
+302,https://github.com/wzgrx/PureLive/pull/302,合入,feat(danmaku): 统一粉丝牌样式，小红书观众活动按站内提示处理,弹幕表现,0,0,0,0,2026-12-02T11:23:03Z,RedChat 将进场、点赞等作为站内提示，粉丝牌样式和其他站点视觉一致性待补
 303,https://github.com/wzgrx/PureLive/pull/303,合入,[V02.96] 完善302并冻结八项贡献的5.8.0交付,综合改动,0,0,0,0,2026-12-02T11:25:01Z,待对照
 304,https://github.com/wzgrx/PureLive/issues/304,closed,[问题] 快速切几个站点热门区，最后一个热门区的图片要等很久才加载出来,热门与分区,2,0,0,0,2026-12-02T19:20:00Z,CoverPool 取消旧站列表无订阅的封面任务，保留共享下载。快速切站和网络延迟待测
 305,https://github.com/wzgrx/PureLive/pull/305,合入,[A09.15/A09.16] 修复热门图片积压、弹幕阻塞和卡片名称布局,综合改动,0,0,0,0,2026-12-02T19:52:03Z,待对照

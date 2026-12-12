@@ -31,6 +31,7 @@ part 'replay.dart';
 part 'web_channels.dart';
 part 'more_channels.dart';
 part 'room_shares.dart';
+part 'red_chat.dart';
 part 'acfun.dart';
 part 'global_channels.dart';
 part 'douyu_video.dart';

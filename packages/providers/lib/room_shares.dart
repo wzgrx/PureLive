@@ -3,14 +3,38 @@ part of 'astra_providers.dart';
 /// Room IDs here identify a broadcast. A user ID alone must not become a
 /// room ID, nor should the last viewed broadcast be replaced silently.
 class Xiaohongshu extends _DirectorySite implements AreaSource {
-  Xiaohongshu(Transport http):super(http,'xiaohongshu','小红书','www.xiaohongshu.com');
+  final PublicLivePages? visitor;
+  Xiaohongshu(Transport http,{this.visitor}):super(http,'xiaohongshu','小红书','www.xiaohongshu.com');
   final _cursors = <String,Map<int,String>>{};
   @override
-  Set<Capability> get capabilities => {...super.capabilities,Capability.categories};
+  Set<Capability> get capabilities => {
+    ...super.capabilities,Capability.categories,if(visitor != null) Capability.chat,
+  };
+
+  Future<Json> _feed({String? category,String cursor = '0'}) async {
+    final path = category == null ? 'category' : 'v1/squarefeed';
+    final query = <String,String>{
+      if (category != null) ...{
+        'category':category,'source':'13','pre_source':'','size':'27','cursor_score':cursor,
+        'extra_info':'{"image_formats":["jpg","webp","avif"]}',
+      },
+    };
+    try {
+      final raw = await data('live-room.xiaohongshu.com','/api/sns/red/live/web/feed/' + path,query);
+      final contents = _map(raw['data']);
+      if (raw['success'] == true && _str(raw['code']) == '0' &&
+          contents[category == null ? 'categories' : 'feeds'] is List) return contents;
+    } catch (e) {
+      if (e is Failure && e.kind == Problem.throttled) rethrow;
+      if (visitor == null) rethrow;
+    }
+    final host = visitor;
+    if (host == null) throw const Failure(Problem.unavailable,'小红书暂未开放游客列表，可粘贴直播间链接');
+    return host.directory(category:category,cursor:cursor);
+  }
   @override
   Future<Map<String,String>> categories() async {
-    final raw = await data('live-room.xiaohongshu.com','/api/sns/red/live/web/feed/category');
-    final groups = _rows(_map(raw['data'])['categories']);
+    final groups = _rows((await _feed())['categories']);
     if (groups.isEmpty) throw const Failure(Problem.login,'小红书未开放访客分区，可使用分享链接');
     return {for (final row in groups.take(100))
       if (RegExp(r'^\d{1,8}$').hasMatch(_str(row['id'])) && _str(row['desc']).isNotEmpty)
@@ -31,11 +55,8 @@ class Xiaohongshu extends _DirectorySite implements AreaSource {
     if(pages==null)return [];
     final cursor=pages[page];
     if(cursor==null)return [];
-    final res=await data('live-room.xiaohongshu.com','/api/sns/red/live/web/feed/v1/squarefeed',{
-      'category':area,'source':'13','pre_source':'','extra_info':'{"image_formats":["jpg","webp","avif"]}',
-      'size':'27','cursor_score':cursor
-    });
-    final list=_map(res['data'])['feeds'];
+    final res = await _feed(category:area,cursor:cursor);
+    final list = res['feeds'];
     if(list is! List){
       if(res['success']==false)throw const Failure(Problem.login,'小红书暂未开放访客目录，可粘贴公开直播间链接');
       throw const Failure(Problem.unavailable,'未取得直播列表，请尝试通过直播间链接进入');
