@@ -32,6 +32,23 @@ final class Catalog {
   }
 }
 
+const videoCodecs = {
+  'auto': '自动',
+  'h264': 'H.264',
+  'h265': 'H.265',
+  'av1': 'AV1',
+  'vp8': 'VP8',
+  'vp9': 'VP9',
+};
+String normalizedCodec(String codec) {
+  final v = codec.toLowerCase().replaceAll('.', '');
+  if (v.startsWith('avc') || v == '264') return 'h264';
+  if (v.startsWith('hev') || v.startsWith('hvc') || v == '265') return 'h265';
+  if (v.startsWith('av01')) return 'av1';
+  if (v.startsWith('vp09')) return 'vp9';
+  return v;
+}
+
 enum Stage { idle, resolving, buffering, playing, paused, failed, closing }
 
 typedef Changed = void Function();
@@ -45,11 +62,58 @@ final class WatchSession {
     this.create,
     this.changed, {
     DateTime Function()? clock,
+    this.software,
     this.firstFrameTimeout = const Duration(seconds: 22),
   }) : clock = clock ?? DateTime.now;
   final Catalog catalog;
   final Library store;
   final Decoder Function() create;
+  final Decoder Function()? software;
+  final _attempted = <int>{};
+  int _request = 0;
+  bool _usedSoftware = false;
+  String? recovery;
+  String get preferredCodec => normalizedCodec(
+    store.preference('preferredVideoCodec')?.toString() ?? 'auto',
+  );
+  int _initial(StreamInfo data) {
+    final key = preferredCodec;
+    final match = key == 'auto'
+        ? -1
+        : data.lines.indexWhere((v) => normalizedCodec(v.codec) == key);
+    return match < 0 ? 0 : match;
+  }
+
+  Future<String?> changeVariant({String? level, String? route}) async {
+    final current = info;
+    if (current == null || _disposed) return null;
+    final source = catalog.lookup(current.room.id.source, Capability.playback);
+    if (source is! VariantSource) return '此平台没有其他档位';
+    final request = ++_request;
+    final epoch = _epoch;
+    try {
+      final updated = await (source as VariantSource)
+          .variant(
+            current.room,
+            level: level ?? current.currentLevel,
+            route: route ?? current.currentRoute,
+            codec: preferredCodec,
+          )
+          .timeout(const Duration(seconds: 12));
+      if (!_owns(epoch) || request != _request) return null;
+      if (updated.room.id != current.room.id) return '房间已发生变化';
+      info = updated;
+      await choose(_initial(updated));
+      if (level != null && updated.currentLevel != level)
+        return '平台实际返回 ' + updated.lines.first.quality;
+      if (route != null && updated.currentRoute != route) return '平台当前未分配所选线路';
+      return null;
+    } catch (e) {
+      if (!_owns(epoch) || request != _request) return null;
+      return e is Failure ? e.description : '切换失败，继续使用原线路';
+    }
+  }
+
   final Changed changed;
   final DateTime Function() clock;
   final Duration firstFrameTimeout;
@@ -95,12 +159,58 @@ final class WatchSession {
 
   void _fail(int token, Object error) {
     if (!_owns(token)) return;
+    final lines = info?.lines;
+    final kind = error is Failure ? error.kind : Problem.transport;
+    if (lines != null &&
+        store.preference('autoRecover') != false &&
+        (_stage == Stage.playing || _stage == Stage.buffering) &&
+        (kind == Problem.transport || kind == Problem.decoder)) {
+      // One software attempt and at most two distinct alternatives per explicit choice.
+      if (kind == Problem.decoder &&
+          !_usedSoftware &&
+          software != null &&
+          store.preference('hardware') != false) {
+        _usedSoftware = true;
+        recovery = '切换到软件解码';
+        unawaited(_play(selected, soft: true));
+        return;
+      }
+      final next = _alternative(lines);
+      if (next != null) {
+        recovery = '正在尝试线路 ' + (next + 1).toString();
+        unawaited(_play(next));
+        return;
+      }
+    }
     ++_epoch;
+    recovery = null;
     problem = error is Failure
         ? error
         : const Failure(Problem.transport, '播放失败，请检查网络或切换线路');
     unawaited(_release());
     _set(Stage.failed);
+  }
+
+  int? _alternative(List<Line> lines) {
+    if (_attempted.length >= 3) return null;
+    final current = lines[selected];
+    final oldUris = {for (final i in _attempted) lines[i].uri};
+    final candidates = [
+      for (int i = 0; i < lines.length; i++)
+        if (!_attempted.contains(i) && !oldUris.contains(lines[i].uri)) i,
+    ];
+    int penalty(int i) {
+      final v = lines[i];
+      return (v.quality == current.quality ? 0 : 8) +
+          (v.uri.host == current.uri.host ? 2 : 0) +
+          (normalizedCodec(v.codec) == 'h264' ? 0 : 1);
+    }
+
+    candidates.sort((a, b) {
+      final diff = penalty(a) - penalty(b);
+      return diff != 0 ? diff : a.compareTo(b);
+    });
+    return candidates.firstOrNull;
   }
 
   Future<void> enter(Room target) {
@@ -113,6 +223,7 @@ final class WatchSession {
     final target = room;
     if (target == null || _disposed) return;
     final token = ++_epoch;
+    recovery = null;
     selected = 0;
     info = null;
     problem = null;
@@ -127,13 +238,20 @@ final class WatchSession {
       room = result.room;
       info = result;
       await freed;
-      if (_owns(token)) await choose(0);
+      if (_owns(token)) await choose(_initial(result));
     } catch (e) {
       _fail(token, e);
     }
   }
 
-  Future<void> choose(int index) async {
+  Future<void> choose(int index) {
+    recovery = null;
+    _attempted.clear();
+    _usedSoftware = false;
+    return _play(index);
+  }
+
+  Future<void> _play(int index, {bool soft = false}) async {
     final result = info;
     if (_disposed ||
         result == null ||
@@ -142,6 +260,7 @@ final class WatchSession {
       return;
     final token = ++_epoch;
     final visit = _visit;
+    _attempted.add(index);
     problem = null;
     selected = index;
     final freed = _release();
@@ -149,12 +268,13 @@ final class WatchSession {
     try {
       await freed;
       if (!_owns(token)) return;
-      final device = _active = create();
+      final device = _active = soft ? software!() : create();
       _errors = device.failures.listen((e) => _fail(token, e));
       changed();
+      final clockRunning = Stopwatch()..start();
       await device.open(result.lines[index]).timeout(firstFrameTimeout);
       if (!_owns(token)) return;
-      await device.rendered.timeout(firstFrameTimeout);
+      await device.rendered.timeout(firstFrameTimeout - clockRunning.elapsed);
       if (!_owns(token)) return;
       if (_recorded != visit) {
         try {
@@ -164,6 +284,7 @@ final class WatchSession {
           problem = const Failure(Problem.unavailable, '播放正常，观看记录未保存');
         }
       }
+      recovery = null;
       _set(Stage.playing);
     } on TimeoutException {
       _fail(token, const Failure(Problem.decoder, '未收到视频首帧，请重试或换线'));

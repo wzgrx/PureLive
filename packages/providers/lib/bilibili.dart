@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-final class Bilibili implements Source {
+final class Bilibili implements Source, VariantSource {
   Bilibili(this.http);
   final Transport http;
   @override
@@ -133,13 +133,18 @@ final class Bilibili implements Source {
     return rooms(body is List ? body : body?['list']);
   }
 
-  Future<List<Line>> _lines(String room, String codecs) async {
+  Future<List<Line>> _lines(
+    String room,
+    String codecs,
+    String level,
+    Map<String, String> levels,
+  ) async {
     final info = await data('/xlive/web-room/v2/index/getRoomPlayInfo', {
       'room_id': room,
       'protocol': '0,1',
       'format': '0,1,2',
       'codec': codecs,
-      'qn': '10000',
+      'qn': level,
       'platform': 'web',
       'ptype': '8',
     });
@@ -151,6 +156,12 @@ final class Bilibili implements Source {
     for (final stream in rows(play?['stream'])) {
       for (final format in rows(stream['format'])) {
         for (final codec in rows(format['codec'])) {
+          final accepted = codec['accept_qn'];
+          if (accepted is List)
+            for (final code in accepted) {
+              final k = text(code);
+              if (names[k]?.isNotEmpty == true) levels[k] = names[k]!;
+            }
           final path = text(codec['base_url']);
           if (path.isEmpty) continue;
           for (final cdn in rows(codec['url_info'])) {
@@ -198,19 +209,40 @@ final class Bilibili implements Source {
       started: DateTime.tryParse(text(info['live_time'])),
       status: info['live_status'] == 2 ? Broadcast.replay : Broadcast.live,
     );
+    return variant(target, level: '10000', route: '', codec: 'auto');
+  }
+
+  @override
+  Future<StreamInfo> variant(
+    Room room, {
+    required String level,
+    required String route,
+    required String codec,
+  }) async {
+    final number = room.id.value;
+    final levels = <String, String>{};
     List<Line> options;
     try {
-      options = await _lines(number, '0,1,2');
+      options = await _lines(number, '0,1,2', level, levels);
     } on Failure catch (e) {
       if (e.kind == Problem.login || e.kind == Problem.throttled) rethrow;
       options = [];
     } on FormatException {
       options = [];
     }
-    if (options.isEmpty) options = await _lines(number, '0');
+    if (options.isEmpty) options = await _lines(number, '0', level, levels);
     options.sort(
       (a, b) => (a.codec == 'avc' ? 0 : 1).compareTo(b.codec == 'avc' ? 0 : 1),
     );
-    return StreamInfo(target, options);
+    final actual = levels.entries
+        .where((e) => e.value == options.firstOrNull?.quality)
+        .firstOrNull
+        ?.key;
+    return StreamInfo(
+      room,
+      options,
+      levels: levels,
+      currentLevel: actual ?? '',
+    );
   }
 }

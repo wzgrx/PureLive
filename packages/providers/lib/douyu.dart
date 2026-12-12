@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-class Douyu implements Source {
+class Douyu implements Source, VariantSource {
   Douyu(this.http) : _guest = _newIdentity();
   final Transport http;
   final String _guest;
@@ -110,7 +110,12 @@ class Douyu implements Source {
 
   static String _digest(String input) =>
       md5.convert(utf8.encode(input)).toString();
-  Future<Json> _stream(String rid) async {
+  Future<Json> _stream(
+    String rid,
+    String level,
+    String route,
+    String codec,
+  ) async {
     final raw = await _get('/wgapi/livenc/liveweb/websec/getEncryption', {
       'did': _guest,
     });
@@ -142,9 +147,9 @@ class Douyu implements Source {
           'tt': now,
           'auth': auth,
           'enc_data': d['enc_data'] as String,
-          'rate': '-1',
-          'cdn': '',
-          'hevc': '0',
+          'rate': level,
+          'cdn': route,
+          'hevc': codec == 'h265' ? '1' : '0',
           'fa': '0',
           'ive': '0',
           'ver': 'Douyu_new',
@@ -170,7 +175,32 @@ class Douyu implements Source {
     if (details['show_status'].toString() == '2')
       throw const Failure(Problem.offline, '主播已下播');
     final canonical = details['room_id']?.toString() ?? rid;
-    final stream = await _stream(canonical);
+    final target = Room(
+      RoomId(id, canonical),
+      name: details['nickname']?.toString() ?? room.name,
+      title: details['room_name']?.toString() ?? room.title,
+      cover: _picture(details['room_pic']) ?? room.cover,
+      avatar: _picture(details['owner_avatar']) ?? room.avatar,
+      group: room.group,
+      status: Broadcast.live,
+    );
+    return variant(target, level: '-1', route: '', codec: 'auto');
+  }
+
+  @override
+  Future<StreamInfo> variant(
+    Room room, {
+    required String level,
+    required String route,
+    required String codec,
+  }) async {
+    final canonical = room.id.value;
+    final stream = await _stream(
+      canonical,
+      level.isEmpty ? '-1' : level,
+      route,
+      codec,
+    );
     final base = (stream['rtmp_url'] ?? stream['flv_url'] ?? '').toString();
     final tail = (stream['rtmp_live'] ?? stream['flv_live'] ?? '').toString();
     if (tail.isEmpty) throw const Failure(Problem.unavailable, '暂无播放地址');
@@ -183,22 +213,38 @@ class Douyu implements Source {
     );
     if (uri == null || !_safe(uri))
       throw const Failure(Problem.malformed, '播放地址不完整');
-    final target = Room(
-      RoomId(id, canonical),
-      name: details['nickname']?.toString() ?? room.name,
-      title: details['room_name']?.toString() ?? room.title,
-      cover: _picture(details['room_pic']) ?? room.cover,
-      avatar: _picture(details['owner_avatar']) ?? room.avatar,
-      group: room.group,
-      status: Broadcast.live,
+
+    Iterable<Json> rows(dynamic data) =>
+        data is List ? data.whereType<Json>() : const [];
+    final levels = <String, String>{
+      for (final r in rows(stream['multirates']))
+        if (r['rate'] != null &&
+            r['name'] is String &&
+            r['disabled'] != true &&
+            r['disabled'] != 1)
+          r['rate'].toString(): r['name'] as String,
+    };
+    final routes = <String, String>{
+      for (final r in rows(stream['cdnsWithName']))
+        if (r['cdn'] is String && (r['cdn'] as String).isNotEmpty)
+          r['cdn'] as String: (r['name'] ?? r['cdn']).toString(),
+    };
+    final selected = stream['rate']?.toString() ?? '';
+    final current = (stream['rtmp_cdn'] ?? '').toString();
+    return StreamInfo(
+      room,
+      [
+        Line(
+          uri,
+          quality: levels[selected] ?? (selected == '0' ? '原画' : '自动'),
+          label: routes[current] ?? current,
+          headers: _headers(canonical),
+        ),
+      ],
+      levels: levels,
+      currentLevel: selected,
+      routes: routes,
+      currentRoute: current,
     );
-    return StreamInfo(target, [
-      Line(
-        uri,
-        quality: stream['rate'] == 0 ? '原画' : '自动',
-        label: stream['rtmp_cdn']?.toString() ?? '',
-        headers: _headers(canonical),
-      ),
-    ]);
   }
 }

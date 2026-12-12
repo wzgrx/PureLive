@@ -31,7 +31,7 @@
 30,https://github.com/wzgrx/PureLive/issues/30,closed,[问题] 设置中二级菜单选择框超出边界,手机与平板导航,2,0,0,0,2026-10-24T01:00:14Z,待对照
 31,https://github.com/wzgrx/PureLive/pull/31,合入,[Y01.21] 发布 5.4.10：横屏、TV、链接、Windows KICK 与斗鱼聊天,综合改动,0,0,0,0,2026-10-24T01:13:33Z,待对照
 32,https://github.com/wzgrx/PureLive/issues/32,closed,[需求] 多画面，能否增加针对竖屏的排列方式？直播间从上到下排列。,多画面,2,0,0,0,2026-10-24T06:02:55Z,待对照
-33,https://github.com/wzgrx/PureLive/issues/33,closed,[问题] 新版在华为智慧屏全新安装，不论怎么设置，既没有图像也没有声音，但可以出现弹幕,电视解码,22,0,0,0,2026-10-31T05:40:22Z,待对照
+33,https://github.com/wzgrx/PureLive/issues/33,closed,[问题] 新版在华为智慧屏全新安装，不论怎么设置，既没有图像也没有声音，但可以出现弹幕,电视解码,22,0,0,0,2026-10-31T05:40:22Z,硬解失败时可重建软解会话，华为电视待实测
 34,https://github.com/wzgrx/PureLive/pull/34,合入,[Y01.22] 发布 5.4.11：多画面竖排与播放失败诊断,综合改动,0,0,0,0,2026-10-24T06:18:12Z,待对照
 35,https://github.com/wzgrx/PureLive/issues/35,closed,关注页返回键焦点跳转优化建议,TV 焦点与返回,2,0,0,0,2026-10-24T07:48:49Z,待对照
 36,https://github.com/wzgrx/PureLive/pull/36,合入,[Y01.23] 发布 5.4.12：电视关注页返回层级,综合改动,0,0,0,0,2026-10-24T08:12:56Z,待对照
@@ -47,7 +47,7 @@
 46,https://github.com/wzgrx/PureLive/issues/46,closed,[问题] 菜单栏首位选项焦点框不全,TV 焦点与返回,2,0,0,0,2026-10-25T11:34:01Z,待对照
 47,https://github.com/wzgrx/PureLive/issues/47,closed,[问题] Windows版有时打开后会白屏，无启动logo，也无法进入主页,桌面启动与恢复,19,0,0,0,2026-10-31T05:40:30Z,待对照
 48,https://github.com/wzgrx/PureLive/issues/48,closed,[问题] IPTV播放时，不会显示节目单,IPTV 与节目,4,1,0,0,2026-11-30T20:24:37Z,已接入 XMLTV、频道匹配和 RTP，Android TV 模拟器单播画面通过，Windows 与组播待复核
-49,https://github.com/wzgrx/PureLive/issues/49,closed,[问题] TV端多平台播放异常：黑屏无声但有弹幕（最初为快手）,电视解码,32,1,0,0,2026-11-02T03:10:17Z,模拟器实测播放和换线，原设备待复核
+49,https://github.com/wzgrx/PureLive/issues/49,closed,[问题] TV端多平台播放异常：黑屏无声但有弹幕（最初为快手）,电视解码,32,1,0,0,2026-11-02T03:10:17Z,换房释放、超时、一次软解和两条备用线路有回归，原 Sony 电视待实测
 50,https://github.com/wzgrx/PureLive/pull/50,合入,[Y01.26] 电视焦点与代理导航、IPTV、WebDAV备份（5.4.15）,综合改动,0,0,0,0,2026-10-25T12:10:02Z,待对照
 51,https://github.com/wzgrx/PureLive/pull/51,合入,[J04.2] 应用运行时的定时 WebDAV 备份,备份与同步,1,0,0,0,2026-10-25T12:11:20Z,待对照
 52,https://github.com/wzgrx/PureLive/issues/52,closed,[问题] TV端，设置-自定义网络代理，失去焦点,TV 焦点与返回,2,0,0,0,2026-10-25T11:33:48Z,待对照
@@ -149,7 +149,7 @@
 149,https://github.com/wzgrx/PureLive/pull/149,合入,Revise README with version updates and features,版本发布与文档,1,0,0,0,2026-11-01T15:07:32Z,历史资料
 150,https://github.com/wzgrx/PureLive/issues/150,closed,[平台] 快手搜不到,直播平台,1,0,0,0,2026-11-02T05:17:57Z,待对照
 151,https://github.com/wzgrx/PureLive/issues/151,closed,[问题] 直播链接收藏的，再次开播不显示，需要重新搜,关注与资料,1,0,0,0,2026-11-01T06:13:39Z,待对照
-152,https://github.com/wzgrx/PureLive/issues/152,closed,"[需求] 线路菜单标注视频编码与 Raw 线路（如：线路2（H.264, raw））",编码与线路,1,0,0,0,2026-11-02T01:27:23Z,待对照
+152,https://github.com/wzgrx/PureLive/issues/152,closed,"[需求] 线路菜单标注视频编码与 Raw 线路（如：线路2（H.264, raw））",编码与线路,1,0,0,0,2026-11-02T01:27:23Z,详细线路显示返回的编码和格式，Raw 另行验证
 153,https://github.com/wzgrx/PureLive/issues/153,closed,[平台] bilibili平台直播突然全部不能打开,直播平台,3,1,0,0,2026-11-01T14:45:07Z,待对照
 154,https://github.com/wzgrx/PureLive/pull/154,合入,[A07.39 / Y01.41] 紧凑播放信息、可选线路详情与 5.6.1 发布,综合改动,0,0,0,0,2026-11-02T01:24:13Z,待对照
 155,https://github.com/wzgrx/PureLive/pull/155,合入,[Y01.41] 发布已验证的 5.6.1 更新通道与记录,版本发布与文档,0,0,0,0,2026-11-02T01:24:20Z,历史资料
@@ -262,7 +262,7 @@
 262,https://github.com/wzgrx/PureLive/issues/262,closed,[需求] soop 设置 请求头 Accept-Language ，优先使用 TITLE_TRANSLATE 作为标题,直播平台,2,0,0,0,2026-12-02T19:18:45Z,待对照
 263,https://github.com/wzgrx/PureLive/pull/263,合入,"[V02.93][Y01.49] Fix playback, recording and chat stability for 5.7.2",综合改动,0,0,0,0,2026-11-26T09:06:43Z,待对照
 264,https://github.com/wzgrx/PureLive/pull/264,合入,[Y01.49] Sync 5.7.2 stable feeds and verified delivery records,版本发布与文档,0,0,0,0,2026-11-26T09:06:44Z,历史资料
-265,https://github.com/wzgrx/PureLive/issues/265,closed,[需求] 优先视频编码可以自主选择，不是只能h.264编码优先,编码与线路,1,0,0,0,2026-11-30T20:26:04Z,待对照
+265,https://github.com/wzgrx/PureLive/issues/265,closed,[需求] 优先视频编码可以自主选择，不是只能h.264编码优先,编码与线路,1,0,0,0,2026-11-30T20:26:04Z,可选择偏好，按实际可选线路匹配，非全部来源均提供编码
 266,https://github.com/wzgrx/PureLive/issues/266,closed,[问题] linux5.7.0及之后版本，直播画面能正常加载但无声音,Linux 媒体,3,0,0,0,2026-11-27T00:02:25Z,Linux 虚拟显示器有音频输出，扬声器待核对
 267,https://github.com/wzgrx/PureLive/pull/267,合入,[V02.94] Restore Linux audio output after the native-kernel upgrade,Linux 媒体,0,0,0,0,2026-11-26T15:04:25Z,待对照
 268,https://github.com/wzgrx/PureLive/pull/268,合入,[Y01.50] Release 5.7.3 with the verified Linux audio fix,综合改动,0,0,0,0,2026-11-26T16:11:22Z,待对照
@@ -275,7 +275,7 @@
 275,https://github.com/wzgrx/PureLive/pull/275,合入,feat(twitch) twitch支持批量更新,批量状态,0,0,0,0,2026-11-30T23:48:17Z,待对照
 276,https://github.com/wzgrx/PureLive/pull/276,合入,压缩图片,架构和外部能力,1,0,1,0,2026-11-30T23:48:15Z,待对照
 277,https://github.com/wzgrx/PureLive/pull/277,合入,Feat(backup) 优化备份，支持压缩等,备份与同步,1,0,1,0,2026-11-30T23:48:16Z,待对照
-278,https://github.com/wzgrx/PureLive/pull/278,合入,feat(ui) 优先h264编码 改为 可自主选择偏好的视频编码,编码与线路,1,0,1,0,2026-11-30T23:48:16Z,待对照
+278,https://github.com/wzgrx/PureLive/pull/278,合入,feat(ui) 优先h264编码 改为 可自主选择偏好的视频编码,编码与线路,1,0,1,0,2026-11-30T23:48:16Z,已接入编码偏好及旧值转换
 279,https://github.com/wzgrx/PureLive/issues/279,closed,[问题] 抖音画质错误,编码与线路,1,0,0,0,2026-11-27T15:59:47Z,待对照
 280,https://github.com/wzgrx/PureLive/issues/280,closed,抖音直播原画不是最高，蓝光才是,编码与线路,2,0,0,0,2026-12-02T19:19:01Z,待对照
 281,https://github.com/wzgrx/PureLive/issues/281,closed,[问题] 打开软件时 房间卡片不显示 所有功能都点不了,桌面启动与恢复,10,0,0,0,2026-12-09T19:17:21Z,待对照
@@ -344,9 +344,9 @@
 344,https://github.com/wzgrx/PureLive/issues/344,closed,[问题] 看不了哔哩哔哩和斗鱼,直播平台,0,0,0,0,2026-12-09T16:33:40Z,待对照
 345,https://github.com/wzgrx/PureLive/issues/345,closed,[问题] 设置背景图时，飞行弹幕卡顿; 背景图过一会再出现，出现镂空现象,壁纸与过渡,1,0,0,0,2026-12-11T09:46:40Z,待对照
 346,https://github.com/wzgrx/PureLive/pull/346,关闭未合入,feat(danmaku): fill the lanes top down,弹幕表现,0,0,0,0,2026-12-11T09:50:12Z,待对照
-347,https://github.com/wzgrx/PureLive/issues/347,closed,[问题] 全屏情况下鼠标不会自动隐藏吗？,桌面交互,1,0,0,0,2026-12-11T09:46:44Z,待对照
+347,https://github.com/wzgrx/PureLive/issues/347,closed,[问题] 全屏情况下鼠标不会自动隐藏吗？,桌面交互,1,0,0,0,2026-12-11T09:46:44Z,播放器控制隐藏时同时隐藏鼠标，桌面系统级全屏另验
 348,https://github.com/wzgrx/PureLive/issues/348,closed,[问题] 偶尔闪退,桌面启动与恢复,1,0,0,0,2026-12-11T09:46:48Z,待对照
-349,https://github.com/wzgrx/PureLive/issues/349,closed,[需求] 请考虑，在直播间界面，新增“音量百分比”、.“超额增大音量”、“开/关音量”等控件。,播放与小窗,1,0,0,0,2026-12-11T09:46:52Z,待对照
+349,https://github.com/wzgrx/PureLive/issues/349,closed,[需求] 请考虑，在直播间界面，新增“音量百分比”、.“超额增大音量”、“开/关音量”等控件。,播放与小窗,1,0,0,0,2026-12-11T09:46:52Z,播放设置有百分比输入、静音、增益，Android 真机输出待核对
 350,https://github.com/wzgrx/PureLive/issues/350,closed,[需求] 汇总建议：在各处已有功能界面，引入“统计功能”。,关注与资料,1,0,0,0,2026-12-11T09:46:56Z,待对照
 351,https://github.com/wzgrx/PureLive/issues/351,closed,[需求] 请问能否加个倒计时弹窗,定时与换台,1,0,0,0,2026-12-11T09:46:59Z,待对照
 352,https://github.com/wzgrx/PureLive/issues/352,closed,[需求] 请考虑，在“多画面”功能里，引入“轮播功能”、“自动换台功能”。,多画面,4,3,0,0,2026-12-11T21:01:46Z,待对照

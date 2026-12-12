@@ -140,12 +140,32 @@ final class Line {
 }
 
 final class StreamInfo {
-  StreamInfo(this.room, Iterable<Line> options)
-    : lines = List.unmodifiable(options) {
+  StreamInfo(
+    this.room,
+    Iterable<Line> options, {
+    Map<String, String> levels = const {},
+    this.currentLevel = '',
+    Map<String, String> routes = const {},
+    this.currentRoute = '',
+  }) : levels = Map.unmodifiable(levels),
+       routes = Map.unmodifiable(routes),
+       lines = List.unmodifiable(options) {
     if (lines.isEmpty) throw const Failure(Problem.unavailable, '暂无可播放线路');
   }
   final Room room;
   final List<Line> lines;
+  final Map<String, String> levels, routes;
+  final String currentLevel, currentRoute;
+}
+
+/// Fetch a newly authorized media URL only when the user requests a variant.
+abstract interface class VariantSource {
+  Future<StreamInfo> variant(
+    Room room, {
+    required String level,
+    required String route,
+    required String codec,
+  });
 }
 
 abstract interface class Transport {

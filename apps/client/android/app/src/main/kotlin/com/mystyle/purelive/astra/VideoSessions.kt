@@ -1,6 +1,11 @@
 package com.mystyle.purelive.astra
 
 import android.content.Context
+import android.media.audiofx.LoudnessEnhancer
+import android.os.Handler
+import android.os.Looper
+import kotlin.math.log10
+import kotlin.math.roundToInt
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import android.net.Uri
 import androidx.media3.common.MediaItem
@@ -51,7 +56,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
             when (call.method) {
                 "open" -> target.open(call)
                 "pause" -> target.player.playWhenReady = call.argument<Boolean>("paused") != true
-                "volume" -> target.player.volume = (call.argument<Number>("value")!!.toFloat() / 100).coerceIn(0f, 1f)
+                "volume" -> target.setVolume(call.argument<Number>("value")!!.toDouble())
                 "close" -> sessions.remove(id)?.close()
                 else -> { result.notImplemented(); return }
             }
@@ -71,6 +76,42 @@ internal class VideoSessions(private val context: Context, private val engine: F
         private var ended = false
         private var first = false
         private var resyncCount = 0
+        private var boost: LoudnessEnhancer? = null
+        private var volume = 100.0
+        private val timer = Handler(Looper.getMainLooper())
+        private val stall = Runnable {
+            if (!ended && first && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
+                emit("failure", PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (!events.containsAny(Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED)) return
+            timer.removeCallbacks(stall)
+            if (!ended && first && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
+                timer.postDelayed(stall, 15000L)
+        }
+
+        fun setVolume(percent: Double) {
+            volume = percent.coerceIn(0.0, 150.0)
+            player.volume = (volume / 100.0).coerceAtMost(1.0).toFloat()
+            if (volume <= 100) {
+                boost?.enabled = false
+                return
+            }
+            val output = player.audioSessionId
+            if (output <= 0) throw IllegalStateException("Audio output not ready")
+            val effect = boost ?: LoudnessEnhancer(output).also { boost = it }
+            effect.setTargetGain((2000.0 * log10(volume / 100.0)).roundToInt())
+            effect.enabled = true
+        }
+
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            boost?.release()
+            boost = null
+            if (volume > 100 && audioSessionId > 0) {
+                try { setVolume(volume) } catch (_: RuntimeException) { volume = 100.0 }
+            }
+        }
         private var width = 0
         private var height = 0
 
@@ -140,6 +181,9 @@ internal class VideoSessions(private val context: Context, private val engine: F
         fun close() {
             if (ended) return
             ended = true
+            timer.removeCallbacks(stall)
+            boost?.release()
+            boost = null
             player.removeListener(this)
             texture.setCallback(null)
             try { player.release() } finally { texture.release() }

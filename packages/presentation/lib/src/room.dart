@@ -22,6 +22,7 @@ class _Playing extends State<_RoomScreen> {
         _armHide();
       }
     },
+    software: widget.s.software,
   );
   Room get room => session.room ?? widget.initial;
   Timer? _hide;
@@ -55,7 +56,7 @@ class _Playing extends State<_RoomScreen> {
     }
     if (event.logicalKey == LogicalKeyboardKey.keyM) {
       setState(() => muted = !muted);
-      session.active?.volume(muted ? 0 : volume);
+      applyVolume();
       _reveal();
       return KeyEventResult.handled;
     }
@@ -133,6 +134,67 @@ class _Playing extends State<_RoomScreen> {
     super.dispose();
   }
 
+  Future<void> applyVolume() async {
+    final target = session.active;
+    if (target == null) return;
+    try {
+      await target.volume(muted ? 0 : volume);
+    } catch (_) {
+      if (!mounted || session.active != target) return;
+      if (volume > 100) {
+        setState(() => volume = 100);
+        try {
+          await target.volume(100);
+        } catch (_) {}
+        if (mounted) notice(context, '当前音频输出不支持增益，已恢复 100%');
+      }
+    }
+  }
+
+  Future<int?> enterVolume(BuildContext context) async {
+    var value = volume.round().toString();
+    final result = await showDialog<int>(
+      context: context,
+      builder: (ctx) {
+        void submit(String text) {
+          final v = int.tryParse(text);
+          if (v != null) Navigator.pop(ctx, v.clamp(0, 150));
+        }
+
+        return AlertDialog(
+          title: const Text('播放器音量'),
+          content: TextFormField(
+            autofocus: true,
+            initialValue: value,
+            onChanged: (text) => value = text,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(3),
+            ],
+            decoration: const InputDecoration(
+              helperText: '0–150，超过 100 可能出现失真',
+              suffixText: '%',
+            ),
+            onFieldSubmitted: submit,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => submit(value),
+              child: const Text('应用'),
+            ),
+          ],
+        );
+      },
+    );
+
+    return result;
+  }
+
   void follow() {
     final lib = widget.s.library;
     lib.favorite(room, !lib.follows(room.id));
@@ -188,35 +250,85 @@ class _Playing extends State<_RoomScreen> {
       case RoomAction.lines:
         final info = session.info;
         if (info == null) return;
-        final selected = await showModalBottomSheet<int>(
+        final quality = action == RoomAction.quality;
+        final detailed = widget.s.library.preference('detailedLines') == true;
+        final variants = quality ? info.levels : info.routes;
+        final selected = quality ? info.currentLevel : info.currentRoute;
+        final local = <String, int>{};
+        if (variants.isEmpty) {
+          for (var i = 0; i < info.lines.length; i++) {
+            if (quality) {
+              local.putIfAbsent(info.lines[i].quality, () => i);
+            } else {
+              local['线路 ' + (i + 1).toString()] = i;
+            }
+          }
+        }
+        final options = variants.isNotEmpty
+            ? variants.keys.toList()
+            : local.keys.toList();
+        bool current(String key) => variants.isNotEmpty
+            ? key == selected
+            : quality
+            ? info.lines[session.selected].quality == key
+            : local[key] == session.selected;
+        final selectedKey = await showModalBottomSheet<String>(
           context: context,
           useSafeArea: true,
           showDragHandle: true,
-          builder: (ctx) => ListView.builder(
+          builder: (ctx) => ListView(
             shrinkWrap: true,
-            itemCount: info.lines.length,
-            itemBuilder: (ctx, i) {
-              final item = info.lines[i];
-              return ListTile(
-                title: Text(item.quality + ' · 线路 ' + (i + 1).toString()),
-                subtitle: widget.s.library.preference('detailedLines') != true
-                    ? null
-                    : Text(
-                        [
-                          item.label,
-                          item.codec,
-                        ].where((v) => v.isNotEmpty).join(' · '),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  quality ? '画质' : '播放线路',
+                  style: Theme.of(ctx).textTheme.titleMedium,
+                ),
+              ),
+              for (final (i, key) in options.indexed)
+                Builder(
+                  builder: (ctx) {
+                    final item = info.lines[local[key] ?? session.selected];
+                    final codec =
+                        videoCodecs[normalizedCodec(item.codec)] ?? item.codec;
+                    final details = variants.isNotEmpty
+                        ? (quality ? '' : variants[key]!)
+                        : [
+                            item.label,
+                            codec,
+                          ].where((v) => v.isNotEmpty).join(' · ');
+                    return ListTile(
+                      autofocus:
+                          current(key) || (i == 0 && !options.any(current)),
+                      title: Text(
+                        quality
+                            ? variants[key] ?? key
+                            : '线路 ' + (i + 1).toString(),
                       ),
-                selected: i == session.selected,
-                trailing: i == session.selected
-                    ? const Icon(Icons.check)
-                    : null,
-                onTap: () => Navigator.pop(ctx, i),
-              );
-            },
+                      subtitle: !detailed || details.isEmpty
+                          ? null
+                          : Text(details),
+                      selected: current(key),
+                      trailing: current(key) ? const Icon(Icons.check) : null,
+                      onTap: () => Navigator.pop(ctx, key),
+                    );
+                  },
+                ),
+            ],
           ),
         );
-        if (selected != null && mounted) await session.choose(selected);
+        if (!mounted || selectedKey == null || session.info != info) return;
+        if (current(selectedKey) && session.stage == Stage.playing) return;
+        if (variants.isEmpty) {
+          await session.choose(local[selectedKey]!);
+        } else {
+          final message = await session.changeVariant(
+            level: quality ? selectedKey : null,
+            route: quality ? null : selectedKey,
+          );
+          if (message != null && mounted) notice(context, message);
+        }
         return;
       case RoomAction.compose:
         await showModalBottomSheet<void>(
@@ -287,8 +399,28 @@ class _Playing extends State<_RoomScreen> {
                     ),
                   ] else ...[
                     ListTile(
-                      title: const Text('音量'),
-                      trailing: Text(volume.round().toString() + '%'),
+                      leading: IconButton(
+                        tooltip: muted ? '取消静音' : '静音',
+                        icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
+                        onPressed: () {
+                          update(() => muted = !muted);
+                          applyVolume();
+                        },
+                      ),
+                      title: const Text('播放器音量'),
+                      trailing: TextButton(
+                        onPressed: () async {
+                          final v = await enterVolume(ctx);
+                          if (v == null || !ctx.mounted || !mounted) return;
+                          update(() {
+                            volume = v.toDouble();
+                            muted = false;
+                          });
+                          await applyVolume();
+                          if (ctx.mounted) redraw(() {});
+                        },
+                        child: Text(volume.round().toString() + '%'),
+                      ),
                     ),
                     Slider(
                       value: volume,
@@ -296,7 +428,9 @@ class _Playing extends State<_RoomScreen> {
                       onChanged: (v) {
                         update(() => volume = v);
                         muted = false;
-                        session.active?.volume(v);
+                        applyVolume().whenComplete(() {
+                          if (ctx.mounted) redraw(() {});
+                        });
                       },
                     ),
                     SwitchListTile(
@@ -337,9 +471,16 @@ class _Playing extends State<_RoomScreen> {
   Widget bar(bool cinema) {
     final lines = session.info?.lines;
     final current = lines == null ? null : lines[session.selected];
+    final routeIndex =
+        session.info?.routes.keys.toList().indexOf(
+          session.info!.currentRoute,
+        ) ??
+        -1;
     return LiveControlBar(
       quality: current?.quality ?? '画质',
-      line: '线路 ' + (session.selected + 1).toString(),
+      line:
+          '线路 ' +
+          (routeIndex < 0 ? session.selected + 1 : routeIndex + 1).toString(),
       paused: session.stage == Stage.paused,
       full: cinema,
       showChat: chat,
@@ -384,7 +525,22 @@ class _Playing extends State<_RoomScreen> {
             onDoubleTap: locked ? null : session.toggle,
           ),
           if (connecting)
-            const Center(child: CircularProgressIndicator(color: Colors.white)),
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(color: Colors.white),
+                  if (session.recovery != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        session.recovery!,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           if (session.stage == Stage.failed)
             Center(
               child: SingleChildScrollView(
@@ -504,7 +660,7 @@ class _Playing extends State<_RoomScreen> {
   bool special = false;
   void bindChat() {
     if (!mounted || session.stage != Stage.playing) return;
-    if (muted || volume != 100) session.active?.volume(muted ? 0 : volume);
+    if (muted || volume != 100) applyVolume();
     final source = widget.s.chat[room.id.source];
     if (source != null) conversation.attach(room.id, source);
   }

@@ -383,6 +383,17 @@ class _TvSettingsState extends State<_TvSettings> {
       case 2:
         return [
           toggle('hardware', '优先硬件解码', true, top: true),
+          toggle('autoRecover', '播放失败时自动恢复', true),
+          _TvRow(
+            '优先视频编码',
+            () => choose(
+              '优先视频编码',
+              [for (final e in videoCodecs.entries) (e.key, e.value)],
+              'preferredVideoCodec',
+              'auto',
+            ),
+            value: videoCodecs[store.preference('preferredVideoCodec')] ?? '自动',
+          ),
           toggle('mirror', '默认水平镜像', false),
           toggle('detailedLines', '显示详细线路信息', false),
         ];

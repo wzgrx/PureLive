@@ -20,6 +20,7 @@ class Services {
     required this.library,
     required this.guide,
     required this.player,
+    this.software,
     required this.display,
     required this.openFile,
     required this.transfer,
@@ -35,6 +36,7 @@ class Services {
   final Library library;
   final Guide guide;
   final Decoder Function() player;
+  final Decoder Function()? software;
   final Widget Function(Decoder, BoxFit) display;
   final Future<Room?> Function() openFile;
   final Future<void> Function(BuildContext) manageTv, transfer;
@@ -283,6 +285,25 @@ class _ClientState extends State<PureClient> {
         flag('detailedLines', '显示详细线路信息', Icons.route),
         flag('showElapsed', '关注卡片显示已播时长', Icons.timer_outlined),
         flag('scrollHost', '主播名滚动', Icons.title),
+        flag('autoRecover', '播放失败时自动恢复', Icons.sync, defaultValue: true),
+        ListTile(
+          leading: const Icon(Icons.video_settings),
+          title: const Text('优先视频编码'),
+          trailing: DropdownButton<String>(
+            value:
+                videoCodecs.containsKey(store.preference('preferredVideoCodec'))
+                ? store.preference('preferredVideoCodec') as String
+                : 'auto',
+            items: [
+              for (final codec in videoCodecs.entries)
+                DropdownMenuItem(value: codec.key, child: Text(codec.value)),
+            ],
+            onChanged: (v) {
+              if (v != null)
+                setState(() => store.setPreference('preferredVideoCodec', v));
+            },
+          ),
+        ),
         flag('hardware', '优先硬件解码（下次进房生效）', Icons.memory, defaultValue: true),
         ListTile(
           leading: const Icon(Icons.wallpaper),

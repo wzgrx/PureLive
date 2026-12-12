@@ -66,6 +66,9 @@ Future<void> main(List<String> args) async {
       player: () => Platform.isAndroid
           ? AndroidDecoder(hardware: store.preference('hardware') != false)
           : MpvDecoder(hardware: store.preference('hardware') != false),
+      software: () => Platform.isAndroid
+          ? AndroidDecoder(hardware: false)
+          : MpvDecoder(hardware: false),
       display: (decoder, fit) => decoder is AndroidDecoder
           ? decoder.display(fit: fit)
           : (decoder as MpvDecoder).display(fit: fit),
