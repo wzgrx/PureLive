@@ -8,7 +8,7 @@
 7,https://github.com/wzgrx/PureLive/issues/7,closed,[问题]ipad OS 14.3 巨魔安装后打开闪退。,Apple 宿主,2,1,0,0,2026-10-22T07:23:40Z,待对照
 8,https://github.com/wzgrx/PureLive/issues/8,closed,[问题] Android TV 设置备份功能，无法发送和接受,备份与同步,2,0,0,0,2026-10-22T12:18:45Z,待对照
 9,https://github.com/wzgrx/PureLive/issues/9,closed,[需求] 外观建议，底栏的高度及缩放策略能否优化一下。,手机与平板导航,3,0,0,0,2026-10-22T12:18:50Z,待对照
-10,https://github.com/wzgrx/PureLive/issues/10,closed,[需求] 浏览平台直播间时，建议增加“已关注”标签,关注与资料,3,0,0,0,2026-10-22T12:18:55Z,待对照
+10,https://github.com/wzgrx/PureLive/issues/10,closed,[需求] 浏览平台直播间时，建议增加“已关注”标签,关注与资料,3,0,0,0,2026-10-22T12:18:55Z,热门、搜索和历史卡片显示已关注标识，交互待验
 11,https://github.com/wzgrx/PureLive/issues/11,closed,[问题] 安卓玻璃底栏长按拖动的时候动画非常的卡,手机与平板导航,2,0,0,0,2026-10-22T12:19:00Z,待对照
 12,https://github.com/wzgrx/PureLive/issues/12,closed,[需求] PC端通过鼠标调整音量的UI显示优化,桌面交互,1,0,0,0,2026-10-22T12:19:05Z,待对照
 13,https://github.com/wzgrx/PureLive/pull/13,合入,[V02.14] Fix desktop volume feedback and prepare the 5.4.7 release,综合改动,0,0,0,0,2026-10-22T12:19:14Z,待对照
@@ -228,9 +228,9 @@
 228,https://github.com/wzgrx/PureLive/issues/228,closed,[需求] bilibili 免登陆 获取 蓝光以上流,编码与线路,2,0,0,0,2026-12-02T19:17:25Z,待对照
 229,https://github.com/wzgrx/PureLive/issues/229,closed,[需求] 请考虑进一步完善TikTok Live的各项细节功能,直播平台,6,1,0,0,2026-12-11T00:10:03Z,待对照
 230,https://github.com/wzgrx/PureLive/issues/230,closed,[需求] 请考虑继续完善YouTube Live的各项细节功能,直播平台,6,1,0,0,2026-12-03T07:24:40Z,待对照
-231,https://github.com/wzgrx/PureLive/issues/231,closed,[需求] 希望增加批量添加标签功能及延伸功能。,关注与资料,2,0,0,0,2026-12-02T19:17:42Z,待对照
-232,https://github.com/wzgrx/PureLive/issues/232,closed,[需求] 希望增加一个备注直播间的功能,关注与资料,2,0,0,0,2026-12-02T19:17:46Z,待对照
-233,https://github.com/wzgrx/PureLive/issues/233,closed,[需求] 考虑新增关联直播间功能,关注与资料,2,0,0,0,2026-12-02T19:17:51Z,待对照
+231,https://github.com/wzgrx/PureLive/issues/231,closed,[需求] 希望增加批量添加标签功能及延伸功能。,关注与资料,2,0,0,0,2026-12-02T19:17:42Z,批量标签和单间标签已接入，资料备份可往返
+232,https://github.com/wzgrx/PureLive/issues/232,closed,[需求] 希望增加一个备注直播间的功能,关注与资料,2,0,0,0,2026-12-02T19:17:46Z,房间备注保存、清空、合并保护已有资料，已验证往返
+233,https://github.com/wzgrx/PureLive/issues/233,closed,[需求] 考虑新增关联直播间功能,关注与资料,2,0,0,0,2026-12-02T19:17:51Z,支持从链接、关注和历史关联，双向关系已验证
 234,https://github.com/wzgrx/PureLive/issues/234,closed,[需求] 关于“关注列表自动换台”功能的优化方案建议,定时与换台,10,2,0,0,2026-12-11T00:36:02Z,待对照
 235,https://github.com/wzgrx/PureLive/pull/235,合入,[D04.2] 弹幕高峰卡顿：大帧解码移出界面线程（B站/斗鱼/抖音/虎牙）,弹幕表现,1,0,0,0,2026-11-26T14:53:03Z,待对照
 236,https://github.com/wzgrx/PureLive/issues/236,closed,[需求],关注与资料,3,1,0,0,2026-12-03T07:36:21Z,待对照
@@ -244,7 +244,7 @@
 244,https://github.com/wzgrx/PureLive/issues/244,closed,,弹幕表现,2,0,0,0,2026-12-02T19:18:26Z,待对照
 245,https://github.com/wzgrx/PureLive/issues/245,closed,[需求] 虎牙直播画质菜单增加独立的「真原画」选项,编码与线路,2,0,0,0,2026-12-02T19:18:32Z,待对照
 246,https://github.com/wzgrx/PureLive/issues/246,closed,[问题] 带符号的直播间链接解析失败,分享与搜索,2,1,0,0,2026-11-26T14:50:44Z,待对照
-247,https://github.com/wzgrx/PureLive/issues/247,closed,[需求] 仅导入关注列表的功能里面，导入后希望和原关注合并，而不是替换。,备份与同步,1,0,0,0,2026-11-30T20:26:13Z,待对照
+247,https://github.com/wzgrx/PureLive/issues/247,closed,[需求] 仅导入关注列表的功能里面，导入后希望和原关注合并，而不是替换。,备份与同步,1,0,0,0,2026-11-30T20:26:13Z,合并与替换平台关注分离，替换需在应用二次确认，有回归
 248,https://github.com/wzgrx/PureLive/issues/248,closed,[需求] 请考虑，新增“抖音精选”等关联直播平台的热门分类视频页,热门与分区,7,1,0,0,2026-12-11T00:48:59Z,待对照
 249,https://github.com/wzgrx/PureLive/issues/249,closed,[BUG]最近虎牙的直播间频繁断流重连,播放与小窗,0,0,0,0,2026-11-25T11:14:36Z,待对照
 250,https://github.com/wzgrx/PureLive/pull/250,合入,[Y01.47][Z01.4] Release 5.7.0 with current toolchains and native kernels,综合改动,0,0,0,0,2026-11-26T08:36:26Z,待对照
@@ -274,7 +274,7 @@
 274,https://github.com/wzgrx/PureLive/pull/274,合入,feat(twitch): twitch 支持emoji解析,弹幕表现,0,0,0,0,2026-11-30T23:48:17Z,待对照
 275,https://github.com/wzgrx/PureLive/pull/275,合入,feat(twitch) twitch支持批量更新,批量状态,0,0,0,0,2026-11-30T23:48:17Z,待对照
 276,https://github.com/wzgrx/PureLive/pull/276,合入,压缩图片,架构和外部能力,1,0,1,0,2026-11-30T23:48:15Z,待对照
-277,https://github.com/wzgrx/PureLive/pull/277,合入,Feat(backup) 优化备份，支持压缩等,备份与同步,1,0,1,0,2026-11-30T23:48:16Z,待对照
+277,https://github.com/wzgrx/PureLive/pull/277,合入,Feat(backup) 优化备份，支持压缩等,备份与同步,1,0,1,0,2026-11-30T23:48:16Z,支持资料备份 gzip 压缩和预览，完整 WebDAV 行为待接入
 278,https://github.com/wzgrx/PureLive/pull/278,合入,feat(ui) 优先h264编码 改为 可自主选择偏好的视频编码,编码与线路,1,0,1,0,2026-11-30T23:48:16Z,已接入编码偏好及旧值转换
 279,https://github.com/wzgrx/PureLive/issues/279,closed,[问题] 抖音画质错误,编码与线路,1,0,0,0,2026-11-27T15:59:47Z,待对照
 280,https://github.com/wzgrx/PureLive/issues/280,closed,抖音直播原画不是最高，蓝光才是,编码与线路,2,0,0,0,2026-12-02T19:19:01Z,待对照
@@ -306,7 +306,7 @@
 306,https://github.com/wzgrx/PureLive/issues/306,closed,[问题] 抖音热门海量弹幕直播间飞行弹幕卡顿,弹幕表现,2,0,0,0,2026-12-02T19:20:04Z,待对照
 307,https://github.com/wzgrx/PureLive/issues/307,closed,[问题] 虎牙飞行弹幕卡顿,弹幕表现,2,0,0,0,2026-12-02T19:20:09Z,待对照
 308,https://github.com/wzgrx/PureLive/pull/308,合入,[Y01.52] 同步 5.8.0 构建 5152 更新源、README 和交付记录,版本发布与文档,0,0,0,0,2026-12-02T19:52:08Z,历史资料
-309,https://github.com/wzgrx/PureLive/issues/309,closed,[需求],关注与资料,5,2,0,0,2026-12-11T02:52:58Z,待对照
+309,https://github.com/wzgrx/PureLive/issues/309,closed,[需求],关注与资料,5,2,0,0,2026-12-11T02:52:58Z,接入本机观看次数和最近时间，清空历史会同步清理，更多筛选待做
 310,https://github.com/wzgrx/PureLive/issues/310,closed,[问题] 能移除这些域名吗,架构和外部能力,2,0,0,0,2026-12-09T19:16:58Z,待对照
 311,https://github.com/wzgrx/PureLive/issues/311,closed,[需求]希望在回放直播里面增加手势滑动快进以及预览缩略图,回放与视频,1,0,0,0,2026-12-09T19:16:52Z,待对照
 312,https://github.com/wzgrx/PureLive/issues/312,closed,[需求] 关于新增“热门分类视频页”、“热门直播平台”的多项建议,热门与分区,1,0,0,0,2026-12-09T19:16:46Z,待对照
@@ -332,7 +332,7 @@
 332,https://github.com/wzgrx/PureLive/issues/332,closed,[需求] 汇总建议：在各端软件，同步优化“弹幕样式”功能,弹幕表现,7,1,0,0,2026-12-11T02:03:34Z,待对照
 333,https://github.com/wzgrx/PureLive/issues/333,closed,[需求],关注与资料,1,0,0,0,2026-12-09T19:15:06Z,待对照
 334,https://github.com/wzgrx/PureLive/issues/334,closed,[需求] 搜索页可以像热门页头部一样，右边有筛选按钮快速选站点,分享与搜索,1,0,0,0,2026-12-09T19:15:00Z,待对照
-335,https://github.com/wzgrx/PureLive/issues/335,closed,[需求] 关联直播间希望用主播头像并有站点logo,关注与资料,1,0,0,0,2026-12-09T19:14:54Z,待对照
+335,https://github.com/wzgrx/PureLive/issues/335,closed,[需求] 关联直播间希望用主播头像并有站点logo,关注与资料,1,0,0,0,2026-12-09T19:14:54Z,关联列表显示头像、站点名、房号和主播名，站点标志待接入
 336,https://github.com/wzgrx/PureLive/issues/336,closed,[问题] “搜索”功能，在未登录的情况下，“抖音”直接“搜索”可能存在异常情况,分享与搜索,2,1,0,0,2026-12-11T02:10:15Z,待对照
 337,https://github.com/wzgrx/PureLive/issues/337,closed,[需求] 请改进mpv独立窗口播放功能，和增加让用户选择播放器功能,桌面交互,1,0,0,0,2026-12-09T19:14:42Z,待对照
 338,https://github.com/wzgrx/PureLive/issues/338,closed,[需求]直播回放,回放与视频,1,0,0,0,2026-12-09T19:14:36Z,待对照

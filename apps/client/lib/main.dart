@@ -415,9 +415,11 @@ class Host {
         shrinkWrap: true,
         children: [
           for (final entry in const [
-            '合并 JSON 备份',
+            '导入 JSON 或 gzip 备份',
             '读取旧 SQLite 副本',
             '导出平台关注（排除本地视频与直链）',
+            '导出资料与设置（JSON）',
+            '导出资料与设置（gzip 压缩）',
           ].indexed)
             ListTile(
               title: Text(entry.$2),
@@ -428,13 +430,22 @@ class Host {
     );
     if (action == null || !ctx.mounted) return;
     try {
-      if (action == 2) {
-        final bytes = Uint8List.fromList(utf8.encode(store.exportFavorites()));
+      if (action >= 2) {
+        final raw = utf8.encode(
+          action == 2 ? store.exportFavorites() : store.exportProfile(),
+        );
+        if (raw.length > 33554432) throw const FormatException('备份文件过大');
+        final bytes = Uint8List.fromList(action == 4 ? gzip.encode(raw) : raw);
         final path = await FilePicker.saveFile(
-          fileName: 'PureLive-favorites.json',
+          fileName: action == 2
+              ? 'PureLive-favorites.json'
+              : action == 3
+              ? 'PureLive-profile.json'
+              : 'PureLive-profile.json.gz',
           bytes: bytes,
         );
-        if (path != null && ctx.mounted) notice(ctx, '已导出关注列表');
+        if (path != null && ctx.mounted)
+          notice(ctx, action == 2 ? '已导出关注列表' : '已导出本地资料，不含账号、播放地址及录制文件');
         return;
       }
       final file = await pick();
@@ -443,7 +454,7 @@ class Host {
         throw const FormatException('文件过大');
       final plan = action == 1
           ? store.previewLegacy(file)
-          : store.previewBackup(await file.readAsString());
+          : store.previewBytes(await file.readAsBytes());
       if (!ctx.mounted) return;
       final summary =
           '关注 ' +
@@ -452,13 +463,54 @@ class Host {
           plan.history.length.toString() +
           '，兼容设置 ' +
           plan.settings.length.toString() +
-          '。只合并缺失项，不覆盖已有资料。' +
+          '，备注 ' +
+          plan.notes.length.toString() +
+          '，关联组 ' +
+          plan.groups.length.toString() +
+          '，标签房间 ' +
+          plan.tags.length.toString() +
+          '。' +
           (plan.untouched.isEmpty
               ? ''
               : '另有 ' + plan.untouched.length.toString() + ' 张表留在原库。');
-      if (await confirm(ctx, '合并备份？', summary) && ctx.mounted) {
-        notice(ctx, store.merge(plan) ? '合并完成' : '这份内容已经导入过');
-      }
+      final replace = await showDialog<bool>(
+        context: ctx,
+        builder: (c) => AlertDialog(
+          title: const Text('导入预览'),
+          scrollable: true,
+          content: Text(summary + '合并会保留已有资料。替换仅更新平台关注，其他项目继续合并。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('取消'),
+            ),
+            if (plan.favorites.isNotEmpty)
+              TextButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('替换关注'),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('合并'),
+            ),
+          ],
+        ),
+      );
+      if (replace == null || !ctx.mounted) return;
+      if (replace &&
+          !await confirm(
+            ctx,
+            '确认替换已有平台关注？',
+            '仅保留本次导入的 ' +
+                plan.favorites.length.toString() +
+                ' 个平台关注。本地视频和网络电视不受影响。',
+          ))
+        return;
+      if (ctx.mounted)
+        notice(
+          ctx,
+          store.merge(plan, replaceFollows: replace) ? '导入完成' : '这份内容已经导入过',
+        );
     } catch (_) {
       if (ctx.mounted) notice(ctx, '操作未完成，请核对文件内容和版本');
     }

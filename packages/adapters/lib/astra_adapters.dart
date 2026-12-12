@@ -111,6 +111,10 @@ final class RoomStore implements Library {
 CREATE TABLE IF NOT EXISTS library (kind TEXT NOT NULL, identity TEXT NOT NULL, data TEXT NOT NULL, seq INTEGER NOT NULL, at INTEGER, PRIMARY KEY(kind,identity));
 CREATE INDEX IF NOT EXISTS library_order ON library(kind,seq);
 CREATE TABLE IF NOT EXISTS preferences (name TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS room_notes(identity TEXT PRIMARY KEY,room TEXT NOT NULL,note TEXT NOT NULL, updated INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS room_groups(identity TEXT PRIMARY KEY,grp TEXT NOT NULL,room TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS by_group ON room_groups(grp);
+CREATE TABLE IF NOT EXISTS watch_journal(identity TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(identity,at));
 CREATE TABLE IF NOT EXISTS room_labels (identity TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(identity,tag));
 CREATE TABLE IF NOT EXISTS imports (hash TEXT PRIMARY KEY, imported INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS guide (scope TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL,PRIMARY KEY(scope,name));
@@ -183,6 +187,14 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   void watched(Room room, DateTime at) {
     _write(() {
       _save('history', room, at: at.millisecondsSinceEpoch);
+      _db.execute('INSERT OR IGNORE INTO watch_journal VALUES (?,?)', [
+        room.id.key,
+        at.millisecondsSinceEpoch,
+      ]);
+      _db.execute('UPDATE room_groups SET room=? WHERE identity=?', [
+        jsonEncode(room.toJson()),
+        room.id.key,
+      ]);
       _db.execute(
         "UPDATE library SET data=? WHERE kind='follow' AND identity=?",
         [jsonEncode(room.toJson()), room.id.key],
@@ -191,8 +203,10 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   }
 
   @override
-  void clearHistory() =>
-      _db.execute("DELETE FROM library WHERE kind='history'");
+  void clearHistory() => _write(() {
+    _db.execute("DELETE FROM library WHERE kind='history'");
+    _db.execute('DELETE FROM watch_journal');
+  });
   @override
   Object? preference(String key) {
     final r = _db.select('SELECT data FROM preferences WHERE name=?', [key]);
@@ -230,6 +244,103 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
         );
       }
     });
+  }
+
+  @override
+  String note(RoomId id) =>
+      _db.select('SELECT note FROM room_notes WHERE identity=?', [
+            id.key,
+          ]).firstOrNull?['note']
+          as String? ??
+      '';
+  @override
+  void annotate(Room room, String text) {
+    final note = text.trim();
+    if (note.runes.length > 2048) throw const FormatException('备注过长');
+    if (note.isEmpty) {
+      _db.execute('DELETE FROM room_notes WHERE identity=?', [room.id.key]);
+      return;
+    }
+    _db.execute('INSERT OR REPLACE INTO room_notes VALUES(?,?,?,?)', [
+      room.id.key,
+      jsonEncode(room.toJson()),
+      note,
+      DateTime.now().millisecondsSinceEpoch,
+    ]);
+  }
+
+  @override
+  List<Room> related(RoomId id) {
+    return _db
+        .select(
+          'SELECT room FROM room_groups WHERE grp=(SELECT grp FROM room_groups WHERE identity=?) AND identity<>? ORDER BY rowid',
+          [id.key, id.key],
+        )
+        .map((row) => Room.read(jsonDecode(row['room'] as String) as Json))
+        .toList();
+  }
+
+  @override
+  void connectRooms(Room source, Room other) {
+    if (source.id == other.id) return;
+    _write(() => _connectRooms(source, other));
+  }
+
+  void _connectRooms(Room source, Room other) {
+    String? group(Room r) =>
+        _db.select('SELECT grp FROM room_groups WHERE identity=?', [
+              r.id.key,
+            ]).firstOrNull?['grp']
+            as String?;
+    final left = group(source), right = group(other);
+    final target =
+        left ??
+        right ??
+        sha256
+            .convert(
+              utf8.encode(
+                source.id.key +
+                    DateTime.now().microsecondsSinceEpoch.toString(),
+              ),
+            )
+            .toString();
+    if (right != null && right != target)
+      _db.execute('UPDATE room_groups SET grp=? WHERE grp=?', [target, right]);
+    for (final r in [source, other]) {
+      _db.execute('INSERT OR REPLACE INTO room_groups VALUES(?,?,?)', [
+        r.id.key,
+        target,
+        jsonEncode(r.toJson()),
+      ]);
+    }
+  }
+
+  @override
+  void disconnect(RoomId id) {
+    _write(() {
+      final grp = _db.select('SELECT grp FROM room_groups WHERE identity=?', [
+        id.key,
+      ]).firstOrNull?['grp'];
+      if (grp == null) return;
+      _db.execute('DELETE FROM room_groups WHERE identity=?', [id.key]);
+      _db.execute(
+        'DELETE FROM room_groups WHERE grp=? AND (SELECT count(*) FROM room_groups WHERE grp=?)<2',
+        [grp, grp],
+      );
+    });
+  }
+
+  @override
+  ({int visits, DateTime? last}) visits(RoomId id) {
+    final row = _db.select(
+      'SELECT COUNT(*) AS visits, MAX(at) AS last FROM watch_journal WHERE identity=?',
+      [id.key],
+    ).first;
+    final at = row['last'] as int?;
+    return (
+      visits: row['visits'] as int,
+      last: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at),
+    );
   }
 
   Map<String, String> get playlists => {

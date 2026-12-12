@@ -195,6 +195,17 @@ class _Playing extends State<_RoomScreen> {
     return result;
   }
 
+  Future<void> details() async {
+    final next = await _details(context, widget.s, room);
+    if (!mounted) return;
+    setState(() {});
+    if (next == null || next.id == room.id) return;
+    conversation.close();
+    conversation = _newConversation();
+    special = false;
+    await session.enter(next);
+  }
+
   void follow() {
     final lib = widget.s.library;
     lib.favorite(room, !lib.follows(room.id));
@@ -398,6 +409,14 @@ class _Playing extends State<_RoomScreen> {
                           widget.s.library.setPreference('overlaySpeed', v),
                     ),
                   ] else ...[
+                    ListTile(
+                      leading: const Icon(Icons.hub_outlined),
+                      title: const Text('备注与关联直播间'),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        details();
+                      },
+                    ),
                     _RecordAction(widget.s, session, row: true),
                     ListTile(
                       leading: IconButton(
@@ -512,7 +531,14 @@ class _Playing extends State<_RoomScreen> {
           if (player != null)
             Transform.flip(flipX: mirror, child: widget.s.display(player, fit)),
           if (chat)
-            _FlightCanvas(input: input.stream, size: font, speed: speed),
+            KeyedSubtree(
+              key: ValueKey(room.id),
+              child: _FlightCanvas(
+                input: input.stream,
+                size: font,
+                speed: speed,
+              ),
+            ),
           GestureDetector(
             behavior: HitTestBehavior.translucent,
             onTap: () {
@@ -651,7 +677,8 @@ class _Playing extends State<_RoomScreen> {
     );
   }
 
-  late final conversation = ChatSession(
+  late ChatSession conversation = _newConversation();
+  ChatSession _newConversation() => ChatSession(
     () {
       if (mounted) revision.value++;
     },
@@ -884,6 +911,11 @@ class _Playing extends State<_RoomScreen> {
                     ],
                   ),
                   actions: [
+                    IconButton(
+                      tooltip: '备注与关联直播间',
+                      icon: const Icon(Icons.hub_outlined),
+                      onPressed: details,
+                    ),
                     IconButton(
                       onPressed: follow,
                       tooltip: followed ? '取消关注' : '关注',

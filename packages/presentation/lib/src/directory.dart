@@ -1,7 +1,14 @@
 part of '../astra_presentation.dart';
 
 class _RoomList extends StatelessWidget {
-  const _RoomList(this.rooms, this.open, {this.next, this.busy = false});
+  const _RoomList(
+    this.rooms,
+    this.open, {
+    required this.services,
+    this.next,
+    this.busy = false,
+  });
+  final Services services;
   final List<Room> rooms;
   final Future<void> Function(Room room) open;
   final VoidCallback? next;
@@ -50,18 +57,53 @@ class _RoomList extends StatelessWidget {
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => open(r),
+                  onLongPress: () async {
+                    final next = await _details(context, services, r);
+                    if (next != null && context.mounted) open(next);
+                  },
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                        child: SizedBox.expand(
-                          child: image == null
-                              ? fallback
-                              : Image(
-                                  image: image,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => fallback,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            SizedBox.expand(
+                              child: image == null
+                                  ? fallback
+                                  : Image(
+                                      image: image,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => fallback,
+                                    ),
+                            ),
+                            if (services.library.follows(r.id))
+                              const Positioned(
+                                right: 8,
+                                top: 8,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Colors.black54,
+                                    borderRadius: BorderRadius.all(
+                                      Radius.circular(11),
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 3,
+                                    ),
+                                    child: Text(
+                                      '已关注',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
                                 ),
+                              ),
+                          ],
                         ),
                       ),
                       Padding(
@@ -330,6 +372,7 @@ class _BrowserState extends State<_Browser> {
               ? _RoomList(
                   rooms,
                   widget.open,
+                  services: widget.s,
                   busy: busy,
                   next: more ? () => load(append: true) : null,
                 )

@@ -10,6 +10,7 @@ import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 part 'src/flight.dart';
 part 'src/wall.dart';
 part 'src/record.dart';
+part 'src/room_details.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
 part 'src/room.dart';
@@ -230,10 +231,15 @@ class _ClientState extends State<PureClient> {
 
   FollowRoom card(Room r) {
     final labels = store.tagsFor(r.id);
+    final note = store.note(r.id);
     return FollowRoom(
       id: r.id.key,
       host: r.name,
-      title: [if (labels.isNotEmpty) labels.join(' · '), r.title].join('  '),
+      title: [
+        if (note.isNotEmpty) note,
+        if (labels.isNotEmpty) labels.join(' · '),
+        r.title,
+      ].join('  '),
       platform:
           s.catalog.all.where((v) => v.id == r.id.source).firstOrNull?.title ??
           r.id.source,
@@ -425,7 +431,7 @@ class _ClientState extends State<PureClient> {
           '观看历史',
           list.isEmpty
               ? const Center(child: Text('暂无观看记录'))
-              : _RoomList(list, open),
+              : _RoomList(list, open, services: s),
           actions: [
             IconButton(
               icon: const Icon(Icons.delete_outline),
@@ -463,6 +469,12 @@ class _ClientState extends State<PureClient> {
           rooms: rooms.map(card).toList(),
           onSearch: search,
           onOpen: (r) => open(byKey[r.id]!),
+          onRoomMenu: (r) async {
+            final next = await _details(ctx, s, byKey[r.id]!);
+            if (!mounted) return;
+            setState(() {});
+            if (next != null) open(next);
+          },
           onRefresh: refresh,
           onTags: (ids, {required remove}) => tag(ctx, ids, remove: remove),
           onBulkChanged: bulk,

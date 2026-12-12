@@ -214,6 +214,12 @@ abstract interface class Library {
   void setPreference(String key, Object? value);
   void setTags(Iterable<String> identities, String tag, {required bool remove});
   List<String> tagsFor(RoomId id);
+  String note(RoomId id);
+  void annotate(Room room, String text);
+  List<Room> related(RoomId id);
+  void connectRooms(Room source, Room other);
+  void disconnect(RoomId id);
+  ({int visits, DateTime? last}) visits(RoomId id);
 }
 
 /// One decoder per attempt. Opening a file is not evidence of a visible frame.

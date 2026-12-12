@@ -51,6 +51,7 @@ class FollowingView extends StatefulWidget {
     required this.onTags,
     this.onBulkChanged,
     this.onMenu,
+    this.onRoomMenu,
     this.dockedPlayer,
     this.phase = FollowPhase.ready,
     this.showElapsed = false,
@@ -62,6 +63,7 @@ class FollowingView extends StatefulWidget {
   final List<FollowRoom> rooms;
   final VoidCallback onSearch, onRefresh;
   final VoidCallback? onMenu;
+  final ValueChanged<FollowRoom>? onRoomMenu;
   final ValueChanged<FollowRoom> onOpen;
   final UpdateRoomTags onTags;
   final ValueChanged<bool>? onBulkChanged;
@@ -473,14 +475,19 @@ class _FollowingViewState extends State<FollowingView> {
           itemBuilder: (context, i) {
             if (waiting) return const _RoomSkeleton();
             final room = rooms[i];
-            return FollowRoomCard(
+            final menu = widget.onRoomMenu;
+            return GestureDetector(
               key: ValueKey(room.id),
-              room: room,
-              bulk: bulk,
-              selected: selected.contains(room.id),
-              showElapsed: show,
-              scrollHost: widget.scrollHost,
-              onTap: () => tap(room),
+              onLongPress: bulk || menu == null ? null : () => menu(room),
+              onSecondaryTap: bulk || menu == null ? null : () => menu(room),
+              child: FollowRoomCard(
+                room: room,
+                bulk: bulk,
+                selected: selected.contains(room.id),
+                showElapsed: show,
+                scrollHost: widget.scrollHost,
+                onTap: () => tap(room),
+              ),
             );
           },
         );
