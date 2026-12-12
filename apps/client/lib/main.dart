@@ -18,6 +18,7 @@ import 'package:astra_media/astra_media.dart';
 import 'package:astra_media/android_decoder.dart';
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_adapters/recordings.dart';
+import 'package:astra_adapters/playlist_relay.dart';
 import 'package:astra_providers/astra_providers.dart';
 
 Future<void> main(List<String> args) async {
@@ -65,6 +66,13 @@ Future<void> main(List<String> args) async {
         YouTubeLive(transport),
         SteamBroadcast(transport),
         PandaLive(transport),
+        JdLive(transport),
+        KugouLive(transport),
+        SixRooms(transport),
+        LookLive(transport),
+        BaiduLive(transport),
+        Fc2Live(transport, WebSockets()),
+        Niconico(transport, WebSockets(), const LocalHls(), HttpDate.parse),
         playlists,
         const DirectSource(),
       ],

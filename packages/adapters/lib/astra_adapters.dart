@@ -564,7 +564,10 @@ class _LimitedBytes extends ByteConversionSink {
   void close() {}
 }
 
-class _Connection implements Duplex {
+class _Connection implements TextDuplex {
+  @override
+  void sendText(String text) => _socket.add(text);
+
   _Connection(this._socket);
   final WebSocket _socket;
   @override

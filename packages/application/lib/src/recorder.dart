@@ -181,6 +181,7 @@ final class Recorder {
     t.note = null;
     t.started = null;
     _save();
+    void Function()? detach;
     try {
       final line =
           selected ??
@@ -191,6 +192,7 @@ final class Recorder {
               .lines
               .first;
       if (n != t._ticket || _disposed || scheduled && !t.automatic) return;
+      detach = line.lease?.acquire();
       final stream = library.preference('recordChat') == true
           ? chat[room.id.source]?.listen(room.id)
           : null;
@@ -208,8 +210,10 @@ final class Recorder {
       t.started = DateTime.now();
       t.phase = RecordPhase.recording;
       _save();
-      unawaited(_finish(t, n, capture));
+      unawaited(_finish(t, n, capture, detach));
+      detach = null;
     } catch (e) {
+      detach?.call();
       if (n != t._ticket || _disposed) return;
       t.note = e is Failure ? e.description : '暂时未获取到直播流';
       t.phase = scheduled ? RecordPhase.waiting : RecordPhase.failed;
@@ -217,7 +221,7 @@ final class Recorder {
     }
   }
 
-  Future<void> _finish(RecordTask t, int ticket, CaptureHandle handle) async {
+  Future<void> _finish(RecordTask t, int ticket, CaptureHandle handle, void Function()? detach) async {
     try {
       final file = await handle.result;
       if (ticket != t._ticket || _disposed) return;
@@ -241,6 +245,7 @@ final class Recorder {
       t.phase = RecordPhase.failed;
       t.note = e is Failure ? e.description : '保存失败，请检查空间和网络';
     } finally {
+      detach?.call();
       if (!_disposed && ticket == t._ticket) {
         t._handle = null;
         _save();

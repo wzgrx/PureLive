@@ -137,6 +137,18 @@ final class WatchSession {
   int _visit = 0;
   int? _recorded;
   Future<void> _closing = Future.value();
+  MediaLease? _held;
+  void Function()? _detach;
+
+  void _hold(MediaLease? lease) {
+    if (identical(lease, _held)) return;
+    final detach = lease?.acquire();
+    final previous = _detach;
+    _held = lease;
+    _detach = detach;
+    previous?.call();
+  }
+
   Decoder? _active;
   Decoder? get active => _active;
   StreamSubscription<Failure>? _errors;
@@ -204,6 +216,7 @@ final class WatchSession {
         ? error
         : const Failure(Problem.transport, '播放失败，请检查网络或切换线路');
     unawaited(_release());
+    _hold(null);
     _set(Stage.failed);
   }
 
@@ -241,6 +254,7 @@ final class WatchSession {
     final token = ++_epoch;
     recovery = null;
     selected = 0;
+    _hold(null);
     info = null;
     problem = null;
     final freed = _release();
@@ -284,6 +298,7 @@ final class WatchSession {
     try {
       await freed;
       if (!_owns(token)) return;
+      _hold(result.lines[index].lease);
       final device = _active = soft ? software!() : create();
       _errors = device.failures.listen((e) => _fail(token, e));
       changed();
@@ -328,6 +343,7 @@ final class WatchSession {
   Future<void> leave() async {
     final token = ++_epoch;
     room = null;
+    _hold(null);
     info = null;
     problem = null;
     final freed = _release();

@@ -128,12 +128,29 @@ final class Failure implements Exception {
   String toString() => description;
 }
 
+/// Each consumer releases its own hold exactly once. A recording can outlive
+/// the player that selected the line.
+abstract interface class MediaLease {
+  void Function() acquire();
+}
+
+/// Hosts can serve scoped playlists without giving a native decoder cookies.
+abstract interface class LocalPlaylist {
+  Uri get entry;
+  Future<void> close();
+}
+abstract interface class PlaylistRelay {
+  Future<LocalPlaylist> open(Uri entry, {required bool Function(Uri) accepts,
+      required Map<String,String> Function(Uri) headers});
+}
+
 /// Transient media authorization never belongs in the room snapshot.
 final class Line {
   Line(
     this.uri, {
     this.quality = '原画',
     this.audioOnly = false,
+    this.lease,
     this.codec = '',
     this.label = '',
     Map<String, String> headers = const {},
@@ -141,6 +158,7 @@ final class Line {
   final Uri uri;
   final String quality, codec, label;
   final bool audioOnly;
+  final MediaLease? lease;
   final Map<String, String> headers;
 }
 
@@ -270,6 +288,10 @@ abstract interface class Duplex {
   Stream<List<int>> get frames;
   void write(List<int> data);
   Future<void> close();
+}
+
+abstract interface class TextDuplex implements Duplex {
+  void sendText(String text);
 }
 
 abstract interface class Sockets {
