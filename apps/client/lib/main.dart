@@ -93,6 +93,11 @@ Future<void> main(List<String> args) async {
     }
     final services = Services(
       covers: CoverPool(),
+      exportJournal:() async {
+        final data = Uint8List.fromList(utf8.encode(store.exportObservations()));
+        final file = await FilePicker.saveFile(fileName:'PureLive-events.json',bytes:data);
+        return file != null;
+      },
       incoming: shares.stream,
       window: DevicePlayback(),
       catalog: catalog,
@@ -495,12 +500,23 @@ class Host {
           (plan.untouched.isEmpty
               ? ''
               : '另有 ' + plan.untouched.length.toString() + ' 张表留在原库。');
+      var withLocalEvents = false;
       final replace = await showDialog<bool>(
         context: ctx,
         builder: (c) => AlertDialog(
           title: const Text('导入预览'),
           scrollable: true,
-          content: Text(summary + '合并会保留已有资料。替换仅更新平台关注，其他项目继续合并。'),
+          content: Column(mainAxisSize:MainAxisSize.min,children:[
+            Text(summary + '合并会保留已有资料。替换仅更新平台关注，其他项目继续合并。'),
+            if (plan.observations.isNotEmpty)
+              StatefulBuilder(builder:(_,refresh) => CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title:Text('同时导入 ' + plan.observations.length.toString() + ' 条本地观看事件'),
+                subtitle:const Text('只保存在本机，不会开启后续记录'),
+                value:withLocalEvents,
+                onChanged:(v) => refresh(() => withLocalEvents = v == true),
+              )),
+          ]),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c),
@@ -531,7 +547,7 @@ class Host {
       if (ctx.mounted)
         notice(
           ctx,
-          store.merge(plan, replaceFollows: replace) ? '导入完成' : '这份内容已经导入过',
+          store.merge(plan, replaceFollows: replace, withLocalEvents:withLocalEvents) ? '导入完成' : '这份内容已经导入过',
         );
     } catch (_) {
       if (ctx.mounted) notice(ctx, '操作未完成，请核对文件内容和版本');

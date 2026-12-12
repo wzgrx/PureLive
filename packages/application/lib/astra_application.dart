@@ -138,6 +138,31 @@ final class WatchSession {
   int _epoch = 0;
   int _visit = 0;
   int? _recorded;
+  static int _observationSequence = 0;
+  (Room,String)? _observation;
+
+  void _beginObservation(Room current) {
+    final journal = store;
+    if (_observation != null || journal is! WatchJournal) return;
+    try {
+      if (store.preference('localWatchJournalEnabled') != true) return;
+      final at = clock();
+      final span = at.microsecondsSinceEpoch.toString() + '-' + (++_observationSequence).toString();
+      (journal as WatchJournal).observe(current,at,span);
+      _observation = (current,span);
+    } catch (_) {
+      // Optional journal failures never tear down a rendered player.
+    }
+  }
+
+  void _endObservation(String reason) {
+    final existing = _observation;
+    _observation = null;
+    if (existing == null) return;
+    try {
+      (store as WatchJournal).observe(existing.$1,clock(),existing.$2,reason:reason);
+    } catch (_) {}
+  }
   Future<void> _closing = Future.value();
   MediaLease? _held;
   void Function()? _detach;
@@ -212,6 +237,7 @@ final class WatchSession {
         return;
       }
     }
+    _endObservation(kind == Problem.offline ? 'offline' : 'failed');
     ++_epoch;
     recovery = null;
     problem = error is Failure
@@ -245,6 +271,7 @@ final class WatchSession {
   }
 
   Future<void> enter(Room target) {
+    _endObservation('changed');
     _visit++;
     room = target;
     return retry();
@@ -321,6 +348,7 @@ final class WatchSession {
           problem = const Failure(Problem.unavailable, '播放正常，观看记录未保存');
         }
       }
+      _beginObservation(result.room);
       recovery = null;
       _set(Stage.playing);
     } on TimeoutException {
@@ -336,13 +364,21 @@ final class WatchSession {
     final stop = stage == Stage.playing;
     try {
       await _active?.pause(stop);
-      if (_owns(token)) _set(stop ? Stage.paused : Stage.playing);
+      if (_owns(token)) {
+        if (stop) {
+          _endObservation('paused');
+        } else if (room != null) {
+          _beginObservation(room!);
+        }
+        _set(stop ? Stage.paused : Stage.playing);
+      }
     } catch (e) {
       _fail(token, e);
     }
   }
 
   Future<void> leave() async {
+    _endObservation('closed');
     final token = ++_epoch;
     room = null;
     _hold(null);

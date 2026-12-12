@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqlite3/sqlite3.dart';
 part 'legacy.dart';
+part 'history_store.dart';
 
 class WebTransport implements Transport, JsonPoster {
   @override
@@ -131,7 +132,7 @@ class WebTransport implements Transport, JsonPoster {
   }
 }
 
-final class RoomStore implements Library, FollowNotes {
+final class RoomStore with _HistoryStore implements Library, FollowNotes {
   @override
   RoomNotes loadFollowNotes() {
     final notes = <String,String>{};
@@ -172,6 +173,11 @@ CREATE TABLE IF NOT EXISTS room_notes(identity TEXT PRIMARY KEY,room TEXT NOT NU
 CREATE TABLE IF NOT EXISTS room_groups(identity TEXT PRIMARY KEY,grp TEXT NOT NULL,room TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS by_group ON room_groups(grp);
 CREATE TABLE IF NOT EXISTS watch_journal(identity TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(identity,at));
+CREATE TABLE IF NOT EXISTS local_watch(
+  at INTEGER NOT NULL, ended INTEGER NOT NULL, platform TEXT NOT NULL, room_hash TEXT NOT NULL,
+  label TEXT NOT NULL, session TEXT NOT NULL, reason TEXT NOT NULL,
+  UNIQUE(room_hash,session,ended));
+CREATE INDEX IF NOT EXISTS local_watch_time ON local_watch(at);
 CREATE TABLE IF NOT EXISTS room_labels (identity TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(identity,tag));
 CREATE TABLE IF NOT EXISTS imports (hash TEXT PRIMARY KEY, imported INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS guide (scope TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL,PRIMARY KEY(scope,name));
@@ -247,6 +253,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   void watched(Room room, DateTime at) {
     _write(() {
       _save('history', room, at: at.millisecondsSinceEpoch);
+      _trimHistory();
       _db.execute('INSERT OR IGNORE INTO watch_journal VALUES (?,?)', [
         room.id.key,
         at.millisecondsSinceEpoch,

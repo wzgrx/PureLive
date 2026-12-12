@@ -10,8 +10,9 @@ final class TransferPlan {
     this.notes,
     this.groups,
     this.tags,
-    this.visits,
-  );
+    this.visits, [
+    this.observations = const [],
+  ]);
   final String signature;
   final List<Room> favorites, history;
   final Json settings;
@@ -20,6 +21,7 @@ final class TransferPlan {
   final List<List<Room>> groups;
   final Map<String, List<String>> tags;
   final List<(String, int)> visits;
+  final List<WatchObservation> observations;
 }
 
 extension Transfer on RoomStore {
@@ -155,7 +157,9 @@ extension Transfer on RoomStore {
     if (r.areaId.isNotEmpty) 'areaId':r.areaId,
     if (r.userId.isNotEmpty) 'userId': r.userId,
   };
-  TransferPlan previewBackup(String raw) {
+  TransferPlan previewBackup(String raw) => _preview(raw);
+
+  TransferPlan _preview(String raw, {bool hasLocalEvents = false}) {
     final obj = jsonDecode(raw);
     if (obj is! Json) throw const FormatException('备份格式错误');
     final v = obj['backupVersion'];
@@ -288,7 +292,7 @@ extension Transfer on RoomStore {
         notes.isEmpty &&
         groups.isEmpty &&
         labels.isEmpty &&
-        journal.isEmpty)
+        journal.isEmpty && !hasLocalEvents)
       throw const FormatException('没有可合并的房间或设置');
     return TransferPlan._(
       sha256.convert(utf8.encode(raw)).toString(),
@@ -396,7 +400,27 @@ extension Transfer on RoomStore {
         };
         handled.add('room_associations');
       }
-      final plan = previewBackup(
+      final observationRows = <WatchObservation>[];
+      if (tables.contains('watch_journal')) {
+        final now = DateTime.now();
+        final rows = old.select(
+          'SELECT at,kind,room_key,platform,label,session,reason FROM watch_journal WHERE at >= ? AND at <= ? ORDER BY at DESC,id DESC LIMIT 10000',
+          [now.subtract(const Duration(days:366)).millisecondsSinceEpoch,now.millisecondsSinceEpoch]);
+        for (final row in rows) {
+          if (!['started','stopped'].contains(row['kind'])) continue;
+          final key = row['room_key'], platform = row['platform'], at = row['at'], session = row['session'];
+          if (key is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(key) ||
+              platform is! String || !RegExp(r'^[a-z0-9_.-]{1,48}$').hasMatch(platform) ||
+              at is! int || session is! String || session.isEmpty || session.length > 200) continue;
+          observationRows.add(WatchObservation(at:DateTime.fromMillisecondsSinceEpoch(at),
+            stopped:row['kind'] == 'stopped',platform:platform,
+            roomHash:key,label:_HistoryStore._display(row['label'] as String),
+            session:'old-' + sha256.convert(utf8.encode(session)).toString(),
+            reason:row['reason'] as String));
+        }
+        handled.add('watch_journal');
+      }
+      final plan = _preview(
         jsonEncode({
           ...extra,
           'favoriteRooms': rows(
@@ -412,6 +436,7 @@ extension Transfer on RoomStore {
                 r['key'] as String: jsonDecode(r['value'] as String),
           },
         }),
+        hasLocalEvents:observationRows.isNotEmpty,
       );
       return TransferPlan._(
         plan.signature,
@@ -423,6 +448,7 @@ extension Transfer on RoomStore {
         plan.groups,
         plan.tags,
         plan.visits,
+        observationRows,
       );
     } finally {
       old.close();
@@ -440,9 +466,17 @@ extension Transfer on RoomStore {
     return index;
   }
 
-  bool merge(TransferPlan plan, {bool replaceFollows = false}) {
+  bool merge(TransferPlan plan, {bool replaceFollows = false, bool withLocalEvents = false}) {
     bool applied = false;
     _write(() {
+      if (withLocalEvents && plan.observations.isNotEmpty) {
+        final before = _db.select('SELECT total_changes() AS n').first['n'];
+        for (final event in plan.observations.reversed) {
+          _insertObservation(event);
+        }
+        applied = before != _db.select('SELECT total_changes() AS n').first['n'];
+        _expireObservations();
+      }
       if (!replaceFollows &&
           _db.select('SELECT 1 FROM imports WHERE hash=?', [
             plan.signature,
@@ -615,31 +649,15 @@ extension Transfer on RoomStore {
   }
 
   String exportFavorites() {
-    final allowed = favorites.where(_portable);
-    final rawSettings = <String,Object?>{};
-    for (final row in _db.select('SELECT name AS key,data FROM preferences')) {
-      final key = row['key'] as String;
-      if (_publicKeys.contains(key) || PortablePreferences.supportedKeys.contains(key)) {
-        rawSettings[key] = jsonDecode(row['data'] as String);
-      }
-    }
-    final settings = _preferences(rawSettings);
-    final sections = PortablePreferences.sections(settings);
-    final areas = settings.remove('savedAreas');
+    final raw = preference('savedAreas');
     return jsonEncode({
-      ...sections,
       'backupVersion': 4,
       'backupScope': 'favorites',
       'favorite': {
-        'favoriteRooms': [
-          for (final room in allowed)
-            {
-              'roomId': room.id.value,
-              'platform': room.id.source,
-              if (room.userId.isNotEmpty) 'userId': room.userId,
-              'title': room.title,
-              'nick': room.name,
-            },
+        'favoriteRooms': favorites.where(_portable).map(_ref).toList(),
+        if (raw is List) 'favoriteAreas': [
+          for (final row in _areas(raw))
+            {'platform':row['source'],'areaId':row['code'],'areaName':row['name'],'areaType':row['areaType'] ?? ''},
         ],
       },
     });

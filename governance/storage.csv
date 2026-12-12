@@ -19,5 +19,5 @@ room_tags,1,packages/live_store/lib/src/database.dart:67,packages/adapters/lib/l
 secrets,1,packages/live_store/lib/src/database.dart:70,packages/adapters/storage/vault,只核对引用和可解状态，密钥丢失不覆盖旧密文,待旧库副本验证
 settings,1,packages/live_store/lib/src/database.dart:69,packages/adapters/lib/legacy.dart,逐键、类型与作用域核对 settings.csv,已接只读预览和部分迁移，旧库兼容与合并待集中验收
 tags,1,packages/live_store/lib/src/database.dart:66,packages/adapters/lib/legacy.dart,名称、描述及顺序冲突,已接只读预览和部分迁移，旧库兼容与合并待集中验收
-watch_journal,4,packages/live_store/lib/src/database.dart:101,packages/adapters/storage/history,只在明确启用时新增，本机记录不混入普通导出,待旧库副本验证
+watch_journal,4,packages/live_store/lib/src/database.dart:101,packages/adapters/lib/history_store.dart,只在明确启用时新增，本机记录不混入普通导出,历史和本机事件分离，关闭默认、显式导入及事件导出待集中验证
 webdav_profiles,1,packages/live_store/lib/src/database.dart:71,packages/adapters/storage/backup,地址与密钥引用分离，导出默认排除敏感项,待旧库副本验证

@@ -251,6 +251,26 @@ abstract interface class FollowNotes {
   RoomNotes loadFollowNotes();
 }
 
+typedef RecentVisit = ({Room room,DateTime? seen});
+
+final class WatchObservation {
+  const WatchObservation({required this.at,required this.stopped,required this.platform,
+      required this.roomHash,required this.label,required this.session,this.reason = ''});
+  final DateTime at;
+  final bool stopped;
+  final String platform,roomHash,label,session,reason;
+}
+
+abstract interface class WatchJournal {
+  List<RecentVisit> recentVisits();
+  void removeRecent(RoomId id);
+  void historyCapacity(int limit);
+  void observe(Room room,DateTime at,String session,{String? reason});
+  List<WatchObservation> observations();
+  void clearObservations();
+  String exportObservations();
+}
+
 abstract interface class Library {
   List<Room> get favorites;
   List<Room> get history;

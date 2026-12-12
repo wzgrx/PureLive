@@ -21,6 +21,7 @@ part 'src/directory.dart';
 part 'src/areas.dart';
 part 'src/shield.dart';
 part 'src/marks.dart';
+part 'src/history.dart';
 
 class Services {
   const Services({
@@ -34,6 +35,7 @@ class Services {
     required this.player,
     required this.recorder,
     required this.exportFile,
+    required this.exportJournal,
     this.software,
     required this.display,
     required this.openFile,
@@ -49,6 +51,7 @@ class Services {
   final Stream<String> incoming;
   final Recorder recorder;
   final Future<String?> Function(Uri) exportFile;
+  final Future<bool> Function() exportJournal;
   final Map<String, LiveChat> chat;
   final Library library;
   final Guide guide;
@@ -459,6 +462,18 @@ class _ClientState extends State<PureClient> {
           Icons.content_paste_search,
         ),
         ListTile(
+          leading:const Icon(Icons.history),
+          title:const Text('本地观看记录'),
+          subtitle:const Text('开始和停止事件，仅保存在本机'),
+          trailing:const Icon(Icons.chevron_right),
+          onTap:() => Navigator.push(ctx,MaterialPageRoute<void>(builder:(route) => Scaffold(
+            body:SafeArea(child:_WatchHistory(s,open,() => Navigator.pop(route),() {
+              Navigator.pop(route);
+              select(1);
+            },journal:true)),
+          ))),
+        ),
+        ListTile(
           leading:const Icon(Icons.shield_outlined),
           title:const Text('弹幕屏蔽'),
           subtitle:const Text('关键词、用户和相似弹幕'),
@@ -588,41 +603,7 @@ class _ClientState extends State<PureClient> {
           ],
         );
       case 5:
-        final list = store.history;
-        return bar(
-          ctx,
-          '观看历史',
-          list.isEmpty
-              ? const Center(child: Text('暂无观看记录'))
-              : _RoomList(list, open, services: s),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.delete_outline),
-              tooltip: '清空历史',
-              onPressed: list.isEmpty
-                  ? null
-                  : () async {
-                      final yes = await showDialog<bool>(
-                        context: ctx,
-                        builder: (c) => AlertDialog(
-                          title: const Text('清空观看记录？'),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(c),
-                              child: const Text('取消'),
-                            ),
-                            FilledButton(
-                              onPressed: () => Navigator.pop(c, true),
-                              child: const Text('清空'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (yes == true && mounted) setState(store.clearHistory);
-                    },
-            ),
-          ],
-        );
+        return _WatchHistory(s,open,() => select(0),() => select(1));
       case 6:
         return bar(ctx, '设置', settings(ctx));
       default:

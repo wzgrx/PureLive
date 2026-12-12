@@ -503,7 +503,9 @@ class _HistorySurfaceState extends State<HistorySurface> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    if (room.cover != null)
+                    if (room.visibleCover != null)
+                      room.visibleCover!
+                    else if (room.cover != null)
                       Image(image: room.cover!, fit: BoxFit.cover)
                     else
                       ColoredBox(

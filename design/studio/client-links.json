@@ -398,5 +398,36 @@
         "const preferenceRules ="
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.History",
+      "route.WatchJournal",
+      "setting.local_watch_journal",
+      "ui.data.clear-journal"
+    ],
+    "note": "最近观看和仅本地事件分离。日志默认关闭，独立开始、停止开关与去标识导出。",
+    "links": [
+      [
+        "记录页面",
+        "packages/presentation/lib/src/history.dart",
+        "class _WatchHistoryState extends"
+      ],
+      [
+        "观看时段",
+        "packages/application/lib/astra_application.dart",
+        "void _beginObservation("
+      ],
+      [
+        "本地存储",
+        "packages/adapters/lib/history_store.dart",
+        "mixin _HistoryStore implements"
+      ],
+      [
+        "导入预览",
+        "packages/adapters/lib/legacy.dart",
+        "TransferPlan previewLegacy("
+      ]
+    ]
   }
 ]
