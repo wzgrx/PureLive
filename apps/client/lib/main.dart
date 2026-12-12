@@ -13,6 +13,7 @@ import 'package:astra_application/astra_application.dart';
 import 'package:astra_media/astra_media.dart';
 import 'package:astra_media/android_decoder.dart';
 import 'package:astra_adapters/astra_adapters.dart';
+import 'package:astra_adapters/recordings.dart';
 import 'package:astra_providers/astra_providers.dart';
 
 Future<void> main(List<String> args) async {
@@ -53,13 +54,27 @@ Future<void> main(List<String> args) async {
         tv = false;
       }
     }
+    final chats = <String, LiveChat>{
+      'douyu': DouyuChat(WebSockets()),
+      huya.id: HuyaChat(huya, WebSockets()),
+      bili.id: BiliChat(bili, WebSockets()),
+    };
+    final archive = DiskArchive(
+      Directory(root.path + '/recordings'),
+      packager: Platform.isAndroid
+          ? (input, output) => const MethodChannel('astra/host')
+                .invokeMethod<void>('convert', {
+                  'input': input.path,
+                  'output': output.path,
+                })
+          : null,
+    );
+    final recorder = Recorder(catalog, store, archive, chats)..restore();
     final services = Services(
       catalog: catalog,
-      chat: {
-        'douyu': DouyuChat(WebSockets()),
-        huya.id: HuyaChat(huya, WebSockets()),
-        bili.id: BiliChat(bili, WebSockets()),
-      },
+      chat: chats,
+      recorder: recorder,
+      exportFile: host.exportFile,
       library: store,
       guide: host.guide,
       television: tv,
@@ -118,6 +133,35 @@ class Host {
     final choices = await FilePicker.pickFiles(type: type);
     final path = choices.firstOrNull?.path;
     return path == null ? null : File(path);
+  }
+
+  Future<String?> exportFile(Uri path) async {
+    final from = File.fromUri(path);
+    final name = from.uri.pathSegments.last;
+    if (Platform.isAndroid) {
+      final action = await const MethodChannel('astra/host')
+          .invokeMethod<Object>('export', {'input': from.path});
+      return action == 'downloads'
+          ? '已导出至 Download/PureLive'
+          : action == true
+          ? '已导出录制'
+          : null;
+    }
+    final directory = await FilePicker.pickDirectory(dialogTitle: '选择导出目录');
+    if (directory == null) return null;
+    final dest = File(
+      Directory.fromUri(directory).path + Platform.pathSeparator + name,
+    );
+    if (await dest.exists())
+      throw const Failure(Problem.unavailable, '文件已存在，请选择其他目录');
+    await dest.create(exclusive: true);
+    try {
+      await from.openRead().pipe(dest.openWrite());
+      return '已导出录制';
+    } catch (_) {
+      if (await dest.exists()) await dest.delete();
+      rethrow;
+    }
   }
 
   Future<Room?> media() async {

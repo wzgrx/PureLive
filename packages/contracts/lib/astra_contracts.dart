@@ -275,3 +275,40 @@ abstract interface class Guide {
   String? get error;
   Future<void> reload({required bool channels});
 }
+
+enum RecordPhase { idle, waiting, starting, recording, stopping, saved, failed }
+
+final class CapturedFile {
+  const CapturedFile(
+    this.id,
+    this.roomKey,
+    this.name,
+    this.created,
+    this.size, {
+    this.incomplete = false,
+  });
+  final String id, roomKey, name;
+  final DateTime created;
+  final int size;
+  final bool incomplete;
+}
+
+abstract interface class CaptureHandle {
+  int get bytes;
+  Future<CapturedFile> get result;
+  void stop();
+}
+
+abstract interface class ArchivePort {
+  CaptureHandle begin(
+    Room room,
+    Line line, {
+    required int limit,
+    Stream<ChatEvent>? messages,
+    required bool gifts,
+  });
+  Future<List<CapturedFile>> list();
+  Room open(CapturedFile file);
+  Future<CapturedFile> remux(CapturedFile file);
+  Future<void> remove(CapturedFile file);
+}

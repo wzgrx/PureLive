@@ -398,6 +398,7 @@ class _Playing extends State<_RoomScreen> {
                           widget.s.library.setPreference('overlaySpeed', v),
                     ),
                   ] else ...[
+                    _RecordAction(widget.s, session, row: true),
                     ListTile(
                       leading: IconButton(
                         tooltip: muted ? '取消静音' : '静音',
@@ -609,6 +610,8 @@ class _Playing extends State<_RoomScreen> {
                       onPressed: () => setState(() => locked = true),
                       icon: const Icon(Icons.lock_open),
                     ),
+                  if (!cinema || MediaQuery.sizeOf(context).width >= 340)
+                    _RecordAction(widget.s, session),
                   IconButton(
                     color: Colors.white,
                     tooltip: room.id.source == 'iptv' ? '查看节目单' : '播放设置',

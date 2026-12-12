@@ -1,6 +1,12 @@
 package com.mystyle.purelive.astra
 
 import android.app.UiModeManager
+import android.app.Activity
+import android.os.Build
+import android.provider.MediaStore
+import android.content.ContentValues
+import android.content.Intent
+import java.io.File
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import io.flutter.embedding.android.FlutterActivity
@@ -10,9 +16,90 @@ import io.flutter.plugin.common.MethodChannel
 // Back is owned by the Flutter embedding. Do not forward key-up in a second channel.
 @androidx.media3.common.util.UnstableApi
 class MainActivity : FlutterActivity() {
+    private val export by lazy { ClipExporter(applicationContext) }
+    private var writing: Pair<File, MethodChannel.Result>? = null
+
+    private fun saveVideo(input: String, result: MethodChannel.Result) {
+        if (writing != null) { result.error("busy", "Export pending", null); return }
+        try {
+            val file = File(input).canonicalFile
+            require(file.parentFile == File(filesDir, "astra-v1/recordings").canonicalFile && file.isFile)
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = when (file.extension) {
+                    "mp4" -> "video/mp4"
+                    "ts" -> "video/mp2t"
+                    "flv" -> "video/x-flv"
+                    else -> "application/octet-stream"
+                }
+                putExtra(Intent.EXTRA_TITLE, file.name)
+            }
+            val target = intent.resolveActivity(packageManager)
+            if (target == null || target.packageName == "com.android.tv.frameworkpackagestubs") {
+                if (Build.VERSION.SDK_INT < 29) {
+                    result.error("no-picker", "No document provider", null)
+                    return
+                }
+                val type = intent.type ?: "application/octet-stream"
+                Thread {
+                    val resolver = contentResolver
+                    var created: android.net.Uri? = null
+                    try {
+                        val metadata = ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+                            put(MediaStore.MediaColumns.MIME_TYPE, type)
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/PureLive")
+                            put(MediaStore.MediaColumns.IS_PENDING, 1)
+                        }
+                        val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, metadata))
+                        created = uri
+                        requireNotNull(resolver.openOutputStream(uri)).use { out ->
+                            file.inputStream().use { it.copyTo(out, 256 * 1024) }
+                        }
+                        val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                        check(resolver.update(uri, ready, null, null) == 1)
+                        runOnUiThread { result.success("downloads") }
+                    } catch (e: Exception) {
+                        created?.let { runCatching { resolver.delete(it, null, null) } }
+                        runOnUiThread { result.error("write", e.javaClass.simpleName, null) }
+                    }
+                }.start()
+                return
+            }
+            writing = file to result
+            startActivityForResult(intent, 6344)
+        } catch (e: Exception) {
+            writing = null
+            result.error("export", e.javaClass.simpleName, null)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val pending = writing
+        if (requestCode != 6344 || pending == null) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        writing = null
+        val uri = data?.data
+        val (file, response) = pending
+        if (resultCode != Activity.RESULT_OK || uri == null) {response.success(false); return}
+        Thread {
+            try {
+                requireNotNull(contentResolver.openOutputStream(uri)).use { out ->
+                    file.inputStream().use { it.copyTo(out, 256 * 1024) }
+                }
+                runOnUiThread { response.success(true) }
+            } catch (e: Exception) {
+                runOnUiThread { response.error("write", e.javaClass.simpleName, null) }
+            }
+        }.start()
+    }
+
     private var videos: VideoSessions? = null
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        export.dispose()
         videos?.dispose()
         videos = null
         super.cleanUpFlutterEngine(engine)
@@ -23,6 +110,8 @@ class MainActivity : FlutterActivity() {
         videos = VideoSessions(applicationContext, engine)
         MethodChannel(engine.dartExecutor.binaryMessenger, "astra/host").setMethodCallHandler { call, result ->
             when (call.method) {
+                "export" -> saveVideo(call.argument<String>("input") ?: "",result)
+                "convert" -> export.convert(call, result)
                 "television" -> result.success(
                     packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
                         getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION

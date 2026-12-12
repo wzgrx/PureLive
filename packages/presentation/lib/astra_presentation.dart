@@ -9,6 +9,7 @@ import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
 part 'src/flight.dart';
 part 'src/wall.dart';
+part 'src/record.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
 part 'src/room.dart';
@@ -21,6 +22,8 @@ class Services {
     required this.library,
     required this.guide,
     required this.player,
+    required this.recorder,
+    required this.exportFile,
     this.software,
     required this.display,
     required this.openFile,
@@ -33,6 +36,8 @@ class Services {
     this.television = false,
   });
   final Catalog catalog;
+  final Recorder recorder;
+  final Future<String?> Function(Uri) exportFile;
   final Map<String, LiveChat> chat;
   final Library library;
   final Guide guide;
@@ -406,14 +411,20 @@ class _ClientState extends State<PureClient> {
       case 3:
         return bar(
           ctx,
-          '本地媒体',
-          Center(
-            child: FilledButton.icon(
+          '录制中心',
+          _Records(s, open, () => select(1)),
+          actions: [
+            IconButton(
+              tooltip: '打开本地视频',
+              icon: const Icon(Icons.folder_open),
               onPressed: () => pick(ctx),
-              icon: const Icon(Icons.movie_outlined),
-              label: const Text('打开视频文件'),
             ),
-          ),
+            IconButton(
+              tooltip: '录制设置',
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () => _recordSettings(ctx, s),
+            ),
+          ],
         );
       case 5:
         final list = store.history;
@@ -540,7 +551,7 @@ class _ClientState extends State<PureClient> {
                                           '热门',
                                         ),
                                         (Icons.grid_view, '分区'),
-                                        (Icons.folder_open, '本地媒体'),
+                                        (Icons.album_outlined, '录制中心'),
                                         (Icons.search, '搜索'),
                                         (Icons.history, '历史'),
                                         (Icons.settings, '设置'),

@@ -27,7 +27,7 @@
 | #357、#358 | Android 返回交给系统，设置项共用行标题样式 | 电视全部二级菜单、遥控器和 Sony 安卓 9 |
 | #266、#300 | Linux 虚拟显示器实测 640×360，48 kHz，PulseAudio 输出，软件解码 | 多音频后端、物理扬声器和显卡硬解 |
 
-尚待接入的大项包括其余平台、完整聊天与账号、回放、录制、多画面、局域网与投屏、完整数据迁移、自动更新和各端生命周期。跨端功能验收完成前不以阶段构建替代正式客户端。
+尚待接入的大项包括其余平台、完整聊天与账号、回放、录制和多画面的剩余能力、局域网与投屏、完整数据迁移、自动更新和各端生命周期。跨端功能验收完成前不以阶段构建替代正式客户端。
 ## 电视路径验证
 
 [Apple CI](https://github.com/wzgrx/PureLive/actions/runs/49018444829)在 e2d45d5a0 完成 macOS 调试和 iOS 无签名调试编译。该记录不覆盖后续提交或 Apple 真机。
@@ -62,3 +62,9 @@ Android TV 模拟器用方向键选中热门卡片，进房后控制栏自动收
 [Studio 画布 233–250](../native/astra_ui/lib/src/multiview.dart)使用受控布局。实际应用的[选台与操作](../packages/presentation/lib/src/wall.dart)按房间身份向[多路会话](../packages/application/lib/src/mixer.dart)提交可见名单。格子交换保留解码器，关闭和缩容先释放。初次打开前设置音量。
 
 Linux 在虚拟显示器从历史选择两路直播，检查 M 静音、F 全屏、操作栏收起、Esc 退出。Android TV 模拟器用热门页中的四个房间同时播放，切单路时 Media3 创建 4、释放 3，返回后创建 4、释放 4。使用模拟器点按选台，尚未核对低内存电视、长时间轮播、混音输出和多路同时重连。
+
+## 录制
+
+[任务调度](../packages/application/lib/src/recorder.dart)与[录制文件](../packages/adapters/lib/recordings.dart)独立于播放页面。Linux 开发包使用本地 HLS 合成信号，在播放器开始录制，回到录制中心查看并重启后播放。定向验证用同一片段重复构造清单，核对只写 1,842,400 字节，关闭开播自动录后任务仍保留。桌面使用本机 FFmpeg 生成 MP4，ffprobe 检出 640×360 H.264 和 AAC 两条流。
+
+Android TV 测试在开发包私有录制目录预置相同的 TS，通过应用菜单调用 Media3 Transformer 后得到 1,736,744 字节 MP4。ffprobe 检出 H.264 14.083 秒与 AAC 14.037 秒，原始文件保留。系统文档选择器是占位应用，已验证[下载目录导出](tv/tr-export.png)的原片大小和[播放 MP4](tv/tr-play.png)。未做 Android 后台持续录制、Apple 实机、长流中断或完整协议兼容性验收。

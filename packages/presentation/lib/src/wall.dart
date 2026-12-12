@@ -286,6 +286,7 @@ class _WallState extends State<_Wall> {
                   },
                 ),
                 if (session != null) ...[
+                  _RecordAction(s, session, row: true),
                   ListTile(
                     leading: const Icon(Icons.refresh),
                     title: const Text('重新连接'),
