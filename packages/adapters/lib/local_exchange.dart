@@ -1,0 +1,375 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:astra_contracts/astra_contracts.dart';
+
+enum DataPart {
+  settings('应用设置'),follows('关注直播间'),areas('关注分区'),history('观看历史'),
+  tags('关注标签'),keywords('弹幕屏蔽词'),users('屏蔽用户'),roomNotes('房间备注'),
+  roomAssociations('关联直播间'),markedUsers('标记用户'),savedQueue('轮播队列'),
+  roomSchedules('定时打开'),roomLiveOpen('开播插播'),localEvents('本地互动记录');
+  const DataPart(this.title);
+  final String title;
+}
+
+class DeviceData {
+  DeviceData(this.data);
+  final Json data;
+  static const _meta = {'backupVersion','settingsIncluded','sensitiveDataIncluded','backupScope'};
+  static const _special = {
+    'tags':DataPart.tags,'roomNotes':DataPart.roomNotes,'roomAssociations':DataPart.roomAssociations,
+    'markedChatUsers':DataPart.markedUsers,'savedRoomQueue':DataPart.savedQueue,
+    'roomSchedules':DataPart.roomSchedules,'roomLiveOpen':DataPart.roomLiveOpen,
+    'localEvents':DataPart.localEvents,'astraVisits':DataPart.history,
+  };
+  static const _collections = {
+    'favoriteRooms':DataPart.follows,'favoriteAreas':DataPart.areas,'historyRooms':DataPart.history,
+    'shieldList':DataPart.keywords,'blockedDanmakuUsers':DataPart.users,
+  };
+  static const forbidden = {'cookie','webdav','accounts','iptvPlaylists','secrets','multiView'};
+  List<String> get sections => data.keys.where((e) => !_meta.contains(e)).toList();
+  DataPart _part(String section,String key) => _special[section] ?? _collections[key] ?? DataPart.settings;
+
+  Map<DataPart,int> get counts {
+    final out = <DataPart,int>{};
+    for (final pair in data.entries) {
+      if (_meta.contains(pair.key) || forbidden.contains(pair.key)) continue;
+      final section = pair.value;
+      if (section is! Json) continue;
+      if (_special.containsKey(pair.key)) {
+        final field = section['items'] ?? section['events'] ?? section['tags'];
+        if (field is List && field.isNotEmpty && pair.key != 'astraVisits') out[_special[pair.key]!] = field.length;
+        continue;
+      }
+      for (final entry in section.entries) {
+        final part = _part(pair.key,entry.key);
+        final list = entry.value;
+        if (part == DataPart.settings) {
+          out[part] = 1;
+        } else if (list is List && list.isNotEmpty) {
+          out[part] = list.length;
+        }
+      }
+    }
+    return out;
+  }
+
+  DeviceData select(Set<DataPart> chosen) {
+    final selected = <String,Object?>{
+      'backupVersion':data['backupVersion'] ?? 4,'settingsIncluded':chosen.contains(DataPart.settings),
+      'sensitiveDataIncluded':false,
+    };
+    for (final pair in data.entries) {
+      final section = pair.value;
+      if (section is! Json || _meta.contains(pair.key) || forbidden.contains(pair.key)) continue;
+      final kept = <String,Object?>{
+        for (final item in section.entries)
+          if (chosen.contains(_part(pair.key,item.key)) &&
+              !const {'savedAreas','savedRoomQueue','watchAgenda','markedChatUsers'}.contains(item.key))
+            item.key:item.value,
+      };
+      if (kept.isNotEmpty) selected[pair.key] = kept;
+    }
+    return DeviceData(selected);
+  }
+}
+
+typedef LocalPeer = ({String name,Uri origin});
+typedef Pairing = ({Uri origin,String code});
+typedef SyncAccept = Future<bool> Function(String peer,DeviceData incoming);
+typedef SyncGive = Future<DeviceData?> Function(String peer);
+
+/// Visible, temporary pairing with the v4 LAN protocol. It has no file
+/// access or command endpoint. An accepted request consumes the code.
+class LocalExchange {
+  static const _status = '/api/remote-sync/status';
+  static const _settings = '/api/remote-sync/settings';
+  static const _pair = 'x-purelive-pairing';
+  static const _kind = 'pure_live_sync';
+  static const _discovery = 'pure_live_discovery';
+  static const _limit = 32 * 1024 * 1024;
+  static const _port = 39888;
+  static const _udp = 39889;
+  static final _random = Random.secure();
+  static String _newCode() => _random.nextInt(1000000).toString().padLeft(6,'0');
+  static bool private(InternetAddress ip) {
+    if (ip.type != InternetAddressType.IPv4) return false;
+    final b = ip.rawAddress;
+    return b[0] == 10 || b[0] == 192 && b[1] == 168 ||
+        b[0] == 172 && b[1] >= 16 && b[1] <= 31 || b[0] == 169 && b[1] == 254;
+  }
+
+  static Pairing parse(String value) {
+    final text = value.trim();
+    final url = Uri.tryParse(text.contains('://') ? text : 'http://' + text);
+    final address = url == null ? null : InternetAddress.tryParse(url.host);
+    if (url == null || !{'purelive','http'}.contains(url.scheme) || address == null || !private(address) ||
+        url.userInfo.isNotEmpty || url.hasFragment || !{'','/','/sync'}.contains(url.path) ||
+        url.queryParameters.keys.any((k) => k != 'code') || url.port > 65535 || url.hasPort && url.port < 1) {
+      throw const FormatException('请输入同一局域网内的地址和端口');
+    }
+    final code = url.queryParameters['code'] ?? '';
+    final explicit = RegExp(r':80(?:/|$)').hasMatch(text);
+    return (origin:Uri(scheme:'http',host:address.address,port:url.hasPort ? url.port : explicit ? 80 : _port),
+      code:RegExp(r'^\d{6}$').hasMatch(code) ? code : '');
+  }
+
+  LocalExchange({required this.changed,required this.onReceive,required this.onSend});
+  final void Function() changed;
+  final SyncAccept onReceive;
+  final SyncGive onSend;
+  final _identity = List.generate(16,(_) => _random.nextInt(256).toRadixString(16).padLeft(2,'0')).join();
+  String get name => 'PureLive · ' + Platform.operatingSystem;
+  String code = '';
+  int _invalid = 0,_generation = 0;
+  bool _busy = false;
+  HttpServer? _server;
+  RawDatagramSocket? _discoverySocket;
+  Timer? _beacon,_expiration;
+  final _seen = <String,(DateTime,LocalPeer)>{};
+  List<LocalPeer> get peers => _seen.values.map((e) => e.$2).toList();
+  bool get accepting => _server != null;
+  String get address => accepting ? _server!.address.address + ':' + _server!.port.toString() : '';
+  String get qr => 'purelive://' + address + '/sync?code=' + code;
+  void rotate() {
+    code = _newCode();
+    _invalid = 0;
+    changed();
+  }
+
+  static Future<List<InternetAddress>> interfaces() async => [
+    for (final item in await NetworkInterface.list(type:InternetAddressType.IPv4))
+      for (final ip in item.addresses) if (private(ip)) ip,
+  ];
+
+  Future<void> listen(InternetAddress address) async {
+    if (!private(address)) throw const FormatException('请选择本机局域网接口');
+    stop();
+    final ticket = _generation;
+    HttpServer server;
+    try {
+      server = await HttpServer.bind(address,_port);
+    } on SocketException {
+      server = await HttpServer.bind(address,0);
+    }
+    if (ticket != _generation) { await server.close(force:true); return; }
+    _server = server;
+    server.idleTimeout = const Duration(seconds:15);
+    server.listen((r) => unawaited(_serve(r,ticket)),onError:(Object _) {
+      if (ticket == _generation) { stop(); changed(); }
+    });
+    rotate();
+    _expiration = Timer(const Duration(minutes:10),() { stop(); changed(); });
+    try {
+      await discover();
+      if (ticket == _generation) _announce();
+    } on SocketException { /* Manual addresses still work without broadcast. */ }
+  }
+
+  Future<void> discover() async {
+    if (_discoverySocket != null) { _announce(); return; }
+    final ticket = _generation;
+    final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4,_udp,reuseAddress:true);
+    if (ticket != _generation || _discoverySocket != null) { socket.close(); return; }
+    _discoverySocket = socket;
+    socket.broadcastEnabled = true;
+    socket.listen((event) {
+      if (event != RawSocketEvent.read || ticket != _generation) return;
+      final packet = socket.receive();
+      if (packet == null || packet.data.length > 1536 || !private(packet.address)) return;
+      try {
+        final raw = jsonDecode(utf8.decode(packet.data));
+        if (raw is! Json || raw['type'] != _discovery || raw['id'] == _identity ||
+            raw['ip'] != packet.address.address) return;
+        final title = raw['name'],port = raw['port'];
+        if (port is! int || port <= 0 || port > 65535 || title is! String || title.length > 64 ||
+            RegExp(r'[\x00-\x1f]').hasMatch(title)) return;
+        final uri = Uri(scheme:'http',host:packet.address.address,port:port);
+        if (_seen.length >= 48 && !_seen.containsKey(uri.origin)) return;
+        _seen[uri.origin] = (DateTime.now(),(name:title,origin:uri));
+        changed();
+      } catch (_) { return; }
+    },onError:(Object _) {});
+    _beacon = Timer.periodic(const Duration(seconds:4),(_) => _announce());
+  }
+
+  void _announce() {
+    final before = _seen.length;
+    _seen.removeWhere((_,v) => DateTime.now().difference(v.$1).inSeconds > 20);
+    if (before != _seen.length) changed();
+    final server = _server;
+    if (server == null) return;
+    try {
+      _discoverySocket?.send(utf8.encode(jsonEncode({
+        'type':_discovery,'id':_identity,'name':name,'ip':server.address.address,
+        'port':server.port,'platform':Platform.operatingSystem,'version':'6.3.0',
+      })),InternetAddress('255.255.255.255'),_udp);
+    } on SocketException { /* Local network permissions differ by host. */ }
+  }
+
+  bool _matches(String? value) {
+    if (value == null || value.length != 6 || code.length != 6) return false;
+    int result = 0;
+    for (int i=0;i<6;i++) { result |= value.codeUnitAt(i) ^ code.codeUnitAt(i); }
+    return result == 0;
+  }
+
+  static Future<Json> _json(Stream<List<int>> stream) async {
+    final body = BytesBuilder(copy:false);
+    await for (final b in stream.timeout(const Duration(seconds:12))) {
+      if (body.length + b.length > _limit) throw const FormatException('资料超出 32 MB');
+      body.add(b);
+    }
+    final obj = jsonDecode(utf8.decode(body.takeBytes()));
+    if (obj is! Json) throw const FormatException('资料格式有误');
+    return obj;
+  }
+
+  Future<void> _serve(HttpRequest request,int ticket) async {
+    final response = request.response;
+    void reply(int status,[Object value = false]) {
+      response.statusCode = status;
+      response.headers.contentType = ContentType.json;
+      response.headers.set('Cache-Control','no-store');
+      response.write(jsonEncode({'code':status,'data':value,'msg':status == 200 ? 'ok' : 'not accepted'}));
+    }
+    final peer = request.connectionInfo?.remoteAddress;
+    bool reserved = false;
+    try {
+      if (ticket != _generation || peer == null || !private(peer) || request.headers['origin'] != null) {
+        reply(403);
+      } else if (request.uri.path == _status && request.method == 'GET') {
+        reply(200,{'id':_identity,'name':name,'platform':Platform.operatingSystem,'version':'6.3.0',
+          'ip':_server!.address.address,'port':_server!.port,'syncParts':DataPart.values.map((p) => p.name).toList()});
+      } else if (request.uri.path != _settings || !{'GET','POST'}.contains(request.method)) {
+        reply(404);
+      } else if (_busy) {
+        reply(409);
+      } else if (!_matches(request.headers.value(_pair))) {
+        if (++_invalid >= 5) rotate();
+        reply(403);
+      } else {
+        reserved = _busy = true;
+        rotate();
+        if (request.method == 'GET') {
+          final outgoing = await onSend(peer.address);
+          if (ticket != _generation || outgoing == null) {
+            reply(403);
+          } else {
+            reply(200,outgoing.data);
+          }
+        } else {
+          final packet = await _json(request);
+          final data = packet['settings'],keys = packet['sections'];
+          if (ticket != _generation || packet['type'] != _kind || data is! Json ||
+              keys != null && (keys is! List || keys.length > 128 || keys.any((k) => k is! String))) {
+            reply(400);
+          } else {
+            final selected = <String,Object?>{
+              for (final row in data.entries)
+                if ((keys == null || DeviceData._meta.contains(row.key) || (keys as List).contains(row.key)) &&
+                    !DeviceData.forbidden.contains(row.key)) row.key:row.value,
+            };
+            final ok = await onReceive(peer.address,DeviceData(selected));
+            reply(ok && ticket == _generation ? 200 : 403,ok);
+          }
+        }
+      }
+    } catch (_) {
+      try { reply(400); } catch (_) {}
+    } finally {
+      if (reserved && ticket == _generation) _busy = false;
+      try { await response.close(); } catch (_) {}
+    }
+  }
+
+  Future<Json> _call(Uri endpoint,String route,{String? pin,Json? document}) async {
+    final parsed = endpoint;
+    final ip = InternetAddress.tryParse(endpoint.host);
+    if (ip == null || !private(ip) || endpoint.userInfo.isNotEmpty || endpoint.scheme != 'http' ||
+        endpoint.hasQuery || endpoint.hasFragment || endpoint.port <= 0 || endpoint.port > 65535) throw const FormatException('请核对设备地址');
+    final client = HttpClient()..connectionTimeout = const Duration(seconds:8);
+    _clients.add(client);
+    try {
+      final request = await client.openUrl(document == null ? 'GET' : 'POST',parsed.replace(path:route));
+      request.followRedirects = false;
+      if (pin != null) {
+        if (!RegExp(r'^\d{6}$').hasMatch(pin)) throw const Failure(Problem.malformed,'请输入六位配对码');
+        request.headers.set(_pair,pin);
+      }
+      if (document != null) {
+        final bytes = utf8.encode(jsonEncode(document));
+        if (bytes.length > _limit) throw const Failure(Problem.unavailable,'同步内容超过 32 MB，请减少选择项');
+        request.headers.contentType = ContentType.json;
+        request.contentLength = bytes.length;
+        request.add(bytes);
+      }
+      final res = await request.close().timeout(const Duration(minutes:3));
+      if (res.statusCode == 403) throw const Failure(Problem.login,'配对码已变化或对方取消了本次同步');
+      if (res.statusCode != 200) throw const Failure(Problem.transport,'对方尚未准备好，请在两端打开设备同步');
+      return await _json(res);
+    } on Failure {
+      rethrow;
+    } catch (_) {
+      throw const Failure(Problem.transport,'未能完成传输，请确认局域网权限、设备地址和网络连接');
+    } finally {
+      client.close(force:true);
+      _clients.remove(client);
+    }
+  }
+  final _clients = <HttpClient>{};
+
+  Future<DeviceData> get(Uri endpoint,String pin) async {
+    final response = await _call(endpoint,_settings,pin:pin);
+    final snapshot = response['data'];
+    if (snapshot is! Json) throw const Failure(Problem.malformed,'对方没有返回备份资料');
+    return DeviceData(snapshot);
+  }
+
+  Future<void> send(Uri endpoint,String pin,DeviceData snapshot) async {
+    final epoch = _generation;
+    final remote = (await _call(endpoint,_status))['data'];
+    if (epoch != _generation) throw const Failure(Problem.cancelled,'已取消');
+    if (remote is! Json || remote['syncParts'] is! List) {
+      throw const Failure(Problem.unsupported,'此设备缺少分项合并能力，请使用完整备份文件');
+    }
+    final accepts = remote['syncParts'] as List;
+    if (snapshot.counts.keys.any((v) => !accepts.contains(v.name))) {
+      throw const Failure(Problem.unsupported,'接收方不支持其中部分资料，请调整勾选项');
+    }
+    final reply = await _call(endpoint,_settings,pin:pin,document:{
+      'type':_kind,'version':1,'settings':snapshot.data,'sections':snapshot.sections,
+    });
+    if (reply['data'] != true) throw const Failure(Problem.transport,'对方未确认导入');
+  }
+
+  Future<void> sendLegacyTv(Uri endpoint,DeviceData all) async {
+    final flat = <String,Object?>{};
+    for (final key in ['danmaku','favorite','history']) {
+      final section = all.data[key];
+      if (section is Json) flat.addAll(section);
+    }
+    final reply = await _call(endpoint,'/api/setSettings',document:{'settings':flat});
+    if (reply['data'] != true) throw const Failure(Problem.transport,'电视未确认导入');
+  }
+
+  void stop() {
+    _generation++;
+    _beacon?.cancel();
+    _expiration?.cancel();
+    _discoverySocket?.close();
+    _discoverySocket = null;
+    final old = _server;
+    _server = null;
+    if (old != null) unawaited(old.close(force:true));
+    for (final client in _clients.toList()) { client.close(force:true); }
+    _clients.clear();
+    _busy = false;
+    _invalid = 0;
+    code = '';
+    _seen.clear();
+  }
+}

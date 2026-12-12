@@ -11,6 +11,9 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
+import 'package:mobile_scanner/mobile_scanner.dart' show MobileScanner;
+import 'package:qr/qr.dart' show QrImage, QrCode, QrPayload, QrErrorCorrectLevel;
+import 'package:astra_adapters/local_exchange.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:file_picker/file_picker.dart';
@@ -27,6 +30,7 @@ import 'package:astra_providers/astra_providers.dart';
 
 part 'channel_management.dart';
 part 'cloud.dart';
+part 'device_exchange.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -59,7 +63,7 @@ Future<void> main(List<String> args) async {
         return null;
       },
     );
-    final host = Host(root, store, transport);
+    final host = Host(root, store, transport)..agenda = WatchAgenda(store,catalog);
     bool tv = false;
     if (Platform.isAndroid) {
       try {
@@ -98,7 +102,7 @@ Future<void> main(List<String> args) async {
       }
     }
     final services = Services(
-      agenda: WatchAgenda(store,catalog),
+      agenda: host.agenda,
       backups:host.backups,
       covers: CoverPool(),
       saveInteractions:(String data) async {
@@ -168,6 +172,7 @@ class Host {
   final Directory root;
   final RoomStore store;
   final WebTransport net;
+  late final WatchAgenda agenda;
   late final guide = ChannelGuide(store, net);
   late final vault = SealedStore(store,DeviceCipher(root));
   late final dav = DavProfiles(store,vault);
@@ -508,6 +513,7 @@ class Host {
             '导出资料与设置（JSON）',
             '导出资料与设置（gzip 压缩）',
             'WebDAV 云端备份',
+            '局域网设备同步',
           ].indexed)
             ListTile(
               title: Text(entry.$2),
@@ -518,6 +524,10 @@ class Host {
     );
     if (action == null || !ctx.mounted) return;
     try {
+      if (action == 6) {
+        await Navigator.push(ctx,MaterialPageRoute<void>(builder:(_) => _SyncPage(this)));
+        return;
+      }
       if (action == 5) {
         await Navigator.push(ctx,MaterialPageRoute<void>(builder:(_) => _DavPage(this)));
         return;
@@ -554,7 +564,7 @@ class Host {
     }
   }
 
-  Future<void> preview(BuildContext ctx,TransferPlan plan) async {
+  Future<bool> preview(BuildContext ctx,TransferPlan plan,{bool Function()? valid}) async {
     try {
       final summary =
           '关注 ' +
@@ -584,6 +594,11 @@ class Host {
           scrollable: true,
           content: Column(mainAxisSize:MainAxisSize.min,children:[
             Text(summary + '合并会保留已有资料。替换仅更新平台关注，其他项目继续合并。'),
+            if (!plan.automation.empty)
+              Text('轮播队列 ' + plan.automation.queue.length.toString() + ' 间，新增观看计划默认暂停，候选 ' +
+                plan.automation.plans.length.toString() + ' 项。'),
+            if (plan.automation.tagRules > 0)
+              const Text('标签插播仅导入备份中关联的房间快照，后续标签变动不会自动同步。'),
             if (previous != null && previous.protectedCount + previous.unknown > 0)
               Text('原库保留 ' + previous.protectedCount.toString() + ' 条密文和 ' + previous.unknown.toString() +
                   ' 个未识别配置。新应用需重新登录。'),
@@ -636,11 +651,11 @@ class Host {
           ],
         ),
       );
-      if (replace == null || !ctx.mounted) return;
-      if (!withServers && !withTv && !withInteractions && !withLocalEvents && plan.favorites.isEmpty && plan.history.isEmpty &&
+      if (replace == null || !ctx.mounted || valid?.call() == false) return false;
+      if (plan.automation.empty && !withServers && !withTv && !withInteractions && !withLocalEvents && plan.favorites.isEmpty && plan.history.isEmpty &&
           plan.notes.isEmpty && plan.groups.isEmpty && plan.visits.isEmpty && plan.tags.isEmpty && plan.settings.isEmpty) {
         notice(ctx,'未选择要导入的记录');
-        return;
+        return false;
       }
       if (replace &&
           !await confirm(
@@ -650,14 +665,16 @@ class Host {
                 plan.favorites.length.toString() +
                 ' 个平台关注。本地视频和网络电视不受影响。',
           ))
-        return;
-      if (ctx.mounted)
-        notice(
-          ctx,
-          store.merge(plan, replaceFollows: replace, withLocalEvents:withLocalEvents,withInteractions:withInteractions,withTv:withTv,withServers:withServers) ? '导入完成' : '这份内容已经导入过',
-        );
+        return false;
+      if (!ctx.mounted || valid?.call() == false) return false;
+      final added = store.merge(plan, replaceFollows:replace,withLocalEvents:withLocalEvents,
+        withInteractions:withInteractions,withTv:withTv,withServers:withServers);
+      if (added && plan.automation.plans.isNotEmpty) agenda.reload();
+      notice(ctx,added ? '导入完成' : '这份内容已经导入过');
+      return true;
     } catch (_) {
       if (ctx.mounted) notice(ctx, '操作未完成，请核对文件内容和版本');
+      return false;
     }
   }
 }

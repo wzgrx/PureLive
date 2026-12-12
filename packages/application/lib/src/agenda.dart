@@ -7,15 +7,16 @@ import 'automatic.dart';
 enum AppointmentKind { daily, countdown, live }
 
 final class Appointment {
-  const Appointment(this.room,this.kind,this.value,{this.enabled = true,this.claimed = 0,this.at = 0});
+  const Appointment(this.room,this.kind,this.value,{this.enabled = true,this.claimed = 0,this.at = 0,this.slot = ''});
   final Room room;
   final AppointmentKind kind;
   final int value,claimed,at;
   final bool enabled;
-  String get id => kind.name + '/' + room.id.key;
+  final String slot;
+  String get id => kind.name + '/' + room.id.key + (slot.isEmpty ? '' : '/' + slot);
   Appointment edit({bool? enabled,int? value,int? claimed,int? at}) =>
       Appointment(room,kind,value ?? this.value,enabled:enabled ?? this.enabled,
-        claimed:claimed ?? this.claimed,at:at ?? this.at);
+        claimed:claimed ?? this.claimed,at:at ?? this.at,slot:slot);
 
   DateTime? deadline(DateTime now) => switch (kind) {
     AppointmentKind.daily => DateTime(now.year,now.month,now.day,value ~/ 60,value % 60),
@@ -24,6 +25,7 @@ final class Appointment {
   };
 
   Json get data => {
+    if (slot.isNotEmpty) 'slot':slot,
     'kind':kind.name,'value':value,'enabled':enabled,'claimed':claimed,'at':at,
     'room':{'platform':room.id.source,'roomId':room.id.value,
       'nick':room.name,'title':room.title,if (room.userId.isNotEmpty) 'userId':room.userId},
@@ -38,7 +40,9 @@ final class Appointment {
     try {
       final room = Room.read(raw);
       if (!RoomQueue.eligible(room)) return null;
+      final slot = data['slot'];
       return Appointment(room,kind,value,enabled:data['enabled'] == true,
+        slot:kind != AppointmentKind.live && slot is String && RegExp(r'^[a-f0-9]{32}$').hasMatch(slot) ? slot : '',
         claimed:data['claimed'] is int ? data['claimed'] as int : 0,
         at:data['at'] is int ? data['at'] as int : 0);
     } on FormatException { return null; }
@@ -48,7 +52,9 @@ final class Appointment {
 /// A foreground-only dispatcher. Persisted deadlines survive a restart,
 /// while in-flight network responses are valid only for the same rules.
 class WatchAgenda {
-  WatchAgenda(this.library,this.catalog) {
+  WatchAgenda(this.library,this.catalog) { _load(); }
+
+  void _load() {
     final raw = library.preference('watchAgenda');
     if (raw is List) {
       for (final item in raw.whereType<Json>().take(10000)) {
@@ -57,6 +63,18 @@ class WatchAgenda {
       }
     }
   }
+  void reload() {
+    if (_disposed) return;
+    _change++;
+    _pending.clear();
+    _checked.clear();
+    _offline.clear();
+    _rules.clear();
+    _load();
+    _changes.add(null);
+    _arm();
+  }
+
   final Library library;
   final Catalog catalog;
   bool Function(Room)? _dispatch;

@@ -776,5 +776,44 @@
         "final class DavBackups implements"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.RemoteSync",
+      "category.backupSync",
+      "ui.remote.address",
+      "ui.remote.pair-code",
+      "ui.remote.send-parts",
+      "ui.remote.receive-preview",
+      "ui.remote.allow"
+    ],
+    "note": "同一局域网内手动开启配对，接收有时限。双方先勾选资料，接收后再次确认合并或替换。旧电视整包单独确认。扫码、电视焦点和局域网权限待集中验收。",
+    "links": [
+      [
+        "同步页面",
+        "apps/client/lib/device_exchange.dart",
+        "class _SyncPageState extends"
+      ],
+      [
+        "配对扫码",
+        "apps/client/lib/device_exchange.dart",
+        "class _PairScanState extends"
+      ],
+      [
+        "接收服务",
+        "packages/adapters/lib/local_exchange.dart",
+        "class LocalExchange {"
+      ],
+      [
+        "分项筛选",
+        "packages/adapters/lib/local_exchange.dart",
+        "class DeviceData {"
+      ],
+      [
+        "导入计划",
+        "packages/adapters/lib/room_automation.dart",
+        "final class RoomAutomation {"
+      ]
+    ]
   }
 ]

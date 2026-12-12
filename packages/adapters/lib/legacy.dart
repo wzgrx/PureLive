@@ -15,6 +15,7 @@ final class TransferPlan {
     this.interactions = const [],
     this.television,
     this.previous,
+    this.automation = const RoomAutomation(),
   ]);
   final String signature;
   final List<Room> favorites, history;
@@ -28,6 +29,7 @@ final class TransferPlan {
   final List<InteractionRecord> interactions;
   final TvTransfer? television;
   final PreviousStore? previous;
+  final RoomAutomation automation;
 }
 
 extension Transfer on RoomStore {
@@ -303,7 +305,9 @@ extension Transfer on RoomStore {
         journal.add((key, at));
       }
     }
+    final automation = only ? const RoomAutomation() : RoomAutomation.parse(obj,favorites);
     if (favorites.isEmpty &&
+        automation.empty &&
         history.isEmpty &&
         settings.isEmpty &&
         notes.isEmpty &&
@@ -323,6 +327,9 @@ extension Transfer on RoomStore {
       journal,
       const [],
       interactions,
+      null,
+      null,
+      automation,
     );
   }
 
@@ -356,7 +363,7 @@ extension Transfer on RoomStore {
       List<Object?> rows(String sql) =>
           old.select(sql).map((r) => jsonDecode(r['room'] as String)).toList();
       final handled = {...consumed};
-      final extra = <String, Object?>{};
+      final extra = <String, Object?>{if (tables.contains('meta')) ...RoomAutomation.sections(old)};
       if (tables.contains('follow_areas')) {
         extra['favoriteAreas'] = [
           for (final area in old.select('SELECT area FROM follow_areas ORDER BY position,rowid'))
@@ -499,6 +506,7 @@ extension Transfer on RoomStore {
         plan.interactions,
         television,
         previous,
+        plan.automation,
       );
     } finally {
       old.close();
@@ -548,6 +556,7 @@ extension Transfer on RoomStore {
           "DELETE FROM library WHERE kind='follow' AND identity NOT LIKE 'direct:%' AND identity NOT LIKE 'iptv:%'",
         );
       }
+      plan.automation.merge(this);
       for (final room in plan.favorites.reversed) {
         _save('follow', room, keep: true);
       }
@@ -647,6 +656,7 @@ extension Transfer on RoomStore {
     final areas = settings.remove('savedAreas');
     return jsonEncode({
       ...sections,
+      ...RoomAutomation.exportSections(this),
       'backupVersion': 4,
       'sensitiveDataIncluded': false,
       'settingsIncluded': true,

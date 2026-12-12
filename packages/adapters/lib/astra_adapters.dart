@@ -10,6 +10,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqlite3/sqlite3.dart';
 part 'legacy.dart';
+part 'room_automation.dart';
 part 'dav_remote.dart';
 part 'device_store.dart';
 part 'dav_backups.dart';
