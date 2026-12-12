@@ -84,7 +84,7 @@ class DouyinChat implements LiveChat {
     if (kind == 'WebcastChatMessage') {
       final text = event.text(3);
       if (text.isEmpty || text.length > 4096) return null;
-      return ChatEvent(ChatKind.text,text,author:event.field(2).text(3),
+      return ChatEvent(ChatKind.text,text,author:event.field(2).text(3),senderId:event.field(2).id(1),
           id:message.isEmpty ? '' : 'dy:msg:$message');
     }
     final gift = event.field(15), sender = event.field(7), group = event.id(11);
@@ -104,7 +104,7 @@ class DouyinChat implements LiveChat {
         icon:icon?.scheme == 'https' && ['douyinpic.com','byteimg.com','douyincdn.com','pstatp.com']
             .any((domain) => _atHost(icon!.host,domain)) ? icon : null,
         unitPrice:unit != null && unit >= 0 && unit <= 1000000000 ? unit : null, currency:'抖币');
-    return ChatEvent(ChatKind.gift,'送出 $label × $count',author:sender.text(3),gift:extra,
+    return ChatEvent(ChatKind.gift,'送出 $label × $count',author:sender.text(3),senderId:who,gift:extra,
       id:chain.isNotEmpty ? '$chain:$count' : message.isEmpty ? '' : 'dy:gift:$message');
   }
 

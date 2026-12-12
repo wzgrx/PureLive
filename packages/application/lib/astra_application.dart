@@ -7,6 +7,8 @@ export 'src/mixer.dart';
 export 'src/follows.dart';
 export 'src/recorder.dart';
 export 'src/conversation.dart';
+export 'src/chat_filter.dart';
+export 'src/marks.dart';
 
 final class Catalog {
   Catalog(Iterable<Source> providers, {this.expand}) {

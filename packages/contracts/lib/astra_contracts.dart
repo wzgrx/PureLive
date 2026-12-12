@@ -1,5 +1,8 @@
 library;
 import 'dart:typed_data';
+import 'dart:convert';
+part 'src/preferences.dart';
+part 'src/preference_rules.dart';
 
 typedef Json = Map<String, Object?>;
 
@@ -289,6 +292,33 @@ abstract interface class Decoder {
   Future<void> close();
 }
 
+final class SenderMark {
+  const SenderMark(this.platform,this.id,{this.name = '',this.style = 'accent',this.note = ''});
+  final String platform, id, name, style, note;
+  String get key => '$platform:$id';
+  bool get valid => RegExp(r'^[a-z0-9_.-]{1,48}$').hasMatch(platform) &&
+      RegExp(r'^[a-zA-Z0-9_.@-]{1,128}$').hasMatch(id) &&
+      !['0','null','undefined','-1'].contains(id) &&
+      name.runes.length <= 120 && note.runes.length <= 120;
+  Json get data => {
+    'platform':platform, 'userId':id,'name':name,'style':style,if(note.isNotEmpty) 'note':note,
+  };
+  static Iterable<SenderMark> clean(Object? value) sync* {
+    if (value is! List) return;
+    final seen = <String>{};
+    for (final item in value.whereType<Json>().take(8192)) {
+      final source = item['platform'], id = item['userId'], style = item['style'];
+      if (source is! String || id is! String) continue;
+      final name = item['name'], note = item['note'];
+      final mark = SenderMark(source.trim().toLowerCase(),id.trim(),
+        name:name is String ? name.trim() : '', note:note is String ? note.trim() : '',
+        style:style is String && ['warm','cool','rose'].contains(style) ? style : 'accent');
+      if (mark.valid && seen.add(mark.key)) yield mark;
+      if (seen.length >= 4096) return;
+    }
+  }
+}
+
 enum ChatKind { connected, text, gift, highlight, deletion, system, local }
 
 /// Gift prices are expressed in the integer units reported by the service.
@@ -333,9 +363,16 @@ final class ChatEvent {
     this.badge = '',
     this.amount = 0,
     this.gift,
+    this.senderId = '',
+    this.userLevel,
+    this.fansLevel,
+    this.automated = false,
   });
   final ChatKind kind;
   final GiftDetail? gift;
+  final String senderId;
+  final int? userLevel, fansLevel;
+  final bool automated;
   final String text, author, id, badge;
   final int color, amount;
 }

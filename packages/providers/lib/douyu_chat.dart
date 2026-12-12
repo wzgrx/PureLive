@@ -61,6 +61,14 @@ class DouyuChat implements LiveChat {
               ChatKind.text,
               item['txt']!,
               author: name,
+              senderId:item['uid'] ?? '',
+              userLevel:int.tryParse(item['level'] ?? ''),
+              fansLevel:int.tryParse(item['bl'] ?? ''),
+              automated:item['dms'] == null && item['if'] != '1',
+              color:switch (item['col']) {
+                '1' => 0xff0000, '2' => 0x1e87f0, '3' => 0x7ac84b,
+                '4' => 0xff7f00, '5' => 0x9b39f4, '6' => 0xff69b4, _ => 0xffffff,
+              },
               badge: item['bnn'] ?? '',
               id: item['cid'] ?? '',
             );
@@ -85,6 +93,7 @@ class DouyuChat implements LiveChat {
             inner['txt']!,
             id: signature,
             author: inner['nn'] ?? name,
+            senderId:inner['uid'] ?? '',
             amount: price ~/ 100,
           );
         case 'dgb':
@@ -92,6 +101,7 @@ class DouyuChat implements LiveChat {
           yield ChatEvent(
             ChatKind.gift,
             '送出 ' + gift + ' ×' + (item['gfcnt'] ?? '1'),
+            senderId:item['uid'] ?? '',
             author: name,
           );
       }

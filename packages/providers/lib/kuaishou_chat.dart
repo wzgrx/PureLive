@@ -66,7 +66,7 @@ final class KuaishouChat implements LiveChat {
     // Some mobile feeds provide only localized text. Never derive a price
     // or a gift identity by matching free-form user content.
     return ChatEvent(gift ? ChatKind.gift : ChatKind.text,text,
-      id:key.isEmpty ? '' : 'ks:$type:$key', author:_firstLabel([author['userName'],'快手用户']));
+      senderId:uid,id:key.isEmpty ? '' : 'ks:$type:$key', author:_firstLabel([author['userName'],'快手用户']));
   }
 
   @override

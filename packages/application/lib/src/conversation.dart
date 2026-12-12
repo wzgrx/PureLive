@@ -2,17 +2,24 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'package:astra_contracts/astra_contracts.dart';
+import 'chat_filter.dart';
 
 enum ChatStatus { idle, starting, active, reconnecting, unavailable }
 
 /// Owns a room's chat independently of its rotating media URLs.
 class ChatSession {
-  ChatSession(this.refresh, this.show, {this.capacity = 300, this.flyGifts}) {
+  ChatSession(this.refresh, this.show, {this.capacity = 300, this.flyGifts, this.filter, this.showEvent}) {
     if (capacity < 1) throw ArgumentError.value(capacity);
   }
   final void Function() refresh;
   final void Function(String) show;
   final int capacity;
+  final ChatFilter? filter;
+  final void Function(ChatEvent)? showEvent;
+  void _fly(ChatEvent event) {
+    final rich = showEvent;
+    if (rich == null) { show(event.text); } else { rich(event); }
+  }
   final bool Function()? flyGifts;
   final _seen = <(ChatKind,String)>{};
   final _combos = <String,int>{};
@@ -36,6 +43,7 @@ class ChatSession {
     _buffer.clear();
     _seen.clear();
     _combos.clear();
+    filter?.counts.clear();
     messages.clear();
     highlights.clear();
     connect();
@@ -103,6 +111,11 @@ class ChatSession {
                 if (!_seen.add((e.kind,e.id))) return;
                 if (_seen.length > capacity * 4) _seen.remove(_seen.first);
               }
+              if (filter?.accepts(e) == false) {
+                _attempts = 0;
+                _drain ??= Timer(const Duration(milliseconds: 125),_flush);
+                return;
+              }
               final gift = e.gift;
               if (gift != null && gift.combo.isNotEmpty) {
                 final key = gift.combo;
@@ -128,15 +141,15 @@ class ChatSession {
   void _flush() {
     _drain = null;
     if (_closed) return;
-    final visible = <String>[];
+    final visible = <ChatEvent>[];
     while (_buffer.isNotEmpty) {
       final e = _buffer.removeFirst();
       _retain(e);
       if (e.kind == ChatKind.gift && flyGifts?.call() != true) continue;
-      if (e.kind != ChatKind.system && e.text.length <= 300) visible.add(e.text);
+      if (e.kind != ChatKind.system && e.text.length <= 300) visible.add(e);
     }
-    for (final text in visible.skip(visible.length > 6 ? visible.length - 6 : 0)) {
-      show(text);
+    for (final message in visible.skip(visible.length > 6 ? visible.length - 6 : 0)) {
+      _fly(message);
     }
     refresh();
   }
@@ -150,10 +163,18 @@ class ChatSession {
     messages.add(e);
   }
 
+  void reapply() {
+    if (_closed || filter == null) return;
+    messages.removeWhere((event) => !filter!.existing(event));
+    _buffer.removeWhere((event) => !filter!.existing(event));
+    refresh();
+  }
+
   void local(String text) {
     if (_closed || text.trim().isEmpty) return;
-    _retain(ChatEvent(ChatKind.local, text, author: '我 · 本地'));
-    show(text);
+    final event = ChatEvent(ChatKind.local,text,author:'我 · 本地');
+    _retain(event);
+    _fly(event);
     refresh();
   }
 

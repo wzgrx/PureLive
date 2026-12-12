@@ -56,6 +56,7 @@
                 const event = {
                   id:String(entry.msgId || body.commentId || ''),
                   author:profile.nickname || profile.nick_name || '',
+                  sender:String(profile.user_id || profile.id || ''),
                   badge:club.group_name || club.intimate_name || '', level:club.fans_level,
                   type:body.type
                 };

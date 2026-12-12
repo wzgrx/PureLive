@@ -9,7 +9,14 @@ class _RoomScreen extends StatefulWidget {
 }
 
 class _Playing extends State<_RoomScreen> {
-  final input = StreamController<String>.broadcast();
+  final input = StreamController<(ChatEvent,Color?)>.broadcast();
+  late final _marks = SenderMarks(widget.s.library);
+  SenderMark? _mark(ChatEvent event) => _marks.find(room.id.source,event.senderId);
+  void _refreshMarks() {
+    if (!mounted) return;
+    _marks.reload();
+    revision.value++;
+  }
 
   late final session = WatchSession(
     widget.s.catalog,
@@ -151,6 +158,7 @@ class _Playing extends State<_RoomScreen> {
   final timeline = GlobalKey<_TimelineControlsState>();
   bool full = false, locked = false, controls = true, leaving = false;
   late bool chat = widget.s.library.preference('localOverlay') != false;
+  late bool showNames = widget.s.library.preference('showChatNames') != false;
   late bool showGifts = widget.s.library.preference('showChatGifts') != false;
   late bool flyGifts = widget.s.library.preference('danmakuShowGifts') == true;
   late bool valuable = widget.s.library.preference('chatGiftsAboveTier') == true;
@@ -492,6 +500,25 @@ class _Playing extends State<_RoomScreen> {
                     style: Theme.of(ctx).textTheme.titleLarge,
                   ),
                   if (local) ...[
+                    ListTile(
+                      title: const Text('屏蔽管理'),
+                      leading: const Icon(Icons.shield_outlined),
+                      trailing: const Icon(Icons.chevron_right),
+                      subtitle: Text('本场已屏蔽 ' + (conversation.filter?.blocked ?? 0).toString() + ' 条'),
+                      onTap:() {
+                        Navigator.of(ctx).pop();
+                        Navigator.of(context).push(MaterialPageRoute<void>(builder:(_) =>
+                          _Shield(widget.s.library,session:conversation,onChange:_refreshMarks)));
+                      },
+                    ),
+                    SwitchListTile(
+                      title: const Text('在聊天列表显示昵称'),
+                      value: showNames,
+                      onChanged: (value) {
+                        update(() => showNames = value);
+                        widget.s.library.setPreference('showChatNames',value);
+                      },
+                    ),
                     SwitchListTile(
                       title: const Text('在聊天列表显示礼物'),
                       value: showGifts,
@@ -935,9 +962,16 @@ class _Playing extends State<_RoomScreen> {
       if (mounted) revision.value++;
     },
     (value) {
-      if (chat) input.add(value);
+      if (chat) input.add((ChatEvent(ChatKind.local,value),null));
+    },
+    showEvent:(event) {
+      if (!chat || !mounted) return;
+      final mark = _mark(event);
+      final color = mark == null ? null : _markColor(mark.style,Theme.of(context).colorScheme);
+      input.add((event,color));
     },
     flyGifts: () => flyGifts,
+    filter: ChatFilter(widget.s.library),
   );
   final revision = ValueNotifier(0);
   bool special = false;
@@ -964,6 +998,52 @@ class _Playing extends State<_RoomScreen> {
   Widget panel() => room.id.source == 'iptv'
       ? _ProgrammeList(widget.s.guide, room)
       : _chatPanel();
+
+  Future<void> _moderate(ChatEvent event) async {
+    final author = event.author.trim();
+    final validName = author.isNotEmpty && !ChatFilter.masked(author) && author != '快手用户';
+    final mark = SenderMark(room.id.source,event.senderId,name:validName ? author : '');
+    final action = await showModalBottomSheet<String>(context:context,useSafeArea:true,showDragHandle:true,
+      builder:(ctx) => ListView(shrinkWrap:true,children:[
+        ListTile(title:Text(event.text,maxLines:3,overflow:TextOverflow.ellipsis),
+          subtitle:showNames && validName ? Text(author) : null),
+        if (mark.valid)
+          ListTile(leading:const Icon(Icons.star_outline),title:Text(_mark(event) == null ? '标记用户' : '管理标记'),
+            onTap:() => Navigator.pop(ctx,'mark')),
+        ListTile(leading:const Icon(Icons.copy),title:const Text('复制内容'),
+          onTap:() => Navigator.pop(ctx,'copy')),
+        ListTile(leading:const Icon(Icons.filter_alt_outlined),title:const Text('屏蔽关键词'),
+          onTap:() => Navigator.pop(ctx,'shieldList')),
+        if (validName)
+          ListTile(leading:const Icon(Icons.person_off_outlined),title:const Text('屏蔽这个昵称'),
+            subtitle:const Text('所有平台中相同昵称的消息都会被过滤'),
+            onTap:() => Navigator.pop(ctx,'blockedDanmakuUsers')),
+      ]));
+    if (action == null || !mounted) return;
+    if (action == 'mark') {
+      await _changeMark(context,_marks,mark);
+      _refreshMarks();
+      return;
+    }
+    if (action == 'copy') {
+      await Clipboard.setData(ClipboardData(text:event.text));
+      if (mounted) notice(context,'已复制消息');
+      return;
+    }
+    final value = action == 'shieldList'
+        ? await ask(context,'屏蔽关键词','输入需要屏蔽的片段',initial:event.text) : author;
+    if (value == null || value.isEmpty || !mounted) return;
+    if (value.length > 500) { notice(context,'关键词过长，请选择一段文字'); return; }
+    if (value.startsWith('/') && value.endsWith('/') && ChatFilter.pattern(value) == null) {
+      notice(context,'该表达式暂不支持'); return;
+    }
+    final saved = ChatFilter.list(widget.s.library,action);
+    if (saved.any((s) => s.toLowerCase() == value.toLowerCase())) return;
+    widget.s.library.setPreference(action,[...saved,value]);
+    conversation.filter?.reload();
+    conversation.reapply();
+    notice(context,'已添加屏蔽规则');
+  }
 
   Widget _chatPanel() => ValueListenableBuilder(
     valueListenable: revision,
@@ -1061,8 +1141,13 @@ class _Playing extends State<_RoomScreen> {
                       final e = entries[entries.length - i - 1];
                       final feature = e.kind == ChatKind.highlight;
                       final image = e.gift?.icon;
+                      final mark = _mark(e);
+                      final highlight = mark == null ? null : _markColor(mark.style,c);
                       final price = e.gift?.displayValue(asYuan:showYuan) ?? '';
-                      return Container(
+                      return InkWell(
+                        onLongPress:e.kind == ChatKind.text || e.kind == ChatKind.gift ? () => _moderate(e) : null,
+                        onSecondaryTap:e.kind == ChatKind.text || e.kind == ChatKind.gift ? () => _moderate(e) : null,
+                        child:Container(
                         decoration: feature
                             ? BoxDecoration(
                                 color: c.tertiaryContainer,
@@ -1088,12 +1173,18 @@ class _Playing extends State<_RoomScreen> {
                                             errorBuilder: (_, _, _) => Icon(Icons.card_giftcard_outlined,size:17,color:c.tertiary)),
                                   ),
                                 ),
-                              if (e.badge.isNotEmpty)
+                              if (mark != null)
+                                TextSpan(text:mark.note.isEmpty ? '★ ' : '★ ' + mark.note + '  ',
+                                    style:TextStyle(color:highlight,fontWeight:FontWeight.w700)),
+                              if (showNames && (e.userLevel ?? 0) > 0)
+                                TextSpan(text:'Lv.' + e.userLevel.toString() + ' ',
+                                    style:TextStyle(color:c.primary,fontWeight:FontWeight.w600,fontSize:12)),
+                              if (showNames && e.badge.isNotEmpty)
                                 TextSpan(
-                                  text: '[' + e.badge + '] ',
+                                  text: '[' + e.badge + ((e.fansLevel ?? 0) > 0 ? ' ' + e.fansLevel.toString() : '') + '] ',
                                   style: TextStyle(color: c.tertiary),
                                 ),
-                              if (e.author.isNotEmpty)
+                              if (showNames && e.author.isNotEmpty)
                                 TextSpan(
                                   text: e.author + '  ',
                                   style: TextStyle(
@@ -1118,7 +1209,7 @@ class _Playing extends State<_RoomScreen> {
                                       ? c.onTertiaryContainer
                                       : e.kind == ChatKind.gift
                                       ? c.tertiary
-                                      : c.onSurface,
+                                      : highlight ?? c.onSurface,
                                 ),
                               ),
                               if (price.isNotEmpty)
@@ -1130,7 +1221,7 @@ class _Playing extends State<_RoomScreen> {
                           ),
                           style: const TextStyle(height: 1.5),
                         ),
-                      );
+                      ));
                     },
                   ),
           ),

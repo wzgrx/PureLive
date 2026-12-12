@@ -25,6 +25,7 @@ final class TransferPlan {
 extension Transfer on RoomStore {
   // No cookies, secrets, request headers, arbitrary file names or authenticated URLs.
   static const _publicKeys = {
+    'clipLimitMB',
     'language',
     'preferredVideoCodec',
     'videoFitIndex',
@@ -56,33 +57,11 @@ extension Transfer on RoomStore {
     'remuxMP4',
   };
   static Json _preferences(Json settings) {
-    final result = <String, Object?>{};
-    final lang = settings['language'] ?? settings['languageName'];
-    if (lang is String && lang.isNotEmpty) result['language'] = lang;
-    final old = settings['preferH264']?.toString().toLowerCase();
-    final codec = settings['preferredVideoCodec'];
-    if (codec is String && codec.isNotEmpty) {
-      result['preferredVideoCodec'] = codec;
-    } else if (old == 'true' || old == 'false') {
-      result['preferredVideoCodec'] = old == 'true' ? 'h264' : 'auto';
-    }
-    if (settings.containsKey('videoFitIndex')) {
-      final value = int.tryParse(settings['videoFitIndex'].toString());
-      result['videoFitIndex'] = value != null && value >= 0 && value < 6
-          ? value
-          : 0;
-    }
-    final page =
-        settings['page_size_options_raw'] ?? settings['pageSizeOptions'];
-    if (page != null) {
-      final values = (page is List ? page : page.toString().split(','))
-          .map((e) => int.tryParse(e.toString().trim()))
-          .whereType<int>()
-          .where((i) => i > 0)
-          .toSet();
-      if (values.isNotEmpty) result['page_size_options_raw'] = values.join(',');
-    }
+    final result = PortablePreferences.accept(settings);
     for (final k in _publicKeys.difference({
+      'clipLimitMB',
+      'savedAreas',
+      'areaSource',
       'language',
       'preferredVideoCodec',
       'videoFitIndex',
@@ -97,24 +76,43 @@ extension Transfer on RoomStore {
     if (areaSource is String && RegExp(r'^[a-z0-9_.-]{1,48}$').hasMatch(areaSource)) {
       result['areaSource'] = areaSource;
     }
-    final areas = settings['savedAreas'];
-    if (areas is List) {
-      final entries = <Json>[];
-      for (final row in areas.whereType<Json>().take(2048)) {
-        final site = row['source'], code = row['code'], name = row['name'];
-        if (site is String && RegExp(r'^[a-z0-9_.-]{1,48}$').hasMatch(site) &&
-            code is String && RegExp(r'^[\w,.-]{1,96}$').hasMatch(code) &&
-            name is String && name.trim().isNotEmpty && name.length <= 150) {
-          entries.add({'source':site,'code':code,'name':name});
-        }
-      }
-      if (entries.isNotEmpty || areas.isEmpty) result['savedAreas'] = entries;
-    }
-    if (settings['defaultSource'] is String)
-      result['defaultSource'] = settings['defaultSource'];
-    for (final key in ['overlaySize', 'overlaySpeed'])
-      if (settings[key] is num) result[key] = settings[key];
+    final saved = settings['savedAreas'];
+    if (saved is List) result['savedAreas'] = _areas(saved);
+    final size = settings['clipLimitMB'];
+    if (size is int && size >= 0 && size <= 65536) result['clipLimitMB'] = size;
     return result;
+  }
+
+  static List<Json> _areas(List records) {
+    final areas = <String,Json>{};
+    for (final row in records.whereType<Json>().take(2048)) {
+      final source = row['platform'] ?? row['source'];
+      final site = source is String ? source.trim().toLowerCase() : '';
+      final code = (row['areaId'] ?? row['code'] ?? '').toString().trim();
+      final name = (row['areaName'] ?? row['name'] ?? '').toString().trim();
+      final parent = (row['typeName'] ?? '').toString().trim();
+      final type = (row['areaType'] ?? '').toString().trim();
+      if (!RegExp(r'^[a-z0-9_.-]{1,48}$').hasMatch(site) ||
+          !RegExp(r'^[\w,.-]{1,96}$').hasMatch(code) ||
+          name.isEmpty || name.length > 150 ||
+          !RegExp(r'^[\w,.-]{0,96}$').hasMatch(type)) continue;
+      final namespace = ['missevan','tiktok'].contains(site) ? type.toLowerCase() : '';
+      final label = parent.isEmpty || parent.length + name.length > 147 ? name : parent + ' · ' + name;
+      areas.putIfAbsent('$site:$namespace:$code', () => {
+        'source':site,'code':code,'name':label,if(type.isNotEmpty) 'areaType':type,
+      });
+    }
+    return areas.values.toList();
+  }
+
+  static List<String> _rules(List raw) {
+    final ordered = <String,String>{};
+    for (final item in raw.whereType<String>().take(10000)) {
+      final text = item.trim();
+      if (text.isEmpty || text.length > 500 || text.contains('\u0000')) continue;
+      ordered.putIfAbsent(text.toLowerCase(),() => text);
+    }
+    return ordered.values.toList();
   }
 
   TransferPlan previewBytes(Uint8List input) {
@@ -136,6 +134,7 @@ extension Transfer on RoomStore {
       name: r.name,
       title: r.title,
       group: r.group,
+      areaId:r.areaId,
       status: r.status,
       userId: r.userId,
       started: r.started,
@@ -152,6 +151,8 @@ extension Transfer on RoomStore {
     'roomId': r.id.value,
     'nick': r.name,
     'title': r.title,
+    if (r.group.isNotEmpty) 'area':r.group,
+    if (r.areaId.isNotEmpty) 'areaId':r.areaId,
     if (r.userId.isNotEmpty) 'userId': r.userId,
   };
   TransferPlan previewBackup(String raw) {
@@ -187,6 +188,18 @@ extension Transfer on RoomStore {
             ...obj,
             for (final e in obj.values.whereType<Json>()) ...e,
           });
+    final favorite = obj['favorite'] is Json ? obj['favorite'] as Json : obj;
+    final areas = favorite['favoriteAreas'];
+    if (areas is List) {
+      final cleaned = _areas(areas);
+      if (cleaned.isNotEmpty || areas.isEmpty) settings['savedAreas'] = cleaned;
+    }
+    if (!only) {
+      for (final field in ['shieldList','blockedDanmakuUsers']) {
+        final raw = favorite[field];
+        if (raw is List) settings[field] = _rules(raw);
+      }
+    }
     final notes = <(Room, String, int)>[];
     final groups = <List<Room>>[];
     final labels = <String, List<String>>{};
@@ -205,6 +218,10 @@ extension Transfer on RoomStore {
         return rows.cast<Json>();
       }
 
+      if (obj['markedChatUsers'] != null) {
+        final rows = items('markedChatUsers');
+        settings['markedChatUsers'] = [for (final m in SenderMark.clean(rows)) m.data];
+      }
       for (final entry in items('roomNotes')) {
         final payload = entry['room'];
         final text = entry['text'], time = entry['at'];
@@ -307,6 +324,19 @@ extension Transfer on RoomStore {
           old.select(sql).map((r) => jsonDecode(r['room'] as String)).toList();
       final handled = {...consumed};
       final extra = <String, Object?>{};
+      if (tables.contains('follow_areas')) {
+        extra['favoriteAreas'] = [
+          for (final area in old.select('SELECT area FROM follow_areas ORDER BY position,rowid'))
+            jsonDecode(area['area'] as String),
+        ];
+        handled.add('follow_areas');
+      }
+      if (tables.contains('block_rules')) {
+        final blocked = _index(old.select('SELECT kind,value FROM block_rules ORDER BY position,rowid'),'kind','value');
+        if (blocked.containsKey('keyword')) extra['shieldList'] = blocked['keyword'];
+        if (blocked.containsKey('user')) extra['blockedDanmakuUsers'] = blocked['user'];
+        if (blocked.keys.every((v) => ['keyword','user'].contains(v))) handled.add('block_rules');
+      }
       if (tables.containsAll({'tags', 'room_tags'})) {
         extra['tags'] = {
           'tags': [
@@ -322,6 +352,16 @@ extension Transfer on RoomStore {
           ),
         };
         handled.addAll(['tags', 'room_tags']);
+      }
+      if (tables.contains('marked_chat_users')) {
+        extra['markedChatUsers'] = {
+          'version':1,
+          'items':[
+            for (final m in old.select('SELECT platform,user_id,name,style FROM marked_chat_users ORDER BY platform,user_id'))
+              {'platform':m['platform'],'userId':m['user_id'],'name':m['name'],'style':m['style']},
+          ],
+        };
+        handled.add('marked_chat_users');
       }
       if (tables.contains('room_notes')) {
         extra['roomNotes'] = {
@@ -368,7 +408,7 @@ extension Transfer on RoomStore {
               'SELECT key,value FROM settings ORDER BY key',
             ))
               if (_publicKeys.contains(r['key']) ||
-                  ['languageName', 'preferH264'].contains(r['key']))
+                  PortablePreferences.supportedKeys.contains(r['key']))
                 r['key'] as String: jsonDecode(r['value'] as String),
           },
         }),
@@ -422,6 +462,18 @@ extension Transfer on RoomStore {
         _save('history', room, keep: true);
       }
       for (final entry in plan.settings.entries) {
+        if (entry.key == 'markedChatUsers' && entry.value is List) {
+          final old = preference(entry.key);
+          final combined = [...(old is List ? old : const []),...(entry.value as List)];
+          setPreference(entry.key,[for (final mark in SenderMark.clean(combined)) mark.data]);
+          continue;
+        }
+        if (['savedAreas','shieldList','blockedDanmakuUsers'].contains(entry.key) && entry.value is List) {
+          final old = preference(entry.key);
+          final merged = [...(old is List ? old : const []),...(entry.value as List)];
+          setPreference(entry.key,entry.key == 'savedAreas' ? _areas(merged) : _rules(merged));
+          continue;
+        }
         _db.execute('INSERT OR IGNORE INTO preferences VALUES (?,?)', [
           entry.key,
           jsonEncode(entry.value),
@@ -490,18 +542,33 @@ extension Transfer on RoomStore {
         RegExp(r'^[A-Za-z0-9_-]+:[A-Za-z0-9_.@:-]+$').hasMatch(key) &&
         !key.startsWith('direct:') &&
         !key.startsWith('iptv:');
+    final rawSettings = <String,Object?>{};
+    for (final row in _db.select('SELECT name AS key,data FROM preferences')) {
+      final key = row['key'] as String;
+      if (_publicKeys.contains(key) || PortablePreferences.supportedKeys.contains(key)) {
+        rawSettings[key] = jsonDecode(row['data'] as String);
+      }
+    }
+    final settings = _preferences(rawSettings);
+    final sections = PortablePreferences.sections(settings);
+    final areas = settings.remove('savedAreas');
     return jsonEncode({
+      ...sections,
       'backupVersion': 4,
       'sensitiveDataIncluded': false,
       'settingsIncluded': true,
       'favorite': {
+        ...?sections['favorite'],
         'favoriteRooms': favorites.where(_portable).map(_ref).toList(),
+        if (areas is List) 'favoriteAreas': [
+          for (final row in areas.whereType<Json>())
+            {'platform':row['source'],'areaId':row['code'],'areaName':row['name'],'areaType':row['areaType'] ?? ''},
+        ],
+        for (final name in ['shieldList','blockedDanmakuUsers'])
+          if (preference(name) case final List rules) name:_rules(rules),
       },
-      'history': {'historyRooms': history.where(_portable).map(_ref).toList()},
-      'settings': {
-        for (final k in _publicKeys)
-          if (preference(k) != null) k: preference(k),
-      },
+      'history': {...?sections['history'],'historyRooms': history.where(_portable).map(_ref).toList()},
+      'settings': settings,
       'tags': {
         'tags': [
           for (final e in ids.entries)
@@ -532,6 +599,10 @@ extension Transfer on RoomStore {
             if (e.value.length > 1) {'id': e.key, 'rooms': e.value},
         ],
       },
+      'markedChatUsers': {
+        'version':1,
+        'items':[for (final item in SenderMark.clean(preference('markedChatUsers'))) item.data],
+      },
       'astraVisits': {
         'version': 1,
         'items': [
@@ -545,7 +616,18 @@ extension Transfer on RoomStore {
 
   String exportFavorites() {
     final allowed = favorites.where(_portable);
+    final rawSettings = <String,Object?>{};
+    for (final row in _db.select('SELECT name AS key,data FROM preferences')) {
+      final key = row['key'] as String;
+      if (_publicKeys.contains(key) || PortablePreferences.supportedKeys.contains(key)) {
+        rawSettings[key] = jsonDecode(row['data'] as String);
+      }
+    }
+    final settings = _preferences(rawSettings);
+    final sections = PortablePreferences.sections(settings);
+    final areas = settings.remove('savedAreas');
     return jsonEncode({
+      ...sections,
       'backupVersion': 4,
       'backupScope': 'favorites',
       'favorite': {

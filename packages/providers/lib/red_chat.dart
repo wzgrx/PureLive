@@ -20,21 +20,20 @@ class RedChat implements LiveChat {
         final author = _str(event['author']), label = _str(event['badge']);
         if (author.length > 512 || label.length > 128) continue;
         final level = _number(event['level']);
-        final badge = level > 0 && level <= 999 ? '$label $level'.trim() : '';
         final key = _str(event['id']);
         final message = key.isEmpty || key.length > 160 ? '' : 'xhs:$key';
         switch (event['type']) {
           case 'text':
             final text = _str(event['text']);
             if (text.isEmpty || text.length > 8192) continue;
-            yield ChatEvent(ChatKind.text,text,author:author,badge:badge,id:message);
+            yield ChatEvent(ChatKind.text,text,author:author,senderId:_str(event['sender']),badge:label,fansLevel:level > 0 ? level : null,id:message);
           case 'gift_comment' || 'gift_dock_and_effect':
             final name = _str(event['name']);
             if (name.isEmpty || name.length > 512) continue;
             final price = int.tryParse(_str(event['price']));
             final count = max(1,_number(event['count']));
             if (count > 1000000) continue;
-            yield ChatEvent(ChatKind.gift,'送出 $name × $count',author:author,badge:badge,id:message,
+            yield ChatEvent(ChatKind.gift,'送出 $name × $count',author:author,senderId:_str(event['sender']),badge:label,fansLevel:level > 0 ? level : null,id:message,
               gift:GiftDetail(count:count,currency:'平台币',
                 unitPrice:price != null && price >= 0 && price <= 1000000000 ? price : null));
           default:

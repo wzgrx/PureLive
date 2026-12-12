@@ -318,5 +318,85 @@
         "RoomNotes loadFollowNotes()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.SettingsDanmuShield",
+      "ui.chat.blocks",
+      "ui.chat.filter",
+      "ui.chat.keyword"
+    ],
+    "note": "管理关键词、昵称和属性过滤，复杂表达式仅保留原值。设备交互待验。",
+    "links": [
+      [
+        "屏蔽管理",
+        "packages/presentation/lib/src/shield.dart",
+        "class _ShieldState extends"
+      ],
+      [
+        "规则搜索",
+        "packages/presentation/lib/src/shield.dart",
+        "class _BlockedListState extends"
+      ],
+      [
+        "消息过滤",
+        "packages/application/lib/src/chat_filter.dart",
+        "final class ChatFilter {"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.chat.marks",
+      "ui.chat.mark-style",
+      "ui.chat.mark-note",
+      "ui.chat.mark-actions"
+    ],
+    "note": "按来源与用户 ID 标记，列表和飞行弹幕共享，昵称不作身份。",
+    "links": [
+      [
+        "用户标记",
+        "packages/presentation/lib/src/marks.dart",
+        "Future<void> _changeMark("
+      ],
+      [
+        "搜索与管理",
+        "packages/presentation/lib/src/marks.dart",
+        "Future<void> _markedList("
+      ],
+      [
+        "标记存储",
+        "packages/application/lib/src/marks.dart",
+        "class SenderMarks {"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.Backup"
+    ],
+    "note": "普通资料迁移已接入部分历史表，账号与本地敏感字段排除。",
+    "links": [
+      [
+        "迁移预览",
+        "packages/adapters/lib/legacy.dart",
+        "TransferPlan previewLegacy("
+      ],
+      [
+        "普通备份",
+        "packages/adapters/lib/legacy.dart",
+        "String exportProfile()"
+      ],
+      [
+        "类型与范围",
+        "packages/contracts/lib/src/preferences.dart",
+        "final class PreferenceRule {"
+      ],
+      [
+        "旧键目录",
+        "packages/contracts/lib/src/preference_rules.dart",
+        "const preferenceRules ="
+      ]
+    ]
   }
 ]

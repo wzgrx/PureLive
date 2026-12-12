@@ -251,6 +251,9 @@ class BiliChat implements LiveChat {
         ChatKind.text,
         text,
         author: user,
+        senderId:str(part(part(info,2),0)),
+        userLevel:int.tryParse(str(part(part(info,4),0))),
+        fansLevel:int.tryParse(str(part(part(info,3),0))),
         badge: str(part(part(info, 3), 1)),
         color: int.tryParse(str(part(style, 3))) ?? 0xffffff,
       );
@@ -261,6 +264,7 @@ class BiliChat implements LiveChat {
           str(data['message']),
           id: str(data['id']),
           author: nickname(data['user_info']),
+          senderId:str(data['uid']),
           amount: int.tryParse(str(data['price'])) ?? 0,
         );
       }
@@ -276,6 +280,7 @@ class BiliChat implements LiveChat {
             ChatKind.gift,
             '送出 ' + gift + ' ×' + str(data['num'] ?? 1),
             author: nickname(data),
+            senderId:str(data['uid']),
             gift: GiftDetail(
               count:_number(data['num']).clamp(1,1000000),
               currency:data['coin_type'] == 'gold' ? '金瓜子' : '',

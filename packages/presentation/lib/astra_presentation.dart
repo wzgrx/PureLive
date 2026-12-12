@@ -19,6 +19,8 @@ part 'src/television.dart';
 part 'src/room.dart';
 part 'src/directory.dart';
 part 'src/areas.dart';
+part 'src/shield.dart';
+part 'src/marks.dart';
 
 class Services {
   const Services({
@@ -455,6 +457,13 @@ class _ClientState extends State<PureClient> {
           'detectClipboardRooms',
           '返回应用时识别剪贴板直播链接',
           Icons.content_paste_search,
+        ),
+        ListTile(
+          leading:const Icon(Icons.shield_outlined),
+          title:const Text('弹幕屏蔽'),
+          subtitle:const Text('关键词、用户和相似弹幕'),
+          trailing:const Icon(Icons.chevron_right),
+          onTap:() => Navigator.push(ctx,MaterialPageRoute<void>(builder:(_) => _Shield(store))),
         ),
         flag('detailedLines', '显示详细线路信息', Icons.route),
         flag('showElapsed', '关注卡片显示已播时长', Icons.timer_outlined),

@@ -8,7 +8,7 @@ final class _FlightCanvas extends StatefulWidget {
     required this.size,
     required this.speed,
   });
-  final Stream<String> input;
+  final Stream<(ChatEvent,Color?)> input;
   final double size, speed;
   @override
   State<_FlightCanvas> createState() => _FlightCanvasState();
@@ -18,18 +18,22 @@ class _FlightCanvasState extends State<_FlightCanvas>
     with SingleTickerProviderStateMixin {
   final _model = _FlightModel();
   late final ticker = createTicker(_tick);
-  late final StreamSubscription<String> _sub;
+  late final StreamSubscription<(ChatEvent,Color?)> _sub;
   Duration _base = Duration.zero;
   @override
   void initState() {
     super.initState();
     _sub = widget.input.listen((value) {
-      final text = value.replaceAll(RegExp(r'[\r\n]+'), ' ');
+      final (event,mark) = value;
+      final prefix = mark == null ? '' : '★ ';
+      final text = prefix + event.text.replaceAll(RegExp(r'[\r\n]+'), ' ');
       final metric = TextPainter(
         text: TextSpan(
           text: text,
           style: TextStyle(
-            color: Colors.white,
+            color: mark == null ? Color(0xff000000 | (event.color & 0xffffff)) :
+                Color.lerp(mark,Colors.white,.35),
+            backgroundColor: mark == null ? null : Colors.black54,
             fontWeight: FontWeight.w600,
             fontSize: widget.size,
             shadows: const [

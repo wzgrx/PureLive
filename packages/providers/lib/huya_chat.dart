@@ -164,6 +164,7 @@ class HuyaChat implements LiveChat {
         text,
         id: id,
         author: from is Map ? from[2]?.toString() ?? '' : '',
+        senderId: from is Map ? from[0]?.toString() ?? '' : '',
         badge: badge,
         color: color is Map && color[0] is int ? color[0] as int : 0xffffff,
       );

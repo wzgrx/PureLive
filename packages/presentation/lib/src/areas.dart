@@ -50,16 +50,25 @@ class _AreaShelf {
 
   bool contains(_AreaLink item) => read().any((v) => item.key == v.key);
   void change(Iterable<_AreaLink> items, bool follow) {
-    final current = {for (final v in read()) v.key:v};
+    final all = services.library.preference('savedAreas');
+    final current = <String,Json>{};
+    if (all is List) {
+      for (final row in all.whereType<Json>()) {
+        final site = row['source'], id = row['code'];
+        if (site is! String || id is! String) continue;
+        final prefix = ['missevan','tiktok'].contains(site) ? (row['areaType'] ?? '').toString() + ':' : '';
+        current['$site:$prefix$id'] = row;
+      }
+    }
     for (final item in items) {
       if (follow) {
-        current[item.key] = item;
+        current[item.key] = item.data;
       } else {
         current.remove(item.key);
       }
     }
     if (current.length > 2048) throw const Failure(Problem.unavailable,'已达到关注分区上限');
-    services.library.setPreference('savedAreas',current.values.map((v) => v.data).toList());
+    services.library.setPreference('savedAreas',current.values.toList());
   }
 }
 
