@@ -4,15 +4,18 @@ part of 'astra_providers.dart';
 /// instance of each provider for lists, favorites, playback and chat.
 final class SourceRegistry {
   SourceRegistry(Transport web, Sockets sockets, PlaylistRelay relay,
-      DateTime Function(String) readDate, {required List<Room> Function() channels})
+      DateTime Function(String) readDate, {required List<Room> Function() channels,
+      required List<int> Function(Uint8List) unzip})
       : bili = Bilibili(web) {
     final huya = Huya(web);
     final douyu = Douyu(web);
     final twitch = Twitch(web);
+    final ks = Kuaishou(web);
+    final dy = Douyin(web);
     all = List<Source>.unmodifiable([
       ReplayArchive(web),
       bili, douyu, huya,
-      Douyin(web), Kuaishou(web), NeteaseCC(web),
+      dy, ks, NeteaseCC(web),
       twitch, Soop(web), YyLive(web), AcFun(web),
       Picarto(web), TwitCasting(web), MissEvan(web),
       Inke(web), Kilakila(web), Xiaohongshu(web),
@@ -30,6 +33,8 @@ final class SourceRegistry {
       douyu.id: DouyuChat(sockets),
       huya.id: HuyaChat(huya, sockets),
       twitch.id: TwitchChat(sockets),
+      ks.id: KuaishouChat(ks),
+      dy.id: DouyinChat(dy,sockets,unzip),
     });
   }
 

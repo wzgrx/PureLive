@@ -409,6 +409,11 @@ final class _Capture implements CaptureHandle {
                 'type': event.kind.name,
                 'sender': event.author,
                 'text': event.text,
+                if (event.gift case final gift?) ...{
+                  'quantity': gift.count,
+                  if (gift.unitPrice != null) 'priceEach': gift.unitPrice,
+                  if (gift.currency.isNotEmpty) 'unit': gift.currency,
+                },
               }),
             );
           }

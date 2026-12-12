@@ -110,6 +110,8 @@ if not local:
 
 
 
+from client_links import attach
+attach(d.parent.resolve(),trace,inv['plans'])
 data['runtime']=trace.pop('runtime',{})
 if args.probe:
  args.probe.write_text(js(dict(styles=data['styles'],code=data['source'],assets=photos,inventory=inv,profiles=data['catalog']['profiles'])),encoding='utf8')

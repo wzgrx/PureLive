@@ -37,6 +37,7 @@ Future<void> main(List<String> args) async {
     final transport = WebTransport();
     final sources = SourceRegistry(
       transport, WebSockets(), const LocalHls(), HttpDate.parse,
+      unzip: (data) => WebTransport.unpack(data, limit: 4194304),
       channels: () => store.channels(store.preference('playlist') as String? ?? ''),
     );
     final catalog = Catalog(

@@ -1,0 +1,138 @@
+part of 'astra_providers.dart';
+
+/// Read only the selected field numbers. Unknown fixed-width fields can be
+/// skipped, byte ranges remain views and nested messages decode on demand.
+final class _Packet {
+  _Packet(List<int> data, {int limit = 4194304}) {
+    if (data.length > limit) throw const FormatException('消息过大');
+    final source = data is Uint8List ? data : Uint8List.fromList(data);
+    int at = 0, count = 0;
+    int readInt() {
+      int n = 0;
+      for (int offset = 0; offset < 70; offset += 7) {
+        if (at >= source.length) break;
+        final octet = source[at++];
+        if (offset == 63 && octet > 1) break;
+        n |= (octet & 127) << offset;
+        if (octet < 128) return n;
+      }
+      throw const FormatException('消息整数截断');
+    }
+
+    while (at < source.length) {
+      if (++count > 32768) throw const FormatException('消息字段过多');
+      final tag = readInt(), number = tag >>> 3;
+      if (number < 1 || number > 0x1fffffff) throw const FormatException('无效字段编号');
+      switch (tag & 7) {
+        case 0:
+          _numbers[number] = readInt();
+        case 1:
+          at += 8;
+        case 2:
+          final size = readInt();
+          if (size < 0 || size > source.length - at) throw const FormatException('消息长度错误');
+          (_chunks[number] ??= []).add(Uint8List.sublistView(source,at,at + size));
+          at += size;
+        case 5:
+          at += 4;
+        default:
+          throw const FormatException('消息类型不支持');
+      }
+      if (at > source.length) throw const FormatException('消息尾部缺失');
+    }
+  }
+  final _numbers = <int,int>{};
+  final _chunks = <int,List<Uint8List>>{};
+  int? integer(int n) => _numbers[n];
+  Iterable<Uint8List> all(int n) => _chunks[n] ?? const [];
+  Uint8List? bytes(int n) => _chunks[n]?.lastOrNull;
+  String text(int n) => utf8.decode(bytes(n) ?? const <int>[],allowMalformed:true);
+  _Packet field(int n) => _Packet(bytes(n) ?? const <int>[]);
+  String id(int n) {
+    final v = _numbers[n] ?? 0;
+    if (v == 0) return '';
+    return v > 0 ? v.toString() : BigInt.from(v).toUnsigned(64).toString();
+  }
+
+  static Uint8List encode(Map<int,Object> fields) {
+    final result = BytesBuilder(copy:false);
+    void number(int n) {
+      while ((n & ~127) != 0) {
+        result.addByte((n & 127) | 128);
+        n = n >>> 7;
+      }
+      result.addByte(n);
+    }
+    for (final entry in fields.entries) {
+      final field = entry.key << 3, value = entry.value;
+      if (value is int) {
+        number(field);
+        number(value);
+      } else {
+        final bytes = value is String ? utf8.encode(value) : value as List<int>;
+        number(field | 2);
+        number(bytes.length);
+        result.add(bytes);
+      }
+    }
+    return result.takeBytes();
+  }
+}
+
+/// The provider supplies a stream of decoded events and owns the handshake.
+/// Downstream cancellation always releases timers, including during connect.
+Stream<ChatEvent> _byteEvents({
+  required Future<Duplex> Function() connect,
+  required void Function(Duplex) start,
+  required Iterable<ChatEvent> Function(Duplex,List<int>) decode,
+  required Duration silence,
+  required Duration interval,
+  required void Function(Duplex) ping,
+  void Function()? ended,
+  bool connectedOnOpen = false,
+}) {
+  late final StreamController<ChatEvent> out;
+  Duplex? wire;
+  StreamSubscription<List<int>>? listener;
+  Timer? timer;
+  bool stopped = false;
+  Future<void> stop([Object? error]) async {
+    if (stopped) return;
+    stopped = true;
+    timer?.cancel();
+    if (error != null) {
+      ended?.call();
+      out.addError(error is Failure ? error : const Failure(Problem.transport,'消息连接已断开'));
+    }
+    unawaited(out.close());
+    try { await listener?.cancel(); } catch (_) {}
+    try { await wire?.close(); } catch (_) {}
+  }
+  Future<void> begin() async {
+    try {
+      final socket = await connect();
+      if (stopped) { await socket.close(); return; }
+      wire = socket;
+      listener = socket.frames.timeout(silence).listen((data) {
+        if (stopped) return;
+        try {
+          for (final message in decode(socket,data)) {
+            if (stopped) break;
+            out.add(message);
+          }
+        } on FormatException {
+          // Later pushes remain independent of an unreadable batch.
+        } catch (e) { unawaited(stop(e)); }
+      },onDone:() => unawaited(stop(const Failure(Problem.transport,'弹幕已断开'))),
+        onError:(Object e) => unawaited(stop(e)),cancelOnError:true);
+      start(socket);
+      if (connectedOnOpen) out.add(const ChatEvent(ChatKind.connected,'已连接'));
+      timer = Timer.periodic(interval, (_) {
+        try { if (!stopped) ping(socket); } catch (e) { unawaited(stop(e)); }
+      });
+    } catch (e) { await stop(e); }
+  }
+  out = StreamController<ChatEvent>(onListen:() => unawaited(begin()),onCancel:() => stop(),
+      onPause:() => listener?.pause(),onResume:() => listener?.resume());
+  return out.stream;
+}

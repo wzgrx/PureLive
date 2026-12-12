@@ -276,6 +276,11 @@ class BiliChat implements LiveChat {
             ChatKind.gift,
             '送出 ' + gift + ' ×' + str(data['num'] ?? 1),
             author: nickname(data),
+            gift: GiftDetail(
+              count:_number(data['num']).clamp(1,1000000),
+              currency:data['coin_type'] == 'gold' ? '金瓜子' : '',
+              unitPrice:int.tryParse(_str(data['price'])),
+            ),
           );
       }
     }

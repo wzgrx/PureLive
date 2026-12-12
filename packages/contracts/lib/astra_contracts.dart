@@ -265,6 +265,38 @@ abstract interface class Decoder {
 
 enum ChatKind { connected, text, gift, highlight, deletion, system, local }
 
+/// Gift prices are expressed in the integer units reported by the service.
+/// An absent price is unknown, not a free gift. Combo counts are cumulative.
+final class GiftDetail {
+  const GiftDetail({required this.count, this.icon, this.unitPrice, this.currency = '', this.combo = ''});
+  final int count;
+  final Uri? icon;
+  final int? unitPrice;
+  final String currency, combo;
+  int? get total => unitPrice == null ? null : unitPrice! * count;
+  double? get estimatedYuan {
+    final price = total;
+    if (price == null) return null;
+    final units = switch (currency) {
+      '抖币' || 'AC币' => 10,
+      '金瓜子' => 1000,
+      'Bits' => 14,
+      '元' => 1,
+      _ => null,
+    };
+    return units == null ? null : price / units;
+  }
+  String displayValue({required bool asYuan}) {
+    final price = total;
+    if (price == null || currency.isEmpty) return '';
+    final estimate = estimatedYuan;
+    if (asYuan && estimate != null && estimate > 0) {
+      return '约 ¥' + estimate.toStringAsFixed(2);
+    }
+    return '$price $currency';
+  }
+}
+
 final class ChatEvent {
   const ChatEvent(
     this.kind,
@@ -274,8 +306,10 @@ final class ChatEvent {
     this.color = 0xffffff,
     this.badge = '',
     this.amount = 0,
+    this.gift,
   });
   final ChatKind kind;
+  final GiftDetail? gift;
   final String text, author, id, badge;
   final int color, amount;
 }

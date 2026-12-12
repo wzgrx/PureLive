@@ -3,6 +3,40 @@ part of 'astra_providers.dart';
 class Kuaishou extends _DirectorySite {
   Kuaishou(Transport web) : super(web, 'kuaishou', '快手', 'live.kuaishou.com');
   @override
+  Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
+  final _shows = _Broadcasts();
+
+  Future<String> broadcast(RoomId id) async {
+    if (id.source != this.id || !valid(id.value)) throw const Failure(Problem.malformed,'快手房号无效');
+    if (_shows.recent(id) == null) await resolve(stub(id.value));
+    return _shows.recent(id) ?? (throw const Failure(Problem.unavailable,'未取得当前直播场次'));
+  }
+
+  @override
+  Future<List<Room>> search(String text,int page) async {
+    final direct = recognize(text);
+    if (direct != null) return page == 1 ? [direct] : [];
+    final query = Uri.encodeQueryComponent(text);
+    final response = await http.read(
+      Uri.parse('https://$home/live_api/search/author?keyword=$query&page=$page&lssid='),
+      headers:{...headers,'Referer':'https://$home/search?keyword=$query'});
+    final root = _map(jsonDecode(response));
+    final body = _map(root['data']);
+    if (body['list'] is! List && _str(body['result']) != '1') {
+      throw const Failure(Problem.unavailable,'快手未返回主播搜索结果');
+    }
+    final results = <Room>[];
+    for (final item in _rows(body['list'])) {
+      final code = _str(item['id']);
+      if (!valid(code) || _map(item['bannedStatus'])['banned'] == true) continue;
+      final name = _firstLabel([item['name'],code]), avatar = _webUrl(item['avatar']);
+      results.add(Room(RoomId(id,code),name:name,title:name,userId:code,avatar:avatar,cover:avatar,
+        status:switch (item['living']) { true || 1 => Broadcast.live, false || 0 => Broadcast.offline, _ => Broadcast.unknown }));
+    }
+    if (page == 1 && valid(text) && results.isEmpty) results.add(stub(text));
+    return results;
+  }
+  @override
   String? pathId(Uri uri) {
     if (![home, 'live.kuaishou.cn'].contains(uri.host) ||
         uri.pathSegments.firstOrNull != 'u')
@@ -20,21 +54,28 @@ class Kuaishou extends _DirectorySite {
         final packets = group['adaptationSet'];
         for (final set in packets is Json ? [packets] : _rows(packets)) {
           for (final line in _rows(set['representation'])) {
-            if (line['hidden'] == true) continue;
+            if (line['hidden'] == true || line['disabled'] == true) continue;
             ranked.add((_number(line['level'] ?? line['bitrate']), key, line));
           }
         }
       }
     }
-    ranked.sort((a, b) => b.$1.compareTo(a.$1));
-    for (final (_, codec, value) in ranked) {
-      add(
-        lines,
-        value['url'],
-        name: _str(value['name'] ?? value['shortName'] ?? value['qualityType']),
-        codec: codec,
-        label: 'flv',
-      );
+    ranked.sort((a,b) => b.$1.compareTo(a.$1));
+    final names = <String,Set<int>>{};
+    String label(int tier, Json v) => _firstLabel([v['name'],v['shortName'],v['qualityType'],'档位 $tier']);
+    for (final (tier,_,row) in ranked) {
+      if (_webUrl(row['url']) != null) (names[label(tier,row)] ??= <int>{}).add(tier);
+    }
+    for (final (tier, codec, value) in ranked) {
+      final source = _webUrl(value['url']);
+      if (source == null) continue;
+      final hevc = codec == 'hevc' || codec == 'h265' ||
+          codec.isEmpty && RegExp(r'(hevc|h265)',caseSensitive:false).hasMatch(source.path);
+      var name = label(tier,value);
+      if ((names[name]?.length ?? 0) > 1) name += ' · $tier';
+      if (hevc) name += ' · H.265';
+      add(lines, source, name:name, codec:hevc ? 'hevc' : codec,
+        label:source.path.endsWith('.m3u8') ? 'hls' : 'flv');
     }
     return lines;
   }
@@ -65,6 +106,7 @@ class Kuaishou extends _DirectorySite {
           final lines = qualities(item['playUrls']);
           if (lines.isEmpty || _str(item['id']).isEmpty) continue;
           final room = _card(item, user, item, code);
+          _shows.update(room.id,_str(item['id']));
           remember(room, lines);
           result.add(room);
         }
@@ -88,13 +130,18 @@ class Kuaishou extends _DirectorySite {
     final r = list.first;
     if (r['errorType'] != null)
       throw const Failure(Problem.unavailable, '该房间暂不支持访客观看');
-    if (r['isLiving'] == false) throw const Failure(Problem.offline, '主播已下播');
+    if ([false,0,'0','false'].contains(r['isLiving'])) {
+      _shows.clear(room.id);
+      throw const Failure(Problem.offline, '主播已下播');
+    }
+    if (![true,1,'1','true'].contains(r['isLiving'])) throw const Failure(Problem.unavailable,'快手场次状态未知');
     final user = _map(r['author']), streams = _map(r['liveStream']);
     if (user['id'] != null &&
         _str(user['id']).toLowerCase() != room.id.value.toLowerCase())
       throw const Failure(Problem.unavailable, '快手返回的房间不一致');
+    _shows.update(room.id,_str(streams['id']));
     return StreamInfo(
-      _card(r, user, streams, room.id.value),
+      _card(r, user, {...streams,'caption':_firstLabel([streams['caption'],room.title])}, room.id.value),
       qualities(streams['playUrls']),
     );
   }

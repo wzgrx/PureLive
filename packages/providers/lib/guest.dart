@@ -238,14 +238,20 @@ class Douyin extends _DirectorySite {
     return null;
   }
 
-  final _ids = <String, String>{};
+  @override
+  Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
+  final _shows = _Broadcasts();
+  String? _visitor;
+
+  Future<String> broadcast(RoomId room) async {
+    if (room.source != id || !valid(room.value)) throw const Failure(Problem.malformed,'抖音房号无效');
+    if (_shows.recent(room) == null) await resolve(stub(room.value));
+    return _shows.recent(room) ?? (throw const Failure(Problem.unavailable,'未取得抖音场次'));
+  }
   Room card(Json data, String number) {
     final user = _map(data['owner']);
-    final full = _str(data['id_str']);
-    if (valid(full)) {
-      if (_ids.length > 512) _ids.remove(_ids.keys.first);
-      _ids[number] = full;
-    }
+    final full = _str(data['id_str'] ?? data['id']);
+    if (valid(full)) _shows.update(RoomId(id,number), full);
     final name = _str(user['nickname']);
     return Room(
       RoomId(id, number),
@@ -334,7 +340,7 @@ class Douyin extends _DirectorySite {
   @override
   Future<StreamInfo> detail(Room room) async {
     final number = room.id.value;
-    String? long = _ids[number];
+    String? long = _shows.recent(room.id) ?? (number.length >= 17 ? number : null);
     Json info = {};
     if (long == null) {
       final html = await http.read(
@@ -349,6 +355,7 @@ class Douyin extends _DirectorySite {
           fragments.write(packet[1]);
       }
       final text = fragments.isEmpty ? html : fragments.toString();
+      _visitor = RegExp(r'"user_unique_id"\s*:\s*"?(\d{19})"?').firstMatch(text)?[1] ?? _visitor;
       for (final tag in RegExp(r'"roomStore"\s*:\s*\{').allMatches(text)) {
         final store = _map(_jsonAt(text, tag.end - 1));
         final state = _map(store['roomInfo']);
@@ -385,11 +392,14 @@ class Douyin extends _DirectorySite {
       }
     }
     if (info.isEmpty) throw const Failure(Problem.unavailable, '抖音暂未返回直播详情');
-    if (_number(info['status']) == 4)
+    if (_number(info['status']) == 4) {
+      _shows.clear(room.id);
       throw const Failure(Problem.offline, '主播已下播');
+    }
     final returned = _str(_map(info['owner'])['web_rid']);
-    if (valid(returned) && returned != number)
+    if (number.length < 17 && valid(returned) && returned != number)
       throw const Failure(Problem.unavailable, '平台返回的主播与请求不一致');
+    if (long != null && _str(info['id_str']).isEmpty) info = {...info,'id_str':long};
     return StreamInfo(card(info, number), qualities(info));
   }
 }

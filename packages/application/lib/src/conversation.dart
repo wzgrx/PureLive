@@ -7,12 +7,15 @@ enum ChatStatus { idle, starting, active, reconnecting, unavailable }
 
 /// Owns a room's chat independently of its rotating media URLs.
 class ChatSession {
-  ChatSession(this.refresh, this.show, {this.capacity = 300}) {
+  ChatSession(this.refresh, this.show, {this.capacity = 300, this.flyGifts}) {
     if (capacity < 1) throw ArgumentError.value(capacity);
   }
   final void Function() refresh;
   final void Function(String) show;
   final int capacity;
+  final bool Function()? flyGifts;
+  final _seen = <(ChatKind,String)>{};
+  final _combos = <String,int>{};
   final messages = ListQueue<ChatEvent>();
   final highlights = <String, ChatEvent>{};
   final _buffer = ListQueue<ChatEvent>();
@@ -31,6 +34,8 @@ class ChatSession {
     _service = service;
     _attempts = 0;
     _buffer.clear();
+    _seen.clear();
+    _combos.clear();
     messages.clear();
     highlights.clear();
     connect();
@@ -94,6 +99,19 @@ class ChatSession {
                   break;
               }
               if (e.text.isEmpty) return;
+              if (e.id.isNotEmpty && (e.kind == ChatKind.gift || e.kind == ChatKind.text)) {
+                if (!_seen.add((e.kind,e.id))) return;
+                if (_seen.length > capacity * 4) _seen.remove(_seen.first);
+              }
+              final gift = e.gift;
+              if (gift != null && gift.combo.isNotEmpty) {
+                final key = gift.combo;
+                if ((_combos[key] ?? 0) >= gift.count) return;
+                _combos.remove(key);
+                _combos[key] = gift.count;
+                if (_combos.length > capacity) _combos.remove(_combos.keys.first);
+                _buffer.removeWhere((old) => old.gift?.combo == key);
+              }
               _attempts = 0;
               if (_buffer.length >= capacity) _buffer.removeFirst();
               _buffer.add(e);
@@ -110,17 +128,22 @@ class ChatSession {
   void _flush() {
     _drain = null;
     if (_closed) return;
-    final first = _buffer.length - 6;
-    var n = 0;
+    final visible = <String>[];
     while (_buffer.isNotEmpty) {
       final e = _buffer.removeFirst();
       _retain(e);
-      if (n++ >= first && e.text.length <= 300) show(e.text);
+      if (e.kind == ChatKind.gift && flyGifts?.call() != true) continue;
+      if (e.kind != ChatKind.system && e.text.length <= 300) visible.add(e.text);
+    }
+    for (final text in visible.skip(visible.length > 6 ? visible.length - 6 : 0)) {
+      show(text);
     }
     refresh();
   }
 
   void _retain(ChatEvent e) {
+    final combo = e.gift?.combo;
+    if (combo != null && combo.isNotEmpty) messages.removeWhere((old) => old.gift?.combo == combo);
     while (messages.length >= capacity) {
       messages.removeFirst();
     }

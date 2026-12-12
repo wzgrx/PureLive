@@ -122,7 +122,7 @@
 122,https://github.com/wzgrx/PureLive/pull/122,合入,[V03.9] Integrate reviewed draft designs and TV resource handoff in 5.4.26,综合改动,0,0,0,0,2026-10-31T05:19:57Z,待对照
 123,https://github.com/wzgrx/PureLive/issues/123,closed,[需求] 独立直播间，希望增加静音快捷键。多画面模式，希望增加全屏和沉浸模式快捷键。,桌面交互,1,0,0,0,2026-10-31T08:54:22Z,待对照
 124,https://github.com/wzgrx/PureLive/pull/124,合入,[Y01.37] Publish verified 5.4.26 feeds and migration evidence,版本发布与文档,0,0,0,0,2026-10-31T05:20:09Z,历史资料
-125,https://github.com/wzgrx/PureLive/issues/125,closed,[平台] 快手平台打不开,直播平台,1,0,0,0,2026-10-31T08:54:24Z,待对照
+125,https://github.com/wzgrx/PureLive/issues/125,closed,[平台] 快手平台打不开,直播平台,1,0,0,0,2026-10-31T08:54:24Z,直播推荐与单间读取路径分离，独立房间访客兼容待验
 126,https://github.com/wzgrx/PureLive/issues/126,closed,[需求] 关于“局域网遥控”功能的体验反馈和新建议,局域网互联,11,4,0,0,2026-11-02T06:25:14Z,待对照
 127,https://github.com/wzgrx/PureLive/pull/127,合入,"5.4.27: playback shortcuts, room gain, TV focus and Kuaishou recovery",综合改动,0,0,0,0,2026-10-31T08:55:26Z,待对照
 128,https://github.com/wzgrx/PureLive/issues/128,closed,[需求] 关于“时间”等信息内容显示功能的优化建议,播放与小窗,8,4,0,0,2026-11-02T06:44:03Z,待对照
@@ -147,7 +147,7 @@
 147,https://github.com/wzgrx/PureLive/issues/147,closed,[问题] bilibili 弹幕粉丝牌颜色不变,弹幕表现,1,0,0,0,2026-11-02T01:27:18Z,待对照
 148,https://github.com/wzgrx/PureLive/issues/148,closed,[需求] 虎牙支持直播回放,回放与视频,3,0,0,0,2026-11-03T21:03:06Z,虎牙公开回放接入，Linux 列表、播放和返回直播已观察
 149,https://github.com/wzgrx/PureLive/pull/149,合入,Revise README with version updates and features,版本发布与文档,1,0,0,0,2026-11-01T15:07:32Z,历史资料
-150,https://github.com/wzgrx/PureLive/issues/150,closed,[平台] 快手搜不到,直播平台,1,0,0,0,2026-11-02T05:17:57Z,待对照
+150,https://github.com/wzgrx/PureLive/issues/150,closed,[平台] 快手搜不到,直播平台,1,0,0,0,2026-11-02T05:17:57Z,Kuaishou.search 使用主播检索接口，空结果才回退房间号，待验证
 151,https://github.com/wzgrx/PureLive/issues/151,closed,[问题] 直播链接收藏的，再次开播不显示，需要重新搜,关注与资料,1,0,0,0,2026-11-01T06:13:39Z,待对照
 152,https://github.com/wzgrx/PureLive/issues/152,closed,"[需求] 线路菜单标注视频编码与 Raw 线路（如：线路2（H.264, raw））",编码与线路,1,0,0,0,2026-11-02T01:27:23Z,详细线路显示返回的编码和格式，Raw 另行验证
 153,https://github.com/wzgrx/PureLive/issues/153,closed,[平台] bilibili平台直播突然全部不能打开,直播平台,3,1,0,0,2026-11-01T14:45:07Z,待对照
@@ -189,7 +189,7 @@
 189,https://github.com/wzgrx/PureLive/pull/189,合入,[Y01.43] Publish verified 5.6.3 update feeds and release evidence,版本发布与文档,0,0,0,0,2026-11-04T07:58:05Z,历史资料
 190,https://github.com/wzgrx/PureLive/issues/190,closed,[需求] 只是一个小小建议：解析核心 功能调用 UI解耦 ，这几块代码严格隔离,架构和外部能力,1,0,0,0,2026-11-04T08:48:28Z,待对照
 191,https://github.com/wzgrx/PureLive/issues/191,closed,[需求] 斗鱼、bilibili、抖音等平台支持hevc等格式的播放链接,编码与线路,1,0,0,0,2026-11-04T09:14:32Z,待对照
-192,https://github.com/wzgrx/PureLive/issues/192,closed,[问题] 抖音、快手 平台弹幕没有礼物信息,弹幕协议,1,0,0,0,2026-11-05T03:06:14Z,待对照
+192,https://github.com/wzgrx/PureLive/issues/192,closed,[问题] 抖音、快手 平台弹幕没有礼物信息,弹幕协议,1,0,0,0,2026-11-05T03:06:14Z,DouyinChat、KuaishouChat 和 ChatSession 已处理文字、礼物、连击和按平台元数据显示图片及价格。快手无价格图片时保留原文，投递及实机显示待验
 193,https://github.com/wzgrx/PureLive/issues/193,closed,[需求] 增加竖屏弹幕布局,手机与平板导航,1,0,0,0,2026-11-04T20:38:45Z,待对照
 194,https://github.com/wzgrx/PureLive/issues/194,closed,[问题] 安卓端部分情况小窗及应用关闭异常,播放与小窗,1,0,0,0,2026-11-04T20:39:15Z,Android 16 模拟器进入、还原、再次进入、关闭和暂停通过，原机待验
 195,https://github.com/wzgrx/PureLive/issues/195,closed,[需求] soop 平台播放链接多个cdn域名,直播平台,1,0,0,0,2026-11-04T20:39:18Z,待对照
@@ -209,7 +209,7 @@
 209,https://github.com/wzgrx/PureLive/issues/209,closed,[问题] 安卓部分手机首次打开应用后首次进入直播间会闪现消失回到上一级,播放与小窗,1,1,0,0,2026-11-06T18:23:04Z,待对照
 210,https://github.com/wzgrx/PureLive/issues/210,closed,[问题]斗鱼平台弹幕丢失,弹幕协议,3,0,0,0,2026-11-23T02:51:14Z,待对照
 211,https://github.com/wzgrx/PureLive/issues/211,closed,[问题] 更新显示增加了竖屏左下角滚动弹幕实际并未实现没要找到相关设置页面,手机与平板导航,0,0,0,0,2026-11-06T02:14:43Z,待对照
-212,https://github.com/wzgrx/PureLive/issues/212,closed,快手清晰度只有超清,编码与线路,0,0,0,0,2026-11-06T14:23:56Z,待对照
+212,https://github.com/wzgrx/PureLive/issues/212,closed,快手清晰度只有超清,编码与线路,0,0,0,0,2026-11-06T14:23:56Z,Kuaishou.qualities 保留独立编码、同名不同档位，平台实际开放的最高档待验
 213,https://github.com/wzgrx/PureLive/issues/213,closed,绿屏,播放与小窗,2,0,0,0,2026-11-08T10:49:08Z,待对照
 214,https://github.com/wzgrx/PureLive/issues/214,closed,[需求] 多屏连动能否增加默认设置？点击直接使用默认设置，再次点击关闭多屏连动，右键修改设置。,多画面,1,0,0,0,2026-11-08T05:11:07Z,待对照
 215,https://github.com/wzgrx/PureLive/issues/215,closed,Support seeking backward in live streams,播放与小窗,5,0,0,0,2026-12-02T19:16:54Z,待对照

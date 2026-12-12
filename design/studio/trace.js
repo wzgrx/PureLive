@@ -244,9 +244,17 @@ function showOriginal(initial){
   side.append(E('b','traceTitle',plan?'#'+plan.no+'  '+entry.title:entry.title),note(snap),list);
   if(n)list.append(note(n.active?'交付稿已逐图核对':reviewLib.sourceOnly?'交付稿记录 · 本机证据未载入':'记录已过期'),note(n.observation),note(n.decision));
   else list.append(note('尚待逐图对比，以下是可定位的源码。'));
+  const linked=atlas.clientSources?.[snap]||[];
+  if(linked.length){
+   group('应用源码 · 开发中');
+   for(const area of linked){
+    list.append(note(area.note));
+    for(const [label,path,line] of area.locations)location(label,path,line,'应用源码 · 待验收')
+   }
+  }
   group('Astra 6.3 组件');
   if(n?.client.length){
-   list.append(note((n.test?'Flutter '+verification.testedVersion+' 组件测试通过':'测试待更新')+' · 客户端待接入'));
+   list.append(note((n.test?'Flutter '+verification.testedVersion+' 组件测试通过':'测试待更新')+(linked.length?' · 预览组件记录':' · 暂无应用源码定位')));
    for(const [sym,p,line] of n.client)location(sym,p,line,'Astra · '+sym);
    if(n.testLine)location('本图测试参数',verification.matrix,n.testLine,snap);
    location('测试实现',n.spec,1,'Flutter 组件测试');
@@ -424,7 +432,7 @@ function showOriginal(initial){
  function roadmap(){
   const [side,panel]=split(),nav=E('div','traceList'),body=E('div','roadmapText');
   side.append(E('b','traceTitle','项目维护'),note('已接入 astra-6.3-max 开发分支'),nav);
-  panel.append(body);body.append(E('h2','','让每次界面修改都能追溯到代码'),E('p','',(reviewLib.sourceOnly?'交付记录 '+reviewLib.delivery.reviewed:verifiedTotal)+' / '+boards.length+' 张已逐图查看，'+verification.componentCases+' 张有 Flutter 组件测试。当前没有正式客户端接入记录。'));
+  panel.append(body);body.append(E('h2','','让每次界面修改都能追溯到代码'),E('p','',(reviewLib.sourceOnly?'交付记录 '+reviewLib.delivery.reviewed:verifiedTotal)+' / '+boards.length+' 张已逐图查看，'+verification.componentCases+' 张有 Flutter 组件测试。'+Object.keys(atlas.clientSources||{}).length+' 张已关联应用源码。关联数量不计为客户端验收。'));
   if(lib.runtime?.counts)body.append(E('p','','本地预览已采集 '+lib.runtime.counts.all+' 张 Linux 组件运行图和 '+lib.runtime.counts.android+' 张 Android 模拟器系统截图，另有 '+lib.runtime.counts.windows+' 张 Windows 组件运行图。点击画布下的 Flutter 实图可查看原图。'));
   verification.summary.forEach(([heading,description],i)=>{
    const h=E('h3','',heading);body.append(h,E('p','',description));

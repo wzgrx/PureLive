@@ -1,0 +1,260 @@
+[
+  {
+    "screens": [
+      "setting.danmaku_show_gifts",
+      "setting.danmaku_fly_gifts",
+      "setting.danmaku_valuable_gifts",
+      "setting.danmaku_gift_yuan",
+      "route.DanmakuSettings",
+      "setting.danmaku_speed"
+    ],
+    "note": "已在直播间设置面板接入礼物开关、价格单位和弹幕速度。独立设置页与平台验收待补。",
+    "links": [
+      [
+        "礼物显示与过滤",
+        "packages/presentation/lib/src/room.dart",
+        "在聊天列表显示礼物"
+      ],
+      [
+        "弹幕和连击处理",
+        "packages/application/lib/src/conversation.dart",
+        "final gift = e.gift;"
+      ],
+      [
+        "礼物数据",
+        "packages/contracts/lib/astra_contracts.dart",
+        "final class GiftDetail {"
+      ],
+      [
+        "迁移白名单",
+        "packages/adapters/lib/legacy.dart",
+        "'showChatGifts',"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.chat.conversation",
+      "ui.chat.message",
+      "ui.chat.super",
+      "ui.chat.portrait",
+      "detail.giftCombo"
+    ],
+    "note": "已接消息列表、礼物与醒目留言，连击只保留最新计数。全屏动效与各站投递待验。",
+    "links": [
+      [
+        "聊天面板",
+        "packages/presentation/lib/src/room.dart",
+        "Widget _chatPanel()"
+      ],
+      [
+        "房间会话",
+        "packages/application/lib/src/conversation.dart",
+        "class ChatSession {"
+      ],
+      [
+        "抖音礼物",
+        "packages/providers/lib/douyin_chat.dart",
+        "ChatEvent? _decode("
+      ],
+      [
+        "快手消息",
+        "packages/providers/lib/kuaishou_chat.dart",
+        "ChatEvent? _message("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.LivePlay",
+      "ui.room.quality-menu",
+      "detail.qualityTight"
+    ],
+    "note": "共享播放页面、换线及重试逻辑，终端布局和设备表现需单独验收。",
+    "links": [
+      [
+        "房间页",
+        "packages/presentation/lib/src/room.dart",
+        "class _Playing extends"
+      ],
+      [
+        "画质入口",
+        "packages/presentation/lib/src/room.dart",
+        "case RoomAction.quality:"
+      ],
+      [
+        "线路切换",
+        "packages/application/lib/astra_application.dart",
+        "Future<String?> changeVariant("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.Popular",
+      "route.Search"
+    ],
+    "note": "来源浏览、按站搜索、分享文本识别。各来源支持范围独立维护。",
+    "links": [
+      [
+        "来源选择",
+        "packages/presentation/lib/src/directory.dart",
+        "class _BrowserState extends"
+      ],
+      [
+        "解析分享链接",
+        "packages/presentation/lib/src/directory.dart",
+        "Future<void> submit()"
+      ],
+      [
+        "来源装配",
+        "packages/providers/lib/registry.dart",
+        "final class SourceRegistry"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.clipboard_rooms",
+      "ui.room.clipboard-room",
+      "detail.clipboardCancel"
+    ],
+    "note": "前台读取与用户确认，设备渠道待分开验收。",
+    "links": [
+      [
+        "剪贴板与分享入口",
+        "packages/presentation/lib/astra_presentation.dart",
+        "Future<void> checkInput("
+      ],
+      [
+        "链接识别",
+        "packages/application/lib/astra_application.dart",
+        "Future<Room?> locate("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.Multiview"
+    ],
+    "note": "多画面主体、换台和音量控制，焦点与布局需逐端验收。",
+    "links": [
+      [
+        "多画面",
+        "packages/presentation/lib/src/wall.dart",
+        "class _WallState extends"
+      ],
+      [
+        "播放会话",
+        "packages/application/lib/astra_application.dart",
+        "Future<void> enter(Room target)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.ReplayArchives",
+      "route.DouyuVod",
+      "route.HuyaArchives"
+    ],
+    "note": "已接统一回放列表，来源和筛选条件仍需逐项对齐。",
+    "links": [
+      [
+        "回放浏览",
+        "packages/presentation/lib/src/archives.dart",
+        "class _ArchivesState extends"
+      ],
+      [
+        "平台解析",
+        "packages/providers/lib/replay.dart",
+        "class ReplayArchive"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.ArchivePlayer"
+    ],
+    "note": "共享播放器和进度控制，分段续播和预览待补。",
+    "links": [
+      [
+        "进度与倍速",
+        "packages/presentation/lib/src/timeline.dart",
+        "class _TimelineControlsState extends"
+      ],
+      [
+        "直播与回放切换",
+        "packages/presentation/lib/src/room.dart",
+        "bool get seekable"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.RecordPage",
+      "route.Recorder",
+      "route.RecordSettings",
+      "setting.record_danmaku_gifts"
+    ],
+    "note": "已接录制管理、录制任务和可选礼物记录，后台与转封装兼容性待补。",
+    "links": [
+      [
+        "录制面板",
+        "packages/presentation/lib/src/record.dart",
+        "class _RecordAction extends"
+      ],
+      [
+        "任务与文件",
+        "packages/presentation/lib/src/record.dart",
+        "class _RecordsState extends"
+      ],
+      [
+        "任务协调",
+        "packages/application/lib/src/recorder.dart",
+        "class Recorder {"
+      ],
+      [
+        "弹幕记录",
+        "packages/adapters/lib/recordings.dart",
+        "gifts && event.kind == ChatKind.gift"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.Favorite",
+      "route.History"
+    ],
+    "note": "共享资料列表与关注更新，设计稿的各端专属操作和状态待核对。",
+    "links": [
+      [
+        "主导航",
+        "packages/presentation/lib/astra_presentation.dart",
+        "class _ClientState extends"
+      ],
+      [
+        "房间列表",
+        "packages/presentation/lib/src/directory.dart",
+        "class _RoomList extends"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.Iptv"
+    ],
+    "note": "已接本地列表和节目单。专属频道页、遥控器与不同节目源需分别核对。",
+    "links": [
+      [
+        "节目单",
+        "packages/presentation/lib/src/guide.dart",
+        "class _ProgrammeListState extends"
+      ],
+      [
+        "播放列表",
+        "packages/providers/lib/astra_providers.dart",
+        "final class PlaylistSource"
+      ]
+    ]
+  }
+]

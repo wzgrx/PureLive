@@ -151,6 +151,17 @@ class _Playing extends State<_RoomScreen> {
   final timeline = GlobalKey<_TimelineControlsState>();
   bool full = false, locked = false, controls = true, leaving = false;
   late bool chat = widget.s.library.preference('localOverlay') != false;
+  late bool showGifts = widget.s.library.preference('showChatGifts') != false;
+  late bool flyGifts = widget.s.library.preference('danmakuShowGifts') == true;
+  late bool valuable = widget.s.library.preference('chatGiftsAboveTier') == true;
+  late bool showYuan = widget.s.library.preference('giftValueInYuan') == true;
+
+  bool _visibleMessage(ChatEvent event) {
+    if (event.kind != ChatKind.gift) return true;
+    if (!showGifts) return false;
+    final price = event.gift?.estimatedYuan;
+    return !valuable || price == null || price >= 10;
+  }
   double volume = 100;
   bool muted = false;
   late double font = (widget.s.library.preference('overlaySize') as num? ?? 16)
@@ -477,10 +488,46 @@ class _Playing extends State<_RoomScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                 children: [
                   Text(
-                    local ? '本地弹幕' : '播放设置',
+                    local ? '弹幕设置' : '播放设置',
                     style: Theme.of(ctx).textTheme.titleLarge,
                   ),
                   if (local) ...[
+                    SwitchListTile(
+                      title: const Text('在聊天列表显示礼物'),
+                      value: showGifts,
+                      onChanged: (value) {
+                        update(() => showGifts = value);
+                        widget.s.library.setPreference('showChatGifts', value);
+                      },
+                    ),
+                    if (showGifts) ...[
+                      SwitchListTile(
+                        title: const Text('只显示高价值礼物'),
+                        subtitle: const Text('约 10 元起，保留平台未提供价格的礼物'),
+                        value: valuable,
+                        onChanged: (value) {
+                          update(() => valuable = value);
+                          widget.s.library.setPreference('chatGiftsAboveTier', value);
+                        },
+                      ),
+                      SwitchListTile(
+                        title: const Text('用人民币估算礼物价值'),
+                        subtitle: const Text('仅供参考，实际金额以平台为准'),
+                        value: showYuan,
+                        onChanged: (value) {
+                          update(() => showYuan = value);
+                          widget.s.library.setPreference('giftValueInYuan', value);
+                        },
+                      ),
+                    ],
+                    SwitchListTile(
+                      title: const Text('飞行弹幕显示礼物'),
+                      value: flyGifts,
+                      onChanged: (value) {
+                        update(() => flyGifts = value);
+                        widget.s.library.setPreference('danmakuShowGifts', value);
+                      },
+                    ),
                     ListTile(
                       title: const Text('字号'),
                       trailing: Text(font.round().toString()),
@@ -890,6 +937,7 @@ class _Playing extends State<_RoomScreen> {
     (value) {
       if (chat) input.add(value);
     },
+    flyGifts: () => flyGifts,
   );
   final revision = ValueNotifier(0);
   bool special = false;
@@ -925,7 +973,7 @@ class _Playing extends State<_RoomScreen> {
       final highlights = conversation.highlights;
       final entries = special
           ? highlights.values.toList()
-          : conversation.messages.toList();
+          : conversation.messages.where(_visibleMessage).toList();
       final c = Theme.of(context).colorScheme;
       final hint = switch (status) {
         ChatStatus.starting => '正在连接',
@@ -1012,6 +1060,8 @@ class _Playing extends State<_RoomScreen> {
                     itemBuilder: (_, i) {
                       final e = entries[entries.length - i - 1];
                       final feature = e.kind == ChatKind.highlight;
+                      final image = e.gift?.icon;
+                      final price = e.gift?.displayValue(asYuan:showYuan) ?? '';
                       return Container(
                         decoration: feature
                             ? BoxDecoration(
@@ -1026,6 +1076,18 @@ class _Playing extends State<_RoomScreen> {
                         child: Text.rich(
                           TextSpan(
                             children: [
+                              if (e.kind == ChatKind.gift)
+                                WidgetSpan(
+                                  alignment: PlaceholderAlignment.middle,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: image == null
+                                        ? Icon(Icons.card_giftcard_outlined,size:17,color:c.tertiary)
+                                        : Image.network(image.toString(),width:20,height:20,
+                                            cacheWidth:64,excludeFromSemantics:true,
+                                            errorBuilder: (_, _, _) => Icon(Icons.card_giftcard_outlined,size:17,color:c.tertiary)),
+                                  ),
+                                ),
                               if (e.badge.isNotEmpty)
                                 TextSpan(
                                   text: '[' + e.badge + '] ',
@@ -1059,6 +1121,11 @@ class _Playing extends State<_RoomScreen> {
                                       : c.onSurface,
                                 ),
                               ),
+                              if (price.isNotEmpty)
+                                TextSpan(
+                                  text: '  ' + price,
+                                  style: TextStyle(color:c.onSurfaceVariant,fontSize:12),
+                                ),
                             ],
                           ),
                           style: const TextStyle(height: 1.5),

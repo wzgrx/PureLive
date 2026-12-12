@@ -116,6 +116,7 @@ class TwitchChat implements LiveChat {
             final color = int.tryParse((tags['color'] ?? '').replaceFirst('#',''),radix:16);
             final body = content.replaceFirst('\u0001ACTION ','').replaceAll('\u0001','');
             yield ChatEvent(bits > 0 ? ChatKind.gift : ChatKind.text,body,author:author,
+              gift:bits > 0 ? GiftDetail(count:bits,unitPrice:1,currency:'Bits') : null,
               amount:bits, id:tags['id'] ?? '', color:color ?? 0xffffff);
           } else if (event == 'USERNOTICE' && (tags['system-msg'] ?? '').isNotEmpty) {
             yield ChatEvent(ChatKind.system,tags['system-msg']!,id:tags['id'] ?? '');
