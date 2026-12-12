@@ -1,6 +1,8 @@
 package com.mystyle.purelive.astra
 
 import android.app.UiModeManager
+import android.app.PictureInPictureParams
+import android.util.Rational
 import android.app.Activity
 import android.os.Build
 import android.provider.MediaStore
@@ -60,7 +62,9 @@ class MainActivity : FlutterActivity() {
                         check(resolver.update(uri, ready, null, null) == 1)
                         runOnUiThread { result.success("downloads") }
                     } catch (e: Exception) {
-                        created?.let { runCatching { resolver.delete(it, null, null) } }
+                        created?.let {
+                            try { resolver.delete(it, null, null) } catch (_: Exception) { /* best effort */ }
+                        }
                         runOnUiThread { result.error("write", e.javaClass.simpleName, null) }
                     }
                 }.start()
@@ -96,6 +100,44 @@ class MainActivity : FlutterActivity() {
         }.start()
     }
 
+    private var floating: MethodChannel? = null
+    private var autoPip = false
+    private var appeared = false
+
+    private fun enterFloating(): Boolean {
+        if (Build.VERSION.SDK_INT < 26 || isFinishing || isDestroyed ||
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false
+        if (isInPictureInPictureMode) return true
+        return try {
+            val shape = videos?.aspect() ?: Rational(16,9)
+            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(shape).build())
+        } catch (_: RuntimeException) { false }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (autoPip && !isChangingConfigurations) enterFloating()
+    }
+
+    override fun onPictureInPictureModeChanged(inPip: Boolean, config: Configuration) {
+        super.onPictureInPictureModeChanged(inPip, config)
+        if (inPip) appeared = true
+        floating?.invokeMethod("pip", inPip)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Build.VERSION.SDK_INT >= 26 && !isInPictureInPictureMode) appeared = false
+    }
+
+    override fun onStop() {
+        if (appeared && !isChangingConfigurations) {
+            appeared = false
+            floating?.invokeMethod("dismiss", null)
+        }
+        super.onStop()
+    }
+
     private var intake: MethodChannel? = null
     private var ready = false
     private fun sharedText(intent: Intent?): String? {
@@ -116,6 +158,9 @@ class MainActivity : FlutterActivity() {
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
         ready = false
+        floating?.setMethodCallHandler(null)
+        floating = null
+        autoPip = false
         intake?.setMethodCallHandler(null)
         intake = null
         export.dispose()
@@ -127,6 +172,15 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         videos = VideoSessions(applicationContext, engine)
+        floating = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/window").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "auto" -> { autoPip = call.arguments == true; result.success(null) }
+                    "enter" -> result.success(enterFloating())
+                    else -> result.notImplemented()
+                }
+            }
+        }
         intake = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/intake").apply {
             setMethodCallHandler { call, response ->
                 if (call.method != "ready") response.notImplemented()

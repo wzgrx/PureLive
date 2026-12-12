@@ -69,3 +69,9 @@ ASTRA_TEST_MEDIA="$dir/probe.mp4" build/linux/x64/debug/bundle/astra
 ## 直播回放
 
 从首页菜单、电视侧栏或支持平台的直播间标题栏进入。虎牙、斗鱼、哔哩哔哩、CHZZK 可按主播读取公开回放。向下滚动加载，日期和关键词筛选当前已载入的结果。支持倍速、时间条、键盘左右键、前后十秒、横向拖动和继续播放。从房间进入的回放可返回直播。
+
+## 系统窗口和应用图标
+
+Android 手机播放时可用播放器上的画中画按钮。自动进入小窗默认关闭，关闭小窗后默认暂停，设置中可以调整。播放防息屏随会话启停，房间音量单独保存在本机。
+
+五个客户端从 Studio 的 [蓝色电视标识](../../design/studio/brand.svg)生成原生应用图标。安装 Node 26 和 @napi-rs/canvas 0.1.100，在仓库根目录运行 `node design/studio/build_icons.mjs`。生成器会写入 Android、Apple、Windows、Linux 各宿主的图标资源。客户端运行时不需要生成器。

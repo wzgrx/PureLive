@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'device_playback.dart';
+
 import 'guide.dart';
 
 import 'dart:convert';
@@ -105,6 +107,7 @@ Future<void> main(List<String> args) async {
     }
     final services = Services(
       incoming: shares.stream,
+      window: DevicePlayback(),
       catalog: catalog,
       chat: chats,
       recorder: recorder,

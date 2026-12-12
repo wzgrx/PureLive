@@ -21,6 +21,7 @@ part 'src/directory.dart';
 class Services {
   const Services({
     required this.catalog,
+    required this.window,
     this.incoming = const Stream.empty(),
     this.chat = const {},
     required this.library,
@@ -40,6 +41,7 @@ class Services {
     this.television = false,
   });
   final Catalog catalog;
+  final PlaybackWindow window;
   final Stream<String> incoming;
   final Recorder recorder;
   final Future<String?> Function(Uri) exportFile;
@@ -429,6 +431,22 @@ class _ClientState extends State<PureClient> {
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 12),
       children: [
+        flag(
+          'keepOn',
+          '播放时保持屏幕常亮',
+          Icons.brightness_6_outlined,
+          defaultValue: true,
+        ),
+        if (s.window.canFloat) ...[
+          flag('autoPip', '播放中离开应用时进入小窗', Icons.picture_in_picture_alt),
+          flag(
+            'pipPause',
+            '关闭小窗后暂停播放',
+            Icons.pause_circle_outline,
+            defaultValue: true,
+          ),
+          flag('pipChat', '小窗中显示弹幕', Icons.chat_bubble_outline),
+        ],
         flag('useDark', '深色模式', Icons.dark_mode_outlined, defaultValue: true),
         flag('tvMode', '电视模式', Icons.tv, defaultValue: s.television),
         flag(

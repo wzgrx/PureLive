@@ -347,3 +347,17 @@ abstract interface class ArchivePort {
   Future<CapturedFile> remux(CapturedFile file);
   Future<void> remove(CapturedFile file);
 }
+
+enum WindowMode { normal, floating, dismissed }
+
+abstract interface class PlaybackWindow {
+  Stream<WindowMode> get modes;
+  bool get canFloat;
+  void active(
+    Object owner, {
+    required bool on,
+    required bool auto,
+    required bool awake,
+  });
+  Future<bool> enter();
+}

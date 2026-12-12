@@ -18,6 +18,7 @@ class _Playing extends State<_RoomScreen> {
     () {
       if (mounted) {
         setState(() {});
+        _updateWindow();
         scheduleMicrotask(bindChat);
         _armHide();
       }
@@ -26,6 +27,43 @@ class _Playing extends State<_RoomScreen> {
   );
   Room get room => session.room ?? widget.initial;
   Timer? _hide;
+  StreamSubscription<WindowMode>? _windowEvents;
+  bool floating = false;
+  void _updateWindow() {
+    final playing = session.stage == Stage.playing;
+    widget.s.window.active(
+      this,
+      on: playing,
+      awake: widget.s.library.preference('keepOn') != false,
+      auto:
+          widget.s.library.preference('autoPip') == true &&
+          !widget.s.television,
+    );
+  }
+
+  Future<void> _float() async {
+    if (session.stage != Stage.playing) return;
+    final ok = await widget.s.window.enter();
+    if (!ok && mounted) notice(context, '小窗未开启，请检查系统画中画权限');
+  }
+
+  double savedVolume(RoomId id) =>
+      (widget.s.library.preference('volume.' + id.key) as num? ?? 100)
+          .toDouble()
+          .clamp(0, 150);
+  void rememberVolume() =>
+      widget.s.library.setPreference('volume.' + room.id.key, volume);
+  void _windowChanged(WindowMode mode) {
+    if (!mounted) return;
+    setState(() => floating = mode == WindowMode.floating);
+    if (mode == WindowMode.dismissed &&
+        widget.s.library.preference('pipPause') != false &&
+        session.stage == Stage.playing) {
+      session.toggle();
+    }
+    if (mode == WindowMode.normal && !locked) _reveal();
+  }
+
   bool dragging = false;
   final _cinemaFocus = FocusNode(debugLabel: 'Player canvas');
   void _armHide() {
@@ -143,11 +181,15 @@ class _Playing extends State<_RoomScreen> {
           95;
     }
     FocusManager.instance.addListener(_armHide);
+    volume = savedVolume(widget.initial.id);
+    _windowEvents = widget.s.window.modes.listen(_windowChanged);
     session.enter(widget.initial);
   }
 
   @override
   void dispose() {
+    _windowEvents?.cancel();
+    widget.s.window.active(this, on: false, auto: false, awake: false);
     FocusManager.instance.removeListener(_armHide);
     _hide?.cancel();
     _cinemaFocus.dispose();
@@ -233,6 +275,8 @@ class _Playing extends State<_RoomScreen> {
     conversation.close();
     conversation = _newConversation();
     special = false;
+    volume = savedVolume(next.id);
+    controls = true;
     await session.enter(next);
   }
 
@@ -488,6 +532,17 @@ class _Playing extends State<_RoomScreen> {
                           toLive();
                         },
                       ),
+                    if (widget.s.window.canFloat && !widget.s.television)
+                      ListTile(
+                        leading: const Icon(Icons.picture_in_picture_alt),
+                        title: const Text('画中画'),
+                        onTap: session.stage != Stage.playing
+                            ? null
+                            : () {
+                                Navigator.pop(ctx);
+                                _float();
+                              },
+                      ),
                     if (!seekable) _RecordAction(widget.s, session, row: true),
                     ListTile(
                       leading: IconButton(
@@ -508,6 +563,7 @@ class _Playing extends State<_RoomScreen> {
                             muted = false;
                           });
                           await applyVolume();
+                          if (mounted) rememberVolume();
                           if (ctx.mounted) redraw(() {});
                         },
                         child: Text(volume.round().toString() + '%'),
@@ -516,6 +572,7 @@ class _Playing extends State<_RoomScreen> {
                     Slider(
                       value: volume,
                       max: 150,
+                      onChangeEnd: (_) => rememberVolume(),
                       onChanged: (v) {
                         update(() => volume = v);
                         muted = false;
@@ -616,7 +673,8 @@ class _Playing extends State<_RoomScreen> {
                 ],
               ),
             ),
-          if (chat)
+          if (chat &&
+              (!floating || widget.s.library.preference('pipChat') == true))
             KeyedSubtree(
               key: ValueKey(room.id),
               child: _FlightCanvas(
@@ -699,7 +757,7 @@ class _Playing extends State<_RoomScreen> {
                 ),
               ),
             ),
-          if (controls && !locked) ...[
+          if (controls && !locked && !floating) ...[
             Align(
               alignment: Alignment.topCenter,
               child: Row(
@@ -739,6 +797,17 @@ class _Playing extends State<_RoomScreen> {
                       onPressed: () => setState(() => locked = true),
                       icon: const Icon(Icons.lock_open),
                     ),
+                  if (widget.s.window.canFloat &&
+                      !widget.s.television &&
+                      (!cinema || MediaQuery.sizeOf(context).width >= 440))
+                    IconButton(
+                      tooltip: '画中画',
+                      icon: const Icon(
+                        Icons.picture_in_picture_alt,
+                        color: Colors.white,
+                      ),
+                      onPressed: session.stage == Stage.playing ? _float : null,
+                    ),
                   if (liveParent != null)
                     TextButton(
                       onPressed: toLive,
@@ -771,7 +840,8 @@ class _Playing extends State<_RoomScreen> {
                 child: SizedBox(height: 56, child: bar(cinema)),
               ),
           ],
-          if (seekable &&
+          if (!floating &&
+              seekable &&
               player is Timeline &&
               !connecting &&
               session.stage != Stage.failed)
@@ -794,7 +864,7 @@ class _Playing extends State<_RoomScreen> {
                 ),
               ),
             ),
-          if (locked)
+          if (locked && !floating)
             Align(
               alignment: Alignment.centerRight,
               child: IconButton(
@@ -1006,6 +1076,7 @@ class _Playing extends State<_RoomScreen> {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final cinema =
+        floating ||
         full ||
         size.height < 440 ||
         (widget.s.television && widget.s.library.preference('tvMode') != false);

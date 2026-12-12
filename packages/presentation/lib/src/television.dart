@@ -384,6 +384,7 @@ class _TvSettingsState extends State<_TvSettings> {
       case 2:
         return [
           toggle('hardware', '优先硬件解码', true, top: true),
+          toggle('keepOn', '播放时保持屏幕常亮', true),
           toggle('autoRecover', '播放失败时自动恢复', true),
           _TvRow(
             '优先视频编码',

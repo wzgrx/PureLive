@@ -96,3 +96,7 @@ Android 16 隔离模拟器用系统 SEND 文本冷启动客户端，通过未带
 [来源](../packages/providers/lib/replay.dart)、[列表](../packages/presentation/lib/src/archives.dart)和[进度控件](../packages/presentation/lib/src/timeline.dart)对照画布 618、1707、2821、2825。手动检查程序 [archive_probe.dart](../apps/client/tool/archive_probe.dart) 观察到斗鱼、虎牙、哔哩哔哩及 CHZZK 的媒体响应，分别为 1080P60、1080P、720P、1080P 样本。不同房间可见档位和权限会变化。尚未完成 SOOP、弹幕时间轴、分段续播、逐帧预览和所有平台验收。
 
 Linux 原生窗口进虎牙直播，打开十条存档，播放第一条后返回直播。另测本地进度条和 1.5 倍速。Android 手机模拟器在斗鱼直播间进入列表，定位到约 1:05:15，重新安装后继续到 1:05:19。初次返回直播，系统 HTTP 数据源读取响应头出现空指针。改为独立 OkHttp 客户端配合 Media3，复测同房间在缓冲后恢复画面和弹幕。另核对 Windows x64 调试构建。
+
+## 画中画与原生窗口
+
+Android 16 x86_64 独立手机模拟器从斗鱼进入小窗，系统回报 mode=pinned。两次进入和还原合计创建 1 个解码会话，未发生 Activity 重建。点击关闭后 mHoldScreenWindow 为空，重新打开确认暂停。切换初期系统短暂显示应用图标。后续已用 Studio 49 的电视标识替换宿主模板资源。多路防息屏及 Apple 混音仍待真机检查。

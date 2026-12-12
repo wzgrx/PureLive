@@ -11,8 +11,17 @@ class _WallState extends State<_Wall> {
   Services get s => widget.services;
   Library get store => s.library;
   late final mixer = Mixer(s.catalog, store, s.player, () {
-    if (mounted) setState(() {});
+    if (mounted) {
+      setState(() {});
+      updateScreen();
+    }
   }, software: s.software);
+  void updateScreen() => s.window.active(
+    this,
+    on: visible.any((id) => mixer[id]?.stage == Stage.playing),
+    auto: false,
+    awake: store.preference('keepOn') != false,
+  );
   final rooms = <String, Room>{};
   final groups = <String, List<String>>{};
   late ViewingSelection selection;
@@ -69,11 +78,13 @@ class _WallState extends State<_Wall> {
     hide?.cancel();
     rotation?.cancel();
     focus.dispose();
+    s.window.active(this, on: false, auto: false, awake: false);
     unawaited(mixer.dispose());
     super.dispose();
   }
 
   void sync() {
+    updateScreen();
     final audio = selection.sound;
     unawaited(
       mixer.reconcile(visible.map((key) => rooms[key]!), {

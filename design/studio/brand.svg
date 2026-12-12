@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>PureLive</title>
+  <defs>
+    <linearGradient id="screen" x1="0" y1="0" x2="0.85" y2="1">
+      <stop stop-color="#28c7ff"/><stop offset=".52" stop-color="#238fef"/><stop offset="1" stop-color="#285ed7"/>
+    </linearGradient>
+  </defs>
+  <path fill="none" stroke="#26aaf8" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" d="M391 185 512 305 633 185"/>
+  <rect x="126" y="257" width="772" height="603" rx="166" fill="url(#screen)"/>
+  <path fill="#fff" d="M415 422Q415 393 441 409L659 542Q685 558 659 574L441 708Q415 724 415 694Z"/>
+</svg>
