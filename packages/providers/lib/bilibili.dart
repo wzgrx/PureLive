@@ -11,6 +11,7 @@ final class Bilibili implements Source {
   Set<Capability> get capabilities => const {
     Capability.playback,
     Capability.directory,
+    Capability.chat,
     Capability.search,
     Capability.categories,
   };

@@ -4,7 +4,7 @@
 3,https://github.com/wzgrx/PureLive/issues/3,closed,[需求] 反馈,维护记录,1,0,0,0,2026-10-20T09:49:24Z,历史资料
 4,https://github.com/wzgrx/PureLive/issues/4,closed,[需求] 平板可以有玻璃低栏吗，现在只能侧栏,手机与平板导航,2,0,0,0,2026-10-20T18:46:22Z,待对照
 5,https://github.com/wzgrx/PureLive/issues/5,closed,[问题] 平板退出直播播放的全屏时会变成横着的竖屏,手机与平板导航,1,0,0,0,2026-10-20T18:46:06Z,待对照
-6,https://github.com/wzgrx/PureLive/issues/6,closed,[问题] Iptv导入直播源之后无法切换,IPTV 与节目,2,0,0,0,2026-10-21T09:01:58Z,待对照
+6,https://github.com/wzgrx/PureLive/issues/6,closed,[问题] Iptv导入直播源之后无法切换,IPTV 与节目,2,0,0,0,2026-10-21T09:01:58Z,已做双列表切换，原播放列表待验证
 7,https://github.com/wzgrx/PureLive/issues/7,closed,[问题]ipad OS 14.3 巨魔安装后打开闪退。,Apple 宿主,2,1,0,0,2026-10-22T07:23:40Z,待对照
 8,https://github.com/wzgrx/PureLive/issues/8,closed,[问题] Android TV 设置备份功能，无法发送和接受,备份与同步,2,0,0,0,2026-10-22T12:18:45Z,待对照
 9,https://github.com/wzgrx/PureLive/issues/9,closed,[需求] 外观建议，底栏的高度及缩放策略能否优化一下。,手机与平板导航,3,0,0,0,2026-10-22T12:18:50Z,待对照
@@ -47,7 +47,7 @@
 46,https://github.com/wzgrx/PureLive/issues/46,closed,[问题] 菜单栏首位选项焦点框不全,TV 焦点与返回,2,0,0,0,2026-10-25T11:34:01Z,待对照
 47,https://github.com/wzgrx/PureLive/issues/47,closed,[问题] Windows版有时打开后会白屏，无启动logo，也无法进入主页,桌面启动与恢复,19,0,0,0,2026-10-31T05:40:30Z,待对照
 48,https://github.com/wzgrx/PureLive/issues/48,closed,[问题] IPTV播放时，不会显示节目单,IPTV 与节目,4,1,0,0,2026-11-30T20:24:37Z,待对照
-49,https://github.com/wzgrx/PureLive/issues/49,closed,[问题] TV端多平台播放异常：黑屏无声但有弹幕（最初为快手）,电视解码,32,1,0,0,2026-11-02T03:10:17Z,待对照
+49,https://github.com/wzgrx/PureLive/issues/49,closed,[问题] TV端多平台播放异常：黑屏无声但有弹幕（最初为快手）,电视解码,32,1,0,0,2026-11-02T03:10:17Z,模拟器实测播放和换线，原设备待复核
 50,https://github.com/wzgrx/PureLive/pull/50,合入,[Y01.26] 电视焦点与代理导航、IPTV、WebDAV备份（5.4.15）,综合改动,0,0,0,0,2026-10-25T12:10:02Z,待对照
 51,https://github.com/wzgrx/PureLive/pull/51,合入,[J04.2] 应用运行时的定时 WebDAV 备份,备份与同步,1,0,0,0,2026-10-25T12:11:20Z,待对照
 52,https://github.com/wzgrx/PureLive/issues/52,closed,[问题] TV端，设置-自定义网络代理，失去焦点,TV 焦点与返回,2,0,0,0,2026-10-25T11:33:48Z,待对照
@@ -142,7 +142,7 @@
 142,https://github.com/wzgrx/PureLive/issues/142,closed,[问题] TV端，观看记录、网络电视菜单，焦点框有问题,TV 焦点与返回,2,0,0,0,2026-11-02T01:27:09Z,待对照
 143,https://github.com/wzgrx/PureLive/issues/143,closed,[需求] 加个自定义背景呗,壁纸与过渡,2,0,0,0,2026-11-02T01:27:13Z,待对照
 144,https://github.com/wzgrx/PureLive/pull/144,合入,5.6.0：统一修复 TV 导航，交付背景、虎牙回放、独立 HUD 和线路信息,综合改动,0,0,0,0,2026-11-02T01:24:26Z,待对照
-145,https://github.com/wzgrx/PureLive/issues/145,closed,[问题] 斗鱼SC重复,醒目留言,2,0,0,0,2026-11-02T05:17:50Z,待对照
+145,https://github.com/wzgrx/PureLive/issues/145,closed,[问题] 斗鱼SC重复,醒目留言,2,0,0,0,2026-11-02T05:17:50Z,已做同一留言重发与撤回验证，待真实消息核对
 146,https://github.com/wzgrx/PureLive/issues/146,closed,[问题] 虎牙弹幕没有粉丝牌,弹幕表现,1,0,0,0,2026-11-02T01:27:15Z,待对照
 147,https://github.com/wzgrx/PureLive/issues/147,closed,[问题] bilibili 弹幕粉丝牌颜色不变,弹幕表现,1,0,0,0,2026-11-02T01:27:18Z,待对照
 148,https://github.com/wzgrx/PureLive/issues/148,closed,[需求] 虎牙支持直播回放,回放与视频,3,0,0,0,2026-11-03T21:03:06Z,待对照
@@ -263,7 +263,7 @@
 263,https://github.com/wzgrx/PureLive/pull/263,合入,"[V02.93][Y01.49] Fix playback, recording and chat stability for 5.7.2",综合改动,0,0,0,0,2026-11-26T09:06:43Z,待对照
 264,https://github.com/wzgrx/PureLive/pull/264,合入,[Y01.49] Sync 5.7.2 stable feeds and verified delivery records,版本发布与文档,0,0,0,0,2026-11-26T09:06:44Z,历史资料
 265,https://github.com/wzgrx/PureLive/issues/265,closed,[需求] 优先视频编码可以自主选择，不是只能h.264编码优先,编码与线路,1,0,0,0,2026-11-30T20:26:04Z,待对照
-266,https://github.com/wzgrx/PureLive/issues/266,closed,[问题] linux5.7.0及之后版本，直播画面能正常加载但无声音,Linux 媒体,3,0,0,0,2026-11-27T00:02:25Z,待对照
+266,https://github.com/wzgrx/PureLive/issues/266,closed,[问题] linux5.7.0及之后版本，直播画面能正常加载但无声音,Linux 媒体,3,0,0,0,2026-11-27T00:02:25Z,Linux 虚拟显示器有音频输出，扬声器待核对
 267,https://github.com/wzgrx/PureLive/pull/267,合入,[V02.94] Restore Linux audio output after the native-kernel upgrade,Linux 媒体,0,0,0,0,2026-11-26T15:04:25Z,待对照
 268,https://github.com/wzgrx/PureLive/pull/268,合入,[Y01.50] Release 5.7.3 with the verified Linux audio fix,综合改动,0,0,0,0,2026-11-26T16:11:22Z,待对照
 269,https://github.com/wzgrx/PureLive/pull/269,合入,[Y01.50] Sync 5.7.3 audio-fix stable feeds and delivery records,版本发布与文档,0,0,0,0,2026-11-26T16:11:24Z,历史资料
@@ -297,7 +297,7 @@
 297,https://github.com/wzgrx/PureLive/issues/297,closed,[问题] macOS 开启硬解码后仍使用软解，播放直播时发热,Apple 宿主,2,0,0,0,2026-12-02T19:19:52Z,待对照
 298,https://github.com/wzgrx/PureLive/pull/298,合入,feat(area): 直播间分区 ID 与直达分区（同步 feat/area-jump）,热门与分区,0,0,0,0,2026-12-02T07:55:45Z,待对照
 299,https://github.com/wzgrx/PureLive/pull/299,合入,[V02.96] 5.8.0 全量贡献、房间工具与播放稳定性整合,综合改动,0,0,0,0,2026-12-02T07:23:31Z,待对照
-300,https://github.com/wzgrx/PureLive/issues/300,closed,[问题] ubuntu 开启硬解仍旧为软解,Linux 媒体,7,1,0,0,2026-12-10T11:30:33Z,待对照
+300,https://github.com/wzgrx/PureLive/issues/300,closed,[问题] ubuntu 开启硬解仍旧为软解,Linux 媒体,7,1,0,0,2026-12-10T11:30:33Z,当前验证为软件解码，硬件解码待核对
 301,https://github.com/wzgrx/PureLive/pull/301,合入,feat(xiaohongshu): 纯 HTTP 接口、登录态与红moji 表情，优化加载速度,直播平台,0,0,0,0,2026-12-02T07:55:53Z,待对照
 302,https://github.com/wzgrx/PureLive/pull/302,合入,feat(danmaku): 统一粉丝牌样式，小红书观众活动按站内提示处理,弹幕表现,0,0,0,0,2026-12-02T11:23:03Z,待对照
 303,https://github.com/wzgrx/PureLive/pull/303,合入,[V02.96] 完善302并冻结八项贡献的5.8.0交付,综合改动,0,0,0,0,2026-12-02T11:25:01Z,待对照
@@ -316,7 +316,7 @@
 316,https://github.com/wzgrx/PureLive/issues/316,closed,[需求] 直播间播放器可以像B站一样双指发大和缩小视频画面,播放与小窗,2,0,0,0,2026-12-09T19:16:27Z,待对照
 317,https://github.com/wzgrx/PureLive/issues/317,closed,[需求] 播放器添加截图功能,播放与小窗,2,0,0,0,2026-12-09T19:16:21Z,待对照
 318,https://github.com/wzgrx/PureLive/issues/318,closed,[问题] 热门区域等网格列表滚动有点卡顿,热门与分区,6,0,0,0,2026-12-09T19:16:14Z,待对照
-319,https://github.com/wzgrx/PureLive/issues/319,closed,[问题] 斗鱼sc重复,醒目留言,2,0,0,0,2026-12-09T19:16:08Z,待对照
+319,https://github.com/wzgrx/PureLive/issues/319,closed,[问题] 斗鱼sc重复,醒目留言,2,0,0,0,2026-12-09T19:16:08Z,已做同一留言重发与撤回验证，待真实消息核对
 320,https://github.com/wzgrx/PureLive/issues/320,closed,[需求] 直播间页，屏蔽关键词和屏蔽用户 可以像 标记用户那样收起来,弹幕表现,2,0,0,0,2026-12-09T19:16:01Z,待对照
 321,https://github.com/wzgrx/PureLive/issues/321,closed,[需求] 请考虑，在各端软件，同步新增“批量关注”功能,关注与资料,7,2,0,0,2026-12-11T01:25:32Z,待对照
 322,https://github.com/wzgrx/PureLive/pull/322,合入,[V02.105] 5.9.0：多端观看、运行时修复与需求整合,综合改动,1,0,0,0,2026-12-09T19:14:05Z,待对照
@@ -324,7 +324,7 @@
 324,https://github.com/wzgrx/PureLive/issues/324,closed,[需求] 补充建议：“定时打开”、“开播插播”等功能的优化方案,定时与换台,3,1,0,0,2026-12-11T02:18:01Z,待对照
 325,https://github.com/wzgrx/PureLive/issues/325,closed,[需求] 请考虑，在各端软件，同步新增“画中画”功能,播放与小窗,4,2,0,0,2026-12-11T03:32:12Z,待对照
 326,https://github.com/wzgrx/PureLive/issues/326,closed,[需求] 请考虑，在各端软件，同步新增“弹幕自动重连”的多项细节功能,弹幕协议,2,1,0,0,2026-12-11T01:56:07Z,待对照
-327,https://github.com/wzgrx/PureLive/issues/327,closed,[问题] [Bug] Windows：5.8.0 启动失败（room_notes 表已存在）；显示 GPU≠渲染 GPU 时黑屏/崩溃（5.7.3 同现）,桌面启动与恢复,3,0,0,0,2026-12-09T19:15:25Z,待对照
+327,https://github.com/wzgrx/PureLive/issues/327,closed,[问题] [Bug] Windows：5.8.0 启动失败（room_notes 表已存在）；显示 GPU≠渲染 GPU 时黑屏/崩溃（5.7.3 同现）,桌面启动与恢复,3,0,0,0,2026-12-09T19:15:25Z,新库与旧库隔离，尚待完整旧库验证
 328,https://github.com/wzgrx/PureLive/issues/328,closed,[问题] macOS 窗口不能拖动,Apple 宿主,3,0,0,0,2026-12-06T01:46:58Z,待对照
 329,https://github.com/wzgrx/PureLive/issues/329,closed,[需求] 汇总建议：关于多项功能的“排序”、“优先级”功能优化方案,关注与资料,6,3,0,0,2026-12-11T09:01:36Z,待对照
 330,https://github.com/wzgrx/PureLive/pull/330,合入,perf(danmaku): 优化弹幕覆盖层、聊天列表与播放器图层,弹幕表现,1,0,0,0,2026-12-09T19:14:02Z,待对照
@@ -351,7 +351,7 @@
 351,https://github.com/wzgrx/PureLive/issues/351,closed,[需求] 请问能否加个倒计时弹窗,定时与换台,1,0,0,0,2026-12-11T09:46:59Z,待对照
 352,https://github.com/wzgrx/PureLive/issues/352,closed,[需求] 请考虑，在“多画面”功能里，引入“轮播功能”、“自动换台功能”。,多画面,4,3,0,0,2026-12-11T21:01:46Z,待对照
 353,https://github.com/wzgrx/PureLive/issues/353,open,[公告] PureLive v6.0 维护与反馈规范：仅受理 6.0 最新版（带版本号与日志）Bug；新功能请提交 AI 完整 PR,维护记录,0,0,0,0,2026-12-11T09:48:59Z,历史资料
-355,https://github.com/wzgrx/PureLive/issues/355,open,[问题] 当网络卡顿之后，飞行弹幕有些重合，之前版本没有,弹幕表现,0,0,0,0,2026-12-11T12:34:51Z,待对照
-356,https://github.com/wzgrx/PureLive/issues/356,open,[问题] 设置背景图片后，飞行弹幕卡顿; 跳转页面出现镂空现象,壁纸与过渡,0,0,0,0,2026-12-11T12:43:43Z,待对照
-357,https://github.com/wzgrx/PureLive/issues/357,open,[问题] TV版在任意位置按返回键，均为按两次返回键的效果,TV 焦点与返回,0,0,0,0,2026-12-12T15:14:23Z,待对照
-358,https://github.com/wzgrx/PureLive/issues/358,open,[问题] TV版设置菜单中各菜单字号不统一,TV 排版,0,0,0,0,2026-12-12T16:08:52Z,待对照
+355,https://github.com/wzgrx/PureLive/issues/355,open,[问题] 当网络卡顿之后，飞行弹幕有些重合，之前版本没有,弹幕表现,0,0,0,0,2026-12-11T12:34:51Z,已做时间与变速排轨回归，K90 待复核
+356,https://github.com/wzgrx/PureLive/issues/356,open,[问题] 设置背景图片后，飞行弹幕卡顿; 跳转页面出现镂空现象,壁纸与过渡,0,0,0,0,2026-12-11T12:43:43Z,已分离绘制层，壁纸和帧时间待设备复核
+357,https://github.com/wzgrx/PureLive/issues/357,open,[问题] TV版在任意位置按返回键，均为按两次返回键的效果,TV 焦点与返回,0,0,0,0,2026-12-12T15:14:23Z,模拟器已核对单层返回，Sony 实机待复核
+358,https://github.com/wzgrx/PureLive/issues/358,open,[问题] TV版设置菜单中各菜单字号不统一,TV 排版,0,0,0,0,2026-12-12T16:08:52Z,电视设置已统一行样式，已核对三个子页，原设备待复核

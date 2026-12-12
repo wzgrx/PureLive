@@ -10,19 +10,86 @@ class _RoomScreen extends StatefulWidget {
 
 class _Playing extends State<_RoomScreen> {
   final input = StreamController<String>.broadcast();
-  final messages = <String>[];
+
   late final session = WatchSession(
     widget.s.catalog,
     widget.s.library,
     widget.s.player,
     () {
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        scheduleMicrotask(bindChat);
+        _armHide();
+      }
     },
   );
   Room get room => session.room ?? widget.initial;
+  Timer? _hide;
+  final _cinemaFocus = FocusNode(debugLabel: 'Player canvas');
+  void _armHide() {
+    _hide?.cancel();
+    if (!mounted || !controls || locked || session.stage != Stage.playing)
+      return;
+    _hide = Timer(const Duration(seconds: 4), () {
+      if (!mounted || locked || session.stage != Stage.playing || !controls)
+        return;
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      final refocus = _cinemaFocus.hasFocus;
+      setState(() => controls = false);
+      if (refocus) _cinemaFocus.requestFocus();
+    });
+  }
+
+  void _reveal() {
+    if (!mounted || locked) return;
+    if (!controls) setState(() => controls = true);
+    _armHide();
+  }
+
+  KeyEventResult _wake(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent || locked) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.keyF) {
+      _reveal();
+      menu(RoomAction.full);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyM) {
+      setState(() => muted = !muted);
+      session.active?.volume(muted ? 0 : volume);
+      _reveal();
+      return KeyEventResult.handled;
+    }
+    final wake = {
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.select,
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.arrowLeft,
+      LogicalKeyboardKey.arrowRight,
+      LogicalKeyboardKey.space,
+    };
+    if (!wake.contains(event.logicalKey)) return KeyEventResult.ignored;
+    if (!controls) {
+      _reveal();
+      return KeyEventResult.handled;
+    }
+    _armHide();
+    if (_cinemaFocus.hasPrimaryFocus &&
+        {
+          LogicalKeyboardKey.select,
+          LogicalKeyboardKey.enter,
+          LogicalKeyboardKey.space,
+        }.contains(event.logicalKey)) {
+      session.toggle();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   bool full = false, locked = false, controls = true, leaving = false;
   late bool chat = widget.s.library.preference('localOverlay') != false;
   double volume = 100;
+  bool muted = false;
   late double font = (widget.s.library.preference('overlaySize') as num? ?? 16)
       .toDouble()
       .clamp(12, 36);
@@ -50,12 +117,18 @@ class _Playing extends State<_RoomScreen> {
           ) ??
           95;
     }
+    FocusManager.instance.addListener(_armHide);
     session.enter(widget.initial);
   }
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_armHide);
+    _hide?.cancel();
+    _cinemaFocus.dispose();
     unawaited(session.dispose());
+    conversation.close();
+    revision.dispose();
     input.close();
     super.dispose();
   }
@@ -70,6 +143,7 @@ class _Playing extends State<_RoomScreen> {
     if (leaving) return;
     if (locked) {
       setState(() => locked = false);
+      _armHide();
       return;
     }
     if (full) {
@@ -90,14 +164,11 @@ class _Playing extends State<_RoomScreen> {
       notice(context, '弹幕最长 180 字');
       return;
     }
-    setState(() {
-      if (messages.length >= 300) messages.removeAt(0);
-      messages.add(v);
-    });
-    if (chat) input.add(v);
+    conversation.local(v);
   }
 
   void menu(RoomAction action) async {
+    _armHide();
     switch (action) {
       case RoomAction.playPause:
         await session.toggle();
@@ -224,6 +295,7 @@ class _Playing extends State<_RoomScreen> {
                       max: 150,
                       onChanged: (v) {
                         update(() => volume = v);
+                        muted = false;
                         session.active?.volume(v);
                       },
                     ),
@@ -275,7 +347,18 @@ class _Playing extends State<_RoomScreen> {
     );
   }
 
-  Widget video(bool cinema) {
+  Widget video(bool cinema) => Focus(
+    focusNode: _cinemaFocus,
+    autofocus: true,
+    onKeyEvent: _wake,
+    child: MouseRegion(
+      onHover: (_) => _reveal(),
+      cursor: controls ? MouseCursor.defer : SystemMouseCursors.none,
+      child: _picture(cinema),
+    ),
+  );
+
+  Widget _picture(bool cinema) {
     final player = session.active;
     final connecting =
         session.stage == Stage.resolving || session.stage == Stage.buffering;
@@ -290,7 +373,14 @@ class _Playing extends State<_RoomScreen> {
             _FlightCanvas(input: input.stream, size: font, speed: speed),
           GestureDetector(
             behavior: HitTestBehavior.translucent,
-            onTap: () => setState(() => controls = !controls),
+            onTap: () {
+              if (locked) return;
+              if (controls) {
+                setState(() => controls = false);
+              } else {
+                _reveal();
+              }
+            },
             onDoubleTap: locked ? null : session.toggle,
           ),
           if (connecting)
@@ -385,7 +475,10 @@ class _Playing extends State<_RoomScreen> {
                 color: Colors.white,
                 tooltip: '解锁',
                 icon: const Icon(Icons.lock),
-                onPressed: () => setState(() => locked = false),
+                onPressed: () {
+                  setState(() => locked = false);
+                  _armHide();
+                },
               ),
             ),
         ],
@@ -393,21 +486,177 @@ class _Playing extends State<_RoomScreen> {
     );
   }
 
-  Widget panel() => Column(
-    children: [
-      const ListTile(title: Text('本地弹幕'), subtitle: Text('仅自己可见')),
-      Expanded(
-        child: ListView.builder(
-          reverse: true,
-          itemCount: messages.length,
-          itemBuilder: (_, i) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 16),
-            child: Text(messages[messages.length - i - 1]),
+  late final conversation = ChatSession(
+    () {
+      if (mounted) revision.value++;
+    },
+    (value) {
+      if (chat) input.add(value);
+    },
+  );
+  final revision = ValueNotifier(0);
+  bool special = false;
+  void bindChat() {
+    if (!mounted || session.stage != Stage.playing) return;
+    if (muted || volume != 100) session.active?.volume(muted ? 0 : volume);
+    final source = widget.s.chat[room.id.source];
+    if (source != null) conversation.attach(room.id, source);
+  }
+
+  Widget panel() => ValueListenableBuilder(
+    valueListenable: revision,
+    builder: (context, _, child) {
+      final status = conversation.state;
+      final online = widget.s.chat.containsKey(room.id.source);
+      final highlights = conversation.highlights;
+      final entries = special
+          ? highlights.values.toList()
+          : conversation.messages.toList();
+      final c = Theme.of(context).colorScheme;
+      final hint = switch (status) {
+        ChatStatus.starting => '正在连接',
+        ChatStatus.reconnecting => '重连中',
+        ChatStatus.unavailable => '重新连接',
+        ChatStatus.active => '已连接',
+        _ => '本地',
+      };
+      return Column(
+        children: [
+          SizedBox(
+            height: 50,
+            child: Row(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        TextButton(
+                          onPressed: () => setState(() => special = false),
+                          child: Text(
+                            online ? '弹幕列表' : '本地弹幕',
+                            style: TextStyle(
+                              color: special ? c.onSurfaceVariant : c.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (online)
+                          TextButton(
+                            onPressed: () => setState(() => special = true),
+                            child: Text(
+                              '醒目留言 ' + highlights.length.toString(),
+                              style: TextStyle(
+                                color: special ? c.primary : c.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (status == ChatStatus.unavailable)
+                  TextButton(onPressed: conversation.connect, child: Text(hint))
+                else if (online)
+                  Text(hint, style: Theme.of(context).textTheme.bodySmall),
+                IconButton(
+                  onPressed: () => menu(RoomAction.chatSettings),
+                  tooltip: '弹幕设置',
+                  icon: const Icon(Icons.settings_outlined),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
-      LocalMessageBar(onSend: send),
-    ],
+          if (conversation.reason != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                conversation.reason!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          Expanded(
+            child: entries.isEmpty
+                ? Center(
+                    child: Text(
+                      special
+                          ? '本场暂无醒目留言'
+                          : online
+                          ? '等待弹幕'
+                          : '发送的消息仅自己可见',
+                      style: TextStyle(color: c.onSurfaceVariant),
+                    ),
+                  )
+                : ListView.builder(
+                    reverse: true,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 7,
+                      horizontal: 12,
+                    ),
+                    itemCount: entries.length,
+                    itemBuilder: (_, i) {
+                      final e = entries[entries.length - i - 1];
+                      final feature = e.kind == ChatKind.highlight;
+                      return Container(
+                        decoration: feature
+                            ? BoxDecoration(
+                                color: c.tertiaryContainer,
+                                borderRadius: BorderRadius.circular(10),
+                              )
+                            : null,
+                        padding: EdgeInsets.symmetric(
+                          vertical: feature ? 9 : 4,
+                          horizontal: feature ? 10 : 1,
+                        ),
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              if (e.badge.isNotEmpty)
+                                TextSpan(
+                                  text: '[' + e.badge + '] ',
+                                  style: TextStyle(color: c.tertiary),
+                                ),
+                              if (e.author.isNotEmpty)
+                                TextSpan(
+                                  text: e.author + '  ',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: feature
+                                        ? c.onTertiaryContainer
+                                        : c.primary,
+                                  ),
+                                ),
+                              if (feature)
+                                TextSpan(
+                                  text: '¥' + e.amount.toString() + '  ',
+                                  style: TextStyle(
+                                    color: c.onTertiaryContainer,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              TextSpan(
+                                text: e.text,
+                                style: TextStyle(
+                                  color: feature
+                                      ? c.onTertiaryContainer
+                                      : e.kind == ChatKind.gift
+                                      ? c.tertiary
+                                      : c.onSurface,
+                                ),
+                              ),
+                            ],
+                          ),
+                          style: const TextStyle(height: 1.5),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          LocalMessageBar(onSend: send),
+        ],
+      );
+    },
   );
   @override
   Widget build(BuildContext context) {
@@ -429,16 +678,6 @@ class _Playing extends State<_RoomScreen> {
             LogicalKeyboardKey.escape,
             includeRepeats: false,
           ): back,
-          const SingleActivator(
-            LogicalKeyboardKey.keyF,
-            includeRepeats: false,
-          ): () {
-            if (!locked &&
-                FocusManager.instance.primaryFocus?.context
-                        ?.findAncestorStateOfType<EditableTextState>() ==
-                    null)
-              menu(RoomAction.full);
-          },
         },
         child: Scaffold(
           appBar: cinema

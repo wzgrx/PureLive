@@ -1,7 +1,7 @@
 order,source_id,room_id_equality,visual_mode,play_owner,play_factory,play_ref,chat_owner,chat_factory,chat_ref,fixture_files,target,status,acceptance
-1,bilibili,保持大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:185,D01,有工厂,apps/pure_live/lib/app/platforms.dart:283,120,packages/providers/bilibili,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
-2,douyu,按源折叠大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:192,D01,有工厂,apps/pure_live/lib/app/platforms.dart:284,114,packages/providers/douyu,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
-3,huya,保持大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:199,D01,有工厂,apps/pure_live/lib/app/platforms.dart:285,91,packages/providers/huya,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
+1,bilibili,保持大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:185,D01,有工厂,apps/pure_live/lib/app/platforms.dart:283,120,packages/providers/bilibili,待运行验证,部分实现，Linux 和 Android 模拟器实际播放，访客聊天取样
+2,douyu,按源折叠大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:192,D01,有工厂,apps/pure_live/lib/app/platforms.dart:284,114,packages/providers/douyu,待运行验证,部分实现，Linux 和 Android TV 模拟器实际播放，访客聊天取样
+3,huya,保持大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:199,D01,有工厂,apps/pure_live/lib/app/platforms.dart:285,91,packages/providers/huya,待运行验证,部分实现，Linux 实际播放，访客聊天取样
 4,douyin,保持大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:200,D01,有工厂,apps/pure_live/lib/app/platforms.dart:295,78,packages/providers/douyin,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
 5,kuaishou,按源折叠大小写,常规,E01,有工厂,apps/pure_live/lib/app/platforms.dart:201,D01,有工厂,apps/pure_live/lib/app/platforms.dart:296,76,packages/providers/kuaishou,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
 6,cc,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:202,无,有工厂,apps/pure_live/lib/app/platforms.dart:301,81,packages/providers/cc,有出入，优先补测,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
@@ -33,4 +33,4 @@ order,source_id,room_id_equality,visual_mode,play_owner,play_factory,play_ref,ch
 32,sixroom,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:248,D01,有工厂,apps/pure_live/lib/app/platforms.dart:328,71,packages/providers/sixroom,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
 33,looklive,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:249,D01,有工厂,apps/pure_live/lib/app/platforms.dart:329,34,packages/providers/looklive,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
 34,17live,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:250,D01,有工厂,apps/pure_live/lib/app/platforms.dart:331,47,packages/providers/17live,待运行验证,身份、离线、分享、首帧、换源与退出，弹幕握手、断线重连及未知消息
-35,iptv,保持大小写,常规,L01,需 iptv 实例,apps/pure_live/lib/app/platforms.dart:251,无,未见注册,—,0,packages/providers/iptv,待运行验证,本地列表、分组、节目单、回看、权限失效与缺少订阅
+35,iptv,保持大小写,常规,L01,需 iptv 实例,apps/pure_live/lib/app/platforms.dart:251,无,未见注册,—,0,packages/providers/iptv,待运行验证,部分实现，M3U、TXT 和播放列表切换验证，节目单待接入

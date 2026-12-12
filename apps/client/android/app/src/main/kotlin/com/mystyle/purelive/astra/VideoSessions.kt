@@ -69,6 +69,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
         val player: ExoPlayer
         private var ended = false
         private var first = false
+        private var resyncCount = 0
         private var width = 0
         private var height = 0
 
@@ -114,7 +115,18 @@ internal class VideoSessions(private val context: Context, private val engine: F
             first = true
             if (width > 1 && height > 1) emit("rendered")
         }
-        override fun onPlayerError(error: PlaybackException) = emit("failure", error.errorCode)
+        override fun onPlayerError(error: PlaybackException) {
+            if (ended) return
+            // A sliding live playlist may lose a segment while the network stalls.
+            // Stay in this session, return to the live edge, and cap recovery.
+            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && resyncCount < 2) {
+                resyncCount++
+                player.seekToDefaultPosition()
+                player.prepare()
+            } else {
+                emit("failure", error.errorCode)
+            }
+        }
         override fun onSurfaceAvailable() { if (!ended) player.setVideoSurface(texture.surface) }
         override fun onSurfaceCleanup() { if (!ended) player.clearVideoSurface() }
         fun close() {

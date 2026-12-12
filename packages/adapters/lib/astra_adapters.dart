@@ -13,6 +13,7 @@ final class WebTransport implements Transport {
   Future<String> read(
     Uri url, {
     Map<String, String> headers = const {},
+    Map<String, String>? form,
     int maxBytes = 4194304,
   }) async {
     if (!{'https', 'http'}.contains(url.scheme) ||
@@ -22,8 +23,11 @@ final class WebTransport implements Transport {
     }
     final client = http.Client();
     try {
+      final request = http.Request(form == null ? 'GET' : 'POST', url)
+        ..headers.addAll(headers);
+      if (form != null) request.bodyFields = form;
       final response = await client
-          .send(http.Request('GET', url)..headers.addAll(headers))
+          .send(request)
           .timeout(const Duration(seconds: 10));
       if (response.statusCode == 429)
         throw const Failure(Problem.throttled, '请求频繁，请稍后再试');
@@ -219,5 +223,58 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
       if (preference('playlist') == id)
         setPreference('playlist', playlists.keys.firstOrNull);
     });
+  }
+}
+
+final class WebSockets implements Sockets {
+  @override
+  Future<Duplex> dial(Uri url, {Map<String, String> headers = const {}}) async {
+    if (url.scheme != 'wss' || url.userInfo.isNotEmpty || url.host.isEmpty)
+      throw const Failure(Problem.malformed, '弹幕服务地址不合法');
+    final socket = await WebSocket.connect(
+      url.toString(),
+      headers: headers,
+    ).timeout(const Duration(seconds: 10));
+    socket.pingInterval = const Duration(seconds: 35);
+    return _Connection(socket);
+  }
+
+  @override
+  List<int> inflate(List<int> compressed, {required int maxBytes}) {
+    final limit = _LimitedBytes(maxBytes);
+    final bytes = ZLibDecoder().startChunkedConversion(limit);
+    bytes.add(compressed);
+    bytes.close();
+    return limit.buffer.takeBytes();
+  }
+}
+
+class _LimitedBytes extends ByteConversionSink {
+  _LimitedBytes(this.max);
+  final int max;
+  final buffer = BytesBuilder();
+  @override
+  void add(List<int> chunk) {
+    if (chunk.length + buffer.length > max)
+      throw const FormatException('弹幕包过大');
+    buffer.add(chunk);
+  }
+
+  @override
+  void close() {}
+}
+
+class _Connection implements Duplex {
+  _Connection(this._socket);
+  final WebSocket _socket;
+  @override
+  Stream<List<int>> get frames =>
+      _socket.map((d) => d is String ? utf8.encode(d) : d as List<int>);
+  @override
+  void write(List<int> data) =>
+      _socket.add(data is Uint8List ? data : Uint8List.fromList(data));
+  @override
+  Future<void> close() async {
+    await _socket.close();
   }
 }

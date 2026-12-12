@@ -42,66 +42,69 @@ class _RoomList extends StatelessWidget {
               color: Theme.of(context).colorScheme.surfaceContainerHighest,
               child: const Center(child: Icon(Icons.live_tv, size: 34)),
             );
-            return Material(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(16),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => open(r),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: SizedBox.expand(
-                        child: image == null
-                            ? fallback
-                            : Image(
-                                image: image,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) => fallback,
-                              ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            r.title.isEmpty ? r.name : r.title,
-                            style: Theme.of(context).textTheme.titleMedium,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  r.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+            return _RoomFocus(
+              key: ValueKey(r.id.key),
+              child: Material(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(16),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => open(r),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: SizedBox.expand(
+                          child: image == null
+                              ? fallback
+                              : Image(
+                                  image: image,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => fallback,
                                 ),
-                              ),
-                              if (r.group.isNotEmpty)
-                                Flexible(
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              r.title.isEmpty ? r.name : r.title,
+                              style: Theme.of(context).textTheme.titleMedium,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Row(
+                              children: [
+                                Expanded(
                                   child: Text(
-                                    r.group,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall,
+                                    r.name,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
-                            ],
-                          ),
-                        ],
+                                if (r.group.isNotEmpty)
+                                  Flexible(
+                                    child: Text(
+                                      r.group,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );
@@ -365,5 +368,34 @@ class _CategoryState extends State<_Categories> {
         },
       );
     },
+  );
+}
+
+class _RoomFocus extends StatelessWidget {
+  const _RoomFocus({required this.child, super.key});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    child: Builder(
+      builder: (ctx) {
+        final focused = Focus.of(ctx).hasFocus;
+        final color = Theme.of(context).brightness == Brightness.dark
+            ? Colors.white
+            : const Color(0xff1853b8);
+        return DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: focused ? color : Colors.transparent,
+              width: 3,
+            ),
+          ),
+          child: child,
+        );
+      },
+    ),
   );
 }

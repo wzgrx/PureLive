@@ -27,11 +27,18 @@ Future<void> main(List<String> args) async {
     await root.create(recursive: true);
     final store = RoomStore.open(root.path + '/rooms.db');
     final transport = WebTransport();
+    final huya = Huya(transport);
     final bili = Bilibili(transport);
     final playlists = PlaylistSource(
       () => store.channels(store.preference('playlist') as String? ?? ''),
     );
-    final catalog = Catalog([bili, playlists, const DirectSource()]);
+    final catalog = Catalog([
+      bili,
+      Douyu(transport),
+      huya,
+      playlists,
+      const DirectSource(),
+    ]);
     final host = Host(root, store, transport);
     bool tv = false;
     if (Platform.isAndroid) {
@@ -46,6 +53,11 @@ Future<void> main(List<String> args) async {
     }
     final services = Services(
       catalog: catalog,
+      chat: {
+        'douyu': DouyuChat(WebSockets()),
+        huya.id: HuyaChat(huya, WebSockets()),
+        bili.id: BiliChat(bili, WebSockets()),
+      },
       library: store,
       television: tv,
       player: () => Platform.isAndroid

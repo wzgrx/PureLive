@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:astra_contracts/astra_contracts.dart';
 
 export 'src/lanes.dart';
+export 'src/conversation.dart';
 
 final class Catalog {
   Catalog(Iterable<Source> providers) {

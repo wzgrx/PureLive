@@ -15,6 +15,7 @@ part 'src/directory.dart';
 class Services {
   const Services({
     required this.catalog,
+    this.chat = const {},
     required this.library,
     required this.player,
     required this.display,
@@ -28,6 +29,7 @@ class Services {
     this.television = false,
   });
   final Catalog catalog;
+  final Map<String, LiveChat> chat;
   final Library library;
   final Decoder Function() player;
   final Widget Function(Decoder, BoxFit) display;

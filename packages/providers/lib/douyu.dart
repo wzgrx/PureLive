@@ -1,0 +1,204 @@
+part of 'astra_providers.dart';
+
+class Douyu implements Source {
+  Douyu(this.http) : _guest = _newIdentity();
+  final Transport http;
+  final String _guest;
+  static String _newIdentity() {
+    final random = Random.secure();
+    return List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+  }
+
+  @override
+  String get id => 'douyu';
+  @override
+  String get title => '斗鱼';
+  @override
+  Set<Capability> get capabilities => const {
+    Capability.directory,
+    Capability.playback,
+    Capability.search,
+    Capability.chat,
+  };
+  static const _host = 'www.douyu.com';
+  Map<String, String> _headers([String room = '']) => {
+    'Referer': 'https://www.douyu.com/' + room,
+    'Origin': 'https://www.douyu.com',
+    'User-Agent': 'Mozilla/5.0',
+    'Accept': 'application/json, text/plain, */*',
+  };
+  @override
+  Room? recognize(String input) {
+    final content = RegExp(r'^(www\.|m\.)?douyu\.com/').hasMatch(input)
+        ? 'https://' + input
+        : input;
+    for (final url in shareLinks(content)) {
+      if (!const {
+        'www.douyu.com',
+        'm.douyu.com',
+        'douyu.com',
+      }.contains(url.host))
+        continue;
+      final code =
+          RegExp(r'^/(?:room/share/)?([0-9]{1,16})/?$')
+              .firstMatch(url.path)?[1] ??
+          url.queryParameters['rid'];
+      if (code != null && RegExp(r'^[0-9]{1,16}$').hasMatch(code))
+        return Room(RoomId(id, code), name: '房间 $code', title: title);
+    }
+    return null;
+  }
+
+  Future<Json> _get(String path, [Map<String, String>? args]) async {
+    final response = jsonDecode(
+      await http.read(Uri.https(_host, path, args), headers: _headers()),
+    );
+    if (response is! Json) throw const Failure(Problem.malformed, '斗鱼数据格式变更');
+    return response;
+  }
+
+  static Uri? _picture(Object? field) {
+    if (field is! String) return null;
+    final raw = Uri.tryParse(field.startsWith('//') ? 'https:' + field : field);
+    return raw != null &&
+            ['http', 'https'].contains(raw.scheme) &&
+            raw.host.isNotEmpty
+        ? raw
+        : null;
+  }
+
+  @override
+  Future<List<Room>> browse({String keyword = '', int page = 1}) async {
+    final search = keyword.isNotEmpty;
+    if (search && RegExp(r'^\d+$').hasMatch(keyword))
+      return [Room(RoomId(id, keyword), name: '房间 $keyword', title: title)];
+    final root = search
+        ? await _get('/japi/search/api/searchShow', {
+            'kw': keyword,
+            'page': '$page',
+            'pageSize': '20',
+          })
+        : await _get('/japi/weblist/apinc/allpage/6/$page');
+    final data = root['data'];
+    if (data is! Json) throw const Failure(Problem.transport, '斗鱼未返回房间列表');
+    final items = data[search ? 'relateShow' : 'rl'];
+    final result = <RoomId, Room>{};
+    if (items is List)
+      for (final row in items.whereType<Json>()) {
+        final rid = row['rid'].toString();
+        if (!RegExp(r'^[1-9]\d*$').hasMatch(rid)) continue;
+        final key = RoomId(id, rid);
+        result[key] = Room(
+          key,
+          name: (row['nn'] ?? row['nickName'] ?? rid).toString(),
+          title: (row['rn'] ?? row['roomName'] ?? '').toString(),
+          avatar: _picture(row['av'] ?? row['avatar']),
+          cover: _picture(row['rs16'] ?? row['rs1'] ?? row['roomSrc']),
+          group: (row['c2name'] ?? row['cateName'] ?? '').toString(),
+          status: row['isLive'] == 0
+              ? Broadcast.offline
+              : row['roomType'] == 3
+              ? Broadcast.replay
+              : Broadcast.live,
+        );
+      }
+    return result.values.toList();
+  }
+
+  static String _digest(String input) =>
+      md5.convert(utf8.encode(input)).toString();
+  Future<Json> _stream(String rid) async {
+    final raw = await _get('/wgapi/livenc/liveweb/websec/getEncryption', {
+      'did': _guest,
+    });
+    final d = raw['data'];
+    if (d is! Json ||
+        d['key'] is! String ||
+        d['rand_str'] is! String ||
+        d['enc_data'] is! String) {
+      throw const Failure(Problem.unavailable, '斗鱼暂未提供播放授权');
+    }
+    final now = (DateTime.now().millisecondsSinceEpoch ~/ 1000).toString();
+    final rounds = int.tryParse(d['enc_time'].toString()) ?? 0;
+    if (rounds < 1 || rounds > 100)
+      throw const Failure(Problem.malformed, '播放参数无效');
+    final seed = d['key'] as String;
+    var state = d['rand_str'] as String;
+    for (var i = 0; i < rounds; i++) {
+      state = _digest(state + seed);
+    }
+    final auth = _digest(
+      state + seed + (d['is_special'].toString() == '1' ? '' : rid + now),
+    );
+    final response = jsonDecode(
+      await http.read(
+        Uri.https(_host, '/lapi/live/getH5PlayV1/$rid'),
+        headers: _headers(rid),
+        form: {
+          'did': _guest,
+          'tt': now,
+          'auth': auth,
+          'enc_data': d['enc_data'] as String,
+          'rate': '-1',
+          'cdn': '',
+          'hevc': '0',
+          'fa': '0',
+          'ive': '0',
+          'ver': 'Douyu_new',
+          'iar': '0',
+        },
+      ),
+    );
+    if (response is! Json ||
+        response['data'] is! Json ||
+        response['error'].toString() != '0') {
+      throw const Failure(Problem.unavailable, '斗鱼暂未返回可用线路，稍后再试');
+    }
+    return response['data'] as Json;
+  }
+
+  @override
+  Future<StreamInfo> resolve(Room room) async {
+    final rid = room.id.value;
+    if (!RegExp(r'^\d{1,16}$').hasMatch(rid))
+      throw const Failure(Problem.malformed, '请输入斗鱼数字房间号');
+    final details = (await _get('/betard/$rid'))['room'];
+    if (details is! Json) throw const Failure(Problem.unavailable, '未找到斗鱼房间');
+    if (details['show_status'].toString() == '2')
+      throw const Failure(Problem.offline, '主播已下播');
+    final canonical = details['room_id']?.toString() ?? rid;
+    final stream = await _stream(canonical);
+    final base = (stream['rtmp_url'] ?? stream['flv_url'] ?? '').toString();
+    final tail = (stream['rtmp_live'] ?? stream['flv_live'] ?? '').toString();
+    if (tail.isEmpty) throw const Failure(Problem.unavailable, '暂无播放地址');
+    final uri = Uri.tryParse(
+      tail.startsWith('http')
+          ? tail
+          : base.replaceFirst(RegExp(r'/+$'), '') +
+                '/' +
+                tail.replaceFirst(RegExp('^/+'), ''),
+    );
+    if (uri == null || !_safe(uri))
+      throw const Failure(Problem.malformed, '播放地址不完整');
+    final target = Room(
+      RoomId(id, canonical),
+      name: details['nickname']?.toString() ?? room.name,
+      title: details['room_name']?.toString() ?? room.title,
+      cover: _picture(details['room_pic']) ?? room.cover,
+      avatar: _picture(details['owner_avatar']) ?? room.avatar,
+      group: room.group,
+      status: Broadcast.live,
+    );
+    return StreamInfo(target, [
+      Line(
+        uri,
+        quality: stream['rate'] == 0 ? '原画' : '自动',
+        label: stream['rtmp_cdn']?.toString() ?? '',
+        headers: _headers(canonical),
+      ),
+    ]);
+  }
+}

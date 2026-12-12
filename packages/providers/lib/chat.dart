@@ -1,0 +1,283 @@
+part of 'astra_providers.dart';
+
+class BiliChat implements LiveChat {
+  BiliChat(this.source, this.sockets);
+  final Bilibili source;
+  final Sockets sockets;
+
+  Future<Json> _session(String room) async {
+    final nav = jsonDecode(
+      await source.http.read(
+        Uri.https('api.bilibili.com', '/x/web-interface/nav'),
+        headers: Bilibili._headers,
+      ),
+    );
+    final image = nav['data']?['wbi_img'];
+    if (image == null) throw const Failure(Problem.unavailable, '弹幕服务暂不可用');
+    String basename(String key) =>
+        Uri.parse(image[key] as String).pathSegments.last.split('.').first;
+    final pair = basename('img_url') + basename('sub_url');
+    if (pair.length < 64) throw const FormatException('平台返回异常');
+    const order = [
+      46,
+      47,
+      18,
+      2,
+      53,
+      8,
+      23,
+      32,
+      15,
+      50,
+      10,
+      31,
+      58,
+      3,
+      45,
+      35,
+      27,
+      43,
+      5,
+      49,
+      33,
+      9,
+      42,
+      19,
+      29,
+      28,
+      14,
+      39,
+      12,
+      38,
+      41,
+      13,
+    ];
+    final suffix = order.map((n) => pair[n]).join();
+    final query = {
+      'id': room,
+      'type': '0',
+      'wts': (DateTime.now().millisecondsSinceEpoch ~/ 1000).toString(),
+    };
+    final encoded = Uri(queryParameters: query).query + suffix;
+    query['w_rid'] = md5.convert(utf8.encode(encoded)).toString();
+    final result = await source.data(
+      '/xlive/web-room/v1/index/getDanmuInfo',
+      query,
+    );
+    if (result is! Json || result['token'] is! String || result['token'] == '')
+      throw const Failure(Problem.unavailable, '暂时没有可用的弹幕会话');
+    return result;
+  }
+
+  @override
+  Stream<ChatEvent> listen(RoomId id) {
+    late StreamController<ChatEvent> out;
+    StreamSubscription<List<int>>? subscription;
+    Timer? beat, deadline;
+    Duplex? connection;
+    bool cancelled = false, ready = false;
+    Future<void> stop() async {
+      if (cancelled) return;
+      cancelled = true;
+      beat?.cancel();
+      deadline?.cancel();
+      await subscription?.cancel();
+      await connection?.close();
+    }
+
+    void failed(Object error) {
+      if (cancelled) return;
+      out.addError(
+        error is Failure ? error : const Failure(Problem.transport, '弹幕连接中断'),
+      );
+      unawaited(stop());
+      unawaited(out.close());
+    }
+
+    Future<void> start() async {
+      try {
+        final room = int.tryParse(id.value);
+        if (room == null || room <= 0) throw const FormatException('房间号无效');
+        final session = await _session(id.value);
+        if (cancelled) return;
+        final hosts = Bilibili.rows(session['host_list']);
+        final host =
+            hosts
+                .map((v) => v['host'])
+                .whereType<String>()
+                .where((v) => v.endsWith('.bilibili.com'))
+                .firstOrNull ??
+            'broadcastlv.chat.bilibili.com';
+        final ws = await sockets.dial(
+          Uri(scheme: 'wss', host: host, path: '/sub'),
+          headers: {
+            ...Bilibili._headers,
+            'Origin': 'https://live.bilibili.com',
+          },
+        );
+        if (cancelled) {
+          await ws.close();
+          return;
+        }
+        connection = ws;
+        deadline = Timer(
+          const Duration(seconds: 9),
+          () => failed(const Failure(Problem.transport, '弹幕连接超时')),
+        );
+        subscription = ws.frames
+            .timeout(const Duration(seconds: 70))
+            .listen(
+              (chunk) {
+                if (cancelled) return;
+                try {
+                  for (final msg in decode(chunk)) {
+                    if (msg.kind == ChatKind.connected && !ready) {
+                      ready = true;
+                      deadline?.cancel();
+                      beat = Timer.periodic(const Duration(seconds: 27), (_) {
+                        try {
+                          ws.write(packet(2, ''));
+                        } catch (e) {
+                          failed(e);
+                        }
+                      });
+                    }
+                    if (!cancelled) out.add(msg);
+                  }
+                } catch (e) {
+                  failed(e);
+                }
+              },
+              onError: failed,
+              onDone: () => failed(const Failure(Problem.transport, '连接已结束')),
+            );
+        ws.write(
+          packet(
+            7,
+            jsonEncode({
+              'uid': 0,
+              'roomid': room,
+              'protover': 2,
+              'platform': 'web',
+              'type': 2,
+              'key': session['token'],
+            }),
+          ),
+        );
+      } catch (e) {
+        failed(e);
+      }
+    }
+
+    out = StreamController<ChatEvent>(
+      onListen: () => unawaited(start()),
+      onCancel: stop,
+    );
+    return out.stream;
+  }
+
+  static Uint8List packet(int type, String payload) {
+    final bytes = utf8.encode(payload);
+    final out = Uint8List(bytes.length + 16);
+    ByteData.sublistView(out)
+      ..setUint32(0, out.length)
+      ..setUint16(4, 16)
+      ..setUint16(6, 1)
+      ..setUint32(8, type)
+      ..setUint32(12, 1);
+    out.setAll(16, bytes);
+    return out;
+  }
+
+  Iterable<ChatEvent> decode(List<int> data, {int depth = 0}) sync* {
+    const max = 4 * 1024 * 1024;
+    if (depth > 1 || data.length > max) throw const FormatException('弹幕帧太大');
+    final bytes = data is Uint8List ? data : Uint8List.fromList(data);
+    final header = ByteData.sublistView(bytes);
+    var pos = 0;
+    while (pos + 16 <= bytes.length) {
+      final total = header.getUint32(pos);
+      final offset = header.getUint16(pos + 4);
+      if (offset < 16 || total < offset || total + pos > bytes.length)
+        throw const FormatException('弹幕长度错误');
+      final encoding = header.getUint16(pos + 6);
+      final op = header.getUint32(pos + 8);
+      final body = Uint8List.sublistView(bytes, pos + offset, pos + total);
+      pos += total;
+      if (op != 5 && op != 8) continue;
+      if (encoding == 2) {
+        yield* decode(sockets.inflate(body, maxBytes: max), depth: depth + 1);
+        continue;
+      }
+      if (encoding > 1) continue;
+      dynamic object;
+      try {
+        object = jsonDecode(utf8.decode(body));
+      } on FormatException {
+        continue;
+      }
+      if (object is! Json) continue;
+      if (op == 8) {
+        if (object['code'] != 0)
+          throw const Failure(Problem.login, '当前访客弹幕连接未获确认');
+        yield const ChatEvent(ChatKind.connected, '已连接');
+        continue;
+      }
+      yield* parse(object);
+    }
+  }
+
+  static Iterable<ChatEvent> parse(Json message) sync* {
+    final cmd = (message['cmd'] ?? '').toString().split(':').first;
+    Object? part(Object? obj, int i) =>
+        obj is List && obj.length > i ? obj[i] : null;
+    String str(Object? v) => v is String || v is num ? v.toString() : '';
+    String nickname(Object? value) {
+      if (value is! Json) return '';
+      return str(value['uname'] ?? value['name']);
+    }
+
+    final data = message['data'];
+    if (cmd == 'DANMU_MSG') {
+      final info = message['info'];
+      final style = part(info, 0);
+      final meta = part(style, 15);
+      final sender = meta is Json ? meta['user'] : null;
+      final rich = sender is Json ? nickname(sender['base']) : '';
+      final user = rich.isEmpty ? str(part(part(info, 2), 1)) : rich;
+      final text = str(part(info, 1));
+      if (text.isEmpty) return;
+      yield ChatEvent(
+        ChatKind.text,
+        text,
+        author: user,
+        badge: str(part(part(info, 3), 1)),
+        color: int.tryParse(str(part(style, 3))) ?? 0xffffff,
+      );
+    } else if (data is Json) {
+      if (cmd == 'SUPER_CHAT_MESSAGE') {
+        yield ChatEvent(
+          ChatKind.highlight,
+          str(data['message']),
+          id: str(data['id']),
+          author: nickname(data['user_info']),
+          amount: int.tryParse(str(data['price'])) ?? 0,
+        );
+      }
+      if (cmd == 'SUPER_CHAT_MESSAGE_DELETE' && data['ids'] is List) {
+        for (final v in data['ids'] as List) {
+          yield ChatEvent(ChatKind.deletion, '', id: str(v));
+        }
+      }
+      if (cmd == 'SEND_GIFT' || cmd == 'SEND_GIFT_V2') {
+        final gift = str(data['giftName'] ?? data['gift_name']);
+        if (gift.isNotEmpty)
+          yield ChatEvent(
+            ChatKind.gift,
+            '送出 ' + gift + ' ×' + str(data['num'] ?? 1),
+            author: nickname(data),
+          );
+      }
+    }
+  }
+}

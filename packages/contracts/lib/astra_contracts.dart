@@ -146,7 +146,12 @@ final class StreamInfo {
 }
 
 abstract interface class Transport {
-  Future<String> read(Uri url, {Map<String, String> headers, int maxBytes});
+  Future<String> read(
+    Uri url, {
+    Map<String, String> headers,
+    Map<String, String>? form,
+    int maxBytes,
+  });
 }
 
 abstract interface class Source {
@@ -180,4 +185,36 @@ abstract interface class Decoder {
   Future<void> pause(bool paused);
   Future<void> volume(double percent);
   Future<void> close();
+}
+
+enum ChatKind { connected, text, gift, highlight, deletion, system, local }
+
+final class ChatEvent {
+  const ChatEvent(
+    this.kind,
+    this.text, {
+    this.author = '',
+    this.id = '',
+    this.color = 0xffffff,
+    this.badge = '',
+    this.amount = 0,
+  });
+  final ChatKind kind;
+  final String text, author, id, badge;
+  final int color, amount;
+}
+
+abstract interface class LiveChat {
+  Stream<ChatEvent> listen(RoomId id);
+}
+
+abstract interface class Duplex {
+  Stream<List<int>> get frames;
+  void write(List<int> data);
+  Future<void> close();
+}
+
+abstract interface class Sockets {
+  Future<Duplex> dial(Uri url, {Map<String, String> headers});
+  List<int> inflate(List<int> compressed, {required int maxBytes});
 }

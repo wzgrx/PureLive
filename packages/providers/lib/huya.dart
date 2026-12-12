@@ -1,0 +1,169 @@
+part of 'astra_providers.dart';
+
+final class Huya implements Source {
+  Huya(this.net);
+  final Transport net;
+  final _presenters = <String, int>{};
+  static const headers = {
+    'User-Agent': 'Mozilla/5.0',
+    'Referer': 'https://www.huya.com/',
+    'Origin': 'https://www.huya.com',
+  };
+  @override
+  String get id => 'huya';
+  @override
+  String get title => '虎牙';
+  @override
+  Set<Capability> get capabilities => const {
+    Capability.directory,
+    Capability.playback,
+    Capability.search,
+    Capability.chat,
+  };
+  @override
+  Room? recognize(String input) {
+    final value = RegExp(r'^(?:www\.|m\.)?huya\.com/').hasMatch(input)
+        ? 'https://' + input
+        : input;
+    for (final uri in shareLinks(value)) {
+      if (!const {'huya.com', 'www.huya.com', 'm.huya.com'}.contains(uri.host))
+        continue;
+      final code = uri.pathSegments.firstOrNull;
+      if (code != null && RegExp(r'^\d+$').hasMatch(code))
+        return Room(RoomId(id, code), name: '房间 $code', title: title);
+    }
+    return null;
+  }
+
+  Future<dynamic> _get(
+    String host,
+    String path,
+    Map<String, String> args,
+  ) async =>
+      jsonDecode(await net.read(Uri.https(host, path, args), headers: headers));
+  static Uri? _img(Object? text) {
+    if (text is! String || text.isEmpty) return null;
+    final uri = Uri.tryParse(text.startsWith('//') ? 'https:' + text : text);
+    return uri != null && ['http', 'https'].contains(uri.scheme) ? uri : null;
+  }
+
+  @override
+  Future<List<Room>> browse({String keyword = '', int page = 1}) async {
+    if (RegExp(r'^\d+$').hasMatch(keyword))
+      return [Room(RoomId(id, keyword), name: '房间 $keyword', title: title)];
+    List<Json> rows;
+    if (keyword.trim().isEmpty) {
+      final root = await _get('www.huya.com', '/cache.php', {
+        'm': 'LiveList',
+        'do': 'getLiveListByPage',
+        'tagAll': '0',
+        'page': '$page',
+      });
+      rows = (root['data']['datas'] as List).whereType<Json>().toList();
+    } else {
+      final start = (page - 1) * 30;
+      final root = await _get('search.cdn.huya.com', '/', {
+        'm': 'Search',
+        'do': 'getSearchContent',
+        'q': keyword,
+        'uid': '0',
+        'v': '4',
+        'typ': '-5',
+        'livestate': '0',
+        'rows': '30',
+        'start': '$start',
+      });
+      final found = root['response']?['3']?['docs'];
+      if (found is! List) return [];
+      rows = found
+          .skip(found.length > 30 ? start : 0)
+          .take(30)
+          .whereType<Json>()
+          .toList();
+    }
+    final result = <String, Room>{};
+    for (final row in rows) {
+      final number = (row['profileRoom'] ?? row['room_id']).toString();
+      if (!RegExp(r'^[1-9]\d*$').hasMatch(number)) continue;
+      result[number] = Room(
+        RoomId(id, number),
+        name: (row['nick'] ?? row['game_nick'] ?? number).toString(),
+        title:
+            (row['introduction'] ??
+                    row['roomName'] ??
+                    row['game_introduction'] ??
+                    row['game_roomName'] ??
+                    title)
+                .toString(),
+        cover: _img(row['screenshot'] ?? row['game_screenshot']),
+        avatar: _img(row['avatar180'] ?? row['game_imgUrl']),
+        status: Broadcast.live,
+        group: (row['gameName'] ?? row['gameFullName'] ?? '').toString(),
+      );
+    }
+    return result.values.toList();
+  }
+
+  @override
+  Future<StreamInfo> resolve(Room room) async {
+    final root = await _get('mp.huya.com', '/cache.php', {
+      'm': 'Live',
+      'do': 'profileRoom',
+      'roomid': room.id.value,
+      '_': DateTime.now().millisecondsSinceEpoch.toString(),
+    });
+    final data = root['data'];
+    if (data is! Json) throw const Failure(Problem.unavailable, '未找到虎牙房间');
+    final live = data['liveData'] as Json? ?? {};
+    final owner = data['profileInfo'] as Json? ?? {};
+    for (final m in [data, live]) {
+      if ([
+        'isSecret',
+        'isRoomPay',
+        'isPayRoom',
+      ].any((k) => m[k] == true || m[k].toString() == '1'))
+        throw const Failure(Problem.login, '此房间需要在虎牙确认观看权限');
+    }
+    if (data['liveStatus'] == 'OFF')
+      throw const Failure(Problem.offline, '主播暂未开播');
+    final stream = data['stream'];
+    if (stream is! Json)
+      throw const Failure(Problem.unavailable, '平台未提供访客直播线路');
+    final lines = <Uri, Line>{};
+    for (final kind in ['flv', 'hls']) {
+      final values = stream[kind];
+      if (values is! Json || values['multiLine'] is! List) continue;
+      for (final row in (values['multiLine'] as List).whereType<Json>()) {
+        final url = _img(row['url']);
+        if (url == null || url.userInfo.isNotEmpty || url.host.isEmpty)
+          continue;
+        final link = url.scheme == 'http' ? url.replace(scheme: 'https') : url;
+        lines[link] = Line(
+          link,
+          headers: headers,
+          quality: '自动',
+          label: kind + ' · ' + (row['cdnType'] ?? '').toString(),
+        );
+      }
+    }
+    final uid = int.tryParse((owner['uid'] ?? live['uid']).toString());
+    if (uid != null) {
+      _presenters[room.id.value] = uid;
+      if (_presenters.length > 256) _presenters.remove(_presenters.keys.first);
+    }
+    final start = int.tryParse(live['startTime'].toString());
+    final target = Room(
+      room.id,
+      name: (owner['nick'] ?? room.name).toString(),
+      title: (live['introduction'] ?? room.title).toString(),
+      cover: _img(live['screenshot']) ?? room.cover,
+      avatar: _img(owner['avatar180']) ?? room.avatar,
+      status: Broadcast.live,
+      group: (live['gameFullName'] ?? room.group).toString(),
+      started: start == null || start <= 0
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(start * 1000),
+    );
+    return StreamInfo(target, lines.values);
+  }
+}
