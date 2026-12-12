@@ -26,12 +26,14 @@ final class Lanes<T> {
   Lanes({
     this.gap = 16,
     this.limit = 100,
+    this.onRetired,
     this.maxAge = const Duration(seconds: 3),
   }) {
     if (limit < 1 || !gap.isFinite || gap < 0) throw ArgumentError('无效的弹幕参数');
   }
   final double gap;
   final int limit;
+  final void Function(T)? onRetired;
   final Duration maxAge;
   final _waiting = Queue<_Pending<T>>();
   final _visible = <Flight<T>>[];
@@ -53,14 +55,21 @@ final class Lanes<T> {
   Duration get now => _now;
   Iterable<Flight<T>> get visible => _visible;
   void add(T value, double width, double speed, {bool priority = false}) {
-    if (width <= 0 || speed <= 0 || !width.isFinite || !speed.isFinite) return;
+    if (width <= 0 || speed <= 0 || !width.isFinite || !speed.isFinite) {
+      onRetired?.call(value);
+      return;
+    }
     if (_waiting.length >= limit) {
       final old = _waiting.firstWhere(
         (p) => !p.priority,
         orElse: () => _waiting.first,
       );
-      if (old.priority && !priority) return;
+      if (old.priority && !priority) {
+        onRetired?.call(value);
+        return;
+      }
       _waiting.remove(old);
+      onRetired?.call(old.value);
     }
     final p = _Pending(value, width, speed, _now, priority);
     if (priority) {
@@ -70,22 +79,28 @@ final class Lanes<T> {
     }
   }
 
-  void advance(Duration time, double width, int count) {
+  void advance(Duration time, double width, int count, {int maximum = 120}) {
     if (time > _now) _now = time;
     if (width != _width || count != _count) {
+      for (final item in _visible) { onRetired?.call(item.value); }
       _visible.clear();
       _tail.clear();
       _width = width;
       _count = count;
     }
-    _waiting.removeWhere((p) => _now - p.at > maxAge && !p.priority);
+    _waiting.removeWhere((p) {
+      if (_now - p.at <= maxAge || p.priority) return false;
+      onRetired?.call(p.value);
+      return true;
+    });
     if (count <= 0 || width <= 0 || !width.isFinite) return;
     _visible.removeWhere((p) {
       if (p.x(width, _now) + p.width > 0) return false;
       if (identical(_tail[p.lane], p)) _tail.remove(p.lane);
+      onRetired?.call(p.value);
       return true;
     });
-    for (var i = 0; i < count && _waiting.isNotEmpty; i++) {
+    for (var i = 0; i < count && _waiting.isNotEmpty && _visible.length < maximum; i++) {
       final previous = _tail[i];
       final end = previous == null
           ? 0.0
@@ -103,6 +118,7 @@ final class Lanes<T> {
   }
 
   void clear() {
+    for (final value in retained) { onRetired?.call(value); }
     _visible.clear();
     _waiting.clear();
     _tail.clear();

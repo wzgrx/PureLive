@@ -7,6 +7,7 @@ import 'guide.dart';
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -202,7 +203,7 @@ class Host {
     final f = File(root.path + '/' + name);
     return !f.existsSync()
         ? null
-        : ResizeImage.resizeIfNeeded(1920, null, FileImage(f));
+        : ResizeImage(FileImage(f),width:2048,height:2048,policy:ResizeImagePolicy.fit);
   }
 
   Future<bool> chooseBackground() async {
@@ -211,9 +212,34 @@ class Host {
     if (await f.length() > 32 * 1024 * 1024)
       throw const FormatException('图片过大');
     final name = 'wall-' + DateTime.now().microsecondsSinceEpoch.toString();
-    await f.copy(root.path + '/' + name);
-    store.setPreference('wallpaper', name);
-    return true;
+    // Store a bounded still frame. Very tall photos and animated sources
+    // must not keep decoding full-size frames behind the player route.
+    final buffer = await ui.ImmutableBuffer.fromUint8List(await f.readAsBytes());
+    try {
+      final info = await ui.ImageDescriptor.encoded(buffer);
+      try {
+        final w = info.width, h = info.height;
+        if (w <= 0 || h <= 0 || w > 32768 || h > 32768 || w * h > 120000000) {
+          throw const FormatException('图片尺寸超出限制');
+        }
+        final scale = (2048 / (w > h ? w : h)).clamp(0.0,1.0);
+        final codec = await info.instantiateCodec(
+          targetWidth:(w * scale).round().clamp(1,2048),
+          targetHeight:(h * scale).round().clamp(1,2048),
+        );
+        try {
+          final frame = await codec.getNextFrame();
+          try {
+            final bytes = await frame.image.toByteData(format:ui.ImageByteFormat.png);
+            if (bytes == null) throw const FormatException('图片读取失败');
+            final cache = File(root.path + '/' + name);
+            await cache.writeAsBytes(bytes.buffer.asUint8List(bytes.offsetInBytes,bytes.lengthInBytes),flush:true);
+            store.setPreference('wallpaper', name);
+            return true;
+          } finally { frame.image.dispose(); }
+        } finally { codec.dispose(); }
+      } finally { info.dispose(); }
+    } finally { buffer.dispose(); }
   }
 
   Future<void> addChannels(

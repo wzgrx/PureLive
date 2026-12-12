@@ -666,6 +666,8 @@ class _ClientState extends State<PureClient> {
           child: Stack(
             fit: StackFit.expand,
             children: [
+              // Keep an opaque base even during route snapshots, resize and
+              // image errors. Only the home scaffold itself is translucent.
               ColoredBox(color: scheme.surface),
               if (background != null)
                 RepaintBoundary(
@@ -673,21 +675,20 @@ class _ClientState extends State<PureClient> {
                     image: background!,
                     fit: BoxFit.cover,
                     opacity: const AlwaysStoppedAnimation(.27),
-                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.low,
+                    excludeFromSemantics:true,
+                    gaplessPlayback: false,
                     errorBuilder: (_, _, _) => const SizedBox.expand(),
                   ),
                 ),
               Theme(
-                data: background == null
-                    ? theme
-                    : theme.copyWith(
-                        scaffoldBackgroundColor: Colors.transparent,
-                      ),
+                data: theme,
                 child: Builder(
                   builder: (c) {
                     final size = MediaQuery.sizeOf(c);
                     if (tv && size.width >= 640) {
                       return Scaffold(
+                        backgroundColor:background == null ? null : Colors.transparent,
                         body: SafeArea(
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(16, 14, 20, 8),
@@ -732,8 +733,10 @@ class _ClientState extends State<PureClient> {
                     if (tab > 3 &&
                         size.width < 600 &&
                         size.height >= size.width)
-                      return Scaffold(body: SafeArea(child: body(c, (_) {})));
+                      return Scaffold(backgroundColor:background == null ? null : Colors.transparent,
+                          body:SafeArea(child:body(c,(_) {})));
                     return AstraHomeShell(
+                      showWallpaper:background != null,
                       index: tab,
                       onSelect: select,
                       body: body,

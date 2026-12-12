@@ -9,9 +9,11 @@ class AstraHomeShell extends StatefulWidget {
     required this.onSelect,
     required this.body,
     this.selecting = false,
+    this.showWallpaper = false,
   });
   final int index;
   final bool selecting;
+  final bool showWallpaper;
   final ValueChanged<int> onSelect;
   final Widget Function(BuildContext context, ValueChanged<bool> onSelection)
   body;
@@ -44,6 +46,7 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
     final rail = media.width >= 600 || media.width > media.height;
     final bottom = !rail && !selecting;
     return Scaffold(
+      backgroundColor: widget.showWallpaper ? Colors.transparent : null,
       bottomNavigationBar: !bottom
           ? null
           : SafeArea(

@@ -9,7 +9,19 @@ class _RoomScreen extends StatefulWidget {
 }
 
 class _Playing extends State<_RoomScreen> {
-  final input = StreamController<(ChatEvent,Color?)>.broadcast();
+  final input = StreamController<_ChatPaint>.broadcast();
+  var _flight = GlobalKey<_FlightCanvasState>();
+  late bool _pauseFlights = widget.s.library.preference('danmakuPausedBehavior') != 'continue';
+  late bool _pressFlights = widget.s.library.preference('enableDanmakuLongPressInteraction') != false;
+  late double _area = (widget.s.library.preference('danmakuArea') as num? ?? 1).toDouble().clamp(0,1);
+  late double _opacity = (widget.s.library.preference('danmakuOpacity') as num? ?? 1).toDouble().clamp(0,1);
+  late bool _reverse = widget.s.library.preference('danmakuReverse') == true;
+  late bool _stroke = widget.s.library.preference('enableDanmakuStroke') != false;
+
+  void _applyFlights(String key,Object value) {
+    widget.s.library.setPreference(key,value);
+    _flight.currentState?.configure();
+  }
   late final _marks = SenderMarks(widget.s.library);
   SenderMark? _mark(ChatEvent event) => _marks.find(room.id.source,event.senderId);
   void _refreshMarks() {
@@ -174,11 +186,11 @@ class _Playing extends State<_RoomScreen> {
   bool muted = false;
   late double font = (widget.s.library.preference('overlaySize') as num? ?? 16)
       .toDouble()
-      .clamp(12, 36);
+      .clamp(10, 60);
   late double speed =
       (widget.s.library.preference('overlaySpeed') as num? ?? 95)
           .toDouble()
-          .clamp(40, 280);
+          .clamp(20, 400);
   BoxFit fit = BoxFit.contain;
   bool mirror = false;
   @override
@@ -292,6 +304,7 @@ class _Playing extends State<_RoomScreen> {
     if (!mounted || next.id == room.id) return;
     if (next.id.source != 'replay') liveParent = null;
     conversation.close();
+    _flight = GlobalKey<_FlightCanvasState>();
     conversation = _newConversation();
     special = false;
     volume = savedVolume(next.id);
@@ -555,15 +568,41 @@ class _Playing extends State<_RoomScreen> {
                         widget.s.library.setPreference('danmakuShowGifts', value);
                       },
                     ),
+                    SwitchListTile(title:const Text('长按画面弹幕管理'),
+                      value:_pressFlights,onChanged:(v) {
+                        update(() => _pressFlights=v);
+                        _applyFlights('enableDanmakuLongPressInteraction',v);
+                      }),
+                    SwitchListTile(title:const Text('暂停播放时暂停弹幕'),
+                      value:_pauseFlights,onChanged:(v) {
+                        update(() => _pauseFlights=v);
+                        _applyFlights('danmakuPausedBehavior',v ? 'pause' : 'continue');
+                      }),
+                    SwitchListTile(title:const Text('反向滚动'),
+                      value:_reverse,onChanged:(v) {
+                        update(() => _reverse=v);
+                        _applyFlights('danmakuReverse',v);
+                      }),
+                    SwitchListTile(title:const Text('文字描边'),
+                      value:_stroke,onChanged:(v) {
+                        update(() => _stroke=v);
+                        _applyFlights('enableDanmakuStroke',v);
+                      }),
+                    ListTile(title:const Text('弹幕区域'),trailing:Text((_area*100).round().toString() + '%')),
+                    Slider(value:_area,divisions:20,onChanged:(v) => update(() => _area=v),
+                      onChangeEnd:(v) => _applyFlights('danmakuArea',v)),
+                    ListTile(title:const Text('不透明度'),trailing:Text((_opacity*100).round().toString() + '%')),
+                    Slider(value:_opacity,divisions:20,onChanged:(v) => update(() => _opacity=v),
+                      onChangeEnd:(v) => _applyFlights('danmakuOpacity',v)),
                     ListTile(
                       title: const Text('字号'),
                       trailing: Text(font.round().toString()),
                     ),
                     Slider(
                       value: font,
-                      min: 12,
-                      max: 36,
-                      divisions: 24,
+                      min: 10,
+                      max: 60,
+                      divisions: 50,
                       onChanged: (v) => update(() => font = v),
                       onChangeEnd: (v) =>
                           widget.s.library.setPreference('overlaySize', v),
@@ -574,8 +613,8 @@ class _Playing extends State<_RoomScreen> {
                     ),
                     Slider(
                       value: speed,
-                      min: 40,
-                      max: 280,
+                      min: 20,
+                      max: 400,
                       onChanged: (v) => update(() => speed = v),
                       onChangeEnd: (v) =>
                           widget.s.library.setPreference('overlaySpeed', v),
@@ -752,6 +791,10 @@ class _Playing extends State<_RoomScreen> {
             KeyedSubtree(
               key: ValueKey(room.id),
               child: _FlightCanvas(
+                key:_flight,
+                preferences:widget.s.library,
+                running:session.stage == Stage.playing || (!_pauseFlights && session.stage == Stage.paused),
+                floating:floating,
                 input: input.stream,
                 size: font,
                 speed: speed,
@@ -766,6 +809,10 @@ class _Playing extends State<_RoomScreen> {
               } else {
                 _reveal();
               }
+            },
+            onLongPressStart:!_pressFlights || locked || !chat ? null : (details) {
+              final message = _flight.currentState?.messageAt(details.localPosition);
+              if (message != null && message.kind != ChatKind.local) unawaited(_moderate(message));
             },
             onDoubleTap: locked ? null : session.toggle,
             onHorizontalDragStart: !seekable || locked
@@ -1295,7 +1342,7 @@ class _Playing extends State<_RoomScreen> {
                     ),
                   ],
                 ),
-          backgroundColor: cinema ? Colors.black : null,
+          backgroundColor: cinema ? Colors.black : Theme.of(context).colorScheme.surface,
           body: SafeArea(
             child: cinema
                 ? video(true)

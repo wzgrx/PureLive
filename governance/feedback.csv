@@ -77,7 +77,7 @@
 77,https://github.com/wzgrx/PureLive/pull/77,合入,"[V02.57] Fix IPTV initialization, TV focus, backup controls and update metadata",综合改动,0,0,0,0,2026-10-31T01:26:36Z,待对照
 78,https://github.com/wzgrx/PureLive/issues/78,closed,[需求] 弹幕字体大小上限提高,弹幕表现,1,0,0,0,2026-10-28T11:47:57Z,待对照
 79,https://github.com/wzgrx/PureLive/issues/79,closed,[需求] 斗鱼直播间的贵宾数一直播放，怎么关闭？,弹幕表现,1,0,0,0,2026-10-28T11:48:04Z,待对照
-80,https://github.com/wzgrx/PureLive/pull/80,合入,[A08.4] `长安画面弹幕打开屏蔽操作`开关关闭时，按住画面弹幕不再打开屏蔽操作,弹幕表现,1,0,0,0,2026-10-28T11:36:36Z,待对照
+80,https://github.com/wzgrx/PureLive/pull/80,合入,[A08.4] `长安画面弹幕打开屏蔽操作`开关关闭时，按住画面弹幕不再打开屏蔽操作,弹幕表现,1,0,0,0,2026-10-28T11:36:36Z,画面长按按设置启用，命中当前轨道后才能打开弹幕管理，待验证
 81,https://github.com/wzgrx/PureLive/pull/81,合入,[V02.59] 区分桌面全屏快捷键并校验更新包,综合改动,0,0,0,0,2026-10-31T01:26:48Z,待对照
 82,https://github.com/wzgrx/PureLive/issues/82,closed,[需求] 分区,热门与分区,1,0,0,0,2026-10-28T11:48:07Z,复用 AreaTile，按可用宽度与字体缩放调整分区网格，待验收
 83,https://github.com/wzgrx/PureLive/pull/83,合入,[A15.3] Fix TV update and release-history navigation,综合改动,0,0,0,0,2026-10-31T01:26:16Z,待对照
@@ -351,7 +351,7 @@
 351,https://github.com/wzgrx/PureLive/issues/351,closed,[需求] 请问能否加个倒计时弹窗,定时与换台,1,0,0,0,2026-12-11T09:46:59Z,待对照
 352,https://github.com/wzgrx/PureLive/issues/352,closed,[需求] 请考虑，在“多画面”功能里，引入“轮播功能”、“自动换台功能”。,多画面,4,3,0,0,2026-12-11T21:01:46Z,可按来源和指定格定时轮播，断流自动换台待接入
 353,https://github.com/wzgrx/PureLive/issues/353,open,[公告] PureLive v6.0 维护与反馈规范：仅受理 6.0 最新版（带版本号与日志）Bug；新功能请提交 AI 完整 PR,维护记录,0,0,0,0,2026-12-11T09:48:59Z,历史资料
-355,https://github.com/wzgrx/PureLive/issues/355,open,[问题] 当网络卡顿之后，飞行弹幕有些重合，之前版本没有,弹幕表现,0,0,0,0,2026-12-11T12:34:51Z,已做时间与变速排轨回归，K90 待复核
-356,https://github.com/wzgrx/PureLive/issues/356,open,[问题] 设置背景图片后，飞行弹幕卡顿; 跳转页面出现镂空现象,壁纸与过渡,0,0,0,0,2026-12-11T12:43:43Z,已分离绘制层，壁纸和帧时间待设备复核
+355,https://github.com/wzgrx/PureLive/issues/355,open,[问题] 当网络卡顿之后，飞行弹幕有些重合，之前版本没有,弹幕表现,0,0,0,0,2026-12-11T12:34:51Z,Lanes 以已绘时间、实测文字宽度和末条轨迹分配，停止时暂停、恢复限制单帧位移。新代码未运行，K90 复验待做
+356,https://github.com/wzgrx/PureLive/issues/356,open,[问题] 设置背景图片后，飞行弹幕卡顿; 跳转页面出现镂空现象,壁纸与过渡,0,0,0,0,2026-12-11T12:43:43Z,应用内壁纸保存限尺寸静态首帧，透明度仅首页使用，播放器实色底和独立绘制。K90 过渡帧与流畅度未实测
 357,https://github.com/wzgrx/PureLive/issues/357,open,[问题] TV版在任意位置按返回键，均为按两次返回键的效果,TV 焦点与返回,0,0,0,0,2026-12-12T15:14:23Z,模拟器已核对单层返回，Sony 实机待复核
 358,https://github.com/wzgrx/PureLive/issues/358,open,[问题] TV版设置菜单中各菜单字号不统一,TV 排版,0,0,0,0,2026-12-12T16:08:52Z,电视设置已统一行样式，已核对三个子页，原设备待复核

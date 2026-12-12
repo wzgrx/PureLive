@@ -429,5 +429,62 @@
         "TransferPlan previewLegacy("
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.custom_background"
+    ],
+    "note": "选择图片后缓存有尺寸上限的静态首帧。首页显示壁纸，实际过渡帧及大图占用待验收。",
+    "links": [
+      [
+        "导入壁纸",
+        "apps/client/lib/main.dart",
+        "Future<bool> chooseBackground("
+      ],
+      [
+        "首页壁纸",
+        "packages/presentation/lib/astra_presentation.dart",
+        "image: background!,"
+      ],
+      [
+        "首页背景",
+        "native/astra_ui/lib/src/home.dart",
+        "backgroundColor: widget.showWallpaper"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.danmaku_area",
+      "setting.danmaku_opacity",
+      "setting.danmaku_speed",
+      "setting.danmaku_font_size",
+      "setting.danmaku_stroke",
+      "setting.danmaku_reverse",
+      "setting.danmaku_paused",
+      "setting.danmaku_long_press",
+      "setting.danmaku_auto_fps",
+      "setting.danmaku_fps",
+      "setting.danmaku_font_weight",
+      "setting.danmaku_scroll_enabled"
+    ],
+    "note": "播放器按配置排布飞行弹幕，暂停恢复、速度差及密集消息仍需跨端验证。部分参数仅能由迁移设置读取。",
+    "links": [
+      [
+        "弹幕绘制",
+        "packages/presentation/lib/src/flight.dart",
+        "class _FlightCanvasState extends"
+      ],
+      [
+        "轨道分配",
+        "packages/application/lib/src/lanes.dart",
+        "final class Lanes<T>"
+      ],
+      [
+        "手势命中",
+        "packages/presentation/lib/src/room.dart",
+        "final message = _flight.currentState?.messageAt"
+      ]
+    ]
   }
 ]
