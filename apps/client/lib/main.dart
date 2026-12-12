@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'guide.dart';
 
 import 'dart:convert';
@@ -35,20 +37,29 @@ Future<void> main(List<String> args) async {
     final playlists = PlaylistSource(
       () => store.channels(store.preference('playlist') as String? ?? ''),
     );
-    final catalog = Catalog([
-      bili,
-      Douyu(transport),
-      huya,
-      Douyin(transport),
-      Kuaishou(transport),
-      NeteaseCC(transport),
-      MissEvan(transport),
-      Showroom(transport),
-      Chzzk(transport),
-      Picarto(transport),
-      playlists,
-      const DirectSource(),
-    ]);
+    final catalog = Catalog(
+      [
+        bili,
+        Douyu(transport),
+        huya,
+        Douyin(transport),
+        Kuaishou(transport),
+        NeteaseCC(transport),
+        MissEvan(transport),
+        Showroom(transport),
+        Chzzk(transport),
+        Picarto(transport),
+        playlists,
+        const DirectSource(),
+      ],
+      expand: (text) async {
+        for (final link in shareLinks(text).take(3)) {
+          final destination = await transport.expandedRoomLink(link);
+          if (destination != null) return destination;
+        }
+        return null;
+      },
+    );
     final host = Host(root, store, transport);
     bool tv = false;
     if (Platform.isAndroid) {
@@ -77,7 +88,22 @@ Future<void> main(List<String> args) async {
           : null,
     );
     final recorder = Recorder(catalog, store, archive, chats)..restore();
+    final shares = StreamController<String>();
+    if (Platform.isAndroid) {
+      const incoming = MethodChannel('astra/intake');
+      incoming.setMethodCallHandler((call) async {
+        if (call.method == 'share' && call.arguments is String)
+          shares.add(call.arguments as String);
+      });
+      try {
+        final initial = await incoming.invokeMethod<String>('ready');
+        if (initial != null) shares.add(initial);
+      } on PlatformException {
+        /* Normal startup still works if sharing is unavailable. */
+      }
+    }
     final services = Services(
+      incoming: shares.stream,
       catalog: catalog,
       chat: chats,
       recorder: recorder,

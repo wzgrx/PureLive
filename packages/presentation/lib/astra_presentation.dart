@@ -19,6 +19,7 @@ part 'src/directory.dart';
 class Services {
   const Services({
     required this.catalog,
+    this.incoming = const Stream.empty(),
     this.chat = const {},
     required this.library,
     required this.guide,
@@ -37,6 +38,7 @@ class Services {
     this.television = false,
   });
   final Catalog catalog;
+  final Stream<String> incoming;
   final Recorder recorder;
   final Future<String?> Function(Uri) exportFile;
   final Map<String, LiveChat> chat;
@@ -108,19 +110,129 @@ class _ClientState extends State<PureClient> {
   late ImageProvider? background = s.wallpaper();
   late bool tv = store.preference('tvMode') as bool? ?? s.television;
   final navigator = GlobalKey<NavigatorState>();
+  late final AppLifecycleListener lifecycle;
+  StreamSubscription<String>? shared;
+  Timer? _return;
+  int? lastClipboard;
+  bool occupied = false;
+  final playback = GlobalKey<_Playing>();
+  Future<void> checkInput({String? incoming}) async {
+    final fromClipboard = incoming == null;
+    if (!mounted ||
+        occupied ||
+        navigator.currentState == null ||
+        (fromClipboard && navigator.currentState!.canPop()))
+      return;
+    if (fromClipboard && store.preference('detectClipboardRooms') != true)
+      return;
+    occupied = true;
+    try {
+      final text =
+          incoming ?? (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+      if (text == null ||
+          text.trim().isEmpty ||
+          text.length > 16384 ||
+          !mounted)
+        return;
+      if (fromClipboard) {
+        if (lastClipboard == text.hashCode) return;
+        lastClipboard = text.hashCode;
+      }
+      final identified = s.catalog.identify(text);
+      final short = RegExp(
+        r'(^|[^a-zA-Z0-9.-])(?:b23\.tv|bili2233\.cn|v\.douyin\.com|v\.kuaishou\.com)/',
+        caseSensitive: false,
+      ).hasMatch(text);
+      final ctx = navigator.currentState?.overlay?.context;
+      if (ctx == null || !ctx.mounted) return;
+      if (identified == null && !short) {
+        if (!fromClipboard) notice(ctx, '分享内容中未找到支持的直播间');
+        return;
+      }
+      if (fromClipboard || identified?.id.source == 'direct' || short) {
+        final label =
+            s.catalog.all
+                .where((v) => v.id == identified?.id.source)
+                .firstOrNull
+                ?.title ??
+            '直播';
+        final ok = await showDialog<bool>(
+          context: ctx,
+          builder: (c) => AlertDialog(
+            title: Text(fromClipboard ? '发现剪贴板中的链接' : '打开分享内容'),
+            content: Text(short ? '解析直播短链接并查看房间？' : '打开' + label + '链接？'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('忽略'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('打开'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || ok != true) return;
+      }
+      final room = identified ?? await s.catalog.locate(text);
+      if (!mounted || fromClipboard && navigator.currentState!.canPop()) return;
+      if (room != null) {
+        final playing = playback.currentState;
+        if (playing != null) {
+          if (ModalRoute.of(playing.context)?.isCurrent == true)
+            await playing.switchTo(room);
+          else if (ctx.mounted)
+            notice(ctx, '请关闭当前弹窗后再分享');
+        } else {
+          unawaited(open(room));
+        }
+      } else if (ctx.mounted) {
+        notice(ctx, '短链接没有指向可识别的直播间');
+      }
+    } catch (_) {
+      final ctx = navigator.currentState?.overlay?.context;
+      if (!fromClipboard && ctx != null && ctx.mounted)
+        notice(ctx, '打开分享失败，请尝试直接粘贴完整链接');
+    } finally {
+      occupied = false;
+    }
+  }
+
+  void resume() {
+    _return?.cancel();
+    if (store.preference('detectClipboardRooms') == true)
+      _return = Timer(const Duration(milliseconds: 850), () => checkInput());
+  }
+
   @override
   void initState() {
     super.initState();
+    lifecycle = AppLifecycleListener(
+      onResume: resume,
+      onPause: () => _return?.cancel(),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      shared = s.incoming.listen((text) => checkInput(incoming: text));
+      if (widget.initial == null) resume();
+    });
     if (widget.initial != null)
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) open(widget.initial!);
       });
   }
 
+  bool pushing = false;
   Future<void> open(Room room) async {
+    if (pushing) return;
+    pushing = true;
     await navigator.currentState!.push(
-      MaterialPageRoute<void>(builder: (_) => _RoomScreen(s, room)),
+      MaterialPageRoute<void>(
+        builder: (_) => _RoomScreen(s, room, key: playback),
+      ),
     );
+    pushing = false;
     if (mounted) setState(() {});
   }
 
@@ -258,6 +370,9 @@ class _ClientState extends State<PureClient> {
   bool refreshing = false;
   @override
   void dispose() {
+    lifecycle.dispose();
+    _return?.cancel();
+    shared?.cancel();
     refresher.cancel();
     unawaited(s.recorder.dispose());
     super.dispose();
@@ -302,6 +417,11 @@ class _ClientState extends State<PureClient> {
       children: [
         flag('useDark', '深色模式', Icons.dark_mode_outlined, defaultValue: true),
         flag('tvMode', '电视模式', Icons.tv, defaultValue: s.television),
+        flag(
+          'detectClipboardRooms',
+          '返回应用时识别剪贴板直播链接',
+          Icons.content_paste_search,
+        ),
         flag('detailedLines', '显示详细线路信息', Icons.route),
         flag('showElapsed', '关注卡片显示已播时长', Icons.timer_outlined),
         flag('scrollHost', '主播名滚动', Icons.title),

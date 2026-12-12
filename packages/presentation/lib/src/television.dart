@@ -379,6 +379,7 @@ class _TvSettingsState extends State<_TvSettings> {
             await s.manageTv(context);
             changed();
           }),
+          toggle('detectClipboardRooms', '识别剪贴板直播链接', false),
         ];
       case 2:
         return [

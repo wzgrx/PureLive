@@ -196,13 +196,28 @@ class _BrowserState extends State<_Browser> {
     super.dispose();
   }
 
+  bool locating = false;
   Future<void> submit() async {
+    if (locating) return;
     final input = query.text.trim();
     if (input.isEmpty) return;
-    final direct = widget.s.catalog.identify(input);
-    if (direct != null) {
-      await widget.open(direct);
+    locating = true;
+    try {
+      final direct = await widget.s.catalog.locate(input);
+      if (!mounted || input != query.text.trim()) return;
+      if (direct != null) {
+        await widget.open(direct);
+        return;
+      }
+      if (input.contains('://')) {
+        setState(() => error = '未识别直播间链接，请检查地址');
+        return;
+      }
+    } catch (_) {
+      if (mounted) setState(() => error = '直播间地址解析失败，请稍后重试');
       return;
+    } finally {
+      locating = false;
     }
     word = input;
     await load();
@@ -277,8 +292,10 @@ class _BrowserState extends State<_Browser> {
                       icon: const Icon(Icons.content_paste),
                       onPressed: () async {
                         final text = await Clipboard.getData('text/plain');
-                        if (mounted && text != null)
-                          query.text = text.text ?? '';
+                        if (mounted && text?.text != null) {
+                          query.text = text!.text!;
+                          await submit();
+                        }
                       },
                     ),
                     IconButton(

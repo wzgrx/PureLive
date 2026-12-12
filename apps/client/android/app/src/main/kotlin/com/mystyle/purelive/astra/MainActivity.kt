@@ -96,9 +96,28 @@ class MainActivity : FlutterActivity() {
         }.start()
     }
 
+    private var intake: MethodChannel? = null
+    private var ready = false
+    private fun sharedText(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return null
+        return intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.take(16384)?.toString()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (ready) sharedText(intent)?.let {
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            intake?.invokeMethod("share",it)
+        }
+    }
+
     private var videos: VideoSessions? = null
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        ready = false
+        intake?.setMethodCallHandler(null)
+        intake = null
         export.dispose()
         videos?.dispose()
         videos = null
@@ -108,6 +127,17 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         videos = VideoSessions(applicationContext, engine)
+        intake = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/intake").apply {
+            setMethodCallHandler { call, response ->
+                if (call.method != "ready") response.notImplemented()
+                else {
+                    ready = true
+                    val text = sharedText(intent)
+                    if (text != null) intent.removeExtra(Intent.EXTRA_TEXT)
+                    response.success(text)
+                }
+            }
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger, "astra/host").setMethodCallHandler { call, result ->
             when (call.method) {
                 "export" -> saveVideo(call.argument<String>("input") ?: "",result)

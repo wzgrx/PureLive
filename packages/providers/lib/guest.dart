@@ -115,9 +115,7 @@ abstract class _DirectorySite implements Source, StatusSource {
   @override
   Room? recognize(String input) {
     final text = input.trim();
-    for (final uri in shareLinks(
-      text.contains('://') ? text : 'https://' + text,
-    )) {
+    for (final uri in shareLinks(text)) {
       final v = pathId(uri);
       if (v != null && valid(v)) return stub(v);
     }
@@ -168,7 +166,14 @@ abstract class _DirectorySite implements Source, StatusSource {
     String codec = '',
     bool audio = false,
   }) {
-    final link = _webUrl(raw);
+    final parsed = _webUrl(raw);
+    final link =
+        parsed != null &&
+            parsed.scheme == 'http' &&
+            parsed.host.endsWith('.douyincdn.com') &&
+            !parsed.hasPort
+        ? parsed.replace(scheme: 'https')
+        : parsed;
     if (link == null || list.any((l) => l.uri == link)) return;
     list.add(
       Line(

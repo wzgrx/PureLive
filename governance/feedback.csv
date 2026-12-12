@@ -16,7 +16,7 @@
 15,https://github.com/wzgrx/PureLive/issues/15,closed,[平台] 斗鱼登录后所有直播间提示接口变化，退出登录恢复,认证与站点身份,18,0,0,0,2026-10-24T16:39:29Z,待对照
 16,https://github.com/wzgrx/PureLive/issues/16,closed,[需求] 增加SC（醒目留言）列表历史,醒目留言,4,0,0,0,2026-10-27T03:55:38Z,待对照
 17,https://github.com/wzgrx/PureLive/issues/17,closed,[需求] 使用当中的优化建议,TV 焦点与返回,2,0,0,0,2026-10-24T00:07:21Z,待对照
-18,https://github.com/wzgrx/PureLive/issues/18,closed,[需求] 平台链接无法跳转,分享与搜索,4,1,0,0,2026-10-31T06:36:07Z,待对照
+18,https://github.com/wzgrx/PureLive/issues/18,closed,[需求] 平台链接无法跳转,分享与搜索,4,1,0,0,2026-10-31T06:36:07Z,裸域名已接入共享解析，Android 模拟器分享裸 CC 链接进房
 19,https://github.com/wzgrx/PureLive/issues/19,closed,[问题] 关闭开播自动录逻辑问题？,录制,2,0,0,0,2026-10-22T22:52:46Z,自动录制与删除分离，任务重建后保留，同步核对自动关闭
 20,https://github.com/wzgrx/PureLive/pull/20,合入,[Y01.19] 发布 5.4.8：会话历史、TV 操作、链接和录制修复,综合改动,0,0,0,0,2026-10-22T23:26:45Z,待对照
 21,https://github.com/wzgrx/PureLive/issues/21,closed,[需求] 能不能给多画面的沉浸和全屏模式加个一键静音，或者静音快捷键？,多画面,2,0,0,0,2026-10-23T16:07:26Z,M 快捷键和全部静音，Linux 两路静音图标切换
@@ -27,7 +27,7 @@
 26,https://github.com/wzgrx/PureLive/issues/26,closed,[需求] 希望能增加KICK直播平台,直播平台,3,0,0,0,2026-10-24T00:59:53Z,待对照
 27,https://github.com/wzgrx/PureLive/pull/27,合入,[Y01.20] 发布 5.4.9：播放控制、TV 平台选择和 iPad 修复,综合改动,0,0,0,0,2026-10-23T16:24:57Z,待对照
 28,https://github.com/wzgrx/PureLive/pull/28,合入,[D01.3] 斗鱼弹幕显示用户等级、粉丝牌、贵宾和禁言,弹幕表现,1,0,0,0,2026-10-24T02:51:34Z,待对照
-29,https://github.com/wzgrx/PureLive/issues/29,closed,[问题] 抖音部分直播间链接依旧无法解析跳转,分享与搜索,2,0,0,0,2026-10-24T01:00:03Z,待对照
+29,https://github.com/wzgrx/PureLive/issues/29,closed,[问题] 抖音部分直播间链接依旧无法解析跳转,分享与搜索,2,0,0,0,2026-10-24T01:00:03Z,新增抖音页面解析与限定 CDN HTTPS，分享切换进房有画面，更多短链待验
 30,https://github.com/wzgrx/PureLive/issues/30,closed,[问题] 设置中二级菜单选择框超出边界,手机与平板导航,2,0,0,0,2026-10-24T01:00:14Z,待对照
 31,https://github.com/wzgrx/PureLive/pull/31,合入,[Y01.21] 发布 5.4.10：横屏、TV、链接、Windows KICK 与斗鱼聊天,综合改动,0,0,0,0,2026-10-24T01:13:33Z,待对照
 32,https://github.com/wzgrx/PureLive/issues/32,closed,[需求] 多画面，能否增加针对竖屏的排列方式？直播间从上到下排列。,多画面,2,0,0,0,2026-10-24T06:02:55Z,支持竖排、上下双画面和竖屏全屏，竖屏桌面待实测
@@ -243,7 +243,7 @@
 243,https://github.com/wzgrx/PureLive/issues/243,closed,[需求] 安卓端的斗鱼直播回放在直播间有选项可直接进去,回放与视频,2,0,0,0,2026-12-02T19:18:21Z,待对照
 244,https://github.com/wzgrx/PureLive/issues/244,closed,,弹幕表现,2,0,0,0,2026-12-02T19:18:26Z,待对照
 245,https://github.com/wzgrx/PureLive/issues/245,closed,[需求] 虎牙直播画质菜单增加独立的「真原画」选项,编码与线路,2,0,0,0,2026-12-02T19:18:32Z,待对照
-246,https://github.com/wzgrx/PureLive/issues/246,closed,[问题] 带符号的直播间链接解析失败,分享与搜索,2,1,0,0,2026-11-26T14:50:44Z,待对照
+246,https://github.com/wzgrx/PureLive/issues/246,closed,[问题] 带符号的直播间链接解析失败,分享与搜索,2,1,0,0,2026-11-26T14:50:44Z,扩大 URI 与分享标点处理范围，各站输入样式待验
 247,https://github.com/wzgrx/PureLive/issues/247,closed,[需求] 仅导入关注列表的功能里面，导入后希望和原关注合并，而不是替换。,备份与同步,1,0,0,0,2026-11-30T20:26:13Z,合并与替换平台关注分离，替换需在应用二次确认，有回归
 248,https://github.com/wzgrx/PureLive/issues/248,closed,[需求] 请考虑，新增“抖音精选”等关联直播平台的热门分类视频页,热门与分区,7,1,0,0,2026-12-11T00:48:59Z,待对照
 249,https://github.com/wzgrx/PureLive/issues/249,closed,[BUG]最近虎牙的直播间频繁断流重连,播放与小窗,0,0,0,0,2026-11-25T11:14:36Z,待对照

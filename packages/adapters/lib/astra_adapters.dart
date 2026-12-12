@@ -19,6 +19,48 @@ class WebTransport implements Transport, JsonPoster {
     return utf8.decode(unpack(data, limit: 4194304));
   }
 
+  /// Follow only the original link service. Return the destination as data,
+  /// never request arbitrary locations or forward credentials to it.
+  Future<Uri?> expandedRoomLink(Uri source) async {
+    const short = {
+      'b23.tv',
+      'bili2233.cn',
+      'v.douyin.com',
+      'v.kuaishou.com',
+      'xhslink.com',
+      'www.xhslink.com',
+    };
+    if (!short.contains(source.host) ||
+        source.userInfo.isNotEmpty ||
+        source.hasPort ||
+        source.path.length < 2)
+      return null;
+    final web = http.Client();
+    try {
+      var current = source.replace(scheme: 'https');
+      for (int hop = 0; hop < 3; hop++) {
+        final request = http.Request('GET', current)..followRedirects = false;
+        final result = await web
+            .send(request)
+            .timeout(const Duration(seconds: 6));
+        final target = result.headers['location'];
+        if (target == null ||
+            ![301, 302, 303, 307, 308].contains(result.statusCode))
+          return null;
+        current = current.resolve(target);
+        if (!['https', 'http'].contains(current.scheme) ||
+            current.userInfo.isNotEmpty ||
+            current.hasPort)
+          return null;
+        if (!short.contains(current.host)) return current;
+        current = current.replace(scheme: 'https');
+      }
+      return null;
+    } finally {
+      web.close();
+    }
+  }
+
   Future<Uint8List> bytes(
     Uri url, {
     Json? payload,

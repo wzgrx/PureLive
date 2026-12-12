@@ -9,14 +9,25 @@ export 'src/recorder.dart';
 export 'src/conversation.dart';
 
 final class Catalog {
-  Catalog(Iterable<Source> providers) {
+  Catalog(Iterable<Source> providers, {this.expand}) {
     for (final source in providers) {
       if (_sources.containsKey(source.id))
         throw ArgumentError('来源重复 ' + source.id);
       _sources[source.id] = source;
     }
   }
+  final Future<Uri?> Function(String)? expand;
   final _sources = <String, Source>{};
+  Future<Room?> locate(String input) async {
+    if (input.length > 16384) return null;
+    final immediate = identify(input);
+    if (immediate != null) return immediate;
+    final resolved = await expand?.call(input);
+    if (resolved == null) return null;
+    final result = identify(resolved.toString());
+    return result?.id.source == 'direct' ? null : result;
+  }
+
   Iterable<Source> get all => _sources.values;
   Source lookup(String id, Capability capability) {
     final s = _sources[id];

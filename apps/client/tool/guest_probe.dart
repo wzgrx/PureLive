@@ -37,7 +37,12 @@ Future<void> main(List<String> args) async {
           final retry = await site.resolve(room);
           fresh = retry.lines.isNotEmpty;
         } catch (e) {
-          print([site.id, 'reopen', e.runtimeType, e is Failure ? e.description : '']);
+          print([
+            site.id,
+            'reopen',
+            e.runtimeType,
+            e is Failure ? e.description : '',
+          ]);
         }
         final line = selected.lines.first;
         stage = 'media';

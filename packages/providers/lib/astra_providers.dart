@@ -33,7 +33,7 @@ bool _safe(Uri? uri) =>
 /// Keep query tokens intact. Strip only terminal share punctuation.
 Iterable<Uri> shareLinks(String input) sync* {
   final pattern = RegExp(
-    r'''(?:[a-z][a-z0-9+.-]*://|(?<![\w.-])live\.bilibili\.com/)[^\s<>"'，。、；！【】]+''',
+    r'''(?:[a-z][a-z0-9+.-]*://|(?<![\w.@-])(?:[a-z0-9-]+\.)+[a-z]{2,20}/)[^\s<>"'，。、；！【】（）「」《》]+''',
     caseSensitive: false,
   );
   for (final match in pattern.allMatches(input)) {

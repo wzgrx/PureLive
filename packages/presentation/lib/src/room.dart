@@ -1,7 +1,7 @@
 part of '../astra_presentation.dart';
 
 class _RoomScreen extends StatefulWidget {
-  const _RoomScreen(this.s, this.initial);
+  const _RoomScreen(this.s, this.initial, {super.key});
   final Services s;
   final Room initial;
   @override
@@ -199,7 +199,12 @@ class _Playing extends State<_RoomScreen> {
     final next = await _details(context, widget.s, room);
     if (!mounted) return;
     setState(() {});
-    if (next == null || next.id == room.id) return;
+    if (next == null) return;
+    await switchTo(next);
+  }
+
+  Future<void> switchTo(Room next) async {
+    if (!mounted || next.id == room.id) return;
     conversation.close();
     conversation = _newConversation();
     special = false;
