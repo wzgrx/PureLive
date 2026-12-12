@@ -1,12 +1,7 @@
 name: Astra Apple hosts
+# Only an explicit dispatch may use a hosted Apple runner.
 on:
-  push:
-    branches: [astra-6.3-max]
-    paths:
-      - '.github/workflows/astra-apple.yml'
-      - 'apps/client/ios/**'
-      - 'apps/client/macos/**'
-      - 'pubspec.lock'
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -14,6 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   compile:
+    if: github.ref == 'refs/heads/astra-6.3-max'
     runs-on: xcode-27
     timeout-minutes: 32
     steps:
