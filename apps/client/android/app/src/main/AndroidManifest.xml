@@ -4,6 +4,7 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application
+        android:allowBackup="false"
         android:networkSecurityConfig="@xml/astra_network_policy"
         android:label="PureLive Astra"
         android:name="${applicationName}"

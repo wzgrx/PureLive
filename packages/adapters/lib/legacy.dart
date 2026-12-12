@@ -14,6 +14,7 @@ final class TransferPlan {
     this.observations = const [],
     this.interactions = const [],
     this.television,
+    this.previous,
   ]);
   final String signature;
   final List<Room> favorites, history;
@@ -26,6 +27,7 @@ final class TransferPlan {
   final List<WatchObservation> observations;
   final List<InteractionRecord> interactions;
   final TvTransfer? television;
+  final PreviousStore? previous;
 }
 
 extension Transfer on RoomStore {
@@ -462,6 +464,7 @@ extension Transfer on RoomStore {
         }
         handled.add('watch_journal');
       }
+      final previous = PreviousStore.read(old,tables,handled);
       final television = TvTransfer.read(old,tables,handled);
       final plan = _preview(
         jsonEncode({
@@ -479,7 +482,8 @@ extension Transfer on RoomStore {
                 r['key'] as String: jsonDecode(r['value'] as String),
           },
         }),
-        hasLocalEvents:observationRows.isNotEmpty || television?.empty == false,
+        hasLocalEvents:observationRows.isNotEmpty || television?.empty == false ||
+            previous.endpoints.isNotEmpty || previous.unknown + previous.protectedCount > 0,
       );
       return TransferPlan._(
         plan.signature,
@@ -494,6 +498,7 @@ extension Transfer on RoomStore {
         observationRows,
         plan.interactions,
         television,
+        previous,
       );
     } finally {
       old.close();
@@ -511,10 +516,13 @@ extension Transfer on RoomStore {
     return index;
   }
 
-  bool merge(TransferPlan plan, {bool replaceFollows = false, bool withLocalEvents = false,bool withInteractions = false,bool withTv = false}) {
+  bool merge(TransferPlan plan, {bool replaceFollows = false, bool withLocalEvents = false,bool withInteractions = false,bool withTv = false,bool withServers = false}) {
     bool applied = false;
     _write(() {
       if (withTv) applied = plan.television?._apply(this) ?? false;
+      if (plan.previous != null) {
+        applied = plan.previous!._apply(this,plan.signature,withServers) || applied;
+      }
       if (withLocalEvents && plan.observations.isNotEmpty) {
         final before = _db.select('SELECT total_changes() AS n').first['n'];
         for (final event in plan.observations.reversed) {

@@ -13,6 +13,8 @@ dependencies:
   astra_adapters: {path: ../../packages/adapters}
   astra_media: {path: ../../packages/media}
   astra_presentation: {path: ../../packages/presentation}
+  ffi: ^2.2.0
+  cryptography: ^2.9.0
   file_picker: 13.6.1
   flutter_inappwebview: 6.2.0-beta.3
   path_provider: 2.1.6

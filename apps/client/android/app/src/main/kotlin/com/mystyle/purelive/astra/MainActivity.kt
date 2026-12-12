@@ -154,6 +154,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var vault: DeviceVault? = null
     private var visitors: VisitorPages? = null
     private var videos: VideoSessions? = null
 
@@ -165,6 +166,8 @@ class MainActivity : FlutterActivity() {
         intake?.setMethodCallHandler(null)
         intake = null
         export.dispose()
+        vault?.dispose()
+        vault = null
         visitors?.dispose()
         visitors = null
         videos?.dispose()
@@ -174,6 +177,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        vault = DeviceVault(engine.dartExecutor.binaryMessenger)
         visitors = VisitorPages(this, engine.dartExecutor.binaryMessenger)
         videos = VideoSessions(applicationContext, engine)
         floating = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/window").apply {

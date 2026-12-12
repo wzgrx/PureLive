@@ -725,5 +725,56 @@
         "Future<void> syncGuide("
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.WebDavPage",
+      "ui.data.webdav-config",
+      "ui.data.webdav-help",
+      "ui.data.webdav-delete",
+      "ui.data.webdav-restore",
+      "ui.data.webdav-actions",
+      "search.connect_webdav",
+      "search.connect_webdav_auto",
+      "detail.webdavConflict"
+    ],
+    "note": "本机密文和备份分离，切换服务器重置自动上传开关。目录与文件支持遥控器整行操作。待集中验证系统密钥、跨端目录、回前台、重复触发和版本冲突。",
+    "links": [
+      [
+        "云端目录",
+        "apps/client/lib/cloud.dart",
+        "class _DavPageState extends"
+      ],
+      [
+        "连接配置",
+        "apps/client/lib/cloud.dart",
+        "class _DavEditorState extends"
+      ],
+      [
+        "备份计划",
+        "apps/client/lib/cloud.dart",
+        "class _BackupOptionsState extends"
+      ],
+      [
+        "导入预览",
+        "apps/client/lib/main.dart",
+        "Future<void> preview("
+      ],
+      [
+        "密钥处理",
+        "apps/client/lib/device_cipher.dart",
+        "final class DeviceCipher implements"
+      ],
+      [
+        "远端文件",
+        "packages/adapters/lib/dav_remote.dart",
+        "final class DavRemote {"
+      ],
+      [
+        "前台任务",
+        "packages/adapters/lib/dav_backups.dart",
+        "final class DavBackups implements"
+      ]
+    ]
   }
 ]

@@ -1,3 +1,5 @@
+import CryptoKit
+import Security
 import Cocoa
 import FlutterMacOS
 
@@ -9,7 +11,67 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    FlutterMethodChannel(name: "astra/vault", binaryMessenger: flutterViewController.engine.binaryMessenger)
+      .setMethodCallHandler(DeviceVault.handle)
 
     super.awakeFromNib()
+  }
+}
+
+private enum DeviceVault {
+  private enum Fault: Error { case unavailable }
+  private static let id = (Bundle.main.bundleIdentifier ?? "purelive.astra") + ".private.v1"
+  private static func key(create: Bool) throws -> SymmetricKey {
+    let lookup: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: id,
+      kSecAttrAccount as String: "envelope",
+    ]
+    var query = lookup
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    query[kSecReturnData as String] = true
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    if status == errSecSuccess, let bytes = item as? Data, bytes.count == 32 {
+      return SymmetricKey(data: bytes)
+    }
+    guard status == errSecItemNotFound && create else { throw Fault.unavailable }
+    let newKey = SymmetricKey(size: .bits256)
+    var insert = lookup
+    insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    insert[kSecValueData as String] = newKey.withUnsafeBytes { Data($0) }
+    let added = SecItemAdd(insert as CFDictionary, nil)
+    if added == errSecDuplicateItem { return try key(create: false) }
+    guard added == errSecSuccess else { throw Fault.unavailable }
+    return newKey
+  }
+
+  static func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "seal" || call.method == "open" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    do {
+      guard let args = call.arguments as? [String: Any],
+            let purpose = args["binding"] as? FlutterStandardTypedData,
+            let payload = args["data"] as? FlutterStandardTypedData,
+            (1...4096).contains(purpose.data.count), payload.data.count <= 1114112 else {
+        throw Fault.unavailable
+      }
+      let encode = call.method == "seal"
+      let current = try key(create: encode)
+      let output: Data
+      if encode {
+        let box = try AES.GCM.seal(payload.data, using: current, authenticating: purpose.data)
+        guard let sealed = box.combined else { throw Fault.unavailable }
+        output = sealed
+      } else {
+        let box = try AES.GCM.SealedBox(combined: payload.data)
+        output = try AES.GCM.open(box, using: current, authenticating: purpose.data)
+      }
+      result(FlutterStandardTypedData(bytes: output))
+    } catch {
+      result(FlutterError(code: "vault", message: "Device storage unavailable", details: nil))
+    }
   }
 }

@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:async';
+import 'dart:math' show Random;
+import 'package:xml/xml.dart' show XmlDocument, XmlElement;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -7,6 +10,9 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqlite3/sqlite3.dart';
 part 'legacy.dart';
+part 'dav_remote.dart';
+part 'device_store.dart';
+part 'dav_backups.dart';
 part 'tv_transfer.dart';
 part 'history_store.dart';
 part 'interactions.dart';
@@ -185,6 +191,10 @@ CREATE TABLE IF NOT EXISTS local_activity (
   identity TEXT PRIMARY KEY, at INTEGER NOT NULL, room TEXT NOT NULL, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS activity_recent ON local_activity(at);
 CREATE INDEX IF NOT EXISTS activity_room ON local_activity(room,at);
+CREATE TABLE IF NOT EXISTS device_secrets(purpose TEXT PRIMARY KEY,envelope BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS dav_endpoints(id TEXT PRIMARY KEY,label TEXT NOT NULL,base TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS previous_versions(signature TEXT PRIMARY KEY,schema_version INTEGER NOT NULL,
+    guide_version INTEGER,unclaimed INTEGER NOT NULL,protected_count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS imports (hash TEXT PRIMARY KEY, imported INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS guide (scope TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL,PRIMARY KEY(scope,name));
 CREATE TABLE IF NOT EXISTS guide_names (scope TEXT NOT NULL, alias TEXT NOT NULL, name TEXT NOT NULL,PRIMARY KEY(scope,alias));

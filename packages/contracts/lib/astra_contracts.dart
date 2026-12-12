@@ -527,3 +527,13 @@ abstract interface class PlaybackWindow {
   });
   Future<bool> enter();
 }
+
+abstract interface class SecretBoxStore {
+  Future<Uint8List> seal(String purpose,String value);
+  Future<String> open(String purpose,Uint8List bytes);
+}
+
+abstract interface class ForegroundBackup {
+  void foreground(bool active,void Function(String) notify);
+  void dispose();
+}

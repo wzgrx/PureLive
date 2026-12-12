@@ -4,6 +4,7 @@ import 'device_playback.dart';
 import 'public_red_pages.dart';
 
 import 'guide.dart';
+import 'device_cipher.dart';
 
 import 'dart:convert';
 import 'dart:io';
@@ -25,6 +26,7 @@ import 'package:astra_adapters/covers.dart';
 import 'package:astra_providers/astra_providers.dart';
 
 part 'channel_management.dart';
+part 'cloud.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -97,6 +99,7 @@ Future<void> main(List<String> args) async {
     }
     final services = Services(
       agenda: WatchAgenda(store,catalog),
+      backups:host.backups,
       covers: CoverPool(),
       saveInteractions:(String data) async {
         final file = await FilePicker.saveFile(fileName:'PureLive-local-events.json',
@@ -166,6 +169,9 @@ class Host {
   final RoomStore store;
   final WebTransport net;
   late final guide = ChannelGuide(store, net);
+  late final vault = SealedStore(store,DeviceCipher(root));
+  late final dav = DavProfiles(store,vault);
+  late final backups = DavBackups(dav);
   Future<File?> pick([FileType type = FileType.any]) async {
     final choices = await FilePicker.pickFiles(type: type);
     final path = choices.firstOrNull?.path;
@@ -501,6 +507,7 @@ class Host {
             '导出平台关注（排除本地视频与直链）',
             '导出资料与设置（JSON）',
             '导出资料与设置（gzip 压缩）',
+            'WebDAV 云端备份',
           ].indexed)
             ListTile(
               title: Text(entry.$2),
@@ -511,6 +518,10 @@ class Host {
     );
     if (action == null || !ctx.mounted) return;
     try {
+      if (action == 5) {
+        await Navigator.push(ctx,MaterialPageRoute<void>(builder:(_) => _DavPage(this)));
+        return;
+      }
       if (action >= 2) {
         final raw = utf8.encode(
           action == 2 ? store.exportFavorites() : store.exportProfile(),
@@ -537,6 +548,14 @@ class Host {
           ? store.previewLegacy(file)
           : store.previewBytes(await file.readAsBytes());
       if (!ctx.mounted) return;
+      await preview(ctx,plan);
+    } catch (_) {
+      if (ctx.mounted) notice(ctx,'读取未完成，请核对文件内容和版本');
+    }
+  }
+
+  Future<void> preview(BuildContext ctx,TransferPlan plan) async {
+    try {
       final summary =
           '关注 ' +
           plan.favorites.length.toString() +
@@ -556,6 +575,8 @@ class Host {
               : '另有 ' + plan.untouched.length.toString() + ' 张表留在原库。');
       var withLocalEvents = false, withInteractions = false, withTv = false;
       final tv = plan.television;
+      final previous = plan.previous;
+      var withServers = false;
       final replace = await showDialog<bool>(
         context: ctx,
         builder: (c) => AlertDialog(
@@ -563,6 +584,15 @@ class Host {
           scrollable: true,
           content: Column(mainAxisSize:MainAxisSize.min,children:[
             Text(summary + '合并会保留已有资料。替换仅更新平台关注，其他项目继续合并。'),
+            if (previous != null && previous.protectedCount + previous.unknown > 0)
+              Text('原库保留 ' + previous.protectedCount.toString() + ' 条密文和 ' + previous.unknown.toString() +
+                  ' 个未识别配置。新应用需重新登录。'),
+            if (previous != null && previous.endpoints.isNotEmpty)
+              StatefulBuilder(builder:(_,refresh) => CheckboxListTile(
+                contentPadding:EdgeInsets.zero,title:Text('导入 ' + previous.endpoints.length.toString() + ' 个 WebDAV 服务器地址'),
+                subtitle:const Text('只导入地址和名称，稍后手动填写登录信息'),
+                value:withServers,onChanged:(v) => refresh(() => withServers = v == true),
+              )),
             if (tv != null && !tv.empty)
               StatefulBuilder(builder:(_,refresh) => CheckboxListTile(
                 contentPadding:EdgeInsets.zero,
@@ -607,7 +637,7 @@ class Host {
         ),
       );
       if (replace == null || !ctx.mounted) return;
-      if (!withTv && !withInteractions && !withLocalEvents && plan.favorites.isEmpty && plan.history.isEmpty &&
+      if (!withServers && !withTv && !withInteractions && !withLocalEvents && plan.favorites.isEmpty && plan.history.isEmpty &&
           plan.notes.isEmpty && plan.groups.isEmpty && plan.visits.isEmpty && plan.tags.isEmpty && plan.settings.isEmpty) {
         notice(ctx,'未选择要导入的记录');
         return;
@@ -624,7 +654,7 @@ class Host {
       if (ctx.mounted)
         notice(
           ctx,
-          store.merge(plan, replaceFollows: replace, withLocalEvents:withLocalEvents,withInteractions:withInteractions,withTv:withTv) ? '导入完成' : '这份内容已经导入过',
+          store.merge(plan, replaceFollows: replace, withLocalEvents:withLocalEvents,withInteractions:withInteractions,withTv:withTv,withServers:withServers) ? '导入完成' : '这份内容已经导入过',
         );
     } catch (_) {
       if (ctx.mounted) notice(ctx, '操作未完成，请核对文件内容和版本');

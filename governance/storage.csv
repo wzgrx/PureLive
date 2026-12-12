@@ -9,15 +9,15 @@ iptv_epg_mappings,应用按需建表，独立核对,apps/pure_live/lib/app/iptv_
 iptv_epg_programmes,应用按需建表，独立核对,apps/pure_live/lib/app/iptv_library.dart:48,packages/adapters/lib/tv_transfer.dart,时间范围、时区、跨天及回看,已接只读预览与显式本机合并，旧库副本、源更新和节目回看待验
 iptv_epg_sources,应用按需建表，独立核对,apps/pure_live/lib/app/iptv_library.dart:45,packages/adapters/lib/tv_transfer.dart,来源与刷新失败状态，日志无真实地址,已接只读预览与显式本机合并，旧库副本、源更新和节目回看待验
 iptv_playlists,应用按需建表，独立核对,apps/pure_live/lib/app/iptv_library.dart:41,packages/adapters/lib/tv_transfer.dart,订阅身份、顺序及文件授权状态,已接只读预览与显式本机合并，旧库副本、源更新和节目回看待验
-legacy_values,1,packages/live_store/lib/src/database.dart:73,packages/adapters/storage/legacy,未领用的值隔离保留，禁止清空,待旧库副本验证
+legacy_values,1,packages/live_store/lib/src/database.dart:73,packages/adapters/lib/device_store.dart,未领用的值隔离保留，禁止清空,只读取未识别条目数，原值保留在旧库，待验
 local_events,2,packages/live_store/lib/src/database.dart:83,packages/adapters/lib/interactions.dart,事件序号、撤销及合计，避免重复入账,显式导入，重放不结算，旧库兼容性及合并待集中验证
 marked_chat_users,3,packages/live_store/lib/src/database.dart:97,packages/adapters/lib/legacy.dart,跨平台重名不合并，样式保留,已接只读预览和部分迁移，旧库兼容与合并待集中验收
-meta,1,packages/live_store/lib/src/database.dart:72,packages/adapters/storage/migration,保留来源版本，新迁移账本独立,待旧库副本验证
+meta,1,packages/live_store/lib/src/database.dart:72,packages/adapters/lib/device_store.dart,保留来源版本，新迁移账本独立,记录原库与节目表架构版本，其他字段保留原库，待验
 room_associations,3,packages/live_store/lib/src/database.dart:95,packages/adapters/lib/legacy.dart,关联双向对称与组内顺序,已接只读预览和部分迁移，旧库兼容与合并待集中验收
 room_notes,3,packages/live_store/lib/src/database.dart:94,packages/adapters/lib/legacy.dart,备注归属和更新时间，冲突可见,已接只读预览和部分迁移，旧库兼容与合并待集中验收
 room_tags,1,packages/live_store/lib/src/database.dart:67,packages/adapters/lib/legacy.dart,标签与房间关联，无悬空或重排,已接只读预览和部分迁移，旧库兼容与合并待集中验收
-secrets,1,packages/live_store/lib/src/database.dart:70,packages/adapters/storage/vault,只核对引用和可解状态，密钥丢失不覆盖旧密文,待旧库副本验证
+secrets,1,packages/live_store/lib/src/database.dart:70,packages/adapters/lib/device_store.dart,只核对引用和可解状态，密钥丢失不覆盖旧密文,只统计非空密文，原库保留，旧密钥解密迁移未实现；新库设备加密待验
 settings,1,packages/live_store/lib/src/database.dart:69,packages/adapters/lib/legacy.dart,逐键、类型与作用域核对 settings.csv,已接只读预览和部分迁移，旧库兼容与合并待集中验收
 tags,1,packages/live_store/lib/src/database.dart:66,packages/adapters/lib/legacy.dart,名称、描述及顺序冲突,已接只读预览和部分迁移，旧库兼容与合并待集中验收
 watch_journal,4,packages/live_store/lib/src/database.dart:101,packages/adapters/lib/history_store.dart,只在明确启用时新增，本机记录不混入普通导出,历史和本机事件分离，关闭默认、显式导入及事件导出待集中验证
-webdav_profiles,1,packages/live_store/lib/src/database.dart:71,packages/adapters/storage/backup,地址与密钥引用分离，导出默认排除敏感项,待旧库副本验证
+webdav_profiles,1,packages/live_store/lib/src/database.dart:71,packages/adapters/lib/device_store.dart,地址与密钥引用分离，导出默认排除敏感项,可选迁移名称和地址，需重新登录，待验

@@ -32,6 +32,7 @@ class Services {
   const Services({
     required this.catalog,
     required this.agenda,
+    required this.backups,
     required this.covers,
     required this.window,
     this.incoming = const Stream.empty(),
@@ -54,6 +55,7 @@ class Services {
   });
   final Catalog catalog;
   final WatchAgenda agenda;
+  final ForegroundBackup backups;
   final Covers covers;
   final PlaybackWindow window;
   final Stream<String> incoming;
@@ -237,13 +239,24 @@ class _ClientState extends State<PureClient> {
     return true;
   }
 
+  void _backupNotice(String message) {
+    final ctx = navigator.currentState?.overlay?.context;
+    if (mounted && ctx != null && ctx.mounted) notice(ctx,message);
+  }
+
+  void _foreground() {
+    s.agenda.foreground(true);
+    s.backups.foreground(true,_backupNotice);
+  }
+
   void _suspend() {
     _return?.cancel();
     s.agenda.foreground(false);
+    s.backups.foreground(false,_backupNotice);
   }
 
   void resume() {
-    s.agenda.foreground(true);
+    _foreground();
     _return?.cancel();
     if (store.preference('detectClipboardRooms') == true)
       _return = Timer(const Duration(milliseconds: 850), () => checkInput());
@@ -267,7 +280,7 @@ class _ClientState extends State<PureClient> {
           resume();
         } else {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) s.agenda.foreground(true);
+            if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _foreground();
           });
         }
       }
@@ -442,6 +455,7 @@ class _ClientState extends State<PureClient> {
     shared?.cancel();
     refresher.cancel();
     s.agenda.dispose();
+    s.backups.dispose();
     s.covers.dispose();
     unawaited(s.recorder.dispose());
     super.dispose();
