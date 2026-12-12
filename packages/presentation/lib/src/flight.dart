@@ -88,7 +88,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
   void _sync() {
     _previous = null;
     _budget = 0;
-    if (!_running || !_model.lanes.busy) {
+    if (!_running || !_model.busy) {
       if (ticker.isActive) ticker.stop();
     } else if (!ticker.isActive) {
       ticker.start();
@@ -96,16 +96,20 @@ class _FlightCanvasState extends State<_FlightCanvas>
   }
 
   void _receive(_ChatPaint data) {
-    if (!_running || !_scroll || _model.portion <= 0 || _opacity == 0) return;
+    if (!_running || _model.portion <= 0 || _opacity == 0) return;
     final (event,mark) = data;
     final message = event.text.replaceAll(RegExp(r'[\r\n]+'),' ');
     if (message.isEmpty) return;
     final tone = mark == null ? Color(0xff000000 | (event.color & 0xffffff))
         : Color.lerp(mark,Colors.white,.35)!;
+    final custom = event.kind == ChatKind.local && event.localStyle.isNotEmpty
+        ? <String,Object?>{..._preset('clean'),...event.localStyle} : null;
+    final placement = custom?['danmakuPlacement'] ?? 'scroll';
+    if (!_scroll && placement == 'scroll') return;
     final painter = TextPainter(
       text:TextSpan(
         text:mark == null ? message : '★ ' + message,
-        style:TextStyle(
+        style:custom != null ? _localText(custom,opacity:_opacity) : TextStyle(
           color:tone.withValues(alpha:_opacity),
           backgroundColor:mark == null ? null : Colors.black.withValues(alpha:_opacity*.55),
           fontWeight:_weight,fontSize:widget.size,
@@ -116,7 +120,13 @@ class _FlightCanvasState extends State<_FlightCanvas>
         ),
       ),textDirection:TextDirection.ltr,maxLines:1,
     )..layout();
-    _model.enqueue((painter:painter,event:event),widget.speed,widget.size);
+    if (custom != null && placement != 'scroll') {
+      _model.pin((painter:painter,event:event),placement == 'bottom',
+          Duration(milliseconds:custom['danmakuFixedDurationMs'] as int));
+    } else {
+      _model.enqueue((painter:painter,event:event),
+          (custom?['danmakuSpeed'] as num?)?.toDouble() ?? widget.speed,widget.size);
+    }
     if (!ticker.isActive) _sync();
   }
 
@@ -130,7 +140,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
     final advance = Duration(microseconds:_budget);
     _budget = 0;
     _model.step(advance);
-    if (!_model.lanes.busy) _sync();
+    if (!_model.busy) _sync();
   }
 
   ChatEvent? messageAt(Offset point) => _model.hit(point);
@@ -152,6 +162,26 @@ class _FlightCanvasState extends State<_FlightCanvas>
 
 class _FlightModel extends ChangeNotifier {
   final lanes = Lanes<_PaintedMessage>(limit:64,onRetired:(entry) => entry.painter.dispose());
+  final _fixed = <bool,(_PaintedMessage,Duration)>{};
+  bool get busy => lanes.busy || _fixed.isNotEmpty;
+  void pin(_PaintedMessage entry,bool bottom,Duration duration) {
+    _fixed.remove(bottom)?.$1.painter.dispose();
+    _fixed[bottom] = (entry,lanes.now + duration);
+  }
+
+  void paintPinned(Canvas canvas) {
+    for (final pair in _fixed.entries) {
+      final p = pair.value.$1.painter;
+      final width = math.max(1.0,size.width - 20);
+      final scale = math.min(1.0,width / math.max(1.0,p.width));
+      final y = pair.key ? size.height - (size.height < 160 ? 12 : 56) - p.height*scale : top;
+      canvas.save();
+      canvas.translate((size.width - p.width*scale) / 2,math.max(0.0,y));
+      canvas.scale(scale);
+      p.paint(canvas,Offset.zero);
+      canvas.restore();
+    }
+  }
   double height = 0, portion = 1;
   int maximum = 48;
   bool reverse = false;
@@ -161,8 +191,7 @@ class _FlightModel extends ChangeNotifier {
 
   void enqueue(_PaintedMessage entry,double speed,double font) {
     final requiredHeight = math.max(font * 1.45,entry.painter.height + 6);
-    if (lanes.busy && requiredHeight > height) clear();
-    if (!lanes.busy) height = requiredHeight;
+    height = lanes.busy ? math.max(height,requiredHeight) : requiredHeight;
     lanes.add(entry,entry.painter.width.ceilToDouble() + 6,speed,
         priority:entry.event.kind == ChatKind.local || entry.event.kind == ChatKind.highlight);
   }
@@ -170,7 +199,15 @@ class _FlightModel extends ChangeNotifier {
   void step(Duration delta) {
     final rows = height > 0 ? ((size.height - margin) * portion / height).floor().clamp(0,28) : 0;
     lanes.advance(lanes.now + delta,size.width,rows,maximum:maximum);
-    if (rows == 0 && size != Size.zero) clear();
+    _fixed.removeWhere((_,entry) {
+      if (entry.$2 > lanes.now) return false;
+      entry.$1.painter.dispose();
+      return true;
+    });
+    if (rows == 0 && size != Size.zero && lanes.busy) {
+      lanes.clear();
+      height = 0;
+    }
     notifyListeners();
   }
 
@@ -187,13 +224,20 @@ class _FlightModel extends ChangeNotifier {
     return null;
   }
 
+  void _clearPinned() {
+    for (final e in _fixed.values) { e.$1.painter.dispose(); }
+    _fixed.clear();
+  }
+
   void clear() {
+    _clearPinned();
     lanes.clear();
     height = 0;
     notifyListeners();
   }
   @override
   void dispose() {
+    _clearPinned();
     lanes.clear();
     super.dispose();
   }
@@ -211,6 +255,7 @@ class _PaintFlights extends CustomPainter {
     for (final item in model.lanes.visible) {
       item.value.painter.paint(canvas,model.origin(item));
     }
+    model.paintPinned(canvas);
     canvas.restore();
   }
   @override

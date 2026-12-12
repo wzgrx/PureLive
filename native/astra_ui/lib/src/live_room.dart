@@ -675,7 +675,8 @@ class LiveControlBar extends StatelessWidget {
 }
 
 class LocalMessageBar extends StatefulWidget {
-  const LocalMessageBar({super.key, required this.onSend});
+  const LocalMessageBar({super.key, required this.onSend,this.onTools});
+  final VoidCallback? onTools;
   final ValueChanged<String> onSend;
   @override
   State<LocalMessageBar> createState() => _LocalMessageBarState();
@@ -715,7 +716,10 @@ class _LocalMessageBarState extends State<LocalMessageBar> {
               isDense: true,
               hintMaxLines: 1,
               hintText: '本地弹幕，仅自己可见',
-              prefixIcon: const Icon(Icons.auto_awesome_outlined, size: 19),
+              prefixIcon: widget.onTools == null
+                  ? const Icon(Icons.auto_awesome_outlined, size:19)
+                  : IconButton(tooltip:'本地互动',onPressed:widget.onTools,
+                      icon:const Icon(Icons.auto_awesome_outlined,size:20)),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(28),
               ),

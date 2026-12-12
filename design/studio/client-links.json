@@ -582,5 +582,80 @@
         "Future<void> sleep("
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.chat.local",
+      "ui.chat.gifts",
+      "ui.chat.local-history",
+      "ui.chat.gift-effect",
+      "ui.chat.gift-banner",
+      "detail.giftCombo",
+      "detail.localSend",
+      "search.local_interaction_entry",
+      "search.local_enable",
+      "search.local_profile",
+      "search.local_growth",
+      "search.local_badge",
+      "search.local_level",
+      "search.local_replay",
+      "search.local_gift_fx",
+      "search.local_phrases",
+      "search.local_packs",
+      "search.local_backup_entry"
+    ],
+    "note": "本地互动在当前设备显示。连送、余额、观看经验、历史及手动导入已编码，未连接平台发送或支付。迁移、动画、横屏和遥控器待验。",
+    "links": [
+      [
+        "互动面板",
+        "packages/presentation/lib/src/interaction.dart",
+        "class _LocalToolsState extends"
+      ],
+      [
+        "连送动效",
+        "packages/presentation/lib/src/interaction.dart",
+        "class _GiftEffectsState extends"
+      ],
+      [
+        "本地结算",
+        "packages/application/lib/src/interaction.dart",
+        "class LocalInteraction {"
+      ],
+      [
+        "历史事务",
+        "packages/adapters/lib/interactions.dart",
+        "mixin _InteractionStore implements"
+      ],
+      [
+        "播放器入口",
+        "packages/presentation/lib/src/room.dart",
+        "Future<void> _interact()"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.chat.local-style",
+      "search.local_overlay",
+      "search.local_style"
+    ],
+    "note": "本地弹幕样式和六套预设共用预览与播放绘制。顶部、底部各保留最后一条，按播放时钟退场。字体与平台差异待验。",
+    "links": [
+      [
+        "样式面板",
+        "packages/presentation/lib/src/local_style.dart",
+        "class _StyleEditorState extends"
+      ],
+      [
+        "文字绘制",
+        "packages/presentation/lib/src/local_style.dart",
+        "TextStyle _localText("
+      ],
+      [
+        "固定弹幕",
+        "packages/presentation/lib/src/flight.dart",
+        "void paintPinned(Canvas canvas)"
+      ]
+    ]
   }
 ]

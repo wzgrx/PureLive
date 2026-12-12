@@ -25,6 +25,8 @@ part 'src/auto_settings.dart';
 part 'src/history.dart';
 part 'src/agenda.dart';
 part 'src/sleep.dart';
+part 'src/interaction.dart';
+part 'src/local_style.dart';
 
 class Services {
   const Services({
@@ -40,6 +42,7 @@ class Services {
     required this.recorder,
     required this.exportFile,
     required this.exportJournal,
+    required this.saveInteractions,
     this.software,
     required this.display,
     required this.openFile,
@@ -57,6 +60,7 @@ class Services {
   final Recorder recorder;
   final Future<String?> Function(Uri) exportFile;
   final Future<bool> Function() exportJournal;
+  final Future<bool> Function(String) saveInteractions;
   final Map<String, LiveChat> chat;
   final Library library;
   final Guide guide;
@@ -516,6 +520,13 @@ class _ClientState extends State<PureClient> {
               select(1);
             },journal:true)),
           ))),
+        ),
+        ListTile(
+          leading:const Icon(Icons.auto_awesome_outlined),
+          title:const Text('本地互动'),
+          subtitle:const Text('弹幕样式、常用语、模拟礼物和记录'),
+          trailing:const Icon(Icons.chevron_right),
+          onTap:() => _localTools(ctx,s),
         ),
         ListTile(
           leading:const Icon(Icons.shield_outlined),

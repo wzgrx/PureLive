@@ -12,6 +12,7 @@ final class TransferPlan {
     this.tags,
     this.visits, [
     this.observations = const [],
+    this.interactions = const [],
   ]);
   final String signature;
   final List<Room> favorites, history;
@@ -22,6 +23,7 @@ final class TransferPlan {
   final Map<String, List<String>> tags;
   final List<(String, int)> visits;
   final List<WatchObservation> observations;
+  final List<InteractionRecord> interactions;
 }
 
 extension Transfer on RoomStore {
@@ -184,6 +186,17 @@ extension Transfer on RoomStore {
     }
 
     final only = obj['backupScope'] == 'favorites';
+    final archive = only ? null : obj['localEvents'];
+    final interactions = <InteractionRecord>[];
+    if (archive is Json && archive['events'] is List) {
+      interactions.addAll(_InteractionStore._read((archive['events'] as List).whereType<Json>()));
+    }
+    if (!only && interactions.isEmpty && archive == null) {
+      final section = obj['localInteraction'];
+      if (section is Json) {
+        interactions.addAll(_oldLines(section['localInteraction.history'] ?? section['history']));
+      }
+    }
     final favorites = section('favorite', 'favoriteRooms');
     final history = only ? <Room>[] : section('history', 'historyRooms');
     final settings = only || obj['settingsIncluded'] == false
@@ -292,7 +305,7 @@ extension Transfer on RoomStore {
         notes.isEmpty &&
         groups.isEmpty &&
         labels.isEmpty &&
-        journal.isEmpty && !hasLocalEvents)
+        journal.isEmpty && interactions.isEmpty && !hasLocalEvents)
       throw const FormatException('没有可合并的房间或设置');
     return TransferPlan._(
       sha256.convert(utf8.encode(raw)).toString(),
@@ -304,7 +317,19 @@ extension Transfer on RoomStore {
       groups,
       labels,
       journal,
+      const [],
+      interactions,
     );
+  }
+
+  static List<InteractionRecord> _oldLines(Object? raw) {
+    if (raw is! List) return [];
+    final rows = raw.whereType<String>().where((v) => v.trim().isNotEmpty && v.length <= 2048).take(2000);
+    final now = DateTime.now();
+    return [for (final pair in rows.indexed) InteractionRecord(
+      'line-' + sha256.convert(utf8.encode(pair.$1.toString() + '/' + pair.$2)).toString(),
+      now.subtract(Duration(milliseconds:pair.$1)),InteractionType.legacy,text:pair.$2,
+    )];
   }
 
   TransferPlan previewLegacy(File source) {
@@ -401,6 +426,21 @@ extension Transfer on RoomStore {
         handled.add('room_associations');
       }
       final observationRows = <WatchObservation>[];
+      if (tables.contains('local_events')) {
+        final columns = old.select('PRAGMA table_info(local_events)').map((v) => v['name']).toSet();
+        final style = columns.contains('style') ? 'style' : 'NULL AS style';
+        final rows = old.select(
+          'SELECT id,at,kind,platform,room_id AS roomId,room_name AS roomName,text,'
+          'gift_id AS giftId,count,coins,' + style + ' FROM local_events ORDER BY at DESC,id DESC LIMIT 2000');
+        extra['localEvents'] = {'events':[for (final r in rows) Map<String,Object?>.from(r)]};
+        handled.add('local_events');
+      } else {
+        final prior = old.select("SELECT value FROM settings WHERE key='localInteraction.history'");
+        if (prior.isNotEmpty) {
+          final lines = _oldLines(jsonDecode(prior.first['value'] as String));
+          extra['localEvents'] = {'events':[for (final line in lines) line.data]};
+        }
+      }
       if (tables.contains('watch_journal')) {
         final now = DateTime.now();
         final rows = old.select(
@@ -449,6 +489,7 @@ extension Transfer on RoomStore {
         plan.tags,
         plan.visits,
         observationRows,
+        plan.interactions,
       );
     } finally {
       old.close();
@@ -466,7 +507,7 @@ extension Transfer on RoomStore {
     return index;
   }
 
-  bool merge(TransferPlan plan, {bool replaceFollows = false, bool withLocalEvents = false}) {
+  bool merge(TransferPlan plan, {bool replaceFollows = false, bool withLocalEvents = false,bool withInteractions = false}) {
     bool applied = false;
     _write(() {
       if (withLocalEvents && plan.observations.isNotEmpty) {
@@ -476,6 +517,11 @@ extension Transfer on RoomStore {
         }
         applied = before != _db.select('SELECT total_changes() AS n').first['n'];
         _expireObservations();
+      }
+      if (withInteractions && plan.interactions.isNotEmpty) {
+        final before = _db.select('SELECT total_changes() AS n').first['n'];
+        _insertInteractions(plan.interactions.reversed);
+        applied = applied || before != _db.select('SELECT total_changes() AS n').first['n'];
       }
       if (!replaceFollows &&
           _db.select('SELECT 1 FROM imports WHERE hash=?', [

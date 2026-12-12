@@ -44,7 +44,7 @@ class ChatSession {
     _seen.clear();
     _combos.clear();
     filter?.counts.clear();
-    messages.clear();
+    messages.removeWhere((e) => e.kind != ChatKind.local);
     highlights.clear();
     connect();
   }
@@ -167,6 +167,14 @@ class ChatSession {
     if (_closed || filter == null) return;
     messages.removeWhere((event) => !filter!.existing(event));
     _buffer.removeWhere((event) => !filter!.existing(event));
+    refresh();
+  }
+
+  void addPrivate(ChatEvent event,{bool overlay = true}) {
+    if (_closed || event.kind != ChatKind.local) return;
+    if (event.id.isNotEmpty) messages.removeWhere((e) => e.kind == ChatKind.local && e.id == event.id);
+    _retain(event);
+    if (overlay) _fly(event);
     refresh();
   }
 

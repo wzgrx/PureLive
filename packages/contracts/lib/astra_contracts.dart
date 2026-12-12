@@ -2,6 +2,7 @@ library;
 import 'dart:typed_data';
 import 'dart:convert';
 part 'src/preferences.dart';
+part 'src/interactions.dart';
 part 'src/preference_rules.dart';
 
 typedef Json = Map<String, Object?>;
@@ -387,12 +388,14 @@ final class ChatEvent {
     this.userLevel,
     this.fansLevel,
     this.automated = false,
+    this.localStyle = const {},
   });
   final ChatKind kind;
   final GiftDetail? gift;
   final String senderId;
   final int? userLevel, fansLevel;
   final bool automated;
+  final Json localStyle;
   final String text, author, id, badge;
   final int color, amount;
 }

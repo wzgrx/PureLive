@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:sqlite3/sqlite3.dart';
 part 'legacy.dart';
 part 'history_store.dart';
+part 'interactions.dart';
 
 class WebTransport implements Transport, JsonPoster {
   @override
@@ -132,7 +133,7 @@ class WebTransport implements Transport, JsonPoster {
   }
 }
 
-final class RoomStore with _HistoryStore implements Library, FollowNotes {
+final class RoomStore with _HistoryStore, _InteractionStore implements Library, FollowNotes {
   @override
   RoomNotes loadFollowNotes() {
     final notes = <String,String>{};
@@ -179,6 +180,10 @@ CREATE TABLE IF NOT EXISTS local_watch(
   UNIQUE(room_hash,session,ended));
 CREATE INDEX IF NOT EXISTS local_watch_time ON local_watch(at);
 CREATE TABLE IF NOT EXISTS room_labels (identity TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(identity,tag));
+CREATE TABLE IF NOT EXISTS local_activity (
+  identity TEXT PRIMARY KEY, at INTEGER NOT NULL, room TEXT NOT NULL, data TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS activity_recent ON local_activity(at);
+CREATE INDEX IF NOT EXISTS activity_room ON local_activity(room,at);
 CREATE TABLE IF NOT EXISTS imports (hash TEXT PRIMARY KEY, imported INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS guide (scope TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL,PRIMARY KEY(scope,name));
 CREATE TABLE IF NOT EXISTS guide_names (scope TEXT NOT NULL, alias TEXT NOT NULL, name TEXT NOT NULL,PRIMARY KEY(scope,alias));

@@ -403,6 +403,7 @@ class _TvSettingsState extends State<_TvSettings> {
             await _autoSettings(context,s);
             if (mounted) changed();
           },icon:Icons.switch_video_outlined),
+          _TvRow('本地互动',() => _localTools(context,s),icon:Icons.auto_awesome_outlined),
           _TvRow('弹幕屏蔽',() => Navigator.push(context,MaterialPageRoute<void>(
             builder:(_) => _Shield(store))),icon:Icons.shield_outlined),
         ];

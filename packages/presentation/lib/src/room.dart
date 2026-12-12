@@ -10,6 +10,35 @@ class _RoomScreen extends StatefulWidget {
 
 class _Playing extends State<_RoomScreen> {
   final input = StreamController<_ChatPaint>.broadcast();
+  late final _local = LocalInteraction(widget.s.library);
+  final _effects = GlobalKey<_GiftEffectsState>();
+  RoomId? _restored;
+  bool _front = true;
+  AppLifecycleListener? _visibility;
+  void _countTime() {
+    if (!mounted) return;
+    _local.watching((_front || floating) && session.stage == Stage.playing ? room : null);
+  }
+
+  void _useRecord(InteractionRecord event) {
+    if (!mounted) return;
+    final shown = _local.display(event);
+    conversation.addPrivate(shown,overlay:_local.read('showAsDanmaku') == true);
+    if (event.type == InteractionType.gift && _local.read('enableGiftEffects') == true) {
+      final tier = _local.read('giftEffectLevel');
+      final gift = LocalItem.lookup(event.gift);
+      if (gift != null && tier != 'off' && (tier != 'bigOnly' || gift.cost >= 1000)) {
+        _effects.currentState?.show(event,gift,_local.nickname);
+      }
+    }
+  }
+
+  Future<void> _interact() async {
+    final id = room.id;
+    await _localTools(context,widget.s,local:_local,room:room,
+      display:(e) { if (mounted && room.id == id) _useRecord(e); });
+    if (mounted) setState(() {});
+  }
   var _flight = GlobalKey<_FlightCanvasState>();
   late bool _pauseFlights = widget.s.library.preference('danmakuPausedBehavior') != 'continue';
   late bool _pressFlights = widget.s.library.preference('enableDanmakuLongPressInteraction') != false;
@@ -114,6 +143,7 @@ class _Playing extends State<_RoomScreen> {
         setState(() {});
         _updateWindow();
         scheduleMicrotask(bindChat);
+        _countTime();
         _advance.observe(session);
         _armHide();
       }
@@ -224,6 +254,7 @@ class _Playing extends State<_RoomScreen> {
   void _windowChanged(WindowMode mode) {
     if (!mounted) return;
     setState(() => floating = mode == WindowMode.floating);
+    _countTime();
     if (mode == WindowMode.dismissed &&
         widget.s.library.preference('pipPause') != false &&
         session.stage == Stage.playing) {
@@ -366,6 +397,11 @@ class _Playing extends State<_RoomScreen> {
     FocusManager.instance.addListener(_armHide);
     volume = savedVolume(widget.initial.id);
     _windowEvents = widget.s.window.modes.listen(_windowChanged);
+    _front = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _visibility = AppLifecycleListener(onStateChange:(state) {
+      _front = state == AppLifecycleState.resumed;
+      _countTime();
+    });
     _sleepLifecycle = AppLifecycleListener(onResume:() {
       if (_deadline != null) _tickSleep();
     });
@@ -376,6 +412,8 @@ class _Playing extends State<_RoomScreen> {
   void dispose() {
     _rotation?.cancel();
     _sleepLifecycle?.dispose();
+    _visibility?.dispose();
+    _local.dispose();
     _sleepTimer?.cancel();
     _advance.dispose();
     _windowEvents?.cancel();
@@ -479,6 +517,9 @@ class _Playing extends State<_RoomScreen> {
     if (!automatic) _advance.reset();
     if (next.id.source != 'replay') liveParent = null;
     conversation.close();
+    _restored = null;
+    _local.endCombo();
+    _effects.currentState?.clear();
     _flight = GlobalKey<_FlightCanvasState>();
     conversation = _newConversation();
     special = false;
@@ -544,11 +585,19 @@ class _Playing extends State<_RoomScreen> {
   void send(String value) {
     final v = value.trim();
     if (v.isEmpty) return;
-    if (v.runes.length > 180) {
-      notice(context, '弹幕最长 180 字');
+    if (!_local.enabled) {
+      notice(context,'请先在本地互动设置中启用');
       return;
     }
-    conversation.local(v);
+    if (v.characters.length > 120) {
+      notice(context, '弹幕最长 120 字');
+      return;
+    }
+    try {
+      _useRecord(_local.chat(room,v));
+    } catch (_) {
+      notice(context,'本机存储出错，弹幕未保存');
+    }
   }
 
   void menu(RoomAction action) async {
@@ -662,6 +711,10 @@ class _Playing extends State<_RoomScreen> {
                 bottom: MediaQuery.viewInsetsOf(ctx).bottom,
               ),
               child: LocalMessageBar(
+                onTools:() {
+                  Navigator.pop(ctx);
+                  unawaited(_interact());
+                },
                 onSend: (text) {
                   send(text);
                   Navigator.pop(ctx);
@@ -1042,6 +1095,8 @@ class _Playing extends State<_RoomScreen> {
                 ? null
                 : () => timeline.currentState?.cancel(),
           ),
+          if (!floating) Positioned.fill(child:IgnorePointer(
+            child:_GiftEffects(key:_effects))),
           if (connecting)
             Center(
               child: Column(
@@ -1239,6 +1294,13 @@ class _Playing extends State<_RoomScreen> {
     if (muted || volume != 100) applyVolume();
     final source = widget.s.chat[room.id.source];
     if (source != null) conversation.attach(room.id, source);
+    if (_restored != room.id) {
+      _restored = room.id;
+      for (final entry in _local.restore(room)) {
+        if (conversation.messages.any((v) => v.kind == ChatKind.local && v.id == entry.id)) continue;
+        conversation.addPrivate(entry,overlay:false);
+      }
+    }
   }
 
   Future<void> _guideSheet() async {
@@ -1435,6 +1497,8 @@ class _Playing extends State<_RoomScreen> {
                               if (mark != null)
                                 TextSpan(text:mark.note.isEmpty ? '★ ' : '★ ' + mark.note + '  ',
                                     style:TextStyle(color:highlight,fontWeight:FontWeight.w700)),
+                              if (!showNames && e.kind == ChatKind.local)
+                                TextSpan(text:'本机  ',style:TextStyle(color:c.primary,fontWeight:FontWeight.w600)),
                               if (showNames && (e.userLevel ?? 0) > 0)
                                 TextSpan(text:'Lv.' + e.userLevel.toString() + ' ',
                                     style:TextStyle(color:c.primary,fontWeight:FontWeight.w600,fontSize:12)),
@@ -1466,7 +1530,7 @@ class _Playing extends State<_RoomScreen> {
                                 style: TextStyle(
                                   color: feature
                                       ? c.onTertiaryContainer
-                                      : e.kind == ChatKind.gift
+                                      : e.kind == ChatKind.gift || e.kind == ChatKind.local
                                       ? c.tertiary
                                       : highlight ?? c.onSurface,
                                 ),
@@ -1484,7 +1548,10 @@ class _Playing extends State<_RoomScreen> {
                     },
                   ),
           ),
-          LocalMessageBar(onSend: send),
+          if (_local.enabled)
+            LocalMessageBar(key:ValueKey(room.id),onSend:send,onTools:_interact)
+          else
+            TextButton(onPressed:_interact,child:const Text('本地互动已停用 · 设置')),
         ],
       );
     },

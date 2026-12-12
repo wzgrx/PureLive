@@ -81,13 +81,21 @@ final class Lanes<T> {
 
   void advance(Duration time, double width, int count, {int maximum = 120}) {
     if (time > _now) _now = time;
-    if (width != _width || count != _count) {
+    if (width != _width) {
       for (final item in _visible) { onRetired?.call(item.value); }
       _visible.clear();
       _tail.clear();
       _width = width;
-      _count = count;
     }
+    if (count < _count) {
+      _visible.removeWhere((item) {
+        if (item.lane < count) return false;
+        onRetired?.call(item.value);
+        return true;
+      });
+      _tail.removeWhere((lane,_) => lane >= count);
+    }
+    _count = count;
     _waiting.removeWhere((p) {
       if (_now - p.at <= maxAge || p.priority) return false;
       onRetired?.call(p.value);

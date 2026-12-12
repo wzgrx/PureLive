@@ -11,6 +11,7 @@ export 'src/chat_filter.dart';
 export 'src/marks.dart';
 export 'src/automatic.dart';
 export 'src/agenda.dart';
+export 'src/interaction.dart';
 
 final class Catalog {
   Catalog(Iterable<Source> providers, {this.expand}) {

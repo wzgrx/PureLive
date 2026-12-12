@@ -95,6 +95,11 @@ Future<void> main(List<String> args) async {
     final services = Services(
       agenda: WatchAgenda(store,catalog),
       covers: CoverPool(),
+      saveInteractions:(String data) async {
+        final file = await FilePicker.saveFile(fileName:'PureLive-local-events.json',
+          bytes:Uint8List.fromList(utf8.encode(data)));
+        return file != null;
+      },
       exportJournal:() async {
         final data = Uint8List.fromList(utf8.encode(store.exportObservations()));
         final file = await FilePicker.saveFile(fileName:'PureLive-events.json',bytes:data);
@@ -527,7 +532,7 @@ class Host {
           (plan.untouched.isEmpty
               ? ''
               : '另有 ' + plan.untouched.length.toString() + ' 张表留在原库。');
-      var withLocalEvents = false;
+      var withLocalEvents = false, withInteractions = false;
       final replace = await showDialog<bool>(
         context: ctx,
         builder: (c) => AlertDialog(
@@ -535,6 +540,14 @@ class Host {
           scrollable: true,
           content: Column(mainAxisSize:MainAxisSize.min,children:[
             Text(summary + '合并会保留已有资料。替换仅更新平台关注，其他项目继续合并。'),
+            if (plan.interactions.isNotEmpty)
+              StatefulBuilder(builder:(_,refresh) => CheckboxListTile(
+                contentPadding:EdgeInsets.zero,
+                title:Text('导入 ' + plan.interactions.length.toString() + ' 条本地互动记录'),
+                subtitle:const Text('包含本地文字和模拟礼物，仅合并记录，保留最近 2000 条'),
+                value:withInteractions,
+                onChanged:(v) => refresh(() => withInteractions = v == true),
+              )),
             if (plan.observations.isNotEmpty)
               StatefulBuilder(builder:(_,refresh) => CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
@@ -562,6 +575,11 @@ class Host {
         ),
       );
       if (replace == null || !ctx.mounted) return;
+      if (!withInteractions && !withLocalEvents && plan.favorites.isEmpty && plan.history.isEmpty &&
+          plan.notes.isEmpty && plan.groups.isEmpty && plan.visits.isEmpty && plan.tags.isEmpty && plan.settings.isEmpty) {
+        notice(ctx,'未选择要导入的记录');
+        return;
+      }
       if (replace &&
           !await confirm(
             ctx,
@@ -574,7 +592,7 @@ class Host {
       if (ctx.mounted)
         notice(
           ctx,
-          store.merge(plan, replaceFollows: replace, withLocalEvents:withLocalEvents) ? '导入完成' : '这份内容已经导入过',
+          store.merge(plan, replaceFollows: replace, withLocalEvents:withLocalEvents,withInteractions:withInteractions) ? '导入完成' : '这份内容已经导入过',
         );
     } catch (_) {
       if (ctx.mounted) notice(ctx, '操作未完成，请核对文件内容和版本');

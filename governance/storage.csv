@@ -10,7 +10,7 @@ iptv_epg_programmes,应用按需建表，独立核对,apps/pure_live/lib/app/ipt
 iptv_epg_sources,应用按需建表，独立核对,apps/pure_live/lib/app/iptv_library.dart:45,packages/adapters/storage/iptv,来源与刷新失败状态，日志无真实地址,待旧库副本验证
 iptv_playlists,应用按需建表，独立核对,apps/pure_live/lib/app/iptv_library.dart:41,packages/adapters/storage/iptv,订阅身份、顺序及文件授权状态,待旧库副本验证
 legacy_values,1,packages/live_store/lib/src/database.dart:73,packages/adapters/storage/legacy,未领用的值隔离保留，禁止清空,待旧库副本验证
-local_events,2,packages/live_store/lib/src/database.dart:83,packages/adapters/storage/local_interaction,事件序号、撤销及合计，避免重复入账,待旧库副本验证
+local_events,2,packages/live_store/lib/src/database.dart:83,packages/adapters/lib/interactions.dart,事件序号、撤销及合计，避免重复入账,显式导入，重放不结算，旧库兼容性及合并待集中验证
 marked_chat_users,3,packages/live_store/lib/src/database.dart:97,packages/adapters/lib/legacy.dart,跨平台重名不合并，样式保留,已接只读预览和部分迁移，旧库兼容与合并待集中验收
 meta,1,packages/live_store/lib/src/database.dart:72,packages/adapters/storage/migration,保留来源版本，新迁移账本独立,待旧库副本验证
 room_associations,3,packages/live_store/lib/src/database.dart:95,packages/adapters/lib/legacy.dart,关联双向对称与组内顺序,已接只读预览和部分迁移，旧库兼容与合并待集中验收
