@@ -815,5 +815,33 @@
         "final class RoomAutomation {"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.remote.cast"
+    ],
+    "note": "投屏前明确选择接收器和当前可用线路。展示指令应答与接收器状态，实际出画、组播、跨网段与加密流兼容性待验。",
+    "links": [
+      [
+        "投屏面板",
+        "packages/presentation/lib/src/receivers.dart",
+        "class _ReceiverSheetState extends"
+      ],
+      [
+        "设备发现",
+        "packages/adapters/lib/renderer.dart",
+        "class RendererSearch {"
+      ],
+      [
+        "播放控制",
+        "packages/adapters/lib/renderer.dart",
+        "class _Renderer implements"
+      ],
+      [
+        "播放器入口",
+        "packages/presentation/lib/src/room.dart",
+        "Future<void> _cast()"
+      ]
+    ]
   }
 ]

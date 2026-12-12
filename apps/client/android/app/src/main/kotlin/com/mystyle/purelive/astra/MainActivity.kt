@@ -1,6 +1,7 @@
 package com.mystyle.purelive.astra
 
 import android.app.UiModeManager
+import android.net.wifi.WifiManager
 import android.app.PictureInPictureParams
 import android.util.Rational
 import android.app.Activity
@@ -154,6 +155,15 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var multicast: WifiManager.MulticastLock? = null
+    private fun releaseMulticast() {
+        val lock = multicast
+        multicast = null
+        if (lock?.isHeld == true) runCatching {
+            lock.setReferenceCounted(false)
+            lock.release()
+        }
+    }
     private var vault: DeviceVault? = null
     private var visitors: VisitorPages? = null
     private var videos: VideoSessions? = null
@@ -166,6 +176,7 @@ class MainActivity : FlutterActivity() {
         intake?.setMethodCallHandler(null)
         intake = null
         export.dispose()
+        releaseMulticast()
         vault?.dispose()
         vault = null
         visitors?.dispose()
@@ -202,6 +213,24 @@ class MainActivity : FlutterActivity() {
         }
         MethodChannel(engine.dartExecutor.binaryMessenger, "astra/host").setMethodCallHandler { call, result ->
             when (call.method) {
+                "multicast" -> {
+                    try {
+                        if (call.arguments == true) {
+                            if (multicast == null) {
+                                val wifi = applicationContext.getSystemService(WifiManager::class.java)
+                                multicast = wifi?.createMulticastLock("PureLive:Astra:Receiver")?.apply {
+                                    setReferenceCounted(true)
+                                }
+                            }
+                            multicast?.acquire()
+                        } else if (multicast?.isHeld == true) {
+                            multicast?.release()
+                        }
+                        result.success(null)
+                    } catch (_: Exception) {
+                        result.error("multicast", "Local discovery unavailable", null)
+                    }
+                }
                 "export" -> saveVideo(call.argument<String>("input") ?: "",result)
                 "convert" -> export.convert(call, result)
                 "television" -> result.success(

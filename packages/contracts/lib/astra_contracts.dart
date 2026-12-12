@@ -537,3 +537,20 @@ abstract interface class ForegroundBackup {
   void foreground(bool active,void Function(String) notify);
   void dispose();
 }
+
+enum CastCommand { play,pause,stop,state }
+final class ReceiverOccupied implements Exception {
+  const ReceiverOccupied();
+}
+abstract interface class CastTarget {
+  String get title;
+  String get address;
+  Future<void> load(Uri source,String name,{bool replace = false});
+  Future<String> command(CastCommand action);
+  static bool accepts(Uri uri) {
+    final host = uri.host.toLowerCase();
+    return {'http','https'}.contains(uri.scheme) && host.isNotEmpty && uri.userInfo.isEmpty &&
+        !host.startsWith('127.') && !host.startsWith('::ffff:127.') &&
+        !{'0.0.0.0','::','::1','localhost','localhost.'}.contains(host) && !host.endsWith('.localhost');
+  }
+}

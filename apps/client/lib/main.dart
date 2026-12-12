@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart' show MobileScanner;
 import 'package:qr/qr.dart' show QrImage, QrCode, QrPayload, QrErrorCorrectLevel;
 import 'package:astra_adapters/local_exchange.dart';
+import 'package:astra_adapters/renderer.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:file_picker/file_picker.dart';
@@ -104,6 +105,15 @@ Future<void> main(List<String> args) async {
     final services = Services(
       agenda: host.agenda,
       backups:host.backups,
+      receivers:() => RendererSearch((active) async {
+        if (Platform.isAndroid) {
+          try {
+            await const MethodChannel('astra/host').invokeMethod<void>('multicast',active);
+          } on PlatformException {
+            // Unicast search replies may still be delivered.
+          }
+        }
+      }).events,
       covers: CoverPool(),
       saveInteractions:(String data) async {
         final file = await FilePicker.saveFile(fileName:'PureLive-local-events.json',

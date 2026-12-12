@@ -9,6 +9,7 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
 part 'src/flight.dart';
+part 'src/receivers.dart';
 part 'src/wall.dart';
 part 'src/record.dart';
 part 'src/timeline.dart';
@@ -33,6 +34,7 @@ class Services {
     required this.catalog,
     required this.agenda,
     required this.backups,
+    required this.receivers,
     required this.covers,
     required this.window,
     this.incoming = const Stream.empty(),
@@ -56,6 +58,7 @@ class Services {
   final Catalog catalog;
   final WatchAgenda agenda;
   final ForegroundBackup backups;
+  final Stream<CastTarget> Function() receivers;
   final Covers covers;
   final PlaybackWindow window;
   final Stream<String> incoming;

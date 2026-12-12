@@ -239,6 +239,18 @@ class _Playing extends State<_RoomScreen> {
     );
   }
 
+  CastTarget? _casting;
+  Future<void> _cast() async {
+    final info = session.info;
+    if (info == null || info.lines.isEmpty) { notice(context,'等待媒体地址加载'); return; }
+    _hide?.cancel();
+    await showModalBottomSheet<void>(context:context,useSafeArea:true,isScrollControlled:true,
+      constraints:BoxConstraints(maxWidth:600,maxHeight:MediaQuery.sizeOf(context).height * .86),
+      builder:(_) => _ReceiverSheet(room,info,session.selected.clamp(0,info.lines.length-1),
+        widget.s.receivers,_casting,(device) { if (mounted) setState(() => _casting = device); }));
+    if (mounted) _armHide();
+  }
+
   Future<void> _float() async {
     if (session.stage != Stage.playing) return;
     final ok = await widget.s.window.enter();
@@ -859,6 +871,24 @@ class _Playing extends State<_RoomScreen> {
                           widget.s.library.setPreference('overlaySpeed', v),
                     ),
                   ] else ...[
+                    if (room.id.source == 'iptv')
+                      ListTile(leading:const Icon(Icons.calendar_month),title:const Text('查看节目单'),
+                        onTap:() { Navigator.pop(ctx); unawaited(_guideSheet()); }),
+                    if (full || widget.s.television) ...[
+                      ListTile(leading:const Icon(Icons.favorite_border),
+                        title:Text(widget.s.library.follows(room.id) ? '取消关注' : '关注'),
+                        onTap:() { Navigator.pop(ctx); follow(); }),
+                      ListTile(leading:const Icon(Icons.lock_outline),title:const Text('锁定画面'),
+                        onTap:() { Navigator.pop(ctx); setState(() => locked = true); }),
+                    ],
+                    ListTile(
+                      leading:Icon(_casting == null ? Icons.cast : Icons.cast_connected),
+                      title:const Text('DLNA 投屏'),
+                      onTap:() {
+                        Navigator.pop(ctx);
+                        unawaited(_cast());
+                      },
+                    ),
                     ListTile(
                       leading:const Icon(Icons.bedtime_outlined),
                       title:const Text('定时关闭'),
@@ -1153,7 +1183,7 @@ class _Playing extends State<_RoomScreen> {
           if (controls && !locked && !floating) ...[
             Align(
               alignment: Alignment.topCenter,
-              child: Row(
+              child: LayoutBuilder(builder:(context,bar) => Row(
                 children: [
                   if (cinema)
                     IconButton(
@@ -1172,7 +1202,7 @@ class _Playing extends State<_RoomScreen> {
                           )
                         : const SizedBox.shrink(),
                   ),
-                  if (cinema)
+                  if (cinema && bar.maxWidth >= 310)
                     IconButton(
                       color: Colors.white,
                       tooltip: '关注',
@@ -1183,7 +1213,7 @@ class _Playing extends State<_RoomScreen> {
                             : Icons.favorite_border,
                       ),
                     ),
-                  if (cinema)
+                  if (cinema && bar.maxWidth >= 240)
                     IconButton(
                       color: Colors.white,
                       tooltip: '锁定',
@@ -1192,7 +1222,7 @@ class _Playing extends State<_RoomScreen> {
                     ),
                   if (widget.s.window.canFloat &&
                       !widget.s.television &&
-                      (!cinema || MediaQuery.sizeOf(context).width >= 440))
+                      bar.maxWidth >= (cinema ? 440 : 230))
                     IconButton(
                       tooltip: '画中画',
                       icon: const Icon(
@@ -1201,9 +1231,14 @@ class _Playing extends State<_RoomScreen> {
                       ),
                       onPressed: session.stage == Stage.playing ? _float : null,
                     ),
+                  if (bar.maxWidth >= (cinema ? 500 : 280))
+                    IconButton(tooltip:'DLNA 投屏',onPressed:_cast,color:Colors.white,
+                      icon:Icon(_casting == null ? Icons.cast : Icons.cast_connected)),
                   if (room.timeshift != null)
                     IconButton(tooltip:'返回频道直播',onPressed:() => _selectShow(null),
                       icon:const Icon(Icons.live_tv,color:Colors.white))
+                  else if (liveParent != null && bar.maxWidth < 400)
+                    IconButton(tooltip:'返回直播',onPressed:toLive,icon:const Icon(Icons.live_tv,color:Colors.white))
                   else if (liveParent != null)
                     TextButton(
                       onPressed: toLive,
@@ -1213,22 +1248,15 @@ class _Playing extends State<_RoomScreen> {
                       ),
                     )
                   else if (!seekable &&
-                      (!cinema || MediaQuery.sizeOf(context).width >= 340))
+                      bar.maxWidth >= (cinema ? 360 : 220))
                     _RecordAction(widget.s, session),
-                  IconButton(
-                    color: Colors.white,
-                    tooltip: room.id.source == 'iptv' ? '查看节目单' : '播放设置',
-                    onPressed: room.id.source == 'iptv'
-                        ? _guideSheet
-                        : () => menu(RoomAction.more),
-                    icon: Icon(
-                      room.id.source == 'iptv'
-                          ? Icons.calendar_month
-                          : Icons.more_horiz,
-                    ),
-                  ),
+                  if (room.id.source == 'iptv' && bar.maxWidth >= (cinema ? 360 : 280))
+                    IconButton(color:Colors.white,tooltip:'查看节目单',
+                      onPressed:_guideSheet,icon:const Icon(Icons.calendar_month)),
+                  IconButton(color:Colors.white,tooltip:'播放设置',
+                    onPressed:() => menu(RoomAction.more),icon:const Icon(Icons.more_horiz)),
                 ],
-              ),
+              )),
             ),
             if (!seekable && !connecting && session.stage != Stage.failed)
               Align(
