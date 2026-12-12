@@ -48,17 +48,19 @@ final class Room {
     this.status = Broadcast.unknown,
     this.link,
     this.group = '',
+    this.userId = '',
     this.programmeId = '',
     this.playlist = '',
   });
   final RoomId id;
-  final String name, title, group, programmeId, playlist;
+  final String name, title, group, programmeId, playlist, userId;
   final DateTime? started;
   final Broadcast status;
   final Uri? cover, avatar, link;
   Json toJson() => {
     'platform': id.source,
     'roomId': id.value,
+    if (userId.isNotEmpty) 'userId': userId,
     'nick': name,
     'title': title,
     'broadcast': status.name,
@@ -96,6 +98,7 @@ final class Room {
       avatar: uri('avatar'),
       link: uri('link'),
       group: field('area'),
+      userId: field('userId').isEmpty ? field('uid') : field('userId'),
       programmeId: field('epgId'),
       playlist: field('playlist'),
       started: DateTime.tryParse(field('startedAt')),
@@ -165,6 +168,19 @@ abstract interface class VariantSource {
     required String level,
     required String route,
     required String codec,
+  });
+}
+
+abstract interface class StatusSource {
+  Future<Room> status(Room room);
+  Future<Map<RoomId, Room>> statusBatch(List<Room> rooms);
+}
+
+abstract interface class JsonPoster {
+  Future<String> postJson(
+    Uri uri,
+    Json body, {
+    required Map<String, String> headers,
   });
 }
 

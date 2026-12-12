@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-final class Huya implements Source {
+final class Huya implements StatusSource, Source {
   Huya(this.net);
   final Transport net;
   final _presenters = <String, int>{};
@@ -165,5 +165,19 @@ final class Huya implements Source {
           : DateTime.fromMillisecondsSinceEpoch(start * 1000),
     );
     return StreamInfo(target, lines.values);
+  }
+
+  @override
+  Future<Map<RoomId, Room>> statusBatch(List<Room> rooms) async => {};
+  @override
+  Future<Room> status(Room room) async {
+    try {
+      return (await resolve(room)).room;
+    } on Failure catch (e) {
+      if (e.kind != Problem.offline) rethrow;
+      return Room.read(
+        {...room.toJson(), 'broadcast': 'offline'}..remove('startedAt'),
+      );
+    }
   }
 }

@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-class Douyu implements Source, VariantSource {
+class Douyu implements StatusSource, Source, VariantSource {
   Douyu(this.http) : _guest = _newIdentity();
   final Transport http;
   final String _guest;
@@ -245,6 +245,90 @@ class Douyu implements Source, VariantSource {
       currentLevel: selected,
       routes: routes,
       currentRoute: current,
+    );
+  }
+
+  @override
+  Future<Map<RoomId, Room>> statusBatch(List<Room> cards) async {
+    final selected = {
+      for (final r in cards)
+        if (r.id.source == id &&
+            RegExp(r'^[1-9][0-9]{0,17}$').hasMatch(r.id.value))
+          r.id.value: r,
+    };
+    if (selected.length < 2 || selected.length > 20) return {};
+    final response = await _get('/wgapi/live/webbackends/hoverRoomInfo', {
+      'rids': selected.keys.join(','),
+    });
+    final rows = response['data'];
+    if (response['code'] != 0 || rows is! List || rows.length > 20) return {};
+    final seen = <RoomId>{};
+    final updates = <RoomId, Room>{};
+    for (final row in rows.whereType<Json>()) {
+      final current = selected[row['roomId']?.toString()];
+      if (current == null) continue;
+      if (!seen.add(current.id)) {
+        updates.remove(current.id);
+        continue;
+      }
+      if ([
+        row['is_out_live'],
+        row['out_live_type'],
+      ].any((n) => n != null && n.toString() != '0'))
+        continue;
+      final state = row['showStatus'].toString();
+      final replay = row['videoLoop']?.toString();
+      Broadcast status;
+      if (state == '1' && ['0', '1'].contains(replay)) {
+        status = replay == '1' ? Broadcast.replay : Broadcast.live;
+      } else if (state == '2' &&
+          replay != '1' &&
+          current.status != Broadcast.replay) {
+        status = Broadcast.offline;
+      } else {
+        continue;
+      }
+      updates[current.id] = Room(
+        current.id,
+        name: current.name,
+        title: current.title,
+        userId: current.userId,
+        avatar: current.avatar,
+        cover: _picture(row['roomCover']) ?? current.cover,
+        group: current.group,
+        started: status == Broadcast.live ? current.started : null,
+        status: status,
+      );
+    }
+    return updates;
+  }
+
+  @override
+  Future<Room> status(Room room) async {
+    if (!RegExp(r'^[0-9]{1,18}$').hasMatch(room.id.value))
+      throw const Failure(Problem.malformed, '房间号错误');
+    final d = (await _get('/betard/' + room.id.value))['room'];
+    if (d is! Json || !['1', '2'].contains(d['show_status']?.toString()))
+      throw const Failure(Problem.unavailable, '房间状态未知');
+    final loop = d['videoLoop'] ?? d['video_loop'];
+    final state =
+        loop?.toString() == '1' ||
+            (d['room_name']?.toString().startsWith('【回放】') ?? false)
+        ? Broadcast.replay
+        : d['show_status'].toString() == '1'
+        ? Broadcast.live
+        : Broadcast.offline;
+    return Room(
+      room.id,
+      name: d['nickname']?.toString() ?? room.name,
+      title: d['room_name']?.toString() ?? room.title,
+      avatar: _picture(d['owner_avatar']) ?? room.avatar,
+      cover: _picture(d['room_pic']) ?? room.cover,
+      started: state == Broadcast.live
+          ? DateTime.tryParse(d['start_time'].toString()) ?? room.started
+          : null,
+      group: room.group,
+      status: state,
     );
   }
 }

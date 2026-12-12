@@ -4,6 +4,7 @@ import 'package:astra_contracts/astra_contracts.dart';
 
 export 'src/lanes.dart';
 export 'src/mixer.dart';
+export 'src/follows.dart';
 export 'src/recorder.dart';
 export 'src/conversation.dart';
 

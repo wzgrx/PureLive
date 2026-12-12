@@ -248,40 +248,32 @@ class _ClientState extends State<PureClient> {
     );
   }
 
+  late final refresher = FollowRefresh(s.catalog, store);
+  bool refreshing = false;
+  @override
+  void dispose() {
+    refresher.cancel();
+    unawaited(s.recorder.dispose());
+    super.dispose();
+  }
+
   Future<void> refresh() async {
-    final jobs = store.favorites
-        .where((v) => v.id.source == 'bilibili')
-        .iterator;
-    var skipped = 0;
-    await Future.wait(
-      List.generate(3, (_) async {
-        while (mounted && jobs.moveNext()) {
-          final room = jobs.current;
-          try {
-            final next = await s.catalog
-                .lookup(room.id.source, Capability.playback)
-                .resolve(room);
-            if (!mounted) break;
-            if (store.follows(room.id) && next.room.id == room.id)
-              store.refreshRoom(next.room);
-          } on Failure catch (e) {
-            if (!mounted) break;
-            if (e.kind == Problem.offline) {
-              store.refreshRoom(
-                Room.read({...room.toJson(), 'broadcast': 'offline'}),
-              );
-            } else {
-              skipped++;
-            }
-          } catch (_) {
-            skipped++;
-          }
-        }
-      }),
-    );
-    if (!mounted) return;
-    setState(() {});
-    if (skipped > 0) notice(navigator.currentContext!, '有 $skipped 个房间暂时无法刷新');
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      final result = await refresher.run(
+        changed: () {
+          if (mounted) setState(() {});
+        },
+      );
+      if (!mounted) return;
+      setState(() {});
+      final ctx = navigator.currentState?.overlay?.context;
+      if (result.pending > 0 && ctx != null && ctx.mounted)
+        notice(ctx, '有 ' + result.pending.toString() + ' 个房间已保留上次状态');
+    } finally {
+      refreshing = false;
+    }
   }
 
   Widget settings(BuildContext ctx) {

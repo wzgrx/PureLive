@@ -68,3 +68,9 @@ Linux 在虚拟显示器从历史选择两路直播，检查 M 静音、F 全屏
 [任务调度](../packages/application/lib/src/recorder.dart)与[录制文件](../packages/adapters/lib/recordings.dart)独立于播放页面。Linux 开发包使用本地 HLS 合成信号，在播放器开始录制，回到录制中心查看并重启后播放。定向验证用同一片段重复构造清单，核对只写 1,842,400 字节，关闭开播自动录后任务仍保留。桌面使用本机 FFmpeg 生成 MP4，ffprobe 检出 640×360 H.264 和 AAC 两条流。
 
 Android TV 测试在开发包私有录制目录预置相同的 TS，通过应用菜单调用 Media3 Transformer 后得到 1,736,744 字节 MP4。ffprobe 检出 H.264 14.083 秒与 AAC 14.037 秒，原始文件保留。系统文档选择器是占位应用，已验证[下载目录导出](tv/tr-export.png)的原片大小和[播放 MP4](tv/tr-play.png)。未做 Android 后台持续录制、Apple 实机、长流中断或完整协议兼容性验收。
+
+## 关注刷新
+
+[刷新调度](../packages/application/lib/src/follows.dart)按平台分组，每批 20 个，最多同时两个批次。缺项或身份不匹配时，最多三个单间请求。限流后停止为该平台派发本轮补查。刷新仅更新库中仍关注的记录，保留未确认状态。哔哩哔哩旧关注通过详情补 UID 并保存，下一轮可参与批量刷新。[离线回归](../apps/client/test/follows_test.dart)覆盖 23 个关注的分批、错误归属与请求失败。
+
+[联网核对](../apps/client/tool/status_probe.dart)中哔哩哔哩 4/4 批量确认。斗鱼 hoverRoomInfo 这次返回 showStatus 但缺少 videoLoop，4 条均按未决处理，单间详情 4/4 补齐。该样本没有节省斗鱼的请求数。虎牙按单间查询。尚待接入其余平台和登录状态。

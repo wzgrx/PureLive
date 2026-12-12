@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-final class Bilibili implements Source, VariantSource {
+final class Bilibili implements StatusSource, Source, VariantSource {
   Bilibili(this.http);
   final Transport http;
   @override
@@ -73,6 +73,7 @@ final class Bilibili implements Source, VariantSource {
       final user = text(row['uname']).replaceAll(RegExp('<[^>]*>'), '');
       out[key] = Room(
         key,
+        userId: text(row['uid']),
         name: user.isEmpty ? '房间 $code' : user,
         title: text(row['title']).replaceAll(RegExp('<[^>]*>'), ''),
         cover:
@@ -198,6 +199,7 @@ final class Bilibili implements Source, VariantSource {
     if (number.isEmpty) throw const Failure(Problem.malformed, '缺少直播间编号');
     final target = Room(
       RoomId(id, number),
+      userId: text(info['uid']),
       title: text(info['title']),
       name: room.name,
       group: text(info['area_name']),
@@ -244,5 +246,94 @@ final class Bilibili implements Source, VariantSource {
       levels: levels,
       currentLevel: actual ?? '',
     );
+  }
+
+  @override
+  Future<Map<RoomId, Room>> statusBatch(List<Room> cards) async {
+    final uids = cards
+        .where(
+          (r) =>
+              r.id.source == id &&
+              RegExp(r'^[1-9][0-9]{0,17}$').hasMatch(r.userId),
+        )
+        .map((v) => v.userId)
+        .toSet();
+    final client = http;
+    if (uids.length < 2 || uids.length > 20 || client is! JsonPoster) return {};
+    final raw = await (client as JsonPoster).postJson(
+      Uri.https(_api, '/room/v1/Room/get_status_info_by_uids'),
+      {'uids': uids.toList()},
+      headers: _headers,
+    );
+    final body = jsonDecode(raw);
+    if (body is! Json) return {};
+    if ([-412, -352].contains(body['code']))
+      throw const Failure(Problem.throttled, '稍后再刷新');
+    final rows = body['data'];
+    if (body['code'] != 0 || rows is! Json) return {};
+    final result = <RoomId, Room>{};
+    for (final before in cards) {
+      final row = rows[before.userId];
+      if (row is! Json ||
+          text(row['uid']) != before.userId ||
+          before.userId.isEmpty)
+        continue;
+      if (![
+        text(row['room_id']),
+        text(row['short_id']),
+      ].contains(before.id.value))
+        continue;
+      if ([
+        row['lock_till'],
+        row['hidden_till'],
+      ].any((v) => v != '0000-00-00 00:00:00'))
+        continue;
+      if (![0, 1].contains(row['live_status'])) continue;
+      result[before.id] = _card(before, row);
+    }
+    return result;
+  }
+
+  Room _card(Room before, Json row) {
+    final state = row['live_status'];
+    if (![0, 1, 2].contains(state))
+      throw const Failure(Problem.unavailable, '未确定开播状态');
+    final code = text(row['uid']);
+    if (before.userId.isNotEmpty && code.isNotEmpty && before.userId != code)
+      throw const Failure(Problem.unavailable, '主播身份发生变化');
+    final image = picture(row['cover_from_user']) ?? picture(row['user_cover']);
+    final seconds = int.tryParse(text(row['live_time']));
+    final time = seconds != null && seconds > 0
+        ? DateTime.fromMillisecondsSinceEpoch(seconds * 1000)
+        : DateTime.tryParse(
+            text(row['live_time']).replaceFirst(' ', 'T') + '+08:00',
+          )?.toLocal();
+    return Room(
+      before.id,
+      name: text(row['uname']).isEmpty ? before.name : text(row['uname']),
+      userId: code.isEmpty ? before.userId : code,
+      title: text(row['title']).isEmpty ? before.title : text(row['title']),
+      avatar: picture(row['face']) ?? before.avatar,
+      cover:
+          (state == 1 ? picture(row['keyframe']) : null) ??
+          image ??
+          before.cover,
+      group: before.group,
+      started: state == 1 ? time : null,
+      status: state == 1
+          ? Broadcast.live
+          : state == 2
+          ? Broadcast.replay
+          : Broadcast.offline,
+    );
+  }
+
+  @override
+  Future<Room> status(Room room) async {
+    final info = await data('/room/v1/Room/get_info', {
+      'room_id': room.id.value,
+    });
+    if (info is! Json) throw const Failure(Problem.unavailable, '直播间无数据');
+    return _card(room, info);
   }
 }

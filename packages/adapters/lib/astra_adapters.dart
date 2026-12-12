@@ -8,9 +8,20 @@ import 'package:http/http.dart' as http;
 import 'package:sqlite3/sqlite3.dart';
 part 'legacy.dart';
 
-class WebTransport implements Transport {
+class WebTransport implements Transport, JsonPoster {
+  @override
+  Future<String> postJson(
+    Uri uri,
+    Json body, {
+    required Map<String, String> headers,
+  }) async {
+    final data = await bytes(uri, headers: headers, payload: body);
+    return utf8.decode(unpack(data, limit: 4194304));
+  }
+
   Future<Uint8List> bytes(
     Uri url, {
+    Json? payload,
     Map<String, String> headers = const {},
     Map<String, String>? form,
     int maxBytes = 4194304,
@@ -21,9 +32,15 @@ class WebTransport implements Transport {
           url.host.isEmpty ||
           url.userInfo.isNotEmpty)
         throw const FormatException('请使用 HTTP 或 HTTPS 地址');
-      final request = http.Request(form == null ? 'GET' : 'POST', url)
-        ..headers.addAll(headers);
+      final request = http.Request(
+        form == null && payload == null ? 'GET' : 'POST',
+        url,
+      )..headers.addAll(headers);
       if (form != null) request.bodyFields = form;
+      if (payload != null) {
+        request.headers['Content-Type'] = 'application/json; charset=utf-8';
+        request.bodyBytes = utf8.encode(jsonEncode(payload));
+      }
       final response = await client
           .send(request)
           .timeout(const Duration(seconds: 10));
