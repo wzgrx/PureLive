@@ -40,15 +40,6 @@ final class DesktopShell implements DesktopHost {
   @override
   bool miniature=false;
 
-  @override
-  List<String> get soundDrivers => [
-    'auto',
-    if(Platform.isLinux) ...['pulse','pipewire','alsa','jack'],
-    if(Platform.isWindows) ...['wasapi','openal'],
-    if(Platform.isMacOS) 'coreaudio',
-    'null',
-  ];
-
   String? _program(String path) {
     if(path.isEmpty || path.contains('\u0000') || path.contains('\n') || path.contains('\r')) return null;
     final normalized=path.replaceAll('\\','/');

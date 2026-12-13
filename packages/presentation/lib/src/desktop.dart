@@ -44,12 +44,6 @@ extension _DesktopControls on _ClientState {
     final desktop=s.desktop!;
     final tray=desktop.traySupported?'最小化到托盘':'最小化';
     final choices=['每次询问',tray,'退出应用'];
-    final drivers=desktop.soundDrivers;
-    final current=drivers.where((v)=>v==store.preference('audioOutputDriver')).firstOrNull ?? 'auto';
-    String output(String driver)=>switch(driver) {
-      'auto'=>'自动探测','null'=>'停用音频输出','pulse'=>'PulseAudio','pipewire'=>'PipeWire',
-      'coreaudio'=>'Core Audio',_=>driver.toUpperCase(),
-    };
     final index=store.preference('dontAskExit')!=true?0:store.preference('exitChoose')=='minimize'?1:2;
     Widget change(String key,String text,bool fallback,IconData icon) => SwitchListTile(
       secondary:Icon(icon),title:Text(text),value:store.preference(key) as bool? ?? fallback,
@@ -65,15 +59,6 @@ extension _DesktopControls on _ClientState {
           store.setPreference('dontAskExit',selected!=0);
           if (selected!=0) store.setPreference('exitChoose',selected==1?'minimize':'exit');
           setState((){});
-        }),
-      if (s.detachedPlayer!=null)
-        change('standaloneMpvWindow','新进房使用独立 mpv 窗口',false,Icons.open_in_new),
-      ListTile(leading:const Icon(Icons.speaker_outlined),title:const Text('音频输出驱动'),
-        subtitle:Text(output(current)+' · 下次进房生效'),
-        trailing:const Icon(Icons.chevron_right),onTap:() async {
-          final selected=await _systemChoice(ctx,false,'音频输出驱动',[for(final d in drivers) output(d)]);
-          if(selected==null || !mounted) return;
-          setState(()=>store.setPreference('audioOutputDriver',drivers[selected]));
         }),
       change('desktopPauseWhenMinimized','最小化时暂停播放',false,Icons.pause_circle_outline),
       change('rememberWindowGeometry','记住窗口位置和大小',true,Icons.desktop_windows_outlined),

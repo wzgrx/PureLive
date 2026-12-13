@@ -16,6 +16,7 @@ part 'src/flight.dart';
 part 'src/versions.dart';
 part 'src/diagnostics.dart';
 part 'src/desktop.dart';
+part 'src/output_controls.dart';
 part 'src/settings_workspace.dart';
 part 'src/appearance.dart';
 part 'src/pip_appearance.dart';
@@ -66,6 +67,7 @@ class Services {
     required this.extractLinks,
     required this.readFollowFile,
     this.desktop,
+    this.operatingSystem='',
     this.wallLimit=4,
     this.alerts,
     this.screen,
@@ -113,6 +115,7 @@ class Services {
   final Future<String?> Function() readFollowFile;
   final ReleaseChannel releases;
   final DesktopHost? desktop;
+  final String operatingSystem;
   final int wallLimit;
   final LiveAlerts? alerts;
   final ScreenControls? screen;
@@ -867,7 +870,7 @@ class _ClientState extends State<PureClient> {
           Icons.brightness_6_outlined,
           defaultValue: true,
         ),
-        flag('hardware', '优先硬件解码（下次进房生效）', Icons.memory, defaultValue: true),
+        ..._decoderPreferences(ctx),
         _audioDefaults(ctx,s,(){if(mounted) setState((){});}),
         flag('livePlayRewind','直播回退（下次进房生效）',Icons.replay),
         if(s.diskRewind && store.preference('livePlayRewind')==true)
@@ -881,10 +884,7 @@ class _ClientState extends State<PureClient> {
           leading: const Icon(Icons.video_settings),
           title: const Text('优先视频编码'),
           trailing: DropdownButton<String>(
-            value:
-                videoCodecs.containsKey(store.preference('preferredVideoCodec'))
-                ? store.preference('preferredVideoCodec') as String
-                : 'auto',
+            value:store.playbackCodec,
             items: [
               for (final codec in videoCodecs.entries)
                 DropdownMenuItem(value: codec.key, child: Text(codec.value)),

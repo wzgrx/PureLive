@@ -12,7 +12,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 part 'cache_reader.dart';
 
-class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim {
+class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim {
   _PacketWindow? _packets;
   @override
   void enableRewind(int mebibytes) {
@@ -89,7 +89,7 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
     }
     final fps=decimal('container-fps');
     return VideoMetrics(engine:standalone?'mpv · 独立窗口':'mpv · media_kit',
-      decoder:fields['video-codec'],codec:fields['video-format'],hardware:fields['hwdec-current'],
+      requested:_output.hwdec,decoder:fields['video-codec'],codec:fields['video-format'],hardware:fields['hwdec-current'],
       output:fields['current-vo'],width:player.state.width,height:player.state.height,
       rate:fps!=null && fps>0?fps:decimal('estimated-vf-fps'),
       audio:fields['audio-codec-name'],sampleRate:integer('audio-params/samplerate'),
@@ -135,6 +135,10 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
 
   final Library? settings;
   final bool standalone,hardware;
+  late final _output = PlaybackOutput(Platform.operatingSystem,settings,
+      allowHardware:hardware,detached:standalone);
+  @override
+  bool get requestedHardware => _output.hardware;
   MpvDecoder({this.hardware=true,this.settings,this.standalone=false}) {
     if (standalone) return;
     final owner = player;
@@ -142,10 +146,13 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
       controller = VideoController(
         owner,
         configuration: VideoControllerConfiguration(
-          enableHardwareAcceleration: hardware,
-          hwdec: hardware ? 'auto-safe' : 'no',
+          enableHardwareAcceleration: _output.gpuTexture,
+          hwdec: _output.hwdec,
         ),
       );
+      // Creation completes asynchronously. Attach a handler immediately,
+      // before an awaited volume command has a chance to delay open().
+      controller.platform.future.ignore();
     } catch (_) {
       Future<void>.sync(owner.dispose).ignore();
       rethrow;
@@ -153,7 +160,7 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
   }
   late final Player player = Player(
     configuration: PlayerConfiguration(
-      title:'PureLive Astra',vo:standalone ? 'gpu' : 'null',
+      title:'PureLive Astra',vo:standalone ? _output.vo : 'null',
       protocolWhitelist: const [
         'udp',
         'rtp',
@@ -177,15 +184,17 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
     if (_closed) return;
     final api=player.platform;
     if (api is NativePlayer) {
-      final driver=settings?.preference('audioOutputDriver');
-      final allowed=Platform.isLinux ? const {'pipewire','pulse','alsa','jack','null'} :
-          Platform.isWindows ? const {'wasapi','openal','null'} :
-          Platform.isMacOS ? const {'coreaudio','null'} : const <String>{};
-      // Auto means no override. The selected libmpv build may not have a
-      // usable ALSA configuration, even with a working PulseAudio session.
-      if (driver is String && allowed.contains(driver)) await api.setProperty('ao',driver);
-      if (standalone) {
-        await api.setProperty('hwdec',hardware?'auto-safe':'no');
+      if (!standalone) await controller.platform.future;
+      if (_closed) return;
+      final audio = _output.ao;
+      if (audio != null) await api.setProperty('ao',audio);
+      if (_closed) return;
+      if (_output.hardware) await api.setProperty('hwdec-software-fallback','1');
+      if (_output.enhance && !line.audioOnly && !_closed) {
+        await api.setProperty('vf','d3d11vpp=scale=2:scaling-mode=nvidia');
+      }
+      if (standalone && !_closed) {
+        await api.setProperty('hwdec',_output.hwdec);
         await api.setProperty('force-window','yes');
         await api.setProperty('input-default-bindings','yes');
         await api.setProperty('input-vo-keyboard','yes');
@@ -199,6 +208,7 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
         await api.setProperty('cache-on-disk','no');
       }
     }
+    if (_closed) return;
     final proxy=settings?.route(RouteScope.video,line.uri);
     if (proxy!=null) {
       final core=player.platform;

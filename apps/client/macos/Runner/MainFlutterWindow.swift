@@ -39,6 +39,33 @@ class MainFlutterWindow: NSWindow {
         result(0xff000000 | (r << 16) | (g << 8) | b)
       }
     super.awakeFromNib()
+    restoreTitleBar()
+    let center = NotificationCenter.default
+    for name in [NSWindow.didExitFullScreenNotification, NSWindow.didDeminiaturizeNotification,
+                 NSWindow.didBecomeKeyNotification] {
+      center.addObserver(self, selector: #selector(recoverControls(_:)), name: name, object: self)
+    }
+  }
+
+  @objc private func recoverControls(_ notification: Notification) {
+    // Let AppKit finish changing styleMask before checking the traffic lights.
+    DispatchQueue.main.async { [weak self] in self?.restoreTitleBar() }
+  }
+
+  private func restoreTitleBar() {
+    guard !styleMask.contains(.fullScreen), !isMiniaturized else { return }
+    let required: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+    let normal = styleMask.union(required).subtracting(.fullSizeContentView)
+    if styleMask != normal { styleMask = normal }
+    if !isMovable { isMovable = true }
+    // Keep the drag region above the Flutter view. Background dragging here
+    // would intercept scrubbing, text selection and windowed player gestures.
+    isMovableByWindowBackground = false
+    titlebarAppearsTransparent = false
+    titleVisibility = .visible
+    for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+      standardWindowButton(kind)?.isHidden = false
+    }
   }
 }
 

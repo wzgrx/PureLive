@@ -314,8 +314,10 @@ class _Playing extends State<_RoomScreen> {
       }
       final target = widget.s.player();
       if (target is DirectVideoOutput) {
-        target.preferSurface(widget.s.television && widget.s.televisionLayout &&
-            !mirror && widget.s.library.preference('tvNativeSurfaceView') == true);
+        final surface = widget.s.television
+            ? widget.s.televisionLayout && widget.s.library.preference('tvNativeSurfaceView') == true
+            : PlaybackOutput(widget.s.operatingSystem,widget.s.library).useSurface;
+        target.preferSurface(!mirror && surface);
       }
       return target;
     },

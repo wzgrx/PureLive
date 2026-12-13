@@ -2,6 +2,7 @@ library;
 import 'dart:typed_data';
 import 'dart:convert';
 part 'src/preferences.dart';
+part 'src/playback_output.dart';
 part 'src/network_options.dart';
 part 'src/diagnostics.dart';
 part 'src/releases.dart';
@@ -392,11 +393,11 @@ abstract interface class InputMeter implements Decoder {
 /// An instantaneous reading. No source URLs, account metadata or playback
 /// headers are part of this contract.
 final class VideoMetrics {
-  const VideoMetrics({required this.engine,this.output,this.hardware,this.decoder,
+  const VideoMetrics({required this.engine,this.output,this.hardware,this.requested,this.decoder,
     this.width,this.height,this.codec,this.audio,this.rate,this.sampleRate,
     this.channels,this.buffered,this.bytesPerSecond,this.dropped,this.decoded,this.estimated=false});
   final String engine;
-  final String? output,hardware,decoder,codec,audio;
+  final String? output,hardware,requested,decoder,codec,audio;
   final int? width,height,sampleRate,channels,dropped,decoded;
   final double? rate,buffered,bytesPerSecond;
   final bool estimated;
@@ -751,7 +752,6 @@ abstract interface class DisplayLink {
 
 abstract interface class DesktopHost {
   DisplayLink createDisplayLink();
-  List<String> get soundDrivers;
   Future<List<String>> mediaPrograms();
   Future<String?> chooseMediaProgram();
   Future<void> openMediaProgram(String path,Line line);

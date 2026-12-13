@@ -169,6 +169,7 @@ Future<void> main(List<String> args) async {
     final fonts=_FontShelf(host);
     await fonts.restore();
     final services = Services(
+      operatingSystem:Platform.operatingSystem,
       wallLimit:await _wallCapacity(),
       desktop:desktop,
       saveFrame:(bytes) async {

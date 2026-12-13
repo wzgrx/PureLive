@@ -210,7 +210,7 @@
 210,https://github.com/wzgrx/PureLive/issues/210,closed,[问题]斗鱼平台弹幕丢失,弹幕协议,3,0,0,0,2026-11-23T02:51:14Z,DouyuChat 仅使用有效 cid 去重，0 不再合并；FrameLane 暂停上游等待解码。官网历史补载差异另计，实时丢包未定因，待同房对照
 211,https://github.com/wzgrx/PureLive/issues/211,closed,[问题] 更新显示增加了竖屏左下角滚动弹幕实际并未实现没要找到相关设置页面,手机与平板导航,0,0,0,0,2026-11-06T02:14:43Z,播放器弹幕设置提供竖屏全屏左下角堆叠和滚动切换，见 room.dart，待实测
 212,https://github.com/wzgrx/PureLive/issues/212,closed,快手清晰度只有超清,编码与线路,0,0,0,0,2026-11-06T14:23:56Z,Kuaishou.qualities 保留独立编码、同名不同档位，平台实际开放的最高档待验
-213,https://github.com/wzgrx/PureLive/issues/213,closed,绿屏,播放与小窗,2,0,0,0,2026-11-08T10:49:08Z,待对照
+213,https://github.com/wzgrx/PureLive/issues/213,closed,绿屏,播放与小窗,2,0,0,0,2026-11-08T10:49:08Z,AndroidDecoder 只在原生首帧到达后显示纹理，兼容模式可切 SurfaceView。未确认 K50 冷启绿屏根因，需同机验证
 214,https://github.com/wzgrx/PureLive/issues/214,closed,[需求] 多屏连动能否增加默认设置？点击直接使用默认设置，再次点击关闭多屏连动，右键修改设置。,多画面,1,0,0,0,2026-11-08T05:11:07Z,桌面投影左键启停、右键或长按改屏，握手后保存设备标识，显示器断开时重选。跨系统与实体组合待验
 215,https://github.com/wzgrx/PureLive/issues/215,closed,Support seeking backward in live streams,播放与小窗,5,0,0,0,2026-12-02T19:16:54Z,单房间开关。Media3 动态可寻址直播窗口、mpv 连续包缓存与实际用量采样，拖动时重新核范围，返回直播。不可寻址线路无回退，弹幕实时。待编译与各源实播
 216,https://github.com/wzgrx/PureLive/pull/216,合入,[A07.44] 宽屏视频下方底栏改为可配置的开关（#180 后续）,综合改动,0,0,0,0,2026-11-08T05:32:58Z,宽屏信息开关及折叠聊天状态已接入，待跨宽度回归
@@ -293,8 +293,8 @@
 293,https://github.com/wzgrx/PureLive/issues/293,closed,[需求] 请考虑，在各端软件，同步新增“刷新到立刻打开直播间”功能,定时与换台,8,2,0,0,2026-12-11T06:39:31Z,关注状态确认在播与去重，批量选择及导入暂停。旧标签规则展开为备份时的成员，动态跟随待补
 294,https://github.com/wzgrx/PureLive/issues/294,closed,醒目留言历史按钮,醒目留言,2,0,0,0,2026-12-02T19:19:38Z,虎牙 2001314 面板事件已解析，缺失面板时的补查和实测待补
 295,https://github.com/wzgrx/PureLive/issues/295,closed,[需求] 希望加一个画面镜像翻转的功能,播放与小窗,4,1,0,0,2026-12-03T22:00:39Z,播放器镜像只翻转画面，原生表面切换为纹理输出，待多端实测
-296,https://github.com/wzgrx/PureLive/issues/296,closed,[问题] mac 端左上角没有操作按钮,Apple 宿主,2,0,0,0,2026-12-02T19:19:47Z,待对照
-297,https://github.com/wzgrx/PureLive/issues/297,closed,[问题] macOS 开启硬解码后仍使用软解，播放直播时发热,Apple 宿主,2,0,0,0,2026-12-02T19:19:52Z,待对照
+296,https://github.com/wzgrx/PureLive/issues/296,closed,[问题] mac 端左上角没有操作按钮,Apple 宿主,2,0,0,0,2026-12-02T19:19:47Z,MainFlutterWindow 使用系统标题栏，恢复普通窗口时校正关闭、最小化和缩放按钮，待 macOS 真机验收
+297,https://github.com/wzgrx/PureLive/issues/297,closed,[问题] macOS 开启硬解码后仍使用软解，播放直播时发热,Apple 宿主,2,0,0,0,2026-12-02T19:19:52Z,PlaybackOutput 为 macOS 硬解选择 VideoToolbox 拷贝，播放信息分列请求与实际硬解。M5 的 CPU、温度和回退待验
 298,https://github.com/wzgrx/PureLive/pull/298,合入,feat(area): 直播间分区 ID 与直达分区（同步 feat/area-jump）,热门与分区,0,0,0,0,2026-12-02T07:55:45Z,Room.areaId 持久化，卡片和资料支持按来源直接打开分区，其他站点待补
 299,https://github.com/wzgrx/PureLive/pull/299,合入,[V02.96] 5.8.0 全量贡献、房间工具与播放稳定性整合,综合改动,0,0,0,0,2026-12-02T07:23:31Z,待对照
 300,https://github.com/wzgrx/PureLive/issues/300,closed,[问题] ubuntu 开启硬解仍旧为软解,Linux 媒体,7,1,0,0,2026-12-10T11:30:33Z,当前验证为软件解码，硬件解码待核对
@@ -325,7 +325,7 @@
 325,https://github.com/wzgrx/PureLive/issues/325,closed,[需求] 请考虑，在各端软件，同步新增“画中画”功能,播放与小窗,4,2,0,0,2026-12-11T03:32:12Z,wall_editor.dart、wall_plan.dart、multiview.dart 接入主辅预设、独立样式、窗口顺序、标题位置和主次分栏。移动及 TV 上限 2/4，桌面分栏 4/6/9，叠加最多一主五辅。重排按身份保留声音和可见订阅。待并发解码、焦点、温升与低内存集中验收
 326,https://github.com/wzgrx/PureLive/issues/326,closed,[需求] 请考虑，在各端软件，同步新增“弹幕自动重连”的多项细节功能,弹幕协议,2,1,0,0,2026-12-11T01:56:07Z,失败次数和间隔、每日、周期、单次倒计时、可选静默重连、状态提示，待实测
 327,https://github.com/wzgrx/PureLive/issues/327,closed,[问题] [Bug] Windows：5.8.0 启动失败（room_notes 表已存在）；显示 GPU≠渲染 GPU 时黑屏/崩溃（5.7.3 同现）,桌面启动与恢复,3,0,0,0,2026-12-09T19:15:25Z,新库与旧库隔离，尚待完整旧库验证
-328,https://github.com/wzgrx/PureLive/issues/328,closed,[问题] macOS 窗口不能拖动,Apple 宿主,3,0,0,0,2026-12-06T01:46:58Z,待对照
+328,https://github.com/wzgrx/PureLive/issues/328,closed,[问题] macOS 窗口不能拖动,Apple 宿主,3,0,0,0,2026-12-06T01:46:58Z,MainFlutterWindow 在焦点返回、还原与退出全屏时恢复可拖动标题栏，视频区保留手势。原机偶发拖不动仍待复现
 329,https://github.com/wzgrx/PureLive/issues/329,closed,[需求] 汇总建议：关于多项功能的“排序”、“优先级”功能优化方案,关注与资料,6,3,0,0,2026-12-11T09:01:36Z,待对照
 330,https://github.com/wzgrx/PureLive/pull/330,合入,perf(danmaku): 优化弹幕覆盖层、聊天列表与播放器图层,弹幕表现,1,0,0,0,2026-12-09T19:14:02Z,弹幕批次、尾部索引、固定区域、任务合并与未聚焦刷新接入；待检查大房间性能及翻阅交互
 331,https://github.com/wzgrx/PureLive/pull/331,合入,fix(chat): 非斗鱼平台也显示用户等级,弹幕表现,1,0,0,0,2026-12-09T19:13:59Z,用户等级和粉丝牌等级分开显示，各站字段覆盖与显示待验

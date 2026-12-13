@@ -10,7 +10,7 @@ import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim {
+final class AndroidDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim {
   @override
   Future<VideoMetrics?> metrics() async {
     final current=_texture;
@@ -19,7 +19,7 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
     if(raw==null || _closed || current!=_texture) return null;
     int? count(String key) => switch(raw[key]) {int n when n>=0=>n,_=>null};
     double? rate(String key) => switch(raw[key]) {num n when n.isFinite && n>=0=>n.toDouble(),_=>null};
-    return VideoMetrics(engine:'Android · Media3',output:raw['output'] as String?,
+    return VideoMetrics(engine:'Android · Media3',requested:_output.hwdec,hardware:raw['hardware'] as String?,output:raw['output'] as String?,
       width:count('width'),height:count('height'),codec:raw['codec'] as String?,
       decoder:raw['decoder'] as String?,rate:rate('fps'),audio:raw['audio'] as String?,
       sampleRate:count('hz'),channels:count('channels'),decoded:count('decoded'),
@@ -136,9 +136,13 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
       });
   }
 
-  AndroidDecoder({required this.hardware,this.settings});
+  AndroidDecoder({required bool hardware,this.settings}) :
+      _output = PlaybackOutput('android',settings,allowHardware:hardware);
+  final PlaybackOutput _output;
+  bool get hardware => _output.hardware;
+  @override
+  bool get requestedHardware => hardware;
   final Library? settings;
-  final bool hardware;
   static const _port = MethodChannel('astra/media');
   static final _sessions = <int, AndroidDecoder>{};
   static void initialize() {
@@ -147,9 +151,14 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
       final instance = _sessions[data['id']];
       if (instance == null || instance._closed) return;
       final w = data['width'] as int, h = data['height'] as int;
-      if (w > 1 && h > 1)
-        instance._size.value = Size(w.toDouble(), h.toDouble());
-      if (call.method == 'textureFallback') instance._direct.value = null;
+      if (call.method == 'surfaceLost' || call.method == 'textureFallback') {
+        instance._size.value = Size.zero;
+        if (call.method == 'textureFallback') instance._direct.value = null;
+      }
+      // Size metadata arrives before a valid first buffer on some codecs.
+      if (call.method == 'rendered' && w > 1 && h > 1) {
+        instance._size.value = Size(w.toDouble(),h.toDouble());
+      }
       if (call.method == 'rendered' && !instance._ready.isCompleted)
         instance._ready.complete();
       if (call.method == 'completed') instance._done.add(null);
@@ -178,6 +187,7 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
     final direct = _preferSurface && hardware && !line.audioOnly;
     final proxy=settings?.route(RouteScope.video,line.uri);
     final id = await _port.invokeMethod<int>('create', {'hardware':hardware,'direct':direct,
+        'compatible':_output.useSurface,
         if (proxy!=null) ...{'proxyHost':proxy.host,'proxyPort':proxy.port}});
     if (id == null) throw const Failure(Problem.decoder, '输出表面创建失败');
     if (_closed) {

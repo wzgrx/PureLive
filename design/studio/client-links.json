@@ -2158,9 +2158,9 @@
   {
     "screens": [
       "route.LivePlay",
-      "setting.standaloneMpvWindow",
+      "setting.standalone_mpv_window",
       "setting.externalPlayerKind",
-      "setting.audioOutputDriver"
+      "setting.audio_output"
     ],
     "note": "Windows 与 Linux 单房间可选独立 mpv，桌面也可交给 mpv 或 VLC。内置独立窗口以输出状态和时钟判断就绪。音频自动探测保留系统默认。外部进程、退出和实际声音待验。",
     "links": [
@@ -2742,6 +2742,72 @@
         "宽屏聊天栏",
         "packages/presentation/lib/src/room_layout.dart",
         "Widget _wideLayout("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.hardware_decoding",
+      "setting.compat_mode",
+      "setting.rtx_vsr",
+      "setting.custom_output",
+      "setting.video_output",
+      "setting.audio_output",
+      "setting.hardware_decoder",
+      "setting.kernel_reset",
+      "setting.standalone_mpv_window",
+      "setting.preferred_codec"
+    ],
+    "note": "按当前客户端展示有效输出选项。macOS 使用拷贝硬解，Android 的兼容输出与电视开关分开，镜像保留纹理。恢复默认不清除房间偏好。需设备验收。",
+    "links": [
+      [
+        "输出设置",
+        "packages/presentation/lib/src/output_controls.dart",
+        "List<Widget> _decoderPreferences("
+      ],
+      [
+        "平台策略",
+        "packages/contracts/lib/src/playback_output.dart",
+        "final class PlaybackOutput {"
+      ],
+      [
+        "播放器",
+        "packages/media/lib/astra_media.dart",
+        "controller = VideoController("
+      ],
+      [
+        "原生画面",
+        "packages/presentation/lib/src/room.dart",
+        "target.preferSurface("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.LivePlay",
+      "ui.room.info"
+    ],
+    "note": "请求的解码方式与实际硬解分列，旧房间的释放不占用新房首帧的等待时间。待跨房切换与实机验收。",
+    "links": [
+      [
+        "播放信息",
+        "packages/presentation/lib/src/media_info.dart",
+        "'实际硬解':"
+      ],
+      [
+        "启动时限",
+        "packages/application/lib/src/decoder_start.dart",
+        "final class DecoderStart {"
+      ],
+      [
+        "单房与多画面",
+        "packages/application/lib/astra_application.dart",
+        "void _onFault("
+      ],
+      [
+        "副屏",
+        "apps/client/lib/projection.dart",
+        "final ready = await start.run("
       ]
     ]
   }

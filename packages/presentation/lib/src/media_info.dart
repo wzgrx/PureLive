@@ -118,7 +118,8 @@ class _MediaInfoState extends State<_MediaInfo> with WidgetsBindingObserver {
     return {
       '内核':_label(data?.engine),
       '视频输出':_label(data?.output),
-      '硬件解码':data?.hardware=='no'?'软件解码':_label(data?.hardware),
+      '请求解码':data?.requested=='no'?'软件解码':_label(data?.requested),
+      '实际硬解':data?.hardware=='no'?'软件解码':_label(data?.hardware),
       '视频编码':_label(data?.codec),
       '解码器':_label(data?.decoder),
       '分辨率':data!=null && (data.width??0)>1 && (data.height??0)>1 ?

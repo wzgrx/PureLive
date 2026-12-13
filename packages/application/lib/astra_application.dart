@@ -149,9 +149,7 @@ final class WatchSession {
   bool _usedSoftware = false;
   bool _renewedLines=false;
   String? recovery;
-  String get preferredCodec => normalizedCodec(
-    store.preference('preferredVideoCodec')?.toString() ?? 'auto',
-  );
+  String get preferredCodec => store.playbackCodec;
   int? _preferred(Iterable<String> labels,String preference) {
     final choices=labels.toList();
     if (preference.isEmpty) return null;
@@ -342,7 +340,9 @@ final class WatchSession {
         (_stage == Stage.playing || _stage == Stage.buffering) &&
         (kind == Problem.transport || kind == Problem.decoder)) {
       // One software attempt and at most two distinct alternatives per explicit choice.
+      final decoder = _active;
       if (kind == Problem.decoder &&
+          (decoder is! ConfiguredDecoder || (decoder as ConfiguredDecoder).requestedHardware) &&
           !_usedSoftware &&
           software != null &&
           store.preference('hardware') != false) {

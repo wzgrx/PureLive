@@ -56,7 +56,8 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 val producer = engine.renderer.createSurfaceProducer()
                 try {
                     val hardware = call.argument<Boolean>("hardware") != false
-                    val direct = hardware && television && call.argument<Boolean>("direct") == true
+                    val enabled = television || call.argument<Boolean>("compatible") == true
+                    val direct = hardware && enabled && call.argument<Boolean>("direct") == true
                     val host = call.argument<String>("proxyHost")
                     val client = if (host == null) mediaHttp else {
                         val port = call.argument<Number>("proxyPort")?.toInt() ?: 0
@@ -139,6 +140,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
         private var lastStats=0L
         private var statsBytes=0L
         private var codecName: String?=null
+        private val videoCodecs = java.util.concurrent.ConcurrentHashMap<String,String>()
         private val decoderListener=object : androidx.media3.exoplayer.analytics.AnalyticsListener {
             override fun onVideoDecoderInitialized(
                 eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
@@ -170,6 +172,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 "width" to player.videoSize.width, "height" to player.videoSize.height,
                 "codec" to format?.sampleMimeType?.substringAfter('/'),
                 "decoder" to codecName,
+                "hardware" to codecName?.let { videoCodecs[it] },
                 "output" to if (direct) "SurfaceView" else "Texture",
                 "fps" to format?.frameRate?.takeIf { it.isFinite() && it>0 }?.toDouble(),
                 "audio" to audio?.sampleMimeType?.substringAfter('/'),
@@ -217,15 +220,25 @@ internal class VideoSessions(private val context: Context, private val engine: F
         }
         val player: ExoPlayer = run {
             val renderer = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
-            if (!hardware) renderer.setMediaCodecSelector { mime, secure, tunnel ->
-                MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
-                    .filter { it.softwareOnly || !mime.startsWith("video/") }
+            renderer.setMediaCodecSelector { mime, secure, tunnel ->
+                val choices = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
+                if (!mime.startsWith("video/")) return@setMediaCodecSelector choices
+                // On earlier releases Media3 derives this classification from
+                // component names. Do not present that heuristic as a fact.
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    for (codec in choices) {
+                        if (codec.softwareOnly) videoCodecs[codec.name] = "no"
+                        else if (codec.hardwareAccelerated) videoCodecs[codec.name] = "MediaCodec"
+                    }
+                }
+                if (hardware) choices else choices.filter { it.softwareOnly }
             }
             val source = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http).setTransferListener(meter))
             ExoPlayer.Builder(context, renderer).setMediaSourceFactory(source).build()
         }
         private var ended = false
         private var first = false
+        private var outputReady = false
         private var audioOnly = false
         private val waitAudio = object: Runnable {
             override fun run() {
@@ -424,6 +437,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
         fun useTexture() {
             if (!direct || ended) return
             direct = false
+            outputReady = false
             previousFrame = -1
             stableSamples = 0
             timer.removeCallbacks(surfaceTimeout)
@@ -480,8 +494,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 if (it.isFinite() && it > 0) it else width.toDouble()/height
             }
             if (direct) plane?.display(aspect,fitMode,height) else texture.setSize(width,height)
-            emit("resize")
-            if (first) emit("rendered")
+            if (outputReady) emit("rendered")
         }
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (first && !ended && playbackState == Player.STATE_ENDED) emit("completed")
@@ -491,6 +504,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
             if (ended || (direct && plane == null)) return
             timer.removeCallbacks(surfaceTimeout)
             first = true
+            outputReady = true
             if (width > 1 && height > 1) emit("rendered")
         }
         override fun onPlayerError(error: PlaybackException) {
@@ -506,7 +520,12 @@ internal class VideoSessions(private val context: Context, private val engine: F
             }
         }
         override fun onSurfaceAvailable() { if (!ended && !direct) player.setVideoSurface(texture.surface) }
-        override fun onSurfaceCleanup() { if (!ended && !direct) player.clearVideoSurface() }
+        override fun onSurfaceCleanup() {
+            if (ended || direct) return
+            outputReady = false
+            emit("surfaceLost")
+            player.clearVideoSurface()
+        }
         fun close() {
             if (ended) return
             ended = true

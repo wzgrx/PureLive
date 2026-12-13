@@ -17,7 +17,7 @@ final class RecordingPolicy {
   bool get polling=>enabled('enable_polling');
   bool get resume=>enabled('auto_start_on_boot');
   bool get retry=>enabled('autoReconnect');
-  String get codec=>normalizedCodec(store.preference('preferredVideoCodec')?.toString()??'auto');
+  String get codec=>store.playbackCodec;
   String get quality=>option('default_quality') as String;
 
   Duration nextDelay(int attempts,{bool retrying=false,bool ended=false}) {
