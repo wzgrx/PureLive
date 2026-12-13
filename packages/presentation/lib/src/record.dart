@@ -19,6 +19,13 @@ String _duration(Duration d) => [
   d.inSeconds.remainder(60),
 ].map((n) => n.toString().padLeft(2, '0')).join(':');
 
+Future<void> _requestRecording(Services services,Room room,WatchSession session) {
+  final live=session.room?.id==room.id?session.info:null;
+  final index=session.selected;
+  return services.recorder.start(room,playback:live,
+      selected:live==null || index<0 || index>=live.lines.length?null:live.lines[index]);
+}
+
 class _RecordAction extends StatelessWidget {
   const _RecordAction(this.services,this.session,{this.row=false,this.toolbar=false,this.bound});
   final Room? bound;
@@ -42,12 +49,7 @@ class _RecordAction extends StatelessWidget {
           if (t!=null && t.cancellable) {
             recorder.stop(t);
           } else {
-            final live=session.room?.id==room.id?session.info:null;
-            recorder.start(
-              room,
-              playback:live,
-              selected:live==null || session.selected>=live.lines.length?null:live.lines[session.selected],
-            );
+            unawaited(_requestRecording(services,room,session));
           }
         }
 

@@ -1019,7 +1019,7 @@ abstract interface class CastTarget {
 /// visible page. A new room or closed route invalidates previous target IDs.
 final class MediaControls {
   (String,Json)? Function()? snapshot;
-  Future<bool> Function(String,double?)? perform;
+  Future<bool> Function(String,double?,bool Function())? perform;
   Future<bool> Function(String,bool Function())? share;
   bool Function(int,String)? enter;
   void Function()? stop;

@@ -237,15 +237,16 @@ class _VideoInput {
                 fontSize:14,fontWeight:FontWeight.w600,fontFeatures:[FontFeature.tabularFigures()]))))));
     }));
 
-  Future<void> frame() async {
-    if (capturing || disposed) return;
+  Future<void> frame({bool Function()? authorized}) async {
+    if (capturing || disposed || authorized?.call()==false) return;
     final decoder=owner.session.active;
     if (decoder is! VideoFrameReader) { _tell('当前播放器暂无可截图画面');return; }
     final source=owner.room.id;
     capturing=true;
     try {
       final data=await decoder.frame().timeout(const Duration(seconds:8));
-      if (disposed || !owner.mounted || owner.room.id!=source || owner.session.active!=decoder) return;
+      if (disposed || !owner.mounted || owner.room.id!=source || owner.session.active!=decoder ||
+          authorized?.call()==false) return;
       if(data==null || data.length<24 || ByteData.sublistView(data).getUint32(0)!=0x89504e47) {
         _tell('当前帧未就绪，请稍后再试');
         return;

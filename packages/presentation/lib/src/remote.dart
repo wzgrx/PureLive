@@ -21,7 +21,10 @@ extension _RemotePage on _ClientState {
         'nick':public ? r.name : '本地播放','title':public ? r.title : '',
         'platform':r.id.source,'paused':p._finished || p.session.stage == Stage.paused,
         'volume':p.muted ? 0.0 : (p.volume/100).clamp(0,1),
-        'commands':[...navigation,'play','pause','refresh','fullscreen','danmaku','volume','mute','previous','next'],
+        'commands':[...navigation,'play','pause','refresh','fullscreen','danmaku','volume','mute','previous','next',
+          if (public) ...p._mediaRequests()],
+        if ((public && s.recorder.owner && !p.seekable ? s.recorder[r.id] : null) case final RecordTask task)
+          'recordState':task.queued?'排队中':_states[task.phase],
       });
     }
     if (q != null) {
@@ -81,8 +84,13 @@ extension _RemotePage on _ClientState {
     return true;
   }
 
-  Future<bool> _remoteAction(String action,double? amount) async {
-    if (_currentControls() == null) return false;
+  Future<bool> _remoteAction(String action,double? amount,bool Function() valid) async {
+    if (!valid() || _currentControls()==null) return false;
+    if (const {'saveFrame','recordLive','stopLive'}.contains(action)) {
+      final room=playback.currentState;
+      if (room==null || !room._mediaRequests().contains(action)) return false;
+      return room._confirmMediaRequest(action,valid);
+    }
     final p = playback.currentState;
     final focus = FocusManager.instance.primaryFocus;
     final media=_mediaPane.currentState;
@@ -167,6 +175,82 @@ extension _RemotePage on _ClientState {
 }
 
 extension _RoomCommands on _Playing {
+  Iterable<String> _mediaRequests() sync* {
+    if (!mounted || leaving || locked || floating || room.id.source=='file' ||
+        room.id.source=='direct' || room.link?.scheme=='file') return;
+    final playing=session.stage==Stage.playing || session.stage==Stage.paused;
+    if (playing && !_onlySound && session.active is VideoFrameReader && !_input.capturing) {
+      yield 'saveFrame';
+    }
+    final recorder=widget.s.recorder;
+    if (!recorder.owner || seekable || session.room?.id!=room.id ||
+        session.room?.finitePlayback==true) return;
+    final task=recorder[room.id];
+    if (task?.phase==RecordPhase.stopping) return;
+    if (task?.cancellable==true) {
+      yield 'stopLive';
+    } else if (playing && session.info!=null) {
+      yield 'recordLive';
+    }
+  }
+
+  Future<bool> _confirmMediaRequest(String action,bool Function() valid) async {
+    final owner=session.active;
+    final id=room.id;
+    final stamp=remoteGeneration;
+    final recorder=widget.s.recorder;
+    final previous=recorder[id];
+    final startTime=previous?.started;
+    final navigator=Navigator.of(context);
+    final route=ModalRoute.of(context);
+    final frame=action=='saveFrame';
+    final start=action=='recordLive';
+    final title=frame?'保存当前视频帧':start?'开始录制直播':'停止当前录制';
+    bool current()=>mounted && valid() && room.id==id && stamp==remoteGeneration &&
+        WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed &&
+        identical(session.active,owner) && _mediaRequests().contains(action) &&
+        (frame || (identical(previous,recorder[id]) && previous?.started==startTime));
+    if (!current() || route?.isCurrent!=true) return false;
+
+    // While this route is on top no remote navigation or activation is
+    // advertised. Confirmation always comes from the receiving device.
+    final prompt=DialogRoute<bool>(context:context,builder:(ctx)=>AlertDialog(
+      scrollable:true,title:Text('遥控请求 · '+title),
+      content:Text(room.name+'\n'+(frame?'只保存视频画面，文件留在这台设备上。':
+        start?'保存当前直播流，不包含其他应用画面。可在录制中心停止。':
+        '停止本场录制或排队，已保存的文件会保留。')+'\n请在 12 秒内确认。'),
+      actions:[
+        TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(title)),
+      ]));
+    final deadline=Stopwatch()..start();
+    final check=Timer.periodic(const Duration(milliseconds:300), (_) {
+      if (prompt.isActive && navigator.mounted &&
+          (deadline.elapsedMilliseconds>=12000 || !current() || !prompt.isCurrent)) {
+        navigator.removeRoute(prompt,false);
+      }
+    });
+    try {
+      if (await navigator.push(prompt)!=true || deadline.elapsedMilliseconds>=12000 ||
+          !current() || route?.isCurrent!=true) return false;
+    } finally {
+      check.cancel();
+    }
+    if (frame) {
+      unawaited(_input.frame(authorized:()=>mounted && valid() && room.id==id &&
+          remoteGeneration==stamp && !leaving && !locked && !floating &&
+          WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed && route?.isCurrent==true));
+    } else if (!start) {
+      if (previous==null) return false;
+      recorder.stop(previous);
+    } else {
+      unawaited(_requestRecording(widget.s,room,session).catchError((Object _) {
+        if (mounted && room.id==id) notice(context,'录制未启动，请检查录制中心');
+      }));
+    }
+    return true;
+  }
+
   Future<bool> handleControl(String action,double? amount) async {
     if (!mounted || leaving || locked || floating) return false;
     switch (action) {

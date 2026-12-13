@@ -23,6 +23,7 @@ button{font-weight:560;cursor:pointer;touch-action:manipulation;white-space:nowr
 .keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}
 label{display:block;font-size:14px;margin-bottom:6px;font-weight:600}
 [hidden]{display:none!important}
+#media{margin-bottom:14px}#media .row{flex-wrap:wrap;margin:8px 0}#media button{flex:1 1 auto}
 @media(max-width:340px){section,.panel{padding:12px}.keys button{font-size:14px;padding:7px}}
 </style>
 </head>
@@ -55,6 +56,16 @@ label{display:block;font-size:14px;margin-bottom:6px;font-weight:600}
 <div class="row"><button data-key="mute">静音</button><input id="volume" type="range" min="0" max="100" aria-label="音量"><output id="pct"></output></div>
 </div>
 <div class="panel">
+<div id="media" hidden>
+<label>在接收端保存</label>
+<small id="recordState"></small>
+<div class="row">
+<button data-key="saveFrame" hidden>保存视频帧</button>
+<button data-key="recordLive" hidden>开始录制</button>
+<button data-key="stopLive" hidden>停止录制</button>
+</div>
+<p>只保存当前视频，需在接收端确认。</p>
+</div>
 <label for="link">推送直播间</label>
 <div class="row"><input id="link" maxlength="4096" placeholder="直播间链接或分享口令" autocomplete="off"><button id="push">播放</button></div>
 <div id="write" hidden><br><label for="word">接收端当前搜索框</label>
@@ -83,7 +94,7 @@ async function request(path,body){
   const res = await fetch('/api/'+path,opts)
   if(!res.ok){
     if(res.status===401) reset()
-    throw new Error(({401:'请重新配对',403:'配对码不匹配',409:'接收端页面已变化，请更新后重试',429:'请稍后再试'})[res.status]||'操作未完成')
+    throw new Error(({401:'请重新配对',403:'配对码不匹配',409:'接收端页面已变化，请更新后重试',412:'接收端未确认，或当前直播已变化',429:'请稍后再试'})[res.status]||'操作未完成')
   }
   const text = await res.text()
   return text ? JSON.parse(text) : {}
@@ -96,7 +107,16 @@ async function update(){
   view = reply.targetId
   input = state.inputId
   $('title').textContent = state.nick || state.title || '等待接收端返回首页或直播间'
-  for(const b of buttons) b.disabled = !allowed.includes(b.dataset.key)
+  let showMedia = false
+  for(const b of buttons){
+    b.disabled = !allowed.includes(b.dataset.key)
+    if(b.closest('#media')){
+      b.hidden = b.disabled
+      if(!b.disabled) showMedia = true
+    }
+  }
+  $('media').hidden = !showMedia
+  $('recordState').textContent = state.recordState ? '录制 · '+state.recordState : ''
   $('push').disabled = !view
   $('volume').disabled = !allowed.includes('volume')
   if(document.activeElement !== $('volume') || !allowed.includes('volume')){
@@ -126,7 +146,12 @@ $('pair').onclick = ()=>perform(async()=>{
 })
 $('pin').onkeydown = e=>{if(e.key === 'Enter') $('pair').click()}
 $('disconnect').onclick = ()=>perform(async()=>{try{await request('unpair',{})}finally{reset()}})
-for(const b of buttons) b.onclick = ()=>perform(()=>request('command',{targetId:view,command:b.dataset.key}))
+for(const b of buttons) b.onclick = ()=>perform(async()=>{
+  const media = b.closest('#media')
+  if(media) $('notice').textContent='请在接收端确认本次请求'
+  await request('command',{targetId:view,command:b.dataset.key})
+  if(media) $('notice').textContent='接收端已确认，请在接收端查看结果'
+})
 $('volume').oninput = ()=>{$('pct').textContent = $('volume').value+'%'}
 $('volume').onchange = ()=>perform(()=>request('command',{targetId:view,command:'volume',value:Number($('volume').value)/100}))
 $('push').onclick = ()=>perform(async()=>{await request('link',{text:$('link').value});$('link').value=''})

@@ -142,7 +142,11 @@ class _HandsetPageState extends State<_HandsetPage> {
   Future<void> send(String key,[double? amount]) => run(() async {
     final session = client;
     if (session == null || target.isEmpty) return;
+    final media=const {'saveFrame','recordLive','stopLive'}.contains(key);
+    if (media && mounted) setState(()=>hint='请在接收端确认本次请求');
     await session.command(target,key,amount);
+    if (!mounted || client!=session) return;
+    if (media) setState(()=>hint='接收端已确认，请在接收端查看结果');
     await reload();
   });
 
@@ -166,7 +170,7 @@ class _HandsetPageState extends State<_HandsetPage> {
     final actions = state['commands'];
     bool can(String name) => !pending && actions is List && actions.contains(name);
     Widget button(String key,IconData icon,String label) => IconButton.filledTonal(
-      tooltip:label,icon:Icon(icon),onPressed:can(key) ? () => send(key) : null,
+      tooltip:ClientWords.of(context,label),icon:Icon(icon),onPressed:can(key) ? () => send(key) : null,
       style:IconButton.styleFrom(minimumSize:const Size(62,54)));
     final volume = state['volume'];
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -191,8 +195,27 @@ class _HandsetPageState extends State<_HandsetPage> {
           'refresh':'刷新','fullscreen':'全屏','danmaku':'弹幕','mute':'静音',
         }.entries) SizedBox(width:98,child:FilledButton.tonal(
           style:FilledButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:6)),
-          onPressed:can(item.key) ? () => send(item.key) : null,child:Text(item.value))),
+          onPressed:can(item.key) ? () => send(item.key) : null,child:AstraText(item.value))),
       ]),
+      if (actions is List && actions.any(const {'saveFrame','recordLive','stopLive'}.contains)) ...[
+        const Divider(height:28),
+        const Text('在接收端保存',style:TextStyle(fontWeight:FontWeight.w600)),
+        const SizedBox(height:6),
+        Text('只保存当前视频，需在接收端确认。'+
+            (state['recordState'] is String?'  录制 · '+(state['recordState'] as String):'')),
+        const SizedBox(height:8),
+        Wrap(spacing:8,runSpacing:6,children:[
+          if (actions.contains('saveFrame'))
+            OutlinedButton.icon(onPressed:can('saveFrame')?()=>send('saveFrame'):null,
+              icon:const Icon(Icons.photo_camera_outlined),label:const AstraText('保存视频帧')),
+          if (actions.contains('recordLive'))
+            OutlinedButton.icon(onPressed:can('recordLive')?()=>send('recordLive'):null,
+              icon:const Icon(Icons.fiber_manual_record_outlined),label:const AstraText('开始录制')),
+          if (actions.contains('stopLive'))
+            OutlinedButton.icon(onPressed:can('stopLive')?()=>send('stopLive'):null,
+              icon:const Icon(Icons.stop_circle_outlined),label:const AstraText('停止录制')),
+        ]),
+      ],
       if (volume is num) ...[
         Text('音量  ' + (volume * 100).round().toString() + '%'),
         Slider(value:volume.toDouble().clamp(0,1),
