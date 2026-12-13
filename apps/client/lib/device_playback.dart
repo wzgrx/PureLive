@@ -2,15 +2,26 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding, AppLifecycleState;
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-class DevicePlayback implements PlaybackWindow {
+class DevicePlayback implements PhonePlayback {
   final DesktopHost? desktop;
   DevicePlayback(this.desktop) {
     desktop?.modeChanged=_modes.add;
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || Platform.isIOS) {
       _channel.setMethodCallHandler((call) async {
+        if (call.method=='media' && call.arguments is Map) {
+          final value=call.arguments as Map;
+          if (value['id']!=_playId) return;
+          for (final action in TransportAction.values) {
+            if (value['command']==action.name) {
+              _handler?.call(action);
+              return;
+            }
+          }
+        }
         if (call.method == 'pip')
           _modes.add(
             call.arguments == true ? WindowMode.floating : WindowMode.normal,
@@ -24,7 +35,43 @@ class DevicePlayback implements PlaybackWindow {
   final _watching = <Object>{};
   final _autoOwners = <Object>{};
   bool _auto = false;
-  Future<void> _screen = Future.value();
+  final _screen = _VideoWake();
+  Object? _owner;
+  Decoder? _decoder;
+  void Function(TransportAction)? _handler;
+  int _playId=DateTime.now().microsecondsSinceEpoch & 0x3fffffff;
+  (int,bool,bool,bool)? _last;
+
+  @override
+  void playback(Object owner, Decoder? decoder,{bool playing=false,bool background=false,
+      bool mixing=false,void Function(TransportAction)? control}) {
+    if (!Platform.isAndroid && !Platform.isIOS) return;
+    if (decoder==null && !identical(owner,_owner)) return;
+    if (!identical(_decoder,decoder) || !identical(owner,_owner)) {
+      _playId=(_playId+1)&0x7fffffff;
+      if (_playId==0) _playId++;
+    }
+    _owner=decoder==null ? null : owner;
+    _decoder=decoder;
+    _handler=control;
+    final state=(decoder==null ? 0 : _playId,playing,background,mixing);
+    if (state==_last) return;
+    _last=state;
+    unawaited(_report(state));
+  }
+
+  Future<void> _report((int,bool,bool,bool) state) async {
+    bool ok;
+    try {
+      ok=await _channel.invokeMethod<bool>('playback',{
+        'id':state.$1,'playing':state.$2,'background':state.$3,'mixing':state.$4,
+      })==true;
+    } catch (_) {
+      ok=false;
+    }
+    if (!ok && _last==state && state.$2 && state.$3) _handler?.call(TransportAction.unavailable);
+  }
+
   @override
   Stream<WindowMode> get modes => _modes.stream;
   @override
@@ -43,13 +90,7 @@ class DevicePlayback implements PlaybackWindow {
       _watching.remove(owner);
     }
     final current = _watching.isNotEmpty;
-    if (prior != current) {
-      _screen = _screen.then((_) async {
-        try {
-          await WakelockPlus.toggle(enable: current);
-        } catch (_) {}
-      });
-    }
+    if (prior != current) _screen.watch(current);
     if (!Platform.isAndroid) return;
     if (auto && on) {
       _autoOwners.add(owner);
@@ -137,5 +178,73 @@ final class MobileScreen implements ScreenControls {
   @override Future<int?> battery() async=>(await _value('battery',null))?.toInt();
   @override Future<void> reset() async {
     try { await _control.invokeMethod<void>('reset'); } catch (_) {}
+  }
+}
+
+/// Owns a single native lock independently of the number of visible players.
+/// Changes during a slow platform call replace the pending target.
+final class _VideoWake {
+  AppLifecycleListener? _observer;
+  Timer? _check;
+  bool _visible = false;
+  bool _busy = false;
+  bool _pending = false;
+  int _failures = 0;
+  bool get _wanted => _observer != null && _visible;
+
+  void watch(bool playing) {
+    if (playing) {
+      _observer ??= AppLifecycleListener(onStateChange:_lifecycle);
+      _lifecycle(WidgetsBinding.instance.lifecycleState);
+    } else {
+      _observer?.dispose();
+      _observer = null;
+      _visible = false;
+      _request();
+    }
+  }
+
+  void _lifecycle(AppLifecycleState? phase) {
+    _visible = phase == null || phase == AppLifecycleState.resumed ||
+        phase == AppLifecycleState.inactive;
+    _request();
+  }
+
+  void _request() {
+    _check?.cancel();
+    _check = null;
+    _pending = true;
+    if (!_busy) unawaited(_apply());
+  }
+
+  Future<void> _apply() async {
+    _busy = true;
+    try {
+      while (_pending) {
+        _pending = false;
+        final target = _wanted;
+        try {
+          await WakelockPlus.toggle(enable:target);
+          if (_pending) continue;
+          if (target && !await WakelockPlus.enabled) {
+            // An idle-timer assertion may have expired while backgrounded.
+            if (_pending) continue;
+            await WakelockPlus.disable();
+            if (_pending || !_wanted) continue;
+            await WakelockPlus.enable();
+            if (!await WakelockPlus.enabled) throw StateError('wake');
+          }
+          _failures = 0;
+        } catch (_) {
+          _failures++;
+        }
+      }
+    } finally {
+      _busy = false;
+      if (_wanted || _failures > 0 && _failures <= 3) {
+        final wait = switch (_failures) { 1 => 1, 2 => 2, 3 => 5, _ => 15 };
+        _check = Timer(Duration(seconds:wait),_request);
+      }
+    }
   }
 }

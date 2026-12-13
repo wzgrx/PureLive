@@ -231,6 +231,7 @@ class MainActivity : FlutterActivity() {
         writing = null
         appeared = false
         ready = false
+        PlaybackService.detach(floating)
         floating?.setMethodCallHandler(null)
         floating = null
         autoPip = false
@@ -296,6 +297,10 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "auto" -> { autoPip = call.arguments == true; result.success(null) }
                     "enter" -> result.success(enterFloating())
+                    "playback" -> result.success(PlaybackService.update(
+                        applicationContext,this,if (call.argument<Boolean>("background") == true)
+                            call.argument<Int>("id") ?: 0 else 0,call.argument<Boolean>("playing") == true
+                    ))
                     else -> result.notImplemented()
                 }
             }

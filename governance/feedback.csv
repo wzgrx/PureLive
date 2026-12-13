@@ -23,23 +23,23 @@
 22,https://github.com/wzgrx/PureLive/issues/22,closed,[问题] 电视模式下，首选直播平台无法更改,TV 焦点与返回,2,0,0,0,2026-10-23T16:07:40Z,电视首选平台改用可见首项网格，无搜索框；刷新热门页的默认来源，待测
 23,https://github.com/wzgrx/PureLive/issues/23,closed,[需求] 全屏观看下增加醒目留言的显示,醒目留言,5,0,0,0,2026-10-27T03:55:49Z,宽屏全屏入口开关和设置内入口，待实测
 24,https://github.com/wzgrx/PureLive/issues/24,closed,ipad上播放问题无法调节声音和亮度,Apple 宿主,2,0,0,0,2026-10-23T16:08:12Z,Android Activity 和 iOS UIWindowScene 绑定媒体音量、亮度及后台恢复。iPad 真机与音频路由待测
-25,https://github.com/wzgrx/PureLive/issues/25,closed,[问题] ipad播放时屏幕会变暗,Apple 宿主,2,0,0,0,2026-10-23T16:08:27Z,已接入播放防息屏，Android 系统持有窗口已核对，iPad 待验
+25,https://github.com/wzgrx/PureLive/issues/25,closed,[问题] ipad播放时屏幕会变暗,Apple 宿主,2,0,0,0,2026-10-23T16:08:27Z,DevicePlayback._VideoWake 共享单房间和多画面常亮，按可见性释放恢复，串行复核目标并对失败退避。系统长时间回收、快速切房与 iPad 待验
 26,https://github.com/wzgrx/PureLive/issues/26,closed,[需求] 希望能增加KICK直播平台,直播平台,3,0,0,0,2026-10-24T00:59:53Z,global_channels.dart Kick 目录和媒体、visitor_channels.dart KickChat 已注册；区域、线路及时效待实播
-27,https://github.com/wzgrx/PureLive/pull/27,合入,[Y01.20] 发布 5.4.9：播放控制、TV 平台选择和 iPad 修复,综合改动,0,0,0,0,2026-10-23T16:24:57Z,待对照
+27,https://github.com/wzgrx/PureLive/pull/27,合入,[Y01.20] 发布 5.4.9：播放控制、TV 平台选择和 iPad 修复,综合改动,0,0,0,0,2026-10-23T16:24:57Z,对照 #21–25。多画面 M 避让编辑态、电视平台与 SC 入口、iPad 手势和常亮生命周期已编码。原账号 #15、iPad 及电视焦点待验
 28,https://github.com/wzgrx/PureLive/pull/28,合入,[D01.3] 斗鱼弹幕显示用户等级、粉丝牌、贵宾和禁言,弹幕表现,1,0,0,0,2026-10-24T02:51:34Z,斗鱼聊天等级、粉丝牌、贵宾及禁言单独解析，待消息实测
 29,https://github.com/wzgrx/PureLive/issues/29,closed,[问题] 抖音部分直播间链接依旧无法解析跳转,分享与搜索,2,0,0,0,2026-10-24T01:00:03Z,新增抖音页面解析与限定 CDN HTTPS，分享切换进房有画面，更多短链待验
 30,https://github.com/wzgrx/PureLive/issues/30,closed,[问题] 设置中二级菜单选择框超出边界,手机与平板导航,2,0,0,0,2026-10-24T01:00:14Z,television.dart _TvRow 焦点边框固定内描边，水波与背景圆角同步，二级列表焦点滚入可视区。Sony Android 9、720p 和 4K 待设备复核
 31,https://github.com/wzgrx/PureLive/pull/31,合入,[Y01.21] 发布 5.4.10：横屏、TV、链接、Windows KICK 与斗鱼聊天,综合改动,0,0,0,0,2026-10-24T01:13:33Z,对照 7a823612a，#30 见 _TvRow，#14 首页侧栏，#26 Kick，#28 斗鱼聊天，#29 抖音链接分别追踪，#15 登录来源仍需有效账号核验。未继承旧版运行结论
 32,https://github.com/wzgrx/PureLive/issues/32,closed,[需求] 多画面，能否增加针对竖屏的排列方式？直播间从上到下排列。,多画面,2,0,0,0,2026-10-24T06:02:55Z,支持竖排、上下双画面和竖屏全屏，竖屏桌面待实测
 33,https://github.com/wzgrx/PureLive/issues/33,closed,[问题] 新版在华为智慧屏全新安装，不论怎么设置，既没有图像也没有声音，但可以出现弹幕,电视解码,22,0,0,0,2026-10-31T05:40:22Z,硬解失败时可重建软解会话，华为电视待实测
-34,https://github.com/wzgrx/PureLive/pull/34,合入,[Y01.22] 发布 5.4.11：多画面竖排与播放失败诊断,综合改动,0,0,0,0,2026-10-24T06:18:12Z,待对照
+34,https://github.com/wzgrx/PureLive/pull/34,合入,[Y01.22] 发布 5.4.11：多画面竖排与播放失败诊断,综合改动,0,0,0,0,2026-10-24T06:18:12Z,MatrixLayout.vertical 显式纵向四格；启动时限、选线和解码阶段分开记录。#33 智慧屏和 #15 账号原环境仍无验收证据
 35,https://github.com/wzgrx/PureLive/issues/35,closed,关注页返回键焦点跳转优化建议,TV 焦点与返回,2,0,0,0,2026-10-24T07:48:49Z,房间→上次筛选→侧栏分层返回，整理状态优先退出，待测
-36,https://github.com/wzgrx/PureLive/pull/36,合入,[Y01.23] 发布 5.4.12：电视关注页返回层级,综合改动,0,0,0,0,2026-10-24T08:12:56Z,待对照
+36,https://github.com/wzgrx/PureLive/pull/36,合入,[Y01.23] 发布 5.4.12：电视关注页返回层级,综合改动,0,0,0,0,2026-10-24T08:12:56Z,#35 电视分层返回与整理态优先退出。真实遥控器多级焦点待验
 37,https://github.com/wzgrx/PureLive/issues/37,closed,[问题] 电视模式，发现新版本界面失去焦点,TV 焦点与返回,2,0,0,0,2026-10-24T13:50:50Z,更新提示 TV 单列操作与默认焦点，待遥控器实测
 38,https://github.com/wzgrx/PureLive/issues/38,closed,[问题]Wallhaven壁纸库不可用,壁纸与过渡,8,1,0,0,2026-10-24T17:55:26Z,Wallhaven SFW 与必应，图库列表、缩略图和原图分段报错与重试，HTTPS 原图存为本机静帧，网络可用性待验
 39,https://github.com/wzgrx/PureLive/issues/39,closed,[问题] 各设置菜单中焦点框大小不一致,TV 焦点与返回,2,0,0,0,2026-10-24T13:51:01Z,_TvRow 设置、侧栏和子菜单复用内侧描边；其余二级页继续核对
-40,https://github.com/wzgrx/PureLive/pull/40,合入,[Y01.24] 发布 5.4.13：电视焦点、移动手势与 Mac 渲染缓解,综合改动,0,0,0,0,2026-10-24T14:24:44Z,待对照
-41,https://github.com/wzgrx/PureLive/issues/41,closed,[问题] ios端的音量调节和亮度调节,Apple 宿主,15,0,0,0,2026-10-25T20:25:16Z,iOS 窗口亮度与 MPVolumeView 输入，读数不主动调音量。待 iPhone 实测
+40,https://github.com/wzgrx/PureLive/pull/40,合入,[Y01.24] 发布 5.4.13：电视焦点、移动手势与 Mac 渲染缓解,综合改动,0,0,0,0,2026-10-24T14:24:44Z,核对 #37–41 更新弹窗和电视设置焦点、墙纸错误、延迟手势读数和 macOS 输出。原 Sony、iPhone 与 Mac GPU 挂起场景仍待验
+41,https://github.com/wzgrx/PureLive/issues/41,closed,[问题] ios端的音量调节和亮度调节,Apple 宿主,15,0,0,0,2026-10-25T20:25:16Z,_VideoInput 以按下点计算总位移；读数延迟时保留移动，取消、换房或退后台作废旧值，每帧合并原生写入。iPhone 真机待验
 42,https://github.com/wzgrx/PureLive/issues/42,closed,[问题] 自签ios版无法录制 显示这个版本没有附带录制内核ffmpeg 无法录制,Apple 宿主,17,0,0,0,2026-10-27T10:08:46Z,HTTP 原片由 Dart 写入，iOS AppDelegate.swift 使用 AVFoundation 无损导出其支持的容器。FLV、直播 TS 等兼容性和签名真机待验
 43,https://github.com/wzgrx/PureLive/issues/43,closed,[需求] 多画面，沉浸和全屏模式下，右键后侧边栏能否增加换台选项？,多画面,4,0,0,0,2026-10-24T16:26:54Z,多画面横屏、宽屏本格菜单提供直接换台和本格设置，手机竖屏保留选台入口，交互与实际播放待验
 44,https://github.com/wzgrx/PureLive/pull/44,合入,[Z02.6] 修正 Apple 验证清理挂起并支持精确包复核,版本发布与文档,0,0,0,0,2026-10-24T13:49:24Z,历史资料
@@ -90,13 +90,13 @@
 90,https://github.com/wzgrx/PureLive/issues/90,closed,[需求] IPTV设置默认节目单栏，去掉边框,IPTV 与节目,1,0,0,0,2026-10-28T17:03:15Z,默认节目单已使用同级菜单，无额外边框
 91,https://github.com/wzgrx/PureLive/issues/91,closed,电视模式下的房间列表、播放控制栏主播名称字号偏小,TV 排版,1,0,0,0,2026-10-30T02:04:38Z,换台抽屉、标题栏加大字号，行高随缩放；原电视观看距离未验证
 92,https://github.com/wzgrx/PureLive/pull/92,合入,[V01.12] 多路声音、微博清晰度和电视可读性（5.4.20）,综合改动,0,0,0,0,2026-10-28T17:22:57Z,待对照
-93,https://github.com/wzgrx/PureLive/issues/93,closed,[问题] 竖屏直播间全屏手势问题,手机与平板导航,3,0,0,0,2026-10-28T21:55:13Z,先识别主轴，横向进入回放定位或忽略，不误触设备调节，待真机验证
+93,https://github.com/wzgrx/PureLive/issues/93,closed,[问题] 竖屏直播间全屏手势问题,手机与平板导航,3,0,0,0,2026-10-28T21:55:13Z,水平主轴优先定位或忽略，纵向从指针按下位置累计，写入按帧串行合并。斜滑与延迟反馈待实机
 94,https://github.com/wzgrx/PureLive/pull/94,合入,[D01.34] 斗鱼贵宾数改为观众栏“贵宾”标签,弹幕表现,2,0,1,0,2026-10-29T02:38:52Z,斗鱼贵宾计入观众栏，和在线人数/热度分开，待实测
 95,https://github.com/wzgrx/PureLive/pull/95,合入,[Y01.31] Sync 5.4.20 update feeds and verified release evidence,版本发布与文档,0,0,0,0,2026-10-28T17:23:05Z,历史资料
 96,https://github.com/wzgrx/PureLive/issues/96,closed,[需求] 常用平台发送弹幕功能,弹幕协议,2,0,0,0,2026-10-29T07:36:54Z,维护者明确拒绝向平台发弹幕。仅本机模拟及历史，发送栏标识，保留关闭决定
 97,https://github.com/wzgrx/PureLive/pull/97,合入,[A06.8] 修复主页滚动按钮与玻璃底栏重叠,综合改动,0,0,0,0,2026-10-28T18:39:26Z,Scaffold 统一定位回顶部与实测底栏占位，避免重复安全区，待手势及三键验证
 98,https://github.com/wzgrx/PureLive/issues/98,closed,[需求] TV端链接放映界面能不能增加手机远程输入的功能,局域网互联,1,0,0,0,2026-10-28T21:52:06Z,电视侧栏链接播放、多画面单格和搜索提供临时网页扫码输入，接收后先回填由电视用户确认。两分钟单次接收，手机与电视组合待验
-99,https://github.com/wzgrx/PureLive/pull/99,合入,[V02.63] 5.4.21：电视手机输入、手势方向与斗鱼贵宾显示,综合改动,0,0,0,0,2026-10-28T22:09:10Z,待对照
+99,https://github.com/wzgrx/PureLive/pull/99,合入,[V02.63] 5.4.21：电视手机输入、手势方向与斗鱼贵宾显示,综合改动,0,0,0,0,2026-10-28T22:09:10Z,对应 #93 手势、电视与手机文字输入、#94 贵宾独立计数和 #97 底栏避让。#96 继续仅本地发送。输入法、贵宾与底栏待实机复核
 100,https://github.com/wzgrx/PureLive/pull/100,合入,[Y01.32] 同步 5.4.21 更新、发布证据并修正 JD 测试隔离,版本发布与文档,0,0,0,0,2026-10-28T22:09:16Z,历史资料
 101,https://github.com/wzgrx/PureLive/issues/101,closed,[需求] 请考虑，在未登录的情况下，新增抖音直播间信息栏内容,直播平台,4,1,0,0,2026-10-31T05:08:30Z,贵宾数据由 DouyuChat 独立计数。_AudienceLine 按当前场次显示贵宾、在线和热度，切换时不沿用旧房聊天统计。待实播核对
 102,https://github.com/wzgrx/PureLive/issues/102,closed,[需求],多画面,2,0,0,0,2026-10-30T18:11:28Z,Wall 将当前选中格送达指定扩展屏，独立静音播放器，退出与断屏回收。各桌面系统及受限线路待验

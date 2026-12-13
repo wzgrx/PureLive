@@ -3068,5 +3068,80 @@
         "static Uri? _address(Object? raw,String? broadcast)"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.room.audio-only",
+      "ui.room.sleep",
+      "setting.asmr_sleep",
+      "setting.asmr_minutes",
+      "setting.background_audio_only"
+    ],
+    "note": "同一播放器切换音视频轨道。显示头像、模糊封面、恢复视频入口。助眠和后台临时听播分开，设备播放待验。",
+    "links": [
+      [
+        "房间听播",
+        "packages/presentation/lib/src/room_listening.dart",
+        "Widget _listenControls()"
+      ],
+      [
+        "Android 音轨",
+        "packages/media/lib/android_decoder.dart",
+        "Future<bool> listenOnly(bool enabled)"
+      ],
+      [
+        "mpv 音轨",
+        "packages/media/lib/astra_media.dart",
+        "Future<bool> listenOnly(bool enabled)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.background_play",
+      "setting.background_pause_danmaku",
+      "setting.audio_mixing",
+      "setting.auto_pip",
+      "setting.pause_on_pip_close",
+      "ui.system.pip"
+    ],
+    "note": "后台临时听播、手动暂停、媒体键、系统中断与小窗关闭分开处理。安卓和苹果真机待验。",
+    "links": [
+      [
+        "前后台分流",
+        "packages/presentation/lib/src/room_listening.dart",
+        "void _onVisibility(AppLifecycleState state)"
+      ],
+      [
+        "服务通知",
+        "apps/client/lib/device_playback.dart",
+        "Future<void> _report((int,bool,bool,bool) state)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.screen_keep_on",
+      "ui.room.orientation",
+      "ui.room.volume"
+    ],
+    "note": "合并常亮请求与系统回读，旧方向偏好只在没有新值时生效，单指拖动从按下时累计，操作与亮度恢复待验。",
+    "links": [
+      [
+        "常亮",
+        "apps/client/lib/device_playback.dart",
+        "final class _VideoWake"
+      ],
+      [
+        "手势写入",
+        "packages/presentation/lib/src/video_input.dart",
+        "void _queueWrite()"
+      ],
+      [
+        "全屏方向",
+        "packages/presentation/lib/src/room_layout.dart",
+        "String _fullDirection(Library store)"
+      ]
+    ]
   }
 ]

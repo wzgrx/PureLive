@@ -12,16 +12,11 @@ import MediaPlayer
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    // Keep other media sessions audible. The player owns activation.
-    do {
-      try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
-    } catch {
-      NSLog("Audio category unavailable")
-    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
   private let screenControls = ScreenControls()
+  private var playbackControls: ListeningControls?
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraRecording") {
       FlutterMethodChannel(name: "astra/recording", binaryMessenger: registrar.messenger())
@@ -30,6 +25,10 @@ import MediaPlayer
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraControls") {
       FlutterMethodChannel(name: "astra/controls", binaryMessenger: registrar.messenger())
         .setMethodCallHandler(screenControls.handle)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraMediaControls") {
+      let channel = FlutterMethodChannel(name: "astra/window", binaryMessenger: registrar.messenger())
+      playbackControls = ListeningControls(channel: channel)
     }
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraFiles") {
@@ -235,5 +234,118 @@ private enum RecordingExport {
         else { result(FlutterError(code: "mux", message: "Export failed", details: nil)) }
       }
     }
+  }
+}
+
+private final class ListeningControls: NSObject {
+  private let channel: FlutterMethodChannel
+  private var owner = 0
+  private var playing = false
+  private var handlers: [(MPRemoteCommand, Any)] = []
+  private var options: AVAudioSession.CategoryOptions?
+
+  init(channel: FlutterMethodChannel) {
+    self.channel = channel
+    super.init()
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self, call.method == "playback",
+            let fields = call.arguments as? [String: Any],
+            let id = fields["id"] as? Int else { result(FlutterMethodNotImplemented); return }
+      let active = fields["playing"] as? Bool == true
+      let background = fields["background"] as? Bool == true
+      let mixing = fields["mixing"] as? Bool == true
+      result(self.update(id: id, active: active, background: background, mixing: mixing))
+    }
+    let events = NotificationCenter.default
+    events.addObserver(self, selector: #selector(interrupted(_:)),
+        name: AVAudioSession.interruptionNotification, object: nil)
+    events.addObserver(self, selector: #selector(routeChanged(_:)),
+        name: AVAudioSession.routeChangeNotification, object: nil)
+  }
+
+  private func update(id: Int, active: Bool, background: Bool, mixing: Bool) -> Bool {
+    if id != owner { clearCommands() }
+    owner = id
+    playing = active
+    if id == 0 {
+      clearCommands()
+      options = nil
+      return true
+    }
+    let sound = AVAudioSession.sharedInstance()
+    let choice: AVAudioSession.CategoryOptions = mixing ? [.mixWithOthers] : []
+    do {
+      if options != choice || sound.category != .playback || sound.categoryOptions != choice {
+        try sound.setCategory(.playback, mode: .moviePlayback, options: choice)
+        options = choice
+      }
+      if active { try sound.setActive(true) }
+    } catch {
+      clearCommands()
+      return false
+    }
+    guard background && !mixing else {
+      clearCommands()
+      return true
+    }
+    if handlers.isEmpty {
+      let commands = MPRemoteCommandCenter.shared()
+      install(commands.playCommand, event: "play", id: id)
+      install(commands.pauseCommand, event: "pause", id: id)
+      install(commands.stopCommand, event: "stop", id: id)
+      install(commands.togglePlayPauseCommand, event: "toggle", id: id)
+    }
+    let entry: [String: Any] = [
+      MPMediaItemPropertyTitle: "PureLive",
+      MPNowPlayingInfoPropertyPlaybackRate: active ? 1.0 : 0.0
+    ]
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = entry
+    return true
+  }
+
+  private func install(_ command: MPRemoteCommand, event: String, id: Int) {
+    let handle = command.addTarget { [weak self] _ in
+      DispatchQueue.main.async { self?.send(event, id: id) }
+      return .success
+    }
+    handlers.append((command, handle))
+  }
+
+  private func send(_ event: String, id: Int) {
+    guard owner == id && id > 0 else { return }
+    let action = event == "toggle" ? (playing ? "pause" : "play") : event
+    channel.invokeMethod("media", arguments: ["id": id, "command": action])
+  }
+
+  @objc private func interrupted(_ notice: Notification) {
+    guard let type = notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? NSNumber,
+          type.uintValue == AVAudioSession.InterruptionType.began.rawValue else { return }
+    pauseFromSystem()
+  }
+
+  @objc private func routeChanged(_ notice: Notification) {
+    guard let change = notice.userInfo?[AVAudioSessionRouteChangeReasonKey] as? NSNumber,
+          change.uintValue == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
+    pauseFromSystem()
+  }
+
+  private func pauseFromSystem() {
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self, self.playing else { return }
+      self.send("pause", id: self.owner)
+    }
+  }
+
+  private func clearCommands() {
+    if handlers.isEmpty { return }
+    for (command, handle) in handlers { command.removeTarget(handle) }
+    handlers.removeAll()
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+  }
+
+  deinit {
+    NotificationCenter.default.removeObserver(self)
+    channel.setMethodCallHandler(nil)
+    clearCommands()
   }
 }

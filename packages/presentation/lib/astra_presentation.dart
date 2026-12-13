@@ -47,6 +47,7 @@ part 'src/rewind.dart';
 part 'src/video_input.dart';
 part 'src/room_layout.dart';
 part 'src/room_sound.dart';
+part 'src/room_listening.dart';
 part 'src/room_switch.dart';
 part 'src/hud.dart';
 part 'src/media_info.dart';
@@ -925,13 +926,31 @@ class _ClientState extends State<PureClient> {
         flag('livePlayPickersInVideo','画质和线路固定在画面',Icons.tune),
         flag('detailedLines', '显示详细线路信息', Icons.route),
         flag('autoRecover', '播放失败时自动恢复', Icons.sync, defaultValue: true),
+        if (const {'android','ios'}.contains(s.operatingSystem)) ...[
+          flag('allowAudioMixing','与其他应用同时播放音频',Icons.library_music_outlined),
+          flag('enableBackgroundPlay','后台继续播放',Icons.play_circle_outline),
+          if (store.preference('enableBackgroundPlay')==true) ...[
+            flag('backgroundAudioOnly','后台仅播放音频',Icons.headphones),
+            flag('backgroundPauseDanmaku','后台暂停接收弹幕',Icons.speaker_notes_off_outlined),
+          ],
+        ],
+        if (s.operatingSystem=='android') ...[
+          flag('enableAsmrSleepMode','新直播间自动助眠',Icons.bedtime_outlined),
+          if (store.preference('enableAsmrSleepMode')==true)
+            ListTile(leading:const Icon(Icons.timer_outlined),title:const Text('自动助眠播放时长'),
+              subtitle:Text((store.preference('asmrSleepMinutes')??60).toString()+' 分钟 · 仅音频播放，到时暂停'),
+              onTap:() async {
+                final current=preferenceRules['asmrSleepMinutes']!.normalize(store.preference('asmrSleepMinutes')) as int;
+                final value=await _durationPicker(ctx,title:'自动助眠播放时长',initial:current);
+                if (mounted && value!=null && value>0) setState(()=>store.setPreference('asmrSleepMinutes',value));
+              }),
+        ],
         if (s.window.canFloat) ...[
           if (s.desktop==null) flag('autoPip', '播放中离开应用时进入小窗', Icons.picture_in_picture_alt),
           if (s.desktop==null) flag(
             'pipPause',
             '关闭小窗后暂停播放',
             Icons.pause_circle_outline,
-            defaultValue: true,
           ),
           flag('pipChat', '小窗中显示弹幕', Icons.chat_bubble_outline,defaultValue:true),
           ListTile(leading:const Icon(Icons.tune),title:const Text('小窗弹幕样式和密度'),

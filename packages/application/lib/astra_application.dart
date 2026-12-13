@@ -549,6 +549,16 @@ final class WatchSession {
       _hold(result.lines[index].lease);
       final start = _starting = DecoderStart();
       final device = _active = soft ? software!() : create();
+      if (singleRoom && device is AudioFocusOutput) {
+        device.singleSession(allowMixing:store.preference('allowAudioMixing')==true,interrupted:() {
+          if (!_owns(token) || !identical(device,_active) || _pausing!=null) return;
+          if (stage==Stage.playing) {
+            unawaited(toggle());
+          } else if (stage==Stage.buffering) {
+            unawaited(sleep());
+          }
+        });
+      }
       _sound = SessionAudio(device);
       if (canBuffer && !result.lines[index].audioOnly && device is LiveBuffer) {
         final size=preferenceRules['livePlayRewindMiB']!.normalize(store.preference('livePlayRewindMiB')) as int;

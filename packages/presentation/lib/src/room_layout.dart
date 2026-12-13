@@ -1,5 +1,11 @@
 part of '../astra_presentation.dart';
 
+String _fullDirection(Library store) {
+  final value=store.preference('portraitFullscreenPolicy');
+  if (_orientationPolicies.containsKey(value)) return value as String;
+  return store.preference('enableRotateScreen')==true ? 'followSystem' : 'followSource';
+}
+
 const _orientationPolicies={'followSource':'跟随画面','followSystem':'跟随系统','landscape':'始终横屏'};
 const _portraitLayouts={'balanced':'均衡','immersive':'沉浸','compatibility':'兼容'};
 const _pictureModes={'complete':'完整显示','ambient':'氛围背景','balanced':'适度裁剪','cover':'铺满画面'};
@@ -13,7 +19,8 @@ Future<void> _portraitChoices(BuildContext context,Services s) async {
       return _systemLine(false,title,()=>write(key,!checked),toggle:checked);
     }
     Widget choices(String key,String title,Map<String,String> options) {
-      final name=preferenceRules[key]!.normalize(store.preference(key));
+      final name=key=='portraitFullscreenPolicy' ? _fullDirection(store) :
+          preferenceRules[key]!.normalize(store.preference(key));
       return _systemLine(false,title,() async {
         final picked=await _systemChoice(ctx,false,title,options.values.toList());
         if (picked!=null && ctx.mounted) write(key,options.keys.elementAt(picked));
@@ -48,7 +55,7 @@ extension _ResponsiveRoom on _Playing {
   void _applyRotation() {
     final screen=widget.s.screen;
     if (screen==null || !full || floating || widget.s.televisionLayout) return;
-    final orientation=switch(widget.s.library.preference('portraitFullscreenPolicy')) {
+    final orientation=switch(_fullDirection(widget.s.library)) {
       'followSystem'=>'system','landscape'=>'landscape',_=>_upright?'portrait':'landscape',
     };
     unawaited(screen.enterVideo(this,wasWide:_wasWide,target:orientation));

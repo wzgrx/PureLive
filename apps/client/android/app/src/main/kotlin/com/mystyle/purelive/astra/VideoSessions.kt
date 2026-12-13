@@ -8,6 +8,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import android.net.Uri
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -115,6 +116,10 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 }
                 "rate" -> target.player.setPlaybackSpeed(call.argument<Number>("speed")!!.toFloat().coerceIn(.25f, 4f))
                 "pause" -> target.player.playWhenReady = call.argument<Boolean>("paused") != true
+                "listenOnly" -> {
+                    result.success(target.listenOnly(call.argument<Boolean>("enabled") == true))
+                    return
+                }
                 "volume" -> {
                     val level = call.argument<Number>("value")!!.toDouble()
                     result.success(target.setVolume(level, call.argument<Number>("trim")?.toInt() ?: 0))
@@ -248,6 +253,11 @@ internal class VideoSessions(private val context: Context, private val engine: F
                     emit("rendered")
                 } else timer.postDelayed(this, 100)
             }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!ended && !playWhenReady && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)) emit("interrupted")
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -456,10 +466,31 @@ internal class VideoSessions(private val context: Context, private val engine: F
             if (!direct) player.setVideoSurface(texture.surface)
         }
 
+        fun listenOnly(enabled: Boolean): Boolean {
+            if (ended || !first || (enabled && player.audioFormat == null)) return false
+            if (audioOnly == enabled) return true
+            // Retire the external plane before hiding it. A texture can be
+            // reattached without keeping a stale SurfaceView above the audio UI.
+            if (enabled && direct) useTexture()
+            player.trackSelectionParameters = player.trackSelectionParameters
+                .buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, enabled).build()
+            audioOnly = enabled
+            stableSamples = 0
+            previousFrame = -1
+            return true
+        }
+
         fun open(call: MethodCall) {
+            if (call.argument<Boolean>("single") == true) {
+                player.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT,
+                    call.argument<Boolean>("focus") == true)
+                player.setHandleAudioBecomingNoisy(true)
+            }
             audioOnly = call.argument<Boolean>("audioOnly") == true
             if (call.argument<Boolean>("direct") == true && !direct) emit("textureFallback")
             if (direct && audioOnly) useTexture()
+            if (audioOnly) player.trackSelectionParameters = player.trackSelectionParameters
+                .buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
             if (direct) {
                 timer.removeCallbacks(surfaceTimeout)
                 timer.postDelayed(surfaceTimeout,4500L)
@@ -501,7 +532,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
         }
 
         override fun onRenderedFirstFrame() {
-            if (ended || (direct && plane == null)) return
+            if (ended || audioOnly || (direct && plane == null)) return
             timer.removeCallbacks(surfaceTimeout)
             first = true
             outputReady = true

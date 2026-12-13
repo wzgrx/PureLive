@@ -12,7 +12,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 part 'cache_reader.dart';
 
-class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim {
+class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim, ListeningOutput {
   _PacketWindow? _packets;
   @override
   void enableRewind(int mebibytes) {
@@ -295,6 +295,18 @@ class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletio
       await Future<void>.delayed(const Duration(milliseconds: 35));
     }
     throw const Failure(Problem.cancelled, '播放已结束');
+  }
+
+  @override
+  Future<bool> listenOnly(bool enabled) async {
+    if (_closed) return false;
+    if (_audio == enabled) return true;
+    if (enabled && (await property('audio-codec')).isEmpty) return false;
+    if (_closed) return false;
+    await player.setVideoTrack(enabled ? VideoTrack.no() : VideoTrack.auto());
+    if (_closed) return false;
+    _audio = enabled;
+    return true;
   }
 
   Future<String> property(String key) async {

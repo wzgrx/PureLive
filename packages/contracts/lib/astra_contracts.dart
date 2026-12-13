@@ -514,6 +514,16 @@ abstract interface class AudioTrim implements Decoder {
   Future<bool> output(double percent, int decibels);
 }
 
+/// Changes only the video track of an already open session. A decoder must
+/// decline a request for sound if the current media has no audio track.
+abstract interface class ListeningOutput implements Decoder {
+  Future<bool> listenOnly(bool enabled);
+}
+
+abstract interface class AudioFocusOutput implements Decoder {
+  void singleSession({required bool allowMixing, required void Function() interrupted});
+}
+
 abstract interface class Decoder {
   Future<void> open(Line line);
   Future<void> get rendered;
@@ -848,6 +858,13 @@ abstract interface class ScreenControls {
   Future<int?> battery();
   Future<void> enterVideo(Object owner,{required bool wasWide,required String target});
   Future<void> leaveVideo(Object owner);
+}
+
+enum TransportAction { play, pause, stop, unavailable }
+
+abstract interface class PhonePlayback implements PlaybackWindow {
+  void playback(Object owner, Decoder? decoder,{bool playing=false,bool background=false,
+      bool mixing=false,void Function(TransportAction)? control});
 }
 
 abstract interface class PlaybackWindow {

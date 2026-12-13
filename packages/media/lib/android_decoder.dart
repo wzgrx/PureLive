@@ -10,7 +10,15 @@ import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim {
+final class AndroidDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, AudioFocusOutput {
+  bool _focus = false;
+  void Function()? _onInterruption;
+  @override
+  void singleSession({required bool allowMixing,required void Function() interrupted}) {
+    _focus=!allowMixing;
+    _onInterruption=interrupted;
+  }
+
   @override
   Future<VideoMetrics?> metrics() async {
     final current=_texture;
@@ -161,6 +169,7 @@ final class AndroidDecoder implements Decoder, ConfiguredDecoder, Timeline, Medi
       }
       if (call.method == 'rendered' && !instance._ready.isCompleted)
         instance._ready.complete();
+      if (call.method == 'interrupted') instance._onInterruption?.call();
       if (call.method == 'completed') instance._done.add(null);
       if (call.method == 'failure') {
         final code = data['code'] as int;
@@ -205,11 +214,20 @@ final class AndroidDecoder implements Decoder, ConfiguredDecoder, Timeline, Medi
       'uri': line.uri.toString(),
       'headers': line.headers,
       'audioOnly': line.audioOnly,
+      'single':_onInterruption!=null,
+      'focus':_focus,
       'hls':
           line.label == 'hls' ||
           line.uri.path.toLowerCase().endsWith('.m3u8') ||
           {'ts', 'fmp4'}.contains(line.label),
     });
+  }
+
+  @override
+  Future<bool> listenOnly(bool enabled) async {
+    final id = _texture;
+    if (_closed || id == null) return false;
+    return await _port.invokeMethod<bool>('listenOnly',{'id':id,'enabled':enabled}) ?? false;
   }
 
   @override
@@ -235,6 +253,7 @@ final class AndroidDecoder implements Decoder, ConfiguredDecoder, Timeline, Medi
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _onInterruption=null;
     final id = _texture;
     if (id != null) _sessions.remove(id);
     if (!_ready.isCompleted) _ready.complete();

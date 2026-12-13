@@ -19,6 +19,17 @@ class _VideoInput {
   double movement=0;
   double? latest;
   bool sending=false;
+  int? _writeFrame;
+  (int,Offset)? _down;
+  void releasePointer(PointerEvent event) {
+    if (_down?.$1==event.pointer) _down=null;
+    if (event is PointerCancelEvent) {
+      gesture++;
+      latest=null;
+      if (drag==_SurfaceDrag.seek) owner.timeline.currentState?.cancel();
+      drag=_SurfaceDrag.ignore;
+    }
+  }
   Offset? _edgeOrigin;
   bool _edgeReady=false;
   void cancelEdge() {
@@ -27,6 +38,7 @@ class _VideoInput {
   }
   void edgeDown(PointerDownEvent event,int contacts) {
     cancelEdge();
+    _down=contacts==1 ? (event.pointer,event.localPosition) : null;
     if(contacts!=1 || disposed || size.isEmpty || lens.value.$1>1.01 || !owner._edgePick) return;
     final media=MediaQuery.of(owner.context);
     final right=size.width-math.max(media.systemGestureInsets.right,media.padding.right);
@@ -41,6 +53,10 @@ class _VideoInput {
   }
   void reset({bool brightness=false}) {
     cancelEdge();
+    _down=null;
+    final write=_writeFrame;
+    if (write!=null) WidgetsBinding.instance.cancelFrameCallbackWithId(write);
+    _writeFrame=null;
     gesture++;
     latest=null;
     drag=_SurfaceDrag.ignore;
@@ -72,7 +88,8 @@ class _VideoInput {
     latest=null;
     movement=0;
     drag=_SurfaceDrag.undecided;
-    begin=info.localFocalPoint;
+    // Gesture arena acceptance occurs after the first few pixels of movement.
+    begin=info.pointerCount==1 ? _down?.$2 ?? info.localFocalPoint : info.localFocalPoint;
     scale=lens.value.$1;
     delta=lens.value.$2;
     owner._dropPress();
@@ -167,24 +184,33 @@ class _VideoInput {
   void _submit() {
     if (startLevel==null || !owner._front || disposed) return;
     latest=(startLevel!+movement).clamp(drag==_SurfaceDrag.light ? .02 : 0.0,1.0).toDouble();
-    if (!sending) unawaited(_send());
+    _queueWrite();
+  }
+
+  void _queueWrite() {
+    if (sending || _writeFrame!=null || disposed || latest==null || !owner._front) return;
+    _writeFrame=WidgetsBinding.instance.scheduleFrameCallback((_) {
+      _writeFrame=null;
+      if (!disposed && owner._front && !owner.floating && !owner.locked && latest!=null) {
+        unawaited(_send());
+      }
+    });
   }
 
   Future<void> _send() async {
     sending=true;
     try {
-      while (!disposed && latest!=null && owner._front) {
-        final id=gesture;
-        final v=latest!;
-        latest=null;
-        final light=drag==_SurfaceDrag.light;
-        final actual=light?await screen?.brightness(v):await screen?.volume(v);
-        if (id!=gesture || disposed) continue;
-        if (actual==null) { _tell('当前系统不支持调整');latest=null;return;}
-        _tell((light?'亮度  ':'音量  ')+(actual*100).round().toString()+'%');
-      }
+      final id=gesture;
+      final v=latest!;
+      latest=null;
+      final light=drag==_SurfaceDrag.light;
+      final actual=light?await screen?.brightness(v):await screen?.volume(v);
+      if (id!=gesture || disposed || !owner._front || owner.floating) return;
+      if (actual==null) { _tell('当前系统不支持调整');latest=null;return;}
+      _tell((light?'亮度  ':'音量  ')+(actual*100).round().toString()+'%');
     } finally {
       sending=false;
+      _queueWrite();
     }
   }
 

@@ -45,6 +45,12 @@ class _Playing extends State<_RoomScreen> {
   final _effects = GlobalKey<_GiftEffectsState>();
   RoomId? _restored;
   bool _front = true;
+  bool _hidden=false, _manualListening=false, _sleepListening=false;
+  bool _audioBusy=false, _audioPending=false;
+  Decoder? _mediaUnavailable, _mediaStopped;
+  Timer? _hideTransition;
+  ListeningOutput? _soundOwner;
+  (ListeningOutput,bool,bool)? _audioFailed;
   AppLifecycleListener? _visibility;
   void _countTime() {
     if (!mounted) return;
@@ -93,6 +99,7 @@ class _Playing extends State<_RoomScreen> {
   }
   void _touchEnd(PointerEvent event) {
     _contacts.remove(event.pointer);
+    _input.releasePointer(event);
     _flight.currentState?.release();
     _pressFrom = null;
     if (event is PointerCancelEvent) {
@@ -325,7 +332,8 @@ class _Playing extends State<_RoomScreen> {
       if (mounted) {
         setState(() {});
         _updateWindow();
-        if (_minimized) scheduleMicrotask(_applyMinimize);
+        if (_minimized || _outside || _policyOwner!=null) scheduleMicrotask(_applyMinimize);
+        scheduleMicrotask(_syncListening);
         scheduleMicrotask(bindChat);
         _countTime();
         _advance.observe(session);
@@ -357,6 +365,12 @@ class _Playing extends State<_RoomScreen> {
 
   void _scheduleSleep(DateTime? end) {
     _sleepTimer?.cancel();
+    if (end==null) _sleepListening=false;
+    if (end!=_deadline && _warning!=null) {
+      final warning=_warning!;
+      _warning=null;
+      if (warning.isActive) warning.navigator?.removeRoute(warning);
+    }
     _notifiedDeadline = null;
     setState(() => _deadline = end);
     if (end != null) _tickSleep();
@@ -369,6 +383,8 @@ class _Playing extends State<_RoomScreen> {
     final left = end.difference(DateTime.now());
     if (left <= Duration.zero) {
       _deadline = null;
+      _sleepListening=false;
+      _policyOwner=null;
       final route = _warning;
       _warning = null;
       if (route != null && route.isActive) route.navigator?.removeRoute(route);
@@ -416,12 +432,13 @@ class _Playing extends State<_RoomScreen> {
   bool floating = false, systemFull=false;
   void _updateWindow() {
     final playing = session.stage == Stage.playing;
+    _publishPlayback();
     widget.s.window.active(
       this,
       on: playing,
-      awake: widget.s.library.preference('keepOn') != false,
+      awake: !_onlySound && widget.s.library.preference('keepOn') != false,
       auto:
-          widget.s.library.preference('autoPip') == true &&
+          !_onlySound && widget.s.library.preference('autoPip') == true &&
           !widget.s.television,
     );
   }
@@ -464,11 +481,11 @@ class _Playing extends State<_RoomScreen> {
   bool _minimized=false,_changingPause=false;
   Decoder? _policyOwner;
   Future<void> _applyMinimize() async {
-    if (_changingPause || !mounted || leaving || widget.s.desktop==null) return;
+    if (_changingPause || !mounted || leaving) return;
     final current=session.active;
     if (!identical(current,_policyOwner)) _policyOwner=null;
     if (current==null) return;
-    final stop=_minimized && widget.s.library.preference('desktopPauseWhenMinimized')==true;
+    final stop=_needsSilence;
     if (stop && session.stage==Stage.playing && _policyOwner==null) {
       _policyOwner=current;
     } else if (!stop && _policyOwner==current && session.stage==Stage.paused) {
@@ -481,7 +498,9 @@ class _Playing extends State<_RoomScreen> {
       await session.toggle();
     } finally {
       _changingPause=false;
-      if (mounted && !leaving && _minimized!=stop) scheduleMicrotask(_applyMinimize);
+      if (mounted && !leaving && (_needsSilence!=stop || current!=session.active)) {
+        scheduleMicrotask(_applyMinimize);
+      }
     }
   }
   void _windowChanged(WindowMode mode) {
@@ -497,10 +516,11 @@ class _Playing extends State<_RoomScreen> {
     });
     _countTime();
     if (mode==WindowMode.floating) _input.reset(brightness:true);
-    if (mode == WindowMode.dismissed &&
-        widget.s.library.preference('pipPause') != false &&
-        session.stage == Stage.playing) {
-      session.toggle();
+    if (mode==WindowMode.dismissed && widget.s.library.preference('pipPause')==true) {
+      _policyOwner=null;
+      if (session.stage==Stage.playing) unawaited(session.toggle());
+    } else if (_mobileHost) {
+      _policyChanged();
     }
     if (mode == WindowMode.normal && !locked) {
       if (full) _applyRotation();
@@ -727,10 +747,14 @@ class _Playing extends State<_RoomScreen> {
     FocusManager.instance.addListener(_armHide);
     _restoreAudio(widget.initial.id);
     _windowEvents = widget.s.window.modes.listen(_windowChanged);
-    _front = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _initListening();
+    final state = WidgetsBinding.instance.lifecycleState;
+    _front = state == AppLifecycleState.resumed;
+    _hidden = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
     _visibility = AppLifecycleListener(onStateChange:(state) {
       _front = state == AppLifecycleState.resumed;
       if (!_front) _input.reset(brightness:true);
+      _onVisibility(state);
       _countTime();
     });
     _sleepLifecycle = AppLifecycleListener(onResume:() {
@@ -749,6 +773,7 @@ class _Playing extends State<_RoomScreen> {
     _unbindEpisodes();
     _sleepLifecycle?.dispose();
     _visibility?.dispose();
+    _hideTransition?.cancel();
     _local.dispose();
     _sleepTimer?.cancel();
     _advance.dispose();
@@ -756,6 +781,8 @@ class _Playing extends State<_RoomScreen> {
     _input.dispose();
     unawaited(widget.s.screen?.leaveVideo(this));
     widget.s.desktop?.restoreVideo();
+    final controls=widget.s.window;
+    if (controls is PhonePlayback) controls.playback(this,null);
     widget.s.window.active(this, on: false, auto: false, awake: false);
     FocusManager.instance.removeListener(_armHide);
     _hide?.cancel();
@@ -1022,6 +1049,9 @@ class _Playing extends State<_RoomScreen> {
   void menu(RoomAction action) async {
     _armHide();
     switch (action) {
+      case RoomAction.audio:
+        _toggleListening();
+        return;
       case RoomAction.playPause:
         await _toggleMedia();
         return;
@@ -1329,7 +1359,7 @@ class _Playing extends State<_RoomScreen> {
                           Navigator.pop(ctx);
                           unawaited(_externalPlayer(context,widget.s,session));
                         }),
-                    if (session.active is VideoFrameReader)
+                    if (!_onlySound && session.active is VideoFrameReader)
                       ListTile(leading:const Icon(Icons.photo_camera_outlined),title:const Text('保存视频帧'),
                         subtitle:const Text('PNG，不包含弹幕和控制栏'),onTap:(){
                           Navigator.pop(ctx);
@@ -1356,6 +1386,10 @@ class _Playing extends State<_RoomScreen> {
                         unawaited(_cast());
                       },
                     ),
+                    if (_canListen)
+                      ListTile(leading:Icon(_onlySound ? Icons.videocam_outlined : Icons.headphones),
+                        title:Text(_onlySound?'恢复视频':'仅音频播放'),
+                        onTap:(){Navigator.pop(ctx);menu(RoomAction.audio);}),
                     ListTile(
                       leading:const Icon(Icons.bedtime_outlined),
                       title:const Text('定时关闭'),
@@ -1392,7 +1426,7 @@ class _Playing extends State<_RoomScreen> {
                       },
                     ),
                     if (!seekable && session.canBuffer && session.active is LiveBuffer &&
-                        session.info?.lines[session.selected].audioOnly!=true)
+                        !_onlySound)
                       ListTile(leading:const Icon(Icons.replay),title:const Text('直播回退'),
                         subtitle:const Text('查看可回退范围或返回直播'),
                         onTap:() { Navigator.pop(ctx); unawaited(_rewindSheet(context,session)); }),
@@ -1556,21 +1590,7 @@ class _Playing extends State<_RoomScreen> {
         children: [
           if (player != null)
             _input.transform(Transform.flip(flipX:mirror,child:_videoFit(player,portraitFull))),
-          if (session.info?.lines[session.selected].audioOnly == true)
-            Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.graphic_eq, color: Colors.white, size: 36),
-                  Text(
-                    room.name,
-                    style: const TextStyle(color: Colors.white),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
+          if (_onlySound) _audioPoster(),
           if (showChat && !stacked)
             KeyedSubtree(
               key: ValueKey(room.id),
@@ -1618,6 +1638,7 @@ class _Playing extends State<_RoomScreen> {
             onScaleUpdate:locked || floating?null:_input.change,
             onScaleEnd:locked || floating?null:_input.finish,
           )),
+          if (_onlySound && !connecting && session.stage!=Stage.failed) _listenControls(),
           if (!floating) Positioned.fill(child:IgnorePointer(
             child:_GiftEffects(key:_effects))),
           if (connecting)
@@ -1715,10 +1736,14 @@ class _Playing extends State<_RoomScreen> {
                         : const SizedBox.shrink(),
                   ),
                   if (bar.maxWidth>=800 && !seekable && session.canBuffer && session.active is LiveBuffer &&
-                      session.info?.lines[session.selected].audioOnly!=true)
+                      !_onlySound)
                     IconButton(tooltip:'直播回退',color:Colors.white,onPressed:()=>_rewindSheet(context,session),
                         icon:const Icon(Icons.replay)),
-                  if (bar.maxWidth>=720 && session.active is VideoFrameReader)
+                  if (_canListen && (bar.maxWidth>=(cinema?780:348)))
+                    IconButton(tooltip:_onlySound?'恢复视频':'仅音频播放',color:Colors.white,
+                      onPressed:()=>menu(RoomAction.audio),
+                      icon:Icon(_onlySound?Icons.videocam_outlined:Icons.headphones)),
+                  if (!_onlySound && bar.maxWidth>=720 && session.active is VideoFrameReader)
                     IconButton(tooltip:'保存视频帧',color:Colors.white,onPressed:_input.frame,
                         icon:const Icon(Icons.photo_camera_outlined)),
                   if (_canPick && bar.maxWidth>=(cinema?435:310))
@@ -1888,7 +1913,7 @@ class _Playing extends State<_RoomScreen> {
       if (_trim!=0) unawaited(applyVolume());
     }
     final source = widget.s.chat[room.id.source];
-    if (source != null) conversation.attach(room.chatRoom, source);
+    if (source != null && !_quietChat) conversation.attach(room.chatRoom, source);
     if (_restored != room.id) {
       _restored = room.id;
       for (final entry in _local.restore(room)) {
