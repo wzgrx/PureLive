@@ -216,6 +216,9 @@ abstract interface class VariantSource {
   });
 }
 
+/// The server returns all followed channels in a single account snapshot.
+abstract interface class AccountSnapshotSource implements StatusSource {}
+
 abstract interface class StatusSource {
   Future<Room> status(Room room);
   Future<Map<RoomId, Room>> statusBatch(List<Room> rooms);

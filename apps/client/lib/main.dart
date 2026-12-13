@@ -70,6 +70,11 @@ Future<void> main(List<String> args) async {
       transport, WebSockets(settings:store), LocalHls(settings:store), HttpDate.parse,
       visitors: PublicRedPages(),
       forSite:host.accounts.forSite,
+      language:()=>switch(store.preference('language')) {
+        '繁體中文' || '繁体中文'=>'zh-TW',
+        'English'=>'en-US','日本語'=>'ja-JP','한국어'=>'ko-KR',
+        '简体中文'=>'zh-CN',_=>ui.PlatformDispatcher.instance.locale.toLanguageTag()
+      },
       unzip: (data) => WebTransport.unpack(data, limit: 4194304),
       channelHeaders:() => Station.cleanHeaders({'User-Agent':store.preference('customIptvUserAgent')}),
       channels: () => store.channels(store.preference('playlist') as String? ?? ''),
@@ -242,7 +247,7 @@ class Host {
   }
   late final guide = ChannelGuide(store, net);
   late final vault = SealedStore(store,DeviceCipher(root));
-  late final accounts = AccountBook(vault,() => store.preference('douyuForceRenew') == true);
+  late final accounts = AccountBook(vault,() => store.preference('douyuForceRenew') == true,web:net);
   late final dav = DavProfiles(store,vault);
   late final backups = DavBackups(dav);
   Future<File?> pick([FileType type = FileType.any]) async {

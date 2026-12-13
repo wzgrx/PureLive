@@ -7,6 +7,7 @@ final class SourceRegistry {
       DateTime Function(String) readDate, {required List<Room> Function() channels,
       required PublicLivePages visitors,
       Transport Function(String)? forSite,
+      String Function()? language,
       Map<String,String> Function()? channelHeaders,
       required List<int> Function(Uint8List) unzip})
       : bili = Bilibili(forSite?.call('bilibili') ?? web) {
@@ -29,7 +30,7 @@ final class SourceRegistry {
     final youtube = YouTubeLive(web);
     final chzzk = Chzzk(web);
     final fc = Fc2Live(web,sockets), steam = SteamBroadcast(web);
-    final soop = Soop(forSite?.call('soop') ?? web), panda = PandaLive(web), kila = Kilakila(web);
+    final soop = Soop(forSite?.call('soop') ?? web,language:language), panda = PandaLive(web), kila = Kilakila(web);
     final kick = Kick(web),picarto = Picarto(web),showroom = Showroom(web),twit = TwitCasting(web);
     final red = Xiaohongshu(forSite?.call('xiaohongshu') ?? web, visitor:visitors);
     all = List<Source>.unmodifiable([

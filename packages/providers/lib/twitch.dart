@@ -34,7 +34,7 @@ class Twitch extends _DirectorySite {
               defaultValue:'kimne78kx3ncx6brgo4mv6wki5h1ko'),
         });
     final body = _map(jsonDecode(response));
-    if (body['data'] is! Json) {
+    if (body['data'] is! Json || body['errors'] is List && (body['errors'] as List).isNotEmpty) {
       if (_rows(body['errors']).any((e) => _str(e['message']).toLowerCase().contains('integrity'))) {
         throw const Failure(Problem.login,'Twitch 要求验证浏览器会话');
       }
@@ -136,9 +136,22 @@ class Twitch extends _DirectorySite {
     if (ids.isEmpty) return {};
     final users = await _users(ids.take(20).map((k) => k.value.toLowerCase()).toList());
     final result = <RoomId,Room>{};
+    final duplicate=<RoomId>{};
     for (final user in users) {
+      if (!user.containsKey('stream') || user['stream']!=null && user['stream'] is! Map) continue;
       final value = _channel(user);
-      if (value != null && ids.contains(value.id)) result[value.id] = value;
+      if (value==null || !ids.contains(value.id) || duplicate.contains(value.id) ||
+          value.status==Broadcast.unknown || user['stream']!=null && value.status==Broadcast.offline) continue;
+      if (result.containsKey(value.id)) {
+        duplicate.add(value.id);
+        result.remove(value.id);
+        continue;
+      }
+      final old=rooms.firstWhere((r)=>r.id==value.id);
+      result[value.id]=Room(old.id,name:value.name,title:value.title.isEmpty?old.title:value.title,
+        userId:value.userId,avatar:value.avatar??old.avatar,cover:value.cover??old.cover,
+        group:value.group.isEmpty?old.group:value.group,link:old.link,status:value.status,
+        started:value.status==Broadcast.offline?null:value.started);
     }
     return result;
   }

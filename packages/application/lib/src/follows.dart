@@ -15,10 +15,11 @@ final class FollowRefresh {
     _epoch++;
   }
 
-  Future<({int updated, int pending})> run({void Function()? changed,void Function(Room)? observed}) async {
+  Future<({int updated, int pending})> run({Set<RoomId>? only,void Function()? changed,void Function(Room)? observed}) async {
     final ticket = ++_epoch;
     final bySource = <String, List<Room>>{};
     for (final room in library.favorites) {
+      if (only!=null && !only.contains(room.id)) continue;
       if (['iptv', 'direct'].contains(room.id.source)) continue;
       (bySource[room.id.source] ??= []).add(room);
     }
@@ -32,10 +33,11 @@ final class FollowRefresh {
         pending += e.value.length;
         continue;
       }
-      for (int i = 0; i < e.value.length; i += 20) {
+      final size=provider is AccountSnapshotSource ? e.value.length:20;
+      for (int i = 0; i < e.value.length; i += size) {
         batches.add((
           provider as StatusSource,
-          e.value.skip(i).take(20).toList(),
+          e.value.skip(i).take(size).toList(),
         ));
       }
     }
@@ -61,7 +63,7 @@ final class FollowRefresh {
                 .statusBatch(rooms)
                 .timeout(const Duration(seconds: 5));
         } on Failure catch (e) {
-          if (e.kind == Problem.throttled) blocked.add(site);
+          if (e.kind == Problem.throttled || e.kind == Problem.cancelled) blocked.add(site);
         } catch (_) {}
         if (ticket != _epoch) return;
         for (final room in rooms) {
@@ -96,12 +98,12 @@ final class FollowRefresh {
             pending++;
           }
         } on Failure catch (e) {
-          if (e.kind == Problem.throttled) blocked.add(site);
+          if (e.kind == Problem.throttled || e.kind == Problem.cancelled) blocked.add(site);
           pending++;
         } catch (_) {
           pending++;
         }
-        if (ticket == _epoch && updated % 10 == 0) changed?.call();
+        if (ticket == _epoch && updated>0 && updated % 10 == 0) changed?.call();
       }
     }
 

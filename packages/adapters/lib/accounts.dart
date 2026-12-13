@@ -18,7 +18,7 @@ final class SignInSite {
     SignInSite('twitch','Twitch','https://www.twitch.tv/',{'gql.twitch.tv'}),
     SignInSite('yy','YY','https://www.yy.com/',{'www.yy.com'}),
     SignInSite('soop','SOOP','https://www.sooplive.com/',
-      {'live.sooplive.com','play.sooplive.com','chapi.sooplive.com','www.sooplive.com'}),
+      {'live.sooplive.com','play.sooplive.com','chapi.sooplive.com','www.sooplive.com','myapi.sooplive.com'}),
     SignInSite('xiaohongshu','小红书','https://www.xiaohongshu.com/',
       {'www.xiaohongshu.com','live-room.xiaohongshu.com'}),
   ];
@@ -61,7 +61,8 @@ class _Accounts {
 }
 
 class AccountBook {
-  AccountBook(this._vault,this._forceRenew);
+  AccountBook(this._vault,this._forceRenew,{WebTransport? web}):_web=web??WebTransport();
+  final WebTransport _web;
   final bool Function() _forceRenew;
   final SealedStore _vault;
   final _cache = <String,Future<_Accounts>>{};
@@ -400,7 +401,7 @@ class _SignedSite implements AccountContext,JsonPoster {
   _SignedSite(this.book,this.site);
   final AccountBook book;
   final SignInSite site;
-  final _public = WebTransport();
+  WebTransport get _public=>book._web;
   @override int get generation => book.revision(site.id);
   @override Transport get anonymous => _public;
   @override Future<String?> deviceId() async {

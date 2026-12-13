@@ -2,11 +2,77 @@ part of 'astra_providers.dart';
 
 /// Public listings and playback share the same stable channel code. Access
 /// conditions are mapped to explicit UI states rather than retrying indefinitely.
-class Soop extends _DirectorySite implements VariantSource {
+class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource {
   @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
-  Soop(Transport web):super(web,'soop','SOOP','play.sooplive.com');
+  Soop(Transport web,{this.language}):super(web,'soop','SOOP','play.sooplive.com');
   static const api='live.sooplive.com';
-  @override bool valid(String value)=>RegExp(r'^[a-zA-Z0-9_]{2,32}$').hasMatch(value);
+  final String Function()? language;
+  String get _locale {
+    final name=(language?.call()??'zh-CN').replaceAll('_','-');
+    return RegExp(r'^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,2}$').hasMatch(name)?name:'zh-CN';
+  }
+  String _title(Json row,String key,String fallback) {
+    final translated=row[key+(key=='TITLE'?'_TRANSLATE':'_translate')];
+    return _firstLabel([if (translated is String) translated,row[key],fallback]);
+  }
+
+  @override
+  Future<Map<RoomId,Room>> statusBatch(List<Room> rooms) async {
+    final auth=http;
+    if (auth is! AccountContext || !await auth.hasLogin()) return {};
+    final ids={for(final card in rooms)
+      if(card.id.source==id && valid(card.id.value)) card.id:card};
+    if (ids.length<2) return {};
+    final generation=auth.generation;
+    final lang=_locale;
+    final raw=await auth.read(Uri.https('myapi.sooplive.com','/api/favorite'),
+        headers:{...headers,'Origin':'https://www.sooplive.com','Referer':'https://www.sooplive.com/'},
+        maxBytes:8*1024*1024);
+    if (generation!=auth.generation || lang!=_locale) {
+      throw const Failure(Problem.cancelled,'关注列表已切换，请重新刷新');
+    }
+    final payload=_map(jsonDecode(raw));
+    final groups=payload['data'];
+    if (groups is! List || (payload['code']!=null &&
+        !const {'0','1'}.contains(_str(payload['code'])))) return {};
+    final result=<RoomId,Room>{};
+    final versions=<RoomId,String>{};
+    final conflict=<RoomId>{};
+    int count=0;
+    for (final group in groups) {
+      for (final item in group is List?group:[group]) {
+        if (++count>20000) return {};
+        final row=_map(item);
+        final code=_str(row['user_id']).trim().toLowerCase();
+        if (!valid(code) || row['is_live'] is! bool) continue;
+        final key=RoomId(id,code);
+        final old=ids[key];
+        if (old==null || conflict.contains(key)) continue;
+        final live=row['is_live']==true;
+        final info=row['broad_info'];
+        final data=_map(info is List ? info.firstOrNull:info);
+        final bno=live?_str(data['broad_no']).trim():'';
+        final owner=_str(data['user_id']).trim().toLowerCase();
+        if (live && !RegExp(r'^[1-9]\d{0,23}$').hasMatch(bno) ||
+            owner.isNotEmpty && owner!=code) continue;
+        if (versions.containsKey(key)) {
+          if (versions[key]!=bno) {conflict.add(key);result.remove(key);}
+          continue;
+        }
+        versions[key]=bno;
+        final date=_time(_str(data['broad_start']).replaceFirst(' ','T')+'+09:00');
+        result[key]=Room(old.id,name:_firstLabel([row['user_nick'],old.name,code]),
+          title:live?_title(data,'broad_title',old.title):old.title,
+          cover:live?(_webUrl(data['broad_img'])??old.cover):old.cover,
+          avatar:_webUrl(row['profile_image'])??old.avatar??thumb(code),
+          userId:old.userId,group:old.group,areaId:old.areaId,link:old.link,
+          started:live && date!=null && !date.isAfter(DateTime.now())?date:null,
+          status:live?Broadcast.live:Broadcast.offline);
+      }
+    }
+    return result;
+  }
+  @override bool valid(String value)=>RegExp(r'^[a-zA-Z0-9_-]{2,32}$').hasMatch(value);
   @override String? pathId(Uri uri){
     if(!{home,'www.sooplive.com','ch.sooplive.com','play.afreecatv.com','bj.afreecatv.com',
         'www.sooplive.co.kr','ch.sooplive.co.kr','play.sooplive.co.kr'}.contains(uri.host))return null;
@@ -15,7 +81,9 @@ class Soop extends _DirectorySite implements VariantSource {
     }
     return uri.pathSegments.firstOrNull;
   }
-  @override Map<String,String> get headers=>{...super.headers,'Origin':'https://'+home};
+  @override Map<String,String> get headers=>{
+    ...super.headers,'Origin':'https://'+home,'Accept-Language':_locale+','+_locale.split('-').first+';q=0.9'
+  };
   Uri thumb(String code)=>Uri.https('stimg.sooplive.co.kr','/LOGO/'+code.substring(0,2)+'/'+code+'/'+code+'.jpg');
   @override Future<List<Room>> directory(int page)async{
     final response=await data(api,'/api/main_broad_list_api.php',{
@@ -29,7 +97,7 @@ class Soop extends _DirectorySite implements VariantSource {
       final code=_str(row['user_id']??row['bj_id']);
       if(!valid(code)||_number(row['broad_grade'])>=19||row['is_password']=='Y'||_str(row['subscription_only'])=='1')continue;
       cards.add(Room(RoomId(id,code),name:_str(row['user_nick']??row['bj_nick']??code),
-        title:_str(row['broad_title']),cover:_webUrl(row['broad_thumb']),avatar:thumb(code),
+        title:_title(row,'broad_title',''),cover:_webUrl(row['broad_thumb']),avatar:thumb(code),
         started:_time(_str(row['broad_start']).replaceFirst(' ','T')+'+09:00'),
         group:_str(row['category_name']),status:Broadcast.live));
     }
@@ -61,7 +129,7 @@ class Soop extends _DirectorySite implements VariantSource {
     return info;
   }
   Room _card(Room original,Json state)=>Room(original.id,name:_str(state['BJNICK']??original.name),
-    title:_str(state['TITLE']??original.title),avatar:thumb(original.id.value),
+    title:_title(state,'TITLE',original.title),avatar:thumb(original.id.value),
     group:original.group,cover:original.cover,started:original.started,
     status:state['VIEWPRESET']==null?Broadcast.offline:Broadcast.live);
   @override Future<Room> status(Room room)async{
