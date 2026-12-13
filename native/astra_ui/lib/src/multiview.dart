@@ -141,6 +141,7 @@ class MultiRoomPanel extends StatefulWidget {
     this.obscureLabels = false,
     this.plan,
     this.onPlan,
+    this.onMode,this.onComments,this.chatActive=false,this.onEditSearch,
     this.record,
     this.vertical = false,
     this.television = false,
@@ -161,7 +162,8 @@ class MultiRoomPanel extends StatefulWidget {
   final int focusRevision;
   final VoidCallback? onTools;
   final WallPlan? plan;
-  final VoidCallback? onPlan;
+  final VoidCallback? onPlan,onMode,onComments,onEditSearch;
+  final bool chatActive;
   final Widget? record;
   final ValueChanged<int?>? onFocused;
   final ValueChanged<bool>? onHoverBar;
@@ -295,8 +297,12 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
   Widget get actions => PopupMenuButton<int>(
     tooltip: '当前画面设置',
     icon: const Icon(Icons.tune),
-    onSelected: (i) => widget.onChange(i < 0 ? v.replace(null) : v.swap(i)),
+    onSelected: (i) {
+      if(i==-2) { widget.onSettings(); return; }
+      widget.onChange(i<0?v.replace(null):v.swap(i));
+    },
     itemBuilder: (_) => [
+      const PopupMenuItem(value:-2,child:Text('当前画面设置')),
       for (int i = 0; i < v.count; i++)
         if (i != v.active)
           PopupMenuItem(
@@ -307,6 +313,9 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
         const PopupMenuItem(value: -1, child: Text('移除当前画面')),
     ],
   );
+  Widget get comments => button(widget.chatActive?Icons.subtitles:Icons.subtitles_off,
+      '多画面弹幕',widget.onComments!);
+  Widget get displayMode => button(Icons.view_quilt_outlined,'显示模式',widget.onMode!);
   Widget get expand => button(
     v.full ? Icons.fullscreen_exit : Icons.fullscreen,
     v.full ? '退出全屏' : '全屏',
@@ -318,10 +327,9 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
         : widget.sources.keys.firstOrNull;
     final candidates = widget.sources[group]?.toSet() ?? <String>{};
     final query = input.text.trim().toLowerCase();
-    final items = widget.catalogue
+    final items = candidates.map((key)=>catalogue[key]).whereType<Channel>()
         .where(
           (c) =>
-              candidates.contains(c.id) &&
               [
                 c.host,
                 c.title,
@@ -337,7 +345,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
           Offstage(
             offstage:available < 216,
             child:SizedBox(
-            height: 42,
+            height: 48,
             child: Row(
               children: [
                 Expanded(
@@ -348,7 +356,12 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
-                Text(sound, style: const TextStyle(fontSize: 12)),
+                if(v.slots[v.active]!=null)
+                  Flexible(child:Text(catalogue[v.slots[v.active]]?.host??'',maxLines:1,
+                      overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:13))),
+                if(widget.onSlotMenu!=null)
+                  button(Icons.swap_horiz,'换台',()=>widget.onSlotMenu!(v.active)),
+                actions,
               ],
             ),
           )),
@@ -360,12 +373,12 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             maxLines:1,
             controller: input,
             onSubmitted: widget.onLink,
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) { widget.onEditSearch?.call(); setState(() {}); },
             decoration: const InputDecoration(
               isDense: true,
               border: OutlineInputBorder(),
               prefixIcon: Icon(Icons.search),
-              hintText: '主播、标题或房间号',
+              hintText: '主播、标题、房间号或链接',
             ),
           ))),
           Offstage(offstage:available < 150, child:SingleChildScrollView(
@@ -659,6 +672,23 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
         widget.projecting?'结束多屏联动':'多屏联动 · 右键或长按选择屏幕',widget.onProjection!),
   );
 
+  Widget _toolbar(double width) {
+    // Keep back, title, fullscreen and settings visible. Secondary actions
+    // are still available in the settings sheet below their breakpoints.
+    final showComments=widget.onComments!=null && width>=282;
+    final showMode=widget.onMode!=null && width>=334;
+    return Row(children:[
+      button(Icons.arrow_back,'返回',widget.onBack),
+      const Expanded(child:AstraText('多画面',maxLines:1,overflow:TextOverflow.ellipsis)),
+      if(showMode) displayMode,
+      if(showComments) comments,
+      if(width>=390 && widget.record!=null) widget.record!,
+      if(width>=450 && widget.onProjection!=null) projection,
+      if(width>=184) expand,
+      button(Icons.more_vert,'多画面设置',widget.onSettings),
+    ]);
+  }
+
   Widget _fullBar(BoxConstraints c) => Material(
     color:const Color(0xe61a1e27),borderRadius:BorderRadius.circular(12),
     child:IconTheme(
@@ -672,6 +702,8 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
           if(c.maxWidth>=480) Text(sound,style:const TextStyle(color:Colors.white70,fontSize:12)),
           soundPicker,
           ?widget.record,
+          if(widget.onComments!=null) comments,
+          if(widget.onMode!=null) displayMode,
           if(widget.onPlan!=null) button(Icons.layers_outlined,'主辅叠加与画面标题',widget.onPlan!),
           if(widget.onSlotMenu != null) button(Icons.more_horiz,'更多',widget.onSettings),
           if (widget.onProjection != null) projection,
@@ -696,7 +728,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
         return Stack(fit:StackFit.expand,children:[
           Positioned.fill(
             top:widget.corner.y<0?reserve:0,bottom:widget.corner.y>0?reserve:0,
-            child:wall(portrait)),
+            child:AbsorbPointer(absorbing:widget.immersive,child:wall(portrait))),
           if (!widget.immersive)
             Align(alignment:widget.corner,child:Padding(padding:EdgeInsets.all(pad),child:MouseRegion(
               onEnter:(_) => widget.onHoverBar?.call(true),
@@ -708,14 +740,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
       final editing = field.hasFocus || MediaQuery.viewInsetsOf(context).bottom > 0;
       final compact = c.maxHeight < 190 || editing && c.maxHeight < 320;
       return Column(children:[
-        Offstage(offstage:compact,child:Row(children:[
-          button(Icons.arrow_back,'返回',widget.onBack),
-          const Expanded(child:AstraText('多画面',maxLines:1,overflow:TextOverflow.ellipsis)),
-          if (widget.onProjection != null) projection,
-          if(c.maxWidth>=320 && widget.record!=null) widget.record!,
-          button(Icons.more_vert,'多画面设置',widget.onSettings),
-          actions,expand,
-        ])),
+        Offstage(offstage:compact,child:_toolbar(c.maxWidth)),
         Offstage(offstage:compact || c.maxHeight<250,
             child:Row(children:[Expanded(child:modes(portrait)),soundPicker])),
         Expanded(child:LayoutBuilder(builder:(_,body) {

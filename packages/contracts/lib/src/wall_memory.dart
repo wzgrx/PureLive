@@ -132,7 +132,7 @@ abstract final class WallMemory {
         if(active is int && active>=0 && active<rooms.length) 'active':active,
         if(sound is int && sound>=-1 && sound<rooms.length) 'sound':sound,
         'danmaku':value['danmaku']==true,
-        'danmakuScope':scope=='all' || scope=='custom'?scope:'selected',
+        'danmakuScope':scope=='all' || scope=='custom' || scope=='audible'?scope:'selected',
       },
     };
   }

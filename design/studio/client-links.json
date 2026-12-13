@@ -5047,5 +5047,59 @@
         "Widget picker(double available)"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.multi.mode",
+      "ui.multi.settings"
+    ],
+    "note": "换台和交换移入选台区，隐藏期间拦截首次唤醒触摸，保留全屏操作。小屏和鼠标待验。",
+    "links": [
+      [
+        "常规、沉浸和全屏",
+        "packages/presentation/lib/src/wall.dart",
+        "Future<void> _displayMode("
+      ],
+      [
+        "窄屏工具栏",
+        "native/astra_ui/lib/src/multiview.dart",
+        "Widget _toolbar("
+      ],
+      [
+        "当前画面设置",
+        "packages/presentation/lib/src/wall.dart",
+        "Future<void> _slotSettings("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.multi.chat",
+      "ui.multi.area",
+      "ui.multi.danmaku"
+    ],
+    "note": "单独保存多画面字号、速度、透明度；范围可跟随发声、选中画面、全部或逐格设置。静音、换台和多路断开待验。",
+    "links": [
+      [
+        "分屏弹幕预览与样式",
+        "packages/presentation/lib/src/wall_chat.dart",
+        "Future<void> _editWallChat("
+      ],
+      [
+        "出声画面与选中画面",
+        "packages/presentation/lib/src/wall.dart",
+        "bool _commentsFor("
+      ],
+      [
+        "弹幕连接回收",
+        "packages/presentation/lib/src/wall.dart",
+        "void _updateComments("
+      ],
+      [
+        "透明度设置",
+        "packages/presentation/lib/src/flight.dart",
+        "_opacity = widget.opacityOverride"
+      ]
+    ]
   }
 ]

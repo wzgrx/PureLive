@@ -1,7 +1,7 @@
 part of '../astra_presentation.dart';
 
 enum _CommentScope {
-  none('未开启'),active('仅选中画面'),all('全部画面'),custom('逐格设置');
+  none('未开启'),active('仅选中画面'),audible('跟随出声画面'),all('全部画面'),custom('逐格设置');
   const _CommentScope(this.label);
   final String label;
 }
@@ -24,10 +24,13 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   final _advances = <String,AutoAdvance>{};
   final _chat = <String,_RoomComments>{};
   final _enabled = <String>{};
+  late _WallInk? _ink=_WallInk.read(store.preference(_inkKey));
   _CommentScope _scope=_CommentScope.none;
   bool _commentsFor(String key)=>switch (_scope) {
     _CommentScope.none=>false,
     _CommentScope.active=>key==selected,
+    _CommentScope.audible=>selection.sound>=0 && mixer.level(key)>0 &&
+        (mix || selection.slots[selection.sound]==key),
     _CommentScope.all=>true,
     _CommentScope.custom=>_enabled.contains(key),
   };
@@ -164,6 +167,39 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
       _changingOutput = false;
       if (mounted) wake();
     }
+  }
+
+  Future<void> _displayMode() async {
+    if(!mounted || ModalRoute.of(context)?.isCurrent!=true) return;
+    var mode=_immersive?1:selection.full?2:0;
+    const labels=['常规','沉浸','全屏'];
+    hide?.cancel();
+    final result=await _roomSheet<int>(context,StatefulBuilder(builder:(ctx,draw)=>
+      SingleChildScrollView(padding:const EdgeInsets.all(16),child:Column(
+        crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Row(children:[
+            Expanded(child:Text('显示模式',style:Theme.of(ctx).textTheme.titleLarge)),
+            IconButton(tooltip:'关闭',onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close)),
+          ]),
+          Wrap(spacing:8,runSpacing:6,children:[
+            for(final pair in labels.indexed)
+              ChoiceChip(label:Text(pair.$2),selected:mode==pair.$1,onSelected:(_)=>draw(()=>mode=pair.$1)),
+          ]),
+          const SizedBox(height:12),
+          Text(['同时显示选台区和画面','操作结束 3 秒后收起控件，轻触画面唤醒',
+            _autoHide?'全屏播放，5 秒后收起工具栏':'全屏播放，保留工具栏'][mode]),
+          OverflowBar(spacing:8,children:[
+            TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,mode),child:const Text('应用')),
+          ]),
+        ]))),width:396,label:'取消显示模式');
+    if(!mounted) return;
+    if(result!=null) {
+      _immersive=result==1;
+      _hoverBar=false;
+      change(selection.copy(full:result!=0));
+    }
+    wake();
   }
 
   void _toggleImmersive() {
@@ -339,7 +375,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
       }
       vertical = false;
     }
-    if ((next.layout != selection.layout || next.count!=selection.count) &&
+    if ((next.layout != selection.layout || next.count!=selection.count ||
+        selection.sound>=0 && next.slots[selection.sound]==null) &&
         next.sound < 0 &&
         selection.sound >= 0) {
       final index = next.slots
@@ -386,6 +423,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   }
 
   Future<void> browse(String name, {String? source}) async {
+    _searchVersion++;
     currentGroup = name;
     final token = ++fetch;
     try {
@@ -398,13 +436,27 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     }
   }
 
-  void fromInput(String input) {
-    final room = s.catalog.identify(input.trim());
-    if (room == null) {
-      if (input.contains('://')) notice(context,'未识别该直播间链接');
-      return;
+
+  int _searchVersion=0;
+  Future<void> fromInput(String input) async {
+    final version=++_searchVersion;
+    final before=selection;
+    final text=input.trim();
+    if(text.isEmpty || text.length>16384) return;
+    bool current()=>mounted && _searchVersion==version && identical(selection,before) &&
+        ModalRoute.of(context)?.isCurrent==true;
+    try {
+      final room=text.contains('://')?await s.catalog.locate(text).timeout(const Duration(seconds:12)):
+          s.catalog.identify(text);
+      if(!current()) return;
+      if(room==null || room.id.source=='file') {
+        if(text.contains('://')) notice(context,'未识别该直播间链接');
+        return;
+      }
+      _tuneSlot(before.active,room);
+    } catch (_) {
+      if(current()) notice(context,'链接解析失败，请稍后重试');
     }
-    _tuneSlot(selection.active,room);
   }
 
   void back() {
@@ -474,7 +526,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
 
   Future<void> _commentScope(BuildContext ctx) async {
     if(!_onPicture(store)) { notice(ctx,'请先在弹幕设置中开启画面弹幕'); return; }
-    final options=[_CommentScope.none,_CommentScope.active,_CommentScope.all,
+    final options=[_CommentScope.none,_CommentScope.active,_CommentScope.audible,_CommentScope.all,
       if (_scope==_CommentScope.custom) _CommentScope.custom];
     final n=await _systemChoice(ctx,_tv,ClientWords.of(ctx,'弹幕范围'),
       [for (final entry in options) ClientWords.of(ctx,entry.label)],
@@ -494,12 +546,13 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
       change(selection.copy(active:index));
     }
     if(_tv) { await _tvActions(); return; }
-    final size=MediaQuery.sizeOf(context);
-    if ((index!=null || selection.full) && (size.width>=720 || size.width>size.height)) {
+    if (index!=null) {
       final slot=selection.active;
+      final before=selection;
       final choice=await _chooseSlot(slot);
       if (!mounted) return;
       wake();
+      if(!identical(selection,before)) return;
       if (choice==null) return;
       if (choice.room case final candidate?) { _tuneSlot(slot,candidate); return; }
       if (!choice.options) return;
@@ -562,6 +615,11 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
               children: [
                 ListTile(
                   leading:const Icon(Icons.subtitles_outlined),
+                  title:const AstraText('多画面弹幕样式'),
+                  subtitle:Text(_ink==null?'跟随直播间设置':'多画面独立样式'),
+                  onTap:() { Navigator.pop(ctx); unawaited(_editWallChat()); }),
+                ListTile(
+                  leading:const Icon(Icons.filter_list),
                   title:const AstraText('弹幕范围'),
                   subtitle:AstraText(_onPicture(store)?_scope.label:'请先在弹幕设置中开启画面弹幕'),
                   trailing:const Icon(Icons.chevron_right),
@@ -578,7 +636,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                   subtitle: Text(id == null ? '尚未选台' : rooms[id]!.name),
                   onTap: () {
                     Navigator.pop(ctx);
-                    change(selection.copy(full: false));
+                    unawaited(settings(selection.active));
                   },
                 ),
                 ListTile(
@@ -679,9 +737,9 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                   onTap:(){Navigator.pop(ctx);unawaited(_editPlan());}),
                 option('wallFill','所有画面铺满',fill,(v) { fill = v; _fits.clear(); }),
                 ListTile(
-                  title:Text(_immersive?'退出沉浸模式':'沉浸模式'),
-                  subtitle:const Text('I 切换，操作结束 3 秒后收起控件'),
-                  onTap:() { Navigator.pop(ctx); _toggleImmersive(); },
+                  title:const Text('显示模式'),
+                  subtitle:Text(_immersive?'沉浸':selection.full?'全屏':'常规'),
+                  onTap:() { Navigator.pop(ctx); unawaited(_displayMode()); },
                 ),
                 option('multiviewAutoHideControls','全屏控件自动隐藏',_autoHide,(v) => _autoHide = v),
                 ListTile(title:const Text('全屏控件位置'),
@@ -773,6 +831,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     final session = mixer[id];
     final device = session?.active;
     final index=selection.slots.indexOf(id);
+    late final ink=_ink??_standardInk();
     final compact=selection.layout==MatrixLayout.overlay && index>0 && _plan.look(index).smallChat;
     return ColoredBox(
       color: Colors.black,
@@ -786,10 +845,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
               key:ValueKey(comments),input:comments.input.stream,covers:s.covers,family:s.activeFont(true),
               preferences:store,running:session?.stage == Stage.playing ||
                   session?.stage==Stage.paused && store.preference('danmakuPausedBehavior')=='continue',floating:false,
-              size:(_tv?(double.tryParse(store.preference('tvFont').toString())??20.0):
-                  DanmakuLook.readMetric(store,'danmakuFontSize')).clamp(10.0,compact?12.0:60.0).toDouble(),
-              speed:_tv?(double.tryParse(store.preference('tvSpeed').toString())??95.0).clamp(20.0,400.0).toDouble():
-                  DanmakuLook.readMetric(store,'danmakuSpeed'),areaLimit:1,
+              size:compact?math.min(12.0,ink.size):ink.size,
+              speed:ink.speed,opacityOverride:_ink?.opacity,areaLimit:1,
             )),
           if (session?.stage == Stage.failed)
             Center(
@@ -839,6 +896,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
           child: Scaffold(body:MultiRoomPanel(
             television:_tv,plan:_plan,onPlan:_editPlan,
             televisionFrame:_tv?_tvFrame:null,focusRevision:_focusRevision,
+            onComments:_editWallChat,onMode:_displayMode,
+            chatActive:_onPicture(store) && _scope!=_CommentScope.none,
             onTools:_tools.requestFocus,
             record:selected!=null && mixer[selected!]!=null?
                 _RecordAction(s,mixer[selected!]!,toolbar:true):null,
@@ -869,7 +928,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
             onSettings: settings,
             onSlotMenu: settings,
             onSource: browse,
-            onLink: fromInput,
+            onEditSearch:()=>_searchVersion++,onLink:fromInput,
             immersive: hidden,
             mixed: mix,
             vertical: vertical,

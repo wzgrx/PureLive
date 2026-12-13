@@ -102,10 +102,10 @@ extension _SavedWall on _WallState {
         audio is int && audio<next.count && available.containsKey(audio)?audio:active;
     if(data['danmaku']==true) {
       _scope=switch(data['danmakuScope']) {
-        'all'=>_CommentScope.all,'custom'=>_CommentScope.custom,_=>_CommentScope.active,
+        'all'=>_CommentScope.all,'audible'=>_CommentScope.audible,'custom'=>_CommentScope.custom,_=>_CommentScope.active,
       };
       final options=data['cellOptions'];
-      if(options is List && _scope!=_CommentScope.active) {
+      if(options is List && (_scope==_CommentScope.all || _scope==_CommentScope.custom)) {
         for(final entry in available.entries) {
           final cell=entry.key<options.length?options[entry.key]:null;
           if(cell is! Json || cell['danmaku']!=false) _enabled.add(entry.value.id.key);

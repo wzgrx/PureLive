@@ -24,6 +24,7 @@ extension _TvWallTools on _WallState {
       _TvRow('主辅叠加',()=>_editPlan(overlay:true),icon:Icons.layers_outlined),
       _TvRow('弹幕范围',()=>_commentScope(context),
           value:_onPicture(store)?_scope.label:'已关闭',icon:Icons.chat_bubble_outline),
+      _TvRow('弹幕样式',_editWallChat,icon:Icons.format_size),
       _TvRow('全屏',()=>change(selection.copy(full:true)),icon:Icons.fullscreen),
       _TvRow('帮助',_tvHelp,icon:Icons.help_outline),
       _TvRow('定时轮播',_editRotation,value:rotating?'$period 秒':'未开启',icon:Icons.loop),

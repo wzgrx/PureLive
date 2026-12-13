@@ -7,12 +7,13 @@ typedef _PaintedMessage = ({_FlightText painter,ChatEvent event});
 /// Only a delivered presentation tick changes the layout clock.
 final class _FlightCanvas extends StatefulWidget {
   const _FlightCanvas({
-    super.key, this.family, required this.input, required this.covers, required this.size, required this.speed,
+    super.key, this.family, this.opacityOverride, required this.input, required this.covers, required this.size, required this.speed,
     required this.running, required this.areaLimit, required this.preferences, required this.floating,
   });
   final String? family;
   final Stream<_ChatPaint> input;
   final double size,speed,areaLimit;
+  final double? opacityOverride;
   final bool running,floating;
   final Library preferences;
   final Covers covers;
@@ -70,7 +71,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
     _manualRate=visual('AutoFps')==true?null:visual('Fps') as int;
     _applyCadence();
     _weight = FontWeight.values[((visual('FontWeight') as int) ~/ 100 - 1).clamp(0,8)];
-    _opacity = (visual('Opacity') as num).toDouble();
+    _opacity = widget.opacityOverride??(visual('Opacity') as num).toDouble();
     _strokeWidth = (option('danmakuFontBorder') as num).toDouble();
     _nextMessage = Duration.zero;
     _tint = null;
@@ -104,7 +105,9 @@ class _FlightCanvasState extends State<_FlightCanvas>
       _model.clear();
       _sub = widget.input.listen(_receive);
     }
-    if (old.floating != widget.floating || old.areaLimit != widget.areaLimit) _configure();
+    if(old.opacityOverride!=widget.opacityOverride) _model.clear();
+    if(old.floating!=widget.floating || old.areaLimit!=widget.areaLimit ||
+        old.opacityOverride!=widget.opacityOverride) _configure();
     if (old.size != widget.size || old.floating != widget.floating || old.areaLimit != widget.areaLimit) _model.clear();
     if (old.running != widget.running || old.floating != widget.floating) _sync();
   }
