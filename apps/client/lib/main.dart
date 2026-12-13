@@ -214,6 +214,7 @@ Future<void> main(List<String> args) async {
       fonts:fonts,
       accent:_systemAccent,
       releases:_releases(host,recorder,desktop),
+      discardStandby:Platform.isAndroid?AndroidDecoder.discardStandby:MpvDecoder.discardStandby,
       agenda: host.agenda,
       backups:host.backups,
       control:host.remoteControls,

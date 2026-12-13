@@ -12,7 +12,14 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 part 'cache_reader.dart';
 
-class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim, ListeningOutput {
+final class _IdleMpv {
+  _IdleMpv(this.player,this.controller,this.config);
+  final Player player;
+  final VideoController controller;
+  final Object config;
+}
+
+class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim, ListeningOutput {
   _PacketWindow? _packets;
   @override
   void enableRewind(int mebibytes) {
@@ -112,6 +119,7 @@ class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletio
   @override
   void Function() watchSize(void Function(int width,int height) changed) {
     if (standalone) return () {};
+    if (_closed) return () {};
     final value = controller.rect;
     void update() {
       if (_closed) return;
@@ -128,9 +136,9 @@ class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletio
   Future<({Duration position, Duration length})> readPosition() async =>
       (position: player.state.position, length: player.state.duration);
   @override
-  Future<void> seek(Duration target) => player.seek(target);
+  Future<void> seek(Duration target) async { if (!_closed) await player.seek(target); }
   @override
-  Future<void> rate(double value) => player.setRate(value.clamp(.25, 4));
+  Future<void> rate(double value) async { if (!_closed) await player.setRate(value.clamp(.25, 4)); }
   static void initialize() => MediaKit.ensureInitialized();
 
   final Library? settings;
@@ -139,44 +147,85 @@ class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletio
       allowHardware:hardware,detached:standalone);
   @override
   bool get requestedHardware => _output.hardware;
-  MpvDecoder({this.hardware=true,this.settings,this.standalone=false}) {
-    if (standalone) return;
-    final owner = player;
-    try {
-      controller = VideoController(
-        owner,
-        configuration: VideoControllerConfiguration(
-          enableHardwareAcceleration: _output.gpuTexture,
-          hwdec: _output.hwdec,
-        ),
-      );
-      // Creation completes asynchronously. Attach a handler immediately,
-      // before an awaited volume command has a chance to delay open().
-      controller.platform.future.ignore();
-    } catch (_) {
-      Future<void>.sync(owner.dispose).ignore();
-      rethrow;
-    }
+  MpvDecoder({this.hardware=true,this.settings,this.standalone=false});
+
+  static _IdleMpv? _idle;
+  static Timer? _expiry;
+  static int _generation=0;
+  static void discardStandby() {
+    ++_generation;
+    _expiry?.cancel();
+    _expiry=null;
+    final old=_idle;
+    _idle=null;
+    if (old!=null) Future<void>.sync(old.player.dispose).ignore();
   }
-  late final Player player = Player(
-    configuration: PlayerConfiguration(
-      title:'PureLive Astra',vo:standalone ? _output.vo : 'null',
-      protocolWhitelist: const [
-        'udp',
-        'rtp',
-        'tcp',
-        'tls',
-        'file',
-        'http',
-        'https',
-        'crypto',
-        'rtsp',
-        'rtmp',
-        'rtmps',
-      ],
-    ),
-  );
-  late final VideoController controller;
+
+  Object get _config=>(_output.host,_output.hwdec,_output.hardware,_output.gpuTexture,
+      _output.ao,_output.vo,_output.enhance);
+  int? _ticket;
+  Player? _owner;
+  bool _reused=false;
+  bool _clean=true;
+  final _presented=ValueNotifier(false);
+  late final VideoController _controller;
+  VideoController get controller {
+    if (_owner==null) _create();
+    return _controller;
+  }
+  @override
+  void allowReuse() {
+    if (!standalone && _owner==null) _ticket=++_generation;
+  }
+
+  Player get player=>_owner??_create();
+
+  Player _create() {
+    if (_closed) throw const Failure(Problem.cancelled,'播放已结束');
+    if (_ticket==_generation) {
+      _expiry?.cancel();
+      _expiry=null;
+      final saved=_idle;
+      _idle=null;
+      if (saved!=null) {
+        if (saved.config==_config) {
+          _reused=true;
+          _controller=saved.controller;
+          return _owner=saved.player;
+        }
+        Future<void>.sync(saved.player.dispose).ignore();
+      }
+    }
+    final owner=Player(
+      configuration: PlayerConfiguration(
+        title:'PureLive Astra',vo:standalone ? _output.vo : 'null',
+        protocolWhitelist: const [
+          'udp',
+          'rtp',
+          'tcp',
+          'tls',
+          'file',
+          'http',
+          'https',
+          'crypto',
+          'rtsp',
+          'rtmp',
+          'rtmps',
+        ],
+      ),
+    );
+    if (!standalone) {
+      try {
+        _controller=VideoController(owner,configuration:VideoControllerConfiguration(
+          enableHardwareAcceleration:_output.gpuTexture,hwdec:_output.hwdec));
+        _controller.platform.future.ignore();
+      } catch (_) {
+        Future<void>.sync(owner.dispose).ignore();
+        rethrow;
+      }
+    }
+    return _owner=owner;
+  }
   bool _closed = false;
   bool _audio = false;
   @override
@@ -210,6 +259,10 @@ class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletio
     }
     if (_closed) return;
     final proxy=settings?.route(RouteScope.video,line.uri);
+    // Avoid retaining sources with per-room credentials or a proxy. A disk
+    // rewind reader owns a separate native cleanup sequence.
+    _clean=proxy==null && !line.audioOnly && line.uri.scheme!='file' &&
+        !line.headers.keys.any((key)=>!const {'accept','user-agent','referer','origin'}.contains(key.toLowerCase()));
     if (proxy!=null) {
       final core=player.platform;
       if (core is! NativePlayer) throw const Failure(Problem.unsupported,'当前播放器不支持代理');
@@ -235,6 +288,7 @@ class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletio
     await _waitForOutput();
     if (_closed || _started) return;
     _started = true;
+    if (!_audio) _presented.value=true;
     _buffering = player.stream.buffering.listen(_bufferState);
     _bufferState(player.state.buffering);
   }
@@ -286,6 +340,8 @@ class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletio
           (player.state.width ?? 0) > 1 &&
           (player.state.height ?? 0) > 1 &&
           player.state.position > Duration.zero &&
+          (!_reused || (await property('vo-configured')=='yes' &&
+              (int.tryParse(await property('video-params/w'))??0)>1)) &&
           (!Platform.isAndroid ||
               (await property('current-vo') == 'gpu' &&
                   await property('vo-configured') == 'yes'))) {
@@ -306,6 +362,8 @@ class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletio
     await player.setVideoTrack(enabled ? VideoTrack.no() : VideoTrack.auto());
     if (_closed) return false;
     _audio = enabled;
+    _clean=false;
+    if (!enabled && !_presented.value) _presented.value=true;
     return true;
   }
 
@@ -343,8 +401,9 @@ class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletio
     if (!_closed && !paused) _bufferState(player.state.buffering);
   }
   @override
-  Future<void> volume(double percent) =>
-      player.setVolume(percent.clamp(0, 150).toDouble());
+  Future<void> volume(double percent) async {
+    if (!_closed) await player.setVolume(percent.clamp(0,150).toDouble());
+  }
   int _trim=0;
   @override
   Future<bool> output(double percent,int decibels) async {
@@ -369,19 +428,27 @@ class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletio
     if(!_closed && percent>0) await volume(percent);
     return accepted;
   }
-  Widget display({BoxFit fit = BoxFit.contain}) => standalone
-      ? const Center(child:Text('画面正在独立 mpv 窗口播放',textAlign:TextAlign.center,
-          style:TextStyle(color:Color(0xffccd6ec),fontSize:16)))
-      : Video(
-    key: ObjectKey(controller),
-    controller: controller,
-    controls: NoVideoControls,
-    fit: fit,
-    pauseUponEnteringBackgroundMode: false,
-    resumeUponEnteringForegroundMode: false,
-  );
+  Widget display({BoxFit fit = BoxFit.contain}) {
+    if (_closed) return const SizedBox.expand();
+    if (standalone) return const Center(child:Text('画面正在独立 mpv 窗口播放',textAlign:TextAlign.center,
+          style:TextStyle(color:Color(0xffccd6ec),fontSize:16)));
+    final view=Video(key:ObjectKey(this),controller:controller,
+      controls:NoVideoControls,fit:fit,pauseUponEnteringBackgroundMode:false,
+      resumeUponEnteringForegroundMode:false);
+    if (!_reused) return view;
+    // A controller's first-frame future belongs to its first file. Keep the
+    // texture covered until the new file has produced picture and progress.
+    return ValueListenableBuilder(valueListenable:_presented,child:view,
+      builder:(_,visible,child)=>Stack(fit:StackFit.expand,children:[
+        child!,if (!visible) const ColoredBox(color:Color(0xff000000)),
+      ]));
+  }
   @override
-  Future<void> close() async {
+  Future<void> close()=>_retire(false);
+  @override
+  Future<void> retireForReuse()=>_retire(true);
+
+  Future<void> _retire(bool keep) async {
     if (_closed) return;
     _closed = true;
     _stall?.cancel();
@@ -389,6 +456,29 @@ class MpvDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletio
     _packets?.dispose();
     _nativeErrors?.cancel().ignore();
     unawaited(_faults.close());
-    await player.dispose();
+    _presented.dispose();
+    final owner=_owner;
+    if (owner==null) return;
+    if (keep && _ticket==_generation && _started && _clean && !_snapshotting &&
+        !standalone && !_audio && _packets==null && !_output.enhance && _trim==0) {
+      try {
+        await owner.stop();
+        final core=owner.platform;
+        if (core is NativePlayer) {
+          await core.setProperty('http-header-fields','');
+          await owner.setRate(1);
+          await owner.setVolume(100);
+          if (_ticket==_generation && _idle==null && !owner.state.playing &&
+              owner.state.playlist.medias.isEmpty) {
+            _idle=_IdleMpv(owner,controller,_config);
+            _expiry=Timer(const Duration(seconds:45),discardStandby);
+            return;
+          }
+        }
+      } catch (_) {
+        // Only a completely stopped and cleared player is eligible.
+      }
+    }
+    await owner.dispose();
   }
 }

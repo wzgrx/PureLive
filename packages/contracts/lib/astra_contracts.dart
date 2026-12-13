@@ -564,6 +564,13 @@ abstract interface class AudioFocusOutput implements Decoder {
   void singleSession({required bool allowMixing, required void Function() interrupted});
 }
 
+/// Only the normal single-room route may borrow a stopped player. A decoder
+/// remains single-use. Its network, events and UI belong to that one room.
+abstract interface class StandbyOutput {
+  void allowReuse();
+  Future<void> retireForReuse();
+}
+
 abstract interface class Decoder {
   Future<void> open(Line line);
   Future<void> get rendered;

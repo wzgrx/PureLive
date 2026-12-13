@@ -60,6 +60,11 @@ internal class VideoSessions(private val context: Context, private val engine: F
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         val id = call.argument<Number>("id")?.toLong()
         try {
+            if (call.method == "discardStandby") {
+                discardStandby()
+                result.success(null)
+                return
+            }
             if (call.method == "create") {
                 val producer = engine.renderer.createSurfaceProducer()
                 try {
@@ -74,7 +79,14 @@ internal class VideoSessions(private val context: Context, private val engine: F
                             java.net.InetSocketAddress.createUnresolved(host,port))
                         mediaHttp.newBuilder().proxy(proxy).build()
                     }
-                    val output = Output(producer, hardware, direct, client)
+                    val reuse = call.argument<Boolean>("standby") == true
+                    val core = acquire(hardware,direct,reuse)
+                    val output = try {
+                        Output(producer, hardware, direct, client, core, if (reuse) generation else null)
+                    } catch (e: Exception) {
+                        core.player.release()
+                        throw e
+                    }
                     sessions[producer.id()] = output
                     result.success(producer.id())
                 } catch (err: Exception) {
@@ -132,7 +144,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
                     result.success(target.setVolume(level, call.argument<Number>("trim")?.toInt() ?: 0))
                     return
                 }
-                "close" -> sessions.remove(id)?.close()
+                "close" -> sessions.remove(id)?.close(call.argument<Boolean>("standby")==true)
                 else -> { result.notImplemented(); return }
             }
             result.success(null)
@@ -141,18 +153,79 @@ internal class VideoSessions(private val context: Context, private val engine: F
         }
     }
 
+    private val idleTimer=Handler(Looper.getMainLooper())
+    private var idle: Core? = null
+    private val expire=Runnable { discardStandby() }
+    private var generation=0L
+
+    fun discardStandby() {
+        generation++
+        idleTimer.removeCallbacks(expire)
+        val previous=idle
+        idle=null
+        previous?.player?.release()
+    }
+
+    private inner class Core(val hardware: Boolean, val direct: Boolean) {
+        val videoCodecs = java.util.concurrent.ConcurrentHashMap<String,String>()
+        val player: ExoPlayer = run {
+            val renderer = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+            renderer.setMediaCodecSelector { mime, secure, tunnel ->
+                val choices = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
+                if (!mime.startsWith("video/")) return@setMediaCodecSelector choices
+                // On earlier releases Media3 derives this classification from
+                // component names. Do not present that heuristic as a fact.
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    for (codec in choices) {
+                        if (codec.softwareOnly) videoCodecs[codec.name] = "no"
+                        else if (codec.hardwareAccelerated) videoCodecs[codec.name] = "MediaCodec"
+                    }
+                }
+                if (hardware) choices else choices.filter { it.softwareOnly }
+            }
+            ExoPlayer.Builder(context, renderer).build()
+        }
+        val defaults = player.trackSelectionParameters
+        fun stopForReuse() {
+            player.pause()
+            player.clearVideoSurface()
+            player.stop()
+            player.clearMediaItems()
+            player.setHandleAudioBecomingNoisy(false)
+            player.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT,false)
+            player.trackSelectionParameters=defaults
+            player.setPlaybackSpeed(1f)
+            player.volume=1f
+        }
+    }
+
+    private fun acquire(hardware: Boolean, direct: Boolean, reusable: Boolean): Core {
+        if (!reusable) return Core(hardware,direct)
+        generation++
+        idleTimer.removeCallbacks(expire)
+        val previous=idle
+        idle=null
+        if (previous != null) {
+            if (previous.hardware==hardware && previous.direct==direct) return previous
+            previous.player.release()
+        }
+        return Core(hardware,direct)
+    }
+
     private inner class Output(
         private val texture: TextureRegistry.SurfaceProducer,
         hardware: Boolean,
         private var direct: Boolean,
-        client: OkHttpClient
+        client: OkHttpClient,
+        private val core: Core,
+        private val ticket: Long?
     ) : Player.Listener, TextureRegistry.SurfaceProducer.Callback {
         private val http = OkHttpDataSource.Factory(client)
         private val readBytes=java.util.concurrent.atomic.AtomicLong()
         private var lastStats=0L
         private var statsBytes=0L
         private var codecName: String?=null
-        private val videoCodecs = java.util.concurrent.ConcurrentHashMap<String,String>()
+        private val videoCodecs = core.videoCodecs
         private val decoderListener=object : androidx.media3.exoplayer.analytics.AnalyticsListener {
             override fun onVideoDecoderInitialized(
                 eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
@@ -230,24 +303,11 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 if(isNetwork && bytesTransferred>0) readBytes.addAndGet(bytesTransferred.toLong())
             }
         }
-        val player: ExoPlayer = run {
-            val renderer = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
-            renderer.setMediaCodecSelector { mime, secure, tunnel ->
-                val choices = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
-                if (!mime.startsWith("video/")) return@setMediaCodecSelector choices
-                // On earlier releases Media3 derives this classification from
-                // component names. Do not present that heuristic as a fact.
-                if (android.os.Build.VERSION.SDK_INT >= 29) {
-                    for (codec in choices) {
-                        if (codec.softwareOnly) videoCodecs[codec.name] = "no"
-                        else if (codec.hardwareAccelerated) videoCodecs[codec.name] = "MediaCodec"
-                    }
-                }
-                if (hardware) choices else choices.filter { it.softwareOnly }
-            }
-            val source = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http).setTransferListener(meter))
-            ExoPlayer.Builder(context, renderer).setMediaSourceFactory(source).build()
-        }
+        // Construct one source factory per room. No previous request headers,
+        // proxy, transfer meter or input survive in the reusable player.
+        private val sourceFactory = DefaultMediaSourceFactory(
+            DefaultDataSource.Factory(context, http).setTransferListener(meter))
+        val player = core.player
         private var ended = false
         private var first = false
         private var outputReady = false
@@ -543,7 +603,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
                     .createMediaSource(media.build())
                 player.setMediaSource(source)
             } else {
-                player.setMediaItem(media.build())
+                player.setMediaSource(sourceFactory.createMediaSource(media.build()))
             }
             player.prepare()
             player.playWhenReady = true
@@ -599,8 +659,10 @@ internal class VideoSessions(private val context: Context, private val engine: F
             emit("surfaceLost")
             player.clearVideoSurface()
         }
-        fun close() {
+        fun close(keep: Boolean=false) {
             if (ended) return
+            val eligible=keep && ticket==generation && first && borrowed==null &&
+                player.playerError==null && !audioOnly && direct==core.direct
             ended = true
             val retired=onRetired
             onRetired=null
@@ -617,11 +679,22 @@ internal class VideoSessions(private val context: Context, private val engine: F
             player.removeAnalyticsListener(decoderListener)
             player.removeListener(this)
             texture.setCallback(null)
-            try { player.release() } finally { texture.release() }
+            try {
+                if (eligible && runCatching { core.stopForReuse() }.isSuccess &&
+                    ticket==generation && idle==null) {
+                    idle=core
+                    idleTimer.postDelayed(expire,45_000L)
+                } else {
+                    player.release()
+                }
+            } finally {
+                texture.release()
+            }
         }
     }
 
     fun dispose() {
+        discardStandby()
         channel.setMethodCallHandler(null)
         sessions.values.forEach { it.close() }
         sessions.clear()

@@ -2772,7 +2772,7 @@
       [
         "播放器",
         "packages/media/lib/astra_media.dart",
-        "controller = VideoController("
+        "_controller=VideoController(owner,"
       ],
       [
         "原生画面",
@@ -4244,6 +4244,39 @@
         "打开前复核",
         "packages/adapters/lib/releases.dart",
         "Future<File> _verified("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.hard_stop"
+    ],
+    "note": "正常退出时可短时保留一个已停止且输出配置匹配的播放器，跨房切换与内存回收待验",
+    "links": [
+      [
+        "播放设置",
+        "packages/presentation/lib/src/output_controls.dart",
+        "onChanged:(v)=>save({'useHardStopOnExit':v})"
+      ],
+      [
+        "电视设置",
+        "packages/presentation/lib/src/television.dart",
+        "toggle('useHardStopOnExit'"
+      ],
+      [
+        "退出条件",
+        "packages/application/lib/astra_application.dart",
+        "bool get _allowStandby {"
+      ],
+      [
+        "Android 停止",
+        "packages/media/lib/android_decoder.dart",
+        "Future<void> retireForReuse()"
+      ],
+      [
+        "桌面与 Apple 停止",
+        "packages/media/lib/astra_media.dart",
+        "Future<void> _retire(bool keep)"
       ]
     ]
   }

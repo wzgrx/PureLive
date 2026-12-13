@@ -280,6 +280,7 @@ class _TvSettingsState extends State<_TvSettings> {
       label,
       () {
         store.setPreference(key, !checked);
+        if (const {'hardware','useHardStopOnExit','tvNativeSurfaceView'}.contains(key)) s.discardStandby();
         changed();
       },
       value: checked ? '开' : '关',toggled:checked,
@@ -357,6 +358,7 @@ class _TvSettingsState extends State<_TvSettings> {
       case 2:
         return [
           toggle('hardware', '优先硬件解码', true, top: true),
+          toggle('useHardStopOnExit','退出直播间时彻底释放播放器',false),
           toggle('bilibiliPreferRaw','B 站优先平台提供的原画源',false),
           _TvRow('播放信息显示',()=>_hudOptions(context,s)),
           ..._playbackMemory(context,store,true,changed),

@@ -292,7 +292,13 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= 26 && !isInPictureInPictureMode) appeared = false
     }
 
+    override fun onTrimMemory(level: Int) {
+        videos?.discardStandby()
+        super.onTrimMemory(level)
+    }
+
     override fun onStop() {
+        videos?.discardStandby()
         if (appeared && !isChangingConfigurations) {
             appeared = false
             floating?.invokeMethod("dismiss", null)

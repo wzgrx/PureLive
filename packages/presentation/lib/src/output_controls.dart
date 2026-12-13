@@ -17,6 +17,7 @@ extension _PlaybackControls on _ClientState {
         } else {
           entries.forEach(db.setPreference);
         }
+        s.discardStandby();
         setState(() {});
       } catch (_) {
         notice(ctx,'播放设置保存失败，请检查本地存储');
@@ -62,6 +63,11 @@ extension _PlaybackControls on _ClientState {
             out.mac ? '优先使用 VideoToolbox 拷贝模式，实际路径见播放信息' :
             '下次进入生效，实际解码器见播放信息'),
         value:enabled,onChanged:(v)=>save({'hardware':v})),
+      SwitchListTile(secondary:const Icon(Icons.stop_circle_outlined),
+        title:const Text('退出直播间时彻底释放播放器'),
+        subtitle:const Text('退出时始终停止播放。关闭此项可短暂保留一个已停止的播放器，最多 45 秒。'),
+        value:store.preference('useHardStopOnExit')==true,
+        onChanged:(v)=>save({'useHardStopOnExit':v})),
       if (mobileSurface)
         SwitchListTile(secondary:const Icon(Icons.layers_outlined),title:const Text('兼容模式'),
           subtitle:Text(!out.hardware ? '需要启用硬件解码' : mirror ? '镜像时使用内嵌纹理' :

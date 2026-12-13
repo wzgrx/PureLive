@@ -10,8 +10,14 @@ import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, VideoSurfaceIdentity, ConfiguredDecoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, AudioFocusOutput {
+final class AndroidDecoder implements Decoder, StandbyOutput, VideoSurfaceIdentity, ConfiguredDecoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, AudioFocusOutput {
   bool _focus = false;
+  bool _reusable=false;
+  static void discardStandby()=>_port.invokeMethod<void>('discardStandby',<String,Object?>{}).ignore();
+  @override
+  void allowReuse()=>_reusable=true;
+  @override
+  Future<void> retireForReuse()=>_release(keep:_reusable);
   void Function()? _onInterruption;
   @override
   void singleSession({required bool allowMixing,required void Function() interrupted}) {
@@ -197,7 +203,7 @@ final class AndroidDecoder implements Decoder, VideoSurfaceIdentity, ConfiguredD
     final direct = _preferSurface && hardware && !line.audioOnly;
     final proxy=settings?.route(RouteScope.video,line.uri);
     final id = await _port.invokeMethod<int>('create', {'hardware':hardware,'direct':direct,
-        'compatible':_output.useSurface,
+        'compatible':_output.useSurface,'standby':_reusable,
         if (proxy!=null) ...{'proxyHost':proxy.host,'proxyPort':proxy.port}});
     if (id == null) throw const Failure(Problem.decoder, '输出表面创建失败');
     if (_closed) {
@@ -251,7 +257,8 @@ final class AndroidDecoder implements Decoder, VideoSurfaceIdentity, ConfiguredD
   }
 
   @override
-  Future<void> close() async {
+  Future<void> close()=>_release(keep:false);
+  Future<void> _release({required bool keep}) async {
     if (_closed) return;
     _closed = true;
     _onInterruption=null;
@@ -262,7 +269,7 @@ final class AndroidDecoder implements Decoder, VideoSurfaceIdentity, ConfiguredD
     unawaited(_done.close());
     unawaited(_failed.close());
     try {
-      if (id != null) await _port.invokeMethod<void>('close', {'id': id});
+      if (id != null) await _port.invokeMethod<void>('close', {'id':id,'standby':keep});
     } finally {
       _size.dispose();
       _direct.dispose();

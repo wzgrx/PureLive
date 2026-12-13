@@ -106,6 +106,7 @@ class Services {
     required this.library,
     required this.guide,
     required this.player,
+    required this.discardStandby,
     required this.recorder,
     this.recordingVisits,
     this.recordingPermission,
@@ -165,6 +166,7 @@ class Services {
   final Library library;
   final Guide guide;
   final Decoder Function() player;
+  final void Function() discardStandby;
   final Decoder Function()? software,detachedPlayer;
   final bool diskRewind;
   final Widget Function(Decoder, BoxFit) display;
@@ -588,6 +590,7 @@ class _ClientState extends State<PureClient> {
   }
 
   void _suspend() {
+    s.discardStandby();
     _displayRates.foreground(false);
     _coversTimer?.cancel();
     _coversTimer=null;
@@ -913,6 +916,7 @@ class _ClientState extends State<PureClient> {
     s.backups.dispose();
     _coversTimer?.cancel();
     _dock.dispose();
+    s.discardStandby();
     _displayRates.dispose();
     if (s.recorder.owner) _exitTimer.dispose();
     s.covers.dispose();

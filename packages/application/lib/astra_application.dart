@@ -368,7 +368,13 @@ final class WatchSession {
   Decoder? _pausing;
   Failure? _pausedFailure;
 
-  Future<void> _release() {
+  bool get _allowStandby {
+    if (!singleRoom || !recordHistory) return false;
+    try {return store.preference('useHardStopOnExit')!=true;} catch (_) {return false;}
+  }
+  Future<void> _release({bool exiting=false}) {
+    final reusable=exiting && _starting==null && _pausing==null && _pausedFailure==null &&
+        (_stage==Stage.playing || _stage==Stage.paused) && _allowStandby;
     final sub = _errors, old = _active;
     _active = null;
     _errors = null;
@@ -385,7 +391,8 @@ final class WatchSession {
     if (sub != null) Future<void>.sync(sub.cancel).ignore();
     if (old == null) return _closing;
     _retiring++;
-    final actual=Future<void>.sync(old.close);
+    final actual=Future<void>.sync(reusable && old is StandbyOutput
+        ? (old as StandbyOutput).retireForReuse : old.close);
     retireDecoder?.call(actual);
     final retired = actual.then<void>((_) {}, onError:(Object _) {
       // Failure belongs to the old output, never replace the next room's status.
@@ -603,6 +610,9 @@ final class WatchSession {
       _hold(result.lines[index].lease);
       final start = _starting = DecoderStart();
       final device = _active = soft ? software!() : create();
+      if (!soft && _allowStandby && device is StandbyOutput) {
+        (device as StandbyOutput).allowReuse();
+      }
       if (singleRoom && device is AudioFocusOutput) {
         device.singleSession(allowMixing:store.preference('allowAudioMixing')==true,interrupted:() {
           if (!_owns(token) || !identical(device,_active) || _pausing!=null) return;
@@ -726,7 +736,7 @@ final class WatchSession {
     _hold(null);
     info = null;
     problem = null;
-    final freed = _release();
+    final freed = _release(exiting:true);
     _set(Stage.closing);
     await freed;
     if (_owns(token)) _set(Stage.idle);
