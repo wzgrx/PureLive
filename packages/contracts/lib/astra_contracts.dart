@@ -86,6 +86,14 @@ extension GuestRoomPage on RoomId {
 
 enum Broadcast { unknown, live, replay, offline }
 
+/// A hint on a public list card, never an entitlement or a playback decision.
+/// The individual source rechecks the current broadcast when it is opened.
+enum ListingNotice {
+  password('需要口令'), paid('付费场次'), subscribers('限订阅者'), carousel('轮播');
+  const ListingNotice(this.label);
+  final String label;
+}
+
 final class Room {
   const Room(
     this.id, {
@@ -95,6 +103,7 @@ final class Room {
     this.avatar,
     this.started,
     this.status = Broadcast.unknown,
+    this.listingNotice,
     this.link,
     this.group = '',
     this.areaId = '',
@@ -145,6 +154,7 @@ final class Room {
       online:online,popularity:popularity);
   final DateTime? started;
   final Broadcast status;
+  final ListingNotice? listingNotice;
   final Uri? cover, avatar, link;
   Json toJson() => {
     'platform': id.source,
@@ -156,6 +166,7 @@ final class Room {
     'broadcast': status.name,
     'status': status == Broadcast.live,
     'isRecord': status == Broadcast.replay,
+    if (listingNotice!=null) 'listingNotice':listingNotice!.name,
     if (online!=null && status==Broadcast.live) 'onlineViewers':online,
     if (popularity!=null && status==Broadcast.live) 'popularity':popularity,
     if (cover != null) 'cover': cover.toString(),
@@ -180,6 +191,7 @@ final class Room {
     return Room(
       id,
       name: name.isEmpty ? id.value : name,
+      listingNotice:ListingNotice.values.asNameMap()[field('listingNotice')],
       online:count(map['onlineViewers']),popularity:count(map['popularity']),
       title: field('title'),
       status:

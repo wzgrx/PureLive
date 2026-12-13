@@ -75,9 +75,27 @@ class _AreaShelf {
 class _SiteBadge extends StatelessWidget {
   const _SiteBadge(this.source);
   final Source source;
+  static const marks={
+    '17live','acfun','baidulive','bigo','bilibili','cc','chzzk',
+    'douyin','douyu','fc2live','huya','inke','iptv','jdlive',
+    'kick','kilakila','kuaishou','kugoulive','liveme','looklive','missevan',
+    'niconico','pandalive','picarto','showroom','sixroom','soop','steambroadcast',
+    'tiktok','twitcasting','twitch','weibo','xiaohongshu','youtube','yy',
+  };
+
+  static AssetImage? image(String id) =>
+      marks.contains(id) ? AssetImage('assets/platforms/'+id+'.webp') : null;
 
   @override
   Widget build(BuildContext context) {
+    if (!marks.contains(source.id)) return _fallback();
+    final pixels=(MediaQuery.devicePixelRatioOf(context)*20).round().clamp(20,120);
+    return ExcludeSemantics(child:ClipRRect(borderRadius:BorderRadius.circular(5),
+      child:Image.asset('assets/platforms/'+source.id+'.webp',width:20,height:20,
+        cacheWidth:pixels,fit:BoxFit.contain,errorBuilder:(_,_,_)=>_fallback())));
+  }
+
+  Widget _fallback() {
     final (color,mark) = switch (source.id) {
       'bilibili'=>(0xffe74b86,'哔'), 'douyu'=>(0xffed561a,'鱼'),
       'huya'=>(0xffe78004,'虎'), 'douyin'||'tiktok'=>(0xff131419,'♪'),
@@ -185,7 +203,7 @@ class _Categories extends StatefulWidget {
 }
 
 class _CategoryState extends State<_Categories> {
-  late final _sites = widget.s.catalog.all.whereType<AreaSource>().toList();
+  late final _sites = _SiteOrder(widget.s).visible.whereType<AreaSource>().toList();
   late final _shelf = _AreaShelf(widget.s);
   late AreaSource _source;
   var _items = <_AreaLink>[];
@@ -201,10 +219,14 @@ class _CategoryState extends State<_Categories> {
   @override
   void initState() {
     super.initState();
-    if (_sites.isEmpty) return;
+    _saved = _shelf.read();
+    if (_sites.isEmpty) {
+      if (_saved.isNotEmpty) _source=_saved.first.site;
+      _favorites=true;
+      return;
+    }
     final preferred = widget.s.library.preference('areaSource') ?? widget.s.library.preference('defaultSource');
     _source = _sites.where((e) => e.id == preferred).firstOrNull ?? _sites.first;
-    _saved = _shelf.read();
     _load();
   }
 
@@ -357,6 +379,10 @@ class _CategoryState extends State<_Categories> {
           return _RoomFocus(key:ValueKey(item.key),child:Stack(fit:StackFit.expand,children:[
             AreaTile(area:item.tile,index:i,showPlatform:_favorites,selecting:_manage,
               selected:_selected.contains(item.key),onTap:() => _open(item)),
+            if (_favorites)
+              Positioned(left:6,top:6,child:IgnorePointer(child:DecoratedBox(
+                decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(7)),
+                child:Padding(padding:const EdgeInsets.all(2),child:_SiteBadge(item.site))))),
             if (!_favorites && bookmarked.contains(item.key))
               const Positioned(right:6,top:5,child:IgnorePointer(child:Icon(Icons.favorite,
                   color:Colors.white,size:17,semanticLabel:'已关注'))),
@@ -368,9 +394,15 @@ class _CategoryState extends State<_Categories> {
 
   @override
   Widget build(BuildContext context) {
-    if (_sites.isEmpty) return const Center(child:Text('暂无可浏览的分区'));
+    if (_sites.isEmpty && _saved.isEmpty) {
+      return const Center(child:Text('已显示的平台暂无分区，请在平台显示与排序中选择其他平台'));
+    }
     final groups = <String>{for (final a in _items) a.section};
-    final platforms = {for (final a in _saved) a.site.id:a.site.title};
+    final names = {for (final a in _saved) a.site.id:a.site.title};
+    final platforms=<String,String>{
+      for(final id in _SiteOrder(widget.s).shown) if (names.containsKey(id)) id:names[id]!,
+      ...names,
+    };
     final shown = (_favorites ? _saved : _items).where((v) {
       if (_favorites && _platform.isNotEmpty && _platform != v.site.id) return false;
       if (_keyword.isNotEmpty) return (v.label + ' ' + v.code).toLowerCase().contains(_keyword.toLowerCase());
@@ -386,7 +418,7 @@ class _CategoryState extends State<_Categories> {
           final result = await ask(context,'搜索分区','名称或编号',initial:_keyword);
           if (mounted && result != null) await _find(result);
         }),
-      if (!_favorites && _source.id == 'douyin')
+      if (!_favorites && _sites.isNotEmpty && _source.id == 'douyin')
         IconButton(tooltip:'手动添加抖音分区',icon:const Icon(Icons.add),onPressed:_custom),
       if (!_favorites)
         IconButton(tooltip:'刷新分区',icon:const Icon(Icons.refresh),onPressed:_loading ? null : _load),
@@ -394,7 +426,7 @@ class _CategoryState extends State<_Categories> {
     return Column(children:[
         if (_favorites)
           Row(children:[
-            IconButton(tooltip:'全部分区',onPressed:() => _switchSaved(false),icon:const Icon(Icons.arrow_back)),
+            if (_sites.isNotEmpty) IconButton(tooltip:'全部分区',onPressed:() => _switchSaved(false),icon:const Icon(Icons.arrow_back)),
             Expanded(child:Text(_manage ? '已选 ' + _selected.length.toString() : '关注的分区',
                 overflow:TextOverflow.ellipsis,maxLines:1,style:Theme.of(context).textTheme.titleMedium)),
             if (_manage) IconButton(tooltip:'取消关注',onPressed:_selected.isEmpty ? null : _remove,
@@ -423,6 +455,8 @@ class _CategoryState extends State<_Categories> {
             for (final e in (_favorites ? {'':'全部',...platforms} : {for (final g in groups) g:g}).entries)
               Padding(padding:const EdgeInsets.symmetric(horizontal:4), child:ChoiceChip(
                 selected:(_favorites ? _platform : _group) == e.key,
+                avatar:_favorites && e.key.isNotEmpty
+                    ? _SiteBadge(_saved.firstWhere((a)=>a.site.id==e.key).site) : null,
                 label:Text(e.value),showCheckmark:false,
                 onSelected:(_) => setState(() {
                   if (_favorites) { _platform = e.key; } else { _group = e.key; }

@@ -46,9 +46,11 @@ class Bigo extends _DirectorySite {
     final rooms = <RoomId,Room>{};
     for (final raw in _rows(reply['data']).take(500)) {
       final code = _str(raw['bigo_id']);
-      if (!valid(code) || _str(raw['is_locked']) == '1') continue;
+      if (!valid(code)) continue;
+      final locked=raw['is_locked']==true || _str(raw['is_locked'])=='1';
       final key = RoomId(id,code);
       rooms[key] = Room(key, name:_firstLabel([raw['nick_name'],code]),
+        listingNotice:locked?ListingNotice.password:null,
         title:_str(raw['room_topic']),userId:_str(raw['owner']),cover:_webUrl(raw['cover_m']),
         status:Broadcast.live,started:_time(raw['time_stamp']));
     }

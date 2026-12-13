@@ -5,3 +5,6 @@
 本版从 PureLive 9e67030e1 在 apps/pure_live/assets/emo 收录的素材重新编排。每个平台的 JSON 保存原始文字码和对应的字节偏移、长度。pack 文件按内容去重并串联原图，不转码。图像格式以文件内容为准。更新某个平台时需要同步替换该平台的两份文件。房间临时表情由所在房间的消息提供。
 
 Platform and creator artwork is excluded from the AGPL license of the application. Sources include the original platform chat panels, SOOP emoticon directory and Xiaohongshu Redmoji directory. For removal requests please contact the project through https://github.com/wzgrx/PureLive/issues.
+
+平台标志源自 PureLive 9e67030e1 的 packages/live_ui/assets/platforms。各平台的商标和标志归各权利人所有，仅用来辨识直播来源。第三方标志不属于项目的 AGPL 许可范围。
+Platform logos identify their respective sources. All trademarks belong to their owners and are excluded from the application code license.

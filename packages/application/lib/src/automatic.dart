@@ -160,6 +160,7 @@ final class AutoAdvance {
         int probed = 0;
         for (final candidate in ranked) {
           if (!valid()) return;
+          if (secondary && candidate.listingNotice!=null) continue;
           if (!RoomQueue.eligible(candidate) || occupied(candidate) || _seen.contains(candidate.id) ||
               failedSites.contains(candidate.id.source) ||
               !secondary && !probeAll && candidate.status != Broadcast.live) continue;

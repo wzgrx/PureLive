@@ -53,6 +53,7 @@ part 'src/hud.dart';
 part 'src/media_info.dart';
 part 'src/directory.dart';
 part 'src/areas.dart';
+part 'src/platform_list.dart';
 part 'src/shield.dart';
 part 'src/marks.dart';
 part 'src/auto_settings.dart';
@@ -1028,10 +1029,17 @@ class _ClientState extends State<PureClient> {
         ListTile(leading:const Icon(Icons.sync),title:const Text('关注分页与刷新'),
           subtitle:const Text('分页方式、自动刷新、触发条件和并发'),
           onTap:()=>_followSettings(ctx)),
+        ListTile(leading:const Icon(Icons.view_list_outlined),title:const Text('平台显示与排序'),
+          subtitle:Text('已显示 '+_SiteOrder(s).shown.length.toString()+' 个平台'),
+          onTap:() async {
+            await _platformList(ctx,s);
+            if (mounted) setState((){});
+          }),
+        flag('showUnplayableInDiscover','显示受限和轮播房间',Icons.visibility_outlined),
         ListTile(leading:const Icon(Icons.public),title:const Text('首选直播平台'),
-          subtitle:Text(_siteTitle(s,store.preference('defaultSource')??'bilibili')),
+          subtitle:Text(_siteTitle(s,_SiteOrder(s).preferred)),
           trailing:const Icon(Icons.chevron_right),onTap:() async {
-            final sites=s.catalog.all.where((e)=>e.capabilities.contains(Capability.directory)).toList();
+            final sites=_SiteOrder(s).visible;
             final value=await _systemChoice(ctx,false,'首选直播平台',[for(final site in sites) site.title]);
             if (mounted && value!=null) setState(()=>store.setPreference('defaultSource',sites[value].id));
           }),

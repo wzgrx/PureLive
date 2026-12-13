@@ -62,7 +62,7 @@ part 'handset.dart';
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
-    yield LicenseEntryWithLineBreaks(const ['直播间表情'],await rootBundle.loadString('assets/chat/NOTICE.txt'));
+    yield LicenseEntryWithLineBreaks(const ['直播间表情与平台标志'],await rootBundle.loadString('assets/chat/NOTICE.txt'));
     yield LicenseEntryWithLineBreaks(const ['Remix icons'],await rootBundle.loadString('assets/icons/remix-LICENSE.txt'));
   });
   try {

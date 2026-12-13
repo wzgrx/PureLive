@@ -61,7 +61,7 @@
 60,https://github.com/wzgrx/PureLive/issues/60,closed,[需求] #56提到的5个菜单，在手机端点击后的动画与其他菜单不同,手机与平板导航,2,0,0,0,2026-10-27T03:57:02Z,五个设置根入口使用统一内容区域和二级路由，待窄屏手势与动画验收
 61,https://github.com/wzgrx/PureLive/issues/61,closed,[问题] TV端设置中7个菜单显示方式与其他不同，且背景色不受设置影响,TV 焦点与返回,2,0,0,0,2026-10-27T03:57:16Z,_TvAppearance 共享背景、物理 TV 无额外返回按钮；未覆盖所有设置子页与实机
 62,https://github.com/wzgrx/PureLive/issues/62,closed,[需求] TV端打开软件后，左侧菜单栏当前选中项只有蓝色背景，无焦点框,TV 焦点与返回,2,0,0,0,2026-10-27T03:57:30Z,默认侧栏焦点绑定选中菜单，聚焦轮廓和选中颜色分离，待实机验证
-63,https://github.com/wzgrx/PureLive/issues/63,closed,[需求] Win端和手机端分区中各平台名字旁边加入平台logo,热门与分区,2,0,0,0,2026-10-27T03:57:45Z,共用 _SiteStrip 的平台名称和彩色字标，专属 Logo 待接入
+63,https://github.com/wzgrx/PureLive/issues/63,closed,[需求] Win端和手机端分区中各平台名字旁边加入平台logo,热门与分区,2,0,0,0,2026-10-27T03:57:45Z,_SiteBadge 共享原有平台 WebP 图标，关注分区卡片及平台筛选均接入；无图标来源保留字标。小屏和焦点待验
 64,https://github.com/wzgrx/PureLive/pull/64,合入,[A16.3] 桌面遮挡播放与鼠标操作（5.4.17）,综合改动,0,0,0,0,2026-10-25T23:41:09Z,room.dart 仅接真实最小化事件暂停和恢复同一播放器，右键优先弹幕，astra_presentation.dart 侧键按导航层级返回。待 macOS 遮挡及桌面侧键验证
 65,https://github.com/wzgrx/PureLive/issues/65,closed,[需求] 导航栏设置和快捷键,手机与平板导航,2,0,0,0,2026-10-27T03:57:58Z,滚动隐藏底栏、标签显隐、尺寸变化恢复。顶部自动收起仍待补；鼠标遵循后续 #75
 66,https://github.com/wzgrx/PureLive/pull/66,合入,[V03.8] 历史问题复核、稳定工具链升级与5.4.18修复,综合改动,0,0,0,0,2026-10-27T03:52:40Z,待对照
@@ -89,7 +89,7 @@
 89,https://github.com/wzgrx/PureLive/pull/89,合入,[Y01.30] 同步5.4.19更新通道与发布验证记录,版本发布与文档,0,0,0,0,2026-10-28T12:24:43Z,历史资料
 90,https://github.com/wzgrx/PureLive/issues/90,closed,[需求] IPTV设置默认节目单栏，去掉边框,IPTV 与节目,1,0,0,0,2026-10-28T17:03:15Z,默认节目单已使用同级菜单，无额外边框
 91,https://github.com/wzgrx/PureLive/issues/91,closed,电视模式下的房间列表、播放控制栏主播名称字号偏小,TV 排版,1,0,0,0,2026-10-30T02:04:38Z,换台抽屉、标题栏加大字号，行高随缩放；原电视观看距离未验证
-92,https://github.com/wzgrx/PureLive/pull/92,合入,[V01.12] 多路声音、微博清晰度和电视可读性（5.4.20）,综合改动,0,0,0,0,2026-10-28T17:22:57Z,待对照
+92,https://github.com/wzgrx/PureLive/pull/92,合入,[V01.12] 多路声音、微博清晰度和电视可读性（5.4.20）,综合改动,0,0,0,0,2026-10-28T17:22:57Z,多画面混音与分格音量、微博实际画质和电视标题显示已编码；原设备、微博单档和媒体输出待复验
 93,https://github.com/wzgrx/PureLive/issues/93,closed,[问题] 竖屏直播间全屏手势问题,手机与平板导航,3,0,0,0,2026-10-28T21:55:13Z,水平主轴优先定位或忽略，纵向从指针按下位置累计，写入按帧串行合并。斜滑与延迟反馈待实机
 94,https://github.com/wzgrx/PureLive/pull/94,合入,[D01.34] 斗鱼贵宾数改为观众栏“贵宾”标签,弹幕表现,2,0,1,0,2026-10-29T02:38:52Z,斗鱼贵宾计入观众栏，和在线人数/热度分开，待实测
 95,https://github.com/wzgrx/PureLive/pull/95,合入,[Y01.31] Sync 5.4.20 update feeds and verified release evidence,版本发布与文档,0,0,0,0,2026-10-28T17:23:05Z,历史资料
@@ -98,28 +98,28 @@
 98,https://github.com/wzgrx/PureLive/issues/98,closed,[需求] TV端链接放映界面能不能增加手机远程输入的功能,局域网互联,1,0,0,0,2026-10-28T21:52:06Z,电视侧栏链接播放、多画面单格和搜索提供临时网页扫码输入，接收后先回填由电视用户确认。两分钟单次接收，手机与电视组合待验
 99,https://github.com/wzgrx/PureLive/pull/99,合入,[V02.63] 5.4.21：电视手机输入、手势方向与斗鱼贵宾显示,综合改动,0,0,0,0,2026-10-28T22:09:10Z,对应 #93 手势、电视与手机文字输入、#94 贵宾独立计数和 #97 底栏避让。#96 继续仅本地发送。输入法、贵宾与底栏待实机复核
 100,https://github.com/wzgrx/PureLive/pull/100,合入,[Y01.32] 同步 5.4.21 更新、发布证据并修正 JD 测试隔离,版本发布与文档,0,0,0,0,2026-10-28T22:09:16Z,历史资料
-101,https://github.com/wzgrx/PureLive/issues/101,closed,[需求] 请考虑，在未登录的情况下，新增抖音直播间信息栏内容,直播平台,4,1,0,0,2026-10-31T05:08:30Z,贵宾数据由 DouyuChat 独立计数。_AudienceLine 按当前场次显示贵宾、在线和热度，切换时不沿用旧房聊天统计。待实播核对
+101,https://github.com/wzgrx/PureLive/issues/101,closed,[需求] 请考虑，在未登录的情况下，新增抖音直播间信息栏内容,直播平台,4,1,0,0,2026-10-31T05:08:30Z,纠正历史错配。原诉求是抖音访客动态和开播预告，斗鱼贵宾属 #94。抖音待补消息接入与同场核对
 102,https://github.com/wzgrx/PureLive/issues/102,closed,[需求],多画面,2,0,0,0,2026-10-30T18:11:28Z,Wall 将当前选中格送达指定扩展屏，独立静音播放器，退出与断屏回收。各桌面系统及受限线路待验
-103,https://github.com/wzgrx/PureLive/issues/103,closed,[需求] TV端设置-平台显示与授权-首选直播平台能不能加上logo,TV 焦点与返回,1,0,0,0,2026-10-30T03:33:38Z,选择平台已接入彩色简称标识；正式平台图标待补
+103,https://github.com/wzgrx/PureLive/issues/103,closed,[需求] TV端设置-平台显示与授权-首选直播平台能不能加上logo,TV 焦点与返回,1,0,0,0,2026-10-30T03:33:38Z,电视首选平台列表复用 _SiteBadge，与平台全名和选中标记并列。小图解码、字号和遥控器待验
 104,https://github.com/wzgrx/PureLive/issues/104,closed,[需求] TV端，IPTV设置-自动同步选项框改一下样式,IPTV 与节目,1,0,0,0,2026-10-30T03:33:41Z,main.dart IPTV 总开关、分播放列表及节目单开关和间隔，television.dart 整行唯一焦点、过滤重复确认。guide.dart 分来源更新，待遥控器、真实订阅及重启验证
 105,https://github.com/wzgrx/PureLive/issues/105,closed,[需求] 假如有机会，请考虑，进一步整合优化，多端app互联、遥控等功能,局域网互联,4,1,0,0,2026-10-31T05:05:00Z,局域网原生和浏览器遥控、聚焦搜索输入、换台和推送直播间已编码，应用和设备互通待验
 106,https://github.com/wzgrx/PureLive/issues/106,closed,[需求] 请求增加横屏多画面下，调整音量以及亮度,多画面,2,0,0,0,2026-10-30T18:11:32Z,多格视频左侧上下调整应用内亮度、右侧逐房间音量，已有滑块。触摸与手势竞争待验
 107,https://github.com/wzgrx/PureLive/pull/107,合入,[A07.33] 新增直播间播放信息面板,综合改动,1,0,0,0,2026-10-30T03:34:07Z,A07.33 已接入独立播放信息面板，读取 Media3 与 mpv 当前输出，竖屏底部、宽屏右侧，限制复制字段。前后台暂停、切线和大字号待验
-108,https://github.com/wzgrx/PureLive/issues/108,closed,[需求] 希望增加不同直播间内单独调整音量增益/减益并记住,播放与小窗,4,0,0,0,2026-10-31T08:54:26Z,按房间记忆播放器音量，并有增益控制，独立 dB 档仍待接入
+108,https://github.com/wzgrx/PureLive/issues/108,closed,[需求] 希望增加不同直播间内单独调整音量增益/减益并记住,播放与小窗,4,0,0,0,2026-10-31T08:54:26Z,room_sound.dart 按房间存储 -12 至 +12 dB；Android 增益器和 mpv 输出各自处理。系统路由能否应用及削波待验
 109,https://github.com/wzgrx/PureLive/issues/109,closed,[需求] 斗鱼官方提供的直播回看,回放与视频,4,0,0,0,2026-11-03T21:03:04Z,斗鱼公开回放目录和单条分享链接支持同场分段，Windows 待复验
-110,https://github.com/wzgrx/PureLive/issues/110,closed,[需求] 播放其他媒体直播会被打断,播放与小窗,2,0,0,0,2026-10-30T18:11:38Z,iOS 混音类别已配置，其他播放器同时播放待设备验证
+110,https://github.com/wzgrx/PureLive/issues/110,closed,[需求] 播放其他媒体直播会被打断,播放与小窗,2,0,0,0,2026-10-30T18:11:38Z,安卓单房间按混音开关选择音频焦点，iOS 按配置设置 AVAudioSession，默认关闭混音。跨应用播放及音频中断待实测
 111,https://github.com/wzgrx/PureLive/pull/111,合入,[V02.64] 修复桌面面板、醒目留言开关与电视焦点，发布 5.4.22,综合改动,0,0,0,0,2026-10-30T03:49:30Z,room_switch.dart 五类入口换行，room.dart 醒目留言独立开关，media_info.dart 播放信息。TV 同步焦点与正式平台图标见 #103、#104。待验
 112,https://github.com/wzgrx/PureLive/issues/112,closed,TV全屏播放：房间列表主播名字体加粗、长标题滚动显示，控制栏字体同步加粗,TV 排版,4,0,0,0,2026-10-31T08:54:28Z,聚焦长标题滚动，控制栏与主播名加粗，减少动画时保持静态，待测
 113,https://github.com/wzgrx/PureLive/pull/113,合入,[Y01.33] 同步 5.4.22 更新文件与验证记录,版本发布与文档,1,0,0,0,2026-10-30T03:50:21Z,历史资料
 114,https://github.com/wzgrx/PureLive/pull/114,合入,"fix: recover stalled playback, restore video and preserve pause (5.4.23)",综合改动,0,0,0,0,2026-10-30T07:22:39Z,DecoderStart 包含音量、打开与首帧，AndroidDecoder 输出按实例换键。暂停期间的断流仅在继续时恢复。待设备验收
 115,https://github.com/wzgrx/PureLive/issues/115,closed,[问题] 关于“自动跳转直播间”功能的后续反馈和建议,定时与换台,3,1,0,0,2026-10-31T05:04:26Z,常规恢复耗尽后重取当前场次两次，原主播恢复或手动选择会取消候选，弱网待验
 116,https://github.com/wzgrx/PureLive/pull/116,合入,chore: publish verified 5.4.23 update feeds and recovery evidence,版本发布与文档,1,0,0,0,2026-10-30T07:22:47Z,历史资料
-117,https://github.com/wzgrx/PureLive/pull/117,合入,[G02.12] Deliver all nine requests together in Pure Live 5.4.24,综合改动,0,0,0,0,2026-10-30T18:23:44Z,待对照
+117,https://github.com/wzgrx/PureLive/pull/117,合入,[G02.12] Deliver all nine requests together in Pure Live 5.4.24,综合改动,0,0,0,0,2026-10-30T18:23:44Z,复核 #101、102、105、106、108–110、112、115。投屏、遥控、增益、两次刷新和混音有实现。抖音动态、斗鱼回放时轴弹幕、Android 局域网权限及跨端验收待补
 118,https://github.com/wzgrx/PureLive/pull/118,合入,[G02.12] Sync verified 5.4.24 feeds and nine-feature release evidence,版本发布与文档,0,0,0,0,2026-10-30T18:13:46Z,历史资料
 119,https://github.com/wzgrx/PureLive/pull/119,合入,Fix stalled player lifecycles and Windows startup layout for 5.4.25,综合改动,0,0,0,0,2026-10-31T01:22:14Z,WatchSession 限制未退实例与交接等待，MpvDecoder 迟到加载保持静音，Windows ready 确认子窗口尺寸后才提交首屏。待实测
 120,https://github.com/wzgrx/PureLive/pull/120,合入,Publish verified 5.4.25 update feeds and native evidence,版本发布与文档,0,0,0,0,2026-10-31T01:22:24Z,历史资料
 121,https://github.com/wzgrx/PureLive/pull/121,合入,[Z02.5] Merge retired diagnostic history and finish branch cleanup,版本发布与文档,0,0,0,0,2026-10-31T01:42:29Z,历史资料
-122,https://github.com/wzgrx/PureLive/pull/122,合入,[V03.9] Integrate reviewed draft designs and TV resource handoff in 5.4.26,综合改动,0,0,0,0,2026-10-31T05:19:57Z,待对照
+122,https://github.com/wzgrx/PureLive/pull/122,合入,[V03.9] Integrate reviewed draft designs and TV resource handoff in 5.4.26,综合改动,0,0,0,0,2026-10-31T05:19:57Z,原生最大化、恢复、焦点回到桌面时清除最小化状态；关注分区和首选平台使用平台图标。电视壁纸交接、滚动条与 WebDAV 入口待复核实测
 123,https://github.com/wzgrx/PureLive/issues/123,closed,[需求] 独立直播间，希望增加静音快捷键。多画面模式，希望增加全屏和沉浸模式快捷键。,桌面交互,1,0,0,0,2026-10-31T08:54:22Z,Room M 静音，Wall M 静音、F/F11 全屏、I 沉浸、Esc 返回，编辑、组合键与弹层隔离。桌面键盘待验
 124,https://github.com/wzgrx/PureLive/pull/124,合入,[Y01.37] Publish verified 5.4.26 feeds and migration evidence,版本发布与文档,0,0,0,0,2026-10-31T05:20:09Z,历史资料
 125,https://github.com/wzgrx/PureLive/issues/125,closed,[平台] 快手平台打不开,直播平台,1,0,0,0,2026-10-31T08:54:24Z,直播推荐与单间读取路径分离，独立房间访客兼容待验

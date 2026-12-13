@@ -3143,5 +3143,63 @@
         "String _fullDirection(Library store)"
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.prefer_platform",
+      "ui.discover.default-platform",
+      "ui.discover.area-platforms",
+      "ui.discover.platforms"
+    ],
+    "note": "复用平台图标，电视首选列表和关注分区共用。资源未命中时回退为简称，焦点与显示待验。",
+    "links": [
+      [
+        "平台标识",
+        "packages/presentation/lib/src/areas.dart",
+        "class _SiteBadge extends StatelessWidget"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.show_unplayable",
+      "ui.discover.area-platform"
+    ],
+    "note": "热门与分区的受限提示、临时显示、连续翻页和已加载列表重排。各平台返回字段与账号差异待验。",
+    "links": [
+      [
+        "列表和筛选",
+        "packages/presentation/lib/src/directory.dart",
+        "List<Room> _results(RoomOrdering prefs)"
+      ],
+      [
+        "直播间提示",
+        "packages/contracts/lib/astra_contracts.dart",
+        "enum ListingNotice {"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.platform_list",
+      "category.platforms",
+      "ui.home.platforms",
+      "ui.search.platforms",
+      "ui.settings.prefer-platform",
+      "ui.settings.platform-search"
+    ],
+    "note": "手机和桌面接入 PlatformOrderPanel，电视通过顺序菜单操作。显示、排序和首选项一起保存，其他入口复用平台图标和偏好。待验。",
+    "links": [
+      [
+        "可见平台",
+        "packages/presentation/lib/src/platform_list.dart",
+        "final class _SiteOrder"
+      ],
+      [
+        "平台排序与隐藏",
+        "packages/presentation/lib/src/platform_list.dart",
+        "Future<void> _platformList(BuildContext context,Services s)"
+      ]
+    ]
   }
 ]

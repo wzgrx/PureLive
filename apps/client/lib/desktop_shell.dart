@@ -216,7 +216,8 @@ final class DesktopShell implements DesktopHost {
   void _event(native.WindowEvent event) {
     if (_closing || event.windowId!=_window.id) return;
     if (event is native.WindowMinimizedEvent) modeChanged?.call(WindowMode.minimized);
-    if (event is native.WindowRestoredEvent || (event is native.WindowFocusedEvent && !_window.isMinimized)) {
+    if (event is native.WindowRestoredEvent || event is native.WindowMaximizedEvent ||
+        (event is native.WindowFocusedEvent && !_window.isMinimized)) {
       modeChanged?.call(WindowMode.restored);
     }
     if (event is native.WindowCloseRequestedEvent) {

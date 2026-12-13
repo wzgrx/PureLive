@@ -61,7 +61,8 @@ final class SwitchRanking {
 
   List<Room> prioritize(List<Room> pool,Library store,String important) {
     if (empty || pool.length<2) return pool;
-    final tags = special || labels.isNotEmpty ? RoomOrdering.labels(store) : const <String,List<String>>{};
+    final tags = special || labels.isNotEmpty || (scope == KeywordScope.all && words.isNotEmpty)
+        ? RoomOrdering.labels(store) : const <String,List<String>>{};
     final buckets = List.generate(8,(_)=><Room>[]);
     for (final room in pool) {
       final assigned = tags[room.id.key] ?? const <String>[];

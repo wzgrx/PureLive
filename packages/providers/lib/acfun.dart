@@ -38,6 +38,8 @@ class AcFun extends _DirectorySite {
       if(!valid(code))continue;
       rooms.add(Room(RoomId(id,code),name:_str(user['name']??code),title:_str(row['title']),
         online:Room.count(row['onlineCount']),cover:_webUrl(row['coverUrls']),avatar:_webUrl(user['headUrl']),
+        listingNotice:_str(row['paidShowUuid']).isNotEmpty && row['paidShowUserBuyStatus']!=true ?
+          ListingNotice.paid : null,
         started:_time(row['createTime']),status:Broadcast.live));
     }
     return rooms;

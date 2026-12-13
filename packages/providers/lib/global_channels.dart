@@ -95,9 +95,12 @@ class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource
     final cards=<Room>[];
     for(final row in _rows(raw)){
       final code=_str(row['user_id']??row['bj_id']);
-      if(!valid(code)||_number(row['broad_grade'])>=19||row['is_password']=='Y'||_str(row['subscription_only'])=='1')continue;
+      if (!valid(code) || _number(row['broad_grade'])>=19) continue;
+      final restricted=row['is_password']=='Y' ? ListingNotice.password :
+          _str(row['subscription_only'])=='1' ? ListingNotice.subscribers : null;
       cards.add(Room(RoomId(id,code),name:_str(row['user_nick']??row['bj_nick']??code),
         online:Room.count(row['total_view_cnt']??row['view_cnt']??row['VIEW_CNT']),
+        listingNotice:restricted,
         title:_title(row,'broad_title',''),cover:_webUrl(row['broad_thumb']),avatar:thumb(code),
         started:_time(_str(row['broad_start']).replaceFirst(' ','T')+'+09:00'),
         group:_str(row['category_name']),status:Broadcast.live));

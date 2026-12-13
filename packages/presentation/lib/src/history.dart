@@ -64,6 +64,8 @@ class _WatchHistoryState extends State<_WatchHistory> {
   Widget _shelf(DateTime now,FocusNode focus) {
     final rows=<_ShelfRoom>[];
     final q=_search.toLowerCase();
+    final tags=q.isNotEmpty && _field==KeywordScope.all ?
+        RoomOrdering.labels(library) : const <String,List<String>>{};
     for (final visit in _recent) {
       final room=visit.room,at=visit.seen?.toLocal();
       final replay=room.status==Broadcast.replay || room.id.source=='replay' || room.timeshift!=null;
@@ -71,7 +73,7 @@ class _WatchHistoryState extends State<_WatchHistory> {
       if (_filter==1 && (at==null || _days(at,now)!=0) ||
           _filter==2 && (replay || room.status!=Broadcast.live) ||
           _filter==3 && !replay) continue;
-      if (q.isNotEmpty && !_field.text(room,extra:[site]).contains(q)) continue;
+      if (q.isNotEmpty && !_field.text(room,extra:[site,...?tags[room.id.key]]).contains(q)) continue;
       rows.add((room:room,caption:at==null ? site:_date(at,now)+' '+_clock(at),
           marked:_selected?.contains(room.id)==true));
     }

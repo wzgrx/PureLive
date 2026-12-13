@@ -84,6 +84,7 @@ final class Bilibili implements StatusSource, AreaSource, VariantSource, Preferr
       out[key] = Room(
         key,
         userId: text(row['uid']),popularity:Room.count(row['online']),
+        listingNotice:text(row['live_status'])=='2' ? ListingNotice.carousel : null,
         name: user.isEmpty ? '房间 $code' : user,
         title: text(row['title']).replaceAll(RegExp('<[^>]*>'), ''),
         cover:

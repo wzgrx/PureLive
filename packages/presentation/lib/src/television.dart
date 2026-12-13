@@ -214,7 +214,7 @@ class _TvSettingsState extends State<_TvSettings> {
   ) async {
     final current = store.preference(key) as String? ?? initial;
     if (key == 'defaultSource') {
-      final sites = s.catalog.all.where((site) => options.any((o) => o.$1 == site.id)).toList();
+      final sites = _SiteOrder(s).visible.where((site) => options.any((o) => o.$1 == site.id)).toList();
       final choice = await _tvSources(context,sites,current,title:title);
       if (choice != null && mounted) {
         store.setPreference(key,choice);
@@ -306,10 +306,9 @@ class _TvSettingsState extends State<_TvSettings> {
           toggle('scrollHost', '主播名滚动', false),
         ];
       case 1:
-        final catalog = s.catalog.all.where(
-          (e) => e.capabilities.contains(Capability.directory),
-        );
-        final key = store.preference('defaultSource') ?? 'bilibili';
+        final order=_SiteOrder(s);
+        final catalog=order.visible;
+        final key=order.preferred;
         return [
           _TvRow(
             '首选直播平台',
@@ -323,6 +322,11 @@ class _TvSettingsState extends State<_TvSettings> {
             value:
                 catalog.where((e) => e.id == key).firstOrNull?.title ?? '选择平台',
           ),
+          _TvRow('平台显示与排序',() async {
+            await _platformList(context,s);
+            changed();
+          },value:catalog.length.toString()+' 个平台'),
+          toggle('showUnplayableInDiscover','显示受限和轮播房间',false),
           _TvRow('观看数据与排行口径',()=>_audienceOptions(context,s,changed)),
           _TvRow('Twitch 语言筛选',()=>_twitchFilter(context,store,changed,tv:true),
               value:_languageCaption(store)),

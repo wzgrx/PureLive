@@ -15,7 +15,9 @@ Future<bool> _roomOrder(BuildContext context,Services services,String list,Set<S
     if (shown.isNotEmpty) ...['给当前结果添加标签','加入特别关注','移出特别关注'],
   ];
   final choice = await _systemChoice(context,services.televisionLayout,'排序与标签',actions,
-    info:'仅排序已加载的结果。观看时长只统计本机有起止记录的时段，缺失值排在末尾。手动调整关注顺序需另行保存。');
+    info:(const {'popular','category','search'}.contains(list)?
+      '继续加载时保持已有房间的位置。再次选择排序可重排全部已加载结果。':'')+
+      '观看时长只统计本机有起止记录的时段，缺失值排在末尾。手动调整关注顺序需另行保存。');
   if (choice==null || !context.mounted) return false;
   if (choice<options.length) {
     if (list=='favorites' && options[choice]==RoomOrder.manual) return _manualOrder(context,store,shown);

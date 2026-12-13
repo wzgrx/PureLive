@@ -351,7 +351,8 @@ class _WallState extends State<_Wall> {
         filter = provider.id;
         final list = await provider.browse();
         if (!mounted || fetch != token) return;
-        group(name, list);
+        group(name,store.preference('showUnplayableInDiscover')==true ? list :
+            list.where((room)=>room.listingNotice==null).toList());
       } else if (name == '网络电视') {
         await s.guide.ensureChannels();
         if (!mounted || token != fetch) return;
