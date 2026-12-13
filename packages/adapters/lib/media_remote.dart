@@ -24,12 +24,30 @@ Future<Json> _read(Stream<List<int>> input) async {
   return obj;
 }
 
+/// Pairing grants playback control only. The receiver may separately
+/// grant one direction of one video call to this in-memory identity.
+final class MirrorPeer {
+  MirrorPeer(this.address):label=_nonce().substring(0,5);
+  final String address,label;
+  String get title=>address+' · '+label;
+}
+
+abstract interface class MirrorSignals {
+  String? offeredTo(MirrorPeer peer);
+  bool get occupied;
+  Future<Json> exchange(MirrorPeer peer,String operation,Json data);
+  void revoke(MirrorPeer peer);
+}
+
 class MediaRemote {
   MediaRemote(this.bridge,this.changed);
   final MediaControls bridge;
   final void Function() changed;
   final _id = _nonce();
-  final _paired = <String,({String peer,DateTime until})>{};
+  final _paired = <String,({String peer,DateTime until,MirrorPeer device})>{};
+  MirrorSignals? mirror;
+  List<MirrorPeer> get devices=>[for (final pair in _paired.values)
+    if (pair.until.isAfter(DateTime.now())) pair.device];
   final Set<HttpRequest> _requests = {};
   HttpServer? _server;
   RawDatagramSocket? _discovery;
@@ -45,6 +63,7 @@ class MediaRemote {
 
   void revoke() {
     _epoch++;
+    for (final pair in _paired.values) {mirror?.revoke(pair.device);}
     _paired.clear();
     _rotate();
   }
@@ -69,7 +88,11 @@ class MediaRemote {
     });
     _sweep = Timer.periodic(const Duration(minutes:1),(_) {
       final previous = _paired.length;
-      _paired.removeWhere((_,v) => !v.until.isAfter(DateTime.now()));
+      _paired.removeWhere((_,v) {
+        if (v.until.isAfter(DateTime.now())) return false;
+        mirror?.revoke(v.device);
+        return true;
+      });
       if (_paired.length != previous) changed();
     });
     try {
@@ -124,7 +147,7 @@ class MediaRemote {
       final route = req.uri.path;
       if (req.method == 'GET' && route == '/') {
         res.headers.contentType = ContentType.html;
-        res.headers.set('content-security-policy',"default-src 'none'; connect-src 'self'; "
+        res.headers.set('content-security-policy',"default-src 'none'; connect-src 'self'; media-src 'self' blob:; "
           "style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
         res.write(_page);
         return;
@@ -143,23 +166,40 @@ class MediaRemote {
           return;
         }
         final id = _nonce();
-        _paired[id] = (peer:ip.address,until:DateTime.now().add(const Duration(hours:12)));
+        final device=MirrorPeer(ip.address);
+        _paired[id] = (peer:ip.address,until:DateTime.now().add(const Duration(hours:12)),device:device);
         _rotate();
-        json({'name':name,'token':id});
+        json({'name':name,'token':id,'device':device.label});
         return;
       }
       final auth = req.headers.value(HttpHeaders.authorizationHeader) ?? '';
       final id = auth.startsWith('Bearer ') ? auth.substring(7) : '';
       bool valid() => _epoch == epoch && running && _pairedWith(id,ip.address);
       if (!valid()) { fail(401); return; }
+      final device=_paired[id]!.device;
       if (post && route == '/api/unpair') {
+        mirror?.revoke(device);
         _paired.remove(id);
         changed();
         return;
       }
-      final now = bridge.snapshot?.call();
+      final video=mirror;
+      if (post && route=='/api/mirror') {
+        final operation=body['operation'];
+        if (video==null || operation is! String ||
+            !const {'view','answer','push','stop'}.contains(operation)) {
+          fail(400);return;
+        }
+        try {
+          final result=await video.exchange(device,operation,body);
+          if (!valid()) {video.revoke(device);fail(401);return;}
+          json(result);
+        } catch (_) {fail(409);}
+        return;
+      }
+      final now = video?.occupied==true ? null : bridge.snapshot?.call();
       if (req.method == 'GET' && route == '/api/status') {
-        json({'targetId':now?.$1,'state':now?.$2});
+        json({'targetId':now?.$1,'state':now?.$2,'mirror':video?.offeredTo(device)});
         return;
       }
       if (now == null || _pending || !post) { fail(409); return; }
@@ -213,7 +253,7 @@ class Handset {
   Handset(this.endpoint);
   final Uri endpoint;
   String _key = '';
-  String name = '';
+  String name = '',deviceLabel='';
   final _client = HttpClient()..connectionTimeout = const Duration(seconds:6);
   static Future<List<LocalPeer>> find() async {
     final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4,0);
@@ -271,12 +311,16 @@ class Handset {
   Future<void> pair(String pin) async {
     if (!RegExp(r'^\d{6}$').hasMatch(pin)) throw const FormatException('请输入六位配对码');
     final answer = await _request('pair',{'code':pin});
+    final label=answer['device'];
+    if (label is String && RegExp(r'^[a-zA-Z0-9_-]{5}$').hasMatch(label)) deviceLabel=label;
     final key = answer['token'];
     if (key is! String || key.length != 43) throw const FormatException('无效的配对应答');
     _key = key;
     name = (answer['name'] ?? endpoint.host).toString();
   }
   Future<Json> status() => _request('status');
+  Future<Json> mirror(String operation,Json data)=>_request('mirror',
+      {...data,'operation':operation});
   Future<void> command(String target,String action,[double? value]) async {
     await _request('command',{'targetId':target,'command':action,'value':?value});
   }

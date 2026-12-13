@@ -6,6 +6,23 @@ extension _RemotePage on _ClientState {
     return s != null && ModalRoute.of(s.context)?.isCurrent == true ? s : null;
   }
 
+  Future<ResumeAfterMirror?> _pauseForMirror() async {
+    final player=playback.currentState;
+    if (player==null || !player.mounted || player.leaving || player._finished ||
+        player.session.stage!=Stage.playing) return null;
+    final generation=player.remoteGeneration;
+    final decoder=player.session.active;
+    bool stillHere()=>mounted && player.mounted && !player.leaving &&
+        player.remoteGeneration==generation && identical(player.session.active,decoder) &&
+        identical(playback.currentState,player);
+    await player.session.toggle();
+    if (!stillHere() || player.session.stage!=Stage.paused) return null;
+    return () async {
+      if (stillHere() && player.session.stage==Stage.paused &&
+          WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed) await player.session.toggle();
+    };
+  }
+
   (String,Json)? _currentControls() {
     if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed || occupied) return null;
     final nav = navigator.currentState;

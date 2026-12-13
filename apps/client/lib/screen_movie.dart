@@ -96,32 +96,8 @@ class _ScreenMovie extends ChangeNotifier {
     }
   }
 
-  Future<void> chooseHint(BuildContext context) async {
-    final mode=await showModalBottomSheet<String>(context:context,useSafeArea:true,
-      isScrollControlled:true,constraints:const BoxConstraints(maxWidth:560),
-      builder:(ctx)=>SingleChildScrollView(padding:const EdgeInsets.fromLTRB(16,10,16,20),
-        child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Row(children:[
-            Expanded(child:Text('录屏提示',style:Theme.of(ctx).textTheme.titleLarge)),
-            IconButton(tooltip:ClientWords.of(ctx,'关闭'),onPressed:()=>Navigator.pop(ctx),
-              icon:const Icon(Icons.close)),
-          ]),
-          const Padding(padding:EdgeInsets.only(bottom:12),
-            child:Text('只调整应用内的提示。系统通知和停止按钮始终保留。')),
-          for (final entry in labels.entries)
-            ListTile(selected:hint==entry.key,autofocus:hint==entry.key,
-              shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
-              selectedTileColor:Theme.of(ctx).colorScheme.secondaryContainer,
-              title:Text(entry.value),trailing:hint==entry.key?const Icon(Icons.check):null,
-              onTap:()=>Navigator.pop(ctx,entry.key)),
-        ])));
-    if (mode==null || _disposed) return;
-    try {
-      store.setPreference('screenCaptureHint',mode);
-      notifyListeners();
-    } catch (_) {
-      if (context.mounted) notice(context,'录屏提示保存失败');
-    }
+  void refreshHint() {
+    if (!_disposed) notifyListeners();
   }
 
   Widget panel()=>ListenableBuilder(listenable:this,builder:(context,_)=>Column(children:[
@@ -132,9 +108,6 @@ class _ScreenMovie extends ChangeNotifier {
       title:Text(canStop?'停止并保存本机录屏':'本机屏幕录像'),
       subtitle:Text(message.isEmpty?'仅画面，文件保存在本机。每次需在本机授权。':message),
       onTap:canStop?stop:active || phase=='unsupported'?null:()=>start(context)),
-    ListTile(leading:const Icon(Icons.notifications_outlined),title:const Text('录屏提示'),
-      subtitle:Text(labels[hint]!),trailing:const Icon(Icons.chevron_right),
-      onTap:()=>chooseHint(context)),
   ]));
 
   Widget overlay(Widget child)=>Stack(fit:StackFit.expand,children:[

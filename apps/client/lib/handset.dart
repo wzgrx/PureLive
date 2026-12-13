@@ -9,6 +9,8 @@ class _HandsetPage extends StatefulWidget {
 
 class _HandsetPageState extends State<_HandsetPage> {
   MediaRemote get remote => widget.host.mediaRemote;
+  _ScreenLink get link=>widget.host.mirror;
+  String? offered;
   Handset? client;
   List<LocalPeer> peers = [];
   Json state = const {};
@@ -22,18 +24,35 @@ class _HandsetPageState extends State<_HandsetPage> {
   void initState() {
     super.initState();
     lifecycle = AppLifecycleListener(onHide:_leave);
+    link.addListener(_redraw);
+  }
+
+  void _redraw() {
+    if (mounted) {
+      if (link.occupied) offered=null;
+      setState((){});
+    }
   }
 
   void _disconnect() {
     _poll?.cancel();
     final current = client;
     client = null;
+    offered=null;
     state = const {};
     target = '';
-    if (current != null) unawaited(current.close());
+    if (current!=null) {
+      final call=link.current;
+      if (call!=null && identical(call.client,current)) {
+        call.detached=true;
+      } else {
+        unawaited(current.close());
+      }
+    }
   }
 
   void _leave() {
+    if (link.choosing) return;
     _disconnect();
     if (mounted) setState(() { peers = []; hint = '接收与遥控已断开'; });
   }
@@ -41,6 +60,7 @@ class _HandsetPageState extends State<_HandsetPage> {
   @override
   void dispose() {
     lifecycle.dispose();
+    link.removeListener(_redraw);
     _disconnect();
     super.dispose();
   }
@@ -80,13 +100,15 @@ class _HandsetPageState extends State<_HandsetPage> {
 
   Future<void> reload() async {
     final control = client;
-    if (control == null || _reading) return;
+    if (control == null || _reading || link.occupied) return;
     _reading = true;
     try {
       final response = await control.status();
       if (!mounted || control != client) return;
       final page = response['targetId'],data = response['state'];
       setState(() {
+        final mode=response['mirror'];
+        offered=mode=='push' || mode=='view'?mode as String:null;
         target = page is String ? page : '';
         state = data is Json ? data : const {};
         if (hint == '连接中断，请刷新或重新配对') hint = '';
@@ -240,6 +262,8 @@ class _HandsetPageState extends State<_HandsetPage> {
         ListView(padding:const EdgeInsets.fromLTRB(16,10,16,24),children:[
           if (pending) const LinearProgressIndicator(),
           if (hint.isNotEmpty) Padding(padding:const EdgeInsets.all(8),child:Text(hint)),
+          this._mirrorOptions(context),
+          if (!link.occupied) ...[
           if (widget.host.movie case final _ScreenMovie movie) movie.panel(),
           if (client != null)
             controller(client!)
@@ -254,7 +278,7 @@ class _HandsetPageState extends State<_HandsetPage> {
               Center(child:Text(remote.code,style:Theme.of(context).textTheme.headlineMedium?.copyWith(letterSpacing:5))),
               const Center(child:Text('在手机浏览器打开地址，输入配对码，然后在本机返回直播间。',textAlign:TextAlign.center)),
               Center(child:TextButton(onPressed:remote.revoke,child:const Text('断开全部设备并换码'))),
-              for (final peer in remote.controllers) ListTile(leading:const Icon(Icons.devices),title:Text(peer)),
+
             ],
             const Divider(),
             ListTile(leading:const Icon(Icons.wifi_find),title:const Text('查找附近的播放设备'),
@@ -277,6 +301,7 @@ class _HandsetPageState extends State<_HandsetPage> {
                 }),
             ListTile(leading:const Icon(Icons.keyboard),title:const Text('手动填写接收端地址'),
               onTap:pending ? null : () => connect()),
+          ],
           ],
         ]),
       ),

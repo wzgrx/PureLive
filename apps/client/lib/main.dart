@@ -33,6 +33,7 @@ import 'package:astra_adapters/local_exchange.dart';
 import 'package:astra_adapters/renderer.dart';
 import 'package:astra_adapters/media_remote.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:path_provider/path_provider.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:astra_presentation/astra_presentation.dart';
@@ -59,6 +60,8 @@ part 'official_login.dart';
 part 'device_exchange.dart';
 part 'handset.dart';
 part 'screen_movie.dart';
+part 'mirror_session.dart';
+part 'mirror_views.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -220,15 +223,23 @@ Future<void> main(List<String> args) async {
       backups:host.backups,
       control:host.remoteControls,
       showRemote:host.showRemote,
-      captureLayer:host.movie?.overlay,
-      disposeCapture:host.movie?.dispose,
+      captureLayer:secondary?null:(child)=>host.mirror.decorate(host.movie?.overlay(child)??child),
+      disposeCapture:secondary?null:() {host.mirror.dispose();host.movie?.dispose();},
       accountSites:{for (final site in SignInSite.supported) site.id:site.title},
       manageSite:(context,id) async {
+        if (!secondary && host.mirror.occupied) {
+          notice(context,'请先结束屏幕共享，再管理登录资料');
+          return;
+        }
         host.accounts.retry(id);
         await Navigator.push(context,MaterialPageRoute<void>(
           builder:(_)=>_AccountEditor(host,SignInSite.get(id))));
       },
       manageAccounts:(context) async {
+        if (!secondary && host.mirror.occupied) {
+          notice(context,'请先结束屏幕共享，再管理登录资料');
+          return;
+        }
         await Navigator.push(context,MaterialPageRoute<void>(builder:(_) => _AccountList(host)));
       },
       receivers:() => RendererSearch((active) async {
@@ -385,10 +396,15 @@ class Host {
   late final WatchAgenda agenda;
   late final Recorder recorder;
   _ScreenMovie? movie;
+  late final mirror=_ScreenLink(this);
   final remoteControls = MediaControls();
   final remoteChanges = ValueNotifier<int>(0);
   late final mediaRemote = MediaRemote(remoteControls,() => remoteChanges.value++);
   Future<void> showRemote(BuildContext context) async {
+    if (!recorder.owner) {
+      notice(context,'请在主窗口管理遥控与镜像');
+      return;
+    }
     remoteControls.stop = mediaRemote.stop;
     await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_) => _HandsetPage(this)));
   }

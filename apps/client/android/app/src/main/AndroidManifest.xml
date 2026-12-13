@@ -20,6 +20,8 @@
         android:label="PureLive Astra"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <service android:name=".MirrorIndicator" android:exported="false"
+            android:foregroundServiceType="mediaProjection" android:stopWithTask="true" />
         <service android:name=".ScreenMovie" android:exported="false"
             android:foregroundServiceType="mediaProjection" android:stopWithTask="true" />
         <service android:name=".PlaybackService" android:exported="false"

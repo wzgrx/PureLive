@@ -4428,8 +4428,8 @@
     "links": [
       [
         "提示样式",
-        "apps/client/lib/screen_movie.dart",
-        "Future<void> chooseHint("
+        "apps/client/lib/mirror_views.dart",
+        "Future<void> configure(BuildContext context)"
       ],
       [
         "应用内停止",
@@ -4471,6 +4471,62 @@
         "顶部停留",
         "packages/presentation/lib/src/flight.dart",
         "final featured=gift?.tier==GiftTier.premium"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.remote.screen",
+      "ui.remote.capture",
+      "ui.remote.screen-notice",
+      "ui.remote.capture-hint"
+    ],
+    "note": "单路无声、逐次同意，暂停与恢复只作用于原房间。原生撤销、连接和布局待验",
+    "links": [
+      [
+        "本机授权",
+        "apps/client/lib/mirror_session.dart",
+        "Future<void> _capture(BuildContext context,"
+      ],
+      [
+        "设备范围及提示",
+        "apps/client/lib/mirror_views.dart",
+        "extension _MirrorViews on _ScreenLink"
+      ],
+      [
+        "接收画面",
+        "apps/client/lib/mirror_views.dart",
+        "class _IncomingScreen extends StatelessWidget"
+      ],
+      [
+        "播放恢复",
+        "packages/presentation/lib/src/remote.dart",
+        "Future<ResumeAfterMirror?> _pauseForMirror()"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.remote.web-mirror",
+      "ui.remote.sender",
+      "ui.remote.receiver"
+    ],
+    "note": "手机、电视和桌面可主动授权一个配对端。浏览器只接收，页面实现见 apps/client/assets/remote.html。局域网互通待验",
+    "links": [
+      [
+        "镜像连接",
+        "apps/client/lib/mirror_session.dart",
+        "Future<Json> exchange(MirrorPeer peer,"
+      ],
+      [
+        "设备选择",
+        "apps/client/lib/mirror_views.dart",
+        "Widget _mirrorOptions(BuildContext context)"
+      ],
+      [
+        "连接所有者",
+        "packages/adapters/lib/media_remote.dart",
+        "final class MirrorPeer"
       ]
     ]
   }

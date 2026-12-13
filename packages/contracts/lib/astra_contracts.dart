@@ -1031,6 +1031,8 @@ abstract interface class CastTarget {
   }
 }
 
+typedef ResumeAfterMirror = Future<void> Function();
+
 /// The receiver can request named player operations only on the currently
 /// visible page. A new room or closed route invalidates previous target IDs.
 final class MediaControls {
@@ -1038,12 +1040,14 @@ final class MediaControls {
   Future<bool> Function(String,double?,bool Function())? perform;
   Future<bool> Function(String,bool Function())? share;
   bool Function(int,String)? enter;
+  Future<ResumeAfterMirror?> Function()? suspendForMirror;
   void Function()? stop;
   void detach() {
     snapshot = null;
     perform = null;
     share = null;
     enter = null;
+    suspendForMirror=null;
     stop?.call();
   }
 }

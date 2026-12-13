@@ -25,6 +25,11 @@ label{display:block;font-size:14px;margin-bottom:6px;font-weight:600}
 [hidden]{display:none!important}
 #media{margin-bottom:14px}#media .row{flex-wrap:wrap;margin:8px 0}#media button{flex:1 1 auto}
 @media(max-width:340px){section,.panel{padding:12px}.keys button{font-size:14px;padding:7px}}
+#mirror video{display:block;width:100%;max-height:65vh;background:#000;border-radius:12px;margin:12px 0;object-fit:contain}
+#mirror .row{flex-wrap:wrap}#mirror button{flex:1}#mirror small{display:block;margin:6px 0}
+#mirror .stop{background:#ae2537;color:white}
+#mirror:fullscreen{background:#000;padding:12px;width:100%;margin:0;display:flex;flex-direction:column}
+#mirror:fullscreen video{max-height:none;flex:1;min-height:0}
 </style>
 </head>
 <body>
@@ -39,6 +44,16 @@ label{display:block;font-size:14px;margin-bottom:6px;font-weight:600}
 <button class="primary" id="pair">连接</button>
 </section>
 <div id="control" hidden>
+<div class="panel" id="mirror" hidden>
+<strong>屏幕镜像</strong>
+<small id="screenStatus" aria-live="polite"></small>
+<video id="picture" muted autoplay playsinline hidden></video>
+<div class="row">
+<button id="watch" class="primary">查看共享画面</button>
+<button id="expand" hidden>全屏</button>
+<button id="hangup" class="stop" hidden>停止接收</button>
+</div>
+</div>
 <div class="panel">
 <small id="device"></small><b id="title"></b>
 <div class="pad">
@@ -80,6 +95,7 @@ const buttons = [...document.querySelectorAll('[data-key]')]
 let session = '', view = '', input = null, busy = false, serial = 0
 $('address').textContent = location.host
 function reset(){
+  endScreen(false)
   ++serial
   session = view = ''
   input = null
@@ -104,9 +120,13 @@ async function update(){
   const reply = await request('status')
   if(generation !== serial || !session) return
   const state = reply.state || {}, allowed = state.commands || []
+  if(!call){
+    $('mirror').hidden=reply.mirror!=='view'
+    $('screenStatus').textContent='对端已选择本设备，仅接收画面。'
+  }
   view = reply.targetId
   input = state.inputId
-  $('title').textContent = state.nick || state.title || '等待接收端返回首页或直播间'
+  $('title').textContent = call?'屏幕镜像中':reply.mirror==='view'?'对方邀请你查看画面':state.nick || state.title || '等待接收端返回首页或直播间'
   let showMedia = false
   for(const b of buttons){
     b.disabled = !allowed.includes(b.dataset.key)
@@ -125,6 +145,104 @@ async function update(){
   }
   $('write').hidden = !Number.isInteger(input)
 }
+let call=null
+function endScreen(signal=true){
+  const old=call
+  call=null
+  if(old){
+    clearInterval(old.timer)
+    old.pc.close()
+    if(signal && old.id && session) request('mirror',{operation:'stop',id:old.id}).catch(()=>{})
+  }
+  if(document.fullscreenElement===$('mirror')) document.exitFullscreen().catch(()=>{})
+  $('picture').srcObject=null
+  $('mirror').hidden=$('picture').hidden=$('expand').hidden=$('hangup').hidden=true
+  $('watch').hidden=false
+}
+function gather(pc){
+  if(pc.iceGatheringState==='complete')return Promise.resolve()
+  return new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>reject(new Error('等待局域网连接超时')),8500)
+    pc.onicegatheringstatechange=()=>{
+      if(pc.iceGatheringState==='complete'){
+        clearTimeout(timeout)
+        resolve()
+      }
+    }
+  })
+}
+async function watch(){
+  if(!session || call)return
+  if(!window.RTCPeerConnection)throw new Error('浏览器不支持屏幕镜像，请使用 PureLive 客户端')
+  const pc=new RTCPeerConnection({iceServers:[]})
+  const active=call={pc,id:null,started:Date.now(),seen:Date.now(),ready:false}
+  $('screenStatus').textContent='正在连接，请稍候'
+  $('watch').hidden=true
+  $('hangup').hidden=false
+  const close=()=>{
+    if(active!==call)return
+    endScreen()
+    $('notice').textContent='屏幕镜像已结束'
+  }
+  active.timer=setInterval(()=>{
+    if(Date.now()-active.seen>16000 && active.ready || !active.ready && Date.now()-active.started>35000)close()
+  },2000)
+  pc.onconnectionstatechange=()=>{
+    if(['failed','closed'].includes(pc.connectionState))close()
+  }
+  pc.ondatachannel=({channel})=>{
+    if(active!==call || channel.label!=='purelive-presence'){channel.close();return}
+    channel.onmessage=e=>{
+      if(active===call && e.data==='ping' && channel.readyState==='open'){
+        active.seen=Date.now()
+        channel.send('pong')
+      }
+    }
+    channel.onclose=close
+  }
+  pc.ontrack=({track,streams})=>{
+    if(active!==call)return
+    if(track.kind!=='video' || !streams[0] || streams[0].getAudioTracks().length){close();return}
+    track.onended=close
+    $('picture').onplaying=()=>{
+      if(active!==call)return
+      active.ready=true
+      $('screenStatus').textContent='正在接收画面 · 无声'
+      $('expand').hidden=!$('mirror').requestFullscreen
+    }
+    $('picture').hidden=false
+    $('picture').srcObject=streams[0]
+    $('picture').play().catch(()=>close())
+  }
+  try {
+    const offer=await request('mirror',{operation:'view'})
+    if(active!==call){
+      if(session && offer.id)request('mirror',{operation:'stop',id:offer.id}).catch(()=>{})
+      return
+    }
+    if(offer.type!=='offer'||typeof offer.sdp!=='string'||!offer.id)throw new Error('镜像请求已失效')
+    active.id=offer.id
+    if(/^m=audio /m.test(offer.sdp) || (offer.sdp.match(/^m=video /gm)||[]).length!==1)throw new Error('仅支持单路画面')
+    await pc.setRemoteDescription({type:'offer',sdp:offer.sdp})
+    await pc.setLocalDescription(await pc.createAnswer())
+    await gather(pc)
+    if(active!==call)return
+    await request('mirror',{operation:'answer',id:offer.id,type:'answer',sdp:pc.localDescription.sdp})
+  } catch(e) {
+    if(active===call){endScreen();throw e}
+  }
+}
+$('watch').onclick=()=>perform(watch)
+$('hangup').onclick=()=>endScreen()
+$('expand').onclick=async()=>{
+  try {
+    if(document.fullscreenElement)await document.exitFullscreen()
+    else await $('mirror').requestFullscreen()
+  } catch(_){$('notice').textContent='浏览器未允许全屏'}
+}
+document.addEventListener('fullscreenchange',()=>{
+  $('expand').textContent=document.fullscreenElement?'退出全屏':'全屏'
+})
 async function perform(fn){
   if(busy) return
   busy = true
@@ -140,7 +258,7 @@ $('pair').onclick = ()=>perform(async()=>{
   if(!reply.token) throw new Error('配对失败')
   session = reply.token
   $('pin').value = ''
-  $('device').textContent = reply.name
+  $('device').textContent = reply.name+(reply.device?' · 本机标识 '+reply.device:'')
   $('join').hidden = true
   $('control').hidden = $('disconnect').hidden = false
 })

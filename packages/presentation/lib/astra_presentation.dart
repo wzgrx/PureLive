@@ -628,6 +628,7 @@ class _ClientState extends State<PureClient> {
     s.control
       ..snapshot = this._currentControls
       ..perform = this._remoteAction
+      ..suspendForMirror=this._pauseForMirror
       ..share = this._pushRoom
       ..enter = this._insertSearch;
     s.desktop?.confirm=_closeDesktop;
@@ -1259,7 +1260,7 @@ class _ClientState extends State<PureClient> {
         ListTile(
           leading:const Icon(Icons.settings_remote_outlined),
           title:const Text('播放遥控'),
-          subtitle:const Text('用另一台设备或浏览器控制播放'),
+          subtitle:const Text('局域网配对、屏幕共享、镜像与浏览器遥控'),
           onTap:() => s.showRemote(ctx),
         ),
       ],
