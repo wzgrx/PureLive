@@ -133,7 +133,7 @@
 133,https://github.com/wzgrx/PureLive/issues/133,closed,[需求] Win端，设置中6个菜单对齐方式与其他不同,桌面交互,2,0,0,0,2026-10-31T19:17:22Z,待对照
 134,https://github.com/wzgrx/PureLive/issues/134,closed,[问题] Win端，好像是解决了#47问题，但是因此导致开机窗口尺寸这个选项不生效了,桌面交互,2,0,0,0,2026-10-31T19:17:28Z,固定启动尺寸与最近窗口边界分开存储，最大化仅在记忆模式恢复。待多显示器验证
 135,https://github.com/wzgrx/PureLive/issues/135,closed,[平台] TV端5.4.27斗鱼某些房间打不开,直播平台,2,0,0,0,2026-11-02T05:17:44Z,待对照
-136,https://github.com/wzgrx/PureLive/issues/136,closed,[需求] Win端卸载时不自动关闭软件,桌面交互,1,0,0,0,2026-10-31T19:17:34Z,待对照
+136,https://github.com/wzgrx/PureLive/issues/136,closed,[需求] Win端卸载时不自动关闭软件,桌面交互,1,0,0,0,2026-10-31T19:17:34Z,独立 Astra 安装器通过同一 exe 文件身份协调正常退出，录制走确认，转码、拒绝或超时则中止删除。前后台同时运行待验
 137,https://github.com/wzgrx/PureLive/issues/137,closed,[需求] B站全转码直播间支持解析原画 Raw 高码率线路,编码与线路,1,0,0,0,2026-10-31T19:17:40Z,待对照
 138,https://github.com/wzgrx/PureLive/issues/138,closed,[问题] TV端设置界面，焦点框在第一行时点击遥控器向上按钮，会到左侧菜单顶部,TV 焦点与返回,1,0,0,0,2026-10-31T19:17:47Z,设置首行按上保留焦点并滚回顶部，左键明确返回菜单，Sony Android 9 待实机验证
 139,https://github.com/wzgrx/PureLive/pull/139,合入,[V02.68] 完成应用遥控、屏幕共享、播放信息及新反馈修复,综合改动,0,0,0,0,2026-10-31T19:20:34Z,已审阅原合并说明；播放遥控已接，镜像录制与其他改动仍待复核
@@ -202,7 +202,7 @@
 202,https://github.com/wzgrx/PureLive/issues/202,closed,优化全屏工具栏关闭逻辑,手机与平板导航,1,0,0,0,2026-11-04T20:39:26Z,待对照
 203,https://github.com/wzgrx/PureLive/pull/203,合入,[Y01.44] 同步 5.6.4 更新源与交付记录,版本发布与文档,0,0,0,0,2026-11-04T20:41:25Z,历史资料
 204,https://github.com/wzgrx/PureLive/issues/204,closed,[需求] 平台支持批量更新,批量状态,1,0,0,0,2026-11-08T05:11:05Z,接入两站状态批次及逐间回退，其他批量来源待接入
-205,https://github.com/wzgrx/PureLive/issues/205,closed,[需求] Windows端安装器能不能加个桌面有没有快捷方式的判定来决定实际上新不新建快捷方式,桌面交互,1,0,0,0,2026-11-08T05:11:04Z,待对照
+205,https://github.com/wzgrx/PureLive/issues/205,closed,[需求] Windows端安装器能不能加个桌面有没有快捷方式的判定来决定实际上新不新建快捷方式,桌面交互,1,0,0,0,2026-11-08T05:11:04Z,Inno Setup 的 WriteShortcut 对照原 .lnk 目的地，相同路径保留，未勾选不创建，异路径按任务选择更新。安装升级待验
 206,https://github.com/wzgrx/PureLive/pull/206,合入,feat(bilibili): support av1 and HEVC play lines,编码与线路,1,0,1,0,2026-11-27T11:50:09Z,B 站官方 codec 列表 AVC/HEVC/AV1，按首选排序，编码和质量共同匹配；待站点联测
 207,https://github.com/wzgrx/PureLive/issues/207,closed,[需求],手机与平板导航,5,0,0,0,2026-12-02T19:16:45Z,待对照
 208,https://github.com/wzgrx/PureLive/issues/208,closed,[需求] chzzk平台 直播回放,回放与视频,3,0,0,0,2026-12-02T19:16:50Z,已支持 CHZZK 公开回放及静态 MP4，样本返回 1080P 媒体，客户端待验

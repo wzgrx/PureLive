@@ -1,4 +1,5 @@
 #include "flutter_window.h"
+#include "install_session.h"
 
 #include <optional>
 #include <cstdint>
@@ -108,6 +109,10 @@ bool FlutterWindow::OnCreate() {
     } else if (name == "ready") {
       owns_close_ = true;
       result->Success();
+      if (setup_pending_) {
+        setup_pending_ = false;
+        ::PostMessageW(hwnd, InstallSession::kExit, 0, 0);
+      }
     } else if (name == "resume") {
       if (!confirmed_) closing_ = false;
       result->Success();
@@ -158,6 +163,14 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == InstallSession::kExit) {
+    if (!owns_close_) {
+      setup_pending_ = true;
+    } else if (desktop_ && !closing_ && !ending_) {
+      desktop_->InvokeMethod("setupExit", nullptr);
+    }
+    return 0;
+  }
   if (message == WM_TIMER && wparam == kPresentTimer) {
     RefreshVisible(hwnd);
     return 0;

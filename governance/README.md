@@ -226,3 +226,9 @@ Android 依赖支持多配置和数据清除的 WebView，Apple 使用独立非�
 [桌面联动](../apps/client/lib/projection.dart) 通过同一可执行文件的独立窗口显示当前选中格，声音保留在主窗口。首选扩展屏在握手后记住。单击开关，右键或长按更换。退出多画面时关闭副屏。只传当前媒体和有限播放请求头，附带会话的特殊线路、代理和音频模式存在适用限制。副屏额外占用一路网络和解码资源。跨屏缩放、拔屏、系统窗口策略与 macOS 沙盒均待验。
 
 [Windows 输出](../apps/client/windows/video/video_output_manager.cc) 针对 #237 管理每一代纹理。由 [CMake](../apps/client/windows/video/astra_video.cmake) 在构建目录接入锁定的 media_kit_video 2.0.1 插件，依赖缓存保持只读。使用同一工作线程串行管理 mpv 与 ANGLE，按输出实际尺寸创建独立描述符，等待 Flutter 注销回调释放注册对象。软件缓冲在引擎读取期间保持有效。仍需编译并对硬解、软解、频繁切换分辨率、窗口销毁、双显示器长时间运行分别验收。
+
+## Windows 启动和安装
+
+[桌面宿主](../apps/client/windows/runner/flutter_window.cpp) 区分启动帧、实际首页和关注刷新，只对可见的有效窗口安排有限重绘。播放快捷键限定前台播放路由，输入和离开时恢复视图输入上下文。Windows 10 和 11 的首启、托盘还原、中文输入法及键盘快捷键待验。
+
+[安装器](../apps/client/windows/packaging/astra.iss) 用独立的 Astra 标识和目录，更新相同目标的桌面快捷方式时保留原链接。安装与卸载前请客户端正常退出。[退出协调](../apps/client/windows/runner/install_session.cpp) 在当前 Windows 会话内按可执行文件身份匹配，不跨其他安装副本。录制仍由主窗口确认，客户端未退出则 30 秒后中止安装操作。未执行打包、安装或卸载。

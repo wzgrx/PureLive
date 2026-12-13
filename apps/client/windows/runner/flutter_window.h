@@ -38,6 +38,7 @@ class FlutterWindow : public Win32Window {
   ULONGLONG next_present_ = 0;
   unsigned phase_ = 0;
   unsigned attempts_ = 0;
+  bool setup_pending_ = false;
   bool owns_close_ = false;
   bool closing_ = false;
   bool ending_ = false;

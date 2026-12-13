@@ -72,6 +72,8 @@ final class DesktopShell implements DesktopHost {
         _channel.setMethodCallHandler((call) async {
           if (call.method=='sessionEnd') {
             unawaited(live._finish(system:true));
+          } else if (call.method=='setupExit') {
+            unawaited(live._ask(true));
           } else if (call.method=='close') {
             unawaited(live._ask(false));
           } else {
