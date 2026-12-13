@@ -957,5 +957,73 @@
         "Future<FrameIndex?> _frames("
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.chat.super",
+      "ui.chat.conversation",
+      "setting.danmaku_fullscreen_super_chat",
+      "ui.chat.diagnostics",
+      "ui.chat.reconnect",
+      "ui.chat.connection-time",
+      "ui.chat.connection-number"
+    ],
+    "note": "会话内保留醒目留言，按当前、未读和金额筛选。累计和定时统计不额外保留普通弹幕正文。预设重连和网络中断待跨端验收。",
+    "links": [
+      [
+        "统计和重连",
+        "packages/presentation/lib/src/insights.dart",
+        "class _InsightsState extends"
+      ],
+      [
+        "本场计数",
+        "packages/application/lib/src/chat_stats.dart",
+        "final class MessageCount {"
+      ],
+      [
+        "重连调度",
+        "packages/application/lib/src/conversation.dart",
+        "void _wakePlans()"
+      ],
+      [
+        "斗鱼留言",
+        "packages/providers/lib/douyu_chat.dart",
+        "static ChatEvent? _paid("
+      ],
+      [
+        "虎牙留言",
+        "packages/providers/lib/huya_chat.dart",
+        "if (type == 2001314)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.chat.chat-full",
+      "ui.chat.look",
+      "setting.danmaku_list_enabled",
+      "setting.danmaku_list_rows",
+      "setting.danmaku_list_style",
+      "setting.danmaku_list_spacing",
+      "setting.danmaku_list_font_size"
+    ],
+    "note": "全屏与电视可单独开启右侧列表。滚动、反向和上下固定弹幕独立可选。间距、字重、固定时长和控制条避让须集中实测。",
+    "links": [
+      [
+        "全屏列表",
+        "packages/presentation/lib/src/room.dart",
+        "Widget _compactChat()"
+      ],
+      [
+        "绘制控制",
+        "packages/presentation/lib/src/flight.dart",
+        "void _receive(_ChatPaint data)"
+      ],
+      [
+        "顶部优先",
+        "packages/application/lib/src/lanes.dart",
+        "void advance(Duration time"
+      ]
+    ]
   }
 ]

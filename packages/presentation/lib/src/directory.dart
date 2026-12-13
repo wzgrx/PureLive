@@ -390,6 +390,11 @@ class _BrowserState extends State<_Browser> {
               child: const Text('重试'),
             ),
           ),
+        if (rooms.isNotEmpty && MediaQuery.sizeOf(context).height >= 400)
+          Padding(padding:const EdgeInsets.fromLTRB(14,2,14,4),
+            child:Align(alignment:Alignment.centerLeft,child:Text(
+              '已加载 ' + rooms.length.toString() + (source == 'iptv' ? ' 个频道' : ' 个直播间'),
+              style:Theme.of(context).textTheme.bodySmall))),
         Expanded(
           child: rooms.isNotEmpty
               ? _RoomList(

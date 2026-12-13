@@ -124,8 +124,25 @@ class HuyaChat implements LiveChat {
     for (final item in items.whereType<Map<int, Object>>()) {
       final type = item[cmd == 7 ? 1 : 0];
       final record = item[cmd == 7 ? 2 : 1];
-      if (record is! Uint8List || !{1400, 6501}.contains(type)) continue;
-      final event = _Fields(record).map();
+      if (record is! Uint8List || !{1400, 6501, 2001314}.contains(type)) continue;
+      Map<int,Object> event;
+      try { event = _Fields(record).map(); } on FormatException { continue; }
+      if (type == 2001314) {
+        final cards = event[1];
+        if (cards is! List) continue;
+        for (final card in cards.whereType<Map<int,Object>>().take(512)) {
+          final sender = card[0],body = card[1],seconds = card[5] ?? card[4];
+          if (body is! String || body.trim().isEmpty || seconds is! int || seconds <= 0 || seconds > 604800) continue;
+          final paid = card[2] is int && (card[2] as int) > 0 ? (card[2] as int)*100 : card[12];
+          final cents = paid is int && paid > 0 ? paid : 0;
+          final key = card[9];
+          yield ChatEvent(ChatKind.highlight,body,paidMinor:cents,amount:cents ~/ 100,
+            author:sender is Map ? sender[1]?.toString() ?? '' : '',
+            id:key is int && key > 0 ? 'huya:' + key.toString() : '',
+            expiresAt:DateTime.now().add(Duration(seconds:seconds)));
+        }
+        continue;
+      }
       final id = item[cmd == 7 ? 5 : 2]?.toString() ?? '';
       if (type == 6501) {
         final name = event[20] ?? '礼物';

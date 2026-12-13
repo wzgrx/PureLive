@@ -3,17 +3,116 @@ import 'dart:collection';
 
 import 'package:astra_contracts/astra_contracts.dart';
 import 'chat_filter.dart';
+import 'chat_stats.dart';
 
 enum ChatStatus { idle, starting, active, reconnecting, unavailable }
 
 /// Owns a room's chat independently of its rotating media URLs.
 class ChatSession {
-  ChatSession(this.refresh, this.show, {this.capacity = 300, this.flyGifts, this.filter, this.showEvent}) {
+  ChatSession(this.refresh, this.show, {this.capacity = 300, this.flyGifts, this.filter, this.showEvent,Library? preferences}) : policy = ChatPolicy(preferences) {
+    policy.reload();
     if (capacity < 1) throw ArgumentError.value(capacity);
   }
   final void Function() refresh;
   final void Function(String) show;
   final int capacity;
+  final ChatPolicy policy;
+  final sessionCount = MessageCount(DateTime.now());
+  MessageCount? measuring;
+  DateTime? lastEvent,retryAt,_startedAt;
+  int _anonymous = 0;
+  int get attempts => _attempts;
+  Timer? _silence,_scheduled;
+  final _plans = <String,DateTime>{};
+  bool _usedCountdown = false, _terminal = false;
+  DateTime? get nextPlan {
+    if (_plans.isEmpty) return retryAt;
+    final times = [..._plans.values,?retryAt]..sort();
+    return times.first;
+  }
+
+  DateTime _tomorrow(DateTime now,int minute) {
+    final today = DateTime(now.year,now.month,now.day,minute ~/ 60,minute%60);
+    return today.isAfter(now) ? today :
+        DateTime(now.year,now.month,now.day+1,minute ~/ 60,minute%60);
+  }
+
+  void _schedule({String? changed}) {
+    _scheduled?.cancel();
+    if (!policy.managed || _closed || _terminal || _room == null) {
+      _plans.clear();
+      return;
+    }
+    final now = DateTime.now();
+    void set(String key,int? value) {
+      if (value == null) { _plans.remove(key); return; }
+      if (_plans.containsKey(key) && changed != null && !changed.contains(key)) return;
+      _plans[key] = key == 'Daily' ? _tomorrow(now,value) : now.add(Duration(seconds:value));
+    }
+    set('Periodic',policy.periodic);
+    set('Countdown',_usedCountdown ? null : policy.countdown);
+    set('Daily',policy.daily);
+    _armPlans();
+  }
+
+  void _armPlans() {
+    _scheduled?.cancel();
+    if (_closed || _terminal || _room == null || _plans.isEmpty) return;
+    final next = (_plans.values.toList()..sort()).first;
+    _scheduled = Timer(next.difference(DateTime.now()),_wakePlans);
+  }
+
+  void _wakePlans() {
+    if (_closed || _terminal || _room == null) return;
+    final now = DateTime.now();
+    bool due = false;
+    for (final entry in _plans.entries.toList()) {
+      if (entry.value.isAfter(now)) continue;
+      if (entry.key == 'Daily' && now.difference(entry.value) > const Duration(minutes:1)) {
+        _plans[entry.key] = _tomorrow(now,policy.daily!);
+        continue;
+      }
+      if (state == ChatStatus.starting || state == ChatStatus.reconnecting) {
+        _scheduled = Timer(const Duration(seconds:2),_wakePlans);
+        return;
+      }
+      _plans.remove(entry.key);
+      if (entry.key == 'Countdown') _usedCountdown = true;
+      due = true;
+    }
+    _schedule(changed:'fired');
+    if (due) connect();
+  }
+  void Function(Object)? _endNow;
+  void _scheduleWatchdog() {
+    _silence?.cancel();
+    if (!policy.auto || policy.idle <= 0 || _closed || _endNow == null) return;
+    _silence = Timer.periodic(const Duration(seconds:10),(_) {
+      final when = lastEvent ?? _startedAt;
+      if (when == null || DateTime.now().difference(when).inSeconds < policy.idle) return;
+      _endNow?.call(const Failure(Problem.transport,'已达到设置的无消息时长'));
+    });
+  }
+
+  void refreshPolicy([String? changed]) {
+    policy.reload();
+    if (changed?.contains("Countdown") == true) _usedCountdown = false;
+    _schedule(changed:changed);
+    _scheduleWatchdog();
+    if ((!policy.auto || _attempts > policy.tries) && state == ChatStatus.reconnecting) {
+      _retry?.cancel();
+      retryAt = null;
+      state = ChatStatus.unavailable;
+    }
+    refresh();
+  }
+
+  void _count(ChatEvent e,bool blocked) {
+    if (e.kind == ChatKind.local || e.kind == ChatKind.system) return;
+    final at = DateTime.now();
+    sessionCount.received(e,at,filtered:blocked);
+    measuring?.received(e,at,filtered:blocked);
+  }
   final ChatFilter? filter;
   final void Function(ChatEvent)? showEvent;
   void _fly(ChatEvent event) {
@@ -25,6 +124,8 @@ class ChatSession {
   final _combos = <String,int>{};
   final messages = ListQueue<ChatEvent>();
   final highlights = <String, ChatEvent>{};
+  final readHighlights = <String>{};
+  RoomId? _retained;
   final _buffer = ListQueue<ChatEvent>();
   ChatStatus state = ChatStatus.idle;
   Timer? _drain, _retry;
@@ -39,18 +140,37 @@ class ChatSession {
     if (_closed || _room == room) return;
     _room = room;
     _service = service;
+    if (_retained != room) _usedCountdown = false;
+    _terminal = false;
+    policy.reload();
+    _schedule();
     _attempts = 0;
     _buffer.clear();
-    _seen.clear();
-    _combos.clear();
-    filter?.counts.clear();
-    messages.removeWhere((e) => e.kind != ChatKind.local);
-    highlights.clear();
+    if (_retained != room) {
+      _seen.clear();
+      _combos.clear();
+      filter?.counts.clear();
+      messages.removeWhere((e) => e.kind != ChatKind.local);
+      highlights.clear();
+      readHighlights.clear();
+      _retained = room;
+    }
     connect();
   }
 
-  void connect() {
-    if (_closed || _room == null) return;
+  void connect() => _connect(false);
+
+  void _connect(bool retrying) {
+    if (_closed || _room == null || _service == null) return;
+    if (!retrying) {
+      _attempts = 0;
+      if (_terminal) { _terminal = false; _schedule(); }
+    }
+    policy.reload();
+    retryAt = null;
+    _silence?.cancel();
+    _startedAt = DateTime.now();
+    lastEvent = null;
     _retry?.cancel();
     final token = ++_generation;
     _listen?.cancel();
@@ -60,25 +180,34 @@ class ChatSession {
     void ended(Object error) {
       if (_closed || token != _generation) return;
       ++_generation;
+      _endNow = null;
+      _silence?.cancel();
       _listen?.cancel();
       reason = error is Failure ? error.description : '连接已结束';
-      if (error is Failure &&
-              {Problem.login, Problem.throttled, Problem.unsupported, Problem.offline}.contains(error.kind) ||
-          _attempts >= 4) {
+      _terminal = error is Failure &&
+          {Problem.login, Problem.throttled, Problem.unsupported, Problem.offline}.contains(error.kind);
+      if (_terminal) _schedule();
+      if (_terminal || !policy.auto || _attempts >= policy.tries) {
         state = ChatStatus.unavailable;
       } else {
         state = ChatStatus.reconnecting;
-        _retry = Timer(Duration(seconds: 2 << _attempts++), connect);
+        final delay = Duration(seconds:policy.managed ? policy.delay : (policy.delay << _attempts.clamp(0,8)).clamp(1,300));
+        _attempts++;
+        retryAt = DateTime.now().add(delay);
+        _retry = Timer(delay,() => _connect(true));
       }
       refresh();
     }
 
+    _endNow = ended;
+    _scheduleWatchdog();
     try {
       _listen = _service!
           .listen(_room!)
           .listen(
             (e) {
               if (token != _generation || _closed) return;
+              lastEvent = DateTime.now();
               switch (e.kind) {
                 case ChatKind.connected:
                   state = ChatStatus.active;
@@ -88,6 +217,7 @@ class ChatSession {
                 case ChatKind.deletion:
                   if (e.id.isEmpty) return;
                   highlights.remove(e.id);
+                  readHighlights.remove(e.id);
                   messages.removeWhere(
                     (v) => v.id == e.id,
                   );
@@ -98,10 +228,9 @@ class ChatSession {
                   return;
                 case ChatKind.highlight:
                   if (e.id.isNotEmpty && highlights.containsKey(e.id)) return;
-                  highlights[e.id.isEmpty
-                          ? 'fallback-' + highlights.length.toString()
-                          : e.id] =
-                      e;
+                  if (e.text.trim().isEmpty) return;
+                  final key = e.id.isEmpty ? 'private-no-id-' + (++_anonymous).toString() : e.id;
+                  highlights[key] = e;
                   break;
                 default:
                   break;
@@ -112,6 +241,7 @@ class ChatSession {
                 if (_seen.length > capacity * 4) _seen.remove(_seen.first);
               }
               if (filter?.accepts(e) == false) {
+                _count(e,true);
                 _attempts = 0;
                 _drain ??= Timer(const Duration(milliseconds: 125),_flush);
                 return;
@@ -126,6 +256,7 @@ class ChatSession {
                 _buffer.removeWhere((old) => old.gift?.combo == key);
               }
               _attempts = 0;
+              _count(e,false);
               if (_buffer.length >= capacity) _buffer.removeFirst();
               _buffer.add(e);
               _drain ??= Timer(const Duration(milliseconds: 85), _flush);
@@ -145,6 +276,11 @@ class ChatSession {
     while (_buffer.isNotEmpty) {
       final e = _buffer.removeFirst();
       _retain(e);
+      if (e.kind != ChatKind.system && e.kind != ChatKind.local) {
+        final at = DateTime.now();
+        sessionCount.listed(e,at);
+        measuring?.listed(e,at);
+      }
       if (e.kind == ChatKind.gift && flyGifts?.call() != true) continue;
       if (e.kind != ChatKind.system && e.text.length <= 300) visible.add(e);
     }
@@ -189,6 +325,11 @@ class ChatSession {
   void suspend() {
     if (_closed) return;
     _generation++;
+    _scheduled?.cancel();
+    _plans.clear();
+    _silence?.cancel();
+    _endNow = null;
+    retryAt = null;
     _drain?.cancel();
     _drain = null;
     _retry?.cancel();
@@ -203,11 +344,17 @@ class ChatSession {
   void close() {
     _closed = true;
     _generation++;
+    _scheduled?.cancel();
+    _plans.clear();
+    _silence?.cancel();
+    _endNow = null;
+    retryAt = null;
     _drain?.cancel();
     _retry?.cancel();
     _listen?.cancel();
     messages.clear();
     highlights.clear();
+    readHighlights.clear();
     _buffer.clear();
   }
 }

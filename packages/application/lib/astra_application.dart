@@ -8,6 +8,7 @@ export 'src/follows.dart';
 export 'src/recorder.dart';
 export 'src/conversation.dart';
 export 'src/chat_filter.dart';
+export 'src/chat_stats.dart';
 export 'src/marks.dart';
 export 'src/automatic.dart';
 export 'src/agenda.dart';

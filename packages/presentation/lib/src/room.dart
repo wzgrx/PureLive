@@ -415,6 +415,11 @@ class _Playing extends State<_RoomScreen> {
       return KeyEventResult.handled;
     }
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.contextMenu) {
+      _reveal();
+      if (_offersParts) { unawaited(_selectEpisode()); } else { menu(RoomAction.more); }
+      return KeyEventResult.handled;
+    }
     if (seekable && _cinemaFocus.hasPrimaryFocus && event.logicalKey == LogicalKeyboardKey.arrowDown) {
       _reveal();
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -493,6 +498,57 @@ class _Playing extends State<_RoomScreen> {
   late bool flyGifts = widget.s.library.preference('danmakuShowGifts') == true;
   late bool valuable = widget.s.library.preference('chatGiftsAboveTier') == true;
   late bool showYuan = widget.s.library.preference('giftValueInYuan') == true;
+
+  late bool _quickHighlights = widget.s.library.preference('showFullscreenSuperChat') != false;
+  late bool _scrollChat = widget.s.library.preference('danmakuScrollEnabled') != false;
+  late bool _topChat = widget.s.library.preference('danmakuTopEnabled') == true;
+  late bool _bottomChat = widget.s.library.preference('danmakuBottomEnabled') == true;
+  late bool _listChat = widget.s.library.preference('danmakuListEnabled') == true;
+  late int _fixedSeconds = preferenceRules['danmakuFixedSeconds']!.normalize(
+    widget.s.library.preference('danmakuFixedSeconds')) as int;
+  late int _listRows = preferenceRules['danmakuListRows']!.normalize(
+    widget.s.library.preference('danmakuListRows')) as int;
+  late bool _listCards = widget.s.library.preference('danmakuListStyle') == 'card';
+  late String _listSpacing = preferenceRules['danmakuListLineSpacing']!.normalize(
+    widget.s.library.preference('danmakuListLineSpacing')) as String;
+  late int _listSize = preferenceRules['danmakuListFontSize']!.normalize(
+    widget.s.library.preference('danmakuListFontSize')) as int;
+
+  Future<void> _insights([int tab = 0]) async {
+    final source = widget.s.catalog.all.where((item) => item.id == room.id.source).firstOrNull;
+    await showModalBottomSheet<void>(context:context,useSafeArea:true,isScrollControlled:true,
+      constraints:const BoxConstraints(maxWidth:670),showDragHandle:true,
+      builder:(_) => FractionallySizedBox(heightFactor:.8,child:
+        _Insights(conversation,widget.s.library,source?.title ?? room.id.source,section:tab)));
+    if (mounted) _armHide();
+  }
+
+  Widget _compactChat() => IgnorePointer(child:RepaintBoundary(
+    child:LayoutBuilder(builder:(context,box) {
+      final textSize = _listSize > 0 ? _listSize.toDouble() : box.maxWidth < 600 ? 13.0 : 16.0;
+      final gap = switch (_listSpacing) {'compact' => 2.0,'loose' => 8.0,_ => 4.0};
+      final rowHeight = MediaQuery.textScalerOf(context).scale(textSize) * 1.45 + gap + (_listCards ? 8 : 2);
+      final top = box.maxHeight >= 260 ? 60.0 : 12.0;
+      final bottom = controls ? (seekable ? 92.0 : 64.0) : 14.0;
+      final count = ((box.maxHeight - top - bottom)/rowHeight).floor().clamp(0,_listRows);
+      if (count == 0) return const SizedBox.shrink();
+      return Padding(padding:EdgeInsets.fromLTRB(8,top,12,bottom),
+        child:Align(alignment:Alignment.bottomRight,
+          child:SizedBox(width:math.min(340.0,box.maxWidth*.55),
+            child:ValueListenableBuilder<int>(valueListenable:revision,builder:(ctx,_,_) {
+              final rows = conversation.messages.toList().reversed.where(_visibleMessage).take(count).toList().reversed;
+              return Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.end,children:[
+                for (final entry in rows) SizedBox(height:rowHeight,child:Align(alignment:Alignment.centerRight,
+                  child:DecoratedBox(decoration:BoxDecoration(
+                    color:Colors.black.withValues(alpha:_listCards ? .58 : .36),borderRadius:BorderRadius.circular(7)),
+                    child:Padding(padding:EdgeInsets.symmetric(horizontal:7,vertical:_listCards ? 3 : 0),
+                      child:Text((showNames && entry.author.isNotEmpty ? entry.author + '  ' : '') + entry.text,
+                        maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:Colors.white,
+                          height:1.25,fontSize:textSize)))))),
+              ]);
+            }))));
+    }),
+  ));
 
   bool _visibleMessage(ChatEvent event) {
     if (event.kind != ChatKind.gift) return true;
@@ -906,6 +962,59 @@ class _Playing extends State<_RoomScreen> {
                     style: Theme.of(ctx).textTheme.titleLarge,
                   ),
                   if (local) ...[
+                    for (final entry in const ['本场弹幕统计','醒目留言历史与统计','连接诊断与重连设置'].indexed)
+                      ListTile(title:Text(entry.$2),trailing:const Icon(Icons.chevron_right),onTap:() {
+                        Navigator.pop(ctx);
+                        unawaited(_insights(entry.$1));
+                      }),
+                    SwitchListTile(title:const Text('全屏显示醒目留言入口'),value:_quickHighlights,onChanged:(v) {
+                      update(() => _quickHighlights = v);
+                      widget.s.library.setPreference('showFullscreenSuperChat',v);
+                    }),
+                    for (final kind in [
+                      ('滚动弹幕','danmakuScrollEnabled',_scrollChat),
+                      ('顶部固定弹幕','danmakuTopEnabled',_topChat),
+                      ('底部固定弹幕','danmakuBottomEnabled',_bottomChat),
+                      ('全屏右侧弹幕列表','danmakuListEnabled',_listChat),
+                    ])
+                      SwitchListTile(title:Text(kind.$1),value:kind.$3,onChanged:(v) {
+                        update(() {
+                          switch (kind.$2) {
+                            case 'danmakuScrollEnabled':_scrollChat = v;
+                            case 'danmakuTopEnabled':_topChat = v;
+                            case 'danmakuBottomEnabled':_bottomChat = v;
+                            case 'danmakuListEnabled':_listChat = v;
+                          }
+                        });
+                        _applyFlights(kind.$2,v);
+                      }),
+                    if (_topChat || _bottomChat) ...[
+                      ListTile(title:const Text('固定弹幕停留时间'),trailing:Text(_fixedSeconds.toString() + ' 秒')),
+                      Slider(min:3,max:15,divisions:12,value:_fixedSeconds.toDouble(),
+                        onChanged:(v) => update(() => _fixedSeconds = v.round()),
+                        onChangeEnd:(v) => _applyFlights('danmakuFixedSeconds',v.round())),
+                    ],
+                    if (_listChat) ...[
+                      SwitchListTile(title:const Text('列表卡片底色'),value:_listCards,onChanged:(v) {
+                        update(() => _listCards = v);
+                        widget.s.library.setPreference('danmakuListStyle',v ? 'card' : 'compact');
+                      }),
+                      ListTile(title:const Text('列表行数'),trailing:Text(_listRows.toString())),
+                      Slider(min:1,max:6,divisions:5,value:_listRows.toDouble(),
+                        onChanged:(v) => update(() => _listRows = v.round()),
+                        onChangeEnd:(v) => widget.s.library.setPreference('danmakuListRows',v.round())),
+                      ListTile(title:const Text('列表字号'),trailing:Text(_listSize == 0 ? '自动' : _listSize.toString())),
+                      Slider(min:11,max:22,divisions:11,value:_listSize == 0 ? 11 : _listSize.toDouble(),
+                        onChanged:(v) => update(() => _listSize = v.round() == 11 ? 0 : v.round()),
+                        onChangeEnd:(_) => widget.s.library.setPreference('danmakuListFontSize',_listSize)),
+                      Wrap(spacing:8,children:[
+                        for (final item in const {'compact':'紧凑','standard':'标准','loose':'宽松'}.entries)
+                          ChoiceChip(label:Text(item.value),selected:_listSpacing == item.key,onSelected:(_) {
+                            update(() => _listSpacing = item.key);
+                            widget.s.library.setPreference('danmakuListLineSpacing',item.key);
+                          }),
+                      ]),
+                    ],
                     ListTile(
                       title: const Text('屏蔽管理'),
                       leading: const Icon(Icons.shield_outlined),
@@ -1245,6 +1354,8 @@ class _Playing extends State<_RoomScreen> {
                 speed: speed,
               ),
             ),
+          if (chat && cinema && _listChat && !floating)
+            Positioned.fill(child:_compactChat()),
           GestureDetector(
             behavior: HitTestBehavior.translucent,
             onTap: () {
@@ -1379,6 +1490,9 @@ class _Playing extends State<_RoomScreen> {
                       ),
                       onPressed: session.stage == Stage.playing ? _float : null,
                     ),
+                  if (cinema && _quickHighlights && bar.maxWidth >= 600 && widget.s.chat.containsKey(room.id.source))
+                    IconButton(tooltip:'醒目留言历史',onPressed:() => _insights(1),color:Colors.white,
+                      icon:const Icon(Icons.chat_bubble_outline)),
                   if (bar.maxWidth >= (cinema ? 500 : 280))
                     IconButton(tooltip:'DLNA 投屏',onPressed:_cast,color:Colors.white,
                       icon:Icon(_casting == null ? Icons.cast : Icons.cast_connected)),
@@ -1473,6 +1587,7 @@ class _Playing extends State<_RoomScreen> {
       final color = mark == null ? null : _markColor(mark.style,Theme.of(context).colorScheme);
       input.add((event,color));
     },
+    preferences:widget.s.library,
     flyGifts: () => flyGifts,
     filter: ChatFilter(widget.s.library),
   );
@@ -1604,7 +1719,7 @@ class _Playing extends State<_RoomScreen> {
                         ),
                         if (online)
                           TextButton(
-                            onPressed: () => setState(() => special = true),
+                            onPressed: () { if (special) { unawaited(_insights(1)); } else { setState(() => special = true); } },
                             child: Text(
                               '醒目留言 ' + highlights.length.toString(),
                               style: TextStyle(
@@ -1616,10 +1731,11 @@ class _Playing extends State<_RoomScreen> {
                     ),
                   ),
                 ),
-                if (status == ChatStatus.unavailable)
-                  TextButton(onPressed: conversation.connect, child: Text(hint))
-                else if (online)
-                  Text(hint, style: Theme.of(context).textTheme.bodySmall),
+                if (online) IconButton(
+                  tooltip:hint + ' · 连接诊断',onPressed:() => _insights(2),
+                  icon:Icon(status == ChatStatus.active ? Icons.cloud_done_outlined : Icons.cloud_sync_outlined,size:19)),
+                IconButton(tooltip:special ? '醒目留言统计' : '本场弹幕统计',
+                  onPressed:() => _insights(special ? 1 : 0),icon:const Icon(Icons.bar_chart,size:21)),
                 IconButton(
                   onPressed: () => menu(RoomAction.chatSettings),
                   tooltip: '弹幕设置',
@@ -1717,7 +1833,7 @@ class _Playing extends State<_RoomScreen> {
                                 ),
                               if (feature)
                                 TextSpan(
-                                  text: '¥' + e.amount.toString() + '  ',
+                                  text: _paidLabel(e.cents) + '  ',
                                   style: TextStyle(
                                     color: c.onTertiaryContainer,
                                     fontWeight: FontWeight.bold,

@@ -27,6 +27,17 @@ class DouyuChat implements LiveChat {
     return result;
   }
 
+  static ChatEvent? _paid(String room,String? id,String? body,String name,String? uid,
+      String? cost,int until) {
+    final price = int.tryParse(cost ?? '') ?? 0;
+    if (price <= 0 || body == null || body.trim().isEmpty || until <= 0 ||
+        until >= 8640000000000000) return null;
+    final code = id?.trim() ?? '';
+    return ChatEvent(ChatKind.highlight,body,author:name,senderId:uid ?? '',
+      id:code.isEmpty || code == '0' ? '' : 'douyu:' + room + ':sc:' + code,
+      amount:price ~/ 100,paidMinor:price,expiresAt:DateTime.fromMillisecondsSinceEpoch(until));
+  }
+
   static Iterable<ChatEvent> parse(List<int> input, String room) sync* {
     if (input.length > 4194304) throw const FormatException('消息包过大');
     final data = input is Uint8List ? input : Uint8List.fromList(input);
@@ -74,28 +85,20 @@ class DouyuChat implements LiveChat {
             );
         case 'comm_chatmsg':
           final inner = _fields(item['chatmsg'] ?? '');
-          final price = int.tryParse(item['cprice'] ?? '') ?? 0;
-          if (price <= 0 || inner['txt'] == null) continue;
-          final key = item['vrid'];
-          final signature = key == null || key.isEmpty
-              ? _identity(
-                  jsonEncode([
-                    room,
-                    item['now'],
-                    inner['uid'],
-                    inner['txt'],
-                    price,
-                  ]),
-                )
-              : key;
-          yield ChatEvent(
-            ChatKind.highlight,
-            inner['txt']!,
-            id: signature,
-            author: inner['nn'] ?? name,
-            senderId:inner['uid'] ?? '',
-            amount: price ~/ 100,
-          );
+          final start = int.tryParse(item['now'] ?? ''),seconds = int.tryParse(item['cet'] ?? '');
+          if (start == null || seconds == null || seconds <= 0) continue;
+          final paid = _paid(room,item['vrid'],inner['txt'],inner['nn'] ?? name,inner['uid'],
+            item['cprice'],start + seconds*1000);
+          if (paid != null) yield paid;
+        case 'voice_trlt':
+          for (final raw in (item['list'] ?? '').split('/').take(1000)) {
+            final detail = _fields(raw.replaceAll('@S','/').replaceAll('@A','@'));
+            final end = int.tryParse(detail['etime'] ?? '');
+            if (end == null || end <= (int.tryParse(detail['acptime'] ?? '') ?? 0)) continue;
+            final paid = _paid(room,detail['vrId'],detail['content'],detail['un'] ?? '',detail['uid'],
+              detail['realPrice'],end*1000);
+            if (paid != null) yield paid;
+          }
         case 'dgb':
           final gift = item['gfn'] ?? '礼物';
           yield ChatEvent(

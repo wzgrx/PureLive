@@ -407,6 +407,8 @@ final class ChatEvent {
     this.fansLevel,
     this.automated = false,
     this.localStyle = const {},
+    this.expiresAt,
+    this.paidMinor,
   });
   final ChatKind kind;
   final GiftDetail? gift;
@@ -414,6 +416,9 @@ final class ChatEvent {
   final int? userLevel, fansLevel;
   final bool automated;
   final Json localStyle;
+  final DateTime? expiresAt;
+  final int? paidMinor;
+  int get cents => paidMinor ?? amount * 100;
   final String text, author, id, badge;
   final int color, amount;
 }

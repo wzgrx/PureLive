@@ -31,7 +31,8 @@ class _FlightCanvasState extends State<_FlightCanvas>
   double _opacity = 1;
   FontWeight _weight = FontWeight.w500;
   bool _outline = true;
-  bool _scroll = true;
+  bool _scroll = true,_top = false,_bottom = false;
+  int _fixedSeconds = 6;
 
   @override
   void initState() {
@@ -54,6 +55,9 @@ class _FlightCanvasState extends State<_FlightCanvas>
     _opacity = (option('danmakuOpacity') as num).toDouble();
     _outline = option('enableDanmakuStroke') == true;
     _scroll = option('danmakuScrollEnabled') == true;
+    _top = option('danmakuTopEnabled') == true;
+    _bottom = option('danmakuBottomEnabled') == true;
+    _fixedSeconds = option('danmakuFixedSeconds') as int;
     _model
       ..portion = (option('danmakuArea') as num).toDouble()
       ..maximum = option('danmakuMaxVisibleCount') as int
@@ -105,8 +109,9 @@ class _FlightCanvasState extends State<_FlightCanvas>
     final custom = event.kind == ChatKind.local && event.localStyle.isNotEmpty
         ? <String,Object?>{..._preset('clean'),...event.localStyle} : null;
     final placement = custom?['danmakuPlacement'] ?? 'scroll';
-    if (!_scroll && placement == 'scroll') return;
-    final painter = TextPainter(
+    final pin = custom == null && (_top || _bottom);
+    if (!_scroll && placement == 'scroll' && !pin) return;
+    TextPainter makePainter() => TextPainter(
       text:TextSpan(
         text:mark == null ? message : '★ ' + message,
         style:custom != null ? _localText(custom,opacity:_opacity) : TextStyle(
@@ -121,11 +126,17 @@ class _FlightCanvasState extends State<_FlightCanvas>
       ),textDirection:TextDirection.ltr,maxLines:1,
     )..layout();
     if (custom != null && placement != 'scroll') {
-      _model.pin((painter:painter,event:event),placement == 'bottom',
+      _model.pin((painter:makePainter(),event:event),placement == 'bottom',
           Duration(milliseconds:custom['danmakuFixedDurationMs'] as int));
     } else {
-      _model.enqueue((painter:painter,event:event),
+      if (pin) {
+        final side = _model.availableSide(_top,_bottom);
+        if (side != null) _model.pin((painter:makePainter(),event:event),side,Duration(seconds:_fixedSeconds));
+      }
+      if (_scroll) {
+        _model.enqueue((painter:makePainter(),event:event),
           (custom?['danmakuSpeed'] as num?)?.toDouble() ?? widget.speed,widget.size);
+      }
     }
     if (!ticker.isActive) _sync();
   }
@@ -164,6 +175,12 @@ class _FlightModel extends ChangeNotifier {
   final lanes = Lanes<_PaintedMessage>(limit:64,onRetired:(entry) => entry.painter.dispose());
   final _fixed = <bool,(_PaintedMessage,Duration)>{};
   bool get busy => lanes.busy || _fixed.isNotEmpty;
+  bool? availableSide(bool upper,bool lower) {
+    if (upper && !_fixed.containsKey(false)) return false;
+    if (lower && !_fixed.containsKey(true)) return true;
+    return null;
+  }
+
   void pin(_PaintedMessage entry,bool bottom,Duration duration) {
     _fixed.remove(bottom)?.$1.painter.dispose();
     _fixed[bottom] = (entry,lanes.now + duration);

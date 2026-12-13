@@ -259,6 +259,7 @@ class BiliChat implements LiveChat {
       );
     } else if (data is Json) {
       if (cmd == 'SUPER_CHAT_MESSAGE') {
+        final ends = int.tryParse(str(data['end_time']));
         yield ChatEvent(
           ChatKind.highlight,
           str(data['message']),
@@ -266,6 +267,8 @@ class BiliChat implements LiveChat {
           author: nickname(data['user_info']),
           senderId:str(data['uid']),
           amount: int.tryParse(str(data['price'])) ?? 0,
+          expiresAt:ends == null || ends <= 0 || ends > 4102444800 ? null :
+              DateTime.fromMillisecondsSinceEpoch(ends * 1000),
         );
       }
       if (cmd == 'SUPER_CHAT_MESSAGE_DELETE' && data['ids'] is List) {
