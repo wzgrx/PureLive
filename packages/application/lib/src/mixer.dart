@@ -8,7 +8,8 @@ import '../astra_application.dart' show Catalog, Changed, WatchSession;
 /// Keep sessions by identity, not by screen coordinates. A view may move
 /// between slots and swap audio focus without restarting live playback.
 final class Mixer {
-  Mixer(this.catalog, this.library, this.create, this.changed, {this.software,this.maximum=4});
+  Mixer(this.catalog, this.library, this.create, this.changed, {this.software,this.maximum=4,this.retireDecoder});
+  final void Function(Future<void>)? retireDecoder;
   final int maximum;
   final Catalog catalog;
   final Library library;
@@ -56,7 +57,7 @@ final class Mixer {
           () {
             if (!_closed && _playing.containsKey(id)) changed();
           },
-          software: software,
+          software: software,retireDecoder:retireDecoder,
           initialVolume: () => _volumes[id] ?? 0,
           initialTrim: () => RoomAudio(library).trim(entry.value.id),
         );

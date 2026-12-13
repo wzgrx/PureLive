@@ -234,6 +234,7 @@ class _ClientState extends State<PureClient> {
   void _loadInterface() {
     final previous=tv;
     tv=s.televisionLayout;
+    if (previous!=tv) background=s.wallpapers.current();
     if (tv) {
       final plan=_tvPlan=_TvRailPlan(store);
       if (!previous || !plan.shown.any((e)=>e.page && e.id==tab)) tab=plan.home;
@@ -574,14 +575,14 @@ class _ClientState extends State<PureClient> {
       });
   }
 
-  bool pushing = false;
+  bool pushing = false, _openingWall=false;
   bool _syncingSources=false;
   Future<void> open(Room room,{Iterable<Room>? origin}) async {
     if (pushing || !mounted) return;
     final source=List<Room>.unmodifiable(origin??const <Room>[]);
     pushing = true;
     try {
-      await navigator.currentState!.push(
+      await _handoff(s).present(navigator.currentState!,
         MaterialPageRoute<void>(
           builder: (_) => _PlayerKeys(s.desktop,_RoomScreen(s,room,origin:source,
               refreshFollows:refresh,key:playback)),
@@ -626,9 +627,11 @@ class _ClientState extends State<PureClient> {
     }
     if (i == 7) {
       if (!_allowWall) return;
-      navigator.currentState!.push(
+      if (_openingWall || pushing) return;
+      _openingWall=true;
+      unawaited(_handoff(s).present(navigator.currentState!,
         MaterialPageRoute<void>(builder: (_) => _PlayerKeys(s.desktop,_Wall(s))),
-      );
+      ).whenComplete(()=>_openingWall=false));
       return;
     }
     if (i == 4) {
@@ -1311,9 +1314,10 @@ class _ClientState extends State<PureClient> {
         final media=MediaQuery.of(ctx);
         return MediaQuery(data:media.copyWith(textScaler:reading==1?media.textScaler:
             _ReadingScale(media.textScaler,reading)),
-            child:Listener(onPointerDown:_mouseBack,child:AstraTvEffects(
+            child:AstraActivityStyle(AstraActivityStyle.resolve(store.preference('loadingStyle')),
+              child:Listener(onPointerDown:_mouseBack,child:AstraTvEffects(
               zoom:tv && store.preference('tvFocusZoom')!=false,
-              child:_TvAppearance(s,background,tv && s.television,child!))));
+              child:_TvAppearance(s,background,tv && s.television,child!)))));
       },
       home: Builder(
         builder: (ctx) => PopScope(

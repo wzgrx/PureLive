@@ -182,7 +182,7 @@ class _WallState extends State<_Wall> {
       updateScreen();
       _observe();
     }
-  }, software: s.software,maximum:_limit);
+  }, software: s.software,maximum:_limit,retireDecoder:_handoff(s).retire);
   void updateScreen() => s.window.active(
     this,
     on: visible.any((id) => mixer[id]?.stage == Stage.playing),
@@ -810,7 +810,7 @@ class _WallState extends State<_Wall> {
             const Center(
               child: SizedBox.square(
                 dimension: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: AstraActivity(size:20,color:Colors.white),
               ),
             ),
           if (brightness < 1)

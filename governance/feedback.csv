@@ -119,7 +119,7 @@
 119,https://github.com/wzgrx/PureLive/pull/119,合入,Fix stalled player lifecycles and Windows startup layout for 5.4.25,综合改动,0,0,0,0,2026-10-31T01:22:14Z,WatchSession 限制未退实例与交接等待，MpvDecoder 迟到加载保持静音，Windows ready 确认子窗口尺寸后才提交首屏。待实测
 120,https://github.com/wzgrx/PureLive/pull/120,合入,Publish verified 5.4.25 update feeds and native evidence,版本发布与文档,0,0,0,0,2026-10-31T01:22:24Z,历史资料
 121,https://github.com/wzgrx/PureLive/pull/121,合入,[Z02.5] Merge retired diagnostic history and finish branch cleanup,版本发布与文档,0,0,0,0,2026-10-31T01:42:29Z,历史资料
-122,https://github.com/wzgrx/PureLive/pull/122,合入,[V03.9] Integrate reviewed draft designs and TV resource handoff in 5.4.26,综合改动,0,0,0,0,2026-10-31T05:19:57Z,原生最大化、恢复、焦点回到桌面时清除最小化状态；关注分区和首选平台使用平台图标。电视壁纸交接、滚动条与 WebDAV 入口待复核实测
+122,https://github.com/wzgrx/PureLive/pull/122,合入,[V03.9] Integrate reviewed draft designs and TV resource handoff in 5.4.26,综合改动,0,0,0,0,2026-10-31T05:19:57Z,电视壁纸和前台输出由 _WallpaperHandoff 交接，关闭完成前保留资源占用状态，超时禁用后续动态壁纸。桌面最大化和聚焦、滚动条、关注分区标志已接。WebDAV 电视键盘、实际资源释放待复验
 123,https://github.com/wzgrx/PureLive/issues/123,closed,[需求] 独立直播间，希望增加静音快捷键。多画面模式，希望增加全屏和沉浸模式快捷键。,桌面交互,1,0,0,0,2026-10-31T08:54:22Z,Room M 静音，Wall M 静音、F/F11 全屏、I 沉浸、Esc 返回，编辑、组合键与弹层隔离。桌面键盘待验
 124,https://github.com/wzgrx/PureLive/pull/124,合入,[Y01.37] Publish verified 5.4.26 feeds and migration evidence,版本发布与文档,0,0,0,0,2026-10-31T05:20:09Z,历史资料
 125,https://github.com/wzgrx/PureLive/issues/125,closed,[平台] 快手平台打不开,直播平台,1,0,0,0,2026-10-31T08:54:24Z,直播推荐与单间读取路径分离，独立房间访客兼容待验
@@ -141,7 +141,7 @@
 141,https://github.com/wzgrx/PureLive/issues/141,closed,[问题] TV端，关注界面，焦点无法进入“搜索直播”按钮,TV 焦点与返回,2,0,0,0,2026-11-02T01:27:06Z,无关注时各状态页按下聚焦搜索直播，待遥控器复核
 142,https://github.com/wzgrx/PureLive/issues/142,closed,[问题] TV端，观看记录、网络电视菜单，焦点框有问题,TV 焦点与返回,2,0,0,0,2026-11-02T01:27:09Z,电视新增独立网络电视入口，历史及频道共用固定三层方向键，首项、筛选、网格、左返回菜单。待 Sony/遥控器实测
 143,https://github.com/wzgrx/PureLive/issues/143,closed,[需求] 加个自定义背景呗,壁纸与过渡,2,0,0,0,2026-11-02T01:27:13Z,跨端 BackgroundPage 预览并应用纯色、渐变、静图、视频、网络原图与手机临时传图。客户端入口及生命周期待验
-144,https://github.com/wzgrx/PureLive/pull/144,合入,5.6.0：统一修复 TV 导航，交付背景、虎牙回放、独立 HUD 和线路信息,综合改动,0,0,0,0,2026-11-02T01:24:26Z,待对照
+144,https://github.com/wzgrx/PureLive/pull/144,合入,5.6.0：统一修复 TV 导航，交付背景、虎牙回放、独立 HUD 和线路信息,综合改动,0,0,0,0,2026-11-02T01:24:26Z,电视菜单与焦点、独立背景、虎牙回放和画质/线路、HUD 已接入。跨层遥控返回、手机与大屏背景并存、虎牙分段播放和弱网待集中复验
 145,https://github.com/wzgrx/PureLive/issues/145,closed,[问题] 斗鱼SC重复,醒目留言,2,0,0,0,2026-11-02T05:17:50Z,斗鱼 comm_chatmsg 和 voice_trlt 以房间和平台事件号去重，无编号不合并，待实测
 146,https://github.com/wzgrx/PureLive/issues/146,closed,[问题] 虎牙弹幕没有粉丝牌,弹幕表现,1,0,0,0,2026-11-02T01:27:15Z,HuyaChat 仅取 10400 装饰，牌名及正等级分开入模，坏装饰跳过。待实播
 147,https://github.com/wzgrx/PureLive/issues/147,closed,[问题] bilibili 弹幕粉丝牌颜色不变,弹幕表现,1,0,0,0,2026-11-02T01:27:18Z,BiliChat 富资料、旧数组同牌同级回补颜色，支持起止色和边框。列表明暗主题待验

@@ -84,22 +84,23 @@ extension _Appearance on _ClientState {
       onTap:()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>_FontManager(
         s.fonts,overlay,(){if (mounted) setState((){});}))));
   }
-  Future<void> _pickTheme(BuildContext ctx) async {
+  Future<void> _pickTheme(BuildContext ctx,{bool loading=false}) async {
     const list=[0xff2e6fe0,0xff7456d1,0xff9a3b9c,0xffbc4352,0xffb85d24,0xff007b68,0xff456c35,0xff456582];
     final chosen=await showDialog<int>(context:ctx,builder:(dialog)=>AlertDialog(
-      scrollable:true,title:const Text('主题色'),content:Wrap(spacing:10,runSpacing:10,children:[
+      scrollable:true,title:Text(loading?'加载颜色':'主题色'),content:Wrap(spacing:10,runSpacing:10,children:[
         for(final n in list) IconButton(
           tooltip:'#'+n.toRadixString(16).substring(2).toUpperCase(),
           onPressed:()=>Navigator.pop(dialog,n),
           icon:Icon(Icons.circle,color:Color(n),size:36)),
       ]),actions:[
         TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('取消')),
+        if (loading) TextButton(onPressed:()=>Navigator.pop(dialog,-1),child:const Text('跟随主题')),
         TextButton(onPressed:()=>Navigator.pop(dialog,0),child:const Text('自定义色值')),
       ]));
     if (chosen==null || !ctx.mounted || !mounted) return;
     int value=chosen;
     if (value==0) {
-      final raw=await ask(ctx,'自定义主题色','例如 #2E6FE0');
+      final raw=await ask(ctx,loading?'自定义加载颜色':'自定义主题色','例如 #2E6FE0');
       if (raw==null || !mounted || !ctx.mounted) return;
       if (!RegExp(r'^#?[0-9a-fA-F]{6}$').hasMatch(raw)) {
         notice(ctx,'请输入六位十六进制色值');
@@ -108,6 +109,11 @@ extension _Appearance on _ClientState {
       value=0xff000000|int.parse(raw.replaceFirst('#',''),radix:16);
     }
     setState((){
+      if (loading) {
+        store.setPreference('loadingStyleColorSwitch',value<0?'':value.toRadixString(16).toUpperCase());
+        return;
+      }
+      store.setPreference('themeColorMigration',1);
       store.setPreference('enableDynamicTheme',false);
       store.setPreference('themeColorSwitch',value.toRadixString(16).toUpperCase());
     });
@@ -125,6 +131,13 @@ extension _Appearance on _ClientState {
 
   List<Widget> _appearanceControls(BuildContext ctx)=>[
     _switch('showSplashPage','显示启动画面',Icons.waving_hand_outlined,initial:true),
+    ListTile(leading:const AstraActivity(size:22),title:const Text('加载样式'),
+      subtitle:Text(AstraActivityStyle.labels[AstraActivityStyle.resolve(store.preference('loadingStyle'))]!),
+      onTap:() async { if (await _activityPicker(ctx,s) && mounted) setState((){}); }),
+    ListTile(leading:Icon(Icons.palette_outlined,color:Theme.of(ctx).progressIndicatorTheme.color),
+      title:const Text('加载颜色'),
+      subtitle:Text((store.preference('loadingStyleColorSwitch')??'')==''?'跟随主题':'自定义颜色'),
+      onTap:()=>_pickTheme(ctx,loading:true)),
     ListTile(leading:const Icon(Icons.brightness_medium_outlined),title:const Text('主题模式'),
       subtitle:Text(_modes[_themeChoice(store)]!),trailing:const Icon(Icons.chevron_right),
       onTap:() async {
@@ -258,4 +271,26 @@ class _FontManagerState extends State<_FontManager> {
           ])),
       ]))));
   }
+}
+
+Future<bool> _activityPicker(BuildContext context,Services s) async {
+  final current=AstraActivityStyle.resolve(s.library.preference('loadingStyle'));
+  final value=await showDialog<String>(context:context,builder:(ctx)=>Dialog(
+    backgroundColor:s.televisionLayout?_tvPanel:null,
+    child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:420,maxHeight:532),
+      child:SingleChildScrollView(padding:const EdgeInsets.all(8),child:Column(mainAxisSize:MainAxisSize.min,children:[
+        for(final pair in AstraActivityStyle.labels.entries)
+          if (s.televisionLayout)
+            _TvRow(pair.value,()=>Navigator.pop(ctx,pair.key),
+              leading:AstraActivity(style:pair.key,size:24,color:_tvInk),
+              selected:pair.key==current,autofocus:pair.key==current)
+          else
+            ListTile(leading:AstraActivity(style:pair.key,size:24),
+              title:Text(pair.value),selected:pair.key==current,
+              trailing:pair.key==current?const Icon(Icons.check):null,
+              onTap:()=>Navigator.pop(ctx,pair.key)),
+      ])))));
+  if (value==null || value==current || !context.mounted) return false;
+  s.library.setPreference('loadingStyle',value);
+  return true;
 }

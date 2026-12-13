@@ -213,6 +213,16 @@ extension Transfer on RoomStore {
             ...obj,
             for (final e in obj.values.whereType<Json>()) ...e,
           });
+    final version=int.tryParse(obj['backupVersion']?.toString()??'');
+    if ((version==null || version<4) && preference('themeColorMigration')!=1 &&
+        settings['themeColorSwitch'] is String) {
+      final color=(settings['themeColorSwitch'] as String).trim().toUpperCase()
+          .replaceFirst(RegExp(r'^(?:#|0X)'), '');
+      if (color=='2196F3' || color=='FF2196F3') {
+        settings['themeColorSwitch']='FF2E6FE0';
+        settings['themeColorMigration']=1;
+      }
+    }
     final lists=obj['roomListPreferences'];
     if (lists is Json && lists['version']==1) {
       final dates = lists['followAddedAt'];
@@ -536,6 +546,7 @@ extension Transfer on RoomStore {
       final plan = _preview(
         jsonEncode({
           ...extra,
+          'backupVersion':4,
           'favoriteRooms': rows(
             'SELECT room FROM follows ORDER BY position ASC',
           ),

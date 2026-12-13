@@ -286,7 +286,7 @@ Future<void> main(List<String> args) async {
       manageTv: (context) => host.tv(context, tv),
       transfer: host.transfer,
       transferItem:(context,index)=>host.transfer(context,command:index),
-      wallpapers: _BackgroundStore(host),
+      wallpapers: _BackgroundStore(host,tv),
       receiveText:_phoneInput,
       alerts:alerts,
     );

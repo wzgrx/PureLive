@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'activity.dart';
 
 enum LiveState {
   main,
@@ -264,10 +265,7 @@ class LiveRoomSurface extends StatelessWidget {
                 if (loading)
                   const SizedBox.square(
                     dimension: 25,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
+                    child:AstraActivity(color:Colors.white,size:25),
                   )
                 else
                   const Icon(Icons.wifi_off, color: Colors.white, size: 25),

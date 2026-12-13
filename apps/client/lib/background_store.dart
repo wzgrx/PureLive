@@ -1,7 +1,9 @@
 part of 'main.dart';
 
 final class _BackgroundStore implements WallpaperShelf {
-  _BackgroundStore(this.host);
+  _BackgroundStore(this.host,this.detectedTv);
+  final bool detectedTv;
+  bool get _television=>store.useTelevision(detectedTv);
   final Host host;
   RoomStore get store => host.store;
   static final _saved = RegExp(r'^wall-\d+(?:\.(?:mp4|mkv|webm|mov|m4v))?$');
@@ -17,53 +19,95 @@ final class _BackgroundStore implements WallpaperShelf {
     return WallpaperScene('image',file,image:ResizeImage(
         FileImage(f),width:2048,height:2048,policy:ResizeImagePolicy.fit),source:source);
   }
-  @override
-  WallpaperScene? current() {
-    final legacy = store.preference('wallpaper');
-    String read(String key) => store.preference('tvWallpaper'+key)?.toString() ?? '';
-    double number(String key,double fallback,double max) {
-      final value = double.tryParse(read(key));
-      return value == null || !value.isFinite ? fallback : value.clamp(0.0,max).toDouble();
+  // Earlier Astra previews stored both layouts in the TV keys. Take a
+  // snapshot before the first edit so a switch of layout never moves a file.
+  Map<String,Object?> _personal(WallpaperScene? scene) => {
+    'kind':scene?.kind??'none',
+    'file':scene==null || !_saved.hasMatch(scene.id) ? '' : scene.id,
+    'value':scene?.id??'',
+    'source':scene?.source??'',
+    if (scene!=null) ...{'mask':scene.mask,'blur':scene.blur,'fit':scene.fit.name},
+  };
+
+  WallpaperScene? _readScene(bool television) {
+    final custom=store.preference('customBackground');
+    final own=!television && custom is Map && custom.containsKey('kind');
+    final legacy=own?null:store.preference('wallpaper');
+    String read(String key) {
+      final field=key[0].toLowerCase()+key.substring(1);
+      final result=own ? (custom as Map)[field] : store.preference('tvWallpaper'+key);
+      return result?.toString().trim()??'';
     }
-    var kind = read('Kind'),id = read('Value');
-    if (kind.isEmpty && legacy is String) { kind='image'; id=legacy; }
+    double number(String key,double fallback,double max) {
+      final value=double.tryParse(read(key));
+      return value==null || !value.isFinite?fallback:value.clamp(0.0,max).toDouble();
+    }
+    var kind=read('Kind'),id=read('Value');
+    if (kind.isEmpty && legacy is String) { kind='image';id=legacy; }
     WallpaperScene scene;
     if (kind=='image' || kind=='video') {
-      if (!_saved.hasMatch(id) || !_local(id).existsSync()) return null;
-      scene = _asset(id,read('Source'));
-    } else if (kind=='gradient' || kind=='color') {
-      scene = WallpaperScene(kind,id);
+      if (own && id.isEmpty) id=read('File');
+      if (!_saved.hasMatch(id) || (kind=='video')!=id.contains('.')) return null;
+      final file=_local(id);
+      if (FileSystemEntity.typeSync(file.path,followLinks:false)!=FileSystemEntityType.file) return null;
+      scene=_asset(id,read('Source'));
+    } else if (kind=='color' || kind=='gradient') {
+      if (own && kind=='color' && id.isEmpty) {
+        final rgb=int.tryParse(read('Color'));
+        if (rgb!=null && rgb>=0 && rgb<=0xffffffff) id=rgb.toRadixString(16);
+      }
+      if (id.startsWith('#')) id=id.substring(1);
+      if (id.isEmpty || id.length>80) return null;
+      scene=WallpaperScene(kind,id);
     } else {
       return null;
     }
-    final fit = read('Fit');
-    return scene.display(fit:BoxFit.values.where((e)=>e.name==fit).firstOrNull ?? BoxFit.cover,
-        mask:number('Mask',legacy == id ? .73:.35,1),blur:number('Blur',0,48));
+    final fit=read('Fit');
+    return scene.display(fit:BoxFit.values.where((e)=>e.name==fit).firstOrNull??BoxFit.cover,
+        mask:number('Mask',own ? .7 : legacy==id ? .73 : .35,1),blur:number('Blur',0,48));
   }
+  @override
+  WallpaperScene? current()=>_readScene(_television);
 
   @override
   Future<void> commit(WallpaperScene? scene) async {
-    final old = current();
-    host.store.setPreferences({
-      'wallpaper':null,
-      'tvWallpaperKind':scene?.kind ?? 'none',
-      'tvWallpaperValue':scene?.id ?? '',
-      'tvWallpaperSource':scene?.source ?? '',
-      if (scene!=null) ...{
-        'tvWallpaperFit':scene.fit.name,'tvWallpaperBlur':scene.blur,'tvWallpaperMask':scene.mask,
-      },
+    final tv=_television;
+    final old=_readScene(tv);
+    final custom=store.preference('customBackground');
+    store.setPreferences({
+      if (tv) ...{
+        if (custom is! Map || !custom.containsKey('kind')) 'customBackground':_personal(old),
+        'wallpaper':null,
+        'tvWallpaperKind':scene?.kind??'none',
+        'tvWallpaperValue':scene?.id??'',
+        'tvWallpaperSource':scene?.source??'',
+        if (scene!=null) ...{
+          'tvWallpaperFit':scene.fit.name,'tvWallpaperBlur':scene.blur,'tvWallpaperMask':scene.mask,
+        },
+      } else 'customBackground':_personal(scene),
     });
-    if (old?.id != scene?.id) unawaited(discard(old));
+    if (old?.id!=scene?.id) unawaited(discard(old));
+  }
+
+  bool _used(String id) {
+    final custom=store.preference('customBackground');
+    return (custom is Map && (custom['file']==id || custom['value']==id)) ||
+        id==store.preference('tvWallpaperValue') || id==store.preference('wallpaper');
   }
 
   @override
   Future<void> discard(WallpaperScene? scene) async {
-    if (scene==null || !_saved.hasMatch(scene.id) ||
-        scene.id == store.preference('tvWallpaperValue') || scene.id == store.preference('wallpaper')) return;
+    if (scene==null || !_saved.hasMatch(scene.id) || _used(scene.id)) return;
     try {
       await scene.image?.evict();
-      await _local(scene.id).delete();
-    } catch (_) { /* A platform decoder may still have a read handle. */ }
+      final file=_local(scene.id);
+      for (final delay in const [0,400,1600]) {
+        if (delay>0) await Future<void>.delayed(Duration(milliseconds:delay));
+        if (_used(scene.id) ||
+            FileSystemEntity.typeSync(file.path,followLinks:false)!=FileSystemEntityType.file) return;
+        try { await file.delete();return; } on FileSystemException { /* Waiting for a movie handle. */ }
+      }
+    } catch (_) { /* A rejected file must not affect the current wallpaper. */ }
   }
 
   @override

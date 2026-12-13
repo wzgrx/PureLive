@@ -85,7 +85,7 @@ class RoomPager extends StatelessWidget {
           child:FittedBox(fit:BoxFit.scaleDown,child:Text(pageLabel,maxLines:1)))),
         IconButton(tooltip:page+1>=pages && more?'加载下一页':'下一页',
           onPressed:page+1<pages || more && !busy?()=>onMove(page+1):null,
-          icon:busy && page+1>=pages?const SizedBox.square(dimension:16,child:CircularProgressIndicator(strokeWidth:2)):
+          icon:busy && page+1>=pages?const SizedBox.square(dimension:16,child:AstraActivity(size:16)):
               const Icon(Icons.chevron_right)),
       ],
     ]));

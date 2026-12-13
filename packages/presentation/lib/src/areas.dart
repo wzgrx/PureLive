@@ -363,7 +363,7 @@ class _CategoryState extends State<_Categories> {
   }
 
   Widget _categories(List<_AreaLink> choices) {
-    if (!_favorites && (_loading || _searching) && choices.isEmpty) return const Center(child:CircularProgressIndicator());
+    if (!_favorites && (_loading || _searching) && choices.isEmpty) return const Center(child:AstraActivity());
     if (!_favorites && _error != null && _keyword.isEmpty) return Center(child:TextButton.icon(
       onPressed:_load,icon:const Icon(Icons.refresh),label:Text(_error! + '，点击重试'),
     ));

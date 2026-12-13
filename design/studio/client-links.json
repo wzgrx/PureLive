@@ -3333,5 +3333,75 @@
         "void didUpdateWidget(_Categories old)"
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.custom_background",
+      "ui.settings.background",
+      "ui.settings.background-clear",
+      "ui.settings.background-color",
+      "ui.settings.background-fit",
+      "ui.tv.wallpaper",
+      "ui.tv.wallpaper-preview",
+      "ui.tv.wallpaper-display"
+    ],
+    "note": "手机和桌面使用 customBackground，电视沿用独立字段，原文件不移动，回收应用副本前检查两套引用。待验。",
+    "links": [
+      [
+        "背景读取保存",
+        "apps/client/lib/background_store.dart",
+        "WallpaperScene? _readScene(bool television)"
+      ],
+      [
+        "预览和应用",
+        "packages/presentation/lib/src/backdrops.dart",
+        "class _BackgroundPageState extends State<_BackgroundPage>"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.wallpaper-video",
+      "ui.tv.wallpaper-clear",
+      "ui.tv.wallpaper-send",
+      "ui.tv.wallpaper-solid",
+      "ui.tv.wallpaper-library",
+      "ui.tv.wallpaper-grid",
+      "ui.tv.wallpaper-api"
+    ],
+    "note": "壁纸静音循环，按视图和生命周期释放，单播和多路实质释放后再恢复。低资源电视、循环和网络图库待验。",
+    "links": [
+      [
+        "资源交接",
+        "packages/presentation/lib/src/backdrops.dart",
+        "final class _WallpaperHandoff"
+      ],
+      [
+        "活动壁纸",
+        "packages/presentation/lib/src/backdrops.dart",
+        "class _WallpaperMovieState extends State<_WallpaperMovie>"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.loading_style",
+      "search.loading_color",
+      "setting.splash",
+      "setting.theme_color"
+    ],
+    "note": "八种样式共用原生绘制，加载色可跟随主题，减少动画时使用静态状态。颜色和冷启动待验。",
+    "links": [
+      [
+        "加载样式",
+        "packages/presentation/lib/src/appearance.dart",
+        "Future<bool> _activityPicker(BuildContext context,Services s)"
+      ],
+      [
+        "主题和加载色",
+        "packages/presentation/lib/src/appearance.dart",
+        "Future<void> _pickTheme(BuildContext ctx,{bool loading=false})"
+      ]
+    ]
   }
 ]

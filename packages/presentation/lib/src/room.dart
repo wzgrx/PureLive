@@ -343,7 +343,7 @@ class _Playing extends State<_RoomScreen> {
     software: widget.s.software,
     initialVolume:()=>_effectiveLevel,
     initialTrim:()=>_trim,
-    singleRoom:true,
+    singleRoom:true,retireDecoder:_handoff(widget.s).retire,
   );
   Room get room => session.room ?? widget.initial;
   Timer? _hide;
@@ -1661,7 +1661,7 @@ class _Playing extends State<_RoomScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const CircularProgressIndicator(color: Colors.white),
+                  const AstraActivity(color: Colors.white),
                   if (session.recovery != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),

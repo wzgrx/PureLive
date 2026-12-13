@@ -85,64 +85,159 @@ class _WallpaperMovie extends StatefulWidget {
   State<_WallpaperMovie> createState()=>_WallpaperMovieState();
 }
 
+/// A video background is optional. Keep a single owner through route transitions,
+/// and let a foreground decoder retain its claim until native disposal completes.
+final _scenes=Expando<_WallpaperHandoff>();
+_WallpaperHandoff _handoff(Services s)=>_scenes[s]??=_WallpaperHandoff();
+
+final class _WallpaperHandoff {
+  _WallpaperMovieState? desired,active;
+  int holds=0;
+  bool _disabled=false,_dirty=false;
+  Future<void>? _running;
+  void request(_WallpaperMovieState owner,bool show) {
+    if (show) {
+      desired=owner;
+    } else if (desired==owner) {
+      desired=null;
+    }
+    _sync();
+  }
+
+  _WallpaperMovieState? get _target =>
+      _disabled || holds!=0 || desired?._usable!=true ? null : desired;
+  bool owns(_WallpaperMovieState state)=>state==_target && state==active;
+  Future<void> _sync() {
+    _dirty=true;
+    return _running??=Future<void>.microtask(_drain);
+  }
+
+  Future<void> _drain() async {
+    try {
+      while (_dirty) {
+        _dirty=false;
+        final old=active;
+        if (old!=null && old!=_target) {
+          active=null;
+          try {
+            await old._release();
+          } catch (_) {
+            _disabled=true;
+          }
+        }
+        final next=_target;
+        if (next!=null && active==null) {
+          active=next;
+          try {
+            await next._open();
+          } catch (_) {
+            next._failed();
+          }
+        }
+        if (active!=_target) _dirty=true;
+      }
+    } finally {
+      _running=null;
+    }
+  }
+
+  Future<void> present(NavigatorState navigator,MaterialPageRoute<void> route) async {
+    holds++;
+    try {
+      await _sync().timeout(const Duration(seconds:3),onTimeout:(){
+        // The release still owns its handle. Skip further decorative video
+        // allocations for this process if the native callback never arrives.
+        _disabled=true;
+      });
+      if (!navigator.mounted) return;
+      await navigator.push<void>(route);
+      await route.completed;
+    } finally {
+      holds--;
+      _sync();
+    }
+  }
+
+  void retire(Future<void> actual) {
+    holds++;
+    unawaited(actual.then<void>((_) {},onError:(Object _) {
+      _disabled=true;
+    }).whenComplete(() {
+      holds--;
+      _sync();
+    }));
+  }
+}
+
 class _WallpaperMovieState extends State<_WallpaperMovie> {
   Decoder? _video;
   StreamSubscription<void>? _loop;
   StreamSubscription<Failure>? _failure;
   late final AppLifecycleListener _life;
-  bool _broken = false, _done = false;
-  Future<void> _transition = Future.value();
+  late final _pool=_handoff(widget.s);
+  bool _broken=false,_done=false,_rewinding=false;
+  bool get _usable=>mounted && !_broken && !_done;
   @override
   void initState() {
     super.initState();
-    _life = AppLifecycleListener(onHide:() => _active(false),onPause:() => _active(false),
-        onResume:() => _active(true));
-    _active(true);
+    _life=AppLifecycleListener(onStateChange:_visibility);
+    _visibility(WidgetsBinding.instance.lifecycleState);
   }
 
-  void _active(bool play) {
-    _transition = _transition.then((_) async {
-      if (!play || _done) { await _release(); return; }
-      if (_video != null || _broken) return;
-      final decoder = _video = widget.s.player();
-      setState(() {});
-      _failure = decoder.failures.listen((_) => _failed());
-      await decoder.volume(0);
-      if (_done) return;
-      if (decoder is MediaCompletion && decoder is Timeline) {
-        _loop = (decoder as MediaCompletion).completed.listen((_) async {
-          if (_done || _video != decoder) return;
-          try {
-            await (decoder as Timeline).seek(Duration.zero);
-            if (!_done && _video==decoder) await decoder.pause(false);
-          } catch (_) { _failed(); }
-        });
-      }
-      await decoder.open(Line(widget.uri)).timeout(const Duration(seconds:8));
-    }).catchError((Object _) => _failed());
+  void _visibility(AppLifecycleState? state) {
+    _pool.request(this,state==null || state==AppLifecycleState.resumed || state==AppLifecycleState.inactive);
+  }
+
+  Future<void> _open() async {
+    if (!_pool.owns(this)) return;
+    final decoder=widget.s.player();
+    _video=decoder;
+    setState(() {});
+    _failure=decoder.failures.listen((_) {
+      if (decoder==_video) _failed();
+    });
+    await decoder.volume(0);
+    if (!_pool.owns(this)) return;
+    if (decoder is MediaCompletion && decoder is Timeline) {
+      _loop=(decoder as MediaCompletion).completed.listen((_) async {
+        if (_rewinding || !_pool.owns(this) || _video!=decoder) return;
+        _rewinding=true;
+        try {
+          await (decoder as Timeline).seek(Duration.zero);
+          if (_pool.owns(this) && _video==decoder) await decoder.pause(false);
+        } catch (_) {
+          if (_pool.owns(this) && _video==decoder) _failed();
+        } finally {
+          if (decoder==_video) _rewinding=false;
+        }
+      });
+    }
+    await decoder.open(Line(widget.uri)).timeout(const Duration(seconds:8));
   }
 
   void _failed() {
-    if (_done || _broken) return;
-    setState(() => _broken=true);
-    _active(false);
+    if (!_usable) return;
+    setState(()=>_broken=true);
+    _pool.request(this,false);
   }
 
   Future<void> _release() async {
-    final previous = _video;
-    _video = null;
+    final previous=_video;
+    _video=null;
+    _rewinding=false;
     if (!_done && mounted) setState(() {});
-    await _failure?.cancel();
-    await _loop?.cancel();
-    _failure = null;
-    _loop = null;
+    _failure?.cancel().ignore();
+    _loop?.cancel().ignore();
+    _failure=null;
+    _loop=null;
     await previous?.close();
   }
+
   @override
   void dispose() {
     _done=true;
     _life.dispose();
-    _active(false);
+    _pool.request(this,false);
     super.dispose();
   }
   @override

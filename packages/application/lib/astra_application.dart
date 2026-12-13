@@ -107,6 +107,7 @@ final class WatchSession {
     this.initialVolume,
     this.initialTrim,
     this.singleRoom=false,
+    this.retireDecoder,
     this.firstFrameTimeout = const Duration(seconds: 22),
   }) : clock = clock ?? DateTime.now;
   final Catalog catalog;
@@ -122,6 +123,7 @@ final class WatchSession {
     return commands.apply(initialVolume!(),previewTrim??initialTrim?.call()??0);
   }
   final bool singleRoom;
+  final void Function(Future<void> actual)? retireDecoder;
   late final choices=PlaybackChoices(store);
 
   String? _saveChoice(ChoiceTicket? ticket,StreamInfo data,int index) {
@@ -333,7 +335,9 @@ final class WatchSession {
     if (sub != null) Future<void>.sync(sub.cancel).ignore();
     if (old == null) return _closing;
     _retiring++;
-    final retired = Future<void>.sync(old.close).then<void>((_) {}, onError:(Object _) {
+    final actual=Future<void>.sync(old.close);
+    retireDecoder?.call(actual);
+    final retired = actual.then<void>((_) {}, onError:(Object _) {
       // Failure belongs to the old output, never replace the next room's status.
       if (!_disposed) {
         try { store.recordEvent(SystemEvent.decoder); } catch (_) {}

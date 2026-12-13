@@ -54,7 +54,7 @@ class _RoomList extends StatelessWidget {
             if (index == rooms.length)
               return Center(
                 child: busy
-                    ? const CircularProgressIndicator()
+                    ? const AstraActivity()
                     : TextButton(onPressed: next, child: const Text('加载更多')),
               );
             final r = rooms[index];
@@ -542,7 +542,7 @@ class _BrowserState extends State<_Browser> {
                 )
               : Center(
                   child: busy
-                      ? const CircularProgressIndicator()
+                      ? const AstraActivity()
                       : Text(
                           error != null
                               ? ''

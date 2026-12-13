@@ -26,3 +26,5 @@ export 'src/television.dart';
 export 'src/shelves.dart';
 export 'src/tools.dart';
 export 'src/theater.dart';
+
+export 'src/activity.dart';

@@ -300,6 +300,8 @@ class _TvSettingsState extends State<_TvSettings> {
               'themeMode',_themeChoice(store)),value:_modes[_themeChoice(store)]),
           toggle('pureBlackTheme','深色模式使用纯黑背景',false),
           toggle('showSplashPage','显示启动画面',true),
+          _TvRow('加载样式',() async { if (await _activityPicker(context,s)) changed(); },
+            value:AstraActivityStyle.labels[AstraActivityStyle.resolve(store.preference('loadingStyle'))]),
           toggle('tvFocusZoom','聚焦时放大',true),
           toggle('tvMenuAlwaysExpanded','侧栏始终展开',false),
           toggle('enableMultiView','显示多画面入口',true),

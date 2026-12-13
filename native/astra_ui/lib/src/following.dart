@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'activity.dart';
 import 'package:flutter/services.dart';
 import 'home.dart' show AstraHomeHeader, AstraFocusScale;
 part 'room_card.dart';

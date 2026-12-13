@@ -420,7 +420,7 @@ class _ArchivesState extends State<_Archives> {
                             label: const Text('选择主播查看回放'),
                           )
                         : busy
-                        ? const CircularProgressIndicator()
+                        ? const AstraActivity()
                         : error != null
                         ? TextButton(
                             onPressed: () => load(),

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'activity.dart';
 import 'package:flutter/services.dart';
 
 enum PeerRole { sync, remote }
@@ -826,7 +827,7 @@ class _IncomingMirrorState extends State<IncomingMirror> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        CircularProgressIndicator(),
+                        AstraActivity(),
                         SizedBox(height: 14),
                         Text(
                           '正在连接镜像画面…',
