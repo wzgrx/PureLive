@@ -247,3 +247,66 @@ extension _FollowTools on _ClientState {
     }
   }
 }
+
+extension _QuickSourceFilter on _ClientState {
+  Future<String?> _favoritePlatforms(String? current,Map<String,int> counts) async {
+    final host=navigator.currentState?.overlay?.context;
+    if (host==null || !host.mounted) return null;
+    var hide=store.preference('hideEmptyFavoritePlatforms')==true;
+    final order=store.preference('hotAreasList');
+    final rank=(order is List?order:preferenceRules['hotAreasList']!.fallback as List).whereType<String>().toList();
+    final sites={for(final item in s.catalog.all) item.title:item};
+    int score(String label) {
+      final n=rank.indexOf(sites[label]?.id??'');
+      return n<0?rank.length:n;
+    }
+    final labels=counts.keys.toList()..sort((a,b)=>score(a).compareTo(score(b)));
+    final total=counts.values.fold<int>(0,(n,c)=>n+c);
+    return showDialog<String>(context:host,builder:(dialog)=>StatefulBuilder(builder:(ctx,update){
+      final shown=['',for(final label in labels) if(!hide || counts[label]!>0 || current==label) label];
+      final palette=Theme.of(ctx).colorScheme;
+      return Dialog(backgroundColor:tv?const Color(0xff121824):palette.surface,
+        insetPadding:const EdgeInsets.all(18),child:ConstrainedBox(
+          constraints:BoxConstraints(maxWidth:tv?880:560,maxHeight:620),
+          child:Padding(padding:const EdgeInsets.all(16),child:Column(
+            mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              Text('快捷筛选平台',style:TextStyle(fontSize:20,color:tv?_tvInk:palette.onSurface,
+                  fontWeight:FontWeight.w700)),
+              const SizedBox(height:8),
+              _systemLine(tv,'隐藏当前分类为空的平台',(){
+                store.setPreference('hideEmptyFavoritePlatforms',!hide);
+                update(()=>hide=!hide);
+                if (mounted) setState((){});
+              },toggle:hide),
+              Flexible(child:LayoutBuilder(builder:(context,bounds){
+                final scale=MediaQuery.textScalerOf(context).scale(16)/16;
+                final columns=(bounds.maxWidth/((tv?245:195)*scale)).floor().clamp(1,3);
+                return GridView.builder(shrinkWrap:true,itemCount:shown.length,
+                    gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount:columns,mainAxisExtent:math.max(tv?76.0:60.0,44*scale+28),
+                      crossAxisSpacing:6,mainAxisSpacing:5),
+                    itemBuilder:(_,i){
+                      final key=shown[i];
+                      final selected=key==(current??'');
+                      final name=key.isEmpty?'全部平台':key;
+                      final count=key.isEmpty?total:counts[key]!;
+                      final item=sites[key];
+                      final badge=item==null?Icon(Icons.apps,size:20,color:tv?_tvInk:null):_SiteBadge(item);
+                      if (tv) return _TvRow(name+' · $count',()=>Navigator.pop(ctx,key),
+                        autofocus:i==0,selected:selected,leading:badge);
+                      return Material(color:selected?palette.secondaryContainer:palette.surfaceContainerLow,
+                        clipBehavior:Clip.antiAlias,borderRadius:BorderRadius.circular(14),child:InkWell(
+                          onTap:()=>Navigator.pop(ctx,key),child:Padding(padding:const EdgeInsets.all(10),
+                            child:Row(children:[badge,const SizedBox(width:8),
+                              Expanded(child:Text(name,maxLines:2,overflow:TextOverflow.ellipsis)),
+                              if(selected) Icon(Icons.check,size:16,color:palette.primary),
+                              const SizedBox(width:6),Text(count.toString()),
+                            ]))));
+                    });
+              })),
+              if (!tv) Align(alignment:Alignment.centerRight,child:TextButton(
+                  onPressed:()=>Navigator.pop(ctx),child:const Text('返回'))),
+            ]))));
+    }));
+  }
+}

@@ -1749,5 +1749,30 @@
         "class FollowWork"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.home.platforms",
+      "ui.tv.platforms",
+      "route.Favorite"
+    ],
+    "note": "关注页按当前分类计数，隐藏空平台时保留全部与当前选项。Remix 有适配图标时用字体，其他平台用图形或简称。未打包仅供本地对照的标识。",
+    "links": [
+      [
+        "快捷筛选",
+        "packages/presentation/lib/src/follow_tools.dart",
+        "Future<String?> _favoritePlatforms("
+      ],
+      [
+        "平台标记",
+        "packages/presentation/lib/src/areas.dart",
+        "class _SiteBadge"
+      ],
+      [
+        "关注入口",
+        "packages/presentation/lib/astra_presentation.dart",
+        "pickSite:_favoritePlatforms"
+      ]
+    ]
   }
 ]

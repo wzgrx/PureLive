@@ -32,9 +32,14 @@ dev_dependencies:
     sdk: flutter
 flutter:
   uses-material-design: true
+  fonts:
+    - family: AstraSites
+      fonts:
+        - asset: assets/icons/remix.ttf
   assets:
     - assets/guest/xhs.js
     - assets/guest/room_text.js
     - assets/remote.html
+    - assets/icons/remix-LICENSE.txt
     - macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_64.png
 resolution: workspace

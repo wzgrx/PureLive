@@ -41,6 +41,7 @@ extension Transfer on RoomStore {
     'videoFitIndex',
     'page_size_options_raw',
     'showElapsed',
+    'hideEmptyFavoritePlatforms',
     'scrollHost',
     'useDark',
     'autoRecover',
@@ -210,6 +211,13 @@ extension Transfer on RoomStore {
             ...obj,
             for (final e in obj.values.whereType<Json>()) ...e,
           });
+    final lists=obj['roomListPreferences'];
+    if (!only && obj['settingsIncluded']!=false && lists is Json && lists['version']==1) {
+      final prefs=lists['preferences'];
+      if (prefs is Json && prefs['hideEmptyFavoritePlatforms'] is bool) {
+        settings['hideEmptyFavoritePlatforms']=prefs['hideEmptyFavoritePlatforms'];
+      }
+    }
     final favorite = obj['favorite'] is Json ? obj['favorite'] as Json : obj;
     final areas = favorite['favoriteAreas'];
     if (areas is List) {
@@ -659,6 +667,10 @@ extension Transfer on RoomStore {
       'backupVersion': 4,
       'sensitiveDataIncluded': false,
       'settingsIncluded': true,
+      'roomListPreferences': {
+        'version':1,
+        'preferences':{'hideEmptyFavoritePlatforms':preference('hideEmptyFavoritePlatforms')==true},
+      },
       'favorite': {
         ...?sections['favorite'],
         'favoriteRooms': favorites.where(_portable).map(_ref).toList(),

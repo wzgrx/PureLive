@@ -79,18 +79,47 @@ class _SiteBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (color,mark) = switch (source.id) {
-      'bilibili' => (0xffd33b76,'哔'), 'douyu' => (0xffd94c11,'鱼'),
-      'huya' => (0xffbd5c00,'虎'), 'douyin' => (0xff131419,'♪'),
-      'kuaishou' => (0xffce3911,'快'), 'xiaohongshu' => (0xffd81739,'红'),
-      'twitch' => (0xff7239da,'T'), 'looklive' => (0xffbe164e,'L'),
-      'youtube' => (0xffd41721,'▶'), 'iptv' => (0xff0a7394,'TV'),
-      _ => (0xff4d5684,source.title.characters.take(1).toString()),
+      'bilibili'=>(0xffe74b86,'哔'), 'douyu'=>(0xffed561a,'鱼'),
+      'huya'=>(0xffe78004,'虎'), 'douyin'||'tiktok'=>(0xff131419,'♪'),
+      'kuaishou'=>(0xfff05219,'快'), 'xiaohongshu'=>(0xffe71838,'小红书'),
+      'twitch'=>(0xff7840dd,'T'), 'looklive'=>(0xffcc2246,'L'),
+      'youtube'=>(0xffd41721,'▶'), 'iptv'=>(0xff0a7394,'TV'),
+      'soop'=>(0xff117bf5,'S'), 'cc'=>(0xffd43b29,'CC'),
+      'yy'=>(0xffe7a707,'YY'), 'acfun'=>(0xffdf3549,'Ac'),
+      'picarto'=>(0xff147666,'P'), 'twitcasting'=>(0xff087ebf,'TC'),
+      'missevan'=>(0xffea365e,'M'), 'inke'=>(0xff167da0,'映'),
+      'kilakila'=>(0xff826ecc,'K'), 'niconico'=>(0xff29292b,'N'),
+      'weibo'=>(0xffcf251b,'微'), 'showroom'=>(0xff185872,'SR'),
+      'chzzk'=>(0xff006857,'CH'), 'kick'=>(0xff186e15,'K'),
+      'liveme'=>(0xff9036bb,'LM'), 'bigo'=>(0xff008b93,'B'),
+      'pandalive'=>(0xff45476d,'P'), 'fc2live'=>(0xffb13729,'FC2'),
+      'steambroadcast'=>(0xff164775,'S'), 'jdlive'=>(0xffcc001d,'京'),
+      'kugoulive'=>(0xff0077c3,'K'), 'baidulive'=>(0xff284ddd,'度'),
+      'sixroom'=>(0xffd04c33,'6'), '17live'=>(0xff252738,'17'),
+      _=>(0xff4d5684,source.title.characters.take(1).toString()),
     };
+    const glyphs={
+      'bilibili':IconData(0xeabf,fontFamily:'AstraSites'),
+      'twitch':IconData(0xf238,fontFamily:'AstraSites'),
+      'youtube':IconData(0xf2d4,fontFamily:'AstraSites'),
+      'tiktok':IconData(0xf372,fontFamily:'AstraSites'),
+      'douyin':IconData(0xf372,fontFamily:'AstraSites'),
+      'kick':IconData(0xf395,fontFamily:'AstraSites'),
+      'steambroadcast':IconData(0xf190,fontFamily:'AstraSites'),
+      'weibo':IconData(0xf2b9,fontFamily:'AstraSites'),
+      'looklive':IconData(0xef8a,fontFamily:'AstraSites'),
+      'iptv':Icons.live_tv,
+      'kuaishou':Icons.movie_creation_outlined,
+      'niconico':Icons.tv,
+      'kugoulive':Icons.music_note,
+    };
+    final glyph=glyphs[source.id];
     return ExcludeSemantics(child:Container(
-      width:18,height:18,alignment:Alignment.center,
+      width:20,height:20,alignment:Alignment.center,
       decoration:BoxDecoration(color:Color(color),borderRadius:BorderRadius.circular(5)),
-      child:Text(mark,style:const TextStyle(fontSize:10,color:Colors.white,fontWeight:FontWeight.w700),
-          textScaler:TextScaler.noScaling),
+      child:glyph==null?Padding(padding:const EdgeInsets.all(2),child:FittedBox(
+        child:Text(mark,style:const TextStyle(fontSize:13,color:Colors.white,fontWeight:FontWeight.w700),
+          textScaler:TextScaler.noScaling))):Icon(glyph,size:16,color:Colors.white),
     ));
   }
 }

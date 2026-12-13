@@ -62,6 +62,9 @@ class FollowingView extends StatefulWidget {
     this.exitFilter,
     this.targetWidth,
     this.cardOptions,
+    this.siteBadge,
+    this.pickSite,
+    this.hideEmpty=false,
     this.onMenu,
     this.onRoomMenu,
     this.dockedPlayer,
@@ -89,6 +92,9 @@ class FollowingView extends StatefulWidget {
   final Set<String>? groupKeys;
   final VoidCallback? exitFilter,cardOptions;
   final double? targetWidth;
+  final bool hideEmpty;
+  final Widget? Function(String platform)? siteBadge;
+  final Future<String?> Function(String? current,Map<String,int> counts)? pickSite;
   final Future<bool> Function(Set<String>)? onUnfollow;
   final ValueChanged<bool>? onBulkChanged;
   final FollowPhase phase;
@@ -287,6 +293,22 @@ class FollowingViewState extends State<FollowingView> {
     }
   }
 
+  Map<String,int> get counts {
+    final result=<String,int>{};
+    for (final item in widget.rooms) {
+      result.putIfAbsent(item.platform,()=>0);
+      if (item.lane==lane && (widget.groupKeys==null || widget.groupKeys!.contains(item.id))) {
+        result[item.platform]=result[item.platform]!+1;
+      }
+    }
+    return result;
+  }
+
+  Future<void> _selectSite() async {
+    final selection=await widget.pickSite?.call(site,counts);
+    if (mounted && selection!=null) change(filter:true,platform:selection.isEmpty?null:selection);
+  }
+
   Widget header() {
     return Row(
       children: [
@@ -344,6 +366,8 @@ class FollowingViewState extends State<FollowingView> {
             ),
           ),
         ),
+        if (widget.pickSite!=null && widget.rooms.isNotEmpty)
+          IconButton(tooltip:'快捷筛选平台',icon:const Icon(Icons.filter_alt_outlined),onPressed:_selectSite),
         if (widget.cardOptions!=null)
           IconButton(tooltip:'卡片大小',icon:const Icon(Icons.grid_view),onPressed:widget.cardOptions),
         IconButton(
@@ -383,7 +407,9 @@ class FollowingViewState extends State<FollowingView> {
           ),
         ],
       );
-    final sources = widget.rooms.map((e) => e.platform).toSet().toList();
+    final amounts=counts;
+    final sources=[for (final pair in amounts.entries)
+      if(!widget.hideEmpty || pair.value>0 || pair.key==site) pair.key];
     return Row(
       children: [
         Expanded(
@@ -403,6 +429,7 @@ class FollowingViewState extends State<FollowingView> {
                           focusNode:_filters.putIfAbsent(src,() => FocusNode(debugLabel:src ?? '全部平台')..addListener(() {
                             if (_filters[src]?.hasPrimaryFocus == true) _last=_filters[src];
                           })),
+                          avatar:src==null?null:widget.siteBadge?.call(src),
                           label: Text(
                             src ?? '全部平台',
                             maxLines: 1,
@@ -420,7 +447,7 @@ class FollowingViewState extends State<FollowingView> {
             },
           ),
         ),
-        PopupMenuButton<int>(
+        if(widget.pickSite==null) PopupMenuButton<int>(
           tooltip: '选择关注平台',
           icon: const Icon(Icons.expand_more),
           onSelected: (i) =>

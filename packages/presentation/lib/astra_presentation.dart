@@ -801,6 +801,7 @@ class _ClientState extends State<PureClient> {
         ),
       ],
       _SettingsArea.platforms:[
+        flag('hideEmptyFavoritePlatforms','关注页隐藏当前分类为空的平台',Icons.filter_alt_outlined),
         ListTile(leading:const Icon(Icons.sync),title:const Text('关注分页与刷新'),
           subtitle:const Text('分页方式、自动刷新、触发条件和并发'),
           onTap:()=>_followSettings(ctx)),
@@ -972,6 +973,12 @@ class _ClientState extends State<PureClient> {
           onRefresh: refresh,
           pageSize:_followPageSize(rooms.length),
           tools:_openRefresh,
+          hideEmpty:store.preference('hideEmptyFavoritePlatforms')==true,
+          siteBadge:(label){
+            final site=s.catalog.all.where((item)=>item.title==label).firstOrNull;
+            return site==null?null:_SiteBadge(site);
+          },
+          pickSite:_favoritePlatforms,
           group:_activeView,
           groupKeys:work.views[_activeView]?.resolve(store).map((id)=>id.key).toSet(),
           exitFilter:()=>setState(()=>_activeView=''),

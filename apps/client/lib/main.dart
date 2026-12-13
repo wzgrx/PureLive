@@ -22,6 +22,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show LicenseRegistry,LicenseEntryWithLineBreaks;
 import 'package:mobile_scanner/mobile_scanner.dart' show MobileScanner;
 import 'package:qr/qr.dart' show QrImage, QrCode, QrPayload, QrErrorCorrectLevel;
 import 'package:astra_adapters/local_exchange.dart';
@@ -52,6 +53,9 @@ part 'handset.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const ['Remix icons'],await rootBundle.loadString('assets/icons/remix-LICENSE.txt'));
+  });
   try {
     if (Platform.isAndroid) {
       AndroidDecoder.initialize();
