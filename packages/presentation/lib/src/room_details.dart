@@ -341,7 +341,7 @@ class _DetailsState extends State<_RoomDetails> {
                       onTap:() async {
                         final selected = await Navigator.of(context).push<Room>(
                           MaterialPageRoute<Room>(builder:(ctx) =>
-                            _AreaRooms(widget.s,area,(other) async => Navigator.of(ctx).pop(other))),
+                            _AreaRooms(widget.s,area,(other,{origin}) async => Navigator.of(ctx).pop(other))),
                         );
                         if (mounted && selected != null) Navigator.of(context).pop(selected);
                       },

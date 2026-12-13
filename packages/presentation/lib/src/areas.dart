@@ -179,7 +179,7 @@ class _SiteStrip extends StatelessWidget {
 class _Categories extends StatefulWidget {
   const _Categories(this.s,this.open,{super.key});
   final Services s;
-  final Future<void> Function(Room) open;
+  final _RoomOpen open;
   @override
   State<_Categories> createState() => _CategoryState();
 }
@@ -452,7 +452,7 @@ class _AreaRooms extends StatefulWidget {
   const _AreaRooms(this.services,this.link,this.open);
   final Services services;
   final _AreaLink link;
-  final Future<void> Function(Room room) open;
+  final _RoomOpen open;
   @override
   State<_AreaRooms> createState() => _AreaRoomsState();
 }

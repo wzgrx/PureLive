@@ -51,6 +51,7 @@ class FollowingView extends StatefulWidget {
     required this.rooms,
     required this.onSearch,
     required this.onOpen,
+    this.onOpenFrom,
     required this.onRefresh,
     required this.onTags,
     this.onBulkChanged,
@@ -88,6 +89,7 @@ class FollowingView extends StatefulWidget {
   final VoidCallback? onMenu;
   final ValueChanged<FollowRoom>? onRoomMenu;
   final ValueChanged<FollowRoom> onOpen;
+  final void Function(FollowRoom current,Iterable<String> visible)? onOpenFrom;
   final UpdateRoomTags onTags;
   final void Function(Set<String> page,Set<String> current)? tools;
   final void Function(Set<String> page,bool category)? pageChanged;
@@ -284,7 +286,12 @@ class FollowingViewState extends State<FollowingView> {
 
   void tap(FollowRoom r) {
     if (!bulk) {
-      widget.onOpen(r);
+      final withSource=widget.onOpenFrom;
+      if(withSource==null) {
+        widget.onOpen(r);
+      } else {
+        withSource(r,visible.map((item)=>item.id));
+      }
       return;
     }
     setState(() {

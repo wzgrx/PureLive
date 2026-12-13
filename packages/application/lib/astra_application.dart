@@ -17,6 +17,7 @@ export 'src/chat_filter.dart';
 export 'src/chat_stats.dart';
 export 'src/marks.dart';
 export 'src/automatic.dart';
+export 'src/room_book.dart';
 export 'src/agenda.dart';
 export 'src/interaction.dart';
 

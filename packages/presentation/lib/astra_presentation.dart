@@ -41,6 +41,7 @@ part 'src/rewind.dart';
 part 'src/video_input.dart';
 part 'src/room_layout.dart';
 part 'src/room_sound.dart';
+part 'src/room_switch.dart';
 part 'src/hud.dart';
 part 'src/media_info.dart';
 part 'src/directory.dart';
@@ -511,16 +512,21 @@ class _ClientState extends State<PureClient> {
   }
 
   bool pushing = false;
-  Future<void> open(Room room) async {
-    if (pushing) return;
+  Future<void> open(Room room,{Iterable<Room>? origin}) async {
+    if (pushing || !mounted) return;
+    final source=List<Room>.unmodifiable(origin??const <Room>[]);
     pushing = true;
-    await navigator.currentState!.push(
-      MaterialPageRoute<void>(
-        builder: (_) => _PlayerKeys(s.desktop,_RoomScreen(s, room, key: playback)),
-      ),
-    );
-    pushing = false;
-    if (mounted) setState(() {});
+    try {
+      await navigator.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => _PlayerKeys(s.desktop,_RoomScreen(s,room,origin:source,
+              refreshFollows:refresh,key:playback)),
+        ),
+      );
+    } finally {
+      pushing = false;
+      if (mounted) setState(() {});
+    }
   }
 
   void select(int i) {
@@ -844,6 +850,8 @@ class _ClientState extends State<PureClient> {
             },
           ),
         ),
+        flag('livePlayLongPressSwitchRoom','长按直播画面切换房间',Icons.touch_app),
+        if(s.screen!=null) flag('livePlayRightEdgeSwitchRoom','从画面右边缘左滑换台',Icons.swipe_left),
         flag('livePlayPickersInVideo','画质和线路固定在画面',Icons.tune),
         flag('detailedLines', '显示详细线路信息', Icons.route),
         flag('autoRecover', '播放失败时自动恢复', Icons.sync, defaultValue: true),
@@ -1080,6 +1088,8 @@ class _ClientState extends State<PureClient> {
           rooms: [for (final r in rooms) card(r,annotations)],
           onSearch: search,
           onOpen: (r) => open(byKey[r.id]!),
+          onOpenFrom: (r,visible) => open(byKey[r.id]!,
+              origin:visible.map((key)=>byKey[key]).whereType<Room>()),
           onRoomMenu: (r) async {
             final next = await _details(ctx, s, byKey[r.id]!);
             if (!mounted) return;

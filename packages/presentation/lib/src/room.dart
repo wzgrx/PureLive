@@ -1,7 +1,9 @@
 part of '../astra_presentation.dart';
 
 class _RoomScreen extends StatefulWidget {
-  const _RoomScreen(this.s, this.initial, {super.key});
+  const _RoomScreen(this.s,this.initial,{required this.origin,required this.refreshFollows,super.key});
+  final List<Room> origin;
+  final Future<void> Function() refreshFollows;
   final Services s;
   final Room initial;
   @override
@@ -81,6 +83,7 @@ class _Playing extends State<_RoomScreen> {
   }
   void _touchDown(PointerDownEvent event) {
     _contacts.add(event.pointer);
+    _input.edgeDown(event,_contacts.length);
     _dropPress();
     if (!chat || locked || _contacts.length != 1) return;
     _pressFrom = event.localPosition;
@@ -90,7 +93,10 @@ class _Playing extends State<_RoomScreen> {
     _contacts.remove(event.pointer);
     _flight.currentState?.release();
     _pressFrom = null;
-    if (event is PointerCancelEvent) _pressedEvent = null;
+    if (event is PointerCancelEvent) {
+      _pressedEvent = null;
+      _input.cancelEdge();
+    }
   }
   bool _handleMessage(bool enabled) {
     final entry = _pressedEvent;
@@ -1356,6 +1362,9 @@ class _Playing extends State<_RoomScreen> {
                           widget.s.library.setPreference('overlaySpeed', v),
                     ),
                   ] else ...[
+                    if (_canPick)
+                      ListTile(leading:const Icon(Icons.swap_horiz),title:const Text('切换直播间'),
+                        onTap:() { Navigator.pop(ctx); unawaited(_switchPanel()); }),
                     if (!widget.s.televisionLayout)
                       ListTile(leading:const Icon(Icons.analytics_outlined),title:const Text('播放信息'),
                           subtitle:const Text('分辨率、编码、丢帧与缓冲'),
@@ -1674,7 +1683,10 @@ class _Playing extends State<_RoomScreen> {
                 _reveal();
               }
             },
-            onLongPressStart:!_pressFlights || locked || !chat ? null : (_) => _handleMessage(true),
+            onLongPressStart:locked || (!(_pressFlights && chat) && !_longPick)?null:(_) {
+              if(_handleMessage(_pressFlights)) return;
+              if(_longPick && _contacts.length==1) unawaited(_switchPanel());
+            },
             onDoubleTap: locked ? null : _toggleMedia,
             onScaleStart:locked || floating?null:_input.start,
             onScaleUpdate:locked || floating?null:_input.change,
@@ -1776,6 +1788,9 @@ class _Playing extends State<_RoomScreen> {
                   if (bar.maxWidth>=720 && session.active is VideoFrameReader)
                     IconButton(tooltip:'保存视频帧',color:Colors.white,onPressed:_input.frame,
                         icon:const Icon(Icons.photo_camera_outlined)),
+                  if (_canPick && bar.maxWidth>=(cinema?435:310))
+                    IconButton(color:Colors.white,tooltip:'切换直播间',icon:const Icon(Icons.swap_horiz),
+                        onPressed:_switchPanel),
                   if (cinema && !seekable && widget.s.televisionLayout && bar.maxWidth >= 510)
                     IconButton(color:Colors.white,tooltip:'房间列表',icon:const Icon(Icons.live_tv),
                       onPressed:_chooseStation),

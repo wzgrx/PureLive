@@ -1,0 +1,91 @@
+import 'package:astra_contracts/astra_contracts.dart';
+
+import 'automatic.dart';
+
+enum RoomShelf { following, source, history, recorded, queue }
+
+/// The opening list belongs to a player route. Paging, refreshing the
+/// directory, or opening a panel from another window cannot replace it.
+final class RoomBook {
+  RoomBook(this.store,this.origin) { reload(); }
+  final Library store;
+  final List<Room> origin;
+  late RoomNotes _metadata;
+  final shelves=<RoomShelf,List<Room>>{};
+  final visits=<RoomId,DateTime>{};
+  final queueIndex=<RoomId,int>{};
+  List<String> get tags=>_metadata.labels.values.expand((list)=>list).toSet().toList()..sort();
+  String note(Room room)=>_metadata.notes[room.id.key]??'';
+  List<String> labels(Room room)=>_metadata.labels[room.id.key]??const [];
+
+  void reload() {
+    final library=store;
+    final entries=library.favorites;
+    _metadata=library is FollowNotes ? (library as FollowNotes).loadFollowNotes() : (
+      labels:{for(final r in entries) r.id.key:library.tagsFor(r.id)},
+      notes:{for(final r in entries) r.id.key:library.note(r.id)},
+    );
+    final List<RecentVisit> seen=library is WatchJournal ? (library as WatchJournal).recentVisits() :
+        [for(final r in library.history) (room:r,seen:null)];
+    visits.clear();
+    for (final item in seen) {
+      if(item.seen!=null) visits.putIfAbsent(item.room.id,()=>item.seen!);
+    }
+    shelves[RoomShelf.following]=[
+      for (final state in [Broadcast.live,Broadcast.unknown])
+        for(final room in entries) if(room.status==state) room,
+    ];
+    shelves[RoomShelf.recorded]=entries.where((r)=>r.status==Broadcast.replay).toList();
+    shelves[RoomShelf.history]=[for(final item in seen) item.room];
+    final ids=<RoomId>{};
+    shelves[RoomShelf.source]=[for(final r in origin) if(ids.add(r.id)) r];
+    _readQueue();
+  }
+
+  void _readQueue() {
+    final known=<RoomId,Room>{};
+    for(final shelf in [RoomShelf.history,RoomShelf.source,RoomShelf.following]) {
+      for(final r in shelves[shelf]!) { known[r.id]=r; }
+    }
+    final queue=RoomQueue(store).read();
+    shelves[RoomShelf.queue]=[for(final r in queue) known[r.id]??r];
+    queueIndex.clear();
+    for(final (index,item) in queue.indexed) {queueIndex[item.id]=index;}
+  }
+
+  List<Room> filter(RoomShelf shelf,String search,{String? tag,bool importantFirst=false}) {
+    final query=search.trim().toLowerCase();
+    final result=<Room>[],others=<Room>[];
+    for(final item in shelves[shelf]!) {
+      final badges=labels(item);
+      if(tag!=null && !badges.contains(tag)) continue;
+      if(query.isNotEmpty && ![item.name,item.title,item.id.source,item.id.value,item.group,note(item),...badges]
+          .any((text)=>text.toLowerCase().contains(query))) continue;
+      if(importantFirst && !badges.contains('特别关注')) {
+        others.add(item);
+      } else {
+        result.add(item);
+      }
+    }
+    return result..addAll(others);
+  }
+
+  /// Re-read on every edit. A search result index is not a queue index.
+  void edit(Room room,{int? move,bool remove=false}) {
+    final queue=RoomQueue(store);
+    final values=queue.read();
+    final at=values.indexWhere((r)=>r.id==room.id);
+    if(remove) {
+      values.removeWhere((r)=>r.id==room.id);
+    } else if(move!=null) {
+      if(at>=0 && at+move>=0 && at+move<values.length) {
+        final entry=values.removeAt(at);
+        values.insert(at+move,entry);
+      }
+    } else if(at<0 && RoomQueue.eligible(room)) {
+      values.add(room);
+    }
+    queue.replace(values);
+    _readQueue();
+  }
+}

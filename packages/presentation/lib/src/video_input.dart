@@ -1,6 +1,6 @@
 part of '../astra_presentation.dart';
 
-enum _SurfaceDrag { undecided,zoom,pan,seek,switchRoom,light,sound,ignore }
+enum _SurfaceDrag { undecided,zoom,pan,seek,switchRoom,panel,light,sound,ignore }
 
 class _VideoInput {
   _VideoInput(this.owner);
@@ -19,6 +19,20 @@ class _VideoInput {
   double movement=0;
   double? latest;
   bool sending=false;
+  Offset? _edgeOrigin;
+  bool _edgeReady=false;
+  void cancelEdge() {
+    _edgeOrigin=null;
+    _edgeReady=false;
+  }
+  void edgeDown(PointerDownEvent event,int contacts) {
+    cancelEdge();
+    if(contacts!=1 || disposed || size.isEmpty || lens.value.$1>1.01 || !owner._edgePick) return;
+    final media=MediaQuery.of(owner.context);
+    final right=size.width-math.max(media.systemGestureInsets.right,media.padding.right);
+    final dx=event.localPosition.dx;
+    if(dx>=right-56 && dx<=right) _edgeOrigin=event.localPosition;
+  }
 
   void resetLens() {
     scale=1;
@@ -26,6 +40,7 @@ class _VideoInput {
     lens.value=(1,Offset.zero);
   }
   void reset({bool brightness=false}) {
+    cancelEdge();
     gesture++;
     latest=null;
     drag=_SurfaceDrag.ignore;
@@ -71,6 +86,7 @@ class _VideoInput {
       if (drag==_SurfaceDrag.seek) owner.timeline.currentState?.cancel();
       gesture++;
       latest=null;
+      cancelEdge();
       drag=_SurfaceDrag.zoom;
       begin=position;
       scale=lens.value.$1;
@@ -86,10 +102,14 @@ class _VideoInput {
       if (scale>1.01) {
         drag=_SurfaceDrag.pan;
       } else if (dx>dy*1.35) {
-        if (!owner.seekable) {drag=_SurfaceDrag.ignore;return;}
-        drag=_SurfaceDrag.seek;
-        owner._reveal();
-        owner.timeline.currentState?.start();
+        if(_edgeOrigin!=null && shift.dx<0) {
+          drag=_SurfaceDrag.panel;
+        } else {
+          if (!owner.seekable) {drag=_SurfaceDrag.ignore;return;}
+          drag=_SurfaceDrag.seek;
+          owner._reveal();
+          owner.timeline.currentState?.start();
+        }
       } else if (dy>dx*1.35 && owner._swipeRooms &&
           begin.dx>size.width/3 && begin.dx<size.width*2/3) {
         drag=_SurfaceDrag.switchRoom;
@@ -109,6 +129,11 @@ class _VideoInput {
         final x=(zoom-1)*size.width/2,y=(zoom-1)*size.height/2;
         lens.value=(zoom,Offset(requested.dx.clamp(-x,x).toDouble(),requested.dy.clamp(-y,y).toDouble()));
         _tell((zoom*100).round().toString()+'%');
+      case _SurfaceDrag.panel:
+        final origin=_edgeOrigin;
+        if(origin==null) return;
+        final offset=position-origin;
+        _edgeReady=offset.dx<=-56 && offset.dy.abs()<=-offset.dx*.65;
       case _SurfaceDrag.switchRoom:
         movement=-shift.dy/size.height;
         if (movement.abs()>.15) _tell(movement>0?'松开切换下一间':'松开切换上一间');
@@ -124,7 +149,10 @@ class _VideoInput {
     }
   }
   void finish(ScaleEndDetails info) {
+    final open=drag==_SurfaceDrag.panel && _edgeReady && !disposed && owner._edgePick;
+    cancelEdge();
     if (drag==_SurfaceDrag.seek) owner.timeline.currentState?.finish();
+    if(open) unawaited(owner._switchPanel());
     if (drag==_SurfaceDrag.switchRoom && movement.abs()>.15) owner._moveRoom(movement>0);
     if (lens.value.$1<1.02) resetLens();
     owner._armHide();

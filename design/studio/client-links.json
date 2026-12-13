@@ -2445,5 +2445,35 @@
         "final class RoomAudio {"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.room.switch",
+      "ui.room.switch-pref",
+      "setting.room_switch_preferences"
+    ],
+    "note": "房间列表支持关注、进入来源、历史、正在回放的关注和轮播队列。可搜索及编辑列表，横屏点击侧栏外返回。手势默认关闭。待真机检查键盘、拖动与动画。",
+    "links": [
+      [
+        "换台入口",
+        "packages/presentation/lib/src/room_switch.dart",
+        "Future<void> _switchPanel()"
+      ],
+      [
+        "分类和标签",
+        "packages/presentation/lib/src/room_switch.dart",
+        "class _SwitchRoomState extends"
+      ],
+      [
+        "来源和队列管理",
+        "packages/application/lib/src/room_book.dart",
+        "final class RoomBook {"
+      ],
+      [
+        "直播画面边缘手势",
+        "packages/presentation/lib/src/video_input.dart",
+        "void edgeDown("
+      ]
+    ]
   }
 ]

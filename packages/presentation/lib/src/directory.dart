@@ -23,7 +23,7 @@ class _RoomList extends StatelessWidget {
   });
   final Services services;
   final List<Room> rooms;
-  final Future<void> Function(Room room) open;
+  final _RoomOpen open;
   final VoidCallback? next;
   final bool busy;
   @override
@@ -167,7 +167,7 @@ class _RoomList extends StatelessWidget {
 class _Browser extends StatefulWidget {
   const _Browser(this.s, this.open, {super.key, this.search = false, this.area});
   final Services s;
-  final Future<void> Function(Room room) open;
+  final _RoomOpen open;
   final bool search;
   final _AreaLink? area;
   @override
@@ -431,8 +431,8 @@ class _BrowserState extends State<_Browser> {
           child: rooms.isNotEmpty
               ? _DirectoryPages(
                   rooms,
-                  (room) async {
-                    await widget.open(room);
+                  (room,{origin}) async {
+                    await widget.open(room,origin:origin??rooms);
                     if (mounted) setState(() {});
                   },
                   key:ValueKey((source,word,widget.area?.code)),
@@ -564,7 +564,7 @@ class _DirectoryPages extends StatefulWidget {
   const _DirectoryPages(this.rooms,this.open,{super.key,required this.services,
       required this.busy,this.next});
   final List<Room> rooms;
-  final Future<void> Function(Room) open;
+  final _RoomOpen open;
   final Services services;
   final bool busy;
   final VoidCallback? next;

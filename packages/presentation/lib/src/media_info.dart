@@ -7,18 +7,21 @@ Future<T?> _roomSheet<T>(BuildContext context,Widget child,{double? videoEnd,
   final status=MediaQuery.paddingOf(context).top;
   return showGeneralDialog<T>(context:context,barrierDismissible:true,barrierLabel:label,
     barrierColor:Colors.black26,transitionDuration:const Duration(milliseconds:170),
-    pageBuilder:(ctx,_,_)=>SafeArea(child:LayoutBuilder(builder:(ctx,bounds) {
-      final side=bounds.maxWidth>=720 || bounds.maxWidth>bounds.maxHeight;
+    pageBuilder:(ctx,_,_)=>Padding(padding:MediaQuery.viewInsetsOf(ctx),
+        child:SafeArea(child:LayoutBuilder(builder:(ctx,bounds) {
+      final size=MediaQuery.sizeOf(ctx);
+      final side=size.width>=720 || size.width>size.height;
+      final panelWidth=math.min(width,math.min(bounds.maxWidth,math.max(250.0,bounds.maxWidth*.8)));
       final maxH=bounds.maxHeight;
       final top=videoEnd!=null ? videoEnd-status :
           bounds.maxWidth*9/16+56;
       final gap=top.clamp(0.0,math.max(0.0,maxH-280)).toDouble();
       return Align(alignment:side?Alignment.centerRight:Alignment.bottomCenter,child:SizedBox(
-        width:side?math.min(width,bounds.maxWidth):bounds.maxWidth,height:side?maxH:maxH-gap,
+        width:side?panelWidth:bounds.maxWidth,height:side?maxH:maxH-gap,
         child:Material(clipBehavior:Clip.antiAlias,color:Theme.of(ctx).colorScheme.surface,
             borderRadius:side?BorderRadius.zero:const BorderRadius.vertical(top:Radius.circular(20)),
             child:child)));
-    })),
+    }))),
     transitionBuilder:(ctx,anim,_,panel) {
       final size=MediaQuery.sizeOf(ctx);
       final side=size.width>=720 || size.width>size.height;
