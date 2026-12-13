@@ -78,7 +78,7 @@ class MediaRemote {
       _discovery = listener;
       listener.listen((event) {
         if (event != RawSocketEvent.read || _server != server) return;
-        final p = listener.receive();
+        final p = LocalExchange.receivePacket(listener);
         if (p == null || p.data.length != _probe.length || !LocalExchange.private(p.address) ||
             ascii.decode(p.data,allowInvalid:true) != _probe) return;
         try {
@@ -220,7 +220,7 @@ class Handset {
       socket.broadcastEnabled = true;
       socket.listen((event) {
         if (event != RawSocketEvent.read) return;
-        final p = socket.receive();
+        final p = LocalExchange.receivePacket(socket);
         if (p == null || p.data.length > 1024 || !LocalExchange.private(p.address) ||
             p.port != _discoveryPort || entries.length >= 48) return;
         try {

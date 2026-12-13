@@ -4,6 +4,7 @@ import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:astra_application/astra_application.dart' show DecoderStart;
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:astra_media/astra_media.dart';
 import 'package:flutter/services.dart';
@@ -198,7 +199,7 @@ class _ProjectionState extends State<_Projection> {
   native.Window? _window;
   StreamSubscription<String>? _input;
   Timer? _poll;
-  Completer<void>? _awaiting;
+  DecoderStart? _awaiting;
   StreamSubscription<Failure>? _failures;
   MpvDecoder? _decoder;
   String? _target;
@@ -249,7 +250,7 @@ class _ProjectionState extends State<_Projection> {
         unawaited(_place(screen));
       } else {
         _next = value;
-        if (_awaiting != null && !_awaiting!.isCompleted) _awaiting!.complete();
+        _awaiting?.cancel();
         if (_ready && !_busy) unawaited(_drain());
       }
     } catch (_) { unawaited(_quit()); }
@@ -286,7 +287,9 @@ class _ProjectionState extends State<_Projection> {
     final old = _decoder;
     _decoder = null;
     _source = null;
-    await _failures?.cancel();
+    _awaiting?.cancel();
+    _awaiting = null;
+    _failures?.cancel().ignore();
     _failures = null;
     if (old == null) return;
     // Detach the widget before asking the native surface to retire.
@@ -318,7 +321,7 @@ class _ProjectionState extends State<_Projection> {
             headers.entries.every((e) => before.headers[e.key] == e.value);
         _crop = crop;
         if (same && _decoder != null) {
-          if (_paused != paused) await _decoder!.pause(paused);
+          if (_paused != paused) await _decoder!.pause(paused).timeout(const Duration(seconds:3));
           _paused = paused;
           if (!_closing) setState(() {});
           continue;
@@ -328,22 +331,20 @@ class _ProjectionState extends State<_Projection> {
         if (_closing || _next != null) continue;
         final player = _decoder = MpvDecoder();
         final source = Line(uri,headers:headers);
-        _failures = player.failures.listen((_) {
-          if (!_closing && _decoder == player) setState(() => _status='副屏播放中断，请在主窗口切换线路');
+        final start = _awaiting = DecoderStart();
+        _failures = player.failures.listen((error) {
+          if (_closing || _decoder != player) return;
+          start.cancel(error);
+          setState(() => _status='副屏播放中断，请在主窗口切换线路');
         });
         setState(() {});
-        await player.volume(0);
-        if (_closing || _next != null) continue;
-        await player.open(source).timeout(const Duration(seconds:10));
-        if (_closing) break;
-        if (_next != null) continue;
-        final interrupted = _awaiting = Completer<void>();
-        await Future.any<void>([player.rendered,interrupted.future]).timeout(const Duration(seconds:12));
+        final ready = await start.run(player,source,
+            deadline:const Duration(seconds:22),audio:() => player.volume(0));
         _awaiting = null;
         if (_closing) break;
-        if (_next != null) continue;
+        if (!ready || _next != null) continue;
         _source = source;
-        if (paused) await player.pause(true);
+        if (paused) await player.pause(true).timeout(const Duration(seconds:3));
         _paused = paused;
         if (!_closing) setState(() => _status='');
       }
@@ -362,7 +363,7 @@ class _ProjectionState extends State<_Projection> {
     if (_closing) return;
     _closing = true;
     _poll?.cancel();
-    if (_awaiting != null && !_awaiting!.isCompleted) _awaiting!.complete();
+    _awaiting?.cancel();
     _next = null;
     unawaited(_input?.cancel());
     if (missing) {

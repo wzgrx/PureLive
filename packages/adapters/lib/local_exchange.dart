@@ -140,6 +140,18 @@ class LocalExchange {
     changed();
   }
 
+  // A read notification can outlive its network interface. Datagram receive
+  // may itself throw even if the stream also has an onError handler.
+  static Datagram? receivePacket(RawDatagramSocket socket) {
+    try {
+      return socket.receive();
+    } on SocketException {
+      return null;
+    } on StateError {
+      return null;
+    }
+  }
+
   static Future<List<InternetAddress>> interfaces() async => [
     for (final item in await NetworkInterface.list(type:InternetAddressType.IPv4))
       for (final ip in item.addresses) if (private(ip)) ip,
@@ -174,11 +186,16 @@ class LocalExchange {
     final ticket = _generation;
     final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4,_udp,reuseAddress:true);
     if (ticket != _generation || _discoverySocket != null) { socket.close(); return; }
+    try {
+      socket.broadcastEnabled = true;
+    } on SocketException {
+      socket.close();
+      rethrow;
+    }
     _discoverySocket = socket;
-    socket.broadcastEnabled = true;
     socket.listen((event) {
       if (event != RawSocketEvent.read || ticket != _generation) return;
-      final packet = socket.receive();
+      final packet = receivePacket(socket);
       if (packet == null || packet.data.length > 1536 || !private(packet.address)) return;
       try {
         final raw = jsonDecode(utf8.decode(packet.data));
@@ -192,7 +209,12 @@ class LocalExchange {
         _seen[uri.origin] = (DateTime.now(),(name:title,origin:uri));
         changed();
       } catch (_) { return; }
-    },onError:(Object _) {});
+    },onError:(Object _) {},onDone:() {
+      if (_discoverySocket == socket) {
+        _discoverySocket = null;
+        _beacon?.cancel();
+      }
+    });
     _beacon = Timer.periodic(const Duration(seconds:4),(_) => _announce());
   }
 

@@ -108,7 +108,17 @@ bool FlutterWindow::OnCreate() {
       result->Success();
     } else if (name == "ready") {
       owns_close_ = true;
-      result->Success();
+      const auto* maximize = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
+      start_maximized_ = maximize && *maximize;
+      const auto child = flutter_controller_->view()->GetNativeWindow();
+      RECT area{};
+      const bool sized = ::GetClientRect(hwnd, &area) && area.right > 0 &&
+          area.bottom > 0 && ::SetWindowPos(child, nullptr, 0, 0, area.right,
+              area.bottom, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOREDRAW);
+      if (start_maximized_ && ::IsWindowVisible(hwnd) && !::IsIconic(hwnd)) {
+        ::ShowWindow(hwnd, SW_SHOWMAXIMIZED);
+      }
+      result->Success(Value(sized));
       if (setup_pending_) {
         setup_pending_ = false;
         ::PostMessageW(hwnd, InstallSession::kExit, 0, 0);
@@ -132,7 +142,11 @@ bool FlutterWindow::OnCreate() {
   });
 
   flutter_controller_->engine()->SetNextFrameCallback([this]() {
-    Show();
+    if (start_maximized_) {
+      ::ShowWindow(GetHandle(), SW_SHOWMAXIMIZED);
+    } else {
+      Show();
+    }
     Present(1u);
   });
 

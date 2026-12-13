@@ -183,7 +183,9 @@ final class DesktopShell implements DesktopHost {
             throw MissingPluginException();
           }
         });
-        await _channel.invokeMethod<void>('ready');
+        final maximize = store.preference('rememberWindowGeometry') != false &&
+            store.preference('desktop.max') == true;
+        live._nativeLayout = await _channel.invokeMethod<bool>('ready',maximize) == true;
       }
       return live;
     } catch (_) {
@@ -199,9 +201,12 @@ final class DesktopShell implements DesktopHost {
     } catch (_) { /* Presentation hints never block the client. */ }
   }
 
+  bool _nativeLayout = false;
+  bool _awaitingHome = true;
   void afterFrame() {
-    if (_closing) return;
-    if (store.preference('rememberWindowGeometry')!=false && store.preference('desktop.max')==true) {
+    if (_closing || !_awaitingHome) return;
+    _awaitingHome = false;
+    if (!_nativeLayout && store.preference('rememberWindowGeometry')!=false && store.preference('desktop.max')==true) {
       try { _window.maximize(); } catch (_) {}
     }
     try {
@@ -288,7 +293,7 @@ final class DesktopShell implements DesktopHost {
     _window.bounds=_reachable(rect,small:false).toNative();
   }
   void _remember() {
-    if (_transition || _inSystem) return;
+    if (_awaitingHome || _transition || _inSystem) return;
     try {
       if (_window.isMinimized || _window.isFullScreen) return;
       final rect=_window.bounds.toRect();

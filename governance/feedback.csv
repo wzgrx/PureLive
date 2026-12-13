@@ -73,7 +73,7 @@
 73,https://github.com/wzgrx/PureLive/issues/73,closed,[需求] 热门和分区两个板块，各平台统一内容和显示样式,热门与分区,1,0,0,0,2026-10-28T11:47:45Z,热门与分区共用切换栏，分区只列具备分区能力的来源，TV 独立入口待核对
 74,https://github.com/wzgrx/PureLive/issues/74,closed,[问题] TV端，热门-全部平台，进入后焦点框不是固定在首位，并且焦点框绘制不全,TV 焦点与返回,2,0,0,0,2026-10-28T11:47:48Z,热门、分区、设置共用平台网格，首项聚焦，当前项单独标记，待测
 75,https://github.com/wzgrx/PureLive/issues/75,closed,[需求] 全屏功能快捷键,桌面交互,2,0,0,0,2026-10-28T11:47:52Z,右键窗口内全屏，中键系统全屏，Esc 分层返回。待 Windows 最大化及控件优先级实测
-76,https://github.com/wzgrx/PureLive/pull/76,合入,[G02.9] Isolate stale playback recovery and discovery errors,综合改动,0,0,0,0,2026-10-31T01:26:26Z,待对照
+76,https://github.com/wzgrx/PureLive/pull/76,合入,[G02.9] Isolate stale playback recovery and discovery errors,综合改动,0,0,0,0,2026-10-31T01:26:26Z,WatchSession 隔离旧实例、停止和过期回调。LocalExchange.receivePacket 共用 UDP 读失败处理，配对仍可手动使用。待断网和切房复验
 77,https://github.com/wzgrx/PureLive/pull/77,合入,"[V02.57] Fix IPTV initialization, TV focus, backup controls and update metadata",综合改动,0,0,0,0,2026-10-31T01:26:36Z,已复核原说明，IPTV 共用初始化与删除意图已接；其他变更逐项复核中
 78,https://github.com/wzgrx/PureLive/issues/78,closed,[需求] 弹幕字体大小上限提高,弹幕表现,1,0,0,0,2026-10-28T11:47:57Z,room.dart 直播字号连续 10–60，浮窗另设，字体缩放及大屏待验
 79,https://github.com/wzgrx/PureLive/issues/79,closed,[需求] 斗鱼直播间的贵宾数一直播放，怎么关闭？,弹幕表现,1,0,0,0,2026-10-28T11:48:04Z,斗鱼 oni 只发贵宾数量事件，不进入聊天行和飞行层。待高频包验收
@@ -111,12 +111,12 @@
 111,https://github.com/wzgrx/PureLive/pull/111,合入,[V02.64] 修复桌面面板、醒目留言开关与电视焦点，发布 5.4.22,综合改动,0,0,0,0,2026-10-30T03:49:30Z,room_switch.dart 五类入口换行，room.dart 醒目留言独立开关，media_info.dart 播放信息。TV 同步焦点与正式平台图标见 #103、#104。待验
 112,https://github.com/wzgrx/PureLive/issues/112,closed,TV全屏播放：房间列表主播名字体加粗、长标题滚动显示，控制栏字体同步加粗,TV 排版,4,0,0,0,2026-10-31T08:54:28Z,聚焦长标题滚动，控制栏与主播名加粗，减少动画时保持静态，待测
 113,https://github.com/wzgrx/PureLive/pull/113,合入,[Y01.33] 同步 5.4.22 更新文件与验证记录,版本发布与文档,1,0,0,0,2026-10-30T03:50:21Z,历史资料
-114,https://github.com/wzgrx/PureLive/pull/114,合入,"fix: recover stalled playback, restore video and preserve pause (5.4.23)",综合改动,0,0,0,0,2026-10-30T07:22:39Z,待对照
+114,https://github.com/wzgrx/PureLive/pull/114,合入,"fix: recover stalled playback, restore video and preserve pause (5.4.23)",综合改动,0,0,0,0,2026-10-30T07:22:39Z,DecoderStart 包含音量、打开与首帧，AndroidDecoder 输出按实例换键。暂停期间的断流仅在继续时恢复。待设备验收
 115,https://github.com/wzgrx/PureLive/issues/115,closed,[问题] 关于“自动跳转直播间”功能的后续反馈和建议,定时与换台,3,1,0,0,2026-10-31T05:04:26Z,常规恢复耗尽后重取当前场次两次，原主播恢复或手动选择会取消候选，弱网待验
 116,https://github.com/wzgrx/PureLive/pull/116,合入,chore: publish verified 5.4.23 update feeds and recovery evidence,版本发布与文档,1,0,0,0,2026-10-30T07:22:47Z,历史资料
 117,https://github.com/wzgrx/PureLive/pull/117,合入,[G02.12] Deliver all nine requests together in Pure Live 5.4.24,综合改动,0,0,0,0,2026-10-30T18:23:44Z,待对照
 118,https://github.com/wzgrx/PureLive/pull/118,合入,[G02.12] Sync verified 5.4.24 feeds and nine-feature release evidence,版本发布与文档,0,0,0,0,2026-10-30T18:13:46Z,历史资料
-119,https://github.com/wzgrx/PureLive/pull/119,合入,Fix stalled player lifecycles and Windows startup layout for 5.4.25,综合改动,0,0,0,0,2026-10-31T01:22:14Z,待对照
+119,https://github.com/wzgrx/PureLive/pull/119,合入,Fix stalled player lifecycles and Windows startup layout for 5.4.25,综合改动,0,0,0,0,2026-10-31T01:22:14Z,WatchSession 限制未退实例与交接等待，MpvDecoder 迟到加载保持静音，Windows ready 确认子窗口尺寸后才提交首屏。待实测
 120,https://github.com/wzgrx/PureLive/pull/120,合入,Publish verified 5.4.25 update feeds and native evidence,版本发布与文档,0,0,0,0,2026-10-31T01:22:24Z,历史资料
 121,https://github.com/wzgrx/PureLive/pull/121,合入,[Z02.5] Merge retired diagnostic history and finish branch cleanup,版本发布与文档,0,0,0,0,2026-10-31T01:42:29Z,历史资料
 122,https://github.com/wzgrx/PureLive/pull/122,合入,[V03.9] Integrate reviewed draft designs and TV resource handoff in 5.4.26,综合改动,0,0,0,0,2026-10-31T05:19:57Z,待对照

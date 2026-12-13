@@ -624,15 +624,7 @@ class _Playing extends State<_RoomScreen> {
     return KeyEventResult.ignored;
   }
 
-  bool get seekable =>
-      room.timeshift != null ||
-      room.id.source == 'replay' ||
-      (room.id.source == 'direct' &&
-          (room.link?.scheme == 'file' ||
-              RegExp(
-                r'\.(mp4|mov|mkv|webm|mp3|m4a)$',
-                caseSensitive: false,
-              ).hasMatch(room.link?.path ?? '')));
+  bool get seekable => room.finitePlayback;
   final timeline = GlobalKey<_TimelineControlsState>();
   bool full = false, locked = false, controls = true, leaving = false;
   late bool chat = widget.s.library.preference('localOverlay') != false && widget.s.library.preference('hideDanmaku') != true;

@@ -40,7 +40,7 @@ class RendererSearch {
           _sockets.add(channel);
           channel.listen((event) {
             if (event != RawSocketEvent.read || _closed) return;
-            final packet = channel.receive();
+            final packet = LocalExchange.receivePacket(channel);
             if (packet == null || packet.data.length > 16384 || !LocalExchange.private(packet.address)) return;
             final message = latin1.decode(packet.data);
             if (!message.startsWith('HTTP/1.1 200')) return;

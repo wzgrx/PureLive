@@ -40,6 +40,7 @@ class FlutterWindow : public Win32Window {
   unsigned attempts_ = 0;
   bool setup_pending_ = false;
   bool owns_close_ = false;
+  bool start_maximized_ = false;
   bool closing_ = false;
   bool ending_ = false;
   bool confirmed_ = false;

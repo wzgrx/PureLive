@@ -228,8 +228,9 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
     final id = _texture;
     if (id != null) _sessions.remove(id);
     if (!_ready.isCompleted) _ready.complete();
-    await _done.close();
-    await _failed.close();
+    // A paused Dart subscriber must not keep the native player alive.
+    unawaited(_done.close());
+    unawaited(_failed.close());
     try {
       if (id != null) await _port.invokeMethod<void>('close', {'id': id});
     } finally {
@@ -239,6 +240,7 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
   }
 
   Widget display({BoxFit fit = BoxFit.contain}) => ValueListenableBuilder<int?>(
+    key:ObjectKey(this),
     valueListenable:_direct,
     builder:(_,id,_) => id == null || _closed ? _textureWidget(fit) :
         _DirectDisplay(key:ValueKey(id),id:id,decoder:this,fit:fit),

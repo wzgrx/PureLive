@@ -69,7 +69,7 @@ final class Mixer {
 
   Future<void> _adjust(WatchSession session) async {
     try {
-      await session.adjustAudio();
+      await session.adjustAudio().timeout(const Duration(seconds:2));
     } catch (_) {
       // The slot can disappear while a native volume command is queued.
     }

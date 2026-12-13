@@ -75,6 +75,14 @@ final class Room {
       RegExp(r'^[1-9]\d{0,19}$').hasMatch(broadcastId) ? RoomId(id.source,broadcastId) : id;
   final Station station;
   final Programme? timeshift;
+
+  /// Finite media are allowed to end. The same distinction drives the
+  /// timeline, rewind cache, and recovery in single and multi-room views.
+  // A broadcaster's rerun may still be a rolling, non-seekable stream.
+  bool get finitePlayback => timeshift != null ||
+      id.source == 'replay' || link?.scheme == 'file' ||
+      (id.source == 'direct' && RegExp(r'\.(mp4|mov|mkv|webm|mp3|m4a)$',
+          caseSensitive:false).hasMatch(link?.path ?? ''));
   Room atProgramme(Programme? selection) => Room(id,name:name,title:title,group:group,
       areaId:areaId,playlist:playlist,programmeId:programmeId,link:link,avatar:avatar,cover:cover,
       userId:userId,started:started,status:status,station:station,timeshift:selection);

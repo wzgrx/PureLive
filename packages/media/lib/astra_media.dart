@@ -35,6 +35,30 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
   }
   final _faults=StreamController<Failure>.broadcast();
   StreamSubscription<String>? _nativeErrors;
+  StreamSubscription<bool>? _buffering;
+  Timer? _stall;
+  bool _userPaused = false;
+  bool _started = false;
+
+  void _bufferState(bool buffering) {
+    if (_closed || !_started || _userPaused || !buffering) {
+      _stall?.cancel();
+      _stall = null;
+      return;
+    }
+    // Repeated true notifications for the same stall must not defer recovery.
+    if (_stall != null) return;
+    final position = player.state.position;
+    _stall = Timer(const Duration(seconds:15),() {
+      _stall = null;
+      if (_closed || _userPaused || player.state.completed || !player.state.buffering) return;
+      if (player.state.position != position) {
+        _bufferState(true);
+        return;
+      }
+      _faults.add(const Failure(Problem.transport,'长时间没有收到播放数据，请重试或切换线路'));
+    });
+  }
 
   @override
   Future<double?> inputRate() async {
@@ -113,13 +137,19 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
   final bool standalone,hardware;
   MpvDecoder({this.hardware=true,this.settings,this.standalone=false}) {
     if (standalone) return;
-    controller = VideoController(
-      player,
-      configuration: VideoControllerConfiguration(
-        enableHardwareAcceleration: hardware,
-        hwdec: hardware ? 'auto-safe' : 'no',
-      ),
-    );
+    final owner = player;
+    try {
+      controller = VideoController(
+        owner,
+        configuration: VideoControllerConfiguration(
+          enableHardwareAcceleration: hardware,
+          hwdec: hardware ? 'auto-safe' : 'no',
+        ),
+      );
+    } catch (_) {
+      Future<void>.sync(owner.dispose).ignore();
+      rethrow;
+    }
   }
   late final Player player = Player(
     configuration: PlayerConfiguration(
@@ -177,7 +207,10 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
     }
     if (_closed) return;
     _audio = line.audioOnly;
-    await player.open(Media(line.uri.toString(), httpHeaders: line.headers));
+    // A late load must stay silent if its session was retired meanwhile.
+    await player.open(Media(line.uri.toString(),httpHeaders:line.headers),play:false);
+    if (_closed) return;
+    await player.play();
     if (api is NativePlayer && !_closed) {
       _packets?.start(api,() {
         if (_closed) return;
@@ -189,6 +222,14 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
 
   @override
   Future<void> get rendered async {
+    await _waitForOutput();
+    if (_closed || _started) return;
+    _started = true;
+    _buffering = player.stream.buffering.listen(_bufferState);
+    _bufferState(player.state.buffering);
+  }
+
+  Future<void> _waitForOutput() async {
     if (_audio) {
       while (!_closed) {
         if (player.state.playing &&
@@ -261,14 +302,24 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
     if (!_closed) {
       _nativeErrors ??= player.stream.error.listen((error) {
         if(error.isNotEmpty && !_closed) {
-          _faults.add(const Failure(Problem.decoder,'解码器未能播放此线路，试试其他线路或关闭硬解'));
+          final network = RegExp(r'^(?:tcp|tls|http|https):|connection (?:timed out|refused|reset)|network is unreachable|http error [45]\d\d',
+              caseSensitive:false).hasMatch(error);
+          _faults.add(network
+              ? const Failure(Problem.transport,'播放连接失败，请检查网络或切换线路')
+              : const Failure(Problem.decoder,'解码器未能播放此线路，试试其他线路或关闭硬解'));
         }
       });
     }
     return _faults.stream;
   }
   @override
-  Future<void> pause(bool paused) => paused ? player.pause() : player.play();
+  Future<void> pause(bool paused) async {
+    if (_closed) return;
+    _userPaused = paused;
+    _bufferState(false);
+    await (paused ? player.pause() : player.play());
+    if (!_closed && !paused) _bufferState(player.state.buffering);
+  }
   @override
   Future<void> volume(double percent) =>
       player.setVolume(percent.clamp(0, 150).toDouble());
@@ -311,8 +362,10 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _stall?.cancel();
+    _buffering?.cancel().ignore();
     _packets?.dispose();
-    await _nativeErrors?.cancel();
+    _nativeErrors?.cancel().ignore();
     unawaited(_faults.close());
     await player.dispose();
   }

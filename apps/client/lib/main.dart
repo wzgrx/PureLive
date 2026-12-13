@@ -79,10 +79,9 @@ Future<void> main(List<String> args) async {
     await root.create(recursive: true);
     final store = RoomStore.open(root.path + '/rooms.db');
     store.recordEvent(SystemEvent.start);
-    if (store.preference('showSplashPage')!=false &&
-        !ui.PlatformDispatcher.instance.accessibilityFeatures.disableAnimations) {
-      runApp(const PureLaunch());
-    }
+    final splash = store.preference('showSplashPage')!=false &&
+        !ui.PlatformDispatcher.instance.accessibilityFeatures.disableAnimations;
+    if (splash && !Platform.isWindows) runApp(const PureLaunch());
     final transport = WebTransport(settings:store);
     final host = Host(root,store,transport);
     final sources = SourceRegistry(
@@ -164,9 +163,11 @@ Future<void> main(List<String> args) async {
         /* Normal startup still works if sharing is unavailable. */
       }
     }
+    // Windows must size the HWND before even the splash frame is submitted.
+    final desktop=await DesktopShell.attach(store,recorder);
+    if (splash && Platform.isWindows) runApp(const PureLaunch());
     final fonts=_FontShelf(host);
     await fonts.restore();
-    final desktop=await DesktopShell.attach(store,recorder);
     final services = Services(
       wallLimit:await _wallCapacity(),
       desktop:desktop,

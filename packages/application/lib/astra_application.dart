@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:astra_contracts/astra_contracts.dart';
 
 import 'src/room_audio.dart';
+import 'src/decoder_start.dart';
 import 'src/playback_choices.dart';
+export 'src/decoder_start.dart';
 export 'src/playback_choices.dart';
 
 export 'src/lanes.dart';
@@ -139,11 +141,7 @@ final class WatchSession {
   }
   bool get canBuffer {
     final current=room;
-    return singleRoom && current!=null && current.status!=Broadcast.replay &&
-        current.id.source!='replay' && current.timeshift==null &&
-        current.link?.scheme!='file' &&
-        !(current.id.source=='direct' && RegExp(r'\.(mp4|mov|mkv|webm|mp3|m4a)$',
-            caseSensitive:false).hasMatch(current.link?.path??'')) &&
+    return singleRoom && current!=null && current.status != Broadcast.replay && !current.finitePlayback &&
         store.preference('livePlayRewind')==true;
   }
   final _attempted = <int>{};
@@ -259,12 +257,15 @@ final class WatchSession {
     final previous = _detach;
     _held = lease;
     _detach = detach;
-    previous?.call();
+    try { previous?.call(); } catch (_) {
+      // Releasing a stale transport must not abort the new selection.
+    }
   }
 
   Decoder? _active;
   Decoder? get active => _active;
   StreamSubscription<Failure>? _errors;
+  StreamSubscription<void>? _end;
   Stage _stage = Stage.idle;
   Stage get stage => _stage;
   Room? room;
@@ -289,26 +290,46 @@ final class WatchSession {
   }
 
   bool _owns(int token) => !_disposed && _epoch == token;
+  // Do not serialize subsequent starts behind a hung native deallocation.
+  // Keep tracking the real close, including after the short hand-off expires.
+  int _retiring = 0;
+  DecoderStart? _starting;
+  Decoder? _pausing;
+  Failure? _pausedFailure;
+
   Future<void> _release() {
     final sub = _errors, old = _active;
-    _errors = null;
-    _sound?.close();
-    _sound=null;
     _active = null;
-    if (old != null) {
-      _closing = _closing
-          .then((_) async {
-            try {
-              await sub?.cancel();
-            } finally {
-              await old.close();
-            }
-          })
-          .catchError((Object error) {
-            problem = const Failure(Problem.decoder, '播放器释放失败');
-          });
+    _errors = null;
+    _end?.cancel().ignore();
+    _end = null;
+    _pausing = null;
+    _pausedFailure = null;
+    _sound?.close();
+    _sound = null;
+    _starting?.cancel();
+    _starting = null;
+    if (sub != null) Future<void>.sync(sub.cancel).ignore();
+    if (old == null) return _closing;
+    _retiring++;
+    final retired = Future<void>.sync(old.close).then<void>((_) {}, onError:(Object _) {
+      // Failure belongs to the old output, never replace the next room's status.
+      if (!_disposed) {
+        try { store.recordEvent(SystemEvent.decoder); } catch (_) {}
+      }
+    }).whenComplete(() { _retiring--; });
+    return _closing = retired.timeout(const Duration(seconds:2), onTimeout:() {});
+  }
+
+  void _onFault(Decoder owner, Failure error) {
+    if (_disposed || !identical(owner,_active)) return;
+    if ((_stage == Stage.paused || identical(owner,_pausing)) &&
+        error.kind != Problem.unavailable) {
+      // Only an explicit resume may start recovery after a user pause.
+      _pausedFailure ??= error;
+      return;
     }
-    return _closing;
+    _fail(_epoch,error);
   }
 
   void _fail(int token, Object error) {
@@ -490,28 +511,30 @@ final class WatchSession {
     try {
       await freed;
       if (!_owns(token)) return;
+      if (_retiring >= 2) {
+        throw const Failure(Problem.unavailable,'之前的播放器仍在退出，请稍后重试');
+      }
       _hold(result.lines[index].lease);
+      final start = _starting = DecoderStart();
       final device = _active = soft ? software!() : create();
-      _sound=SessionAudio(device);
+      _sound = SessionAudio(device);
       if (canBuffer && !result.lines[index].audioOnly && device is LiveBuffer) {
         final size=preferenceRules['livePlayRewindMiB']!.normalize(store.preference('livePlayRewindMiB')) as int;
         (device as LiveBuffer).enableRewind(size);
       }
-      _errors = device.failures.listen((e) {
-        if (identical(_active,device) && (_stage != Stage.paused || e.kind==Problem.unavailable)) {
-          _fail(_epoch,e);
-        }
-      });
-      changed();
-      if (initialVolume != null) {
-        await adjustAudio();
-        if (!_owns(token)) return;
+      _errors = device.failures.listen((e) => _onFault(device,e),
+          onError:(Object _) => _onFault(device,const Failure(Problem.decoder,'播放器输出异常')));
+      if (device is MediaCompletion && !result.room.finitePlayback) {
+        void eof() => _onFault(device,const Failure(Problem.transport,'直播信号已中断，请重试或切换线路'));
+        _end = (device as MediaCompletion).completed.listen((_) => eof(),onError:(Object _) => eof());
       }
-      final clockRunning = Stopwatch()..start();
-      await device.open(result.lines[index]).timeout(firstFrameTimeout);
+      changed();
       if (!_owns(token)) return;
-      await device.rendered.timeout(firstFrameTimeout - clockRunning.elapsed);
-      if (!_owns(token)) return;
+      final ready = await start.run(device,result.lines[index],
+          deadline:firstFrameTimeout,
+          audio:initialVolume == null ? null : () async { await adjustAudio(); });
+      if (!ready || !_owns(token)) return;
+      _starting = null;
       if (_recorded != visit) {
         try {
           store.watched(result.room, clock());
@@ -523,10 +546,8 @@ final class WatchSession {
       _beginObservation(result.room);
       recovery = null;
       _set(Stage.playing);
-    } on TimeoutException {
-      _fail(token, const Failure(Problem.decoder, '未收到视频首帧，请重试或换线'));
     } catch (e) {
-      _fail(token, e);
+      _fail(token, e is Failure ? e : const Failure(Problem.decoder,'播放器初始化失败，请重试或切换解码方式'));
     }
   }
 
@@ -541,14 +562,18 @@ final class WatchSession {
     final player = _active;
     final retain = keepPosition && (stage == Stage.playing || stage == Stage.paused);
     _set(Stage.paused);
-    if (retain && player != null) {
+    if (retain && player != null && _pausing == null) {
+      _pausing = player;
       try {
         await player.pause(true).timeout(const Duration(seconds:2));
         return;
       } catch (_) {
         if (!_owns(tick)) return;
+      } finally {
+        if (_owns(tick)) _pausing = null;
       }
     }
+    if (!_owns(tick)) return;
     _hold(null);
     info = null;
     final stopped = _release();
@@ -557,25 +582,43 @@ final class WatchSession {
   }
 
   Future<void> toggle() async {
-    if (!{Stage.playing, Stage.paused}.contains(stage)) return;
-    if (stage == Stage.paused && _active == null) {
-      await retry();
+    if (_disposed || _pausing != null || !{Stage.playing, Stage.paused}.contains(stage)) return;
+    final player = _active;
+    if (player == null) {
+      if (stage == Stage.paused) await retry();
       return;
     }
     final token = _epoch;
     final stop = stage == Stage.playing;
+    _pausing = player;
     try {
-      await _active?.pause(stop);
-      if (_owns(token)) {
-        if (stop) {
-          _endObservation('paused');
-        } else if (room != null) {
-          _beginObservation(room!);
-        }
-        _set(stop ? Stage.paused : Stage.playing);
+      if (stop || _pausedFailure == null) {
+        await player.pause(stop).timeout(const Duration(seconds:3));
       }
-    } catch (e) {
-      _fail(token, e);
+      if (!_owns(token)) return;
+      _pausing = null;
+      if (stop) {
+        _endObservation('paused');
+        _set(Stage.paused);
+      } else if (_pausedFailure != null) {
+        final failure = _pausedFailure!;
+        _set(Stage.buffering);
+        _fail(token,failure);
+      } else {
+        if (room != null) _beginObservation(room!);
+        _set(Stage.playing);
+      }
+    } catch (_) {
+      if (!_owns(token)) return;
+      if (stop) {
+        // A failed pause must stop output, never trigger an audible retry.
+        await sleep();
+      } else {
+        _set(Stage.buffering);
+        _fail(token,const Failure(Problem.decoder,'播放器未能继续播放'));
+      }
+    } finally {
+      if (_owns(token)) _pausing = null;
     }
   }
 
