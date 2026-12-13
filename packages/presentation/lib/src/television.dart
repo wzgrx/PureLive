@@ -374,6 +374,8 @@ class _TvSettingsState extends State<_TvSettings> {
       case 2:
         return [
           toggle('hardware', '优先硬件解码', true, top: true),
+          if (s.television)
+            toggle('tvNativeSurfaceView', '原生视频输出（下次进房生效）', false),
           toggle('keepOn', '播放时保持屏幕常亮', true),
           toggle('autoRecover', '播放失败时自动恢复', true),
           _TvRow(

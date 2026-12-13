@@ -331,6 +331,11 @@ abstract interface class ReplayDirectory {
 }
 
 /// Video plane dimensions can arrive after the first frame or change mid-show.
+abstract interface class DirectVideoOutput implements Decoder {
+  void preferSurface(bool enabled);
+  Future<void> useTexture();
+}
+
 abstract interface class VideoGeometry implements Decoder {
   void Function() watchSize(void Function(int width,int height) changed);
 }

@@ -2,11 +2,36 @@ import 'dart:async';
 
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
+import 'package:flutter/foundation.dart' show Factory;
 import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry {
+final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput {
+  final _direct = ValueNotifier<int?>(null);
+  bool _preferSurface = false;
+  @override
+  void preferSurface(bool enabled) {
+    if (_texture == null && !_closed) _preferSurface = enabled && hardware;
+  }
+  @override
+  Future<void> useTexture() async {
+    _preferSurface = false;
+    final id = _direct.value;
+    if (_closed || id == null) return;
+    await _port.invokeMethod<void>('texture',{'id':id});
+    if (!_closed) _direct.value = null;
+  }
+  Future<void> _fit(int output,BoxFit value) async {
+    if (_closed || _direct.value != output) return;
+    try {
+      await _port.invokeMethod<void>('fit',{'id':output,'fit':value.name});
+    } on PlatformException {
+      if (!_closed) await useTexture();
+    }
+  }
   @override
   void Function() watchSize(void Function(int width,int height) changed) {
     final value = _size;
@@ -65,6 +90,7 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
       final w = data['width'] as int, h = data['height'] as int;
       if (w > 1 && h > 1)
         instance._size.value = Size(w.toDouble(), h.toDouble());
+      if (call.method == 'textureFallback') instance._direct.value = null;
       if (call.method == 'rendered' && !instance._ready.isCompleted)
         instance._ready.complete();
       if (call.method == 'completed') instance._done.add(null);
@@ -90,7 +116,8 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
 
   @override
   Future<void> open(Line line) async {
-    final id = await _port.invokeMethod<int>('create', {'hardware': hardware});
+    final direct = _preferSurface && hardware && !line.audioOnly;
+    final id = await _port.invokeMethod<int>('create', {'hardware': hardware,'direct':direct});
     if (id == null) throw const Failure(Problem.decoder, '输出表面创建失败');
     if (_closed) {
       await _port.invokeMethod<void>('close', {'id': id});
@@ -98,10 +125,12 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
     }
     _texture = id;
     _sessions[id] = this;
+    if (direct) _direct.value = id;
     if (_volume != 100) await volume(_volume);
     if (_closed) return;
     await _port.invokeMethod<void>('open', {
       'id': id,
+      'direct':direct,
       'uri': line.uri.toString(),
       'headers': line.headers,
       'audioOnly': line.audioOnly,
@@ -135,11 +164,21 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
     if (!_ready.isCompleted) _ready.complete();
     await _done.close();
     await _failed.close();
-    if (id != null) await _port.invokeMethod<void>('close', {'id': id});
-    _size.dispose();
+    try {
+      if (id != null) await _port.invokeMethod<void>('close', {'id': id});
+    } finally {
+      _size.dispose();
+      _direct.dispose();
+    }
   }
 
-  Widget display({BoxFit fit = BoxFit.contain}) => ValueListenableBuilder(
+  Widget display({BoxFit fit = BoxFit.contain}) => ValueListenableBuilder<int?>(
+    valueListenable:_direct,
+    builder:(_,id,_) => id == null || _closed ? _textureWidget(fit) :
+        _DirectDisplay(key:ValueKey(id),id:id,decoder:this,fit:fit),
+  );
+
+  Widget _textureWidget(BoxFit fit) => ValueListenableBuilder(
     valueListenable: _size,
     builder: (_, size, child) {
       if (_texture == null || size.isEmpty || _closed)
@@ -155,4 +194,49 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
       );
     },
   );
+}
+
+/// Force hybrid composition so a real SurfaceView reaches the compositor.
+/// The Flutter player retains D-pad focus, gestures, chat and control layers.
+class _DirectDisplay extends StatefulWidget {
+  const _DirectDisplay({required super.key,required this.id,required this.decoder,required this.fit});
+  final AndroidDecoder decoder;
+  final int id;
+  final BoxFit fit;
+  @override
+  State<_DirectDisplay> createState() => _DirectDisplayState();
+}
+
+class _DirectDisplayState extends State<_DirectDisplay> {
+  void refresh() {
+    if (mounted) unawaited(widget.decoder._fit(widget.id,widget.fit));
+  }
+  @override
+  void didUpdateWidget(_DirectDisplay old) {
+    super.didUpdateWidget(old);
+    if (widget.fit != old.fit) refresh();
+  }
+  @override
+  Widget build(BuildContext context) => ExcludeFocus(child:PlatformViewLink(
+    viewType:'astra/tv-video',
+    surfaceFactory:(_,controller) => AndroidViewSurface(
+      controller:controller as AndroidViewController,
+      hitTestBehavior:PlatformViewHitTestBehavior.transparent,
+      gestureRecognizers:const <Factory<OneSequenceGestureRecognizer>>{},
+    ),
+    onCreatePlatformView:(params) {
+      final controller = PlatformViewsService.initExpensiveAndroidView(
+        id:params.id,viewType:'astra/tv-video',layoutDirection:TextDirection.ltr,
+        creationParams:{'output':widget.id},creationParamsCodec:const StandardMessageCodec());
+      controller.addOnPlatformViewCreatedListener((id) {
+        if (!mounted) return;
+        params.onPlatformViewCreated(id);
+        refresh();
+      });
+      unawaited(controller.create().catchError((Object _) async {
+        if (mounted) await widget.decoder.useTexture();
+      }));
+      return controller;
+    },
+  ));
 }

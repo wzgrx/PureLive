@@ -292,7 +292,14 @@ class _Playing extends State<_RoomScreen> {
   late final WatchSession session = WatchSession(
     widget.s.catalog,
     widget.s.library,
-    widget.s.player,
+    () {
+      final target = widget.s.player();
+      if (target is DirectVideoOutput) {
+        target.preferSurface(widget.s.television && widget.s.televisionLayout &&
+            !mirror && widget.s.library.preference('tvNativeSurfaceView') == true);
+      }
+      return target;
+    },
     () {
       if (mounted) {
         setState(() {});
@@ -1364,7 +1371,16 @@ class _Playing extends State<_RoomScreen> {
                     SwitchListTile(
                       title: const Text('水平镜像'),
                       value: mirror,
-                      onChanged: (v) => update(() => mirror = v),
+                      onChanged: (v) async {
+                        final current = session.active;
+                        if (v && current is DirectVideoOutput) {
+                          try { await current.useTexture(); } catch (_) {
+                            if (ctx.mounted) notice(ctx,'切换视频输出失败，请稍后重试');
+                            return;
+                          }
+                        }
+                        if (mounted && ctx.mounted) update(() => mirror=v);
+                      },
                     ),
                     ListTile(
                       title: const Text('画面比例'),

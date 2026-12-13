@@ -1268,5 +1268,31 @@
         "KeyEventResult _wake"
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.tv_native_surface_view",
+      "ui.tv.playback",
+      "ui.tv.playback-state",
+      "ui.tv.room-settings"
+    ],
+    "note": "识别为 Android TV 且单画面硬解时可选原生视频输出。默认关闭，镜像切回纹理。普通纹理和原生输出共用播放控制与聊天。仍需 MT9655 等真实设备核对硬件视频合成和 GFX 表现。",
+    "links": [
+      [
+        "播放设置",
+        "packages/presentation/lib/src/television.dart",
+        "原生视频输出"
+      ],
+      [
+        "挂载画面",
+        "packages/media/lib/android_decoder.dart",
+        "class _DirectDisplayState"
+      ],
+      [
+        "视频输出选择",
+        "packages/presentation/lib/src/room.dart",
+        "target.preferSurface("
+      ]
+    ]
   }
 ]

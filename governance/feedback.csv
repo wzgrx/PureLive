@@ -336,7 +336,7 @@
 336,https://github.com/wzgrx/PureLive/issues/336,closed,[问题] “搜索”功能，在未登录的情况下，“抖音”直接“搜索”可能存在异常情况,分享与搜索,2,1,0,0,2026-12-11T02:10:15Z,待对照
 337,https://github.com/wzgrx/PureLive/issues/337,closed,[需求] 请改进mpv独立窗口播放功能，和增加让用户选择播放器功能,桌面交互,1,0,0,0,2026-12-09T19:14:42Z,待对照
 338,https://github.com/wzgrx/PureLive/issues/338,closed,[需求]直播回放,回放与视频,1,0,0,0,2026-12-09T19:14:36Z,菜单键选集、上下聚焦、返回关闭面板，左右显示进度并跳转，原机未验
-339,https://github.com/wzgrx/PureLive/pull/339,合入,fix(tv): Android TV 播放支持原生 SurfaceView 硬件直通，修复 2K 高帧率硬解卡死,电视解码,1,0,0,0,2026-12-09T19:13:55Z,待对照
+339,https://github.com/wzgrx/PureLive/pull/339,合入,fix(tv): Android TV 播放支持原生 SurfaceView 硬件直通，修复 2K 高帧率硬解卡死,电视解码,1,0,0,0,2026-12-09T19:13:55Z,Media3 单画面原生 SurfaceView，首帧/持续停帧回退，镜像保留纹理。按 Neon 最终基线默认关闭，待 MT9655 真机；未确认硬件直通
 340,https://github.com/wzgrx/PureLive/issues/340,closed,[问题] 多画面下，有概率闪退,多画面,1,0,0,0,2026-12-09T19:14:30Z,Android TV 模拟器四路缩单路释放三个播放器，退出全部释放，原机需复核
 341,https://github.com/wzgrx/PureLive/issues/341,closed,[需求] 希望考虑 醒目留言-本次观看历史 加个统计之类的功能,醒目留言,1,0,0,0,2026-12-09T19:14:21Z,会话内醒目留言数量、发送者、金额合计、金额档位和未读筛选，待验
 342,https://github.com/wzgrx/PureLive/issues/342,closed,[需求] 任务栏图标,桌面交互,1,0,0,0,2026-12-09T19:14:16Z,待对照

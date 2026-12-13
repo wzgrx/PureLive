@@ -38,7 +38,15 @@ internal class VideoSessions(private val context: Context, private val engine: F
         .followSslRedirects(false)
         .build()
 
-    init { channel.setMethodCallHandler(::handle) }
+    private val television = context.packageManager.hasSystemFeature(
+        android.content.pm.PackageManager.FEATURE_LEANBACK) ||
+        (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
+        android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    init {
+        channel.setMethodCallHandler(::handle)
+        engine.platformViewsController.registry.registerViewFactory("astra/tv-video",
+            TvVideoFactory { id, plane -> sessions[id]?.attach(plane) })
+    }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         val id = call.argument<Number>("id")?.toLong()
@@ -46,7 +54,9 @@ internal class VideoSessions(private val context: Context, private val engine: F
             if (call.method == "create") {
                 val producer = engine.renderer.createSurfaceProducer()
                 try {
-                    val output = Output(producer, call.argument<Boolean>("hardware") != false)
+                    val hardware = call.argument<Boolean>("hardware") != false
+                    val direct = hardware && television && call.argument<Boolean>("direct") == true
+                    val output = Output(producer, hardware, direct)
                     sessions[producer.id()] = output
                     result.success(producer.id())
                 } catch (err: Exception) {
@@ -63,6 +73,8 @@ internal class VideoSessions(private val context: Context, private val engine: F
             }
             when (call.method) {
                 "open" -> target.open(call)
+                "texture" -> target.useTexture()
+                "fit" -> target.fit(call.argument<String>("fit") ?: "contain")
                 "position" -> {
                     result.success(listOf(target.player.currentPosition.coerceAtLeast(0L), target.player.duration.coerceAtLeast(0L)))
                     return
@@ -86,10 +98,19 @@ internal class VideoSessions(private val context: Context, private val engine: F
 
     private inner class Output(
         private val texture: TextureRegistry.SurfaceProducer,
-        hardware: Boolean
+        hardware: Boolean,
+        private var direct: Boolean
     ) : Player.Listener, TextureRegistry.SurfaceProducer.Callback {
         private val http = OkHttpDataSource.Factory(mediaHttp)
-        val player: ExoPlayer
+        val player: ExoPlayer = run {
+            val renderer = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+            if (!hardware) renderer.setMediaCodecSelector { mime, secure, tunnel ->
+                MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
+                    .filter { it.softwareOnly || !mime.startsWith("video/") }
+            }
+            val source = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http))
+            ExoPlayer.Builder(context, renderer).setMediaSourceFactory(source).build()
+        }
         private var ended = false
         private var first = false
         private var audioOnly = false
@@ -106,6 +127,10 @@ internal class VideoSessions(private val context: Context, private val engine: F
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             timer.removeCallbacks(waitAudio)
             if (audioOnly && isPlaying && !first) timer.post(waitAudio)
+            timer.removeCallbacks(progressCheck)
+            previousFrame = -1
+            stableSamples = 0
+            if (!ended && isPlaying && watchVideo) timer.postDelayed(progressCheck,1500L)
         }
         private var resyncCount = 0
         private var boost: LoudnessEnhancer? = null
@@ -146,23 +171,100 @@ internal class VideoSessions(private val context: Context, private val engine: F
         }
         private var width = 0
         private var height = 0
+        private var aspect = 0.0
+        private var fitMode = "contain"
+        private var plane: TvVideoPlane? = null
+        private val watchVideo = direct && hardware
+        private var previousFrame = -1
+        private var previousPosition = -1L
+        private var stableSamples = 0
+        private val progressCheck = object : Runnable {
+            override fun run() {
+                if (ended || !watchVideo || !player.isPlaying) return
+                val counters = player.videoDecoderCounters
+                val position = player.currentPosition
+                val rate = player.videoFormat?.frameRate ?: -1f
+                if (counters != null && first && !audioOnly && player.playbackState == Player.STATE_READY &&
+                    (!direct || plane?.surface?.holder?.surface?.isValid == true) &&
+                    (rate >= 45f || (rate < 0f && width >= 1920))) {
+                    counters.ensureUpdated()
+                    val count = counters.renderedOutputBufferCount
+                    val delta = position - previousPosition
+                    stableSamples = if (count == previousFrame && delta in 500L..3500L) stableSamples+1 else 0
+                    previousFrame = count
+                    previousPosition = position
+                    if (stableSamples >= 4) {
+                        stableSamples = 0
+                        if (direct) {
+                            useTexture()
+                        } else {
+                            emit("failure", PlaybackException.ERROR_CODE_DECODING_FAILED)
+                            return
+                        }
+                    }
+                } else {
+                    stableSamples = 0
+                    previousFrame = -1
+                }
+                timer.postDelayed(this,1500L)
+            }
+        }
+        private val surfaceTimeout = Runnable {
+            if (direct && !ended && (!first || plane == null)) useTexture()
+        }
+
+        fun attach(next: TvVideoPlane): (() -> Unit)? {
+            if (ended || !direct) return null
+            plane?.let { player.clearVideoSurfaceView(it.surface) }
+            plane = next
+            next.display(aspect,fitMode)
+            player.setVideoSurfaceView(next.surface)
+            timer.removeCallbacks(surfaceTimeout)
+            if (!first) timer.postDelayed(surfaceTimeout,4500L)
+            return {
+                if (!ended && plane === next) {
+                    player.clearVideoSurfaceView(next.surface)
+                    plane = null
+                    timer.removeCallbacks(surfaceTimeout)
+                    timer.postDelayed(surfaceTimeout,1800L)
+                }
+            }
+        }
+
+        fun fit(mode: String) {
+            if (mode !in setOf("cover","fill","contain")) return
+            fitMode = mode
+            plane?.display(aspect,mode)
+        }
+
+        fun useTexture() {
+            if (!direct || ended) return
+            direct = false
+            previousFrame = -1
+            stableSamples = 0
+            timer.removeCallbacks(surfaceTimeout)
+            plane?.let { player.clearVideoSurfaceView(it.surface) }
+            plane = null
+            if (width > 1 && height > 1) texture.setSize(width,height)
+            player.setVideoSurface(texture.surface)
+            emit("textureFallback")
+        }
 
         init {
-            val renderer = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
-            if (!hardware) renderer.setMediaCodecSelector { mime, secure, tunnel ->
-                MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
-                    .filter { it.softwareOnly || !mime.startsWith("video/") }
-            }
-            val source = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http))
-            player = ExoPlayer.Builder(context, renderer).setMediaSourceFactory(source).build()
             texture.setCallback(this)
             texture.setSize(16, 16)
             player.addListener(this)
-            player.setVideoSurface(texture.surface)
+            if (!direct) player.setVideoSurface(texture.surface)
         }
 
         fun open(call: MethodCall) {
             audioOnly = call.argument<Boolean>("audioOnly") == true
+            if (call.argument<Boolean>("direct") == true && !direct) emit("textureFallback")
+            if (direct && audioOnly) useTexture()
+            if (direct) {
+                timer.removeCallbacks(surfaceTimeout)
+                timer.postDelayed(surfaceTimeout,4500L)
+            }
             val uri = Uri.parse(call.argument<String>("uri")!!)
             require(uri.scheme in setOf("https", "http", "file", "rtsp", "udp", "rtp"))
             http.setDefaultRequestProperties(call.argument<Map<String,String>>("headers") ?: emptyMap())
@@ -189,7 +291,10 @@ internal class VideoSessions(private val context: Context, private val engine: F
             if (ended || size.width <= 1 || size.height <= 1) return
             width = size.width
             height = size.height
-            texture.setSize(width, height)
+            aspect = (width.toDouble() * size.pixelWidthHeightRatio / height).let {
+                if (it.isFinite() && it > 0) it else width.toDouble()/height
+            }
+            if (direct) plane?.display(aspect,fitMode) else texture.setSize(width,height)
             emit("resize")
             if (first) emit("rendered")
         }
@@ -198,6 +303,8 @@ internal class VideoSessions(private val context: Context, private val engine: F
         }
 
         override fun onRenderedFirstFrame() {
+            if (ended || (direct && plane == null)) return
+            timer.removeCallbacks(surfaceTimeout)
             first = true
             if (width > 1 && height > 1) emit("rendered")
         }
@@ -213,11 +320,15 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 emit("failure", error.errorCode)
             }
         }
-        override fun onSurfaceAvailable() { if (!ended) player.setVideoSurface(texture.surface) }
-        override fun onSurfaceCleanup() { if (!ended) player.clearVideoSurface() }
+        override fun onSurfaceAvailable() { if (!ended && !direct) player.setVideoSurface(texture.surface) }
+        override fun onSurfaceCleanup() { if (!ended && !direct) player.clearVideoSurface() }
         fun close() {
             if (ended) return
             ended = true
+            timer.removeCallbacks(progressCheck)
+            timer.removeCallbacks(surfaceTimeout)
+            plane?.let { player.clearVideoSurfaceView(it.surface) }
+            plane = null
             timer.removeCallbacks(stall)
             boost?.release()
             boost = null
