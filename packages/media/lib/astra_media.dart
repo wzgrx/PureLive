@@ -12,7 +12,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 part 'cache_reader.dart';
 
-class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, LiveBuffer {
+class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics {
   _PacketWindow? _packets;
   @override
   void enableRewind(int mebibytes) {
@@ -41,6 +41,39 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
     final value=double.tryParse(await property('cache-speed'));
     return value!=null && value.isFinite && value>=0?value:null;
   }
+  @override
+  Future<VideoMetrics?> metrics() async {
+    if(_closed || player.platform is! NativePlayer) return null;
+    final fields=<String,String>{};
+    for(final key in const [
+      'current-vo','hwdec-current','video-codec','video-format','container-fps','estimated-vf-fps',
+      'audio-codec-name','audio-params/samplerate','audio-params/channel-count',
+      'frame-drop-count','decoder-frame-drop-count','estimated-frame-number','demuxer-cache-duration',
+      'cache-speed',
+    ]) {
+      final value=await property(key);
+      if(_closed) return null;
+      if(value.isNotEmpty && value!='unavailable' && value!='unknown') fields[key]=value;
+    }
+    int? integer(String key) {
+      final v=int.tryParse(fields[key]??'');
+      return v!=null && v>=0?v:null;
+    }
+    double? decimal(String key) {
+      final v=double.tryParse(fields[key]??'');
+      return v!=null && v.isFinite && v>=0?v:null;
+    }
+    final fps=decimal('container-fps');
+    return VideoMetrics(engine:standalone?'mpv · 独立窗口':'mpv · media_kit',
+      decoder:fields['video-codec'],codec:fields['video-format'],hardware:fields['hwdec-current'],
+      output:fields['current-vo'],width:player.state.width,height:player.state.height,
+      rate:fps!=null && fps>0?fps:decimal('estimated-vf-fps'),
+      audio:fields['audio-codec-name'],sampleRate:integer('audio-params/samplerate'),
+      channels:integer('audio-params/channel-count'),dropped:integer('frame-drop-count')??
+        integer('decoder-frame-drop-count'),decoded:integer('estimated-frame-number'),
+      estimated:true,buffered:decimal('demuxer-cache-duration'),bytesPerSecond:decimal('cache-speed'));
+  }
+
   bool _snapshotting=false;
   @override
   Future<Uint8List?> frame() async {

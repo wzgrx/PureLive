@@ -10,7 +10,22 @@ import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, LiveBuffer {
+final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics {
+  @override
+  Future<VideoMetrics?> metrics() async {
+    final current=_texture;
+    if(_closed || current==null) return null;
+    final raw=await _port.invokeMapMethod<String,dynamic>('metrics',{'id':current});
+    if(raw==null || _closed || current!=_texture) return null;
+    int? count(String key) => switch(raw[key]) {int n when n>=0=>n,_=>null};
+    double? rate(String key) => switch(raw[key]) {num n when n.isFinite && n>=0=>n.toDouble(),_=>null};
+    return VideoMetrics(engine:'Android · Media3',output:raw['output'] as String?,
+      width:count('width'),height:count('height'),codec:raw['codec'] as String?,
+      decoder:raw['decoder'] as String?,rate:rate('fps'),audio:raw['audio'] as String?,
+      sampleRate:count('hz'),channels:count('channels'),decoded:count('decoded'),
+      dropped:count('dropped'),buffered:rate('buffer'),bytesPerSecond:rate('input'));
+  }
+
   bool _rewind=false;
   @override
   void enableRewind(int mebibytes) { _rewind=true; }

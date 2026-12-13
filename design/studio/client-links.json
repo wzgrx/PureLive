@@ -2335,5 +2335,34 @@
         "final split = hd"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.room.info",
+      "route.LivePlay"
+    ],
+    "note": "竖屏在画面下方展开，宽屏靠右。技术参数每秒刷新，后台或关闭暂停读取。复制范围限格式化指标与主机名，丢帧和已解码计数标明估计值，待实机验收。",
+    "links": [
+      [
+        "独立信息面板",
+        "packages/presentation/lib/src/media_info.dart",
+        "class _MediaInfoState "
+      ],
+      [
+        "播放器入口",
+        "packages/presentation/lib/src/room.dart",
+        "Future<void> _showMetrics()"
+      ],
+      [
+        "Media3 采样",
+        "packages/media/lib/android_decoder.dart",
+        "Future<VideoMetrics?> metrics()"
+      ],
+      [
+        "mpv 采样",
+        "packages/media/lib/astra_media.dart",
+        "Future<VideoMetrics?> metrics()"
+      ]
+    ]
   }
 ]

@@ -954,6 +954,17 @@ class _Playing extends State<_RoomScreen> {
     }
   }
 
+  Future<void> _showMetrics() async {
+    if(!mounted || leaving || floating || widget.s.televisionLayout) return;
+    _hide?.cancel();
+    final box=_cinemaFocus.context?.findRenderObject();
+    final end=box is RenderBox && box.attached && box.hasSize && !full && !systemFull ?
+        box.localToGlobal(Offset(0,box.size.height)).dy:null;
+    await _roomSheet<void>(context,_MediaInfo(session),
+        videoEnd:end!=null && end.isFinite?end:null,label:'关闭播放信息');
+    if(mounted && !leaving) { _cinemaFocus.requestFocus(); _reveal(); }
+  }
+
   void menu(RoomAction action) async {
     _armHide();
     switch (action) {
@@ -1321,6 +1332,10 @@ class _Playing extends State<_RoomScreen> {
                           widget.s.library.setPreference('overlaySpeed', v),
                     ),
                   ] else ...[
+                    if (!widget.s.televisionLayout)
+                      ListTile(leading:const Icon(Icons.analytics_outlined),title:const Text('播放信息'),
+                          subtitle:const Text('分辨率、编码、丢帧与缓冲'),
+                          onTap:() { Navigator.pop(ctx); unawaited(_showMetrics()); }),
                     ListTile(leading:const Icon(Icons.access_time),title:const Text('播放信息显示'),
                       onTap:() async {
                         await _hudOptions(ctx,widget.s);

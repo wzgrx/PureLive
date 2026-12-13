@@ -85,6 +85,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 "texture" -> target.useTexture()
                 "frame" -> { target.capture(result); return }
                 "input" -> { result.success(target.inputRate());return }
+                "metrics" -> { result.success(target.metrics());return }
                 "fit" -> target.fit(call.argument<String>("fit") ?: "contain")
                 "liveWindow" -> {
                     result.success(target.liveWindow())
@@ -131,6 +132,50 @@ internal class VideoSessions(private val context: Context, private val engine: F
     ) : Player.Listener, TextureRegistry.SurfaceProducer.Callback {
         private val http = OkHttpDataSource.Factory(client)
         private val readBytes=java.util.concurrent.atomic.AtomicLong()
+        private var lastStats=0L
+        private var statsBytes=0L
+        private var codecName: String?=null
+        private val decoderListener=object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onVideoDecoderInitialized(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long
+            ) {
+                codecName=decoderName
+            }
+            override fun onVideoDecoderReleased(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                decoderName: String
+            ) {
+                if (codecName==decoderName) codecName=null
+            }
+        }
+
+        fun metrics(): Map<String,Any?> {
+            val format=player.videoFormat
+            val audio=player.audioFormat
+            val counts=player.videoDecoderCounters
+            counts?.ensureUpdated()
+            val now=android.os.SystemClock.elapsedRealtime()
+            val elapsed=now-lastStats
+            val total=readBytes.get()
+            val rate=if(lastStats>0L && elapsed in 200L..5000L && total>0)
+                (total-statsBytes)*1000.0/elapsed else null
+            lastStats=now
+            statsBytes=total
+            return mapOf(
+                "width" to player.videoSize.width, "height" to player.videoSize.height,
+                "codec" to format?.sampleMimeType?.substringAfter('/'),
+                "decoder" to codecName,
+                "output" to if (direct) "SurfaceView" else "Texture",
+                "fps" to format?.frameRate?.takeIf { it.isFinite() && it>0 }?.toDouble(),
+                "audio" to audio?.sampleMimeType?.substringAfter('/'),
+                "hz" to audio?.sampleRate, "channels" to audio?.channelCount,
+                "dropped" to counts?.droppedBufferCount,
+                "decoded" to counts?.let { it.renderedOutputBufferCount.toLong() + it.droppedBufferCount },
+                "buffer" to player.totalBufferedDuration / 1000.0, "input" to rate
+            )
+        }
+
         private var lastSample=0L
         private var lastBytes=0L
         fun liveWindow(): List<Long>? {
@@ -367,6 +412,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
         init {
             texture.setCallback(this)
             texture.setSize(16, 16)
+            player.addAnalyticsListener(decoderListener)
             player.addListener(this)
             if (!direct) player.setVideoSurface(texture.surface)
         }
@@ -447,6 +493,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
             boost?.release()
             boost = null
             timer.removeCallbacks(waitAudio)
+            player.removeAnalyticsListener(decoderListener)
             player.removeListener(this)
             texture.setCallback(null)
             try { player.release() } finally { texture.release() }

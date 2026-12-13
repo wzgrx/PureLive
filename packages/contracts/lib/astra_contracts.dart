@@ -372,6 +372,23 @@ abstract interface class InputMeter implements Decoder {
   Future<double?> inputRate();
 }
 
+/// An instantaneous reading. No source URLs, account metadata or playback
+/// headers are part of this contract.
+final class VideoMetrics {
+  const VideoMetrics({required this.engine,this.output,this.hardware,this.decoder,
+    this.width,this.height,this.codec,this.audio,this.rate,this.sampleRate,
+    this.channels,this.buffered,this.bytesPerSecond,this.dropped,this.decoded,this.estimated=false});
+  final String engine;
+  final String? output,hardware,decoder,codec,audio;
+  final int? width,height,sampleRate,channels,dropped,decoded;
+  final double? rate,buffered,bytesPerSecond;
+  final bool estimated;
+}
+
+abstract interface class MediaMetrics implements Decoder {
+  Future<VideoMetrics?> metrics();
+}
+
 abstract interface class VideoFrameReader implements Decoder {
   Future<Uint8List?> frame();
 }

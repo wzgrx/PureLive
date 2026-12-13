@@ -40,6 +40,7 @@ part 'src/rewind.dart';
 part 'src/video_input.dart';
 part 'src/room_layout.dart';
 part 'src/hud.dart';
+part 'src/media_info.dart';
 part 'src/directory.dart';
 part 'src/areas.dart';
 part 'src/shield.dart';
