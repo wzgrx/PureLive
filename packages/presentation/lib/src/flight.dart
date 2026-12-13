@@ -1,19 +1,20 @@
 part of '../astra_presentation.dart';
 
 typedef _ChatPaint = (ChatEvent,Color?);
-typedef _PaintedMessage = ({TextPainter painter,ChatEvent event});
+typedef _PaintedMessage = ({_FlightText painter,ChatEvent event});
 
 /// Incoming packets, video playback and screen refresh run on separate clocks.
 /// Only a delivered presentation tick changes the layout clock.
 final class _FlightCanvas extends StatefulWidget {
   const _FlightCanvas({
-    super.key, required this.input, required this.size, required this.speed,
+    super.key, required this.input, required this.covers, required this.size, required this.speed,
     required this.running, required this.preferences, required this.floating,
   });
   final Stream<_ChatPaint> input;
   final double size,speed;
   final bool running,floating;
   final Library preferences;
+  final Covers covers;
   @override
   State<_FlightCanvas> createState() => _FlightCanvasState();
 }
@@ -30,7 +31,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
   int _budget = 0;
   double _opacity = 1;
   FontWeight _weight = FontWeight.w500;
-  bool _outline = true;
+  bool _outline = true, _plain = false, _motion = true;
   bool _scroll = true,_top = false,_bottom = false;
   int _fixedSeconds = 6;
 
@@ -53,6 +54,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
     _fps = option('danmakuAutoFps') == true ? 60 : option('danmakuFps') as int;
     _weight = FontWeight.values[((option('danmakuFontWeight') as int) ~/ 100 - 1).clamp(0,8)];
     _opacity = (option('danmakuOpacity') as num).toDouble();
+    _plain = option(widget.floating ? 'pipDanmaNoEmojiMode' : 'noEmojiMode') == true;
     _outline = option('enableDanmakuStroke') == true;
     _scroll = option('danmakuScrollEnabled') == true;
     _top = option('danmakuTopEnabled') == true;
@@ -72,7 +74,8 @@ class _FlightCanvasState extends State<_FlightCanvas>
       _model.clear();
       _sub = widget.input.listen(_receive);
     }
-    if (old.size != widget.size) _model.clear();
+    if (old.floating != widget.floating) _configure();
+    if (old.size != widget.size || old.floating != widget.floating) _model.clear();
     if (old.running != widget.running || old.floating != widget.floating) _sync();
   }
 
@@ -80,6 +83,9 @@ class _FlightCanvasState extends State<_FlightCanvas>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _visible = TickerMode.of(context);
+    final motion = !MediaQuery.disableAnimationsOf(context);
+    if (motion != _motion) _model.clear();
+    _motion = motion;
     _sync();
   }
 
@@ -102,7 +108,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
   void _receive(_ChatPaint data) {
     if (!_running || _model.portion <= 0 || _opacity == 0) return;
     final (event,mark) = data;
-    final message = event.text.replaceAll(RegExp(r'[\r\n]+'),' ');
+    final message = _plain ? event.withoutPictures.trim() : event.text;
     if (message.isEmpty) return;
     final tone = mark == null ? Color(0xff000000 | (event.color & 0xffffff))
         : Color.lerp(mark,Colors.white,.35)!;
@@ -111,10 +117,8 @@ class _FlightCanvasState extends State<_FlightCanvas>
     final placement = custom?['danmakuPlacement'] ?? 'scroll';
     final pin = custom == null && (_top || _bottom);
     if (!_scroll && placement == 'scroll' && !pin) return;
-    TextPainter makePainter() => TextPainter(
-      text:TextSpan(
-        text:mark == null ? message : '★ ' + message,
-        style:custom != null ? _localText(custom,opacity:_opacity) : TextStyle(
+    _FlightText makePainter() => _FlightText(mark == null ? '' : '★ ',message,
+        custom != null ? _localText(custom,opacity:_opacity) : TextStyle(
           color:tone.withValues(alpha:_opacity),
           backgroundColor:mark == null ? null : Colors.black.withValues(alpha:_opacity*.55),
           fontWeight:_weight,fontSize:widget.size,
@@ -122,9 +126,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
             Shadow(blurRadius:2,color:Colors.black.withValues(alpha:_opacity)),
             Shadow(offset:const Offset(1,1),color:Colors.black.withValues(alpha:_opacity*.85)),
           ] : null,
-        ),
-      ),textDirection:TextDirection.ltr,maxLines:1,
-    )..layout();
+        ),event,_poolFor(widget.covers),_plain,_opacity,_motion);
     if (custom != null && placement != 'scroll') {
       _model.pin((painter:makePainter(),event:event),placement == 'bottom',
           Duration(milliseconds:custom['danmakuFixedDurationMs'] as int));
@@ -195,7 +197,7 @@ class _FlightModel extends ChangeNotifier {
       canvas.save();
       canvas.translate((size.width - p.width*scale) / 2,math.max(0.0,y));
       canvas.scale(scale);
-      p.paint(canvas,Offset.zero);
+      p.paint(canvas,Offset.zero,lanes.now);
       canvas.restore();
     }
   }
@@ -270,7 +272,7 @@ class _PaintFlights extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     for (final item in model.lanes.visible) {
-      item.value.painter.paint(canvas,model.origin(item));
+      item.value.painter.paint(canvas,model.origin(item),model.lanes.now);
     }
     model.paintPinned(canvas);
     canvas.restore();

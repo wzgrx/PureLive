@@ -1025,5 +1025,36 @@
         "void advance(Duration time"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.chat.chat-full",
+      "ui.chat.conversation",
+      "setting.pip_no_emoji",
+      "setting.danmaku_no_emoji"
+    ],
+    "note": "平台表情按消息原位置显示，飞行层和列表共用按需解码。纯文字和小窗偏好分开生效，失败保留原文。待集中验证。",
+    "links": [
+      [
+        "普通与小窗纯文字",
+        "packages/presentation/lib/src/room.dart",
+        "小窗弹幕纯文字"
+      ],
+      [
+        "聊天列表表情",
+        "packages/presentation/lib/src/chat_pictures.dart",
+        "TextSpan _chatContent"
+      ],
+      [
+        "滚动和固定弹幕",
+        "packages/presentation/lib/src/chat_pictures.dart",
+        "class _FlightText"
+      ],
+      [
+        "消息原文定位",
+        "packages/providers/lib/chat_pictures.dart",
+        "List<ChatEmote> _ircPictures"
+      ]
+    ]
   }
 ]

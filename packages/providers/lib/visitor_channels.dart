@@ -338,7 +338,8 @@ class ChzzkChat implements LiveChat {
             yield ChatEvent(ChatKind.highlight,text.isEmpty ? '赞助' : text,id:key,author:author,senderId:uid,
               gift:GiftDetail(count:1,unitPrice:price > 0 ? price : null,currency:'奶酪'));
           } else if ((type == 1 || type == 11) && text.isNotEmpty) {
-            yield ChatEvent(ChatKind.text,text,author:author,senderId:uid,id:key);
+            yield ChatEvent(ChatKind.text,text,author:author,senderId:uid,id:key,
+              emotes:_chzzkPictures(text,extras['emojis']));
           } else if (type == 11 || type == 12) {
             yield ChatEvent(ChatKind.system,type == 11 ? '已订阅频道' : '赠送订阅',author:author,senderId:uid,id:key);
           }

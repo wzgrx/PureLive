@@ -94,7 +94,10 @@ final class ChatFilter {
     }
     if (e.automated && flag('filterDouyuSuspectedAutomatedMessages')) return BlockReason.automatic;
     if (flag('blockLongDanmaku') && e.text.runes.length > limit('blockLongDanmakuLength')) return BlockReason.shape;
-    if (flag('blockEmoteOnlyDanmaku') && _emoji.hasMatch(e.text)) return BlockReason.shape;
+    if (flag('blockEmoteOnlyDanmaku')) {
+      final plain = e.withoutPictures.trim();
+      if ((plain.isEmpty && e.emotes.isNotEmpty) || _emoji.hasMatch(plain)) return BlockReason.shape;
+    }
     return null;
   }
 

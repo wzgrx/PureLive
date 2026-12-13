@@ -45,6 +45,8 @@ class _Playing extends State<_RoomScreen> {
   late double _area = (widget.s.library.preference('danmakuArea') as num? ?? 1).toDouble().clamp(0,1);
   late double _opacity = (widget.s.library.preference('danmakuOpacity') as num? ?? 1).toDouble().clamp(0,1);
   late bool _reverse = widget.s.library.preference('danmakuReverse') == true;
+  late bool _plainChat = widget.s.library.preference('noEmojiMode') == true;
+  late bool _plainPip = widget.s.library.preference('pipDanmaNoEmojiMode') == true;
   late bool _stroke = widget.s.library.preference('enableDanmakuStroke') != false;
 
   void _applyFlights(String key,Object value) {
@@ -542,7 +544,10 @@ class _Playing extends State<_RoomScreen> {
                   child:DecoratedBox(decoration:BoxDecoration(
                     color:Colors.black.withValues(alpha:_listCards ? .58 : .36),borderRadius:BorderRadius.circular(7)),
                     child:Padding(padding:EdgeInsets.symmetric(horizontal:7,vertical:_listCards ? 3 : 0),
-                      child:Text((showNames && entry.author.isNotEmpty ? entry.author + '  ' : '') + entry.text,
+                      child:Text.rich(TextSpan(children:[
+                        if (showNames && entry.author.isNotEmpty) TextSpan(text:entry.author + '  '),
+                        _chatContent(entry,widget.s.covers,textOnly:_plainChat,size:textSize*1.15),
+                      ]),
                         maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:Colors.white,
                           height:1.25,fontSize:textSize)))))),
               ]);
@@ -1085,6 +1090,17 @@ class _Playing extends State<_RoomScreen> {
                         update(() => _reverse=v);
                         _applyFlights('danmakuReverse',v);
                       }),
+                    SwitchListTile(title:const Text('弹幕纯文字模式'),
+                      subtitle:const Text('隐藏画面中的平台表情，聊天列表保留文字'),
+                      value:_plainChat,onChanged:(v) {
+                        update(() => _plainChat=v);
+                        _applyFlights('noEmojiMode',v);
+                      }),
+                    SwitchListTile(title:const Text('小窗弹幕纯文字'),
+                      value:_plainPip,onChanged:(v) {
+                        update(() => _plainPip=v);
+                        _applyFlights('pipDanmaNoEmojiMode',v);
+                      }),
                     SwitchListTile(title:const Text('文字描边'),
                       value:_stroke,onChanged:(v) {
                         update(() => _stroke=v);
@@ -1346,6 +1362,7 @@ class _Playing extends State<_RoomScreen> {
               key: ValueKey(room.id),
               child: _FlightCanvas(
                 key:_flight,
+                covers:widget.s.covers,
                 preferences:widget.s.library,
                 running:session.stage == Stage.playing || (!_pauseFlights && session.stage == Stage.paused),
                 floating:floating,
@@ -1839,8 +1856,7 @@ class _Playing extends State<_RoomScreen> {
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                              TextSpan(
-                                text: e.text,
+                              _chatContent(e,widget.s.covers,textOnly:_plainChat,
                                 style: TextStyle(
                                   color: feature
                                       ? c.onTertiaryContainer

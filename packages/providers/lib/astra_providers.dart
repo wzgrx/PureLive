@@ -12,6 +12,7 @@ part 'huya.dart';
 part 'huya_chat.dart';
 part 'douyu_chat.dart';
 part 'chat.dart';
+part 'chat_pictures.dart';
 part 'guest.dart';
 part 'yy.dart';
 part 'twitch.dart';

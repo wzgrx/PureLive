@@ -241,16 +241,20 @@ class BiliChat implements LiveChat {
     if (cmd == 'DANMU_MSG') {
       final info = message['info'];
       final style = part(info, 0);
-      final meta = part(style, 15);
-      final sender = meta is Json ? meta['user'] : null;
-      final rich = sender is Json ? nickname(sender['base']) : '';
-      final user = rich.isEmpty ? str(part(part(info, 2), 1)) : rich;
+      final meta = _map(_looseJson(part(style,15)));
+      final names = [
+        for (final raw in [meta['user'],message['uinfo'],_map(data)['uinfo']])
+          nickname(_map(raw)['base']).trim(),
+        str(part(part(info,2),1)).trim(),
+      ].where((name) => name.isNotEmpty);
+      final user = names.where((n) => !n.contains('**')).firstOrNull ?? names.firstOrNull ?? '';
       final text = str(part(info, 1));
       if (text.isEmpty) return;
       yield ChatEvent(
         ChatKind.text,
         text,
         author: user,
+        emotes:_biliPictures(text,style,meta),
         senderId:str(part(part(info,2),0)),
         userLevel:int.tryParse(str(part(part(info,4),0))),
         fansLevel:int.tryParse(str(part(part(info,3),0))),

@@ -392,6 +392,15 @@ final class GiftDetail {
   }
 }
 
+/// Half-open character offsets in the message text. Images are optional
+/// presentation details. Copying and local archives keep the original words.
+final class ChatEmote {
+  const ChatEmote(this.start,this.end,this.url,{this.asset});
+  final int start,end;
+  final Uri url;
+  final String? asset;
+}
+
 final class ChatEvent {
   const ChatEvent(
     this.kind,
@@ -407,6 +416,7 @@ final class ChatEvent {
     this.fansLevel,
     this.automated = false,
     this.localStyle = const {},
+    this.emotes = const [],
     this.expiresAt,
     this.paidMinor,
   });
@@ -416,6 +426,27 @@ final class ChatEvent {
   final int? userLevel, fansLevel;
   final bool automated;
   final Json localStyle;
+  final List<ChatEmote> emotes;
+
+  Iterable<ChatEmote> get pictures sync* {
+    var pos = 0;
+    for (final e in emotes.take(24)) {
+      if (e.start < pos || e.start >= e.end || e.end > text.length) continue;
+      pos = e.end;
+      yield e;
+    }
+  }
+
+  String get withoutPictures {
+    if (emotes.isEmpty) return text;
+    final plain = StringBuffer();
+    var i = 0;
+    for (final e in pictures) {
+      plain.write(text.substring(i,e.start));
+      i = e.end;
+    }
+    return (plain..write(text.substring(i))).toString();
+  }
   final DateTime? expiresAt;
   final int? paidMinor;
   int get cents => paidMinor ?? amount * 100;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 import 'dart:typed_data';
 import 'dart:math' as math;
 
@@ -9,6 +10,7 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
 part 'src/flight.dart';
+part 'src/chat_pictures.dart';
 part 'src/receivers.dart';
 part 'src/remote.dart';
 part 'src/episodes.dart';

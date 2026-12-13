@@ -256,9 +256,9 @@
 256,https://github.com/wzgrx/PureLive/issues/256,closed,[需求] twitch 增加批量更新功能,批量状态,1,0,0,0,2026-11-30T20:24:34Z,待对照
 257,https://github.com/wzgrx/PureLive/issues/257,closed,[需求] 斗鱼批量更新接口失效，更换接口,批量状态,1,0,0,0,2026-11-26T08:30:47Z,已使用 hoverRoomInfo，状态不明逐间补查，未执行远程关注
 258,https://github.com/wzgrx/PureLive/pull/258,合入,[Y01.48] Sync 5.7.1 stable feeds and verified delivery records,版本发布与文档,0,0,0,0,2026-11-26T08:36:23Z,历史资料
-259,https://github.com/wzgrx/PureLive/issues/259,closed,[需求] soop 增加弹幕emoji解析,弹幕表现,1,0,0,0,2026-11-30T20:26:09Z,待对照
+259,https://github.com/wzgrx/PureLive/issues/259,closed,[需求] soop 增加弹幕emoji解析,弹幕表现,1,0,0,0,2026-11-30T20:26:09Z,SOOP 主播表情已接入，通用表情接口格式仍待核实
 260,https://github.com/wzgrx/PureLive/issues/260,closed,[需求] SOOP 增加批量更新功能,批量状态,2,0,0,0,2026-12-02T19:18:40Z,待对照
-261,https://github.com/wzgrx/PureLive/issues/261,closed,[需求] twitch 增加 弹幕emoji 解析,弹幕表现,1,0,0,0,2026-11-30T20:24:05Z,待对照
+261,https://github.com/wzgrx/PureLive/issues/261,closed,[需求] twitch 增加 弹幕emoji 解析,弹幕表现,1,0,0,0,2026-11-30T20:24:05Z,聊天列表与画面共用 Twitch 官方表情位置，待验证
 262,https://github.com/wzgrx/PureLive/issues/262,closed,[需求] soop 设置 请求头 Accept-Language ，优先使用 TITLE_TRANSLATE 作为标题,直播平台,2,0,0,0,2026-12-02T19:18:45Z,待对照
 263,https://github.com/wzgrx/PureLive/pull/263,合入,"[V02.93][Y01.49] Fix playback, recording and chat stability for 5.7.2",综合改动,0,0,0,0,2026-11-26T09:06:43Z,待对照
 264,https://github.com/wzgrx/PureLive/pull/264,合入,[Y01.49] Sync 5.7.2 stable feeds and verified delivery records,版本发布与文档,0,0,0,0,2026-11-26T09:06:44Z,历史资料
@@ -270,8 +270,8 @@
 270,https://github.com/wzgrx/PureLive/issues/270,closed,[需求] 关于“多画面”功能在多端软件里的初测情况和建议,多画面,12,4,0,0,2026-12-11T01:50:04Z,部分布局、来源、音量和偏好已实现，更多排序与组合待验
 271,https://github.com/wzgrx/PureLive/issues/271,closed,[问题] 关了启动页，有时出现无法读取站点Cookie,认证与站点身份,1,0,0,0,2026-11-30T20:23:56Z,待对照
 272,https://github.com/wzgrx/PureLive/pull/272,合入,Feat(douyin)douyin 增加从网页解析h265编码的视频,编码与线路,1,0,1,0,2026-11-30T23:48:16Z,待对照
-273,https://github.com/wzgrx/PureLive/pull/273,合入,Feat(soop) soop 支持 emoji 解析,弹幕表现,1,0,1,0,2026-11-30T23:48:16Z,待对照
-274,https://github.com/wzgrx/PureLive/pull/274,合入,feat(twitch): twitch 支持emoji解析,弹幕表现,0,0,0,0,2026-11-30T23:48:17Z,待对照
+273,https://github.com/wzgrx/PureLive/pull/273,合入,Feat(soop) soop 支持 emoji 解析,弹幕表现,1,0,1,0,2026-11-30T23:48:16Z,签名表情从进房和录制分离，异步加载、短超时降级，待验证
+274,https://github.com/wzgrx/PureLive/pull/274,合入,feat(twitch): twitch 支持emoji解析,弹幕表现,0,0,0,0,2026-11-30T23:48:17Z,按 ACTION 去前缀后的 Unicode 标量换算文字区间，保留重复词未标记位置，待验证
 275,https://github.com/wzgrx/PureLive/pull/275,合入,feat(twitch) twitch支持批量更新,批量状态,0,0,0,0,2026-11-30T23:48:17Z,待对照
 276,https://github.com/wzgrx/PureLive/pull/276,合入,压缩图片,架构和外部能力,1,0,1,0,2026-11-30T23:48:15Z,待对照
 277,https://github.com/wzgrx/PureLive/pull/277,合入,Feat(backup) 优化备份，支持压缩等,备份与同步,1,0,1,0,2026-11-30T23:48:16Z,导入识别 JSON/gzip，云端压缩和本地选项、解包大小上限已编码，旧版兼容与远端待验
@@ -286,7 +286,7 @@
 286,https://github.com/wzgrx/PureLive/pull/286,合入,[V02.95] Upgrade dependencies and integrate eight reviewed contributions,综合改动,0,0,0,0,2026-11-30T21:05:12Z,待对照
 287,https://github.com/wzgrx/PureLive/pull/287,合入,[V02.96] 虎牙: 按播放 URL 判断编码，同 CDN 的 AVC/HEVC 拆成两条线,编码与线路,1,0,1,1,2026-12-02T07:55:50Z,待对照
 288,https://github.com/wzgrx/PureLive/pull/288,合入,[V02.95] Bilibili: 蓝光及以上走 play-gateway，并标记免登录档位,编码与线路,1,0,1,2,2026-12-02T07:55:47Z,待对照
-289,https://github.com/wzgrx/PureLive/pull/289,合入,feat(danmaku): 飞行弹幕播放动图表情,弹幕表现,1,0,1,1,2026-12-02T07:55:49Z,待对照
+289,https://github.com/wzgrx/PureLive/pull/289,合入,feat(danmaku): 飞行弹幕播放动图表情,弹幕表现,1,0,1,1,2026-12-02T07:55:49Z,列表和飞行层共用限量动图帧，资源失效尝试网络后保留文字，待集中验证
 290,https://github.com/wzgrx/PureLive/pull/290,合入,"[Y01.51] Sync 5.7.4 feeds, README and delivery evidence",版本发布与文档,0,0,0,0,2026-11-30T21:05:19Z,历史资料
 291,https://github.com/wzgrx/PureLive/pull/291,合入,feat(soop): 接入选定语言并优先使用翻译标题,直播平台,0,0,0,0,2026-12-02T07:55:51Z,待对照
 292,https://github.com/wzgrx/PureLive/pull/292,合入,feat(douyu): 封面改用 webp 并统一头像中号尺寸,直播平台,0,0,0,0,2026-12-02T07:55:48Z,待对照
@@ -327,7 +327,7 @@
 327,https://github.com/wzgrx/PureLive/issues/327,closed,[问题] [Bug] Windows：5.8.0 启动失败（room_notes 表已存在）；显示 GPU≠渲染 GPU 时黑屏/崩溃（5.7.3 同现）,桌面启动与恢复,3,0,0,0,2026-12-09T19:15:25Z,新库与旧库隔离，尚待完整旧库验证
 328,https://github.com/wzgrx/PureLive/issues/328,closed,[问题] macOS 窗口不能拖动,Apple 宿主,3,0,0,0,2026-12-06T01:46:58Z,待对照
 329,https://github.com/wzgrx/PureLive/issues/329,closed,[需求] 汇总建议：关于多项功能的“排序”、“优先级”功能优化方案,关注与资料,6,3,0,0,2026-12-11T09:01:36Z,待对照
-330,https://github.com/wzgrx/PureLive/pull/330,合入,perf(danmaku): 优化弹幕覆盖层、聊天列表与播放器图层,弹幕表现,1,0,0,0,2026-12-09T19:14:02Z,飞行层与视频隔离，限批展示、过滤索引与列表懒构建已接入，表情和后台恢复优化待补
+330,https://github.com/wzgrx/PureLive/pull/330,合入,perf(danmaku): 优化弹幕覆盖层、聊天列表与播放器图层,弹幕表现,1,0,0,0,2026-12-09T19:14:02Z,画面分层、限批、过滤、表情任务合并与后台时钟暂停已接入；仍需检查轨道调度和高频消息表现
 331,https://github.com/wzgrx/PureLive/pull/331,合入,fix(chat): 非斗鱼平台也显示用户等级,弹幕表现,1,0,0,0,2026-12-09T19:13:59Z,用户等级和粉丝牌等级分开显示，各站字段覆盖与显示待验
 332,https://github.com/wzgrx/PureLive/issues/332,closed,[需求] 汇总建议：在各端软件，同步优化“弹幕样式”功能,弹幕表现,7,1,0,0,2026-12-11T02:03:34Z,独立显示全屏列表和上下固定、滚动方向，可组合开关，布局和阅读体验待验
 333,https://github.com/wzgrx/PureLive/issues/333,closed,[需求],关注与资料,1,0,0,0,2026-12-09T19:15:06Z,待对照

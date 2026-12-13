@@ -182,12 +182,14 @@ class SoopChat implements LiveChat {
   @override
   Stream<ChatEvent> listen(RoomId id) {
     late String room;
+    _RoomPictures? icons;
     bool joined = false;
     return _textEvents(
       connect:() async {
         final dialer = socket;
         if (dialer is! ProtocolSockets) throw const Failure(Problem.unsupported,'客户端缺少聊天子协议');
         final channel = await site._session(id.value);
+        unawaited(_signatureIcons(site,id.value).then<void>((table) { icons = table; }));
         final port = _number(channel['CHPT']);
         room = _str(channel['CHATNO']);
         if (port < 1 || port >= 65535 || !RegExp(r'^[0-9]{1,32}$').hasMatch(room)) {
@@ -228,7 +230,8 @@ class SoopChat implements LiveChat {
           String sender(int i) => at(i).replaceFirst(RegExp(r'\(\d+\)$'),'');
           if (kind == 5) {
             if (at(1).isNotEmpty && at(6).isNotEmpty) {
-              yield ChatEvent(ChatKind.text,at(1),author:at(6),senderId:sender(2));
+              yield ChatEvent(ChatKind.text,at(1),author:at(6),senderId:sender(2),
+                emotes:icons?.find(at(1)) ?? const []);
             }
             continue;
           }

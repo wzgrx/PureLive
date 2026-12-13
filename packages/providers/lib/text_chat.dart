@@ -125,9 +125,11 @@ class TwitchChat implements LiveChat {
           } else if (event == 'PRIVMSG' && content.isNotEmpty) {
             final bits = _number(tags['bits']);
             final color = int.tryParse((tags['color'] ?? '').replaceFirst('#',''),radix:16);
-            final body = content.replaceFirst('\u0001ACTION ','').replaceAll('\u0001','');
+            final body = content.startsWith('\u0001ACTION ') && content.endsWith('\u0001') && content.length >= 9
+                ? content.substring(8,content.length-1) : content;
             yield ChatEvent(bits > 0 ? ChatKind.gift : ChatKind.text,body,author:author,
               gift:bits > 0 ? GiftDetail(count:bits,unitPrice:1,currency:'Bits') : null,
+              emotes:_ircPictures(body,tags['emotes']),
               senderId:tags['user-id'] ?? '', amount:bits, id:tags['id'] ?? '', color:color ?? 0xffffff);
           } else if (event == 'USERNOTICE' && (tags['system-msg'] ?? '').isNotEmpty) {
             yield ChatEvent(ChatKind.system,tags['system-msg']!,id:tags['id'] ?? '');
