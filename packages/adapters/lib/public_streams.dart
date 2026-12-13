@@ -43,6 +43,15 @@ mixin _PublicStreams implements PublicStreams {
 
 mixin _GuestMessaging implements CompressedSockets {
   @override
+  Uint8List rawFrame(List<int> input,int limit) {
+    if (input.length > 4194304 || limit <= 0 || limit > 4194304) throw const FormatException();
+    final sink = _LimitedBytes(limit);
+    try {
+      ZLibDecoder(raw:true).startChunkedConversion(sink)..add(input)..close();
+      return sink.buffer.takeBytes();
+    } catch (_) { throw const FormatException('无效的压缩弹幕数据'); }
+  }
+  @override
   Uint8List brotliFrame(List<int> input,int limit) {
     if (input.length > 4194304 || limit <= 0 || limit > 4194304) throw const FormatException();
     final sink = _LimitedBytes(limit);

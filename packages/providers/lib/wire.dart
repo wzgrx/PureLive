@@ -149,3 +149,17 @@ String _visitorUuid() {
     }
     return key.toString();
   }
+
+String _htmlChatText(Object? raw) {
+    if (raw is! String || raw.length > 8192) return '';
+    return raw.replaceAll(RegExp(r'<[/!?a-zA-Z][^<>]*>'),'').replaceAllMapped(
+      RegExp(r'&(?:amp|lt|gt|quot|apos|nbsp|#\d{1,7}|#x[a-fA-F0-9]{1,6});'),(m) {
+        final symbol = m[0]!;
+        final letter = const {'&amp;':'&','&gt;':'>','&lt;':'<','&quot;':'"','&apos;':"'",'&nbsp;':' '}[symbol];
+        if (letter != null) return letter;
+        final hex = symbol.startsWith('&#x');
+        final c = int.tryParse(symbol.substring(hex ? 3 : 2,symbol.length-1),radix:hex ? 16 : 10);
+        if (c == null || c <= 0 || c > 0x10ffff || c >= 0xd800 && c <= 0xdfff) return symbol;
+        return String.fromCharCode(c);
+      }).trim();
+  }

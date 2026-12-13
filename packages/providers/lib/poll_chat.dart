@@ -157,27 +157,13 @@ class _FcFilter {
     }
   }
 
-  String _plain(Object? raw) {
-    if (raw is! String || raw.length > 8192) return '';
-    return raw.replaceAll(RegExp(r'<[/!?a-zA-Z][^<>]*>'),'').replaceAllMapped(
-      RegExp(r'&(?:amp|lt|gt|quot|apos|nbsp|#\d{1,7}|#x[a-fA-F0-9]{1,6});'),(m) {
-        final symbol = m[0]!;
-        final letter = const {'&amp;':'&','&gt;':'>','&lt;':'<','&quot;':'"','&apos;':"'",'&nbsp;':' '}[symbol];
-        if (letter != null) return letter;
-        final hex = symbol.startsWith('&#x');
-        final c = int.tryParse(symbol.substring(hex ? 3 : 2,symbol.length-1),radix:hex ? 16 : 10);
-        if (c == null || c <= 0 || c > 0x10ffff || c >= 0xd800 && c <= 0xdfff) return symbol;
-        return String.fromCharCode(c);
-      }).trim();
-  }
-
   ChatEvent? parse(Json row) {
     if ({true,'1',1}.contains(row['history'])) return null;
-    final body = _plain(row['comment']);
+    final body = _htmlChatText(row['comment']);
     if (body.isEmpty) return null;
     final anonymous = {true,1,'1'}.contains(row['anonymous']);
     final owner = _number(row['owner']) == 1;
-    final name = anonymous ? '' : _plain(row['user_name']);
+    final name = anonymous ? '' : _htmlChatText(row['user_name']);
     final person = _person(row['encrypted_user_id']);
     final session = _session(row['orz_token']);
     String compare(String input) => input.toLowerCase().replaceAll('&','&amp;').replaceAll('<','&lt;');

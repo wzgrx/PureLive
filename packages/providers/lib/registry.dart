@@ -15,6 +15,9 @@ final class SourceRegistry {
     final ks = Kuaishou(web);
     final dy = Douyin(web);
     final cc = NeteaseCC(web);
+    final kugou = KugouLive(web);
+    final six = SixRooms(web);
+    final look = LookLive(web);
     final baidu = BaiduLive(web),seventeen = SeventeenLive(web);
     final fm = MissEvan(web);
     final nico = Niconico(web,sockets,relay,readDate);
@@ -35,8 +38,8 @@ final class SourceRegistry {
       WeiboLive(web), showroom, chzzk,
       kick, LiveMe(web), TikTokLive(web), youtube,
       Bigo(web), panda, fc,
-      steam, JdLive(web), KugouLive(web),
-      baidu, SixRooms(web), LookLive(web),
+      steam, JdLive(web), kugou,
+      baidu, six, look,
       seventeen, PlaylistSource(channels,defaults:channelHeaders),
       const DirectSource(),
     ]);
@@ -55,6 +58,9 @@ final class SourceRegistry {
       steam.id: SteamMessages(steam),
       fc.id: FcComments(fc),
       cc.id: CcChat(cc,sockets),
+      kugou.id: KugouChat(kugou,sockets,unzip),
+      six.id: SixComments(six,sockets),
+      look.id: LookChat(look,sockets),
       baidu.id: BaiduMessages(baidu,unzip),
       seventeen.id: SeventeenChat(seventeen,sockets,unzip),
       fm.id: FmMessages(fm,sockets),

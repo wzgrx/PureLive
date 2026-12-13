@@ -4,7 +4,7 @@ part of 'astra_providers.dart';
 /// RSA modulus. Generate a fresh content key per POST. No user credentials.
 class LookLive extends _DirectorySite implements AreaSource {
   @override
-  Set<Capability> get capabilities => {...super.capabilities,Capability.categories};
+  Set<Capability> get capabilities => {...super.capabilities,Capability.categories,Capability.chat};
   @override
   Future<Map<String,String>> categories() async => const {'video':'视频','audio':'语音'};
   @override
@@ -110,13 +110,17 @@ class LookLive extends _DirectorySite implements AreaSource {
   @override
   Future<Room> status(Room room) async => (await _inspect(room)).$1;
 
-  @override
-  Future<StreamInfo> detail(Room room) async {
+  Future<(Room,Json)> publicShow(Room room) async {
     final (profile, raw) = await _inspect(room);
     if (profile.status == Broadcast.offline) throw const Failure(Problem.offline, '主播未开播');
     if (profile.status != Broadcast.live) throw const Failure(Problem.unavailable, '当前场次未开放');
     final fee = _map(raw['feeInfo'])['fee'];
     if (fee == true || _number(fee) > 0) throw const Failure(Problem.login, '请在 LOOK 核对门票');
+    return (profile,raw);
+  }
+  @override
+  Future<StreamInfo> detail(Room room) async {
+    final (profile,raw) = await publicShow(room);
     final info = _map(raw['roomInfo']), urls = _map(info['liveUrl']);
     final lines = <Line>[];
     for (final key in ['hlsPullUrl','httpPullUrl']) {

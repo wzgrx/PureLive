@@ -113,6 +113,7 @@ class JdLive extends _DirectorySite {
 }
 
 class KugouLive extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   KugouLive(Transport web) : super(web, 'kugoulive', '酷狗直播', 'fanxing.kugou.com');
   static const _api = 'fx1.service.kugou.com';
 
@@ -223,6 +224,7 @@ class KugouLive extends _DirectorySite {
 }
 
 class SixRooms extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   SixRooms(Transport web) : super(web, 'sixroom', '六间房', 'v.6.cn');
   static const _mobile = '/coop/mobile/index.php';
   static const _common = {'av':'3.1', 'encpass':'', 'logiuid':''};

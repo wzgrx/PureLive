@@ -232,6 +232,7 @@ abstract interface class PublicStreams implements Transport {
 
 abstract interface class CompressedSockets implements Sockets {
   Uint8List brotliFrame(List<int> input,int limit);
+  Uint8List rawFrame(List<int> input,int limit);
   Future<Duplex> guest(Uri source,Uri target,{required String name,required Map<String,String> headers});
 }
 
