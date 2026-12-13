@@ -16,6 +16,19 @@ class MainFlutterWindow: NSWindow {
     FlutterMethodChannel(name: "astra/vault", binaryMessenger: flutterViewController.engine.binaryMessenger)
       .setMethodCallHandler(DeviceVault.handle)
 
+    FlutterMethodChannel(name: "astra/files", binaryMessenger: flutterViewController.engine.binaryMessenger)
+      .setMethodCallHandler { call, result in
+        guard call.method == "reveal", let path = call.arguments as? String,
+              let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { result(FlutterMethodNotImplemented); return }
+        let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        let base = directory.appendingPathComponent(Bundle.main.bundleIdentifier ?? "")
+          .appendingPathComponent("astra-v1/updates").resolvingSymlinksInPath()
+        guard file.path.hasPrefix(base.path + "/"), FileManager.default.fileExists(atPath: file.path)
+        else { result(false); return }
+        NSWorkspace.shared.activateFileViewerSelecting([file])
+        result(true)
+      }
     super.awakeFromNib()
   }
 }

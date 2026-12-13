@@ -10,6 +10,7 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
 part 'src/flight.dart';
+part 'src/versions.dart';
 part 'src/pip_appearance.dart';
 part 'src/chat_pictures.dart';
 part 'src/receivers.dart';
@@ -61,11 +62,13 @@ class Services {
     required this.transfer,
     required this.manageTv,
     required this.manageAccounts,
+    required this.releases,
     required this.wallpaper,
     required this.pickWallpaper,
     this.television = false,
   });
   final Catalog catalog;
+  final ReleaseChannel releases;
   final WatchAgenda agenda;
   final ForegroundBackup backups;
   final Stream<CastTarget> Function() receivers;
@@ -322,13 +325,39 @@ class _ClientState extends State<PureClient> {
     if (mounted && ctx != null && ctx.mounted) notice(ctx,message);
   }
 
+  bool _updateChecked=false;
+  Timer? _updateTimer;
+  void _scheduleUpdate() {
+    if (_updateChecked || _updateTimer!=null || store.preference('enableAutoCheckUpdate')==false) return;
+    _updateTimer=Timer(const Duration(seconds:8),() async {
+      _updateTimer=null;
+      if (!mounted || !_available() || pushing || store.preference('enableAutoCheckUpdate')==false ||
+          WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return;
+      _updateChecked=true;
+      try {
+        final result=await s.releases.check();
+        if (!mounted || !_available() || pushing || !result.newer ||
+            WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed ||
+            store.preference('enableAutoCheckUpdate')==false ||
+            store.preference('skippedUpdateVersion')==result.remote.number.id) return;
+        final ctx=navigator.currentState?.overlay?.context;
+        if (ctx!=null && ctx.mounted) await _announce(ctx,s,result);
+      } catch (_) {
+        // A failed background check must not interrupt playback or imply currency.
+      }
+    });
+  }
+
   void _foreground() {
+    _scheduleUpdate();
     s.agenda.foreground(true);
     s.backups.foreground(true,_backupNotice);
   }
 
   void _suspend() {
     _return?.cancel();
+    _updateTimer?.cancel();
+    _updateTimer=null;
     s.agenda.foreground(false);
     s.backups.foreground(false,_backupNotice);
   }
@@ -535,6 +564,7 @@ class _ClientState extends State<PureClient> {
   void dispose() {
     for (final node in _tvRail) { node.dispose(); }
     _tvBody.dispose();
+    _updateTimer?.cancel();
     lifecycle.dispose();
     _return?.cancel();
     shared?.cancel();
@@ -726,6 +756,13 @@ class _ClientState extends State<PureClient> {
           onTap:() => s.showRemote(ctx),
         ),
         ListTile(
+          leading: const Icon(Icons.system_update_alt),
+          title:const Text('检查与安装更新'),
+          subtitle:const Text('正式版、版本历史和安装包校验'),
+          trailing:const Icon(Icons.chevron_right),
+          onTap:()=>_versions(ctx,s),
+        ),
+        ListTile(
           leading: const Icon(Icons.swap_vert),
           title: const Text('导入与备份'),
           onTap: () async {
@@ -850,6 +887,7 @@ class _ClientState extends State<PureClient> {
       title: 'PureLive Astra',
       debugShowCheckedModeBanner: false,
       theme: theme,
+      builder:(_,child)=>_TvAppearance(background,tv && s.television,child!),
       home: Builder(
         builder: (ctx) => PopScope(
           canPop: tab == 0 && (!tv || !_inContent),

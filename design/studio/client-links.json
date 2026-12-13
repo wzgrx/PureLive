@@ -1294,5 +1294,65 @@
         "target.preferSurface("
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.VersionPage",
+      "tv.shell.VersionPage",
+      "detail.updateError",
+      "detail.updateComplete",
+      "detail.tvUpdate",
+      "ui.system.new-version",
+      "search.auto_update",
+      "search.online_update_entry"
+    ],
+    "note": "只查询正式版，平台与构建号比较、分段续传及校验，电视默认聚焦检查按钮。未连接更新源和安装器实测。",
+    "links": [
+      [
+        "更新页",
+        "packages/presentation/lib/src/versions.dart",
+        "class _VersionsState"
+      ],
+      [
+        "自动检查",
+        "packages/presentation/lib/astra_presentation.dart",
+        "void _scheduleUpdate()"
+      ],
+      [
+        "更新提示",
+        "packages/presentation/lib/src/versions.dart",
+        "Future<void> _announce("
+      ],
+      [
+        "平台处理",
+        "apps/client/lib/update_host.dart",
+        "ReleaseChannel _releases("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.VersionHistory",
+      "tv.shell.VersionHistory",
+      "search.version_history_entry"
+    ],
+    "note": "按版本与构建号排序。电视保留版本列表焦点，右侧长说明可单独阅读。",
+    "links": [
+      [
+        "历史",
+        "packages/presentation/lib/src/versions.dart",
+        "class _ReleaseHistoryState"
+      ],
+      [
+        "说明",
+        "packages/presentation/lib/src/versions.dart",
+        "class _ReleaseReaderState"
+      ],
+      [
+        "电视外壳",
+        "packages/presentation/lib/src/television.dart",
+        "class _TvAppearance"
+      ]
+    ]
   }
 ]

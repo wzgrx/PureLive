@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:ffi' as ffi;
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:astra_adapters/releases.dart';
 import 'dart:typed_data';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart' as web;
 
@@ -33,6 +37,7 @@ import 'package:astra_adapters/covers.dart';
 import 'package:astra_providers/astra_providers.dart';
 
 part 'channel_management.dart';
+part 'update_host.dart';
 part 'cloud.dart';
 part 'account_pages.dart';
 part 'official_login.dart';
@@ -111,6 +116,7 @@ Future<void> main(List<String> args) async {
       }
     }
     final services = Services(
+      releases:_releases(host,recorder),
       agenda: host.agenda,
       backups:host.backups,
       control:host.remoteControls,

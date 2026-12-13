@@ -35,7 +35,7 @@
 34,https://github.com/wzgrx/PureLive/pull/34,合入,[Y01.22] 发布 5.4.11：多画面竖排与播放失败诊断,综合改动,0,0,0,0,2026-10-24T06:18:12Z,待对照
 35,https://github.com/wzgrx/PureLive/issues/35,closed,关注页返回键焦点跳转优化建议,TV 焦点与返回,2,0,0,0,2026-10-24T07:48:49Z,房间→上次筛选→侧栏分层返回，整理状态优先退出，待测
 36,https://github.com/wzgrx/PureLive/pull/36,合入,[Y01.23] 发布 5.4.12：电视关注页返回层级,综合改动,0,0,0,0,2026-10-24T08:12:56Z,待对照
-37,https://github.com/wzgrx/PureLive/issues/37,closed,[问题] 电视模式，发现新版本界面失去焦点,TV 焦点与返回,2,0,0,0,2026-10-24T13:50:50Z,待对照
+37,https://github.com/wzgrx/PureLive/issues/37,closed,[问题] 电视模式，发现新版本界面失去焦点,TV 焦点与返回,2,0,0,0,2026-10-24T13:50:50Z,更新提示 TV 单列操作与默认焦点，待遥控器实测
 38,https://github.com/wzgrx/PureLive/issues/38,closed,[问题]Wallhaven壁纸库不可用,壁纸与过渡,8,1,0,0,2026-10-24T17:55:26Z,待对照
 39,https://github.com/wzgrx/PureLive/issues/39,closed,[问题] 各设置菜单中焦点框大小不一致,TV 焦点与返回,2,0,0,0,2026-10-24T13:51:01Z,_TvRow 设置、侧栏和子菜单复用内侧描边；其余二级页继续核对
 40,https://github.com/wzgrx/PureLive/pull/40,合入,[Y01.24] 发布 5.4.13：电视焦点、移动手势与 Mac 渲染缓解,综合改动,0,0,0,0,2026-10-24T14:24:44Z,待对照
@@ -59,7 +59,7 @@
 58,https://github.com/wzgrx/PureLive/issues/58,closed,[问题] macOS 版播放界面只要被其他软件界面遮挡就会暂停播放,Apple 宿主,3,0,0,0,2026-10-27T03:56:31Z,待对照
 59,https://github.com/wzgrx/PureLive/issues/59,closed,[问题] TV端，设置-本地配置预览，界面显示异常,备份与同步,2,0,0,0,2026-10-27T03:56:48Z,待对照
 60,https://github.com/wzgrx/PureLive/issues/60,closed,[需求] #56提到的5个菜单，在手机端点击后的动画与其他菜单不同,手机与平板导航,2,0,0,0,2026-10-27T03:57:02Z,待对照
-61,https://github.com/wzgrx/PureLive/issues/61,closed,[问题] TV端设置中7个菜单显示方式与其他不同，且背景色不受设置影响,TV 焦点与返回,2,0,0,0,2026-10-27T03:57:16Z,待对照
+61,https://github.com/wzgrx/PureLive/issues/61,closed,[问题] TV端设置中7个菜单显示方式与其他不同，且背景色不受设置影响,TV 焦点与返回,2,0,0,0,2026-10-27T03:57:16Z,_TvAppearance 共享背景、物理 TV 无额外返回按钮；未覆盖所有设置子页与实机
 62,https://github.com/wzgrx/PureLive/issues/62,closed,[需求] TV端打开软件后，左侧菜单栏当前选中项只有蓝色背景，无焦点框,TV 焦点与返回,2,0,0,0,2026-10-27T03:57:30Z,默认侧栏焦点绑定选中菜单，聚焦轮廓和选中颜色分离，待实机验证
 63,https://github.com/wzgrx/PureLive/issues/63,closed,[需求] Win端和手机端分区中各平台名字旁边加入平台logo,热门与分区,2,0,0,0,2026-10-27T03:57:45Z,共用 _SiteStrip 的平台名称和彩色字标，专属 Logo 待接入
 64,https://github.com/wzgrx/PureLive/pull/64,合入,[A16.3] 桌面遮挡播放与鼠标操作（5.4.17）,综合改动,0,0,0,0,2026-10-25T23:41:09Z,待对照
@@ -67,7 +67,7 @@
 66,https://github.com/wzgrx/PureLive/pull/66,合入,[V03.8] 历史问题复核、稳定工具链升级与5.4.18修复,综合改动,0,0,0,0,2026-10-27T03:52:40Z,待对照
 68,https://github.com/wzgrx/PureLive/issues/68,closed,[需求] 建议：请考虑，新增“已关播”或“播放失败”的情况下，自动换下一个正在开播的直播间的功能,定时与换台,4,1,0,0,2026-10-28T14:46:27Z,AutoAdvance 在单间和多画面按关注在播状态选台，保留焦点与音量，等待实测
 69,https://github.com/wzgrx/PureLive/issues/69,closed,[问题] TV端，IPTV设置页顶部“播放列表、频道、节目单”栏显示不全,IPTV 与节目,1,0,0,0,2026-10-28T11:47:35Z,电视顶栏在 1280×720 完整显示列表、频道、节目数量，原机待核对
-70,https://github.com/wzgrx/PureLive/issues/70,closed,[问题] TV端，设置-关于-在线更新页风格不统一，并且检测结果不稳定,TV 焦点与返回,3,0,0,0,2026-10-28T12:23:57Z,待对照
+70,https://github.com/wzgrx/PureLive/issues/70,closed,[问题] TV端，设置-关于-在线更新页风格不统一，并且检测结果不稳定,TV 焦点与返回,3,0,0,0,2026-10-28T12:23:57Z,在线更新改用共享 TV 外壳；GithubReleases 合并在途请求，禁止旧数据倒退和失败当最新，待联网验证
 71,https://github.com/wzgrx/PureLive/issues/71,closed,[需求] TV端，备份文件上的“…”按钮无法点击,备份与同步,2,0,0,0,2026-10-28T11:47:38Z,WebDAV 目录每行和更多按钮均可打开操作，遥控器及窄屏待验
 72,https://github.com/wzgrx/PureLive/issues/72,closed,[问题],IPTV 与节目,2,0,0,0,2026-10-28T11:47:42Z,电视设置首次打开可独立获取内置频道，已核对 164 个频道
 73,https://github.com/wzgrx/PureLive/issues/73,closed,[需求] 热门和分区两个板块，各平台统一内容和显示样式,热门与分区,1,0,0,0,2026-10-28T11:47:45Z,热门与分区共用切换栏，分区只列具备分区能力的来源，TV 独立入口待核对
@@ -78,9 +78,9 @@
 78,https://github.com/wzgrx/PureLive/issues/78,closed,[需求] 弹幕字体大小上限提高,弹幕表现,1,0,0,0,2026-10-28T11:47:57Z,待对照
 79,https://github.com/wzgrx/PureLive/issues/79,closed,[需求] 斗鱼直播间的贵宾数一直播放，怎么关闭？,弹幕表现,1,0,0,0,2026-10-28T11:48:04Z,待对照
 80,https://github.com/wzgrx/PureLive/pull/80,合入,[A08.4] `长安画面弹幕打开屏蔽操作`开关关闭时，按住画面弹幕不再打开屏蔽操作,弹幕表现,1,0,0,0,2026-10-28T11:36:36Z,画面长按按设置启用，命中当前轨道后才能打开弹幕管理，待验证
-81,https://github.com/wzgrx/PureLive/pull/81,合入,[V02.59] 区分桌面全屏快捷键并校验更新包,综合改动,0,0,0,0,2026-10-31T01:26:48Z,待对照
+81,https://github.com/wzgrx/PureLive/pull/81,合入,[V02.59] 区分桌面全屏快捷键并校验更新包,综合改动,0,0,0,0,2026-10-31T01:26:48Z,更新包按来源、构建、平台、精确字节数及摘要校验，处理 200/206/416，双全屏快捷键仍待核对
 82,https://github.com/wzgrx/PureLive/issues/82,closed,[需求] 分区,热门与分区,1,0,0,0,2026-10-28T11:48:07Z,复用 AreaTile，按可用宽度与字体缩放调整分区网格，待验收
-83,https://github.com/wzgrx/PureLive/pull/83,合入,[A15.3] Fix TV update and release-history navigation,综合改动,0,0,0,0,2026-10-31T01:26:16Z,待对照
+83,https://github.com/wzgrx/PureLive/pull/83,合入,[A15.3] Fix TV update and release-history navigation,综合改动,0,0,0,0,2026-10-31T01:26:16Z,版本历史保留刷新、详情与独立阅读焦点，在线更新共享 TV 外壳。待遥控器验收
 84,https://github.com/wzgrx/PureLive/issues/84,closed,[需求] 希望tv版播放界面房间列表主播名与标题名对调,TV 排版,1,0,0,0,2026-10-28T11:48:13Z,房间列表首行显示标题，IPTV 优先频道名，空标题回退主播名，待测
 85,https://github.com/wzgrx/PureLive/issues/85,closed,[需求] 希望增加多画面录制按钮,录制,1,0,0,0,2026-10-28T11:48:16Z,多画面长按或右键可录制指定格，iOS 右滑另行核对
 86,https://github.com/wzgrx/PureLive/pull/86,合入,[V02.60] 自动换台、多画面录制与反馈修复（5.4.19）,综合改动,0,0,0,0,2026-10-28T12:24:31Z,待对照
@@ -129,7 +129,7 @@
 129,https://github.com/wzgrx/PureLive/pull/129,合入,[Y01.38] Publish 5.4.27 update feeds and verified release records,版本发布与文档,0,0,0,0,2026-10-31T08:55:35Z,历史资料
 130,https://github.com/wzgrx/PureLive/issues/130,closed,[问题] 安卓手机端（v5.2.0 起，含最新 Windows 桌面端正常，回退 v5.1.0/旧版 4.2.0 也正常。,手机与平板导航,2,0,0,0,2026-10-31T19:17:09Z,待对照
 131,https://github.com/wzgrx/PureLive/issues/131,closed,[问题] TV端，未更改模式的情况下，有概率自动变为手机端,TV 焦点与返回,4,0,0,0,2026-11-02T05:17:36Z,uiMode 本机化，与 tvMode 内容类型分离，窄视口保留电视导航；旧客户端和真机待核对
-132,https://github.com/wzgrx/PureLive/issues/132,closed,[问题] TV端，版本更新界面两个菜单默认没有焦点框，需要多点击一下,TV 焦点与返回,2,0,0,0,2026-10-31T19:17:15Z,待对照
+132,https://github.com/wzgrx/PureLive/issues/132,closed,[问题] TV端，版本更新界面两个菜单默认没有焦点框，需要多点击一下,TV 焦点与返回,2,0,0,0,2026-10-31T19:17:15Z,检查更新和版本历史首行 autofocus，加载时不移除焦点节点。待 TV 实测
 133,https://github.com/wzgrx/PureLive/issues/133,closed,[需求] Win端，设置中6个菜单对齐方式与其他不同,桌面交互,2,0,0,0,2026-10-31T19:17:22Z,待对照
 134,https://github.com/wzgrx/PureLive/issues/134,closed,[问题] Win端，好像是解决了#47问题，但是因此导致开机窗口尺寸这个选项不生效了,桌面交互,2,0,0,0,2026-10-31T19:17:28Z,待对照
 135,https://github.com/wzgrx/PureLive/issues/135,closed,[平台] TV端5.4.27斗鱼某些房间打不开,直播平台,2,0,0,0,2026-11-02T05:17:44Z,待对照
@@ -166,7 +166,7 @@
 166,https://github.com/wzgrx/PureLive/issues/166,closed,【已撤销】旧维护收缩公告：已恢复功能需求与回放维护,维护记录,1,1,0,0,2026-11-03T13:41:15Z,历史资料
 167,https://github.com/wzgrx/PureLive/pull/167,合入,Update README with version 5.6.1 changes,版本发布与文档,1,0,0,0,2026-11-03T08:46:57Z,历史资料
 168,https://github.com/wzgrx/PureLive/pull/168,合入,Revise release notes and feature highlights,版本发布与文档,1,0,0,0,2026-11-03T08:47:02Z,历史资料
-169,https://github.com/wzgrx/PureLive/issues/169,closed,[问题] Windows端软件更新无法正常自动关闭软件,桌面交互,1,0,0,0,2026-11-03T21:02:08Z,待对照
+169,https://github.com/wzgrx/PureLive/issues/169,closed,[问题] Windows端软件更新无法正常自动关闭软件,桌面交互,1,0,0,0,2026-11-03T21:02:08Z,Windows 系统接受安装后请求正常退出，录制或转码时阻止安装。待 UAC 及应用关闭联测
 170,https://github.com/wzgrx/PureLive/issues/170,closed,[问题] Win版IPTV设置，当有多个播放列表时会出现选择框,IPTV 与节目,1,0,0,0,2026-11-03T21:02:11Z,多列表改用同级名称和当前项勾选，切换后回到频道列表；Windows 组合尺寸待验
 171,https://github.com/wzgrx/PureLive/pull/171,合入,[C03.4] 统一三平台回放与倍速，修复匿名昵称漏取及提示常驻,综合改动,0,0,0,0,2026-11-02T18:22:54Z,待对照
 172,https://github.com/wzgrx/PureLive/pull/172,合入,[A15.4] 回放第五版竖横屏布局与 Android 测试预览,综合改动,0,0,0,0,2026-11-03T03:10:17Z,待对照

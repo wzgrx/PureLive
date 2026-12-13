@@ -107,56 +107,49 @@ class _TvRowState extends State<_TvRow> {
   }
 }
 
+class _TvAppearance extends InheritedWidget {
+  const _TvAppearance(this.image,this.physical,Widget child):super(child:child);
+  final ImageProvider? image;
+  final bool physical;
+  @override
+  bool updateShouldNotify(_TvAppearance old)=>old.image!=image || physical!=old.physical;
+}
+
 class _TvLayout extends StatelessWidget {
-  const _TvLayout(this.title, this.body);
+  const _TvLayout(this.title,this.body);
   final String title;
   final Widget body;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xff0c1017),
-    body: SafeArea(
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal:MediaQuery.sizeOf(context).width < 700 ? 10 : 38,vertical:12),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                BackButton(color: _tvInk),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      color: _tvInk,
-                      fontSize: MediaQuery.sizeOf(context).width < 900
-                          ? 20
-                          : 28,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                Text(
-                  MaterialLocalizations.of(context).formatTimeOfDay(
-                    TimeOfDay.now(),
-                    alwaysUse24HourFormat: true,
-                  ),
-                  style: const TextStyle(color: _tvInk, fontSize: 17),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Expanded(child: body),
-            const Padding(
-              padding: EdgeInsets.only(top: 14),
-              child: Text(
-                '方向键移动      确认打开或切换      返回上一级',
-                style: TextStyle(color: _tvSoft, fontSize: 15),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final style=context.dependOnInheritedWidgetOfExactType<_TvAppearance>();
+    final image=style?.image;
+    final palette=Theme.of(context).colorScheme;
+    final compact=MediaQuery.sizeOf(context).width<700;
+    final short=MediaQuery.sizeOf(context).height<410;
+    final text=palette.onSurface;
+    return Scaffold(backgroundColor:palette.surface,body:Stack(fit:StackFit.expand,children:[
+      if (image!=null) RepaintBoundary(child:Image(image:image,fit:BoxFit.cover,
+        opacity:const AlwaysStoppedAnimation(.27),excludeFromSemantics:true,
+        filterQuality:FilterQuality.low,errorBuilder:(_,_,_)=>const SizedBox.expand())),
+      SafeArea(child:Padding(
+        padding:EdgeInsets.symmetric(horizontal:compact?10:38,vertical:short?5:12),
+        child:Column(children:[
+          Row(children:[
+            if (style?.physical!=true) ExcludeFocus(child:BackButton(color:text)),
+            Expanded(child:Text(title,maxLines:1,overflow:TextOverflow.ellipsis,
+              style:TextStyle(color:text,fontSize:compact?20:26,fontWeight:FontWeight.bold))),
+            const SizedBox(width:12),
+            Text(MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.now(),
+                alwaysUse24HourFormat:true),style:TextStyle(color:text,fontSize:17)),
+          ]),
+          SizedBox(height:short?4:12),
+          Expanded(child:body),
+          if (!short) Padding(padding:const EdgeInsets.only(top:12),
+            child:Text('方向键移动      确认打开或切换      返回上一级',
+              maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:text,fontSize:15))),
+        ]))),
+    ]));
+  }
 }
 
 /// Navigator owns Back. No second handler on the focused row or TV activity.
@@ -439,6 +432,8 @@ class _TvSettingsState extends State<_TvSettings> {
         ];
       default:
         return [
+          _TvRow('在线更新',()=>_versions(context,s),focus:first,icon:Icons.system_update_alt),
+          _TvRow('版本历史',()=>_versions(context,s,history:true),icon:Icons.history),
           _TvRow(
             '关于 PureLive',
             () => showAboutDialog(
@@ -446,7 +441,6 @@ class _TvSettingsState extends State<_TvSettings> {
               applicationName: 'PureLive Astra',
               applicationVersion: '6.3.0-dev.1',
             ),
-            focus: first,
             value: '6.3.0 开发版',
           ),
         ];

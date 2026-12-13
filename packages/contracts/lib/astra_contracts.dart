@@ -2,6 +2,7 @@ library;
 import 'dart:typed_data';
 import 'dart:convert';
 part 'src/preferences.dart';
+part 'src/releases.dart';
 part 'src/interactions.dart';
 part 'src/station.dart';
 part 'src/preference_rules.dart';

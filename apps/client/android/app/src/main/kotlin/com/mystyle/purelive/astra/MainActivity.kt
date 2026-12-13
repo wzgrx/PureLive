@@ -235,6 +235,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "export" -> saveVideo(call.argument<String>("input") ?: "",result)
+                "install" -> installUpdate(call.arguments as? String ?: "", result)
                 "convert" -> export.convert(call, result)
                 "television" -> result.success(
                     packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||

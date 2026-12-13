@@ -21,6 +21,27 @@ import AVFAudio
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraFiles") {
+      FlutterMethodChannel(name: "astra/files", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler { call, result in
+          guard call.method == "export", let path = call.arguments as? String,
+                let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+          else { result(FlutterMethodNotImplemented); return }
+          let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+          let root = base.appendingPathComponent("astra-v1/updates").resolvingSymlinksInPath()
+          guard file.path.hasPrefix(root.path + "/"), file.pathExtension == "ipa",
+                FileManager.default.fileExists(atPath: file.path),
+                var presenter = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                  .first(where: { $0.activationState == .foregroundActive })?.windows
+                  .first(where: { $0.isKeyWindow })?.rootViewController
+          else { result(false); return }
+          while let next = presenter.presentedViewController { presenter = next }
+          guard !presenter.isBeingDismissed else { result(false); return }
+          let sheet = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+          presenter.present(sheet, animated: true)
+          result(true)
+        }
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraAccountBrowser") {
       registrar.register(SignInSurfaceFactory(registrar.messenger()), withId: "astra/account")
     }
