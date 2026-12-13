@@ -41,6 +41,7 @@ class HistorySurface extends StatefulWidget {
     required this.preferences,
     this.phase = FollowPhase.ready,
     this.limit = 50,
+    this.today=const <String>{},
     this.journal = false,
     this.onRemove,
     this.onSort,
@@ -53,6 +54,7 @@ class HistorySurface extends StatefulWidget {
   final List<LocalWatchEvent> events;
   final FollowPhase phase;
   final int? limit;
+  final Set<String> today;
   final bool journal;
   final JournalPreferences preferences;
   final ValueChanged<JournalPreferences> onPreferences;
@@ -72,6 +74,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
   late bool journal = widget.journal;
   bool oldest = false, filter = false;
   int _field = 0;
+  int _category=0;
   final query = TextEditingController();
   Set<String>? picked;
   int period = 1, kind = 0;
@@ -88,6 +91,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
     if (widget.phase != FollowPhase.ready || widget.visits.isEmpty) {
       picked = null;
       filter = false;
+      _category=0;
       query.clear();
     }
     picked?.retainAll(widget.visits.map((e) => e.room.id));
@@ -95,6 +99,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
 
   void resetFilter() => setState(() {
     filter = false;
+    _category=0;
     query.clear();
   });
   void back() {
@@ -205,6 +210,9 @@ class _HistorySurfaceState extends State<HistorySurface> {
         final needle = query.text.trim().toLowerCase();
         final groups = <String, List<HistoryVisit>>{};
         for (final v in oldest ? widget.visits.reversed : widget.visits) {
+          if(_category==1 && !widget.today.contains(v.room.id) ||
+              _category==2 && v.room.lane!=FollowLane.live ||
+              _category==3 && v.room.lane!=FollowLane.recorded) continue;
           final fields = switch (_field) {
             1=>[v.room.title],2=>[v.room.host],_=>[v.room.host,v.room.title,v.room.platform,v.room.id],
           };
@@ -225,10 +233,26 @@ class _HistorySurfaceState extends State<HistorySurface> {
               ),
             TextButton(
               onPressed: () => setState(() => picked = <String>{}),
-              child: const AstraText('批量关注'),
+              child: const Text('批量管理关注'),
             ),
           ] else ...[
             Text('已选 ${picked!.length} 个'),
+            PopupMenuButton<int>(tooltip:'选择当前结果',icon:const Icon(Icons.checklist),
+              onSelected:(n)=>setState(() {
+                final ids={for(final group in groups.values) for(final entry in group) entry.room.id};
+                if(picked==null) return;
+                if(n==0) { picked!.addAll(ids); }
+                if(n==1) {
+                  for(final id in ids) { if(!picked!.add(id)) picked!.remove(id); }
+                }
+                if(n==2) picked!.removeAll(ids);
+                if(n==3) picked=ids;
+              }),itemBuilder:(_)=>const [
+                PopupMenuItem(value:0,child:Text('全选筛选结果')),
+                PopupMenuItem(value:1,child:Text('反选筛选结果')),
+                PopupMenuItem(value:2,child:Text('取消当前选择')),
+                PopupMenuItem(value:3,child:Text('仅选筛选结果')),
+              ]),
             TextButton(
               onPressed: () => setState(() => picked = null),
               child: const AstraText('取消'),
@@ -240,7 +264,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
                       widget.onFollow(Set.unmodifiable(picked!));
                       setState(() => picked = null);
                     },
-              child: const Text('确认关注'),
+              child: const Text('管理已选'),
             ),
           ],
         ];
@@ -348,7 +372,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
               '没有匹配的记录',
               '换个关键词，或清空筛选。',
               '清空筛选',
-              () => setState(query.clear),
+              resetFilter,
             );
           final gap = rect.maxWidth < 520 ? 9.0 : 12.0;
           final width =
@@ -433,7 +457,9 @@ class _HistorySurfaceState extends State<HistorySurface> {
             Row(
               children: [
                 Expanded(child: navigation),
-                if (wide && !journal && full) ...actions,
+                if (wide && !journal && full)
+                  Flexible(flex:2,child:SingleChildScrollView(scrollDirection:Axis.horizontal,
+                      child:Row(children:actions))),
               ],
             ),
             const Divider(height: 1),
@@ -459,6 +485,15 @@ class _HistorySurfaceState extends State<HistorySurface> {
                   ),
                 ),
               ),
+            if(!journal && filter)
+              SingleChildScrollView(scrollDirection:Axis.horizontal,padding:EdgeInsets.symmetric(horizontal:margin),
+                child:Row(children:[
+                  for(final (index,label) in const ['全部','今天','直播','回放'].indexed)
+                    Padding(padding:const EdgeInsets.only(right:8),
+                      child:ChoiceChip(label:Text(label),selected:index==_category,
+                          onSelected:(_)=>setState(()=>_category=index))),
+                  if(picked!=null) Text('当前匹配 '+groups.values.fold<int>(0,(n,g)=>n+g.length).toString()+' 间'),
+                ])),
             if (!wide && !inlineTools && !journal && full)
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: margin),

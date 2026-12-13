@@ -38,17 +38,15 @@ class _WatchHistoryState extends State<_WatchHistory> {
     }
     return false;
   }
-  void _followSelected() {
-    final has=library.favorites.map((r)=>r.id).toSet();
-    var count=0;
-    for (final v in _recent) {
-      if (_selected?.contains(v.room.id)==true && has.add(v.room.id)) {
-        library.favorite(v.room,true);
-        count++;
-      }
-    }
-    setState(()=>_selected=null);
-    notice(context,'新增关注 $count 个房间');
+  Future<void> _manageSelection(Set<String> keys) async {
+    final rooms=[for(final visit in _recent) if(keys.contains(visit.room.id.key)) visit.room];
+    if(rooms.isEmpty) {notice(context,'请先选择房间');return;}
+    final changed=await _organize(context,widget.s,rooms:rooms,selected:keys);
+    if(!mounted) return;
+    setState(() {
+      if(changed) _selected=null;
+      _read();
+    });
   }
   Future<void> _options(Room room) async {
     final saved=library.favorites.any((item)=>item.id==room.id);
@@ -98,7 +96,7 @@ class _WatchHistoryState extends State<_WatchHistory> {
               await _request(HistoryRequest.clearHistory);
             }
           }),
-          _action('批量关注',()=>setState(()=>_selected=<RoomId>{})),
+          _action('批量管理关注',()=>setState(()=>_selected=<RoomId>{})),
           _action('排序 · '+_order.title,()=>_sort(rows.map((row)=>row.room.id.key).toSet())),
           _action('本地事件',() async {
             await Navigator.of(context).push(MaterialPageRoute<void>(builder:(ctx)=>Scaffold(
@@ -109,7 +107,13 @@ class _WatchHistoryState extends State<_WatchHistory> {
             if (mounted) setState(_read);
           }),
         ] else ...[
-          _action('确认关注 · '+_selected!.length.toString(),_followSelected),
+          _action('管理已选 · '+_selected!.length.toString(),()=>_manageSelection(
+              _selected!.map((id)=>id.key).toSet())),
+          _action('反选当前列表',()=>setState(() {
+            for(final row in rows) {
+              if(!_selected!.add(row.room.id)) _selected!.remove(row.room.id);
+            }
+          })),
           _action('全选当前列表',()=>setState(()=>_selected!.addAll(rows.map((item)=>item.room.id)))),
           _action('取消',()=>setState(()=>_selected=null)),
         ],
@@ -121,7 +125,7 @@ class _WatchHistoryState extends State<_WatchHistory> {
           final choice=await _systemChoice(context,true,'关键词范围',[for(final k in KeywordScope.values) k.label]);
           if (!mounted || choice==null) return;
           final field=KeywordScope.values[choice];
-          final query=await ask(context,'查找观看记录',field.label);
+          final query=await _TvEditor.of(widget.s).askFor(context,widget.s,'查找观看记录',field.label);
           if (mounted && query!=null) setState((){_search=query;_field=field;});
         },active:_search.isNotEmpty),
       ]);
@@ -175,7 +179,7 @@ class _WatchHistoryState extends State<_WatchHistory> {
           widget.discover();
           return;
         case HistoryRequest.limit:
-          if (!await _historyCapacity(context,library)) return;
+          if (!await _historyCapacity(context,widget.s)) return;
         case HistoryRequest.exportEvents:
           if (!await _confirm('导出时间、平台和事件类型？文件会排除房号、昵称及会话编号。','选择位置')) return;
           if (!mounted) return;
@@ -202,7 +206,7 @@ class _WatchHistoryState extends State<_WatchHistory> {
           platform:_names[room.id.source] ?? room.id.source,
           visibleCover:_VisibleCover(widget.s.covers,room.cover,480),
           visibleAvatar:room.avatar==null?null:_portraitImage(widget.s.covers,room.avatar,26),
-          lane:switch (room.status) {
+          lane:room.id.source=='replay'||room.timeshift!=null?FollowLane.recorded:switch (room.status) {
             Broadcast.live => FollowLane.live, Broadcast.replay => FollowLane.recorded, _ => FollowLane.offline,
           }),
         day:at == null ? '早前记录' : _date(at,now),from:at == null ? '时间未知' : _clock(at),until:null,
@@ -220,6 +224,8 @@ class _WatchHistoryState extends State<_WatchHistory> {
     }
     return HistorySurface(
       onSort:_sort,orderLabel:_order.title,groupByDay:_order==RoomOrder.legacy || _order==RoomOrder.reverse,
+      today:{for(final entry in _recent) if(entry.seen!=null && _days(entry.seen!.toLocal(),now)==0)
+          entry.room.id.key},
       journal:widget.journal,visits:visits,events:events,limit:_limit == 0 ? null : _limit,
       preferences:_choices,onPreferences:(options) {
         library.setPreference('localWatchJournalEnabled',options.enabled);
@@ -240,17 +246,7 @@ class _WatchHistoryState extends State<_WatchHistory> {
         journal.removeRecent(room.id);
         setState(_read);
       },
-      onFollow:(ids) {
-        int added = 0;
-        final existing = library.favorites.map((r) => r.id).toSet();
-        for (final id in ids) {
-          final room = choices[id];
-          if (room == null || !existing.add(room.id)) continue;
-          library.favorite(room,true);
-          added++;
-        }
-        notice(context,'新增关注 $added 个房间');
-      },
+      onFollow:_manageSelection,
     );
   }
 }

@@ -468,7 +468,7 @@ final class WatchObservation {
 abstract interface class WatchJournal {
   List<RecentVisit> recentVisits();
   void removeRecent(RoomId id);
-  void historyCapacity(int limit);
+  void historyCapacity(int limit,{required List<String> expectedRemoved});
   void observe(Room room,DateTime at,String session,{String? reason});
   List<WatchObservation> observations();
   void clearObservations();

@@ -105,6 +105,7 @@ class Services {
     this.qr,
     this.scanRoom,
     required this.readFollowFile,
+    required this.saveFollowFile,
     this.desktop,
     this.operatingSystem='',
     this.visitRoom,
@@ -161,6 +162,7 @@ class Services {
   final Widget Function(String)? qr;
   final Future<String?> Function(BuildContext)? scanRoom;
   final Future<String?> Function() readFollowFile;
+  final Future<bool> Function(String) saveFollowFile;
   final ReleaseChannel releases;
   final DesktopHost? desktop;
   final String operatingSystem;
@@ -175,7 +177,7 @@ class Services {
   final Future<int?> Function() accent;
   final Future<void> Function(ProxyEndpoint) checkEndpoint;
   final Future<bool> Function(String) saveDiagnostic;
-  final Future<({Widget image,VoidCallback stop})> Function(String) reportQr;
+  final Future<({Widget image,VoidCallback stop})> Function(String,{bool favorites}) reportQr;
   final WatchAgenda agenda;
   final ForegroundBackup backups;
   final Stream<CastTarget> Function() receivers;
@@ -864,6 +866,12 @@ class _ClientState extends State<PureClient> {
               Navigator.pop(ctx);
               unawaited(_batch(remove:true));
             }),
+          ListTile(leading:const Icon(Icons.file_download_outlined),title:const Text('选择关注并导出'),
+              onTap:store.favorites.isEmpty?null:() {
+                Navigator.pop(ctx);
+                final overlay=navigator.currentState?.overlay?.context;
+                if(overlay!=null) unawaited(_exportFollows(overlay,s));
+              }),
           if (s.desktop!=null && store.preference('enableNewWindowPlay')!=false)
             ListTile(leading:const Icon(Icons.open_in_new),title:const AstraText('新建独立播放窗口'),onTap:(){
               Navigator.pop(ctx);
@@ -1298,6 +1306,13 @@ class _ClientState extends State<PureClient> {
         ListTile(leading:const Icon(Icons.playlist_add),title:const AstraText('批量关注'),
             subtitle:const Text('粘贴链接、房号、文本或 JSON'),
             onTap:() async {if (await _organize(ctx,s) && mounted) setState((){});}),
+        ListTile(leading:const Icon(Icons.playlist_remove),title:const Text('批量取消关注'),
+          onTap:store.favorites.isEmpty?null:() async {
+            if(await _organize(ctx,s,rooms:store.favorites,remove:true) && mounted) setState((){});
+          }),
+        ListTile(leading:const Icon(Icons.file_download_outlined),title:const Text('选择关注并导出'),
+          subtitle:const Text('按主播、平台、标签或房间标题筛选'),
+          onTap:store.favorites.isEmpty?null:()=>_exportFollows(ctx,s)),
         if (!s.recorder.owner) const ListTile(title:Text('请在主窗口管理备份和同步')),
         if (s.recorder.owner) for(final option in transferOptions.indexed)
           ListTile(leading:Icon(option.$1<2?Icons.file_open_outlined:option.$1<5?Icons.file_download_outlined:
@@ -1331,7 +1346,7 @@ class _ClientState extends State<PureClient> {
           ListTile(leading:const Icon(Icons.history),title:const AstraText('观看历史上限'),
             subtitle:Text(_historyLimitLabel(store)),trailing:const Icon(Icons.chevron_right),
             onTap:() async {
-              if (await _historyCapacity(ctx,store) && mounted) setState((){});
+              if (await _historyCapacity(ctx,s) && mounted) setState((){});
             }),
         if (_displayRates.enabled) ...[
           _rateMode(ctx,s,false,()=>setState((){})),

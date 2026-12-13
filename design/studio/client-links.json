@@ -4662,7 +4662,7 @@
       [
         "保存与截断",
         "packages/adapters/lib/history_store.dart",
-        "void historyCapacity(int limit)"
+        "void historyCapacity(int limit,{required List<String> expectedRemoved})"
       ]
     ]
   },
@@ -6168,6 +6168,72 @@
         "已知房间识别",
         "packages/presentation/lib/src/live_finder.dart",
         "List<String> _roomInputs("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.home.export",
+      "ui.tv.batch-follow",
+      "detail.batchFile",
+      "detail.batchSkip"
+    ],
+    "note": "按当前列表筛选、排序、反选、只选命中项并复核，导出仅含选择的房间资料。局域网、文件和电视键盘待验。",
+    "links": [
+      [
+        "选择操作",
+        "packages/presentation/lib/src/batch.dart",
+        "Future<bool> _organize("
+      ],
+      [
+        "导入预览",
+        "packages/presentation/lib/src/batch.dart",
+        "Future<void> _preview()"
+      ],
+      [
+        "跳过明细",
+        "packages/presentation/lib/src/batch.dart",
+        "Future<void> _skipped()"
+      ],
+      [
+        "导出已选",
+        "packages/presentation/lib/src/batch.dart",
+        "Future<void> _saveFile("
+      ],
+      [
+        "电视扫码下载",
+        "packages/presentation/lib/src/diagnostics.dart",
+        "class _LogTicketState extends"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.home.history-menu",
+      "ui.home.history-filter",
+      "ui.home.history-limit"
+    ],
+    "note": "可按今天、直播、回放和文字筛选。批量关注、取关与历史删除分开，缩减上限核对待移除项。窄屏、键盘和跨窗口待验。",
+    "links": [
+      [
+        "历史筛选",
+        "native/astra_ui/lib/src/history.dart",
+        "int _category=0;"
+      ],
+      [
+        "历史菜单",
+        "native/astra_ui/lib/src/history.dart",
+        "Future<void> command(HistoryRequest action)"
+      ],
+      [
+        "历史上限",
+        "packages/presentation/lib/src/storage_controls.dart",
+        "Future<bool> _historyCapacity("
+      ],
+      [
+        "历史页已选房间",
+        "packages/presentation/lib/src/history.dart",
+        "Future<void> _manageSelection("
       ]
     ]
   }

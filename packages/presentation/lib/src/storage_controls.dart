@@ -5,18 +5,34 @@ String _historyLimitLabel(Library store) {
   return n==0?'不限制':'最近 '+n.toString()+' 个房间';
 }
 
-Future<bool> _historyCapacity(BuildContext context,Library store) async {
+Future<bool> _historyCapacity(BuildContext context,Services s) async {
+  final store=s.library;
   if (store is! WatchJournal) return false;
   final journal=store as WatchJournal;
   final limit=preferenceRules['historyLimit']!.normalize(store.preference('historyLimit')) as int;
-  final text=await ask(context,'保留最近观看的房间','0 表示不限制',initial:limit.toString());
-  if (!context.mounted || text==null) return false;
-  final cap=int.tryParse(text.trim());
-  if (cap==null || cap<0) {notice(context,'请输入非负整数');return false;}
-  if (cap==limit) return false;
-  final int excess;
-  try {excess=cap==0?0:journal.recentVisits().length-cap;}
-  catch (_) {notice(context,'读取观看历史失败');return false;}
+  const presets=[0,50,100,500];
+  final selected=await _systemChoice(context,s.televisionLayout,'历史保留数量',
+      ['不限','最近 50 间','最近 100 间','最近 500 间','自定义数量'],
+      selected:presets.contains(limit)?presets.indexOf(limit):4,
+      info:'当前'+_historyLimitLabel(store)+'。仅影响观看历史，不清理本地观看事件。');
+  if(!context.mounted || selected==null) return false;
+  final int cap;
+  if(selected<presets.length) {
+    cap=presets[selected];
+  } else {
+    final text=await _TvEditor.of(s).askFor(context,s,'保留最近观看的房间','0 表示不限制',
+        initial:limit.toString(),limit:12);
+    if (!context.mounted || text==null) return false;
+    final n=int.tryParse(text.trim());
+    if(n==null || n<0) { notice(context,'请输入非负整数');return false; }
+    cap=n;
+  }
+  if(cap==limit) return false;
+  final List<String> removed;
+  try {
+    removed=cap==0?const []:journal.recentVisits().skip(cap).map((v)=>v.room.id.key).toList();
+  } catch (_) {notice(context,'读取观看历史失败');return false;}
+  final excess=removed.length;
   if (excess>0 && await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
     scrollable:true,title:const Text('缩小观看历史上限？'),
     content:Text('将保留最近 '+cap.toString()+' 个房间，移除列表中更早的 '+excess.toString()+' 条记录。观看统计和关注不受影响。'),
@@ -25,7 +41,8 @@ Future<bool> _historyCapacity(BuildContext context,Library store) async {
       FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('保留最近记录')),
     ]))!=true) return false;
   if (!context.mounted) return false;
-  try {journal.historyCapacity(cap);}
+  try {journal.historyCapacity(cap,expectedRemoved:removed);}
+  on FormatException catch(e) {notice(context,e.message);return false;}
   catch (_) {notice(context,ClientWords.of(context,'保存失败'));return false;}
   return true;
 }

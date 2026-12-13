@@ -290,7 +290,8 @@ class _ReportsState extends State<_Reports> {
 }
 
 class _LogTicket extends StatefulWidget {
-  const _LogTicket(this.image,this.title,this.close);
+  const _LogTicket(this.image,this.title,this.close,{this.download=false});
+  final bool download;
   final Widget image;
   final String title;
   final VoidCallback close;
@@ -335,8 +336,9 @@ class _LogTicketState extends State<_LogTicket> {
           SizedBox(width:305,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text(widget.title,style:const TextStyle(fontSize:21,fontWeight:FontWeight.bold,color:_tvInk)),
             const SizedBox(height:14),
-            const Text('仅在可信局域网使用。用手机浏览器扫码查看或复制，仅供首台设备访问。两分钟后或关闭此窗口即失效。',
-                style:TextStyle(color:_tvSoft,fontSize:16,height:1.45)),
+            Text(widget.download?'请用手机浏览器扫码下载。仅在可信局域网使用，限首台设备，两分钟后或关闭窗口即失效。':
+                '仅在可信局域网使用。用手机浏览器扫码查看或复制，仅供首台设备访问。两分钟后或关闭此窗口即失效。',
+                style:const TextStyle(color:_tvSoft,fontSize:16,height:1.45)),
             const SizedBox(height:12),
             _TvRow('结束分享',_exit,autofocus:true),
           ])),

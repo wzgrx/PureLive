@@ -259,8 +259,14 @@ Future<void> main(List<String> args) async {
       }).events,
       covers: CoverPool(settings:store,directory:getApplicationCacheDirectory),
       checkEndpoint:checkEndpoint,
-      reportQr:(text) async {
-        final report=await LocalReport.open(text);
+      saveFollowFile:(text) async {
+        final stamp=DateTime.now().millisecondsSinceEpoch;
+        final file=await FilePicker.saveFile(fileName:'PureLive-favorites-'+stamp.toString()+'.json',
+            bytes:Uint8List.fromList(utf8.encode(text)));
+        return file!=null;
+      },
+      reportQr:(text,{bool favorites=false}) async {
+        final report=await LocalReport.open(text,favorites:favorites);
         try {
           return (image:CustomPaint(painter:_PairImage(report.link)),stop:report.close);
         } catch (_) {

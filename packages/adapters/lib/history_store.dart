@@ -38,9 +38,16 @@ mixin _HistoryStore implements WatchJournal {
   }
 
   @override
-  void historyCapacity(int limit) {
+  void historyCapacity(int limit,{required List<String> expectedRemoved}) {
     if (limit < 0) return;
     _write(() {
+      if(limit>0) {
+        final rows=_db.select("SELECT identity FROM library WHERE kind='history' ORDER BY seq DESC LIMIT -1 OFFSET ?",[limit]);
+        if(rows.length!=expectedRemoved.length || rows.indexed.any((entry)=>
+            entry.$2['identity']!=expectedRemoved[entry.$1])) {
+          throw const FormatException('观看历史已变化，请重新确认保留数量');
+        }
+      }
       _db.execute("INSERT OR REPLACE INTO preferences VALUES ('historyLimit',?)",[jsonEncode(limit)]);
       _trimHistory();
     });

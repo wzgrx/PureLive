@@ -5,6 +5,7 @@ import 'package:astra_contracts/astra_contracts.dart';
 import '../astra_application.dart' show Catalog;
 
 typedef _Candidate=({String site,String room,String text});
+typedef SkippedFollow=({int position,String reason,RoomId? id});
 typedef ImportProgress=({int seen,int total,int failed,int existing,int duplicate});
 
 /// Extract only channel references. Never treat a backup's arbitrary fields,
@@ -71,15 +72,36 @@ List<_Candidate> _extract(String input) {
 Future<List<_Candidate>> _candidates(String input)=>Isolate.run(()=>_extract(input));
 
 final class FollowImport {
+  /// Export portable, explicit values only. Don't include area subscriptions,
+  /// login state, playback URLs, labels, notes or other backup sections.
+  static Future<String> exportSelection(Iterable<Room> selected) async {
+    final identities=<RoomId>{};
+    final rows=<Json>[];
+    for(final room in selected) {
+      if(!RelatedChange.supports(room.id) || !identities.add(room.id)) continue;
+      final value=RelatedChange.record(room);
+      rows.add({for(final key in ['platform','roomId','nick','title']) key:value[key]});
+    }
+    if(rows.isEmpty) throw const FormatException('所选房间没有可导出的标识');
+    if(rows.length>5000) throw const FormatException('每次最多导出 5,000 间，请分批导出');
+    return Isolate.run(()=>_followDocument(rows));
+  }
+
   FollowImport(this.catalog,this.library,this.links);
   final Catalog catalog;
   final Library library;
   final Iterable<Uri> Function(String) links;
   int _serial=0;
+  List<SkippedFollow> skippedRows=const [];
   void cancel()=>_serial++;
 
   Future<List<Room>> preview(String input,{String? site,required void Function(ImportProgress) update}) async {
     final serial=++_serial;
+    skippedRows=const [];
+    final ignored=<SkippedFollow>[];
+    void skip(int pos,String reason,[RoomId? id]) {
+      ignored.add((position:pos,reason:reason,id:id));
+    }
     final rows=await _candidates(input);
     final names=<String,Source>{};
     for(final provider in catalog.all) {
@@ -105,24 +127,36 @@ final class FollowImport {
     notify();
     Future<void> accept(Room? room,int pos) async {
       check();
-      if (room==null || !names.containsKey(room.id.source)) {failed++;return;}
-      if (!seen.add(room.id)) {duplicates++;return;}
-      if (existing.contains(room.id)) {skipped++;return;}
-      if (denied.contains(room.id.source)) {failed++;return;}
+      if(room==null || !names.containsKey(room.id.source)) {
+        skip(pos,'未识别或暂不支持的平台');failed++;return;
+      }
+      if(!seen.add(room.id)) {skip(pos,'重复房间',room.id);duplicates++;return;}
+      if(existing.contains(room.id)) {skip(pos,'已关注',room.id);skipped++;return;}
+      if(denied.contains(room.id.source)) {skip(pos,'平台限制访问，稍后再试',room.id);failed++;return;}
       final provider=names[room.id.source]! as StatusSource;
       try {
         final fresh=await provider.status(room).timeout(const Duration(seconds:8));
         check();
-        if (fresh.id.source!=room.id.source) {failed++;return;}
-        if (existing.contains(fresh.id)) {skipped++;return;}
-        if (result.containsKey(fresh.id)) {duplicates++;return;}
+        if(fresh.id.source!=room.id.source) {skip(pos,'来源不匹配',room.id);failed++;return;}
+        if(existing.contains(fresh.id)) {skip(pos,'已关注',fresh.id);skipped++;return;}
+        if(result.containsKey(fresh.id)) {
+          final first=order[fresh.id]!;
+          skip(pos>first?pos:first,'解析后为同一房间',fresh.id);
+          duplicates++;
+          if(pos>=first) return;
+        }
         order[fresh.id]=pos;
         result[fresh.id]=fresh;
       } on Failure catch(e) {
         check();
-        if (e.kind==Problem.throttled) denied.add(room.id.source);
+        if(e.kind==Problem.throttled) denied.add(room.id.source);
+        skip(pos,switch(e.kind) {
+          Problem.login=>'需要登录',Problem.throttled=>'平台限制访问',Problem.transport=>'网络连接失败',
+          Problem.offline=>'直播间未开播',Problem.unsupported=>'来源暂不支持',
+          _=>'平台未返回有效房间信息',
+        },room.id);
         failed++;
-      } catch (_) { failed++; }
+      } catch (_) { check();skip(pos,'房间信息读取失败或超时',room.id);failed++; }
     }
 
     final entries=rows.indexed.iterator;
@@ -141,7 +175,11 @@ final class FollowImport {
             }
             for(final url in urls) {
               check();
-              await accept(await catalog.locate(url.toString()).timeout(const Duration(seconds:8)),pos++);
+              final current=pos++;
+              try {
+                final match=await catalog.locate(url.toString()).timeout(const Duration(seconds:8));
+                await accept(match,current);
+              } catch (_) { check(); skip(current,'直播链接解析失败');failed++; }
             }
           } else {
             String raw=row.room.isEmpty?row.text:row.room;
@@ -151,12 +189,13 @@ final class FollowImport {
             raw=token?[2]??raw;
             if (provider==null || !RegExp(r'^[a-zA-Z0-9_@-][a-zA-Z0-9_@.-]{0,159}$').hasMatch(raw) ||
                 token!=null && byName(token[1]!)!=provider) {
+              skip(pos,'请检查房号或指定正确平台');
               failed++;
             } else {
               await accept(Room(RoomId(provider.id,raw),name:raw,title:provider.title),pos);
             }
           }
-        } catch (_) { check();failed++; }
+        } catch (_) { check();skip(pos,'内容格式有误');failed++; }
         check();
         done++;
         if (done%8==0 || done==rows.length || done<4) {
@@ -167,6 +206,18 @@ final class FollowImport {
     }
     await Future.wait([process(),process(),process()]);
     check();
+    ignored.sort((a,b)=>a.position.compareTo(b.position));
+    skippedRows=List.unmodifiable(ignored);
     return result.values.toList()..sort((a,b)=>order[a.id]!.compareTo(order[b.id]!));
   }
+}
+
+String _followDocument(List<Json> rows) {
+  final text=jsonEncode({
+    'backupVersion':4,'backupScope':'favorites',
+    'settingsIncluded':false,'sensitiveDataIncluded':false,
+    'favorite':{'favoriteRooms':rows},
+  });
+  if(utf8.encode(text).length>4194304) throw const FormatException('导出文件超过 4 MiB，请分批选择');
+  return text;
 }

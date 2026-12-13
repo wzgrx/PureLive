@@ -454,6 +454,9 @@ class _TvSettingsState extends State<_TvSettings> {
       case 4:
         return [
           _TvRow('播放遥控',() => s.showRemote(context),icon:Icons.settings_remote_outlined,focus:first),
+          _TvRow('批量管理关注',() async {
+            if(await _organize(context,s) && mounted) changed();
+          },icon:Icons.playlist_add_check),
           _TvRow('导入与备份', () async {
             await s.transfer(context);
             changed();
@@ -467,7 +470,7 @@ class _TvSettingsState extends State<_TvSettings> {
             _TvRow('图片缓存与刷新',()=>_cachePage(context,s,changed),icon:Icons.storage),
           if (store is WatchJournal)
             _TvRow('观看历史上限',() async {
-              if (await _historyCapacity(context,store) && mounted) changed();
+              if (await _historyCapacity(context,s) && mounted) changed();
             },value:_historyLimitLabel(store),icon:Icons.history),
           _TvRow('网络与代理',()=>_networkSettings(context,s),icon:Icons.dns_outlined),
           _TvRow(ClientWords.of(context,'日志管理'),()=>_diagnostics(context,s),icon:Icons.receipt_long_outlined),
