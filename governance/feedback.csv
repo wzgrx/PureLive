@@ -125,7 +125,7 @@
 125,https://github.com/wzgrx/PureLive/issues/125,closed,[平台] 快手平台打不开,直播平台,1,0,0,0,2026-10-31T08:54:24Z,直播推荐与单间读取路径分离，独立房间访客兼容待验
 126,https://github.com/wzgrx/PureLive/issues/126,closed,[需求] 关于“局域网遥控”功能的体验反馈和新建议,局域网互联,11,4,0,0,2026-11-02T06:25:14Z,首页与播放页控制已编码；屏幕分享、截图和录像尚未接入
 127,https://github.com/wzgrx/PureLive/pull/127,合入,"5.4.27: playback shortcuts, room gain, TV focus and Kuaishou recovery",综合改动,0,0,0,0,2026-10-31T08:55:26Z,待对照
-128,https://github.com/wzgrx/PureLive/issues/128,closed,[需求] 关于“时间”等信息内容显示功能的优化建议,播放与小窗,8,4,0,0,2026-11-02T06:44:03Z,待对照
+128,https://github.com/wzgrx/PureLive/issues/128,closed,[需求] 关于“时间”等信息内容显示功能的优化建议,播放与小窗,8,4,0,0,2026-11-02T06:44:03Z,默认横屏全屏左上时间和电量 11px；分开设置媒体输入速率、字号、颜色、字体和角落。待 16 种组合及移动设备验证
 129,https://github.com/wzgrx/PureLive/pull/129,合入,[Y01.38] Publish 5.4.27 update feeds and verified release records,版本发布与文档,0,0,0,0,2026-10-31T08:55:35Z,历史资料
 130,https://github.com/wzgrx/PureLive/issues/130,closed,[问题] 安卓手机端（v5.2.0 起，含最新 Windows 桌面端正常，回退 v5.1.0/旧版 4.2.0 也正常。,手机与平板导航,2,0,0,0,2026-10-31T19:17:09Z,待对照
 131,https://github.com/wzgrx/PureLive/issues/131,closed,[问题] TV端，未更改模式的情况下，有概率自动变为手机端,TV 焦点与返回,4,0,0,0,2026-11-02T05:17:36Z,uiMode 本机化，与 tvMode 内容类型分离，窄视口保留电视导航；旧客户端和真机待核对

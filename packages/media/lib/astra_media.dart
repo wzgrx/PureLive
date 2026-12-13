@@ -8,7 +8,12 @@ import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
-class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader {
+class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter {
+  @override
+  Future<double?> inputRate() async {
+    final value=double.tryParse(await property('cache-speed'));
+    return value!=null && value.isFinite && value>=0?value:null;
+  }
   bool _snapshotting=false;
   @override
   Future<Uint8List?> frame() async {

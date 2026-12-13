@@ -1805,5 +1805,43 @@
         "_input.transform("
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.playback_hud",
+      "ui.settings.hud-choice",
+      "ui.settings.hud-reset",
+      "search.hud_mode",
+      "search.hud_clock",
+      "search.hud_speed",
+      "search.hud_separate",
+      "search.hud_position",
+      "search.hud_font",
+      "search.hud_size",
+      "search.hud_color"
+    ],
+    "note": "默认横屏全屏左上角 11px 时间和设备电量。时间与媒体输入速率可分别选角、颜色、字号和字体，隐藏时暂停采样，未知速率显示横线。待 16 种角落、缩放、旋转和速率联测。",
+    "links": [
+      [
+        "显示策略",
+        "packages/presentation/lib/src/hud.dart",
+        "class _HudState"
+      ],
+      [
+        "设置",
+        "packages/presentation/lib/src/hud.dart",
+        "class _HudEditorState"
+      ],
+      [
+        "Media3 采样",
+        "packages/media/lib/android_decoder.dart",
+        "Future<double?> inputRate()"
+      ],
+      [
+        "mpv 采样",
+        "packages/media/lib/astra_media.dart",
+        "Future<double?> inputRate()"
+      ]
+    ]
   }
 ]

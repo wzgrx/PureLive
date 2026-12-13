@@ -34,6 +34,7 @@ part 'src/tv_stations.dart';
 part 'src/tv_shelf.dart';
 part 'src/room.dart';
 part 'src/video_input.dart';
+part 'src/hud.dart';
 part 'src/directory.dart';
 part 'src/areas.dart';
 part 'src/shield.dart';
@@ -715,6 +716,8 @@ class _ClientState extends State<PureClient> {
         flag('scrollHost', '主播名滚动', Icons.title),
       ],
       _SettingsArea.playback:[
+        ListTile(leading:const Icon(Icons.access_time),title:const Text('播放信息显示'),
+          subtitle:const Text('时间、电池、当前视频输入速率和显示位置'),onTap:()=>_hudOptions(ctx,s)),
         flag(
           'keepOn',
           '播放时保持屏幕常亮',

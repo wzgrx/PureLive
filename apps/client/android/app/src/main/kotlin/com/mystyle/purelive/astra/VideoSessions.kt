@@ -84,6 +84,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 "open" -> target.open(call)
                 "texture" -> target.useTexture()
                 "frame" -> { target.capture(result); return }
+                "input" -> { result.success(target.inputRate());return }
                 "fit" -> target.fit(call.argument<String>("fit") ?: "contain")
                 "position" -> {
                     result.success(listOf(target.player.currentPosition.coerceAtLeast(0L), target.player.duration.coerceAtLeast(0L)))
@@ -113,13 +114,37 @@ internal class VideoSessions(private val context: Context, private val engine: F
         client: OkHttpClient
     ) : Player.Listener, TextureRegistry.SurfaceProducer.Callback {
         private val http = OkHttpDataSource.Factory(client)
+        private val readBytes=java.util.concurrent.atomic.AtomicLong()
+        private var lastSample=0L
+        private var lastBytes=0L
+        fun inputRate(): Double? {
+            val now=android.os.SystemClock.elapsedRealtime()
+            val bytes=readBytes.get()
+            val interval=now-lastSample
+            val delta=bytes-lastBytes
+            lastSample=now
+            lastBytes=bytes
+            return if (bytes==0L || interval !in 250L..5000L) null else delta*1000.0/interval
+        }
+        private val meter=object : androidx.media3.datasource.TransferListener {
+            override fun onTransferInitializing(source:androidx.media3.datasource.DataSource,
+                dataSpec:androidx.media3.datasource.DataSpec, isNetwork:Boolean) {}
+            override fun onTransferStart(source:androidx.media3.datasource.DataSource,
+                dataSpec:androidx.media3.datasource.DataSpec, isNetwork:Boolean) {}
+            override fun onTransferEnd(source:androidx.media3.datasource.DataSource,
+                dataSpec:androidx.media3.datasource.DataSpec, isNetwork:Boolean) {}
+            override fun onBytesTransferred(source:androidx.media3.datasource.DataSource,
+                dataSpec:androidx.media3.datasource.DataSpec, isNetwork:Boolean,bytesTransferred:Int) {
+                if(isNetwork && bytesTransferred>0) readBytes.addAndGet(bytesTransferred.toLong())
+            }
+        }
         val player: ExoPlayer = run {
             val renderer = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
             if (!hardware) renderer.setMediaCodecSelector { mime, secure, tunnel ->
                 MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
                     .filter { it.softwareOnly || !mime.startsWith("video/") }
             }
-            val source = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http))
+            val source = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http).setTransferListener(meter))
             ExoPlayer.Builder(context, renderer).setMediaSourceFactory(source).build()
         }
         private var ended = false

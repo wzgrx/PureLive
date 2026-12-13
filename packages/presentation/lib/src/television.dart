@@ -370,6 +370,7 @@ class _TvSettingsState extends State<_TvSettings> {
       case 2:
         return [
           toggle('hardware', '优先硬件解码', true, top: true),
+          _TvRow('播放信息显示',()=>_hudOptions(context,s)),
           if (s.television)
             toggle('tvNativeSurfaceView', '原生视频输出（下次进房生效）', false),
           toggle('keepOn', '播放时保持屏幕常亮', true),

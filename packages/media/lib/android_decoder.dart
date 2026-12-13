@@ -10,7 +10,14 @@ import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader {
+final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter {
+  @override
+  Future<double?> inputRate() async {
+    if(_closed || _texture==null) return null;
+    try {
+      return await _port.invokeMethod<double>('input',{'id':_texture});
+    } on PlatformException {return null;}
+  }
   @override
   Future<Uint8List?> frame() async {
     final id=_texture;

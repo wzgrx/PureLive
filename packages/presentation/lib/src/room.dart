@@ -1270,6 +1270,11 @@ class _Playing extends State<_RoomScreen> {
                           widget.s.library.setPreference('overlaySpeed', v),
                     ),
                   ] else ...[
+                    ListTile(leading:const Icon(Icons.access_time),title:const Text('播放信息显示'),
+                      onTap:() async {
+                        await _hudOptions(ctx,widget.s);
+                        if (mounted) setState((){});
+                      }),
                     if (session.active is VideoFrameReader)
                       ListTile(leading:const Icon(Icons.photo_camera_outlined),title:const Text('保存视频帧'),
                         subtitle:const Text('PNG，不包含弹幕和控制栏'),onTap:(){
@@ -1604,6 +1609,8 @@ class _Playing extends State<_RoomScreen> {
                 ),
               ),
             ),
+          if (!floating && player!=null && !connecting)
+            _Hud(s:widget.s,source:player,controls:controls && !locked,full:cinema,seekable:seekable),
           if (!floating && !locked) _input.indicator(widget.s.desktop!=null),
           if (!floating && !locked) Align(alignment:Alignment.centerRight,
             child:ValueListenableBuilder<(double,Offset)>(valueListenable:_input.lens,builder:(_,lens,_) {

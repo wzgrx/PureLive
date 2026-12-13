@@ -341,6 +341,11 @@ abstract interface class ReplayDirectory {
 }
 
 /// Video plane dimensions can arrive after the first frame or change mid-show.
+abstract interface class InputMeter implements Decoder {
+  /// Bytes per second read by this playback session, or null if unavailable.
+  Future<double?> inputRate();
+}
+
 abstract interface class VideoFrameReader implements Decoder {
   Future<Uint8List?> frame();
 }
