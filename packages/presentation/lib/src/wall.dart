@@ -374,8 +374,7 @@ class _WallState extends State<_Wall> {
       if (input.contains('://')) notice(context,'未识别该直播间链接');
       return;
     }
-    rooms[room.id.key] = room;
-    change(selection.replace(room.id.key));
+    _tuneSlot(selection.active,room);
   }
 
   void back() {
@@ -445,10 +444,47 @@ class _WallState extends State<_Wall> {
     });
   }
 
+  void _tuneSlot(int slot,Room candidate) {
+    if (!mounted || slot<0 || slot>=selection.count) return;
+    final here=selection.slots.take(selection.count).toList().indexWhere((key)=>
+        key==candidate.id.key || key!=null && rooms[key]?.chatRoom==candidate.chatRoom);
+    if(here>=0) {
+      change(selection.copy(active:here));
+      return;
+    }
+    rooms[candidate.id.key]=candidate;
+    change(selection.copy(active:slot).replace(candidate.id.key));
+  }
+
   Future<void> settings([int? index]) async {
     if (index != null && index >= 0 && index < selection.count) {
       change(selection.copy(active:index));
     }
+    final size=MediaQuery.sizeOf(context);
+    if ((index!=null || selection.full) && (size.width>=720 || size.width>size.height)) {
+      final slot=selection.active;
+      final key=selected;
+      hide?.cancel();
+      final choice=await _roomSheet<_SlotChoice>(context,_WallChooser(
+        s:s,slot:slot,open:selection.slots.take(selection.count).toList(),current:rooms[key],
+        level:key==null ? 0.0 : mixer.level(key),volume:(value) {
+          if(!mounted || key==null || selection.slots[slot]!=key) return;
+          mixer.setLevel(key,value);
+          gainTimer??=Timer(const Duration(milliseconds:50),() {
+            gainTimer=null;
+            if(mounted) sync();
+          });
+        }),width:448,label:'关闭选台');
+      if (!mounted) return;
+      wake();
+      if (choice==null) return;
+      if (choice.room case final candidate?) { _tuneSlot(slot,candidate); return; }
+      if (!choice.options) return;
+    }
+    await _slotSettings();
+  }
+
+  Future<void> _slotSettings() async {
     final id = selected;
     final session = id == null ? null : mixer[id];
     hide?.cancel();
@@ -503,8 +539,7 @@ class _WallState extends State<_Wall> {
                     Navigator.pop(ctx);
                     final room=await _enterLink(context,s,slot:slot);
                     if (!mounted || room==null || slot>=selection.count) return;
-                    rooms[room.id.key]=room;
-                    change(selection.copy(active:slot).replace(room.id.key));
+                    _tuneSlot(slot,room);
                   }),
                 if (session != null) ...[
                   if (session.stage == Stage.playing || session.stage == Stage.paused)

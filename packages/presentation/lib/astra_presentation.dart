@@ -25,6 +25,7 @@ part 'src/remote.dart';
 part 'src/episodes.dart';
 part 'src/insights.dart';
 part 'src/wall.dart';
+part 'src/wall_switch.dart';
 part 'src/record.dart';
 part 'src/timeline.dart';
 part 'src/archives.dart';

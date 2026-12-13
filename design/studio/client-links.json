@@ -2364,5 +2364,26 @@
         "Future<VideoMetrics?> metrics()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.multi.picker",
+      "ui.multi.selected",
+      "ui.multi.options",
+      "route.Multiview"
+    ],
+    "note": "多画面右键或长按时锁定目标格。宽屏从右侧选台，音量下方提供关注、历史、轮播和电视节目源；选择已在播的房间只定位原格。窄屏沿用底部入口，待跨端验收。",
+    "links": [
+      [
+        "选台侧栏",
+        "packages/presentation/lib/src/wall_switch.dart",
+        "class _WallChooserState"
+      ],
+      [
+        "定位与替换",
+        "packages/presentation/lib/src/wall.dart",
+        "void _tuneSlot("
+      ]
+    ]
   }
 ]

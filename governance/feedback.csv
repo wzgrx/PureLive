@@ -41,9 +41,9 @@
 40,https://github.com/wzgrx/PureLive/pull/40,合入,[Y01.24] 发布 5.4.13：电视焦点、移动手势与 Mac 渲染缓解,综合改动,0,0,0,0,2026-10-24T14:24:44Z,待对照
 41,https://github.com/wzgrx/PureLive/issues/41,closed,[问题] ios端的音量调节和亮度调节,Apple 宿主,15,0,0,0,2026-10-25T20:25:16Z,iOS 窗口亮度与 MPVolumeView 输入，读数不主动调音量。待 iPhone 实测
 42,https://github.com/wzgrx/PureLive/issues/42,closed,[问题] 自签ios版无法录制 显示这个版本没有附带录制内核ffmpeg 无法录制,Apple 宿主,17,0,0,0,2026-10-27T10:08:46Z,HTTP 录制不依赖内置 FFmpeg，iOS 转封装和设备测试仍待处理
-43,https://github.com/wzgrx/PureLive/issues/43,closed,[需求] 多画面，沉浸和全屏模式下，右键后侧边栏能否增加换台选项？,多画面,4,0,0,0,2026-10-24T16:26:54Z,右键或长按画面可换台，沉浸模式可直接返回选台
+43,https://github.com/wzgrx/PureLive/issues/43,closed,[需求] 多画面，沉浸和全屏模式下，右键后侧边栏能否增加换台选项？,多画面,4,0,0,0,2026-10-24T16:26:54Z,多画面横屏、宽屏本格菜单提供直接换台和本格设置，手机竖屏保留选台入口，交互与实际播放待验
 44,https://github.com/wzgrx/PureLive/pull/44,合入,[Z02.6] 修正 Apple 验证清理挂起并支持精确包复核,版本发布与文档,0,0,0,0,2026-10-24T13:49:24Z,历史资料
-45,https://github.com/wzgrx/PureLive/pull/45,合入,[A13.5] 沉浸和全屏音量下方直接换台（5.4.14）,综合改动,0,0,0,0,2026-10-24T17:58:11Z,待对照
+45,https://github.com/wzgrx/PureLive/pull/45,合入,[A13.5] 沉浸和全屏音量下方直接换台（5.4.14）,综合改动,0,0,0,0,2026-10-24T17:58:11Z,多画面横屏或全屏右键本格，从音量下方列表直接换台。选中已有房间定位原格，唯一房间保留其余格与沉浸状态。短屏、IME、Esc 和遥控焦点待验
 46,https://github.com/wzgrx/PureLive/issues/46,closed,[问题] 菜单栏首位选项焦点框不全,TV 焦点与返回,2,0,0,0,2026-10-25T11:34:01Z,侧栏上下留白、完整装载、聚焦后定位；待窄屏实测
 47,https://github.com/wzgrx/PureLive/issues/47,closed,[问题] Windows版有时打开后会白屏，无启动logo，也无法进入主页,桌面启动与恢复,19,0,0,0,2026-10-31T05:40:30Z,Windows 首帧、首页、关注刷新分别请求有界可见重绘，窗口隐藏和最小化暂停，20 秒截止。冷启及快速重开待验，未断定所有白屏同因
 48,https://github.com/wzgrx/PureLive/issues/48,closed,[问题] IPTV播放时，不会显示节目单,IPTV 与节目,4,1,0,0,2026-11-30T20:24:37Z,节目查询和刷新绑定原列表，旧时间与节目源独立迁移，RTP 保留原地址，Windows 与组播待复核
