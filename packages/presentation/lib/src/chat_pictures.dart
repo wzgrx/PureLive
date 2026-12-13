@@ -5,15 +5,27 @@ part of '../astra_presentation.dart';
 final _imagePools = Expando<_PicturePool>();
 _PicturePool _poolFor(Covers covers) => _imagePools[covers] ??= _PicturePool(covers);
 
+typedef _ClipKey = (Uri,String?,(int,int)?);
+
 class _PicturePool {
   _PicturePool(this.covers);
   final Covers covers;
-  final _live = <(Uri,String?),_Clip>{};
+  final _live = <_ClipKey,_Clip>{};
+  final _bundles = <String,Future<ByteData>>{};
+
+  Future<ByteData> open(String file) {
+    final hit = _bundles.remove(file);
+    if (hit != null) return _bundles[file] = hit;
+    if (_bundles.length >= 2) _bundles.remove(_bundles.keys.first);
+    final pending = rootBundle.load(file);
+    _bundles[file] = pending;
+    return pending;
+  }
   final _queue = <_Clip>[];
   int _workers = 0, _frames = 0, _bytes = 0;
 
   _Clip? acquire(ChatEmote e) {
-    final key = (e.url,e.asset);
+    final key = (e.url,e.asset,e.range);
     final old = _live[key];
     if (old != null) {
       old.users++;
@@ -54,7 +66,7 @@ class _PicturePool {
 class _Clip {
   _Clip(this.owner,this.key);
   final _PicturePool owner;
-  final (Uri,String?) key;
+  final _ClipKey key;
   final ready = Completer<void>();
   final frames = <(ui.Image,int)>[];
   int users = 1, duration = 0;
@@ -69,8 +81,11 @@ class _Clip {
       final asset = key.$2;
       if (asset != null && asset.startsWith('assets/') && !asset.contains('..')) {
         try {
-          final bin = await rootBundle.load(asset);
-          if (alive && bin.lengthInBytes <= 4194304) await _decode(Uint8List.sublistView(bin));
+          final bin = await owner.open(asset);
+          final (start,size) = key.$3 ?? (0,bin.lengthInBytes);
+          if (alive && start >= 0 && size > 0 && size <= 4194304 && start+size <= bin.lengthInBytes) {
+            await _decode(Uint8List.sublistView(bin,start,start+size));
+          }
         } catch (_) { /* Try the provider picture when the bundled one is missing. */ }
       }
       if (!alive || frames.isNotEmpty || key.$1.scheme != 'https') return;
@@ -91,6 +106,7 @@ class _Clip {
     final buffer = await ui.ImmutableBuffer.fromUint8List(data);
     ui.ImageDescriptor? info;
     ui.Codec? codec;
+    var expected = 0;
     try {
       info = await ui.ImageDescriptor.encoded(buffer);
       final w = info.width, h = info.height;
@@ -98,7 +114,8 @@ class _Clip {
       final scale = math.min(1.0,math.min(256/w,96/h));
       final width = math.max(1,(w*scale).round()),height = math.max(1,(h*scale).round());
       codec = await info.instantiateCodec(targetWidth:width,targetHeight:height);
-      final count = codec.frameCount.clamp(1,120);
+      expected = codec.frameCount;
+      final count = expected > 120 ? 1 : expected;
       const limit = 24*1024*1024;
       for (var i = 0; i < count && alive; i++) {
         if (owner._frames >= 320 || owner._bytes + width*height*4 > limit) break;
@@ -124,6 +141,17 @@ class _Clip {
         frames.add((image,duration));
       }
     } finally {
+      // A partially decoded animation must never loop the first few frames.
+      // Keep its poster when the frame limit or the shared budget is reached.
+      if (frames.length != expected && frames.length > 1) {
+        while (frames.length > 1) {
+          final image = frames.removeLast().$1;
+          owner._bytes -= image.width*image.height*4;
+          owner._frames--;
+          image.dispose();
+        }
+        duration = frames.first.$2;
+      }
       codec?.dispose();
       info?.dispose();
       buffer.dispose();
@@ -157,6 +185,27 @@ class _ChatPicture extends StatefulWidget {
 class _ChatPictureState extends State<_ChatPicture> with SingleTickerProviderStateMixin {
   _Clip? _clip;
   late final AnimationController _time = AnimationController(vsync:this);
+  bool _reduceMotion = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _syncMotion();
+  }
+
+  void _syncMotion() {
+    final clip = _clip;
+    if (_reduceMotion || clip == null || !clip.ready.isCompleted || clip.frames.length < 2) {
+      if (_time.isAnimating) _time.stop();
+      return;
+    }
+    if (!_time.isAnimating) {
+      _time.duration = Duration(milliseconds:clip.duration);
+      _time.repeat();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -168,17 +217,15 @@ class _ChatPictureState extends State<_ChatPicture> with SingleTickerProviderSta
     if (clip == null) return;
     unawaited(clip.ready.future.then<void>((_) {
       if (!mounted || !identical(clip,_clip)) return;
-      if (clip.frames.length > 1) {
-        _time.duration = Duration(milliseconds:clip.duration);
-        _time.repeat();
-      }
+      _syncMotion();
       setState(() {});
     }));
   }
   @override
   void didUpdateWidget(_ChatPicture old) {
     super.didUpdateWidget(old);
-    if (old.picture.url != widget.picture.url || old.picture.asset != widget.picture.asset || old.pool != widget.pool) {
+    if (old.picture.url != widget.picture.url || old.picture.asset != widget.picture.asset ||
+        old.picture.range != widget.picture.range || old.pool != widget.pool) {
       _time.stop();
       _clip?.release();
       _watch();
@@ -189,7 +236,7 @@ class _ChatPictureState extends State<_ChatPicture> with SingleTickerProviderSta
     final clip = _clip;
     if (clip == null || clip.frames.isEmpty) return Text(widget.code,style:widget.style,maxLines:1,overflow:TextOverflow.ellipsis);
     final size = MediaQuery.textScalerOf(context).scale(widget.size);
-    final still = MediaQuery.disableAnimationsOf(context) || clip.frames.length == 1;
+    final still = _reduceMotion || clip.frames.length == 1;
     Widget picture(int ms) => RawImage(image:clip.at(ms),width:size,height:size,fit:BoxFit.contain);
     return Semantics(label:widget.code,image:true,child:RepaintBoundary(child:still ? picture(0) :
         AnimatedBuilder(animation:_time,builder:(_,_) => picture((_time.value*clip.duration).floor()))));

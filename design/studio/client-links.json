@@ -3033,5 +3033,40 @@
         "Future<void> _visitRoom("
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.chat.message",
+      "ui.chat.portrait",
+      "ui.chat.filter",
+      "ui.chat.conversation"
+    ],
+    "note": "七个平台的离线表情码共用列表、飘屏与小窗解码器，房间专属表情优先。动图和纯文字过滤待验。",
+    "links": [
+      [
+        "表情定位",
+        "packages/providers/lib/chat_art.dart",
+        "ChatEvent decorate(ChatEvent e)"
+      ],
+      [
+        "字节范围与动画",
+        "packages/presentation/lib/src/chat_pictures.dart",
+        "Future<void> _decode(Uint8List data)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.room.quality-menu",
+      "detail.qualityTight"
+    ],
+    "note": "小红书按主备顺序保留可选线路，优先实际画质标识，跨场次与多端操作待验。",
+    "links": [
+      [
+        "小红书线路",
+        "packages/providers/lib/room_shares.dart",
+        "static Uri? _address(Object? raw,String? broadcast)"
+      ]
+    ]
   }
 ]

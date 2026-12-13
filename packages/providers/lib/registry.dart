@@ -6,6 +6,7 @@ final class SourceRegistry {
   SourceRegistry(Transport web, CompressedSockets sockets, PlaylistRelay relay,
       DateTime Function(String) readDate, {required List<Room> Function() channels,
       required PublicLivePages visitors,
+      Future<String> Function(String)? chatIndex,
       Transport Function(String)? forSite,
       String Function()? language,
       List<String> Function()? twitchLanguages,
@@ -52,7 +53,7 @@ final class SourceRegistry {
       seventeen, PlaylistSource(channels,defaults:channelHeaders),
       const DirectSource(),
     ]);
-    chat = Map<String,LiveChat>.unmodifiable({
+    final chats = <String,LiveChat>{
       bili.id: BiliChat(bili, sockets),
       douyu.id: DouyuChat(sockets),
       huya.id: HuyaChat(huya, sockets),
@@ -84,7 +85,13 @@ final class SourceRegistry {
       showroom.id: ShowroomChat(showroom,sockets),
       twit.id: TwitChat(twit,sockets),
       picarto.id: PicartoChat(picarto,sockets),
-    });
+    };
+    if (chatIndex != null) {
+      for (final site in [bili.id,dy.id,douyu.id,huya.id,ks.id,soop.id,red.id]) {
+        chats[site] = _IllustratedChat(site,chats[site]!,chatIndex);
+      }
+    }
+    chat = Map.unmodifiable(chats);
   }
 
   final Bilibili bili;

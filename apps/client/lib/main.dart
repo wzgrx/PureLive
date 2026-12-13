@@ -62,6 +62,7 @@ part 'handset.dart';
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const ['直播间表情'],await rootBundle.loadString('assets/chat/NOTICE.txt'));
     yield LicenseEntryWithLineBreaks(const ['Remix icons'],await rootBundle.loadString('assets/icons/remix-LICENSE.txt'));
   });
   try {
@@ -90,6 +91,7 @@ Future<void> main(List<String> args) async {
     final sources = SourceRegistry(
       transport, WebSockets(settings:store), playlists, HttpDate.parse,
       visitors: PublicRedPages(),
+      chatIndex:(file)=>rootBundle.loadString(file,cache:false),
       twitchLanguages:()=>selectedBroadcastLanguages(store),
       bilibiliPreferRaw:()=>store.preference('bilibiliPreferRaw')==true,
       youtubeAllChat:()=>store.preference('youtubeShowAllChat')==true,

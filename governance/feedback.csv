@@ -273,7 +273,7 @@
 273,https://github.com/wzgrx/PureLive/pull/273,合入,Feat(soop) soop 支持 emoji 解析,弹幕表现,1,0,1,0,2026-11-30T23:48:16Z,签名表情从进房和录制分离，异步加载、短超时降级，待验证
 274,https://github.com/wzgrx/PureLive/pull/274,合入,feat(twitch): twitch 支持emoji解析,弹幕表现,0,0,0,0,2026-11-30T23:48:17Z,按 ACTION 去前缀后的 Unicode 标量换算文字区间，保留重复词未标记位置，待验证
 275,https://github.com/wzgrx/PureLive/pull/275,合入,feat(twitch) twitch支持批量更新,批量状态,0,0,0,0,2026-11-30T23:48:17Z,核对 Twitch 批量状态查询，补齐不完整返回及账号冲突边界，待联网对照
-276,https://github.com/wzgrx/PureLive/pull/276,合入,压缩图片,架构和外部能力,1,0,1,0,2026-11-30T23:48:15Z,待对照
+276,https://github.com/wzgrx/PureLive/pull/276,合入,压缩图片,架构和外部能力,1,0,1,0,2026-11-30T23:48:15Z,七个平台表情共用原始编码字节和按需解码，未重新压缩系统图标。动画遇到帧数、内存上限仅显示首帧。托盘和动图显示待各端验收
 277,https://github.com/wzgrx/PureLive/pull/277,合入,Feat(backup) 优化备份，支持压缩等,备份与同步,1,0,1,0,2026-11-30T23:48:16Z,导入识别 JSON/gzip，云端压缩和本地选项、解包大小上限已编码，旧版兼容与远端待验
 278,https://github.com/wzgrx/PureLive/pull/278,合入,feat(ui) 优先h264编码 改为 可自主选择偏好的视频编码,编码与线路,1,0,1,0,2026-11-30T23:48:16Z,已接入编码偏好及旧值转换
 279,https://github.com/wzgrx/PureLive/issues/279,closed,[问题] 抖音画质错误,编码与线路,1,0,0,0,2026-11-27T15:59:47Z,按抖音公开返回的画质名与实际分流生成选项，原房间待复核
@@ -298,7 +298,7 @@
 298,https://github.com/wzgrx/PureLive/pull/298,合入,feat(area): 直播间分区 ID 与直达分区（同步 feat/area-jump）,热门与分区,0,0,0,0,2026-12-02T07:55:45Z,Room.areaId 持久化，卡片和资料支持按来源直接打开分区，其他站点待补
 299,https://github.com/wzgrx/PureLive/pull/299,合入,[V02.96] 5.8.0 全量贡献、房间工具与播放稳定性整合,综合改动,0,0,0,0,2026-12-02T07:23:31Z,待对照
 300,https://github.com/wzgrx/PureLive/issues/300,closed,[问题] ubuntu 开启硬解仍旧为软解,Linux 媒体,7,1,0,0,2026-12-10T11:30:33Z,当前验证为软件解码，硬件解码待核对
-301,https://github.com/wzgrx/PureLive/pull/301,合入,feat(xiaohongshu): 纯 HTTP 接口、登录态与红moji 表情，优化加载速度,直播平台,0,0,0,0,2026-12-02T07:55:53Z,待对照
+301,https://github.com/wzgrx/PureLive/pull/301,合入,feat(xiaohongshu): 纯 HTTP 接口、登录态与红moji 表情，优化加载速度,直播平台,0,0,0,0,2026-12-02T07:55:53Z,小红书 R/H 表情包、同场主备校验、多码率编解码识别、按画质和线路记忆已编码。账号页入口已接，仍有公开页面依赖，账号过期、线路与弹幕待实测
 302,https://github.com/wzgrx/PureLive/pull/302,合入,feat(danmaku): 统一粉丝牌样式，小红书观众活动按站内提示处理,弹幕表现,0,0,0,0,2026-12-02T11:23:03Z,RedChat 活动走站内提示；_ChatMedal 统一牌面和级别布局。跨平台长名与字号待验
 303,https://github.com/wzgrx/PureLive/pull/303,合入,[V02.96] 完善302并冻结八项贡献的5.8.0交付,综合改动,0,0,0,0,2026-12-02T11:25:01Z,待对照
 304,https://github.com/wzgrx/PureLive/issues/304,closed,[问题] 快速切几个站点热门区，最后一个热门区的图片要等很久才加载出来,热门与分区,2,0,0,0,2026-12-02T19:20:00Z,covers.dart 按活动下载借用独立连接，建连和流读取都能取消并立即归还名额。directory.dart 最终使用者离开后释放，共享请求保留。快速切站、缓存命中与网络延迟待验

@@ -225,6 +225,19 @@ class Xiaohongshu extends _DirectorySite implements AreaSource, BroadcastMatch {
     return super.resolve(room);
   }
 
+  static Uri? _address(Object? raw,String? broadcast) {
+    if (raw is! String || raw.length>4096) return null;
+    final uri=_webUrl(raw);
+    if (uri==null || uri.userInfo.isNotEmpty || uri.hasFragment || uri.hasPort ||
+        !RegExp(r'^(?:[a-z0-9-]+\.)+xhscdn\.com$').hasMatch(uri.host)) return null;
+    if (broadcast==null) {
+      if (!RegExp(r'^/live/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:flv|m3u8)$').hasMatch(uri.path)) return null;
+    } else if (uri.path!='/live/$broadcast.flv' && uri.path!='/live/$broadcast.m3u8') {
+      return null;
+    }
+    return uri.replace(scheme:'https');
+  }
+
   Future<StreamInfo> _openBroadcast(Room room,String value,{required String expected,Room? candidate}) async {
     final page=await http.read(Uri.https(home,'/livestream/'+value),headers:headers,maxBytes:8388608);
     final match=RegExp(r'window\.__INITIAL_STATE__\s*=\s*\{').firstMatch(page);
@@ -261,19 +274,38 @@ class Xiaohongshu extends _DirectorySite implements AreaSource, BroadcastMatch {
       throw const Failure(Problem.login,'请在小红书平台确认该场直播的观看权限');
     }
     final raw=info['pullConfig'];
-    final options=_map(raw is String?jsonDecode(raw):raw);
+    if (raw is String && raw.length>262144) throw const Failure(Problem.malformed,'直播线路数据异常');
+    final options=_map(raw is String ? _looseJson(raw) : raw);
     final lines=<Line>[];
+    final seen=<Uri>{};
     for(final kind in ['h264','h265','streams','streams_list']){
-      for(final r in _rows(options[kind]).take(64)){
-        final codec=_str(r['codec']??r['codec_v2']??r['codecV2']??(kind.startsWith('h')?kind:''));
-        final label=_str(r['quality_type_name']??r['qualityTypeName']??r['quality_type']);
+      final fixed = kind.startsWith('h');
+      for(final r in _rows(options[kind]).take(fixed ? 32 : 64)){
+        final codec = fixed ? kind : switch (_str(r['codec']??r['codec_v2']??r['codecV2']).toLowerCase()) {
+          'avc' || '264' || 'ef4' || 'h264' => 'h264',
+          'hevc' || '265' || 'ef5' || 'h265' => 'h265',
+          _ => '',
+        };
+        final quality=_str(r['quality_type']??r['qualityType']);
+        final label=_firstLabel([r['quality_type_name'],r['qualityTypeName'],quality]);
+        if (quality.length>64 || label.length>128) continue;
+        final primary=_address(r['master_url']??r['masterUrl'],fixed ? value : null);
+        if (primary==null) continue;
         final backups=r['backup_urls']??r['backupUrls']??r['backup_url']??r['backupUrl'];
-        for(final address in [r['master_url']??r['masterUrl'],if(backups is List)...backups.take(32)]){
-          final url=_webUrl(address);
-          if(url==null||!url.host.endsWith('.xhscdn.com')||url.hasPort||
-              !RegExp(r'^/live/[a-zA-Z0-9_.-]+\.(?:flv|m3u8)$').hasMatch(url.path))continue;
-          if(kind.startsWith('h')&&url.pathSegments.last.split('.').first!=value)continue;
-          add(lines,url.replace(scheme:'https'),name:label,codec:codec,label:url.path.endsWith('.m3u8')?'hls':'flv');
+        final extra=backups is List ? backups.take(32) : [if (backups is String) backups];
+        final routes=<Uri>[primary,
+          for(final raw in extra)
+            if (_address(raw,fixed ? value : null) case final uri?) uri,
+        ];
+        final counts=<String,int>{};
+        for (final link in routes) {
+          if (!seen.add(link)) continue;
+          final format=link.path.endsWith('.m3u8')?'hls':'flv';
+          final ordinal=counts.update(link.host+'|'+format,(n)=>n+1,ifAbsent:()=>1);
+          // Avoid persisting rotating query parameters as a user's line choice.
+          lines.add(Line(link,headers:headers,codec:codec,formatId:format,label:format,
+            quality:label.isEmpty?'自动':label,qualityId:quality.isEmpty?null:quality,
+            routeId:link.host+'#'+ordinal.toString()));
         }
       }
     }

@@ -38,6 +38,7 @@ flutter:
       fonts:
         - asset: assets/icons/remix.ttf
   assets:
+    - assets/chat/
     - assets/guest/xhs.js
     - assets/guest/room_text.js
     - assets/guest/tiktok_live.js

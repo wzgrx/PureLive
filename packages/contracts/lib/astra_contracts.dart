@@ -587,10 +587,12 @@ final class GiftDetail {
 /// Half-open character offsets in the message text. Images are optional
 /// presentation details. Copying and local archives keep the original words.
 final class ChatEmote {
-  const ChatEmote(this.start,this.end,this.url,{this.asset});
+  const ChatEmote(this.start,this.end,this.url,{this.asset,this.range});
   final int start,end;
   final Uri url;
   final String? asset;
+  /// Offset and byte count in a bundled artwork pack, independent of the text offsets.
+  final (int,int)? range;
 }
 
 /// sRGB values without alpha. The theme supplies contrast at paint time.
@@ -630,6 +632,12 @@ final class ChatEvent {
   final Json localStyle;
   final List<ChatEmote> emotes;
   final bool clearRoom;
+
+  ChatEvent withPictures(List<ChatEmote> images) => ChatEvent(kind,text,
+    id:id,author:author,senderId:senderId,color:color,badge:badge,amount:amount,gift:gift,
+    userLevel:userLevel,fansLevel:fansLevel,badgePalette:badgePalette,automated:automated,
+    localStyle:localStyle,clearRoom:clearRoom,expiresAt:expiresAt,paidMinor:paidMinor,
+    emotes:images);
 
   bool withdraws(ChatEvent previous) {
     if (kind != ChatKind.deletion || previous.kind == ChatKind.local) return false;

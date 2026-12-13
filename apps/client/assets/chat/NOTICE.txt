@@ -1,0 +1,7 @@
+直播间表情资源归属
+
+哔哩哔哩、抖音、斗鱼、虎牙、快手、SOOP 和小红书的表情来自各平台的表情面板或表情目录。图像版权归相应平台或创作者所有，项目代码的 AGPL 许可不涵盖第三方图像。权利人可通过 PureLive 仓库的议题请求移除。
+
+本版从 PureLive 9e67030e1 在 apps/pure_live/assets/emo 收录的素材重新编排。每个平台的 JSON 保存原始文字码和对应的字节偏移、长度。pack 文件按内容去重并串联原图，不转码。图像格式以文件内容为准。更新某个平台时需要同步替换该平台的两份文件。房间临时表情由所在房间的消息提供。
+
+Platform and creator artwork is excluded from the AGPL license of the application. Sources include the original platform chat panels, SOOP emoticon directory and Xiaohongshu Redmoji directory. For removal requests please contact the project through https://github.com/wzgrx/PureLive/issues.
