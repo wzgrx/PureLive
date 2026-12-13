@@ -443,6 +443,10 @@ abstract interface class TextDuplex implements Duplex {
   void sendText(String text);
 }
 
+abstract interface class ProtocolSockets implements Sockets {
+  Future<Duplex> negotiated(Uri url, {required List<String> protocols, Map<String,String> headers});
+}
+
 abstract interface class Sockets {
   Future<Duplex> dial(Uri url, {Map<String, String> headers});
   List<int> inflate(List<int> compressed, {required int maxBytes});

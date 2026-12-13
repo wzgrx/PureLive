@@ -161,6 +161,7 @@ class Inke extends _DirectorySite {
 }
 
 class Kilakila extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   Kilakila(Transport web):super(web,'kilakila','克拉克拉','live.kilakila.cn');
   static const profile='live.hongrenshuo.com.cn';
   @override bool valid(String v)=>RegExp(r'^(?:show-)?[1-9]\d{0,19}$').hasMatch(v);
@@ -190,8 +191,7 @@ class Kilakila extends _DirectorySite {
     }
     return result;
   }
-  @override Future<StreamInfo> detail(Room room)async{
-    final key=room.id.value;
+  Future<Json> publicRoom(String key)async{
     String? current=key.startsWith('show-')?key.substring(5):_airing.remove(key);
     if(current==null){
       final profileData=await data(profile,'/Tg/personalH5',{'uid':key});
@@ -206,6 +206,11 @@ class Kilakila extends _DirectorySite {
     if(_str(row['roomIdStr'])!=current||_number(row['status'])!=4||_str(user['id'])!=_str(row['uid'])||
        !key.startsWith('show-')&&key!=_str(row['uid']))throw const Failure(Problem.unavailable,'直播间资料不完整');
     if(_str(row['goldPrice'])!='0')throw const Failure(Problem.login,'请在平台确认付费场次观看权限');
+    return row;
+  }
+  @override Future<StreamInfo> detail(Room room)async{
+    final row=await publicRoom(room.id.value);
+    final user=_map(row['userInfo']),current=_str(row['roomIdStr']);
     final lines=<Line>[];
     for(final type in ['flv','hls']){
       final link=_webUrl(row[type+'PlayUrl']);

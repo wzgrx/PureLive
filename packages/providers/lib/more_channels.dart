@@ -125,6 +125,7 @@ class SteamBroadcast extends _DirectorySite {
 }
 
 class PandaLive extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   PandaLive(Transport http):super(http,'pandalive','PandaLive','www.pandalive.co.kr');
   @override bool valid(String code)=>RegExp(r'^[a-zA-Z0-9_.-]{1,64}$').hasMatch(code)&&!code.startsWith('.');
   @override String? pathId(Uri uri)=>[home,'pandalive.co.kr'].contains(uri.host)&&uri.pathSegments.firstOrNull=='play'?uri.pathSegments.elementAtOrNull(1):null;

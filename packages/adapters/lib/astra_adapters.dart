@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:async';
 import 'dart:math' show Random;
-import 'package:xml/xml.dart' show XmlDocument, XmlElement;
+import 'package:xml/xml.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -676,13 +676,17 @@ extension ProgrammeStore on RoomStore {
   }
 }
 
-final class WebSockets implements Sockets {
+final class WebSockets implements Sockets, ProtocolSockets {
   @override
-  Future<Duplex> dial(Uri url, {Map<String, String> headers = const {}}) async {
+  Future<Duplex> dial(Uri url, {Map<String, String> headers = const {}}) =>
+      negotiated(url, protocols: const [],headers:headers);
+  @override
+  Future<Duplex> negotiated(Uri url, {required List<String> protocols, Map<String,String> headers = const {}}) async {
     if (url.scheme != 'wss' || url.userInfo.isNotEmpty || url.host.isEmpty)
       throw const Failure(Problem.malformed, '弹幕服务地址不合法');
     final socket = await WebSocket.connect(
       url.toString(),
+      protocols:protocols.isEmpty ? null : protocols,
       headers: headers,
     ).timeout(const Duration(seconds: 10));
     socket.pingInterval = const Duration(seconds: 35);

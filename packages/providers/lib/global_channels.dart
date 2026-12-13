@@ -3,6 +3,7 @@ part of 'astra_providers.dart';
 /// Public listings and playback share the same stable channel code. Access
 /// conditions are mapped to explicit UI states rather than retrying indefinitely.
 class Soop extends _DirectorySite implements VariantSource {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   Soop(Transport web):super(web,'soop','SOOP','play.sooplive.com');
   static const api='live.sooplive.com';
   @override bool valid(String value)=>RegExp(r'^[a-zA-Z0-9_]{2,32}$').hasMatch(value);

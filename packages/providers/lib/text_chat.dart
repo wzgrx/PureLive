@@ -6,7 +6,10 @@ Stream<ChatEvent> _textEvents({
   required Future<Duplex> Function() connect,
   required void Function(TextDuplex) start,
   bool connectedOnOpen = false,
-  required Iterable<ChatEvent> Function(TextDuplex,String) decode,
+  Iterable<ChatEvent> Function(TextDuplex,String)? decode,
+  Iterable<ChatEvent> Function(TextDuplex,List<int>)? binary,
+  Duration? after,
+  void Function(TextDuplex)? join,
   Duration silent = const Duration(minutes:7),
   Duration? interval,
   void Function(TextDuplex)? tick,
@@ -14,12 +17,13 @@ Stream<ChatEvent> _textEvents({
   late final StreamController<ChatEvent> output;
   StreamSubscription<List<int>>? subscription;
   Duplex? socket;
-  Timer? timer;
+  Timer? timer, delayed;
   bool done = false;
   Future<void> finish([Object? error]) async {
     if (done) return;
     done = true;
     timer?.cancel();
+    delayed?.cancel();
     if (error != null && !output.isClosed) {
       output.addError(error is Failure ? error : const Failure(Problem.transport,'弹幕连接已中断'));
     }
@@ -37,14 +41,19 @@ Stream<ChatEvent> _textEvents({
         if (done) return;
         try {
           if (data.length > 2097152) throw const FormatException('消息过大');
-          final text = utf8.decode(data, allowMalformed:true);
-          for (final event in decode(wire,text)) {
+          final events = binary != null ? binary(wire,data) : decode!(wire,utf8.decode(data,allowMalformed:true));
+          for (final event in events) {
             if (done) break;
             output.add(event);
           }
         } catch (e) { unawaited(finish(e)); }
       },onDone:() => unawaited(finish(const Failure(Problem.transport,'弹幕连接已结束'))),onError:(Object e) => unawaited(finish(e)),cancelOnError:true);
       start(wire);
+      if (join != null && after != null) {
+        delayed = Timer(after, () {
+          try { if (!done) join(wire); } catch (e) { unawaited(finish(e)); }
+        });
+      }
       if (connectedOnOpen) output.add(const ChatEvent(ChatKind.connected,'已连接'));
       if (interval != null && tick != null) {
         timer = Timer.periodic(interval, (_) {

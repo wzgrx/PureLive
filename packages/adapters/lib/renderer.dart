@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:astra_contracts/astra_contracts.dart';
-import 'package:xml/xml.dart' show XmlDocument, XmlElement;
+import 'package:xml/xml.dart';
 import 'local_exchange.dart';
 
 /// Discover media renderers only, and bind every returned control endpoint
