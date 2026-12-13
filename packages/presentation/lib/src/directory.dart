@@ -339,6 +339,7 @@ class _BrowserState extends State<_Browser> {
         if (widget.area == null)
           _SiteStrip(
             widget.s.catalog.all.where(available).toList(), source, switchSource,
+            tv:widget.s.televisionLayout,
             after:Row(mainAxisSize:MainAxisSize.min,children:[
               if (source == 'iptv')
                 IconButton(

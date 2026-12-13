@@ -98,11 +98,12 @@ class _SiteBadge extends StatelessWidget {
 /// Shared by discovery, room search and categories. Keep the full source
 /// selector within reach even when the horizontal list is scrolled.
 class _SiteStrip extends StatelessWidget {
-  const _SiteStrip(this.sites, this.current, this.select, {this.before,this.after});
+  const _SiteStrip(this.sites, this.current, this.select, {this.before,this.after,this.tv = false});
   final List<Source> sites;
   final String current;
   final ValueChanged<String> select;
   final Widget? before,after;
+  final bool tv;
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).colorScheme;
@@ -128,7 +129,12 @@ class _SiteStrip extends StatelessWidget {
           )),
         ]),
       )),
-      PopupMenuButton<String>(
+      if (tv)
+        IconButton(tooltip:'全部平台',icon:const Icon(Icons.grid_view),onPressed:() async {
+          final choice = await _tvSources(context,sites,current);
+          if (context.mounted && choice != null) select(choice);
+        })
+      else PopupMenuButton<String>(
         tooltip:'切换平台', initialValue:current,
         icon:const Icon(Icons.expand_more),
         itemBuilder:(_) => [for (final item in sites)
@@ -376,7 +382,7 @@ class _CategoryState extends State<_Categories> {
             _keyword = '';
             widget.s.library.setPreference('areaSource',id);
             _load();
-          },before:IconButton(tooltip:'关注的分区',onPressed:() => _switchSaved(true),
+          },tv:widget.s.televisionLayout,before:IconButton(tooltip:'关注的分区',onPressed:() => _switchSaved(true),
               icon:const Icon(Icons.favorite_border)),after:controls),
         if (_keyword.isNotEmpty)
           Align(alignment:Alignment.centerLeft,child:Padding(padding:const EdgeInsets.symmetric(horizontal:12),

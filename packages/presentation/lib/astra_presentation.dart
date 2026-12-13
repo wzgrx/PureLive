@@ -23,6 +23,7 @@ part 'src/archives.dart';
 part 'src/room_details.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
+part 'src/tv_stations.dart';
 part 'src/room.dart';
 part 'src/directory.dart';
 part 'src/areas.dart';
@@ -88,6 +89,7 @@ class Services {
   final ImageProvider? Function() wallpaper;
   final Future<bool> Function() pickWallpaper;
   final bool television;
+  bool get televisionLayout => library.useTelevision(television);
 }
 
 void notice(BuildContext context, String text) {
@@ -142,9 +144,70 @@ class _ClientState extends State<PureClient> {
   Library get store => s.library;
   int tab = 0;
   late ImageProvider? background = s.wallpaper();
-  late bool tv = store.preference('tvMode') as bool? ?? s.television;
+  late bool tv = s.televisionLayout;
   final navigator = GlobalKey<NavigatorState>();
   final _areas = GlobalKey<_CategoryState>();
+  final _tvFollow = GlobalKey<FollowingViewState>();
+  final _tvRail = List.generate(9,(i) => FocusNode(debugLabel:'侧栏 $i'));
+  final _tvBody = FocusScopeNode(debugLabel:'电视内容');
+  bool _inContent = false;
+  void _toMenu() {
+    if (!mounted || !tv) return;
+    _tvRail[tab].requestFocus();
+  }
+  void _intoPage(int next) {
+    select(next);
+    if (!const {0,1,2,3,5}.contains(next)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !tv || tab != next || _tvBody.context == null ||
+          ModalRoute.of(_tvBody.context!)?.isCurrent != true) return;
+      if (tab == 0 && _tvFollow.currentState != null) {
+        _tvFollow.currentState!.focusFilters();
+      } else {
+        final children = _tvBody.traversalDescendants.where((node) => node.canRequestFocus);
+        if (children.isNotEmpty) children.first.requestFocus();
+      }
+    });
+  }
+  Widget _tvHome(BuildContext context,Size size) {
+    final compact = size.width < 760;
+    final margin = size.width < 520 ? 4.0 : 14.0;
+    return Scaffold(backgroundColor:background == null ? null : Colors.transparent,body:SafeArea(
+      child:Padding(padding:EdgeInsets.fromLTRB(margin,8,margin,8),child:Row(children:[
+        SizedBox(width:compact ? 62 : size.width >= 1000 ? 185 : 158,
+          child:Focus(skipTraversal:true,canRequestFocus:false,onKeyEvent:(_,e) {
+            if (e is KeyUpEvent) return KeyEventResult.ignored;
+            final slot = _tvRail.indexWhere((n) => n.hasFocus);
+            if (slot < 0) return KeyEventResult.ignored;
+            final key = e.logicalKey;
+            if (key == LogicalKeyboardKey.arrowRight) {
+              if (e is KeyDownEvent) _intoPage(slot);
+              return KeyEventResult.handled;
+            }
+            if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) {
+              final next = slot + (key == LogicalKeyboardKey.arrowUp ? -1 : 1);
+              if (next >= 0 && next < _tvRail.length) _tvRail[next].requestFocus();
+              return KeyEventResult.handled;
+            }
+            return key == LogicalKeyboardKey.arrowLeft ? KeyEventResult.handled : KeyEventResult.ignored;
+          },child:SingleChildScrollView(
+            padding:const EdgeInsets.symmetric(vertical:4),
+            child:Column(mainAxisSize:MainAxisSize.min,children:[
+              for (final e in const [
+                (Icons.favorite_border,'关注'),(Icons.local_fire_department_outlined,'热门'),
+                (Icons.grid_view,'分区'),(Icons.album_outlined,'录制中心'),(Icons.search,'搜索'),
+                (Icons.history,'历史'),(Icons.settings,'设置'),(Icons.view_quilt_outlined,'多画面'),
+                (Icons.video_library_outlined,'直播回放'),
+              ].indexed)
+                _TvRow(e.$2.$2,() => _intoPage(e.$1),icon:e.$2.$1,compact:compact,
+                  focus:_tvRail[e.$1],autofocus:e.$1 == tab,selected:e.$1 == tab),
+            ])))),
+        SizedBox(width:compact ? 6 : 16),
+        Expanded(child:FocusScope(node:_tvBody,onFocusChange:(value) {
+          if (mounted && _inContent != value) setState(() => _inContent=value);
+        },child:FocusTraversalGroup(child:KeyedSubtree(key:ValueKey(tab),child:body(context,(_) {}))))),
+      ]))));
+  }
   final _remoteQuery = GlobalKey<_BrowserState>();
   late final AppLifecycleListener lifecycle;
   StreamSubscription<String>? shared;
@@ -331,7 +394,7 @@ class _ClientState extends State<PureClient> {
           builder: (_) => _TvSettings(s, () {
             if (mounted)
               setState(() {
-                tv = store.preference('tvMode') as bool? ?? s.television;
+                tv = s.televisionLayout;
                 background = s.wallpaper();
               });
           }),
@@ -470,6 +533,8 @@ class _ClientState extends State<PureClient> {
   bool refreshing = false;
   @override
   void dispose() {
+    for (final node in _tvRail) { node.dispose(); }
+    _tvBody.dispose();
     lifecycle.dispose();
     _return?.cancel();
     shared?.cancel();
@@ -514,7 +579,6 @@ class _ClientState extends State<PureClient> {
       secondary: Icon(icon),
       value: store.preference(key) as bool? ?? defaultValue,
       onChanged: (b) => setState(() {
-        if (key == 'tvMode') tv = b;
         store.setPreference(key, b);
       }),
     );
@@ -546,7 +610,18 @@ class _ClientState extends State<PureClient> {
             }),
         ],
         flag('useDark', '深色模式', Icons.dark_mode_outlined, defaultValue: true),
-        flag('tvMode', '电视模式', Icons.tv, defaultValue: s.television),
+        ListTile(leading:const Icon(Icons.tv),title:const Text('界面模式'),
+          subtitle:const Text('仅应用于本机'),
+          trailing:DropdownButton<String>(value:store.interfaceChoice,
+            items:[for (final opt in _layoutNames.entries) DropdownMenuItem(value:opt.key,child:Text(opt.value))],
+            onChanged:(mode) {
+              if (mode == null) return;
+              store.setPreference('uiMode',mode);
+              setState(() {
+                tv = s.televisionLayout;
+                if (tv && tab == 6) tab = 0;
+              });
+            })),
         flag(
           'detectClipboardRooms',
           '返回应用时识别剪贴板直播链接',
@@ -699,7 +774,7 @@ class _ClientState extends State<PureClient> {
   Widget body(BuildContext ctx, ValueChanged<bool> bulk) {
     switch (tab) {
       case 1:
-        return bar(ctx, '热门', _Browser(s, open));
+        return bar(ctx, '热门', _Browser(s, open,key:ValueKey(store.preference('defaultSource'))));
       case 2:
         return bar(ctx, '分区', _Categories(s, open, key:_areas));
       case 3:
@@ -731,6 +806,8 @@ class _ClientState extends State<PureClient> {
             ? (metadata as FollowNotes).loadFollowNotes() : null;
         final byKey = {for (final r in rooms) r.id.key: r};
         return FollowingView(
+          key:tv ? _tvFollow : null,
+          onGoLeft:tv ? _toMenu : null,
           rooms: [for (final r in rooms) card(r,annotations)],
           onSearch: search,
           onOpen: (r) => open(byKey[r.id]!),
@@ -775,11 +852,19 @@ class _ClientState extends State<PureClient> {
       theme: theme,
       home: Builder(
         builder: (ctx) => PopScope(
-          canPop: tab == 0,
+          canPop: tab == 0 && (!tv || !_inContent),
           onPopInvokedWithResult: (didPop, _) {
-            if (didPop || tab == 0) return;
+            if (didPop) return;
             if (tab == 2 && _areas.currentState?.back() == true) return;
-            select(0);
+            if (tv && _inContent) {
+              if (tab == 0 && _tvFollow.currentState?.stepBack() == true) return;
+              _toMenu();
+              return;
+            }
+            if (tab != 0) {
+              select(0);
+              if (tv) _toMenu();
+            }
           },
           child: Stack(
             fit: StackFit.expand,
@@ -804,50 +889,7 @@ class _ClientState extends State<PureClient> {
                 child: Builder(
                   builder: (c) {
                     final size = MediaQuery.sizeOf(c);
-                    if (tv && size.width >= 640) {
-                      return Scaffold(
-                        backgroundColor:background == null ? null : Colors.transparent,
-                        body: SafeArea(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 14, 20, 8),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: size.width >= 1000 ? 185 : 154,
-                                  child: ListView(
-                                    children: [
-                                      for (final e in const [
-                                        (Icons.favorite_border, '关注'),
-                                        (
-                                          Icons.local_fire_department_outlined,
-                                          '热门',
-                                        ),
-                                        (Icons.grid_view, '分区'),
-                                        (Icons.album_outlined, '录制中心'),
-                                        (Icons.search, '搜索'),
-                                        (Icons.history, '历史'),
-                                        (Icons.settings, '设置'),
-                                        (Icons.view_quilt_outlined, '多画面'),
-                                        (Icons.video_library_outlined, '直播回放'),
-                                      ].indexed)
-                                        _TvRow(
-                                          e.$2.$2,
-                                          () => select(e.$1),
-                                          icon: e.$2.$1,
-                                          autofocus: e.$1 == 0,
-                                          selected: tab == e.$1,
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 18),
-                                Expanded(child: body(c, (_) {})),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }
+                    if (tv) return _tvHome(c,size);
                     if (tab > 3 &&
                         size.width < 600 &&
                         size.height >= size.width)

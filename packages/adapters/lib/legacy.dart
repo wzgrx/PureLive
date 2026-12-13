@@ -43,7 +43,6 @@ extension Transfer on RoomStore {
     'showElapsed',
     'scrollHost',
     'useDark',
-    'tvMode',
     'autoRecover',
     'hardware',
     'mirror',

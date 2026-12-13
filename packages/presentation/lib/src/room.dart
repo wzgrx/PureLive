@@ -433,7 +433,7 @@ class _Playing extends State<_RoomScreen> {
     }
   }
 
-  bool dragging = false;
+  bool dragging = false, _choosing = false;
   final _cinemaFocus = FocusNode(debugLabel: 'Player canvas');
   void _armHide() {
     _hide?.cancel();
@@ -468,6 +468,11 @@ class _Playing extends State<_RoomScreen> {
       return KeyEventResult.handled;
     }
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (widget.s.televisionLayout && !seekable && !floating &&
+        event.logicalKey == LogicalKeyboardKey.arrowLeft && (_cinemaFocus.hasPrimaryFocus || !controls)) {
+      unawaited(_chooseStation());
+      return KeyEventResult.handled;
+    }
     if (event.logicalKey == LogicalKeyboardKey.contextMenu) {
       _reveal();
       if (_offersParts) { unawaited(_selectEpisode()); } else { menu(RoomAction.more); }
@@ -627,9 +632,7 @@ class _Playing extends State<_RoomScreen> {
   void initState() {
     super.initState();
     mirror = widget.s.library.preference('mirror') == true;
-    if (widget.s.library.preference('tvMode') == true ||
-        (widget.s.television &&
-            widget.s.library.preference('tvMode') != false)) {
+    if (widget.s.televisionLayout) {
       font =
           double.tryParse(
             widget.s.library.preference('tvFont')?.toString() ?? '20',
@@ -1236,7 +1239,7 @@ class _Playing extends State<_RoomScreen> {
                     if (room.id.source == 'iptv')
                       ListTile(leading:const Icon(Icons.calendar_month),title:const Text('查看节目单'),
                         onTap:() { Navigator.pop(ctx); unawaited(_guideSheet()); }),
-                    if (full || widget.s.television) ...[
+                    if (full || widget.s.televisionLayout) ...[
                       ListTile(leading:const Icon(Icons.favorite_border),
                         title:Text(widget.s.library.follows(room.id) ? '取消关注' : '关注'),
                         onTap:() { Navigator.pop(ctx); follow(); }),
@@ -1309,7 +1312,7 @@ class _Playing extends State<_RoomScreen> {
                           toLive();
                         },
                       ),
-                    if (widget.s.window.canFloat && !widget.s.television)
+                    if (widget.s.window.canFloat && !widget.s.televisionLayout)
                       ListTile(
                         leading: const Icon(Icons.picture_in_picture_alt),
                         title: const Text('画中画'),
@@ -1571,8 +1574,12 @@ class _Playing extends State<_RoomScreen> {
                       onPressed: back,
                     ),
                   Expanded(
-                    child: cinema
-                        ? Text(
+                    child: cinema && widget.s.televisionLayout
+                        ? Text(room.name.isEmpty ? room.title : room.name,
+                            maxLines:1,overflow:TextOverflow.ellipsis,
+                            style:TextStyle(fontSize:bar.maxWidth >= 1100 ? 23 : 19,
+                              fontWeight:FontWeight.w700,color:Colors.white))
+                        : cinema ? Text(
                             room.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -1580,6 +1587,9 @@ class _Playing extends State<_RoomScreen> {
                           )
                         : const SizedBox.shrink(),
                   ),
+                  if (cinema && !seekable && widget.s.televisionLayout && bar.maxWidth >= 510)
+                    IconButton(color:Colors.white,tooltip:'房间列表',icon:const Icon(Icons.live_tv),
+                      onPressed:_chooseStation),
                   if (cinema && bar.maxWidth >= 310)
                     IconButton(
                       color: Colors.white,
@@ -2001,7 +2011,7 @@ class _Playing extends State<_RoomScreen> {
         floating ||
         full ||
         size.height < 440 ||
-        (widget.s.television && widget.s.library.preference('tvMode') != false);
+        widget.s.televisionLayout;
     final wide = size.width >= 780;
     final followed = widget.s.library.follows(room.id);
     return PopScope(

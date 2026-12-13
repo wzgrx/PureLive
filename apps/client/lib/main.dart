@@ -356,8 +356,7 @@ class Host {
 
   Future<void> tv(BuildContext context, bool deviceTv) async {
     final wide =
-        (store.preference('tvMode') as bool? ?? deviceTv) &&
-        MediaQuery.sizeOf(context).width >= 640;
+        store.useTelevision(deviceTv);
     var loading = true;
     final initial = guide.ensureChannels();
     bool started = false;

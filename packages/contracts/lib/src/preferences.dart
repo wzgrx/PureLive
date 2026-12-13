@@ -147,3 +147,17 @@ final class PortablePreferences {
     return out;
   }
 }
+
+/// The shell layout is a per-device choice. Neon used tvMode for the
+/// content library, while the initial Astra preview used it for a bool.
+extension ClientLayout on Library {
+  String get interfaceChoice {
+    final value = preference('uiMode');
+    if (value == 'tv' || value == 'phone' || value == 'auto') return value as String;
+    final old = preference('tvMode');
+    return old is bool ? (old ? 'tv' : 'phone') : 'auto';
+  }
+  bool useTelevision(bool detected) => switch (interfaceChoice) {
+    'tv' => true, 'phone' => false, _ => detected,
+  };
+}

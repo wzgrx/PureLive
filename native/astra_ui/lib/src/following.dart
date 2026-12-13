@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 part 'room_card.dart';
 
 enum FollowPhase { ready, loading, error }
@@ -55,6 +56,7 @@ class FollowingView extends StatefulWidget {
     this.onMenu,
     this.onRoomMenu,
     this.dockedPlayer,
+    this.onGoLeft,
     this.phase = FollowPhase.ready,
     this.showElapsed = false,
     this.scrollHost = false,
@@ -62,6 +64,7 @@ class FollowingView extends StatefulWidget {
     this.initialLane = FollowLane.live,
   });
   final Widget? dockedPlayer;
+  final VoidCallback? onGoLeft;
   final List<FollowRoom> rooms;
   final VoidCallback onSearch, onRefresh;
   final VoidCallback? onMenu;
@@ -74,16 +77,88 @@ class FollowingView extends StatefulWidget {
   final FollowLane initialLane;
   final Set<String> initialSelection;
   @override
-  State<FollowingView> createState() => _FollowingViewState();
+  State<FollowingView> createState() => FollowingViewState();
 }
 
-class _FollowingViewState extends State<FollowingView> {
+class FollowingViewState extends State<FollowingView> {
   late FollowLane lane = widget.initialLane;
   String? site;
   bool reverse = false, saving = false;
   late final selected = {...widget.initialSelection};
   late bool bulk = selected.isNotEmpty;
   final scroll = ScrollController();
+  final _lanes = {for (final tab in FollowLane.values) tab:FocusNode(debugLabel:tab.title)};
+  final _filters = <String?,FocusNode>{};
+  final _grid = FocusNode(debugLabel:'关注内容');
+  final _empty = FocusNode(debugLabel:'空列表操作');
+  FocusNode? _last;
+  bool get _remote => widget.onGoLeft != null;
+
+  void focusFilters() {
+    final target = _last;
+    final node = target != null && target.context != null && target.canRequestFocus
+        ? target : _lanes[lane]!;
+    node.requestFocus();
+    final c = node.context;
+    if (c != null) Scrollable.ensureVisible(c,alignment:.5);
+  }
+
+  bool stepBack() {
+    if (bulk) {
+      if (!saving) setBulk(false);
+      return true;
+    }
+    if (!_grid.hasFocus) return false;
+    focusFilters();
+    return true;
+  }
+
+  void _enter() {
+    if (_empty.context != null) {
+      _empty.requestFocus();
+      return;
+    }
+    final first = _grid.traversalDescendants.where((n) => n.canRequestFocus).firstOrNull;
+    first?.requestFocus();
+  }
+  KeyEventResult _topKey(FocusNode _,KeyEvent e) {
+    if (!_remote || e is KeyUpEvent) return KeyEventResult.ignored;
+    if (e.logicalKey == LogicalKeyboardKey.arrowDown && !bulk &&
+        (_empty.context != null || _filters.values.any((node) => node.hasFocus))) {
+      _enter();
+      return KeyEventResult.handled;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.arrowLeft &&
+        (_lanes[FollowLane.live]!.hasFocus || _filters[null]?.hasFocus == true)) {
+      widget.onGoLeft?.call();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+  Widget _remoteCard(int index,int columns,Widget card) {
+    if (!_remote) return card;
+    return Focus(canRequestFocus:false,skipTraversal:true,
+      onKeyEvent:(_,e) {
+        if (e is KeyUpEvent) return KeyEventResult.ignored;
+        if (e.logicalKey == LogicalKeyboardKey.arrowUp && index < columns) {
+          focusFilters();
+          return KeyEventResult.handled;
+        }
+        if (e.logicalKey == LogicalKeyboardKey.arrowLeft && index % columns == 0) {
+          widget.onGoLeft?.call();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child:Builder(builder:(ctx) {
+        final active = Focus.of(ctx).hasFocus;
+        return DecoratedBox(position:DecorationPosition.foreground,
+          decoration:BoxDecoration(borderRadius:BorderRadius.circular(13),
+            border:Border.all(width:3,color:active ?
+              (Theme.of(ctx).brightness == Brightness.dark ? Colors.white : const Color(0xff1b55ba)) : Colors.transparent)),
+          child:card);
+      }));
+  }
   Iterable<FollowRoom> get filtered =>
       widget.rooms.where((r) => site == null || site == r.platform);
   List<FollowRoom> get visible {
@@ -131,6 +206,9 @@ class _FollowingViewState extends State<FollowingView> {
 
   @override
   void dispose() {
+    _grid.dispose();
+    _empty.dispose();
+    for (final node in [..._lanes.values,..._filters.values]) { node.dispose(); }
     scroll.dispose();
     super.dispose();
   }
@@ -193,6 +271,8 @@ class _FollowingViewState extends State<FollowingView> {
                       ),
                       child: TextButton(
                         key: ValueKey('lane-' + item.name),
+                        focusNode:_lanes[item],
+                        onFocusChange:(active) { if (active) _last=_lanes[item]; },
                         style: TextButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           minimumSize: const Size(48, 44),
@@ -272,6 +352,9 @@ class _FollowingViewState extends State<FollowingView> {
                       child: Padding(
                         padding: const EdgeInsets.only(right: 5),
                         child: ChoiceChip(
+                          focusNode:_filters.putIfAbsent(src,() => FocusNode(debugLabel:src ?? '全部平台')..addListener(() {
+                            if (_filters[src]?.hasPrimaryFocus == true) _last=_filters[src];
+                          })),
                           label: Text(
                             src ?? '全部平台',
                             maxLines: 1,
@@ -372,7 +455,7 @@ class _FollowingViewState extends State<FollowingView> {
             ),
           ],
         );
-        final key = FilledButton.tonal(onPressed: action, child: Text(button));
+        final key = FilledButton.tonal(focusNode:_empty,onPressed: action, child: Text(button));
         return Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(12),
@@ -419,7 +502,7 @@ class _FollowingViewState extends State<FollowingView> {
       return stateNotice(
         '还没有关注的主播',
         '找到喜欢的主播后，点关注就能在这里看到。',
-        '搜索主播',
+        _remote ? '搜索直播' : '搜索主播',
         widget.onSearch,
         Icons.favorite_outline,
       );
@@ -478,8 +561,7 @@ class _FollowingViewState extends State<FollowingView> {
             if (waiting) return const _RoomSkeleton();
             final room = rooms[i];
             final menu = widget.onRoomMenu;
-            return GestureDetector(
-              key: ValueKey(room.id),
+            return KeyedSubtree(key:ValueKey(room.id),child:_remoteCard(i,columns,GestureDetector(
               onLongPress: bulk || menu == null ? null : () => menu(room),
               onSecondaryTap: bulk || menu == null ? null : () => menu(room),
               child: FollowRoomCard(
@@ -490,7 +572,7 @@ class _FollowingViewState extends State<FollowingView> {
                 scrollHost: widget.scrollHost,
                 onTap: () => tap(room),
               ),
-            );
+            )));
           },
         );
       },
@@ -503,17 +585,24 @@ class _FollowingViewState extends State<FollowingView> {
     return PopScope<Object?>(
       canPop: !bulk,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && bulk && !saving) setBulk(false);
+        if (!popped && bulk && !saving && !_remote) setBulk(false);
       },
       child: AbsorbPointer(
         absorbing: saving,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            header(),
-            if (ready) filters(),
+            Focus(canRequestFocus:false,skipTraversal:true,onKeyEvent:_topKey,child:Column(
+              crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,
+              children:[header(),if (ready) filters()])),
             if (widget.dockedPlayer != null) widget.dockedPlayer!,
-            Expanded(child: content()),
+            Expanded(child:Focus(focusNode:_grid,canRequestFocus:false,skipTraversal:true,
+              onKeyEvent:(_,e) {
+                if (!_remote || e is KeyUpEvent || !_empty.hasFocus) return KeyEventResult.ignored;
+                if (e.logicalKey == LogicalKeyboardKey.arrowUp) { focusFilters(); return KeyEventResult.handled; }
+                if (e.logicalKey == LogicalKeyboardKey.arrowLeft) { widget.onGoLeft?.call(); return KeyEventResult.handled; }
+                return KeyEventResult.ignored;
+              },child:content())),
             if (bulk && ready) bottom(),
           ],
         ),

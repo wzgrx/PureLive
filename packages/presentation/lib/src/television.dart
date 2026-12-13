@@ -1,5 +1,6 @@
 part of '../astra_presentation.dart';
 
+const _layoutNames = {'auto':'自动识别','phone':'手机','tv':'电视'};
 const _tvInk = Color(0xfff3f6ff);
 const _tvSoft = Color(0xffb8c3d8);
 const _tvPanel = Color(0xff1c2331);
@@ -11,6 +12,8 @@ class _TvRow extends StatefulWidget {
     this.label,
     this.act, {
     this.icon,
+    this.compact = false,
+    this.leading,
     this.value,
     this.autofocus = false,
     this.selected = false,
@@ -18,6 +21,8 @@ class _TvRow extends StatefulWidget {
   });
   final String label;
   final IconData? icon;
+  final bool compact;
+  final Widget? leading;
   final String? value;
   final bool autofocus, selected;
   final VoidCallback act;
@@ -53,18 +58,18 @@ class _TvRowState extends State<_TvRow> {
           autofocus: widget.autofocus,
           onFocusChange: (v) {
             setState(() => focused = v);
-            if (v)
-              Scrollable.ensureVisible(
-                context,
-                alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-              );
+            if (v) WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && focused) Scrollable.ensureVisible(context,alignment:.5);
+            });
           },
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 58),
-            child: Padding(
+            constraints: BoxConstraints(minHeight:widget.compact ? 48 : 58),
+            child: widget.compact ? Tooltip(message:widget.label,child:Center(
+              child:Icon(widget.icon,size:23,color:_tvInk,semanticLabel:widget.label))) : Padding(
               padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 12),
               child: Row(
                 children: [
+                  if (widget.leading != null) ...[widget.leading!,const SizedBox(width:10)],
                   if (widget.icon != null) ...[
                     Icon(widget.icon, size: 21, color: _tvInk),
                     const SizedBox(width: 12),
@@ -111,7 +116,7 @@ class _TvLayout extends StatelessWidget {
     backgroundColor: const Color(0xff0c1017),
     body: SafeArea(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 38, vertical: 17),
+        padding: EdgeInsets.symmetric(horizontal:MediaQuery.sizeOf(context).width < 700 ? 10 : 38,vertical:12),
         child: Column(
           children: [
             Row(
@@ -199,6 +204,15 @@ class _TvSettingsState extends State<_TvSettings> {
     String initial,
   ) async {
     final current = store.preference(key) as String? ?? initial;
+    if (key == 'defaultSource') {
+      final sites = s.catalog.all.where((site) => options.any((o) => o.$1 == site.id)).toList();
+      final choice = await _tvSources(context,sites,current,title:title);
+      if (choice != null && mounted) {
+        store.setPreference(key,choice);
+        changed();
+      }
+      return;
+    }
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => Dialog(
@@ -229,10 +243,8 @@ class _TvSettingsState extends State<_TvSettings> {
                           option.$2,
                           () => Navigator.pop(ctx, option.$1),
                           selected: current == option.$1,
-                          autofocus:
-                              current == option.$1 ||
-                              (!options.any((e) => e.$1 == current) &&
-                                  options.first == option),
+                          autofocus: options.first == option,
+
                         ),
                     ],
                   ),
@@ -256,7 +268,6 @@ class _TvSettingsState extends State<_TvSettings> {
       () {
         store.setPreference(key, !checked);
         changed();
-        if (key == 'tvMode' && checked) Navigator.pop(context);
       },
       value: checked ? '开' : '关',
       focus: top ? first : null,
@@ -267,7 +278,11 @@ class _TvSettingsState extends State<_TvSettings> {
     switch (selected) {
       case 0:
         return [
-          toggle('tvMode', '电视界面', s.television, top: true),
+          _TvRow('界面模式',() async {
+            await choose('界面模式',[for (final entry in _layoutNames.entries) (entry.key,entry.value)],
+              'uiMode',store.interfaceChoice);
+            if (mounted && !s.televisionLayout) Navigator.pop(context);
+          },value:_layoutNames[store.interfaceChoice],focus:first),
           toggle('useDark', '深色模式', true),
           _TvRow('背景设置', () async {
             await Navigator.of(context).push(
@@ -349,32 +364,7 @@ class _TvSettingsState extends State<_TvSettings> {
             value:
                 catalog.where((e) => e.id == key).firstOrNull?.title ?? '选择平台',
           ),
-          _TvRow(
-            '平台显示与授权',
-            () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (ctx) => _TvLayout(
-                  '平台显示与授权',
-                  ListView(
-                    children: [
-                      for (final provider in catalog)
-                        _TvRow(
-                          provider.title,
-                          () {
-                            store.setPreference('defaultSource', provider.id);
-                            changed();
-                            Navigator.pop(ctx);
-                          },
-                          value: provider.id == key ? '首选 · 访客' : '设为首选',
-                          autofocus: provider.id == key,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
+          _TvRow('平台账号',() => s.manageAccounts(context),icon:Icons.manage_accounts_outlined),
           _TvRow('IPTV 设置', () async {
             await s.manageTv(context);
             changed();
@@ -440,7 +430,6 @@ class _TvSettingsState extends State<_TvSettings> {
       case 4:
         return [
           _TvRow('播放遥控',() => s.showRemote(context),icon:Icons.settings_remote_outlined,focus:first),
-          _TvRow('平台账号',() => s.manageAccounts(context),icon:Icons.manage_accounts_outlined),
           _TvRow('导入与备份', () async {
             await s.transfer(context);
             changed();
@@ -462,31 +451,39 @@ class _TvSettingsState extends State<_TvSettings> {
     }
   }
 
+  void _chooseGroup(int index) {
+    setState(() => selected=index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && selected == index && first.context != null) {
+        first.requestFocus();
+        Scrollable.ensureVisible(first.context!,alignment:0);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) => _TvLayout(
     selected == 0 ? '设置' : groups[selected].$2,
     Row(
       children: [
         SizedBox(
-          width: MediaQuery.sizeOf(context).width * .218,
-          child: ListView(
-            children: [
-              for (final e in groups.indexed)
-                _TvRow(
-                  e.$2.$2,
-                  () {
-                    setState(() => selected = e.$1);
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted) first.requestFocus();
-                    });
-                  },
-                  icon: e.$2.$1,
-                  selected: selected == e.$1,
-                  autofocus: e.$1 == 0,
-                  focus: rail[e.$1],
-                ),
-            ],
-          ),
+          width: MediaQuery.sizeOf(context).width < 700 ? 64 : MediaQuery.sizeOf(context).width * .235,
+          child: Focus(canRequestFocus:false,skipTraversal:true,onKeyEvent:(_,e) {
+            final i = rail.indexWhere((node) => node.hasFocus);
+            if (i < 0 || e is KeyUpEvent) return KeyEventResult.ignored;
+            if (e.logicalKey == LogicalKeyboardKey.arrowRight) {
+              if (e is KeyDownEvent) _chooseGroup(i);
+              return KeyEventResult.handled;
+            }
+            if (e.logicalKey == LogicalKeyboardKey.arrowUp && i == 0 ||
+                e.logicalKey == LogicalKeyboardKey.arrowDown && i == rail.length-1) return KeyEventResult.handled;
+            return KeyEventResult.ignored;
+          },child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+            for (final e in groups.indexed)
+              _TvRow(e.$2.$2,() => _chooseGroup(e.$1),icon:e.$2.$1,
+                compact:MediaQuery.sizeOf(context).width < 700,
+                selected:selected == e.$1,autofocus:e.$1 == 0,focus:rail[e.$1]),
+          ]))),
         ),
         const SizedBox(width: 23),
         Expanded(
@@ -504,7 +501,8 @@ class _TvSettingsState extends State<_TvSettings> {
               }
               return KeyEventResult.ignored;
             },
-            child: ListView(key: ValueKey(selected), children: lines()),
+            child: SingleChildScrollView(key:ValueKey(selected),child:Column(
+              crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:lines())),
           ),
         ),
       ],
@@ -585,3 +583,41 @@ class TelevisionLists extends StatelessWidget {
     ),
   );
 }
+
+/// Select with the D-pad, without introducing a text field or software keyboard.
+/// Current selection is a check mark. Initial focus always starts in view.
+Future<String?> _tvSources(BuildContext context,List<Source> choices,String current,
+    {String title = '全部平台'}) => showDialog<String>(context:context,builder:(ctx) {
+  final scale = MediaQuery.textScalerOf(ctx).scale(18)/18;
+  return Dialog(insetPadding:const EdgeInsets.all(18),backgroundColor:const Color(0xff151b28),
+    child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:900,maxHeight:620),
+      child:Padding(padding:const EdgeInsets.all(16),child:Column(
+        crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Padding(padding:const EdgeInsets.fromLTRB(6,4,6,12),
+            child:Text(title,style:const TextStyle(color:_tvInk,fontWeight:FontWeight.w700,fontSize:22))),
+          Expanded(child:LayoutBuilder(builder:(_,bounds) {
+            final cols = (bounds.maxWidth/(194*scale)).floor().clamp(1,4);
+            return GridView.builder(
+              padding:const EdgeInsets.all(4),itemCount:choices.length,
+              gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:cols,
+                crossAxisSpacing:5,mainAxisExtent:math.max(76.0,54*scale+34)),
+              itemBuilder:(_,index) {
+                final site = choices[index];
+                return Focus(canRequestFocus:false,skipTraversal:true,onKeyEvent:(_,e) {
+                  if (e is KeyUpEvent) return KeyEventResult.ignored;
+                  final key = e.logicalKey;
+                  if (key == LogicalKeyboardKey.arrowUp && index < cols ||
+                      key == LogicalKeyboardKey.arrowLeft && index%cols == 0 ||
+                      key == LogicalKeyboardKey.arrowRight && (index%cols == cols-1 || index == choices.length-1)) {
+                    return KeyEventResult.handled;
+                  }
+                  return KeyEventResult.ignored;
+                },child:_TvRow(site.title,() => Navigator.pop(ctx,site.id),
+                  autofocus:index == 0,selected:current == site.id,
+                  leading:_SiteBadge(site),icon:site.id == current ? Icons.check : null));
+              });
+          })),
+          Align(alignment:Alignment.centerRight,child:TextButton(onPressed:() => Navigator.pop(ctx),
+              child:const Text('取消',style:TextStyle(color:_tvInk)))),
+        ]))));
+});

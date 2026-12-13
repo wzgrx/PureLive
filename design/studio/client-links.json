@@ -1210,5 +1210,63 @@
         "Future<void> _refreshDouyu"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.tv.favorites",
+      "ui.tv.popular",
+      "ui.tv.settings",
+      "ui.tv.platforms",
+      "ui.tv.menu-settings"
+    ],
+    "note": "侧栏与内容分开控制焦点。空关注列表向下到搜索，首行返回上次筛选。平台网格首项聚焦，勾选当前项。界面模式仅保存在本机。待遥控器验收。",
+    "links": [
+      [
+        "电视导航",
+        "packages/presentation/lib/astra_presentation.dart",
+        "Widget _tvHome("
+      ],
+      [
+        "关注焦点",
+        "native/astra_ui/lib/src/following.dart",
+        "void focusFilters()"
+      ],
+      [
+        "平台弹窗",
+        "packages/presentation/lib/src/television.dart",
+        "Future<String?> _tvSources"
+      ],
+      [
+        "界面模式",
+        "packages/contracts/lib/src/preferences.dart",
+        "extension ClientLayout"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.room-list",
+      "ui.tv.room-card",
+      "ui.tv.playback",
+      "ui.tv.channel"
+    ],
+    "note": "直播左键调出房间抽屉，先显示标题或频道名，再显示主播。跟随系统字号，聚焦后移动长标题。回放保留左右快进，待实机核对。",
+    "links": [
+      [
+        "直播换台",
+        "packages/presentation/lib/src/tv_stations.dart",
+        "Future<void> _chooseStation"
+      ],
+      [
+        "长标题",
+        "packages/presentation/lib/src/tv_stations.dart",
+        "class _FocusedTitleState"
+      ],
+      [
+        "播放控制",
+        "packages/presentation/lib/src/room.dart",
+        "KeyEventResult _wake"
+      ]
+    ]
   }
 ]
