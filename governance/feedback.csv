@@ -222,8 +222,8 @@
 222,https://github.com/wzgrx/PureLive/issues/222,closed,[需求] bilibili 优先使用 keyframe 视频关键帧 字段 作为封面,热门与分区,2,0,0,0,2026-12-02T19:16:58Z,哔哩哔哩目录、直播详情和批量状态优先取 keyframe，待核对各接口图片
 223,https://github.com/wzgrx/PureLive/issues/223,closed,[需求] 假如有时间，请考虑在TV端软件，新增“多画面”功能,多画面,5,1,0,0,2026-12-03T08:09:58Z,电视多画面入口、全屏、侧栏与按格遥控操作已接，真机解码与焦点待验
 224,https://github.com/wzgrx/PureLive/issues/224,closed,[需求] 斗鱼平台支持 批量更新,批量状态,2,0,0,0,2026-11-26T08:30:50Z,斗鱼批量接口缺少录播标记的记录保留待查，样本单间补查 4/4
-225,https://github.com/wzgrx/PureLive/issues/225,closed,[需求] 请考虑，在各端软件，新增“定时打开”功能,定时与换台,5,2,0,0,2026-12-03T09:45:10Z,WatchAgenda 前台计划，旧库和 JSON 导入多时刻计划暂停，时区、休眠和遥控器待验
-226,https://github.com/wzgrx/PureLive/issues/226,closed,[需求] 请考虑，在各端软件，创新性优化“房间列表”功能,定时与换台,11,5,0,0,2026-12-11T09:11:53Z,独立轮播列表、关注与历史批量导入，链接添加、分区与热门卡片加入，顺序与随机间隔待验
+225,https://github.com/wzgrx/PureLive/issues/225,closed,[需求] 请考虑，在各端软件，新增“定时打开”功能,定时与换台,5,2,0,0,2026-12-03T09:45:10Z,WatchAgenda 前台计划及队列房间定时打开，旧库和 JSON 导入多时刻计划暂停，时区、休眠和遥控器待验
+226,https://github.com/wzgrx/PureLive/issues/226,closed,[需求] 请考虑，在各端软件，创新性优化“房间列表”功能,定时与换台,11,5,0,0,2026-12-11T09:11:53Z,电视房间列表右键或长按管理独立队列，批量导入、排序、定时打开和指定起点。真实按键事件、切换画质和线路记忆待验
 227,https://github.com/wzgrx/PureLive/issues/227,closed,[需求] 多画面下的录屏按钮,录制,2,0,0,0,2026-12-02T19:17:20Z,普通、横屏和全屏的多画面工具栏显示所选房间录制动作。长按或右键打开该格参数。待设备和键鼠覆盖
 228,https://github.com/wzgrx/PureLive/issues/228,closed,[需求] bilibili 免登陆 获取 蓝光以上流,编码与线路,2,0,0,0,2026-12-02T19:17:25Z,只显示当前用户实际取得的线路和画质编号，未获提供的高清档位不推算。旧版未登录高画质能力仍有差异
 229,https://github.com/wzgrx/PureLive/issues/229,closed,[需求] 请考虑进一步完善TikTok Live的各项细节功能,直播平台,6,1,0,0,2026-12-11T00:10:03Z,TikTokLive、TikTokDirectory 和 tiktok_live.js 读取访客页面的公开在播链接与分类，失败时可打开官网。按跟帖保留地区限制，网页实际覆盖和电视弹幕待验
@@ -282,7 +282,7 @@
 282,https://github.com/wzgrx/PureLive/issues/282,closed,[需求] 新增调整关注页卡片大小,关注与资料,3,0,0,0,2026-12-02T19:19:13Z,手机平板标准/大卡，桌面六档独立，关注页与设置可预览，保留文字和时间独立行。待尺寸、滚动验证
 283,https://github.com/wzgrx/PureLive/pull/283,合入,[X02.1] 修复 KDE Wayland 下标题栏重复与点击位置偏移,桌面交互,0,0,0,0,2026-11-30T20:16:57Z,Astra 使用单一 GTK HeaderBar，未启用 hidden-titlebar 或自绘第二条。KDE Wayland 黑边、缩放、点击及全屏待验
 284,https://github.com/wzgrx/PureLive/issues/284,closed,[需求] 直播回访,回放与视频,3,0,0,0,2026-12-02T19:19:17Z,电视可从关注卡片资料查看主播回放，焦点与原机待验
-285,https://github.com/wzgrx/PureLive/issues/285,closed,[问题] 请修复并考虑优化“关注列表自动换台”功能,定时与换台,6,3,0,0,2026-12-02T14:05:15Z,失败后重查原房间、逐个确认候选，候选无响应时不切换，断网恢复与盒子待验
+285,https://github.com/wzgrx/PureLive/issues/285,closed,[问题] 请修复并考虑优化“关注列表自动换台”功能,定时与换台,6,3,0,0,2026-12-02T14:05:15Z,AutoAdvance 重查原房间后验证候选，单间和多画面在弹窗关闭后重新观察，丢弃的查询不占用候选。断网恢复和盒子待验
 286,https://github.com/wzgrx/PureLive/pull/286,合入,[V02.95] Upgrade dependencies and integrate eight reviewed contributions,综合改动,0,0,0,0,2026-11-30T21:05:12Z,贡献按 #272 至 #278 及 #283 分项核对。备份恢复、编码、RTP、电视与录制的原始验收不能外推，屏幕镜像与 ReplayKit 仍有缺口。版本见 gradle-wrapper.properties 与 pubspec.lock
 287,https://github.com/wzgrx/PureLive/pull/287,合入,[V02.96] 虎牙: 按播放 URL 判断编码，同 CDN 的 AVC/HEVC 拆成两条线,编码与线路,1,0,1,1,2026-12-02T07:55:50Z,虎牙 FLV 完整 URI 分开请求 AVC 及 HEVC，HLS 走 AVC，265 只标请求，独立恢复。待录制与实际解码复核
 288,https://github.com/wzgrx/PureLive/pull/288,合入,[V02.95] Bilibili: 蓝光及以上走 play-gateway，并标记免登录档位,编码与线路,1,0,1,2,2026-12-02T07:55:47Z,Bilibili 按实际 qn 记录、保留原始地址；微博公开清单 CODECS 区分音视频。历史 PR 的其他非官方线路未接，待回归已公开档位

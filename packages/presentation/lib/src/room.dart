@@ -11,7 +11,12 @@ class _RoomScreen extends StatefulWidget {
   State<_RoomScreen> createState() => _Playing();
 }
 
-class _Playing extends State<_RoomScreen> {
+class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen> {
+  @override
+  void resumePlaybackChecks() {
+    if(!leaving && !_choosing && !floating && !_inApp) _advance.observe(session);
+  }
+
   VoidCallback? _playingFile;
   Decoder? _observedPlayer;
   void Function()? _detachSize;
@@ -142,7 +147,7 @@ class _Playing extends State<_RoomScreen> {
   }
 
   late final AutoAdvance _advance = AutoAdvance(widget.s.catalog,widget.s.library,
-    canMove:() => mounted && !leaving && _rotation == null && _interruptedFrom == null && !floating &&
+    canMove:() => mounted && !leaving && !_choosing && _rotation == null && _interruptedFrom == null && !floating &&
         ModalRoute.of(context)?.isCurrent == true,
     occupied:(candidate) => candidate.id == room.id,
     replace:(candidate) {
@@ -157,7 +162,7 @@ class _Playing extends State<_RoomScreen> {
   final _round = <RoomId>{};
 
   void _rotate() {
-    if (!mounted || leaving || locked || floating || ModalRoute.of(context)?.isCurrent != true ||
+    if (!mounted || leaving || locked || floating || _choosing || ModalRoute.of(context)?.isCurrent != true ||
         session.stage == Stage.paused || session.stage == Stage.resolving ||
         session.stage == Stage.buffering || room.id.source == 'replay') return;
     final candidates = RoomQueue(widget.s.library).read();
@@ -183,7 +188,7 @@ class _Playing extends State<_RoomScreen> {
     unawaited(switchTo(next));
   }
 
-  void _toggleRotation() {
+  void _toggleRotation({Room? first}) {
     if (_rotation != null) {
       _rotation!.cancel();
       setState(() => _rotation = null);
@@ -197,7 +202,12 @@ class _Playing extends State<_RoomScreen> {
     _advance.reset();
     _round.clear();
     setState(() => _rotation = Timer.periodic(Duration(seconds:seconds),(_) => _rotate()));
-    if (!queue.any((v) => v.id == room.id)) unawaited(switchTo(queue.first));
+    final start=first==null?null:queue.where((v)=>v.id==first.id).firstOrNull;
+    if(start!=null && start.id!=room.id) {
+      unawaited(switchTo(start));
+    } else if(!queue.any((v)=>v.id==room.id)) {
+      unawaited(switchTo(queue.first));
+    }
   }
 
   Future<void> _switchSettings() async {

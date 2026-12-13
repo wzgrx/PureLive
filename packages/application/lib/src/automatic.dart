@@ -168,7 +168,6 @@ final class AutoAdvance {
           final provider = catalog.all.where((v) => v.id == candidate.id.source).firstOrNull;
           if (provider is! StatusSource) continue;
           probed++;
-          _seen.add(candidate.id);
           Room fresh;
           try {
             fresh = await (provider as StatusSource).status(candidate).timeout(const Duration(seconds:10));
@@ -180,12 +179,14 @@ final class AutoAdvance {
           } catch (_) {
             continue;
           }
+          // A dialog can suspend the scan during the status request. A
+          // discarded result must not consume the candidate on resume.
           if (!valid()) return;
+          _seen.add(candidate.id);
           if (fresh.id != candidate.id || fresh.status != Broadcast.live || occupied(fresh)) continue;
           if (!secondary && !library.follows(candidate.id)) continue;
           if (secondary && _usesQueue && !RoomQueue(library).read().any((r) => r.id == fresh.id)) continue;
-          // Last eligibility check and reservation happen in the same turn.
-          _seen.add(fresh.id);
+          // The candidate was reserved before committing to the switch.
           _refresh = 0;
           _checking = false;
           replace(fresh);

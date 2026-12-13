@@ -34,17 +34,25 @@ extension _RoomChooser on _Playing {
       add(library.history);
       values[room.id] = room;
       final snapshot = room.id;
-      final result = await showGeneralDialog<Room>(context:context,
+      final result = await showGeneralDialog<_RoomPick>(context:context,
         barrierDismissible:true,barrierLabel:'关闭房间列表',
         barrierColor:Colors.black26,transitionDuration:const Duration(milliseconds:180),
         transitionBuilder:(_,animation,_,child) => SlideTransition(
           position:Tween<Offset>(begin:const Offset(1,0),end:Offset.zero)
             .animate(CurvedAnimation(parent:animation,curve:Curves.easeOut)),child:child),
-        pageBuilder:(_,_,_) => _StationList(values.values.toList(),snapshot));
-      if (result != null && mounted && room.id == snapshot && result.id != snapshot) await switchTo(result);
+        pageBuilder:(_,_,_) => _StationList(values.values.toList(),snapshot,widget.s,_rotation!=null));
+      if(result==null || !mounted || leaving || room.id!=snapshot) return;
+      if(result.settings) {
+        await _switchSettings();
+      } else if(result.rotation) {
+        _toggleRotation(first:result.room);
+      } else if(result.room case final target?) {
+        if(target.id!=snapshot) await switchTo(target);
+      }
     } finally {
       _choosing = false;
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        _advance.observe(session);
         _cinemaFocus.requestFocus();
         _armHide();
       }
@@ -53,7 +61,9 @@ extension _RoomChooser on _Playing {
 }
 
 class _StationList extends StatefulWidget {
-  const _StationList(this.rooms,this.active);
+  const _StationList(this.rooms,this.active,this.s,this.rotating);
+  final Services s;
+  final bool rotating;
   final List<Room> rooms;
   final RoomId active;
   @override State<_StationList> createState() => _StationListState();
@@ -80,18 +90,52 @@ class _StationListState extends State<_StationList> {
   void _leave([Room? choice]) {
     if (_leaving) return;
     _leaving = true;
-    Navigator.pop(context,choice);
+    Navigator.pop<_RoomPick>(context,choice==null?null:(room:choice,rotation:false,settings:false));
   }
+
+  bool managing=false;
+  Future<void> _queue() async {
+    if(managing || _leaving) return;
+    managing=true;
+    try {
+      final result=await _roomSheet<_RoomPick>(context,
+        _QueueEditor(widget.s,current:widget.rooms.firstWhere((room)=>room.id==widget.active),
+            candidate:widget.rooms[index],rotating:widget.rotating),
+        width:478,label:'关闭轮播列表');
+      if(!mounted || _leaving || result==null) return;
+      _leaving=true;
+      Navigator.pop(context,result);
+    } finally {
+      managing=false;
+    }
+  }
+  KeyDownEvent? _confirm;
   KeyEventResult _keys(FocusNode _,KeyEvent e) {
-    if (e is KeyUpEvent) return KeyEventResult.ignored;
-    final key = e.logicalKey;
+    final key=e.logicalKey;
+    if(key==LogicalKeyboardKey.select || key==LogicalKeyboardKey.enter ||
+        key==LogicalKeyboardKey.numpadEnter || key==LogicalKeyboardKey.space) {
+      if(e is KeyDownEvent) _confirm=e;
+      if(e is KeyUpEvent) {
+        final down=_confirm;
+        _confirm=null;
+        if(down!=null && down.logicalKey==key && !managing && !_leaving) {
+          if(e.timeStamp-down.timeStamp>=const Duration(milliseconds:500)) {
+            unawaited(_queue());
+          } else {
+            _leave(widget.rooms[index]);
+          }
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    if(e is KeyUpEvent) return KeyEventResult.ignored;
+    _confirm=null;
     if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) {
       _move(key == LogicalKeyboardKey.arrowDown ? 1 : -1);
     } else if (key == LogicalKeyboardKey.pageDown || key == LogicalKeyboardKey.pageUp) {
       _move(key == LogicalKeyboardKey.pageDown ? 5 : -5);
-    } else if (key == LogicalKeyboardKey.select || key == LogicalKeyboardKey.enter ||
-        key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.space) {
-      if (e is KeyDownEvent) _leave(widget.rooms[index]);
+    } else if(key==LogicalKeyboardKey.arrowRight || key==LogicalKeyboardKey.contextMenu) {
+      if(e is KeyDownEvent) unawaited(_queue());
     } else if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.escape) {
       if (e is KeyDownEvent) _leave();
     } else { return KeyEventResult.ignored; }
@@ -117,11 +161,12 @@ class _StationListState extends State<_StationList> {
     return SafeArea(child:Align(alignment:Alignment.centerRight,child:Material(
       color:_tvPanel,borderRadius:const BorderRadius.horizontal(left:Radius.circular(20)),
       child:SizedBox(width:math.min(size.width,math.max(346.0,size.width*.43)),height:size.height,
-        child:Focus(autofocus:true,onKeyEvent:_keys,
+        child:Focus(autofocus:true,onKeyEvent:_keys,onFocusChange:(focused) { if(!focused) _confirm=null; },
           child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[
             Row(children:[
               Expanded(child:Text('房间列表 · ' + widget.rooms.length.toString(),maxLines:1,
                 overflow:TextOverflow.ellipsis,style:TextStyle(color:_tvInk,fontSize:main,fontWeight:FontWeight.bold))),
+              ExcludeFocus(child:IconButton(tooltip:'轮播列表',onPressed:_queue,icon:const Icon(Icons.playlist_play,color:_tvInk))),
               ExcludeFocus(child:IconButton(tooltip:'关闭',onPressed:() => _leave(),icon:const Icon(Icons.close,color:_tvInk))),
             ]),
             const SizedBox(height:8),
@@ -136,7 +181,8 @@ class _StationListState extends State<_StationList> {
                       clipBehavior:Clip.antiAlias,shape:RoundedRectangleBorder(
                         borderRadius:BorderRadius.circular(12),
                         side:BorderSide(width:2.5,color:focused ? _tvInk : Colors.transparent)),
-                      child:InkWell(canRequestFocus:false,onTap:() => _leave(item),child:Padding(
+                      child:InkWell(canRequestFocus:false,onTap:() => _leave(item),
+                        onLongPress:() { setState(()=>index=i); unawaited(_queue()); },child:Padding(
                         padding:const EdgeInsets.symmetric(horizontal:14),child:Row(children:[
                           if (active) const Padding(padding:EdgeInsets.only(right:10),
                             child:Icon(Icons.equalizer,color:_tvInk,semanticLabel:'播放中')),
@@ -149,7 +195,7 @@ class _StationListState extends State<_StationList> {
                         ]))))));
               })),
             if (size.height > 380) const Padding(padding:EdgeInsets.only(top:12),child:
-              Text('上下选择　确认换台　返回关闭',style:TextStyle(color:_tvSoft,fontSize:15))),
+              Text('确认换台　长按确认或右键打开轮播',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:_tvSoft,fontSize:15))),
           ])))))));
   }
 }

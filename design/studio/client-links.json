@@ -516,7 +516,7 @@
       [
         "单间轮播",
         "packages/presentation/lib/src/room.dart",
-        "void _toggleRotation()"
+        "void _toggleRotation({Room? first})"
       ],
       [
         "多画面接替",
@@ -4887,6 +4887,59 @@
         "分格轮播",
         "packages/presentation/lib/src/wall_rotation.dart",
         "Future<void> _editRotation("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.queue",
+      "ui.tv.queue-item"
+    ],
+    "note": "电视选台保留直接换台，右键或长按打开队列。复用观看计划和当前播放器，排序移除按房间标识查找。遥控器与时区待验。",
+    "links": [
+      [
+        "遥控器确认和长按",
+        "packages/presentation/lib/src/tv_stations.dart",
+        "KeyEventResult _keys("
+      ],
+      [
+        "轮播列表",
+        "packages/presentation/lib/src/auto_settings.dart",
+        "Widget _tvQueue("
+      ],
+      [
+        "房间菜单",
+        "packages/presentation/lib/src/auto_settings.dart",
+        "Future<void> _tvQueueItem("
+      ],
+      [
+        "定时打开",
+        "packages/presentation/lib/src/auto_settings.dart",
+        "Future<void> _scheduleRoom("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.rotation-order",
+      "ui.tv.rotation-time"
+    ],
+    "note": "单房间按 5 至 86400 秒轮播，列表可指定起点。弹窗、换画质和停止恢复待验。",
+    "links": [
+      [
+        "顺序与随机",
+        "packages/presentation/lib/src/auto_settings.dart",
+        "Future<void> _order("
+      ],
+      [
+        "时间输入",
+        "packages/presentation/lib/src/auto_settings.dart",
+        "Future<void> _number("
+      ],
+      [
+        "计时与切房",
+        "packages/presentation/lib/src/room.dart",
+        "void _toggleRotation({Room? first})"
       ]
     ]
   }

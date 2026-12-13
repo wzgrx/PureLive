@@ -13,7 +13,12 @@ class _Wall extends StatefulWidget {
   State<_Wall> createState() => _WallState();
 }
 
-class _WallState extends State<_Wall> {
+class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
+  @override
+  void resumePlaybackChecks() {
+    if(!_inMenu) _observe();
+  }
+
   Services get s => widget.services;
   Library get store => s.library;
   final _advances = <String,AutoAdvance>{};
