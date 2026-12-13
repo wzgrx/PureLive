@@ -144,7 +144,7 @@ extension _DeepSettings on _ClientState {
           link(_SettingsArea.chat,()=>Navigator.push(ctx,MaterialPageRoute<void>(
               builder:(_)=>_FontManager(s.fonts,true,(){if(mounted) setState((){});}))));
         case 'search.video_block_list':
-          link(_SettingsArea.chat,()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>_Shield(store))));
+          link(_SettingsArea.chat,()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>_Shield(s))));
         case 'search.pip_danmaku_entry':
           if(s.window.canFloat || _dock.available) link(_SettingsArea.playback,() async {
             await _openPipAppearance(ctx,store);

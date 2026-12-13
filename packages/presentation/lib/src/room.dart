@@ -1222,8 +1222,12 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                       subtitle: Text('本场已屏蔽 ' + (conversation.filter?.blocked ?? 0).toString() + ' 条'),
                       onTap:() {
                         Navigator.of(ctx).pop();
-                        Navigator.of(context).push(MaterialPageRoute<void>(builder:(_) =>
-                          _Shield(widget.s.library,session:conversation,onChange:_refreshMarks)));
+                        final panel=_Shield(widget.s,session:conversation,onChange:_refreshMarks);
+                        if(widget.s.televisionLayout) {
+                          unawaited(_roomSheet<void>(context,panel,width:490,label:'关闭弹幕屏蔽'));
+                        } else {
+                          Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>panel));
+                        }
                       },
                     ),
                     ..._giftRows(ctx,widget.s.library,() {
@@ -1993,7 +1997,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       return;
     }
     final value = action == 'shieldList'
-        ? await ask(context,'屏蔽关键词','输入需要屏蔽的片段',initial:event.text) : author;
+        ? await _TvEditor.of(widget.s).askFor(context,widget.s,'屏蔽关键词','输入需要屏蔽的片段',
+            initial:event.text,limit:math.max(500,event.text.length)) : author;
     if (value == null || value.isEmpty || !mounted) return;
     if (value.length > 500) { notice(context,'关键词过长，请选择一段文字'); return; }
     if (value.startsWith('/') && value.endsWith('/') && ChatFilter.pattern(value) == null) {

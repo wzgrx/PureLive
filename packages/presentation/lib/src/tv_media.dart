@@ -32,7 +32,8 @@ class _TvMediaState extends State<_TvMedia> {
   String get _recentKey=>music?'tv.music.queries':'tv.video.queries';
   List<String> get _recent {
     final raw=store.preference(_recentKey);
-    return raw is List?raw.whereType<String>().where((e)=>e.isNotEmpty && e.length<=128).take(15).toList():[];
+    return raw is List?raw.whereType<String>().where((e)=>e.isNotEmpty && e.length<=128 &&
+        !e.contains('://') && widget.s.extractLinks(e).isEmpty).take(15).toList():[];
   }
 
   List<_TabChoice> get tabs=>switch(widget.pane) {
@@ -142,7 +143,42 @@ class _TvMediaState extends State<_TvMedia> {
     return false;
   }
 
-  void _keyboard({bool importing=false}) {
+  Future<void> _phoneSearch() async {
+    final generation=_generation;
+    try {
+      final raw=await widget.s.receiveText(context);
+      if(!mounted || generation!=_generation || !search || raw==null) return;
+      final term=raw.replaceAll(RegExp(r'[\r\n]+'),' ').trim();
+      if(term.length>128 || term.contains('://') || widget.s.extractLinks(term).isNotEmpty) {
+        notice(context,'请输入 128 字以内的搜索词，直播链接请使用直播搜索');
+        return;
+      }
+      if(term.isNotEmpty) _submit(term);
+    } catch (_) {
+      if(mounted) notice(context,'手机输入已中断，请重新连接');
+    }
+  }
+
+  void _clearQueries() async {
+    final generation=_generation;
+    final n=await _systemChoice(context,true,music?'清空音乐搜索历史？':'清空视频搜索历史？',
+        ['保留','清空'],info:'只清空当前分类，不影响直播搜索与播放记录。');
+    if(mounted && generation==_generation && n==1) {
+      store.setPreference(_recentKey,<String>[]);
+      setState((){});
+    }
+  }
+
+  void _keyboard({bool importing=false}) async {
+    if(!importing && widget.s.operatingSystem=='android') {
+      final generation=_generation;
+      final word=await _TvEditor.of(widget.s).askFor(context,widget.s,
+          music?'搜索音乐':'搜索视频','请输入关键词',initial:query.text,limit:128,share:true);
+      if(!mounted || generation!=_generation || !search) return;
+      widget.focus.requestFocus();
+      if(word!=null && word.isNotEmpty) _submit(word);
+      return;
+    }
     _importing=importing;
     if (importing) query.clear();
     setState(()=>_typing=true);
@@ -166,6 +202,10 @@ class _TvMediaState extends State<_TvMedia> {
       return;
     }
     if (!search || word.isEmpty || word.length>128) return;
+    if(word.contains('://') || widget.s.extractLinks(word).isNotEmpty) {
+      notice(context,'直播间链接请使用直播搜索，歌单链接请在歌单中导入');
+      return;
+    }
     query.text=word;
     store.setPreference(_recentKey,{word,..._recent}.take(15).toList());
     final page=tabs.where((entry)=>entry.$1==folder.view).firstOrNull??tabs.first;
@@ -228,7 +268,7 @@ class _TvMediaState extends State<_TvMedia> {
 
   Future<void> _create({Room? item}) async {
     final generation=_generation;
-    final title=await ask(context,'新建歌单','歌单名称，最多 64 个字');
+    final title=await _TvEditor.of(widget.s).askFor(context,widget.s,'新建歌单','歌单名称，最多 64 个字',limit:64);
     if (!mounted || generation!=_generation || title==null) return;
     if (!book.create(title)) { notice(context,'检查名称是否为空、过长或重复');return; }
     if (item!=null) book.add(title.trim(),[item]);
@@ -249,7 +289,7 @@ class _TvMediaState extends State<_TvMedia> {
 
   Future<void> _syncFolder(ShelfEntry entry) async {
     final title=entry.room.title.trim().characters.take(64).toString();
-    final destination=await ask(context,'将收藏夹导入本机歌单','歌单名称',initial:title);
+    final destination=await _TvEditor.of(widget.s).askFor(context,widget.s,'将收藏夹导入本机歌单','歌单名称',initial:title,limit:64);
     if (!mounted || destination==null || destination.trim().isEmpty) return;
     final key=destination.trim(),ticket=_generation,source=feed.api;
     final viewer=source.viewerGeneration;
@@ -329,7 +369,7 @@ class _TvMediaState extends State<_TvMedia> {
         book.followArtist(artist,row.target==MediaSection.author?room.title:room.name);
       case '置顶': book.pin(row.argument);
       case '重命名':
-        final label=await ask(context,'重命名歌单','新的歌单名称',initial:row.argument);
+        final label=await _TvEditor.of(widget.s).askFor(context,widget.s,'重命名歌单','新的歌单名称',initial:row.argument,limit:64);
         if (!mounted || page!=folder || label==null) return;
         if (!book.rename(row.argument,label)) notice(context,'名称无效或已存在');
       case '删除歌单':
@@ -414,14 +454,14 @@ class _TvMediaState extends State<_TvMedia> {
     final actions=<_ShelfAction>[
       if (feed.nested) _action('返回',back),
       if (marker) ...[
-        _action('输入关键词',_keyboard),_action('手机输入',_keyboard),
+        _action('输入关键词',_keyboard),_action('手机输入',_phoneSearch),
         if (_recent.isNotEmpty) ...[
           _action('最近搜索',() async {
             final words=_recent;
             final i=await _systemChoice(context,true,'最近搜索',words);
             if (mounted && i!=null) _submit(words[i]);
           }),
-          _action('清空历史',()=>setState(()=>store.setPreference(_recentKey,<String>[]))),
+          _action('清空历史',_clearQueries),
         ],
       ],
       if (player!=null) ...[

@@ -74,6 +74,7 @@ part 'src/hud.dart';
 part 'src/media_info.dart';
 part 'src/directory.dart';
 part 'src/live_finder.dart';
+part 'src/tv_editor.dart';
 part 'src/areas.dart';
 part 'src/platform_list.dart';
 part 'src/shield.dart';
@@ -429,6 +430,7 @@ class _ClientState extends State<PureClient> {
         navigator.currentState == null ||
         (fromClipboard && navigator.currentState!.canPop()))
       return;
+    if (_TvEditor.of(s).active) return;
     if (fromClipboard && store.preference('detectClipboardRooms') != true)
       return;
     occupied = true;
@@ -1176,7 +1178,7 @@ class _ClientState extends State<PureClient> {
           title:const AstraText('弹幕屏蔽'),
           subtitle:const Text('关键词、用户和相似弹幕'),
           trailing:const Icon(Icons.chevron_right),
-          onTap:() => Navigator.push(ctx,MaterialPageRoute<void>(builder:(_) => _Shield(store))),
+          onTap:() => Navigator.push(ctx,MaterialPageRoute<void>(builder:(_) => _Shield(s))),
         ),
       ],
       _SettingsArea.capture:[

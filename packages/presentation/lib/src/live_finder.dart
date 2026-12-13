@@ -213,7 +213,7 @@ class _LiveFinderState extends State<_LiveFinder> {
                 for(final choice in KeywordScope.values) choice.label,
               ],selected:scope.index);
               if(!ctx.mounted || pick==null) return;
-              final value=await ask(ctx,'筛选已加载结果','输入文字，留空取消筛选',initial:text);
+              final value=await _TvEditor.of(s).askFor(ctx,s,'筛选已加载结果','输入文字，留空取消筛选',initial:text);
               if(ctx.mounted && value!=null) draw(() { text=value; scope=KeywordScope.values[pick]; });
             },value:text.isEmpty?'未筛选':scope.label+' · '+text),
             OverflowBar(spacing:8,children:[
@@ -292,7 +292,8 @@ class _LiveFinderState extends State<_LiveFinder> {
   }
 
   Future<void> _historyClear() async {
-    final ok=await _systemChoice(context,tv,'清空本机搜索历史？',['取消','清空']);
+    final ok=await _systemChoice(context,tv,'清空 '+history.length.toString()+' 条最近搜索？',
+        ['取消','清空'],info:'不影响观看历史、关注列表或视频和音乐搜索。');
     if(mounted && ok==1) _forget();
   }
 
@@ -450,10 +451,32 @@ class _LiveFinderState extends State<_LiveFinder> {
     }
   }
 
+  Future<void> _tvType() async {
+    final ticket=version;
+    final value=await _TvEditor.of(s).askFor(context,s,hosts?'搜索主播':'搜索直播间',
+      '输入关键词、房间号或直播链接',initial:query.text,limit:16384,share:true);
+    if(!current || ticket!=version) return;
+    remoteInput.requestFocus();
+    if(value==null) return;
+    _fill(value);
+    if(value.trim().isNotEmpty) await submit();
+  }
+
   Widget _input() {
+    if(tv) return Row(children:[
+      Expanded(child:_TvRow(draft.isEmpty?(hosts?'搜索主播':'关键词、房间号或直播链接'):draft,
+        _tvType,focus:remoteInput,autofocus:true,icon:Icons.keyboard)),
+      IconButton(tooltip:'粘贴',onPressed:()=>_paste(),icon:const Icon(Icons.content_paste)),
+      if(draft.isNotEmpty) IconButton(tooltip:'清空',onPressed:() {
+        query.clear();
+        remoteInput.requestFocus();
+      },icon:const Icon(Icons.close)),
+      IconButton(tooltip:'搜索',onPressed:draft.isEmpty?_tvType:submit,icon:const Icon(Icons.search)),
+      IconButton(tooltip:'手机输入',onPressed:()=>_paste(phone:true),icon:const Icon(Icons.qr_code)),
+    ]);
     final palette=Theme.of(context).colorScheme;
     return Row(children:[
-      if(!tv) const BackButton(),
+      const BackButton(),
       Expanded(child:TextField(controller:query,focusNode:remoteInput,autofocus:!tv,
         autocorrect:false,textInputAction:TextInputAction.search,onSubmitted:(_)=>submit(),
         decoration:InputDecoration(hintText:hosts?'搜索主播':'搜索或粘贴链接',
@@ -467,7 +490,6 @@ class _LiveFinderState extends State<_LiveFinder> {
                   remoteInput.requestFocus();
                 },icon:const Icon(Icons.close))))),
       IconButton(tooltip:'搜索',onPressed:draft.isEmpty?null:submit,icon:const Icon(Icons.search)),
-      if(tv) IconButton(tooltip:'手机输入',onPressed:()=>_paste(phone:true),icon:const Icon(Icons.qr_code)),
     ]);
   }
 

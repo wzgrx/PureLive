@@ -21,7 +21,7 @@ Map<String,int> _tagCounts(Iterable<Room> rooms,Map<String,List<String>> labels)
   return counts;
 }
 
-Future<(String,String)?> _editTag(BuildContext context,Map<String,String> labels,{String? previous}) {
+Future<(String,String)?> _editTag(BuildContext context,Services s,Map<String,String> labels,{String? previous}) {
   var name=previous??'',note=labels[previous]??'';
   String? error;
   return showDialog<(String,String)>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,draw) {
@@ -30,6 +30,31 @@ Future<(String,String)?> _editTag(BuildContext context,Map<String,String> labels
       if(key.isEmpty || key.contains('\u0000')) { draw(()=>error='请输入标签名称');return; }
       if(key!=previous && labels.containsKey(key)) { draw(()=>error='已存在同名标签');return; }
       Navigator.pop(ctx,(key,note.trim()));
+    }
+    if(s.televisionLayout) {
+      Future<void> change(bool description) async {
+        final initial=description?note:name;
+        final text=await _TvEditor.of(s).askFor(ctx,s,description?'标签说明':'标签名称',
+            description?'可留空':'输入便于识别的名称',initial:initial,
+            limit:math.max(description?40:15,initial.length));
+        if(ctx.mounted && text!=null) draw(() {
+          if(description) { note=text; } else { name=text; error=null; }
+        });
+      }
+      return Dialog(backgroundColor:_tvPanel,child:ConstrainedBox(
+        constraints:const BoxConstraints(maxWidth:630),
+        child:SingleChildScrollView(padding:const EdgeInsets.all(16),child:Column(
+          crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Text(previous==null?'新建标签':'编辑标签',
+                style:const TextStyle(color:_tvInk,fontSize:22,fontWeight:FontWeight.bold)),
+            const SizedBox(height:12),
+            _TvRow('标签名称',()=>change(false),autofocus:true,icon:Icons.edit_outlined,
+                value:name.isEmpty?'填写标签名称':name),
+            if(error!=null) Text(error!,style:const TextStyle(color:_tvInk)),
+            _TvRow('标签说明',()=>change(true),value:note.isEmpty?'选填':note),
+            _TvRow('保存',save,icon:Icons.check),
+            _TvRow('取消',()=>Navigator.pop(ctx),icon:Icons.close),
+          ]))));
     }
     return AlertDialog(scrollable:true,title:Text(previous==null?'新建标签':'编辑标签'),
       content:SizedBox(width:440,child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -80,7 +105,7 @@ class _TagManagerState extends State<_TagManager> {
   }
 
   Future<void> _edit([String? previous]) async {
-    final result=await _editTag(context,entries,previous:previous);
+    final result=await _editTag(context,widget.s,entries,previous:previous);
     if(!mounted || result==null) return;
     final (name,note)=result;
     if(previous!=name && widget.s.agenda.tagRules.containsKey(name)) {
@@ -255,7 +280,7 @@ Future<bool> _assignTags(BuildContext context,Services s,Set<String> ids,
     final ink=tv?_tvInk:Theme.of(ctx).colorScheme.onSurface;
     final title=follow.isNotEmpty?'关注并设置标签':single?'设置房间标签':(remove==true?'批量移除标签':'批量添加标签');
     Future<void> create() async {
-      final result=await _editTag(ctx,directory);
+      final result=await _editTag(ctx,s,directory);
       if(!ctx.mounted || result==null) return;
       draw(() {
         created[result.$1]=result.$2;

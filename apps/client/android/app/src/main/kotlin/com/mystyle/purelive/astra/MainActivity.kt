@@ -21,6 +21,7 @@ import io.flutter.plugin.common.MethodChannel
 // Back navigation always uses the Flutter embedding, never a second method channel.
 @androidx.media3.common.util.UnstableApi
 class MainActivity : FlutterActivity() {
+    private val tvEditor = TvEditor(this)
     private val televisionDevice by lazy {
         packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
             getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
@@ -341,6 +342,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onStop() {
+        tvEditor.close()
         heldBack?.let { releasedBack=it }
         heldBack=null
         if (!isChangingConfigurations) ScreenMovie.end()
@@ -410,6 +412,7 @@ class MainActivity : FlutterActivity() {
         alerts = null
         RecordingService.detach(recorder)
         recorder = null
+        tvEditor.close()
         host?.setMethodCallHandler(null)
         host = null
         writing?.second?.error("closed", "Export disconnected", null)
@@ -541,6 +544,8 @@ class MainActivity : FlutterActivity() {
         host = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/host")
         host?.setMethodCallHandler { call, result ->
             when (call.method) {
+                "openTvEditor" -> tvEditor.begin(call, result)
+                "fillTvEditor", "keyTvEditor" -> result.success(tvEditor.control(call))
                 "multicast" -> {
                     try {
                         if (call.arguments == true) {

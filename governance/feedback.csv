@@ -95,8 +95,8 @@
 95,https://github.com/wzgrx/PureLive/pull/95,合入,[Y01.31] Sync 5.4.20 update feeds and verified release evidence,版本发布与文档,0,0,0,0,2026-10-28T17:23:05Z,历史资料
 96,https://github.com/wzgrx/PureLive/issues/96,closed,[需求] 常用平台发送弹幕功能,弹幕协议,2,0,0,0,2026-10-29T07:36:54Z,维护者明确拒绝向平台发弹幕。仅本机模拟及历史，发送栏标识，保留关闭决定
 97,https://github.com/wzgrx/PureLive/pull/97,合入,[A06.8] 修复主页滚动按钮与玻璃底栏重叠,综合改动,0,0,0,0,2026-10-28T18:39:26Z,Scaffold 统一定位回顶部与实测底栏占位，避免重复安全区，待手势及三键验证
-98,https://github.com/wzgrx/PureLive/issues/98,closed,[需求] TV端链接放映界面能不能增加手机远程输入的功能,局域网互联,1,0,0,0,2026-10-28T21:52:06Z,电视侧栏链接播放、多画面单格和搜索提供临时网页扫码输入，接收后先回填由电视用户确认。两分钟单次接收，手机与电视组合待验
-99,https://github.com/wzgrx/PureLive/pull/99,合入,[V02.63] 5.4.21：电视手机输入、手势方向与斗鱼贵宾显示,综合改动,0,0,0,0,2026-10-28T22:09:10Z,对应 #93 手势、电视与手机文字输入、#94 贵宾独立计数和 #97 底栏避让。#96 继续仅本地发送。输入法、贵宾与底栏待实机复核
+98,https://github.com/wzgrx/PureLive/issues/98,closed,[需求] TV端链接放映界面能不能增加手机远程输入的功能,局域网互联,1,0,0,0,2026-10-28T21:52:06Z,remote.dart 的链接播放和多画面支持扫码回填、原生输入、多链接选择与电视端确认，live_finder 和 tv_media 复用手机输入。双端待验。
+99,https://github.com/wzgrx/PureLive/pull/99,合入,[V02.63] 5.4.21：电视手机输入、手势方向与斗鱼贵宾显示,综合改动,0,0,0,0,2026-10-28T22:09:10Z,对应 #93 手势、#98 手机输入、#94 贵宾独立计数与 #97 底栏避让。TvEditor 原生输入按会话投递，#96 仅本地发送。待实机复核。
 100,https://github.com/wzgrx/PureLive/pull/100,合入,[Y01.32] 同步 5.4.21 更新、发布证据并修正 JD 测试隔离,版本发布与文档,0,0,0,0,2026-10-28T22:09:16Z,历史资料
 101,https://github.com/wzgrx/PureLive/issues/101,closed,[需求] 请考虑，在未登录的情况下，新增抖音直播间信息栏内容,直播平台,4,1,0,0,2026-10-31T05:08:30Z,抖音直播中从公开进房资料和同场消息读取动态与开播预告，信息栏入口、详情展开、在线人数独立展示；原未登录账号、实际推送和预告撤销待验。斗鱼贵宾属于 #94
 102,https://github.com/wzgrx/PureLive/issues/102,closed,[需求],多画面,2,0,0,0,2026-10-30T18:11:28Z,Wall 将当前选中格送达指定扩展屏，独立静音播放器，退出与断屏回收。各桌面系统及受限线路待验
@@ -317,7 +317,7 @@
 317,https://github.com/wzgrx/PureLive/issues/317,closed,[需求] 播放器添加截图功能,播放与小窗,2,0,0,0,2026-12-09T19:16:21Z,mpv screenshot，Android Surface PixelCopy，仅成功 PNG 才保存，TV 旧系统依赖文件选择器。待 HDR、RTSP 和真机实测
 318,https://github.com/wzgrx/PureLive/issues/318,closed,[问题] 热门区域等网格列表滚动有点卡顿,热门与分区,6,0,0,0,2026-12-09T19:16:14Z,按尺寸解码、批量关注元数据、可见封面刷新，缓存图片异步落盘并限制写入队列。实际滑动帧率待验
 319,https://github.com/wzgrx/PureLive/issues/319,closed,[问题] 斗鱼sc重复,醒目留言,2,0,0,0,2026-12-09T19:16:08Z,已做同一留言重发与撤回验证，待真实消息核对
-320,https://github.com/wzgrx/PureLive/issues/320,closed,[需求] 直播间页，屏蔽关键词和屏蔽用户 可以像 标记用户那样收起来,弹幕表现,2,0,0,0,2026-12-09T19:16:01Z,_BlockedList 分页签折叠管理、查找和删除，TV 焦点待验
+320,https://github.com/wzgrx/PureLive/issues/320,closed,[需求] 直播间页，屏蔽关键词和屏蔽用户 可以像 标记用户那样收起来,弹幕表现,2,0,0,0,2026-12-09T19:16:01Z,shield.dart 手机及电视均独立收起关键词与用户列表；电视侧栏可查找、确认移除并立即重算。遥控焦点与跨端待验。
 321,https://github.com/wzgrx/PureLive/issues/321,closed,[需求] 请考虑，在各端软件，同步新增“批量关注”功能,关注与资料,7,2,0,0,2026-12-11T01:25:32Z,批量选热门、分类、历史、搜索；文本及 JSON 解析后预览筛选、反选、合并；取消关注按选择事务移除。第三方文件样本与 TV 返回待实测
 322,https://github.com/wzgrx/PureLive/pull/322,合入,[V02.105] 5.9.0：多端观看、运行时修复与需求整合,综合改动,1,0,0,0,2026-12-09T19:14:05Z,desktop_shell.dart 全屏任务按窗口串行；WatchSession.finishJournal 在退出前同步收尾，失败恢复；guest.dart 同卡封面。IG/Kwai 保持视频目录，日志不扩展直播源。#300 #318 #327 #328 保留原设备验证缺口
 323,https://github.com/wzgrx/PureLive/issues/323,closed,[需求] 请考虑，在各端软件，同步新增分类、分页“关注列表”刷新功能,关注与资料,5,2,0,0,2026-12-11T07:45:39Z,按当前页、全部、列表、标签、搜索及房间选择，命名视图和倒计时/定时/间隔。限制并发，前台合并迟到任务，后台唤醒和迁移待补

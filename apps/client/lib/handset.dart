@@ -248,7 +248,7 @@ class _HandsetPageState extends State<_HandsetPage> {
       ListTile(leading:const Icon(Icons.link),title:const Text('推送直播间'),
         onTap:pending || target.isEmpty ? null : () => push()),
       ListTile(leading:const Icon(Icons.keyboard),title:const Text('填写搜索词'),
-        subtitle:state['inputId'] == null ? const Text('请先在对方设备上聚焦直播搜索框') : null,
+        subtitle:state['inputId'] == null ? const Text('请先在电视端打开搜索输入框') : null,
         onTap:pending || state['inputId'] == null ? null : () => push(input:true)),
     ]);
   }

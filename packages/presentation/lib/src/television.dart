@@ -431,7 +431,7 @@ class _TvSettingsState extends State<_TvSettings> {
           },icon:Icons.switch_video_outlined),
           _TvRow(ClientWords.of(context,'本地互动'),() => _localTools(context,s),icon:Icons.auto_awesome_outlined),
           _TvRow(ClientWords.of(context,'弹幕屏蔽'),() => Navigator.push(context,MaterialPageRoute<void>(
-            builder:(_) => _Shield(store))),icon:Icons.shield_outlined),
+            builder:(_) => _Shield(s))),icon:Icons.shield_outlined),
         ];
       case 3:
         final controls=_chatControls(context,store,changed,tv:true,initial:first);
@@ -448,7 +448,7 @@ class _TvSettingsState extends State<_TvSettings> {
             if (await _chooseLook(context,s)) changed();
           }),
           _TvRow(ClientWords.of(context,'弹幕屏蔽'),()=>Navigator.push(context,MaterialPageRoute<void>(
-            builder:(_)=>_Shield(store))),icon:Icons.shield_outlined),
+            builder:(_)=>_Shield(s))),icon:Icons.shield_outlined),
           toggle('youtubeShowAllChat','YouTube 显示全部聊天',false),
         ];
       case 4:

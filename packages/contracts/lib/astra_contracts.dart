@@ -1081,7 +1081,7 @@ final class MediaControls {
   (String,Json)? Function()? snapshot;
   Future<bool> Function(String,double?,bool Function())? perform;
   Future<bool> Function(String,bool Function())? share;
-  bool Function(int,String)? enter;
+  Future<bool> Function(int,String)? enter;
   Future<ResumeAfterMirror?> Function()? suspendForMirror;
   void Function()? stop;
   void detach() {

@@ -38,7 +38,7 @@ Future<bool> _roomOrder(BuildContext context,Services services,String list,Set<S
         [for(final scope in KeywordScope.values) scope.label]);
     if (field==null || !context.mounted) return false;
     final scope = KeywordScope.values[field];
-    final term = await ask(context,'筛选当前列表',scope.label);
+    final term = await _TvEditor.of(services).askFor(context,services,'筛选当前列表',scope.label);
     if (term==null || !context.mounted) return false;
     setFilter(term.trim(),scope);
     return true;
@@ -212,7 +212,7 @@ Future<bool> _tvSwitchRules(BuildContext context,Services s) async {
                       value:'已选 '+chosen.length.toString()+' 项',icon:Icons.check);
                   if(i==1) return _TvRow('新建标签',() async {
                     if(chosen.length>=100) { notice(panel,'最多选择 100 个标签'); return; }
-                    final result=await _editTag(panel,{...directory,...created,...additions});
+                    final result=await _editTag(panel,s,{...directory,...created,...additions});
                     if(result==null || !panel.mounted) return;
                     change(() {
                       additions[result.$1]=result.$2;

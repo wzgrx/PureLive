@@ -3437,7 +3437,7 @@
       [
         "手机输入",
         "packages/presentation/lib/src/remote.dart",
-        "bool _insertSearch(int id,String input)"
+        "Future<bool> _insertSearch(int id,String input)"
       ]
     ]
   },
@@ -5808,7 +5808,7 @@
       [
         "遥控输入",
         "packages/presentation/lib/src/remote.dart",
-        "bool _insertSearch("
+        "Future<bool> _insertSearch("
       ],
       [
         "电视标题",
@@ -5844,6 +5844,95 @@
         "运行环境",
         "apps/client/lib/search_web.dart",
         "Future<bool> _webRuntimePresent()"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.keyboard",
+      "ui.tv.text"
+    ],
+    "note": "电视端单次输入与取消，Android 原生对话框结束后丢弃旧遥控目标，非搜索字段本机编辑。系统键盘待验。",
+    "links": [
+      [
+        "原生键盘与 Flutter 输入",
+        "packages/presentation/lib/src/tv_editor.dart",
+        "Future<String?> askFor("
+      ],
+      [
+        "直播输入",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Future<void> _tvType()"
+      ],
+      [
+        "手机输入",
+        "packages/presentation/lib/src/tv_media.dart",
+        "Future<void> _phoneSearch()"
+      ],
+      [
+        "标签编辑",
+        "packages/presentation/lib/src/tag_manager.dart",
+        "Future<void> change(bool description)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.recent-clear",
+      "ui.tv.scope",
+      "ui.tv.list-choice"
+    ],
+    "note": "按分类确认清空历史，选择站点、排序、标签、筛选共用界面。大字与方向键待验。",
+    "links": [
+      [
+        "历史清空确认",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Future<void> _historyClear()"
+      ],
+      [
+        "电视搜索范围",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Future<void> _scope()"
+      ],
+      [
+        "整理列表",
+        "packages/presentation/lib/src/room_sort.dart",
+        "Future<bool> _roomOrder("
+      ],
+      [
+        "分类清理",
+        "packages/presentation/lib/src/tv_media.dart",
+        "void _clearQueries()"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.keyword",
+      "ui.tv.room-shield",
+      "ui.tv.delete-block"
+    ],
+    "note": "屏蔽工具从直播侧边打开，关键词与用户分开查找，确认移除后应用当前规则，电视待验。",
+    "links": [
+      [
+        "播放侧栏",
+        "packages/presentation/lib/src/room.dart",
+        "final panel=_Shield("
+      ],
+      [
+        "筛选项目",
+        "packages/presentation/lib/src/shield.dart",
+        "Widget _tvPanelControls("
+      ],
+      [
+        "输入关键词",
+        "packages/presentation/lib/src/shield.dart",
+        "Future<void> _tvAddRule()"
+      ],
+      [
+        "移除确认",
+        "packages/presentation/lib/src/shield.dart",
+        "Future<void> remove(String value)"
       ]
     ]
   }

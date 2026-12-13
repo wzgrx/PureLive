@@ -24,11 +24,27 @@ extension _RemotePage on _ClientState {
   }
 
   (String,Json)? _currentControls() {
+    final controls=_focusedControls();
+    if(controls==null) return null;
+    // Queued actions targeting the same Flutter page before the native
+    // dialog opened must not survive after it is dismissed.
+    return (controls.$1+'-'+_TvEditor.of(s).revision.toString(),controls.$2);
+  }
+
+  (String,Json)? _focusedControls() {
     if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed || occupied) return null;
     final nav = navigator.currentState;
     if (nav == null) return null;
     final p = playback.currentState;
     final q = _searching;
+    final editor=_TvEditor.of(s);
+    if(editor.active) {
+      final id=editor.field;
+      if(id==null) return null;
+      return ('tv-input-'+id.toString(),<String,Object?>{
+        'title':'电视搜索输入','commands':_TvEditor.buttons,'inputId':id,
+      });
+    }
     const navigation = ['up','down','left','right','ok','back','home'];
     if (p != null) {
       if (!p.mounted || ModalRoute.of(p.context)?.isCurrent != true || p.floating || p.locked || p.leaving) return null;
@@ -76,7 +92,7 @@ extension _RemotePage on _ClientState {
 
   Future<bool> _pushRoom(String text,bool Function() valid) async {
     final view = _currentControls();
-    if (view == null || !valid()) return false;
+    if (view == null || !valid() || _TvEditor.of(s).active) return false;
     final room = await s.catalog.locate(text);
     if (room == null || !RoomQueue.eligible(room) || !mounted || !valid() ||
         _currentControls()?.$1 != view.$1) return false;
@@ -89,7 +105,12 @@ extension _RemotePage on _ClientState {
     return true;
   }
 
-  bool _insertSearch(int id,String input) {
+  Future<bool> _insertSearch(int id,String input) async {
+    final editor=_TvEditor.of(s);
+    if(editor.active) {
+      if(input.contains('://') || s.extractLinks(input).isNotEmpty) return false;
+      return editor.insert(id,input);
+    }
     final q = _searching;
     if (q==null) {
       final media=_mediaPane.currentState;
@@ -103,6 +124,8 @@ extension _RemotePage on _ClientState {
 
   Future<bool> _remoteAction(String action,double? amount,bool Function() valid) async {
     if (!valid() || _currentControls()==null) return false;
+    final editor=_TvEditor.of(s);
+    if(editor.active) return editor.press(action);
     if (const {'saveFrame','recordLive','stopLive'}.contains(action)) {
       final room=playback.currentState;
       if (room==null || !room._mediaRequests().contains(action)) return false;
@@ -175,6 +198,10 @@ extension _RemotePage on _ClientState {
       final query = _searching;
       if (query != null && query.remoteInput.hasFocus) {
         final text=query.query.text;
+        if(query.tv && text.trim().isEmpty) {
+          unawaited(query._tvType());
+          return true;
+        }
         final inputs=_roomInputs(s,text);
         if(inputs.length>1 || inputs.any((v)=>s.catalog.identify(v)?.id.source=='direct') ||
             (text.contains('://') || s.extractLinks(text).isNotEmpty) &&
@@ -355,7 +382,10 @@ class _LinkDialogState extends State<_LinkDialog> {
     if(value.isEmpty) { setState(()=>error='请先输入直播间链接或分享内容'); return; }
     setState(() { busy=true; error=null; });
     try {
-      final resolved=await widget.s.catalog.locate(value);
+      final choices=_roomInputs(widget.s,value);
+      final selected=choices.length>1?await _selectInput(context,widget.s,choices):choices.firstOrNull??value;
+      if(!mounted || value!=field.text.trim() || selected==null) return;
+      final resolved=await widget.s.catalog.locate(selected).timeout(const Duration(seconds:12));
       if (!mounted || value!=field.text.trim()) return;
       if (resolved==null || resolved.id.source=='file') {
         setState(()=>error='未识别该链接，请检查后重新输入');
@@ -375,7 +405,17 @@ class _LinkDialogState extends State<_LinkDialog> {
       crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         const Text('支持直播间网址或完整分享内容。'),
         const SizedBox(height:14),
-        TextField(controller:field,minLines:1,maxLines:4,maxLength:16384,enabled:!busy,
+        if(widget.s.televisionLayout) ...[
+          ColoredBox(color:_tvPanel,child:_TvRow('直播间链接',() async {
+            if(busy) return;
+            final text=await _TvEditor.of(widget.s).askFor(context,widget.s,'直播间链接',
+                '请输入网址或分享文本',initial:field.text,limit:16384);
+            if(!mounted || text==null) return;
+            setState(() { field.text=text; error=null; });
+            if(text.isNotEmpty) confirm.requestFocus();
+          },icon:Icons.link,value:field.text.isEmpty?'输入或粘贴':'已填写，按确认键编辑')),
+          if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
+        ] else TextField(controller:field,minLines:1,maxLines:4,maxLength:16384,enabled:!busy,
           decoration:InputDecoration(labelText:'直播间链接',hintText:'粘贴网址或分享文本',
               errorText:error,counterText:'',border:const OutlineInputBorder()),
           keyboardType:TextInputType.multiline,onChanged:(_) { if(error!=null)setState(()=>error=null); }),

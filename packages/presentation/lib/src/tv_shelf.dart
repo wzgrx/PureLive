@@ -374,7 +374,7 @@ class _TvChannelsState extends State<_TvChannels> {
         _action('全部分组',()=>setState(()=>group=''),active:group.isEmpty),
         _action(query.isEmpty?'搜索频道':'清除搜索',() async {
           if (query.isNotEmpty) {setState(()=>query='');return;}
-          final text=await ask(context,'搜索频道','频道名称或分组');
+          final text=await _TvEditor.of(widget.s).askFor(context,widget.s,'搜索频道','频道名称或分组',share:true);
           if (mounted && text!=null) setState(()=>query=text);
         },active:query.isNotEmpty),
         for (final name in names)

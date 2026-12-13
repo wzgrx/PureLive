@@ -216,7 +216,7 @@ class MediaRemote {
           final text = body['text'];
           final input = body['inputId'];
           if (input is! int || input != now.$2['inputId'] || text is! String || text.length > 512 ||
-              bridge.enter?.call(input,text) != true) fail(409);
+              await bridge.enter?.call(input,text) != true) fail(409);
           return;
         }
         if (route != '/api/command') { fail(404); return; }
