@@ -112,7 +112,9 @@ extension _ResponsiveRoom on _Playing {
         return Row(children:[
           Expanded(child:SingleChildScrollView(scrollDirection:Axis.horizontal,
             child:_AudienceLine(conversation,room.started))),
-          if(picker)...[action(quality,RoomAction.quality),action(line,RoomAction.lines)],
+          if(picker && !_splitPickers)
+            SizedBox(width:math.min(234.0,box.maxWidth*.74),child:_mergedStream(quality,line,onVideo:false))
+          else if(picker)...[action(quality,RoomAction.quality),action(line,RoomAction.lines)],
         ]);
       })));
   }
@@ -175,7 +177,10 @@ extension _ResponsiveRoom on _Playing {
             color:Colors.black54,borderRadius:BorderRadius.circular(16),
             child:IconButton(color:Colors.white,tooltip:_collapsed?'展开聊天':'收起聊天',
               icon:Icon(_collapsed?Icons.chevron_left:Icons.chevron_right),
-              onPressed:()=>setState(()=>_collapsed=!_collapsed)))),
+              onPressed:() {
+                setState(()=>_collapsed=!_collapsed);
+                widget.s.library.setPreference('livePlayChatCollapsed',_collapsed);
+              }))),
         ])),
         if (bottom) strip,
       ])),

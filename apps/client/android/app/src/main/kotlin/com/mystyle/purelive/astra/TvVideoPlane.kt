@@ -33,6 +33,7 @@ internal class TvVideoPlane(context: Context) : FrameLayout(context) {
     val surface = SurfaceView(context)
     private var aspect = 0.0
     private var fit = "contain"
+    private var sourceHeight = 0
 
     init {
         clipChildren = true
@@ -45,8 +46,9 @@ internal class TvVideoPlane(context: Context) : FrameLayout(context) {
         addView(surface, LayoutParams(-1, -1, Gravity.CENTER))
     }
 
-    fun display(ratio: Double, mode: String) {
-        if (aspect == ratio && fit == mode) return
+    fun display(ratio: Double, mode: String, videoHeight: Int) {
+        if (aspect == ratio && fit == mode && sourceHeight == videoHeight) return
+        sourceHeight = videoHeight
         aspect = ratio
         fit = mode
         resize(width, height)
@@ -59,9 +61,18 @@ internal class TvVideoPlane(context: Context) : FrameLayout(context) {
 
     private fun resize(w: Int, h: Int) {
         if (w < 1 || h < 1 || aspect <= 0.0) return
-        val widthLimited = (w.toDouble() / h < aspect) != (fit == "cover")
-        val destW = if (fit == "fill" || widthLimited) w else (h * aspect).roundToInt()
-        val destH = if (fit == "fill" || !widthLimited) h else (w / aspect).roundToInt()
+        val fitHeight = h.toDouble()
+        val fitWidth = w / aspect
+        val targetHeight = when (fit) {
+            "fitWidth" -> fitWidth
+            "fitHeight", "fill" -> fitHeight
+            "cover" -> maxOf(fitWidth, fitHeight)
+            "scaleDown" -> minOf(fitWidth, fitHeight,
+                if (sourceHeight > 0) sourceHeight * resources.displayMetrics.density.toDouble() else fitHeight)
+            else -> minOf(fitWidth, fitHeight)
+        }
+        val destW = if (fit == "fill") w else (targetHeight * aspect).roundToInt()
+        val destH = targetHeight.roundToInt()
         val bounds = surface.layoutParams as LayoutParams
         if (bounds.width != destW || bounds.height != destH) {
             bounds.width = destW.coerceIn(1,16384)

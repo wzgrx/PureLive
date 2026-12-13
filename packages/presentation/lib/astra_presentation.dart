@@ -38,6 +38,8 @@ part 'src/backdrops.dart';
 part 'src/tv_stations.dart';
 part 'src/tv_shelf.dart';
 part 'src/room.dart';
+part 'src/room_quality.dart';
+part 'src/video_modes.dart';
 part 'src/rewind.dart';
 part 'src/video_input.dart';
 part 'src/room_layout.dart';
@@ -834,6 +836,13 @@ class _ClientState extends State<PureClient> {
         flag('scrollHost', '主播名滚动', Icons.title),
       ],
       _SettingsArea.playback:[
+        ..._playbackMemory(ctx,store,false,(){if(mounted) setState((){});}),
+        _fitControl(ctx,store,false,(_){if(mounted) setState((){});}),
+        flag('mirror','水平镜像',Icons.flip),
+        flag('enableFullScreenDefault','进入直播间自动全屏',Icons.fullscreen),
+        if(s.desktop!=null)
+          flag('livePlayDesktopSplitPickers','桌面宽屏分开显示画质与线路',Icons.splitscreen),
+        flag('livePlayChatCollapsed','宽屏默认收起聊天栏',Icons.view_sidebar_outlined),
         if (s.screen!=null)
           flag('showCellularWarning','移动数据提醒',Icons.signal_cellular_alt,defaultValue:true),
         for (final option in [

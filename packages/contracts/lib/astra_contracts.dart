@@ -179,6 +179,9 @@ final class Line {
   Line(
     this.uri, {
     this.quality = '原画',
+    this.qualityId,
+    this.routeId,
+    this.formatId,
     this.audioOnly = false,
     this.lease,
     this.codec = '',
@@ -188,6 +191,8 @@ final class Line {
   }) : headers = Map.unmodifiable(headers);
   final Uri uri;
   final String quality, codec, label,requestedCodec;
+  // Stable, provider-declared identifiers only. The media URI remains transient.
+  final String? qualityId,routeId,formatId;
   final bool audioOnly;
   final MediaLease? lease;
   final Map<String, String> headers;
@@ -338,6 +343,10 @@ abstract interface class WatchJournal {
 
 abstract interface class FollowWriter {
   int writeFollowing(Iterable<Room> rooms,{required bool remove});
+}
+
+abstract interface class PreferenceBatch {
+  void setPreferences(Map<String,Object?> values);
 }
 
 abstract interface class Library {

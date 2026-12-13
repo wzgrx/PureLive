@@ -2690,5 +2690,59 @@
         "void attachImported()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.remember_room_playback",
+      "setting.prefer_resolution",
+      "ui.room.quality-menu",
+      "ui.room.line-menu",
+      "setting.live_play_desktop_split_pickers",
+      "setting.live_play_pickers_in_video"
+    ],
+    "note": "按房间记住已出画的画质和稳定线路。支持单独恢复与清除，桌面 1000 宽度起可分开显示。待跨端实际播放和恢复验收。",
+    "links": [
+      [
+        "手动选项",
+        "packages/presentation/lib/src/room_quality.dart",
+        "Future<void> _pickMedia("
+      ],
+      [
+        "房间偏好",
+        "packages/application/lib/src/playback_choices.dart",
+        "final class PlaybackChoices {"
+      ],
+      [
+        "当前可用项",
+        "packages/application/lib/src/playback_choices.dart",
+        "final class StreamChoice {"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.video_fit",
+      "setting.video_mirror",
+      "ui.room.fit",
+      "route.LivePlay"
+    ],
+    "note": "画面比例按旧版六个索引保存，镜像切换与电视原生输出协调。自动全屏只在第一次直播播放成功后处理。需设备验收。",
+    "links": [
+      [
+        "画面模式",
+        "packages/presentation/lib/src/video_modes.dart",
+        "class _FitPicker extends"
+      ],
+      [
+        "桌面入口",
+        "packages/presentation/lib/src/video_modes.dart",
+        "Widget _mergedStream("
+      ],
+      [
+        "宽屏聊天栏",
+        "packages/presentation/lib/src/room_layout.dart",
+        "Widget _wideLayout("
+      ]
+    ]
   }
 ]

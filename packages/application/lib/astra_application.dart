@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:astra_contracts/astra_contracts.dart';
 
 import 'src/room_audio.dart';
+import 'src/playback_choices.dart';
+export 'src/playback_choices.dart';
 
 export 'src/lanes.dart';
 export 'src/room_audio.dart';
@@ -116,6 +118,25 @@ final class WatchSession {
     return commands.apply(initialVolume!(),previewTrim??initialTrim?.call()??0);
   }
   final bool singleRoom;
+  late final choices=PlaybackChoices(store);
+
+  String? _saveChoice(ChoiceTicket? ticket,StreamInfo data,int index) {
+    try {return choices.save(ticket,data,index);}
+    catch (_) {return '播放已切换，偏好保存失败';}
+  }
+  Future<String?> selectLine(int index,{required bool quality}) async {
+    final current=info;
+    if(current==null || index<0 || index>=current.lines.length || _disposed) return null;
+    final ticket=choices.begin(current.room,quality?ChoiceField.quality:ChoiceField.line);
+    final request=++_request;
+    if(index==selected && (stage==Stage.playing || stage==Stage.paused && active!=null)) {
+      return _saveChoice(ticket,current,index);
+    }
+    final expected=_epoch+1;
+    await choose(index);
+    if(!_owns(expected) || request!=_request || info!=current || stage!=Stage.playing) return null;
+    return _saveChoice(ticket,current,index);
+  }
   bool get canBuffer {
     final current=room;
     return singleRoom && current!=null && current.status!=Broadcast.replay &&
@@ -167,6 +188,7 @@ final class WatchSession {
     if (current == null || _disposed) return null;
     final source = catalog.lookup(current.room.id.source, Capability.playback);
     if (source is! VariantSource) return '此平台没有其他档位';
+    final ticket=choices.begin(current.room,level==null?ChoiceField.line:ChoiceField.quality);
     final request = ++_request;
     final epoch = _epoch;
     try {
@@ -181,11 +203,15 @@ final class WatchSession {
       if (!_owns(epoch) || request != _request) return null;
       if (updated.room.id != current.room.id) return '房间已发生变化';
       info = updated;
-      await choose(_initial(updated));
+      final preferred=choices.read(updated.room);
+      final initial=_initial(updated);
+      final index=route==null?preferred.select(updated,initial):initial;
+      await choose(index);
+      if(!_owns(epoch+1) || request!=_request || stage!=Stage.playing || info!=updated) return null;
       if (level != null && updated.currentLevel != level)
         return '平台实际返回 ' + updated.lines.first.quality;
       if (route != null && updated.currentRoute != route) return '平台当前未分配所选线路';
-      return null;
+      return _saveChoice(ticket,updated,index);
     } catch (e) {
       if (!_owns(epoch) || request != _request) return null;
       return e is Failure ? e.description : '切换失败，继续使用原线路';
@@ -412,23 +438,28 @@ final class WatchSession {
       if (!_owns(token)) return;
       final preference=store.preference(dataPath==DataPath.mobile?
           'preferResolutionCellular':'preferResolution')?.toString()??'原画';
+      final remembered=choices.read(result.room);
       final level=_preferred(result.levels.values,preference);
-      if (s is VariantSource && level!=null && result.levels.keys.elementAt(level)!=result.currentLevel &&
+      final desired=remembered.level(result)??(level==null?result.currentLevel:result.levels.keys.elementAt(level));
+      final route=remembered.route(result)??result.currentRoute;
+      if(s is VariantSource && (desired!=result.currentLevel || route!=result.currentRoute) &&
           result.lines.every((l)=>l.lease==null)) {
-        final desired=result.levels.keys.elementAt(level);
         try {
           final updated=await (s as VariantSource).variant(result.room,level:desired,
-              route:result.currentRoute,codec:preferredCodec).timeout(const Duration(seconds:8));
-          if (updated.room.id==result.room.id) result=updated;
+              route:route,codec:preferredCodec).timeout(const Duration(seconds:8));
+          if(updated.room.id==result.room.id) result=updated;
         } catch (_) {
-          // A discontinued preferred tier should not discard a working default.
+          // The advertised set may have changed. Keep the usable initial stream.
         }
       }
       if (!_owns(token)) return;
       room = result.room;
       info = result;
       await freed;
-      if (_owns(token)) await choose(_initial(result,quality:preference));
+      if (_owns(token)) {
+        final wanted=remembered.label(result)??preference;
+        await choose(remembered.select(result,_initial(result,quality:wanted)));
+      }
     } catch (e) {
       _fail(token, e);
     }

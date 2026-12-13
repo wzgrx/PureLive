@@ -298,7 +298,9 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
       final encoding=uri==other || RegExp(r'_\d+h\.(flv|m3u8)$').hasMatch(path)?'hevc':
         RegExp(r'_\d+\.(flv|m3u8)$').hasMatch(path)?'avc':'';
       return Line(uri,quality:levels[selected]??(selected=='0'?'原画':'自动'),codec:encoding,
-          label:routes[current]??current,headers:{..._headers(canonical),'Accept':'*/*'});
+          label:routes[current]??current,qualityId:selected,routeId:current,
+          formatId:path.endsWith('.flv')?'flv':path.endsWith('.m3u8')?'hls':null,
+          headers:{..._headers(canonical),'Accept':'*/*'});
     }
     final available=addresses.map(line).toList();
     if (codec=='h265') available.sort((a,b)=>(a.codec=='hevc'?0:1).compareTo(b.codec=='hevc'?0:1));

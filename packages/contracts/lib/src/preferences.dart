@@ -122,6 +122,22 @@ final class PortablePreferences {
           if (parsed.isEmpty && value.isNotEmpty) continue;
           value = parsed.join(',');
         }
+        if(key=='roomPlaybackPreferences' && value is Map) {
+          final token=RegExp(r'^[0-9a-f]{64}$');
+          final items=<String,Object?>{};
+          for(final row in value.entries.take(10000)) {
+            final id=row.key;
+            final saved=row.value;
+            if(id is! String || !token.hasMatch(id) || saved is! Map) continue;
+            final fields=<String,Object?>{};
+            for(final field in const ['quality','line']) {
+              final v=saved[field];
+              if(v is String && token.hasMatch(v)) fields[field]=v;
+            }
+            if(fields.isNotEmpty) items[id]=fields;
+          }
+          value=items;
+        }
         final normalized = rule.read(value);
         if (normalized == null || !_allowed(normalized)) continue;
         if (key == 'preferPlatform' && (normalized is! String ||

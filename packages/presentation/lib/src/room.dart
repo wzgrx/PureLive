@@ -16,7 +16,8 @@ class _Playing extends State<_RoomScreen> {
   void Function()? _detachSize;
   int _videoW = 0, _videoH = 0;
   double? _chatShare;
-  bool _collapsed=false;
+  late bool _collapsed=widget.s.library.preference('livePlayChatCollapsed')==true;
+  bool _firstLayout=true;
   bool _wasWide=false;
   void _watchGeometry(Decoder? current) {
     if (identical(current,_observedPlayer)) return;
@@ -716,6 +717,7 @@ class _Playing extends State<_RoomScreen> {
   void initState() {
     super.initState();
     mirror = widget.s.library.preference('mirror') == true;
+    fit=_savedFit(widget.s.library);
     if (widget.s.televisionLayout) {
       font =
           double.tryParse(
@@ -1025,93 +1027,7 @@ class _Playing extends State<_RoomScreen> {
         return;
       case RoomAction.quality:
       case RoomAction.lines:
-        final info = session.info;
-        if (info == null) return;
-        final quality = action == RoomAction.quality;
-        final detailed = widget.s.library.preference('detailedLines') == true;
-        final variants = quality ? info.levels : info.routes;
-        final selected = quality ? info.currentLevel : info.currentRoute;
-        final local = <String, int>{};
-        if (variants.isEmpty) {
-          for (var i = 0; i < info.lines.length; i++) {
-            if (quality) {
-              final line=info.lines[i];
-              final priority=session.preferredCodec;
-              final old=local[line.quality];
-              if(old==null || normalizedCodec(line.codec)==priority &&
-                  normalizedCodec(info.lines[old].codec)!=priority) local[line.quality]=i;
-            } else {
-              local['线路 ' + (i + 1).toString()] = i;
-            }
-          }
-        }
-        final options = variants.isNotEmpty
-            ? variants.keys.toList()
-            : local.keys.toList();
-        bool current(String key) => variants.isNotEmpty
-            ? key == selected
-            : quality
-            ? info.lines[session.selected].quality == key
-            : local[key] == session.selected;
-        final selectedKey = await showModalBottomSheet<String>(
-          context: context,
-          useSafeArea: true,
-          showDragHandle: true,
-          builder: (ctx) => ListView(
-            shrinkWrap: true,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text(
-                  quality ? '画质' : '播放线路',
-                  style: Theme.of(ctx).textTheme.titleMedium,
-                ),
-              ),
-              for (final (i, key) in options.indexed)
-                Builder(
-                  builder: (ctx) {
-                    final item = info.lines[local[key] ?? session.selected];
-                    final codec =
-                        videoCodecs[normalizedCodec(item.codec)] ?? item.codec;
-                    final details = variants.isNotEmpty
-                        ? (quality ? '' : variants[key]!)
-                        : [
-                            item.label,
-                            codec,
-                            if (codec.isEmpty && item.requestedCodec.isNotEmpty)
-                              '请求 '+(videoCodecs[item.requestedCodec]??item.requestedCodec),
-                          ].where((v) => v.isNotEmpty).join(' · ');
-                    return ListTile(
-                      autofocus:
-                          current(key) || (i == 0 && !options.any(current)),
-                      title: Text(
-                        quality
-                            ? variants[key] ?? key
-                            : '线路 ' + (i + 1).toString(),
-                      ),
-                      subtitle: !detailed || details.isEmpty
-                          ? null
-                          : Text(details),
-                      selected: current(key),
-                      trailing: current(key) ? const Icon(Icons.check) : null,
-                      onTap: () => Navigator.pop(ctx, key),
-                    );
-                  },
-                ),
-            ],
-          ),
-        );
-        if (!mounted || selectedKey == null || session.info != info) return;
-        if (current(selectedKey) && (session.stage == Stage.playing || session.stage == Stage.paused)) return;
-        if (variants.isEmpty) {
-          await session.choose(local[selectedKey]!);
-        } else {
-          final message = await session.changeVariant(
-            level: quality ? selectedKey : null,
-            route: quality ? null : selectedKey,
-          );
-          if (message != null && mounted) notice(context, message);
-        }
+        await _pickMedia(action==RoomAction.quality);
         return;
       case RoomAction.compose:
         await showModalBottomSheet<void>(
@@ -1552,27 +1468,15 @@ class _Playing extends State<_RoomScreen> {
                             return;
                           }
                         }
-                        if (mounted && ctx.mounted) update(() => mirror=v);
+                        if (mounted && ctx.mounted) {
+                          widget.s.library.setPreference('mirror',v);
+                          update(() => mirror=v);
+                        }
                       },
                     ),
-                    ListTile(
-                      title: const Text('画面比例'),
-                      trailing: DropdownButton<BoxFit>(
-                        value: fit,
-                        items: [
-                          for (final v in const {
-                            BoxFit.contain: '适应',
-                            BoxFit.cover: '裁剪',
-                            BoxFit.fill: '拉伸',
-                          }.entries)
-                            DropdownMenuItem(
-                              value: v.key,
-                              child: Text(v.value),
-                            ),
-                        ],
-                        onChanged: (v) => update(() => fit = v!),
-                      ),
-                    ),
+                    _fitControl(ctx,widget.s.library,widget.s.televisionLayout,(next) {
+                      if(mounted && ctx.mounted) update(()=>fit=next);
+                    }),
                   ],
                 ],
               );
@@ -1594,12 +1498,12 @@ class _Playing extends State<_RoomScreen> {
           session.info!.currentRoute,
         ) ??
         -1;
+    final quality=current?.quality??'画质';
+    final line='线路 '+(routeIndex<0?session.selected+1:routeIndex+1).toString();
     final buttons=LiveControlBar(
+      mergedPicker:_splitPickers?null:_mergedStream(quality,line,onVideo:true),
       showPickers:cinema || _pickInVideo,
-      quality: current?.quality ?? '画质',
-      line:
-          '线路 ' +
-          (routeIndex < 0 ? session.selected + 1 : routeIndex + 1).toString(),
+      quality:quality,line:line,
       paused: session.stage == Stage.paused,
       full: cinema,
       showChat: chat,
@@ -1877,7 +1781,7 @@ class _Playing extends State<_RoomScreen> {
                 child: _TimelineControls(
                   key: timeline,
                   decoder: player as Timeline,
-                  showPickers:cinema || _pickInVideo,
+                  showPickers:cinema || _pickInVideo,splitPickers:_splitPickers,
                   id:room.timeshift == null ? room.id : RoomId('iptv',room.id.value + '@' +
                       room.timeshift!.start.millisecondsSinceEpoch.toString()),
                   library: widget.s.library,
@@ -1942,6 +1846,19 @@ class _Playing extends State<_RoomScreen> {
   void bindChat() {
     if (!mounted || session.stage != Stage.playing) return;
     _watchGeometry(session.active);
+    if(_firstLayout) {
+      _firstLayout=false;
+      if(!seekable && !widget.s.televisionLayout && !full &&
+          widget.s.library.preference('enableFullScreenDefault')==true) {
+        final initial=room.id;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if(mounted && !leaving && !locked && !floating && !full && !systemFull &&
+              room.id==initial && session.stage==Stage.playing && ModalRoute.of(context)?.isCurrent==true) {
+            _setFull(true);
+          }
+        });
+      }
+    }
     _attachEpisodes();
     if (_appliedSound!=session.active) {
       _appliedSound=session.active;

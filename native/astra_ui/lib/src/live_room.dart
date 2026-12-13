@@ -533,9 +533,11 @@ class LiveControlBar extends StatelessWidget {
     required this.onAction,
     this.showChat = true,
     this.showPickers = true,
+    this.mergedPicker,
   });
   final String quality, line;
   final bool paused, full, showChat,showPickers;
+  final Widget? mergedPicker;
   final ValueChanged<RoomAction> onAction;
   Widget control(IconData icon, RoomAction action, String hint) =>
       SizedBox.square(
@@ -580,7 +582,7 @@ class LiveControlBar extends StatelessWidget {
     if(width<240) {
       return SingleChildScrollView(scrollDirection:Axis.horizontal,child:SizedBox(width:240,
         child:LiveControlBar(quality:quality,line:line,paused:paused,full:full,
-            onAction:onAction,showChat:showChat,showPickers:showPickers)));
+            onAction:onAction,showChat:showChat,showPickers:showPickers,mergedPicker:mergedPicker)));
     }
     final pick=showPickers || full;
     final quick=full && width>=650;
@@ -604,9 +606,11 @@ class LiveControlBar extends StatelessWidget {
         if(pick) Expanded(flex:2,child:Align(alignment:Alignment.centerRight,
           child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:264),
             child:Padding(padding:const EdgeInsets.only(left:4),child:Row(children:[
-              picker('画质',short,RoomAction.quality,Icons.hd_outlined),
-              const SizedBox(width:5),
-              picker('线路',line,RoomAction.lines,Icons.route_outlined),
+              if(mergedPicker!=null) Expanded(child:mergedPicker!) else ...[
+                picker('画质',short,RoomAction.quality,Icons.hd_outlined),
+                const SizedBox(width:5),
+                picker('线路',line,RoomAction.lines,Icons.route_outlined),
+              ],
             ])),
           ),
         )) else const Spacer(),

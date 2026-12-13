@@ -9,6 +9,7 @@ class _TimelineControls extends StatefulWidget {
     required this.paused,
     required this.full,
     required this.showPickers,
+    required this.splitPickers,
     required this.onDrag,
     required this.returnToPicture,
     required this.resumed,
@@ -22,7 +23,7 @@ class _TimelineControls extends StatefulWidget {
   final VoidCallback returnToPicture,resumed;
   final RoomId id;
   final Library library;
-  final bool paused, full,showPickers;
+  final bool paused, full,showPickers,splitPickers;
   final ValueChanged<bool> onDrag;
   final ValueChanged<RoomAction> onAction;
   @override
@@ -378,7 +379,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
                   final replay = widget.id.source == 'replay';
                   final width = 2 * 48 + (widget.episodes != null ? 48 : 0) + 70 * scale;
                   final hd = replay && widget.showPickers;
-                  final split = hd && box.maxWidth>=width+96;
+                  final split = hd && widget.splitPickers && box.maxWidth>=width+96;
                   final skip = box.maxWidth >= width + (split?96:hd?48:0) + 96;
                   return Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[
                     IconButton(focusNode:_primary,tooltip:widget.paused ? '播放' : '暂停',

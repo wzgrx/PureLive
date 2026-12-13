@@ -181,6 +181,10 @@ final class Bilibili implements StatusSource, AreaSource, VariantSource, Preferr
               quality: names[text(codec['current_qn'])] ?? '自动',
               codec: text(codec['codec_name']),
               label: text(format['format_name']),
+              qualityId:text(codec['current_qn']),
+              routeId:[uri.host,text(stream['protocol_name']),text(format['format_name']),
+                  text(codec['codec_name'])].join('|'),
+              formatId:text(format['format_name'])=='flv'?'flv':'hls',
               headers: _headers,
             );
           }

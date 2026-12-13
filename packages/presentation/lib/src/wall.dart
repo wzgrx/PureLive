@@ -608,7 +608,9 @@ class _WallState extends State<_Wall> {
                         onChanged: (v) {
                           if (v != null) {
                             Navigator.pop(ctx);
-                            session.choose(v);
+                            unawaited(session.selectLine(v,quality:false).then((message) {
+                              if(mounted && message!=null) notice(context,message);
+                            }));
                           }
                         },
                       ),
@@ -777,7 +779,8 @@ class _WallState extends State<_Wall> {
         fit: StackFit.expand,
         children: [
           if (device != null)
-            s.display(device, (_crop[id] ?? fill) ? BoxFit.cover : BoxFit.contain),
+            s.display(device,(_crop[id]??fill)?BoxFit.cover:
+                _crop[id]==false?BoxFit.contain:_savedFit(store)),
           if (_chat[id] case final comments?)
             ClipRect(child:_FlightCanvas(
               key:ValueKey(comments),input:comments.input.stream,covers:s.covers,family:s.activeFont(true),

@@ -334,6 +334,8 @@ class _TvSettingsState extends State<_TvSettings> {
         return [
           toggle('hardware', '优先硬件解码', true, top: true),
           _TvRow('播放信息显示',()=>_hudOptions(context,s)),
+          ..._playbackMemory(context,store,true,changed),
+          _fitControl(context,store,true,(_)=>changed()),
           toggle('globalVolumeMute','进房静音',false),
           _TvRow('全局音量增益',() async {
             const steps=[0,3,6,9,12];

@@ -231,6 +231,9 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
         final named=uri.queryParameters['codec'];
         lines.putIfAbsent(uri,()=>Line(uri,
           headers:headers,quality:tiers[chosen]??'自动',label:format+' · '+cdn,
+          qualityId:chosen,formatId:format,
+          routeId:cdn.isEmpty?null:[cdn,format,'web',
+            named=='265'?'hevc':named=='264'?'avc':'unknown'].join('|'),
           codec:format=='hls' || named=='264'?'avc':'',
           requestedCodec:named=='265'?'h265':named=='264'?'h264':''));
       }

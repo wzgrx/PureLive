@@ -185,6 +185,8 @@ abstract class _DirectorySite implements Source, StatusSource {
     Object? raw, {
     String label = '',
     String name = '自动',
+    String? qualityId,
+    String? routeId,
     String codec = '',
     bool audio = false,
   }) {
@@ -204,6 +206,9 @@ abstract class _DirectorySite implements Source, StatusSource {
         codec: codec,
         label: label,
         quality: name.isEmpty ? '自动' : name,
+        qualityId:qualityId,
+        routeId:routeId,
+        formatId:const {'flv','hls'}.contains(label)?label:null,
         audioOnly: audio,
       ),
     );
@@ -619,6 +624,7 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
             lines,
             row[protocol],
             name: name,
+            qualityId:key,routeId:protocol,
             label: protocol,
             codec: field.endsWith('265') ? 'hevc' :
                 _str(_streamObject(row['sdk_params'])['VCodec']),
@@ -629,7 +635,7 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
     if (lines.isEmpty) {
       final flv = _map(stream['flv_pull_url']);
       for (final e in flv.entries) {
-        add(lines, e.value, name: e.key, label: 'flv');
+        add(lines, e.value, name: e.key,qualityId:e.key,routeId:'flv',label:'flv');
       }
       add(lines, stream['hls_pull_url'], label: 'hls');
     }

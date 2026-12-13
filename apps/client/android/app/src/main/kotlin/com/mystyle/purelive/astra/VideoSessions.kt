@@ -351,7 +351,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
             if (ended || !direct) return null
             plane?.let { player.clearVideoSurfaceView(it.surface) }
             plane = next
-            next.display(aspect,fitMode)
+            next.display(aspect,fitMode,height)
             player.setVideoSurfaceView(next.surface)
             timer.removeCallbacks(surfaceTimeout)
             if (!first) timer.postDelayed(surfaceTimeout,4500L)
@@ -416,9 +416,9 @@ internal class VideoSessions(private val context: Context, private val engine: F
         }
 
         fun fit(mode: String) {
-            if (mode !in setOf("cover","fill","contain")) return
+            if (mode !in setOf("cover","fill","contain","scaleDown","fitWidth","fitHeight")) return
             fitMode = mode
-            plane?.display(aspect,mode)
+            plane?.display(aspect,mode,height)
         }
 
         fun useTexture() {
@@ -479,7 +479,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
             aspect = (width.toDouble() * size.pixelWidthHeightRatio / height).let {
                 if (it.isFinite() && it > 0) it else width.toDouble()/height
             }
-            if (direct) plane?.display(aspect,fitMode) else texture.setSize(width,height)
+            if (direct) plane?.display(aspect,fitMode,height) else texture.setSize(width,height)
             emit("resize")
             if (first) emit("rendered")
         }

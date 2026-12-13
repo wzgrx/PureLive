@@ -578,6 +578,22 @@ extension Transfer on RoomStore {
         _save('history', room, keep: true);
       }
       for (final entry in plan.settings.entries) {
+        if(const {'roomPlaybackPreferences','roomVolumes','roomVolumeGains'}.contains(entry.key) &&
+            entry.value is Json) {
+          final old=preference(entry.key);
+          if(old!=null && old is! Json) continue;
+          final merged=<String,Object?>{if(old is Json) ...old};
+          for(final pair in (entry.value as Json).entries) {
+            final current=merged[pair.key];
+            if(current is Json && pair.value is Json && entry.key=='roomPlaybackPreferences') {
+              merged[pair.key]={...(pair.value as Json),...current};
+            } else if(!merged.containsKey(pair.key) && merged.length<10000) {
+              merged[pair.key]=pair.value;
+            }
+          }
+          setPreference(entry.key,merged);
+          continue;
+        }
         if (entry.key == 'markedChatUsers' && entry.value is List) {
           final old = preference(entry.key);
           final combined = [...(old is List ? old : const []),...(entry.value as List)];

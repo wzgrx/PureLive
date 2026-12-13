@@ -159,7 +159,7 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
   }
 }
 
-final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, FollowNotes, FollowWriter {
+final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, FollowNotes, FollowWriter, PreferenceBatch {
   @override
   RoomNotes loadFollowNotes() {
     final notes = <String,String>{};
@@ -347,6 +347,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     'INSERT OR REPLACE INTO preferences VALUES(?,?)',
     [key, jsonEncode(value)],
   );
+  @override
   void setPreferences(Map<String,Object?> values) => _write(() {
     for (final entry in values.entries) {
       setPreference(entry.key,entry.value);
