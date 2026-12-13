@@ -10,12 +10,12 @@ ViewingSelection _arrangeWall(ViewingSelection old,_WallEdit result) {
 }
 
 extension _WallLayoutTools on _WallState {
-  Future<void> _editPlan() async {
+  Future<void> _editPlan({bool overlay=false}) async {
     if(!mounted || ModalRoute.of(context)?.isCurrent!=true) return;
     hide?.cancel();
     final before=selection;
     final result=await _roomSheet<_WallEdit>(context,
-      _WallEditor(this,before),width:486,label:'取消布局调整');
+      _WallEditor(this,before,overlay:overlay),width:486,label:'取消布局调整');
     if(!mounted) return;
     if(result!=null) {
       if(!identical(before,selection)) {
@@ -38,7 +38,8 @@ extension _WallLayoutTools on _WallState {
 }
 
 class _WallEditor extends StatefulWidget {
-  const _WallEditor(this.owner,this.original);
+  const _WallEditor(this.owner,this.original,{this.overlay=false});
+  final bool overlay;
   final _WallState owner;
   final ViewingSelection original;
   @override
@@ -52,7 +53,7 @@ class _WallEditorState extends State<_WallEditor> {
   late final plan=WallPlan.read(widget.owner._plan.encode())
       ..count=widget.owner._plan.count.clamp(1,auxLimit)
       ..railCount=widget.owner._plan.railCount.clamp(2,limit);
-  late MatrixLayout layout=widget.original.layout;
+  late MatrixLayout layout=widget.overlay?MatrixLayout.overlay:widget.original.layout;
   int main=0,window=1;
   bool personal=false;
   static const presets={'rail':'右侧纵排','singleCorner':'单角悬浮','fourCorners':'四角铺开',

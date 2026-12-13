@@ -4767,5 +4767,127 @@
         "Color _tvActiveColor("
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.tv.multi",
+      "ui.tv.multi-full",
+      "ui.tv.multi-help"
+    ],
+    "note": "电视侧栏和按格导航，进入全屏后隐藏侧栏并定时隐藏焦点。遥控器和真机多路解码待验。",
+    "links": [
+      [
+        "电视布局和全屏退出",
+        "packages/presentation/lib/src/tv_wall.dart",
+        "Widget _tvFrame("
+      ],
+      [
+        "叠加与分栏焦点",
+        "native/astra_ui/lib/src/multiview.dart",
+        "KeyEventResult _navigate("
+      ],
+      [
+        "操作提示",
+        "packages/presentation/lib/src/tv_wall.dart",
+        "Future<void> _tvHelp("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.multi-actions",
+      "ui.tv.multi-confirm",
+      "ui.tv.multi-options"
+    ],
+    "note": "分格操作、换台确认、链接、比例、音量和弹幕。重复房间改为定位到原画面，待验证。",
+    "links": [
+      [
+        "当前格操作",
+        "packages/presentation/lib/src/tv_wall.dart",
+        "Future<_WallCommand?> _tvMenu("
+      ],
+      [
+        "换台确认与房间校验",
+        "packages/presentation/lib/src/tv_wall.dart",
+        "Future<void> _tvActions("
+      ],
+      [
+        "单格设置",
+        "packages/presentation/lib/src/tv_wall.dart",
+        "Future<void> _tvOptions("
+      ],
+      [
+        "搜索与手机输入",
+        "packages/presentation/lib/src/wall_switch.dart",
+        "class _WallChooserState extends"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.multi-line",
+      "ui.tv.multi-quality"
+    ],
+    "note": "按来源选档和选线，允许清除记忆，异步回调校验当前房间与线路快照。待验证。",
+    "links": [
+      [
+        "房间与格子绑定",
+        "packages/presentation/lib/src/wall.dart",
+        "Future<void> _slotPlayback("
+      ],
+      [
+        "画质与线路共享选择器",
+        "packages/presentation/lib/src/room_quality.dart",
+        "Future<void> _choosePlayback("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.multi-record"
+    ],
+    "note": "录制跟随房间，操作前核对当前任务。排队、换台和停止保存待验。",
+    "links": [
+      [
+        "电视录制确认",
+        "packages/presentation/lib/src/tv_wall.dart",
+        "Future<void> _tvRecord("
+      ],
+      [
+        "房间录制选项",
+        "packages/presentation/lib/src/record.dart",
+        "Future<void> _taskOptions("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.multi-layout",
+      "ui.tv.multi-overlay",
+      "ui.tv.multi-danmaku"
+    ],
+    "note": "按设备容量提供布局，逐格轮播来源和顺序分开设置，遥控器与低内存机待验。",
+    "links": [
+      [
+        "布局入口",
+        "packages/presentation/lib/src/tv_wall.dart",
+        "Future<void> _tvLayout("
+      ],
+      [
+        "叠加预览",
+        "packages/presentation/lib/src/wall_editor.dart",
+        "List<Widget> _overlays()"
+      ],
+      [
+        "逐格弹幕",
+        "packages/presentation/lib/src/wall.dart",
+        "Future<void> _commentScope("
+      ],
+      [
+        "分格轮播",
+        "packages/presentation/lib/src/wall_rotation.dart",
+        "Future<void> _editRotation("
+      ]
+    ]
   }
 ]

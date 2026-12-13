@@ -220,7 +220,7 @@
 220,https://github.com/wzgrx/PureLive/pull/220,合入,[A07.46] 增加“画质和线路固定在画面”设置,综合改动,0,0,0,0,2026-11-26T14:52:53Z,按 PR 547127656 默认关闭画面内选择器，非全屏外置，开启或全屏、信息栏完全折叠时移入画面，回放窄屏合并菜单。回放与长名称布局待验
 221,https://github.com/wzgrx/PureLive/issues/221,closed,[问题] bilibili 批量更新功能没有起效,批量状态,1,0,0,0,2026-11-26T08:30:53Z,UID 从列表、进房与旧记录补查写回，23 个关注分批回归，真实样本 4/4
 222,https://github.com/wzgrx/PureLive/issues/222,closed,[需求] bilibili 优先使用 keyframe 视频关键帧 字段 作为封面,热门与分区,2,0,0,0,2026-12-02T19:16:58Z,哔哩哔哩目录、直播详情和批量状态优先取 keyframe，待核对各接口图片
-223,https://github.com/wzgrx/PureLive/issues/223,closed,[需求] 假如有时间，请考虑在TV端软件，新增“多画面”功能,多画面,5,1,0,0,2026-12-03T08:09:58Z,电视多画面具备双格、四宫格、纵向及叠加，新增按选中格或全部的弹幕范围与逐格覆盖。弹幕切换独立于声音和录制。焦点、硬件负载和换格待验
+223,https://github.com/wzgrx/PureLive/issues/223,closed,[需求] 假如有时间，请考虑在TV端软件，新增“多画面”功能,多画面,5,1,0,0,2026-12-03T08:09:58Z,电视多画面入口、全屏、侧栏与按格遥控操作已接，真机解码与焦点待验
 224,https://github.com/wzgrx/PureLive/issues/224,closed,[需求] 斗鱼平台支持 批量更新,批量状态,2,0,0,0,2026-11-26T08:30:50Z,斗鱼批量接口缺少录播标记的记录保留待查，样本单间补查 4/4
 225,https://github.com/wzgrx/PureLive/issues/225,closed,[需求] 请考虑，在各端软件，新增“定时打开”功能,定时与换台,5,2,0,0,2026-12-03T09:45:10Z,WatchAgenda 前台计划，旧库和 JSON 导入多时刻计划暂停，时区、休眠和遥控器待验
 226,https://github.com/wzgrx/PureLive/issues/226,closed,[需求] 请考虑，在各端软件，创新性优化“房间列表”功能,定时与换台,11,5,0,0,2026-12-11T09:11:53Z,独立轮播列表、关注与历史批量导入，链接添加、分区与热门卡片加入，顺序与随机间隔待验
@@ -252,7 +252,7 @@
 252,https://github.com/wzgrx/PureLive/pull/252,合入,[Z01.5][Y01.48] Complete dependency upgrade and scoped file fixes for 5.7.1,综合改动,0,0,0,0,2026-11-26T08:36:28Z,main.dart、MainActivity.kt 为选中 URI 提供有界暂存，导入共用单句柄与关闭路径。当前 file_picker 13.6.1、android_file_picker 2.4.0，cross_file 仍为 0.3.5+5，旧 0.4 迁移和原生授权待验
 253,https://github.com/wzgrx/PureLive/issues/253,closed,[问题] 斗鱼允许h265编码时，原画没有h265的播放链接，其他清晰度有,编码与线路,1,0,0,0,2026-11-26T08:30:44Z,斗鱼按返回字段识别 player_1，文件名无编码后缀仍保留 HEVC。待原画实播
 254,https://github.com/wzgrx/PureLive/issues/254,closed,[问题] 斗鱼没有 蓝光8M 清晰度，网页版有,编码与线路,1,0,0,0,2026-11-27T11:34:44Z,保留服务端可用 multirates 及实际选中值，未下发的档位不补造。待同账号同场对照
-255,https://github.com/wzgrx/PureLive/issues/255,closed,[问题] 多画面页，android平板模式，点击搜索，输入法的弹窗立刻退出,手机与平板导航,1,0,0,0,2026-11-26T08:30:19Z,MultiRoomPanel 用稳定 Flex/SizedBox 与固定 FocusNode 保持搜索，IME 下优先输入。平板软键盘及旋转待验
+255,https://github.com/wzgrx/PureLive/issues/255,closed,[问题] 多画面页，android平板模式，点击搜索，输入法的弹窗立刻退出,手机与平板导航,1,0,0,0,2026-11-26T08:30:19Z,保留稳定搜索框与焦点，横屏选台仅由外层面板避让键盘。平板输入法与旋转待验
 256,https://github.com/wzgrx/PureLive/issues/256,closed,[需求] twitch 增加批量更新功能,批量状态,1,0,0,0,2026-11-30T20:24:34Z,Twitch 按 20 个账号批量查询，重复、缺项或错误不写成离线，保留旧资料并回退单查；未联网验收
 257,https://github.com/wzgrx/PureLive/issues/257,closed,[需求] 斗鱼批量更新接口失效，更换接口,批量状态,1,0,0,0,2026-11-26T08:30:47Z,已使用 hoverRoomInfo，状态不明逐间补查，未执行远程关注
 258,https://github.com/wzgrx/PureLive/pull/258,合入,[Y01.48] Sync 5.7.1 stable feeds and verified delivery records,版本发布与文档,0,0,0,0,2026-11-26T08:36:23Z,历史资料
@@ -267,7 +267,7 @@
 267,https://github.com/wzgrx/PureLive/pull/267,合入,[V02.94] Restore Linux audio output after the native-kernel upgrade,Linux 媒体,0,0,0,0,2026-11-26T15:04:25Z,MpvDecoder 在 Linux 的 auto 与空值不设置 ao，手动支持 pulse、pipewire、alsa、jack 和 null；待真实 PCM 输出验收
 268,https://github.com/wzgrx/PureLive/pull/268,合入,[Y01.50] Release 5.7.3 with the verified Linux audio fix,综合改动,0,0,0,0,2026-11-26T16:11:22Z,跟随 #266、#267。playback_output.dart 默认不指定 ao，astra_media.dart 按显式音频驱动设置。Linux 入口、声卡与实际 PCM 待新分支集中验证
 269,https://github.com/wzgrx/PureLive/pull/269,合入,[Y01.50] Sync 5.7.3 audio-fix stable feeds and delivery records,版本发布与文档,0,0,0,0,2026-11-26T16:11:24Z,历史资料
-270,https://github.com/wzgrx/PureLive/issues/270,closed,[需求] 关于“多画面”功能在多端软件里的初测情况和建议,多画面,12,4,0,0,2026-12-11T01:50:04Z,部分布局、来源、音量和偏好已实现，更多排序与组合待验
+270,https://github.com/wzgrx/PureLive/issues/270,closed,[需求] 关于“多画面”功能在多端软件里的初测情况和建议,多画面,12,4,0,0,2026-12-11T01:50:04Z,电视分格弹幕、画质线路、比例与布局共用播放器和编辑器。首次进入其他页面后再进多画面及真机播放待验
 271,https://github.com/wzgrx/PureLive/issues/271,closed,[问题] 关了启动页，有时出现无法读取站点Cookie,认证与站点身份,1,0,0,0,2026-11-30T20:23:56Z,按平台延迟解密，失败不清除存储，支持单站重试及等待写入；冷启动待验
 272,https://github.com/wzgrx/PureLive/pull/272,合入,Feat(douyin)douyin 增加从网页解析h265编码的视频,编码与线路,1,0,1,0,2026-11-30T23:48:16Z,用户明确偏好 H.265 时补读当前抖音房间公开页面，匹配场次后追加可用 HEVC；默认路径不增加请求。复杂 Flight 行和网站改版待实播
 273,https://github.com/wzgrx/PureLive/pull/273,合入,Feat(soop) soop 支持 emoji 解析,弹幕表现,1,0,1,0,2026-11-30T23:48:16Z,签名表情从进房和录制分离，异步加载、短超时降级，待验证
@@ -349,7 +349,7 @@
 349,https://github.com/wzgrx/PureLive/issues/349,closed,[需求] 请考虑，在直播间界面，新增“音量百分比”、.“超额增大音量”、“开/关音量”等控件。,播放与小窗,1,0,0,0,2026-12-11T09:46:52Z,播放设置有百分比输入、静音、增益，Android 真机输出待核对
 350,https://github.com/wzgrx/PureLive/issues/350,closed,[需求] 汇总建议：在各处已有功能界面，引入“统计功能”。,关注与资料,1,0,0,0,2026-12-11T09:46:56Z,目录加载数量和回放条数，房间会话去重消息、按类型、倒计时、时间范围与关键词统计，待集中验收
 351,https://github.com/wzgrx/PureLive/issues/351,closed,[需求] 请问能否加个倒计时弹窗,定时与换台,1,0,0,0,2026-12-11T09:46:59Z,sleep.dart 结束前 30 秒倒计时，可取消和延长，保留独立录制，缓冲和后台恢复待验
-352,https://github.com/wzgrx/PureLive/issues/352,closed,[需求] 请考虑，在“多画面”功能里，引入“轮播功能”、“自动换台功能”。,多画面,4,3,0,0,2026-12-11T21:01:46Z,Wall 轮播分格选择，AutoAdvance 按可见房间监听断流，轮播格独占调度；真实断流换台待验
+352,https://github.com/wzgrx/PureLive/issues/352,closed,[需求] 请考虑，在“多画面”功能里，引入“轮播功能”、“自动换台功能”。,多画面,4,3,0,0,2026-12-11T21:01:46Z,多画面总开关、逐格来源与顺序、暂停保护和故障换台隔离。多路断流、重复房间与焦点待验
 353,https://github.com/wzgrx/PureLive/issues/353,open,[公告] PureLive v6.0 维护与反馈规范：仅受理 6.0 最新版（带版本号与日志）Bug；新功能请提交 AI 完整 PR,维护记录,0,0,0,0,2026-12-11T09:48:59Z,历史资料
 355,https://github.com/wzgrx/PureLive/issues/355,open,[问题] 当网络卡顿之后，飞行弹幕有些重合，之前版本没有,弹幕表现,0,0,0,0,2026-12-11T12:34:51Z,lanes.dart 以实测宽度和相邻尾部避让。flight.dart 保留帧间余量，暂停与断流恢复限位移，固定行与绘制、命中共用当前可用行数。K90 卡顿突发流复现和复验仍待完成
 356,https://github.com/wzgrx/PureLive/issues/356,open,[问题] 设置背景图片后，飞行弹幕卡顿; 跳转页面出现镂空现象,壁纸与过渡,0,0,0,0,2026-12-11T12:43:43Z,background_store.dart 限量静态图，播放页独立绘制和不透明底，后台或前台视频优先释放壁纸解码器。display_rate.dart 恢复请求和去重，K90 过渡帧及帧时待验

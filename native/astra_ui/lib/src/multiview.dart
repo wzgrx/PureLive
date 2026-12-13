@@ -1,4 +1,5 @@
 import 'words.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'dart:math' as math;
 part 'wall_plan.dart';
@@ -143,6 +144,9 @@ class MultiRoomPanel extends StatefulWidget {
     this.record,
     this.vertical = false,
     this.television = false,
+    this.televisionFrame,
+    this.focusRevision=0,
+    this.onTools,
     this.corner = Alignment.topLeft,
     this.autoHide = false,
     this.onFocused,
@@ -153,6 +157,9 @@ class MultiRoomPanel extends StatefulWidget {
     this.projecting = false,
   });
   final bool television,autoHide,projecting;
+  final Widget Function(Widget)? televisionFrame;
+  final int focusRevision;
+  final VoidCallback? onTools;
   final WallPlan? plan;
   final VoidCallback? onPlan;
   final Widget? record;
@@ -197,6 +204,16 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
   void didUpdateWidget(MultiRoomPanel old) {
     super.didUpdateWidget(old);
     if(!identical(old.catalogue,widget.catalogue)) catalogue=_indexChannels();
+    if(widget.television && (widget.focusRevision!=old.focusRevision ||
+        v.full!=old.value.full || v.layout!=old.value.layout || v.count!=old.value.count ||
+        old.immersive && !widget.immersive)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if(mounted && !widget.immersive && ModalRoute.of(context)?.isCurrent==true) {
+          tiles[v.active].requestFocus();
+        }
+      });
+      return;
+    }
     final before=hot;
     if(before!=null && before>=v.count) {
       hot=null;
@@ -481,7 +498,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
         },
         onTap:() {
           if (widget.immersive) return;
-          if (widget.television && id != null && v.active == i && widget.onSlotMenu != null) {
+          if (widget.television && widget.onSlotMenu != null) {
             widget.onSlotMenu!(i);
           } else {
             widget.onChange(v.select(i));
@@ -588,6 +605,39 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             ])))))));
   }
 
+  // Stacked video rectangles overlap. Spatial traversal alone cannot reach
+  // every auxiliary pane, especially when one is centered on the main pane.
+  KeyEventResult _navigate(FocusNode _,KeyEvent event) {
+    if(widget.immersive || event is KeyUpEvent) return KeyEventResult.ignored;
+    final index=tiles.indexWhere((tile)=>tile.hasFocus);
+    if(index<0 || index>=v.count) return KeyEventResult.ignored;
+    final key=event.logicalKey;
+    final dx=key==LogicalKeyboardKey.arrowRight?1:key==LogicalKeyboardKey.arrowLeft?-1:0;
+    final dy=key==LogicalKeyboardKey.arrowDown?1:key==LogicalKeyboardKey.arrowUp?-1:0;
+    if(dx==0 && dy==0) return KeyEventResult.ignored;
+    final stacked=v.layout==MatrixLayout.vertical || v.layout==MatrixLayout.stacked;
+    final split=v.layout==MatrixLayout.focus || v.layout==MatrixLayout.overlay;
+    final cols=stacked || v.count==1?1:2;
+    var next=index;
+    if(split) {
+      if(dx<0) next=0;
+      if(dx>0) next=index==0?1:v.count;
+      if(dy!=0) next=index+dy;
+    } else if(dy!=0) {
+      next=index+dy*cols;
+    } else if(dx>0) {
+      next=index%cols==cols-1?v.count:index+1;
+    } else if(index%cols>0) {
+      next=index-1;
+    }
+    if(next>=0 && next<v.count && next!=index) {
+      tiles[next].requestFocus();
+    } else if(dx>0 && !v.full) {
+      widget.onTools?.call();
+    }
+    return KeyEventResult.handled;
+  }
+
   Widget wall(bool portrait) => Material(
     color: Colors.black,
     child: LayoutBuilder(
@@ -663,6 +713,10 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     child:SafeArea(child:LayoutBuilder(builder:(_,c) {
       // The picker stays under the same Flex and SizedBox on both axes.
       // Never replace EditableText when IME insets reduce available height.
+      if(widget.television && widget.televisionFrame!=null) {
+        return widget.televisionFrame!(Focus(skipTraversal:true,canRequestFocus:false,
+            onKeyEvent:_navigate,child:wall(false)));
+      }
       final portrait = c.maxWidth < 600;
       if (v.full) {
         final pad = widget.autoHide ? 8.0 : 0.0;

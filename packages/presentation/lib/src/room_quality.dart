@@ -31,12 +31,13 @@ typedef _VideoItem=({String name,String details,bool current});
 /// Freeze the menu at open time. Auto recovery may change the number and
 /// order of lines while a dialog is visible.
 class _VideoPicker extends StatelessWidget {
-  const _VideoPicker(this.options,{required this.tv,required this.quality,required this.reset});
+  const _VideoPicker(this.options,{this.prefix='',required this.tv,required this.quality,required this.reset});
+  final String prefix;
   final List<_VideoItem> options;
   final bool tv,quality,reset;
   @override
   Widget build(BuildContext context) {
-    final title=quality?'画质':'播放线路';
+    final title=prefix+(quality?'画质':'播放线路');
     final restore=quality?'恢复默认画质':'恢复自动选线';
     final colors=Theme.of(context).colorScheme;
     final index=options.indexWhere((item)=>item.current);
@@ -58,7 +59,7 @@ class _VideoPicker extends StatelessWidget {
       child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(12,10,12,16),
         child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Padding(padding:const EdgeInsets.only(left:12),child:Row(children:[
-            Expanded(child:Text(title,style:Theme.of(context).textTheme.titleMedium
+            Expanded(child:Text(title,maxLines:2,overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.titleMedium
                 ?.copyWith(color:tv?_tvInk:null))),
             IconButton(tooltip:'关闭',color:tv?_tvInk:null,onPressed:()=>Navigator.pop(context),
                 icon:const Icon(Icons.close)),
@@ -74,76 +75,12 @@ class _VideoPicker extends StatelessWidget {
 
 extension _RoomPicker on _Playing {
   Future<void> _pickMedia(bool quality) async {
-    final info=session.info;
-    if(info==null || !mounted || leaving || _choosing) return;
-    final selected=session.selected;
-    if(selected<0 || selected>=info.lines.length) return;
-    final variants=quality?info.levels:info.routes;
-    final active=quality?info.currentLevel:info.currentRoute;
-    final detailed=widget.s.library.preference('detailedLines')==true;
-    final local=<String,int>{};
-    if(variants.isEmpty) {
-      final codec=session.preferredCodec;
-      for(final (i,line) in info.lines.indexed) {
-        if(!quality) {local[i.toString()]=i;continue;}
-        final prior=local[line.quality];
-        if(prior==null || i==selected || prior!=selected &&
-            normalizedCodec(line.codec)==codec && normalizedCodec(info.lines[prior].codec)!=codec) {
-          local[line.quality]=i;
-        }
-      }
-    }
-    final keys=variants.isEmpty?local.keys.toList():variants.keys.toList();
-    final items=<_VideoItem>[];
-    for(final (i,key) in keys.indexed) {
-      final item=info.lines[local[key]??selected];
-      final codec=videoCodecs[normalizedCodec(item.codec)]??item.codec;
-      final label=variants[key];
-      final details=variants.isEmpty?[
-        if(!quality && item.quality.isNotEmpty) item.quality,
-        if(item.label.isNotEmpty) item.label,
-        if(codec.isNotEmpty) codec,
-        if(codec.isEmpty && item.requestedCodec.isNotEmpty)
-          '请求 '+(videoCodecs[item.requestedCodec]??item.requestedCodec),
-      ].join(' · '):quality?'':label??'';
-      items.add((name:quality?label??key:'线路 '+(i+1).toString(),
-          details:detailed?details:'',
-          current:variants.isNotEmpty?key==active:local[key]==selected));
-    }
+    if(!mounted || leaving || _choosing || session.info==null) return;
     _choosing=true;
     _hide?.cancel();
     try {
-      final pins=session.choices;
-      final field=quality?ChoiceField.quality:ChoiceField.line;
-      final choice= pins.read(info.room);
-      final reset=quality?choice.quality!=null:choice.line!=null;
-      final picked=await _roomSheet<int>(context,
-          _VideoPicker(items,quality:quality,tv:widget.s.televisionLayout,reset:reset),
-          videoEnd:_videoBottom(),label:quality?'关闭画质选择':'关闭线路选择');
-      if(!mounted || picked==null || session.info!=info || leaving) return;
-      if(picked==-1) {
-        pins.reset(info.room,field);
-        if(session.stage!=Stage.paused) {
-          await _retry();
-        } else {
-          notice(context,'已清除选择，下次进房生效');
-        }
-        return;
-      }
-      final key=keys[picked];
-      final same=variants.isNotEmpty?key==active && items[picked].current:
-          quality?key==info.lines[session.selected].quality:local[key]==session.selected;
-      String? warning;
-      if(same && (session.stage==Stage.playing || session.stage==Stage.paused)) {
-        warning=await session.selectLine(session.selected,quality:quality);
-      } else if(variants.isEmpty) {
-        warning=await session.selectLine(local[key]!,quality:quality);
-      } else {
-        warning=await session.changeVariant(level:quality?key:null,route:quality?null:key);
-      }
-      if(mounted && warning!=null) notice(context,warning);
-    } catch (_) {
-      if(mounted && !leaving) notice(context,'播放选择暂未保存，请重试');
+      await _choosePlayback(context,widget.s,session,quality:quality,
+          current:()=>mounted && !leaving,retry:_retry,videoEnd:_videoBottom());
     } finally {
       _choosing=false;
       if(mounted && !leaving && ModalRoute.of(context)?.isCurrent==true) {
@@ -152,5 +89,86 @@ extension _RoomPicker on _Playing {
         _advance.observe(session);
       }
     }
+  }
+}
+
+/// Shared by the single-room player and every wall slot. Check ownership
+/// again when a menu returns, including on reset and after network changes.
+Future<void> _choosePlayback(BuildContext context,Services s,WatchSession session,{
+  required bool quality,required bool Function() current,
+  required Future<void> Function() retry,double? videoEnd,String prefix='',
+}) async {
+  final info=session.info;
+  if(info==null || !current()) return;
+  final selected=session.selected;
+  if(selected<0 || selected>=info.lines.length) return;
+  final variants=quality?info.levels:info.routes;
+  final active=quality?info.currentLevel:info.currentRoute;
+  final detailed=s.library.preference('detailedLines')==true;
+  final local=<String,int>{};
+  if(variants.isEmpty) {
+    final codec=session.preferredCodec;
+    for(final (i,line) in info.lines.indexed) {
+      if(!quality) {local[i.toString()]=i;continue;}
+      final prior=local[line.quality];
+      if(prior==null || i==selected || prior!=selected &&
+          normalizedCodec(line.codec)==codec && normalizedCodec(info.lines[prior].codec)!=codec) {
+        local[line.quality]=i;
+      }
+    }
+  }
+  final keys=variants.isEmpty?local.keys.toList():variants.keys.toList();
+  final items=<_VideoItem>[];
+  for(final (i,key) in keys.indexed) {
+    final item=info.lines[local[key]??selected];
+    final codec=videoCodecs[normalizedCodec(item.codec)]??item.codec;
+    final label=variants[key];
+    final details=variants.isEmpty?[
+      if(!quality && item.quality.isNotEmpty) item.quality,
+      if(item.label.isNotEmpty) item.label,
+      if(codec.isNotEmpty) codec,
+      if(codec.isEmpty && item.requestedCodec.isNotEmpty)
+        '请求 '+(videoCodecs[item.requestedCodec]??item.requestedCodec),
+    ].join(' · '):quality?'':label??'';
+    items.add((name:quality?label??key:'线路 '+(i+1).toString(),
+        details:detailed?details:'',
+        current:variants.isNotEmpty?key==active:local[key]==selected));
+  }
+  try {
+    final pins=session.choices;
+    final field=quality?ChoiceField.quality:ChoiceField.line;
+    final choice= pins.read(info.room);
+    final reset=quality?choice.quality!=null:choice.line!=null;
+    final picked=await _roomSheet<int>(context,
+        _VideoPicker(items,quality:quality,tv:s.televisionLayout,prefix:prefix,reset:reset),
+        videoEnd:videoEnd,label:quality?'关闭画质选择':'关闭线路选择');
+    if(!context.mounted || !current() || picked==null) return;
+    if(!identical(session.info,info) || session.selected<0 || session.selected>=info.lines.length) {
+      notice(context,'播放来源已更新，请重新选择');
+      return;
+    }
+    if(picked==-1) {
+      pins.reset(info.room,field);
+      if(session.stage!=Stage.paused) {
+        await retry();
+      } else {
+        notice(context,'已清除选择，下次进房生效');
+      }
+      return;
+    }
+    final key=keys[picked];
+    final same=variants.isNotEmpty?key==active && items[picked].current:
+        quality?key==info.lines[session.selected].quality:local[key]==session.selected;
+    String? warning;
+    if(same && (session.stage==Stage.playing || session.stage==Stage.paused)) {
+      warning=await session.selectLine(session.selected,quality:quality);
+    } else if(variants.isEmpty) {
+      warning=await session.selectLine(local[key]!,quality:quality);
+    } else {
+      warning=await session.changeVariant(level:quality?key:null,route:quality?null:key);
+    }
+    if(context.mounted && current() && warning!=null) notice(context,warning);
+  } catch (_) {
+    if(context.mounted && current()) notice(context,'播放选择暂未保存，请重试');
   }
 }

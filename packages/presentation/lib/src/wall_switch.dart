@@ -17,6 +17,7 @@ class _WallChooser extends StatefulWidget {
 
 class _WallChooserState extends State<_WallChooser> {
   final query=TextEditingController();
+  bool get tv=>widget.s.televisionLayout;
   late final follows=widget.s.library.favorites, history=widget.s.library.history;
   late final entries=<String,List<Room>>{
     '关注':follows,'历史记录':history,
@@ -92,6 +93,9 @@ class _WallChooserState extends State<_WallChooser> {
   Widget _entry(Room room) {
     final slot=widget.open.indexOf(room.id.key);
     final selected=slot==widget.slot;
+    if(tv) return _TvRow(room.name,()=>_return(room),
+        selected:selected,icon:selected?Icons.check:slot>=0?Icons.center_focus_strong:Icons.add_circle_outline,
+        value:(slot<0?'':'画面 '+(slot+1).toString()+' · ')+room.title);
     final cover=room.cover;
     return ListTile(
       key:ValueKey(room.id.key),selected:selected,
@@ -112,30 +116,33 @@ class _WallChooserState extends State<_WallChooser> {
     final search=query.text.trim().toLowerCase();
     final list=entries[category]!.where((room)=>search.isEmpty ||
         [room.name,room.title,room.id.value,room.id.source].any((s)=>s.toLowerCase().contains(search))).toList();
-    return Padding(
-      padding:EdgeInsets.only(bottom:MediaQuery.viewInsetsOf(context).bottom),
+    // The enclosing room sheet already reserves the keyboard insets.
+    return Material(color:tv?_tvPanel:Theme.of(context).colorScheme.surface,
       child:LayoutBuilder(builder:(context,box) {
         final short=box.maxHeight<350;
         return Column(children:[
           Offstage(offstage:box.maxHeight<220,child:Row(children:[
             const SizedBox(width:12),
             Expanded(child:Text('第 '+(widget.slot+1).toString()+' 格 · '+(widget.current?.name??'选择直播间'),
-              style:Theme.of(context).textTheme.titleMedium,maxLines:1,overflow:TextOverflow.ellipsis)),
-            IconButton(tooltip:'本格设置',icon:const Icon(Icons.tune),
+              style:Theme.of(context).textTheme.titleMedium?.copyWith(color:tv?_tvInk:null),maxLines:1,overflow:TextOverflow.ellipsis)),
+            if(!tv) IconButton(tooltip:'本格设置',icon:const Icon(Icons.tune),
               onPressed:()=>Navigator.pop<_SlotChoice>(context,(room:null,options:true))),
-            IconButton(tooltip:'关闭选台',icon:const Icon(Icons.close),onPressed:()=>Navigator.pop(context)),
+            IconButton(tooltip:'关闭选台',color:tv?_tvInk:null,icon:const Icon(Icons.close),onPressed:()=>Navigator.pop(context)),
           ])),
-          if(widget.current!=null) Offstage(offstage:short,child:_gain()),
-          Offstage(offstage:short,child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(
+          if(!tv && widget.current!=null) Offstage(offstage:short,child:_gain()),
+          Offstage(offstage:box.maxHeight<195,child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(
             children:[for(final name in entries.keys) Padding(
               padding:const EdgeInsets.symmetric(horizontal:4),
-              child:ChoiceChip(label:Text(name),selected:category==name,
+              child:ChoiceChip(label:Text(name),autofocus:tv && category==name,selected:category==name,
                 onSelected:(_)=>_group(name))),
             ]))),
           Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),child:TextField(
-            controller:query,maxLines:1,textInputAction:TextInputAction.search,
+            controller:query,maxLines:1,style:tv?const TextStyle(color:_tvInk):null,
+            textInputAction:TextInputAction.search,
             onSubmitted:_submit,onChanged:(_)=>setState(()=>error=null),
             decoration:InputDecoration(hintText:'主播、标题或直播间链接',isDense:true,
+              hintStyle:tv?const TextStyle(color:_tvSoft):null,
+              prefixIconColor:tv?_tvSoft:null,suffixIconColor:tv?_tvInk:null,
               prefixIcon:const Icon(Icons.search),
               suffixIcon:search.isEmpty?IconButton(tooltip:'链接与手机输入',onPressed:_link,icon:const Icon(Icons.add_link))
                   :IconButton(tooltip:'清除搜索',onPressed:()=>setState(() { query.clear(); error=null; }),
@@ -143,7 +150,7 @@ class _WallChooserState extends State<_WallChooser> {
               border:const OutlineInputBorder()))),
           if(waiting)const LinearProgressIndicator(),
           Expanded(child:error!=null || list.isEmpty ?
-              Center(child:Text(error??(waiting?'正在加载':'没有匹配的直播间'))) :
+              Center(child:Text(error??(waiting?'正在加载':'没有匹配的直播间'),style:TextStyle(color:tv?_tvSoft:null))) :
               ListView.builder(key:ValueKey((category,search)),itemCount:list.length,
                   itemBuilder:(_,i)=>_entry(list[i]))),
         ]);

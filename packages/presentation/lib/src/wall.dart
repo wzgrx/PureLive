@@ -40,6 +40,9 @@ class _WallState extends State<_Wall> {
   final _pressed = <int>{};
   bool _hoverBar = false, _immersive = false;
   int? _focusedSlot;
+  int _focusRevision=0;
+  bool _inMenu=false;
+  final _tools=FocusNode(debugLabel:'多画面工具');
   late final bool _tv = s.televisionLayout;
   int get _limit {
     if(s.wallLimit<4) return 2;
@@ -166,9 +169,9 @@ class _WallState extends State<_Wall> {
     var key = identity;
     late final AutoAdvance advance;
     advance = AutoAdvance(s.catalog,store,
-      canMove:() => mounted && ModalRoute.of(context)?.isCurrent == true &&
-          visible.contains(key) && !(rotating && slotsToRotate.contains(selection.slots.indexOf(key))),
-      occupied:(room) => selection.slots.contains(room.id.key),
+      canMove:() => mounted && !_inMenu && ModalRoute.of(context)?.isCurrent == true &&
+          visible.contains(key) && !(rotating && _rotationRules.containsKey(selection.slots.indexOf(key))),
+      occupied:(room) => selection.slots.contains(room.id.key) || _findSlot(room)>=0,
       replace:(room) {
         if (!mounted || selection.slots.contains(room.id.key)) return;
         final index = selection.slots.indexOf(key);
@@ -236,8 +239,7 @@ class _WallState extends State<_Wall> {
     3600,
   );
   bool rotating = false;
-  final slotsToRotate = <int>{0};
-  final lastIndex = <int, int>{};
+  final _rotationRules=<int,_SlotRule>{};
   double brightness = 1;
   String? get selected => selection.slots[selection.active];
   Iterable<String> get visible =>
@@ -276,6 +278,7 @@ class _WallState extends State<_Wall> {
     hide?.cancel();
     rotation?.cancel();
     gainTimer?.cancel();
+    _tools.dispose();
     focus.dispose();
     _connection++;
     unawaited(_link?.disconnect());
@@ -347,7 +350,7 @@ class _WallState extends State<_Wall> {
   void wake() {
     if (hidden) setState(() => hidden = false);
     hide?.cancel();
-    if (!selection.full || !(_autoHide || _immersive) || _hoverBar || _pressed.isNotEmpty) return;
+    if (_inMenu || !selection.full || !(_tv || _autoHide || _immersive) || _hoverBar || _pressed.isNotEmpty) return;
     hide = Timer(Duration(seconds:_immersive ? 3 : 5), () {
       if (!mounted || _hoverBar || _pressed.isNotEmpty) return;
       if (ModalRoute.of(context)?.isCurrent != true) { wake(); return; }
@@ -371,28 +374,10 @@ class _WallState extends State<_Wall> {
     currentGroup = name;
     final token = ++fetch;
     try {
-      if (name == '热门') {
-        final provider = s.catalog.lookup(
-          source ?? filter ?? 'bilibili',
-          Capability.directory,
-        );
-        filter = provider.id;
-        final list = await provider.browse();
-        if (!mounted || fetch != token) return;
-        group(name,store.preference('showUnplayableInDiscover')==true ? list :
-            list.where((room)=>room.listingNotice==null).toList());
-      } else if (name == '网络电视') {
-        await s.guide.ensureChannels();
-        if (!mounted || token != fetch) return;
-        group(name, s.guide.channels);
-      } else if (name == '历史记录') {
-        group(name, store.history);
-      } else if (name == '轮播列表') {
-        group(name,RoomQueue(store).read());
-      } else if (name == '关注') {
-        group(name, store.favorites);
-      }
-      if (mounted) setState(() {});
+      final list=await _sourceRooms(name,source:source);
+      if(!mounted || token!=fetch) return;
+      if(name=='热门') filter=source??filter??'bilibili';
+      setState(()=>group(name,list));
     } catch (_) {
       if (mounted && token == fetch) notice(context, '频道读取失败，点来源可重试');
     }
@@ -431,10 +416,11 @@ class _WallState extends State<_Wall> {
     } else if (key == LogicalKeyboardKey.keyF ||
         key == LogicalKeyboardKey.f11) {
       change(selection.copy(full: !selection.full));
+    } else if (key == LogicalKeyboardKey.contextMenu) {
+      wake();
+      settings(_focusedSlot);
     } else if (hidden) {
       wake();
-    } else if (key == LogicalKeyboardKey.contextMenu) {
-      settings(_focusedSlot);
     } else {
       wake();
       return KeyEventResult.ignored;
@@ -442,42 +428,12 @@ class _WallState extends State<_Wall> {
     return KeyEventResult.handled;
   }
 
-  void configureRotation() {
-    rotation?.cancel();
-    if (!rotating) return;
-    rotation = Timer.periodic(Duration(seconds: period), (_) {
-      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      final candidates = (groups[currentGroup] ?? [])
-          .where((id) => rooms[id]?.status != Broadcast.offline)
-          .toList();
-      if (candidates.isEmpty) return;
-      if (store.preference('roomRotationOrder') == 'shuffled') candidates.shuffle();
-      var next = selection;
-      for (final slot in slotsToRotate) {
-        if (slot >= selection.count) continue;
-        final current = selection.slots[slot];
-        if (current != null && mixer[current]?.stage == Stage.paused) continue;
-        final start =
-            lastIndex[slot] ?? candidates.indexOf(selection.slots[slot] ?? '');
-        for (var i = 1; i <= candidates.length; i++) {
-          final idx = (start + i) % candidates.length;
-          if (next.slots.contains(candidates[idx])) continue;
-          lastIndex[slot] = idx;
-          next = next.copy(active: slot).replace(candidates[idx]);
-          break;
-        }
-      }
-      if (next != selection) {
-        setState(() => selection = next.copy(active: selection.active));
-        sync();
-      }
-    });
-  }
+  int _findSlot(Room candidate)=>selection.slots.take(selection.count).toList().indexWhere((key)=>
+      key==candidate.id.key || key!=null && rooms[key]?.chatRoom==candidate.chatRoom);
 
   void _tuneSlot(int slot,Room candidate) {
     if (!mounted || slot<0 || slot>=selection.count) return;
-    final here=selection.slots.take(selection.count).toList().indexWhere((key)=>
-        key==candidate.id.key || key!=null && rooms[key]?.chatRoom==candidate.chatRoom);
+    final here=_findSlot(candidate);
     if(here>=0) {
       change(selection.copy(active:here));
       return;
@@ -486,25 +442,46 @@ class _WallState extends State<_Wall> {
     change(selection.copy(active:slot).replace(candidate.id.key));
   }
 
+  Future<_SlotChoice?> _chooseSlot(int slot) {
+    final key=selected;
+    hide?.cancel();
+    return _roomSheet<_SlotChoice>(context,_WallChooser(
+      s:s,slot:slot,open:selection.slots.take(selection.count).toList(),current:rooms[key],
+      level:key==null ? 0.0 : mixer.level(key),volume:(value) {
+        if(!mounted || key==null || selection.slots[slot]!=key) return;
+        mixer.setLevel(key,value);
+        gainTimer??=Timer(const Duration(milliseconds:50),() {
+          gainTimer=null;
+          if(mounted) sync();
+        });
+      }),width:448,label:'关闭选台');
+  }
+
+  Future<void> _commentScope(BuildContext ctx) async {
+    if(!_onPicture(store)) { notice(ctx,'请先在弹幕设置中开启画面弹幕'); return; }
+    final options=[_CommentScope.none,_CommentScope.active,_CommentScope.all,
+      if (_scope==_CommentScope.custom) _CommentScope.custom];
+    final n=await _systemChoice(ctx,_tv,ClientWords.of(ctx,'弹幕范围'),
+      [for (final entry in options) ClientWords.of(ctx,entry.label)],
+      selected:options.indexOf(_scope));
+    if (n==null || !ctx.mounted || !mounted || options[n]==_scope) return;
+    setState(() {
+      _scope=options[n];
+      _enabled.clear();
+    });
+    _updateComments(visible.toSet());
+  }
+
   Future<void> settings([int? index]) async {
+    if(_tv && (_inMenu || ModalRoute.of(context)?.isCurrent!=true)) return;
     if (index != null && index >= 0 && index < selection.count) {
       change(selection.copy(active:index));
     }
+    if(_tv) { await _tvActions(); return; }
     final size=MediaQuery.sizeOf(context);
     if ((index!=null || selection.full) && (size.width>=720 || size.width>size.height)) {
       final slot=selection.active;
-      final key=selected;
-      hide?.cancel();
-      final choice=await _roomSheet<_SlotChoice>(context,_WallChooser(
-        s:s,slot:slot,open:selection.slots.take(selection.count).toList(),current:rooms[key],
-        level:key==null ? 0.0 : mixer.level(key),volume:(value) {
-          if(!mounted || key==null || selection.slots[slot]!=key) return;
-          mixer.setLevel(key,value);
-          gainTimer??=Timer(const Duration(milliseconds:50),() {
-            gainTimer=null;
-            if(mounted) sync();
-          });
-        }),width:448,label:'关闭选台');
+      final choice=await _chooseSlot(slot);
       if (!mounted) return;
       wake();
       if (choice==null) return;
@@ -512,6 +489,22 @@ class _WallState extends State<_Wall> {
       if (!choice.options) return;
     }
     await _slotSettings();
+  }
+
+  Future<void> _slotPlayback(int slot,String key,WatchSession session,bool quality) async {
+    bool current()=>mounted && slot<selection.count && selection.slots[slot]==key &&
+        identical(mixer[key],session);
+    if(!current()) return;
+    hide?.cancel();
+    try {
+      await _choosePlayback(context,s,session,quality:quality,current:current,
+        prefix:'画面 '+(slot+1).toString()+' · ',retry:() {
+          _advances[key]?.reset();
+          return session.retry();
+        });
+    } finally {
+      if(mounted) { wake(); _observe(); }
+    }
   }
 
   Future<void> _slotSettings() async {
@@ -558,18 +551,8 @@ class _WallState extends State<_Wall> {
                   trailing:const Icon(Icons.chevron_right),
                   enabled:_onPicture(store),
                   onTap:() async {
-                    final options=[_CommentScope.none,_CommentScope.active,_CommentScope.all,
-                      if (_scope==_CommentScope.custom) _CommentScope.custom];
-                    final n=await _systemChoice(ctx,_tv,ClientWords.of(ctx,'弹幕范围'),
-                      [for (final entry in options) ClientWords.of(ctx,entry.label)],
-                      selected:options.indexOf(_scope));
-                    if (n==null || !ctx.mounted || !mounted || options[n]==_scope) return;
-                    setState(() {
-                      _scope=options[n];
-                      _enabled.clear();
-                    });
-                    _updateComments(visible.toSet());
-                    draw((){});
+                    await _commentScope(ctx);
+                    if(ctx.mounted) draw((){});
                   }),
                 ListTile(
                   leading: const Icon(Icons.live_tv),
@@ -642,33 +625,17 @@ class _WallState extends State<_Wall> {
                       unawaited(session.retry());
                     },
                   ),
-                  if ((session.info?.lines.length ?? 0) > 1)
-                    ListTile(
-                      title: const AstraText('线路'),
-                      trailing: DropdownButton<int>(
-                        value: session.selected,
-                        items: [
-                          for (final (i, line) in session.info!.lines.indexed)
-                            DropdownMenuItem(
-                              value: i,
-                              child: Text(
-                                '线路 ' +
-                                    (i + 1).toString() +
-                                    ' · ' +
-                                    line.quality,
-                              ),
-                            ),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) {
-                            Navigator.pop(ctx);
-                            unawaited(session.selectLine(v,quality:false).then((message) {
-                              if(mounted && message!=null) notice(context,message);
-                            }));
-                          }
+                  if(id!=null && session.info!=null)
+                    for(final quality in [true,false])
+                      ListTile(
+                        title:Text(quality?'画质':'播放线路'),
+                        leading:Icon(quality?Icons.hd_outlined:Icons.alt_route),
+                        trailing:const Icon(Icons.chevron_right),
+                        onTap:() {
+                          Navigator.pop(ctx);
+                          unawaited(_slotPlayback(selection.active,id,session,quality));
                         },
                       ),
-                    ),
                   ListTile(
                     title: Text(
                       '本格音量  ' + mixer.level(id!).round().toString() + '%',
@@ -740,60 +707,18 @@ class _WallState extends State<_Wall> {
                   subtitle:const Text('仅替换故障格子，保留声音与焦点'),
                   onTap:() async {
                     Navigator.pop(ctx);
-                    for (final control in _advances.values) { control.reset(); }
-                    await _autoSettings(context,s);
-                    if (!mounted) return;
-                    group('轮播列表',RoomQueue(store).read());
-                    _observe();
-                    setState(() {});
+                    await _failureOptions();
                   },
                 ),
-                SwitchListTile(
-                  title: const Text('定时轮播'),
-                  subtitle: Text('使用当前来源 · ' + currentGroup),
-                  value: rotating,
-                  onChanged: (v) => edit(() {
-                    rotating = v;
-                    if (v && slotsToRotate.isEmpty)
-                      slotsToRotate.add(selection.active);
-                    configureRotation();
-                  }),
+                ListTile(
+                  title:const Text('定时轮播'),
+                  subtitle:Text(rotating?'每 $period 秒切换 · 逐格设置来源和顺序':'尚未开启 · 逐格设置来源和顺序'),
+                  trailing:const Icon(Icons.chevron_right),
+                  onTap:() {
+                    Navigator.pop(ctx);
+                    unawaited(_editRotation());
+                  },
                 ),
-                if (rotating) ...[
-                  ListTile(
-                    title: const Text('轮播间隔'),
-                    trailing: DropdownButton<int>(
-                      value: period,
-                      items: [
-                        for (final n in {15, 30, 60, 120, 300, 600, period})
-                          DropdownMenuItem(
-                            value: n,
-                            child: Text(n.toString() + ' 秒'),
-                          ),
-                      ],
-                      onChanged: (v) {
-                        if (v != null)
-                          edit(() {
-                            period = v;
-                            store.setPreference('wallPeriod', v);
-                            configureRotation();
-                          });
-                      },
-                    ),
-                  ),
-                  for (int i = 0; i < selection.count; i++)
-                    CheckboxListTile(
-                      title: Text('第 ' + (i + 1).toString() + ' 格参与轮播'),
-                      value: slotsToRotate.contains(i),
-                      onChanged: (v) => edit(() {
-                        if (v == true) {
-                          slotsToRotate.add(i);
-                        } else {
-                          slotsToRotate.remove(i);
-                        }
-                      }),
-                    ),
-                ],
               ],
             ),
           );
@@ -892,6 +817,8 @@ class _WallState extends State<_Wall> {
           cursor: hidden ? SystemMouseCursors.none : MouseCursor.defer,
           child: Scaffold(body:MultiRoomPanel(
             television:_tv,plan:_plan,onPlan:_editPlan,
+            televisionFrame:_tv?_tvFrame:null,focusRevision:_focusRevision,
+            onTools:_tools.requestFocus,
             record:selected!=null && mixer[selected!]!=null?
                 _RecordAction(s,mixer[selected!]!,toolbar:true):null,
             onFocused:(i) => _focusedSlot = i,
