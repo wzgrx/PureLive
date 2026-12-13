@@ -1657,6 +1657,11 @@ class _Playing extends State<_RoomScreen> {
                           onPressed: _retry,
                           child: const Text('重试'),
                         ),
+                        if (session.problem?.kind==Problem.login && const {
+                          'soop','bilibili','douyu','huya','twitch','kuaishou','douyin','xiaohongshu','yy',
+                        }.contains(room.id.source))
+                          TextButton(onPressed:()=>widget.s.manageAccounts(context),
+                              child:const Text('账号与登录')),
                         if (room.id.publicPage != null)
                           TextButton(onPressed:_visitRoom,child:const Text('在网页打开')),
                         if (session.info != null)
@@ -2003,8 +2008,9 @@ class _Playing extends State<_RoomScreen> {
                           ),
                         ),
                         if (MediaQuery.sizeOf(context).width<780 && _pickInVideo &&
-                            (room.started!=null || conversation.audience.isNotEmpty))
-                          _AudienceLine(conversation,room.started),
+                            (room.started!=null || room.online!=null || room.popularity!=null ||
+                              conversation.audienceFor(room.chatRoom).isNotEmpty))
+                          _AudienceLine(conversation,room),
                         if (online)
                           TextButton(
                             onPressed: () { if (special) { unawaited(_insights(1)); } else { setState(() => special = true); } },

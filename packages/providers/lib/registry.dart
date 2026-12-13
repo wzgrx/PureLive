@@ -10,9 +10,10 @@ final class SourceRegistry {
       String Function()? language,
       List<String> Function()? twitchLanguages,
       bool Function()? youtubeAllChat,
+      bool Function()? bilibiliPreferRaw,
       Map<String,String> Function()? channelHeaders,
       required List<int> Function(Uint8List) unzip})
-      : bili = Bilibili(forSite?.call('bilibili') ?? web) {
+      : bili = Bilibili(forSite?.call('bilibili') ?? web,preferRaw:bilibiliPreferRaw) {
     final huya = Huya(forSite?.call('huya') ?? web);
     final douyu = Douyu(forSite?.call('douyu') ?? web);
     final twitch = Twitch(forSite?.call('twitch') ?? web,languages:twitchLanguages);

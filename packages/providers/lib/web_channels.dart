@@ -64,10 +64,22 @@ class WeiboLive extends _DirectorySite {
           .timeout(const Duration(seconds:3));
       if(!source.trimLeft().startsWith('#EXTM3U') || source.contains('#EXT-X-SESSION-KEY:')) return;
       String? pending;
+      String videoCodec='';
       for(final line in const LineSplitter().convert(source).take(1024)) {
         final value=line.trim();
         if(value.startsWith('#EXT-X-STREAM-INF:')) {
           pending=null;
+          videoCodec='';
+          final fields=RegExp(r'(?:[:,])\s*CODECS="([^"]{1,512})"',caseSensitive:false).firstMatch(value)?[1];
+          for(final codec in (fields??'').split(',')) {
+            final name=codec.trim().toLowerCase().split('.').first;
+            videoCodec=switch(name) {
+              'avc1'||'avc3'||'h264'=>'h264',
+              'hev1'||'hvc1'||'hevc'||'h265'=>'h265',
+              'av01'||'av1'=>'av1','vp09'||'vp9'=>'vp9','vp08'||'vp8'=>'vp8',_=>'',
+            };
+            if (videoCodec.isNotEmpty) break;
+          }
           // A detached audio rendition requires the master manifest.
           if(value.contains('AUDIO=') || value.contains('VIDEO=')) continue;
           final height=RegExp(r'(?:[:,])\s*RESOLUTION=\d+x([0-9]{2,5})\b').firstMatch(value)?[1];
@@ -84,7 +96,7 @@ class WeiboLive extends _DirectorySite {
         pending=null;
         final resolved=master.uri.resolve(value);
         if(resolved.origin!=master.uri.origin || resolved.userInfo.isNotEmpty || resolved.hasFragment) continue;
-        add(output,resolved.toString(),name:name,label:'hls');
+        add(output,resolved.toString(),name:name,label:'hls',codec:videoCodec);
         if(output.length>=24) break;
       }
     } catch (_) {

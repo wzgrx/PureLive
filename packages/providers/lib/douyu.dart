@@ -223,6 +223,9 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
     if (details['show_status'].toString() == '2')
       throw const Failure(Problem.offline, '主播已下播');
     final canonical = details['room_id']?.toString() ?? rid;
+    if (!RegExp(r'^[1-9]\d{0,15}$').hasMatch(canonical)) {
+      throw const Failure(Problem.malformed,'斗鱼房间编号异常');
+    }
     final target = Room(
       RoomId(id, canonical),
       name: details['nickname']?.toString() ?? room.name,
@@ -275,7 +278,26 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
     if(primary==null && fallback!=null && RegExp(r'\.(flv|mp4|m3u8)$',caseSensitive:false).hasMatch(fallback.path)) {
       primary=fallback;
     }
-    if (primary==null && other==null) throw const Failure(Problem.unavailable,'暂无播放地址');
+    if (primary==null && other==null) {
+      // A successful, empty automatic-quality response on a public broadcast
+      // can differ from the public listing. Never retry denials, paid rooms,
+      // manual selections, nonzero status results or account changes.
+      final source=http;
+      if (source is AccountContext && tier=='-1' && route.isEmpty && room.status==Broadcast.live &&
+          stream.keys.every(const {'rate','multirates','cdnsWithName','rtmp_live','rtmp_url',
+            'flv_live','flv_url','stream_url','url','player_1','rtmp_cdn'}.contains) &&
+          live.isEmpty && _str(stream['player_1']).isEmpty &&
+          _str(stream['stream_url']).isEmpty && _str(stream['url']).isEmpty) {
+        final generation=source.generation;
+        final public=source.anonymous;
+        if (public is! AccountContext && await source.hasLogin() && generation==source.generation) {
+          final result=await Douyu(public).variant(room,level:tier,route:route,codec:codec);
+          if(generation!=source.generation) throw const Failure(Problem.cancelled,'账号已切换，请重新打开直播间');
+          return result;
+        }
+      }
+      throw const Failure(Problem.unavailable,'斗鱼暂未返回可播放地址，请稍后重试');
+    }
 
     Iterable<Json> rows(dynamic data) =>
         data is List ? data.whereType<Json>() : const [];

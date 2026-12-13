@@ -55,6 +55,15 @@ extension GuestRoomPage on RoomId {
       final pair = value.split(':');
       if (pair.length == 2 && pair[1].isNotEmpty) return publicVideoPage(pair[0],pair[1].split('~p').first);
     }
+    if (source == 'soop' && RegExp(r'^[a-zA-Z0-9_]{2,32}$').hasMatch(value)) {
+      return Uri.https('play.sooplive.com','/'+value);
+    }
+    if (source == 'bilibili' && RegExp(r'^[1-9]\d{0,17}$').hasMatch(value)) {
+      return Uri.https('live.bilibili.com','/'+value);
+    }
+    if (source == 'douyu' && RegExp(r'^[1-9]\d{0,15}$').hasMatch(value)) {
+      return Uri.https('www.douyu.com','/'+value);
+    }
     if (source == 'tiktok' && RegExp(r'^[a-zA-Z0-9_][a-zA-Z0-9._]{0,23}$').hasMatch(value) &&
         !value.endsWith('.')) return Uri.https('www.tiktok.com','/@'+value+'/live');
     if (source == 'youtube') {

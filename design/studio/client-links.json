@@ -3008,5 +3008,30 @@
         "_Path? _publicPath("
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.bilibili_raw",
+      "ui.room.quality-menu",
+      "route.LivePlay"
+    ],
+    "note": "优先平台已提供的原画候选，以实际画质编号匹配。房间信息分列贵宾、在线与热度。资格提示提供官网与手动登录入口，待平台实测。",
+    "links": [
+      [
+        "原画偏好",
+        "packages/providers/lib/bilibili.dart",
+        "int _originRank("
+      ],
+      [
+        "当前场次",
+        "packages/presentation/lib/src/room_layout.dart",
+        "class _AudienceLineState extends"
+      ],
+      [
+        "官网入口",
+        "packages/presentation/lib/src/room.dart",
+        "Future<void> _visitRoom("
+      ]
+    ]
   }
 ]

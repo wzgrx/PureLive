@@ -125,6 +125,7 @@ class ChatSession {
   final _combos = <String,int>{};
   final messages = ListQueue<ChatEvent>();
   final audience = <String,int>{};
+  Map<String,int> audienceFor(RoomId room) => _room==room ? audience : const <String,int>{};
   final highlights = <String, ChatEvent>{};
   final readHighlights = <String>{};
   RoomId? _retained;

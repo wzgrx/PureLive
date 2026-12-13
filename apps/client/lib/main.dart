@@ -91,6 +91,7 @@ Future<void> main(List<String> args) async {
       transport, WebSockets(settings:store), playlists, HttpDate.parse,
       visitors: PublicRedPages(),
       twitchLanguages:()=>selectedBroadcastLanguages(store),
+      bilibiliPreferRaw:()=>store.preference('bilibiliPreferRaw')==true,
       youtubeAllChat:()=>store.preference('youtubeShowAllChat')==true,
       forSite:host.accounts.forSite,
       language:()=>switch(store.preference('language')) {

@@ -111,7 +111,7 @@ extension _ResponsiveRoom on _Playing {
             child:Text(title,maxLines:1,overflow:TextOverflow.ellipsis))));
         return Row(children:[
           Expanded(child:SingleChildScrollView(scrollDirection:Axis.horizontal,
-            child:_AudienceLine(conversation,room.started))),
+            child:_AudienceLine(conversation,room))),
           if(picker && !_splitPickers)
             SizedBox(width:math.min(234.0,box.maxWidth*.74),child:_mergedStream(quality,line,onVideo:false))
           else if(picker)...[action(quality,RoomAction.quality),action(line,RoomAction.lines)],
@@ -193,19 +193,28 @@ extension _ResponsiveRoom on _Playing {
 }
 
 class _AudienceLine extends StatefulWidget {
-  const _AudienceLine(this.chat,this.start);
+  const _AudienceLine(this.chat,this.room);
   final ChatSession chat;
-  final DateTime? start;
+  final Room room;
   @override
   State<_AudienceLine> createState()=>_AudienceLineState();
 }
 class _AudienceLineState extends State<_AudienceLine> {
   late final Timer timer;
   String _value() {
-    final start=widget.start;
+    final room=widget.room;
+    if (room.finitePlayback) return '';
+    final start=room.started;
     final elapsed=start==null?null:DateTime.now().difference(start);
+    final current=widget.chat.audienceFor(room.chatRoom);
+    final live=current['在线观众']??current['在线']??room.online;
+    final heat=current['热度']??room.popularity;
     return [
-      for(final metric in widget.chat.audience.entries) metric.key+' '+metric.value.toString(),
+      if (current['贵宾'] case final vip?) '贵宾 '+vip.toString(),
+      if (live!=null) '在线 '+live.toString(),
+      if (heat!=null) '热度 '+heat.toString(),
+      for(final metric in current.entries)
+        if(!const {'贵宾','在线','在线观众','热度'}.contains(metric.key)) metric.key+' '+metric.value.toString(),
       if (elapsed!=null && !elapsed.isNegative) '已播 '+FollowRoomCard.elapsed(elapsed),
     ].join('   ');
   }

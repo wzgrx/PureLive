@@ -336,6 +336,7 @@ class _TvSettingsState extends State<_TvSettings> {
       case 2:
         return [
           toggle('hardware', '优先硬件解码', true, top: true),
+          toggle('bilibiliPreferRaw','B 站优先平台提供的原画源',false),
           _TvRow('播放信息显示',()=>_hudOptions(context,s)),
           ..._playbackMemory(context,store,true,changed),
           _fitControl(context,store,true,(_)=>changed()),

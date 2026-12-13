@@ -860,6 +860,10 @@ class _ClientState extends State<PureClient> {
         flag('scrollHost', '主播名滚动', Icons.title),
       ],
       _SettingsArea.playback:[
+        SwitchListTile(secondary:const Icon(Icons.hd_outlined),title:const Text('B 站优先原画源'),
+          subtitle:const Text('只对平台返回的原画线路排序，保留其他线路。实际码率和转码情况以平台为准。'),
+          value:store.preference('bilibiliPreferRaw')==true,
+          onChanged:(v)=>setState(()=>store.setPreference('bilibiliPreferRaw',v))),
         ..._playbackMemory(ctx,store,false,(){if(mounted) setState((){});}),
         _fitControl(ctx,store,false,(_){if(mounted) setState((){});}),
         flag('mirror','水平镜像',Icons.flip),

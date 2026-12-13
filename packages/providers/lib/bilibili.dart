@@ -1,7 +1,17 @@
 part of 'astra_providers.dart';
 
 final class Bilibili implements StatusSource, AreaSource, VariantSource, PreferredPlayback {
-  Bilibili(this.http);
+  Bilibili(this.http,{this.preferRaw});
+  final bool Function()? preferRaw;
+
+  // Favor original-format candidates only among alternatives advertised by the
+  // service. No fabricated addresses, substituted CDNs or upgraded quality IDs.
+  int _originRank(Line line) {
+    if (line.qualityId!='10000') return 3;
+    final path=line.uri.path.toLowerCase();
+    if (RegExp(r'_(?:bluray|prohevc|4k|\d{2,6})(?=/index\.m3u8$|\.(?:flv|m3u8)$)').hasMatch(path)) return 2;
+    return path.endsWith('/index.m3u8')?0:1;
+  }
   final Transport http;
   @override
   String get id => 'bilibili';
@@ -152,12 +162,17 @@ final class Bilibili implements StatusSource, AreaSource, VariantSource, Preferr
       'platform': 'web',
       'ptype': '8',
     });
-    final play = info?['playurl_info']?['playurl'];
+    final envelope = _map(info);
+    if (envelope['is_locked']==true || envelope['is_hidden']==true ||
+        envelope['pwd_verified']==false && envelope['encrypted']==true) {
+      throw const Failure(Problem.login,'请先在哔哩哔哩确认观看资格');
+    }
+    final play = _map(_map(envelope['playurl_info'])['playurl']);
     final names = {
-      for (final q in rows(play?['g_qn_desc'])) text(q['qn']): text(q['desc']),
+      for (final q in rows(play['g_qn_desc'])) text(q['qn']): text(q['desc']),
     };
     final out = <Uri, Line>{};
-    for (final stream in rows(play?['stream'])) {
+    for (final stream in rows(play['stream'])) {
       for (final format in rows(stream['format'])) {
         for (final codec in rows(format['codec'])) {
           final accepted = codec['accept_qn'];
@@ -167,7 +182,9 @@ final class Bilibili implements StatusSource, AreaSource, VariantSource, Preferr
               if (names[k]?.isNotEmpty == true) levels[k] = names[k]!;
             }
           final path = text(codec['base_url']);
-          if (path.isEmpty) continue;
+          if (!path.startsWith('/') || path.startsWith('//')) continue;
+          final served = text(codec['current_qn']);
+          if (served.isNotEmpty && names[served]?.isNotEmpty==true) levels[served]=names[served]!;
           for (final cdn in rows(codec['url_info'])) {
             final uri = Uri.tryParse(
               text(cdn['host']) + path + text(cdn['extra']),
@@ -178,10 +195,10 @@ final class Bilibili implements StatusSource, AreaSource, VariantSource, Preferr
               continue;
             out[uri] = Line(
               uri,
-              quality: names[text(codec['current_qn'])] ?? '自动',
+              quality: names[served]?.isNotEmpty==true ? names[served]! : '自动',
               codec: text(codec['codec_name']),
               label: text(format['format_name']),
-              qualityId:text(codec['current_qn']),
+              qualityId:served.isEmpty ? null : served,
               routeId:[uri.host,text(stream['protocol_name']),text(format['format_name']),
                   text(codec['codec_name'])].join('|'),
               formatId:text(format['format_name'])=='flv'?'flv':'hls',
@@ -243,17 +260,27 @@ final class Bilibili implements StatusSource, AreaSource, VariantSource, Preferr
       options = [];
     }
     if (options.isEmpty) options = await _lines(number, '0', level, levels);
-    final preference=switch(codec) {'h265'=>'hevc','av1'=>'av1',_=>'avc'};
+    final preference=switch(codec) {'h265'=>'hevc','av1'=>'av1','auto'=>'',_=>'avc'};
     int rank(Line item) {
+      if (preference.isEmpty) return 0;
       final key=item.codec.toLowerCase();
       if (key==preference || preference=='hevc' && key=='h265') return 0;
       return key=='avc' || key=='h264'?1:2;
     }
     options=[for (int tier=0;tier<3;tier++) for(final option in options) if (rank(option)==tier) option];
-    final actual = levels.entries
-        .where((e) => e.value == options.firstOrNull?.quality)
-        .firstOrNull
-        ?.key;
+    if (level=='10000' && preferRaw?.call()==true && options.any((v)=>v.qualityId==level)) {
+      final indexed=options.indexed.toList();
+      indexed.sort((a,b) {
+        final byFormat=_originRank(a.$2).compareTo(_originRank(b.$2));
+        if (byFormat!=0) return byFormat;
+        return a.$1.compareTo(b.$1);
+      });
+      options=indexed.map((e)=>e.$2).toList();
+    }
+    final actual=options.firstOrNull?.qualityId;
+    if (actual!=null && !levels.containsKey(actual) && options.isNotEmpty) {
+      levels[actual]=options.first.quality;
+    }
     return StreamInfo(
       room,
       options,
