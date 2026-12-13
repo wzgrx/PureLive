@@ -8,6 +8,7 @@ class _TimelineControls extends StatefulWidget {
     required this.library,
     required this.paused,
     required this.full,
+    required this.showPickers,
     required this.onDrag,
     required this.returnToPicture,
     required this.resumed,
@@ -21,7 +22,7 @@ class _TimelineControls extends StatefulWidget {
   final VoidCallback returnToPicture,resumed;
   final RoomId id;
   final Library library;
-  final bool paused, full;
+  final bool paused, full,showPickers;
   final ValueChanged<bool> onDrag;
   final ValueChanged<RoomAction> onAction;
   @override
@@ -376,8 +377,9 @@ class _TimelineControlsState extends State<_TimelineControls> {
                   final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0,2.0);
                   final replay = widget.id.source == 'replay';
                   final width = 2 * 48 + (widget.episodes != null ? 48 : 0) + 70 * scale;
-                  final hd = replay && box.maxWidth >= width + 48;
-                  final skip = box.maxWidth >= width + (hd ? 48 : 0) + 96;
+                  final hd = replay && widget.showPickers;
+                  final split = hd && box.maxWidth>=width+96;
+                  final skip = box.maxWidth >= width + (split?96:hd?48:0) + 96;
                   return Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[
                     IconButton(focusNode:_primary,tooltip:widget.paused ? '播放' : '暂停',
                       onPressed:() => widget.onAction(RoomAction.playPause),
@@ -391,9 +393,17 @@ class _TimelineControlsState extends State<_TimelineControls> {
                         icon:const Icon(Icons.playlist_play)),
                     Flexible(child:TextButton(onPressed:rates,child:FittedBox(fit:BoxFit.scaleDown,
                       child:Text(speed.toString() + '×',style:const TextStyle(color:Colors.white))))),
-                    if (hd)
+                    if (split) ...[
                       IconButton(tooltip:'画质',onPressed:() => widget.onAction(RoomAction.quality),
                         icon:const Icon(Icons.hd_outlined)),
+                      IconButton(tooltip:'线路',onPressed:() => widget.onAction(RoomAction.lines),
+                        icon:const Icon(Icons.route_outlined)),
+                    ] else if (hd)
+                      PopupMenuButton<RoomAction>(tooltip:'画质与线路',icon:const Icon(Icons.hd_outlined),
+                        onSelected:widget.onAction,itemBuilder:(_)=>const [
+                          PopupMenuItem(value:RoomAction.quality,child:Text('画质')),
+                          PopupMenuItem(value:RoomAction.lines,child:Text('线路')),
+                        ]),
                     IconButton(tooltip:'全屏',onPressed:() => widget.onAction(RoomAction.full),
                       icon:Icon(widget.full ? Icons.fullscreen_exit : Icons.fullscreen)),
                   ]);

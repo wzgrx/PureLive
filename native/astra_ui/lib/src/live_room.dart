@@ -532,9 +532,10 @@ class LiveControlBar extends StatelessWidget {
     required this.full,
     required this.onAction,
     this.showChat = true,
+    this.showPickers = true,
   });
   final String quality, line;
-  final bool paused, full, showChat;
+  final bool paused, full, showChat,showPickers;
   final ValueChanged<RoomAction> onAction;
   Widget control(IconData icon, RoomAction action, String hint) =>
       SizedBox.square(
@@ -545,133 +546,73 @@ class LiveControlBar extends StatelessWidget {
           onPressed: () => onAction(action),
         ),
       );
+  Widget picker(String label,String value,RoomAction action,IconData fallback) =>
+    Expanded(child:LayoutBuilder(builder:(_,box) {
+      final title=label+' · '+(action==RoomAction.quality?quality:line);
+      return Tooltip(message:title,child:Semantics(
+        label:title,button:true,
+        child:Material(
+          color:Colors.black45,
+          shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10),
+              side:const BorderSide(color:Colors.white30)),
+          child:InkWell(
+            key:ValueKey(action==RoomAction.quality?'live-quality':'live-line'),
+            borderRadius:BorderRadius.circular(10),
+            onTap:()=>onAction(action),
+            child:SizedBox(height:44,child:Padding(
+              padding:const EdgeInsets.symmetric(horizontal:5),
+              child:ExcludeSemantics(child:box.maxWidth<58 ?
+                Icon(fallback,color:Colors.white,size:20) :
+                Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+                  Flexible(child:Text(value,maxLines:1,overflow:TextOverflow.ellipsis,
+                      style:const TextStyle(color:Colors.white,fontSize:13,fontWeight:FontWeight.w600))),
+                  if(box.maxWidth>=90) const Icon(Icons.expand_more,color:Colors.white,size:16),
+                ]))),
+            ),
+          ),
+        ),
+      ));
+    }));
+
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, c) {
-      final large = c.maxWidth >= 540;
-      final detailed = large && line.isNotEmpty
-          ? quality + ' · ' + line
-          : quality;
-      final short = c.maxWidth < 345
-          ? '画质'
-          : c.maxWidth < 385
-          ? quality.split(' ').last
-          : detailed;
-      final compact = c.maxWidth < 308;
-      final quick = full && c.maxWidth >= 600;
-      return DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.transparent, Colors.black87],
+  Widget build(BuildContext context) => LayoutBuilder(builder:(context,c) {
+    final width=c.maxWidth;
+    if(width<240) {
+      return SingleChildScrollView(scrollDirection:Axis.horizontal,child:SizedBox(width:240,
+        child:LiveControlBar(quality:quality,line:line,paused:paused,full:full,
+            onAction:onAction,showChat:showChat,showPickers:showPickers)));
+    }
+    final pick=showPickers || full;
+    final quick=full && width>=650;
+    final showAudio=width>=540;
+    final showRefresh=!pick || width>=340;
+    final toggle=!pick || width>=286;
+    final short=width<375 ? quality.replaceFirst(RegExp(r'^原画\s*(?=\d)'),'') : quality;
+    return DecoratedBox(decoration:const BoxDecoration(gradient:LinearGradient(
+        begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[Colors.transparent,Colors.black87])),
+      child:Padding(padding:const EdgeInsets.symmetric(horizontal:4,vertical:4),child:Row(children:[
+        control(paused?Icons.play_arrow:Icons.pause,RoomAction.playPause,paused?'播放':'暂停'),
+        if(showRefresh) control(Icons.refresh,RoomAction.refresh,'刷新'),
+        if(toggle) control(showChat?Icons.subtitles:Icons.subtitles_off,RoomAction.toggleChat,'弹幕开关'),
+        control(Icons.tune,RoomAction.chatSettings,'弹幕设置'),
+        if(quick)
+          Flexible(child:TextButton.icon(
+            style:TextButton.styleFrom(foregroundColor:Colors.white,backgroundColor:Colors.black54),
+            onPressed:()=>onAction(RoomAction.compose),icon:const Icon(Icons.send_rounded,size:18),
+            label:const Text('发本地弹幕',maxLines:1,overflow:TextOverflow.ellipsis))),
+        if(showAudio) control(Icons.volume_up,RoomAction.volume,'音量'),
+        if(pick) Expanded(flex:2,child:Align(alignment:Alignment.centerRight,
+          child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:264),
+            child:Padding(padding:const EdgeInsets.only(left:4),child:Row(children:[
+              picker('画质',short,RoomAction.quality,Icons.hd_outlined),
+              const SizedBox(width:5),
+              picker('线路',line,RoomAction.lines,Icons.route_outlined),
+            ])),
           ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-          child: Row(
-            children: [
-              control(
-                paused ? Icons.play_arrow : Icons.pause,
-                RoomAction.playPause,
-                paused ? '播放' : '暂停',
-              ),
-              if (!compact) control(Icons.refresh, RoomAction.refresh, '刷新'),
-              if (c.maxWidth >= 255)
-                control(
-                  showChat ? Icons.subtitles : Icons.subtitles_off,
-                  RoomAction.toggleChat,
-                  '弹幕开关',
-                ),
-              control(Icons.tune, RoomAction.chatSettings, '弹幕设置'),
-              const SizedBox(width: 6),
-              if (quick)
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        backgroundColor: Colors.black54,
-                      ),
-                      onPressed: () => onAction(RoomAction.compose),
-                      icon: const Icon(Icons.send_rounded, size: 18),
-                      label: const Text(
-                        '发本地弹幕',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ),
-              if (large) control(Icons.volume_up, RoomAction.volume, '音量'),
-              Expanded(
-                flex: quick ? 1 : 2,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Tooltip(
-                    message: detailed,
-                    child: InkWell(
-                      key: const ValueKey('live-quality'),
-                      onTap: () => onAction(RoomAction.quality),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        constraints: const BoxConstraints(
-                          minHeight: 44,
-                          minWidth: 44,
-                          maxWidth: 186,
-                        ),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            color: Colors.black54,
-                            border: Border.all(color: Colors.white30),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 7,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    short,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                const Icon(
-                                  Icons.expand_more,
-                                  size: 16,
-                                  color: Colors.white,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              control(
-                full ? Icons.fullscreen_exit : Icons.fullscreen,
-                RoomAction.full,
-                full ? '收起全屏' : '全屏',
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
+        )) else const Spacer(),
+        control(full?Icons.fullscreen_exit:Icons.fullscreen,RoomAction.full,full?'收起全屏':'全屏'),
+      ])));
+  });
 }
 
 class LocalMessageBar extends StatefulWidget {

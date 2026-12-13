@@ -1536,6 +1536,7 @@ class _Playing extends State<_RoomScreen> {
         ) ??
         -1;
     final buttons=LiveControlBar(
+      showPickers:cinema || _pickInVideo,
       quality: current?.quality ?? '画质',
       line:
           '线路 ' +
@@ -1811,6 +1812,7 @@ class _Playing extends State<_RoomScreen> {
                 child: _TimelineControls(
                   key: timeline,
                   decoder: player as Timeline,
+                  showPickers:cinema || _pickInVideo,
                   id:room.timeshift == null ? room.id : RoomId('iptv',room.id.value + '@' +
                       room.timeshift!.start.millisecondsSinceEpoch.toString()),
                   library: widget.s.library,
@@ -1996,8 +1998,9 @@ class _Playing extends State<_RoomScreen> {
                             ),
                           ),
                         ),
-                        if (MediaQuery.sizeOf(context).width<780 && conversation.audience.isNotEmpty)
-                          _AudienceLine(conversation,null),
+                        if (MediaQuery.sizeOf(context).width<780 && _pickInVideo &&
+                            (room.started!=null || conversation.audience.isNotEmpty))
+                          _AudienceLine(conversation,room.started),
                         if (online)
                           TextButton(
                             onPressed: () { if (special) { unawaited(_insights(1)); } else { setState(() => special = true); } },

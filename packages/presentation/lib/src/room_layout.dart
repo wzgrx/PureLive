@@ -91,8 +91,40 @@ extension _ResponsiveRoom on _Playing {
     ]);
   }
 
+  bool get _pickInVideo=>widget.s.library.preference('livePlayPickersInVideo')==true ||
+      MediaQuery.sizeOf(context).width>=780 && _collapsed &&
+      widget.s.library.preference('livePlayWideFooter')==false;
+
+  Widget _streamStrip() {
+    final data=session.info;
+    final route=data?.routes.keys.toList().indexOf(data.currentRoute)??-1;
+    final quality=data!=null && session.selected>=0 && session.selected<data.lines.length
+        ?data.lines[session.selected].quality:'画质';
+    final line='线路 '+(route<0?session.selected+1:route+1).toString();
+    final picker=!_pickInVideo && (!seekable || room.id.source=='replay');
+    return Material(color:Theme.of(context).colorScheme.surfaceContainerLow,
+      child:SizedBox(height:48,child:LayoutBuilder(builder:(ctx,box) {
+        Widget action(String title,RoomAction command)=>ConstrainedBox(
+          constraints:BoxConstraints(maxWidth:box.maxWidth*.45),
+          child:Tooltip(message:title,child:TextButton(
+            onPressed:data==null?null:()=>menu(command),
+            child:Text(title,maxLines:1,overflow:TextOverflow.ellipsis))));
+        return Row(children:[
+          Expanded(child:SingleChildScrollView(scrollDirection:Axis.horizontal,
+            child:_AudienceLine(conversation,room.started))),
+          if(picker)...[action(quality,RoomAction.quality),action(line,RoomAction.lines)],
+        ]);
+      })));
+  }
+
+  Widget _phonePanel()=>Column(children:[
+    if(!_pickInVideo && (!seekable || room.id.source=='replay')) _streamStrip(),
+    Expanded(child:panel()),
+  ]);
+
   Widget _phoneLayout()=>LayoutBuilder(builder:(context,c) {
-    final available=c.maxHeight-154;
+    final reserved=!_pickInVideo && (!seekable || room.id.source=='replay')?48.0:0.0;
+    final available=c.maxHeight-154-reserved;
     final store=widget.s.library;
     final mode=store.preference('portraitLayoutMode');
     final adapt=_upright && store.preference('portraitAdaptiveHeight')!=false &&
@@ -100,10 +132,10 @@ extension _ResponsiveRoom on _Playing {
     if (!adapt) {
       return Column(children:[
         if (available>84) SizedBox(height:math.min(available,c.maxWidth*9/16),child:video(false)),
-        Expanded(child:panel()),
+        Expanded(child:_phonePanel()),
       ]);
     }
-    final low=math.min(250.0,c.maxHeight-140);
+    final low=math.min(250.0+reserved,c.maxHeight-140);
     final high=(c.maxHeight*.68).clamp(low,c.maxHeight-120).toDouble();
     final middle=(c.maxHeight*.44).clamp(low,high).toDouble();
     final opened=_chatShare==null?(mode=='immersive'?low:middle):
@@ -128,24 +160,13 @@ extension _ResponsiveRoom on _Playing {
           child:SizedBox(height:32,child:Center(child:Container(height:4,width:44,
             decoration:BoxDecoration(color:Theme.of(context).colorScheme.outlineVariant,
               borderRadius:BorderRadius.circular(8))))))),
-      SizedBox(height:opened-32,child:panel()),
+      SizedBox(height:opened-32,child:_phonePanel()),
     ]);
   });
 
   Widget _wideLayout()=>LayoutBuilder(builder:(context,bounds){
     final bottom=widget.s.library.preference('livePlayWideFooter')!=false;
-    final current=session.info;
-    final route=current?.routes.keys.toList().indexOf(current.currentRoute)??-1;
-    final quality=current!=null && session.selected<current.lines.length && session.selected>=0?
-        current.lines[session.selected].quality:'画质';
-    final strip=Material(color:Theme.of(context).colorScheme.surfaceContainerLow,
-      child:SizedBox(height:52,child:SingleChildScrollView(scrollDirection:Axis.horizontal,
-        padding:const EdgeInsets.symmetric(horizontal:8),child:Row(children:[
-          _AudienceLine(conversation,room.started),
-          TextButton(onPressed:()=>menu(RoomAction.quality),child:Text(quality)),
-          TextButton(onPressed:()=>menu(RoomAction.lines),child:Text('线路 '+(route<0?
-              session.selected+1:route+1).toString())),
-        ]))));
+    final strip=_streamStrip();
     return Row(children:[
       Expanded(child:Column(children:[
         Expanded(child:Stack(fit:StackFit.expand,children:[

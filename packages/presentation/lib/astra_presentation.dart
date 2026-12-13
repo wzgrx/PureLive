@@ -840,6 +840,7 @@ class _ClientState extends State<PureClient> {
             },
           ),
         ),
+        flag('livePlayPickersInVideo','画质和线路固定在画面',Icons.tune),
         flag('detailedLines', '显示详细线路信息', Icons.route),
         flag('autoRecover', '播放失败时自动恢复', Icons.sync, defaultValue: true),
         if (s.window.canFloat) ...[

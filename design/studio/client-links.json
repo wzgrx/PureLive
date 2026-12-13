@@ -2309,5 +2309,31 @@
         "Future<void> astraLiveAlerts("
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.LivePlay",
+      "ui.room.bottom",
+      "setting.livePlayPickersInVideo",
+      "setting.playbackLineDetails"
+    ],
+    "note": "默认在弹幕上方或宽屏信息条显示两个独立按钮。启用固定或全屏时移入画面，折叠无外栏时保留入口，回放过窄使用二级菜单。待横竖屏、字体放大和 TV 验证。",
+    "links": [
+      [
+        "入口分配",
+        "packages/presentation/lib/src/room_layout.dart",
+        "bool get _pickInVideo"
+      ],
+      [
+        "画面内控制栏",
+        "packages/presentation/lib/src/room.dart",
+        "final buttons=LiveControlBar("
+      ],
+      [
+        "回放菜单",
+        "packages/presentation/lib/src/timeline.dart",
+        "final split = hd"
+      ]
+    ]
   }
 ]
