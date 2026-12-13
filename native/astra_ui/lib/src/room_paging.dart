@@ -10,12 +10,12 @@ class RoomGridSpec {
 
   factory RoomGridSpec({required double available,required double tileTarget,
       required double captionHeight,required double gap,required double vertical,
-      required double readability,required EdgeInsets padding,int maxColumns=7}) {
+      required double readability,required EdgeInsets padding,int maxColumns=7,bool compact=false}) {
     final usable=available-padding.horizontal;
     final minimum=tileTarget<=180 && usable>=300*readability+gap?2:1;
     final count=((usable+gap)/(tileTarget*readability+gap)).floor().clamp(minimum,maxColumns);
     final width=((usable-(count-1)*gap)/count).clamp(1.0,double.infinity).toDouble();
-    return RoomGridSpec._(count,width,width*9/16+captionHeight,gap,vertical,padding);
+    return RoomGridSpec._(count,width,(compact?0:width*9/16)+captionHeight,gap,vertical,padding);
   }
 
   int capacity(double viewport) {

@@ -312,8 +312,8 @@ class _TvSettingsState extends State<_TvSettings> {
                 builder:(_)=>_BackgroundPage(s)));
             if(saved==true) changed();
           }),
-          toggle('showElapsed', '关注卡片显示已播时长', false),
-          toggle('scrollHost', '主播名滚动', false),
+          _TvRow('房间卡片',() async {if (await _editCards(context,s)) changed();},
+            icon:Icons.grid_view),
         ];
       case 1:
         final order=_SiteOrder(s);

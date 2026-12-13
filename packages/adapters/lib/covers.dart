@@ -9,7 +9,7 @@ import 'package:http/http.dart' as http;
 
 /// Delays short-lived cards for one scroll frame. A request belongs to
 /// the set of mounted cards asking for it, not to the entire application.
-final class CoverPool implements Covers {
+final class CoverPool implements RefreshableCovers {
   CoverPool({this.settings,this.parallel = 6, this.maxBytes = 12582912})
       : assert(parallel > 0), assert(maxBytes > 0);
   final int parallel, maxBytes;
@@ -23,6 +23,19 @@ final class CoverPool implements Covers {
   final _cache = <Uri,(DateTime,Uint8List)>{};
   int _used=0;
   bool _closed = false;
+  final _refreshes=StreamController<void>.broadcast();
+  @override Stream<void> get refreshes=>_refreshes.stream;
+  int _revision=0;
+  @override int get refreshRevision=>_revision;
+  @override void refreshVisible({bool manual=false}) {
+    if (_closed) return;
+    if (manual) {
+      _cache.clear();
+      _used=0;
+      _revision++;
+    }
+    if (!_closed && _refreshes.hasListener) _refreshes.add(null);
+  }
 
   @override
   CoverRequest watch(Uri uri) {
@@ -142,6 +155,7 @@ final class CoverPool implements Covers {
   void dispose() {
     if (_closed) return;
     _closed = true;
+    unawaited(_refreshes.close());
     for(final job in _jobs.values.toList()) { _cancel(job); }
     for(final client in _idle) {client.close();}
     _idle.clear();

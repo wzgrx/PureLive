@@ -69,6 +69,7 @@ part 'src/history.dart';
 part 'src/agenda.dart';
 part 'src/batch.dart';
 part 'src/follow_tools.dart';
+part 'src/card_style.dart';
 part 'src/sleep.dart';
 part 'src/interaction.dart';
 part 'src/local_style.dart';
@@ -264,6 +265,7 @@ class _ClientState extends State<PureClient> {
   void _loadInterface() {
     final previous=tv;
     tv=s.televisionLayout;
+    _scheduleCovers();
     if (previous!=tv) background=s.wallpapers.current();
     if (!tv || _TvMode.read(store)!=_TvMode.music) {
       _deck?.dispose();
@@ -538,7 +540,25 @@ class _ClientState extends State<PureClient> {
     }
   }
 
+  Timer? _coversTimer;
+  void _scheduleCovers() {
+    _coversTimer?.cancel();
+    _coversTimer=null;
+    final pool=s.covers;
+    if (!mounted || pool is! RefreshableCovers || store.preference('autoRefreshThumbnails')!=true ||
+        WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return;
+    final minutes=preferenceRules['thumbnailRefreshInterval']!.normalize(
+        store.preference('thumbnailRefreshInterval')) as int;
+    _coversTimer=Timer(Duration(minutes:minutes),(){
+      if (!mounted) return;
+      if (WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed &&
+          store.preference('autoRefreshThumbnails')==true) pool.refreshVisible();
+      _scheduleCovers();
+    });
+  }
+
   void _foreground() {
+    _scheduleCovers();
     if (!s.recorder.owner) {
       work.foreground(true);
       return;
@@ -552,6 +572,8 @@ class _ClientState extends State<PureClient> {
   }
 
   void _suspend() {
+    _coversTimer?.cancel();
+    _coversTimer=null;
     if(store.preference('liveAlertEnabled')==true) unawaited(_configureAlerts());
     _return?.cancel();
     _updateTimer?.cancel();
@@ -818,9 +840,9 @@ class _ClientState extends State<PureClient> {
         _ => FollowLane.live,
       },
       audience:audience,
-      visibleCover: _VisibleCover(s.covers,r.cover,480),
+      visibleCover:_VisibleCover(s.covers,r.cover,480,refreshable:r.status==Broadcast.live),
       visibleAvatar:_portraitImage(s.covers,r.avatar,28),
-      elapsed: r.started == null ? null : DateTime.now().difference(r.started!),
+      elapsed:_elapsedFor(r),startedAt:r.started,
     );
   }
 
@@ -869,6 +891,7 @@ class _ClientState extends State<PureClient> {
     s.control.detach();
     s.agenda.dispose();
     s.backups.dispose();
+    _coversTimer?.cancel();
     s.covers.dispose();
     unawaited(s.recorder.dispose());
     super.dispose();
@@ -920,8 +943,6 @@ class _ClientState extends State<PureClient> {
         flag('enableMultiView','多画面',Icons.view_quilt_outlined,defaultValue:true),
         _HomePagesEditor(store),
         ..._layoutControls(ctx),
-        flag('showElapsed', '关注卡片显示已播时长', Icons.timer_outlined),
-        flag('scrollHost', '主播名滚动', Icons.title),
       ],
       _SettingsArea.playback:[
         SwitchListTile(secondary:const Icon(Icons.hd_outlined),title:const Text('B 站优先原画源'),
@@ -1343,8 +1364,7 @@ class _ClientState extends State<PureClient> {
           onTags: (ids, {required remove}) => tag(ctx, ids, remove: remove),
           onBulkChanged: bulk,
           onMenu: () => menu(ctx),
-          showElapsed: store.preference('showElapsed') == true,
-          scrollHost: store.preference('scrollHost') == true,
+          style:_styleFor(ctx,s),
           horizontal:_metric(store,'crossAxisSpacing'),
           vertical:_metric(store,'mainAxisSpacing'),
         );

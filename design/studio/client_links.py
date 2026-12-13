@@ -12,7 +12,7 @@ def attach(root: Path, trace: dict, plans: dict):
         for label, path, anchor in group['links']:
             file = (root / path).resolve()
             if not (file.suffix == '.dart' and file.is_relative_to(root)
-                    and path.startswith(('apps/client/lib/', 'packages/'))):
+                    and path.startswith(('apps/client/lib/', 'packages/', 'native/astra_ui/lib/'))):
                 raise ValueError('Invalid client source path ' + path)
             if not file.is_file():
                 continue  # Standalone Studio without the development checkout.

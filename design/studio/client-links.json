@@ -438,13 +438,13 @@
     "links": [
       [
         "导入壁纸",
-        "apps/client/lib/main.dart",
-        "Future<bool> chooseBackground("
+        "apps/client/lib/background_store.dart",
+        "Future<WallpaperScene> _still("
       ],
       [
         "首页壁纸",
         "packages/presentation/lib/astra_presentation.dart",
-        "image: background!,"
+        "_WallpaperLayer(s,background!)"
       ],
       [
         "首页背景",
@@ -483,7 +483,7 @@
       [
         "手势命中",
         "packages/presentation/lib/src/room.dart",
-        "final message = _flight.currentState?.messageAt"
+        "_pressedEvent = _flight.currentState?.touch("
       ]
     ]
   },
@@ -758,7 +758,7 @@
       [
         "导入预览",
         "apps/client/lib/main.dart",
-        "Future<void> preview("
+        "Future<bool> preview(BuildContext ctx,TransferPlan plan,"
       ],
       [
         "密钥处理",
@@ -1012,7 +1012,7 @@
       [
         "全屏列表",
         "packages/presentation/lib/src/room.dart",
-        "Widget _compactChat()"
+        "Widget _compactChat({bool stacked"
       ],
       [
         "绘制控制",
@@ -1037,8 +1037,8 @@
     "links": [
       [
         "普通与小窗纯文字",
-        "packages/presentation/lib/src/room.dart",
-        "小窗弹幕纯文字"
+        "packages/presentation/lib/src/pip_appearance.dart",
+        "toggle('pipDanmaNoEmojiMode'"
       ],
       [
         "聊天列表表情",
@@ -1653,7 +1653,7 @@
       [
         "列表卡片",
         "packages/presentation/lib/src/directory.dart",
-        "final vertical=_metric("
+        "RoomGridSpec _directoryGrid("
       ]
     ]
   },
@@ -2024,9 +2024,9 @@
     "screens": [
       "route.Multiview",
       "setting.multiview",
-      "setting.multiviewAutoHideControls",
-      "setting.multiviewControlsCorner",
-      "setting.tvMultiviewLayout"
+      "ui.multi.chrome",
+      "ui.multi.options",
+      "ui.tv.multi-layout"
     ],
     "note": "多画面搜索同一编辑节点，键盘缩小时优先保留输入和结果。电视双格起步，新增上下、纵向、主次分栏。弹幕订阅按可见房间管理，沉浸模式与普通全屏独立收起。软键盘、四路负载和遥控待验。",
     "links": [
@@ -2050,7 +2050,7 @@
   {
     "screens": [
       "route.Multiview",
-      "setting.multiviewProjectionDisplay"
+      "ui.multi.projection"
     ],
     "note": "桌面端选定另一台显示器同步当前格，单击开关，右键或长按重新选择。副屏静音，双击或 Esc 关闭。屏幕断开退出。Windows、macOS、Linux 双屏及长时播放待验。",
     "links": [
@@ -2115,7 +2115,7 @@
   },
   {
     "screens": [
-      "setting.showSplashPage"
+      "setting.splash"
     ],
     "note": "启动画面由初始化进度决定，不设置最少展示时间。关闭启动画面仍在实际首页渲染后发出通知。Windows 的首次显示与关注刷新走独立的可见性检查，冷启动待验。",
     "links": [
@@ -2159,7 +2159,7 @@
     "screens": [
       "route.LivePlay",
       "setting.standalone_mpv_window",
-      "setting.externalPlayerKind",
+      "ui.room.external",
       "setting.audio_output"
     ],
     "note": "Windows 与 Linux 单房间可选独立 mpv，桌面也可交给 mpv 或 VLC。内置独立窗口以输出状态和时钟判断就绪。音频自动探测保留系统默认。外部进程、退出和实际声音待验。",
@@ -2236,7 +2236,7 @@
     "screens": [
       "route.LivePlay",
       "ui.chat.conversation",
-      "route.Favorites"
+      "route.Favorite"
     ],
     "note": "小红书保留原关注身份，手动确认或公开目录和房间双重核实同一主播后才能关联新场次。缺少证明保持原记录。跨场开播、录制和长连接待验。",
     "links": [
@@ -2260,8 +2260,8 @@
   {
     "screens": [
       "route.LivePlay",
-      "setting.livePlayRewind",
-      "setting.livePlayRewindMiB",
+      "setting.live_play_rewind",
+      "setting.live_play_rewind_storage",
       "ui.room.bottom"
     ],
     "note": "默认关闭，单房间显示真实可回退范围。Media3 以当前动态时间轴为准，mpv 仅在当前连续缓存内跳转。预算按采样限制，弹幕仍实时。多端待验。",
@@ -2285,11 +2285,10 @@
   },
   {
     "screens": [
-      "setting.liveAlertEnabled",
-      "setting.liveAlertBackground",
-      "setting.liveAlertRoomKeys",
-      "setting.liveAlertTagIds",
-      "route.Favorites"
+      "setting.live_alert",
+      "setting.live_alert_background",
+      "setting.live_alert_tags",
+      "route.Favorite"
     ],
     "note": "Android 设备按用户所选的关注、标签或房间检查开播。第一次观察静默。系统后台周期不精确，权限拒绝、重启、点击与厂商省电策略待验。",
     "links": [
@@ -2314,8 +2313,8 @@
     "screens": [
       "route.LivePlay",
       "ui.room.bottom",
-      "setting.livePlayPickersInVideo",
-      "setting.playbackLineDetails"
+      "setting.live_play_pickers_in_video",
+      "setting.playback_line_details"
     ],
     "note": "默认在弹幕上方或宽屏信息条显示两个独立按钮。启用固定或全屏时移入画面，折叠无外栏时保留入口，回放过窄使用二级菜单。待横竖屏、字体放大和 TV 验证。",
     "links": [
@@ -2388,11 +2387,11 @@
   },
   {
     "screens": [
-      "route.Favorites",
+      "route.Favorite",
       "route.Search",
-      "setting.favoritePageSize",
+      "setting.favorite_page_size",
       "setting.page_default_size",
-      "setting.room_card_size"
+      "search.card_size"
     ],
     "note": "桌面网格共用可见行计算，额外露出的部分行补足一整行，自动分页保留定位。自定义每页数量和跳页控制，目录按需连续取源端批次。高 DPI、窗口收放待验。",
     "links": [
@@ -3734,6 +3733,140 @@
         "字体内容键",
         "apps/client/lib/appearance_host.dart",
         "String? active(bool overlay)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.room_card",
+      "ui.home.cards",
+      "ui.settings.room-cards",
+      "ui.settings.card-reset",
+      "search.card_presets",
+      "search.card_show_avatar",
+      "search.card_show_anchor",
+      "search.card_show_duration",
+      "search.card_text_scroll",
+      "search.card_show_platform",
+      "search.card_show_audience",
+      "search.card_show_replay",
+      "search.card_size",
+      "search.card_radius",
+      "search.card_layout"
+    ],
+    "note": "按最短边和电视模式选择配置。预览与实卡共用，时长单行且默认隐藏，滚动目标互斥。焦点、横竖屏、大字体和旧设置迁移待验。",
+    "links": [
+      [
+        "当前布局与旧字段",
+        "packages/presentation/lib/src/card_style.dart",
+        "final class _CardDraft {"
+      ],
+      [
+        "预览与编辑",
+        "packages/presentation/lib/src/card_style.dart",
+        "Future<bool> _editCards("
+      ],
+      [
+        "共用卡片",
+        "native/astra_ui/lib/src/room_card.dart",
+        "class FollowRoomCard extends StatelessWidget"
+      ],
+      [
+        "关注网格",
+        "native/astra_ui/lib/src/following.dart",
+        "RoomGridSpec _gridSpec("
+      ],
+      [
+        "目录网格",
+        "packages/presentation/lib/src/directory.dart",
+        "RoomGridSpec _directoryGrid("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.favorite_page_size",
+      "setting.favorite_paging_mode",
+      "setting.page_default_size",
+      "setting.page_goto",
+      "setting.page_size_options",
+      "setting.page_size_selector",
+      "subpage.paging",
+      "ui.home.jump",
+      "ui.home.paging"
+    ],
+    "note": "封面和紧凑列表按各自布局计算容量。跳页、大屏自动页长及旋转待验。",
+    "links": [
+      [
+        "分页设置",
+        "packages/presentation/lib/src/follow_tools.dart",
+        "Future<void> _followSettings("
+      ],
+      [
+        "容量",
+        "native/astra_ui/lib/src/room_paging.dart",
+        "int capacity(double viewport)"
+      ],
+      [
+        "目录分页",
+        "packages/presentation/lib/src/directory.dart",
+        "class _DirectoryPages extends StatefulWidget"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.refresh_covers",
+      "setting.refresh_covers_now",
+      "setting.refresh_interval",
+      "setting.auto_refresh"
+    ],
+    "note": "封面刷新与直播状态刷新分离，失败保留旧画面，暂停时取消计时器。生命周期与弱网待验。",
+    "links": [
+      [
+        "封面计时",
+        "packages/presentation/lib/astra_presentation.dart",
+        "void _scheduleCovers()"
+      ],
+      [
+        "可见范围",
+        "packages/presentation/lib/src/directory.dart",
+        "class _VisibleCoverState extends State<_VisibleCover>"
+      ],
+      [
+        "请求共享",
+        "packages/adapters/lib/covers.dart",
+        "final class CoverPool implements RefreshableCovers"
+      ],
+      [
+        "刷新策略",
+        "packages/application/lib/src/follow_work.dart",
+        "void configure()"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.live_alert",
+      "setting.live_alert_background",
+      "setting.live_alert_tags"
+    ],
+    "note": "按主播或标签筛选，Android 权限、后台调度以及标签变更待验。",
+    "links": [
+      [
+        "提醒开关",
+        "packages/presentation/lib/src/live_alerts.dart",
+        "class _AlertsPageState extends State<_AlertsPage>"
+      ],
+      [
+        "标签批量筛选",
+        "packages/application/lib/src/live_alerts.dart",
+        "List<Room> alertSelection("
+      ],
+      [
+        "系统通知",
+        "apps/client/lib/live_alerts.dart",
+        "class _AndroidAlerts"
       ]
     ]
   }

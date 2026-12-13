@@ -20,6 +20,9 @@ List<Room> alertSelection(Library library) {
   final ids=alertNames(library,'liveAlertRoomKeys');
   final tags=alertNames(library,'liveAlertTagIds');
   if(ids.isEmpty && tags.isEmpty) return rooms;
+  final groups=tags.isNotEmpty && library is FollowNotes?
+      (library as FollowNotes).loadFollowNotes().labels:null;
   return [for(final room in rooms)
-    if(ids.contains(room.id.key) || tags.isNotEmpty && library.tagsFor(room.id).any(tags.contains)) room];
+    if(ids.contains(room.id.key) || tags.isNotEmpty &&
+        (groups==null?library.tagsFor(room.id):groups[room.id.key]??const <String>[]).any(tags.contains)) room];
 }

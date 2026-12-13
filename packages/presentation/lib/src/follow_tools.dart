@@ -6,8 +6,7 @@ const _desktopCardWidths={
 
 double? _targetCardWidth(BuildContext context,Services services) {
   final library=services.library;
-  if(!services.televisionLayout &&
-      const {TargetPlatform.android,TargetPlatform.iOS}.contains(Theme.of(context).platform)) {
+  if (_phoneCards(context,services)) {
     return library.preference('room_card_mobile_size')=='large'?255:null;
   }
   return _desktopCardWidths[library.preference('room_card_size')]??200.0;
@@ -21,44 +20,15 @@ List<int> _pageOptions(Library store) {
 }
 
 extension _FollowTools on _ClientState {
-  bool _mobileCards(BuildContext ctx)=>const {TargetPlatform.android,TargetPlatform.iOS}
-      .contains(Theme.of(ctx).platform) && !tv;
-  double? _cardWidth(BuildContext ctx)=>_targetCardWidth(ctx,s);
+  double? _cardWidth(BuildContext ctx) {
+    final target=_targetCardWidth(ctx,s);
+    return store.preference('enableDenseFavorites')==false?math.max(268.0,target??0.0):target;
+  }
   Widget _cardEntry(BuildContext ctx)=>ListTile(leading:const Icon(Icons.grid_view),
-    title:const Text('直播间卡片大小'),subtitle:const Text('手机、平板与桌面分别设置'),
+    title:const Text('房间卡片'),subtitle:const Text('大小、布局、主播名、已播时长与文字滚动'),
     onTap:()=>_cardSettings(ctx));
   Future<void> _cardSettings(BuildContext ctx) async {
-    final mobile=_mobileCards(ctx);
-    final field=mobile?'room_card_mobile_size':'room_card_size';
-    final list=mobile?const {'standard':'标准','large':'大卡片'}:
-        const {'smaller':'最小','small':'小','standard':'标准','large':'大','xlarge':'更大','xxlarge':'最大'};
-    String choice=store.preference(field) as String? ?? 'standard';
-    if (!list.containsKey(choice)) choice='standard';
-    final result=await showDialog<String>(context:ctx,builder:(d)=>StatefulBuilder(
-      builder:(d,update){
-        final scale=MediaQuery.textScalerOf(d);
-        final width=mobile?(choice=='large'?255.0:160.0):_desktopCardWidths[choice]!;
-        final time=store.preference('showElapsed')==true;
-        return AlertDialog(scrollable:true,title:Text(mobile?'手机与平板卡片':'桌面与电视卡片'),
-          content:SizedBox(width:440,child:Column(mainAxisSize:MainAxisSize.min,children:[
-            Center(child:SizedBox(width:width,height:width*9/16+26+
-              (scale.scale(14)+scale.scale(12)*(time?2:1))*1.53,
-              child:ExcludeFocus(child:IgnorePointer(child:FollowRoomCard(
-                room:const FollowRoom(id:'preview',host:'长昵称与已播时长各占一行',title:'正在直播',
-                  platform:'预览',lane:FollowLane.live,elapsed:Duration(hours:1,minutes:12)),
-                onTap:(){},showElapsed:time,scrollHost:store.preference('scrollHost')==true))))),
-            const SizedBox(height:14),
-            Wrap(spacing:8,runSpacing:6,children:[
-              for(final item in list.entries) ChoiceChip(label:Text(item.value),
-                autofocus:choice==item.key,selected:choice==item.key,onSelected:(_)=>update(()=>choice=item.key)),
-            ]),
-            const Text('实际列数会根据窗口宽度、文字缩放及间距调整。'),
-          ])),actions:[
-            TextButton(onPressed:()=>Navigator.pop(d),child:const Text('取消')),
-            FilledButton(onPressed:()=>Navigator.pop(d,choice),child:const Text('应用')),
-          ]);
-      }));
-    if (result!=null && mounted) setState(()=>store.setPreference(field,result));
+    if (await _editCards(ctx,s) && mounted) setState((){});
   }
 
   int _followPageSize(int count) {
@@ -77,6 +47,7 @@ extension _FollowTools on _ClientState {
         void save(String key,Object value) {
           store.setPreference(key,value);
           if (key=='autoRefreshFavorite' || key=='autoRefreshInterval') work.configure();
+          if (key=='autoRefreshThumbnails' || key=='thumbnailRefreshInterval') _scheduleCovers();
           if (mounted) setState((){});
           if (ctx.mounted) redraw((){});
         }
@@ -115,6 +86,13 @@ extension _FollowTools on _ClientState {
             }
             save('page_size_options_raw',text.trim().isEmpty?'':items.toSet().join(','));
           },value:_pageOptions(store).join('、')),
+          if (s.covers case final RefreshableCovers pool)
+            _systemLine(tv,'立即更新直播封面',(){
+              pool.refreshVisible(manual:true);
+              notice(ctx,'返回直播列表后更新封面');
+            }),
+          flag('autoRefreshThumbnails','自动更新可见的直播封面'),
+          number('thumbnailRefreshInterval','封面刷新间隔（分钟）',5,360),
           flag('autoRefreshFavorite','定期刷新全部关注'),
           number('autoRefreshInterval','刷新间隔（分钟）',5,360),
           number('maxConcurrentRefresh','最多同时查询的房间数',1,20),

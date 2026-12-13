@@ -4,9 +4,10 @@ RoomGridSpec _directoryGrid(BuildContext context,Services service,double availab
   final scale=MediaQuery.textScalerOf(context);
   final compact=available<600;
   final target=_targetCardWidth(context,service);
+  final style=_styleFor(context,service);
   final gap=_metric(service.library,'crossAxisSpacing').clamp(0.0,available*.12).toDouble();
   return RoomGridSpec(available:available,tileTarget:target??(compact?152:225),
-      captionHeight:18+(scale.scale(compact?14:16)+scale.scale(compact?12:14))*1.42,
+      captionHeight:style.caption(scale),compact:style.compact,
       gap:gap,vertical:_metric(service.library,'mainAxisSpacing'),
       padding:const EdgeInsets.fromLTRB(12,10,12,24),
       readability:math.max(1.0,scale.scale(14)/18),maxColumns:target==null?7:14);
@@ -31,13 +32,12 @@ class _RoomList extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final compact = box.maxWidth < 600;
+      final style=_styleFor(context,services);
       final audience=AudienceDisplay(services.library);
       final spec=_directoryGrid(context,services,box.maxWidth);
       final width=spec.width;
       final preview = (width * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(180,640);
-      final titleSize = compact ? 14.0 : 16.0;
-      final captionSize = compact ? 12.0 : 14.0;
+      final names={for(final site in services.catalog.all) site.id:site.title};
       return NotificationListener<ScrollNotification>(
         onNotification: (n) {
           if (n.metrics.extentAfter < 260 &&
@@ -59,121 +59,25 @@ class _RoomList extends StatelessWidget {
               );
             final r = rooms[index];
             final area = _AreaLink.fromRoom(services,r);
-            return _RoomFocus(
-              key: ValueKey(r.id.key),
-              child: Material(
-                color: Theme.of(context).colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(16),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => open(r),
-                  onLongPress: () async {
-                    final next = await _details(context, services, r);
-                    if (next != null && context.mounted) open(next);
-                  },
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            _VisibleCover(services.covers,r.cover,preview),
-                            if (r.listingNotice case final limit?)
-                              Positioned(top:7,left:7,right:40,child:Align(alignment:Alignment.topLeft,
-                                child:DecoratedBox(decoration:BoxDecoration(color:Colors.black87,
-                                  borderRadius:BorderRadius.circular(7)),child:Padding(
-                                  padding:const EdgeInsets.symmetric(horizontal:7,vertical:3),
-                                  child:Text(limit.label,style:const TextStyle(color:Colors.white,fontSize:12),
-                                      maxLines:1,overflow:TextOverflow.ellipsis))))),
-                            if (audience.caption(r,order:order) case final metric?)
-                              Positioned(left:6,bottom:6,right:6,child:Align(alignment:Alignment.bottomLeft,
-                                child:DecoratedBox(decoration:BoxDecoration(color:Colors.black54,
-                                  borderRadius:BorderRadius.circular(6)),child:Padding(
-                                    padding:const EdgeInsets.symmetric(horizontal:6,vertical:2),
-                                    child:Text(metric,style:const TextStyle(color:Colors.white,fontSize:11),
-                                      maxLines:1,overflow:TextOverflow.ellipsis))))),
-                            if (services.library.follows(r.id))
-                              const Positioned(
-                                right: 8,
-                                top: 8,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: Colors.black54,
-                                    borderRadius: BorderRadius.all(
-                                      Radius.circular(11),
-                                    ),
-                                  ),
-                                  child: Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 9,
-                                      vertical: 3,
-                                    ),
-                                    child: Text(
-                                      '已关注',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: compact ? 7 : 12,
-                          vertical: 6,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              r.title.isEmpty ? r.name : r.title,
-                              style: TextStyle(fontSize:titleSize,height:1.35,fontWeight:FontWeight.w600),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    r.name,
-                                    style:TextStyle(fontSize:captionSize,height:1.35),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                if (r.group.isNotEmpty && (width >= 210 || area != null))
-                                  Flexible(
-                                    child: InkWell(
-                                      onTap:area == null ? null : () => Navigator.of(context).push(
-                                        MaterialPageRoute<void>(builder:(_) => _AreaRooms(services,area,open))),
-                                      child:Padding(
-                                        padding:const EdgeInsets.only(left:6),
-                                        child:Text(
-                                          r.group,
-                                          style:TextStyle(fontSize:captionSize,height:1.35,
-                                            color:area == null ? Theme.of(context).colorScheme.onSurfaceVariant :
-                                                Theme.of(context).colorScheme.primary),
-                                          maxLines:1,
-                                          overflow:TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
+            final room=FollowRoom(id:r.id.key,host:r.name,title:r.title,
+                platform:names[r.id.source]??r.id.source,
+                lane:switch (r.status) {
+                  Broadcast.replay=>FollowLane.recorded,Broadcast.offline=>FollowLane.offline,
+                  _=>FollowLane.live,
+                },
+                audience:audience.caption(r,order:order),elapsed:_elapsedFor(r),startedAt:r.started,
+                visibleAvatar:_portraitImage(services.covers,r.avatar,28),
+                visibleCover:_VisibleCover(services.covers,r.cover,preview,refreshable:r.status==Broadcast.live));
+            Future<void> details() async {
+              final next=await _details(context,services,r);
+              if (next!=null && context.mounted) open(next);
+            }
+            return _RoomFocus(key:ValueKey(r.id.key),child:GestureDetector(
+              onLongPress:details,onSecondaryTap:details,
+              child:FollowRoomCard(room:room,onTap:()=>open(r),style:style,
+                group:r.group,notice:r.listingNotice?.label,followed:services.library.follows(r.id),
+                onGroup:area==null?null:()=>Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder:(_)=>_AreaRooms(services,area,open))))));
           },
         ),
       );
@@ -602,7 +506,8 @@ class _RoomFocus extends StatelessWidget {
 }
 
 class _VisibleCover extends StatefulWidget {
-  const _VisibleCover(this.pool,this.address,this.pixels,{this.fallback,this.fit=BoxFit.cover});
+  const _VisibleCover(this.pool,this.address,this.pixels,{this.fallback,this.fit=BoxFit.cover,this.refreshable=false});
+  final bool refreshable;
   final Widget? fallback;
   final BoxFit fit;
   final Covers pool;
@@ -614,14 +519,34 @@ class _VisibleCover extends StatefulWidget {
 
 class _VisibleCoverState extends State<_VisibleCover> {
   CoverRequest? _request;
+  StreamSubscription<void>? _updates;
+  int _coverRevision=-1;
   Uint8List? _bytes;
+  void _subscribe() {
+    unawaited(_updates?.cancel());
+    _updates=null;
+    final pool=widget.pool;
+    if (!widget.refreshable || _enabled!=true || widget.address==null || pool is! RefreshableCovers) return;
+    if (_coverRevision>=0 && pool.refreshRevision!=_coverRevision && _bytes!=null) {
+      _load(renew:true);
+    }
+    _updates=pool.refreshes.listen((_){
+      if (!mounted || _enabled!=true || ModalRoute.isCurrentOf(context)==false) return;
+      final view=context.findRenderObject();
+      if (view is! RenderBox || !view.attached || !view.hasSize || view.size.isEmpty) return;
+      final bounds=view.localToGlobal(Offset.zero)&view.size;
+      if (!bounds.isFinite || !bounds.overlaps(Offset.zero&MediaQuery.sizeOf(context))) return;
+      _load(renew:true);
+    });
+  }
   bool? _enabled;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final enabled=TickerMode.of(context);
+    final enabled=TickerMode.of(context) && ModalRoute.isCurrentOf(context)!=false;
     if(_enabled==enabled) return;
     _enabled=enabled;
+    _subscribe();
     if(!enabled) {
       _request?.release();
       _request=null;
@@ -630,13 +555,15 @@ class _VisibleCoverState extends State<_VisibleCover> {
     }
   }
 
-  void _load() {
+  void _load({bool renew=false}) {
     _request?.release();
     _request = null;
-    _bytes = null;
+    if (!renew) _bytes = null;
     final uri = widget.address;
     if (uri == null || _enabled!=true) return;
-    final job = widget.pool.watch(uri);
+    final source=widget.pool;
+    if (source is RefreshableCovers) _coverRevision=source.refreshRevision;
+    final job = source.watch(uri);
     _request = job;
     job.image.then((data) {
       if (!mounted || _request?.image != job.image || data == null) return;
@@ -647,11 +574,14 @@ class _VisibleCoverState extends State<_VisibleCover> {
   @override
   void didUpdateWidget(_VisibleCover old) {
     super.didUpdateWidget(old);
-    if (old.address != widget.address || old.pool != widget.pool) _load();
+    final change=old.address!=widget.address || old.pool!=widget.pool;
+    if (change || old.refreshable!=widget.refreshable) _subscribe();
+    if (change) _load();
   }
 
   @override
   void dispose() {
+    unawaited(_updates?.cancel());
     _request?.release();
     _request = null;
     super.dispose();

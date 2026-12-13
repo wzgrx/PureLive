@@ -30,6 +30,7 @@ class FollowRoom {
     this.avatar,
     this.audience,
     this.elapsed,
+    this.startedAt,
   });
 
   /// Canonical identifier including the platform prefix.
@@ -39,6 +40,7 @@ class FollowRoom {
   final Widget? visibleCover,visibleAvatar;
   final String? audience;
   final Duration? elapsed;
+  final DateTime? startedAt;
 }
 
 typedef UpdateRoomTags = Future<bool> Function(
@@ -71,6 +73,7 @@ class FollowingView extends StatefulWidget {
     this.groupKeys,
     this.exitFilter,
     this.targetWidth,
+    this.style=const AstraCardStyle(),
     this.cardOptions,
     this.siteBadge,
     this.pickSite,
@@ -109,6 +112,7 @@ class FollowingView extends StatefulWidget {
   final Set<String>? groupKeys;
   final VoidCallback? exitFilter,cardOptions;
   final double? targetWidth;
+  final AstraCardStyle style;
   final bool hideEmpty;
   final Widget? Function(String platform)? siteBadge;
   final Future<String?> Function(String? current,Map<String,int> counts)? pickSite;
@@ -401,7 +405,7 @@ class FollowingViewState extends State<FollowingView> {
         if (widget.pickSite!=null && widget.rooms.isNotEmpty)
           IconButton(tooltip:'快捷筛选平台',icon:const Icon(Icons.filter_alt_outlined),onPressed:_selectSite),
         if (widget.cardOptions!=null)
-          IconButton(tooltip:'卡片大小',icon:const Icon(Icons.grid_view),onPressed:widget.cardOptions),
+          IconButton(tooltip:'房间卡片',icon:const Icon(Icons.grid_view),onPressed:widget.cardOptions),
         IconButton(
           onPressed: widget.onSearch,
           tooltip: '搜索',
@@ -610,11 +614,10 @@ class FollowingViewState extends State<FollowingView> {
     final full=MediaQuery.sizeOf(ctx).width;
     final gap=(widget.horizontal??(full>=900?12.0:8.0)).clamp(0.0,width*.12).toDouble();
     final scale=MediaQuery.textScalerOf(ctx);
-    final show=widget.showElapsed && lane==FollowLane.live;
-    final caption=22+scale.scale(14)*1.45+scale.scale(12)*1.5+
-        (show?scale.scale(12)*1.5+3:0);
+    final show=(widget.showElapsed || widget.style.duration) && lane==FollowLane.live;
+    final caption=widget.style.caption(scale,showTime:show);
     return RoomGridSpec(available:width,tileTarget:widget.targetWidth??
-        (full>=1200?200.0:full>=600?180.0:160.0),captionHeight:caption,
+        (full>=1200?200.0:full>=600?180.0:160.0),captionHeight:caption,compact:widget.style.compact,
         gap:gap,vertical:widget.vertical??gap,padding:EdgeInsets.all(gap),
         readability:(scale.scale(14)/16).clamp(1.0,2.0).toDouble(),
         maxColumns:widget.targetWidth!=null?14:7);
@@ -661,7 +664,7 @@ class FollowingViewState extends State<FollowingView> {
       builder: (context, c) {
         final spec = _gridSpec(context,c.maxWidth);
         final columns=spec.columns;
-        final show=widget.showElapsed && lane==FollowLane.live;
+        final show=(widget.showElapsed || widget.style.duration) && lane==FollowLane.live;
         return GridView.builder(
           key: const ValueKey('following-grid'),
           controller: scroll,
@@ -669,7 +672,7 @@ class FollowingViewState extends State<FollowingView> {
           gridDelegate:spec.layout,
           itemCount: waiting ? columns * 3 : rooms.length,
           itemBuilder: (context, i) {
-            if (waiting) return const _RoomSkeleton();
+            if (waiting) return _RoomSkeleton(compact:widget.style.compact);
             final room = rooms[i];
             final menu = widget.onRoomMenu;
             return KeyedSubtree(key:ValueKey(room.id),child:_remoteCard(i,columns,GestureDetector(
@@ -681,6 +684,7 @@ class FollowingViewState extends State<FollowingView> {
                 selected: selected.contains(room.id),
                 showElapsed: show,
                 scrollHost: widget.scrollHost,
+                style:widget.style,
                 onTap: () => tap(room),
               ),
             )));
