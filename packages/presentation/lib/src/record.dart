@@ -80,13 +80,13 @@ class _RecordAction extends StatelessWidget {
 }
 
 Future<void> _recordSettings(BuildContext context, Services s) async {
-  final store = s.library;
-  await showModalBottomSheet<void>(
-    context: context,
-    useSafeArea: true,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (c) => StatefulBuilder(
+  await showModalBottomSheet<void>(context:context,useSafeArea:true,
+    showDragHandle:true,isScrollControlled:true,builder:(_)=>_recordOptions(s));
+}
+
+Widget _recordOptions(Services s) {
+  final store=s.library;
+  return StatefulBuilder(
       builder: (c, draw) {
         Widget option(String title, String key, {bool enabled = true}) =>
             SwitchListTile(
@@ -142,9 +142,7 @@ Future<void> _recordSettings(BuildContext context, Services s) async {
             ],
           ),
         );
-      },
-    ),
-  );
+      });
 }
 
 class _Records extends StatefulWidget {

@@ -1522,5 +1522,52 @@
         "Widget _miniActions("
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Settings",
+      "route.Backup",
+      "category.appearance",
+      "category.navigation",
+      "category.playback",
+      "category.danmaku",
+      "category.recording",
+      "category.accounts",
+      "category.platforms",
+      "category.iptv",
+      "category.backupSync",
+      "category.remoteCast",
+      "category.general",
+      "category.about",
+      "subpage.diagnostics"
+    ],
+    "note": "十二个设置分类在宽屏保留左侧栏，窄屏显示同一详情导航栈。备份子操作和 WebDAV 返回到备份区。仅检索已接入的设置；样式、缩放、输入与返回待实测。",
+    "links": [
+      [
+        "设置分栏",
+        "packages/presentation/lib/src/settings_workspace.dart",
+        "class _SettingsWorkspaceState"
+      ],
+      [
+        "设置详情",
+        "packages/presentation/lib/src/settings_workspace.dart",
+        "class _SettingsDetail"
+      ],
+      [
+        "分类接线",
+        "packages/presentation/lib/astra_presentation.dart",
+        "_settingsSections(BuildContext"
+      ],
+      [
+        "录制",
+        "packages/presentation/lib/src/record.dart",
+        "Widget _recordOptions("
+      ],
+      [
+        "导入导出",
+        "apps/client/lib/main.dart",
+        "Future<void> transfer("
+      ]
+    ]
   }
 ]

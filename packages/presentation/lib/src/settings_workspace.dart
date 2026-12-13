@@ -1,0 +1,211 @@
+part of '../astra_presentation.dart';
+
+const transferOptions=[
+  '导入 JSON 或 gzip 备份',
+  '读取旧 SQLite 副本',
+  '导出平台关注（排除本地视频与直链）',
+  '导出资料与设置（JSON）',
+  '导出资料与设置（gzip 压缩）',
+  'WebDAV 云端备份',
+  '局域网设备同步',
+];
+
+String _siteTitle(Services services,Object selected) =>
+    services.catalog.all.where((site)=>site.id==selected).firstOrNull?.title??'自动选择';
+
+enum _SettingsArea {
+  appearance('外观与主题',Icons.palette_outlined),
+  navigation('导航与布局',Icons.dashboard_outlined),
+  playback('播放与解码',Icons.play_circle_outline),
+  chat('弹幕设置',Icons.subtitles_outlined),
+  capture('录制与通知',Icons.fiber_manual_record_outlined),
+  accounts('账号与隐私',Icons.manage_accounts_outlined),
+  platforms('平台与刷新',Icons.public),
+  television('IPTV 直播源',Icons.live_tv),
+  backup('备份与同步',Icons.cloud_outlined),
+  remote('遥控与投屏',Icons.settings_remote_outlined),
+  general('通用与网络',Icons.desktop_windows_outlined),
+  about('关于与更新',Icons.info_outline);
+  const _SettingsArea(this.title,this.icon);
+  final String title;
+  final IconData icon;
+}
+
+typedef _PaneSettings=Map<_SettingsArea,List<Widget>> Function(BuildContext);
+
+/// A single navigator owns detail routes at every breakpoint. Width affects
+/// the space given to each column, never the identity of the content route.
+class _SettingsWorkspace extends StatefulWidget {
+  const _SettingsWorkspace({super.key,required this.sections,required this.exit});
+  final _PaneSettings sections;
+  final VoidCallback exit;
+  @override
+  State<_SettingsWorkspace> createState()=>_SettingsWorkspaceState();
+}
+
+class _SettingsWorkspaceState extends State<_SettingsWorkspace> {
+  final pane=GlobalKey<NavigatorState>();
+  final field=TextEditingController();
+  final searchKey=GlobalKey();
+  final input=FocusNode();
+  final side=ScrollController();
+  bool detail=false;
+  bool wide=false;
+  String query='';
+  _SettingsArea area=_SettingsArea.appearance;
+
+  @override
+  void dispose(){
+    side.dispose();
+    field.dispose();
+    input.dispose();
+    super.dispose();
+  }
+  void back() {
+    final stack=pane.currentState;
+    if (stack!=null && stack.canPop()) {
+      unawaited(stack.maybePop());
+    } else if (field.text.isNotEmpty) {
+      field.clear();
+      setState(()=>query='');
+    } else if (detail && !wide) {
+      setState(()=>detail=false);
+    } else {
+      widget.exit();
+    }
+  }
+
+  void choose(_SettingsArea selected) {
+    pane.currentState?.popUntil((route)=>route.isFirst);
+    field.clear();
+    input.unfocus();
+    setState((){area=selected;query='';detail=true;});
+  }
+  void search(String value) {
+    pane.currentState?.popUntil((route)=>route.isFirst);
+    setState(()=>query=value.trim().toLowerCase());
+  }
+
+  Widget _searchBar() => Padding(padding:const EdgeInsets.fromLTRB(12,8,12,12),child:TextField(
+    key:searchKey,focusNode:input,controller:field,onChanged:search,onSubmitted:(_)=>input.unfocus(),
+    decoration:InputDecoration(hintText:'搜索设置',prefixIcon:const Icon(Icons.search),
+      suffixIcon:query.isEmpty?null:IconButton(tooltip:'清除搜索',icon:const Icon(Icons.close),
+        onPressed:(){field.clear();search('');}),
+      border:const OutlineInputBorder(borderRadius:BorderRadius.all(Radius.circular(14))),
+      isDense:true)));
+
+  @override
+  Widget build(BuildContext context)=>LayoutBuilder(builder:(context,box){
+    final colors=Theme.of(context).colorScheme;
+    final scale=MediaQuery.textScalerOf(context).scale(16)/16;
+    wide=box.maxWidth>=math.max(720,690*scale);
+    if (!wide && pane.currentState?.canPop()==true) detail=true;
+    final left=wide || !detail && query.isEmpty;
+    final right=wide || detail || query.isNotEmpty;
+    final navWidth=wide?(box.maxWidth*.225).clamp(198.0,286.0).toDouble():box.maxWidth;
+
+    return CallbackShortcuts(bindings:{
+      const SingleActivator(LogicalKeyboardKey.escape,includeRepeats:false):back,
+    },child:Scaffold(
+      backgroundColor:colors.surface,
+      body:SafeArea(child:Stack(fit:StackFit.expand,children:[
+        Positioned(left:0,top:0,bottom:0,width:navWidth,
+          child:ExcludeFocus(excluding:!left,child:Offstage(offstage:!left,child:ColoredBox(
+            color:colors.surfaceContainerLow,child:Column(children:[
+              SizedBox(height:58,child:Row(children:[
+                BackButton(onPressed:widget.exit),
+                Expanded(child:Text('设置',style:Theme.of(context).textTheme.titleLarge)),
+              ])),
+              if (wide) _searchBar(),
+              if (!wide) ListTile(leading:const Icon(Icons.search),title:const Text('搜索设置'),
+                onTap:(){
+                  setState(()=>detail=true);
+                  WidgetsBinding.instance.addPostFrameCallback((_){if(mounted) input.requestFocus();});
+                }),
+              Expanded(child:ListView(controller:side,padding:const EdgeInsets.all(8),children:[
+                for(final group in _SettingsArea.values)
+                  Padding(padding:const EdgeInsets.symmetric(vertical:2),child:ListTile(
+                    selected:wide && query.isEmpty && area==group,
+                    selectedTileColor:colors.secondaryContainer,
+                    selectedColor:colors.onSecondaryContainer,
+                    shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
+                    leading:Icon(group.icon,size:21),minLeadingWidth:20,
+                    title:Text(group.title,maxLines:2,overflow:TextOverflow.ellipsis),
+                    trailing:wide?null:const Icon(Icons.chevron_right),
+                    onTap:()=>choose(group))),
+              ])),
+            ]))))),
+        Positioned.fill(left:wide?navWidth:0,child:ExcludeFocus(excluding:!right,child:Offstage(offstage:!right,
+          child:_SettingsContent(owner:this,area:area,wide:wide,query:query,sections:widget.sections,
+            child:Navigator(key:pane,onGenerateRoute:(_)=>MaterialPageRoute<void>(
+                builder:(_)=>const _SettingsDetail())))))),
+      ])),
+    ));
+  });
+}
+
+class _SettingsContent extends InheritedWidget {
+  const _SettingsContent({required super.child,required this.owner,required this.area,
+    required this.wide,required this.query,required this.sections});
+  final _SettingsWorkspaceState owner;
+  final _SettingsArea area;
+  final bool wide;
+  final String query;
+  final _PaneSettings sections;
+  @override
+  bool updateShouldNotify(_SettingsContent old)=>true;
+}
+
+class _SettingsDetail extends StatelessWidget {
+  const _SettingsDetail();
+  String _label(Widget row){
+    final (title,sub)=switch(row) {
+      ListTile tile=>(tile.title,tile.subtitle),
+      SwitchListTile tile=>(tile.title,tile.subtitle),
+      _=>(null,null)
+    };
+    return [if(title is Text) title.data??'',if(sub is Text) sub.data??''].join(' ').toLowerCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scope=context.dependOnInheritedWidgetOfExactType<_SettingsContent>()!;
+    final areas=scope.sections(context);
+    final screen=scope.area;
+    final query=scope.query;
+    final palette=Theme.of(context).colorScheme;
+    final groups=<_SettingsArea,List<Widget>>{};
+    for (final g in _SettingsArea.values) {
+      if (query.isEmpty && screen!=g) continue;
+      final rows=areas[g]??const [];
+      final visible=query.isEmpty || g.title.toLowerCase().contains(query)
+        ? rows : rows.where((row)=>_label(row).contains(query)).toList();
+      if (visible.isNotEmpty) groups[g]=visible;
+    }
+    return Scaffold(appBar:AppBar(automaticallyImplyLeading:false,
+      leading:BackButton(onPressed:scope.owner.back),
+      title:Text(query.isEmpty?screen.title:'搜索结果',maxLines:1,overflow:TextOverflow.ellipsis)),
+      body:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        if (!scope.wide) scope.owner._searchBar(),
+        Expanded(child:ListView(
+          key:PageStorageKey(query.isEmpty?screen.name:'search'),
+          padding:const EdgeInsets.fromLTRB(14,8,14,30),children:[
+            if (groups.isEmpty) const Padding(padding:EdgeInsets.all(24),child:Text('没有找到匹配的设置')),
+            for (final pair in groups.entries)
+              Align(alignment:Alignment.topCenter,child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),
+                child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                  if (query.isNotEmpty) Padding(padding:const EdgeInsets.fromLTRB(8,18,8,8),
+                    child:Text(pair.key.title,style:TextStyle(color:palette.primary,fontWeight:FontWeight.w600))),
+                  Material(color:palette.surfaceContainerLow,
+                    borderRadius:BorderRadius.circular(16),clipBehavior:Clip.antiAlias,child:Column(
+                      crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                        for(final row in pair.value.indexed) ...[
+                          if (row.$1!=0) Divider(indent:54,height:1,color:palette.outlineVariant),
+                          row.$2,
+                        ]
+                      ])),
+                ]))),
+          ])),
+      ]));
+  }
+}

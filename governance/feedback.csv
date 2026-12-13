@@ -54,8 +54,8 @@
 53,https://github.com/wzgrx/PureLive/issues/53,closed,[需求] 建议增加2个快捷键功能,桌面交互,2,0,0,0,2026-10-25T19:58:43Z,待对照
 54,https://github.com/wzgrx/PureLive/issues/54,closed,[问题] TV端，设置-日志管理，导出/分享界面无法看到焦点框,TV 焦点与返回,2,0,0,0,2026-10-25T15:35:02Z,电视扫码导出完整日志与当前筛选分离，退出、隐藏或超时撤销会话。待 Sony 和局域网实测
 55,https://github.com/wzgrx/PureLive/pull/55,合入,[V02.44] Windows 桌面网格自动铺满和房间卡片大小,综合改动,0,0,0,0,2026-10-25T15:40:27Z,待对照
-56,https://github.com/wzgrx/PureLive/issues/56,closed,[需求] Win端，统一设置中各项展示方式,桌面交互,2,0,0,0,2026-10-25T16:20:10Z,待对照
-57,https://github.com/wzgrx/PureLive/pull/57,合入,[A17.18] 电视日志导出、宽屏设置与桌面网格（5.4.16）,综合改动,0,0,0,0,2026-10-25T16:09:55Z,补齐电视日志完整与筛选导出，桌面网格与宽屏设置仍待核对
+56,https://github.com/wzgrx/PureLive/issues/56,closed,[需求] Win端，统一设置中各项展示方式,桌面交互,2,0,0,0,2026-10-25T16:20:10Z,设置统一十二组与右侧 Navigator，IPTV、录制、本地互动、日志、备份及 WebDAV 层级共用，缩窄保持导航栈。待多尺寸和嵌套返回实测
+57,https://github.com/wzgrx/PureLive/pull/57,合入,[A17.18] 电视日志导出、宽屏设置与桌面网格（5.4.16）,综合改动,0,0,0,0,2026-10-25T16:09:55Z,电视日志全量及筛选扫码、宽屏子页持久导航已写入，桌面网格仍待逐项核对
 58,https://github.com/wzgrx/PureLive/issues/58,closed,[问题] macOS 版播放界面只要被其他软件界面遮挡就会暂停播放,Apple 宿主,3,0,0,0,2026-10-27T03:56:31Z,待对照
 59,https://github.com/wzgrx/PureLive/issues/59,closed,[问题] TV端，设置-本地配置预览，界面显示异常,备份与同步,2,0,0,0,2026-10-27T03:56:48Z,已接共用电视外壳，本地配置只显示声明范围，分页与长条目详情待验证
 60,https://github.com/wzgrx/PureLive/issues/60,closed,[需求] #56提到的5个菜单，在手机端点击后的动画与其他菜单不同,手机与平板导航,2,0,0,0,2026-10-27T03:57:02Z,待对照

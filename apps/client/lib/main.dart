@@ -186,6 +186,7 @@ Future<void> main(List<String> args) async {
       openFile: host.media,
       manageTv: (context) => host.tv(context, tv),
       transfer: host.transfer,
+      transferItem:(context,index)=>host.transfer(context,command:index),
       wallpaper: host.background,
       pickWallpaper: host.chooseBackground,
     );
@@ -521,19 +522,8 @@ class Host {
         );
       },
     );
-    if (wide) {
-      await Navigator.push(
-        context,
-        MaterialPageRoute<void>(builder: (_) => panel),
-      );
-    } else {
-      await showModalBottomSheet<void>(
-        context: context,
-        useSafeArea: true,
-        showDragHandle: true,
-        builder: (_) => panel,
-      );
-    }
+    await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>wide?panel:
+      Scaffold(appBar:AppBar(title:const Text('IPTV 直播源')),body:SafeArea(child:panel))));
   }
 
   Future<bool> confirm(BuildContext ctx, String title, String content) async =>
@@ -556,23 +546,15 @@ class Host {
       ) ??
       false;
 
-  Future<void> transfer(BuildContext ctx) async {
-    final action = await showModalBottomSheet<int>(
+  Future<void> transfer(BuildContext ctx,{int? command}) async {
+    final action = command ?? await showModalBottomSheet<int>(
       context: ctx,
       useSafeArea: true,
       showDragHandle: true,
       builder: (s) => ListView(
         shrinkWrap: true,
         children: [
-          for (final entry in const [
-            '导入 JSON 或 gzip 备份',
-            '读取旧 SQLite 副本',
-            '导出平台关注（排除本地视频与直链）',
-            '导出资料与设置（JSON）',
-            '导出资料与设置（gzip 压缩）',
-            'WebDAV 云端备份',
-            '局域网设备同步',
-          ].indexed)
+          for (final entry in transferOptions.indexed)
             ListTile(
               title: Text(entry.$2),
               onTap: () => Navigator.pop(s, entry.$1),

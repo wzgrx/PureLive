@@ -13,6 +13,7 @@ part 'src/flight.dart';
 part 'src/versions.dart';
 part 'src/diagnostics.dart';
 part 'src/desktop.dart';
+part 'src/settings_workspace.dart';
 part 'src/pip_appearance.dart';
 part 'src/chat_pictures.dart';
 part 'src/receivers.dart';
@@ -64,6 +65,7 @@ class Services {
     required this.display,
     required this.openFile,
     required this.transfer,
+    required this.transferItem,
     required this.manageTv,
     required this.manageAccounts,
     required this.releases,
@@ -100,6 +102,7 @@ class Services {
   final Widget Function(Decoder, BoxFit) display;
   final Future<Room?> Function() openFile;
   final Future<void> Function(BuildContext) manageTv, manageAccounts, transfer;
+  final Future<void> Function(BuildContext,int) transferItem;
   final ImageProvider? Function() wallpaper;
   final Future<bool> Function() pickWallpaper;
   final bool television;
@@ -161,6 +164,7 @@ class _ClientState extends State<PureClient> {
   late bool tv = s.televisionLayout;
   final navigator = GlobalKey<NavigatorState>();
   final _areas = GlobalKey<_CategoryState>();
+  final _settingsPage=GlobalKey<_SettingsWorkspaceState>();
   final _tvFollow = GlobalKey<FollowingViewState>();
   final _tvHistory=GlobalKey<_WatchHistoryState>();
   final _shelfFocus=FocusNode(debugLabel:'电视卡片区');
@@ -621,7 +625,7 @@ class _ClientState extends State<PureClient> {
     }
   }
 
-  Widget settings(BuildContext ctx) {
+  Map<_SettingsArea,List<Widget>> _settingsSections(BuildContext ctx) {
     Widget flag(
       String key,
       String label,
@@ -635,115 +639,9 @@ class _ClientState extends State<PureClient> {
         store.setPreference(key, b);
       }),
     );
-    return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      children: [
-        ListTile(leading:const Icon(Icons.manage_accounts_outlined),
-          title:const Text('平台账号'),subtitle:const Text('登录、续期和切换哔哩哔哩账号'),
-          trailing:const Icon(Icons.chevron_right),onTap:() => s.manageAccounts(ctx)),
-        flag(
-          'keepOn',
-          '播放时保持屏幕常亮',
-          Icons.brightness_6_outlined,
-          defaultValue: true,
-        ),
-        if (s.window.canFloat) ...[
-          if (s.desktop==null) flag('autoPip', '播放中离开应用时进入小窗', Icons.picture_in_picture_alt),
-          if (s.desktop==null) flag(
-            'pipPause',
-            '关闭小窗后暂停播放',
-            Icons.pause_circle_outline,
-            defaultValue: true,
-          ),
-          flag('pipChat', '小窗中显示弹幕', Icons.chat_bubble_outline,defaultValue:true),
-          ListTile(leading:const Icon(Icons.tune),title:const Text('小窗弹幕样式和密度'),
-            trailing:const Icon(Icons.chevron_right),onTap:() async {
-              await _openPipAppearance(ctx,store);
-              if (mounted) setState(() {});
-            }),
-        ],
-        if (s.desktop!=null) ..._desktopPreferences(ctx),
+    return {
+      _SettingsArea.appearance:[
         flag('useDark', '深色模式', Icons.dark_mode_outlined, defaultValue: true),
-        ListTile(leading:const Icon(Icons.tv),title:const Text('界面模式'),
-          subtitle:const Text('仅应用于本机'),
-          trailing:DropdownButton<String>(value:store.interfaceChoice,
-            items:[for (final opt in _layoutNames.entries) DropdownMenuItem(value:opt.key,child:Text(opt.value))],
-            onChanged:(mode) {
-              if (mode == null) return;
-              store.setPreference('uiMode',mode);
-              setState(() {
-                tv = s.televisionLayout;
-                if (tv && tab == 6) tab = 0;
-              });
-            })),
-        flag(
-          'detectClipboardRooms',
-          '返回应用时识别剪贴板直播链接',
-          Icons.content_paste_search,
-        ),
-        ListTile(
-          leading:const Icon(Icons.history),
-          title:const Text('本地观看记录'),
-          subtitle:const Text('开始和停止事件，仅保存在本机'),
-          trailing:const Icon(Icons.chevron_right),
-          onTap:() => Navigator.push(ctx,MaterialPageRoute<void>(builder:(route) => Scaffold(
-            body:SafeArea(child:_WatchHistory(s,open,() => Navigator.pop(route),() {
-              Navigator.pop(route);
-              select(1);
-            },journal:true)),
-          ))),
-        ),
-        ListTile(
-          leading:const Icon(Icons.auto_awesome_outlined),
-          title:const Text('本地互动'),
-          subtitle:const Text('弹幕样式、常用语、模拟礼物和记录'),
-          trailing:const Icon(Icons.chevron_right),
-          onTap:() => _localTools(ctx,s),
-        ),
-        ListTile(
-          leading:const Icon(Icons.shield_outlined),
-          title:const Text('弹幕屏蔽'),
-          subtitle:const Text('关键词、用户和相似弹幕'),
-          trailing:const Icon(Icons.chevron_right),
-          onTap:() => Navigator.push(ctx,MaterialPageRoute<void>(builder:(_) => _Shield(store))),
-        ),
-        ListTile(
-          leading:const Icon(Icons.switch_video_outlined),
-          title:const Text('自动换台与轮播'),
-          subtitle:const Text('关注列表、备用来源和轮播顺序'),
-          trailing:const Icon(Icons.chevron_right),
-          onTap:() => _autoSettings(ctx,s),
-        ),
-        ListTile(
-          leading:const Icon(Icons.event_available_outlined),
-          title:const Text('观看计划'),
-          subtitle:const Text('每日定时、倒计时打开和开播插播'),
-          trailing:const Icon(Icons.chevron_right),
-          onTap:() => _watchPlans(ctx,s),
-        ),
-        flag('detailedLines', '显示详细线路信息', Icons.route),
-        flag('showElapsed', '关注卡片显示已播时长', Icons.timer_outlined),
-        flag('scrollHost', '主播名滚动', Icons.title),
-        flag('autoRecover', '播放失败时自动恢复', Icons.sync, defaultValue: true),
-        ListTile(
-          leading: const Icon(Icons.video_settings),
-          title: const Text('优先视频编码'),
-          trailing: DropdownButton<String>(
-            value:
-                videoCodecs.containsKey(store.preference('preferredVideoCodec'))
-                ? store.preference('preferredVideoCodec') as String
-                : 'auto',
-            items: [
-              for (final codec in videoCodecs.entries)
-                DropdownMenuItem(value: codec.key, child: Text(codec.value)),
-            ],
-            onChanged: (v) {
-              if (v != null)
-                setState(() => store.setPreference('preferredVideoCodec', v));
-            },
-          ),
-        ),
-        flag('hardware', '优先硬件解码（下次进房生效）', Icons.memory, defaultValue: true),
         ListTile(
           leading: const Icon(Icons.wallpaper),
           title: const Text('选择背景图片'),
@@ -765,6 +663,131 @@ class _ClientState extends State<PureClient> {
               background = null;
             }),
           ),
+      ],
+      _SettingsArea.navigation:[
+        ListTile(leading:const Icon(Icons.tv),title:const Text('界面模式'),
+          subtitle:const Text('仅应用于本机'),
+          trailing:DropdownButton<String>(value:store.interfaceChoice,
+            items:[for (final opt in _layoutNames.entries) DropdownMenuItem(value:opt.key,child:Text(opt.value))],
+            onChanged:(mode) {
+              if (mode == null) return;
+              store.setPreference('uiMode',mode);
+              setState(() {
+                tv = s.televisionLayout;
+                if (tv && tab == 6) tab = 0;
+              });
+            })),
+        flag('showElapsed', '关注卡片显示已播时长', Icons.timer_outlined),
+        flag('scrollHost', '主播名滚动', Icons.title),
+      ],
+      _SettingsArea.playback:[
+        flag(
+          'keepOn',
+          '播放时保持屏幕常亮',
+          Icons.brightness_6_outlined,
+          defaultValue: true,
+        ),
+        flag('hardware', '优先硬件解码（下次进房生效）', Icons.memory, defaultValue: true),
+        ListTile(
+          leading: const Icon(Icons.video_settings),
+          title: const Text('优先视频编码'),
+          trailing: DropdownButton<String>(
+            value:
+                videoCodecs.containsKey(store.preference('preferredVideoCodec'))
+                ? store.preference('preferredVideoCodec') as String
+                : 'auto',
+            items: [
+              for (final codec in videoCodecs.entries)
+                DropdownMenuItem(value: codec.key, child: Text(codec.value)),
+            ],
+            onChanged: (v) {
+              if (v != null)
+                setState(() => store.setPreference('preferredVideoCodec', v));
+            },
+          ),
+        ),
+        flag('detailedLines', '显示详细线路信息', Icons.route),
+        flag('autoRecover', '播放失败时自动恢复', Icons.sync, defaultValue: true),
+        if (s.window.canFloat) ...[
+          if (s.desktop==null) flag('autoPip', '播放中离开应用时进入小窗', Icons.picture_in_picture_alt),
+          if (s.desktop==null) flag(
+            'pipPause',
+            '关闭小窗后暂停播放',
+            Icons.pause_circle_outline,
+            defaultValue: true,
+          ),
+          flag('pipChat', '小窗中显示弹幕', Icons.chat_bubble_outline,defaultValue:true),
+          ListTile(leading:const Icon(Icons.tune),title:const Text('小窗弹幕样式和密度'),
+            trailing:const Icon(Icons.chevron_right),onTap:() async {
+              await _openPipAppearance(ctx,store);
+              if (mounted) setState(() {});
+            }),
+        ],
+      ],
+      _SettingsArea.chat:[
+        ListTile(
+          leading:const Icon(Icons.auto_awesome_outlined),
+          title:const Text('本地互动'),
+          subtitle:const Text('弹幕样式、常用语、模拟礼物和记录'),
+          trailing:const Icon(Icons.chevron_right),
+          onTap:()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>Scaffold(
+            body:SafeArea(child:_LocalTools(s,LocalInteraction(store),null,null))))),
+        ),
+        ListTile(
+          leading:const Icon(Icons.shield_outlined),
+          title:const Text('弹幕屏蔽'),
+          subtitle:const Text('关键词、用户和相似弹幕'),
+          trailing:const Icon(Icons.chevron_right),
+          onTap:() => Navigator.push(ctx,MaterialPageRoute<void>(builder:(_) => _Shield(store))),
+        ),
+      ],
+      _SettingsArea.capture:[
+        ListTile(leading:const Icon(Icons.fiber_manual_record_outlined),title:const Text('录制设置'),
+          subtitle:const Text('录制弹幕、保存礼物、文件上限与 MP4 转封装'),
+          onTap:()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>Scaffold(
+            appBar:AppBar(title:const Text('录制设置')),body:SafeArea(child:_recordOptions(s)))))),
+        ListTile(
+          leading:const Icon(Icons.event_available_outlined),
+          title:const Text('观看计划'),
+          subtitle:const Text('每日定时、倒计时打开和开播插播'),
+          trailing:const Icon(Icons.chevron_right),
+          onTap:() => _watchPlans(ctx,s),
+        ),
+      ],
+      _SettingsArea.accounts:[
+        ListTile(leading:const Icon(Icons.manage_accounts_outlined),
+          title:const Text('平台账号'),subtitle:const Text('登录、续期和切换哔哩哔哩账号'),
+          trailing:const Icon(Icons.chevron_right),onTap:() => s.manageAccounts(ctx)),
+        ListTile(
+          leading:const Icon(Icons.history),
+          title:const Text('本地观看记录'),
+          subtitle:const Text('开始和停止事件，仅保存在本机'),
+          trailing:const Icon(Icons.chevron_right),
+          onTap:() => Navigator.push(ctx,MaterialPageRoute<void>(builder:(route) => Scaffold(
+            body:SafeArea(child:_WatchHistory(s,open,() => Navigator.pop(route),() {
+              Navigator.pop(route);
+              select(1);
+            },journal:true)),
+          ))),
+        ),
+      ],
+      _SettingsArea.platforms:[
+        ListTile(leading:const Icon(Icons.public),title:const Text('首选直播平台'),
+          subtitle:Text(_siteTitle(s,store.preference('defaultSource')??'bilibili')),
+          trailing:const Icon(Icons.chevron_right),onTap:() async {
+            final sites=s.catalog.all.where((e)=>e.capabilities.contains(Capability.directory)).toList();
+            final value=await _systemChoice(ctx,false,'首选直播平台',[for(final site in sites) site.title]);
+            if (mounted && value!=null) setState(()=>store.setPreference('defaultSource',sites[value].id));
+          }),
+        ListTile(
+          leading:const Icon(Icons.switch_video_outlined),
+          title:const Text('自动换台与轮播'),
+          subtitle:const Text('关注列表、备用来源和轮播顺序'),
+          trailing:const Icon(Icons.chevron_right),
+          onTap:() => _autoSettings(ctx,s),
+        ),
+      ],
+      _SettingsArea.television:[
         ListTile(
           leading: const Icon(Icons.playlist_play),
           title: const Text('IPTV 播放列表'),
@@ -773,19 +796,40 @@ class _ClientState extends State<PureClient> {
             if (mounted) setState(() {});
           },
         ),
+      ],
+      _SettingsArea.backup:[
+        for(final option in transferOptions.indexed)
+          ListTile(leading:Icon(option.$1<2?Icons.file_open_outlined:option.$1<5?Icons.file_download_outlined:
+            option.$1==5?Icons.cloud_outlined:Icons.devices),title:Text(option.$2),
+            trailing:const Icon(Icons.chevron_right),onTap:() async {
+              await s.transferItem(ctx,option.$1);
+              if (mounted) setState((){
+                tv=s.televisionLayout;
+                if (tv && tab==6) tab=0;
+                background=s.wallpaper();
+              });
+            }),
+      ],
+      _SettingsArea.remote:[
         ListTile(
           leading:const Icon(Icons.settings_remote_outlined),
           title:const Text('播放遥控'),
           subtitle:const Text('用另一台设备或浏览器控制播放'),
           onTap:() => s.showRemote(ctx),
         ),
+      ],
+      _SettingsArea.general:[
+        if (s.desktop!=null) ..._desktopPreferences(ctx),
+        flag(
+          'detectClipboardRooms',
+          '返回应用时识别剪贴板直播链接',
+          Icons.content_paste_search,
+        ),
         ListTile(leading:const Icon(Icons.dns_outlined),title:const Text('网络与代理'),
           subtitle:const Text('分别配置应用和视频播放的 HTTP 代理'),
           onTap:()=>_networkSettings(ctx,s)),
-        ListTile(leading:const Icon(Icons.receipt_long_outlined),title:const Text('日志管理'),
-          onTap:()=>_diagnostics(ctx,s)),
-        ListTile(leading:const Icon(Icons.data_object),title:const Text('本地配置预览'),
-          onTap:()=>_diagnostics(ctx,s,config:true)),
+      ],
+      _SettingsArea.about:[
         ListTile(
           leading: const Icon(Icons.system_update_alt),
           title:const Text('检查与安装更新'),
@@ -793,16 +837,18 @@ class _ClientState extends State<PureClient> {
           trailing:const Icon(Icons.chevron_right),
           onTap:()=>_versions(ctx,s),
         ),
-        ListTile(
-          leading: const Icon(Icons.swap_vert),
-          title: const Text('导入与备份'),
-          onTap: () async {
-            await s.transfer(ctx);
-            if (mounted) setState(() {});
-          },
-        ),
+        ListTile(leading:const Icon(Icons.history),title:const Text('版本历史'),
+          onTap:()=>_versions(ctx,s,history:true)),
+        ListTile(leading:const Icon(Icons.open_in_new),title:const Text('打开 GitHub 发布页'),
+          onTap:()=>_visitRelease(ctx,s,Uri.parse('https://github.com/wzgrx/PureLive/releases'))),
+        ListTile(leading:const Icon(Icons.article_outlined),title:const Text('开源许可'),
+          onTap:()=>showLicensePage(context:ctx,applicationName:'PureLive Astra',useRootNavigator:false)),
+        ListTile(leading:const Icon(Icons.receipt_long_outlined),title:const Text('日志管理'),
+          onTap:()=>_diagnostics(ctx,s)),
+        ListTile(leading:const Icon(Icons.data_object),title:const Text('本地配置预览'),
+          onTap:()=>_diagnostics(ctx,s,config:true)),
       ],
-    );
+    };
   }
 
   Widget bar(
@@ -869,7 +915,7 @@ class _ClientState extends State<PureClient> {
       case 9:
         return _TvChannels(s,open,_toMenu,_shelfFocus);
       case 6:
-        return bar(ctx, '设置', settings(ctx));
+        return _SettingsWorkspace(key:_settingsPage,sections:_settingsSections,exit:()=>select(0));
       default:
         final rooms = store.favorites;
         final metadata = store;
@@ -927,6 +973,7 @@ class _ClientState extends State<PureClient> {
           canPop: tab == 0 && (!tv || !_inContent),
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) return;
+            if (tab==6 && _settingsPage.currentState!=null) { _settingsPage.currentState!.back();return; }
             if (tab == 2 && _areas.currentState?.back() == true) return;
             if (tv && _inContent) {
               if (tab == 0 && _tvFollow.currentState?.stepBack() == true) return;
@@ -963,6 +1010,7 @@ class _ClientState extends State<PureClient> {
                   builder: (c) {
                     final size = MediaQuery.sizeOf(c);
                     if (tv) return _tvHome(c,size);
+                    if (tab==6) return body(c,(_){});
                     if (tab > 3 &&
                         size.width < 600 &&
                         size.height >= size.width)
