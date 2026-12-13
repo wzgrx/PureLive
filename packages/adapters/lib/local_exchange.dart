@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
+import 'package:crypto/crypto.dart' show sha256;
 
 import 'package:astra_contracts/astra_contracts.dart';
 
@@ -65,6 +66,20 @@ class DeviceData {
     for (final pair in data.entries) {
       final section = pair.value;
       if (section is! Json || _meta.contains(pair.key) || forbidden.contains(pair.key)) continue;
+      if (pair.key=='roomListPreferences') {
+        final dates=section['followAddedAt'];
+        if (section['version']==1 && (chosen.contains(DataPart.settings) ||
+            (chosen.contains(DataPart.follows) && dates is Json))) {
+          selected[pair.key]=<String,Object?>{
+            'version':1,
+            if (chosen.contains(DataPart.settings))
+              for (final key in ['preferences','astraOrders','astraVideoOrder'])
+                if (section.containsKey(key)) key:section[key],
+            if (chosen.contains(DataPart.follows) && dates is Json) 'followAddedAt':dates,
+          };
+        }
+        continue;
+      }
       final kept = <String,Object?>{
         for (final item in section.entries)
           if (chosen.contains(_part(pair.key,item.key)) &&
@@ -117,12 +132,29 @@ class LocalExchange {
       code:RegExp(r'^\d{6}$').hasMatch(code) ? code : '');
   }
 
-  LocalExchange({required this.changed,required this.onReceive,required this.onSend});
+  LocalExchange({required this.changed,required this.onReceive,required this.onSend,
+      required this.store});
+  final Library store;
   final void Function() changed;
   final SyncAccept onReceive;
   final SyncGive onSend;
-  final _identity = List.generate(16,(_) => _random.nextInt(256).toRadixString(16).padLeft(2,'0')).join();
-  String get name => 'PureLive · ' + Platform.operatingSystem;
+  // The installation key stays on this device. Daily aliases let our own
+  // windows ignore each other without advertising a permanent identifier.
+  String _alias() {
+    const key='remote_sync_device_id';
+    final saved=store.preference(key);
+    String seed;
+    if (saved is String && RegExp(r'^[0-9a-f]{32}$').hasMatch(saved)) {
+      seed=saved;
+    } else {
+      seed=List.generate(16,(_) => _random.nextInt(256).toRadixString(16).padLeft(2,'0')).join();
+      try {store.setPreference(key,seed);} catch (_) { /* Use a session alias. */ }
+    }
+    final day=DateTime.now().toUtc().toIso8601String().substring(0,10);
+    return sha256.convert(utf8.encode('purelive-local/'+day+'/'+seed)).toString().substring(0,32);
+  }
+  late final String _identity=_alias();
+  String get name => 'PureLive · ' + Platform.operatingSystem + ' · ' + _identity.substring(0,4).toUpperCase();
   String code = '';
   int _invalid = 0,_generation = 0;
   bool _busy = false;

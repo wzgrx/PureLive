@@ -1210,6 +1210,13 @@ class _ClientState extends State<PureClient> {
         if (s.recorder.owner) for(final option in transferOptions.indexed)
           ListTile(leading:Icon(option.$1<2?Icons.file_open_outlined:option.$1<5?Icons.file_download_outlined:
             option.$1==5?Icons.cloud_outlined:Icons.devices),title:Text(option.$2),
+            subtitle:switch(option.$1) {
+              0=>const Text('从文件恢复，预览后可仅导入关注与分区'),
+              3=>Text(s.desktop==null?'本地备份，选择是否包含设置':'本地备份，选择备份目录与内容'),
+              5=>const Text('远程备份、恢复和自动备份'),
+              6=>const Text('连接电脑、手机或同步 TV 数据'),
+              _=>null,
+            },
             trailing:const Icon(Icons.chevron_right),onTap:() async {
               await s.transferItem(ctx,option.$1);
               if (mounted) setState((){

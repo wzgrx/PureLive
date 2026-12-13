@@ -4,8 +4,8 @@ const transferOptions=[
   '导入 JSON 或 gzip 备份',
   '读取旧 SQLite 副本',
   '导出平台关注（排除本地视频与直链）',
-  '导出资料与设置（JSON）',
-  '导出资料与设置（gzip 压缩）',
+  '创建本地备份（JSON）',
+  '创建压缩备份（gzip）',
   'WebDAV 云端备份',
   '局域网设备同步',
 ];

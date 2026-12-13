@@ -9,6 +9,7 @@ class _SyncPage extends StatefulWidget {
 
 class _SyncPageState extends State<_SyncPage> {
   late final _exchange = LocalExchange(
+    store:host.store,
     changed:() { if (mounted) setState(() {}); },
     onReceive:_receive,onSend:_offer,
   );
@@ -205,6 +206,7 @@ class _SyncPageState extends State<_SyncPage> {
               if (v) { unawaited(_busy(_listen)); } else { _close(); }
             }),
           if (_exchange.accepting) ...[
+            ListTile(title:Text(_exchange.name),subtitle:const Text('附近设备中显示的本机名称，每天更新')),
             ListTile(title:SelectableText(_exchange.address),subtitle:Text(reveal ? _exchange.code : '• • • • • •'),
               leading:const Icon(Icons.devices),trailing:TextButton(onPressed:() => setState(() => reveal = !reveal),
                 child:Text(reveal ? '隐藏' : '显示配对码'))),

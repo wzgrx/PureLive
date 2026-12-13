@@ -32,6 +32,22 @@ final class TransferPlan {
   final PreviousStore? previous;
   final RoomAutomation automation;
   final RecordingImport recording;
+
+  bool get hasFollows => favorites.isNotEmpty ||
+      (settings['savedAreas'] is List && (settings['savedAreas'] as List).isNotEmpty);
+
+  bool get hasOtherData => history.isNotEmpty || notes.isNotEmpty || groups.isNotEmpty ||
+      tags.isNotEmpty || visits.isNotEmpty || observations.isNotEmpty || interactions.isNotEmpty ||
+      television != null || previous != null || !automation.empty || !recording.empty ||
+      settings.keys.any((key)=>key!='savedAreas' && key!='_followDates');
+
+  // A later full import of the very same file must still be possible.
+  TransferPlan followsOnly() => TransferPlan._(
+    sha256.convert(utf8.encode('follows/'+signature)).toString(), favorites, const [],
+    {for (final key in const ['savedAreas','_followDates'])
+      if (settings.containsKey(key)) key:settings[key]},
+    untouched,const [],const [],const {},const [],
+  );
 }
 
 extension Transfer on RoomStore {
@@ -726,7 +742,7 @@ extension Transfer on RoomStore {
       if(dates[room.id.key] case final at?) room.id.key:at};
   }
 
-  String exportProfile() {
+  String exportProfile({bool includeSettings=true}) {
     final order = RoomOrdering.read(this);
     final labels = _index(
       _db.select('SELECT identity,tag FROM room_labels ORDER BY tag'),
@@ -762,22 +778,24 @@ extension Transfer on RoomStore {
       }
     }
     final settings = _preferences(rawSettings);
-    final sections = PortablePreferences.sections(settings);
+    final sections = includeSettings ? PortablePreferences.sections(settings) : <String,Json>{};
     final areas = settings.remove('savedAreas');
     return jsonEncode({
       ...sections,
       ...RoomAutomation.exportSections(this),
       'backupVersion': 4,
       'sensitiveDataIncluded': false,
-      'settingsIncluded': true,
+      'settingsIncluded': includeSettings,
       'roomListPreferences': {
         'version':1,
-        'preferences':{...order.encode(ids:ids),
-          'hideEmptyFavoritePlatforms':preference('hideEmptyFavoritePlatforms')==true},
         'followAddedAt':_portableDates(),
-        'astraOrders':{for(final e in order.orders.entries)
-          if (e.value.extra) e.key:e.value.name},
-        if (preference('video.order') case final String orderName) 'astraVideoOrder':orderName,
+        if (includeSettings) ...{
+          'preferences':{...order.encode(ids:ids),
+            'hideEmptyFavoritePlatforms':preference('hideEmptyFavoritePlatforms')==true},
+          'astraOrders':{for(final e in order.orders.entries)
+            if (e.value.extra) e.key:e.value.name},
+          if (preference('video.order') case final String orderName) 'astraVideoOrder':orderName,
+        },
       },
       'favorite': {
         ...?sections['favorite'],
@@ -790,7 +808,7 @@ extension Transfer on RoomStore {
           if (preference(name) case final List rules) name:_rules(rules),
       },
       'history': {...?sections['history'],'historyRooms': history.where(_portable).map(_ref).toList()},
-      'settings': settings,
+      if (includeSettings) 'settings': settings,
       'tags': {
         'tags': [
           for (final e in ids.entries)

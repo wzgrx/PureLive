@@ -385,7 +385,7 @@
       [
         "普通备份",
         "packages/adapters/lib/legacy.dart",
-        "String exportProfile()"
+        "String exportProfile("
       ],
       [
         "类型与范围",
@@ -4108,6 +4108,71 @@
         "旧库引用",
         "packages/adapters/lib/tv_transfer.dart",
         "final list=_preferredList;"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.data.contents",
+      "search.local_backup_entry",
+      "search.backup_dir_search"
+    ],
+    "note": "资料与可迁移设置分开，桌面保留目录，移动端系统选址。敏感项不导出，待验",
+    "links": [
+      [
+        "备份范围与目录",
+        "apps/client/lib/main.dart",
+        "Future<void> _saveBackup("
+      ],
+      [
+        "可移植资料",
+        "packages/adapters/lib/legacy.dart",
+        "String exportProfile("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.data.restore-mode",
+      "ui.data.overwrite"
+    ],
+    "note": "三入口共用，保留本机目录和账号。重复导入与电视焦点待验",
+    "links": [
+      [
+        "恢复预览",
+        "apps/client/lib/main.dart",
+        "Future<bool> preview(BuildContext ctx,TransferPlan plan"
+      ],
+      [
+        "仅关注",
+        "packages/adapters/lib/legacy.dart",
+        "TransferPlan followsOnly()"
+      ],
+      [
+        "合并与替换",
+        "packages/adapters/lib/legacy.dart",
+        "bool merge(TransferPlan plan"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "search.connect_lan_sync",
+      "search.connect_tv_sync",
+      "ui.data.tv-address",
+      "ui.data.tv-scan"
+    ],
+    "note": "本机过滤，临时配对和分项预览。跨设备和旧电视待验",
+    "links": [
+      [
+        "查找与扫码",
+        "apps/client/lib/device_exchange.dart",
+        "class _SyncPageState "
+      ],
+      [
+        "当日设备别名",
+        "packages/adapters/lib/local_exchange.dart",
+        "String _alias()"
       ]
     ]
   }

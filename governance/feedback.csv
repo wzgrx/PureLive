@@ -244,7 +244,7 @@
 244,https://github.com/wzgrx/PureLive/issues/244,closed,,弹幕表现,2,0,0,0,2026-12-02T19:18:26Z,SenderMarks 按来源和稳定 ID 标记，聊天列表和飞行弹幕区分颜色，未提供公开 ID 的消息不支持，设备待验
 245,https://github.com/wzgrx/PureLive/issues/245,closed,[需求] 虎牙直播画质菜单增加独立的「真原画」选项,编码与线路,2,0,0,0,2026-12-02T19:18:32Z,仅对响应中明确包含的对应原流开放手动真原画。需额外分配独立 URL 的房间尚不覆盖，未验收
 246,https://github.com/wzgrx/PureLive/issues/246,closed,[问题] 带符号的直播间链接解析失败,分享与搜索,2,1,0,0,2026-11-26T14:50:44Z,扩大 URI 与分享标点处理范围，各站输入样式待验
-247,https://github.com/wzgrx/PureLive/issues/247,closed,[需求] 仅导入关注列表的功能里面，导入后希望和原关注合并，而不是替换。,备份与同步,1,0,0,0,2026-11-30T20:26:13Z,预览中明确区分合并与替换，替换二次确认并保护本地及 IPTV，云端与本地共用，待集中验收
+247,https://github.com/wzgrx/PureLive/issues/247,closed,[需求] 仅导入关注列表的功能里面，导入后希望和原关注合并，而不是替换。,备份与同步,1,0,0,0,2026-11-30T20:26:13Z,本地、云端和设备同步共用导入预览，可从完整档仅恢复关注和分区，独立去重，合并优先，替换二次确认且保留本地和 IPTV。待验
 248,https://github.com/wzgrx/PureLive/issues/248,closed,[需求] 请考虑，新增“抖音精选”等关联直播平台的热门分类视频页,热门与分区,7,1,0,0,2026-12-11T00:48:59Z,VideoList、ArchiveShelf、_PopularVideos 单独接入普通视频。已加载筛选、原序、作者、日期和时长稳定排序，翻页追加与换一批分开。页面分类、焦点与限流待验
 249,https://github.com/wzgrx/PureLive/issues/249,closed,[BUG]最近虎牙的直播间频繁断流重连,播放与小窗,0,0,0,0,2026-11-25T11:14:36Z,虎牙同档重获一次新地址并跳过已失败 URI，仍未复现原设备长期重连
 250,https://github.com/wzgrx/PureLive/pull/250,合入,[Y01.47][Z01.4] Release 5.7.0 with current toolchains and native kernels,综合改动,0,0,0,0,2026-11-26T08:36:26Z,工具版本见 pubspec.lock 与各端宿主，Windows 首内容见 desktop_shell.dart、flutter_window.cpp，队列及回看见 #303。原多引擎与构建配方需在 Astra 集中复验，旧包不作验收
@@ -274,7 +274,7 @@
 274,https://github.com/wzgrx/PureLive/pull/274,合入,feat(twitch): twitch 支持emoji解析,弹幕表现,0,0,0,0,2026-11-30T23:48:17Z,按 ACTION 去前缀后的 Unicode 标量换算文字区间，保留重复词未标记位置，待验证
 275,https://github.com/wzgrx/PureLive/pull/275,合入,feat(twitch) twitch支持批量更新,批量状态,0,0,0,0,2026-11-30T23:48:17Z,核对 Twitch 批量状态查询，补齐不完整返回及账号冲突边界，待联网对照
 276,https://github.com/wzgrx/PureLive/pull/276,合入,压缩图片,架构和外部能力,1,0,1,0,2026-11-30T23:48:15Z,七个平台表情共用原始编码字节和按需解码，未重新压缩系统图标。动画遇到帧数、内存上限仅显示首帧。托盘和动图显示待各端验收
-277,https://github.com/wzgrx/PureLive/pull/277,合入,Feat(backup) 优化备份，支持压缩等,备份与同步,1,0,1,0,2026-11-30T23:48:16Z,导入识别 JSON/gzip，云端压缩和本地选项、解包大小上限已编码，旧版兼容与远端待验
+277,https://github.com/wzgrx/PureLive/pull/277,合入,Feat(backup) 优化备份，支持压缩等,备份与同步,1,0,1,0,2026-11-30T23:48:16Z,本地 JSON 和 gzip 共用内容选择、目录和大小限制，云端压缩与解包上限保留。旧版文件及大文件待验
 278,https://github.com/wzgrx/PureLive/pull/278,合入,feat(ui) 优先h264编码 改为 可自主选择偏好的视频编码,编码与线路,1,0,1,0,2026-11-30T23:48:16Z,已接入编码偏好及旧值转换
 279,https://github.com/wzgrx/PureLive/issues/279,closed,[问题] 抖音画质错误,编码与线路,1,0,0,0,2026-11-27T15:59:47Z,按抖音公开返回的画质名与实际分流生成选项，原房间待复核
 280,https://github.com/wzgrx/PureLive/issues/280,closed,抖音直播原画不是最高，蓝光才是,编码与线路,2,0,0,0,2026-12-02T19:19:01Z,样本按抖音档位名称显示蓝光，更多档位仍待比对

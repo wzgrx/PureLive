@@ -391,7 +391,7 @@ class Host {
     if (!_localFolders || key==null) return null;
     final saved=store.preference(key);
     if (saved is! String || saved.trim().isEmpty || saved==key || saved.length>4096 ||
-        saved.contains('\\u0000') || saved.contains('://')) return null;
+        saved.contains('\u0000') || saved.contains('://')) return null;
     final dir=Directory(saved);
     if (!dir.isAbsolute) return null;
     try { if (await dir.exists().timeout(const Duration(seconds:2))) return dir.path; }
@@ -742,6 +742,96 @@ class Host {
       ) ??
       false;
 
+  Future<void> _saveBackup(BuildContext ctx,int action) async {
+    final follows=action==2;
+    final compressed=action==4;
+    try {
+      String? folder=await _lastDirectory('backupDirectory');
+      if (!ctx.mounted) return;
+      var settings=store.preference('backupContents')!='data';
+      if (!follows) {
+        var choosing=false;
+        final choice=await showModalBottomSheet<bool>(
+          context:ctx,useSafeArea:true,showDragHandle:true,isScrollControlled:true,
+          constraints:const BoxConstraints(maxWidth:580),
+          builder:(sheet)=>StatefulBuilder(builder:(context,refresh)=>SingleChildScrollView(
+            padding:const EdgeInsets.fromLTRB(18,0,18,20),
+            child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              Text('新备份包含哪些内容？',style:Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height:8),
+              const Text('不包含登录信息、直链、直播源和录制文件。'),
+              const SizedBox(height:12),
+              for (final mode in [false,true])
+                ListTile(
+                  contentPadding:const EdgeInsets.symmetric(horizontal:12),
+                  shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)),
+                  selected:settings==mode,
+                  selectedTileColor:Theme.of(context).colorScheme.secondaryContainer,
+                  title:Text(mode?'应用数据与设置':'仅应用数据'),
+                  subtitle:Text(mode?'包含可迁移的偏好，保留各设备本地路径':'关注、历史、标签、备注、屏蔽列表和观看计划等'),
+                  trailing:settings==mode?const Icon(Icons.check):null,
+                  onTap:choosing?null:()=>refresh(()=>settings=mode)),
+              if (_localFolders) ListTile(
+                contentPadding:EdgeInsets.zero,
+                leading:const Icon(Icons.folder_open_outlined),
+                title:const Text('备份目录'),
+                subtitle:Text(folder??'保存时选择',maxLines:2,overflow:TextOverflow.ellipsis),
+                trailing:folder==null?null:IconButton(tooltip:'忘记目录',icon:const Icon(Icons.close),
+                  onPressed:choosing?null:(){
+                    store.setPreference('backupDirectory','');
+                    refresh(()=>folder=null);
+                  }),
+                onTap:choosing?null:() async {
+                  refresh(()=>choosing=true);
+                  try {
+                    final dir=await FilePicker.pickDirectory(dialogTitle:'选择备份目录',initialDirectory:folder);
+                    if (dir!=null && dir.scheme=='file' && sheet.mounted) {
+                      folder=Directory.fromUri(dir).path;
+                      store.setPreference('backupDirectory',folder);
+                    }
+                  } catch (_) {
+                    if (sheet.mounted) notice(sheet,'目录不可用，保存时可重新选择');
+                  } finally {
+                    if (context.mounted) refresh(()=>choosing=false);
+                  }
+                }),
+              const SizedBox(height:16),
+              FilledButton(onPressed:choosing?null:()=>Navigator.pop(sheet,settings),
+                child:Text(compressed?'保存压缩备份':'保存 JSON 备份')),
+            ]),
+          ))));
+        if (choice==null || !ctx.mounted) return;
+        settings=choice;
+      }
+      const limit=32*1024*1024;
+      final raw=utf8.encode(follows?store.exportFavorites():store.exportProfile(includeSettings:settings));
+      if (raw.length>limit) {
+        notice(ctx,'备份超过 32 MB，请先单独导出关注列表');
+        return;
+      }
+      final bytes=compressed ? await Isolate.run(()=>Uint8List.fromList(gzip.encode(raw))) : raw;
+      if (!ctx.mounted) return;
+      if (bytes.length>limit) {notice(ctx,'压缩文件超过 32 MB，请选择 JSON 格式');return;}
+      final stamp=DateTime.now().toIso8601String().substring(0,19).replaceAll(':','').replaceFirst('T','-');
+      final kind=follows?'favorites':settings?'profile':'data';
+      final location=await FilePicker.saveFile(initialDirectory:folder,
+          fileName:'PureLive-'+kind+'-'+stamp+(compressed?'.json.gz':'.json'),bytes:bytes);
+      if (location==null) return;
+      try {
+        if (!follows) store.setPreference('backupContents',settings?'settings':'data');
+        if (_localFolders && location.scheme=='file') {
+          store.setPreference('backupDirectory',File.fromUri(location).parent.path);
+        }
+      } catch (_) {
+        if (ctx.mounted) notice(ctx,'已保存备份，未记住本次选择');
+        return;
+      }
+      if (ctx.mounted) notice(ctx,follows?'已导出关注列表':settings?'已备份应用数据与设置':'已备份应用数据');
+    } catch (_) {
+      if (ctx.mounted) notice(ctx,'备份未保存，请检查目标目录和可用空间');
+    }
+  }
+
   Future<void> transfer(BuildContext ctx,{int? command}) async {
     if (!recorder.owner) {notice(ctx,'请在主窗口管理备份和同步');return;}
     final action = command ?? await showModalBottomSheet<int>(
@@ -770,26 +860,13 @@ class Host {
         return;
       }
       if (action >= 2) {
-        final raw = utf8.encode(
-          action == 2 ? store.exportFavorites() : store.exportProfile(),
-        );
-        if (raw.length > 33554432) throw const FormatException('备份文件过大');
-        final bytes = Uint8List.fromList(action == 4 ? gzip.encode(raw) : raw);
-        final path = await FilePicker.saveFile(
-          fileName: action == 2
-              ? 'PureLive-favorites.json'
-              : action == 3
-              ? 'PureLive-profile.json'
-              : 'PureLive-profile.json.gz',
-          bytes: bytes,
-        );
-        if (path != null && ctx.mounted)
-          notice(ctx, action == 2 ? '已导出关注列表' : '已导出本地资料，不含账号、播放地址及录制文件');
+        await _saveBackup(ctx,action);
         return;
       }
       const limit=32*1024*1024;
       final plan=await document<TransferPlan>(action==1?512*1024*1024:limit,(file,_) async =>
-          action==1?store.previewLegacy(file):store.previewBytes(await _readSelection(file,limit)));
+          action==1?store.previewLegacy(file):store.previewBytes(await _readSelection(file,limit)),
+          rememberDirectory:'backupDirectory');
       if (plan==null || !ctx.mounted) return;
       await preview(ctx,plan);
     } catch (_) {
@@ -825,6 +902,7 @@ class Host {
         final room=Room.read(item['room'] as Json);
         return sources.contains(room.id.source) && recorder[room.id]==null;
       }).length;
+      var restrict=false;
       final replace = await showDialog<bool>(
         context: ctx,
         builder: (c) => AlertDialog(
@@ -885,6 +963,14 @@ class Host {
               onPressed: () => Navigator.pop(c),
               child: const Text('取消'),
             ),
+            if (plan.hasFollows && plan.hasOtherData)
+              TextButton(
+                onPressed:() {
+                  restrict=true;
+                  Navigator.pop(c);
+                },
+                child:const Text('仅恢复关注与分区'),
+              ),
             if (plan.favorites.isNotEmpty)
               TextButton(
                 onPressed: () => Navigator.pop(c, true),
@@ -897,7 +983,9 @@ class Host {
           ],
         ),
       );
-      if (replace == null || !ctx.mounted || valid?.call() == false) return false;
+      if (!ctx.mounted || valid?.call()==false) return false;
+      if (restrict) return preview(ctx,plan.followsOnly(),valid:valid);
+      if (replace==null) return false;
       if (plan.automation.empty && !withRecordings && !withServers && !withTv && !withInteractions && !withLocalEvents && plan.favorites.isEmpty && plan.history.isEmpty &&
           plan.notes.isEmpty && plan.groups.isEmpty && plan.visits.isEmpty && plan.tags.isEmpty && plan.settings.isEmpty) {
         notice(ctx,'未选择要导入的记录');
