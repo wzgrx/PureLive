@@ -2070,5 +2070,47 @@
         "class _ProjectionState"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.tv.wallpaper",
+      "ui.tv.wallpaper-clear",
+      "ui.tv.wallpaper-video",
+      "ui.tv.wallpaper-send",
+      "ui.tv.wallpaper-solid",
+      "ui.tv.wallpaper-library",
+      "ui.tv.wallpaper-grid",
+      "ui.tv.wallpaper-api",
+      "ui.tv.wallpaper-preview",
+      "ui.tv.wallpaper-display"
+    ],
+    "note": "跨端背景预览与应用，颜色或渐变、静帧、局部模糊、静音视频、七种适配、手机临时传图及两类公开图库。切换到播放页释放壁纸解码，实际资源与焦点待验。",
+    "links": [
+      [
+        "预览与设置",
+        "packages/presentation/lib/src/backdrops.dart",
+        "class _BackgroundPageState "
+      ],
+      [
+        "浏览图库",
+        "packages/presentation/lib/src/backdrops.dart",
+        "class _WallLibraryState "
+      ],
+      [
+        "视频生命周期",
+        "packages/presentation/lib/src/backdrops.dart",
+        "class _WallpaperMovieState "
+      ],
+      [
+        "保存来源",
+        "apps/client/lib/background_store.dart",
+        "final class _BackgroundStore "
+      ],
+      [
+        "局域网接收",
+        "apps/client/lib/background_store.dart",
+        "class _BackgroundInboxState "
+      ]
+    ]
   }
 ]

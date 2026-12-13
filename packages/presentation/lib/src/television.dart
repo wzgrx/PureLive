@@ -108,11 +108,12 @@ class _TvRowState extends State<_TvRow> {
 }
 
 class _TvAppearance extends InheritedWidget {
-  const _TvAppearance(this.image,this.physical,Widget child):super(child:child);
-  final ImageProvider? image;
+  const _TvAppearance(this.s,this.scene,this.physical,Widget child):super(child:child);
+  final Services s;
+  final WallpaperScene? scene;
   final bool physical;
   @override
-  bool updateShouldNotify(_TvAppearance old)=>old.image!=image || physical!=old.physical;
+  bool updateShouldNotify(_TvAppearance old)=>old.scene!=scene || physical!=old.physical;
 }
 
 class _TvLayout extends StatelessWidget {
@@ -122,15 +123,13 @@ class _TvLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style=context.dependOnInheritedWidgetOfExactType<_TvAppearance>();
-    final image=style?.image;
+    final scene=style?.scene;
     final palette=Theme.of(context).colorScheme;
     final compact=MediaQuery.sizeOf(context).width<700;
     final short=MediaQuery.sizeOf(context).height<410;
     final text=palette.onSurface;
     return Scaffold(backgroundColor:palette.surface,body:Stack(fit:StackFit.expand,children:[
-      if (image!=null) RepaintBoundary(child:Image(image:image,fit:BoxFit.cover,
-        opacity:const AlwaysStoppedAnimation(.27),excludeFromSemantics:true,
-        filterQuality:FilterQuality.low,errorBuilder:(_,_,_)=>const SizedBox.expand())),
+      if (scene!=null) _WallpaperLayer(style!.s,scene),
       SafeArea(child:Padding(
         padding:EdgeInsets.symmetric(horizontal:compact?10:38,vertical:short?5:12),
         child:Column(children:[
@@ -281,63 +280,9 @@ class _TvSettingsState extends State<_TvSettings> {
               'themeMode',_themeChoice(store)),value:_modes[_themeChoice(store)]),
           toggle('pureBlackTheme','深色模式使用纯黑背景',false),
           _TvRow('背景设置', () async {
-            await Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (ctx) => StatefulBuilder(
-                  builder: (ctx, redraw) {
-                    final image = s.wallpaper();
-                    return _TvLayout(
-                      '背景设置',
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 240,
-                            child: ListView(
-                              children: [
-                                _TvRow('选择本地图片', () async {
-                                  try {
-                                    if (await s.pickWallpaper() &&
-                                        ctx.mounted) {
-                                      redraw(() {});
-                                      changed();
-                                    }
-                                  } catch (_) {
-                                    if (ctx.mounted) notice(ctx, '图片读取失败');
-                                  }
-                                }, autofocus: true),
-                                _TvRow('清除背景', () {
-                                  store.setPreference('wallpaper', null);
-                                  redraw(() {});
-                                  changed();
-                                }),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 20),
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: image == null
-                                  ? const ColoredBox(
-                                      color: _tvPanel,
-                                      child: Center(
-                                        child: Text(
-                                          '纯色背景',
-                                          style: TextStyle(color: _tvSoft),
-                                        ),
-                                      ),
-                                    )
-                                  : Image(image: image, fit: BoxFit.cover),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-            );
+            final saved=await Navigator.push<bool>(context,MaterialPageRoute(
+                builder:(_)=>_BackgroundPage(s)));
+            if(saved==true) changed();
           }),
           toggle('showElapsed', '关注卡片显示已播时长', false),
           toggle('scrollHost', '主播名滚动', false),

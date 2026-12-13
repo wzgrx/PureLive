@@ -343,6 +343,12 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     'INSERT OR REPLACE INTO preferences VALUES(?,?)',
     [key, jsonEncode(value)],
   );
+  void setPreferences(Map<String,Object?> values) => _write(() {
+    for (final entry in values.entries) {
+      setPreference(entry.key,entry.value);
+    }
+  });
+
   @override
   List<String> tagsFor(RoomId id) => _db
       .select('SELECT tag FROM room_labels WHERE identity=? ORDER BY tag', [

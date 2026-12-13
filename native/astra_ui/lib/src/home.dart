@@ -11,13 +11,13 @@ class AstraHomeShell extends StatefulWidget {
     required this.onSelect,
     required this.body,
     this.selecting = false,
-    this.showWallpaper = false,this.jumpEnabled=true,
+    this.showWallpaper = false,this.motionWallpaper=false,this.jumpEnabled=true,
     this.showLabels=true,this.sideLabels=true,this.wideBottom=false,
     this.compact=false,this.autoHide=false,this.glass=false,this.frost=.5,
   });
   final int index;
   final bool selecting;
-  final bool showWallpaper,jumpEnabled;
+  final bool showWallpaper,motionWallpaper,jumpEnabled;
   final bool showLabels,sideLabels,wideBottom,compact,autoHide,glass;
   final double frost;
   final ValueChanged<int> onSelect;
@@ -117,6 +117,17 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
     final rail=wide && (!widget.wideBottom || media.width<560 || widget.glass && widget.index>=4);
     final bottom=!rail && !selecting && !(_hidden && widget.autoHide &&
         !MediaQuery.accessibleNavigationOf(context));
+    final padding=MediaQuery.paddingOf(context);
+    final railWidth=!widget.sideLabels || media.height<480 ? 64.0 : 84.0;
+    final inset=rail?railWidth+padding.left:0.0;
+    final palette=Theme.of(context).colorScheme;
+    final high=MediaQuery.highContrastOf(context);
+    Widget surface(bool blur) {
+      final fill=ColoredBox(color:palette.surface.withValues(alpha:high?1:.76));
+      if (!blur || high || widget.motionWallpaper || !widget.glass ||
+          MediaQuery.disableAnimationsOf(context)) return fill;
+      return ClipRect(child:BackdropFilter(filter:ImageFilter.blur(sigmaX:8,sigmaY:8),child:fill));
+    }
     return Scaffold(
       backgroundColor: widget.showWallpaper ? Colors.transparent : null,
       bottomNavigationBar:bottom?_navigation(context,wide):null,
@@ -126,13 +137,19 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
         ? FloatingActionButton.small(heroTag:null,tooltip:'回到顶部',onPressed:_toTop,
             child:const Icon(Icons.keyboard_arrow_up))
         : null,
-      body: SafeArea(
+      body: Stack(fit:StackFit.expand,children:[
+        if(widget.showWallpaper) ...[
+          if(rail) Positioned(left:0,top:0,bottom:0,width:inset,child:IgnorePointer(child:surface(true))),
+          Positioned(top:0,left:inset,right:0,height:padding.top+56,
+              child:IgnorePointer(child:surface(false))),
+        ],
+        SafeArea(
         bottom: !bottom,
         child: Row(
           children: [
             if (rail)
               SizedBox(
-                width: !widget.sideLabels || media.height < 480 ? 64 : 84,
+                width:railWidth,
                 child: ListView(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   children: [
@@ -183,6 +200,7 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
           ],
         ),
       ),
+      ]),
     );
   }
 }

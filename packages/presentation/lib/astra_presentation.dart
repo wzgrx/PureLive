@@ -30,6 +30,7 @@ part 'src/archives.dart';
 part 'src/room_details.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
+part 'src/backdrops.dart';
 part 'src/tv_stations.dart';
 part 'src/tv_shelf.dart';
 part 'src/room.dart';
@@ -87,8 +88,7 @@ class Services {
     required this.checkEndpoint,
     required this.saveDiagnostic,
     required this.reportQr,
-    required this.wallpaper,
-    required this.pickWallpaper,
+    required this.wallpapers,
     this.television = false,
   });
   final Catalog catalog;
@@ -125,8 +125,7 @@ class Services {
   final Future<Room?> Function() openFile;
   final Future<void> Function(BuildContext) manageTv, manageAccounts, transfer;
   final Future<void> Function(BuildContext,int) transferItem;
-  final ImageProvider? Function() wallpaper;
-  final Future<bool> Function() pickWallpaper;
+  final WallpaperShelf wallpapers;
   final bool television;
   bool get televisionLayout => library.useTelevision(television);
 }
@@ -182,7 +181,7 @@ class _ClientState extends State<PureClient> {
   Services get s => widget.services;
   Library get store => s.library;
   int tab = 0;
-  late ImageProvider? background = s.wallpaper();
+  late WallpaperScene? background = s.wallpapers.current();
   int? _accent;
   bool _readingAccent=false;
   late bool tv = s.televisionLayout;
@@ -488,7 +487,7 @@ class _ClientState extends State<PureClient> {
             if (mounted)
               setState(() {
                 tv = s.televisionLayout;
-                background = s.wallpaper();
+                background = s.wallpapers.current();
               });
           }),
         ),
@@ -687,26 +686,15 @@ class _ClientState extends State<PureClient> {
       _SettingsArea.appearance:[
         ..._appearanceControls(ctx),
         ListTile(
-          leading: const Icon(Icons.wallpaper),
-          title: const Text('选择背景图片'),
-          onTap: () async {
-            try {
-              if (await s.pickWallpaper() && mounted)
-                setState(() => background = s.wallpaper());
-            } catch (_) {
-              if (ctx.mounted) notice(ctx, '未能读取背景图片');
-            }
+          leading:const Icon(Icons.wallpaper),title:const Text('背景设置'),
+          subtitle:const Text('图片、视频、纯色与渐变'),
+          trailing:const Icon(Icons.chevron_right),
+          onTap:() async {
+            final saved=await Navigator.of(ctx,rootNavigator:true).push<bool>(
+              MaterialPageRoute(builder:(_)=>_BackgroundPage(s)));
+            if(saved==true && mounted) setState(()=>background=s.wallpapers.current());
           },
         ),
-        if (background != null)
-          ListTile(
-            leading: const Icon(Icons.layers_clear),
-            title: const Text('恢复纯色背景'),
-            onTap: () => setState(() {
-              store.setPreference('wallpaper', null);
-              background = null;
-            }),
-          ),
       ],
       _SettingsArea.navigation:[
         ListTile(leading:const Icon(Icons.tv),title:const Text('界面模式'),
@@ -878,7 +866,7 @@ class _ClientState extends State<PureClient> {
               if (mounted) setState((){
                 tv=s.televisionLayout;
                 if (tv && tab==6) tab=0;
-                background=s.wallpaper();
+                background=s.wallpapers.current();
               });
             }),
       ],
@@ -1054,7 +1042,7 @@ class _ClientState extends State<PureClient> {
         final media=MediaQuery.of(ctx);
         return MediaQuery(data:media.copyWith(textScaler:reading==1?media.textScaler:
             _ReadingScale(media.textScaler,reading)),
-            child:Listener(onPointerDown:_mouseBack,child:_TvAppearance(background,tv && s.television,child!)));
+            child:Listener(onPointerDown:_mouseBack,child:_TvAppearance(s,background,tv && s.television,child!)));
       },
       home: Builder(
         builder: (ctx) => PopScope(
@@ -1080,18 +1068,7 @@ class _ClientState extends State<PureClient> {
               // Keep an opaque base even during route snapshots, resize and
               // image errors. Only the home scaffold itself is translucent.
               ColoredBox(color: scheme.surface),
-              if (background != null)
-                RepaintBoundary(
-                  child: Image(
-                    image: background!,
-                    fit: BoxFit.cover,
-                    opacity: const AlwaysStoppedAnimation(.27),
-                    filterQuality: FilterQuality.low,
-                    excludeFromSemantics:true,
-                    gaplessPlayback: false,
-                    errorBuilder: (_, _, _) => const SizedBox.expand(),
-                  ),
-                ),
+              if (background != null) _WallpaperLayer(s,background!),
               Theme(
                 data: theme,
                 child: Builder(
@@ -1106,6 +1083,7 @@ class _ClientState extends State<PureClient> {
                           body:SafeArea(child:body(c,(_) {})));
                     return AstraHomeShell(
                       showWallpaper:background != null,
+                      motionWallpaper:background?.video!=null,
                       jumpEnabled:store.preference('page_show_scroll_top')!=false,
                       showLabels:store.preference('mobileNavigationLabels')!=false,
                       sideLabels:store.preference('desktopNavigationLabels')!=false,
