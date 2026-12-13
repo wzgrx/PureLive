@@ -8,7 +8,8 @@ import '../astra_application.dart' show Catalog, Changed, WatchSession;
 /// Keep sessions by identity, not by screen coordinates. A view may move
 /// between slots and swap audio focus without restarting live playback.
 final class Mixer {
-  Mixer(this.catalog, this.library, this.create, this.changed, {this.software});
+  Mixer(this.catalog, this.library, this.create, this.changed, {this.software,this.maximum=4});
+  final int maximum;
   final Catalog catalog;
   final Library library;
   final Decoder Function() create;
@@ -28,7 +29,7 @@ final class Mixer {
   ) async {
     if (_closed) return;
     final wanted = {for (final r in visible) r.id.key: r};
-    if (wanted.length > 4) throw ArgumentError('最多同时播放四路');
+    if (wanted.length>maximum.clamp(1,9)) throw ArgumentError('已达本机多画面上限');
     final ticket = ++_ticket;
     _volumes
       ..clear()

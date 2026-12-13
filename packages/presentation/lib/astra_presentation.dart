@@ -25,6 +25,7 @@ part 'src/remote.dart';
 part 'src/episodes.dart';
 part 'src/insights.dart';
 part 'src/wall.dart';
+part 'src/wall_editor.dart';
 part 'src/wall_switch.dart';
 part 'src/record.dart';
 part 'src/timeline.dart';
@@ -63,6 +64,7 @@ class Services {
     required this.extractLinks,
     required this.readFollowFile,
     this.desktop,
+    this.wallLimit=4,
     this.alerts,
     this.screen,
     required this.saveFrame,
@@ -107,6 +109,7 @@ class Services {
   final Future<String?> Function() readFollowFile;
   final ReleaseChannel releases;
   final DesktopHost? desktop;
+  final int wallLimit;
   final LiveAlerts? alerts;
   final ScreenControls? screen;
   final Future<bool> Function(Uint8List) saveFrame;

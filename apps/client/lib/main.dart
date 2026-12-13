@@ -161,6 +161,7 @@ Future<void> main(List<String> args) async {
     await fonts.restore();
     final desktop=await DesktopShell.attach(store,recorder);
     final services = Services(
+      wallLimit:await _wallCapacity(),
       desktop:desktop,
       saveFrame:(bytes) async {
         final name='PureLive-'+DateTime.now().millisecondsSinceEpoch.toString()+'.png';
@@ -288,6 +289,27 @@ Future<void> main(List<String> args) async {
       ),
     );
   }
+}
+
+/// The limit is a ceiling. The user still explicitly chooses the number
+/// of active pictures. No decoder is created by the capacity estimate.
+Future<int> _wallCapacity() async {
+  if(Platform.isAndroid || Platform.isLinux) {
+    try {
+      final text=await File('/proc/meminfo').readAsString();
+      final total=int.tryParse(RegExp(r'^MemTotal:\s+(\d+)\s+kB',multiLine:true)
+          .firstMatch(text)?.group(1)??'');
+      if(total!=null && total>0) {
+        if(total<=2*1024*1024) return 2;
+        if(total<=4*1024*1024) return 4;
+      }
+    } catch (_) {
+      // A host may omit procfs.
+    }
+  }
+  if(Platform.isAndroid || Platform.isIOS) return 4;
+  final processors=Platform.numberOfProcessors;
+  return processors>=8 ? 9 : processors>=6 ? 6 : 4;
 }
 
 class Host {

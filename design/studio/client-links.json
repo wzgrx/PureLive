@@ -2507,5 +2507,39 @@
         "Future<void> tv(BuildContext context, bool deviceTv)"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Multiview",
+      "ui.multi.overlay",
+      "setting.multiview",
+      "ui.tv.multi-overlay",
+      "ui.tv.shared-overlay",
+      "ui.tv.overlay-choice",
+      "ui.tv.overlay-preset"
+    ],
+    "note": "主辅叠加、右侧纵排、四角和中心，支持独立边框及标题位置。设置只预览封面，应用后再调整可见会话。容量按平台与资源分档，真实并发播放和遥控器待验。",
+    "links": [
+      [
+        "布局编辑",
+        "packages/presentation/lib/src/wall_editor.dart",
+        "class _WallEditorState extends"
+      ],
+      [
+        "房间换位",
+        "packages/presentation/lib/src/wall_editor.dart",
+        "ViewingSelection _arrangeWall("
+      ],
+      [
+        "可见画面和声音",
+        "packages/presentation/lib/src/wall.dart",
+        "void change(ViewingSelection next)"
+      ],
+      [
+        "资源上限",
+        "apps/client/lib/main.dart",
+        "Future<int> _wallCapacity()"
+      ]
+    ]
   }
 ]

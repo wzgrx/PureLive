@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'dart:math' as math;
+part 'wall_plan.dart';
 
 enum MatrixLayout { single, duo, grid, overlay, stacked, focus, vertical }
 
@@ -24,14 +26,16 @@ class ViewingSelection {
   ViewingSelection({
     required List<String?> slots,
     this.layout = MatrixLayout.grid,
+    this.auxiliary=3,
+    this.rail=4,
     this.active = 0,
     this.sound = 0,
     this.full = false,
   }) : slots = List.unmodifiable(slots) {
-    if (slots.length != 4 ||
+    if (!const {2,4,6,9}.contains(slots.length) ||
         slots.whereType<String>().toSet().length !=
             slots.whereType<String>().length)
-      throw ArgumentError('Expected four slots with distinct room IDs');
+      throw ArgumentError('Expected distinct room IDs within the device capacity');
     if (active < 0 ||
         active >= count ||
         sound < -1 ||
@@ -41,21 +45,30 @@ class ViewingSelection {
   }
   final List<String?> slots;
   final MatrixLayout layout;
-  final int active, sound;
+  final int active, sound, auxiliary, rail;
   final bool full;
-  int get count => switch (layout) {
-    MatrixLayout.single => 1,
-    MatrixLayout.duo || MatrixLayout.stacked => 2,
-    _ => 4,
+  int get count=>capacity(layout);
+  int capacity(MatrixLayout mode,{int? windows,int? railCount}) => switch(mode) {
+    MatrixLayout.single=>1,
+    MatrixLayout.duo || MatrixLayout.stacked=>2,
+    MatrixLayout.overlay=>(1+(windows??auxiliary).clamp(1,5)).clamp(2,slots.length),
+    MatrixLayout.focus=>(railCount??rail).clamp(2,slots.length),
+    _=>slots.length.clamp(2,4),
   };
+  bool supports(MatrixLayout mode)=>slots.length>=4 ||
+      {MatrixLayout.single,MatrixLayout.duo,MatrixLayout.stacked,MatrixLayout.overlay}.contains(mode);
   ViewingSelection copy({
     int? active,
     int? sound,
+    int? auxiliary,
+    int? rail,
     MatrixLayout? layout,
     bool? full,
     List<String?>? slots,
   }) => ViewingSelection(
     active: active ?? this.active,
+    auxiliary:auxiliary??this.auxiliary,
+    rail:rail??this.rail,
     sound: sound ?? this.sound,
     layout: layout ?? this.layout,
     full: full ?? this.full,
@@ -63,18 +76,12 @@ class ViewingSelection {
   );
   ViewingSelection select(int n) =>
       copy(active: n, full: slots[n] == null ? false : full);
-  ViewingSelection changeLayout(MatrixLayout value) {
-    final capacity = value == MatrixLayout.single
-        ? 1
-        : value == MatrixLayout.duo || value == MatrixLayout.stacked
-        ? 2
-        : 4;
-    final next = value == MatrixLayout.single && active != 0 ? swap(0) : this;
-    return next.copy(
-      layout: value,
-      active: next.active < capacity ? next.active : 0,
-      sound: next.sound < capacity ? next.sound : -1,
-    );
+  ViewingSelection changeLayout(MatrixLayout value,{int? windows,int? railCount}) {
+    final layout=supports(value)?value:MatrixLayout.duo;
+    final size=capacity(layout,windows:windows,railCount:railCount);
+    final next=layout==MatrixLayout.single && active!=0?swap(0):this;
+    return next.copy(layout:layout,auxiliary:windows,rail:railCount,
+      active:next.active<size?next.active:0,sound:next.sound<size?next.sound:-1);
   }
 
   ViewingSelection swap(int i) {
@@ -128,6 +135,8 @@ class MultiRoomPanel extends StatefulWidget {
     this.onSource,
     this.onSlotMenu,
     this.obscureLabels = false,
+    this.plan,
+    this.onPlan,
     this.vertical = false,
     this.television = false,
     this.corner = Alignment.topLeft,
@@ -140,6 +149,8 @@ class MultiRoomPanel extends StatefulWidget {
     this.projecting = false,
   });
   final bool television,autoHide,projecting;
+  final WallPlan? plan;
+  final VoidCallback? onPlan;
   final ValueChanged<int?>? onFocused;
   final ValueChanged<bool>? onHoverBar;
   final void Function(int,bool,double)? onSlide;
@@ -162,7 +173,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
   ViewingSelection get v => widget.value;
   final input = TextEditingController();
   final field = FocusNode(debugLabel:'多画面搜索');
-  final tiles = List.generate(4,(i) => FocusNode(debugLabel:'多画面第 $i 格'));
+  final tiles = List.generate(9,(i) => FocusNode(debugLabel:'多画面第 $i 格'));
   int? hot;
   bool leftSlide = false;
   String? source;
@@ -175,9 +186,22 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
       (v.slots[v.active] == null ? '添加到第 ' : '更换第 ') +
       (v.active + 1).toString() +
       ' 格';
-  Map<String, Channel> get catalogue => {
-    for (final item in widget.catalogue) item.id: item,
-  };
+  late Map<String,Channel> catalogue=_indexChannels();
+  Map<String,Channel> _indexChannels()=>{for(final item in widget.catalogue) item.id:item};
+  @override
+  void didUpdateWidget(MultiRoomPanel old) {
+    super.didUpdateWidget(old);
+    if(!identical(old.catalogue,widget.catalogue)) catalogue=_indexChannels();
+    final before=hot;
+    if(before!=null && before>=v.count) {
+      hot=null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if(mounted && hot==null && ModalRoute.of(context)?.isCurrent==true) {
+          tiles[v.active].requestFocus();
+        }
+      });
+    }
+  }
   @override
   void initState() {
     super.initState();
@@ -201,7 +225,9 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     scrollDirection: Axis.horizontal,
     child: Row(
       children: [
-        for (final layout in MatrixLayout.values)
+        if(widget.onPlan!=null)
+          button(Icons.layers_outlined,'主辅叠加与画面标题',widget.onPlan!),
+        for (final layout in MatrixLayout.values.where(v.supports))
           TextButton(
             style: TextButton.styleFrom(
               backgroundColor: v.layout == layout
@@ -418,9 +444,15 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     );
   }
 
+  late final _fallbackPlan=WallPlan();
+  WallPlan get appearance=>widget.plan??_fallbackPlan;
+
   Widget tile(int i) {
     final id = v.slots[i];
-    final isMain = v.layout == MatrixLayout.overlay && i == 0;
+    final isAux = v.layout==MatrixLayout.overlay && i>0;
+    final style=isAux?appearance.look(i):null;
+    final corners=isAux?appearance.corners(i):BorderRadius.circular(6);
+    final showCaption=!widget.immersive || appearance.keepCaption;
     return Semantics(
       selected: v.active == i,
       label: '第 ' + (i + 1).toString() + ' 格',
@@ -455,20 +487,21 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             ? null
             : () => widget.onSlotMenu!(i),
         child: Container(
-          margin: const EdgeInsets.all(2),
+          margin: EdgeInsets.all(isAux?0:2),
           clipBehavior: Clip.antiAlias,
           foregroundDecoration: BoxDecoration(
             border: Border.all(
-              color: widget.immersive ? Colors.transparent
-                  : hot == i ? Colors.white
-                  : v.active == i ? const Color(0xff68adff) : Colors.transparent,
-              width: hot == i ? 3 : 2,
+              color: !widget.immersive && hot==i ? Colors.white
+                  : !widget.immersive && v.active==i ? const Color(0xff68adff)
+                  : style!=null && style.border>0?Color(style.ink):Colors.transparent,
+              width: !widget.immersive && hot==i ? 3
+                  : !widget.immersive && v.active==i ? 2 : style?.border??0,
             ),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: corners,
           ),
           decoration: BoxDecoration(
             color: const Color(0xff101620),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: corners,
           ),
           child: Stack(
             fit: StackFit.expand,
@@ -479,9 +512,11 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                 const Center(
                   child: Icon(Icons.add_circle_outline, color: Colors.white),
                 ),
-              if (!widget.immersive && !widget.obscureLabels && bounds.maxHeight >= 55 && bounds.maxWidth >= 50)
+              if (!widget.immersive && !widget.obscureLabels && style?.badge!=false &&
+                  bounds.maxHeight >= 55 && bounds.maxWidth >= 50)
                 Positioned(
-                  top: 4,
+                  top: appearance.place==LabelPlace.upperLeft ? null : 4,
+                  bottom: appearance.place==LabelPlace.upperLeft ? 4 : null,
                   left: 5,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -505,50 +540,45 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                     ),
                   ),
                 ),
-              if (id != null && !widget.immersive && !widget.obscureLabels &&
-                  bounds.maxHeight >= 34 && bounds.maxWidth >= 60)
-                Align(
-                  alignment: Alignment.bottomLeft,
-                  child: FractionallySizedBox(
-                    widthFactor: isMain ? 0.67 : 1.0,
-                    child: ColoredBox(
-                      color: Colors.black54,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 3,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                catalogue[id]?.host ?? id,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                            Icon(
-                              v.sound == i || (widget.mixed && v.sound >= 0)
-                                  ? Icons.volume_up
-                                  : Icons.volume_off,
-                              color: Colors.white,
-                              size: 17,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+              if (id!=null && showCaption && (!widget.obscureLabels || appearance.titles) &&
+                  bounds.maxHeight>=36 && bounds.maxWidth>=66)
+                _caption(id,i,bounds,isAux),
             ],
           ),
         ),
       ))),
     );
+  }
+
+  Widget _caption(String id,int index,BoxConstraints box,bool aux) {
+    final channel=catalogue[id];
+    final text=[
+      if(!widget.obscureLabels) channel?.host??'第 '+(index+1).toString()+' 格',
+      if(appearance.titles && channel!=null && channel.title.isNotEmpty &&
+          (widget.obscureLabels || channel.host!=channel.title)) channel.title,
+    ].where((part)=>part.isNotEmpty).join(' · ');
+    if(text.isEmpty) return const SizedBox.shrink();
+    final place=switch(appearance.place){
+      LabelPlace.upperLeft=>Alignment.topLeft,LabelPlace.upperRight=>Alignment.topRight,
+      LabelPlace.lowerLeft=>Alignment.bottomLeft,LabelPlace.lowerRight=>Alignment.bottomRight,
+    };
+    final circular=aux && appearance.look(index).shape==AuxShape.circle;
+    final width=math.max(1.0,box.maxWidth*(circular ? 0.70 : aux ? 0.96 : 0.85)-8);
+    return IgnorePointer(child:Align(alignment:circular?Alignment(0,place.y*.58):place,
+      child:Padding(padding:const EdgeInsets.all(4),child:ConstrainedBox(
+        constraints:BoxConstraints(maxWidth:width,maxHeight:math.min(36.0,box.maxHeight*.55)),
+        child:DecoratedBox(decoration:BoxDecoration(color:Colors.black54,
+          borderRadius:BorderRadius.circular(6)),child:Padding(
+            padding:const EdgeInsets.symmetric(horizontal:6,vertical:3),
+            child:Row(mainAxisSize:MainAxisSize.min,children:[
+              Flexible(child:Text(text,maxLines:1,overflow:TextOverflow.ellipsis,
+                style:const TextStyle(color:Colors.white,fontSize:12))),
+              if(width>=86 && !widget.immersive)...[
+                const SizedBox(width:5),
+                Icon(v.sound==index || (widget.mixed && v.sound>=0)
+                  ?Icons.volume_up:Icons.volume_off,color:Colors.white,size:15),
+              ],
+            ])))))));
   }
 
   Widget wall(bool portrait) => Material(
@@ -558,6 +588,10 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
         final overlay = v.layout == MatrixLayout.overlay;
         final count = v.count;
         final split = v.layout == MatrixLayout.focus;
+        final railColumns=count>6?2:1;
+        final railRows=((count-1)/railColumns).ceil().clamp(1,8);
+        final railWidth=c.maxWidth*(railColumns==1 ? 0.30 : 0.42);
+        final cellWidth=railWidth/railColumns,cellHeight=c.maxHeight/railRows;
         final cols = widget.vertical || v.layout == MatrixLayout.stacked ||
             v.layout == MatrixLayout.vertical || count == 1 ? 1 : 2;
         final w = c.maxWidth / cols, h = c.maxHeight / (count / cols);
@@ -565,20 +599,17 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
           fit: StackFit.expand,
           children: [
             if (split) ...[
-              Positioned(left:0,top:0,width:c.maxWidth * .70,height:c.maxHeight,child:tile(0)),
-              for (int i=1;i<4;i++)
-                Positioned(right:0,top:c.maxHeight * (i-1)/3,width:c.maxWidth * .30,
-                    height:c.maxHeight/3,child:tile(i)),
+              Positioned(left:0,top:0,width:c.maxWidth-railWidth,height:c.maxHeight,child:tile(0)),
+              for(int i=1;i<count;i++)
+                Positioned(left:c.maxWidth-railWidth+((i-1)%railColumns)*cellWidth,
+                    top:((i-1)~/railColumns)*cellHeight,
+                    width:cellWidth,height:cellHeight,child:tile(i)),
             ] else if (overlay) ...[
               tile(0),
-              for (int i = 1; i < 4; i++)
-                Positioned(
-                  width: c.maxWidth * .29,
-                  height: c.maxHeight * .30,
-                  top: c.maxHeight * (.025 + (i - 1) * .325),
-                  right: c.maxWidth * .02,
-                  child: tile(i),
-                ),
+              for(final slot in appearance.order.where((i)=>i<count))
+                Positioned.fromRect(key:ValueKey(slot),
+                  rect:appearance.rectangle(c.biggest,slot,count-1),
+                  child:Opacity(opacity:appearance.look(slot).opacity,child:tile(slot))),
             ] else
               for (int i = 0; i < count; i++)
                 Positioned(
@@ -611,6 +642,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             child:Text(c.maxWidth < 370 ? '选台' : '第 ${v.active+1} 格选台')),
           if(c.maxWidth>=480) Text(sound,style:const TextStyle(color:Colors.white70,fontSize:12)),
           soundPicker,
+          if(widget.onPlan!=null) button(Icons.layers_outlined,'主辅叠加与画面标题',widget.onPlan!),
           if(widget.onSlotMenu != null) button(Icons.more_horiz,'更多',widget.onSettings),
           if (widget.onProjection != null) projection,
           actions,expand,

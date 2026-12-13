@@ -322,7 +322,7 @@
 322,https://github.com/wzgrx/PureLive/pull/322,合入,[V02.105] 5.9.0：多端观看、运行时修复与需求整合,综合改动,1,0,0,0,2026-12-09T19:14:05Z,待对照
 323,https://github.com/wzgrx/PureLive/issues/323,closed,[需求] 请考虑，在各端软件，同步新增分类、分页“关注列表”刷新功能,关注与资料,5,2,0,0,2026-12-11T07:45:39Z,按当前页、全部、列表、标签、搜索及房间选择，命名视图和倒计时/定时/间隔。限制并发，前台合并迟到任务，后台唤醒和迁移待补
 324,https://github.com/wzgrx/PureLive/issues/324,closed,[需求] 补充建议：“定时打开”、“开播插播”等功能的优化方案,定时与换台,3,1,0,0,2026-12-11T02:18:01Z,观看计划按标签、房间、主播、标题筛选，多选改时、暂停、启用和删除，跨端待验
-325,https://github.com/wzgrx/PureLive/issues/325,closed,[需求] 请考虑，在各端软件，同步新增“画中画”功能,播放与小窗,4,2,0,0,2026-12-11T03:32:12Z,待对照
+325,https://github.com/wzgrx/PureLive/issues/325,closed,[需求] 请考虑，在各端软件，同步新增“画中画”功能,播放与小窗,4,2,0,0,2026-12-11T03:32:12Z,wall_editor.dart、wall_plan.dart、multiview.dart 接入主辅预设、独立样式、窗口顺序、标题位置和主次分栏。移动及 TV 上限 2/4，桌面分栏 4/6/9，叠加最多一主五辅。重排按身份保留声音和可见订阅。待并发解码、焦点、温升与低内存集中验收
 326,https://github.com/wzgrx/PureLive/issues/326,closed,[需求] 请考虑，在各端软件，同步新增“弹幕自动重连”的多项细节功能,弹幕协议,2,1,0,0,2026-12-11T01:56:07Z,失败次数和间隔、每日、周期、单次倒计时、可选静默重连、状态提示，待实测
 327,https://github.com/wzgrx/PureLive/issues/327,closed,[问题] [Bug] Windows：5.8.0 启动失败（room_notes 表已存在）；显示 GPU≠渲染 GPU 时黑屏/崩溃（5.7.3 同现）,桌面启动与恢复,3,0,0,0,2026-12-09T19:15:25Z,新库与旧库隔离，尚待完整旧库验证
 328,https://github.com/wzgrx/PureLive/issues/328,closed,[问题] macOS 窗口不能拖动,Apple 宿主,3,0,0,0,2026-12-06T01:46:58Z,待对照

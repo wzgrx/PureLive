@@ -18,6 +18,13 @@ class _WallState extends State<_Wall> {
   bool _hoverBar = false, _immersive = false;
   int? _focusedSlot;
   late final bool _tv = s.televisionLayout;
+  int get _limit {
+    if(s.wallLimit<4) return 2;
+    if(_tv || s.wallLimit<6) return 4;
+    return s.wallLimit<9?6:9;
+  }
+  String get _planKey=>_tv?'tvWallPlan':'wallPlan';
+  late WallPlan _plan=WallPlan.read(store.preference(_planKey));
   late bool _autoHide = store.preference('multiviewAutoHideControls') == true;
   static const _corners = {
     'topLeft':(Alignment.topLeft,'左上角'), 'topRight':(Alignment.topRight,'右上角'),
@@ -175,7 +182,7 @@ class _WallState extends State<_Wall> {
       updateScreen();
       _observe();
     }
-  }, software: s.software);
+  }, software: s.software,maximum:_limit);
   void updateScreen() => s.window.active(
     this,
     on: visible.any((id) => mixer[id]?.stage == Stage.playing),
@@ -188,7 +195,7 @@ class _WallState extends State<_Wall> {
   final focus = FocusNode(debugLabel: '多画面');
   Timer? hide, rotation, gainTimer;
   bool hidden = false;
-  int? previousSound;
+  String? _mutedRoom;
   int fetch = 0;
   String? filter;
   String currentGroup = '关注';
@@ -231,11 +238,9 @@ class _WallState extends State<_Wall> {
           (_tv ? MatrixLayout.duo : MatrixLayout.grid),
     };
     if (_tv) vertical = false;
-    selection = ViewingSelection(
-      slots: List.filled(4, null),
-      sound: -1,
-      layout: _tv && store.preference('tvWallOverlay') == true ? MatrixLayout.overlay : layout,
-    );
+    selection = ViewingSelection(slots:List<String?>.filled(_limit,null),sound:-1,
+        layout:MatrixLayout.duo,auxiliary:_plan.count,rail:_plan.railCount)
+        .changeLayout(_tv && store.preference('tvWallOverlay')==true?MatrixLayout.overlay:layout);
   }
 
   @override
@@ -288,7 +293,7 @@ class _WallState extends State<_Wall> {
       }
       vertical = false;
     }
-    if (next.layout != selection.layout &&
+    if ((next.layout != selection.layout || next.count!=selection.count) &&
         next.sound < 0 &&
         selection.sound >= 0) {
       final index = next.slots
@@ -299,12 +304,13 @@ class _WallState extends State<_Wall> {
     }
     if (visible.isEmpty && next.slots[next.active] != null) {
       if (RoomAudio(store).silent) {
-        previousSound=next.active;
+        _mutedRoom=next.slots[next.active];
         next=next.copy(sound:-1);
       } else if (next.sound==-1) {
         next=next.copy(sound:next.active);
       }
     }
+    if(next.sound<0 && selection.sound>=0) _mutedRoom=selection.slots[selection.sound];
     setState(() => selection = next);
     sync();
     wake();
@@ -324,20 +330,12 @@ class _WallState extends State<_Wall> {
 
   void mute() {
     if (selection.sound >= 0) {
-      previousSound = selection.sound;
       change(selection.copy(sound: -1));
       return;
     }
-    final before = previousSound;
-    int candidate =
-        before != null &&
-            before < selection.count &&
-            selection.slots[before] != null
-        ? before
-        : selection.slots
-              .take(selection.count)
-              .toList()
-              .indexWhere((v) => v != null);
+    final visible=selection.slots.take(selection.count).toList();
+    final previous=_mutedRoom==null?-1:visible.indexOf(_mutedRoom);
+    final candidate=previous>=0?previous:visible.indexWhere((v)=>v!=null);
     if (candidate >= 0) change(selection.copy(sound: candidate));
   }
 
@@ -632,6 +630,8 @@ class _WallState extends State<_Wall> {
                     onTap:() { Navigator.pop(ctx); unawaited(_project(choose:true)); }),
                 option('mixAudio', '同时播放各格声音', mix, (v) => mix = v),
                 option('wallLabels', '显示格号和主播名', labels, (v) => labels = v),
+                ListTile(leading:const Icon(Icons.layers_outlined),title:const Text('主辅叠加与画面标题'),
+                  onTap:(){Navigator.pop(ctx);unawaited(_editPlan());}),
                 option('wallFill','所有画面铺满',fill,(v) { fill = v; _crop.clear(); }),
                 ListTile(
                   title:Text(_immersive?'退出沉浸模式':'沉浸模式'),
@@ -769,6 +769,8 @@ class _WallState extends State<_Wall> {
   Widget video(String id, bool audible) {
     final session = mixer[id];
     final device = session?.active;
+    final index=selection.slots.indexOf(id);
+    final compact=selection.layout==MatrixLayout.overlay && index>0 && _plan.look(index).smallChat;
     return ColoredBox(
       color: Colors.black,
       child: Stack(
@@ -781,7 +783,7 @@ class _WallState extends State<_Wall> {
               key:ValueKey(comments),input:comments.input.stream,covers:s.covers,family:s.activeFont(true),
               preferences:store,running:session?.stage == Stage.playing,floating:false,
               size:(double.tryParse(store.preference(_tv?'tvFont':'overlaySize').toString()) ??
-                  (_tv?20.0:16.0)).clamp(10.0,60.0).toDouble(),
+                  (_tv?20.0:16.0)).clamp(10.0,compact?12.0:60.0).toDouble(),
               speed:(double.tryParse(store.preference(_tv?'tvSpeed':'overlaySpeed').toString()) ??
                   95.0).clamp(20.0,400.0).toDouble(),areaLimit:1,
             )),
@@ -831,7 +833,7 @@ class _WallState extends State<_Wall> {
         child: MouseRegion(
           cursor: hidden ? SystemMouseCursors.none : MouseCursor.defer,
           child: Scaffold(body:MultiRoomPanel(
-            television:_tv,
+            television:_tv,plan:_plan,onPlan:_editPlan,
             onFocused:(i) => _focusedSlot = i,
             corner:_corners[_corner]!.$1,
             autoHide:_autoHide || _immersive,
