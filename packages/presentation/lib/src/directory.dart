@@ -377,9 +377,9 @@ class _BrowserState extends State<_Browser> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      selected: e.key == widget.s.guide.current,
+                      selected:e.key==widget.s.guide.popularKey,
                       onSelected: (_) {
-                        widget.s.guide.select(e.key);
+                        widget.s.guide.selectPopular(e.key);
                         load();
                       },
                     ),

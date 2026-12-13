@@ -646,6 +646,8 @@ extension Transfer on RoomStore {
       }
       for (final entry in plan.settings.entries) {
         if (entry.key=='_followDates') continue;
+        if ((entry.key=='selectedSourceId' || entry.key=='selectedSourceName') &&
+            importedGuides.containsKey(preference('selectedSourceId'))) continue;
         if(const {'roomPlaybackPreferences','roomVolumes','roomVolumeGains'}.contains(entry.key) &&
             entry.value is Json) {
           final old=preference(entry.key);

@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'dart:async';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -6,8 +6,28 @@ import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:astra_providers/astra_providers.dart';
 import 'package:astra_providers/guide.dart';
+import 'package:astra_providers/playlist_text.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
-class ChannelGuide implements Guide,ScopedGuide,GuideSubscriptions {
+Future<List<Room>> parsePlaylist(String text,String id,Uri? base)=>
+    Isolate.run(()=>PlaylistSource.parse(text,id,base:base));
+
+class ChannelGuide implements Guide,ScopedGuide,GuideSubscriptions,PlaylistNavigation,GuideEvents {
+  final _changes=StreamController<RoomId?>.broadcast();
+  @override Stream<RoomId?> get guideChanges=>_changes.stream;
+  final _sourceLoads=<String,Future<void>>{};
+
+  void prefer(String id) {
+    store.preferGuide(id);
+    _changes.add(null);
+  }
+
+  void forList(String id,String? source) {
+    if (!playlists.containsKey(id)) return;
+    if (source!=null && source.isNotEmpty && !store.importedGuides.containsKey(source)) return;
+    store.setPreference('selectedGuide.'+id,source);
+    _changes.add(null);
+  }
   ChannelGuide(this.store, this.web);
   final RoomStore store;
   final WebTransport web;
@@ -32,6 +52,8 @@ class ChannelGuide implements Guide,ScopedGuide,GuideSubscriptions {
   void removeGuide(String scope) {
     _nextGuide(scope);
     store.removeGuide(scope);
+    _sourceLoads.remove(scope);
+    _changes.add(null);
   }
   @override
   String? error;
@@ -49,6 +71,21 @@ class ChannelGuide implements Guide,ScopedGuide,GuideSubscriptions {
   String get current => store.preference('playlist') as String? ?? '';
   @override
   List<Room> get channels => store.channels(current);
+  @override List<Room> listFor(String key)=>store.channels(key);
+  @override
+  String get popular {
+    final saved=store.preference('iptvPopularPlaylist');
+    final known=playlists;
+    if (saved is String && known.containsKey(saved)) return saved;
+    if (known.containsKey(builtin)) return builtin;
+    if (known.containsKey(current)) return current;
+    return known.keys.firstOrNull??'';
+  }
+  @override
+  void showPopular(String key) {
+    if (playlists.containsKey(key)) store.setPreference('iptvPopularPlaylist',key==builtin?'':key);
+  }
+  List<Room> get popularChannels=>listFor(popular);
   @override
   int get count => current.isEmpty
       ? 0
@@ -80,7 +117,10 @@ class ChannelGuide implements Guide,ScopedGuide,GuideSubscriptions {
     ],
   );
   @override
-  void map(Room room, String? name) => store.setMapping(room.id, name);
+  void map(Room room, String? name) {
+    store.setMapping(room.id,name);
+    _changes.add(room.id);
+  }
 
   void remove(String key) {
     if (key == builtin) {
@@ -213,9 +253,15 @@ class ChannelGuide implements Guide,ScopedGuide,GuideSubscriptions {
         !store.playlists.containsKey(builtin)) {
       await reload(channels: true);
     }
+    store.syncGuideChoice();
     // A slow guide server must not hold the channel grid or player hostage.
     if(current.isNotEmpty && canSync && auto && _enabled && _expired('feedTime.'+current)) {
       await sync(current);
+    }
+    final shown=popular;
+    if (shown!=current && _enabled && _available(shown) &&
+        store.preference('sync.'+shown)==true && _expired('feedTime.'+shown)) {
+      await sync(shown);
     }
   }
 
@@ -234,11 +280,12 @@ class ChannelGuide implements Guide,ScopedGuide,GuideSubscriptions {
 
   Future<void> _refresh(String key, Uri uri, int token) async {
     try {
-      final raw = await web.read(uri, headers:headers,maxBytes: 16777216);
+      final raw=await playlistText(uri);
       if ((_tokens[key] ?? 0) != token) return;
       final title = playlists[key];
       if (title == null) return;
-      final rooms = PlaylistSource.parse(raw, key, base: uri);
+      final rooms=await parsePlaylist(raw,key,uri);
+      if ((_tokens[key]??0)!=token || !playlists.containsKey(key)) return;
       store.savePlaylist(key, title, rooms, activate: false, subscription: uri);
       error = null;
     } catch (_) {
@@ -248,10 +295,11 @@ class ChannelGuide implements Guide,ScopedGuide,GuideSubscriptions {
 
   Future<void> _builtIn(int request) async {
     try {
-      final normalized = await web.read(directory, headers:headers,maxBytes: 16777216);
+      final normalized=await playlistText(directory);
       if (request != _generation || store.preference('builtinRemoved') == true)
         return;
-      final items = PlaylistSource.parse(normalized, builtin, base: directory);
+      final items=await parsePlaylist(normalized,builtin,directory);
+      if (request!=_generation || store.preference('builtinRemoved')==true) return;
       store.savePlaylist(builtin, '热门频道（内置）', items, activate: false);
       error = null;
     } catch (_) {
@@ -259,16 +307,27 @@ class ChannelGuide implements Guide,ScopedGuide,GuideSubscriptions {
     }
   }
 
-  Future<void> syncGuide(String scope) async {
+  Future<void> syncGuide(String scope) {
+    final active=_sourceLoads[scope];
+    if (active!=null) return active;
+    final job=_refreshGuide(scope);
+    _sourceLoads[scope]=job;
+    return job.whenComplete((){
+      if (identical(job,_sourceLoads[scope])) _sourceLoads.remove(scope);
+    });
+  }
+
+  Future<void> _refreshGuide(String scope) async {
     final url = store.guideFeed(scope);
     if (url == null) return;
     final revision = _nextGuide(scope);
     try {
       final bytes = await web.bytes(url,headers:headers,maxBytes:48 * 1024 * 1024);
       if (_guideVersions[scope] != revision) return;
-      final result = await Isolate.run(() => _decode(bytes));
+      final result = await _decode(bytes);
       if (revision == _guideVersions[scope] && store.guideFeed(scope) == url) {
         store.updateExternalGuide(scope,result.programmes,result.names,result.count);
+        _changes.add(null);
         error = null;
       }
     } catch (_) {
@@ -278,16 +337,40 @@ class ChannelGuide implements Guide,ScopedGuide,GuideSubscriptions {
 
   Future<void> loadGuide(Uint8List bytes, {required String scope}) async {
     final revision = _nextGuide(scope);
-    final result = await Isolate.run(() => _decode(bytes));
+    final result = await _decode(bytes);
     if (revision != _guideVersions[scope] ||
         scope != 'shared' && !store.playlists.containsKey(scope))
       return;
     store.replaceGuide(scope, result.programmes, result.names, result.count);
+    _changes.add(null);
     error = null;
   }
 
-  static GuideSnapshot _decode(Uint8List bytes) =>
-      parseGuide(utf8.decode(WebTransport.unpack(bytes)));
+  static Future<ByteData>? _charset;
+  static Future<ByteData> _mapping() async {
+    try {
+      return await (_charset??=rootBundle.load('assets/text/gbk.bin'));
+    } catch (_) {
+      _charset=null;
+      return ByteData(0); // UTF-8 and BOM-marked UTF-16 still work.
+    }
+  }
+  Future<String> playlistText(Uri link) async {
+    if (!{'http','https'}.contains(link.scheme) || link.userInfo.isNotEmpty || link.host.isEmpty) {
+      throw const FormatException('请填写完整的 HTTP 或 HTTPS 播放列表地址');
+    }
+    return decodePlaylist(await web.bytes(link,headers:headers,maxBytes:16777216));
+  }
+
+  Future<String> decodePlaylist(Uint8List data) async {
+    final table=await _mapping();
+    return Isolate.run(()=>decodePlaylistText(WebTransport.unpack(data,limit:16777216),table));
+  }
+
+  static Future<GuideSnapshot> _decode(Uint8List data) async {
+    final table=await _mapping();
+    return Isolate.run(()=>parseGuide(decodePlaylistText(WebTransport.unpack(data),table)));
+  }
   @override
   Future<void> reload({required bool channels}) {
     if (channels) {
@@ -301,9 +384,10 @@ class ChannelGuide implements Guide,ScopedGuide,GuideSubscriptions {
     final scope = 'tv-' + PlaylistSource.identifier(feed.toString());
     final revision = _nextGuide(scope);
     final data = await web.bytes(feed,headers:headers,maxBytes:48 * 1024 * 1024);
-    final result = await Isolate.run(() => _decode(data));
+    final result = await _decode(data);
     if (revision != _guideVersions[scope]) return;
     store.updateExternalGuide(scope,result.programmes,result.names,result.count,newLabel:label,feed:feed);
+    _changes.add(null);
     error = null;
   }
 

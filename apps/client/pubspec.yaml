@@ -45,6 +45,7 @@ flutter:
     - assets/guest/tiktok_live.js
     - assets/guest/public_videos.js
     - assets/remote.html
+    - assets/text/gbk.bin
     - assets/icons/remix-LICENSE.txt
     - macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_64.png
 resolution: workspace

@@ -17,7 +17,7 @@ extension _InlineChooser on _Playing {
     _hide?.cancel();
     final current=room.id;
     try {
-      final fallback=current.source=='iptv'?widget.s.guide.channels:const <Room>[];
+      final fallback=current.source=='iptv'?widget.s.guide.forChannel(room):const <Room>[];
       final choice=await _roomSheet<_RoomPick>(context,
         _SwitchRoom(widget.s,room,widget.origin.isEmpty?fallback:widget.origin,
             _rotation!=null,widget.refreshFollows),

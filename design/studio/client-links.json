@@ -4015,5 +4015,100 @@
         "final layout=(shape,output,systemPip,windowScale);"
       ]
     ]
+  },
+  {
+    "screens": [
+      "category.iptv",
+      "ui.iptv.channels",
+      "ui.iptv.popular",
+      "ui.iptv.source-action",
+      "ui.iptv.delete",
+      "ui.iptv.interval",
+      "ui.iptv.ua",
+      "ui.tv.iptv",
+      "search.iptv_sync_sources"
+    ],
+    "note": "热门展示与管理分离，手动恢复内置源。列表选择、自动同步和电视键盘导航待验。",
+    "links": [
+      [
+        "列表选择",
+        "apps/client/lib/channel_management.dart",
+        "Future<void> _popularScope("
+      ],
+      [
+        "热门与搜索",
+        "apps/client/lib/guide.dart",
+        "String get popular {"
+      ],
+      [
+        "电视操作",
+        "packages/presentation/lib/src/television.dart",
+        "class TelevisionLists extends StatelessWidget"
+      ],
+      [
+        "来源同步",
+        "apps/client/lib/guide.dart",
+        "Future<void> _sweep(bool manual)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.iptv.text",
+      "ui.iptv.url",
+      "ui.iptv.path",
+      "ui.iptv.origin",
+      "ui.iptv.replace",
+      "search.iptv_sources_link"
+    ],
+    "note": "从链接、路径、选择器和粘贴导入，保留替换确认。多种编码、大列表、中断和非法地址待验。",
+    "links": [
+      [
+        "导入路径",
+        "apps/client/lib/main.dart",
+        "Future<void> addChannels("
+      ],
+      [
+        "本机与订阅解码",
+        "packages/providers/lib/playlist_text.dart",
+        "String decodePlaylistText("
+      ],
+      [
+        "频道解析",
+        "packages/providers/lib/astra_providers.dart",
+        "static List<Room> parse(String raw, String playlist,"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.iptv.epg",
+      "ui.iptv.epg-wide",
+      "ui.iptv.guide",
+      "search.iptv_epg_guide"
+    ],
+    "note": "默认、列表和手动匹配三层选择，节目单缓存跨面板刷新。真实 XMLTV、多个同名台和时区待验。",
+    "links": [
+      [
+        "默认和当前列表",
+        "apps/client/lib/channel_management.dart",
+        "Future<void> _guideSources("
+      ],
+      [
+        "来源优先级",
+        "packages/adapters/lib/astra_adapters.dart",
+        "String? _effective(String playlist,Map<String,String> sources)"
+      ],
+      [
+        "多视图更新",
+        "packages/presentation/lib/src/guide.dart",
+        "class _ProgrammeListState extends State<_ProgrammeList>"
+      ],
+      [
+        "旧库引用",
+        "packages/adapters/lib/tv_transfer.dart",
+        "final list=_preferredList;"
+      ]
+    ]
   }
 ]

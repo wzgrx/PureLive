@@ -566,7 +566,8 @@ class TelevisionLists extends StatelessWidget {
               for(final e in toggles.entries)
                 _TvRow(e.value.label,() {if(!busy) e.value.flip();},
                   key:ValueKey(e.key),value:e.value.active?'开':'关',toggled:e.value.active),
-              for (final e in actions.entries) _TvRow(e.key, () {if(!busy) e.value();}),
+              for (final e in actions.entries) _TvRow(e.key, () {if(!busy) e.value();},
+                  key:ValueKey(e.key.split(' · ').first)),
             ],
           ),
         ),

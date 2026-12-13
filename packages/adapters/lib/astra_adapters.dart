@@ -659,6 +659,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
         _db.execute('DELETE FROM preferences WHERE name=?', [key + id]);
       }
       if (id == 'builtin-cn') setPreference('builtinRemoved', true);
+      if (preference('iptvPopularPlaylist')==id) setPreference('iptvPopularPlaylist','');
       _db.execute('DELETE FROM playlists WHERE id=?', [id]);
       _db.execute('DELETE FROM guide WHERE scope=?', [id]);
       _db.execute('DELETE FROM guide_names WHERE scope=?', [id]);
@@ -674,16 +675,49 @@ extension ProgrammeStore on RoomStore {
       r['scope'] as String:r['name'] as String,
   };
 
-  String? selectedGuide(String playlist) {
-    final saved = preference('selectedGuide.' + playlist);
-    return saved is String && importedGuides.containsKey(saved) ? saved : null;
+  String? _defaultSource(Map<String,String> known) {
+    final id=preference('selectedSourceId');
+    if (id is String && known.containsKey(id)) return id;
+    final label=preference('selectedSourceName');
+    final named=known.keys.where((key)=>known[key]==label);
+    return named.length==1?named.first:known.keys.firstOrNull;
   }
 
+  void _setSource(String? id,Map<String,String> sources) {
+    setPreference('selectedSourceId',id??'');
+    setPreference('selectedSourceName',sources[id]??'');
+  }
+
+  void preferGuide(String scope) {
+    _write((){
+      final sources=importedGuides;
+      if (!sources.containsKey(scope)) throw const FormatException('节目源已移除');
+      _setSource(scope,sources);
+    });
+  }
+
+  void syncGuideChoice() {
+    final all=importedGuides;
+    final selected=_defaultSource(all);
+    if (selected==null || preference('selectedSourceId')==selected &&
+        preference('selectedSourceName')==all[selected]) return;
+    preferGuide(selected);
+  }
+
+  String? get defaultGuide=>_defaultSource(importedGuides);
+
+  String? _effective(String playlist,Map<String,String> sources) {
+    final choice=preference('selectedGuide.'+playlist);
+    if (choice=='') return null;
+    if (choice is String && sources.containsKey(choice)) return choice;
+    return _defaultSource(sources);
+  }
+  String? selectedGuide(String playlist)=>_effective(playlist,importedGuides);
+
   List<String> scopes(String playlist) {
-    final extra = importedGuides.keys;
-    final choice = preference('selectedGuide.' + playlist);
-    return [if (choice is String && extra.contains(choice)) choice,
-      playlist,...extra.where((e) => e != choice),'shared'];
+    final sources=importedGuides;
+    final chosen=_effective(playlist,sources);
+    return [if (chosen!=null) chosen,playlist,...sources.keys.where((key)=>key!=chosen),'shared'];
   }
 
   void removeGuide(String scope) {
@@ -697,6 +731,8 @@ extension ProgrammeStore on RoomStore {
       for (final key in playlists.keys) {
         if (preference('selectedGuide.' + key) == scope) setPreference('selectedGuide.' + key,null);
       }
+      final remaining=importedGuides;
+      _setSource(_defaultSource(remaining),remaining);
     });
   }
 
@@ -707,7 +743,7 @@ extension ProgrammeStore on RoomStore {
 
   void updateExternalGuide(String scope,Map<String,String> schedules,Map<String,String> names,int count,
       {String? newLabel,Uri? feed}) {
-    final label = importedGuides[scope] ?? newLabel;
+    final label = newLabel??importedGuides[scope];
     if (label == null || !scope.startsWith('tv-') || scope.length < 11) return;
     final tag = ' · ' + label + ' [' + scope.substring(3,11) + ']';
     final existing = <String,String>{};
@@ -724,9 +760,20 @@ extension ProgrammeStore on RoomStore {
     }
     replaceGuide(scope,{for (final e in schedules.entries) ids[e.key]!:e.value},
         {for(final n in names.entries) if (ids.containsKey(n.value)) n.key:ids[n.value]!,...ids},count,
-        external:() => _db.execute('INSERT INTO imported_guides(scope,name,feed,updated) VALUES(?,?,?,?) '
-          'ON CONFLICT(scope) DO UPDATE SET updated=excluded.updated',
-          [scope,label,feed?.toString(),DateTime.now().millisecondsSinceEpoch]));
+        external:(){
+          for (final entry in ids.entries) {
+            final old=existing[entry.key];
+            if (old!=null && old!=entry.value) {
+              _db.execute('UPDATE guide_map SET name=? WHERE name=?',[entry.value,old]);
+            }
+          }
+          _db.execute('INSERT INTO imported_guides(scope,name,feed,updated) VALUES(?,?,?,?) '
+              'ON CONFLICT(scope) DO UPDATE SET name=excluded.name,updated=excluded.updated,'
+              'feed=COALESCE(excluded.feed,imported_guides.feed)',
+              [scope,label,feed?.toString(),DateTime.now().millisecondsSinceEpoch]);
+          final all=importedGuides;
+          _setSource(_defaultSource(all),all);
+        });
   }
 
   void replaceGuide(

@@ -92,22 +92,53 @@ extension ChannelManagement on Host {
     }
   }
 
+  Future<String?> _pickScope(BuildContext context,String title,String hint,
+      Map<String,String> choices,String? active) => showDialog<String>(context:context,
+    builder:(ctx)=>SimpleDialog(title:Text(title),children:[
+      Padding(padding:const EdgeInsets.symmetric(horizontal:24,vertical:8),
+          child:Text(hint,style:Theme.of(ctx).textTheme.bodySmall)),
+      for (final item in choices.entries)
+        ListTile(title:Text(item.value,maxLines:2,overflow:TextOverflow.ellipsis),
+          autofocus:item.key==active,selected:item.key==active,
+          trailing:item.key==active?const Icon(Icons.check):null,
+          onTap:()=>Navigator.pop(ctx,item.key)),
+      SimpleDialogOption(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
+    ]));
+
+  Future<void> _popularScope(BuildContext context,StateSetter refresh) async {
+    final selected=await _pickScope(context,'热门页显示',
+      '只切换热门和搜索中的网络电视列表，保留频道管理与电视侧栏的选择。',store.playlists,guide.popular);
+    if (!context.mounted || selected==null || !store.playlists.containsKey(selected)) return;
+    refresh(()=>guide.showPopular(selected));
+  }
+
+  Future<void> _defaultSource(BuildContext context,StateSetter refresh) async {
+    final selected=await _pickScope(context,'默认节目源',
+      '未指定节目源的列表会优先使用此来源，手动绑定的频道保持原样。',store.importedGuides,store.defaultGuide);
+    if (!context.mounted || selected==null || !store.importedGuides.containsKey(selected)) return;
+    refresh(()=>guide.prefer(selected));
+  }
+
   Future<void> _guideSources(BuildContext context,StateSetter refresh) async {
     final key = guide.current;
     String? busy;
     await showDialog<void>(context:context,builder:(ctx) => StatefulBuilder(builder:(ctx,update) {
-      final active = store.selectedGuide(key);
+      final saved=store.preference('selectedGuide.'+key);
+      final active=saved is String && (saved.isEmpty || store.importedGuides.containsKey(saved))?saved:null;
       final choices = store.importedGuides;
       void choose(String? scope) {
-        store.setPreference('selectedGuide.' + key,scope);
+        guide.forList(key,scope);
         Navigator.pop(ctx);
       }
       return SimpleDialog(
         title:const Text('节目单优先顺序'),
         children:[
-          ListTile(autofocus:active == null,selected:active == null,title:const Text('自动匹配'),
-            subtitle:const Text('手动绑定的频道始终优先'),trailing:active == null ? const Icon(Icons.check) : null,
-            onTap:busy == null ? () => choose(null) : null),
+          ListTile(autofocus:active==null,selected:active==null,title:const Text('跟随默认节目源'),
+            subtitle:Text(choices[store.defaultGuide]??'自动匹配'),trailing:active==null?const Icon(Icons.check):null,
+            onTap:busy==null?()=>choose(null):null),
+          ListTile(autofocus:active=='',selected:active=='',title:const Text('优先使用本列表节目单'),
+            subtitle:const Text('手动绑定的频道始终优先'),trailing:active==''?const Icon(Icons.check):null,
+            onTap:busy==null?()=>choose(''):null),
           for (final pair in choices.entries) ListTile(
             title:Text(pair.value),selected:active == pair.key,
             subtitle:Text('节目 ' + (store.preference('guideCount.' + pair.key) ?? 0).toString() +

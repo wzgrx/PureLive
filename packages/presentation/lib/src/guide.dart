@@ -15,42 +15,103 @@ class _ProgrammeListState extends State<_ProgrammeList> {
   bool loading = false, earlier = false;
   DateTime? selectedDate;
   Timer? tick;
+  StreamSubscription<RoomId?>? updates;
+  int _generation=0;
+  DateTime? _requested;
+  String? _failure;
+
   @override
   void initState() {
     super.initState();
-    _read();
-    tick = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() {});
+    _attach();
+    tick=Timer.periodic(const Duration(minutes:1),(_){
+      if (!mounted || !TickerMode.of(context)) return;
+      if (!loading && _stale(entries) && (_requested==null ||
+          DateTime.now().difference(_requested!)>=const Duration(minutes:15))) {
+        unawaited(_read());
+      } else {
+        setState((){});
+      }
     });
+  }
+
+  bool _stale(List<Programme> schedule) {
+    final now=DateTime.now();
+    return !schedule.any((row)=>row.end.isAfter(now));
+  }
+
+  void _attach() {
+    final guide=widget.guide;
+    final ticket=++_generation;
+    unawaited(updates?.cancel());
+    if (guide is GuideEvents) {
+      updates=(guide as GuideEvents).guideChanges.listen((id){
+        if (!mounted || ticket!=_generation || id!=null && id!=widget.channel.id) return;
+        try {
+          final rows=guide.programmes(widget.channel);
+          setState((){
+            entries=rows;
+            _failure=null;
+            if (id!=null) selectedDate=null;
+          });
+        } catch (_) {setState(()=>_failure='节目单读取失败');}
+      });
+    }
+    loading=false;
+    selectedDate=null;
+    earlier=false;
+    entries=[];
+    _requested=null;
+    unawaited(_read());
+  }
+
+  @override
+  void didUpdateWidget(_ProgrammeList old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.guide,widget.guide) || old.channel.id!=widget.channel.id ||
+        old.channel.playlist!=widget.channel.playlist || old.channel.programmeId!=widget.channel.programmeId) {
+      _attach();
+    }
   }
 
   @override
   void dispose() {
+    _generation++;
+    unawaited(updates?.cancel());
     tick?.cancel();
     super.dispose();
   }
 
-  Future<void> _read({bool force = false}) async {
+  Future<void> _read({bool force=false}) async {
     if (loading) return;
-    final guide = widget.guide;
-    final cached = guide.programmes(widget.channel);
-    if (cached.isEmpty || force) {
-      setState(() { loading = true; entries = cached; });
-      if (guide is ScopedGuide) {
-        await (guide as ScopedGuide).refreshFor(widget.channel);
-      } else {
-        await guide.reload(channels: false);
-      }
-    }
-    if (mounted)
-      setState(() {
-        entries = guide.programmes(widget.channel);
-        loading = false;
+    final guide=widget.guide,room=widget.channel,ticket=_generation;
+    try {
+      final cached=guide.programmes(room);
+      setState((){
+        entries=cached;
+        _failure=null;
+        loading=force || _stale(cached);
       });
+      if (!loading) return;
+      _requested=DateTime.now();
+      if (guide is ScopedGuide) {
+        await (guide as ScopedGuide).refreshFor(room);
+      } else {
+        await guide.reload(channels:false);
+      }
+      if (!mounted || ticket!=_generation) return;
+      final rows=guide.programmes(room);
+      setState(()=>entries=rows);
+    } catch (_) {
+      if (mounted && ticket==_generation) setState(()=>_failure='节目单更新失败，原数据已保留');
+    } finally {
+      if (mounted && ticket==_generation && loading) setState(()=>loading=false);
+    }
   }
 
   Future<void> select() async {
     final service = widget.guide;
+    final ticket=_generation;
     final all = service is ScopedGuide ? (service as ScopedGuide).namesFor(widget.channel) : service.guideIds;
     var term = '';
     final result = await showDialog<String>(
@@ -91,7 +152,7 @@ class _ProgrammeListState extends State<_ProgrammeList> {
         },
       ),
     );
-    if (result != null && mounted) {
+    if (result != null && mounted && ticket==_generation) {
       widget.guide.map(widget.channel, result.isEmpty ? null : result);
       _read();
     }
@@ -189,7 +250,7 @@ class _ProgrammeListState extends State<_ProgrammeList> {
                       child: Text(
                         loading
                             ? '正在读取节目单'
-                            : widget.guide.error ??
+                            : _failure ?? widget.guide.error ??
                                   (entries.isEmpty
                                       ? '暂未匹配此频道，可手动选择对应电视台'
                                       : '暂无后续节目，可查看已播记录'),

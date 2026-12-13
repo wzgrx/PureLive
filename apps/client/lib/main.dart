@@ -105,7 +105,7 @@ Future<void> main(List<String> args) async {
       },
       unzip: (data) => WebTransport.unpack(data, limit: 4194304),
       channelHeaders:() => Station.cleanHeaders({'User-Agent':store.preference('customIptvUserAgent')}),
-      channels: () => store.channels(store.preference('playlist') as String? ?? ''),
+      channels:()=>host.guide.popularChannels,
     );
     final catalog = Catalog(
       sources.all,
@@ -386,12 +386,33 @@ class Host {
   late final accounts = AccountBook(vault,() => store.preference('douyuForceRenew') == true,web:net);
   late final dav = DavProfiles(store,vault);
   late final backups = DavBackups(dav);
+  bool get _localFolders=>Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+  Future<String?> _lastDirectory(String? key) async {
+    if (!_localFolders || key==null) return null;
+    final saved=store.preference(key);
+    if (saved is! String || saved.trim().isEmpty || saved==key || saved.length>4096 ||
+        saved.contains('\\u0000') || saved.contains('://')) return null;
+    final dir=Directory(saved);
+    if (!dir.isAbsolute) return null;
+    try { if (await dir.exists().timeout(const Duration(seconds:2))) return dir.path; }
+    catch (_) {}
+    return null;
+  }
+
   Future<T?> document<T>(int limit,Future<T> Function(File file,String name) use,
-      {FileType type=FileType.any}) async {
-    final choice=(await FilePicker.pickFiles(type:type)).firstOrNull;
+      {FileType type=FileType.any,String? rememberDirectory}) async {
+    final choice=(await FilePicker.pickFiles(type:type,
+        initialDirectory:await _lastDirectory(rememberDirectory))).firstOrNull;
     if (choice==null) return null;
     final path=choice.path;
-    if (path!=null && path.isNotEmpty) return use(File(path),choice.name);
+    if (path!=null && path.isNotEmpty) {
+      final file=File(path);
+      final value=await use(file,choice.name);
+      if (_localFolders && rememberDirectory!=null && file.isAbsolute) {
+        try {store.setPreference(rememberDirectory,file.parent.path);} catch (_) {}
+      }
+      return value;
+    }
     if (!Platform.isAndroid || choice.uri.scheme!='content') {
       throw const FormatException('所选文档暂时不可读');
     }
@@ -450,7 +471,7 @@ class Host {
   Future<void> addChannels(
     BuildContext ctx,
     StateSetter refresh,
-    bool network,{String? pasted}
+    bool network,{String? pasted,String? filename}
   ) async {
     try {
       String raw, label;
@@ -458,16 +479,24 @@ class Host {
       if (pasted != null) {
         label = '粘贴的播放列表';
         raw = pasted;
+      } else if (filename!=null) {
+        final file=File(filename);
+        if (!file.isAbsolute || !RegExp(r'\.(m3u8?|txt)$',caseSensitive:false).hasMatch(filename) ||
+            !await file.exists()) throw const FormatException('请填写可读取的 M3U、M3U8 或 TXT 文件完整路径');
+        raw=await guide.decodePlaylist(await _readSelection(file,16*1024*1024));
+        label=file.uri.pathSegments.last;
+        if (_localFolders) store.setPreference('m3uDirectory',file.parent.path);
       } else if (network) {
         final input = await ask(ctx, '添加播放列表', 'https://…/channels.m3u');
         if (input == null || input.isEmpty) return;
         base = Uri.parse(input);
         label = base.host;
-        raw = await net.read(base, headers:guide.headers,maxBytes: 16 * 1024 * 1024);
+        raw=await guide.playlistText(base);
       } else {
         const limit=16*1024*1024;
         final input=await document<(String,String)>(limit,(file,name) async =>
-            (name,utf8.decode(await _readSelection(file,limit))));
+            (name,await guide.decodePlaylist(await _readSelection(file,limit))),
+            rememberDirectory:'m3uDirectory');
         if (input==null) return;
         label=input.$1;
         raw=input.$2;
@@ -476,7 +505,11 @@ class Host {
       final name = await ask(ctx, '播放列表名称', '如「家庭电视」', initial: label);
       if (name == null || name.isEmpty || !ctx.mounted) return;
       final id = PlaylistSource.identifier(name);
-      final channels = PlaylistSource.parse(raw, id, base: base);
+      if (name.length>120 || name.contains(RegExp(r'[\r\n\x00]'))) {
+        throw const FormatException('播放列表名称需在 120 字内');
+      }
+      final channels=await parsePlaylist(raw,id,base);
+      if (!ctx.mounted) return;
       if (store.playlists.containsKey(id)) {
         final ok = await confirm(
           ctx,
@@ -572,8 +605,18 @@ class Host {
               : '恢复内置频道': () =>
               run(() => guide.reload(channels: true)),
           '粘贴播放列表':() => _importText(ctx,refresh),
+          if (!Platform.isIOS) '输入文件路径':()=>run(() async {
+            final value=await ask(ctx,'输入文件路径','本机可读取的 M3U、M3U8 或 TXT 文件');
+            if (value==null || value.isEmpty || !ctx.mounted) return;
+            await addChannels(ctx,refresh,false,filename:value);
+          }),
           if (guide.current.isNotEmpty) '管理频道':() => _stations(ctx,refresh),
-          if (store.importedGuides.isNotEmpty) '选择节目源':() => _guideSources(ctx,refresh),
+          if (store.playlists.isNotEmpty)
+            '热门页显示 · '+(store.playlists[guide.popular]??'默认'):()=>_popularScope(ctx,refresh),
+          if (store.importedGuides.isNotEmpty) ...{
+            '默认节目源 · '+(store.importedGuides[store.defaultGuide]??'自动'):()=>_defaultSource(ctx,refresh),
+            '当前列表的节目源':() => _guideSources(ctx,refresh),
+          },
           '同步间隔 · ' + guide.syncHours.toString() + ' 小时':() => _interval(ctx,refresh),
           'IPTV 用户代理':() => _agent(ctx,refresh),
           if (guide.canSync && guide.current != ChannelGuide.builtin)

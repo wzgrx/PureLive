@@ -28,7 +28,7 @@ extension _RoomChooser on _Playing {
           values.putIfAbsent(r.id,() => r);
         }
       }
-      if (channel) add(widget.s.guide.channels);
+      if (channel) add(widget.s.guide.forChannel(room));
       add(RoomQueue(library).read());
       add(library.favorites);
       add(library.history);

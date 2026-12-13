@@ -4,7 +4,7 @@
 3,https://github.com/wzgrx/PureLive/issues/3,closed,[需求] 反馈,维护记录,1,0,0,0,2026-10-20T09:49:24Z,历史资料
 4,https://github.com/wzgrx/PureLive/issues/4,closed,[需求] 平板可以有玻璃低栏吗，现在只能侧栏,手机与平板导航,2,0,0,0,2026-10-20T18:46:22Z,平板可选底栏，玻璃胶囊最大宽度 560，待平板和折叠屏验证
 5,https://github.com/wzgrx/PureLive/issues/5,closed,[问题] 平板退出直播播放的全屏时会变成横着的竖屏,手机与平板导航,1,0,0,0,2026-10-20T18:46:06Z,全屏进入前保存方向，自动旋转关闭时恢复原方向。相邻全屏代次取消延迟释放。待平板、分屏真机
-6,https://github.com/wzgrx/PureLive/issues/6,closed,[问题] Iptv导入直播源之后无法切换,IPTV 与节目,2,0,0,0,2026-10-21T09:01:58Z,频道管理独立选择，内置删除持久化与显式恢复；已增旧设置兼容，覆盖安装待验
+6,https://github.com/wzgrx/PureLive/issues/6,closed,[问题] Iptv导入直播源之后无法切换,IPTV 与节目,2,0,0,0,2026-10-21T09:01:58Z,guide.dart 热门列表与电视当前列表分离，删除内置不再自动补回，用户明确恢复才重新下载。旧库首选映射与覆盖安装待验
 7,https://github.com/wzgrx/PureLive/issues/7,closed,[问题]ipad OS 14.3 巨魔安装后打开闪退。,Apple 宿主,2,1,0,0,2026-10-22T07:23:40Z,原帖 iPadOS 14.3 低于 Astra Runner.xcodeproj 的 15.0 部署下限。保留已声明下限，不标记旧设备支持
 8,https://github.com/wzgrx/PureLive/issues/8,closed,[问题] Android TV 设置备份功能，无法发送和接受,备份与同步,2,0,0,0,2026-10-22T12:18:45Z,设备同步补上接收开关、配对、整行选择及确认，地址输入和扫码分离，极米 Z9X 与电视方向键待验
 9,https://github.com/wzgrx/PureLive/issues/9,closed,[需求] 外观建议，底栏的高度及缩放策略能否优化一下。,手机与平板导航,3,0,0,0,2026-10-22T12:18:50Z,紧凑玻璃底栏 56，常规 68；普通底栏 64/80，手势区独立，待 iPhone 及 Android 实测
@@ -46,7 +46,7 @@
 45,https://github.com/wzgrx/PureLive/pull/45,合入,[A13.5] 沉浸和全屏音量下方直接换台（5.4.14）,综合改动,0,0,0,0,2026-10-24T17:58:11Z,多画面横屏或全屏右键本格，从音量下方列表直接换台。选中已有房间定位原格，唯一房间保留其余格与沉浸状态。短屏、IME、Esc 和遥控焦点待验
 46,https://github.com/wzgrx/PureLive/issues/46,closed,[问题] 菜单栏首位选项焦点框不全,TV 焦点与返回,2,0,0,0,2026-10-25T11:34:01Z,侧栏上下留白、完整装载、聚焦后定位；待窄屏实测
 47,https://github.com/wzgrx/PureLive/issues/47,closed,[问题] Windows版有时打开后会白屏，无启动logo，也无法进入主页,桌面启动与恢复,19,0,0,0,2026-10-31T05:40:30Z,Windows 首帧、首页、关注刷新分别请求有界可见重绘，窗口隐藏和最小化暂停，20 秒截止。冷启及快速重开待验，未断定所有白屏同因
-48,https://github.com/wzgrx/PureLive/issues/48,closed,[问题] IPTV播放时，不会显示节目单,IPTV 与节目,4,1,0,0,2026-11-30T20:24:37Z,节目查询和刷新绑定原列表，旧时间与节目源独立迁移，RTP 保留原地址，Windows 与组播待复核
+48,https://github.com/wzgrx/PureLive/issues/48,closed,[问题] IPTV播放时，不会显示节目单,IPTV 与节目,4,1,0,0,2026-11-30T20:24:37Z,_ProgrammeList 监听手动映射变更，过期节目重取并合并请求。playlist_text.dart 共用 UTF-8、UTF-16 与 GBK。保留 RTP 链接；Windows 组播、全屏与回看待验
 49,https://github.com/wzgrx/PureLive/issues/49,closed,[问题] TV端多平台播放异常：黑屏无声但有弹幕（最初为快手）,电视解码,32,1,0,0,2026-11-02T03:10:17Z,换房释放、超时、一次软解和两条备用线路有回归，原 Sony 电视待实测
 50,https://github.com/wzgrx/PureLive/pull/50,合入,[Y01.26] 电视焦点与代理导航、IPTV、WebDAV备份（5.4.15）,综合改动,0,0,0,0,2026-10-25T12:10:02Z,已读原说明，节目刷新隔离、RTP、WebDAV 目录隔离与前后台取消已编码；代理与 iPhone 手势取证待补
 51,https://github.com/wzgrx/PureLive/pull/51,合入,[J04.2] 应用运行时的定时 WebDAV 备份,备份与同步,1,0,0,0,2026-10-25T12:11:20Z,已接前台备份、租约、目录、间隔、范围、保留份数。仅清理版本匹配的本机文件，账号加密备份待补，服务器及多窗口待验
@@ -167,7 +167,7 @@
 167,https://github.com/wzgrx/PureLive/pull/167,合入,Update README with version 5.6.1 changes,版本发布与文档,1,0,0,0,2026-11-03T08:46:57Z,历史资料
 168,https://github.com/wzgrx/PureLive/pull/168,合入,Revise release notes and feature highlights,版本发布与文档,1,0,0,0,2026-11-03T08:47:02Z,历史资料
 169,https://github.com/wzgrx/PureLive/issues/169,closed,[问题] Windows端软件更新无法正常自动关闭软件,桌面交互,1,0,0,0,2026-11-03T21:02:08Z,Windows WM_QUERYENDSESSION 不停止任务，WM_ENDSESSION 取消恢复/确认退出；普通关闭和升级退出分流。待实际 Restart Manager/安装器/托盘验证，旧辅助兼容待核对
-170,https://github.com/wzgrx/PureLive/issues/170,closed,[问题] Win版IPTV设置，当有多个播放列表时会出现选择框,IPTV 与节目,1,0,0,0,2026-11-03T21:02:11Z,多列表改用同级名称和当前项勾选，切换后回到频道列表；Windows 组合尺寸待验
+170,https://github.com/wzgrx/PureLive/issues/170,closed,[问题] Win版IPTV设置，当有多个播放列表时会出现选择框,IPTV 与节目,1,0,0,0,2026-11-03T21:02:11Z,管理列表与热门列表独立选择，使用行勾选，不为内置项单独加框。设置项文字截断、Windows 多列表缩放待验
 171,https://github.com/wzgrx/PureLive/pull/171,合入,[C03.4] 统一三平台回放与倍速，修复匿名昵称漏取及提示常驻,综合改动,0,0,0,0,2026-11-02T18:22:54Z,三站回放、0.25 至 4 倍、B 站消息附带昵称与 origin_info 的候选回退已编码，不常驻提示，不推算平台未返回的名字。三站实播、分段及匿名投递待验
 172,https://github.com/wzgrx/PureLive/pull/172,合入,[A15.4] 回放第五版竖横屏布局与 Android 测试预览,综合改动,0,0,0,0,2026-11-03T03:10:17Z,回放横竖屏控制、目录异步返回和切换解码器时的定位、倍速及预览请求失效处理已编码。触摸、遥控与 Apple 设备待验
 173,https://github.com/wzgrx/PureLive/pull/173,合入,[A15.5] 在原直播间接入回放布局与小窗,综合改动,0,0,0,0,2026-11-03T08:15:38Z,共用 _RoomScreen，docked_room.dart 在回放页面和应用浮层间迁移同一个播放组件；列表、分集与进度恢复待验

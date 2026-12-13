@@ -803,9 +803,36 @@ abstract interface class GuideSubscriptions {
   String? get syncReport;
 }
 
+abstract interface class GuideEvents {
+  Stream<RoomId?> get guideChanges;
+}
+
 abstract interface class ScopedGuide {
   List<String> namesFor(Room channel);
   Future<void> refreshFor(Room channel);
+}
+
+abstract interface class PlaylistNavigation {
+  String get popular;
+  void showPopular(String key);
+  List<Room> listFor(String key);
+}
+
+extension PlaylistSelection on Guide {
+  String get popularKey=>this is PlaylistNavigation?(this as PlaylistNavigation).popular:current;
+  void selectPopular(String key) {
+    if (this is PlaylistNavigation) {
+      (this as PlaylistNavigation).showPopular(key);
+    } else {
+      select(key);
+    }
+  }
+  List<Room> forChannel(Room room) {
+    if (room.playlist.isNotEmpty && this is PlaylistNavigation) {
+      return (this as PlaylistNavigation).listFor(room.playlist);
+    }
+    return channels;
+  }
 }
 
 abstract interface class Guide {

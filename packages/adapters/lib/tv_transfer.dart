@@ -17,6 +17,8 @@ final class TvTransfer {
   final _lists = <String,_OldList>{};
   final _schedules = <String,_Schedule>{};
   final _pinned = <String,String>{};
+  String? _preferredList,_preferredGuide;
+  String _oldGuide='';
   final _favorites = <String>{};
   int skipped = 0;
   int get programmes => _schedules.values.fold<int>(0,(n,s) => n + s.count);
@@ -63,6 +65,13 @@ final class TvTransfer {
   }
 
   void _load(Database db,Set<String> found) {
+    String preference(String key) {
+      final raw=db.select('SELECT value FROM settings WHERE key=? LIMIT 1',[key]).firstOrNull?['value'];
+      if (raw is! String || raw.length>4096) return '';
+      try {return _text(jsonDecode(raw));} on FormatException {return '';}
+    }
+    final wanted=preference('iptvPopularPlaylist');
+    _oldGuide=preference('selectedSourceId');
     final lists = <String,String>{};
     final roomByOldId = <(String,String),String>{};
     if (found.contains('iptv_playlists') && found.contains('iptv_channels')) {
@@ -73,6 +82,7 @@ final class TvTransfer {
         final feed = _url(r['source']);
         final key = 'neon-tv-' + _hash([old,r['source']]);
         lists[old] = key;
+        if (old==wanted) _preferredList=key;
         final name = _text(r['name']);
         _lists[key] = (label:name.isEmpty ? '导入的播放列表' : name,
             feed:feed,updated:_time(r['last_refresh']),entries:<Room>[]);
@@ -107,6 +117,7 @@ final class TvTransfer {
       final old = _text(source['id']);
       if (old.isEmpty) { skipped++; continue; }
       final key = 'tv-' + _hash([old,source['source']]);
+      if (old==_oldGuide) _preferredGuide=key;
       final suffix = key.substring(3,11);
       final name = _text(source['name']);
       final label = name.isEmpty ? '导入的节目源' : name;
@@ -219,6 +230,19 @@ final class TvTransfer {
         }
       }
       changed = true;
+    }
+    final list=_preferredList;
+    if (changed && list!=null && existing.contains(list) && store.preference('iptvPopularPlaylist')==null) {
+      store.setPreference('iptvPopularPlaylist',list);
+    }
+    final id=_preferredGuide;
+    final prior=store.preference('selectedSourceId');
+    if (changed && id!=null && (prior==null || prior==_oldGuide)) {
+      final name=store.importedGuides[id];
+      if (name!=null) {
+        store.setPreference('selectedSourceId',id);
+        store.setPreference('selectedSourceName',name);
+      }
     }
     return changed;
   }
