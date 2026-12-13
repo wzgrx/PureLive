@@ -2135,5 +2135,24 @@
         "static Future<void> presentContent("
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Multiview",
+      "route.LivePlay"
+    ],
+    "note": "仅 Windows 播放界面且未编辑时启用快捷键输入处理。进入编辑、覆盖播放或离开页面恢复原上下文。IME 与原生弹窗待验。",
+    "links": [
+      [
+        "焦点归属",
+        "packages/presentation/lib/src/desktop.dart",
+        "class _PlayerKeysState"
+      ],
+      [
+        "窗口级开关",
+        "apps/client/lib/desktop_shell.dart",
+        "void playbackKeys("
+      ]
+    ]
   }
 ]

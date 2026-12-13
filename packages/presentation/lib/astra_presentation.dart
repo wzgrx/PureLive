@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/gestures.dart' show PointerScrollEvent,PointerSignalEvent,kBackMouseButton;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:astra_application/astra_application.dart';
@@ -480,7 +481,7 @@ class _ClientState extends State<PureClient> {
     pushing = true;
     await navigator.currentState!.push(
       MaterialPageRoute<void>(
-        builder: (_) => _RoomScreen(s, room, key: playback),
+        builder: (_) => _PlayerKeys(s.desktop,_RoomScreen(s, room, key: playback)),
       ),
     );
     pushing = false;
@@ -511,7 +512,7 @@ class _ClientState extends State<PureClient> {
     }
     if (i == 7) {
       navigator.currentState!.push(
-        MaterialPageRoute<void>(builder: (_) => _Wall(s)),
+        MaterialPageRoute<void>(builder: (_) => _PlayerKeys(s.desktop,_Wall(s))),
       );
       return;
     }
@@ -567,7 +568,7 @@ class _ClientState extends State<PureClient> {
             onTap: () {
               Navigator.pop(ctx);
               navigator.currentState!.push(
-                MaterialPageRoute<void>(builder: (_) => _Wall(s)),
+                MaterialPageRoute<void>(builder: (_) => _PlayerKeys(s.desktop,_Wall(s))),
               );
             },
           ),

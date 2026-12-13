@@ -235,7 +235,7 @@
 235,https://github.com/wzgrx/PureLive/pull/235,合入,[D04.2] 弹幕高峰卡顿：大帧解码移出界面线程（B站/斗鱼/抖音/虎牙）,弹幕表现,1,0,0,0,2026-11-26T14:53:03Z,FrameLane 在抖音、B站压缩和四站大帧用独立解码线程，单帧背压、限长、按序分批与取消。实际峰值/切房待验
 236,https://github.com/wzgrx/PureLive/issues/236,closed,[需求],关注与资料,3,1,0,0,2026-12-03T07:36:21Z,待对照
 237,https://github.com/wzgrx/PureLive/issues/237,closed,[问题] windows多画面模式，多屏连动，经常使用不超过1小时就会闪退。,多画面,1,0,0,0,2026-11-26T08:31:05Z,Windows video_output_manager.cc 为每次注册绑定独立描述符和引用，单线程管理生命周期，旧回调按 ID 过滤，软件缓冲避免覆盖正在读的帧。待编译、硬软解和一小时多屏复验
-238,https://github.com/wzgrx/PureLive/issues/238,closed,[问题],桌面交互,1,0,0,0,2026-11-26T08:30:59Z,待对照
+238,https://github.com/wzgrx/PureLive/issues/238,closed,[问题],桌面交互,1,0,0,0,2026-11-26T08:30:59Z,Windows 只在前台播放且无可编辑焦点时暂存窗口输入上下文，输入、弹层及离开恢复。中文 IME、组合键和多路窗口待验
 239,https://github.com/wzgrx/PureLive/issues/239,closed,Bug：直播录制偶发录制完成后仅存在原始流文件，未转封装为MP4,录制,1,0,0,0,2026-11-26T08:31:02Z,Linux 与 Android TV 模拟器转封装得到 H264 和 AAC 轨道，保留原片和手动重试，原反馈长流待验
 240,https://github.com/wzgrx/PureLive/issues/240,closed,[平台] SOOP 一直转圈圈 换线路也不行,直播平台,1,0,0,0,2026-11-26T08:31:08Z,待对照
 241,https://github.com/wzgrx/PureLive/issues/241,closed,[需求] 支持添加抖音未展示的子分区或自定义分区（如通过分区搜索 / 直播间解析加入关注分区）,热门与分区,2,0,0,0,2026-12-02T19:18:04Z,抖音支持目录子分区、在线搜索、分区编号与类型输入、收藏，房间提取最细分区，待验收
@@ -339,7 +339,7 @@
 339,https://github.com/wzgrx/PureLive/pull/339,合入,fix(tv): Android TV 播放支持原生 SurfaceView 硬件直通，修复 2K 高帧率硬解卡死,电视解码,1,0,0,0,2026-12-09T19:13:55Z,Media3 单画面原生 SurfaceView，首帧/持续停帧回退，镜像保留纹理。按 Neon 最终基线默认关闭，待 MT9655 真机；未确认硬件直通
 340,https://github.com/wzgrx/PureLive/issues/340,closed,[问题] 多画面下，有概率闪退,多画面,1,0,0,0,2026-12-09T19:14:30Z,Android TV 模拟器四路缩单路释放三个播放器，退出全部释放，原机需复核
 341,https://github.com/wzgrx/PureLive/issues/341,closed,[需求] 希望考虑 醒目留言-本次观看历史 加个统计之类的功能,醒目留言,1,0,0,0,2026-12-09T19:14:21Z,会话内醒目留言数量、发送者、金额合计、金额档位和未读筛选，待验
-342,https://github.com/wzgrx/PureLive/issues/342,closed,[需求] 任务栏图标,桌面交互,1,0,0,0,2026-12-09T19:14:16Z,待对照
+342,https://github.com/wzgrx/PureLive/issues/342,closed,[需求] 任务栏图标,桌面交互,1,0,0,0,2026-12-09T19:14:16Z,本分支 app_icon.ico 含 16/24/32/48/64/128/256 七档，Windows 各 DPI 实际图标留白和对比待验
 343,https://github.com/wzgrx/PureLive/issues/343,closed,[平台] SOOP 平台有关年龄限制的直播间无法验证进入,认证与站点身份,2,1,0,0,2026-12-09T19:14:09Z,待对照
 344,https://github.com/wzgrx/PureLive/issues/344,closed,[问题] 看不了哔哩哔哩和斗鱼,直播平台,0,0,0,0,2026-12-09T16:33:40Z,待对照
 345,https://github.com/wzgrx/PureLive/issues/345,closed,[问题] 设置背景图时，飞行弹幕卡顿; 背景图过一会再出现，出现镂空现象,壁纸与过渡,1,0,0,0,2026-12-11T09:46:40Z,静图限制 2048、背景独立重绘且不透明底兜底，离开当前路由释放动态壁纸。帧耗时与中低端 GPU 合成待验

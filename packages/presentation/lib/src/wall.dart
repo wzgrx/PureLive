@@ -389,9 +389,7 @@ class _WallState extends State<_Wall> {
     final keys = HardwareKeyboard.instance;
     if (event is! KeyDownEvent || keys.isControlPressed || keys.isMetaPressed ||
         keys.isAltPressed || keys.isShiftPressed || ModalRoute.of(context)?.isCurrent != true ||
-        FocusManager.instance.primaryFocus?.context
-                ?.findAncestorWidgetOfExactType<EditableText>() !=
-            null)
+        _typing())
       return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {

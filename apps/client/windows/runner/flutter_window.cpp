@@ -47,6 +47,19 @@ void FlutterWindow::RefreshVisible(HWND hwnd) {
   flutter_controller_->ForceRedraw();
 }
 
+void FlutterWindow::PlaybackKeys(bool active) {
+  if (!flutter_controller_ || active == playback_keys_) return;
+  const HWND view = flutter_controller_->view()->GetNativeWindow();
+  if (!::IsWindow(view)) return;
+  if (active) {
+    editor_context_ = ::ImmAssociateContext(view, nullptr);
+  } else {
+    ::ImmAssociateContext(view, editor_context_);
+    editor_context_ = nullptr;
+  }
+  playback_keys_ = active;
+}
+
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
     return false;
@@ -81,6 +94,14 @@ bool FlutterWindow::OnCreate() {
       }
     } else if (name == "host") {
       result->Success(Value(static_cast<int64_t>(reinterpret_cast<intptr_t>(hwnd))));
+    } else if (name == "playbackKeys") {
+      const bool* active = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
+      if (!active) {
+        result->Error("argument", "Expected playback mode");
+        return;
+      }
+      PlaybackKeys(*active);
+      result->Success();
     } else if (name == "homeFrame" || name == "firstData") {
       Present(name == "homeFrame" ? 2u : 3u);
       result->Success();
@@ -119,6 +140,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  PlaybackKeys(false);
   present_until_ = 0;
   if (GetHandle()) ::KillTimer(GetHandle(), kPresentTimer);
   if (desktop_) {

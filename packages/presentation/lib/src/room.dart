@@ -508,7 +508,11 @@ class _Playing extends State<_RoomScreen> {
   }
 
   KeyEventResult _wake(FocusNode node, KeyEvent event) {
-    if (locked) return KeyEventResult.ignored;
+    final keyboard=HardwareKeyboard.instance;
+    if (locked || keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isAltPressed ||
+        keyboard.isShiftPressed || _typing() || ModalRoute.of(context)?.isCurrent!=true) {
+      return KeyEventResult.ignored;
+    }
     if (event is KeyRepeatEvent && seekable && _cinemaFocus.hasPrimaryFocus &&
         (event.logicalKey == LogicalKeyboardKey.arrowLeft || event.logicalKey == LogicalKeyboardKey.arrowRight)) {
       timeline.currentState?.jump(event.logicalKey == LogicalKeyboardKey.arrowLeft ? -10 : 10);

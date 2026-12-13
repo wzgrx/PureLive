@@ -9,6 +9,7 @@
 #include <flutter/standard_method_codec.h>
 
 #include "win32_window.h"
+#include <imm.h>
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -28,6 +29,9 @@ class FlutterWindow : public Win32Window {
   // Close decisions belong to this HWND. Posting the final destroy after
   // the method result avoids invalidating a reply on its own call stack.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> desktop_;
+  void PlaybackKeys(bool active);
+  HIMC editor_context_ = nullptr;
+  bool playback_keys_ = false;
   void Present(unsigned phase);
   void RefreshVisible(HWND hwnd);
   ULONGLONG present_until_ = 0;

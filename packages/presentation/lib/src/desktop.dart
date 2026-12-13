@@ -126,3 +126,68 @@ extension _DesktopVideo on _Playing {
       ]));
   }
 }
+
+bool _typing() {
+  final owner=FocusManager.instance.primaryFocus;
+  if (owner==null) return false;
+  for (final node in [owner,...owner.ancestors]) {
+    final target=node.context;
+    if (target==null || !target.mounted) continue;
+    final field=target.widget is EditableText ? target.widget as EditableText :
+        target.findAncestorWidgetOfExactType<EditableText>();
+    if (field!=null) return !field.readOnly;
+  }
+  return false;
+}
+
+class _PlayerKeys extends StatefulWidget {
+  const _PlayerKeys(this.desktop,this.child);
+  final DesktopHost? desktop;
+  final Widget child;
+  @override
+  State<_PlayerKeys> createState()=>_PlayerKeysState();
+}
+
+class _PlayerKeysState extends State<_PlayerKeys> {
+  bool current=false,pending=false;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.desktop!=null) FocusManager.instance.addListener(_sync);
+  }
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    current=ModalRoute.isCurrentOf(context)==true;
+    _sync();
+  }
+  void _sync() {
+    if (!mounted || widget.desktop==null) return;
+    if (!current) { widget.desktop?.playbackKeys(this,false); return; }
+    final binding=WidgetsBinding.instance;
+    if (binding.schedulerPhase==SchedulerPhase.persistentCallbacks) {
+      if (pending) return;
+      pending=true;
+      binding.addPostFrameCallback((_) {
+        pending=false;
+        if (mounted && current) _sync();
+      });
+      return;
+    }
+    widget.desktop?.playbackKeys(this,!_typing());
+  }
+  @override
+  void deactivate() {
+    current=false;
+    widget.desktop?.playbackKeys(this,false);
+    super.deactivate();
+  }
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_sync);
+    widget.desktop?.playbackKeys(this,false);
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context)=>widget.child;
+}

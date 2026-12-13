@@ -38,6 +38,19 @@ final class DesktopShell implements DesktopHost {
   @override
   bool miniature=false;
 
+  final _shortcuts=<Object>{};
+  @override
+  void playbackKeys(Object scope,bool enabled) {
+    if (!Platform.isWindows) return;
+    final before=_shortcuts.isNotEmpty;
+    if (enabled) { _shortcuts.add(scope); } else { _shortcuts.remove(scope); }
+    if (before!=_shortcuts.isNotEmpty) unawaited(_setInput(_shortcuts.isNotEmpty));
+  }
+  Future<void> _setInput(bool enabled) async {
+    try { await _channel.invokeMethod<void>('playbackKeys',enabled); }
+    catch (_) { /* Leave keyboard handling with Flutter on unsupported hosts. */ }
+  }
+
   ProjectionBridge? _link;
   @override
   DisplayLink createDisplayLink() {

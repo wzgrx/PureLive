@@ -659,6 +659,7 @@ abstract interface class DisplayLink {
 
 abstract interface class DesktopHost {
   DisplayLink createDisplayLink();
+  void playbackKeys(Object scope,bool enabled);
   bool get systemFull;
   bool get miniature;
   bool get traySupported;
