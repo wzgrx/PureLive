@@ -4529,5 +4529,92 @@
         "final class MirrorPeer"
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.danmaku_show",
+      "setting.danmaku_on_video",
+      "setting.danmaku_show_names",
+      "setting.danmaku_top_enabled",
+      "setting.danmaku_bottom_enabled",
+      "setting.danmaku_fixed_seconds",
+      "setting.collapse_repeated",
+      "setting.repeat_window",
+      "ui.tv.danmaku"
+    ],
+    "note": "连接与飞行分开，昵称、滚动、固定和重复控制共用，切换后刷新本场过滤。电视与窄屏待验",
+    "links": [
+      [
+        "总开关与列表",
+        "packages/presentation/lib/src/chat_controls.dart",
+        "List<Widget> _chatControls("
+      ],
+      [
+        "播放器同步",
+        "packages/presentation/lib/src/chat_controls.dart",
+        "void _syncChatOptions()"
+      ],
+      [
+        "连接门控",
+        "packages/presentation/lib/src/room.dart",
+        "if (source!=null && _masterChat"
+      ],
+      [
+        "重复窗口",
+        "packages/application/lib/src/chat_filter.dart",
+        "final window = limit('repeatedDanmakuWindowSeconds')"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.danmaku-page",
+      "setting.danmaku_area",
+      "setting.danmaku_opacity",
+      "setting.danmaku_font_size",
+      "setting.danmaku_speed",
+      "setting.danmaku_stroke"
+    ],
+    "note": "独立设置与电视共用反馈，预览使用正式绘制，不依赖直播连接。实际字号和定位待验",
+    "links": [
+      [
+        "渲染参数",
+        "packages/presentation/lib/src/chat_controls.dart",
+        "List<Widget> _renderOptions("
+      ],
+      [
+        "示例预览",
+        "packages/presentation/lib/src/chat_controls.dart",
+        "class _ChatSample extends StatefulWidget"
+      ],
+      [
+        "电视渲染页",
+        "packages/presentation/lib/src/chat_controls.dart",
+        "class _TvChatDrawing extends StatefulWidget"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.multi-danmaku"
+    ],
+    "note": "选中格跟随选择，全部格可逐个关闭。只调整弹幕订阅，遥控待验",
+    "links": [
+      [
+        "画面范围",
+        "packages/presentation/lib/src/wall.dart",
+        "enum _CommentScope {"
+      ],
+      [
+        "房间订阅",
+        "packages/presentation/lib/src/wall.dart",
+        "void _updateComments(Set<String> keys)"
+      ],
+      [
+        "逐格覆盖",
+        "packages/presentation/lib/src/wall.dart",
+        "void _setSlotChat("
+      ]
+    ]
   }
 ]

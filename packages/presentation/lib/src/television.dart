@@ -410,39 +410,22 @@ class _TvSettingsState extends State<_TvSettings> {
             builder:(_) => _Shield(store))),icon:Icons.shield_outlined),
         ];
       case 3:
+        final controls=_chatControls(context,store,changed,tv:true,initial:first);
         return [
-          toggle('localOverlay', '画面弹幕', true, top: true),
+          controls.first,
+          _TvRow(ClientWords.of(context,'弹幕渲染'),() async {
+            await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>_TvChatDrawing(s)));
+            if (mounted) changed();
+          },icon:Icons.tune),
+          ..._renderOptions(context,s,changed,tv:true),
+          ...controls.skip(1),
           ..._giftRows(context,store,changed,tv:true),
           _TvRow('弹幕样式模板',() async {
             if (await _chooseLook(context,s)) changed();
           }),
+          _TvRow(ClientWords.of(context,'弹幕屏蔽'),()=>Navigator.push(context,MaterialPageRoute<void>(
+            builder:(_)=>_Shield(store))),icon:Icons.shield_outlined),
           toggle('youtubeShowAllChat','YouTube 显示全部聊天',false),
-          _TvRow(
-            '弹幕字号',
-            () => choose(
-              '弹幕字号',
-              [
-                for (final size in [12, 16, 20, 24, 28, 32, 36])
-                  ('$size', '$size'),
-              ],
-              'tvFont',
-              '20',
-            ),
-            value: (store.preference('tvFont') ?? '20').toString(),
-          ),
-          _TvRow(
-            '弹幕速度',
-            () => choose(
-              '弹幕速度',
-              [
-                for (final speed in [60, 95, 130, 170, 210, 250])
-                  ('$speed', '$speed 像素/秒'),
-              ],
-              'tvSpeed',
-              '95',
-            ),
-            value: (store.preference('tvSpeed') ?? '95').toString(),
-          ),
         ];
       case 4:
         return [

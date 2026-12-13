@@ -26,7 +26,7 @@ Widget _systemLine(bool tv,String label,VoidCallback run,
 }
 
 Future<int?> _systemChoice(BuildContext context,bool tv,String title,List<String> items,
-    {String? info}) => showDialog<int>(context:context,builder:(ctx)=>Dialog(
+    {String? info,int selected=-1}) => showDialog<int>(context:context,builder:(ctx)=>Dialog(
       backgroundColor:tv?_tvPanel:null,
       child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:560),
         child:SingleChildScrollView(padding:const EdgeInsets.all(20),
@@ -36,8 +36,11 @@ Future<int?> _systemChoice(BuildContext context,bool tv,String title,List<String
                 child:Text(info,style:TextStyle(color:tv?_tvSoft:null))),
             const SizedBox(height:14),
             for (final pair in items.indexed)
-              if (tv) _TvRow(pair.$2,()=>Navigator.pop(ctx,pair.$1),autofocus:pair.$1==0)
-              else ListTile(title:Text(pair.$2),autofocus:pair.$1==0,onTap:()=>Navigator.pop(ctx,pair.$1)),
+              if (tv) _TvRow(pair.$2,()=>Navigator.pop(ctx,pair.$1),selected:pair.$1==selected,
+                autofocus:pair.$1==(selected<0?0:selected))
+              else ListTile(title:Text(pair.$2),autofocus:pair.$1==(selected<0?0:selected),
+                selected:pair.$1==selected,trailing:pair.$1==selected?const Icon(Icons.check):null,
+                onTap:()=>Navigator.pop(ctx,pair.$1)),
           ])))));
 
 class _ProxyOptions extends StatefulWidget {

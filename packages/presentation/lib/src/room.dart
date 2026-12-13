@@ -668,7 +668,8 @@ class _Playing extends State<_RoomScreen> {
   bool get seekable => room.finitePlayback;
   final timeline = GlobalKey<_TimelineControlsState>();
   bool full = false, locked = false, controls = true, leaving = false;
-  late bool chat = widget.s.library.preference('localOverlay') != false && widget.s.library.preference('hideDanmaku') != true;
+  late bool _masterChat=_chatEnabled(widget.s.library);
+  late bool chat=_onPicture(widget.s.library);
   late bool showNames = widget.s.library.preference('showChatNames') != false;
   late _GiftDisplay _gifts=_GiftDisplay(widget.s.library);
   void _readGifts() {
@@ -679,12 +680,7 @@ class _Playing extends State<_RoomScreen> {
   }
 
   late bool _quickHighlights = widget.s.library.preference('showFullscreenSuperChat') != false;
-  late bool _scrollChat = widget.s.library.preference('danmakuScrollEnabled') != false;
-  late bool _topChat = widget.s.library.preference('danmakuTopEnabled') == true;
-  late bool _bottomChat = widget.s.library.preference('danmakuBottomEnabled') == true;
   late bool _listChat = widget.s.library.preference('danmakuListEnabled') == true;
-  late int _fixedSeconds = preferenceRules['danmakuFixedSeconds']!.normalize(
-    widget.s.library.preference('danmakuFixedSeconds')) as int;
   late int _listRows = preferenceRules['danmakuListRows']!.normalize(
     widget.s.library.preference('danmakuListRows')) as int;
   late bool _listCards = widget.s.library.preference('danmakuListStyle') == 'card';
@@ -1094,10 +1090,7 @@ class _Playing extends State<_RoomScreen> {
         _setFull(!full);
         return;
       case RoomAction.toggleChat:
-        setState(() => chat = !chat);
-        if (!chat) conversation.clearFlyingGifts();
-        widget.s.library.setPreference('localOverlay', chat);
-        if (chat) widget.s.library.setPreference('hideDanmaku',false);
+        this._switchFlights();
         return;
       case RoomAction.quality:
       case RoomAction.lines:
@@ -1145,7 +1138,7 @@ class _Playing extends State<_RoomScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                 children: [
                   Text(
-                    local ? '弹幕设置' : '播放设置',
+                    ClientWords.of(ctx,local?'弹幕设置':'播放设置'),
                     style: Theme.of(ctx).textTheme.titleLarge,
                   ),
                   if (local) ...[
@@ -1163,29 +1156,10 @@ class _Playing extends State<_RoomScreen> {
                       update(() => _quickHighlights = v);
                       widget.s.library.setPreference('showFullscreenSuperChat',v);
                     }),
-                    for (final kind in [
-                      ('滚动弹幕','danmakuScrollEnabled',_scrollChat),
-                      ('顶部固定弹幕','danmakuTopEnabled',_topChat),
-                      ('底部固定弹幕','danmakuBottomEnabled',_bottomChat),
-                      ('全屏右侧弹幕列表','danmakuListEnabled',_listChat),
-                    ])
-                      SwitchListTile(title:Text(kind.$1),value:kind.$3,onChanged:(v) {
-                        update(() {
-                          switch (kind.$2) {
-                            case 'danmakuScrollEnabled':_scrollChat = v;
-                            case 'danmakuTopEnabled':_topChat = v;
-                            case 'danmakuBottomEnabled':_bottomChat = v;
-                            case 'danmakuListEnabled':_listChat = v;
-                          }
-                        });
-                        _applyFlights(kind.$2,v);
-                      }),
-                    if (_topChat || _bottomChat) ...[
-                      ListTile(title:const AstraText('固定弹幕停留时间'),trailing:Text(_fixedSeconds.toString() + ' 秒')),
-                      Slider(min:3,max:15,divisions:12,value:_fixedSeconds.toDouble(),
-                        onChanged:(v) => update(() => _fixedSeconds = v.round()),
-                        onChangeEnd:(v) => _applyFlights('danmakuFixedSeconds',v.round())),
-                    ],
+                    ..._chatControls(ctx,widget.s.library,() {
+                      this._syncChatOptions();
+                      redraw((){});
+                    },inRoom:true),
                     ListTile(title:const AstraText('竖屏全屏弹幕布局'),
                       subtitle:const Text('仅影响竖屏全屏播放'),
                       trailing:PopupMenuButton<bool>(initialValue:_stacked,
@@ -1239,14 +1213,6 @@ class _Playing extends State<_RoomScreen> {
                         Navigator.of(ctx).pop();
                         Navigator.of(context).push(MaterialPageRoute<void>(builder:(_) =>
                           _Shield(widget.s.library,session:conversation,onChange:_refreshMarks)));
-                      },
-                    ),
-                    SwitchListTile(
-                      title: const Text('在聊天列表显示昵称'),
-                      value: showNames,
-                      onChanged: (value) {
-                        update(() => showNames = value);
-                        widget.s.library.setPreference('showChatNames',value);
                       },
                     ),
                     ..._giftRows(ctx,widget.s.library,() {
@@ -1948,7 +1914,7 @@ class _Playing extends State<_RoomScreen> {
       if (_trim!=0) unawaited(applyVolume());
     }
     final source = widget.s.chat[room.id.source];
-    if (source != null && !_quietChat) conversation.attach(room.chatRoom, source);
+    if (source!=null && _masterChat && !_quietChat) conversation.attach(room.chatRoom,source);
     if (_restored != room.id) {
       _restored = room.id;
       for (final entry in _local.restore(room)) {
@@ -2090,7 +2056,7 @@ class _Playing extends State<_RoomScreen> {
                     ),
                   ),
                 ),
-                if (online) IconButton(
+                if (online && _masterChat) IconButton(
                   tooltip:hint + ' · 连接诊断',onPressed:() => _insights(2),
                   icon:Icon(status == ChatStatus.active ? Icons.cloud_done_outlined : Icons.cloud_sync_outlined,size:19)),
                 IconButton(tooltip:special ? '醒目留言统计' : '本场弹幕统计',
@@ -2103,7 +2069,13 @@ class _Playing extends State<_RoomScreen> {
               ],
             ),
           ),
-          if (conversation.reason != null)
+          if (!_masterChat && online)
+            Material(color:c.surfaceContainerHighest,child:ListTile(
+              dense:true,title:const AstraText('弹幕连接已关闭'),
+              subtitle:const Text('已保留本场历史'),
+              trailing:TextButton(onPressed:()=>_writeChat(context,widget.s.library,
+                  {'localOverlay':true},this._syncChatOptions),child:const AstraText('启用'))))
+          else if (conversation.reason != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Text(
@@ -2119,7 +2091,7 @@ class _Playing extends State<_RoomScreen> {
                       special
                           ? '本场暂无醒目留言'
                           : online
-                          ? '等待弹幕'
+                          ? (_masterChat?'等待弹幕':'暂无历史弹幕')
                           : '发送的消息仅自己可见',
                       style: TextStyle(color: c.onSurfaceVariant),
                     ),

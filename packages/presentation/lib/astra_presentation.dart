@@ -15,6 +15,7 @@ export 'package:purelive_astra_ui/purelive_astra_ui.dart' show ClientLanguage,Cl
 
 part 'src/flight.dart';
 part 'src/gift_display.dart';
+part 'src/chat_controls.dart';
 part 'src/versions.dart';
 part 'src/diagnostics.dart';
 part 'src/desktop.dart';
@@ -1102,7 +1103,16 @@ class _ClientState extends State<PureClient> {
         ],
       ],
       _SettingsArea.chat:[
+        _ChatSample(s),
+        ..._chatControls(ctx,store,() {
+          playback.currentState?._syncChatOptions();
+          if (mounted) setState((){});
+        }),
         _fontButton(ctx,true),
+        ..._renderOptions(ctx,s,() {
+          playback.currentState?._syncChatOptions();
+          if (mounted) setState((){});
+        },tv:false),
         ..._giftRows(ctx,store,() {
           playback.currentState?._readGifts();
           if (mounted) setState((){});

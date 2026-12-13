@@ -1,5 +1,11 @@
 part of '../astra_presentation.dart';
 
+enum _CommentScope {
+  none('未开启'),active('仅选中画面'),all('全部画面'),custom('逐格设置');
+  const _CommentScope(this.label);
+  final String label;
+}
+
 class _Wall extends StatefulWidget {
   const _Wall(this.services);
   final Services services;
@@ -13,6 +19,23 @@ class _WallState extends State<_Wall> {
   final _advances = <String,AutoAdvance>{};
   final _chat = <String,_RoomComments>{};
   final _enabled = <String>{};
+  _CommentScope _scope=_CommentScope.none;
+  bool _commentsFor(String key)=>switch (_scope) {
+    _CommentScope.none=>false,
+    _CommentScope.active=>key==selected,
+    _CommentScope.all=>true,
+    _CommentScope.custom=>_enabled.contains(key),
+  };
+
+  void _setSlotChat(String id,bool active) {
+    if (_scope!=_CommentScope.custom) {
+      final current=visible.where(_commentsFor).toList();
+      _enabled..clear()..addAll(current);
+      _scope=_CommentScope.custom;
+    }
+    if (active) { _enabled.add(id); } else { _enabled.remove(id); }
+    if (_enabled.isEmpty) _scope=_CommentScope.none;
+  }
   final _crop = <String,bool>{};
   final _pressed = <int>{};
   bool _hoverBar = false, _immersive = false;
@@ -34,13 +57,18 @@ class _WallState extends State<_Wall> {
       ? store.preference('multiviewControlsCorner') as String : 'topLeft';
 
   void _updateComments(Set<String> keys) {
+    if (!_onPicture(store)) {
+      for (final c in _chat.values) { c.dispose(); }
+      _chat.clear();
+      return;
+    }
     for (final key in _chat.keys.toList()) {
-      if (!keys.contains(key) || !_enabled.contains(key) || mixer[key]?.stage == Stage.failed) {
+      if (!keys.contains(key) || !_commentsFor(key) || mixer[key]?.stage == Stage.failed) {
         _chat.remove(key)?.dispose();
       }
     }
     for (final key in keys) {
-      if (!_enabled.contains(key) || mixer[key]?.stage != Stage.playing) continue;
+      if (!_commentsFor(key) || mixer[key]?.stage != Stage.playing) continue;
       final id = (mixer[key]?.room ?? rooms[key]!).chatRoom;
       if (_chat[key]?.id!=id) _chat.remove(key)?.dispose();
       final source = s.chat[id.source];
@@ -524,6 +552,26 @@ class _WallState extends State<_Wall> {
               shrinkWrap: true,
               children: [
                 ListTile(
+                  leading:const Icon(Icons.subtitles_outlined),
+                  title:const AstraText('弹幕范围'),
+                  subtitle:AstraText(_onPicture(store)?_scope.label:'请先在弹幕设置中开启画面弹幕'),
+                  trailing:const Icon(Icons.chevron_right),
+                  enabled:_onPicture(store),
+                  onTap:() async {
+                    final options=[_CommentScope.none,_CommentScope.active,_CommentScope.all,
+                      if (_scope==_CommentScope.custom) _CommentScope.custom];
+                    final n=await _systemChoice(ctx,_tv,ClientWords.of(ctx,'弹幕范围'),
+                      [for (final entry in options) ClientWords.of(ctx,entry.label)],
+                      selected:options.indexOf(_scope));
+                    if (n==null || !ctx.mounted || !mounted || options[n]==_scope) return;
+                    setState(() {
+                      _scope=options[n];
+                      _enabled.clear();
+                    });
+                    _updateComments(visible.toSet());
+                    draw((){});
+                  }),
+                ListTile(
                   leading: const Icon(Icons.live_tv),
                   title: Text(
                     '第 ' + (selection.active + 1).toString() + ' 格换台',
@@ -554,9 +602,14 @@ class _WallState extends State<_Wall> {
                     if (s.chat.containsKey(rooms[id]!.id.source))
                       SwitchListTile(
                         title:const Text('本格弹幕'),
-                        subtitle:const Text('跟随房间移动，关闭后断开弹幕连接'),
-                        value:_enabled.contains(id),
-                        onChanged:(v) => edit(() { if (v) { _enabled.add(id); } else { _enabled.remove(id); } }),
+                        subtitle:Text(_onPicture(store)?'跟随房间移动，关闭后断开弹幕连接':'请先在弹幕设置中开启画面弹幕'),
+                        value:_onPicture(store) && _commentsFor(id),
+                        onChanged:!_onPicture(store)?null:(v) {
+                          if (!visible.contains(id)) return;
+                          setState(()=>_setSlotChat(id,v));
+                          _updateComments(visible.toSet());
+                          draw((){});
+                        },
                       ),
                     SwitchListTile(
                       title:const Text('本格铺满画面'),value:_crop[id] ?? fill,
@@ -886,6 +939,7 @@ final class _RoomComments {
   _RoomComments(this.id,LiveChat source,Library store) {
     void feed(ChatEvent e) { if (!input.isClosed) input.add((e,null)); }
     session = ChatSession(() {},(_) {},capacity:60,showEvent:feed,retract:feed,
+        flyGifts:()=>store.preference('danmakuShowGifts')==true,
         preferences:store,filter:ChatFilter(store));
     session.attach(id,source);
   }
