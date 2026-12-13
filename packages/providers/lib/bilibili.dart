@@ -73,7 +73,7 @@ final class Bilibili implements StatusSource, AreaSource, VariantSource, Preferr
       final user = text(row['uname']).replaceAll(RegExp('<[^>]*>'), '');
       out[key] = Room(
         key,
-        userId: text(row['uid']),
+        userId: text(row['uid']),popularity:Room.count(row['online']),
         name: user.isEmpty ? '房间 $code' : user,
         title: text(row['title']).replaceAll(RegExp('<[^>]*>'), ''),
         cover:
@@ -208,7 +208,7 @@ final class Bilibili implements StatusSource, AreaSource, VariantSource, Preferr
     if (number.isEmpty) throw const Failure(Problem.malformed, '缺少直播间编号');
     final target = Room(
       RoomId(id, number),
-      userId: text(info['uid']),
+      userId: text(info['uid']),popularity:Room.count(info['online']),
       title: text(info['title']),
       name: room.name,
       group: text(info['area_name']),
@@ -326,6 +326,7 @@ final class Bilibili implements StatusSource, AreaSource, VariantSource, Preferr
       before.id,
       name: text(row['uname']).isEmpty ? before.name : text(row['uname']),
       userId: code.isEmpty ? before.userId : code,
+      popularity:state==1?Room.count(row['online']):null,
       title: text(row['title']).isEmpty ? before.title : text(row['title']),
       avatar: picture(row['face']) ?? before.avatar,
       cover:

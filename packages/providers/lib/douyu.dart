@@ -130,6 +130,7 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
         result[key] = Room(
           key,
           name: (row['nn'] ?? row['nickName'] ?? rid).toString(),
+          popularity:Room.count(row['ol']??row['hot']),
           title: (row['rn'] ?? row['roomName'] ?? '').toString(),
           avatar: _picture(row['av'] ?? row['avatar'],avatar:true),
           cover: _picture(row['rs16'] ?? row['rs1'] ?? row['roomSrc']),
@@ -225,6 +226,7 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
     final target = Room(
       RoomId(id, canonical),
       name: details['nickname']?.toString() ?? room.name,
+      popularity:Room.count(details['hot'])??room.popularity,
       title: details['room_name']?.toString() ?? room.title,
       cover: _picture(details['room_pic']) ?? room.cover,
       avatar: _picture(details['owner_avatar'],avatar:true) ?? room.avatar,
@@ -357,6 +359,7 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
         current.id,
         name: current.name,
         title: current.title,
+        popularity:status==Broadcast.live?Room.count(row['hot']):null,
         userId: current.userId,
         avatar: current.avatar,
         cover: _picture(row['roomCover']) ?? current.cover,
@@ -387,6 +390,7 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
     return Room(
       room.id,
       name: d['nickname']?.toString() ?? room.name,
+      popularity:state==Broadcast.live?Room.count(d['hot']):null,
       title: d['room_name']?.toString() ?? room.title,
       avatar: _picture(d['owner_avatar'],avatar:true) ?? room.avatar,
       cover: _picture(d['room_pic']) ?? room.cover,

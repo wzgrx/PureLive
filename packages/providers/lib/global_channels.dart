@@ -97,6 +97,7 @@ class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource
       final code=_str(row['user_id']??row['bj_id']);
       if(!valid(code)||_number(row['broad_grade'])>=19||row['is_password']=='Y'||_str(row['subscription_only'])=='1')continue;
       cards.add(Room(RoomId(id,code),name:_str(row['user_nick']??row['bj_nick']??code),
+        online:Room.count(row['total_view_cnt']??row['view_cnt']??row['VIEW_CNT']),
         title:_title(row,'broad_title',''),cover:_webUrl(row['broad_thumb']),avatar:thumb(code),
         started:_time(_str(row['broad_start']).replaceFirst(' ','T')+'+09:00'),
         group:_str(row['category_name']),status:Broadcast.live));
@@ -129,6 +130,7 @@ class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource
     return info;
   }
   Room _card(Room original,Json state)=>Room(original.id,name:_str(state['BJNICK']??original.name),
+    online:Room.count(state['VIEW_CNT'])??original.online,
     title:_title(state,'TITLE',original.title),avatar:thumb(original.id.value),
     group:original.group,cover:original.cover,started:original.started,
     status:state['VIEWPRESET']==null?Broadcast.offline:Broadcast.live);
@@ -234,6 +236,7 @@ class TwitCasting extends _DirectorySite {
         cards.add(Room(RoomId(id,code),name:_str(movie['user_name']??code),
           title:_str(movie['title']??movie['telop']),cover:_webUrl(movie['thumbnail_url']),
           avatar:_webUrl(movie['user_icon_url']),status:Broadcast.live,
+          online:Room.count(movie['current_viewer_count']),
           started:elapsed>0&&elapsed<2592000?DateTime.now().subtract(Duration(seconds:elapsed)):null));
       }
       _listing=cards;

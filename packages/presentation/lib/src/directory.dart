@@ -19,10 +19,12 @@ class _RoomList extends StatelessWidget {
     required this.services,
     super.key,
     this.next,
+    this.order,
     this.busy = false,
   });
   final Services services;
   final List<Room> rooms;
+  final RoomOrder? order;
   final _RoomOpen open;
   final VoidCallback? next;
   final bool busy;
@@ -30,6 +32,7 @@ class _RoomList extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final compact = box.maxWidth < 600;
+      final audience=AudienceDisplay(services.library);
       final spec=_directoryGrid(context,services,box.maxWidth);
       final width=spec.width;
       final preview = (width * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(180,640);
@@ -76,6 +79,13 @@ class _RoomList extends StatelessWidget {
                           fit: StackFit.expand,
                           children: [
                             _VisibleCover(services.covers,r.cover,preview),
+                            if (audience.caption(r,order:order) case final metric?)
+                              Positioned(left:6,bottom:6,right:6,child:Align(alignment:Alignment.bottomLeft,
+                                child:DecoratedBox(decoration:BoxDecoration(color:Colors.black54,
+                                  borderRadius:BorderRadius.circular(6)),child:Padding(
+                                    padding:const EdgeInsets.symmetric(horizontal:6,vertical:2),
+                                    child:Text(metric,style:const TextStyle(color:Colors.white,fontSize:11),
+                                      maxLines:1,overflow:TextOverflow.ellipsis))))),
                             if (services.library.follows(r.id))
                               const Positioned(
                                 right: 8,
@@ -178,6 +188,8 @@ class _BrowserState extends State<_Browser> {
   final query = TextEditingController();
   final remoteInput = FocusNode(debugLabel:'Room search');
   var source = 'bilibili';
+  String _filter = '';
+  KeywordScope _field=KeywordScope.all;
   bool available(Source s)=>s.capabilities.contains(widget.search?Capability.search:Capability.directory);
   void switchSource(String id){
     final selected=widget.s.catalog.all.firstWhere((v)=>v.id==id);
@@ -313,6 +325,11 @@ class _BrowserState extends State<_Browser> {
 
   @override
   Widget build(BuildContext context) {
+    final scope = widget.search?'search':widget.area!=null?'category':'popular';
+    final prefs = RoomOrdering.read(widget.s.library);
+    final needle = _filter.trim().toLowerCase();
+    final shown = prefs.sorted(widget.s.library,scope,needle.isEmpty ? rooms :
+        rooms.where((r)=>_field.text(r).contains(needle)).toList());
     final content = Column(
       children: [
         if (widget.search)
@@ -419,23 +436,43 @@ class _BrowserState extends State<_Browser> {
           ),
         if (rooms.isNotEmpty)
           Padding(padding:const EdgeInsets.symmetric(horizontal:14),child:Row(children:[
-            Expanded(child:Text('已加载 '+rooms.length.toString()+(source=='iptv'?' 个频道':' 个直播间'),
+            Expanded(child:Text(needle.isNotEmpty ? '匹配 '+shown.length.toString()+' / '+rooms.length.toString() :
+                '已加载 '+rooms.length.toString()+(source=='iptv'?' 个频道':' 个直播间'),
               maxLines:1,overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.bodySmall)),
-            TextButton.icon(icon:const Icon(Icons.playlist_add,size:18),label:const Text('批量关注'),
+            if (needle.isNotEmpty) IconButton(tooltip:'清除筛选 · '+_filter,
+              onPressed:()=>setState(()=>_filter=''),icon:const Icon(Icons.filter_alt_off_outlined)),
+            IconButton(tooltip:'排序与标签 · '+prefs.order(scope).title,icon:const Icon(Icons.sort),
               onPressed:() async {
-                final changed=await _organize(context,widget.s,rooms:List.of(rooms));
+                if (await _roomOrder(context,widget.s,scope,shown.map((r)=>r.id.key).toSet(),
+                    filter:_filter,setFilter:(v,field){_filter=v;_field=field;}) && mounted) {
+                  setState((){});
+                }
+              }),
+            TextButton.icon(icon:const Icon(Icons.playlist_add,size:18),label:const Text('批量关注'),
+              onPressed:shown.isEmpty?null:() async {
+                final changed=await _organize(context,widget.s,rooms:List.of(shown));
                 if (mounted && changed) setState((){});
               }),
           ])),
         Expanded(
-          child: rooms.isNotEmpty
+          child: rooms.isNotEmpty && shown.isEmpty ?
+              Center(child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+                const Text('已加载的结果中没有匹配项'),
+                Wrap(children:[
+                  TextButton(onPressed:()=>setState(()=>_filter=''),child:const Text('清除筛选')),
+                  if (more) FilledButton.tonal(onPressed:busy?null:()=>load(append:true),
+                    child:Text(busy?'加载中':'继续加载')),
+                ]),
+              ])))
+              : rooms.isNotEmpty
               ? _DirectoryPages(
-                  rooms,
+                  shown,
                   (room,{origin}) async {
-                    await widget.open(room,origin:origin??rooms);
+                    await widget.open(room,origin:origin??shown);
                     if (mounted) setState(() {});
                   },
-                  key:ValueKey((source,word,widget.area?.code)),
+                  key:ValueKey((source,word,widget.area?.code,prefs.order(scope),_filter,_field)),
+                  order:prefs.order(scope),
                   services: widget.s,
                   busy: busy,
                   next: more ? () => load(append: true) : null,
@@ -584,8 +621,9 @@ Widget _portraitImage(Covers pool,Uri? image,double size)=>ClipOval(
 /// never resets the selected source, the current search or its cursor.
 class _DirectoryPages extends StatefulWidget {
   const _DirectoryPages(this.rooms,this.open,{super.key,required this.services,
-      required this.busy,this.next});
+      required this.busy,this.next,this.order});
   final List<Room> rooms;
+  final RoomOrder? order;
   final _RoomOpen open;
   final Services services;
   final bool busy;
@@ -612,7 +650,7 @@ class _DirectoryPagesState extends State<_DirectoryPages> {
 
   @override
   Widget build(BuildContext context) {
-    if (!paging) return _RoomList(widget.rooms,widget.open,services:widget.services,busy:widget.busy,next:widget.next);
+    if (!paging) return _RoomList(widget.rooms,widget.open,order:widget.order,services:widget.services,busy:widget.busy,next:widget.next);
     return LayoutBuilder(builder:(ctx,c) {
       final spec=_directoryGrid(ctx,widget.services,c.maxWidth);
       final preferred=preferenceRules['page_default_size']!.normalize(store.preference('page_default_size')) as int;
@@ -635,7 +673,7 @@ class _DirectoryPagesState extends State<_DirectoryPages> {
             setState(()=>_anchor=page*capacity);
           }),
         Expanded(child:_RoomList(widget.rooms.skip(page*capacity).take(capacity).toList(),
-          widget.open,key:ValueKey((page,capacity)),services:widget.services)),
+          widget.open,key:ValueKey((page,capacity)),services:widget.services,order:widget.order)),
       ]);
     });
   }

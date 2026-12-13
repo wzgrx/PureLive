@@ -42,6 +42,9 @@ class HistorySurface extends StatefulWidget {
     this.limit = 50,
     this.journal = false,
     this.onRemove,
+    this.onSort,
+    this.orderLabel,
+    this.groupByDay = true,
   });
 
   /// Newest first. A null limit means unbounded.
@@ -55,6 +58,9 @@ class HistorySurface extends StatefulWidget {
   final ValueChanged<HistoryRequest> onRequest;
   final ValueChanged<FollowRoom> onOpen;
   final ValueChanged<FollowRoom>? onRemove;
+  final ValueChanged<Set<String>>? onSort;
+  final String? orderLabel;
+  final bool groupByDay;
   final ValueChanged<Set<String>> onFollow;
   final VoidCallback onBack;
   @override
@@ -64,6 +70,7 @@ class HistorySurface extends StatefulWidget {
 class _HistorySurfaceState extends State<HistorySurface> {
   late bool journal = widget.journal;
   bool oldest = false, filter = false;
+  int _field = 0;
   final query = TextEditingController();
   Set<String>? picked;
   int period = 1, kind = 0;
@@ -194,12 +201,27 @@ class _HistorySurfaceState extends State<HistorySurface> {
             : rect.maxWidth < 520
             ? 10.0
             : 18.0;
+        final needle = query.text.trim().toLowerCase();
+        final groups = <String, List<HistoryVisit>>{};
+        for (final v in oldest ? widget.visits.reversed : widget.visits) {
+          final fields = switch (_field) {
+            1=>[v.room.title],2=>[v.room.host],_=>[v.room.host,v.room.title,v.room.platform,v.room.id],
+          };
+          if (fields.any((field)=>field.toLowerCase().contains(needle))) {
+            final key = widget.groupByDay ? v.day : (widget.orderLabel ?? '历史记录');
+            (groups[key] ??= []).add(v);
+          }
+        }
         final actions = <Widget>[
           if (picked == null) ...[
-            TextButton(
-              onPressed: () => setState(() => oldest = !oldest),
-              child: Text(oldest ? '最早' : '最近'),
-            ),
+            if (widget.onSort!=null)
+              IconButton(tooltip:'排序与标签 · '+(widget.orderLabel??'最近'),
+                  onPressed:()=>widget.onSort!({for(final group in groups.values) for(final v in group) v.room.id}),
+                  icon:const Icon(Icons.sort))
+            else TextButton(
+                onPressed: () => setState(() => oldest = !oldest),
+                child: Text(oldest ? '最早' : '最近'),
+              ),
             TextButton(
               onPressed: () => setState(() => picked = <String>{}),
               child: const Text('批量关注'),
@@ -269,17 +291,6 @@ class _HistorySurfaceState extends State<HistorySurface> {
           scrollDirection: Axis.horizontal,
           child: Row(children: [tab('历史记录', false), tab('本地观看记录', true)]),
         );
-        final needle = query.text.trim().toLowerCase();
-        final groups = <String, List<HistoryVisit>>{};
-        for (final v in oldest ? widget.visits.reversed : widget.visits) {
-          if ([
-            v.room.host,
-            v.room.title,
-            v.room.platform,
-          ].any((field) => field.toLowerCase().contains(needle))) {
-            (groups[v.day] ??= []).add(v);
-          }
-        }
         Widget msg(
           String title,
           String detail,
@@ -433,8 +444,12 @@ class _HistorySurfaceState extends State<HistorySurface> {
                   controller: query,
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search),
-                    hintText: '主播、房间或平台',
+                    prefixIcon: PopupMenuButton<int>(
+                      tooltip:'选择筛选范围',icon:const Icon(Icons.manage_search),
+                      initialValue:_field,onSelected:(v)=>setState(()=>_field=v),
+                      itemBuilder:(_)=>[for (final pair in const ['全部字段','直播间标题','主播名'].indexed)
+                        PopupMenuItem(value:pair.$1,child:Text(pair.$2))]),
+                    hintText:const ['主播、房间或平台','直播间标题','主播名'][_field],
                     suffixIcon: IconButton(
                       onPressed: () => setState(query.clear),
                       icon: const Icon(Icons.clear),
@@ -476,7 +491,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
   Widget visitCard(HistoryVisit v, ColorScheme pal) {
     final room = v.room;
     final chosen = picked?.contains(room.id) ?? false;
-    final span = v.until == null ? v.from : '${v.from} – ${v.until}';
+    final span = v.until == null ? (widget.groupByDay?v.from:v.day+' '+v.from) : '${v.from} – ${v.until}';
     return Semantics(
       selected: chosen,
       child: Material(

@@ -98,7 +98,7 @@ class Twitch extends _DirectorySite implements AreaSource {
       _ => stream.isEmpty ? Broadcast.offline : Broadcast.unknown,
     };
     return Room(RoomId(id,login), name:_firstLabel([user['displayName'],login]), title:title,
-      userId:login, avatar:_webUrl(user['profileImageURL']),cover:_webUrl(cover),
+      userId:login, online:Room.count(stream['viewersCount']),avatar:_webUrl(user['profileImageURL']),cover:_webUrl(cover),
       group:_firstLabel([game['displayName'],game['name']]),status:status,
       areaId:_slug.hasMatch(_str(game['slug'])) ? _str(game['slug']) : '',
       started:_time(stream['createdAt'] ?? (stream.isNotEmpty && stream['id'] == last['id'] ? last['startedAt'] : null)));
@@ -131,7 +131,7 @@ class Twitch extends _DirectorySite implements AreaSource {
     })) : browse ? await _gql({
       'query':r'''query TopLive($after:Cursor, $languages:[Language!]) {
         streams(first:30,after:$after,options:{broadcasterLanguages:$languages}) {
-          edges { cursor node { id title type createdAt restriction {type} previewImageURL(width:640,height:360)
+          edges { cursor node { id title type createdAt viewersCount restriction {type} previewImageURL(width:640,height:360)
             broadcaster { login displayName profileImageURL(width:150) }
             game { name displayName slug } } }
           pageInfo { hasNextPage }
@@ -181,7 +181,7 @@ class Twitch extends _DirectorySite implements AreaSource {
       'query':r'''query Lookup($logins:[String!]!) {
         users(logins:$logins) {
           login displayName profileImageURL(width:150) lastBroadcast {title}
-          stream { id type title createdAt restriction {type} previewImageURL(width:640,height:360)
+          stream { id type title createdAt viewersCount restriction {type} previewImageURL(width:640,height:360)
             game {name displayName slug} }
         }
       }''',

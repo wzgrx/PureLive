@@ -152,7 +152,7 @@ class Kuaishou extends _DirectorySite implements AreaSource {
     name: _str(user['name']).isEmpty ? code : _str(user['name']),
     title: _str(stream['caption']),
     avatar: _webUrl(user['avatar']),
-    cover: _webUrl(stream['poster']),
+    cover: _webUrl(stream['poster']),online:Room.count(info['watchingCount']??stream['watchingCount']),
     group: _str(_map(info['gameInfo'])['name']),
     areaId: _str(_map(info['gameInfo'])['id']),
     started: _time(stream['startTime'] ?? stream['statrtTime']),
@@ -238,6 +238,8 @@ class NeteaseCC extends _DirectorySite implements VariantSource {
         Room(
           RoomId(id, value),
           name: _str(row['nickname'] ?? row['name'] ?? value),
+          online:Room.count(row['vision_visitor']??row['online_num']),
+          popularity:Room.count(row['webcc_visitor']??row['hot_score']??row['visitor']??row['total_visitor']),
           title: _str(row['title'] ?? row['live_title']),
           avatar: _webUrl(row['purl'] ?? row['avatar']),
           cover: _webUrl(row['static_cover169'] ?? row['cover']),

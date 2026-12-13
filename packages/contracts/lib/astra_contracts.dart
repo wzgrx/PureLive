@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:convert';
 part 'src/preferences.dart';
 part 'src/videos.dart';
+part 'src/room_order.dart';
 part 'src/playback_output.dart';
 part 'src/network_options.dart';
 part 'src/diagnostics.dart';
@@ -90,6 +91,7 @@ final class Room {
     this.areaId = '',
     this.userId = '',
     this.broadcastId = '',
+    this.online,this.popularity,
     this.programmeId = '',
     this.playlist = '',
     this.station = const Station(),
@@ -101,6 +103,21 @@ final class Room {
   /// Stable local identity stays in id. Only a confirmed new occurrence of
   /// the same host can redirect the transport and its message subscription.
   final String broadcastId;
+  final int? online,popularity;
+
+  // Heat, cumulative plays, follows and concurrent viewers are different.
+  // Do not coerce missing, negative or threshold strings ("100+") to counts.
+  static int? count(Object? raw) {
+    final value = raw?.toString().trim().replaceAll(',','') ?? '';
+    final match = RegExp(r'^(\d{1,13}(?:\.\d{1,4})?)\s*([万萬亿億kKmM]?)$').firstMatch(value);
+    if (match==null) return null;
+    final unit = switch(match[2]) {
+      '万' || '萬'=>10000,'亿' || '億'=>100000000,
+      'k' || 'K'=>1000,'m' || 'M'=>1000000,_=>1,
+    };
+    final result = double.parse(match[1]!) * unit;
+    return result<=1000000000000 && result==result.roundToDouble() ? result.toInt() : null;
+  }
   RoomId get chatRoom => id.source=='xiaohongshu' && userId.isNotEmpty &&
       RegExp(r'^[1-9]\d{0,19}$').hasMatch(broadcastId) ? RoomId(id.source,broadcastId) : id;
   final Station station;
@@ -115,7 +132,8 @@ final class Room {
           caseSensitive:false).hasMatch(link?.path ?? ''));
   Room atProgramme(Programme? selection) => Room(id,name:name,title:title,group:group,
       areaId:areaId,playlist:playlist,programmeId:programmeId,link:link,avatar:avatar,cover:cover,
-      userId:userId,started:started,status:status,station:station,timeshift:selection);
+      userId:userId,started:started,status:status,station:station,timeshift:selection,
+      online:online,popularity:popularity);
   final DateTime? started;
   final Broadcast status;
   final Uri? cover, avatar, link;
@@ -129,6 +147,8 @@ final class Room {
     'broadcast': status.name,
     'status': status == Broadcast.live,
     'isRecord': status == Broadcast.replay,
+    if (online!=null && status==Broadcast.live) 'onlineViewers':online,
+    if (popularity!=null && status==Broadcast.live) 'popularity':popularity,
     if (cover != null) 'cover': cover.toString(),
     if (avatar != null) 'avatar': avatar.toString(),
     if (link != null) 'link': link.toString(),
@@ -151,6 +171,7 @@ final class Room {
     return Room(
       id,
       name: name.isEmpty ? id.value : name,
+      online:count(map['onlineViewers']),popularity:count(map['popularity']),
       title: field('title'),
       status:
           Broadcast.values.asNameMap()[field('broadcast')] ??

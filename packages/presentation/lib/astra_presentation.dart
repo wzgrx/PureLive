@@ -55,6 +55,8 @@ part 'src/areas.dart';
 part 'src/shield.dart';
 part 'src/marks.dart';
 part 'src/auto_settings.dart';
+part 'src/room_sort.dart';
+part 'src/audience_view.dart';
 part 'src/history.dart';
 part 'src/agenda.dart';
 part 'src/batch.dart';
@@ -734,7 +736,7 @@ class _ClientState extends State<PureClient> {
     }
   }
 
-  FollowRoom card(Room r, RoomNotes? annotations) {
+  FollowRoom card(Room r, RoomNotes? annotations, String? audience) {
     final labels = annotations == null ? store.tagsFor(r.id) : annotations.labels[r.id.key] ?? const <String>[];
     final note = annotations == null ? store.note(r.id) : annotations.notes[r.id.key] ?? '';
     return FollowRoom(
@@ -753,13 +755,16 @@ class _ClientState extends State<PureClient> {
         Broadcast.replay => FollowLane.recorded,
         _ => FollowLane.live,
       },
+      audience:audience,
       visibleCover: _VisibleCover(s.covers,r.cover,480),
       visibleAvatar:_portraitImage(s.covers,r.avatar,28),
       elapsed: r.started == null ? null : DateTime.now().difference(r.started!),
     );
   }
 
-  String _activeView='';
+  String _activeView='',_followSearch='';
+  bool _specialOnly=false;
+  KeywordScope _followField=KeywordScope.all;
   bool _announcedRefresh=false;
   void _followsChanged() {
     if (!mounted) return;
@@ -990,6 +995,9 @@ class _ClientState extends State<PureClient> {
         ),
       ],
       _SettingsArea.platforms:[
+        ListTile(leading:const Icon(Icons.groups_outlined),title:const Text('观看数据与排行口径'),
+          subtitle:Text(store.preference('preferRealOnlineCounts')==true?'在线人数优先':'平台热度优先'),
+          onTap:()=>_audienceOptions(ctx,s,(){if(mounted)setState((){});})),
         ListTile(leading:const Icon(Icons.translate),title:const Text('Twitch 语言筛选'),
           subtitle:Text(_languageCaption(store)),trailing:const Icon(Icons.chevron_right),
           onTap:()=>_twitchFilter(ctx,store,(){if(mounted)setState((){});})),
@@ -1163,15 +1171,25 @@ class _ClientState extends State<PureClient> {
       case 6:
         return _SettingsWorkspace(key:_settingsPage,sections:_settingsSections,exit:()=>select(0));
       default:
-        final rooms = store.favorites;
+        final order = RoomOrdering.read(store);
+        final audience = AudienceDisplay(store);
+        final rooms = order.sorted(store,'favorites',store.favorites);
         final metadata = store;
         final annotations = metadata is FollowNotes && rooms.isNotEmpty
             ? (metadata as FollowNotes).loadFollowNotes() : null;
         final byKey = {for (final r in rooms) r.id.key: r};
+        final scope = work.views[_activeView]?.resolve(store).map((id)=>id.key).toSet();
+        final query = _followSearch.toLowerCase();
+        bool matches(Room r) {
+          if (scope!=null && !scope.contains(r.id.key)) return false;
+          final labels = annotations?.labels[r.id.key] ?? const <String>[];
+          if (_specialOnly && !labels.contains(order.special)) return false;
+          return query.isEmpty || _followField.text(r,extra:[...labels,annotations?.notes[r.id.key]??'']).contains(query);
+        }
         return FollowingView(
           key:tv ? _tvFollow : null,
           onGoLeft:tv ? _toMenu : null,
-          rooms: [for (final r in rooms) card(r,annotations)],
+          rooms: [for (final r in rooms) card(r,annotations,audience.caption(r,order:order.order('favorites')))],
           onSearch: search,
           onOpen: (r) => open(byKey[r.id]!),
           onOpenFrom: (r,visible) => open(byKey[r.id]!,
@@ -1189,15 +1207,23 @@ class _ClientState extends State<PureClient> {
               (n)=>setState(()=>store.setPreference('favoritePageSize',n)),
           jump:store.preference('page_show_goto_button')!=false,
           tools:_openRefresh,
+          orderName:order.order('favorites').title,
+          onSort:(items) async {
+            if(await _roomOrder(ctx,s,'favorites',items,specialOnly:_specialOnly,
+                toggleSpecial:()=>_specialOnly=!_specialOnly,filter:_followSearch,
+                setFilter:(v,scope){_followSearch=v;_followField=scope;}) && mounted) setState((){});
+          },
           hideEmpty:store.preference('hideEmptyFavoritePlatforms')==true,
           siteBadge:(label){
             final site=s.catalog.all.where((item)=>item.title==label).firstOrNull;
             return site==null?null:_SiteBadge(site);
           },
           pickSite:_favoritePlatforms,
-          group:_activeView,
-          groupKeys:work.views[_activeView]?.resolve(store).map((id)=>id.key).toSet(),
-          exitFilter:()=>setState(()=>_activeView=''),
+          group:[if (_activeView.isNotEmpty) _activeView,if (_specialOnly) '特别关注',
+            if (query.isNotEmpty) _followSearch].join(' · '),
+          groupKeys:scope==null && !_specialOnly && query.isEmpty ? null :
+              {for (final r in rooms) if (matches(r)) r.id.key},
+          exitFilter:()=>setState((){_activeView='';_specialOnly=false;_followSearch='';}),
           targetWidth:_cardWidth(ctx),
           cardOptions:()=>_cardSettings(ctx),
           pageChanged:(ids,category){

@@ -323,6 +323,7 @@ class _TvSettingsState extends State<_TvSettings> {
             value:
                 catalog.where((e) => e.id == key).firstOrNull?.title ?? '选择平台',
           ),
+          _TvRow('观看数据与排行口径',()=>_audienceOptions(context,s,changed)),
           _TvRow('Twitch 语言筛选',()=>_twitchFilter(context,store,changed,tv:true),
               value:_languageCaption(store)),
           _TvRow('平台账号',() => s.manageAccounts(context),icon:Icons.manage_accounts_outlined),

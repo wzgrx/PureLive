@@ -22,7 +22,11 @@ class _WatchHistoryState extends State<_WatchHistory> {
   Set<RoomId>? _selected;
   int _filter=0;
   String _search='';
-  bool _oldest=false;
+  KeywordScope _field=KeywordScope.all;
+  RoomOrder _order = RoomOrder.legacy;
+  Future<void> _sort(Set<String> ids) async {
+    if (await _roomOrder(context,widget.s,'history',ids) && mounted) setState(_read);
+  }
   bool _stepBack() {
     if (_selected!=null) {
       setState(()=>_selected=null);
@@ -60,19 +64,19 @@ class _WatchHistoryState extends State<_WatchHistory> {
   Widget _shelf(DateTime now,FocusNode focus) {
     final rows=<_ShelfRoom>[];
     final q=_search.toLowerCase();
-    for (final visit in _oldest?_recent.reversed:_recent) {
+    for (final visit in _recent) {
       final room=visit.room,at=visit.seen?.toLocal();
       final replay=room.status==Broadcast.replay || room.id.source=='replay' || room.timeshift!=null;
       final site=_names[room.id.source]??room.id.source;
       if (_filter==1 && (at==null || _days(at,now)!=0) ||
           _filter==2 && (replay || room.status!=Broadcast.live) ||
           _filter==3 && !replay) continue;
-      if (q.isNotEmpty && ![room.title,room.name,room.id.value,site].any((v)=>v.toLowerCase().contains(q))) continue;
+      if (q.isNotEmpty && !_field.text(room,extra:[site]).contains(q)) continue;
       rows.add((room:room,caption:at==null ? site:_date(at,now)+' '+_clock(at),
           marked:_selected?.contains(room.id)==true));
     }
     return _TvShelf(s:widget.s,focus:focus,title:'观看历史  ·  '+rows.length.toString(),
-      revision:(_filter,_search,_oldest),items:rows,onMenu:widget.back,onOptions:_options,
+      revision:(_filter,_search,_order),items:rows,onMenu:widget.back,onOptions:_options,
       empty:_recent.isEmpty?'还没有观看记录':'没有对应的观看记录，请调整筛选条件',
       onOpen:(room) async {
         final selected=_selected;
@@ -93,7 +97,7 @@ class _WatchHistoryState extends State<_WatchHistory> {
             }
           }),
           _action('批量关注',()=>setState(()=>_selected=<RoomId>{})),
-          _action(_oldest?'最早优先':'最近优先',()=>setState(()=>_oldest=!_oldest)),
+          _action('排序 · '+_order.title,()=>_sort(rows.map((row)=>row.room.id.key).toSet())),
           _action('本地事件',() async {
             await Navigator.of(context).push(MaterialPageRoute<void>(builder:(ctx)=>Scaffold(
               body:SafeArea(child:_WatchHistory(widget.s,widget.open,()=>Navigator.pop(ctx),(){
@@ -112,8 +116,11 @@ class _WatchHistoryState extends State<_WatchHistory> {
           _action(pair.$2,()=>setState(()=>_filter=pair.$1),active:_filter==pair.$1),
         _action(_search.isEmpty?'查找记录':'清除搜索',() async {
           if (_search.isNotEmpty) { setState(()=>_search=''); return; }
-          final query=await ask(context,'查找观看记录','主播、房间号或平台');
-          if (mounted && query!=null) setState(()=>_search=query);
+          final choice=await _systemChoice(context,true,'关键词范围',[for(final k in KeywordScope.values) k.label]);
+          if (!mounted || choice==null) return;
+          final field=KeywordScope.values[choice];
+          final query=await ask(context,'查找观看记录',field.label);
+          if (mounted && query!=null) setState((){_search=query;_field=field;});
         },active:_search.isNotEmpty),
       ]);
   }
@@ -139,7 +146,12 @@ class _WatchHistoryState extends State<_WatchHistory> {
       starts:library.preference('localWatchJournalStarts') != false,
       stops:library.preference('localWatchJournalStops') != false,
     );
-    _recent = journal.recentVisits();
+    final visits = journal.recentVisits();
+    final byKey = {for(final row in visits) row.room.id:row};
+    final preferences = RoomOrdering.read(library);
+    _order = preferences.order('history');
+    _recent = [for (final room in preferences.sorted(library,'history',[for(final row in visits) row.room]))
+        byKey[room.id]!];
     _selected?.retainAll(_recent.map((visit)=>visit.room.id));
     _events = journal.observations();
   }
@@ -212,6 +224,7 @@ class _WatchHistoryState extends State<_WatchHistory> {
       ));
     }
     return HistorySurface(
+      onSort:_sort,orderLabel:_order.title,groupByDay:_order==RoomOrder.legacy || _order==RoomOrder.reverse,
       journal:widget.journal,visits:visits,events:events,limit:_limit == 0 ? null : _limit,
       preferences:_choices,onPreferences:(options) {
         library.setPreference('localWatchJournalEnabled',options.enabled);

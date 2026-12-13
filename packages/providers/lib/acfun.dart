@@ -37,7 +37,7 @@ class AcFun extends _DirectorySite {
       final code=_str(row['authorId']??user['id']);
       if(!valid(code))continue;
       rooms.add(Room(RoomId(id,code),name:_str(user['name']??code),title:_str(row['title']),
-        cover:_webUrl(row['coverUrls']),avatar:_webUrl(user['headUrl']),
+        online:Room.count(row['onlineCount']),cover:_webUrl(row['coverUrls']),avatar:_webUrl(user['headUrl']),
         started:_time(row['createTime']),status:Broadcast.live));
     }
     return rooms;

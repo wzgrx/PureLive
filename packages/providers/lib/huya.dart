@@ -121,6 +121,7 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
       result[number] = Room(
         RoomId(id, number),
         name: (row['nick'] ?? row['game_nick'] ?? number).toString(),
+        popularity:Room.count(row['totalCount']??row['game_total_count']??row['userCount']),
         title:
             (row['introduction'] ??
                     row['roomName'] ??
@@ -248,6 +249,7 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
     final target = Room(
       room.id,
       name: (owner['nick'] ?? room.name).toString(),
+      popularity:Room.count(live['totalCount']??live['userCount'])??room.popularity,
       title: (live['introduction'] ?? room.title).toString(),
       cover: _img(live['screenshot']) ?? room.cover,
       avatar: _img(owner['avatar180']) ?? room.avatar,

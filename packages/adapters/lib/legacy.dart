@@ -214,8 +214,40 @@ extension Transfer on RoomStore {
             for (final e in obj.values.whereType<Json>()) ...e,
           });
     final lists=obj['roomListPreferences'];
+    if (lists is Json && lists['version']==1) {
+      final dates = lists['followAddedAt'];
+      if (dates is Json && dates.length<=100000) {
+        settings['_followDates'] = <String,Object?>{
+          for (final room in favorites)
+            if (dates[room.id.key] case final int at when at>0 && at<253402300800000)
+              room.id.key:at,
+        };
+      }
+    }
     if (!only && obj['settingsIncluded']!=false && lists is Json && lists['version']==1) {
       final prefs=lists['preferences'];
+      if (prefs is Json) {
+        final block = obj['tags'];
+        final raw = block is Json ? block['tags'] : null;
+        final names = <String,String>{
+          if (raw is List)
+            for (final label in raw.whereType<Json>())
+              if (label['id']!=null && label['name'] is String) label['id'].toString():label['name'] as String,
+        };
+        final decoded = RoomOrdering.decode(prefs,names:names);
+        final additions = lists['astraOrders'];
+        if (additions is Json) {
+          for (final name in RoomOrdering.lists) {
+            final ext = RoomOrder.values.where((v)=>v.extra && v.name==additions[name]).firstOrNull;
+            if (ext!=null) decoded.orders[name]=ext;
+          }
+        }
+        settings[RoomOrdering.key]=decoded.encode();
+        if (lists['astraVideoOrder'] case final String v when const {'source','recent','oldest',
+            'longest','shortest','author','authorReverse'}.contains(v)) {
+          settings['video.order']=v;
+        }
+      }
       if (prefs is Json && prefs['hideEmptyFavoritePlatforms'] is bool) {
         settings['hideEmptyFavoritePlatforms']=prefs['hideEmptyFavoritePlatforms'];
       }
@@ -373,6 +405,24 @@ extension Transfer on RoomStore {
           old.select(sql).map((r) => jsonDecode(r['room'] as String)).toList();
       final handled = {...consumed};
       final extra = <String, Object?>{if (tables.contains('meta')) ...RoomAutomation.sections(old)};
+      if (tables.contains('meta')) {
+        final saved = old.select('SELECT value FROM meta WHERE key=?',[RoomOrdering.key]);
+        final dates = <String,Object?>{};
+        const prefix = 'follow.addedAt.v1.';
+        for (final pair in old.select('SELECT key,value FROM meta WHERE substr(key,1,?)=? LIMIT 100000',
+            [prefix.length,prefix])) {
+          final name = pair['key'];
+          final time = int.tryParse(pair['value'].toString());
+          if (name is String && time != null && time>0) dates[name.substring(prefix.length)]=time;
+        }
+        Object? rules;
+        if (saved.isNotEmpty && saved.first['value'] is String) {
+          try { rules = jsonDecode(saved.first['value'] as String); } on FormatException { rules=null; }
+        }
+        if (rules is Json || dates.isNotEmpty) {
+          extra['roomListPreferences']={'version':1,if(rules is Json)'preferences':rules,'followAddedAt':dates};
+        }
+      }
       if (tables.contains('follow_areas')) {
         extra['favoriteAreas'] = [
           for (final area in old.select('SELECT area FROM follow_areas ORDER BY position,rowid'))
@@ -571,13 +621,20 @@ extension Transfer on RoomStore {
         );
       }
       plan.automation.merge(this);
+      final dates = plan.settings['_followDates'];
       for (final room in plan.favorites.reversed) {
-        _save('follow', room, keep: true);
+        final time = dates is Json ? dates[room.id.key] : null;
+        _save('follow',room,keep:true,at:time is int ? time : null);
+        if (time is int && !replaceFollows) {
+          _db.execute("UPDATE library SET at=? WHERE kind='follow' AND identity=? AND at IS NULL",
+              [time,room.id.key]);
+        }
       }
       for (final room in plan.history.reversed) {
         _save('history', room, keep: true);
       }
       for (final entry in plan.settings.entries) {
+        if (entry.key=='_followDates') continue;
         if(const {'roomPlaybackPreferences','roomVolumes','roomVolumeGains'}.contains(entry.key) &&
             entry.value is Json) {
           final old=preference(entry.key);
@@ -650,7 +707,14 @@ extension Transfer on RoomStore {
     return applied;
   }
 
+  Json _portableDates() {
+    final dates = followDates();
+    return {for(final room in favorites.where(_portable))
+      if(dates[room.id.key] case final at?) room.id.key:at};
+  }
+
   String exportProfile() {
+    final order = RoomOrdering.read(this);
     final labels = _index(
       _db.select('SELECT identity,tag FROM room_labels ORDER BY tag'),
       'identity',
@@ -661,7 +725,9 @@ extension Transfer on RoomStore {
       'grp',
       'room',
     );
-    final all = {for (final list in labels.values) ...list};
+    final all = {for (final list in labels.values) ...list,
+      ...order.primary.labels,...order.secondary.labels,
+      if(order.special!='特别关注' || order.primary.special || order.secondary.special) order.special};
     final ids = {
       for (final label in all)
         label: sha256.convert(utf8.encode(label)).toString().substring(0, 24),
@@ -693,7 +759,12 @@ extension Transfer on RoomStore {
       'settingsIncluded': true,
       'roomListPreferences': {
         'version':1,
-        'preferences':{'hideEmptyFavoritePlatforms':preference('hideEmptyFavoritePlatforms')==true},
+        'preferences':{...order.encode(ids:ids),
+          'hideEmptyFavoritePlatforms':preference('hideEmptyFavoritePlatforms')==true},
+        'followAddedAt':_portableDates(),
+        'astraOrders':{for(final e in order.orders.entries)
+          if (e.value.extra) e.key:e.value.name},
+        if (preference('video.order') case final String orderName) 'astraVideoOrder':orderName,
       },
       'favorite': {
         ...?sections['favorite'],
@@ -757,6 +828,7 @@ extension Transfer on RoomStore {
     return jsonEncode({
       'backupVersion': 4,
       'backupScope': 'favorites',
+      'roomListPreferences':{'version':1,'followAddedAt':_portableDates()},
       'favorite': {
         'favoriteRooms': favorites.where(_portable).map(_ref).toList(),
         if (raw is List) 'favoriteAreas': [

@@ -71,6 +71,12 @@ class _AutoSettingsState extends State<_AutoSettings> {
               if (n == null || n < 0 || n > 10000) { notice(context,'请输入 0 至 10000 的整数'); return; }
               save('autoSwitchCandidateLimit',n);
             } : null),
+          for (final alternate in [false,true])
+            ListTile(title:Text(alternate?'备用来源优先级':'关注优先级'),
+              subtitle:const Text('特别关注、标签和关键词'),trailing:const Icon(Icons.sort),
+              onTap:() async {
+                if(await _priorityEditor(context,widget.s,alternate) && mounted) setState((){});
+              }),
           ListTile(title:const Text('没有可用关注时'),subtitle:Text(next),onTap:on ? fallback : null,
             trailing:const Icon(Icons.chevron_right)),
           const Divider(),

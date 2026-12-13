@@ -2905,5 +2905,89 @@
         "void _popularVideos()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.home.list-order",
+      "ui.home.manual-order",
+      "route.History",
+      "ui.tv.sort",
+      "route.AreaRooms",
+      "route.Search"
+    ],
+    "note": "手动排序只改可见房间原来的位置。其他排序各页面独立保存，未提供的数值在末尾。可组合关键词和特别关注。待遥控器、窄窗、筛选与恢复验收。",
+    "links": [
+      [
+        "顺序与标签",
+        "packages/presentation/lib/src/room_sort.dart",
+        "Future<bool> _roomOrder("
+      ],
+      [
+        "手动调整",
+        "packages/presentation/lib/src/room_sort.dart",
+        "Future<bool> _manualOrder("
+      ],
+      [
+        "顺序保存",
+        "packages/adapters/lib/astra_adapters.dart",
+        "void arrange("
+      ],
+      [
+        "稳定排序",
+        "packages/contracts/lib/src/room_order.dart",
+        "List<Room> sorted("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.auto_switch_live_follows",
+      "setting.auto_switch_fallback",
+      "setting.auto_switch_candidate_limit",
+      "setting.auto_switch_probe_all"
+    ],
+    "note": "两级换台先在各自范围内按特别关注、标签、关键词排名，再应用检查上限与原有资格。待计时、顺序和备份复验。",
+    "links": [
+      [
+        "换台设置",
+        "packages/presentation/lib/src/room_sort.dart",
+        "Future<bool> _priorityEditor("
+      ],
+      [
+        "候选顺序",
+        "packages/contracts/lib/src/room_order.dart",
+        "List<Room> prioritize("
+      ],
+      [
+        "候选检查",
+        "packages/application/lib/src/automatic.dart",
+        "final ranked = preference.prioritize("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "subpage.audience",
+      "setting.audience",
+      "setting.audience_heat",
+      "setting.audience_online",
+      "setting.audience_platforms",
+      "setting.audience_heat_only",
+      "setting.audience_info",
+      "ui.settings.audience-data"
+    ],
+    "note": "人数和热度含义分开，不用关注或累计数据替代。待平台数据核验。",
+    "links": [
+      [
+        "观看数据与排行",
+        "packages/presentation/lib/src/audience_view.dart",
+        "Future<void> _audienceOptions("
+      ],
+      [
+        "展示选择",
+        "packages/contracts/lib/src/room_order.dart",
+        "final class AudienceDisplay {"
+      ]
+    ]
   }
 ]

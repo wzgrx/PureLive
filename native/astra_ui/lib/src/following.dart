@@ -58,6 +58,8 @@ class FollowingView extends StatefulWidget {
     this.onBulkChanged,
     this.onUnfollow,
     this.tools,
+    this.onSort,
+    this.orderName,
     this.pageChanged,
     this.pageSize=0,
     this.onSize,
@@ -93,6 +95,8 @@ class FollowingView extends StatefulWidget {
   final void Function(FollowRoom current,Iterable<String> visible)? onOpenFrom;
   final UpdateRoomTags onTags;
   final void Function(Set<String> page,Set<String> current)? tools;
+  final void Function(Set<String> visible)? onSort;
+  final String? orderName;
   final void Function(Set<String> page,bool category)? pageChanged;
   /// Zero shows all follows. A negative value follows the viewport.
   final int pageSize;
@@ -258,7 +262,8 @@ class FollowingViewState extends State<FollowingView> {
   void didUpdateWidget(FollowingView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.rooms.any((e) => e.platform == site)) site = null;
-    if (oldWidget.group!=widget.group || oldWidget.pageSize!=widget.pageSize) {
+    if (oldWidget.group!=widget.group || oldWidget.pageSize!=widget.pageSize ||
+        oldWidget.orderName!=widget.orderName) {
       page=0;
       _pageAnchor=0;
     }
@@ -489,8 +494,14 @@ class FollowingViewState extends State<FollowingView> {
           icon: const Icon(Icons.refresh),
         ),
         IconButton(
-          tooltip: '排序',
-          onPressed: () => setState(() => reverse = !reverse),
+          tooltip: widget.orderName==null?'排序':'排序 · '+widget.orderName!,
+          onPressed: () {
+            if(widget.onSort!=null) {
+              widget.onSort!(visible.map((r)=>r.id).toSet());
+            } else {
+              setState(() => reverse = !reverse);
+            }
+          },
           icon: Icon(reverse ? Icons.vertical_align_top : Icons.sort),
         ),
         IconButton(

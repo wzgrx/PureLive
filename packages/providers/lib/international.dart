@@ -161,7 +161,7 @@ class Picarto extends _DirectorySite {
             name: _str(r['name']),
             title: _str(r['title']),
             avatar: _webUrl(r['avatar']),
-            cover: _webUrl(_map(r['thumbnails'])['web']),
+            cover: _webUrl(_map(r['thumbnails'])['web']),online:Room.count(r['viewers']),
             status: Broadcast.live,
           ),
     ];

@@ -151,10 +151,15 @@ final class AutoAdvance {
             ? await _secondary().timeout(const Duration(seconds:12))
             : library.favorites;
         final position = pool.indexWhere((r) => r.id == owner.room?.id);
+        final prefs = RoomOrdering.read(library);
+        final preference = secondary ? prefs.secondary : prefs.primary;
+        final cycle = <Room>[
+          for (int step=1;step<=pool.length;step++) pool[(position + step) % pool.length],
+        ];
+        final ranked = preference.prioritize(cycle,library,prefs.special);
         int probed = 0;
-        for (int step=1;step<=pool.length;step++) {
+        for (final candidate in ranked) {
           if (!valid()) return;
-          final candidate = pool[(position + step) % pool.length];
           if (!RoomQueue.eligible(candidate) || occupied(candidate) || _seen.contains(candidate.id) ||
               failedSites.contains(candidate.id.source) ||
               !secondary && !probeAll && candidate.status != Broadcast.live) continue;

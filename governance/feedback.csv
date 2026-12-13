@@ -5,7 +5,7 @@
 4,https://github.com/wzgrx/PureLive/issues/4,closed,[需求] 平板可以有玻璃低栏吗，现在只能侧栏,手机与平板导航,2,0,0,0,2026-10-20T18:46:22Z,平板可选底栏，玻璃胶囊最大宽度 560，待平板和折叠屏验证
 5,https://github.com/wzgrx/PureLive/issues/5,closed,[问题] 平板退出直播播放的全屏时会变成横着的竖屏,手机与平板导航,1,0,0,0,2026-10-20T18:46:06Z,全屏进入前保存方向，自动旋转关闭时恢复原方向。相邻全屏代次取消延迟释放。待平板、分屏真机
 6,https://github.com/wzgrx/PureLive/issues/6,closed,[问题] Iptv导入直播源之后无法切换,IPTV 与节目,2,0,0,0,2026-10-21T09:01:58Z,频道管理独立选择，内置删除持久化与显式恢复；已增旧设置兼容，覆盖安装待验
-7,https://github.com/wzgrx/PureLive/issues/7,closed,[问题]ipad OS 14.3 巨魔安装后打开闪退。,Apple 宿主,2,1,0,0,2026-10-22T07:23:40Z,待对照
+7,https://github.com/wzgrx/PureLive/issues/7,closed,[问题]ipad OS 14.3 巨魔安装后打开闪退。,Apple 宿主,2,1,0,0,2026-10-22T07:23:40Z,原帖 iPadOS 14.3 低于 Astra Runner.xcodeproj 的 15.0 部署下限。保留已声明下限，不标记旧设备支持
 8,https://github.com/wzgrx/PureLive/issues/8,closed,[问题] Android TV 设置备份功能，无法发送和接受,备份与同步,2,0,0,0,2026-10-22T12:18:45Z,设备同步补上接收开关、配对、整行选择及确认，地址输入和扫码分离，极米 Z9X 与电视方向键待验
 9,https://github.com/wzgrx/PureLive/issues/9,closed,[需求] 外观建议，底栏的高度及缩放策略能否优化一下。,手机与平板导航,3,0,0,0,2026-10-22T12:18:50Z,紧凑玻璃底栏 56，常规 68；普通底栏 64/80，手势区独立，待 iPhone 及 Android 实测
 10,https://github.com/wzgrx/PureLive/issues/10,closed,[需求] 浏览平台直播间时，建议增加“已关注”标签,关注与资料,3,0,0,0,2026-10-22T12:18:55Z,热门、搜索和历史卡片显示已关注标识，交互待验
@@ -150,7 +150,7 @@
 150,https://github.com/wzgrx/PureLive/issues/150,closed,[平台] 快手搜不到,直播平台,1,0,0,0,2026-11-02T05:17:57Z,Kuaishou.search 使用主播检索接口，空结果才回退房间号，待验证
 151,https://github.com/wzgrx/PureLive/issues/151,closed,[问题] 直播链接收藏的，再次开播不显示，需要重新搜,关注与资料,1,0,0,0,2026-11-01T06:13:39Z,小红书按可信主播标识匹配搜索/近期目录的下一场，旧记录保留，弹幕与录制使用新场次。详情可手动关联并核对。旧链接匿名缺资料及跨场实播待验
 152,https://github.com/wzgrx/PureLive/issues/152,closed,"[需求] 线路菜单标注视频编码与 Raw 线路（如：线路2（H.264, raw））",编码与线路,1,0,0,0,2026-11-02T01:27:23Z,详细线路显示返回的编码和格式，Raw 另行验证
-153,https://github.com/wzgrx/PureLive/issues/153,closed,[平台] bilibili平台直播突然全部不能打开,直播平台,3,1,0,0,2026-11-01T14:45:07Z,待对照
+153,https://github.com/wzgrx/PureLive/issues/153,closed,[平台] bilibili平台直播突然全部不能打开,直播平台,3,1,0,0,2026-11-01T14:45:07Z,原帖自述约十分钟自行恢复。Bilibili 取流与 WatchSession 传输错误分开，保留重试与换线。未确认原登录会话故障原因
 154,https://github.com/wzgrx/PureLive/pull/154,合入,[A07.39 / Y01.41] 紧凑播放信息、可选线路详情与 5.6.1 发布,综合改动,0,0,0,0,2026-11-02T01:24:13Z,HUD 手机竖屏隐藏，全屏紧凑状态行，线路详情缺省关闭，拨动开关不触发取流。设备安全区与自定义样式待验
 155,https://github.com/wzgrx/PureLive/pull/155,合入,[Y01.41] 发布已验证的 5.6.1 更新通道与记录,版本发布与文档,0,0,0,0,2026-11-02T01:24:20Z,历史资料
 156,https://github.com/wzgrx/PureLive/issues/156,closed,[问题] 虎牙粉丝牌颜色不变,弹幕表现,1,0,0,0,2026-11-03T21:01:47Z,_ChatMedal 优先平台色，虎牙缺值按每五级分段显示，非定制皮肤。边界与视觉待验
@@ -206,7 +206,7 @@
 206,https://github.com/wzgrx/PureLive/pull/206,合入,feat(bilibili): support av1 and HEVC play lines,编码与线路,1,0,1,0,2026-11-27T11:50:09Z,B 站官方 codec 列表 AVC/HEVC/AV1，按首选排序，编码和质量共同匹配；待站点联测
 207,https://github.com/wzgrx/PureLive/issues/207,closed,[需求],手机与平板导航,5,0,0,0,2026-12-02T19:16:45Z,按后续 #299、#303，room_switch.dart 与 video_input.dart 接入右缘左滑及空白长按，默认关闭，避让弹幕、捏合与纵滑。room.dart 全屏入口随控件，insights.dart 当前与历史分开。待触屏、过期时间和窄窗口验证
 208,https://github.com/wzgrx/PureLive/issues/208,closed,[需求] chzzk平台 直播回放,回放与视频,3,0,0,0,2026-12-02T19:16:50Z,已支持 CHZZK 公开回放及静态 MP4，样本返回 1080P 媒体，客户端待验
-209,https://github.com/wzgrx/PureLive/issues/209,closed,[问题] 安卓部分手机首次打开应用后首次进入直播间会闪现消失回到上一级,播放与小窗,1,1,0,0,2026-11-06T18:23:04Z,待对照
+209,https://github.com/wzgrx/PureLive/issues/209,closed,[问题] 安卓部分手机首次打开应用后首次进入直播间会闪现消失回到上一级,播放与小窗,1,1,0,0,2026-11-06T18:23:04Z,跟帖已自行恢复。AndroidDecoder 首帧与输出按实例隔离，断流在房内显示重试。未复现 K80 Ultra 路由闪回，不把芯片差异当根因
 210,https://github.com/wzgrx/PureLive/issues/210,closed,[问题]斗鱼平台弹幕丢失,弹幕协议,3,0,0,0,2026-11-23T02:51:14Z,DouyuChat 仅使用有效 cid 去重，0 不再合并；FrameLane 暂停上游等待解码。官网历史补载差异另计，实时丢包未定因，待同房对照
 211,https://github.com/wzgrx/PureLive/issues/211,closed,[问题] 更新显示增加了竖屏左下角滚动弹幕实际并未实现没要找到相关设置页面,手机与平板导航,0,0,0,0,2026-11-06T02:14:43Z,播放器弹幕设置提供竖屏全屏左下角堆叠和滚动切换，见 room.dart，待实测
 212,https://github.com/wzgrx/PureLive/issues/212,closed,快手清晰度只有超清,编码与线路,0,0,0,0,2026-11-06T14:23:56Z,Kuaishou.qualities 保留独立编码、同名不同档位，平台实际开放的最高档待验
@@ -326,7 +326,7 @@
 326,https://github.com/wzgrx/PureLive/issues/326,closed,[需求] 请考虑，在各端软件，同步新增“弹幕自动重连”的多项细节功能,弹幕协议,2,1,0,0,2026-12-11T01:56:07Z,失败次数和间隔、每日、周期、单次倒计时、可选静默重连、状态提示，待实测
 327,https://github.com/wzgrx/PureLive/issues/327,closed,[问题] [Bug] Windows：5.8.0 启动失败（room_notes 表已存在）；显示 GPU≠渲染 GPU 时黑屏/崩溃（5.7.3 同现）,桌面启动与恢复,3,0,0,0,2026-12-09T19:15:25Z,新库与旧库隔离，尚待完整旧库验证
 328,https://github.com/wzgrx/PureLive/issues/328,closed,[问题] macOS 窗口不能拖动,Apple 宿主,3,0,0,0,2026-12-06T01:46:58Z,MainFlutterWindow 在焦点返回、还原与退出全屏时恢复可拖动标题栏，视频区保留手势。原机偶发拖不动仍待复现
-329,https://github.com/wzgrx/PureLive/issues/329,closed,[需求] 汇总建议：关于多项功能的“排序”、“优先级”功能优化方案,关注与资料,6,3,0,0,2026-12-11T09:01:36Z,待对照
+329,https://github.com/wzgrx/PureLive/issues/329,closed,[需求] 汇总建议：关于多项功能的“排序”、“优先级”功能优化方案,关注与资料,6,3,0,0,2026-12-11T09:01:36Z,RoomOrdering 按页面稳定排序，手动调整仅替换所选槽位。按标题、主播或全部筛选，批量标签与特别关注、换台两级优先、在线和热度分别排序。旧数据时间与标签映射、跨端焦点及真实人数待验
 330,https://github.com/wzgrx/PureLive/pull/330,合入,perf(danmaku): 优化弹幕覆盖层、聊天列表与播放器图层,弹幕表现,1,0,0,0,2026-12-09T19:14:02Z,弹幕批次、尾部索引、固定区域、任务合并与未聚焦刷新接入；待检查大房间性能及翻阅交互
 331,https://github.com/wzgrx/PureLive/pull/331,合入,fix(chat): 非斗鱼平台也显示用户等级,弹幕表现,1,0,0,0,2026-12-09T19:13:59Z,用户等级和粉丝牌等级分开显示，各站字段覆盖与显示待验
 332,https://github.com/wzgrx/PureLive/issues/332,closed,[需求] 汇总建议：在各端软件，同步优化“弹幕样式”功能,弹幕表现,7,1,0,0,2026-12-11T02:03:34Z,独立显示全屏列表和上下固定、滚动方向，可组合开关，布局和阅读体验待验

@@ -582,6 +582,8 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
       name: name.isEmpty ? number : name,
       userId: _str(user['id_str']),
       areaId:area,group:group,
+      online:Room.count(data['user_count'])??Room.count(data['online_user_count'])??
+          Room.count(_map(data['stats'])['user_count'])??Room.count(data['user_count_str']),
       title: _str(data['title']),
       cover: _webUrl(data['cover']),
       avatar: _webUrl(user['avatar_thumb']),

@@ -161,7 +161,68 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
   }
 }
 
-final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, FollowNotes, FollowWriter, PreferenceBatch {
+final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, FollowNotes, FollowWriter, PreferenceBatch, OrderMetadata, FollowArrangement {
+  @override
+  void arrange(List<String> expected,List<String> ordered) {
+    final keys = ordered.toSet();
+    if (keys.length!=ordered.length || !expected.toSet().containsAll(keys)) {
+      throw StateError('关注顺序已失效');
+    }
+    _write(() {
+      final rows = _db.select("SELECT identity,seq FROM library WHERE kind='follow' ORDER BY seq DESC");
+      if (rows.length!=expected.length) throw StateError('关注列表已变化');
+      var pos = 0;
+      for (var i=0; i<expected.length; i++) {
+        if (rows[i]['identity'] != expected[i]) throw StateError('关注列表已变化');
+        if (!keys.contains(expected[i])) continue;
+        final key = ordered[pos++];
+        if (key != expected[i]) {
+          _db.execute("UPDATE library SET seq=? WHERE kind='follow' AND identity=?",[rows[i]['seq'],key]);
+        }
+      }
+      RoomOrdering.read(this).setOrder(this,'favorites',RoomOrder.manual);
+    });
+    selectionChanged?.call();
+  }
+
+  @override
+  Map<String,List<String>> roomLabels() {
+    final result = <String,List<String>>{};
+    for (final row in _db.select('SELECT identity,tag FROM room_labels ORDER BY tag')) {
+      (result[row['identity'] as String]??=[]).add(row['tag'] as String);
+    }
+    return result;
+  }
+
+  @override
+  Map<String,int> followDates() => {
+    for (final row in _db.select("SELECT identity,at FROM library WHERE kind='follow' AND at>0"))
+      row['identity'] as String:row['at'] as int,
+  };
+
+  @override
+  Map<String,int> watchedLengths() {
+    final totals = <String,int>{};
+    // Starts and stops must belong to both the same media and session.
+    for (final pair in _db.select("""
+      SELECT a.room_hash AS room, SUM(z.at-a.at) AS length
+      FROM local_watch a JOIN local_watch z
+        ON a.room_hash=z.room_hash AND a.session=z.session AND a.platform=z.platform
+      WHERE a.ended=0 AND z.ended=1 AND z.at>a.at AND z.at-a.at<=31622400000
+      GROUP BY a.room_hash
+    """)) {
+      totals[pair['room'] as String] = pair['length'] as int;
+    }
+    if (totals.isEmpty) return {};
+    final result = <String,int>{};
+    for (final row in _db.select('SELECT DISTINCT identity FROM library')) {
+      final key = row['identity'] as String;
+      final length = totals[sha256.convert(utf8.encode(key)).toString()];
+      if (length!=null) result[key]=length;
+    }
+    return result;
+  }
+
   @override
   RoomNotes loadFollowNotes() {
     final notes = <String,String>{};
@@ -278,7 +339,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   void favorite(Room room, bool value) {
     _followKeys = null;
     if (value) {
-      _save('follow', room, keep: true);
+      _save('follow', room, keep:true, at:DateTime.now().millisecondsSinceEpoch);
     } else {
       _db.execute("DELETE FROM library WHERE kind='follow' AND identity=?", [
         room.id.key,

@@ -20,6 +20,14 @@ class _PopularVideosState extends State<_PopularVideos> {
     super.initState();
     final api = widget.services.catalog.lookup('replay',Capability.replay) as VideoDirectory;
     _feed = VideoList(api,() { if (mounted) setState(() {}); });
+    final store = widget.services.library;
+    final previous = store.preference('video.order');
+    _feed.order = VideoOrder.values.where((v)=>v.name==previous).firstOrNull ??
+        switch (RoomOrdering.read(store).order('video')) {
+          RoomOrder.nameAscending => VideoOrder.author,
+          RoomOrder.nameDescending => VideoOrder.authorReverse,
+          _ => VideoOrder.source,
+        };
     unawaited(_feed.choose());
   }
   @override
@@ -88,7 +96,17 @@ class _PopularVideosState extends State<_PopularVideos> {
     final index = await _systemChoice(context,_tv,'排序方式',[
       for (final order in VideoOrder.values) order.title+(_feed.order==order?' · 当前':''),
     ],info:'仅排序已加载的视频。缺少日期、作者或时长的条目排在末尾。');
-    if (index!=null && mounted) setState(()=>_feed.order=VideoOrder.values[index]);
+    if (index!=null && mounted) {
+      final store = widget.services.library;
+      final order = VideoOrder.values[index];
+      store.setPreference('video.order',order.name);
+      RoomOrdering.read(store).setOrder(store,'video',switch(order) {
+        VideoOrder.author=>RoomOrder.nameAscending,
+        VideoOrder.authorReverse=>RoomOrder.nameDescending,
+        _=>RoomOrder.legacy,
+      });
+      setState(()=>_feed.order=order);
+    }
   }
 
   Future<void> _batch() async {
