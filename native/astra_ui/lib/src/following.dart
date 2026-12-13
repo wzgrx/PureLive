@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 part 'room_card.dart';
+part 'room_paging.dart';
 
 enum FollowPhase { ready, loading, error }
 
@@ -57,6 +58,9 @@ class FollowingView extends StatefulWidget {
     this.tools,
     this.pageChanged,
     this.pageSize=0,
+    this.onSize,
+    this.sizeOptions=const [],
+    this.jump=true,
     this.group='',
     this.groupKeys,
     this.exitFilter,
@@ -87,7 +91,11 @@ class FollowingView extends StatefulWidget {
   final UpdateRoomTags onTags;
   final void Function(Set<String> page,Set<String> current)? tools;
   final void Function(Set<String> page,bool category)? pageChanged;
+  /// Zero shows all follows. A negative value follows the viewport.
   final int pageSize;
+  final ValueChanged<int>? onSize;
+  final List<int> sizeOptions;
+  final bool jump;
   final String group;
   final Set<String>? groupKeys;
   final VoidCallback? exitFilter,cardOptions;
@@ -111,6 +119,8 @@ class FollowingViewState extends State<FollowingView> {
   String? site;
   bool reverse = false, saving = false;
   int page=0;
+  int _measured=0, _pageAnchor=0;
+  int get _perPage=>widget.pageSize<0?_measured:widget.pageSize;
   late final selected = {...widget.initialSelection};
   late bool bulk = selected.isNotEmpty;
   final scroll = ScrollController();
@@ -196,17 +206,17 @@ class FollowingViewState extends State<FollowingView> {
 
   List<FollowRoom> get current {
     final all=visible;
-    if (widget.pageSize<1) return all;
-    return all.skip(page*widget.pageSize).take(widget.pageSize).toList();
+    if (_perPage<1) return all;
+    return all.skip(page*_perPage).take(_perPage).toList();
   }
-  int get pages=>widget.pageSize<1?1:((visible.length+widget.pageSize-1)~/widget.pageSize).clamp(1,1000000);
+  int get pages=>_perPage<1?1:((visible.length+_perPage-1)~/_perPage).clamp(1,1000000);
   void _notifyPage(bool category) {
     final keys=current.map((r)=>r.id).toSet();
     if (keys.isNotEmpty) widget.pageChanged?.call(keys,category);
   }
   void _go(int n) {
     if (n<0 || n>=pages) return;
-    setState((){page=n;selected.clear();});
+    setState((){page=n;_pageAnchor=n*_perPage;selected.clear();});
     if (scroll.hasClients) scroll.jumpTo(0);
     _notifyPage(false);
   }
@@ -225,6 +235,7 @@ class FollowingViewState extends State<FollowingView> {
   void change({FollowLane? to, String? platform, bool filter = false}) {
     setState(() {
       page=0;
+      _pageAnchor=0;
       if (to != null) lane = to;
       if (filter) site = platform;
       selected.clear();
@@ -244,8 +255,14 @@ class FollowingViewState extends State<FollowingView> {
   void didUpdateWidget(FollowingView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.rooms.any((e) => e.platform == site)) site = null;
-    if (oldWidget.group!=widget.group || oldWidget.pageSize!=widget.pageSize) page=0;
-    page=page.clamp(0,pages-1);
+    if (oldWidget.group!=widget.group || oldWidget.pageSize!=widget.pageSize) {
+      page=0;
+      _pageAnchor=0;
+    }
+    if (page>=pages) {
+      page=pages-1;
+      _pageAnchor=page*_perPage;
+    }
     selected.retainAll(current.map((e) => e.id));
     if (bulk && (widget.rooms.isEmpty || widget.phase != FollowPhase.ready)) {
       bulk = false;
@@ -568,6 +585,20 @@ class FollowingViewState extends State<FollowingView> {
     );
   }
 
+  RoomGridSpec _gridSpec(BuildContext ctx,double width) {
+    final full=MediaQuery.sizeOf(ctx).width;
+    final gap=(widget.horizontal??(full>=900?12.0:8.0)).clamp(0.0,width*.12).toDouble();
+    final scale=MediaQuery.textScalerOf(ctx);
+    final show=widget.showElapsed && lane==FollowLane.live;
+    final caption=22+scale.scale(14)*1.45+scale.scale(12)*1.5+
+        (show?scale.scale(12)*1.5+3:0);
+    return RoomGridSpec(available:width,tileTarget:widget.targetWidth??
+        (full>=1200?200.0:full>=600?180.0:160.0),captionHeight:caption,
+        gap:gap,vertical:widget.vertical??gap,padding:EdgeInsets.all(gap),
+        readability:(scale.scale(14)/16).clamp(1.0,2.0).toDouble(),
+        maxColumns:widget.targetWidth!=null?14:7);
+  }
+
   Widget content() {
     final waiting = widget.phase == FollowPhase.loading;
     if (widget.phase == FollowPhase.error)
@@ -607,36 +638,14 @@ class FollowingViewState extends State<FollowingView> {
     }
     return LayoutBuilder(
       builder: (context, c) {
-        final full = MediaQuery.sizeOf(context).width;
-        final gap = (widget.horizontal??(full>=900?12.0:8.0)).clamp(0.0,c.maxWidth*.12).toDouble();
-        final scaler = MediaQuery.textScalerOf(context);
-        final readable = (scaler.scale(14)/16).clamp(1.0,2.0);
-        final target = widget.targetWidth??(full >= 1200
-            ? 200
-            : full >= 600
-            ? 180
-            : 160);
-        final columns = ((c.maxWidth - gap) / (target*readable + gap)).floor().clamp(
-          (widget.targetWidth??0)<=180 && c.maxWidth >= 300*readable + gap*2 ? 2 : 1,
-          7,
-        );
-        final show = widget.showElapsed && lane == FollowLane.live;
-        final contentHeight =
-            22 +
-            scaler.scale(14) * 1.45 +
-            scaler.scale(12) * 1.5 +
-            (show ? scaler.scale(12) * 1.5 + 3 : 0);
-        final width = (c.maxWidth - (columns + 1) * gap) / columns;
+        final spec = _gridSpec(context,c.maxWidth);
+        final columns=spec.columns;
+        final show=widget.showElapsed && lane==FollowLane.live;
         return GridView.builder(
           key: const ValueKey('following-grid'),
           controller: scroll,
-          padding: EdgeInsets.all(gap),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: gap,
-            mainAxisSpacing: widget.vertical??gap,
-            mainAxisExtent: width * 9 / 16 + contentHeight,
-          ),
+          padding:spec.padding,
+          gridDelegate:spec.layout,
           itemCount: waiting ? columns * 3 : rooms.length,
           itemBuilder: (context, i) {
             if (waiting) return const _RoomSkeleton();
@@ -676,27 +685,31 @@ class FollowingViewState extends State<FollowingView> {
             Focus(canRequestFocus:false,skipTraversal:true,onKeyEvent:_topKey,child:Column(
               crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,
               children:[header(),if (ready) filters()])),
-            if (!bulk && (widget.group.isNotEmpty || pages>1))
-              Row(children:[
-                if(widget.group.isNotEmpty) IconButton(tooltip:'退出筛选',
-                    onPressed:widget.exitFilter,icon:const Icon(Icons.close)),
-                Expanded(child:Text(widget.group,maxLines:1,overflow:TextOverflow.ellipsis)),
-                if(pages>1) ...[
-                  IconButton(tooltip:'上一页',onPressed:page>0?()=>_go(page-1):null,
-                      icon:const Icon(Icons.chevron_left)),
-                  Text((page+1).toString()+' / '+pages.toString()),
-                  IconButton(tooltip:'下一页',onPressed:page+1<pages?()=>_go(page+1):null,
-                      icon:const Icon(Icons.chevron_right)),
-                ],
-              ]),
             if (widget.dockedPlayer != null) widget.dockedPlayer!,
-            Expanded(child:Focus(focusNode:_grid,canRequestFocus:false,skipTraversal:true,
+            Expanded(child:LayoutBuilder(builder:(context,box) {
+              if(widget.pageSize<0 && !bulk) {
+                final spec=_gridSpec(context,box.maxWidth);
+                final needsBar=widget.group.isNotEmpty || visible.length>spec.capacity(box.maxHeight);
+                final next=spec.capacity(box.maxHeight-(needsBar?48:0));
+                if(_measured!=next) {
+                  _measured=next;
+                  page=(_pageAnchor~/next).clamp(0,pages-1);
+                }
+              }
+              return Column(children:[
+                if(!bulk && (widget.group.isNotEmpty || pages>1))
+                  RoomPager(page:page,pages:pages,onMove:_go,jump:widget.jump,
+                    size:widget.pageSize<0?0:widget.pageSize,choices:widget.sizeOptions,onSize:widget.onSize,
+                    label:widget.group,clear:widget.group.isNotEmpty?widget.exitFilter:null),
+                Expanded(child:Focus(focusNode:_grid,canRequestFocus:false,skipTraversal:true,
               onKeyEvent:(_,e) {
                 if (!_remote || e is KeyUpEvent || !_empty.hasFocus) return KeyEventResult.ignored;
                 if (e.logicalKey == LogicalKeyboardKey.arrowUp) { focusFilters(); return KeyEventResult.handled; }
                 if (e.logicalKey == LogicalKeyboardKey.arrowLeft) { widget.onGoLeft?.call(); return KeyEventResult.handled; }
                 return KeyEventResult.ignored;
               },child:content())),
+              ]);
+            })),
             if (bulk && ready) bottom(),
           ],
         ),

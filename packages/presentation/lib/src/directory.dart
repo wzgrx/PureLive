@@ -1,10 +1,23 @@
 part of '../astra_presentation.dart';
 
+RoomGridSpec _directoryGrid(BuildContext context,Services service,double available) {
+  final scale=MediaQuery.textScalerOf(context);
+  final compact=available<600;
+  final target=_targetCardWidth(context,service);
+  final gap=_metric(service.library,'crossAxisSpacing').clamp(0.0,available*.12).toDouble();
+  return RoomGridSpec(available:available,tileTarget:target??(compact?152:225),
+      captionHeight:18+(scale.scale(compact?14:16)+scale.scale(compact?12:14))*1.42,
+      gap:gap,vertical:_metric(service.library,'mainAxisSpacing'),
+      padding:const EdgeInsets.fromLTRB(12,10,12,24),
+      readability:math.max(1.0,scale.scale(14)/18),maxColumns:target==null?7:14);
+}
+
 class _RoomList extends StatelessWidget {
   const _RoomList(
     this.rooms,
     this.open, {
     required this.services,
+    super.key,
     this.next,
     this.busy = false,
   });
@@ -16,13 +29,9 @@ class _RoomList extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final scaler = MediaQuery.textScalerOf(context);
       final compact = box.maxWidth < 600;
-      final minWidth = (compact ? 152.0 : 225.0) * math.max(1.0,scaler.scale(14) / 18);
-      final gap=_metric(services.library,'crossAxisSpacing');
-      final vertical=_metric(services.library,'mainAxisSpacing');
-      final columns=((box.maxWidth-24+gap)/(minWidth+gap)).floor().clamp(1,7);
-      final width = math.max(1.0,(box.maxWidth - 24 - (columns - 1)*gap) / columns);
+      final spec=_directoryGrid(context,services,box.maxWidth);
+      final width=spec.width;
       final preview = (width * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(180,640);
       final titleSize = compact ? 14.0 : 16.0;
       final captionSize = compact ? 12.0 : 14.0;
@@ -35,15 +44,9 @@ class _RoomList extends StatelessWidget {
           return false;
         },
         child: GridView.builder(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
+          padding:spec.padding,
           itemCount: rooms.length + (next == null ? 0 : 1),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: gap,
-            mainAxisSpacing: vertical,
-            mainAxisExtent: width * 9 / 16 + 18 +
-                (scaler.scale(titleSize) + scaler.scale(captionSize)) * 1.42,
-          ),
+          gridDelegate:spec.layout,
           itemBuilder: (context, index) {
             if (index == rooms.length)
               return Center(
@@ -426,12 +429,13 @@ class _BrowserState extends State<_Browser> {
           ])),
         Expanded(
           child: rooms.isNotEmpty
-              ? _RoomList(
+              ? _DirectoryPages(
                   rooms,
                   (room) async {
                     await widget.open(room);
                     if (mounted) setState(() {});
                   },
+                  key:ValueKey((source,word,widget.area?.code)),
                   services: widget.s,
                   busy: busy,
                   next: more ? () => load(append: true) : null,
@@ -550,5 +554,67 @@ class _VisibleCoverState extends State<_VisibleCover> {
     return Image.memory(bytes,cacheWidth:widget.pixels,fit:BoxFit.cover,
         excludeFromSemantics:true,filterQuality:FilterQuality.low,
         errorBuilder:(_,_,_) => empty());
+  }
+}
+
+/// Paging locally and fetching another provider batch are different actions.
+/// The provider cursor is advanced by _BrowserState only. A window resize
+/// never resets the selected source, the current search or its cursor.
+class _DirectoryPages extends StatefulWidget {
+  const _DirectoryPages(this.rooms,this.open,{super.key,required this.services,
+      required this.busy,this.next});
+  final List<Room> rooms;
+  final Future<void> Function(Room) open;
+  final Services services;
+  final bool busy;
+  final VoidCallback? next;
+  @override
+  State<_DirectoryPages> createState()=>_DirectoryPagesState();
+}
+
+class _DirectoryPagesState extends State<_DirectoryPages> {
+  int _anchor=0;
+  int? _requested;
+  Library get store=>widget.services.library;
+  bool get paging=>widget.services.desktop!=null && !widget.services.televisionLayout;
+
+  void _fill(int end) {
+    final count=widget.rooms.length;
+    if(end<=count || widget.busy || widget.next==null || _requested==count) return;
+    _requested=count;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.busy || _requested!=count || widget.rooms.length!=count) return;
+      widget.next?.call();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!paging) return _RoomList(widget.rooms,widget.open,services:widget.services,busy:widget.busy,next:widget.next);
+    return LayoutBuilder(builder:(ctx,c) {
+      final spec=_directoryGrid(ctx,widget.services,c.maxWidth);
+      final preferred=preferenceRules['page_default_size']!.normalize(store.preference('page_default_size')) as int;
+      final capacity=preferred==0?spec.capacity(c.maxHeight-48):preferred;
+      final loaded=widget.rooms.length;
+      final pages=math.max(1,(loaded+capacity-1)~/capacity);
+      final page=(_anchor~/capacity).clamp(0,pages-1);
+      final waiting=_anchor>=loaded && widget.next!=null;
+      if(widget.next==null && _anchor>=loaded) _anchor=page*capacity;
+      _fill((page+1)*capacity+(waiting?1:0));
+      return Column(children:[
+        RoomPager(page:page,pages:pages,more:widget.next!=null,busy:widget.busy,
+          size:preferred,choices:_pageOptions(store),jump:store.preference('page_show_goto_button')!=false,
+          onMove:(n) {
+            if(n<0 || n>pages || n==pages && widget.next==null) return;
+            setState(()=>_anchor=n*capacity);
+          },
+          onSize:store.preference('page_show_size_selector')==false?null:(n) {
+            store.setPreference('page_default_size',n);
+            setState(()=>_anchor=page*capacity);
+          }),
+        Expanded(child:_RoomList(widget.rooms.skip(page*capacity).take(capacity).toList(),
+          widget.open,key:ValueKey((page,capacity)),services:widget.services)),
+      ]);
+    });
   }
 }

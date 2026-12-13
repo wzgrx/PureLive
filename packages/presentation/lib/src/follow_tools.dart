@@ -1,16 +1,31 @@
 part of '../astra_presentation.dart';
 
+const _desktopCardWidths={
+  'smaller':136.0,'small':160.0,'standard':200.0,'large':235.0,'xlarge':280.0,'xxlarge':340.0,
+};
+
+double? _targetCardWidth(BuildContext context,Services services) {
+  final library=services.library;
+  if(!services.televisionLayout &&
+      const {TargetPlatform.android,TargetPlatform.iOS}.contains(Theme.of(context).platform)) {
+    return library.preference('room_card_mobile_size')=='large'?255:null;
+  }
+  return _desktopCardWidths[library.preference('room_card_size')]??200.0;
+}
+
+List<int> _pageOptions(Library store) {
+  final text=store.preference('page_size_options_raw')?.toString()??'';
+  final values=text.split(RegExp(r'[,，\s]+')).map(int.tryParse).whereType<int>()
+      .where((v)=>v>=1 && v<=100).toSet().take(10).toList()..sort();
+  return values.isEmpty?const [20,40,60,80]:values;
+}
+
 extension _FollowTools on _ClientState {
   bool _mobileCards(BuildContext ctx)=>const {TargetPlatform.android,TargetPlatform.iOS}
       .contains(Theme.of(ctx).platform) && !tv;
-  double? _cardWidth(BuildContext ctx) {
-    if (_mobileCards(ctx)) return store.preference('room_card_mobile_size')=='large'?255:null;
-    return switch(store.preference('room_card_size')) {
-      'smaller'=>136.0,'small'=>160.0,'large'=>235.0,'xlarge'=>280.0,'xxlarge'=>340.0,_=>null,
-    };
-  }
+  double? _cardWidth(BuildContext ctx)=>_targetCardWidth(ctx,s);
   Widget _cardEntry(BuildContext ctx)=>ListTile(leading:const Icon(Icons.grid_view),
-    title:const Text('关注卡片大小'),subtitle:const Text('手机、平板与桌面分别设置'),
+    title:const Text('直播间卡片大小'),subtitle:const Text('手机、平板与桌面分别设置'),
     onTap:()=>_cardSettings(ctx));
   Future<void> _cardSettings(BuildContext ctx) async {
     final mobile=_mobileCards(ctx);
@@ -22,8 +37,7 @@ extension _FollowTools on _ClientState {
     final result=await showDialog<String>(context:ctx,builder:(d)=>StatefulBuilder(
       builder:(d,update){
         final scale=MediaQuery.textScalerOf(d);
-        final width=const {'smaller':136.0,'small':156.0,'standard':180.0,'large':228.0,
-          'xlarge':264.0,'xxlarge':308.0}[choice]!;
+        final width=mobile?(choice=='large'?255.0:160.0):_desktopCardWidths[choice]!;
         final time=store.preference('showElapsed')==true;
         return AlertDialog(scrollable:true,title:Text(mobile?'手机与平板卡片':'桌面与电视卡片'),
           content:SizedBox(width:440,child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -52,6 +66,7 @@ extension _FollowTools on _ClientState {
     if (mode=='off') return 0;
     final n=preferenceRules['favoritePageSize']!.normalize(store.preference('favoritePageSize')) as int;
     final global=preferenceRules['page_default_size']!.normalize(store.preference('page_default_size')) as int;
+    if(n==0 && global==0 && s.desktop!=null && !tv) return -1;
     final size=n>0?n:global>0?global:40;
     return mode=='on' || count>size?size:0;
   }
@@ -85,7 +100,21 @@ extension _FollowTools on _ClientState {
             final which=await _systemChoice(ctx,tv,'分页方式',modes.values.toList());
             if (which!=null && ctx.mounted) save('favoritePagingMode',modes.keys.elementAt(which));
           },first:true,value:modes[store.preference('favoritePagingMode')]??'自动'),
-          number('favoritePageSize','每页房间数（0 为自动）',0,1000),
+          number('favoritePageSize','关注每页房间数（0 跟随通用设置）',0,1000),
+          number('page_default_size','通用每页数量（0 为自动）',0,100),
+          flag('page_show_size_selector','显示每页数量选择'),
+          flag('page_show_goto_button','允许点击页码跳转'),
+          _systemLine(tv,'每页数量选项',() async {
+            final text=await ask(ctx,'每页数量选项','输入 1 至 100，用逗号分隔',
+                initial:_pageOptions(store).join(','));
+            if(text==null || !ctx.mounted) return;
+            final items=text.trim().split(RegExp(r'[,，\s]+')).map(int.tryParse).toList();
+            if(text.trim().isNotEmpty && (items.length>10 || items.any((n)=>n==null || n<1 || n>100))) {
+              notice(ctx,'请输入最多 10 个数量，每个为 1 至 100 的整数');
+              return;
+            }
+            save('page_size_options_raw',text.trim().isEmpty?'':items.toSet().join(','));
+          },value:_pageOptions(store).join('、')),
           flag('autoRefreshFavorite','定期刷新全部关注'),
           number('autoRefreshInterval','刷新间隔（分钟）',5,360),
           number('maxConcurrentRefresh','最多同时查询的房间数',1,20),

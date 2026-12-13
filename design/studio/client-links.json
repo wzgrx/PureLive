@@ -2385,5 +2385,32 @@
         "void _tuneSlot("
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Favorites",
+      "route.Search",
+      "setting.favoritePageSize",
+      "setting.page_default_size",
+      "setting.room_card_size"
+    ],
+    "note": "桌面网格共用可见行计算，额外露出的部分行补足一整行，自动分页保留定位。自定义每页数量和跳页控制，目录按需连续取源端批次。高 DPI、窗口收放待验。",
+    "links": [
+      [
+        "目标宽度与分页偏好",
+        "packages/presentation/lib/src/follow_tools.dart",
+        "const _desktopCardWidths="
+      ],
+      [
+        "目录网格",
+        "packages/presentation/lib/src/directory.dart",
+        "RoomGridSpec _directoryGrid("
+      ],
+      [
+        "目录分页",
+        "packages/presentation/lib/src/directory.dart",
+        "class _DirectoryPagesState "
+      ]
+    ]
   }
 ]

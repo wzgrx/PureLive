@@ -1086,6 +1086,10 @@ class _ClientState extends State<PureClient> {
           },
           onRefresh: refresh,
           pageSize:_followPageSize(rooms.length),
+          sizeOptions:_pageOptions(store),
+          onSize:store.preference('page_show_size_selector')==false?null:
+              (n)=>setState(()=>store.setPreference('favoritePageSize',n)),
+          jump:store.preference('page_show_goto_button')!=false,
           tools:_openRefresh,
           hideEmpty:store.preference('hideEmptyFavoritePlatforms')==true,
           siteBadge:(label){
