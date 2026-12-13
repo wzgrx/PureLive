@@ -173,7 +173,8 @@ class _TvLayout extends StatelessWidget {
 
 /// Navigator owns Back. No second handler on the focused row or TV activity.
 class _TvSettings extends StatefulWidget {
-  const _TvSettings(this.services, this.onUpdate);
+  const _TvSettings(this.services,this.timer,this.onUpdate);
+  final _ExitCountdown timer;
   final Services services;
   final VoidCallback onUpdate;
   @override
@@ -346,6 +347,8 @@ class _TvSettingsState extends State<_TvSettings> {
             changed();
           }),
           toggle('detectClipboardRooms', '识别剪贴板直播链接', false),
+          if (s.recorder.owner) _ExitControl(widget.timer,tv:true,
+              homeOnly:s.desktop==null && s.operatingSystem!='android'),
         ];
       case 2:
         return [

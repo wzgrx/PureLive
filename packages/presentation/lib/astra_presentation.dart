@@ -67,6 +67,7 @@ part 'src/room_sort.dart';
 part 'src/audience_view.dart';
 part 'src/history.dart';
 part 'src/agenda.dart';
+part 'src/exit_countdown.dart';
 part 'src/batch.dart';
 part 'src/follow_tools.dart';
 part 'src/card_style.dart';
@@ -265,6 +266,7 @@ class _ClientState extends State<PureClient> {
   void _loadInterface() {
     final previous=tv;
     tv=s.televisionLayout;
+    if (s.recorder.owner) _exitTimer.configure();
     _scheduleCovers();
     if (previous!=tv) background=s.wallpapers.current();
     if (!tv || _TvMode.read(store)!=_TvMode.music) {
@@ -540,6 +542,7 @@ class _ClientState extends State<PureClient> {
     }
   }
 
+  late final _exitTimer=_ExitCountdown(store,this._timedExit);
   Timer? _coversTimer;
   void _scheduleCovers() {
     _coversTimer?.cancel();
@@ -558,6 +561,7 @@ class _ClientState extends State<PureClient> {
   }
 
   void _foreground() {
+    if (s.recorder.owner) _exitTimer.configure();
     _scheduleCovers();
     if (!s.recorder.owner) {
       work.foreground(true);
@@ -594,6 +598,7 @@ class _ClientState extends State<PureClient> {
   void initState() {
     super.initState();
     tab=_landing;
+    if (s.recorder.owner) _exitTimer.configure();
     s.control
       ..snapshot = this._currentControls
       ..perform = this._remoteAction
@@ -662,7 +667,7 @@ class _ClientState extends State<PureClient> {
     if (tv && i == 6) {
       navigator.currentState!.push(
         MaterialPageRoute<void>(
-          builder: (_) => _TvSettings(s, () {
+          builder: (_) => _TvSettings(s,_exitTimer, () {
             if (mounted)
               setState(() {
                 _loadInterface();
@@ -892,6 +897,7 @@ class _ClientState extends State<PureClient> {
     s.agenda.dispose();
     s.backups.dispose();
     _coversTimer?.cancel();
+    if (s.recorder.owner) _exitTimer.dispose();
     s.covers.dispose();
     unawaited(s.recorder.dispose());
     super.dispose();
@@ -1192,6 +1198,8 @@ class _ClientState extends State<PureClient> {
       ],
       _SettingsArea.general:[
         if (s.desktop!=null) ..._desktopPreferences(ctx),
+        if (s.recorder.owner) _ExitControl(_exitTimer,tv:false,
+            homeOnly:s.desktop==null && s.operatingSystem!='android'),
         flag(
           'detectClipboardRooms',
           '返回应用时识别剪贴板直播链接',

@@ -3869,5 +3869,65 @@
         "class _AndroidAlerts"
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.portrait_diagnostics",
+      "setting.portrait_detect",
+      "setting.portrait_remember",
+      "setting.portrait_reset",
+      "setting.portrait_pip",
+      "ui.room.orientation",
+      "ui.room.portrait-diagnostics",
+      "detail.portraitInfo"
+    ],
+    "note": "适配自动方向和单房间手动选择，画中画取当前画面比例；手动选择、还原和系统手势待验。",
+    "links": [
+      [
+        "房间方向与尺寸",
+        "packages/application/lib/src/room_picture.dart",
+        "final class RoomPicture {"
+      ],
+      [
+        "当前房间面板",
+        "packages/presentation/lib/src/room_layout.dart",
+        "Future<void> _selectRoomAxis("
+      ],
+      [
+        "仅当前播放页",
+        "packages/presentation/lib/src/room_listening.dart",
+        "pipRatio:_roomPicture.pipRatio("
+      ],
+      [
+        "平台窗口",
+        "apps/client/lib/device_playback.dart",
+        "final shape=decoder==null?1778:"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.auto_exit",
+      "setting.auto_exit_minutes",
+      "ui.system.quit-record"
+    ],
+    "note": "退出前保护录制和转换任务，手机系统退出与返回首页按平台区分；窗口、休眠及到点行为待验。",
+    "links": [
+      [
+        "截止时间",
+        "packages/presentation/lib/src/exit_countdown.dart",
+        "final class _ExitCountdown extends ChangeNotifier"
+      ],
+      [
+        "应用退出",
+        "packages/presentation/lib/src/exit_countdown.dart",
+        "Future<void> _timedExit()"
+      ],
+      [
+        "桌面退出确认",
+        "packages/presentation/lib/src/desktop.dart",
+        "Future<CloseChoice> _closeDesktop("
+      ]
+    ]
   }
 ]

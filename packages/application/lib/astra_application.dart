@@ -10,6 +10,7 @@ export 'src/playback_choices.dart';
 
 export 'src/lanes.dart';
 export 'src/room_audio.dart';
+export 'src/room_picture.dart';
 export 'src/mixer.dart';
 export 'src/follows.dart';
 export 'src/follow_work.dart';

@@ -574,13 +574,6 @@ internal class VideoSessions(private val context: Context, private val engine: F
         }
     }
 
-    fun aspect(): android.util.Rational? {
-        val size = sessions.values.firstOrNull()?.player?.videoSize ?: return null
-        if (size.width <= 0 || size.height <= 0) return null
-        val ratio = (size.width.toDouble() * size.pixelWidthHeightRatio / size.height).coerceIn(0.43, 2.32)
-        return android.util.Rational((ratio * 1000).roundToInt(), 1000)
-    }
-
     fun dispose() {
         channel.setMethodCallHandler(null)
         sessions.values.forEach { it.close() }

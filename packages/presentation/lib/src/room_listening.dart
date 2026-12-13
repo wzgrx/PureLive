@@ -38,6 +38,7 @@ extension _ListenInRoom on _Playing {
       return;
     }
     host.playback(this,player,playing:playing,background:_keepAudio,
+        pipRatio:_roomPicture.pipRatio(_videoW,_videoH),
         mixing:widget.s.library.preference('allowAudioMixing')==true,control:(event) {
       if (!mounted || leaving || session.active!=player) return;
       switch(event) {

@@ -10,10 +10,21 @@ const _orientationPolicies={'followSource':'跟随画面','followSystem':'跟随
 const _portraitLayouts={'balanced':'均衡','immersive':'沉浸','compatibility':'兼容'};
 const _pictureModes={'complete':'完整显示','ambient':'氛围背景','balanced':'适度裁剪','cover':'铺满画面'};
 
-Future<void> _portraitChoices(BuildContext context,Services s) async {
+Future<void> _portraitChoices(BuildContext context,Services s,{RoomPicture? current}) async {
   await Navigator.push(context,MaterialPageRoute<void>(builder:(ctx)=>StatefulBuilder(builder:(ctx,redraw){
     final store=s.library;
-    void write(String key,Object value)=>redraw(()=>store.setPreference(key,value));
+    void write(String key,Object value) {
+      try {
+        if (key=='rememberPortraitRoomOverride' && current!=null && current.portable) {
+          current.choose(current.choice,keep:value==true);
+        } else {
+          store.setPreference(key,value);
+        }
+        redraw((){});
+      } catch (_) {
+        notice(ctx,'方向设置保存失败');
+      }
+    }
     Widget flag(String key,String title) {
       final checked=preferenceRules[key]!.normalize(store.preference(key))==true;
       return _systemLine(false,title,()=>write(key,!checked),toggle:checked);
@@ -30,6 +41,22 @@ Future<void> _portraitChoices(BuildContext context,Services s) async {
       choices('portraitFullscreenPolicy','全屏方向',_orientationPolicies),
       flag('enablePortraitStreamAdaptation','自动识别竖屏直播'),
       flag('portraitAdaptiveHeight','视频高度随画面调整'),
+      flag('portraitPipFollowSource','小窗比例跟随竖屏画面'),
+      flag('rememberPortraitRoomOverride','记住房间画面方向'),
+      flag('showPortraitDiagnostics','显示画面识别信息'),
+      _systemLine(false,'重置所有房间方向',() async {
+        final result=await _systemChoice(ctx,false,'清除已记住和本次使用的房间方向？',['取消','重置为自动识别']);
+        if (result!=1 || !ctx.mounted) return;
+        try {
+          RoomPicture.reset(store);
+        } catch (_) {
+          notice(ctx,'房间方向重置失败');
+          return;
+        }
+        if (current!=null) current.choice=RoomAxis.automatic;
+        redraw((){});
+        notice(ctx,'已重置房间画面方向');
+      },icon:Icons.restart_alt),
       choices('portraitLayoutMode','聊天区域布局',_portraitLayouts),
       choices('portraitFullscreenDisplayMode','竖屏全屏画面',_pictureModes),
       choices('portraitFullscreenDanmakuLayout','竖屏全屏弹幕',const {'rolling':'横向滚动','stacked':'左下向上滚动'}),
@@ -40,6 +67,51 @@ Future<void> _portraitChoices(BuildContext context,Services s) async {
 }
 
 extension _ResponsiveRoom on _Playing {
+  String get _axisDescription {
+    final measured=_videoW>1 && _videoH>1;
+    final label=measured?_videoW.toString()+' × '+_videoH.toString():'等待画面尺寸';
+    final auto=_roomPicture.choice==RoomAxis.automatic;
+    if (!measured && auto) return label;
+    return label+' · '+(auto?'自动':'指定')+(_upright?'竖屏':'横屏');
+  }
+
+  Future<void> _selectRoomAxis(BuildContext parent) async {
+    final picture=_roomPicture;
+    await _roomSheet<void>(parent,StatefulBuilder(builder:(ctx,redraw) {
+      void apply(RoomAxis value,{bool? remember}) {
+        if (!mounted || room.id!=picture.id || !ctx.mounted) return;
+        try {
+          picture.choose(value,keep:remember);
+        } catch (e) {
+          notice(ctx,e is Failure?e.description:'房间设置保存失败');
+          return;
+        }
+        setState((){ _chatShare=null; });
+        _publishPlayback();
+        if (full) _applyRotation();
+        if (remember==null) {
+          Navigator.pop(ctx);
+        } else {
+          redraw((){});
+        }
+      }
+      return SingleChildScrollView(padding:const EdgeInsets.all(12),child:Column(children:[
+        Row(children:[
+          Expanded(child:Text('画面识别',style:Theme.of(ctx).textTheme.titleMedium)),
+          IconButton(tooltip:'关闭',onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close)),
+        ]),
+        Align(alignment:Alignment.centerLeft,child:Text(_axisDescription,
+          style:Theme.of(ctx).textTheme.bodySmall)),
+        for (final value in RoomAxis.values)
+          ListTile(dense:true,selected:value==picture.choice,autofocus:value==picture.choice,
+            title:Text(value.title),onTap:()=>apply(value),
+            trailing:value==picture.choice?const Icon(Icons.check):null),
+        if (picture.portable) SwitchListTile(title:const Text('记住这个房间'),
+          value:picture.remember,onChanged:(v)=>apply(picture.choice,remember:v)),
+      ]));
+    }),width:370,label:'关闭画面识别');
+  }
+
   void _setFull(bool next) {
     if (!mounted || full==next) return;
     if (next) _wasWide=MediaQuery.orientationOf(context)==Orientation.landscape;

@@ -923,7 +923,7 @@ abstract interface class ScreenControls {
 enum TransportAction { play, pause, stop, unavailable }
 
 abstract interface class PhonePlayback implements PlaybackWindow {
-  void playback(Object owner, Decoder? decoder,{bool playing=false,bool background=false,
+  void playback(Object owner, Decoder? decoder,{bool playing=false,bool background=false,int pipRatio=1778,
       bool mixing=false,void Function(TransportAction)? control});
 }
 

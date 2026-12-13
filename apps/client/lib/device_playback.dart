@@ -39,11 +39,12 @@ class DevicePlayback implements PhonePlayback {
   Object? _owner;
   Decoder? _decoder;
   void Function(TransportAction)? _handler;
+  int? _reportedRatio;
   int _playId=DateTime.now().microsecondsSinceEpoch & 0x3fffffff;
   (int,bool,bool,bool)? _last;
 
   @override
-  void playback(Object owner, Decoder? decoder,{bool playing=false,bool background=false,
+  void playback(Object owner, Decoder? decoder,{bool playing=false,bool background=false,int pipRatio=1778,
       bool mixing=false,void Function(TransportAction)? control}) {
     if (!Platform.isAndroid && !Platform.isIOS) return;
     if (decoder==null && !identical(owner,_owner)) return;
@@ -54,6 +55,15 @@ class DevicePlayback implements PhonePlayback {
     _owner=decoder==null ? null : owner;
     _decoder=decoder;
     _handler=control;
+    if (Platform.isAndroid) {
+      final shape=decoder==null?1778:pipRatio.clamp(430,2320).toInt();
+      if (shape!=_reportedRatio) {
+        _reportedRatio=shape;
+        unawaited(_channel.invokeMethod<void>('shape',shape).catchError((Object _) {
+          if (_reportedRatio==shape) _reportedRatio=null;
+        }));
+      }
+    }
     final state=(decoder==null ? 0 : _playId,playing,background,mixing);
     if (state==_last) return;
     _last=state;

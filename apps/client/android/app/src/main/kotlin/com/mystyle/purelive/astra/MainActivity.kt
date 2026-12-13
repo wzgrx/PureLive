@@ -171,6 +171,7 @@ class MainActivity : FlutterActivity() {
 
     private var floating: MethodChannel? = null
     private var autoPip = false
+    private var pipRatio = 1778
     private var appeared = false
 
     private fun enterFloating(): Boolean {
@@ -178,7 +179,7 @@ class MainActivity : FlutterActivity() {
             !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false
         if (isInPictureInPictureMode) return true
         return try {
-            val shape = videos?.aspect() ?: Rational(16,9)
+            val shape = Rational(pipRatio,1000)
             enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(shape).build())
         } catch (_: RuntimeException) { false }
     }
@@ -335,6 +336,16 @@ class MainActivity : FlutterActivity() {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "auto" -> { autoPip = call.arguments == true; result.success(null) }
+                    "shape" -> {
+                        pipRatio = ((call.arguments as? Number)?.toInt() ?: 1778).coerceIn(430,2320)
+                        if (Build.VERSION.SDK_INT >= 26 && isInPictureInPictureMode) {
+                            runCatching {
+                                setPictureInPictureParams(PictureInPictureParams.Builder()
+                                    .setAspectRatio(Rational(pipRatio,1000)).build())
+                            }
+                        }
+                        result.success(null)
+                    }
                     "enter" -> result.success(enterFloating())
                     "playback" -> result.success(PlaybackService.update(
                         applicationContext,this,if (call.argument<Boolean>("background") == true)

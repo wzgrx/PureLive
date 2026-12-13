@@ -28,13 +28,20 @@ class _Playing extends State<_RoomScreen> {
       _detachSize = current.watchSize((w,h) {
         if (!mounted || session.active != current || w <= 1 || h <= 1 ||
             (_videoW == w && _videoH == h)) return;
-        final portrait=_upright;
+        final portrait=_upright,firstMeasurement=_videoW<=1 || _videoH<=1;
         setState(() { _videoW=w; _videoH=h; });
-        if (full && !floating && portrait!=_upright) _applyRotation();
+        _publishPlayback();
+        if (full && !floating && (firstMeasurement || portrait!=_upright)) _applyRotation();
       });
     }
   }
-  bool get _upright => _videoH > _videoW && widget.s.library.preference('enablePortraitStreamAdaptation') != false;
+  RoomPicture? _orientation;
+  RoomPicture get _roomPicture {
+    final current=_orientation;
+    if (current!=null && current.id==room.id) return current;
+    return _orientation=RoomPicture(widget.s.library,room.id);
+  }
+  bool get _upright=>_roomPicture.upright(_videoW,_videoH);
   static const _portraitModes = {'followGlobal':'跟随全局','upperQuarter':'顶部四分之一',
     'reduced':'缩小字号','hidden':'隐藏弹幕'};
   late String _portraitChat = widget.s.library.preference('portraitDanmakuMode') as String? ?? 'followGlobal';
@@ -936,7 +943,11 @@ class _Playing extends State<_RoomScreen> {
     controls = true;
     final previousFile=_playingFile;
     _playingFile=widget.s.recorder.holdPlayback(next);
-    try { await session.enter(next); } finally { previousFile?.call(); }
+    try {
+      final opening=session.enter(next);
+      if (full && !floating && _roomPicture.choice!=RoomAxis.automatic) _applyRotation();
+      await opening;
+    } finally { previousFile?.call(); }
   }
 
   Room? liveParent;
@@ -1357,15 +1368,23 @@ class _Playing extends State<_RoomScreen> {
                         await _hudOptions(ctx,widget.s);
                         if (mounted) setState((){});
                       }),
+                    if (widget.s.screen!=null && !widget.s.televisionLayout)
+                      ListTile(leading:const Icon(Icons.crop_rotate),
+                        title:const Text('当前房间画面识别'),subtitle:Text(_roomPicture.choice.title),
+                        onTap:() async {
+                          await _selectRoomAxis(ctx);
+                          if (mounted && ctx.mounted) update((){});
+                        }),
                     if (widget.s.screen!=null)
                       ListTile(leading:const Icon(Icons.screen_rotation_outlined),title:const Text('画面与方向'),
                         onTap:() async {
-                          await _portraitChoices(ctx,widget.s);
+                          await _portraitChoices(ctx,widget.s,current:_roomPicture);
                           if(!mounted) return;
                           update((){
                             _chatShare=null;
                             _stacked=widget.s.library.preference('portraitFullscreenDanmakuLayout')=='stacked';
                           });
+                          _publishPlayback();
                           if(full) _applyRotation();
                         }),
                     if (widget.s.desktop!=null && widget.s.library.preference('enableNewWindowPlay')!=false &&
@@ -1613,6 +1632,15 @@ class _Playing extends State<_RoomScreen> {
           if (player != null)
             _input.transform(Transform.flip(flipX:mirror,child:_videoFit(player,portraitFull))),
           if (_onlySound) _audioPoster(),
+          if (!floating && !locked && !_onlySound && !connecting && widget.s.screen!=null &&
+              widget.s.library.preference('showPortraitDiagnostics')==true)
+            IgnorePointer(child:SafeArea(child:Align(alignment:const Alignment(-.92,-.34),
+              child:DecoratedBox(decoration:BoxDecoration(color:Colors.black.withValues(alpha:.72),
+                borderRadius:BorderRadius.circular(7)),child:Padding(
+                  padding:const EdgeInsets.symmetric(horizontal:9,vertical:5),
+                  child:Text(_axisDescription,maxLines:1,overflow:TextOverflow.ellipsis,
+                    style:const TextStyle(color:Colors.white,fontSize:12))))))),
+
           if (showChat && !stacked)
             KeyedSubtree(
               key: ValueKey(room.id),
