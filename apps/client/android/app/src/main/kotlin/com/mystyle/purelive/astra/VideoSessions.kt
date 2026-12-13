@@ -193,6 +193,10 @@ internal class VideoSessions(private val context: Context, private val engine: F
             emit("resize")
             if (first) emit("rendered")
         }
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (first && !ended && playbackState == Player.STATE_ENDED) emit("completed")
+        }
+
         override fun onRenderedFirstFrame() {
             first = true
             if (width > 1 && height > 1) emit("rendered")

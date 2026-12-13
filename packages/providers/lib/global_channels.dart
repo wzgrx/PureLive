@@ -7,7 +7,11 @@ class Soop extends _DirectorySite implements VariantSource {
   static const api='live.sooplive.com';
   @override bool valid(String value)=>RegExp(r'^[a-zA-Z0-9_]{2,32}$').hasMatch(value);
   @override String? pathId(Uri uri){
-    if(!{home,'www.sooplive.com','ch.sooplive.com','play.afreecatv.com','bj.afreecatv.com'}.contains(uri.host))return null;
+    if(!{home,'www.sooplive.com','ch.sooplive.com','play.afreecatv.com','bj.afreecatv.com',
+        'www.sooplive.co.kr','ch.sooplive.co.kr','play.sooplive.co.kr'}.contains(uri.host))return null;
+    if(uri.pathSegments.length == 3 && uri.pathSegments.first == 'station' && uri.pathSegments.last == 'vod') {
+      return uri.pathSegments[1];
+    }
     return uri.pathSegments.firstOrNull;
   }
   @override Map<String,String> get headers=>{...super.headers,'Origin':'https://'+home};

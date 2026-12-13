@@ -188,6 +188,8 @@ final class StreamInfo {
     this.currentLevel = '',
     Map<String, String> routes = const {},
     this.currentRoute = '',
+    this.episodes,
+    this.previewFrames,
   }) : levels = Map.unmodifiable(levels),
        routes = Map.unmodifiable(routes),
        lines = List.unmodifiable(options) {
@@ -197,6 +199,8 @@ final class StreamInfo {
   final List<Line> lines;
   final Map<String, String> levels, routes;
   final String currentLevel, currentRoute;
+  final Future<List<Room>> Function()? episodes;
+  final Future<FrameIndex?> Function()? previewFrames;
 }
 
 /// Fetch a newly authorized media URL only when the user requests a variant.
@@ -306,6 +310,10 @@ abstract interface class Library {
 abstract interface class ReplayDirectory {
   Set<String> get sites;
   Future<List<Room>> archives(Room room, int page);
+}
+
+abstract interface class MediaCompletion {
+  Stream<void> get completed;
 }
 
 abstract interface class Timeline {
@@ -569,5 +577,29 @@ final class MediaControls {
     share = null;
     enter = null;
     stop?.call();
+  }
+}
+
+final class FrameIndex {
+  const FrameIndex(this.images,this.milliseconds,this.columns,this.rows,this.width,this.height,this.headers);
+  final List<Uri> images;
+  final List<int> milliseconds;
+  final int columns,rows,width,height;
+  final Map<String,String> headers;
+
+  ({Uri url,int row,int column,int time})? find(int target) {
+    int low = 0, high = milliseconds.length;
+    while (low < high) {
+      final mid = (low+high) ~/ 2;
+      if (milliseconds[mid] <= target) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    if (low == 0) return null;
+    final index = low-1;
+    return (url:images[index ~/ (rows*columns)],row:index ~/ columns % rows,
+      column:index % columns,time:milliseconds[index]);
   }
 }

@@ -9,9 +9,16 @@ class _TimelineControls extends StatefulWidget {
     required this.paused,
     required this.full,
     required this.onDrag,
+    required this.returnToPicture,
+    required this.resumed,
+    this.episodes,
+    this.frames,
     required this.onAction,
   });
   final Timeline decoder;
+  final VoidCallback? episodes;
+  final Future<FrameIndex?> Function()? frames;
+  final VoidCallback returnToPicture,resumed;
   final RoomId id;
   final Library library;
   final bool paused, full;
@@ -23,6 +30,38 @@ class _TimelineControls extends StatefulWidget {
 
 class _TimelineControlsState extends State<_TimelineControls> {
   Timer? timer;
+  final _primary = FocusNode(debugLabel:'Replay actions');
+  final _parts = FocusNode(debugLabel:'Choose episode');
+  FrameIndex? _frames;
+  bool _fetching = false;
+  int? _hover;
+  bool _ended = false;
+  Future<void> _preview() async {
+    final load = widget.frames, owner = widget.decoder;
+    if (_fetching || _frames != null || load == null) return;
+    _fetching = true;
+    try {
+      final frames = await load();
+      if (mounted && widget.decoder == owner && load == widget.frames) setState(() => _frames = frames);
+    } catch (_) {
+      // A missing optional preview must never interfere with playback.
+    }
+  }
+
+  int? _destination;
+  void focusActions() {
+    if (widget.episodes != null && _parts.context != null) {
+      _parts.requestFocus();
+    } else {
+      _primary.requestFocus();
+    }
+  }
+  void completed() {
+    _ended = true;
+    planned = _destination = null;
+    widget.library.setPreference(saved,0);
+  }
+
   bool busy = false, restored = false, writing = false;
   int now = 0, duration = 0, written = 0, serial = 0;
   double? target;
@@ -43,7 +82,15 @@ class _TimelineControlsState extends State<_TimelineControls> {
   void didUpdateWidget(_TimelineControls old) {
     super.didUpdateWidget(old);
     if (old.decoder != widget.decoder || old.id != widget.id) {
+      if (duration > 0 && !_ended && restored) {
+        old.library.setPreference('resume.' + old.id.key,duration-now < 8000 ? 0 : now);
+      }
       serial++;
+      _ended = false;
+      _frames = null;
+      _fetching = false;
+      _hover = null;
+      _destination = null;
       restored = false;
       now = 0;
       duration = 0;
@@ -57,18 +104,21 @@ class _TimelineControlsState extends State<_TimelineControls> {
   @override
   void dispose() {
     timer?.cancel();
+    _primary.dispose();
+    _parts.dispose();
     serial++;
     if (duration > 0) persist();
     super.dispose();
   }
 
   void persist() {
+    if (_ended || !restored) return;
     widget.library.setPreference(saved, duration - now < 8000 ? 0 : now);
     written = now;
   }
 
   Future<void> read() async {
-    if (!mounted || busy || writing || target != null) return;
+    if (!mounted || busy || writing || target != null || _ended) return;
     busy = true;
     final n = serial;
     try {
@@ -107,21 +157,29 @@ class _TimelineControlsState extends State<_TimelineControls> {
       while (mounted && serial == n && planned != null) {
         final next = planned!;
         planned = null;
+        _destination = next;
         await widget.decoder.seek(Duration(milliseconds: next));
-        if (mounted && n == serial) setState(() => now = next);
+        if (mounted && n == serial) {
+          if (_ended && next < duration) { _ended = false; widget.resumed(); }
+          setState(() => now = next);
+          _destination = null;
+          persist();
+        }
       }
     } catch (_) {
       if (mounted && n == serial) notice(context, '当前文件暂时无法定位');
     } finally {
+      _destination = null;
       writing = false;
     }
   }
 
-  void jump(int seconds) => seek((planned ?? now) + seconds * 1000);
+  void jump(int seconds) => seek((planned ?? _destination ?? now) + seconds * 1000);
   void start() {
     if (duration <= 0) return;
     widget.onDrag(true);
-    setState(() => target = now.toDouble());
+    unawaited(_preview());
+    setState(() { _hover = null; target = now.toDouble(); });
   }
 
   void slide(double delta) {
@@ -249,6 +307,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
   Widget build(BuildContext context) {
     final progress = target ?? now.toDouble();
     final time = _duration(Duration(milliseconds: progress.round()));
+    final preview = target?.round() ?? _hover;
     return Material(
       color: Colors.transparent,
       child: DecoratedBox(
@@ -264,14 +323,9 @@ class _TimelineControlsState extends State<_TimelineControls> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (target != null)
-                Text(
-                  '定位至 ' + time,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    backgroundColor: Colors.black54,
-                  ),
-                ),
+              if (preview != null)
+                Flexible(child:_SeekCard(_frames,preview)),
+
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
@@ -283,7 +337,15 @@ class _TimelineControlsState extends State<_TimelineControls> {
                     Expanded(
                       child: SizedBox(
                         height: 33,
-                        child: Slider(
+                        child:LayoutBuilder(builder:(context,box) => MouseRegion(
+                          onExit:(_) { if (mounted && _hover != null) setState(() => _hover = null); },
+                          onHover:(event) {
+                            if (target != null || duration <= 0 || box.maxWidth <= 0) return;
+                            unawaited(_preview());
+                            final fraction = ((event.localPosition.dx-12)/math.max(1,box.maxWidth-24)).clamp(0,1);
+                            setState(() => _hover = (duration * fraction).round());
+                          },
+                          child:Slider(
                           value: progress.clamp(0.0, duration.toDouble()),
                           max: duration <= 0 ? 1 : duration.toDouble(),
                           onChangeStart: (_) => start(),
@@ -291,7 +353,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
                           onChanged: duration == 0
                               ? null
                               : (v) => setState(() => target = v),
-                        ),
+                        ))),
                       ),
                     ),
                     Text(
@@ -301,57 +363,76 @@ class _TimelineControlsState extends State<_TimelineControls> {
                   ],
                 ),
               ),
-              SizedBox(
-                height: 46,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    IconButton(
-                      tooltip: widget.paused ? '播放' : '暂停',
-                      onPressed: () => widget.onAction(RoomAction.playPause),
-                      icon: Icon(
-                        widget.paused ? Icons.play_arrow : Icons.pause,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '后退 10 秒',
-                      onPressed: () => jump(-10),
-                      icon: const Icon(Icons.replay_10),
-                    ),
-                    IconButton(
-                      tooltip: '快进 10 秒',
-                      onPressed: () => jump(10),
-                      icon: const Icon(Icons.forward_10),
-                    ),
-                    Flexible(
-                      child: TextButton(
-                        onPressed: rates,
-                        child: Text(
-                          speed.toString() + '×',
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                      ),
-                    ),
-                    if (widget.id.source == 'replay')
-                      IconButton(
-                        tooltip: '画质',
-                        onPressed: () => widget.onAction(RoomAction.quality),
-                        icon: const Icon(Icons.hd_outlined),
-                      ),
-                    IconButton(
-                      tooltip: '全屏',
-                      onPressed: () => widget.onAction(RoomAction.full),
-                      icon: Icon(
-                        widget.full ? Icons.fullscreen_exit : Icons.fullscreen,
-                      ),
-                    ),
-                  ],
-                ),
+              Focus(
+                canRequestFocus:false,
+                onKeyEvent:(_,e) {
+                  if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.arrowUp) {
+                    widget.returnToPicture();
+                    return KeyEventResult.handled;
+                  }
+                  return KeyEventResult.ignored;
+                },
+                child:LayoutBuilder(builder:(context,box) {
+                  final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0,2.0);
+                  final replay = widget.id.source == 'replay';
+                  final width = 2 * 48 + (widget.episodes != null ? 48 : 0) + 70 * scale;
+                  final hd = replay && box.maxWidth >= width + 48;
+                  final skip = box.maxWidth >= width + (hd ? 48 : 0) + 96;
+                  return Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[
+                    IconButton(focusNode:_primary,tooltip:widget.paused ? '播放' : '暂停',
+                      onPressed:() => widget.onAction(RoomAction.playPause),
+                      icon:Icon(widget.paused ? Icons.play_arrow : Icons.pause)),
+                    if (skip) ...[
+                      IconButton(tooltip:'后退 10 秒',onPressed:() => jump(-10),icon:const Icon(Icons.replay_10)),
+                      IconButton(tooltip:'快进 10 秒',onPressed:() => jump(10),icon:const Icon(Icons.forward_10)),
+                    ],
+                    if (widget.episodes != null)
+                      IconButton(focusNode:_parts,tooltip:'选择分集',onPressed:widget.episodes,
+                        icon:const Icon(Icons.playlist_play)),
+                    Flexible(child:TextButton(onPressed:rates,child:FittedBox(fit:BoxFit.scaleDown,
+                      child:Text(speed.toString() + '×',style:const TextStyle(color:Colors.white))))),
+                    if (hd)
+                      IconButton(tooltip:'画质',onPressed:() => widget.onAction(RoomAction.quality),
+                        icon:const Icon(Icons.hd_outlined)),
+                    IconButton(tooltip:'全屏',onPressed:() => widget.onAction(RoomAction.full),
+                      icon:Icon(widget.full ? Icons.fullscreen_exit : Icons.fullscreen)),
+                  ]);
+                }),
               ),
             ],
           ),
         ),
       ),
     );
+  }
+}
+
+class _SeekCard extends StatelessWidget {
+  const _SeekCard(this.index,this.position);
+  final FrameIndex? index;
+  final int position;
+  @override
+  Widget build(BuildContext context) {
+    final board = index;
+    final frame = board?.find(position);
+    final time = Text('定位至 ' + _duration(Duration(milliseconds:position)),
+      maxLines:1,style:const TextStyle(fontSize:12,color:Colors.white,backgroundColor:Colors.black54));
+    return LayoutBuilder(builder:(ctx,box) {
+      if (board == null || frame == null || box.maxHeight < 55) return time;
+      final height = math.min(92.0,box.maxHeight);
+      final width = math.min(165.0,height * board.width / board.height);
+      final x = board.columns == 1 ? 0.0 : 2*frame.column/(board.columns-1)-1;
+      final y = board.rows == 1 ? 0.0 : 2*frame.row/(board.rows-1)-1;
+      return ClipRRect(borderRadius:BorderRadius.circular(9),child:SizedBox(width:width,height:height,
+        child:Stack(fit:StackFit.expand,children:[
+          OverflowBox(alignment:Alignment(x,y),
+            minWidth:width*board.columns,maxWidth:width*board.columns,
+            minHeight:height*board.rows,maxHeight:height*board.rows,
+            child:Image.network(frame.url.toString(),headers:board.headers,
+              key:ValueKey(frame.url),fit:BoxFit.fill,cacheWidth:math.min(2048,board.width*board.columns),
+              excludeFromSemantics:true,errorBuilder:(_,_,_) => const ColoredBox(color:Colors.black54))),
+          Align(alignment:Alignment.bottomCenter,child:time),
+        ])));
+    });
   }
 }

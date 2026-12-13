@@ -13,7 +13,7 @@ class ReplayArchive implements Source, ReplayDirectory {
     Capability.playback,
   };
   @override
-  Set<String> get sites => const {'huya', 'douyu', 'bilibili', 'chzzk'};
+  Set<String> get sites => const {'huya', 'douyu', 'bilibili', 'chzzk','soop'};
   @override
   Future<List<Room>> browse({String keyword = '', int page = 1}) async =>
       const [];
@@ -22,6 +22,7 @@ class ReplayArchive implements Source, ReplayDirectory {
     'douyu': 'v.douyu.com',
     'bilibili': 'www.bilibili.com',
     'chzzk': 'chzzk.naver.com',
+    'soop':'vod.sooplive.com',
   };
   Map<String, String> headers(String site) => {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36',
@@ -59,7 +60,7 @@ class ReplayArchive implements Source, ReplayDirectory {
   bool _valid(String site, String v) => switch (site) {
     'bilibili' => RegExp(r'^BV[0-9A-Za-z]{10}$').hasMatch(v),
     'douyu' => RegExp(r'^[a-zA-Z0-9]{1,64}$').hasMatch(v),
-    'huya' || 'chzzk' => RegExp(r'^[1-9]\d{0,18}$').hasMatch(v),
+    'huya' || 'chzzk' || 'soop' => RegExp(r'^[1-9]\d{0,18}$').hasMatch(v),
     _ => false,
   };
   Room _item(
@@ -84,6 +85,11 @@ class ReplayArchive implements Source, ReplayDirectory {
     for (final uri in shareLinks(input)) {
       final parts = uri.pathSegments;
       if (parts.length < 2) continue;
+      if (uri.host == 'vod.sooplive.com' && uri.scheme == 'https' && !uri.hasPort &&
+          uri.userInfo.isEmpty && (parts.length == 2 && parts.first == 'player' ||
+          parts.length == 3 && parts.first == 'PLAYER' && parts[1] == 'STATION') && _valid('soop',parts.last)) {
+        return _item('soop',parts.last);
+      }
       final site = switch (uri.host) {
         'v.douyu.com' when parts.first == 'show' => 'douyu',
         'chzzk.naver.com' when parts.first == 'video' => 'chzzk',
@@ -99,14 +105,80 @@ class ReplayArchive implements Source, ReplayDirectory {
       };
       if (site.isEmpty) continue;
       final code = site == 'huya' ? parts[2].split('.').first : parts[1];
-      if (_valid(site, code)) return _item(site, code);
+      if (_valid(site, code)) {
+        final page = int.tryParse(uri.queryParameters['p'] ?? '') ?? 1;
+        return _item(site,site == 'bilibili' && page > 1 && page <= 10000
+            ? code + '~p' + page.toString() : code);
+      }
     }
     return null;
+  }
+
+  Future<FrameIndex?> _frames(String video,String cid,int baseMs) async {
+    if (!RegExp(r'^[1-9]\d{0,19}$').hasMatch(cid)) return null;
+    final result = await payload('bilibili','api.bilibili.com','/x/player/videoshot',
+       {'bvid':video,'cid':cid,'index':'1'}).timeout(const Duration(seconds:5));
+    final raw = result['image'],seconds = result['index'];
+    final cols = _number(result['img_x_len']),rows = _number(result['img_y_len']);
+    final w = _number(result['img_x_size']),h = _number(result['img_y_size']);
+    if (raw is! List || raw.isEmpty || raw.length > 128 || seconds is! List || seconds.length < 2 ||
+        seconds.length > 20001 || seconds.first != 0 || cols < 1 || rows < 1 || w < 1 || h < 1 ||
+        w > 1024 || h > 1024 || cols > 128 || rows > 128 || cols*w > 8192 || rows*h > 8192 ||
+        cols*w*rows*h > 16777216 || seconds.length-1 > raw.length*cols*rows) return null;
+    final images = <Uri>[], clock = <int>[];
+    for (final path in raw) {
+      final uri = _webUrl(path);
+      if (uri == null || !uri.host.endsWith('.hdslb.com') && !uri.host.endsWith('.bilibili.com') ||
+          uri.userInfo.isNotEmpty || uri.hasPort) return null;
+      images.add(uri.replace(scheme:'https'));
+    }
+    for (final t in seconds.skip(1)) {
+      if (t is! int || t < 0 || t > 604800) return null;
+      final position = t*1000 - baseMs;
+      if (clock.isNotEmpty && clock.last > position) return null;
+      clock.add(position);
+    }
+    return FrameIndex(images,clock,cols,rows,w,h,headers('bilibili'));
+  }
+
+  final _group = <RoomId,List<Room>>{};
+  void _cacheParts(List<Room> list) {
+    if (list.length < 2 || list.length > 500) return;
+    final rows = List<Room>.unmodifiable(list);
+    for (final r in rows) { _group[r.id] = rows; }
+    while (_group.length > 600) { _group.remove(_group.keys.first); }
+  }
+
+  Future<List<Room>> _douyuParts(Room current,String video,String uid) async {
+    final cached = _group[current.id];
+    if (cached != null) return cached;
+    if (!RegExp(r'^[a-zA-Z0-9_-]{1,64}$').hasMatch(uid)) return [current];
+    final result = await payload('douyu','v.douyu.com','/wgapi/vod/center/getShowReplayList',
+        {'vid':video,'up_id':uid}).timeout(const Duration(seconds:7));
+    final found = <RoomId,Room>{};
+    for (final json in _rows(result['list']).take(500)) {
+      final clips = _rows(json['video_list']);
+      for (final row in clips.isEmpty ? [json] : clips) {
+        final author = _str(row['up_id'] ?? row['upId']);
+        final code = _str(row['hashId'] ?? row['hash_id'] ?? row['vid']);
+        if (author.isNotEmpty && author != uid || !_valid('douyu',code)) continue;
+        final room = _item('douyu',code,author:current.name,
+            name:_str(row['title'] ?? row['name']),date:_time(row['start_time'] ?? row['create_time']),
+            image:_webUrl(row['cover'] ?? row['video_pic'] ?? row['pic']));
+        found[room.id] = room;
+      }
+      if (found.length > 500) throw const Failure(Problem.malformed,'回放分段数量异常');
+    }
+    if (!found.containsKey(current.id)) return [current];
+    final list = found.values.toList();
+    _cacheParts(list);
+    return list;
   }
 
   final _accounts = <RoomId, String>{};
   Future<String> identity(Room room) async {
     final site = room.id.source, slug = room.id.value;
+    if (site == 'soop' && RegExp(r'^[a-zA-Z0-9_]{2,32}$').hasMatch(slug)) return slug;
     if (site == 'chzzk' && RegExp(r'^[a-fA-F0-9]{32}$').hasMatch(slug))
       return slug;
     if (_accounts.containsKey(room.id)) return _accounts[room.id]!;
@@ -249,6 +321,7 @@ class ReplayArchive implements Source, ReplayDirectory {
         if (content['list'] is! List)
           throw const Failure(Problem.malformed, '斗鱼回放列表结构变化');
         for (final session in _rows(content['list'])) {
+          final batch = <Room>[];
           for (final v in _rows(session['video_list'])) {
             if (v['up_id'] != null && _str(v['up_id']) != uid) continue;
             put(
@@ -258,7 +331,10 @@ class ReplayArchive implements Source, ReplayDirectory {
               v['start_time'] ?? v['create_time'] ?? session['start_time'],
               [v['video_duration'], v['duration'], v['video_str_duration']],
             );
+            final added = list[_str(v['hashId'] ?? v['hash_id'] ?? v['vid'])];
+            if (added != null && !batch.any((r) => r.id == added.id)) batch.add(added);
           }
+          _cacheParts(batch);
         }
       case 'bilibili':
         final content = await payload(
@@ -314,6 +390,21 @@ class ReplayArchive implements Source, ReplayDirectory {
               row['duration'],
             );
         }
+      case 'soop':
+        final response = _map(jsonDecode(await get(site,'chapi.sooplive.com','/api/' + uid + '/vods/review',{
+          'page':page.toString(),'per_page':'20','orderby':'reg_date',
+        })));
+        final meta = _map(response['meta']);
+        final entries = _rows(response['data']);
+        if (_number(meta['current_page']) != page || response['data'] is! List || entries.length > 100) {
+          throw const Failure(Problem.malformed,'SOOP 回放目录格式有变化');
+        }
+        for (final row in entries) {
+          final media = _map(row['ucc']);
+          if (_str(row['user_id']) != uid || media.isEmpty || _str(row['title_name']).isEmpty) continue;
+          put(row['title_no'],row['title_name'],media['thumb'],row['reg_date'],
+            _number(media['total_file_duration']) ~/ 1000,author:row['user_nick']);
+        }
       case 'chzzk':
         final info = await payload(
           site,
@@ -345,12 +436,70 @@ class ReplayArchive implements Source, ReplayDirectory {
     return list.values.toList();
   }
 
+  Future<StreamInfo> _soopRecording(Room room,String identifier) async {
+    final match = RegExp(r'^([1-9]\d{0,18})(?:~f([1-9]\d{0,5}))?$').firstMatch(identifier);
+    if (match == null) throw const Failure(Problem.malformed,'无效的 SOOP 回放编号');
+    final key = match[1]!,part = int.tryParse(match[2] ?? '');
+    final request = {...headers('soop'),'Referer':'https://vod.sooplive.com/player/' + key};
+    final reply = _map(jsonDecode(await http.read(Uri.https('api.m.sooplive.com','/station/video/a/view'),
+      form:{'nTitleNo':key,'nApiLevel':'10'},headers:request)));
+    final data = _map(reply['data']);
+    if (_number(data['code']) == -6221 || _number(data['code']) == -6205) {
+      throw const Failure(Problem.unavailable,'该回放已移除或非公开');
+    }
+    bool restricted(Object? value) => value == true || value == 1 || value == 'Y' || value == '1';
+    if (restricted(data['is_paid']) || restricted(data['is_ppv']) || data['adult_status'] == 'notLogin') {
+      throw const Failure(Problem.login,'该回放需通过平台验证');
+    }
+    final files = _rows(data['files']);
+    if (_number(reply['result']) != 1 || _str(data['title_no']) != key || files.length > 500) {
+      throw const Failure(Problem.malformed,'SOOP 回放信息不匹配');
+    }
+    final parts = <int,List<Line>>{};
+    for (final file in files) {
+      final order = _number(file['file_order']);
+      if (order < 1 || order > 100000 || parts.containsKey(order) || restricted(file['hide'])) continue;
+      final urls = <Uri,Line>{};
+      void include(Object? raw,String label) {
+        final url = _webUrl(raw);
+        if (url == null || url.scheme != 'https' || url.hasPort || url.userInfo.isNotEmpty ||
+            !const ['sooplive.com','sooplive.co.kr','afreecatv.com'].any((d) => url.host == d || url.host.endsWith('.' + d))) return;
+        urls[url] = Line(url,quality:label,headers:request);
+      }
+      for (final q in _rows(file['quality_info']).take(32)) {
+        final label = _str(q['label']);
+        if (label.isNotEmpty && label.length <= 64) include(q['file'],label);
+      }
+      if (urls.isEmpty) include(file['file'],'原画');
+      if (urls.isNotEmpty) parts[order] = urls.values.toList();
+    }
+    if (parts.isEmpty || part != null && !parts.containsKey(part)) {
+      throw const Failure(Problem.unavailable,'SOOP 暂无此分段的公开播放地址');
+    }
+    final order = parts.keys.toList()..sort();
+    final choices = [
+      for (final n in order) _item('soop',key + '~f' + n.toString(),
+        author:_str(data['writer_nick']),image:room.cover,date:room.started,
+        name:_str(data['title']) + (order.length > 1 ? ' · 第 ' + n.toString() + ' 段' : '')),
+    ];
+    final selected = part ?? order.first;
+    return StreamInfo(choices[order.indexOf(selected)],parts[selected]!,
+      episodes:choices.length > 1 ? () async => choices : null);
+  }
+
   @override
   Future<StreamInfo> resolve(Room room) async {
     final parts = room.id.value.split(':');
-    if (parts.length != 2 || !_valid(parts.first, parts.last))
-      throw const Failure(Problem.malformed, '回放标识有误');
-    final site = parts.first, video = parts.last;
+    final match = RegExp(r'^([A-Za-z0-9]+)(?:~p([1-9]\d{0,4}))?(?:~s([1-9]\d{0,3}))?$').firstMatch(parts.last);
+    if (parts.length == 2 && parts.first == 'soop') return _soopRecording(room,parts.last);
+    if (parts.length != 2 || match == null || !_valid(parts.first,match[1]!) ||
+        parts.first != 'bilibili' && match[0] != match[1]) {
+      throw const Failure(Problem.malformed,'回放标识有误');
+    }
+    final site = parts.first, video = match[1]!;
+    final pageNo = int.parse(match[2] ?? '1'),segmentNo = int.parse(match[3] ?? '1');
+    Future<List<Room>> Function()? episodes;
+    Future<FrameIndex?> Function()? preview;
     final out = <Uri, Line>{};
     void add(Object? raw, Object? label) {
       var uri = _webUrl(raw);
@@ -393,13 +542,18 @@ class ReplayArchive implements Source, ReplayDirectory {
         );
         if (info['bvid'] != video || _number(info['cid']) == 0)
           throw const Failure(Problem.unavailable, '视频标识已变更');
+        final pages = _rows(info['pages']);
+        final page = pages.where((v) => _number(v['page']) == pageNo).firstOrNull;
+        if (page == null && (pageNo != 1 || pages.isNotEmpty)) {
+          throw const Failure(Problem.unavailable,'该分集已下架或编号已变更');
+        }
         final player = await payload(
           site,
           'api.bilibili.com',
           '/x/player/playurl',
           {
             'bvid': video,
-            'cid': _str(info['cid']),
+            'cid': _str(page?['cid'] ?? info['cid']),
             'qn': '80',
             'fnval': '1',
             'platform': 'html5',
@@ -410,9 +564,30 @@ class ReplayArchive implements Source, ReplayDirectory {
             .where((v) => v['quality'] == player['quality'])
             .firstOrNull?['new_description'];
         final files = _rows(player['durl']);
-        if (files.length > 1)
-          throw const Failure(Problem.unsupported, '该视频包含多个分段，暂未接入连续播放');
-        for (final file in files) {
+        if (segmentNo > files.length || pages.length > 10000 || files.length > 1000) {
+          throw const Failure(Problem.unavailable,'未找到对应视频分段');
+        }
+        final cid = _str(page?['cid'] ?? info['cid']);
+        final earlier = files.take(segmentNo-1).map((v) => _number(v['length'])).toList();
+        if (earlier.every((ms) => ms > 0 && ms < 604800000)) {
+          final start = earlier.fold<int>(0,(a,b) => a+b);
+          preview = () => _frames(video,cid,start);
+        }
+        final series = <Room>[];
+        for (final row in pages.isEmpty ? <Json>[{'page':1,'part':room.title}] : pages) {
+          final number = int.tryParse(_str(row['page'])) ?? 0;
+          if (number <= 0 || number > 10000) continue;
+          final segments = number == pageNo ? files.length : 1;
+          for (int i = 1;i <= segments;i++) {
+            final suffix = (number == 1 ? '' : '~p' + number.toString()) + (i == 1 ? '' : '~s' + i.toString());
+            final clip = _item('bilibili',video + suffix,name:_str(row['part'] ?? info['title']) +
+                (segments > 1 ? ' · 第 ' + i.toString() + ' 段' : ''),
+                author:room.name,image:room.cover,date:room.started);
+            series.add(clip);
+          }
+        }
+        if (series.length > 1) episodes = () async => series;
+        for (final file in [files[segmentNo-1]]) {
           add(file['url'], q);
           final alternatives = file['backup_url'];
           if (alternatives is List)
@@ -514,6 +689,8 @@ class ReplayArchive implements Source, ReplayDirectory {
         if (data['vid'] != video ||
             !RegExp(r'^\d{1,20}$').hasMatch(_str(data['point_id'])))
           throw const Failure(Problem.unavailable, '视频编号与页面不符');
+        final author = _str(data['up_id'] ?? data['upId']);
+        episodes = () => _douyuParts(room,video,author);
         final form = _vodForm(body, _str(data['point_id']), video);
         final reply = _map(
           jsonDecode(
@@ -540,6 +717,6 @@ class ReplayArchive implements Source, ReplayDirectory {
         }
     }
     if (out.isEmpty) throw const Failure(Problem.unavailable, '平台暂未提供可播放的公开回放');
-    return StreamInfo(room, out.values);
+    return StreamInfo(room,out.values,episodes:episodes,previewFrames:preview);
   }
 }

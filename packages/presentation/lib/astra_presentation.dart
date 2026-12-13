@@ -11,6 +11,7 @@ import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 part 'src/flight.dart';
 part 'src/receivers.dart';
 part 'src/remote.dart';
+part 'src/episodes.dart';
 part 'src/wall.dart';
 part 'src/record.dart';
 part 'src/timeline.dart';

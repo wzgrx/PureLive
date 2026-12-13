@@ -7,7 +7,9 @@ import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
-class MpvDecoder implements Decoder, Timeline {
+class MpvDecoder implements Decoder, Timeline, MediaCompletion {
+  @override
+  Stream<void> get completed => player.stream.completed.where((v) => v).map<void>((_) {});
   @override
   Future<({Duration position, Duration length})> readPosition() async =>
       (position: player.state.position, length: player.state.duration);

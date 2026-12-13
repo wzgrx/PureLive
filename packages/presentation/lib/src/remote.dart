@@ -19,7 +19,7 @@ extension _RemotePage on _ClientState {
       final public = !const {'file','direct'}.contains(r.id.source);
       return ('player-' + identityHashCode(p).toString() + '-' + p.remoteGeneration.toString(),<String,Object?>{
         'nick':public ? r.name : '本地播放','title':public ? r.title : '',
-        'platform':r.id.source,'paused':p.session.stage == Stage.paused,
+        'platform':r.id.source,'paused':p._finished || p.session.stage == Stage.paused,
         'volume':p.muted ? 0.0 : (p.volume/100).clamp(0,1),
         'commands':[...navigation,'play','pause','refresh','fullscreen','danmaku','volume','mute','previous','next'],
       });
@@ -69,6 +69,19 @@ extension _RemotePage on _ClientState {
       'left':TraversalDirection.left,'right':TraversalDirection.right,
     }[action];
     if (direction != null) {
+      if (p != null && p.seekable && p._cinemaFocus.hasPrimaryFocus) {
+        if (direction == TraversalDirection.up && p._offersParts) {
+          unawaited(p._selectEpisode());
+          return true;
+        }
+        if (direction == TraversalDirection.down) {
+          p._reveal();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (p.mounted) p.timeline.currentState?.focusActions();
+          });
+          return true;
+        }
+      }
       if (p != null && !p.controls) {
         p._reveal();
         return true;
@@ -125,7 +138,7 @@ extension _RoomCommands on _Playing {
       case 'play':
       case 'pause':
         if (session.stage != Stage.playing && session.stage != Stage.paused) return false;
-        if ((action == 'play') == (session.stage == Stage.paused)) await session.toggle();
+        if ((action == 'play') == (session.stage == Stage.paused || _finished)) await _toggleMedia();
         return true;
       case 'refresh':
         unawaited(_retry());
@@ -147,7 +160,8 @@ extension _RoomCommands on _Playing {
         final r = room;
         final store = widget.s.library;
         final queue = RoomQueue(store).read();
-        final items = r.id.source == 'iptv' ? widget.s.guide.channels :
+        final items = r.id.source == 'replay' ? _loadedParts :
+            r.id.source == 'iptv' ? widget.s.guide.channels :
             queue.any((v) => v.id == r.id) ? queue : store.favorites.where(RoomQueue.eligible).toList();
         if (items.isEmpty) return false;
         final pos = items.indexWhere((v) => v.id == r.id);

@@ -313,22 +313,12 @@ class _ArchivesState extends State<_Archives> {
                   );
                   final width =
                       (c.crossAxisExtent - (columns - 1) * 12) / columns;
-                  return SliverGrid.builder(
-                    itemCount: results.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: columns,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 10,
-                      mainAxisExtent:
-                          width * 9 / 16 +
-                          70 *
-                              MediaQuery.textScalerOf(ctx).scale(1).clamp(1, 2),
-                    ),
-                    itemBuilder: (ctx, i) {
-                      final v = results[i];
+                  Widget card(BuildContext ctx,Room v) {
                       final image = _image(v.cover);
+                      final resume = widget.services.library.preference('resume.' + v.id.key);
                       return InkWell(
-                        onTap: () => Navigator.pop(ctx, v),
+                        key:ValueKey(v.id),
+                        onTap:() => Navigator.pop(ctx,v),
                         borderRadius: BorderRadius.circular(12),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -353,6 +343,13 @@ class _ArchivesState extends State<_Archives> {
                                         errorBuilder: (_, _, _) =>
                                             const SizedBox.shrink(),
                                       ),
+                                    if (resume is int && resume > 0)
+                                      Positioned(left:5,top:5,right:5,child:Align(alignment:Alignment.centerLeft,
+                                        child:DecoratedBox(decoration:BoxDecoration(color:Colors.black54,
+                                          borderRadius:BorderRadius.circular(5)),child:Padding(
+                                          padding:const EdgeInsets.symmetric(horizontal:5,vertical:3),
+                                          child:Text('上次 ' + _duration(Duration(milliseconds:resume)),maxLines:1,
+                                            overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Colors.white)))))),
                                     if (v.group.isNotEmpty)
                                       Positioned(
                                         right: 6,
@@ -385,17 +382,35 @@ class _ArchivesState extends State<_Archives> {
                                 fontSize: 13,
                               ),
                             ),
-                            if (v.started != null)
-                              Text(
-                                stamp(v.started!),
-                                maxLines: 1,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
+                            Text(v.name,maxLines:1,overflow:TextOverflow.ellipsis,
+                              style:Theme.of(context).textTheme.bodySmall),
                           ],
                         ),
                       );
-                    },
-                  );
+                  }
+                  // One lazy sliver keeps long catalogues navigable on TVs.
+                  final rows = <(String?,List<Room>)>[];
+                  String? last;
+                  for (final room in results) {
+                    final date = room.started == null ? '日期未知' : stamp(room.started!);
+                    if (date != last || rows.last.$2.length == columns) {
+                      rows.add((last != date ? date : null,<Room>[]));
+                      last = date;
+                    }
+                    rows.last.$2.add(room);
+                  }
+                  return SliverList.builder(itemCount:rows.length,itemBuilder:(ctx,index) {
+                    final (date,items) = rows[index];
+                    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                      if (date != null)
+                        Padding(padding:const EdgeInsets.fromLTRB(2,10,2,10),
+                          child:Text(date,style:Theme.of(ctx).textTheme.titleSmall)),
+                      Wrap(spacing:12,runSpacing:10,children:[
+                        for (final room in items) SizedBox(width:width,child:card(ctx,room)),
+                      ]),
+                      const SizedBox(height:10),
+                    ]);
+                  });
                 },
               ),
               SliverToBoxAdapter(

@@ -6,7 +6,10 @@ import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, Timeline {
+final class AndroidDecoder implements Decoder, Timeline, MediaCompletion {
+  final _done = StreamController<void>.broadcast();
+  @override
+  Stream<void> get completed => _done.stream;
   @override
   Future<({Duration position, Duration length})> readPosition() async {
     if (_closed || _texture == null)
@@ -52,6 +55,7 @@ final class AndroidDecoder implements Decoder, Timeline {
         instance._size.value = Size(w.toDouble(), h.toDouble());
       if (call.method == 'rendered' && !instance._ready.isCompleted)
         instance._ready.complete();
+      if (call.method == 'completed') instance._done.add(null);
       if (call.method == 'failure') {
         final code = data['code'] as int;
         final kind = code >= 2000 && code < 3000
@@ -117,6 +121,7 @@ final class AndroidDecoder implements Decoder, Timeline {
     final id = _texture;
     if (id != null) _sessions.remove(id);
     if (!_ready.isCompleted) _ready.complete();
+    await _done.close();
     await _failed.close();
     if (id != null) await _port.invokeMethod<void>('close', {'id': id});
     _size.dispose();

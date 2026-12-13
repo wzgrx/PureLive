@@ -129,6 +129,108 @@ class _Playing extends State<_RoomScreen> {
     _advance.observe(session);
   }
 
+  StreamSubscription<void>? _completion;
+  Decoder? _episodeOwner;
+  Future<List<Room>>? _parts;
+  List<Room> _loadedParts = const [];
+  bool _finished = false;
+  bool get _offersParts => room.id.source == 'replay' &&
+      (_loadedParts.length > 1 || session.info?.episodes != null);
+
+  void _unbindEpisodes() {
+    unawaited(_completion?.cancel());
+    _completion = null;
+    _episodeOwner = null;
+    _loadedParts = const [];
+    _parts = null;
+    _finished = false;
+  }
+
+  void _attachEpisodes() {
+    final player = session.active;
+    if (identical(player,_episodeOwner)) return;
+    _unbindEpisodes();
+    if (player == null || !seekable) return;
+    _episodeOwner = player;
+    if (player is MediaCompletion) {
+      _completion = (player as MediaCompletion).completed.listen((_) {
+        if (mounted && identical(session.active,player)) unawaited(_ended(player));
+      });
+    }
+    if (room.id.source == 'replay' && session.info?.episodes != null) {
+      unawaited(_getEpisodes());
+    }
+  }
+
+  Future<List<Room>> _getEpisodes() {
+    final info = session.info;
+    final loader = info?.episodes;
+    if (loader == null) return Future.value([room]);
+    return _parts ??= loader().then((list) {
+      if (mounted && session.info == info && list.any((r) => r.id == room.id)) {
+        setState(() => _loadedParts = list);
+        return list;
+      }
+      return <Room>[];
+    }).catchError((Object _) {
+      if (mounted && session.info == info) _parts = null;
+      return <Room>[];
+    });
+  }
+
+  Future<void> _ended(Decoder player) async {
+    if (_finished || leaving || session.stage != Stage.playing) return;
+    _finished = true;
+    timeline.currentState?.completed();
+    if (timeline.currentState == null && room.id.source == 'replay') {
+      widget.s.library.setPreference('resume.' + room.id.key,0);
+    }
+    final id = room.id;
+    final list = await _getEpisodes();
+    if (!mounted || leaving || room.id != id || !identical(session.active,player) ||
+        session.stage != Stage.playing) return;
+    final index = list.indexWhere((item) => item.id == id);
+    if (index >= 0 && index+1 < list.length && !locked && !floating &&
+        widget.s.library.preference('replayAutoNext') != false &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      notice(context,'开始播放第 ' + (index+2).toString() + ' 集');
+      unawaited(switchTo(list[index+1]));
+    } else {
+      _reveal();
+      setState(() {});
+      notice(context,'已播放完毕');
+    }
+  }
+
+  Future<void> _selectEpisode() async {
+    if (!_offersParts) return;
+    final info = session.info;
+    _hide?.cancel();
+    final list = await _getEpisodes();
+    if (!mounted || session.info != info || ModalRoute.of(context)?.isCurrent != true) return;
+    if (list.length < 2) {
+      notice(context,list.isEmpty ? '分集读取失败，请重试' : '本场只有一段回放');
+      _armHide();
+      return;
+    }
+    final selected = await showModalBottomSheet<Room>(context:context,useSafeArea:true,
+      isScrollControlled:true,showDragHandle:true,
+      constraints:BoxConstraints(maxHeight:MediaQuery.sizeOf(context).height * .81,maxWidth:620),
+      builder:(_) => _EpisodeMenu(widget.s.library,list,room.id));
+    if (!mounted || session.info != info) return;
+    if (selected != null && selected.id != room.id) await switchTo(selected);
+    if (mounted) _armHide();
+  }
+
+  Future<void> _toggleMedia() async {
+    if (_finished) {
+      setState(() => _finished = false);
+      await _retry();
+    } else {
+      await session.toggle();
+    }
+  }
+
   Future<void> _retry() {
     _advance.reset();
     return session.retry();
@@ -305,7 +407,27 @@ class _Playing extends State<_RoomScreen> {
   }
 
   KeyEventResult _wake(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent || locked) return KeyEventResult.ignored;
+    if (locked) return KeyEventResult.ignored;
+    if (event is KeyRepeatEvent && seekable && _cinemaFocus.hasPrimaryFocus &&
+        (event.logicalKey == LogicalKeyboardKey.arrowLeft || event.logicalKey == LogicalKeyboardKey.arrowRight)) {
+      timeline.currentState?.jump(event.logicalKey == LogicalKeyboardKey.arrowLeft ? -10 : 10);
+      _reveal();
+      return KeyEventResult.handled;
+    }
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (seekable && _cinemaFocus.hasPrimaryFocus && event.logicalKey == LogicalKeyboardKey.arrowDown) {
+      _reveal();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && controls && !locked && ModalRoute.of(context)?.isCurrent == true) {
+          timeline.currentState?.focusActions();
+        }
+      });
+      return KeyEventResult.handled;
+    }
+    if (seekable && _offersParts && _cinemaFocus.hasPrimaryFocus && event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      unawaited(_selectEpisode());
+      return KeyEventResult.handled;
+    }
     if (event.logicalKey == LogicalKeyboardKey.keyF) {
       _reveal();
       menu(RoomAction.full);
@@ -348,7 +470,7 @@ class _Playing extends State<_RoomScreen> {
           LogicalKeyboardKey.enter,
           LogicalKeyboardKey.space,
         }.contains(event.logicalKey)) {
-      session.toggle();
+      unawaited(_toggleMedia());
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -424,6 +546,7 @@ class _Playing extends State<_RoomScreen> {
   @override
   void dispose() {
     _rotation?.cancel();
+    _unbindEpisodes();
     _sleepLifecycle?.dispose();
     _visibility?.dispose();
     _local.dispose();
@@ -507,6 +630,7 @@ class _Playing extends State<_RoomScreen> {
     if (!mounted) return;
     setState(() {});
     if (next == null) return;
+    if (next.id.source == 'replay' && room.id.source != 'replay') liveParent = room;
     await switchTo(next);
   }
 
@@ -542,6 +666,7 @@ class _Playing extends State<_RoomScreen> {
 
   Future<void> switchTo(Room next,{bool automatic = false,bool interrupting = false}) async {
     if (!mounted || next.id == room.id && next.timeshift?.start == room.timeshift?.start) return;
+    _unbindEpisodes();
     remoteGeneration++;
     if (!interrupting || next.id == _interruptedFrom?.id) _interruptedFrom = null;
     if (!automatic) _advance.reset();
@@ -638,7 +763,7 @@ class _Playing extends State<_RoomScreen> {
     _armHide();
     switch (action) {
       case RoomAction.playPause:
-        await session.toggle();
+        await _toggleMedia();
         return;
       case RoomAction.refresh:
       case RoomAction.retry:
@@ -941,6 +1066,12 @@ class _Playing extends State<_RoomScreen> {
                         details();
                       },
                     ),
+                    if (room.id.source == 'replay')
+                      ListTile(leading:const Icon(Icons.hd_outlined),title:const Text('回放画质'),
+                        onTap:() { Navigator.pop(ctx); menu(RoomAction.quality); }),
+                    if (_offersParts)
+                      ListTile(leading:const Icon(Icons.playlist_play),title:const Text('回放分集'),
+                        onTap:() { Navigator.pop(ctx); unawaited(_selectEpisode()); }),
                     if (canReplay || liveParent != null)
                       ListTile(
                         leading: const Icon(Icons.video_library_outlined),
@@ -1128,7 +1259,7 @@ class _Playing extends State<_RoomScreen> {
               final message = _flight.currentState?.messageAt(details.localPosition);
               if (message != null && message.kind != ChatKind.local) unawaited(_moderate(message));
             },
-            onDoubleTap: locked ? null : session.toggle,
+            onDoubleTap: locked ? null : _toggleMedia,
             onHorizontalDragStart: !seekable || locked
                 ? null
                 : (_) {
@@ -1293,9 +1424,14 @@ class _Playing extends State<_RoomScreen> {
                 child: _TimelineControls(
                   key: timeline,
                   decoder: player as Timeline,
-                  id: room.id,
+                  id:room.timeshift == null ? room.id : RoomId('iptv',room.id.value + '@' +
+                      room.timeshift!.start.millisecondsSinceEpoch.toString()),
                   library: widget.s.library,
-                  paused: session.stage == Stage.paused,
+                  paused: _finished || session.stage == Stage.paused,
+                  episodes:_offersParts ? _selectEpisode : null,
+                  frames:session.info?.previewFrames,
+                  returnToPicture:_cinemaFocus.requestFocus,
+                  resumed:() { if (mounted && _finished) setState(() => _finished = false); },
                   full: cinema,
                   onDrag: (v) {
                     dragging = v;
@@ -1344,6 +1480,7 @@ class _Playing extends State<_RoomScreen> {
   bool special = false;
   void bindChat() {
     if (!mounted || session.stage != Stage.playing) return;
+    _attachEpisodes();
     if (muted || volume != 100) applyVolume();
     final source = widget.s.chat[room.id.source];
     if (source != null) conversation.attach(room.id, source);

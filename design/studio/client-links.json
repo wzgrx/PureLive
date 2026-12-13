@@ -880,5 +880,82 @@
         "extension _RoomCommands on _Playing"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.ReplayArchives",
+      "route.ArchivePlayer",
+      "ui.replay.collection",
+      "ui.replay.douyu",
+      "ui.replay.creator",
+      "ui.replay.date-range",
+      "detail.archiveFind",
+      "detail.archiveMore",
+      "detail.archiveEnd"
+    ],
+    "note": "从房间资料打开主播回放，按日期分组、标记上次播放位置。斗鱼同场、B 站分 P、SOOP 公开分段信息均按来源解析，需集中复核接口与续播。",
+    "links": [
+      [
+        "日期分组",
+        "packages/presentation/lib/src/archives.dart",
+        "class _ArchivesState extends"
+      ],
+      [
+        "关注卡片入口",
+        "packages/presentation/lib/src/room_details.dart",
+        "查看主播回放"
+      ],
+      [
+        "分集面板",
+        "packages/presentation/lib/src/episodes.dart",
+        "class _EpisodeMenuState extends"
+      ],
+      [
+        "斗鱼同场分段",
+        "packages/providers/lib/replay.dart",
+        "Future<List<Room>> _douyuParts("
+      ],
+      [
+        "SOOP 公开回放",
+        "packages/providers/lib/replay.dart",
+        "Future<StreamInfo> _soopRecording("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.replay.seek",
+      "ui.replay.controls",
+      "ui.replay.speed-panel",
+      "detail.seek"
+    ],
+    "note": "左右按键及重复按键按累计位置跳转，上键选集，下键聚焦控制。仅按真实播放结束事件接续，B 站缩略图按分段时间索引，其他来源缺图时只显示时间。遥控器、变速与解码器结束行为待验。",
+    "links": [
+      [
+        "接续播放",
+        "packages/presentation/lib/src/room.dart",
+        "Future<void> _ended("
+      ],
+      [
+        "播放器按键",
+        "packages/presentation/lib/src/room.dart",
+        "KeyEventResult _wake("
+      ],
+      [
+        "进度与选集",
+        "packages/presentation/lib/src/timeline.dart",
+        "class _TimelineControlsState extends"
+      ],
+      [
+        "拖动预览",
+        "packages/presentation/lib/src/timeline.dart",
+        "class _SeekCard extends"
+      ],
+      [
+        "分段预览索引",
+        "packages/providers/lib/replay.dart",
+        "Future<FrameIndex?> _frames("
+      ]
+    ]
   }
 ]

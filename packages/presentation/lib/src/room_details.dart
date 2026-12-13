@@ -274,6 +274,17 @@ class _DetailsState extends State<_RoomDetails> {
                           setState(() => store.favorite(room, !current)),
                     ),
                   ),
+                  if ((widget.s.catalog.lookup('replay',Capability.replay) as ReplayDirectory).sites.contains(room.id.source))
+                    ListTile(
+                      leading:const Icon(Icons.video_library_outlined),
+                      title:const Text('查看主播回放'),
+                      trailing:const Icon(Icons.chevron_right),
+                      onTap:() async {
+                        final selected = await Navigator.of(context).push<Room>(
+                          MaterialPageRoute(builder:(_) => _Archives(widget.s,creator:room)));
+                        if (mounted && selected != null) Navigator.pop(context,selected);
+                      },
+                    ),
                   if (RoomQueue.eligible(room))
                     ListTile(
                       leading:const Icon(Icons.event_available_outlined),
