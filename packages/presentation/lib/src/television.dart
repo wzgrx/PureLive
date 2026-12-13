@@ -439,6 +439,12 @@ class _TvSettingsState extends State<_TvSettings> {
         return [
           _TvRow(ClientWords.of(context,'在线更新'),()=>_versions(context,s),focus:first,icon:Icons.system_update_alt),
           _TvRow(ClientWords.of(context,'版本历史'),()=>_versions(context,s,history:true),icon:Icons.history),
+          if (s.covers is ManagedCovers)
+            _TvRow('图片缓存与刷新',()=>_cachePage(context,s,changed),icon:Icons.storage),
+          if (store is WatchJournal)
+            _TvRow('观看历史上限',() async {
+              if (await _historyCapacity(context,store) && mounted) changed();
+            },value:_historyLimitLabel(store),icon:Icons.history),
           _TvRow('网络与代理',()=>_networkSettings(context,s),icon:Icons.dns_outlined),
           _TvRow(ClientWords.of(context,'日志管理'),()=>_diagnostics(context,s),icon:Icons.receipt_long_outlined),
           _TvRow(ClientWords.of(context,'本地配置预览'),()=>_diagnostics(context,s,config:true),icon:Icons.data_object),

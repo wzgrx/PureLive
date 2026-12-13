@@ -413,6 +413,13 @@ abstract interface class SearchableAreas implements AreaSource {
 }
 
 typedef CoverRequest = ({Future<Uint8List?> image, void Function() release});
+typedef ImageStorage=({int memory,int count,int bytes,int files,bool available});
+
+abstract interface class ManagedCovers implements RefreshableCovers {
+  CoverRequest renew(Uri uri);
+  Future<ImageStorage> usage({bool clear=false});
+}
+
 abstract interface class RefreshableCovers implements Covers {
   Stream<void> get refreshes;
   int get refreshRevision;

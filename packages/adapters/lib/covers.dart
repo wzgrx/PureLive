@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:convert';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:http/io_client.dart';
 import 'routes.dart';
 import 'dart:collection';
@@ -7,11 +10,31 @@ import 'dart:typed_data';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:http/http.dart' as http;
 
+part 'cover_files.dart';
+
 /// Delays short-lived cards for one scroll frame. A request belongs to
 /// the set of mounted cards asking for it, not to the entire application.
-final class CoverPool implements RefreshableCovers {
-  CoverPool({this.settings,this.parallel = 6, this.maxBytes = 12582912})
-      : assert(parallel > 0), assert(maxBytes > 0);
+final class CoverPool implements ManagedCovers {
+  CoverPool({this.settings,this.parallel = 6,this.maxBytes = 12582912,Future<Directory> Function()? directory})
+      : _disk=directory==null?null:_CoverFiles(directory),assert(parallel > 0),assert(maxBytes > 0);
+  final _CoverFiles? _disk;
+  @override
+  Future<ImageStorage> usage({bool clear=false}) async {
+    if (clear) {
+      _revision++;
+      _cache.clear();
+      _used=0;
+    }
+    ({int bytes,int entries})? info;
+    try {
+      info=await _disk?.measure(clear);
+    } catch (_) {
+      info=null;
+    } finally {
+      if (clear && !_closed && _refreshes.hasListener) _refreshes.add(null);
+    }
+    return (memory:_used,count:_cache.length,bytes:info?.bytes??0,files:info?.entries??0,available:info!=null);
+  }
   final int parallel, maxBytes;
   final Library? settings;
   // One reusable connection pool per occupied lane. A cancelled connect
@@ -38,21 +61,27 @@ final class CoverPool implements RefreshableCovers {
   }
 
   @override
-  CoverRequest watch(Uri uri) {
+  CoverRequest watch(Uri uri)=>_watch(uri,false);
+  @override
+  CoverRequest renew(Uri uri)=>_watch(uri,true);
+
+  CoverRequest _watch(Uri uri,bool renew) {
     if (_closed || !{'https','http'}.contains(uri.scheme) || uri.host.isEmpty ||
         uri.userInfo.isNotEmpty || uri.toString().length > 8192) {
       return (image:Future<Uint8List?>.value(),release:() {});
     }
     final old = _cache.remove(uri);
     if (old != null) {
-      if (DateTime.now().difference(old.$1) < const Duration(seconds:50)) {
+      if (!renew && old.$1.isAfter(DateTime.now())) {
         _cache[uri] = old;
         return (image:Future<Uint8List?>.value(old.$2),release:() {});
       }
       _used -= old.$2.length;
     }
+    final previous=_jobs[uri];
+    if (previous!=null && previous.epoch!=_revision) _cancel(previous);
     final load = _jobs.putIfAbsent(uri,() {
-      final job = _Load(uri);
+      final job = _Load(uri,_revision);
       job.wait = Timer(const Duration(milliseconds:45),() {
         if (job.cancelled || _closed) return;
         _queue.addLast(job);
@@ -60,6 +89,7 @@ final class CoverPool implements RefreshableCovers {
       });
       return job;
     });
+    if (renew) load.force=true;
     load.watchers++;
     bool attached = true;
     return (image:load.result.future,release:() {
@@ -99,12 +129,47 @@ final class CoverPool implements RefreshableCovers {
     }
   }
 
+  void _remember(_Load job,Uint8List image,DateTime expiry) {
+    if (job.epoch!=_revision || image.length>maxBytes || job.cancelled || _closed) return;
+    final old=_cache.remove(job.uri);
+    if (old!=null) _used-=old.$2.length;
+    while (_cache.isNotEmpty && (_cache.length>=140 || _used+image.length>maxBytes)) {
+      _used-=_cache.remove(_cache.keys.first)!.$2.length;
+    }
+    final until=DateTime.now().add(const Duration(seconds:50));
+    _cache[job.uri]=(expiry.isBefore(until)?expiry:until,image);
+    _used+=image.length;
+  }
+
+  Duration? _lifetime(Map<String,String> headers) {
+    final policy=headers['cache-control']?.toLowerCase()??'';
+    if (RegExp(r'\b(no-store|private|no-cache)\b').hasMatch(policy) ||
+        headers.containsKey('set-cookie') || headers.containsKey('vary') &&
+        headers['vary']!.toLowerCase().trim()!='accept-encoding') return null;
+    final age=int.tryParse(headers['age']??'0')??0;
+    final maxAge=RegExp(r'(?:^|,)\s*max-age\s*=\s*"?(\d+)',caseSensitive:false).firstMatch(policy);
+    if (maxAge==null) return null;
+    final seconds=(int.tryParse(maxAge[1]!)??0)-age.clamp(0,2147483647);
+    if (seconds<=0) return null;
+    return Duration(seconds:seconds.clamp(1,43200).toInt());
+  }
+
   Future<void> _fetch(_Load job,IOClient client) async {
     final uri=job.uri;
     final deadline=Timer(const Duration(seconds:10),()=>_cancel(job));
     Uint8List? image;
     try {
+      if (!job.force && _disk!=null && _CoverFiles.eligible(uri)) {
+        final saved=await _disk.read(uri).timeout(const Duration(milliseconds:140),onTimeout:()=>null);
+        if (job.cancelled || _closed) return;
+        if (saved!=null && !job.force && job.epoch==_revision) {
+          image=saved.$1;
+          _remember(job,image,saved.$2);
+          return;
+        }
+      }
       final request = http.AbortableRequest('GET',uri,abortTrigger:job.abort.future);
+      if (job.force) request.headers['Cache-Control']='no-cache';
       request.maxRedirects = 3;
       request.headers['Accept'] = 'image/webp,image/png,image/jpeg,image/*';
       final response=await client.send(request);
@@ -125,12 +190,14 @@ final class CoverPool implements RefreshableCovers {
       }
       if (job.cancelled || _closed || buffer.length == 0) return;
       image = buffer.takeBytes();
-      if (image.length <= maxBytes) {
-        while (_cache.isNotEmpty && (_cache.length >= 140 || _used + image.length > maxBytes)) {
-          _used -= _cache.remove(_cache.keys.first)!.$2.length;
-        }
-        _cache[uri] = (DateTime.now(),image);
-        _used += image.length;
+      final lifetime=_lifetime(response.headers);
+      final policy=response.headers['cache-control']?.toLowerCase()??'';
+      if (lifetime!=null || policy.isEmpty && !response.headers.containsKey('set-cookie')) {
+        _remember(job,image,DateTime.now().add(lifetime??const Duration(seconds:50)));
+      }
+      if (job.epoch==_revision && lifetime!=null && type!=null &&
+          const {'image/png','image/jpeg','image/webp','image/gif','image/avif'}.contains(type)) {
+        _disk?.store(uri,image,lifetime);
       }
     } catch (_) {
       image = null;
@@ -155,6 +222,7 @@ final class CoverPool implements RefreshableCovers {
   void dispose() {
     if (_closed) return;
     _closed = true;
+    _disk?.closed=true;
     unawaited(_refreshes.close());
     for(final job in _jobs.values.toList()) { _cancel(job); }
     for(final client in _idle) {client.close();}
@@ -166,7 +234,9 @@ final class CoverPool implements RefreshableCovers {
 }
 
 final class _Load {
-  _Load(this.uri);
+  _Load(this.uri,this.epoch);
+  final int epoch;
+  bool force=false;
   final Uri uri;
   final abort = Completer<void>();
   final result = Completer<Uint8List?>();

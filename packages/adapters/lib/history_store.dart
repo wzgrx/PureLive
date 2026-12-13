@@ -4,6 +4,7 @@ part of 'astra_adapters.dart';
 /// and export rules. Never put observation tokens into a profile backup.
 mixin _HistoryStore implements WatchJournal {
   Database get _db;
+  void _write(void Function() run);
   Object? preference(String key);
 
   @override
@@ -39,8 +40,10 @@ mixin _HistoryStore implements WatchJournal {
   @override
   void historyCapacity(int limit) {
     if (limit < 0) return;
-    _db.execute("INSERT OR REPLACE INTO preferences VALUES ('historyLimit',?)",[jsonEncode(limit)]);
-    _trimHistory();
+    _write(() {
+      _db.execute("INSERT OR REPLACE INTO preferences VALUES ('historyLimit',?)",[jsonEncode(limit)]);
+      _trimHistory();
+    });
   }
 
   static String _display(String name) {

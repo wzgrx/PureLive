@@ -251,7 +251,7 @@ Future<void> main(List<String> args) async {
           }
         }
       }).events,
-      covers: CoverPool(settings:store),
+      covers: CoverPool(settings:store,directory:getApplicationCacheDirectory),
       checkEndpoint:checkEndpoint,
       reportQr:(text) async {
         final report=await LocalReport.open(text);

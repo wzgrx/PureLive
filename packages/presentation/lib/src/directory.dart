@@ -526,12 +526,13 @@ class _VisibleCoverState extends State<_VisibleCover> {
     unawaited(_updates?.cancel());
     _updates=null;
     final pool=widget.pool;
-    if (!widget.refreshable || _enabled!=true || widget.address==null || pool is! RefreshableCovers) return;
+    if (_enabled!=true || widget.address==null || pool is! RefreshableCovers) return;
     if (_coverRevision>=0 && pool.refreshRevision!=_coverRevision && _bytes!=null) {
       _load(renew:true);
     }
     _updates=pool.refreshes.listen((_){
       if (!mounted || _enabled!=true || ModalRoute.isCurrentOf(context)==false) return;
+      if (!widget.refreshable && _coverRevision==pool.refreshRevision) return;
       final view=context.findRenderObject();
       if (view is! RenderBox || !view.attached || !view.hasSize || view.size.isEmpty) return;
       final bounds=view.localToGlobal(Offset.zero)&view.size;
@@ -563,7 +564,7 @@ class _VisibleCoverState extends State<_VisibleCover> {
     if (uri == null || _enabled!=true) return;
     final source=widget.pool;
     if (source is RefreshableCovers) _coverRevision=source.refreshRevision;
-    final job = source.watch(uri);
+    final job=renew && source is ManagedCovers ? source.renew(uri) : source.watch(uri);
     _request = job;
     job.image.then((data) {
       if (!mounted || _request?.image != job.image || data == null) return;

@@ -3836,7 +3836,7 @@
       [
         "请求共享",
         "packages/adapters/lib/covers.dart",
-        "final class CoverPool implements RefreshableCovers"
+        "final class CoverPool implements ManagedCovers"
       ],
       [
         "刷新策略",
@@ -4614,6 +4614,79 @@
         "逐格覆盖",
         "packages/presentation/lib/src/wall.dart",
         "void _setSlotChat("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.cache_size",
+      "setting.clear_cache",
+      "setting.cover_interval",
+      "setting.refresh_covers_now"
+    ],
+    "note": "分别统计可回收图片和磁盘临时图片，不清除其他资料。慢盘、空间限制和及时取消待验",
+    "links": [
+      [
+        "通用设置",
+        "packages/presentation/lib/src/storage_controls.dart",
+        "List<Widget> _cacheActions("
+      ],
+      [
+        "缓存统计和清理",
+        "packages/adapters/lib/covers.dart",
+        "Future<ImageStorage> usage("
+      ],
+      [
+        "专属目录管理",
+        "packages/adapters/lib/cover_files.dart",
+        "Future<({int bytes,int entries})> _scan("
+      ],
+      [
+        "可见卡片",
+        "packages/presentation/lib/src/directory.dart",
+        "class _VisibleCoverState "
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.history_limit"
+    ],
+    "note": "缩减前展示移除数量，保留独立统计。历史和设置共用，待验",
+    "links": [
+      [
+        "历史上限确认",
+        "packages/presentation/lib/src/storage_controls.dart",
+        "Future<bool> _historyCapacity("
+      ],
+      [
+        "保存与截断",
+        "packages/adapters/lib/history_store.dart",
+        "void historyCapacity(int limit)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.page_settings",
+      "setting.page_scroll_top"
+    ],
+    "note": "导航布局和关注设置共用分页参数，页码与返回顶部待验",
+    "links": [
+      [
+        "分页入口",
+        "packages/presentation/lib/astra_presentation.dart",
+        "title:const AstraText('分页设置')"
+      ],
+      [
+        "分页参数",
+        "packages/presentation/lib/src/follow_tools.dart",
+        "Future<void> _followSettings("
+      ],
+      [
+        "返回顶部",
+        "packages/presentation/lib/astra_presentation.dart",
+        "jumpEnabled:store.preference('page_show_scroll_top')"
       ]
     ]
   }

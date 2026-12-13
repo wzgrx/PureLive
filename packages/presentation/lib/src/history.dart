@@ -175,14 +175,7 @@ class _WatchHistoryState extends State<_WatchHistory> {
           widget.discover();
           return;
         case HistoryRequest.limit:
-          final raw = await ask(context,'保留最近观看的房间','0 表示不限制',initial:_limit.toString());
-          if (!mounted || raw == null) return;
-          final cap = int.tryParse(raw);
-          if (cap == null || cap < 0) { notice(context,'输入非负整数'); return; }
-          if (cap > 0 && cap < _recent.length &&
-              !await _confirm('仅保留最近 $cap 个房间并移除更早的记录？','确定')) return;
-          if (!mounted) return;
-          journal.historyCapacity(cap);
+          if (!await _historyCapacity(context,library)) return;
         case HistoryRequest.exportEvents:
           if (!await _confirm('导出时间、平台和事件类型？文件会排除房号、昵称及会话编号。','选择位置')) return;
           if (!mounted) return;

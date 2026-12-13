@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/gestures.dart' show PointerScrollEvent,PointerSignalEvent,kBackMouseButton;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -18,6 +19,7 @@ part 'src/gift_display.dart';
 part 'src/chat_controls.dart';
 part 'src/versions.dart';
 part 'src/diagnostics.dart';
+part 'src/storage_controls.dart';
 part 'src/desktop.dart';
 part 'src/guest_choices.dart';
 part 'src/output_controls.dart';
@@ -567,6 +569,8 @@ class _ClientState extends State<PureClient> {
 
   late final _exitTimer=_ExitCountdown(store,this._timedExit);
   Timer? _coversTimer;
+  int _sizeVersion=0;
+  bool _removingImages=false;
   late final _displayRates=_displayRateFor(s);
   void _scheduleCovers() {
     _coversTimer?.cancel();
@@ -992,6 +996,10 @@ class _ClientState extends State<PureClient> {
         _cardEntry(ctx),
         flag('enableMultiView','多画面',Icons.view_quilt_outlined,defaultValue:true),
         _HomePagesEditor(store),
+        ListTile(leading:const Icon(Icons.view_list_outlined),title:const AstraText('分页设置'),
+          subtitle:const Text('关注和列表的每页数量、跳页与刷新方式'),
+          trailing:const Icon(Icons.chevron_right),
+          onTap:()=>_followSettings(ctx)),
         ..._layoutControls(ctx),
       ],
       _SettingsArea.playback:[
@@ -1275,6 +1283,13 @@ class _ClientState extends State<PureClient> {
         ),
       ],
       _SettingsArea.general:[
+        if (s.covers case final ManagedCovers pool) ...this._cacheActions(ctx,pool),
+        if (store is WatchJournal)
+          ListTile(leading:const Icon(Icons.history),title:const AstraText('观看历史上限'),
+            subtitle:Text(_historyLimitLabel(store)),trailing:const Icon(Icons.chevron_right),
+            onTap:() async {
+              if (await _historyCapacity(ctx,store) && mounted) setState((){});
+            }),
         if (_displayRates.enabled) ...[
           _rateMode(ctx,s,false,()=>setState((){})),
           _matchRate(ctx,s,false,()=>setState((){})),
