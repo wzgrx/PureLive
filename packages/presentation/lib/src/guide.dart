@@ -1,7 +1,8 @@
 part of '../astra_presentation.dart';
 
 class _ProgrammeList extends StatefulWidget {
-  const _ProgrammeList(this.guide,this.channel,this.selectProgramme,{super.key});
+  const _ProgrammeList(this.guide,this.channel,this.selectProgramme,{super.key,this.directFocus=false});
+  final bool directFocus;
   final ValueChanged<Programme?> selectProgramme;
   final Guide guide;
   final Room channel;
@@ -150,6 +151,7 @@ class _ProgrammeListState extends State<_ProgrammeList> {
                 ),
               ),
               IconButton(
+                autofocus:widget.directFocus,
                 tooltip: earlier ? '从当前开始' : '包括已播',
                 onPressed: () => setState(() { selectedDate = null; earlier = !earlier; }),
                 icon: Icon(earlier ? Icons.schedule : Icons.history),

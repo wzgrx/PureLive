@@ -1354,5 +1354,52 @@
         "class _TvAppearance"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.tv.history",
+      "ui.tv.clear-history",
+      "ui.tv.history-limit",
+      "ui.tv.history-prune"
+    ],
+    "note": "历史操作、筛选和内容三层，独立方向键，批量关注和单条移除。待集中遥控器验证。",
+    "links": [
+      [
+        "观看历史",
+        "packages/presentation/lib/src/history.dart",
+        "Widget _shelf("
+      ],
+      [
+        "方向键",
+        "packages/presentation/lib/src/tv_shelf.dart",
+        "KeyEventResult _key("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.iptv",
+      "tv.shell.Iptv",
+      "ui.tv.channel",
+      "site.iptv"
+    ],
+    "note": "网络电视独立侧栏，当前列表、收藏、分组、搜索、节目单与回看。按菜单键或长按卡片管理收藏。",
+    "links": [
+      [
+        "频道",
+        "packages/presentation/lib/src/tv_shelf.dart",
+        "class _TvChannelsState"
+      ],
+      [
+        "节目单",
+        "packages/presentation/lib/src/guide.dart",
+        "class _ProgrammeListState"
+      ],
+      [
+        "首焦点",
+        "packages/presentation/lib/astra_presentation.dart",
+        "void _intoPage("
+      ]
+    ]
   }
 ]

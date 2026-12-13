@@ -25,6 +25,7 @@ part 'src/room_details.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
 part 'src/tv_stations.dart';
+part 'src/tv_shelf.dart';
 part 'src/room.dart';
 part 'src/directory.dart';
 part 'src/areas.dart';
@@ -151,7 +152,9 @@ class _ClientState extends State<PureClient> {
   final navigator = GlobalKey<NavigatorState>();
   final _areas = GlobalKey<_CategoryState>();
   final _tvFollow = GlobalKey<FollowingViewState>();
-  final _tvRail = List.generate(9,(i) => FocusNode(debugLabel:'侧栏 $i'));
+  final _tvHistory=GlobalKey<_WatchHistoryState>();
+  final _shelfFocus=FocusNode(debugLabel:'电视卡片区');
+  final _tvRail = List.generate(10,(i) => FocusNode(debugLabel:'侧栏 $i'));
   final _tvBody = FocusScopeNode(debugLabel:'电视内容');
   bool _inContent = false;
   void _toMenu() {
@@ -160,11 +163,13 @@ class _ClientState extends State<PureClient> {
   }
   void _intoPage(int next) {
     select(next);
-    if (!const {0,1,2,3,5}.contains(next)) return;
+    if (!const {0,1,2,3,5,9}.contains(next)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !tv || tab != next || _tvBody.context == null ||
           ModalRoute.of(_tvBody.context!)?.isCurrent != true) return;
-      if (tab == 0 && _tvFollow.currentState != null) {
+      if ((tab==5 || tab==9) && _shelfFocus.context!=null) {
+        _shelfFocus.requestFocus();
+      } else if (tab == 0 && _tvFollow.currentState != null) {
         _tvFollow.currentState!.focusFilters();
       } else {
         final children = _tvBody.traversalDescendants.where((node) => node.canRequestFocus);
@@ -200,7 +205,7 @@ class _ClientState extends State<PureClient> {
                 (Icons.favorite_border,'关注'),(Icons.local_fire_department_outlined,'热门'),
                 (Icons.grid_view,'分区'),(Icons.album_outlined,'录制中心'),(Icons.search,'搜索'),
                 (Icons.history,'历史'),(Icons.settings,'设置'),(Icons.view_quilt_outlined,'多画面'),
-                (Icons.video_library_outlined,'直播回放'),
+                (Icons.video_library_outlined,'直播回放'),(Icons.live_tv,'网络电视'),
               ].indexed)
                 _TvRow(e.$2.$2,() => _intoPage(e.$1),icon:e.$2.$1,compact:compact,
                   focus:_tvRail[e.$1],autofocus:e.$1 == tab,selected:e.$1 == tab),
@@ -563,6 +568,7 @@ class _ClientState extends State<PureClient> {
   @override
   void dispose() {
     for (final node in _tvRail) { node.dispose(); }
+    _shelfFocus.dispose();
     _tvBody.dispose();
     _updateTimer?.cancel();
     lifecycle.dispose();
@@ -833,7 +839,10 @@ class _ClientState extends State<PureClient> {
           ],
         );
       case 5:
-        return _WatchHistory(s,open,() => select(0),() => select(1));
+        return _WatchHistory(s,open,tv?_toMenu:()=>select(0),()=>select(1),
+          key:tv?_tvHistory:null,tvFocus:tv?_shelfFocus:null);
+      case 9:
+        return _TvChannels(s,open,_toMenu,_shelfFocus);
       case 6:
         return bar(ctx, '设置', settings(ctx));
       default:
@@ -896,6 +905,7 @@ class _ClientState extends State<PureClient> {
             if (tab == 2 && _areas.currentState?.back() == true) return;
             if (tv && _inContent) {
               if (tab == 0 && _tvFollow.currentState?.stepBack() == true) return;
+              if (tab == 5 && _tvHistory.currentState?._stepBack()==true) return;
               _toMenu();
               return;
             }

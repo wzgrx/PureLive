@@ -555,6 +555,7 @@ abstract interface class ScopedGuide {
 
 abstract interface class Guide {
   Future<void> ensureChannels();
+  Future<void> sync(String key);
   Map<String, String> get playlists;
   String get current;
   void select(String key);

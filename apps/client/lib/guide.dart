@@ -123,6 +123,7 @@ class ChannelGuide implements Guide,ScopedGuide {
     }
   }
 
+  @override
   Future<void> sync(String key) {
     if (key == builtin) return reload(channels: true);
     final raw = store.preference('feed.' + key);

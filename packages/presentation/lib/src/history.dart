@@ -1,7 +1,8 @@
 part of '../astra_presentation.dart';
 
 class _WatchHistory extends StatefulWidget {
-  const _WatchHistory(this.s,this.open,this.back,this.discover,{this.journal=false});
+  const _WatchHistory(this.s,this.open,this.back,this.discover,{super.key,this.tvFocus,this.journal=false});
+  final FocusNode? tvFocus;
   final Services s;
   final Future<void> Function(Room) open;
   final VoidCallback back,discover;
@@ -18,6 +19,104 @@ class _WatchHistoryState extends State<_WatchHistory> {
   late List<WatchObservation> _events;
   late JournalPreferences _choices;
   late int _limit;
+  Set<RoomId>? _selected;
+  int _filter=0;
+  String _search='';
+  bool _oldest=false;
+  bool _stepBack() {
+    if (_selected!=null) {
+      setState(()=>_selected=null);
+      return true;
+    }
+    if (_search.isNotEmpty) {
+      setState(()=>_search='');
+      return true;
+    }
+    return false;
+  }
+  void _followSelected() {
+    final has=library.favorites.map((r)=>r.id).toSet();
+    var count=0;
+    for (final v in _recent) {
+      if (_selected?.contains(v.room.id)==true && has.add(v.room.id)) {
+        library.favorite(v.room,true);
+        count++;
+      }
+    }
+    setState(()=>_selected=null);
+    notice(context,'新增关注 $count 个房间');
+  }
+  Future<void> _options(Room room) async {
+    final saved=library.favorites.any((item)=>item.id==room.id);
+    final action=await _shelfOptions(context,room,['打开房间',saved?'取消关注':'关注房间','从观看历史移除']);
+    if (!mounted) return;
+    if (action==0) await widget.open(room);
+    if (action==1) library.favorite(room,!saved);
+    if (action==2 && await _confirm('从历史中移除这个房间？','移除') && mounted) {
+      journal.removeRecent(room.id);
+    }
+    if (mounted) setState(_read);
+  }
+  Widget _shelf(DateTime now,FocusNode focus) {
+    final rows=<_ShelfRoom>[];
+    final q=_search.toLowerCase();
+    for (final visit in _oldest?_recent.reversed:_recent) {
+      final room=visit.room,at=visit.seen?.toLocal();
+      final replay=room.status==Broadcast.replay || room.id.source=='replay' || room.timeshift!=null;
+      final site=_names[room.id.source]??room.id.source;
+      if (_filter==1 && (at==null || _days(at,now)!=0) ||
+          _filter==2 && (replay || room.status!=Broadcast.live) ||
+          _filter==3 && !replay) continue;
+      if (q.isNotEmpty && ![room.title,room.name,room.id.value,site].any((v)=>v.toLowerCase().contains(q))) continue;
+      rows.add((room:room,caption:at==null ? site:_date(at,now)+' '+_clock(at),
+          marked:_selected?.contains(room.id)==true));
+    }
+    return _TvShelf(s:widget.s,focus:focus,title:'观看历史  ·  '+rows.length.toString(),
+      revision:(_filter,_search,_oldest),items:rows,onMenu:widget.back,onOptions:_options,
+      empty:_recent.isEmpty?'还没有观看记录':'没有对应的观看记录，请调整筛选条件',
+      onOpen:(room) async {
+        final selected=_selected;
+        if (selected!=null) {
+          setState((){ if (!selected.add(room.id)) selected.remove(room.id); });
+          return;
+        }
+        await widget.open(room);
+        if (mounted) setState(_read);
+      },actions:[
+        if (_selected==null) ...[
+          _action('刷新',()=>_request(HistoryRequest.refresh)),
+          _action('保留数量 · '+(_limit==0?'不限':_limit.toString()),()=>_request(HistoryRequest.limit)),
+          _action('清空历史',() async {
+            if (_recent.isEmpty) { notice(context,'暂无观看记录'); return; }
+            if (await _confirm('清空观看历史？本地事件会保留。','确定清空') && mounted) {
+              await _request(HistoryRequest.clearHistory);
+            }
+          }),
+          _action('批量关注',()=>setState(()=>_selected=<RoomId>{})),
+          _action(_oldest?'最早优先':'最近优先',()=>setState(()=>_oldest=!_oldest)),
+          _action('本地事件',() async {
+            await Navigator.of(context).push(MaterialPageRoute<void>(builder:(ctx)=>Scaffold(
+              body:SafeArea(child:_WatchHistory(widget.s,widget.open,()=>Navigator.pop(ctx),(){
+                Navigator.pop(ctx);
+                widget.discover();
+              },journal:true)))));
+            if (mounted) setState(_read);
+          }),
+        ] else ...[
+          _action('确认关注 · '+_selected!.length.toString(),_followSelected),
+          _action('全选当前列表',()=>setState(()=>_selected!.addAll(rows.map((item)=>item.room.id)))),
+          _action('取消',()=>setState(()=>_selected=null)),
+        ],
+      ],filters:[
+        for (final pair in const ['全部','今天','直播','回放'].indexed)
+          _action(pair.$2,()=>setState(()=>_filter=pair.$1),active:_filter==pair.$1),
+        _action(_search.isEmpty?'查找记录':'清除搜索',() async {
+          if (_search.isNotEmpty) { setState(()=>_search=''); return; }
+          final query=await ask(context,'查找观看记录','主播、房间号或平台');
+          if (mounted && query!=null) setState(()=>_search=query);
+        },active:_search.isNotEmpty),
+      ]);
+  }
   String _pad(int value) => value.toString().padLeft(2,'0');
   String _clock(DateTime at) => _pad(at.hour) + ':' + _pad(at.minute);
   int _days(DateTime at,DateTime today) => DateTime.utc(today.year,today.month,today.day)
@@ -41,12 +140,13 @@ class _WatchHistoryState extends State<_WatchHistory> {
       stops:library.preference('localWatchJournalStops') != false,
     );
     _recent = journal.recentVisits();
+    _selected?.retainAll(_recent.map((visit)=>visit.room.id));
     _events = journal.observations();
   }
 
   Future<bool> _confirm(String title,String choice) async => await showDialog<bool>(
       context:context,builder:(ctx) => AlertDialog(title:Text(title),actions:[
-        TextButton(onPressed:() => Navigator.pop(ctx,false),child:const Text('取消')),
+        TextButton(autofocus:true,onPressed:() => Navigator.pop(ctx,false),child:const Text('取消')),
         FilledButton(onPressed:() => Navigator.pop(ctx,true),child:Text(choice)),
       ])) == true;
 
@@ -85,6 +185,7 @@ class _WatchHistoryState extends State<_WatchHistory> {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
+    if (widget.tvFocus!=null) return _shelf(now,widget.tvFocus!);
     final choices = {for (final item in _recent) item.room.id.key:item.room};
     final visits = <HistoryVisit>[];
     for (final item in _recent) {

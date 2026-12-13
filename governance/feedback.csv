@@ -139,7 +139,7 @@
 139,https://github.com/wzgrx/PureLive/pull/139,合入,[V02.68] 完成应用遥控、屏幕共享、播放信息及新反馈修复,综合改动,0,0,0,0,2026-10-31T19:20:34Z,已审阅原合并说明；播放遥控已接，镜像录制与其他改动仍待复核
 140,https://github.com/wzgrx/PureLive/pull/140,合入,[Y01.39] Publish verified 5.5.0 feeds and acceptance records,版本发布与文档,0,0,0,0,2026-10-31T19:20:41Z,历史资料
 141,https://github.com/wzgrx/PureLive/issues/141,closed,[问题] TV端，关注界面，焦点无法进入“搜索直播”按钮,TV 焦点与返回,2,0,0,0,2026-11-02T01:27:06Z,无关注时各状态页按下聚焦搜索直播，待遥控器复核
-142,https://github.com/wzgrx/PureLive/issues/142,closed,[问题] TV端，观看记录、网络电视菜单，焦点框有问题,TV 焦点与返回,2,0,0,0,2026-11-02T01:27:09Z,待对照
+142,https://github.com/wzgrx/PureLive/issues/142,closed,[问题] TV端，观看记录、网络电视菜单，焦点框有问题,TV 焦点与返回,2,0,0,0,2026-11-02T01:27:09Z,电视新增独立网络电视入口，历史及频道共用固定三层方向键，首项、筛选、网格、左返回菜单。待 Sony/遥控器实测
 143,https://github.com/wzgrx/PureLive/issues/143,closed,[需求] 加个自定义背景呗,壁纸与过渡,2,0,0,0,2026-11-02T01:27:13Z,待对照
 144,https://github.com/wzgrx/PureLive/pull/144,合入,5.6.0：统一修复 TV 导航，交付背景、虎牙回放、独立 HUD 和线路信息,综合改动,0,0,0,0,2026-11-02T01:24:26Z,待对照
 145,https://github.com/wzgrx/PureLive/issues/145,closed,[问题] 斗鱼SC重复,醒目留言,2,0,0,0,2026-11-02T05:17:50Z,斗鱼 comm_chatmsg 和 voice_trlt 以房间和平台事件号去重，无编号不合并，待实测
