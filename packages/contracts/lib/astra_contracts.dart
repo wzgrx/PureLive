@@ -431,6 +431,12 @@ abstract interface class Timeline {
   Future<void> rate(double value);
 }
 
+/// A device can decline gain while still applying the requested base level.
+/// Percent is the user fader (0..100). The trim is a separate signed dB value.
+abstract interface class AudioTrim implements Decoder {
+  Future<bool> output(double percent, int decibels);
+}
+
 abstract interface class Decoder {
   Future<void> open(Line line);
   Future<void> get rendered;

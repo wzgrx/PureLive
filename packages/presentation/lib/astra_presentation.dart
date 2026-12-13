@@ -40,6 +40,7 @@ part 'src/room.dart';
 part 'src/rewind.dart';
 part 'src/video_input.dart';
 part 'src/room_layout.dart';
+part 'src/room_sound.dart';
 part 'src/hud.dart';
 part 'src/media_info.dart';
 part 'src/directory.dart';
@@ -816,6 +817,7 @@ class _ClientState extends State<PureClient> {
           defaultValue: true,
         ),
         flag('hardware', '优先硬件解码（下次进房生效）', Icons.memory, defaultValue: true),
+        _audioDefaults(ctx,s,(){if(mounted) setState((){});}),
         flag('livePlayRewind','直播回退（下次进房生效）',Icons.replay),
         if(s.diskRewind && store.preference('livePlayRewind')==true)
           ListTile(leading:const Icon(Icons.storage),title:const Text('单场磁盘缓存预算'),

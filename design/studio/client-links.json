@@ -2412,5 +2412,38 @@
         "class _DirectoryPagesState "
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.room.volume",
+      "ui.room.gain",
+      "detail.gainRail",
+      "setting.volume_boost",
+      "setting.desktop_volume",
+      "setting.mobile_volume"
+    ],
+    "note": "独立音量与房间增益，支持试听与恢复全局设置。宽屏底栏百分比和 M 共用同一状态。音频输出、缩放、焦点与平台回归待集中验收。",
+    "links": [
+      [
+        "房间增益面板",
+        "packages/presentation/lib/src/room_sound.dart",
+        "Future<void> _roomTrim("
+      ],
+      [
+        "桌面音量条",
+        "packages/presentation/lib/src/room_sound.dart",
+        "class _DesktopFader extends"
+      ],
+      [
+        "默认音量与进房静音",
+        "packages/presentation/lib/src/room_sound.dart",
+        "Widget _audioDefaults("
+      ],
+      [
+        "设置继承及旧值读取",
+        "packages/application/lib/src/room_audio.dart",
+        "final class RoomAudio {"
+      ]
+    ]
   }
 ]

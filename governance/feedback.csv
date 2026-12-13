@@ -11,7 +11,7 @@
 10,https://github.com/wzgrx/PureLive/issues/10,closed,[需求] 浏览平台直播间时，建议增加“已关注”标签,关注与资料,3,0,0,0,2026-10-22T12:18:55Z,热门、搜索和历史卡片显示已关注标识，交互待验
 11,https://github.com/wzgrx/PureLive/issues/11,closed,[问题] 安卓玻璃底栏长按拖动的时候动画非常的卡,手机与平板导航,2,0,0,0,2026-10-22T12:19:00Z,只更新按压滑块位置，释放后吸附，隔离图层。待荣耀设备测帧率
 12,https://github.com/wzgrx/PureLive/issues/12,closed,[需求] PC端通过鼠标调整音量的UI显示优化,桌面交互,1,0,0,0,2026-10-22T12:19:05Z,桌面底栏滑块与百分比共享房间音量，拖动时暂停隐藏计时；窄窗口保留滑轮提示。待鼠标实测
-13,https://github.com/wzgrx/PureLive/pull/13,合入,[V02.14] Fix desktop volume feedback and prepare the 5.4.7 release,综合改动,0,0,0,0,2026-10-22T12:19:14Z,待对照
+13,https://github.com/wzgrx/PureLive/pull/13,合入,[V02.14] Fix desktop volume feedback and prepare the 5.4.7 release,综合改动,0,0,0,0,2026-10-22T12:19:14Z,room_sound.dart 与 video_input.dart 共用即时音量，宽屏底栏反馈，紧凑模式保留单一提示。跨断点释放拖动，滑轮停止后落盘。待桌面混合操作和长按验收
 14,https://github.com/wzgrx/PureLive/issues/14,closed,[问题] 横屏时小尺寸设备左边功能图标只能显示4个，无法滑动显示更多,手机与平板导航,8,0,0,0,2026-10-24T00:59:43Z,首页侧栏整体 ListView，保持完整入口与选中状态。待横屏小型设备复验
 15,https://github.com/wzgrx/PureLive/issues/15,closed,[平台] 斗鱼登录后所有直播间提示接口变化，退出登录恢复,认证与站点身份,18,0,0,0,2026-10-24T16:39:29Z,播放授权和选线共用设备标识，续期失败保留原记录；真实账号和到期窗口待核对
 16,https://github.com/wzgrx/PureLive/issues/16,closed,[需求] 增加SC（醒目留言）列表历史,醒目留言,4,0,0,0,2026-10-27T03:55:38Z,醒目留言和已读状态限当前房间，按全部、当前和未读筛选，退出清空，待验
@@ -62,7 +62,7 @@
 61,https://github.com/wzgrx/PureLive/issues/61,closed,[问题] TV端设置中7个菜单显示方式与其他不同，且背景色不受设置影响,TV 焦点与返回,2,0,0,0,2026-10-27T03:57:16Z,_TvAppearance 共享背景、物理 TV 无额外返回按钮；未覆盖所有设置子页与实机
 62,https://github.com/wzgrx/PureLive/issues/62,closed,[需求] TV端打开软件后，左侧菜单栏当前选中项只有蓝色背景，无焦点框,TV 焦点与返回,2,0,0,0,2026-10-27T03:57:30Z,默认侧栏焦点绑定选中菜单，聚焦轮廓和选中颜色分离，待实机验证
 63,https://github.com/wzgrx/PureLive/issues/63,closed,[需求] Win端和手机端分区中各平台名字旁边加入平台logo,热门与分区,2,0,0,0,2026-10-27T03:57:45Z,共用 _SiteStrip 的平台名称和彩色字标，专属 Logo 待接入
-64,https://github.com/wzgrx/PureLive/pull/64,合入,[A16.3] 桌面遮挡播放与鼠标操作（5.4.17）,综合改动,0,0,0,0,2026-10-25T23:41:09Z,待对照
+64,https://github.com/wzgrx/PureLive/pull/64,合入,[A16.3] 桌面遮挡播放与鼠标操作（5.4.17）,综合改动,0,0,0,0,2026-10-25T23:41:09Z,room.dart 仅接真实最小化事件暂停和恢复同一播放器，右键优先弹幕，astra_presentation.dart 侧键按导航层级返回。待 macOS 遮挡及桌面侧键验证
 65,https://github.com/wzgrx/PureLive/issues/65,closed,[需求] 导航栏设置和快捷键,手机与平板导航,2,0,0,0,2026-10-27T03:57:58Z,滚动隐藏底栏、标签显隐、尺寸变化恢复。顶部自动收起仍待补；鼠标遵循后续 #75
 66,https://github.com/wzgrx/PureLive/pull/66,合入,[V03.8] 历史问题复核、稳定工具链升级与5.4.18修复,综合改动,0,0,0,0,2026-10-27T03:52:40Z,待对照
 68,https://github.com/wzgrx/PureLive/issues/68,closed,[需求] 建议：请考虑，新增“已关播”或“播放失败”的情况下，自动换下一个正在开播的直播间的功能,定时与换台,4,1,0,0,2026-10-28T14:46:27Z,AutoAdvance 在单间和多画面按关注在播状态选台，保留焦点与音量，等待实测
@@ -124,7 +124,7 @@
 124,https://github.com/wzgrx/PureLive/pull/124,合入,[Y01.37] Publish verified 5.4.26 feeds and migration evidence,版本发布与文档,0,0,0,0,2026-10-31T05:20:09Z,历史资料
 125,https://github.com/wzgrx/PureLive/issues/125,closed,[平台] 快手平台打不开,直播平台,1,0,0,0,2026-10-31T08:54:24Z,直播推荐与单间读取路径分离，独立房间访客兼容待验
 126,https://github.com/wzgrx/PureLive/issues/126,closed,[需求] 关于“局域网遥控”功能的体验反馈和新建议,局域网互联,11,4,0,0,2026-11-02T06:25:14Z,首页与播放页控制已编码；屏幕分享、截图和录像尚未接入
-127,https://github.com/wzgrx/PureLive/pull/127,合入,"5.4.27: playback shortcuts, room gain, TV focus and Kuaishou recovery",综合改动,0,0,0,0,2026-10-31T08:55:26Z,待对照
+127,https://github.com/wzgrx/PureLive/pull/127,合入,"5.4.27: playback shortcuts, room gain, TV focus and Kuaishou recovery",综合改动,0,0,0,0,2026-10-31T08:55:26Z,room_audio.dart 与 room_sound.dart 接入 M 恢复、单房间增益、多画面控制。单画质焦点可选，播放及暂停同档不重开。快手 cn_streams.dart 仅处理公开访客可播房间。待切换、焦点和来源复验
 128,https://github.com/wzgrx/PureLive/issues/128,closed,[需求] 关于“时间”等信息内容显示功能的优化建议,播放与小窗,8,4,0,0,2026-11-02T06:44:03Z,默认横屏全屏左上时间和电量 11px；分开设置媒体输入速率、字号、颜色、字体和角落。待 16 种组合及移动设备验证
 129,https://github.com/wzgrx/PureLive/pull/129,合入,[Y01.38] Publish 5.4.27 update feeds and verified release records,版本发布与文档,0,0,0,0,2026-10-31T08:55:35Z,历史资料
 130,https://github.com/wzgrx/PureLive/issues/130,closed,[问题] 安卓手机端（v5.2.0 起，含最新 Windows 桌面端正常，回退 v5.1.0/旧版 4.2.0 也正常。,手机与平板导航,2,0,0,0,2026-10-31T19:17:09Z,侧栏和底部导航均由 Scaffold 分配实际高度，分区与浮动控件不伸入底栏，待小米设备复验

@@ -4,7 +4,7 @@ import android.content.Context
 import android.media.audiofx.LoudnessEnhancer
 import android.os.Handler
 import android.os.Looper
-import kotlin.math.log10
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import android.net.Uri
@@ -114,7 +114,11 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 }
                 "rate" -> target.player.setPlaybackSpeed(call.argument<Number>("speed")!!.toFloat().coerceIn(.25f, 4f))
                 "pause" -> target.player.playWhenReady = call.argument<Boolean>("paused") != true
-                "volume" -> target.setVolume(call.argument<Number>("value")!!.toDouble())
+                "volume" -> {
+                    val level = call.argument<Number>("value")!!.toDouble()
+                    result.success(target.setVolume(level, call.argument<Number>("trim")?.toInt() ?: 0))
+                    return
+                }
                 "close" -> sessions.remove(id)?.close()
                 else -> { result.notImplemented(); return }
             }
@@ -257,26 +261,47 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 timer.postDelayed(stall, 15000L)
         }
 
-        fun setVolume(percent: Double) {
-            volume = percent.coerceIn(0.0, 150.0)
-            player.volume = (volume / 100.0).coerceAtMost(1.0).toFloat()
-            if (volume <= 100) {
-                boost?.enabled = false
-                return
+        private var trimDb = 0
+        private fun releaseBoost() {
+            val old = boost
+            boost = null
+            runCatching { old?.release() }
+        }
+
+        fun setVolume(percent: Double, decibels: Int): Boolean {
+            volume = percent.coerceIn(0.0, 100.0)
+            trimDb = decibels.coerceIn(-12, 12)
+            // Reduce in software first. Only the remaining positive trim
+            // needs an Android effect. Media3 often has no audio ID at open.
+            val amplitude = volume / 100.0 * 10.0.pow(trimDb / 20.0)
+            if (amplitude <= 1.0) {
+                if (volume == 0.0) player.volume = 0f
+                releaseBoost()
+                player.volume = amplitude.toFloat()
+                return true
             }
             val output = player.audioSessionId
-            if (output <= 0) throw IllegalStateException("Audio output not ready")
-            val effect = boost ?: LoudnessEnhancer(output).also { boost = it }
-            effect.setTargetGain((2000.0 * log10(volume / 100.0)).roundToInt())
-            effect.enabled = true
+            if (output <= 0) {
+                player.volume = (volume / 100.0).toFloat()
+                return false
+            }
+            return try {
+                val effect = boost ?: LoudnessEnhancer(output).also { boost = it }
+                effect.setTargetGain((2000.0 * kotlin.math.log10(amplitude)).roundToInt())
+                effect.enabled = true
+                check(effect.enabled)
+                player.volume = 1f
+                true
+            } catch (_: RuntimeException) {
+                releaseBoost()
+                player.volume = (volume / 100.0).toFloat()
+                false
+            }
         }
 
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
-            boost?.release()
-            boost = null
-            if (volume > 100 && audioSessionId > 0) {
-                try { setVolume(volume) } catch (_: RuntimeException) { volume = 100.0 }
-            }
+            releaseBoost()
+            if (!ended && trimDb != 0) setVolume(volume, trimDb)
         }
         private var width = 0
         private var height = 0
@@ -490,8 +515,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
             plane?.let { player.clearVideoSurfaceView(it.surface) }
             plane = null
             timer.removeCallbacks(stall)
-            boost?.release()
-            boost = null
+            releaseBoost()
             timer.removeCallbacks(waitAudio)
             player.removeAnalyticsListener(decoderListener)
             player.removeListener(this)

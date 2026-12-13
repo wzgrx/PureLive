@@ -297,10 +297,13 @@ class _WallState extends State<_Wall> {
           .indexWhere((v) => v != null);
       if (index >= 0) next = next.copy(sound: index);
     }
-    if (visible.isEmpty &&
-        next.slots[next.active] != null &&
-        next.sound == -1) {
-      next = next.copy(sound: next.active);
+    if (visible.isEmpty && next.slots[next.active] != null) {
+      if (RoomAudio(store).silent) {
+        previousSound=next.active;
+        next=next.copy(sound:-1);
+      } else if (next.sound==-1) {
+        next=next.copy(sound:next.active);
+      }
     }
     setState(() => selection = next);
     sync();
@@ -568,6 +571,15 @@ class _WallState extends State<_Wall> {
                         change(selection.copy(sound:selection.active));
                       }),
                   ],
+                  if(id!=null && rooms[id]!=null)
+                    ListTile(leading:const Icon(Icons.equalizer),title:const Text('本房间音量增益'),
+                      trailing:Text(_decibels(RoomAudio(store).trim(rooms[id]!.id))),
+                      onTap:() async {
+                        final target=rooms[id]?.id;
+                        if(target==null || !identical(mixer[id],session)) return;
+                        await _roomTrim(ctx,store,target,session);
+                        if(mounted && ctx.mounted) draw((){});
+                      }),
                   _RecordAction(s, session, row: true),
                   ListTile(
                     leading: const Icon(Icons.refresh),

@@ -129,16 +129,19 @@ extension _DesktopVideo on _Playing {
   Widget _miniActions() {
     final host=widget.s.desktop!;
     final top=widget.s.library.preference('windowsPipAlwaysOnTop')==true;
-    return Material(color:Colors.black54,borderRadius:BorderRadius.circular(10),child:Row(
+    return Material(color:Colors.black54,borderRadius:BorderRadius.circular(10),
+      child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(
       mainAxisSize:MainAxisSize.min,children:[
         IconButton(tooltip:session.stage==Stage.playing?'暂停':'播放',onPressed:_toggleMedia,
           color:Colors.white,icon:Icon(session.stage==Stage.playing?Icons.pause:Icons.play_arrow)),
+        IconButton(tooltip:muted?'取消静音':'静音',color:Colors.white,onPressed:_toggleSilence,
+          icon:Icon(muted?Icons.volume_off:Icons.volume_up)),
         IconButton(tooltip:top?'取消置顶':'置顶',color:Colors.white,
           onPressed:(){host.pin(!top);if(mounted) setState((){});},
           icon:Icon(top?Icons.push_pin:Icons.push_pin_outlined)),
         IconButton(tooltip:'还原窗口',color:Colors.white,onPressed:host.restoreVideo,
           icon:const Icon(Icons.open_in_full)),
-      ]));
+      ])));
   }
 }
 

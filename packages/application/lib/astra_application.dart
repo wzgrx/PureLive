@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:astra_contracts/astra_contracts.dart';
 
+import 'src/room_audio.dart';
+
 export 'src/lanes.dart';
+export 'src/room_audio.dart';
 export 'src/mixer.dart';
 export 'src/follows.dart';
 export 'src/follow_work.dart';
@@ -95,6 +98,7 @@ final class WatchSession {
     DateTime Function()? clock,
     this.software,
     this.initialVolume,
+    this.initialTrim,
     this.singleRoom=false,
     this.firstFrameTimeout = const Duration(seconds: 22),
   }) : clock = clock ?? DateTime.now;
@@ -103,6 +107,13 @@ final class WatchSession {
   final Decoder Function() create;
   final Decoder Function()? software;
   final double Function()? initialVolume;
+  final int Function()? initialTrim;
+  SessionAudio? _sound;
+  Future<bool> adjustAudio({int? previewTrim}) async {
+    final commands=_sound;
+    if (commands==null || initialVolume==null) return true;
+    return commands.apply(initialVolume!(),previewTrim??initialTrim?.call()??0);
+  }
   final bool singleRoom;
   bool get canBuffer {
     final current=room;
@@ -254,6 +265,8 @@ final class WatchSession {
   Future<void> _release() {
     final sub = _errors, old = _active;
     _errors = null;
+    _sound?.close();
+    _sound=null;
     _active = null;
     if (old != null) {
       _closing = _closing
@@ -447,6 +460,7 @@ final class WatchSession {
       if (!_owns(token)) return;
       _hold(result.lines[index].lease);
       final device = _active = soft ? software!() : create();
+      _sound=SessionAudio(device);
       if (canBuffer && !result.lines[index].audioOnly && device is LiveBuffer) {
         final size=preferenceRules['livePlayRewindMiB']!.normalize(store.preference('livePlayRewindMiB')) as int;
         (device as LiveBuffer).enableRewind(size);
@@ -458,7 +472,7 @@ final class WatchSession {
       });
       changed();
       if (initialVolume != null) {
-        await device.volume(initialVolume!());
+        await adjustAudio();
         if (!_owns(token)) return;
       }
       final clockRunning = Stopwatch()..start();

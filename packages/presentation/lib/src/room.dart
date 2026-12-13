@@ -323,6 +323,8 @@ class _Playing extends State<_RoomScreen> {
       }
     },
     software: widget.s.software,
+    initialVolume:()=>_effectiveLevel,
+    initialTrim:()=>_trim,
     singleRoom:true,
   );
   Room get room => session.room ?? widget.initial;
@@ -432,12 +434,23 @@ class _Playing extends State<_RoomScreen> {
     if (!ok && mounted) notice(context, '小窗未开启，请检查系统画中画权限');
   }
 
-  double savedVolume(RoomId id) =>
-      (widget.s.library.preference('volume.' + id.key) as num? ?? 100)
-          .toDouble()
-          .clamp(0, 150);
-  void rememberVolume() =>
-      widget.s.library.setPreference('volume.' + room.id.key, volume);
+  int _trim=0;
+  _DesktopFaderState? _volumeDrag;
+  Timer? _volumeWrite;
+  void queueVolume() {
+    _volumeWrite?.cancel();
+    _volumeWrite=Timer(const Duration(milliseconds:200),rememberVolume);
+  }
+  void rememberVolume() {
+    _volumeWrite?.cancel();
+    _volumeWrite=null;
+    try { _audio.save(room.id,_effectiveLevel); }
+    catch (_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if(mounted && !leaving) notice(context,'音量未保存');
+      });
+    }
+  }
   bool _minimized=false,_changingPause=false;
   Decoder? _policyOwner;
   Future<void> _applyMinimize() async {
@@ -493,11 +506,11 @@ class _Playing extends State<_RoomScreen> {
     if (!mounted ||
         !controls ||
         locked ||
-        dragging ||
+        dragging || _volumeDrag!=null ||
         session.stage != Stage.playing)
       return;
     _hide = Timer(const Duration(seconds: 4), () {
-      if (!mounted || locked || session.stage != Stage.playing || !controls)
+      if (!mounted || locked || _volumeDrag!=null || dragging || session.stage != Stage.playing || !controls)
         return;
       if (ModalRoute.of(context)?.isCurrent != true) return;
       final refocus = _cinemaFocus.hasFocus;
@@ -563,10 +576,7 @@ class _Playing extends State<_RoomScreen> {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.keyM) {
-      setState(() => muted = !muted);
-      if (widget.s.desktop!=null) _input._tell(muted?'已静音':'音量  '+volume.round().toString()+'%');
-      applyVolume();
-      _reveal();
+      _toggleSilence();
       return KeyEventResult.handled;
     }
     if (seekable &&
@@ -712,7 +722,7 @@ class _Playing extends State<_RoomScreen> {
           95;
     }
     FocusManager.instance.addListener(_armHide);
-    volume = savedVolume(widget.initial.id);
+    _restoreAudio(widget.initial.id);
     _windowEvents = widget.s.window.modes.listen(_windowChanged);
     _front = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _visibility = AppLifecycleListener(onStateChange:(state) {
@@ -728,6 +738,8 @@ class _Playing extends State<_RoomScreen> {
 
   @override
   void dispose() {
+    if(_volumeWrite!=null || _volumeDrag!=null) rememberVolume();
+    _volumeDrag=null;
     _rotation?.cancel();
     _watchGeometry(null);
     _unbindEpisodes();
@@ -751,31 +763,43 @@ class _Playing extends State<_RoomScreen> {
     super.dispose();
   }
 
+  int _audioIntent=0;
   Future<void> applyVolume() async {
-    final target = session.active;
-    if (target == null) return;
-    try {
-      await target.volume(muted ? 0 : volume);
-    } catch (_) {
-      if (!mounted || session.active != target) return;
-      if (volume > 100) {
-        setState(() => volume = 100);
-        try {
-          await target.volume(100);
-        } catch (_) {}
-        if (mounted) notice(context, '当前音频输出不支持增益，已恢复 100%');
-      }
+    final target=session.active;
+    if(target==null) return;
+    final revision=++_audioIntent;
+    var applied=false;
+    try { applied=await session.adjustAudio(); } catch (_) {}
+    if(!mounted || leaving || revision!=_audioIntent || session.active!=target) return;
+    if(!applied && _reportedTrim!=(_trim,target)) {
+      _reportedTrim=(_trim,target);
+      notice(context,'当前输出未完整应用音量设置');
     }
+  }
+  (int,Decoder)? _reportedTrim;
+
+  void _setFader(double level) {
+    if(!mounted || leaving || locked) return;
+    setState(()=>_changeLevel(level));
+    unawaited(applyVolume());
+  }
+  Future<void> _enterLevel() async {
+    final id=room.id;
+    final value=await enterVolume(context);
+    if(!mounted || leaving || id!=room.id || value==null) return;
+    _setFader(value.toDouble());
+    rememberVolume();
+    _reveal();
   }
 
   Future<int?> enterVolume(BuildContext context) async {
-    var value = volume.round().toString();
+    var value = _effectiveLevel.round().toString();
     final result = await showDialog<int>(
       context: context,
       builder: (ctx) {
         void submit(String text) {
           final v = int.tryParse(text);
-          if (v != null) Navigator.pop(ctx, v.clamp(0, 150));
+          if (v != null) Navigator.pop(ctx, v.clamp(0, 100));
         }
 
         return AlertDialog(
@@ -790,7 +814,7 @@ class _Playing extends State<_RoomScreen> {
               LengthLimitingTextInputFormatter(3),
             ],
             decoration: const InputDecoration(
-              helperText: '0–150，超过 100 可能出现失真',
+              helperText: '0–100，更高响度请调整房间增益',
               suffixText: '%',
             ),
             onFieldSubmitted: submit,
@@ -830,12 +854,12 @@ class _Playing extends State<_RoomScreen> {
     setState(() {
       if (toggle) {
         muted = !muted;
-        if (!muted && volume == 0) volume = 50;
       } else {
-        muted = false;
-        volume = value!.clamp(0,1) * 100;
+        _changeLevel(value!.clamp(0,1) * 100);
       }
     });
+    rememberVolume();
+    _indicateSound();
   }
   Room? _interruptedFrom;
   bool get interruptible => mounted && !locked && !floating && !leaving &&
@@ -854,8 +878,11 @@ class _Playing extends State<_RoomScreen> {
   Future<void> switchTo(Room next,{bool automatic = false,bool interrupting = false}) async {
     if (!mounted || next.id == room.id && room.chatRoom==next.chatRoom &&
         next.timeshift?.start == room.timeshift?.start) return;
+    if(_volumeWrite!=null || _volumeDrag!=null) rememberVolume();
     _unbindEpisodes();
     _watchGeometry(null);
+    _reportedTrim=null;
+    _appliedSound=null;
     _videoW = _videoH = 0;
     _input.reset();
     _chatShare=null;
@@ -872,7 +899,7 @@ class _Playing extends State<_RoomScreen> {
     _flight = GlobalKey<_FlightCanvasState>();
     conversation = _newConversation();
     special = false;
-    volume = savedVolume(next.id);
+    _restoreAudio(next.id);
     controls = true;
     await session.enter(next);
   }
@@ -957,11 +984,8 @@ class _Playing extends State<_RoomScreen> {
   Future<void> _showMetrics() async {
     if(!mounted || leaving || floating || widget.s.televisionLayout) return;
     _hide?.cancel();
-    final box=_cinemaFocus.context?.findRenderObject();
-    final end=box is RenderBox && box.attached && box.hasSize && !full && !systemFull ?
-        box.localToGlobal(Offset(0,box.size.height)).dy:null;
     await _roomSheet<void>(context,_MediaInfo(session),
-        videoEnd:end!=null && end.isFinite?end:null,label:'关闭播放信息');
+        videoEnd:_videoBottom(),label:'关闭播放信息');
     if(mounted && !leaving) { _cinemaFocus.requestFocus(); _reveal(); }
   }
 
@@ -1066,7 +1090,7 @@ class _Playing extends State<_RoomScreen> {
           ),
         );
         if (!mounted || selectedKey == null || session.info != info) return;
-        if (current(selectedKey) && session.stage == Stage.playing) return;
+        if (current(selectedKey) && (session.stage == Stage.playing || session.stage == Stage.paused)) return;
         if (variants.isEmpty) {
           await session.choose(local[selectedKey]!);
         } else {
@@ -1465,8 +1489,8 @@ class _Playing extends State<_RoomScreen> {
                         tooltip: muted ? '取消静音' : '静音',
                         icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
                         onPressed: () {
-                          update(() => muted = !muted);
-                          applyVolume();
+                          _toggleSilence();
+                          redraw((){});
                         },
                       ),
                       title: const Text('播放器音量'),
@@ -1474,27 +1498,32 @@ class _Playing extends State<_RoomScreen> {
                         onPressed: () async {
                           final v = await enterVolume(ctx);
                           if (v == null || !ctx.mounted || !mounted) return;
-                          update(() {
-                            volume = v.toDouble();
-                            muted = false;
-                          });
+                          update(()=>_changeLevel(v.toDouble()));
                           await applyVolume();
                           if (mounted) rememberVolume();
                           if (ctx.mounted) redraw(() {});
                         },
-                        child: Text(volume.round().toString() + '%'),
+                        child: Text(_effectiveLevel.round().toString() + '%'),
                       ),
                     ),
                     Slider(
-                      value: volume,
-                      max: 150,
+                      value: _effectiveLevel,
+                      max: 100,
                       onChangeEnd: (_) => rememberVolume(),
                       onChanged: (v) {
-                        update(() => volume = v);
-                        muted = false;
+                        update(()=>_changeLevel(v));
                         applyVolume().whenComplete(() {
                           if (ctx.mounted) redraw(() {});
                         });
+                      },
+                    ),
+                    ListTile(
+                      leading:const Icon(Icons.equalizer),
+                      title:const Text('本房间音量增益'),
+                      trailing:Text(_decibels(_trim)),
+                      onTap:() async {
+                        await _editTrim();
+                        if(ctx.mounted) redraw((){});
                       },
                     ),
                     SwitchListTile(
@@ -1562,8 +1591,8 @@ class _Playing extends State<_RoomScreen> {
       onAction: menu,
     );
     if (widget.s.desktop==null) return buttons;
-    return LayoutBuilder(builder:(ctx,box)=>box.maxWidth<765?buttons:
-      Row(children:[Expanded(child:buttons),_desktopVolume()]));
+    return LayoutBuilder(builder:(ctx,box)=>box.maxWidth<796?buttons:
+      Row(children:[Expanded(child:buttons),_DesktopFader(this,key:ValueKey(room.id))]));
   }
 
   Widget video(bool cinema) => Focus(
@@ -1888,11 +1917,15 @@ class _Playing extends State<_RoomScreen> {
   );
   final revision = ValueNotifier(0);
   bool special = false;
+  Decoder? _appliedSound;
   void bindChat() {
     if (!mounted || session.stage != Stage.playing) return;
     _watchGeometry(session.active);
     _attachEpisodes();
-    if (muted || volume != 100) applyVolume();
+    if (_appliedSound!=session.active) {
+      _appliedSound=session.active;
+      if (_trim!=0) unawaited(applyVolume());
+    }
     final source = widget.s.chat[room.id.source];
     if (source != null) conversation.attach(room.chatRoom, source);
     if (_restored != room.id) {

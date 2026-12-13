@@ -208,14 +208,9 @@ class _VideoInput {
 extension _RoomHardware on _Playing {
   void _changeGain(double value) {
     if (!mounted || locked || leaving) return;
-    setState((){
-      volume=value.clamp(0.0,150.0).toDouble();
-      muted=volume==0;
-    });
-    unawaited(applyVolume());
-    rememberVolume();
-    _input._tell('音量  '+volume.round().toString()+'%');
-    _reveal();
+    _setFader(value);
+    queueVolume();
+    _indicateSound();
   }
   void _wheel(PointerSignalEvent event) {
     if (event is! PointerScrollEvent || event.scrollDelta.dy==0 || widget.s.desktop==null ||

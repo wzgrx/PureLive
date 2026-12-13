@@ -10,7 +10,7 @@ import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics {
+final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim {
   @override
   Future<VideoMetrics?> metrics() async {
     final current=_texture;
@@ -187,7 +187,7 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
     _texture = id;
     _sessions[id] = this;
     if (direct) _direct.value = id;
-    if (_volume != 100) await volume(_volume);
+    if (_volume!=100 || _trim!=0) await output(_volume,_trim);
     if (_closed) return;
     await _port.invokeMethod<void>('open', {
       'id': id,
@@ -206,14 +206,19 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
   Future<void> pause(bool paused) =>
       _port.invokeMethod<void>('pause', {'id': _texture, 'paused': paused});
   double _volume = 100;
+  int _trim=0;
   @override
   Future<void> volume(double percent) async {
-    _volume = percent;
-    if (_texture != null && !_closed)
-      await _port.invokeMethod<void>('volume', {
-        'id': _texture,
-        'value': percent,
-      });
+    await output(percent,0);
+  }
+  @override
+  Future<bool> output(double percent,int decibels) async {
+    _volume=percent.clamp(0,100).toDouble();
+    _trim=decibels.clamp(-12,12);
+    if (_texture==null || _closed) return !_closed;
+    return await _port.invokeMethod<bool>('volume',{
+      'id':_texture,'value':_volume,'trim':_trim,
+    })??false;
   }
 
   @override

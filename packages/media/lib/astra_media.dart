@@ -12,7 +12,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 part 'cache_reader.dart';
 
-class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics {
+class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim {
   _PacketWindow? _packets;
   @override
   void enableRewind(int mebibytes) {
@@ -276,6 +276,30 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
   @override
   Future<void> volume(double percent) =>
       player.setVolume(percent.clamp(0, 150).toDouble());
+  int _trim=0;
+  @override
+  Future<bool> output(double percent,int decibels) async {
+    if(_closed) return false;
+    final value=decibels.clamp(-12,12);
+    // Mute first. A simultaneous change of trim must never unmute a slot.
+    if(percent==0) await volume(0);
+    var accepted=value==_trim;
+    final native=player.platform;
+    if(!accepted && !_closed && native is NativePlayer) {
+      try {
+        await native.setProperty('volume-gain',value.toString());
+        final actual=double.tryParse(await native.getProperty('volume-gain'));
+        if(actual!=null && actual.isFinite) {
+          _trim=actual.round();
+          accepted=_trim==value;
+        }
+      } catch (_) {
+        // Older libmpv versions may have no volume-gain option.
+      }
+    }
+    if(!_closed && percent>0) await volume(percent);
+    return accepted;
+  }
   Widget display({BoxFit fit = BoxFit.contain}) => standalone
       ? const Center(child:Text('画面正在独立 mpv 窗口播放',textAlign:TextAlign.center,
           style:TextStyle(color:Color(0xffccd6ec),fontSize:16)))

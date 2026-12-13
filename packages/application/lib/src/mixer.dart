@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:astra_contracts/astra_contracts.dart';
 
+import 'room_audio.dart';
 import '../astra_application.dart' show Catalog, Changed, WatchSession;
 
 /// Keep sessions by identity, not by screen coordinates. A view may move
@@ -45,8 +46,7 @@ final class Mixer {
       final id = entry.key;
       final active = _playing[id];
       if (active != null) {
-        final decoder = active.active;
-        if (decoder != null) await _adjust(decoder, _volumes[id] ?? 0);
+        if (active.active != null) await _adjust(active);
       } else {
         final fresh = WatchSession(
           catalog,
@@ -57,6 +57,7 @@ final class Mixer {
           },
           software: software,
           initialVolume: () => _volumes[id] ?? 0,
+          initialTrim: () => RoomAudio(library).trim(entry.value.id),
         );
         _playing[id] = fresh;
         unawaited(fresh.enter(entry.value));
@@ -65,9 +66,9 @@ final class Mixer {
     }
   }
 
-  Future<void> _adjust(Decoder decoder, double volume) async {
+  Future<void> _adjust(WatchSession session) async {
     try {
-      await decoder.volume(volume);
+      await session.adjustAudio();
     } catch (_) {
       // The slot can disappear while a native volume command is queued.
     }

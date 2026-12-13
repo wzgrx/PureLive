@@ -185,25 +185,6 @@ extension _ResponsiveRoom on _Playing {
         ])),
     ]);
   });
-
-  Widget _desktopVolume()=>SizedBox(width:211,child:Row(children:[
-    IconButton(icon:Icon(muted?Icons.volume_off:Icons.volume_up,color:Colors.white),
-      tooltip:muted?'取消静音':'静音',onPressed:(){
-        setState(()=>muted=!muted);
-        unawaited(applyVolume());
-        _armHide();
-      }),
-    Expanded(child:Slider(value:muted?0.0:volume,max:150,activeColor:Colors.white,
-      inactiveColor:Colors.white38,
-      onChangeStart:(_){dragging=true;_hide?.cancel();},
-      onChanged:(v){
-        setState((){volume=v;muted=false;});
-        unawaited(applyVolume());
-      },
-      onChangeEnd:(_){dragging=false;rememberVolume();_armHide();})),
-    SizedBox(width:46,child:FittedBox(fit:BoxFit.scaleDown,
-        child:Text((muted?0:volume.round()).toString()+'%',style:const TextStyle(color:Colors.white,fontSize:13)))),
-  ]));
 }
 
 class _AudienceLine extends StatefulWidget {
