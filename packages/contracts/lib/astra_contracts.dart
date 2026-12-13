@@ -932,6 +932,8 @@ abstract interface class DesktopHost {
   bool get traySupported;
   bool get secondary;
   bool get supportsMenuIcon;
+  bool? get launchAtLogin;
+  void changeLoginLaunch(bool enabled);
   bool setMenuIcon(bool visible);
   Future<void> newWindow({Room? room});
   Future<CloseChoice> Function(bool exiting)? confirm;

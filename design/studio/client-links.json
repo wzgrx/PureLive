@@ -4279,5 +4279,23 @@
         "Future<void> _retire(bool keep)"
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.startup"
+    ],
+    "note": "仅主窗口主动切换，系统状态优先，受支持平台和审批待验",
+    "links": [
+      [
+        "登录启动",
+        "packages/presentation/lib/src/desktop.dart",
+        "class _LoginLaunchRow extends StatefulWidget"
+      ],
+      [
+        "系统回读",
+        "apps/client/lib/desktop_shell.dart",
+        "void changeLoginLaunch(bool enabled)"
+      ]
+    ]
   }
 ]

@@ -164,6 +164,7 @@ class _SettingsContent extends InheritedWidget {
 class _SettingsDetail extends StatelessWidget {
   const _SettingsDetail();
   String _label(Widget row){
+    if (row is _LoginLaunchRow) return '开机自动启动 自启动 登录系统 登录启动 启动项';
     if (row is _HomePagesEditor) return '首页菜单 排序 隐藏 拖动 关注 热门 分区 录制中心';
     final (title,sub)=switch(row) {
       ListTile tile=>(tile.title,tile.subtitle),

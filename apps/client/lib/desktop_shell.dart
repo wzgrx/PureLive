@@ -43,6 +43,56 @@ final class DesktopShell implements DesktopHost {
   @override bool get secondary=>playbackWindow;
   @override bool get supportsMenuIcon=>Platform.isMacOS && !secondary;
 
+  native.LaunchAtLogin? _loginItem;
+  bool _released=false;
+  native.LaunchAtLogin? _login() {
+    if (_released || secondary || !recorder.owner) return null;
+    if (_loginItem!=null) return _loginItem;
+    if (!native.LaunchAtLogin.isSupported()) return null;
+    // The bundle owns the macOS login item. On Windows/Linux the new client
+    // must not take over the previous stable installation's startup entry.
+    return _loginItem=Platform.isMacOS?native.LaunchAtLogin.create():
+        native.LaunchAtLogin.createWithIdAndDisplayName(
+          'com.mystyle.purelive.astra','PureLive Astra');
+  }
+
+  @override
+  bool? get launchAtLogin {
+    try { return _login()?.isEnabled; } catch (_) { return null; }
+  }
+
+  @override
+  void changeLoginLaunch(bool enabled) {
+    // Only a direct user action reaches this path. Never register on app
+    // launch, profile import, or while opening a playback-only window.
+    const unavailable=Failure(Problem.unavailable,'当前系统暂不支持管理登录启动');
+    const failed=Failure(Problem.unavailable,'登录启动状态未确认，请在系统启动项中检查 PureLive Astra');
+    try {
+      final item=_login();
+      if (item==null) throw unavailable;
+      if (item.isEnabled!=enabled) {
+        if (enabled && !Platform.isMacOS &&
+            !item.setProgram(Platform.resolvedExecutable,const <String>[])) throw failed;
+        final accepted=enabled?item.enable():item.disable();
+        if (!accepted || item.isEnabled!=enabled) {
+          if (enabled && Platform.isMacOS) {
+            throw const Failure(Problem.unavailable,'请在系统设置的登录项中允许 PureLive Astra，然后返回查看状态');
+          }
+          throw failed;
+        }
+      }
+      try {
+        store.setPreference('enableStartUp',enabled);
+      } catch (_) {
+        throw const Failure(Problem.unavailable,'系统已更新登录项，本机偏好写入失败');
+      }
+    } on Failure {
+      rethrow;
+    } catch (_) {
+      throw failed;
+    }
+  }
+
   static bool _shareable(RoomId id)=>!const {'file','direct','iptv','shelf'}.contains(id.source) &&
       RegExp(r'^[a-zA-Z0-9_~.:-]{1,128}$').hasMatch(id.value);
 
@@ -560,6 +610,9 @@ final class DesktopShell implements DesktopHost {
   }
 
   void _release() {
+    _released=true;
+    _loginItem?.dispose();
+    _loginItem=null;
     _settle?.cancel();
     _changes?.cancel();
     _tray?.dispose();

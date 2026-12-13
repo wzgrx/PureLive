@@ -61,6 +61,7 @@ extension _DesktopControls on _ClientState {
         if (mounted) setState((){});
       });
     return [
+      if (!desktop.secondary && s.recorder.owner) _LoginLaunchRow(desktop),
       ListTile(leading:const Icon(Icons.close),title:const Text('关闭窗口时'),
         subtitle:Text(choices[index]),trailing:const Icon(Icons.chevron_right),onTap:() async {
           final selected=await _systemChoice(ctx,false,'关闭窗口时',choices);
@@ -250,4 +251,46 @@ Future<void> _externalPlayer(BuildContext context,Services services,WatchSession
   } catch(e) {
     if(context.mounted) notice(context,e is Failure?e.description:'外部播放器启动失败');
   }
+}
+
+class _LoginLaunchRow extends StatefulWidget {
+  const _LoginLaunchRow(this.desktop);
+  final DesktopHost desktop;
+  @override
+  State<_LoginLaunchRow> createState()=>_LoginLaunchState();
+}
+
+class _LoginLaunchState extends State<_LoginLaunchRow> {
+  late final AppLifecycleListener _lifecycle;
+  bool? _enabled;
+  @override
+  void initState() {
+    super.initState();
+    _enabled=widget.desktop.launchAtLogin;
+    _lifecycle=AppLifecycleListener(onResume:_read);
+  }
+  void _read() {
+    if (!mounted) return;
+    setState(()=>_enabled=widget.desktop.launchAtLogin);
+  }
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+  void _apply(bool value) {
+    try {
+      widget.desktop.changeLoginLaunch(value);
+    } on Failure catch (e) {
+      notice(context,e.description);
+    } finally {
+      _read();
+    }
+  }
+  @override
+  Widget build(BuildContext context)=>SwitchListTile(
+    title:const Text('开机自动启动'),
+    subtitle:Text(_enabled==null?'当前系统暂不支持管理登录启动':'登录系统后打开 PureLive Astra，仅对此设备生效'),
+    secondary:const Icon(Icons.power_settings_new),
+    value:_enabled==true,onChanged:_enabled==null?null:_apply);
 }
