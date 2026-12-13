@@ -183,6 +183,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var recorder: MethodChannel? = null
     private var host: MethodChannel? = null
     private var intake: MethodChannel? = null
     private var ready = false
@@ -194,6 +195,7 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        RecordingService.incoming(intent)
         if (alertReady) LiveNotices.consume(this,intent)?.let { alerts?.invokeMethod("open",it) }
         if (ready) sharedText(intent)?.let {
             intent.removeExtra(Intent.EXTRA_TEXT)
@@ -221,6 +223,8 @@ class MainActivity : FlutterActivity() {
         alertReady = false
         alerts?.setMethodCallHandler(null)
         alerts = null
+        RecordingService.detach(recorder)
+        recorder = null
         host?.setMethodCallHandler(null)
         host = null
         writing?.second?.error("closed", "Export disconnected", null)
@@ -247,6 +251,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        recorder = RecordingService.bind(this,engine.dartExecutor.binaryMessenger) { intent }
         alerts=MethodChannel(engine.dartExecutor.binaryMessenger,"astra/alerts").also { channel ->
             channel.setMethodCallHandler { call,result ->
                 try {

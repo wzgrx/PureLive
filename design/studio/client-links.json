@@ -2639,5 +2639,31 @@
         "Future<void> budget()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Recorder",
+      "route.RecordSettings",
+      "ui.record.badge",
+      "ui.record.panel"
+    ],
+    "note": "安卓录制期间保留通知栏入口，系统禁止时提示可见性。点击通知打开中心，点停止时保存当前内容。待 Android 时限、冷启动和多任务验证。",
+    "links": [
+      [
+        "录制状态通知",
+        "apps/client/lib/android_recording.dart",
+        "class _AndroidRecording with"
+      ],
+      [
+        "通知进入录制中心",
+        "packages/presentation/lib/astra_presentation.dart",
+        "Future<void> _recordingCenter()"
+      ],
+      [
+        "停止和收尾",
+        "packages/application/lib/src/recorder.dart",
+        "void stopAll()"
+      ]
+    ]
   }
 ]

@@ -35,7 +35,20 @@ final class Recorder {
   final Catalog catalog;
   final Library library;
   late final RecordingPolicy policy=RecordingPolicy(library);
-  String? storageWarning;
+  String? storageWarning,backgroundWarning;
+  void reportBackground(String? message) {
+    if(backgroundWarning==message || _disposed) return;
+    backgroundWarning=message;
+    _changed();
+  }
+  void stopAll() {
+    if(_disposed || _draining) return;
+    for(final task in tasks.toList()) {
+      if(task.running || task.queued || task.nextCheck!=null) stop(task,notify:false);
+    }
+    _save();
+    _wake();
+  }
   final ArchivePort archive;
   void Function(Room)? observed;
   final Map<String, LiveChat> chat;
@@ -57,6 +70,18 @@ final class Recorder {
   bool get cleanupAllowed=>policy.enabled('enableCacheLimit') &&
       library.preference('recordCleanupConsent')==storage?.folderPath;
 
+  void Function()? holdPlayback(Room room) {
+    if(room.id.source!='direct' || room.link?.scheme!='file' || !room.id.value.startsWith('clip-')) return null;
+    final key=room.id.value.substring(5);
+    _held.update(key,(n)=>n+1,ifAbsent:()=>1);
+    var closed=false;
+    return () {
+      if(closed) return;
+      closed=true;
+      final count=(_held[key]??1)-1;
+      if(count>0) {_held[key]=count;} else {_held.remove(key);}
+    };
+  }
   Future<T> hold<T>(CapturedFile file,Future<T> Function() action) async {
     _held.update(file.id,(n)=>n+1,ifAbsent:()=>1);
     try {return await action();}
@@ -594,7 +619,7 @@ final class Recorder {
     }
   }
 
-  void stop(RecordTask t) {
+  void stop(RecordTask t,{bool notify=true}) {
     if(_tasks[t.room.id]!=t || t.phase==RecordPhase.stopping) return;
     _drop(t);
     t.suspended=t.automatic && !_draining;
@@ -608,8 +633,10 @@ final class Recorder {
       t.phase=RecordPhase.stopping;
       t._handle?.stop();
     }
-    _save();
-    _wake();
+    if(notify) {
+      _save();
+      _wake();
+    }
   }
 
   void forget(RecordTask task) {

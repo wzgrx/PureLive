@@ -84,6 +84,8 @@ class Services {
     required this.guide,
     required this.player,
     required this.recorder,
+    this.recordingVisits,
+    this.recordingPermission,
     required this.exportFile,
     required this.exportJournal,
     required this.saveInteractions,
@@ -128,6 +130,8 @@ class Services {
   final PlaybackWindow window;
   final Stream<String> incoming;
   final Recorder recorder;
+  final Stream<void>? recordingVisits;
+  final Future<bool> Function()? recordingPermission;
   final Future<String?> Function(Uri) exportFile;
   final Future<bool> Function() exportJournal;
   final Future<bool> Function(String) saveInteractions;
@@ -429,6 +433,32 @@ class _ClientState extends State<PureClient> {
   }
 
   StreamSubscription<String>? _openAlert;
+  StreamSubscription<void>? _openRecordings;
+  bool _showingRecords=false;
+  Future<void> _recordingCenter() async {
+    final nav=navigator.currentState;
+    if(!mounted || nav==null || _showingRecords) return;
+    if(!nav.canPop() && !pushing) { select(3);return; }
+    _showingRecords=true;
+    try {
+      final selected=await nav.push<Room>(MaterialPageRoute<Room>(builder:(ctx)=>Scaffold(
+          appBar:AppBar(title:const Text('录制中心'),actions:[
+            IconButton(tooltip:'录制设置',onPressed:()=>_recordSettings(ctx,s),icon:const Icon(Icons.settings)),
+          ]),body:SafeArea(child:_Records(s,(room) async {
+            if(ctx.mounted) Navigator.pop(ctx,room);
+          },()=>Navigator.pop(ctx))))));
+      if(!mounted || selected==null) return;
+      final view=playback.currentState;
+      if(view!=null && !view.leaving && !view.locked && !view.floating &&
+          ModalRoute.of(view.context)?.isCurrent==true) {
+        await view.switchTo(selected);
+      } else if(!pushing) {
+        await open(selected);
+      } else if(nav.overlay?.context case final context?) {
+        notice(context,'请先关闭当前播放器面板，再打开录制');
+      }
+    } finally {_showingRecords=false;}
+  }
   Future<void> _configureAlerts() async {
     try { await s.alerts?.sync(); } catch (_) { /* The setting page reports delivery status. */ }
   }
@@ -497,6 +527,7 @@ class _ClientState extends State<PureClient> {
       if (!mounted) return;
       widget.onPresented?.call(false);
       _openAlert=s.alerts?.opened.listen(_notification);
+      _openRecordings=s.recordingVisits?.listen((_)=>unawaited(_recordingCenter()));
       shared = s.incoming.listen((text) => checkInput(incoming: text));
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         if (widget.initial == null) {
@@ -742,6 +773,7 @@ class _ClientState extends State<PureClient> {
     _return?.cancel();
     shared?.cancel();
     unawaited(_openAlert?.cancel());
+    unawaited(_openRecordings?.cancel());
     work.dispose();
     s.desktop?.confirm=null;
     s.desktop?.records=null;

@@ -11,6 +11,7 @@ class _RoomScreen extends StatefulWidget {
 }
 
 class _Playing extends State<_RoomScreen> {
+  VoidCallback? _playingFile;
   Decoder? _observedPlayer;
   void Function()? _detachSize;
   int _videoW = 0, _videoH = 0;
@@ -739,6 +740,7 @@ class _Playing extends State<_RoomScreen> {
     _sleepLifecycle = AppLifecycleListener(onResume:() {
       if (_deadline != null) _tickSleep();
     });
+    _playingFile=widget.s.recorder.holdPlayback(widget.initial);
     session.enter(widget.initial);
   }
 
@@ -762,7 +764,9 @@ class _Playing extends State<_RoomScreen> {
     FocusManager.instance.removeListener(_armHide);
     _hide?.cancel();
     _cinemaFocus.dispose();
-    unawaited(session.dispose());
+    final release=_playingFile;
+    _playingFile=null;
+    unawaited(session.dispose().whenComplete(() {release?.call();}));
     conversation.close();
     revision.dispose();
     input.close();
@@ -907,7 +911,9 @@ class _Playing extends State<_RoomScreen> {
     special = false;
     _restoreAudio(next.id);
     controls = true;
-    await session.enter(next);
+    final previousFile=_playingFile;
+    _playingFile=widget.s.recorder.holdPlayback(next);
+    try { await session.enter(next); } finally { previousFile?.call(); }
   }
 
   Room? liveParent;

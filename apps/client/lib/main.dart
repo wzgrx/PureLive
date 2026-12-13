@@ -51,6 +51,7 @@ part 'appearance_host.dart';
 part 'background_store.dart';
 part 'local_inbox.dart';
 part 'live_alerts.dart';
+part 'android_recording.dart';
 part 'cloud.dart';
 part 'account_pages.dart';
 part 'official_login.dart';
@@ -146,6 +147,7 @@ Future<void> main(List<String> args) async {
     final alerts=Platform.isAndroid ? _AndroidAlerts(store) : null;
     final recorder = Recorder(catalog, store, archive, chats);
     recorder.observed=(r)=>alerts?.observed(r,quiet:false);
+    final notification=Platform.isAndroid?_AndroidRecording(recorder):null;
     recorder.restore();
     final shares = StreamController<String>();
     if (Platform.isAndroid) {
@@ -237,6 +239,11 @@ Future<void> main(List<String> args) async {
       catalog: catalog,
       chat: chats,
       recorder: recorder,
+      recordingVisits:notification?.visits,
+      recordingPermission:notification==null || alerts==null?null:() async {
+        await alerts.permission(request:true);
+        return notification.notifications();
+      },
       exportFile: host.exportFile,
       library: store,
       guide: host.guide,

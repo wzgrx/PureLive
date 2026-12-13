@@ -1,0 +1,190 @@
+package com.mystyle.purelive.astra
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodChannel
+
+/** The Dart engine owns the writers. No sticky restart, boot start or account access. */
+class RecordingService : Service() {
+    private data class State(val count: Int, val since: Long, val stopping: Boolean)
+
+    companion object {
+        private const val GROUP = "astra-archive-v1"
+        private const val ID = 630036
+        private const val OPEN = "com.mystyle.purelive.astra.ARCHIVE"
+        private const val STOP = "com.mystyle.purelive.astra.END_CAPTURE"
+        private var bridge: MethodChannel? = null
+        private var attached = false
+        private var instance: RecordingService? = null
+        private var starting = false
+        private var desired: State? = null
+
+        private fun takeOpen(intent: Intent?): Boolean {
+            if (intent == null || intent.action != OPEN) return false
+            intent.action = null
+            return true
+        }
+
+        fun incoming(intent: Intent) {
+            if (attached && takeOpen(intent)) bridge?.invokeMethod("open", null)
+        }
+
+        fun bind(context: Context, messenger: BinaryMessenger, initial: () -> Intent?): MethodChannel {
+            val app = context.applicationContext
+            val port = MethodChannel(messenger, "astra/recorder")
+            bridge = port
+            attached = false
+            port.setMethodCallHandler { call, result ->
+                if (bridge !== port) {
+                    result.error("detached", "Recorder detached", null)
+                    return@setMethodCallHandler
+                }
+                when (call.method) {
+                    "ready" -> {
+                        attached = true
+                        result.success(takeOpen(initial()))
+                    }
+                    "notifications" -> {
+                        val channel = Build.VERSION.SDK_INT < 26 ||
+                            app.getSystemService(NotificationManager::class.java)
+                                .getNotificationChannel(GROUP)?.importance != NotificationManager.IMPORTANCE_NONE
+                        result.success(channel && NotificationManagerCompat.from(app).areNotificationsEnabled())
+                    }
+                    "state" -> {
+                        val count = (call.argument<Number>("count")?.toInt() ?: 0).coerceIn(0, 10)
+                        val since = call.argument<Number>("since")?.toLong() ?: System.currentTimeMillis()
+                        val next = if (count == 0) null else State(count, since, call.argument<Boolean>("saving") == true)
+                        desired = next
+                        val service = instance
+                        try {
+                            if (next == null) {
+                                service?.end()
+                            } else if (service != null) {
+                                service.publish(next)
+                            } else if (!starting) {
+                                starting = true
+                                checkNotNull(ContextCompat.startForegroundService(app, Intent(app, RecordingService::class.java)))
+                            }
+                            result.success(true)
+                        } catch (_: RuntimeException) {
+                            starting = false
+                            desired = null
+                            service?.end()
+                            result.success(false)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+            return port
+        }
+
+        fun detach(port: MethodChannel?) {
+            port?.setMethodCallHandler(null)
+            if (bridge !== port) return
+            attached = false
+            bridge = null
+            desired = null
+            instance?.end()
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun notification(value: State): Notification {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel(GROUP, "录制状态", NotificationManager.IMPORTANCE_LOW))
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val open = PendingIntent.getActivity(this, ID, Intent(this, MainActivity::class.java)
+            .setAction(OPEN).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), flags)
+        val stop = PendingIntent.getService(this, ID + 1, Intent(this, RecordingService::class.java).setAction(STOP), flags)
+        val builder = NotificationCompat.Builder(this, GROUP)
+            .setSmallIcon(R.drawable.astra_recording)
+            .setContentTitle(if (value.stopping) "正在保存录制" else "正在录制 " + value.count + " 个直播间")
+            .setContentText("轻触查看录制中心")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setWhen(value.since)
+            .setUsesChronometer(!value.stopping)
+            .addAction(0, "录制中心", open)
+        if (!value.stopping) builder.addAction(0, "停止全部录制", stop)
+        return builder.build()
+    }
+
+    private fun publish(value: State) {
+        val notification = notification(value)
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(ID, notification)
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        starting = false
+        val state = desired
+        if (intent?.action == STOP) {
+            if (state != null && !state.stopping) bridge?.invokeMethod("stop", null)
+            if (state == null) stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        try {
+            // A stop may race the system delivering startForegroundService.
+            publish(state ?: State(0, System.currentTimeMillis(), true))
+            instance = this
+            if (state == null || bridge == null) end() else bridge?.invokeMethod("running", null)
+        } catch (_: RuntimeException) {
+            desired = null
+            bridge?.invokeMethod("unavailable", null)
+            end()
+        }
+        return START_NOT_STICKY
+    }
+
+    @Suppress("DEPRECATION")
+    private fun end() {
+        if (instance === this) instance = null
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
+        else stopForeground(true)
+        stopSelf()
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        desired = null
+        bridge?.invokeMethod("timeout", null)
+        end()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        bridge?.invokeMethod("removed", null)
+        desired = null
+        end()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        if (instance === this) {
+            instance = null
+            if (desired != null) bridge?.invokeMethod("unavailable", null)
+            desired = null
+        }
+        super.onDestroy()
+    }
+}

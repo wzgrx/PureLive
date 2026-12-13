@@ -253,6 +253,11 @@ Widget _recordOptions(Services s) {
             options('最大重试次数','max_retry_count',[for(int i=1;i<=20;i++) i],' 次'),
             options('重试等待时间','retry_delay',[5,10,15,20,30,45,60,90,120],' 秒'),
           ],
+          if(s.recordingPermission!=null)
+            _systemLine(tv,'录制通知权限',() async {
+              final ok=await s.recordingPermission!();
+              if(context.mounted) notice(context,ok?'已允许通知':'请在系统中检查通知和录制通道权限');
+            },value:'通知栏可停止全部录制'),
           section('开播自动录制'),
           toggle('开启开播检测','enable_polling'),
           if(schedule)
@@ -478,7 +483,7 @@ class _RecordsState extends State<_Records> {
   Future<void> _fileAction(String command, CapturedFile item) async {
     try {
       if (command == 'play') {
-        await jobs.hold(item,()=>widget.open(jobs.archive.open(item)));
+        await widget.open(jobs.archive.open(item));
       }
       if (command == 'convert') {
         final message = await jobs.convert(item);
@@ -604,6 +609,9 @@ class _RecordsState extends State<_Records> {
                   onSelected: (_) => setState(() => saved = pair.$1),
                 ),
             ]),
+            if(jobs.backgroundWarning case final warning?)
+              Text(warning,maxLines:2,overflow:TextOverflow.ellipsis,
+                style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
             if(jobs.storageWarning case final alert?)
               Text(alert,style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
             if(!saved && !jobs.policy.polling && cards.any((t)=>t.automatic))
