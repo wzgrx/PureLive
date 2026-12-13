@@ -139,7 +139,10 @@ class TwitchChat implements LiveChat {
               emotes:_ircPictures(body,tags['emotes']),
               senderId:tags['user-id'] ?? '', amount:bits, id:tags['id'] ?? '', color:color ?? 0xffffff);
           } else if (event == 'USERNOTICE' && (tags['system-msg'] ?? '').isNotEmpty) {
-            yield ChatEvent(ChatKind.system,tags['system-msg']!,id:tags['id'] ?? '');
+            final subscription=const {'sub','resub','subgift','anonsubgift','submysterygift',
+              'giftpaidupgrade','anongiftpaidupgrade','primepaidupgrade'}.contains(tags['msg-id']);
+            yield ChatEvent(ChatKind.system,tags['system-msg']!,id:tags['id'] ?? '',
+              author:subscription ? author : '',senderId:tags['user-id']??'',membership:subscription);
           }
         }
       },

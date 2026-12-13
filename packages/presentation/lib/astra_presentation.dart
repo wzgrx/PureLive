@@ -963,6 +963,11 @@ class _ClientState extends State<PureClient> {
       ],
       _SettingsArea.chat:[
         _fontButton(ctx,true),
+        ListTile(leading:const Icon(Icons.tune),title:const Text('弹幕样式模板'),
+          subtitle:const Text('精简、舒适、密集或我的模板'),
+          onTap:() async {
+            if (await _chooseLook(ctx,s) && mounted) setState((){});
+          }),
         SwitchListTile(secondary:const Icon(Icons.forum_outlined),title:const Text('YouTube 显示全部聊天'),
           subtitle:const Text('下次连接时优先使用全部聊天，未提供时使用平台默认视图'),
           value:store.preference('youtubeShowAllChat')==true,

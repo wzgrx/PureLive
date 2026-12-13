@@ -3227,5 +3227,64 @@
         "class _RoomNotices extends StatelessWidget"
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.danmaku_membership_cards",
+      "ui.chat.super",
+      "ui.chat.nickname",
+      "detail.superUnread"
+    ],
+    "note": "会员卡片保存在当前房间，关闭移除，留言历史总量上限 500。哔哩哔哩昵称使用本条消息的显示字段，待实播。",
+    "links": [
+      [
+        "弹幕显示名",
+        "packages/providers/lib/chat.dart",
+        "Iterable<String> names()"
+      ],
+      [
+        "会员卡片",
+        "packages/application/lib/src/conversation.dart",
+        "void setMembership(bool enabled)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.settings.templates",
+      "setting.danmaku_speed",
+      "setting.danmaku_font_size",
+      "setting.danmaku_stroke",
+      "setting.danmaku_paused"
+    ],
+    "note": "预设、当前样式与已存模板应用到单房间及多画面，电视字号速度单独保存。控件与迁移待验。",
+    "links": [
+      [
+        "样式字段",
+        "packages/contracts/lib/src/danmaku_look.dart",
+        "final class DanmakuLook"
+      ],
+      [
+        "应用模板",
+        "packages/presentation/lib/src/flight.dart",
+        "Future<bool> _chooseLook(BuildContext context,Services s)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.replay.seek",
+      "ui.replay.speed",
+      "ui.replay.speed-panel",
+      "ui.replay.controls"
+    ],
+    "note": "回放定位、预览与倍速使用当前播放器的请求标识，倍速不支持时仍读取历史进度。切分集和暂停时选择倍速待验。",
+    "links": [
+      [
+        "回放异步状态",
+        "packages/presentation/lib/src/timeline.dart",
+        "void _retireRequests()"
+      ]
+    ]
   }
 ]

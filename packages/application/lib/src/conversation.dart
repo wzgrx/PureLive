@@ -159,6 +159,29 @@ class ChatSession {
 
   final highlights = <String, ChatEvent>{};
   final readHighlights = <String>{};
+  bool get includeMembership => policy.store?.preference('superChatIncludesMembership')!=false;
+
+  void setMembership(bool enabled) {
+    policy.setting('superChatIncludesMembership',enabled);
+    if (!enabled) {
+      highlights.removeWhere((key,message) {
+        if (!message.membership) return false;
+        readHighlights.remove(key);
+        return true;
+      });
+    }
+    refresh();
+  }
+
+  void _keepCard(ChatEvent event) {
+    final key = event.id.isEmpty ? 'private-no-id-'+(++_anonymous).toString() : event.id;
+    highlights.putIfAbsent(key,()=>event);
+    while (highlights.length>500) {
+      final oldest=highlights.keys.first;
+      readHighlights.remove(oldest);
+      highlights.remove(oldest);
+    }
+  }
   RoomId? _retained;
   final _buffer = ListQueue<ChatEvent>();
   ChatStatus state = ChatStatus.idle;
@@ -279,14 +302,13 @@ class ChatSession {
                 case ChatKind.highlight:
                   if (e.id.isNotEmpty && highlights.containsKey(e.id)) return;
                   if (e.text.trim().isEmpty) return;
-                  final key = e.id.isEmpty ? 'private-no-id-' + (++_anonymous).toString() : e.id;
-                  highlights[key] = e;
+                  _keepCard(e);
                   break;
                 default:
                   break;
               }
               if (e.text.isEmpty) return;
-              if (e.id.isNotEmpty && (e.kind == ChatKind.gift || e.kind == ChatKind.text)) {
+              if (e.id.isNotEmpty && (e.kind == ChatKind.gift || e.kind == ChatKind.text || e.membership)) {
                 if (!_seen.add((e.kind,e.id))) return;
                 if (_seen.length > capacity * 4) _seen.remove(_seen.first);
               }
@@ -296,6 +318,7 @@ class ChatSession {
                 _drain ??= Timer(const Duration(milliseconds: 125),_flush);
                 return;
               }
+              if (e.membership && includeMembership) _keepCard(e);
               final gift = e.gift;
               if (gift != null && gift.combo.isNotEmpty) {
                 final key = gift.combo;

@@ -38,15 +38,35 @@ class _TimelineControlsState extends State<_TimelineControls> {
   bool _fetching = false;
   int? _hover;
   bool _ended = false;
+  int _media=0, _rateRequest=0;
+  DateTime? _nextPreview;
+  void _retireRequests() {
+    _media++;
+    _rateRequest++;
+    serial++;
+    busy=false;
+    writing=false;
+    _fetching=false;
+    _nextPreview=null;
+    planned=_destination=null;
+  }
   Future<void> _preview() async {
     final load = widget.frames, owner = widget.decoder;
-    if (_fetching || _frames != null || load == null) return;
+    if (_fetching || _frames!=null || load==null || _nextPreview?.isAfter(DateTime.now())==true) return;
+    final media=_media;
     _fetching = true;
     try {
       final frames = await load();
-      if (mounted && widget.decoder == owner && load == widget.frames) setState(() => _frames = frames);
+      if (mounted && media==_media && widget.decoder==owner && load==widget.frames) {
+        setState(()=>_frames=frames);
+      }
     } catch (_) {
       // A missing optional preview must never interfere with playback.
+    } finally {
+      if (mounted && media==_media) {
+        _fetching=false;
+        if (_frames==null) _nextPreview=DateTime.now().add(const Duration(seconds:15));
+      }
     }
   }
 
@@ -60,7 +80,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
   }
   void completed() {
     _ended = true;
-    planned = _destination = null;
+    _retireRequests();
     widget.library.setPreference(saved,0);
   }
 
@@ -87,7 +107,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
       if (duration > 0 && !_ended && restored) {
         old.library.setPreference('resume.' + old.id.key,duration-now < 8000 ? 0 : now);
       }
-      serial++;
+      _retireRequests();
       _ended = false;
       _frames = null;
       _fetching = false;
@@ -108,7 +128,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
     timer?.cancel();
     _primary.dispose();
     _parts.dispose();
-    serial++;
+    _retireRequests();
     if (duration > 0) persist();
     super.dispose();
   }
@@ -122,7 +142,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
   Future<void> read() async {
     if (!mounted || busy || writing || target != null || _ended) return;
     busy = true;
-    final n = serial;
+    final n = serial,media=_media;
     try {
       final position = await widget.decoder.readPosition();
       if (!mounted || serial != n || target != null || writing) return;
@@ -132,7 +152,15 @@ class _TimelineControlsState extends State<_TimelineControls> {
       now = position.position.inMilliseconds.clamp(0, end);
       if (!restored) {
         restored = true;
-        if (speed != 1) await widget.decoder.rate(speed);
+        if (speed != 1) {
+          final ticket=_rateRequest;
+          try {
+            await widget.decoder.rate(speed);
+          } catch (_) {
+            // A rate unsupported by this output must not discard the saved position.
+            if (mounted && media==_media && ticket==_rateRequest) speed=1;
+          }
+        }
         if (!mounted || serial != n) return;
         final prev = widget.library.preference(saved);
         if (prev is int && prev > 3500 && prev < duration - 8000) {
@@ -145,7 +173,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
     } catch (_) {
       /* A replaced decoder may reply after disposal. */
     } finally {
-      busy = false;
+      if (media==_media) busy=false;
     }
   }
 
@@ -171,8 +199,10 @@ class _TimelineControlsState extends State<_TimelineControls> {
     } catch (_) {
       if (mounted && n == serial) notice(context, '当前文件暂时无法定位');
     } finally {
-      _destination = null;
-      writing = false;
+      if (n==serial) {
+        _destination=null;
+        writing=false;
+      }
     }
   }
 
@@ -203,6 +233,8 @@ class _TimelineControlsState extends State<_TimelineControls> {
   }
 
   Future<void> rates() async {
+    final ticket=++_rateRequest;
+    final owner=widget.decoder;
     widget.onDrag(true);
     var picked = speed;
     final result = await showModalBottomSheet<double>(
@@ -294,14 +326,19 @@ class _TimelineControlsState extends State<_TimelineControls> {
     );
     if (!mounted) return;
     widget.onDrag(false);
-    if (result == null) return;
+    if (result==null || ticket!=_rateRequest) return;
     try {
-      await widget.decoder.rate(result);
-      if (!mounted) return;
-      widget.library.setPreference('replayRate', result);
-      setState(() => speed = result);
+      await owner.rate(result);
     } catch (_) {
-      if (mounted) notice(context, '当前解码器不支持该倍速');
+      if (mounted && ticket==_rateRequest) notice(context,'当前解码器不支持该倍速');
+      return;
+    }
+    if (!mounted || ticket!=_rateRequest) return;
+    setState(()=>speed=result);
+    try {
+      widget.library.setPreference('replayRate',result);
+    } catch (_) {
+      notice(context,'倍速已生效，但未能保存');
     }
   }
 

@@ -349,7 +349,7 @@ class _PaintFlights extends CustomPainter {
 }
 
 class _OverlayMetrics extends StatefulWidget {
-  const _OverlayMetrics(this.library,this.commit);
+  const _OverlayMetrics(this.library,this.commit,{super.key});
   final Library library;
   final void Function(String,Object) commit;
   @override
@@ -387,4 +387,42 @@ class _OverlayMetricsState extends State<_OverlayMetrics> {
         onChanged:(v) => set('danmakuAutoFps',v)),
       if (read('danmakuAutoFps') == false) bar('danmakuFps','弹幕帧率上限',14,unit:' fps'),
     ]);
+}
+
+Future<bool> _chooseLook(BuildContext context,Services s) async {
+  final db=s.library,tv=s.televisionLayout;
+  final current=DanmakuLook.capture(db,tv:tv);
+  final saved=db.preference(DanmakuLook.saved);
+  final custom=current.restore(saved);
+  final presets=DanmakuLook.presets;
+  final labels=[
+    for(final entry in presets.entries)
+      entry.key+' · '+(entry.value.$1*100).round().toString()+'% 区域 · '+entry.value.$3.toString()+' 号字',
+    '保存当前样式为我的模板',
+    if (custom!=null) '应用我的模板',
+  ];
+  final picked=await _systemChoice(context,tv,'弹幕样式模板',labels,
+      info:custom==null && saved is String && saved.isNotEmpty ?
+        '已保存的模板格式有误，当前样式已保留。可以重新保存。':
+        '预设使用自动帧率，保留纯文字选择和手动帧率。我的模板会保存这些选项。');
+  if (picked==null || !context.mounted) return false;
+  try {
+    if (picked==presets.length) {
+      if (saved is String && saved.isNotEmpty) {
+        final choice=await _systemChoice(context,tv,'覆盖我的模板？',['取消','覆盖']);
+        if (!context.mounted || choice!=1) return false;
+      }
+      current.save(db);
+      notice(context,'已保存当前弹幕样式');
+      return false;
+    }
+    final look=picked<presets.length ? current.preset(presets.keys.elementAt(picked)) : custom;
+    if (look==null) return false;
+    look.apply(db,tv:tv);
+    notice(context,'已应用弹幕样式');
+    return true;
+  } catch (_) {
+    if (context.mounted) notice(context,'弹幕样式保存失败');
+    return false;
+  }
 }

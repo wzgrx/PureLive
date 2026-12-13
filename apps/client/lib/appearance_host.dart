@@ -18,7 +18,12 @@ class _FontShelf implements LocalFonts {
     return value is String && _labels.containsKey(value)?value:null;
   }
 
-  String? active(bool overlay)=>_registered[selected(overlay)];
+  String? active(bool overlay) {
+    final type=host.store.preference(overlay?'danmakuFontFamilyName':'fontFamilyName');
+    if (type=='Default') return null;
+    // Existing local fonts are selected by content key, never by an imported path.
+    return _registered[selected(overlay)];
+  }
 
   Future<void> restore() async {
     try {

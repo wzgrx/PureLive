@@ -202,7 +202,7 @@ class BiliChat implements LiveChat {
     String str(Object? v) => v is String || v is num ? v.toString() : '';
     String nickname(Object? value) {
       if (value is! Json) return '';
-      return str(value['uname'] ?? value['name']);
+      return _firstLabel([value['uname'],value['name'],value['username']]);
     }
 
     final data = message['data'];
@@ -212,12 +212,23 @@ class BiliChat implements LiveChat {
       final meta = _map(_looseJson(part(style,15)));
       final people = [meta['user'],meta,message['uinfo'],_map(data)['uinfo']];
       final medal = _medal(people,older:part(info,3));
-      final names = [
-        for (final raw in people)
-          nickname(_map(raw)['base']).trim(),
-        str(part(part(info,2),1)).trim(),
-      ].where((name) => name.isNotEmpty);
-      final user = names.where((n) => !n.contains('**')).firstOrNull ?? names.firstOrNull ?? '';
+      // Only consider the author fields delivered with this particular event.
+      Iterable<String> names() sync* {
+        for (final raw in people) {
+          final record=_map(_looseJson(raw));
+          final user=_map(record['user']);
+          for (final root in [user,record]) {
+            final base=_map(root['base']);
+            yield nickname(base);
+            yield nickname(base['origin_info']);
+          }
+        }
+        yield str(part(part(info,2),1)).trim();
+      }
+      final candidates=names().where((name)=>name.isNotEmpty && name.length<=256);
+      final mask=RegExp(r'[*＊•]{2,}');
+      final user = candidates.firstWhere((name)=>!mask.hasMatch(name),
+          orElse:()=>candidates.firstOrNull??'');
       final text = str(part(info, 1));
       if (text.isEmpty) return;
       yield ChatEvent(
@@ -250,6 +261,21 @@ class BiliChat implements LiveChat {
         for (final v in data['ids'] as List) {
           yield ChatEvent(ChatKind.deletion, '', id: str(v));
         }
+      }
+      if (cmd=='GUARD_BUY') {
+        final title=_firstLabel([data['gift_name'],switch(_number(data['guard_level'])) {
+          1=>'总督',2=>'提督',3=>'舰长',_=>'',
+        }]);
+        if (title.isEmpty || title.length>128) return;
+        final months=_number(data['num']).clamp(1,100000);
+        final unit=_number(data['price']);
+        final user=_str(data['uid']),when=_str(data['start_time']);
+        final event=_firstLabel([data['order_id'],data['id'],
+          if (user.isNotEmpty && when.isNotEmpty) [user,when,title,months].join(':')]);
+        yield ChatEvent(ChatKind.gift,'开通 '+title+' × '+months.toString()+' 个月',
+          membership:true,author:nickname(data),senderId:user,
+          id:event.isEmpty?'':'guard:'+event,
+          gift:GiftDetail(count:months,currency:'金瓜子',unitPrice:unit>0?unit:null));
       }
       if (cmd == 'SEND_GIFT' || cmd == 'SEND_GIFT_V2') {
         final gift = str(data['giftName'] ?? data['gift_name']);

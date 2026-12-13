@@ -718,13 +718,24 @@ class _Playing extends State<_RoomScreen> {
   }
   double volume = 100;
   bool muted = false;
-  late double font = (widget.s.library.preference('overlaySize') as num? ?? 16)
-      .toDouble()
-      .clamp(10, 60);
-  late double speed =
-      (widget.s.library.preference('overlaySpeed') as num? ?? 95)
-          .toDouble()
-          .clamp(20, 400);
+  int _lookRevision=0;
+  late double font=DanmakuLook.readMetric(widget.s.library,'danmakuFontSize');
+  late double speed=DanmakuLook.readMetric(widget.s.library,'danmakuSpeed');
+
+  void _readLook() {
+    final db=widget.s.library;
+    _lookRevision++;
+    _area=DanmakuLook.readMetric(db,'danmakuArea');
+    _opacity=DanmakuLook.readMetric(db,'danmakuOpacity');
+    _plainChat=db.preference('noEmojiMode')==true;
+    _stroke=db.preference('enableDanmakuStroke')!=false;
+    font=DanmakuLook.readMetric(db,'danmakuFontSize');
+    speed=DanmakuLook.readMetric(db,'danmakuSpeed');
+    if (widget.s.televisionLayout) {
+      font=(double.tryParse(db.preference('tvFont').toString())??20.0).clamp(10,60).toDouble();
+      speed=(double.tryParse(db.preference('tvSpeed').toString())??95.0).clamp(20,400).toDouble();
+    }
+  }
   BoxFit fit = BoxFit.contain;
   bool mirror = false;
   @override
@@ -732,18 +743,7 @@ class _Playing extends State<_RoomScreen> {
     super.initState();
     mirror = widget.s.library.preference('mirror') == true;
     fit=_savedFit(widget.s.library);
-    if (widget.s.televisionLayout) {
-      font =
-          double.tryParse(
-            widget.s.library.preference('tvFont')?.toString() ?? '20',
-          ) ??
-          20;
-      speed =
-          double.tryParse(
-            widget.s.library.preference('tvSpeed')?.toString() ?? '95',
-          ) ??
-          95;
-    }
+    _readLook();
     FocusManager.instance.addListener(_armHide);
     _restoreAudio(widget.initial.id);
     _windowEvents = widget.s.window.modes.listen(_windowChanged);
@@ -1126,6 +1126,11 @@ class _Playing extends State<_RoomScreen> {
                         Navigator.pop(ctx);
                         unawaited(_insights(entry.$1));
                       }),
+                    SwitchListTile(title:const Text('上舰和开会员进醒目留言'),
+                      subtitle:const Text('关闭后移除本场会员卡片，保留其他醒目留言'),
+                      value:conversation.includeMembership,onChanged:(value) {
+                        update(()=>conversation.setMembership(value));
+                      }),
                     SwitchListTile(title:const Text('全屏显示醒目留言入口'),value:_quickHighlights,onChanged:(v) {
                       update(() => _quickHighlights = v);
                       widget.s.library.setPreference('showFullscreenSuperChat',v);
@@ -1297,7 +1302,15 @@ class _Playing extends State<_RoomScreen> {
                         update(() => _stroke=v);
                         _applyFlights('enableDanmakuStroke',v);
                       }),
-                    _OverlayMetrics(widget.s.library,_applyFlights),
+                    ListTile(title:const Text('弹幕样式模板'),
+                      subtitle:const Text('精简、舒适、密集或我的模板'),
+                      trailing:const Icon(Icons.chevron_right),
+                      onTap:() async {
+                        if (!await _chooseLook(ctx,widget.s) || !mounted || !ctx.mounted) return;
+                        update(_readLook);
+                        _flight.currentState?.configure();
+                      }),
+                    _OverlayMetrics(widget.s.library,_applyFlights,key:ValueKey(_lookRevision)),
                     ListTile(title:const Text('弹幕区域'),trailing:Text((_area*100).round().toString() + '%')),
                     Slider(value:_area,divisions:20,onChanged:(v) => update(() => _area=v),
                       onChangeEnd:(v) => _applyFlights('danmakuArea',v)),
@@ -1315,7 +1328,8 @@ class _Playing extends State<_RoomScreen> {
                       divisions: 50,
                       onChanged: (v) => update(() => font = v),
                       onChangeEnd: (v) =>
-                          widget.s.library.setPreference('overlaySize', v),
+                          widget.s.televisionLayout ? widget.s.library.setPreference('tvFont',v.round().toString()) :
+                              widget.s.library.setPreference('overlaySize',v),
                     ),
                     ListTile(
                       title: const Text('速度'),
@@ -1327,7 +1341,8 @@ class _Playing extends State<_RoomScreen> {
                       max: 400,
                       onChanged: (v) => update(() => speed = v),
                       onChangeEnd: (v) =>
-                          widget.s.library.setPreference('overlaySpeed', v),
+                          widget.s.televisionLayout ? widget.s.library.setPreference('tvSpeed',v.round().toString()) :
+                              widget.s.library.setPreference('overlaySpeed',v),
                     ),
                   ] else ...[
                     if (_canPick)
@@ -2098,7 +2113,7 @@ class _Playing extends State<_RoomScreen> {
                     itemCount: entries.length,
                     itemBuilder: (_, i) {
                       final e = entries[entries.length - i - 1];
-                      final feature = e.kind == ChatKind.highlight;
+                      final feature = e.kind == ChatKind.highlight || (special && e.membership);
                       final image = e.gift?.icon;
                       final mark = _mark(e);
                       final highlight = mark == null ? null : _markColor(mark.style,c);

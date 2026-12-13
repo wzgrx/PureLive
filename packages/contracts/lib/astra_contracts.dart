@@ -2,6 +2,7 @@ library;
 import 'dart:typed_data';
 import 'dart:convert';
 part 'src/preferences.dart';
+part 'src/danmaku_look.dart';
 part 'src/videos.dart';
 part 'src/room_order.dart';
 part 'src/playback_output.dart';
@@ -657,8 +658,10 @@ final class ChatEvent {
     this.expiresAt,
     this.paidMinor,
     this.bulletin,
+    this.membership=false,
   });
   final RoomBulletin? bulletin;
+  final bool membership;
   final ChatKind kind;
   final GiftDetail? gift;
   final String senderId;
@@ -673,7 +676,7 @@ final class ChatEvent {
     id:id,author:author,senderId:senderId,color:color,badge:badge,amount:amount,gift:gift,
     userLevel:userLevel,fansLevel:fansLevel,badgePalette:badgePalette,automated:automated,
     localStyle:localStyle,clearRoom:clearRoom,expiresAt:expiresAt,paidMinor:paidMinor,
-    emotes:images,bulletin:bulletin);
+    emotes:images,bulletin:bulletin,membership:membership);
 
   bool withdraws(ChatEvent previous) {
     if (kind != ChatKind.deletion || previous.kind == ChatKind.local) return false;

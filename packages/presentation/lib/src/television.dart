@@ -390,6 +390,9 @@ class _TvSettingsState extends State<_TvSettings> {
       case 3:
         return [
           toggle('localOverlay', '画面弹幕', true, top: true),
+          _TvRow('弹幕样式模板',() async {
+            if (await _chooseLook(context,s)) changed();
+          }),
           toggle('youtubeShowAllChat','YouTube 显示全部聊天',false),
           _TvRow(
             '弹幕字号',

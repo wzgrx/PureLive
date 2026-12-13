@@ -785,11 +785,12 @@ class _WallState extends State<_Wall> {
           if (_chat[id] case final comments?)
             ClipRect(child:_FlightCanvas(
               key:ValueKey(comments),input:comments.input.stream,covers:s.covers,family:s.activeFont(true),
-              preferences:store,running:session?.stage == Stage.playing,floating:false,
-              size:(double.tryParse(store.preference(_tv?'tvFont':'overlaySize').toString()) ??
-                  (_tv?20.0:16.0)).clamp(10.0,compact?12.0:60.0).toDouble(),
-              speed:(double.tryParse(store.preference(_tv?'tvSpeed':'overlaySpeed').toString()) ??
-                  95.0).clamp(20.0,400.0).toDouble(),areaLimit:1,
+              preferences:store,running:session?.stage == Stage.playing ||
+                  session?.stage==Stage.paused && store.preference('danmakuPausedBehavior')=='continue',floating:false,
+              size:(_tv?(double.tryParse(store.preference('tvFont').toString())??20.0):
+                  DanmakuLook.readMetric(store,'danmakuFontSize')).clamp(10.0,compact?12.0:60.0).toDouble(),
+              speed:_tv?(double.tryParse(store.preference('tvSpeed').toString())??95.0).clamp(20.0,400.0).toDouble():
+                  DanmakuLook.readMetric(store,'danmakuSpeed'),areaLimit:1,
             )),
           if (session?.stage == Stage.failed)
             Center(

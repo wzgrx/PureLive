@@ -101,7 +101,7 @@ class YouTubeMessages implements LiveChat {
             _content(row['headerPrimaryText']).$1,_content(row['primaryText']).$1]);
           final body = [if (label.isNotEmpty) label, if (text.isNotEmpty) text].join(' · ');
           if (body.isEmpty) return null;
-          return ChatEvent(ChatKind.system,body,id:id,senderId:uid,
+          return ChatEvent(ChatKind.system,body,id:id,senderId:uid,membership:true,
             author:_firstLabel([user,_content(header['authorName']).$1]));
       }
     }
