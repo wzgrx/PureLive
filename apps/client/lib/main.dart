@@ -14,6 +14,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart' as web;
 
 import 'device_playback.dart';
 import 'desktop_shell.dart';
+import 'windows_directory.dart';
 import 'projection.dart';
 import 'public_red_pages.dart';
 
@@ -82,7 +83,8 @@ Future<void> main(List<String> args) async {
     final splash = store.preference('showSplashPage')!=false &&
         !ui.PlatformDispatcher.instance.accessibilityFeatures.disableAnimations;
     if (splash && !Platform.isWindows) runApp(const PureLaunch());
-    final transport = WebTransport(settings:store);
+    final transport = WebTransport(settings:store,
+        directoryRetry:Platform.isWindows ? windowsDirectory : null);
     final host = Host(root,store,transport);
     final playlists = LocalHls(settings:store);
     final sources = SourceRegistry(

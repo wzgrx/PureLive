@@ -2989,5 +2989,24 @@
         "final class AudienceDisplay {"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.AreaRooms",
+      "route.Areas"
+    ],
+    "note": "公开目录显示握手、限流和响应格式差异。失败后重试保留已有页，Windows 直连的 B 站与斗鱼公开目录可用系统网络组件重新请求。待验。",
+    "links": [
+      [
+        "目录重试",
+        "packages/presentation/lib/src/directory.dart",
+        "Future<void> load({bool append = false,bool retry"
+      ],
+      [
+        "Windows 请求范围",
+        "apps/client/lib/windows_directory.dart",
+        "_Path? _publicPath("
+      ]
+    ]
   }
 ]

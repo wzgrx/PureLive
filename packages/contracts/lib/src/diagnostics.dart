@@ -13,6 +13,8 @@ enum SystemEvent {
   start('启动应用',ReportLevel.info),
   request('数据请求完成',ReportLevel.debug),
   network('数据请求失败',ReportLevel.warning),
+  tls('HTTPS 握手失败',ReportLevel.warning),
+  systemDirectory('系统网络组件重试公开目录',ReportLevel.info),
   chat('连接弹幕服务',ReportLevel.info),
   chatError('弹幕服务连接失败',ReportLevel.warning),
   resolving('获取播放地址',ReportLevel.debug),

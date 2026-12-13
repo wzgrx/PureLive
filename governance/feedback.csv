@@ -341,7 +341,7 @@
 341,https://github.com/wzgrx/PureLive/issues/341,closed,[需求] 希望考虑 醒目留言-本次观看历史 加个统计之类的功能,醒目留言,1,0,0,0,2026-12-09T19:14:21Z,会话内醒目留言数量、发送者、金额合计、金额档位和未读筛选，待验
 342,https://github.com/wzgrx/PureLive/issues/342,closed,[需求] 任务栏图标,桌面交互,1,0,0,0,2026-12-09T19:14:16Z,本分支 app_icon.ico 含 16/24/32/48/64/128/256 七档，Windows 各 DPI 实际图标留白和对比待验
 343,https://github.com/wzgrx/PureLive/issues/343,closed,[平台] SOOP 平台有关年龄限制的直播间无法验证进入,认证与站点身份,2,1,0,0,2026-12-09T19:14:09Z,待对照
-344,https://github.com/wzgrx/PureLive/issues/344,closed,[问题] 看不了哔哩哔哩和斗鱼,直播平台,0,0,0,0,2026-12-09T16:33:40Z,待对照
+344,https://github.com/wzgrx/PureLive/issues/344,closed,[问题] 看不了哔哩哔哩和斗鱼,直播平台,0,0,0,0,2026-12-09T16:33:40Z,原图为 Windows 目录页，斗鱼明确 TLS 握手错误，B 站仅显示加载失败。WebTransport 区分 TLS，六类直连公开目录失败后可用 WinHTTP 匿名重试一次。原机证书链、代理与 B 站触发原因待验
 345,https://github.com/wzgrx/PureLive/issues/345,closed,[问题] 设置背景图时，飞行弹幕卡顿; 背景图过一会再出现，出现镂空现象,壁纸与过渡,1,0,0,0,2026-12-11T09:46:40Z,静图限制 2048、背景独立重绘且不透明底兜底，离开当前路由释放动态壁纸。帧耗时与中低端 GPU 合成待验
 346,https://github.com/wzgrx/PureLive/pull/346,关闭未合入,feat(danmaku): fill the lanes top down,弹幕表现,0,0,0,0,2026-12-11T09:50:12Z,已查原说明；Lanes.advance 自顶部选择可用轨道并保持间距，待高峰数据验证
 347,https://github.com/wzgrx/PureLive/issues/347,closed,[问题] 全屏情况下鼠标不会自动隐藏吗？,桌面交互,1,0,0,0,2026-12-11T09:46:44Z,播放器控制隐藏时同时隐藏鼠标，桌面系统级全屏另验

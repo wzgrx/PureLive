@@ -264,8 +264,8 @@ class _BrowserState extends State<_Browser> {
     await load();
   }
 
-  Future<void> load({bool append = false}) async {
-    if (append && (busy || !more)) return;
+  Future<void> load({bool append = false,bool retry = false}) async {
+    if (append && (busy || !more && !retry)) return;
     final token = ++epoch;
     setState(() {
       if (!append) {
@@ -315,7 +315,8 @@ class _BrowserState extends State<_Browser> {
     } catch (e) {
       if (mounted && epoch == token)
         setState(() {
-          error = e is Failure ? e.description : '暂时无法读取直播列表，请检查网络';
+          error = e is Failure ? e.description : e is FormatException ?
+              '平台返回的目录格式已变化，请稍后刷新' : '暂时无法读取直播列表，请检查网络';
           more = false;
         });
     } finally {
@@ -430,7 +431,7 @@ class _BrowserState extends State<_Browser> {
           ListTile(
             title: Text(error!),
             trailing: TextButton(
-              onPressed: () => switchSource(source),
+              onPressed: busy ? null : () => load(append:rooms.isNotEmpty,retry:true),
               child: const Text('重试'),
             ),
           ),

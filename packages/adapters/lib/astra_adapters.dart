@@ -26,7 +26,8 @@ part 'history_store.dart';
 part 'interactions.dart';
 
 class WebTransport with _PublicStreams implements Transport, JsonPoster {
-  WebTransport({this.settings});
+  WebTransport({this.settings,this.directoryRetry});
+  final Future<(int,Uint8List?)?> Function(Uri url,int limit)? directoryRetry;
   @override
   final Library? settings;
   @override
@@ -127,6 +128,30 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
       }
       settings?.recordEvent(SystemEvent.request,status:status);
       return sink.buffer.takeBytes();
+    } on TlsException {
+      settings?.recordEvent(SystemEvent.tls);
+      final configured = settings?.preference('enableAppProxy')==true;
+      final retry = directoryRetry;
+      if (!configured && status==null && form==null && payload==null && retry!=null) {
+        final result = await retry(url,maxBytes);
+        if (result!=null) {
+          final (code,body) = result;
+          settings?.recordEvent(SystemEvent.systemDirectory,status:code>0?code:null);
+          if (code==200 && body!=null && body.length<=maxBytes) return body;
+          if (code==429) throw const Failure(Problem.throttled,'目录请求频繁，请稍后再试');
+          if (code==451) throw const Failure(Problem.unavailable,'平台未在当前地区提供此内容');
+          if (code>=300 && code<=599) {
+            throw Failure(Problem.transport,'系统网络组件读取目录时返回 HTTP '+code.toString());
+          }
+          throw const Failure(Problem.transport,'HTTPS 握手失败，系统网络组件也未取得目录。请检查系统日期和网络连接');
+        }
+      }
+      throw Failure(Problem.transport,configured
+          ? 'HTTPS 握手失败，请检查应用代理和系统日期'
+          : 'HTTPS 握手失败，请检查系统日期和网络连接');
+    } on TimeoutException {
+      settings?.recordEvent(SystemEvent.network,status:status);
+      throw const Failure(Problem.transport,'连接超时，请检查网络后重试');
     } catch (_) {
       settings?.recordEvent(SystemEvent.network,status:status);
       rethrow;
