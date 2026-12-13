@@ -843,5 +843,42 @@
         "Future<void> _cast()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.PlaybackRemote",
+      "ui.remote.receiver",
+      "ui.remote.sender",
+      "ui.remote.dpad",
+      "ui.remote.push",
+      "ui.remote.phone-form",
+      "ui.remote.phone-result",
+      "ui.remote.phone-read",
+      "ui.remote.web-pair",
+      "ui.remote.web-remote"
+    ],
+    "note": "局域网播放遥控与备份配对分离。接收端显示地址和一次性配对码，配对后按当前可见页限制操作。切后台断开。需集中复核网络策略、方向键、链接联动和焦点。",
+    "links": [
+      [
+        "手机遥控",
+        "apps/client/lib/handset.dart",
+        "class _HandsetPageState extends"
+      ],
+      [
+        "配对与会话",
+        "packages/adapters/lib/media_remote.dart",
+        "class MediaRemote {"
+      ],
+      [
+        "命令范围",
+        "packages/presentation/lib/src/remote.dart",
+        "extension _RemotePage on _ClientState"
+      ],
+      [
+        "播放控制",
+        "packages/presentation/lib/src/remote.dart",
+        "extension _RoomCommands on _Playing"
+      ]
+    ]
   }
 ]

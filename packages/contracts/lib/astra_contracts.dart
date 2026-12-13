@@ -554,3 +554,20 @@ abstract interface class CastTarget {
         !{'0.0.0.0','::','::1','localhost','localhost.'}.contains(host) && !host.endsWith('.localhost');
   }
 }
+
+/// The receiver can request named player operations only on the currently
+/// visible page. A new room or closed route invalidates previous target IDs.
+final class MediaControls {
+  (String,Json)? Function()? snapshot;
+  Future<bool> Function(String,double?)? perform;
+  Future<bool> Function(String,bool Function())? share;
+  bool Function(int,String)? enter;
+  void Function()? stop;
+  void detach() {
+    snapshot = null;
+    perform = null;
+    share = null;
+    enter = null;
+    stop?.call();
+  }
+}

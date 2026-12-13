@@ -510,6 +510,22 @@ class _Playing extends State<_RoomScreen> {
     await switchTo(next);
   }
 
+  int remoteGeneration = 1;
+  void exitRemote() {
+    leaving = true;
+    remoteGeneration++;
+  }
+  void changeRemoteVolume(double? value,bool toggle) {
+    setState(() {
+      if (toggle) {
+        muted = !muted;
+        if (!muted && volume == 0) volume = 50;
+      } else {
+        muted = false;
+        volume = value!.clamp(0,1) * 100;
+      }
+    });
+  }
   Room? _interruptedFrom;
   bool get interruptible => mounted && !locked && !floating && !leaving &&
       _rotation == null && _deadline == null && RoomQueue.eligible(room) &&
@@ -526,6 +542,7 @@ class _Playing extends State<_RoomScreen> {
 
   Future<void> switchTo(Room next,{bool automatic = false,bool interrupting = false}) async {
     if (!mounted || next.id == room.id && next.timeshift?.start == room.timeshift?.start) return;
+    remoteGeneration++;
     if (!interrupting || next.id == _interruptedFrom?.id) _interruptedFrom = null;
     if (!automatic) _advance.reset();
     if (next.id.source != 'replay') liveParent = null;

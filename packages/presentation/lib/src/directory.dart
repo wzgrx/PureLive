@@ -172,6 +172,7 @@ class _Browser extends StatefulWidget {
 
 class _BrowserState extends State<_Browser> {
   final query = TextEditingController();
+  final remoteInput = FocusNode(debugLabel:'Room search');
   var source = 'bilibili';
   bool available(Source s)=>s.capabilities.contains(widget.search?Capability.search:Capability.directory);
   void switchSource(String id){
@@ -213,6 +214,7 @@ class _BrowserState extends State<_Browser> {
   @override
   void dispose() {
     epoch++;
+    remoteInput.dispose();
     query.dispose();
     super.dispose();
   }
@@ -304,6 +306,7 @@ class _BrowserState extends State<_Browser> {
             child: TextField(
               autofocus: true,
               controller: query,
+              focusNode:remoteInput,
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => submit(),
               decoration: InputDecoration(

@@ -10,6 +10,7 @@ import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
 part 'src/flight.dart';
 part 'src/receivers.dart';
+part 'src/remote.dart';
 part 'src/wall.dart';
 part 'src/record.dart';
 part 'src/timeline.dart';
@@ -35,6 +36,8 @@ class Services {
     required this.agenda,
     required this.backups,
     required this.receivers,
+    required this.control,
+    required this.showRemote,
     required this.covers,
     required this.window,
     this.incoming = const Stream.empty(),
@@ -59,6 +62,8 @@ class Services {
   final WatchAgenda agenda;
   final ForegroundBackup backups;
   final Stream<CastTarget> Function() receivers;
+  final MediaControls control;
+  final Future<void> Function(BuildContext) showRemote;
   final Covers covers;
   final PlaybackWindow window;
   final Stream<String> incoming;
@@ -134,6 +139,7 @@ class _ClientState extends State<PureClient> {
   late bool tv = store.preference('tvMode') as bool? ?? s.television;
   final navigator = GlobalKey<NavigatorState>();
   final _areas = GlobalKey<_CategoryState>();
+  final _remoteQuery = GlobalKey<_BrowserState>();
   late final AppLifecycleListener lifecycle;
   StreamSubscription<String>? shared;
   Timer? _return;
@@ -268,12 +274,17 @@ class _ClientState extends State<PureClient> {
   @override
   void initState() {
     super.initState();
+    s.control
+      ..snapshot = this._currentControls
+      ..perform = this._remoteAction
+      ..share = this._pushRoom
+      ..enter = this._insertSearch;
     s.agenda.attach(canOpen:_available,dispatch:_interrupt);
     lifecycle = AppLifecycleListener(
       onResume: resume,
       onPause:_suspend,
       onInactive:_suspend,
-      onHide:_suspend,
+      onHide:() { _suspend(); s.control.stop?.call(); },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -348,7 +359,7 @@ class _ClientState extends State<PureClient> {
 
   Future<void> search() async {
     await navigator.currentState!.push(
-      MaterialPageRoute<void>(builder: (_) => _Browser(s, open, search: true)),
+      MaterialPageRoute<void>(builder: (_) => _Browser(s, open, search: true,key:_remoteQuery)),
     );
     if (mounted) setState(() {});
   }
@@ -457,6 +468,7 @@ class _ClientState extends State<PureClient> {
     _return?.cancel();
     shared?.cancel();
     refresher.cancel();
+    s.control.detach();
     s.agenda.dispose();
     s.backups.dispose();
     s.covers.dispose();
@@ -617,6 +629,12 @@ class _ClientState extends State<PureClient> {
             await s.manageTv(ctx);
             if (mounted) setState(() {});
           },
+        ),
+        ListTile(
+          leading:const Icon(Icons.settings_remote_outlined),
+          title:const Text('播放遥控'),
+          subtitle:const Text('用另一台设备或浏览器控制播放'),
+          onTap:() => s.showRemote(ctx),
         ),
         ListTile(
           leading: const Icon(Icons.swap_vert),

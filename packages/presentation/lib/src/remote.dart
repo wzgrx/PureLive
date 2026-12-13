@@ -1,0 +1,164 @@
+part of '../astra_presentation.dart';
+
+extension _RemotePage on _ClientState {
+  _BrowserState? get _searching {
+    final s = _remoteQuery.currentState;
+    return s != null && ModalRoute.of(s.context)?.isCurrent == true ? s : null;
+  }
+
+  (String,Json)? _currentControls() {
+    if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed || occupied) return null;
+    final nav = navigator.currentState;
+    if (nav == null) return null;
+    final p = playback.currentState;
+    final q = _searching;
+    const navigation = ['up','down','left','right','ok','back','home'];
+    if (p != null) {
+      if (!p.mounted || ModalRoute.of(p.context)?.isCurrent != true || p.floating || p.locked || p.leaving) return null;
+      final r = p.room;
+      final public = !const {'file','direct'}.contains(r.id.source);
+      return ('player-' + identityHashCode(p).toString() + '-' + p.remoteGeneration.toString(),<String,Object?>{
+        'nick':public ? r.name : '本地播放','title':public ? r.title : '',
+        'platform':r.id.source,'paused':p.session.stage == Stage.paused,
+        'volume':p.muted ? 0.0 : (p.volume/100).clamp(0,1),
+        'commands':[...navigation,'play','pause','refresh','fullscreen','danmaku','volume','mute','previous','next'],
+      });
+    }
+    if (q != null) {
+      return ('search-' + identityHashCode(q).toString(),<String,Object?>{
+        'title':'搜索','commands':navigation,
+        if (q.remoteInput.hasFocus) 'inputId':identityHashCode(q.remoteInput),
+      });
+    }
+    if (pushing || nav.canPop() || !const {0,1,2,5}.contains(tab)) return null;
+    return ('home-' + tab.toString(),<String,Object?>{
+      'title':const {0:'关注',1:'热门',2:'分区',5:'观看记录'}[tab],
+      'commands':navigation,
+    });
+  }
+
+  Future<bool> _pushRoom(String text,bool Function() valid) async {
+    final view = _currentControls();
+    if (view == null || !valid()) return false;
+    final room = await s.catalog.locate(text);
+    if (room == null || !RoomQueue.eligible(room) || !mounted || !valid() ||
+        _currentControls()?.$1 != view.$1) return false;
+    final player = playback.currentState;
+    if (player != null) {
+      unawaited(player.switchTo(room));
+    } else {
+      unawaited(open(room));
+    }
+    return true;
+  }
+
+  bool _insertSearch(int id,String input) {
+    final q = _searching;
+    if (q == null || !q.remoteInput.hasFocus || identityHashCode(q.remoteInput) != id ||
+        input.length > 512 || input.contains('\n')) return false;
+    q.query.value = TextEditingValue(text:input,selection:TextSelection.collapsed(offset:input.length));
+    return true;
+  }
+
+  Future<bool> _remoteAction(String action,double? amount) async {
+    if (_currentControls() == null) return false;
+    final p = playback.currentState;
+    final focus = FocusManager.instance.primaryFocus;
+    final direction = const {
+      'up':TraversalDirection.up,'down':TraversalDirection.down,
+      'left':TraversalDirection.left,'right':TraversalDirection.right,
+    }[action];
+    if (direction != null) {
+      if (p != null && !p.controls) {
+        p._reveal();
+        return true;
+      }
+      if (p != null && p.seekable && p._cinemaFocus.hasPrimaryFocus &&
+          {TraversalDirection.left,TraversalDirection.right}.contains(direction)) {
+        p.timeline.currentState?.jump(direction == TraversalDirection.left ? -10 : 10);
+        p._reveal();
+        return true;
+      }
+      p?._reveal();
+      return focus?.focusInDirection(direction) ?? false;
+    }
+    if (action == 'back') {
+      if (p != null) { p.back(); return true; }
+      if (_searching != null) { await navigator.currentState?.maybePop(); return true; }
+      if (tab == 2 && _areas.currentState?.back() == true) return true;
+      select(0);
+      return true;
+    }
+    if (action == 'home') {
+      if (p != null) p.exitRemote();
+      final nav = navigator.currentState;
+      nav?.popUntil((route) => route.isFirst);
+      if (mounted) select(0);
+      return true;
+    }
+    if (action == 'ok') {
+      final query = _searching;
+      if (query != null && query.remoteInput.hasFocus) {
+        final room = s.catalog.identify(query.query.text);
+        if (room?.id.source == 'direct' || query.query.text.contains('://') && room == null) return false;
+        unawaited(query.submit());
+        return true;
+      }
+      if (p != null && (p._cinemaFocus.hasPrimaryFocus || !p.controls)) {
+        p._reveal();
+        return true;
+      }
+      final ctx = focus?.context;
+      if (ctx == null || !ctx.mounted || ModalRoute.of(ctx)?.isCurrent != true ||
+          ctx.findAncestorWidgetOfExactType<EditableText>() != null) return false;
+      Actions.maybeInvoke(ctx,const ActivateIntent());
+      return true;
+    }
+    return p != null && await p.handleControl(action,amount);
+  }
+}
+
+extension _RoomCommands on _Playing {
+  Future<bool> handleControl(String action,double? amount) async {
+    if (!mounted || leaving || locked || floating) return false;
+    switch (action) {
+      case 'play':
+      case 'pause':
+        if (session.stage != Stage.playing && session.stage != Stage.paused) return false;
+        if ((action == 'play') == (session.stage == Stage.paused)) await session.toggle();
+        return true;
+      case 'refresh':
+        unawaited(_retry());
+        return true;
+      case 'fullscreen':
+        menu(RoomAction.full);
+        return true;
+      case 'danmaku':
+        menu(RoomAction.toggleChat);
+        return true;
+      case 'volume':
+      case 'mute':
+        if (action == 'volume' && amount == null) return false;
+        changeRemoteVolume(amount,action == 'mute');
+        await applyVolume();
+        return true;
+      case 'previous':
+      case 'next':
+        final r = room;
+        final store = widget.s.library;
+        final queue = RoomQueue(store).read();
+        final items = r.id.source == 'iptv' ? widget.s.guide.channels :
+            queue.any((v) => v.id == r.id) ? queue : store.favorites.where(RoomQueue.eligible).toList();
+        if (items.isEmpty) return false;
+        final pos = items.indexWhere((v) => v.id == r.id);
+        final forward = action == 'next';
+        final next = items[pos < 0 ? (forward ? 0 : items.length - 1) :
+          (pos + (forward ? 1 : -1)) % items.length];
+        if (next.id == r.id) return false;
+        unawaited(switchTo(next));
+        return true;
+      default:
+        return false;
+    }
+  }
+}

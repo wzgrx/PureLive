@@ -439,10 +439,11 @@ class _TvSettingsState extends State<_TvSettings> {
         ];
       case 4:
         return [
+          _TvRow('播放遥控',() => s.showRemote(context),icon:Icons.settings_remote_outlined,focus:first),
           _TvRow('导入与备份', () async {
             await s.transfer(context);
             changed();
-          }, focus: first),
+          }),
         ];
       default:
         return [
@@ -490,8 +491,13 @@ class _TvSettingsState extends State<_TvSettings> {
         Expanded(
           child: Focus(
             onKeyEvent: (_, e) {
-              if (e is KeyDownEvent &&
-                  e.logicalKey == LogicalKeyboardKey.arrowLeft) {
+              if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+              if (e.logicalKey == LogicalKeyboardKey.arrowUp && first.hasFocus) {
+                final target = first.context;
+                if (target != null) unawaited(Scrollable.ensureVisible(target,alignment:0));
+                return KeyEventResult.handled;
+              }
+              if (e.logicalKey == LogicalKeyboardKey.arrowLeft) {
                 rail[selected].requestFocus();
                 return KeyEventResult.handled;
               }

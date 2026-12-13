@@ -102,7 +102,7 @@
 102,https://github.com/wzgrx/PureLive/issues/102,closed,[需求],多画面,2,0,0,0,2026-10-30T18:11:28Z,待对照
 103,https://github.com/wzgrx/PureLive/issues/103,closed,[需求] TV端设置-平台显示与授权-首选直播平台能不能加上logo,TV 焦点与返回,1,0,0,0,2026-10-30T03:33:38Z,待对照
 104,https://github.com/wzgrx/PureLive/issues/104,closed,[需求] TV端，IPTV设置-自动同步选项框改一下样式,IPTV 与节目,1,0,0,0,2026-10-30T03:33:41Z,电视设置同步开关和独立间隔，手机同步开关；电视遥控器焦点与布局本批待验
-105,https://github.com/wzgrx/PureLive/issues/105,closed,[需求] 假如有机会，请考虑，进一步整合优化，多端app互联、遥控等功能,局域网互联,4,1,0,0,2026-10-31T05:05:00Z,待对照
+105,https://github.com/wzgrx/PureLive/issues/105,closed,[需求] 假如有机会，请考虑，进一步整合优化，多端app互联、遥控等功能,局域网互联,4,1,0,0,2026-10-31T05:05:00Z,局域网原生和浏览器遥控、聚焦搜索输入、换台和推送直播间已编码，应用和设备互通待验
 106,https://github.com/wzgrx/PureLive/issues/106,closed,[需求] 请求增加横屏多画面下，调整音量以及亮度,多画面,2,0,0,0,2026-10-30T18:11:32Z,设置可调应用画面亮度和每路音量，左右滑动待接入
 107,https://github.com/wzgrx/PureLive/pull/107,合入,[A07.33] 新增直播间播放信息面板,综合改动,1,0,0,0,2026-10-30T03:34:07Z,待对照
 108,https://github.com/wzgrx/PureLive/issues/108,closed,[需求] 希望增加不同直播间内单独调整音量增益/减益并记住,播放与小窗,4,0,0,0,2026-10-31T08:54:26Z,按房间记忆播放器音量，并有增益控制，独立 dB 档仍待接入
@@ -123,7 +123,7 @@
 123,https://github.com/wzgrx/PureLive/issues/123,closed,[需求] 独立直播间，希望增加静音快捷键。多画面模式，希望增加全屏和沉浸模式快捷键。,桌面交互,1,0,0,0,2026-10-31T08:54:22Z,待对照
 124,https://github.com/wzgrx/PureLive/pull/124,合入,[Y01.37] Publish verified 5.4.26 feeds and migration evidence,版本发布与文档,0,0,0,0,2026-10-31T05:20:09Z,历史资料
 125,https://github.com/wzgrx/PureLive/issues/125,closed,[平台] 快手平台打不开,直播平台,1,0,0,0,2026-10-31T08:54:24Z,直播推荐与单间读取路径分离，独立房间访客兼容待验
-126,https://github.com/wzgrx/PureLive/issues/126,closed,[需求] 关于“局域网遥控”功能的体验反馈和新建议,局域网互联,11,4,0,0,2026-11-02T06:25:14Z,待对照
+126,https://github.com/wzgrx/PureLive/issues/126,closed,[需求] 关于“局域网遥控”功能的体验反馈和新建议,局域网互联,11,4,0,0,2026-11-02T06:25:14Z,首页与播放页控制已编码；屏幕分享、截图和录像尚未接入
 127,https://github.com/wzgrx/PureLive/pull/127,合入,"5.4.27: playback shortcuts, room gain, TV focus and Kuaishou recovery",综合改动,0,0,0,0,2026-10-31T08:55:26Z,待对照
 128,https://github.com/wzgrx/PureLive/issues/128,closed,[需求] 关于“时间”等信息内容显示功能的优化建议,播放与小窗,8,4,0,0,2026-11-02T06:44:03Z,待对照
 129,https://github.com/wzgrx/PureLive/pull/129,合入,[Y01.38] Publish 5.4.27 update feeds and verified release records,版本发布与文档,0,0,0,0,2026-10-31T08:55:35Z,历史资料
@@ -135,8 +135,8 @@
 135,https://github.com/wzgrx/PureLive/issues/135,closed,[平台] TV端5.4.27斗鱼某些房间打不开,直播平台,2,0,0,0,2026-11-02T05:17:44Z,待对照
 136,https://github.com/wzgrx/PureLive/issues/136,closed,[需求] Win端卸载时不自动关闭软件,桌面交互,1,0,0,0,2026-10-31T19:17:34Z,待对照
 137,https://github.com/wzgrx/PureLive/issues/137,closed,[需求] B站全转码直播间支持解析原画 Raw 高码率线路,编码与线路,1,0,0,0,2026-10-31T19:17:40Z,待对照
-138,https://github.com/wzgrx/PureLive/issues/138,closed,[问题] TV端设置界面，焦点框在第一行时点击遥控器向上按钮，会到左侧菜单顶部,TV 焦点与返回,1,0,0,0,2026-10-31T19:17:47Z,待对照
-139,https://github.com/wzgrx/PureLive/pull/139,合入,[V02.68] 完成应用遥控、屏幕共享、播放信息及新反馈修复,综合改动,0,0,0,0,2026-10-31T19:20:34Z,待对照
+138,https://github.com/wzgrx/PureLive/issues/138,closed,[问题] TV端设置界面，焦点框在第一行时点击遥控器向上按钮，会到左侧菜单顶部,TV 焦点与返回,1,0,0,0,2026-10-31T19:17:47Z,设置首行按上保留焦点并滚回顶部，左键明确返回菜单，Sony Android 9 待实机验证
+139,https://github.com/wzgrx/PureLive/pull/139,合入,[V02.68] 完成应用遥控、屏幕共享、播放信息及新反馈修复,综合改动,0,0,0,0,2026-10-31T19:20:34Z,已审阅原合并说明；播放遥控已接，镜像录制与其他改动仍待复核
 140,https://github.com/wzgrx/PureLive/pull/140,合入,[Y01.39] Publish verified 5.5.0 feeds and acceptance records,版本发布与文档,0,0,0,0,2026-10-31T19:20:41Z,历史资料
 141,https://github.com/wzgrx/PureLive/issues/141,closed,[问题] TV端，关注界面，焦点无法进入“搜索直播”按钮,TV 焦点与返回,2,0,0,0,2026-11-02T01:27:06Z,待对照
 142,https://github.com/wzgrx/PureLive/issues/142,closed,[问题] TV端，观看记录、网络电视菜单，焦点框有问题,TV 焦点与返回,2,0,0,0,2026-11-02T01:27:09Z,待对照

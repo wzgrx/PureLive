@@ -15,6 +15,7 @@ import 'package:mobile_scanner/mobile_scanner.dart' show MobileScanner;
 import 'package:qr/qr.dart' show QrImage, QrCode, QrPayload, QrErrorCorrectLevel;
 import 'package:astra_adapters/local_exchange.dart';
 import 'package:astra_adapters/renderer.dart';
+import 'package:astra_adapters/media_remote.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:file_picker/file_picker.dart';
@@ -32,6 +33,7 @@ import 'package:astra_providers/astra_providers.dart';
 part 'channel_management.dart';
 part 'cloud.dart';
 part 'device_exchange.dart';
+part 'handset.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -105,6 +107,8 @@ Future<void> main(List<String> args) async {
     final services = Services(
       agenda: host.agenda,
       backups:host.backups,
+      control:host.remoteControls,
+      showRemote:host.showRemote,
       receivers:() => RendererSearch((active) async {
         if (Platform.isAndroid) {
           try {
@@ -183,6 +187,13 @@ class Host {
   final RoomStore store;
   final WebTransport net;
   late final WatchAgenda agenda;
+  final remoteControls = MediaControls();
+  final remoteChanges = ValueNotifier<int>(0);
+  late final mediaRemote = MediaRemote(remoteControls,() => remoteChanges.value++);
+  Future<void> showRemote(BuildContext context) async {
+    remoteControls.stop = mediaRemote.stop;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_) => _HandsetPage(this)));
+  }
   late final guide = ChannelGuide(store, net);
   late final vault = SealedStore(store,DeviceCipher(root));
   late final dav = DavProfiles(store,vault);

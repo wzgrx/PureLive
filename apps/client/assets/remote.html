@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PureLive · 播放遥控</title>
+<style>
+:root{color-scheme:light dark;--ink:#171f30;--sub:#516076;--base:#f2f5fb;--paper:#fff;--key:#e8ecf5;--blue:#2458cf;--focus:#0e57ed;font:16px/1.45 system-ui,sans-serif}
+@media(prefers-color-scheme:dark){:root{--ink:#f3f5fc;--sub:#b6c1d8;--base:#10131b;--paper:#1b202c;--key:#293247;--blue:#335ec5;--focus:#acccff}}
+*{box-sizing:border-box}body{color:var(--ink);background:var(--base);margin:0;padding:env(safe-area-inset-top) 16px max(28px,env(safe-area-inset-bottom))}
+main{max-width:460px;margin:auto}header,.row{display:flex;align-items:center;justify-content:space-between;gap:9px}
+header{height:70px}strong{font-size:19px;letter-spacing:-.6px}strong:before{display:inline-block;content:"";width:10px;height:15px;margin-right:7px;background:var(--blue);border-radius:4px;vertical-align:-1px}
+h1,h2,p{margin:0}h1{font-size:23px}h2{font-size:16px}p,small,output{color:var(--sub);font-size:14px}
+button,input{font:inherit;color:inherit;border:none;border-radius:14px;min-height:48px;background:var(--key);padding:10px 13px;min-width:0}
+input{width:100%}input[type=range]{padding:0;accent-color:var(--blue)}input:focus-visible,button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+button{font-weight:560;cursor:pointer;touch-action:manipulation;white-space:nowrap}button:active{transform:scale(.97)}button:disabled{opacity:.4;cursor:default}
+.primary{background:var(--blue);color:white}section,.panel{background:var(--paper);border-radius:21px;padding:19px;margin:0 0 12px}
+#join{margin-top:10vh;display:grid;gap:16px}#pin{font:600 28px ui-monospace,monospace;letter-spacing:.26em;text-align:center}
+#title{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;font-size:20px;display:block}
+#notice{min-height:24px;padding:0 2px 8px;display:block}#address{display:block;overflow-wrap:anywhere}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);width:min(96%,260px);margin:14px auto 19px;gap:7px}
+.pad button{font-size:24px;border-radius:22px;min-height:62px}.pad .primary{font-size:17px}.up{grid-column:2}.left{grid-column:1}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}
+label{display:block;font-size:14px;margin-bottom:6px;font-weight:600}
+[hidden]{display:none!important}
+@media(max-width:340px){section,.panel{padding:12px}.keys button{font-size:14px;padding:7px}}
+</style>
+</head>
+<body>
+<main>
+<header><strong>PureLive</strong><h2>播放遥控</h2><button id="disconnect" hidden>断开</button></header>
+<output id="notice" role="status" aria-live="polite"></output>
+<section id="join">
+<h1>连接播放设备</h1>
+<p>输入接收端显示的六位配对码。仅在可信局域网使用，关闭本页后需要重新配对。</p>
+<small id="address"></small>
+<input id="pin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="••••••" autocomplete="off" aria-label="配对码">
+<button class="primary" id="pair">连接</button>
+</section>
+<div id="control" hidden>
+<div class="panel">
+<small id="device"></small><b id="title"></b>
+<div class="pad">
+<button class="up" data-key="up" aria-label="向上">↑</button>
+<button class="left" data-key="left" aria-label="向左">←</button>
+<button data-key="ok" class="primary">确定</button>
+<button data-key="right" aria-label="向右">→</button>
+<button class="up" data-key="down" aria-label="向下">↓</button>
+</div>
+<div class="keys">
+<button data-key="previous">上一台</button><button data-key="play">播放</button><button data-key="pause">暂停</button>
+<button data-key="next">下一台</button><button data-key="back">返回</button><button data-key="home">首页</button>
+<button data-key="refresh">刷新</button><button data-key="fullscreen">全屏</button><button data-key="danmaku">弹幕</button>
+</div>
+<div class="row"><button data-key="mute">静音</button><input id="volume" type="range" min="0" max="100" aria-label="音量"><output id="pct"></output></div>
+</div>
+<div class="panel">
+<label for="link">推送直播间</label>
+<div class="row"><input id="link" maxlength="4096" placeholder="直播间链接或分享口令" autocomplete="off"><button id="push">播放</button></div>
+<div id="write" hidden><br><label for="word">接收端当前搜索框</label>
+<div class="row"><input id="word" maxlength="512" autocomplete="off" placeholder="主播名或房间号"><button id="type">填写</button></div></div>
+</div>
+</div>
+</main>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const buttons = [...document.querySelectorAll('[data-key]')]
+let session = '', view = '', input = null, busy = false, serial = 0
+$('address').textContent = location.host
+function reset(){
+  ++serial
+  session = view = ''
+  input = null
+  $('control').hidden = $('disconnect').hidden = true
+  $('join').hidden = false
+  for(const name of ['pin','word','link']) $(name).value = ''
+}
+async function request(path,body){
+  const opts = {method:body ? 'POST' : 'GET',redirect:'error',cache:'no-store',credentials:'omit',headers:{}}
+  if(session) opts.headers.Authorization = 'Bearer ' + session
+  if(body){opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'}
+  const res = await fetch('/api/'+path,opts)
+  if(!res.ok){
+    if(res.status===401) reset()
+    throw new Error(({401:'请重新配对',403:'配对码不匹配',409:'接收端页面已变化，请更新后重试',429:'请稍后再试'})[res.status]||'操作未完成')
+  }
+  const text = await res.text()
+  return text ? JSON.parse(text) : {}
+}
+async function update(){
+  const generation = ++serial
+  const reply = await request('status')
+  if(generation !== serial || !session) return
+  const state = reply.state || {}, allowed = state.commands || []
+  view = reply.targetId
+  input = state.inputId
+  $('title').textContent = state.nick || state.title || '等待接收端返回首页或直播间'
+  for(const b of buttons) b.disabled = !allowed.includes(b.dataset.key)
+  $('push').disabled = !view
+  $('volume').disabled = !allowed.includes('volume')
+  if(document.activeElement !== $('volume') || !allowed.includes('volume')){
+    $('volume').value = Math.round(100*(state.volume||0))
+    $('pct').textContent = $('volume').value+'%'
+  }
+  $('write').hidden = !Number.isInteger(input)
+}
+async function perform(fn){
+  if(busy) return
+  busy = true
+  ++serial
+  $('notice').textContent = ''
+  try{await fn(); if(session) await update()}
+  catch(err){$('notice').textContent = err instanceof TypeError ? '连接失败，请检查接收端是否仍在前台' : err.message}
+  finally{busy=false}
+}
+$('pair').onclick = ()=>perform(async()=>{
+  if(!/^\d{6}$/.test($('pin').value)) throw new Error('请输入六位配对码')
+  const reply = await request('pair',{code:$('pin').value})
+  if(!reply.token) throw new Error('配对失败')
+  session = reply.token
+  $('pin').value = ''
+  $('device').textContent = reply.name
+  $('join').hidden = true
+  $('control').hidden = $('disconnect').hidden = false
+})
+$('pin').onkeydown = e=>{if(e.key === 'Enter') $('pair').click()}
+$('disconnect').onclick = ()=>perform(async()=>{try{await request('unpair',{})}finally{reset()}})
+for(const b of buttons) b.onclick = ()=>perform(()=>request('command',{targetId:view,command:b.dataset.key}))
+$('volume').oninput = ()=>{$('pct').textContent = $('volume').value+'%'}
+$('volume').onchange = ()=>perform(()=>request('command',{targetId:view,command:'volume',value:Number($('volume').value)/100}))
+$('push').onclick = ()=>perform(async()=>{await request('link',{text:$('link').value});$('link').value=''})
+$('type').onclick = ()=>perform(async()=>{await request('text',{targetId:view,inputId:input,text:$('word').value});$('word').value=''})
+document.onkeydown = e=>{
+  if(!session||e.target.matches('input,button')||e.repeat) return
+  const action = ({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok',Escape:'back'})[e.key]
+  if(action){e.preventDefault();buttons.find(b=>b.dataset.key===action)?.click()}
+}
+setInterval(()=>{if(session && !busy && !document.hidden) update().catch(()=>{$('notice').textContent='请检查播放设备连接'})},3000)
+window.addEventListener('pagehide',()=>{ if(session) fetch('/api/unpair',{method:'POST',body:'{}',headers:{Authorization:'Bearer '+session},keepalive:true,redirect:'error'}).catch(()=>{});reset() })
+</script>
+</body>
+</html>
