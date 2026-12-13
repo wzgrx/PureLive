@@ -56,6 +56,54 @@ Future<void> _visitRelease(BuildContext context,Services s,Uri uri) async {
 
 String _releaseProblem(Object e) => e is Failure ? e.description : '操作未完成，请稍后重试';
 
+Future<int?> _packageMenu(BuildContext context,Services s,String title,String detail,
+    List<(String,IconData)> actions) {
+  Widget content(BuildContext ctx)=>SingleChildScrollView(
+    padding:const EdgeInsets.fromLTRB(20,8,20,20),
+    child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text(title,style:s.televisionLayout
+          ?const TextStyle(fontSize:22,fontWeight:FontWeight.bold,color:_tvInk)
+          :Theme.of(ctx).textTheme.titleLarge),
+      const SizedBox(height:10),
+      Text(detail,style:s.televisionLayout?const TextStyle(color:_tvSoft,fontSize:17):null),
+      const SizedBox(height:14),
+      for (final (i,entry) in actions.indexed)
+        if (s.televisionLayout)
+          _TvRow(entry.$1,()=>Navigator.pop(ctx,i),icon:entry.$2,autofocus:i==0)
+        else
+          ListTile(contentPadding:EdgeInsets.zero,title:Text(entry.$1),
+            leading:Icon(entry.$2),trailing:const Icon(Icons.chevron_right),
+            onTap:()=>Navigator.pop(ctx,i)),
+      Align(alignment:Alignment.centerRight,child:TextButton(
+        onPressed:()=>Navigator.pop(ctx),child:const Text('取消'))),
+    ]));
+  if (s.televisionLayout) {
+    return showDialog<int>(context:context,builder:(ctx)=>Dialog(backgroundColor:_tvPanel,
+      child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:660),
+        child:Padding(padding:const EdgeInsets.only(top:14),child:content(ctx)))));
+  }
+  return showModalBottomSheet<int>(context:context,useSafeArea:true,isScrollControlled:true,
+    showDragHandle:true,constraints:const BoxConstraints(maxWidth:560),builder:content);
+}
+
+Future<bool> _downloadFolder(BuildContext context,Services s,{bool reset=false}) async {
+  final options=s.releases.storage;
+  final choice=await _packageMenu(context,s,reset?'恢复默认下载目录？':'选择下载目录',
+    reset?'之前保存的文件会留在原处。':
+      '当前为 '+options.label+'。断点续传保留在应用目录，校验后可另存副本。更换目录会保留已有文件。',
+    [
+      ('使用默认目录',Icons.folder_outlined),
+      if (!reset) (options.systemPicker?'每次选择副本位置':'选择其他目录',Icons.create_new_folder_outlined),
+    ]);
+  if (choice==null || !context.mounted) return false;
+  try {
+    return await options.choose(useDefault:choice==0);
+  } catch (e) {
+    if (context.mounted) notice(context,_releaseProblem(e));
+    return false;
+  }
+}
+
 class _Versions extends StatefulWidget {
   const _Versions(this.s,this.initial);
   final Services s;
@@ -105,7 +153,7 @@ class _VersionsState extends State<_Versions> {
       if (!mounted) return;
       final next=result.remote.assets.where((p)=>p.digest==choice?.digest).firstOrNull ??
           result.remote.assets.firstOrNull;
-      if (next?.digest!=choice?.digest) {
+      if (next?.digest!=choice?.digest || next?.name!=choice?.name || next?.uri!=choice?.uri) {
         received=0;
         ready=false;
       }
@@ -119,12 +167,78 @@ class _VersionsState extends State<_Versions> {
     }
   }
 
+  Future<void> _folder() async {
+    if (saving || busy || opening) return;
+    setState(()=>opening=true);
+    try {
+      await _downloadFolder(context,s);
+    } finally {
+      if (mounted) setState(()=>opening=false);
+    }
+  }
+
+  Future<void> _source(ReleaseAsset asset) async {
+    if (saving || busy || opening) return;
+    final origin=s.library.preference('useGitHubOriginForUpdates')==true;
+    // Neon retired its mirror list. Both legacy preferences resolve to GitHub.
+    final selected=await _packageMenu(context,s,origin?'GitHub 官方源':'下载来源 · GitHub 官方源',
+        asset.name+'  ·  '+asset.size+'\n'+asset.uri.host+'/wzgrx/PureLive/releases',
+        const [('在应用内下载并校验',Icons.download_outlined),('在浏览器中下载',Icons.open_in_new),
+          ('复制下载链接',Icons.copy)]);
+    if (!mounted || selected==null || choice!=asset || saving || busy || opening) return;
+    if (selected==0) {
+      await _download(asset);
+      return;
+    }
+    try {
+      if (selected==1) {
+        if (!await s.releases.externalDownload(asset) && mounted) {
+          notice(context,'未找到浏览器，可复制下载链接');
+        }
+      } else {
+        await Clipboard.setData(ClipboardData(text:asset.uri.toString()));
+        if (mounted) notice(context,'已复制 GitHub 下载链接');
+      }
+    } catch (e) {
+      if (mounted) setState(()=>error=_releaseProblem(e));
+    }
+  }
+
+  Future<void> _saveCopy(ReleaseAsset asset) async {
+    if (!mounted || !ready || saving || busy || opening) return;
+    setState(() { opening=true; error=null; });
+    try {
+      final message=await s.releases.saveCopy(asset);
+      if (message!=null && mounted) notice(context,message);
+    } catch (e) {
+      if (e is Failure && e.kind==Problem.malformed) {
+        ready=false;
+        received=0;
+      }
+      error=_releaseProblem(e);
+    } finally {
+      if (mounted) setState(()=>opening=false);
+    }
+  }
+
   Future<void> _download(ReleaseAsset asset) async {
     if (busy || opening) return;
     if (saving) {
       s.releases.cancel();
       return;
     }
+    setState(()=>opening=true);
+    try {
+      if (await s.releases.storage.needsChoice()) {
+        if (!mounted || !await _downloadFolder(context,s)) return;
+      }
+    } catch (e) {
+      error=_releaseProblem(e);
+      return;
+    } finally {
+      if (mounted) setState(()=>opening=false);
+    }
+    if (!mounted) return;
     setState(() { saving=true; error=null; ready=false; });
     try {
       await s.releases.download(asset,(count) {
@@ -136,6 +250,9 @@ class _VersionsState extends State<_Versions> {
       error=_releaseProblem(e);
     } finally {
       if (mounted) setState(()=>saving=false);
+    }
+    if (mounted && ready && s.releases.storage.custom && ModalRoute.isCurrentOf(context)==true) {
+      await _saveCopy(asset);
     }
   }
 
@@ -225,11 +342,17 @@ class _VersionsState extends State<_Versions> {
               } : saving ? (received==asset.bytes?'校验中…':'暂停下载') :
                   received>0?'继续下载':'下载并校验',
                 ready?Icons.check_circle_outline:Icons.download_outlined,
-                ()=>ready?_open(asset):_download(asset),
-                value:ready?'校验通过':saving?(received*100/asset.bytes).toStringAsFixed(1)+'%':asset.size),
+                ()=>ready?_open(asset):(saving || received>0)?_download(asset):_source(asset),
+                value:opening?'正在处理…':ready?'校验通过':saving?(received*100/asset.bytes).toStringAsFixed(1)+'%':asset.size),
+              if (ready && asset.action!=PackageAction.export &&
+                  (s.releases.storage.custom || s.releases.storage.systemPicker))
+                row('保存更新包副本',Icons.save_alt,()=>_saveCopy(asset)),
+              if ((ready || received>0) && !saving)
+                row('其他下载方式',Icons.open_in_new,()=>_source(asset),value:'GitHub 官方源'),
             ],
           ],
           const SizedBox(height:12),
+          row('下载目录',Icons.folder_open_outlined,_folder,value:s.releases.storage.label),
           row('自动检查更新',Icons.update,()=>setState((){
             s.library.setPreference('enableAutoCheckUpdate',!auto);
           }),value:auto?'开':'关'),

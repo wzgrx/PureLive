@@ -89,15 +89,22 @@ class MainActivity : FlutterActivity() {
         }.start()
     }
 
-    private fun saveVideo(input: String, result: MethodChannel.Result) {
+    private fun saveDocument(input: String, result: MethodChannel.Result, update: Boolean = false) {
         if (writing != null) { result.error("busy", "Export pending", null); return }
         try {
             val file = File(input).canonicalFile
-            val archive = File(filesDir, "astra-v1/recordings").canonicalFile
-            require(file.path.startsWith(archive.path + File.separator) && file.isFile)
+            require(file.isFile)
+            if (update) {
+                val root = File(filesDir, "astra-v1/updates").canonicalFile
+                require(file.parentFile?.parentFile == root && file.extension == "apk")
+            } else {
+                val archive = File(filesDir, "astra-v1/recordings").canonicalFile
+                require(file.path.startsWith(archive.path + File.separator))
+            }
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = when (file.extension) {
+                    "apk" -> "application/vnd.android.package-archive"
                     "mp4" -> "video/mp4"
                     "ts" -> "video/mp2t"
                     "flv" -> "video/x-flv"
@@ -491,7 +498,8 @@ class MainActivity : FlutterActivity() {
                 }
                 "stageDocument" -> stageDocument(call.argument<String>("uri"),
                     call.argument<Int>("limit"),result)
-                "export" -> saveVideo(call.argument<String>("input") ?: "",result)
+                "export" -> saveDocument(call.argument<String>("input") ?: "",result)
+                "exportPackage" -> saveDocument(call.arguments as? String ?: "",result,update = true)
                 "saveFrame" -> saveFrame(call.arguments as? ByteArray,result)
                 "install" -> installUpdate(call.arguments as? String ?: "", result)
                 "convert" -> export.convert(call, result)

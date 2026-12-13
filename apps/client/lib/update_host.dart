@@ -17,7 +17,9 @@ String _architecture() {
 }
 
 ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop) {
+  final folders=_PackageStorage(host);
   return GithubReleases(Directory(host.root.path+'/updates'),
+      storage:folders,copyVerified:folders.save,
       settings:host.store,platform:Platform.operatingSystem,abi:_architecture(),
       identify:() async {
         final meta=await PackageInfo.fromPlatform();
@@ -72,4 +74,92 @@ ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop) {
             return null;
         }
       });
+}
+
+final class _PackageStorage implements ReleaseStorage {
+  _PackageStorage(this.host);
+  final Host host;
+  static const _pathKey='downloadDirectoryPath';
+  static const _answered='downloadDirectoryDecisionMade';
+  static const _picker='system-document';
+  String get _location {
+    final value=host.store.preference(_pathKey);
+    return value is String ? value : '';
+  }
+
+  @override
+  bool get systemPicker=>Platform.isAndroid || Platform.isIOS;
+  @override
+  bool get custom=>systemPicker?_location==_picker:_location.isNotEmpty;
+  @override
+  String get label=>!custom?'应用默认目录':systemPicker?'每次选择副本位置':_location;
+
+  @override
+  Future<bool> needsChoice() async {
+    if (host.store.preference(_answered)!=true) return true;
+    if (systemPicker) return _location.isNotEmpty && !custom;
+    return custom && await host._lastDirectory(_pathKey)==null;
+  }
+
+  @override
+  Future<bool> choose({required bool useDefault}) async {
+    String path='';
+    if (!useDefault) {
+      if (systemPicker) {
+        path=_picker;
+      } else {
+        final uri=await FilePicker.pickDirectory(dialogTitle:'选择更新包保存目录',
+            initialDirectory:await host._lastDirectory(_pathKey));
+        if (uri==null) return false;
+        if (uri.scheme!='file') throw const Failure(Problem.unsupported,'请选择本机文件夹');
+        final folder=Directory.fromUri(uri);
+        if (!folder.isAbsolute || !await folder.exists()) {
+          throw const Failure(Problem.unavailable,'所选文件夹已不可用');
+        }
+        path=folder.path;
+      }
+    }
+    host.store.setPreferences({_pathKey:path,_answered:true});
+    return true;
+  }
+
+  Future<String?> save(File file,ReleaseAsset asset) async {
+    if (systemPicker) {
+      if (Platform.isIOS) {
+        final shown=await const MethodChannel('astra/files').invokeMethod<bool>('export',file.path);
+        if (shown!=true) throw const Failure(Problem.unavailable,'打开系统导出面板失败');
+        return null;
+      }
+      final answer=await const MethodChannel('astra/host').invokeMethod<Object>('exportPackage',file.path);
+      if (answer=='downloads') return '副本已保存到 Download/PureLive';
+      return answer==true?'更新包副本已保存':'已取消保存副本，仍可从应用内安装';
+    }
+    final folder=await host._lastDirectory(_pathKey);
+    if (folder==null) throw const Failure(Problem.unavailable,'请重新选择更新包保存目录');
+    final destination=File(folder+Platform.pathSeparator+asset.name);
+    Future<bool> matches() async =>
+        await FileSystemEntity.type(destination.path,followLinks:false)==FileSystemEntityType.file &&
+        await destination.length()==asset.bytes &&
+        (await sha256.bind(destination.openRead()).first).toString()==asset.digest;
+    try {
+      final kind=await FileSystemEntity.type(destination.path,followLinks:false);
+      if (kind!=FileSystemEntityType.notFound) {
+        if (await matches()) return '所选目录已有相同的更新包';
+        throw const Failure(Problem.unavailable,'目录存在其他同名文件，请另选目录');
+      }
+      // Never truncate a pre-existing download. Stream even very large
+      // packages, and never use the public copy for launching setup.
+      await destination.create(exclusive:true);
+      final guard=await destination.stat();
+      if (guard.type!=FileSystemEntityType.file || guard.size!=0 ||
+          await FileSystemEntity.type(destination.path,followLinks:false)!=FileSystemEntityType.file) {
+        throw const Failure(Problem.unavailable,'保存位置已变化，请重新选择目录');
+      }
+      await file.openRead().pipe(destination.openWrite(mode:FileMode.append));
+      if (!await matches()) throw const Failure(Problem.unavailable,'副本校验失败，请移除残缺副本。原安装包仍保留在应用内');
+      return '已保存并校验副本';
+    } on FileSystemException {
+      throw const Failure(Problem.unavailable,'保存副本失败，请检查目录权限或磁盘空间。已校验的原文件仍可使用');
+    }
+  }
 }

@@ -12,7 +12,11 @@ import 'package:crypto/crypto.dart';
 final class GithubReleases implements ReleaseChannel {
   final Library? settings;
   GithubReleases(this.directory,{this.settings,required this.identify,required this.platform,
-    required this.abi,required this.handle,required this.visit});
+    required this.abi,required this.handle,required this.visit,
+    required this.storage,required this.copyVerified});
+  @override
+  final ReleaseStorage storage;
+  final Future<String?> Function(File,ReleaseAsset) copyVerified;
   final Directory directory;
   final Future<ReleaseNumber> Function() identify;
   final String platform,abi;
@@ -198,7 +202,11 @@ final class GithubReleases implements ReleaseChannel {
 
   void _allow(ReleaseAsset asset) {
     final active=_known;
-    if (active==null || !active.newer || !active.remote.assets.contains(asset)) throw _bad;
+    if (active==null || !active.newer || !active.remote.assets.any((item)=>
+        item.uri==asset.uri && item.name==asset.name && item.digest==asset.digest &&
+        item.bytes==asset.bytes && item.action==asset.action)) {
+      throw const Failure(Problem.unavailable,'发布记录已更新，请重新检查版本');
+    }
   }
   File _target(ReleaseAsset asset) => File(directory.path+'/'+asset.digest+'/'+asset.name);
   Future<bool> _valid(File file,ReleaseAsset asset) async =>
@@ -212,14 +220,29 @@ final class GithubReleases implements ReleaseChannel {
   }
 
   @override
-  Future<String?> open(ReleaseAsset asset) async {
+  Future<bool> externalDownload(ReleaseAsset asset) {
+    _allow(asset);
+    return visit(asset.uri);
+  }
+
+  @override
+  Future<String?> saveCopy(ReleaseAsset asset) async {
+    final file=await _verified(asset);
+    return copyVerified(file,asset);
+  }
+
+  @override
+  Future<String?> open(ReleaseAsset asset) async => handle(await _verified(asset),asset);
+
+  Future<File> _verified(ReleaseAsset asset) async {
     _allow(asset);
     final file=_target(asset);
     if (!await _valid(file,asset)) {
       if (await file.exists()) await file.delete();
       throw _corrupt;
     }
-    return handle(file,asset);
+    _allow(asset);
+    return file;
   }
 
   @override
@@ -231,7 +254,12 @@ final class GithubReleases implements ReleaseChannel {
     try {
       final target=_target(asset);
       await target.parent.create(recursive:true);
-      if (await _valid(target,asset)) { progress(asset.bytes); return; }
+      if (await _valid(target,asset)) {
+        if (_paused) throw _cancelled;
+        _allow(asset);
+        progress(asset.bytes);
+        return;
+      }
       final part=File(target.path+'.part');
       if (await part.exists() && await part.length()>asset.bytes) await part.delete();
       if (!await part.exists() || await part.length()<asset.bytes) {
@@ -244,6 +272,7 @@ final class GithubReleases implements ReleaseChannel {
         throw _corrupt;
       }
       _allow(asset);
+      if (_paused) throw _cancelled;
       if (await target.exists()) await target.delete();
       await part.rename(target.path);
       settings?.recordEvent(SystemEvent.verified);

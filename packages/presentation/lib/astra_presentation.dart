@@ -1246,6 +1246,13 @@ class _ClientState extends State<PureClient> {
           '返回应用时识别剪贴板直播链接',
           Icons.content_paste_search,
         ),
+        ListTile(leading:const Icon(Icons.folder_open_outlined),title:const Text('下载目录'),
+          subtitle:Text('更新包 · '+s.releases.storage.label,maxLines:2,overflow:TextOverflow.ellipsis),
+          onTap:() async {if (await _downloadFolder(ctx,s) && mounted) setState((){});}),
+        if (s.releases.storage.custom)
+          ListTile(leading:const Icon(Icons.folder_off_outlined),title:const Text('恢复默认下载目录'),
+            subtitle:const Text('保留已下载的文件'),
+            onTap:() async {if (await _downloadFolder(ctx,s,reset:true) && mounted) setState((){});}),
         ListTile(leading:const Icon(Icons.dns_outlined),title:const Text('网络与代理'),
           subtitle:const Text('分别配置应用和视频播放的 HTTP 代理'),
           onTap:()=>_networkSettings(ctx,s)),
@@ -1254,7 +1261,7 @@ class _ClientState extends State<PureClient> {
         ListTile(
           leading: const Icon(Icons.system_update_alt),
           title:const Text('检查与安装更新'),
-          subtitle:const Text('正式版、版本历史和安装包校验'),
+          subtitle:const Text('在线更新、自动检查更新、版本历史和安装包校验'),
           trailing:const Icon(Icons.chevron_right),
           onTap:()=>_versions(ctx,s),
         ),

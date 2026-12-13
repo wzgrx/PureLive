@@ -4175,5 +4175,76 @@
         "String _alias()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.download_directory",
+      "setting.download_reset",
+      "ui.system.download-dir"
+    ],
+    "note": "桌面自选目录，移动端通过系统保存副本。重置不删除已有文件，跨端待验",
+    "links": [
+      [
+        "首次选择及还原",
+        "packages/presentation/lib/src/versions.dart",
+        "Future<bool> _downloadFolder("
+      ],
+      [
+        "保存位置与副本",
+        "apps/client/lib/update_host.dart",
+        "final class _PackageStorage "
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.system.download-source",
+      "ui.system.download-confirm",
+      "search.online_update_entry",
+      "search.auto_update"
+    ],
+    "note": "官方源应用内校验、浏览器和复制共用已解析的包。首次下载和遥控待验",
+    "links": [
+      [
+        "官方源操作",
+        "packages/presentation/lib/src/versions.dart",
+        "Future<void> _source(ReleaseAsset asset)"
+      ],
+      [
+        "包的适配与来源",
+        "packages/adapters/lib/releases.dart",
+        "ReleaseAsset? _asset("
+      ],
+      [
+        "手动和自动检查",
+        "packages/presentation/lib/src/versions.dart",
+        "row('自动检查更新',Icons.update"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.system.progress",
+      "detail.updateError",
+      "detail.updateComplete"
+    ],
+    "note": "断点保留、校验后安装或导出，副本失败不影响原包。错误状态与平台交接待验",
+    "links": [
+      [
+        "进度和重试",
+        "packages/presentation/lib/src/versions.dart",
+        "Future<void> _download(ReleaseAsset asset)"
+      ],
+      [
+        "续传",
+        "packages/adapters/lib/releases.dart",
+        "Future<void> _stream(HttpClient http,ReleaseAsset asset"
+      ],
+      [
+        "打开前复核",
+        "packages/adapters/lib/releases.dart",
+        "Future<File> _verified("
+      ]
+    ]
   }
 ]

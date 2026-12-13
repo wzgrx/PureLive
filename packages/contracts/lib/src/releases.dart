@@ -54,8 +54,21 @@ final class ReleaseSnapshot {
   bool get newer => remote.number.compareTo(installed)>0;
 }
 
+/// The destination for an optional copy. Partial downloads and the file
+/// handed to the OS installer always stay inside the application's cache.
+abstract interface class ReleaseStorage {
+  String get label;
+  bool get custom;
+  bool get systemPicker;
+  Future<bool> needsChoice();
+  Future<bool> choose({required bool useDefault});
+}
+
 /// The host keeps downloaded files private until an explicit user action.
 abstract interface class ReleaseChannel {
+  ReleaseStorage get storage;
+  Future<bool> externalDownload(ReleaseAsset asset);
+  Future<String?> saveCopy(ReleaseAsset asset);
   Future<ReleaseNumber> installed();
   Future<ReleaseSnapshot> check();
   Future<List<PublishedRelease>> history({bool refresh=false});
