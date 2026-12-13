@@ -117,7 +117,7 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
       player,
       configuration: VideoControllerConfiguration(
         enableHardwareAcceleration: hardware,
-        hwdec: hardware ? (Platform.isAndroid ? null : 'auto-safe') : 'no',
+        hwdec: hardware ? 'auto-safe' : 'no',
       ),
     );
   }
@@ -145,10 +145,6 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
   @override
   Future<void> open(Line line) async {
     if (_closed) return;
-    if (Platform.isAndroid && player.platform is NativePlayer) {
-      final api = player.platform as NativePlayer;
-      await api.setProperty('gpu-sw', 'yes');
-    }
     final api=player.platform;
     if (api is NativePlayer) {
       final driver=settings?.preference('audioOutputDriver');
