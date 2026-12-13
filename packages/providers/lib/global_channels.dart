@@ -116,6 +116,7 @@ class Soop extends _DirectorySite implements VariantSource {
 }
 
 class Kick extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   Kick(Transport http):super(http,'kick','Kick','kick.com');
   @override bool valid(String value)=>RegExp(r'^[a-zA-Z0-9_-]{1,40}$').hasMatch(value)&&
       !{'categories','browse','search','clips','video','videos','settings'}.contains(value.toLowerCase());
@@ -147,6 +148,7 @@ class Kick extends _DirectorySite {
 }
 
 class TwitCasting extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   TwitCasting(Transport http):super(http,'twitcasting','TwitCasting','twitcasting.tv');
   @override bool valid(String value)=>RegExp(r'^(?:c:)?[a-zA-Z0-9_]{1,64}$').hasMatch(value);
   @override String? pathId(Uri uri)=>uri.host==home?uri.pathSegments.firstOrNull:null;

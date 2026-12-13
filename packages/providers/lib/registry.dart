@@ -14,17 +14,19 @@ final class SourceRegistry {
     final twitch = Twitch(web);
     final ks = Kuaishou(web);
     final dy = Douyin(web);
+    final chzzk = Chzzk(web);
+    final kick = Kick(web),picarto = Picarto(web),showroom = Showroom(web),twit = TwitCasting(web);
     final red = Xiaohongshu(web, visitor:visitors);
     all = List<Source>.unmodifiable([
       ReplayArchive(web),
       bili, douyu, huya,
       dy, ks, NeteaseCC(web),
       twitch, Soop(web), YyLive(web), AcFun(web),
-      Picarto(web), TwitCasting(web), MissEvan(web),
+      picarto, twit, MissEvan(web),
       Inke(web), Kilakila(web), red,
       Niconico(web, sockets, relay, readDate),
-      WeiboLive(web), Showroom(web), Chzzk(web),
-      Kick(web), LiveMe(web), TikTokLive(web), YouTubeLive(web),
+      WeiboLive(web), showroom, chzzk,
+      kick, LiveMe(web), TikTokLive(web), YouTubeLive(web),
       Bigo(web), PandaLive(web), Fc2Live(web, sockets),
       SteamBroadcast(web), JdLive(web), KugouLive(web),
       BaiduLive(web), SixRooms(web), LookLive(web),
@@ -39,6 +41,11 @@ final class SourceRegistry {
       ks.id: KuaishouChat(ks),
       dy.id: DouyinChat(dy,sockets,unzip),
       red.id: RedChat(visitors),
+      kick.id: KickChat(kick,sockets),
+      chzzk.id: ChzzkChat(chzzk,sockets),
+      showroom.id: ShowroomChat(showroom,sockets),
+      twit.id: TwitChat(twit,sockets),
+      picarto.id: PicartoChat(picarto,sockets),
     });
   }
 

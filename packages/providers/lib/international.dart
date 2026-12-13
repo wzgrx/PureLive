@@ -1,6 +1,7 @@
 part of 'astra_providers.dart';
 
 class Showroom extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   Showroom(Transport web)
     : super(web, 'showroom', 'SHOWROOM', 'www.showroom-live.com');
   @override
@@ -63,6 +64,7 @@ class Showroom extends _DirectorySite {
 }
 
 class Chzzk extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   Chzzk(Transport web) : super(web, 'chzzk', 'CHZZK', 'chzzk.naver.com');
   static const api = 'api.chzzk.naver.com';
   @override
@@ -133,6 +135,7 @@ class Chzzk extends _DirectorySite {
 }
 
 class Picarto extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   Picarto(Transport web) : super(web, 'picarto', 'Picarto', 'picarto.tv');
   @override
   String? pathId(Uri uri) => [home, 'www.picarto.tv'].contains(uri.host)

@@ -206,13 +206,23 @@ class _InsightsState extends State<_Insights> {
       };
     }).toList();
     final total = matching.fold<int>(0,(a,r) => a+r.value.cents);
+    final foreign = <String,int>{};
+    for (final row in matching) {
+      final gift = row.value.gift;
+      if (gift != null && gift.currency.isNotEmpty && gift.total != null && row.value.cents == 0) {
+        foreign.update(gift.currency,(v) => v + gift.total!,ifAbsent:() => gift.total!);
+      }
+    }
     final users = matching.map((v) => v.value.senderId.isEmpty ? v.value.author : v.value.senderId)
       .where((s) => s.isNotEmpty).toSet();
     return ListView.builder(itemCount:matching.length+1,itemBuilder:(ctx,index) {
       if (index == 0) return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text('本次观看 · ' + matching.length.toString() + ' 条 · ' + users.length.toString() + ' 位发送者',
           style:Theme.of(context).textTheme.titleSmall),
-        Text(_paidLabel(total),style:Theme.of(context).textTheme.headlineMedium),
+        if (total > 0 || foreign.isEmpty)
+          Text(_paidLabel(total),style:Theme.of(context).textTheme.headlineMedium),
+        for (final amount in foreign.entries)
+          Text(amount.value.toString() + ' ' + amount.key,style:Theme.of(context).textTheme.headlineSmall),
         const Text('按已收到的留言统计，离开房间清空。无金额的留言不计入合计。'),
         TextField(decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'昵称或留言关键词'),
           onChanged:(v) => setState(() => query=v.trim().toLowerCase())),
@@ -232,7 +242,7 @@ class _InsightsState extends State<_Insights> {
         child:ListTile(
           title:Text(event.author.isEmpty ? '匿名用户' : event.author),
           subtitle:Text(event.text),
-          trailing:Text(event.cents > 0 ? _paidLabel(event.cents) : '—'),
+          trailing:Text(event.cents > 0 ? _paidLabel(event.cents) : event.gift?.displayValue(asYuan:false) ?? '—'),
           onTap:() => setState(() {
             if (read) { chat.readHighlights.remove(item.key); } else { chat.readHighlights.add(item.key); }
           }),

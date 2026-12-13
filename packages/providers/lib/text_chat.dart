@@ -5,6 +5,7 @@ part of 'astra_providers.dart';
 Stream<ChatEvent> _textEvents({
   required Future<Duplex> Function() connect,
   required void Function(TextDuplex) start,
+  bool connectedOnOpen = false,
   required Iterable<ChatEvent> Function(TextDuplex,String) decode,
   Duration silent = const Duration(minutes:7),
   Duration? interval,
@@ -42,8 +43,9 @@ Stream<ChatEvent> _textEvents({
             output.add(event);
           }
         } catch (e) { unawaited(finish(e)); }
-      },onDone:() => unawaited(finish()),onError:(Object e) => unawaited(finish(e)),cancelOnError:true);
+      },onDone:() => unawaited(finish(const Failure(Problem.transport,'弹幕连接已结束'))),onError:(Object e) => unawaited(finish(e)),cancelOnError:true);
       start(wire);
+      if (connectedOnOpen) output.add(const ChatEvent(ChatKind.connected,'已连接'));
       if (interval != null && tick != null) {
         timer = Timer.periodic(interval, (_) {
           try { if (!done) tick(wire); } catch (e) { unawaited(finish(e)); }

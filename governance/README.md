@@ -192,3 +192,7 @@ Studio 1950 对应 [接收器和线路面板](../packages/presentation/lib/src/r
 ## 弹幕连接、统计与会话内醒目留言
 
 #16、#23、#145、#294、#326、#332、#338、#341、#346、#350 关联 Studio 1432、1446、1488、2023、2037、2041、2934、2938。按房间展示[统计与连接面板](../packages/presentation/lib/src/insights.dart)。区分已去重接收、屏蔽和进入列表的消息数量，后者不代表用户实际看到或画面飞行条数。定时统计只覆盖设置后的当前房间。斗鱼两种留言按平台编号去重，虎牙接收面板记录。缺失面板的补查、长时网络切换、繁忙房间倒计时精度、跨平台固定弹幕和电视焦点仍待复核。
+
+## 海外频道的访客弹幕
+
+[来源注册](../packages/providers/lib/registry.dart) 接入 [Kick、SHOWROOM、TwitCasting、Picarto、CHZZK](../packages/providers/lib/visitor_channels.dart)。收发分离，只使用公开的访客读取路径，连接参数不写进历史或日志。Kicks、Kudos 和奶酪分别汇总，排除在人民币总额之外。仍需复核上下线、撤回、近期消息去重、特殊消息的时间与平台表情。

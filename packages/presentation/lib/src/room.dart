@@ -1778,7 +1778,7 @@ class _Playing extends State<_RoomScreen> {
                       final image = e.gift?.icon;
                       final mark = _mark(e);
                       final highlight = mark == null ? null : _markColor(mark.style,c);
-                      final price = e.gift?.displayValue(asYuan:showYuan) ?? '';
+                      final price = e.gift?.displayValue(asYuan:!feature && showYuan) ?? '';
                       return InkWell(
                         onLongPress:e.kind == ChatKind.text || e.kind == ChatKind.gift ? () => _moderate(e) : null,
                         onSecondaryTap:e.kind == ChatKind.text || e.kind == ChatKind.gift ? () => _moderate(e) : null,
@@ -1831,7 +1831,7 @@ class _Playing extends State<_RoomScreen> {
                                         : c.primary,
                                   ),
                                 ),
-                              if (feature)
+                              if (feature && e.cents > 0)
                                 TextSpan(
                                   text: _paidLabel(e.cents) + '  ',
                                   style: TextStyle(
