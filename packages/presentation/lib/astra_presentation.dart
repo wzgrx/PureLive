@@ -59,6 +59,7 @@ class Services {
     required this.openFile,
     required this.transfer,
     required this.manageTv,
+    required this.manageAccounts,
     required this.wallpaper,
     required this.pickWallpaper,
     this.television = false,
@@ -83,7 +84,7 @@ class Services {
   final Decoder Function()? software;
   final Widget Function(Decoder, BoxFit) display;
   final Future<Room?> Function() openFile;
-  final Future<void> Function(BuildContext) manageTv, transfer;
+  final Future<void> Function(BuildContext) manageTv, manageAccounts, transfer;
   final ImageProvider? Function() wallpaper;
   final Future<bool> Function() pickWallpaper;
   final bool television;
@@ -520,6 +521,9 @@ class _ClientState extends State<PureClient> {
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 12),
       children: [
+        ListTile(leading:const Icon(Icons.manage_accounts_outlined),
+          title:const Text('平台账号'),subtitle:const Text('登录、续期和切换哔哩哔哩账号'),
+          trailing:const Icon(Icons.chevron_right),onTap:() => s.manageAccounts(ctx)),
         flag(
           'keepOn',
           '播放时保持屏幕常亮',

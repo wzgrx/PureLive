@@ -1,6 +1,6 @@
 编号,来源,原仓库状态,标题,核对主题,评论,关闭后外部回复,评审,行内评论,更新时间,Astra 状态
-1,https://github.com/wzgrx/PureLive/issues/1,closed,斗鱼直播能加个扫码登录吗,认证与站点身份,1,0,0,0,2026-10-16T06:57:09Z,待对照
-2,https://github.com/wzgrx/PureLive/issues/2,closed,斗鱼用cookie登录后显示平台拒绝了请求，不登录无法切换原画,认证与站点身份,0,0,0,0,2026-10-16T04:34:10Z,待对照
+1,https://github.com/wzgrx/PureLive/issues/1,closed,斗鱼直播能加个扫码登录吗,认证与站点身份,1,0,0,0,2026-10-16T06:57:09Z,独立斗鱼官网登录窗口可使用站点提供的扫码入口，未单独实现斗鱼二维码服务，待测
+2,https://github.com/wzgrx/PureLive/issues/2,closed,斗鱼用cookie登录后显示平台拒绝了请求，不登录无法切换原画,认证与站点身份,0,0,0,0,2026-10-16T04:34:10Z,斗鱼续期、设备标识与登录凭据在本机绑定。格式检查不等同于原画资格，待账号验收
 3,https://github.com/wzgrx/PureLive/issues/3,closed,[需求] 反馈,维护记录,1,0,0,0,2026-10-20T09:49:24Z,历史资料
 4,https://github.com/wzgrx/PureLive/issues/4,closed,[需求] 平板可以有玻璃低栏吗，现在只能侧栏,手机与平板导航,2,0,0,0,2026-10-20T18:46:22Z,待对照
 5,https://github.com/wzgrx/PureLive/issues/5,closed,[问题] 平板退出直播播放的全屏时会变成横着的竖屏,手机与平板导航,1,0,0,0,2026-10-20T18:46:06Z,待对照
@@ -13,7 +13,7 @@
 12,https://github.com/wzgrx/PureLive/issues/12,closed,[需求] PC端通过鼠标调整音量的UI显示优化,桌面交互,1,0,0,0,2026-10-22T12:19:05Z,待对照
 13,https://github.com/wzgrx/PureLive/pull/13,合入,[V02.14] Fix desktop volume feedback and prepare the 5.4.7 release,综合改动,0,0,0,0,2026-10-22T12:19:14Z,待对照
 14,https://github.com/wzgrx/PureLive/issues/14,closed,[问题] 横屏时小尺寸设备左边功能图标只能显示4个，无法滑动显示更多,手机与平板导航,8,0,0,0,2026-10-24T00:59:43Z,待对照
-15,https://github.com/wzgrx/PureLive/issues/15,closed,[平台] 斗鱼登录后所有直播间提示接口变化，退出登录恢复,认证与站点身份,18,0,0,0,2026-10-24T16:39:29Z,待对照
+15,https://github.com/wzgrx/PureLive/issues/15,closed,[平台] 斗鱼登录后所有直播间提示接口变化，退出登录恢复,认证与站点身份,18,0,0,0,2026-10-24T16:39:29Z,播放授权和选线共用设备标识，续期失败保留原记录；真实账号和到期窗口待核对
 16,https://github.com/wzgrx/PureLive/issues/16,closed,[需求] 增加SC（醒目留言）列表历史,醒目留言,4,0,0,0,2026-10-27T03:55:38Z,醒目留言和已读状态限当前房间，按全部、当前和未读筛选，退出清空，待验
 17,https://github.com/wzgrx/PureLive/issues/17,closed,[需求] 使用当中的优化建议,TV 焦点与返回,2,0,0,0,2026-10-24T00:07:21Z,待对照
 18,https://github.com/wzgrx/PureLive/issues/18,closed,[需求] 平台链接无法跳转,分享与搜索,4,1,0,0,2026-10-31T06:36:07Z,裸域名已接入共享解析，Android 模拟器分享裸 CC 链接进房
@@ -268,7 +268,7 @@
 268,https://github.com/wzgrx/PureLive/pull/268,合入,[Y01.50] Release 5.7.3 with the verified Linux audio fix,综合改动,0,0,0,0,2026-11-26T16:11:22Z,待对照
 269,https://github.com/wzgrx/PureLive/pull/269,合入,[Y01.50] Sync 5.7.3 audio-fix stable feeds and delivery records,版本发布与文档,0,0,0,0,2026-11-26T16:11:24Z,历史资料
 270,https://github.com/wzgrx/PureLive/issues/270,closed,[需求] 关于“多画面”功能在多端软件里的初测情况和建议,多画面,12,4,0,0,2026-12-11T01:50:04Z,部分布局、来源、音量和偏好已实现，更多排序与组合待验
-271,https://github.com/wzgrx/PureLive/issues/271,closed,[问题] 关了启动页，有时出现无法读取站点Cookie,认证与站点身份,1,0,0,0,2026-11-30T20:23:56Z,待对照
+271,https://github.com/wzgrx/PureLive/issues/271,closed,[问题] 关了启动页，有时出现无法读取站点Cookie,认证与站点身份,1,0,0,0,2026-11-30T20:23:56Z,按平台延迟解密，失败不清除存储，支持单站重试及等待写入；冷启动待验
 272,https://github.com/wzgrx/PureLive/pull/272,合入,Feat(douyin)douyin 增加从网页解析h265编码的视频,编码与线路,1,0,1,0,2026-11-30T23:48:16Z,待对照
 273,https://github.com/wzgrx/PureLive/pull/273,合入,Feat(soop) soop 支持 emoji 解析,弹幕表现,1,0,1,0,2026-11-30T23:48:16Z,签名表情从进房和录制分离，异步加载、短超时降级，待验证
 274,https://github.com/wzgrx/PureLive/pull/274,合入,feat(twitch): twitch 支持emoji解析,弹幕表现,0,0,0,0,2026-11-30T23:48:17Z,按 ACTION 去前缀后的 Unicode 标量换算文字区间，保留重复词未标记位置，待验证

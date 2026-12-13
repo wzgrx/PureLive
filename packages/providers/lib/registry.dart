@@ -6,19 +6,20 @@ final class SourceRegistry {
   SourceRegistry(Transport web, Sockets sockets, PlaylistRelay relay,
       DateTime Function(String) readDate, {required List<Room> Function() channels,
       required PublicLivePages visitors,
+      Transport Function(String)? forSite,
       Map<String,String> Function()? channelHeaders,
       required List<int> Function(Uint8List) unzip})
-      : bili = Bilibili(web) {
-    final huya = Huya(web);
-    final douyu = Douyu(web);
-    final twitch = Twitch(web);
-    final ks = Kuaishou(web);
-    final dy = Douyin(web);
+      : bili = Bilibili(forSite?.call('bilibili') ?? web) {
+    final huya = Huya(forSite?.call('huya') ?? web);
+    final douyu = Douyu(forSite?.call('douyu') ?? web);
+    final twitch = Twitch(forSite?.call('twitch') ?? web);
+    final ks = Kuaishou(forSite?.call('kuaishou') ?? web);
+    final dy = Douyin(forSite?.call('douyin') ?? web);
     final cc = NeteaseCC(web);
     final jd = JdLive(web),tiktok = TikTokLive(web);
     final bigo = Bigo(web);
     final ac = AcFun(web);
-    final yy = YyLive(web);
+    final yy = YyLive(forSite?.call('yy') ?? web);
     final kugou = KugouLive(web);
     final six = SixRooms(web);
     final look = LookLive(web);
@@ -28,9 +29,9 @@ final class SourceRegistry {
     final youtube = YouTubeLive(web);
     final chzzk = Chzzk(web);
     final fc = Fc2Live(web,sockets), steam = SteamBroadcast(web);
-    final soop = Soop(web), panda = PandaLive(web), kila = Kilakila(web);
+    final soop = Soop(forSite?.call('soop') ?? web), panda = PandaLive(web), kila = Kilakila(web);
     final kick = Kick(web),picarto = Picarto(web),showroom = Showroom(web),twit = TwitCasting(web);
-    final red = Xiaohongshu(web, visitor:visitors);
+    final red = Xiaohongshu(forSite?.call('xiaohongshu') ?? web, visitor:visitors);
     all = List<Source>.unmodifiable([
       ReplayArchive(web),
       bili, douyu, huya,

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart' as web;
 
 import 'device_playback.dart';
 import 'public_red_pages.dart';
@@ -32,6 +34,8 @@ import 'package:astra_providers/astra_providers.dart';
 
 part 'channel_management.dart';
 part 'cloud.dart';
+part 'account_pages.dart';
+part 'official_login.dart';
 part 'device_exchange.dart';
 part 'handset.dart';
 
@@ -49,9 +53,11 @@ Future<void> main(List<String> args) async {
     await root.create(recursive: true);
     final store = RoomStore.open(root.path + '/rooms.db');
     final transport = WebTransport();
+    final host = Host(root,store,transport);
     final sources = SourceRegistry(
       transport, WebSockets(), const LocalHls(), HttpDate.parse,
       visitors: PublicRedPages(),
+      forSite:host.accounts.forSite,
       unzip: (data) => WebTransport.unpack(data, limit: 4194304),
       channelHeaders:() => Station.cleanHeaders({'User-Agent':store.preference('customIptvUserAgent')}),
       channels: () => store.channels(store.preference('playlist') as String? ?? ''),
@@ -66,7 +72,7 @@ Future<void> main(List<String> args) async {
         return null;
       },
     );
-    final host = Host(root, store, transport)..agenda = WatchAgenda(store,catalog);
+    host.agenda = WatchAgenda(store,catalog);
     bool tv = false;
     if (Platform.isAndroid) {
       try {
@@ -109,6 +115,9 @@ Future<void> main(List<String> args) async {
       backups:host.backups,
       control:host.remoteControls,
       showRemote:host.showRemote,
+      manageAccounts:(context) async {
+        await Navigator.push(context,MaterialPageRoute<void>(builder:(_) => _AccountList(host)));
+      },
       receivers:() => RendererSearch((active) async {
         if (Platform.isAndroid) {
           try {
@@ -196,6 +205,7 @@ class Host {
   }
   late final guide = ChannelGuide(store, net);
   late final vault = SealedStore(store,DeviceCipher(root));
+  late final accounts = AccountBook(vault,() => store.preference('douyuForceRenew') == true);
   late final dav = DavProfiles(store,vault);
   late final backups = DavBackups(dav);
   Future<File?> pick([FileType type = FileType.any]) async {

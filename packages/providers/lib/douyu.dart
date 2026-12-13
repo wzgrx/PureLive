@@ -143,9 +143,16 @@ class Douyu implements StatusSource, AreaSource, VariantSource {
     String route,
     String codec,
   ) async {
+    final source = http;
+    final bound = source is AccountContext ? await source.deviceId() : null;
+    final device = bound == null || bound.isEmpty ? _guest : bound;
+    final version = source is AccountContext ? source.generation : 0;
     final raw = await _get('/wgapi/livenc/liveweb/websec/getEncryption', {
-      'did': _guest,
+      'did': device,
     });
+    if (source is AccountContext && version != source.generation) {
+      throw const Failure(Problem.cancelled,'斗鱼账号已更新，请重新选线');
+    }
     final d = raw['data'];
     if (d is! Json ||
         d['key'] is! String ||
@@ -170,7 +177,7 @@ class Douyu implements StatusSource, AreaSource, VariantSource {
         Uri.https(_host, '/lapi/live/getH5PlayV1/$rid'),
         headers: _headers(rid),
         form: {
-          'did': _guest,
+          'did': device,
           'tt': now,
           'auth': auth,
           'enc_data': d['enc_data'] as String,

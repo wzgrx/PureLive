@@ -440,6 +440,7 @@ class _TvSettingsState extends State<_TvSettings> {
       case 4:
         return [
           _TvRow('播放遥控',() => s.showRemote(context),icon:Icons.settings_remote_outlined,focus:first),
+          _TvRow('平台账号',() => s.manageAccounts(context),icon:Icons.manage_accounts_outlined),
           _TvRow('导入与备份', () async {
             await s.transfer(context);
             changed();

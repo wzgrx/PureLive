@@ -1153,5 +1153,62 @@
         "liveChatPaidMessageRenderer"
       ]
     ]
+  },
+  {
+    "screens": [
+      "category.accounts",
+      "ui.account.sign-out",
+      "ui.account.douyu-editor",
+      "ui.account.web",
+      "ui.account.xhs",
+      "ui.account.manual",
+      "ui.account.douyu-renew",
+      "ui.account.bili-accounts",
+      "ui.account.qr-status",
+      "search.accounts",
+      "detail.cookieBad",
+      "search.account_bilibili",
+      "search.account_douyu",
+      "search.account_huya",
+      "search.account_douyin",
+      "search.account_kuaishou",
+      "search.account_twitch",
+      "search.account_yy",
+      "search.account_soop",
+      "search.account_xiaohongshu"
+    ],
+    "note": "按平台独立保存，区分平台在线验证与本机格式检查。哔哩哔哩扫码和多账号、斗鱼续期、临时官网登录窗口已接入。需集中核验正式回调、各主机隔离和桌面依赖。",
+    "links": [
+      [
+        "平台入口",
+        "apps/client/lib/account_pages.dart",
+        "class _AccountListState"
+      ],
+      [
+        "手动登录及账号切换",
+        "apps/client/lib/account_pages.dart",
+        "class _AccountEditorState"
+      ],
+      [
+        "扫码确认",
+        "apps/client/lib/account_pages.dart",
+        "class _BiliScanState"
+      ],
+      [
+        "隔离网页登录",
+        "apps/client/lib/official_login.dart",
+        "class _OfficialLoginState"
+      ],
+      [
+        "本机密封存储",
+        "packages/adapters/lib/accounts.dart",
+        "class AccountBook"
+      ],
+      [
+        "斗鱼续期",
+        "packages/adapters/lib/accounts.dart",
+        "Future<void> _refreshDouyu"
+      ]
+    ]
   }
 ]

@@ -190,6 +190,9 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(engine)
         vault = DeviceVault(engine.dartExecutor.binaryMessenger)
         visitors = VisitorPages(this, engine.dartExecutor.binaryMessenger)
+        engine.platformViewsController.registry.registerViewFactory(
+            "astra/account", AccountBrowserFactory(engine.dartExecutor.binaryMessenger)
+        )
         videos = VideoSessions(applicationContext, engine)
         floating = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/window").apply {
             setMethodCallHandler { call, result ->

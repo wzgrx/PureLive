@@ -236,6 +236,14 @@ abstract interface class CompressedSockets implements Sockets {
   Future<Duplex> guest(Uri source,Uri target,{required String name,required Map<String,String> headers});
 }
 
+/// A provider can ask about the active session without receiving raw cookies.
+abstract interface class AccountContext implements Transport {
+  int get generation;
+  Future<String?> deviceId();
+  Future<bool> hasLogin();
+  Transport get anonymous;
+}
+
 abstract interface class Transport {
   Future<String> read(
     Uri url, {

@@ -15,6 +15,7 @@ part 'public_streams.dart';
 part 'room_automation.dart';
 part 'dav_remote.dart';
 part 'device_store.dart';
+part 'accounts.dart';
 part 'dav_backups.dart';
 part 'tv_transfer.dart';
 part 'history_store.dart';
@@ -76,6 +77,7 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
   Future<Uint8List> bytes(
     Uri url, {
     Json? payload,
+    bool followRedirects = true,
     Map<String, String> headers = const {},
     Map<String, String>? form,
     int maxBytes = 4194304,
@@ -89,7 +91,8 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
       final request = http.Request(
         form == null && payload == null ? 'GET' : 'POST',
         url,
-      )..headers.addAll(headers);
+      )..headers.addAll(headers)
+       ..followRedirects = followRedirects;
       if (form != null) request.bodyFields = form;
       if (payload != null) {
         request.headers['Content-Type'] = 'application/json; charset=utf-8';

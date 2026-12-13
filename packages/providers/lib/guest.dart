@@ -90,6 +90,18 @@ abstract class _DirectorySite implements Source, StatusSource {
     'Referer': 'https://' + home + '/',
   };
   final _fresh = <RoomId, (DateTime, StreamInfo)>{};
+  int _generationAtRead = -1;
+  int get _profileVersion {
+    final source = http;
+    return source is AccountContext ? source.generation : 0;
+  }
+  void _refreshProfile() {
+    final current = _profileVersion;
+    if (current == _generationAtRead) return;
+    _fresh.clear();
+    _pending.clear();
+    _generationAtRead = current;
+  }
   final _pending = <RoomId, Future<StreamInfo>>{};
   Future<Json> data(
     String host,
@@ -162,6 +174,7 @@ abstract class _DirectorySite implements Source, StatusSource {
 
   void remember(Room room, List<Line> lines) {
     if (lines.isEmpty) return;
+    _refreshProfile();
     _fresh.remove(room.id);
     if (_fresh.length >= 180) _fresh.remove(_fresh.keys.first);
     _fresh[room.id] = (DateTime.now(), StreamInfo(room, lines));
@@ -201,12 +214,17 @@ abstract class _DirectorySite implements Source, StatusSource {
   Future<StreamInfo> resolve(Room room) async {
     if (room.id.source != id || !valid(room.id.value))
       throw const Failure(Problem.malformed, '房间标识无效');
+    _refreshProfile();
     final recent = _fresh.remove(room.id);
     if (recent != null &&
         DateTime.now().difference(recent.$1) < const Duration(seconds: 50))
       return recent.$2;
-    return _pending[room.id] ??= detail(room).whenComplete(() {
-      _pending.remove(room.id);
+    final requestFor = _profileVersion;
+    return _pending[room.id] ??= detail(room).then((value) {
+      if (_profileVersion != requestFor) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+      return value;
+    }).whenComplete(() {
+      if (_generationAtRead == requestFor) _pending.remove(room.id);
     });
   }
 

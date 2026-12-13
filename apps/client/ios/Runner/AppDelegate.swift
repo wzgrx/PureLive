@@ -21,6 +21,9 @@ import AVFAudio
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraAccountBrowser") {
+      registrar.register(SignInSurfaceFactory(registrar.messenger()), withId: "astra/account")
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraVault") {
       FlutterMethodChannel(name: "astra/vault", binaryMessenger: registrar.messenger())
         .setMethodCallHandler(DeviceVault.handle)

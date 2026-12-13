@@ -66,7 +66,8 @@ class BiliChat implements LiveChat {
     );
     if (result is! Json || result['token'] is! String || result['token'] == '')
       throw const Failure(Problem.unavailable, '暂时没有可用的弹幕会话');
-    return result;
+    final who = _map(nav['data']);
+    return {...result,'viewer':who['isLogin'] == true ? _number(who['mid']) : 0};
   }
 
   @override
@@ -155,7 +156,7 @@ class BiliChat implements LiveChat {
           packet(
             7,
             jsonEncode({
-              'uid': 0,
+              'uid': session['viewer'],
               'roomid': room,
               'protover': sockets is CompressedSockets ? 3 : 2,
               'platform': 'web',

@@ -135,3 +135,13 @@ if(DEFINED ENV{ASTRA_MPV_ROOT})
 endif()
 
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/runner/purelive.png" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
+
+# Keep the account window separate from the WPE session used by public pages.
+pkg_check_modules(SIGNIN QUIET IMPORTED_TARGET webkit2gtk-4.1 glib-2.0>=2.66)
+if(SIGNIN_FOUND)
+  add_executable(astra-account runner/account_window.cc)
+  target_compile_features(astra-account PRIVATE cxx_std_17)
+  target_link_libraries(astra-account PRIVATE PkgConfig::GTK PkgConfig::SIGNIN)
+  add_dependencies(${BINARY_NAME} astra-account)
+  install(TARGETS astra-account RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
+endif()
