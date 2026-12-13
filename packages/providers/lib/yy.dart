@@ -1,6 +1,7 @@
 part of 'astra_providers.dart';
 
 class YyLive extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   YyLive(Transport web) : super(web, 'yy', 'YY 直播', 'www.yy.com');
   final _channel = <String,(String,String)>{};
 

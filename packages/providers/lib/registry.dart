@@ -15,6 +15,8 @@ final class SourceRegistry {
     final ks = Kuaishou(web);
     final dy = Douyin(web);
     final cc = NeteaseCC(web);
+    final ac = AcFun(web);
+    final yy = YyLive(web);
     final kugou = KugouLive(web);
     final six = SixRooms(web);
     final look = LookLive(web);
@@ -31,7 +33,7 @@ final class SourceRegistry {
       ReplayArchive(web),
       bili, douyu, huya,
       dy, ks, cc,
-      twitch, soop, YyLive(web), AcFun(web),
+      twitch, soop, yy, ac,
       picarto, twit, fm,
       Inke(web), kila, red,
       nico,
@@ -58,6 +60,8 @@ final class SourceRegistry {
       steam.id: SteamMessages(steam),
       fc.id: FcComments(fc),
       cc.id: CcChat(cc,sockets),
+      ac.id: AcMessages(ac,sockets,unzip),
+      yy.id: YyChat(yy,sockets),
       kugou.id: KugouChat(kugou,sockets,unzip),
       six.id: SixComments(six,sockets),
       look.id: LookChat(look,sockets),

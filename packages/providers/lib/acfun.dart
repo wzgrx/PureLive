@@ -1,10 +1,22 @@
 part of 'astra_providers.dart';
 
 class AcFun extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
+  final _pendingChat = <RoomId,_AcAccess>{};
+  Future<_AcAccess> forChat(RoomId id) async {
+    final cached = _pendingChat.remove(id);
+    if (cached != null && DateTime.now().difference(cached.created) < const Duration(minutes:1)) return cached;
+    _opening = null;
+    _openedAt = null;
+    await detail(stub(id.value));
+    final access = _pendingChat.remove(id);
+    if (access == null) throw const Failure(Problem.unavailable,'当前直播未开放访客弹幕');
+    return access;
+  }
   AcFun(Transport http):super(http,'acfun','AcFun','live.acfun.cn');
 
   final _cursors=<int,String>{1:''};
-  Future<({String did,String uid,String ticket})>? _opening;
+  Future<_AcGuest>? _opening;
   DateTime? _openedAt;
   @override bool valid(String value)=>RegExp(r'^[1-9]\d{0,18}$').hasMatch(value);
   @override String? pathId(Uri uri){
@@ -30,7 +42,7 @@ class AcFun extends _DirectorySite {
     }
     return rooms;
   }
-  Future<({String did,String uid,String ticket})> _visitor()async{
+  Future<_AcGuest> _visitor()async{
     final random=Random.secure();
     const alphabet='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     final did='web_'+List.generate(16,(_)=>alphabet[random.nextInt(alphabet.length)]).join();
@@ -40,7 +52,7 @@ class AcFun extends _DirectorySite {
     final uid=_str(json['userId']),ticket=_str(json['acfun.api.visitor_st']);
     if(_str(json['result'])!='0'||uid.isEmpty||ticket.isEmpty)throw const Failure(Problem.login,'AcFun 访客会话不可用');
     _openedAt=DateTime.now();
-    return (did:did,uid:uid,ticket:ticket);
+    return (did:did,uid:uid,ticket:ticket,security:_str(json['acSecurity']));
   }
   @override Future<StreamInfo> detail(Room room)async{
     if(_openedAt!=null&&DateTime.now().difference(_openedAt!)>const Duration(minutes:5)){
@@ -60,7 +72,19 @@ class AcFun extends _DirectorySite {
         case 1:break;
         default:throw const Failure(Problem.unavailable,'AcFun 尚未返回可用直播');
       }
-      final raw=_map(reply['data'])['videoPlayRes'];
+      final data = _map(reply['data']);
+      final live = _str(data['liveId']);
+      final tickets = data['availableTickets'];
+      _pendingChat.remove(room.id);
+      if (live.isNotEmpty && visitor.security.isNotEmpty && tickets is List) {
+        final seats = tickets.whereType<String>().where((v) => v.isNotEmpty && v.length <= 8192).take(12).toList();
+        if (seats.isNotEmpty) {
+          if (_pendingChat.length >= 16) _pendingChat.remove(_pendingChat.keys.first);
+          _pendingChat[room.id] = (guest:visitor,created:DateTime.now(),live:live,
+            tickets:seats,attach:_str(data['enterRoomAttach']));
+        }
+      }
+      final raw=data['videoPlayRes'];
       final manifest=_map(raw is String?jsonDecode(raw):raw);
       final tracks=<Json>[
         for(final row in _rows(manifest['liveAdaptiveManifest']))
