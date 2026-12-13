@@ -1569,5 +1569,92 @@
         "Future<void> transfer("
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.theme_mode",
+      "setting.theme_color",
+      "setting.dynamic_color",
+      "setting.pure_black",
+      "setting.text_scale",
+      "setting.font_sizes",
+      "category.appearance"
+    ],
+    "note": "系统或指定亮暗模式、可调强调色、纯黑背景、五档文本和无障碍缩放叠加。平台强调色读取失败保留自定义颜色。待跨端验收。",
+    "links": [
+      [
+        "主题",
+        "packages/presentation/lib/src/appearance.dart",
+        "ThemeData _clientTheme("
+      ],
+      [
+        "缩放",
+        "packages/presentation/lib/src/appearance.dart",
+        "class _ReadingScale"
+      ],
+      [
+        "强调色",
+        "apps/client/lib/appearance_host.dart",
+        "Future<int?> _systemAccent("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.app_font",
+      "category.danmaku"
+    ],
+    "note": "本机共享字体库，应用与弹幕各自选择。TTF/OTF 按内容去重，载入时复核，移除回退。云端字体未接入。",
+    "links": [
+      [
+        "字体库",
+        "apps/client/lib/appearance_host.dart",
+        "class _FontShelf"
+      ],
+      [
+        "选择字体",
+        "packages/presentation/lib/src/appearance.dart",
+        "class _FontManagerState"
+      ],
+      [
+        "弹幕文字",
+        "packages/presentation/lib/src/flight.dart",
+        "fontFamily:widget.family"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.cross_spacing",
+      "setting.main_spacing",
+      "setting.navigation_desktop_labels",
+      "setting.navigation_mobile_labels",
+      "setting.navigation_auto_hide",
+      "setting.liquid_glass",
+      "setting.liquid_glass_frost",
+      "setting.home_bottom_bar_wide",
+      "setting.home_bottom_bar_compact",
+      "ui.settings.spacing",
+      "route.Favorite",
+      "route.Popular"
+    ],
+    "note": "底栏在 Scaffold 实测布局占位，返回顶部随底栏高度与安全区避让。自定义导航标签、密度、卡片间距和玻璃拖动；待实际 UI 及帧率验收。",
+    "links": [
+      [
+        "选项",
+        "packages/presentation/lib/src/appearance.dart",
+        "List<Widget> _layoutControls("
+      ],
+      [
+        "导航接线",
+        "packages/presentation/lib/astra_presentation.dart",
+        "jumpEnabled:store.preference("
+      ],
+      [
+        "列表卡片",
+        "packages/presentation/lib/src/directory.dart",
+        "final vertical=_metric("
+      ]
+    ]
   }
 ]

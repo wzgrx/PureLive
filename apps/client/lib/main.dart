@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:isolate';
+import 'package:crypto/crypto.dart' show sha256;
 import 'dart:ffi' as ffi;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -41,6 +43,7 @@ import 'package:astra_providers/astra_providers.dart';
 
 part 'channel_management.dart';
 part 'update_host.dart';
+part 'appearance_host.dart';
 part 'cloud.dart';
 part 'account_pages.dart';
 part 'official_login.dart';
@@ -119,9 +122,14 @@ Future<void> main(List<String> args) async {
         /* Normal startup still works if sharing is unavailable. */
       }
     }
+    final fonts=_FontShelf(host);
+    await fonts.restore();
     final desktop=await DesktopShell.attach(store,recorder);
     final services = Services(
       desktop:desktop,
+      activeFont:fonts.active,
+      fonts:fonts,
+      accent:_systemAccent,
       releases:_releases(host,recorder,desktop),
       agenda: host.agenda,
       backups:host.backups,

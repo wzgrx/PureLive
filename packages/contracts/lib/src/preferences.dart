@@ -161,3 +161,11 @@ extension ClientLayout on Library {
     'tv' => true, 'phone' => false, _ => detected,
   };
 }
+
+abstract interface class LocalFonts {
+  Map<String,String> get choices;
+  String? selected(bool overlay);
+  Future<({String key,bool existing})?> importFile();
+  Future<void> apply(String? key,bool overlay);
+  Future<void> remove(String key);
+}

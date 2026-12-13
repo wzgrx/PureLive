@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
@@ -14,6 +15,7 @@ part 'src/versions.dart';
 part 'src/diagnostics.dart';
 part 'src/desktop.dart';
 part 'src/settings_workspace.dart';
+part 'src/appearance.dart';
 part 'src/pip_appearance.dart';
 part 'src/chat_pictures.dart';
 part 'src/receivers.dart';
@@ -45,6 +47,9 @@ class Services {
   const Services({
     required this.catalog,
     this.desktop,
+    required this.activeFont,
+    required this.fonts,
+    required this.accent,
     required this.agenda,
     required this.backups,
     required this.receivers,
@@ -79,6 +84,9 @@ class Services {
   final Catalog catalog;
   final ReleaseChannel releases;
   final DesktopHost? desktop;
+  final String? Function(bool overlay) activeFont;
+  final LocalFonts fonts;
+  final Future<int?> Function() accent;
   final Future<void> Function(ProxyEndpoint) checkEndpoint;
   final Future<bool> Function(String) saveDiagnostic;
   final Future<({Widget image,VoidCallback stop})> Function(String) reportQr;
@@ -161,6 +169,8 @@ class _ClientState extends State<PureClient> {
   Library get store => s.library;
   int tab = 0;
   late ImageProvider? background = s.wallpaper();
+  int? _accent;
+  bool _readingAccent=false;
   late bool tv = s.televisionLayout;
   final navigator = GlobalKey<NavigatorState>();
   final _areas = GlobalKey<_CategoryState>();
@@ -369,6 +379,7 @@ class _ClientState extends State<PureClient> {
 
   void _foreground() {
     _scheduleUpdate();
+    unawaited(_refreshAccent());
     s.agenda.foreground(true);
     s.backups.foreground(true,_backupNotice);
   }
@@ -641,7 +652,7 @@ class _ClientState extends State<PureClient> {
     );
     return {
       _SettingsArea.appearance:[
-        flag('useDark', '深色模式', Icons.dark_mode_outlined, defaultValue: true),
+        ..._appearanceControls(ctx),
         ListTile(
           leading: const Icon(Icons.wallpaper),
           title: const Text('选择背景图片'),
@@ -677,6 +688,7 @@ class _ClientState extends State<PureClient> {
                 if (tv && tab == 6) tab = 0;
               });
             })),
+        ..._layoutControls(ctx),
         flag('showElapsed', '关注卡片显示已播时长', Icons.timer_outlined),
         flag('scrollHost', '主播名滚动', Icons.title),
       ],
@@ -725,6 +737,7 @@ class _ClientState extends State<PureClient> {
         ],
       ],
       _SettingsArea.chat:[
+        _fontButton(ctx,true),
         ListTile(
           leading:const Icon(Icons.auto_awesome_outlined),
           title:const Text('本地互动'),
@@ -940,34 +953,31 @@ class _ClientState extends State<PureClient> {
           onMenu: () => menu(ctx),
           showElapsed: store.preference('showElapsed') == true,
           scrollHost: store.preference('scrollHost') == true,
+          horizontal:_metric(store,'crossAxisSpacing'),
+          vertical:_metric(store,'mainAxisSpacing'),
         );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final dark = store.preference('useDark') != false;
-    final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xff315ec7),
-      brightness: dark ? Brightness.dark : Brightness.light,
-    );
-    final theme = ThemeData(
-      colorScheme: scheme,
-      useMaterial3: true,
-      listTileTheme: ListTileThemeData(
-        titleTextStyle: TextStyle(
-          color: scheme.onSurface,
-          fontSize: tv ? 20 : 16,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-    );
+    final theme=_clientTheme(context);
+    final scheme=theme.colorScheme;
+    final reading=_metric(store,'textScaleFactor');
     return MaterialApp(
       navigatorKey: navigator,
       title: 'PureLive Astra',
       debugShowCheckedModeBanner: false,
       theme: theme,
-      builder:(_,child)=>_TvAppearance(background,tv && s.television,child!),
+      locale:const Locale('zh','CN'),
+      supportedLocales:const [Locale('zh','CN'),Locale('en')],
+      localizationsDelegates:GlobalMaterialLocalizations.delegates,
+      builder:(ctx,child){
+        final media=MediaQuery.of(ctx);
+        return MediaQuery(data:media.copyWith(textScaler:reading==1?media.textScaler:
+            _ReadingScale(media.textScaler,reading)),
+            child:_TvAppearance(background,tv && s.television,child!));
+      },
       home: Builder(
         builder: (ctx) => PopScope(
           canPop: tab == 0 && (!tv || !_inContent),
@@ -1018,6 +1028,14 @@ class _ClientState extends State<PureClient> {
                           body:SafeArea(child:body(c,(_) {})));
                     return AstraHomeShell(
                       showWallpaper:background != null,
+                      jumpEnabled:store.preference('page_show_scroll_top')!=false,
+                      showLabels:store.preference('mobileNavigationLabels')!=false,
+                      sideLabels:store.preference('desktopNavigationLabels')!=false,
+                      wideBottom:store.preference('homeBottomBarOnWide')==true,
+                      compact:store.preference('homeBottomBarCompact')==true,
+                      autoHide:store.preference('homeNavigationAutoHide')==true,
+                      glass:store.preference('liquidGlass')!=false,
+                      frost:_metric(store,'liquidGlassFrost'),
                       index: tab,
                       onSelect: select,
                       body: body,

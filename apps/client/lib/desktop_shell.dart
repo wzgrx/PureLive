@@ -155,7 +155,8 @@ final class DesktopShell implements DesktopHost {
     }
     final initial=_window.bounds.toRect();
     final rect=Rect.fromLTWH(_number('desktop.x',initial.left),_number('desktop.y',initial.top),
-      _number('window_width',1280),_number('window_height',720));
+      _number('desktop.width',_number('window_width',1280)),
+      _number('desktop.height',_number('window_height',720)));
     _window.bounds=_reachable(rect,small:false).toNative();
   }
   void _remember() {
@@ -175,8 +176,8 @@ final class DesktopShell implements DesktopHost {
         if (_window.isMaximized) return;
         store.setPreference('desktop.x',rect.left);
         store.setPreference('desktop.y',rect.top);
-        store.setPreference('window_width',rect.width);
-        store.setPreference('window_height',rect.height);
+        store.setPreference('desktop.width',rect.width);
+        store.setPreference('desktop.height',rect.height);
       }
     } catch (_) { /* Geometry is optional; don't break shutdown. */ }
   }

@@ -276,7 +276,10 @@ class _TvSettingsState extends State<_TvSettings> {
               'uiMode',store.interfaceChoice);
             if (mounted && !s.televisionLayout) Navigator.pop(context);
           },value:_layoutNames[store.interfaceChoice],focus:first),
-          toggle('useDark', '深色模式', true),
+          _TvRow('主题模式',()=>choose('主题模式',
+              [for(final pair in _modes.entries) (pair.key,pair.value)],
+              'themeMode',_themeChoice(store)),value:_modes[_themeChoice(store)]),
+          toggle('pureBlackTheme','深色模式使用纯黑背景',false),
           _TvRow('背景设置', () async {
             await Navigator.of(context).push(
               MaterialPageRoute<void>(

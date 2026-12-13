@@ -19,8 +19,9 @@ class _RoomList extends StatelessWidget {
       final scaler = MediaQuery.textScalerOf(context);
       final compact = box.maxWidth < 600;
       final minWidth = (compact ? 152.0 : 225.0) * math.max(1.0,scaler.scale(14) / 18);
-      final columns = (box.maxWidth / minWidth).floor().clamp(1,7);
-      final gap = compact ? 8.0 : 12.0;
+      final gap=_metric(services.library,'crossAxisSpacing');
+      final vertical=_metric(services.library,'mainAxisSpacing');
+      final columns=((box.maxWidth-24+gap)/(minWidth+gap)).floor().clamp(1,7);
       final width = math.max(1.0,(box.maxWidth - 24 - (columns - 1)*gap) / columns);
       final preview = (width * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(180,640);
       final titleSize = compact ? 14.0 : 16.0;
@@ -39,7 +40,7 @@ class _RoomList extends StatelessWidget {
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: gap,
-            mainAxisSpacing: gap,
+            mainAxisSpacing: vertical,
             mainAxisExtent: width * 9 / 16 + 18 +
                 (scaler.scale(titleSize) + scaler.scale(captionSize)) * 1.42,
           ),

@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <cstdint>
+#include <dwmapi.h>
 
 namespace {
 constexpr UINT kFinishClose = WM_APP + 0x271;
@@ -39,7 +40,15 @@ bool FlutterWindow::OnCreate() {
   desktop_->SetMethodCallHandler([this](const auto& call, auto result) {
     const auto& name = call.method_name();
     HWND hwnd = GetHandle();
-    if (name == "host") {
+    if (name == "accent") {
+      DWORD color = 0;
+      BOOL opaque = FALSE;
+      if (SUCCEEDED(::DwmGetColorizationColor(&color, &opaque))) {
+        result->Success(Value(static_cast<int64_t>(color | 0xff000000u)));
+      } else {
+        result->Success();
+      }
+    } else if (name == "host") {
       result->Success(Value(static_cast<int64_t>(reinterpret_cast<intptr_t>(hwnd))));
     } else if (name == "ready") {
       owns_close_ = true;

@@ -237,6 +237,8 @@ class MainActivity : FlutterActivity() {
                 "export" -> saveVideo(call.argument<String>("input") ?: "",result)
                 "install" -> installUpdate(call.arguments as? String ?: "", result)
                 "convert" -> export.convert(call, result)
+                "accent" -> result.success(if (Build.VERSION.SDK_INT >= 31)
+                    getColor(android.R.color.system_accent1_500).toLong() and 0xffffffffL else null)
                 "television" -> result.success(
                     packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
                         getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION

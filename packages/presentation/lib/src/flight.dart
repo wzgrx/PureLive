@@ -7,9 +7,10 @@ typedef _PaintedMessage = ({_FlightText painter,ChatEvent event});
 /// Only a delivered presentation tick changes the layout clock.
 final class _FlightCanvas extends StatefulWidget {
   const _FlightCanvas({
-    super.key, required this.input, required this.covers, required this.size, required this.speed,
+    super.key, this.family, required this.input, required this.covers, required this.size, required this.speed,
     required this.running, required this.areaLimit, required this.preferences, required this.floating,
   });
+  final String? family;
   final Stream<_ChatPaint> input;
   final double size,speed,areaLimit;
   final bool running,floating;
@@ -163,7 +164,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
         custom != null ? _localText(custom,opacity:_opacity) : TextStyle(
           color:tone.withValues(alpha:_opacity),
           backgroundColor:mark == null ? null : Colors.black.withValues(alpha:_opacity*.55),
-          fontWeight:_weight,fontSize:font,
+          fontFamily:widget.family,fontWeight:_weight,fontSize:font,
           shadows:_outline && _strokeWidth > 0 ? [
             for (final dir in const [Offset(-1,0),Offset(1,0),Offset(0,-1),Offset(0,1)])
               Shadow(offset:dir*_strokeWidth,blurRadius:.6,color:Colors.black.withValues(alpha:_opacity*.85)),

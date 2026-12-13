@@ -1495,6 +1495,7 @@ class _Playing extends State<_RoomScreen> {
               key: ValueKey(room.id),
               child: _FlightCanvas(
                 key:_flight,
+                family:widget.s.activeFont(true),
                 covers:widget.s.covers,
                 preferences:widget.s.library,
                 running:session.stage == Stage.playing || (!_pauseFlights && session.stage == Stage.paused),

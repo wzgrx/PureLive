@@ -2,14 +2,14 @@
 1,https://github.com/wzgrx/PureLive/issues/1,closed,斗鱼直播能加个扫码登录吗,认证与站点身份,1,0,0,0,2026-10-16T06:57:09Z,独立斗鱼官网登录窗口可使用站点提供的扫码入口，未单独实现斗鱼二维码服务，待测
 2,https://github.com/wzgrx/PureLive/issues/2,closed,斗鱼用cookie登录后显示平台拒绝了请求，不登录无法切换原画,认证与站点身份,0,0,0,0,2026-10-16T04:34:10Z,斗鱼续期、设备标识与登录凭据在本机绑定。格式检查不等同于原画资格，待账号验收
 3,https://github.com/wzgrx/PureLive/issues/3,closed,[需求] 反馈,维护记录,1,0,0,0,2026-10-20T09:49:24Z,历史资料
-4,https://github.com/wzgrx/PureLive/issues/4,closed,[需求] 平板可以有玻璃低栏吗，现在只能侧栏,手机与平板导航,2,0,0,0,2026-10-20T18:46:22Z,待对照
+4,https://github.com/wzgrx/PureLive/issues/4,closed,[需求] 平板可以有玻璃低栏吗，现在只能侧栏,手机与平板导航,2,0,0,0,2026-10-20T18:46:22Z,平板可选底栏，玻璃胶囊最大宽度 560，待平板和折叠屏验证
 5,https://github.com/wzgrx/PureLive/issues/5,closed,[问题] 平板退出直播播放的全屏时会变成横着的竖屏,手机与平板导航,1,0,0,0,2026-10-20T18:46:06Z,待对照
 6,https://github.com/wzgrx/PureLive/issues/6,closed,[问题] Iptv导入直播源之后无法切换,IPTV 与节目,2,0,0,0,2026-10-21T09:01:58Z,频道管理独立选择，内置删除持久化与显式恢复；已增旧设置兼容，覆盖安装待验
 7,https://github.com/wzgrx/PureLive/issues/7,closed,[问题]ipad OS 14.3 巨魔安装后打开闪退。,Apple 宿主,2,1,0,0,2026-10-22T07:23:40Z,待对照
 8,https://github.com/wzgrx/PureLive/issues/8,closed,[问题] Android TV 设置备份功能，无法发送和接受,备份与同步,2,0,0,0,2026-10-22T12:18:45Z,设备同步补上接收开关、配对、整行选择及确认，地址输入和扫码分离，极米 Z9X 与电视方向键待验
-9,https://github.com/wzgrx/PureLive/issues/9,closed,[需求] 外观建议，底栏的高度及缩放策略能否优化一下。,手机与平板导航,3,0,0,0,2026-10-22T12:18:50Z,待对照
+9,https://github.com/wzgrx/PureLive/issues/9,closed,[需求] 外观建议，底栏的高度及缩放策略能否优化一下。,手机与平板导航,3,0,0,0,2026-10-22T12:18:50Z,紧凑玻璃底栏 56，常规 68；普通底栏 64/80，手势区独立，待 iPhone 及 Android 实测
 10,https://github.com/wzgrx/PureLive/issues/10,closed,[需求] 浏览平台直播间时，建议增加“已关注”标签,关注与资料,3,0,0,0,2026-10-22T12:18:55Z,热门、搜索和历史卡片显示已关注标识，交互待验
-11,https://github.com/wzgrx/PureLive/issues/11,closed,[问题] 安卓玻璃底栏长按拖动的时候动画非常的卡,手机与平板导航,2,0,0,0,2026-10-22T12:19:00Z,待对照
+11,https://github.com/wzgrx/PureLive/issues/11,closed,[问题] 安卓玻璃底栏长按拖动的时候动画非常的卡,手机与平板导航,2,0,0,0,2026-10-22T12:19:00Z,只更新按压滑块位置，释放后吸附，隔离图层。待荣耀设备测帧率
 12,https://github.com/wzgrx/PureLive/issues/12,closed,[需求] PC端通过鼠标调整音量的UI显示优化,桌面交互,1,0,0,0,2026-10-22T12:19:05Z,待对照
 13,https://github.com/wzgrx/PureLive/pull/13,合入,[V02.14] Fix desktop volume feedback and prepare the 5.4.7 release,综合改动,0,0,0,0,2026-10-22T12:19:14Z,待对照
 14,https://github.com/wzgrx/PureLive/issues/14,closed,[问题] 横屏时小尺寸设备左边功能图标只能显示4个，无法滑动显示更多,手机与平板导航,8,0,0,0,2026-10-24T00:59:43Z,待对照
@@ -63,7 +63,7 @@
 62,https://github.com/wzgrx/PureLive/issues/62,closed,[需求] TV端打开软件后，左侧菜单栏当前选中项只有蓝色背景，无焦点框,TV 焦点与返回,2,0,0,0,2026-10-27T03:57:30Z,默认侧栏焦点绑定选中菜单，聚焦轮廓和选中颜色分离，待实机验证
 63,https://github.com/wzgrx/PureLive/issues/63,closed,[需求] Win端和手机端分区中各平台名字旁边加入平台logo,热门与分区,2,0,0,0,2026-10-27T03:57:45Z,共用 _SiteStrip 的平台名称和彩色字标，专属 Logo 待接入
 64,https://github.com/wzgrx/PureLive/pull/64,合入,[A16.3] 桌面遮挡播放与鼠标操作（5.4.17）,综合改动,0,0,0,0,2026-10-25T23:41:09Z,待对照
-65,https://github.com/wzgrx/PureLive/issues/65,closed,[需求] 导航栏设置和快捷键,手机与平板导航,2,0,0,0,2026-10-27T03:57:58Z,待对照
+65,https://github.com/wzgrx/PureLive/issues/65,closed,[需求] 导航栏设置和快捷键,手机与平板导航,2,0,0,0,2026-10-27T03:57:58Z,滚动隐藏底栏、标签显隐、尺寸变化恢复。顶部自动收起仍待补；鼠标遵循后续 #75
 66,https://github.com/wzgrx/PureLive/pull/66,合入,[V03.8] 历史问题复核、稳定工具链升级与5.4.18修复,综合改动,0,0,0,0,2026-10-27T03:52:40Z,待对照
 68,https://github.com/wzgrx/PureLive/issues/68,closed,[需求] 建议：请考虑，新增“已关播”或“播放失败”的情况下，自动换下一个正在开播的直播间的功能,定时与换台,4,1,0,0,2026-10-28T14:46:27Z,AutoAdvance 在单间和多画面按关注在播状态选台，保留焦点与音量，等待实测
 69,https://github.com/wzgrx/PureLive/issues/69,closed,[问题] TV端，IPTV设置页顶部“播放列表、频道、节目单”栏显示不全,IPTV 与节目,1,0,0,0,2026-10-28T11:47:35Z,电视顶栏在 1280×720 完整显示列表、频道、节目数量，原机待核对
@@ -94,7 +94,7 @@
 94,https://github.com/wzgrx/PureLive/pull/94,合入,[D01.34] 斗鱼贵宾数改为观众栏“贵宾”标签,弹幕表现,2,0,1,0,2026-10-29T02:38:52Z,待对照
 95,https://github.com/wzgrx/PureLive/pull/95,合入,[Y01.31] Sync 5.4.20 update feeds and verified release evidence,版本发布与文档,0,0,0,0,2026-10-28T17:23:05Z,历史资料
 96,https://github.com/wzgrx/PureLive/issues/96,closed,[需求] 常用平台发送弹幕功能,弹幕协议,2,0,0,0,2026-10-29T07:36:54Z,待对照
-97,https://github.com/wzgrx/PureLive/pull/97,合入,[A06.8] 修复主页滚动按钮与玻璃底栏重叠,综合改动,0,0,0,0,2026-10-28T18:39:26Z,待对照
+97,https://github.com/wzgrx/PureLive/pull/97,合入,[A06.8] 修复主页滚动按钮与玻璃底栏重叠,综合改动,0,0,0,0,2026-10-28T18:39:26Z,Scaffold 统一定位回顶部与实测底栏占位，避免重复安全区，待手势及三键验证
 98,https://github.com/wzgrx/PureLive/issues/98,closed,[需求] TV端链接放映界面能不能增加手机远程输入的功能,局域网互联,1,0,0,0,2026-10-28T21:52:06Z,待对照
 99,https://github.com/wzgrx/PureLive/pull/99,合入,[V02.63] 5.4.21：电视手机输入、手势方向与斗鱼贵宾显示,综合改动,0,0,0,0,2026-10-28T22:09:10Z,待对照
 100,https://github.com/wzgrx/PureLive/pull/100,合入,[Y01.32] 同步 5.4.21 更新、发布证据并修正 JD 测试隔离,版本发布与文档,0,0,0,0,2026-10-28T22:09:16Z,历史资料
@@ -131,7 +131,7 @@
 131,https://github.com/wzgrx/PureLive/issues/131,closed,[问题] TV端，未更改模式的情况下，有概率自动变为手机端,TV 焦点与返回,4,0,0,0,2026-11-02T05:17:36Z,uiMode 本机化，与 tvMode 内容类型分离，窄视口保留电视导航；旧客户端和真机待核对
 132,https://github.com/wzgrx/PureLive/issues/132,closed,[问题] TV端，版本更新界面两个菜单默认没有焦点框，需要多点击一下,TV 焦点与返回,2,0,0,0,2026-10-31T19:17:15Z,检查更新和版本历史首行 autofocus，加载时不移除焦点节点。待 TV 实测
 133,https://github.com/wzgrx/PureLive/issues/133,closed,[需求] Win端，设置中6个菜单对齐方式与其他不同,桌面交互,2,0,0,0,2026-10-31T19:17:22Z,待对照
-134,https://github.com/wzgrx/PureLive/issues/134,closed,[问题] Win端，好像是解决了#47问题，但是因此导致开机窗口尺寸这个选项不生效了,桌面交互,2,0,0,0,2026-10-31T19:17:28Z,待对照
+134,https://github.com/wzgrx/PureLive/issues/134,closed,[问题] Win端，好像是解决了#47问题，但是因此导致开机窗口尺寸这个选项不生效了,桌面交互,2,0,0,0,2026-10-31T19:17:28Z,固定启动尺寸与最近窗口边界分开存储，最大化仅在记忆模式恢复。待多显示器验证
 135,https://github.com/wzgrx/PureLive/issues/135,closed,[平台] TV端5.4.27斗鱼某些房间打不开,直播平台,2,0,0,0,2026-11-02T05:17:44Z,待对照
 136,https://github.com/wzgrx/PureLive/issues/136,closed,[需求] Win端卸载时不自动关闭软件,桌面交互,1,0,0,0,2026-10-31T19:17:34Z,待对照
 137,https://github.com/wzgrx/PureLive/issues/137,closed,[需求] B站全转码直播间支持解析原画 Raw 高码率线路,编码与线路,1,0,0,0,2026-10-31T19:17:40Z,待对照
@@ -172,7 +172,7 @@
 172,https://github.com/wzgrx/PureLive/pull/172,合入,[A15.4] 回放第五版竖横屏布局与 Android 测试预览,综合改动,0,0,0,0,2026-11-03T03:10:17Z,待对照
 173,https://github.com/wzgrx/PureLive/pull/173,合入,[A15.5] 在原直播间接入回放布局与小窗,综合改动,0,0,0,0,2026-11-03T08:15:38Z,直播间复用回放控制栏与画中画入口，回放中小窗组合待验
 174,https://github.com/wzgrx/PureLive/pull/174,合入,5.6.2：恢复需求与回放，修复播放兼容和多画面显隐,综合改动,0,0,0,0,2026-11-03T21:16:32Z,待对照
-175,https://github.com/wzgrx/PureLive/issues/175,closed,[问题] 能否增加自定义添加字体？,弹幕表现,2,0,0,0,2026-11-03T21:02:14Z,待对照
+175,https://github.com/wzgrx/PureLive/issues/175,closed,[问题] 能否增加自定义添加字体？,弹幕表现,2,0,0,0,2026-11-03T21:02:14Z,本地 TTF/OTF 64 份、单份 64 MiB，内容去重、双角色应用、重启载入和删除回退。待文档选择器及字体渲染验收
 176,https://github.com/wzgrx/PureLive/issues/176,closed,播放器初始化失败,播放与小窗,4,0,0,0,2026-11-03T23:26:20Z,待对照
 177,https://github.com/wzgrx/PureLive/issues/177,closed,[需求] 请考虑进一步完善小红书直播的各项细节功能,直播平台,30,1,0,0,2026-12-03T08:02:05Z,Xiaohongshu、PublicRedPages、VisitorPages 分离游客目录与账号，消息按房号过滤。旧 TV 缺少隔离、首条弹幕延迟及播放平滑度待实测
 178,https://github.com/wzgrx/PureLive/issues/178,closed,[问题] 多画面下，能否隐藏主画面的上面按钮以及主播信息,多画面,2,0,0,0,2026-11-03T21:02:17Z,支持隐藏主播与格号，全屏可自动收起

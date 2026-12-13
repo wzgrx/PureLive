@@ -5,6 +5,7 @@ environment:
   sdk: ^3.14.3
 dependencies:
   flutter: {sdk: flutter}
+  flutter_localizations: {sdk: flutter}
   material_ui: 1.13.0
   astra_contracts: {path: ../contracts}
   astra_application: {path: ../application}

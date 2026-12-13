@@ -29,6 +29,15 @@ class MainFlutterWindow: NSWindow {
         NSWorkspace.shared.activateFileViewerSelecting([file])
         result(true)
       }
+    FlutterMethodChannel(name: "astra/appearance", binaryMessenger: flutterViewController.engine.binaryMessenger)
+      .setMethodCallHandler { call, result in
+        guard call.method == "accent" else { result(FlutterMethodNotImplemented); return }
+        guard let color = NSColor.controlAccentColor.usingColorSpace(.sRGB) else { result(nil); return }
+        let r = Int((color.redComponent * 255).rounded())
+        let g = Int((color.greenComponent * 255).rounded())
+        let b = Int((color.blueComponent * 255).rounded())
+        result(0xff000000 | (r << 16) | (g << 8) | b)
+      }
     super.awakeFromNib()
   }
 }

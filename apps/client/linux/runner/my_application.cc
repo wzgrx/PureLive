@@ -61,6 +61,27 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  g_autoptr(FlMethodChannel) appearance = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)), "astra/appearance", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(appearance,
+      [](FlMethodChannel*, FlMethodCall* call, gpointer data) {
+        if (g_strcmp0(fl_method_call_get_name(call), "accent") != 0) {
+          fl_method_call_respond_not_implemented(call, nullptr);
+          return;
+        }
+        auto* style = gtk_widget_get_style_context(GTK_WIDGET(data));
+        GdkRGBA color{};
+        if (!gtk_style_context_lookup_color(style, "accent_color", &color) &&
+            !gtk_style_context_lookup_color(style, "theme_selected_bg_color", &color)) {
+          fl_method_call_respond_success(call, nullptr, nullptr);
+          return;
+        }
+        const auto byte = [](double x) { return static_cast<gint64>(CLAMP(x, 0.0, 1.0) * 255.0 + 0.5); };
+        g_autoptr(FlValue) value = fl_value_new_int(0xff000000LL |
+          (byte(color.red) << 16) | (byte(color.green) << 8) | byte(color.blue));
+        fl_method_call_respond_success(call, value, nullptr);
+      }, view, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

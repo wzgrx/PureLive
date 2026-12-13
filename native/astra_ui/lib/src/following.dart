@@ -60,6 +60,8 @@ class FollowingView extends StatefulWidget {
     this.phase = FollowPhase.ready,
     this.showElapsed = false,
     this.scrollHost = false,
+    this.horizontal,
+    this.vertical,
     this.initialSelection = const {},
     this.initialLane = FollowLane.live,
   });
@@ -74,6 +76,7 @@ class FollowingView extends StatefulWidget {
   final ValueChanged<bool>? onBulkChanged;
   final FollowPhase phase;
   final bool showElapsed, scrollHost;
+  final double? horizontal,vertical;
   final FollowLane initialLane;
   final Set<String> initialSelection;
   @override
@@ -528,17 +531,18 @@ class FollowingViewState extends State<FollowingView> {
     return LayoutBuilder(
       builder: (context, c) {
         final full = MediaQuery.sizeOf(context).width;
-        final gap = full >= 900 ? 12.0 : 8.0;
+        final gap = (widget.horizontal??(full>=900?12.0:8.0)).clamp(0.0,c.maxWidth*.12).toDouble();
+        final scaler = MediaQuery.textScalerOf(context);
+        final readable = (scaler.scale(14)/16).clamp(1.0,2.0);
         final target = full >= 1200
             ? 200
             : full >= 600
             ? 180
             : 160;
-        final columns = ((c.maxWidth - gap) / (target + gap)).floor().clamp(
-          c.maxWidth >= 300 ? 2 : 1,
+        final columns = ((c.maxWidth - gap) / (target*readable + gap)).floor().clamp(
+          c.maxWidth >= 300*readable + gap*2 ? 2 : 1,
           7,
         );
-        final scaler = MediaQuery.textScalerOf(context);
         final show = widget.showElapsed && lane == FollowLane.live;
         final contentHeight =
             22 +
@@ -553,7 +557,7 @@ class FollowingViewState extends State<FollowingView> {
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: gap,
-            mainAxisSpacing: gap,
+            mainAxisSpacing: widget.vertical??gap,
             mainAxisExtent: width * 9 / 16 + contentHeight,
           ),
           itemCount: waiting ? columns * 3 : rooms.length,
