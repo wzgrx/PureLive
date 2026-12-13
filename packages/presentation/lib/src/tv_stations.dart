@@ -132,7 +132,7 @@ class _StationListState extends State<_StationList> {
                 final subtitle = _secondRoomLabel(item);
                 return Padding(padding:const EdgeInsets.symmetric(vertical:4,horizontal:3),
                   child:Semantics(selected:active,focused:focused,button:true,
-                    child:Material(color:focused ? _tvActive : const Color(0xff252e40),
+                    child:Material(color:focused ? _tvActiveColor(context) : const Color(0xff252e40),
                       clipBehavior:Clip.antiAlias,shape:RoundedRectangleBorder(
                         borderRadius:BorderRadius.circular(12),
                         side:BorderSide(width:2.5,color:focused ? _tvInk : Colors.transparent)),

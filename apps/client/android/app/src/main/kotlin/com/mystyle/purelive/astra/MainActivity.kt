@@ -4,6 +4,8 @@ import android.app.UiModeManager
 import android.net.wifi.WifiManager
 import android.app.PictureInPictureParams
 import android.util.Rational
+import android.view.KeyEvent
+import io.flutter.embedding.android.FlutterView
 import android.app.Activity
 import android.os.Build
 import android.provider.MediaStore
@@ -16,9 +18,49 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-// Back is owned by the Flutter embedding. Do not forward key-up in a second channel.
+// Back navigation always uses the Flutter embedding, never a second method channel.
 @androidx.media3.common.util.UnstableApi
 class MainActivity : FlutterActivity() {
+    private val televisionDevice by lazy {
+        packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+            getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+    }
+
+    // Legacy TV remotes can deliver the same physical Back to both key
+    // shortcuts and Activity navigation. Own the entire pair or neither.
+    // Never debounce by time: two quick presses must still go back twice.
+    private var heldBack: Pair<Int,Long>? = null
+    private var releasedBack: Pair<Int,Long>? = null
+
+    @Suppress("DEPRECATION")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (Build.VERSION.SDK_INT>=33 || event.downTime<=0L || event.keyCode!=KeyEvent.KEYCODE_BACK ||
+            !televisionDevice || !event.isFromSource(android.view.InputDevice.SOURCE_CLASS_BUTTON)) {
+            return super.dispatchKeyEvent(event)
+        }
+        val key=event.deviceId to event.downTime
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (heldBack==key || releasedBack==key) return true
+                if (currentFocus !is FlutterView || event.repeatCount!=0 || !hasWindowFocus()) {
+                    return super.dispatchKeyEvent(event)
+                }
+                heldBack=key
+                return true
+            }
+            KeyEvent.ACTION_UP -> {
+                if (releasedBack==key) return true
+                if (heldBack!=key) return super.dispatchKeyEvent(event)
+                heldBack=null
+                releasedBack=key
+                if (!event.isCanceled && currentFocus is FlutterView && hasWindowFocus() &&
+                    !isFinishing && !isDestroyed) super.onBackPressed()
+                return true
+            }
+            else -> return super.dispatchKeyEvent(event)
+        }
+    }
+
     private val export by lazy { ClipExporter(applicationContext) }
     private var writing: Pair<File, MethodChannel.Result>? = null
 
@@ -299,6 +341,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onStop() {
+        heldBack?.let { releasedBack=it }
+        heldBack=null
         if (!isChangingConfigurations) ScreenMovie.end()
         videos?.discardStandby()
         if (appeared && !isChangingConfigurations) {
@@ -521,10 +565,7 @@ class MainActivity : FlutterActivity() {
                 "convert" -> export.convert(call, result)
                 "accent" -> result.success(if (Build.VERSION.SDK_INT >= 31)
                     getColor(android.R.color.system_accent1_500).toLong() and 0xffffffffL else null)
-                "television" -> result.success(
-                    packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
-                        getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
-                )
+                "television" -> result.success(televisionDevice)
                 else -> result.notImplemented()
             }
         }

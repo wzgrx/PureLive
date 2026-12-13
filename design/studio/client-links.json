@@ -4689,5 +4689,83 @@
         "jumpEnabled:store.preference('page_show_scroll_top')"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.tv.appearance",
+      "ui.tv.general",
+      "ui.tv.section",
+      "setting.ui_mode"
+    ],
+    "note": "电视菜单继承文字大小并按空间调整值的位置。旧电视实体返回键和系统字号待验",
+    "links": [
+      [
+        "分组和界面模式",
+        "packages/presentation/lib/src/television.dart",
+        "class _TvSettingsState extends State<_TvSettings>"
+      ],
+      [
+        "焦点和菜单字号",
+        "packages/presentation/lib/src/television.dart",
+        "class _TvRowState extends State<_TvRow>"
+      ],
+      [
+        "文字缩放",
+        "packages/presentation/lib/src/television.dart",
+        "Future<void> _readingSize()"
+      ],
+      [
+        "共享主题",
+        "packages/presentation/lib/src/appearance.dart",
+        "final menuSize=tv?"
+      ],
+      [
+        "首页返回",
+        "packages/presentation/lib/astra_presentation.dart",
+        "bool _stepHomeBack()"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.icons",
+      "ui.tv.icon-picker"
+    ],
+    "note": "根据内容模式修改菜单图标，维持当前选中项，实体遥控待验",
+    "links": [
+      [
+        "图标列表",
+        "packages/presentation/lib/src/tv_menu.dart",
+        "Future<void> iconList()"
+      ],
+      [
+        "默认与自定义",
+        "packages/presentation/lib/src/tv_menu.dart",
+        "Future<bool> pickIcon(_TvPane pane)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.colors"
+    ],
+    "note": "已选项与焦点分开，窄屏列数、大字布局和系统主题待验",
+    "links": [
+      [
+        "电视色板",
+        "packages/presentation/lib/src/television.dart",
+        "Future<int?> _tvThemePalette("
+      ],
+      [
+        "主题持久化",
+        "packages/presentation/lib/src/appearance.dart",
+        "Future<void> _pickTheme("
+      ],
+      [
+        "焦点色",
+        "packages/presentation/lib/src/television.dart",
+        "Color _tvActiveColor("
+      ]
+    ]
   }
 ]

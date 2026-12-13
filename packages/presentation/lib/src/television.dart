@@ -4,7 +4,10 @@ const _layoutNames = {'auto':'自动识别','phone':'手机','tv':'电视'};
 const _tvInk = Color(0xfff3f6ff);
 const _tvSoft = Color(0xffb8c3d8);
 const _tvPanel = Color(0xff1c2331);
-const _tvActive = Color(0xff2a4879);
+Color _tvActiveColor(BuildContext context) {
+  final seed=HSLColor.fromColor(Theme.of(context).colorScheme.primary);
+  return seed.withLightness(.30).withSaturation(seed.saturation.clamp(.30,.72).toDouble()).toColor();
+}
 
 /// One label style for all settings levels. Selection and focus are independent.
 class _TvRow extends StatefulWidget {
@@ -40,11 +43,11 @@ class _TvRowState extends State<_TvRow> {
   bool focused = false;
   @override
   Widget build(BuildContext context) {
-    final text = TextStyle(
-      fontSize: MediaQuery.sizeOf(context).width < 860 ? 16 : 19,
-      color: _tvInk,
-      fontWeight: FontWeight.w600,
-    );
+    final theme=Theme.of(context);
+    final text=(theme.listTileTheme.titleTextStyle??theme.textTheme.titleMedium??const TextStyle())
+        .copyWith(color:_tvInk);
+    final secondary=text.copyWith(color:_tvSoft,fontWeight:FontWeight.w400);
+    final measured=MediaQuery.textScalerOf(context).scale(text.fontSize??19);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 3),
       child: AstraFocusScale(focused,child:Semantics(toggled:widget.toggled,child:Focus(
@@ -58,7 +61,7 @@ class _TvRowState extends State<_TvRow> {
         },child:Material(
         clipBehavior: Clip.antiAlias,
         borderOnForeground:true,
-        color: focused || widget.selected ? _tvActive : _tvPanel,
+        color: focused || widget.selected ? _tvActiveColor(context) : _tvPanel,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
           side: BorderSide(
@@ -83,42 +86,31 @@ class _TvRowState extends State<_TvRow> {
             child: widget.compact ? Tooltip(message:widget.label,child:Center(
               child:Icon(widget.icon,size:23,color:_tvInk,semanticLabel:widget.label))) : Padding(
               padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 12),
-              child: Row(
-                children: [
-                  if (widget.leading != null) ...[widget.leading!,const SizedBox(width:10)],
-                  if (widget.icon != null) ...[
-                    Icon(widget.icon, size: 21, color: _tvInk),
-                    const SizedBox(width: 12),
+              child: LayoutBuilder(builder:(ctx,box) {
+                final hasValue=widget.toggled==null && widget.value!=null;
+                final stacked=hasValue && box.maxWidth<measured*23;
+                final label=Text(widget.label,style:text,maxLines:2,overflow:TextOverflow.ellipsis);
+                final value=hasValue?Text(widget.value!,style:secondary,
+                    textAlign:stacked?TextAlign.start:TextAlign.end,
+                    maxLines:stacked?2:1,overflow:TextOverflow.ellipsis):null;
+                return Row(children:[
+                  if (widget.leading!=null) ...[widget.leading!,const SizedBox(width:10)],
+                  if (widget.icon!=null && box.maxWidth>=measured*6) ...[
+                    Icon(widget.icon,size:21,color:_tvInk),
+                    const SizedBox(width:12),
                   ],
-                  Expanded(
-                    child: Text(
-                      widget.label,
-                      style: text,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
+                  Expanded(flex:3,child:stacked?Column(
+                    crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,
+                    children:[label,const SizedBox(height:4),value!]):label),
                   if (widget.toggled!=null) ...[
                     const SizedBox(width:8),
-                    Icon(widget.toggled! ? Icons.toggle_on : Icons.toggle_off,
+                    Icon(widget.toggled!?Icons.toggle_on:Icons.toggle_off,
                         size:32,color:widget.toggled!?_tvInk:_tvSoft),
-                  ] else if (widget.value != null) ...[
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        widget.value!,
-                        textAlign: TextAlign.right,
-                        style: text.copyWith(
-                          color: _tvSoft,
-                          fontWeight: FontWeight.w400,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
+                  ] else if (value!=null && !stacked) ...[
+                    const SizedBox(width:12),Expanded(flex:2,child:value),
                   ],
-                ],
-              ),
+                ]);
+              }),
             ),
           ),
         ),
@@ -171,9 +163,10 @@ class _TvLayout extends StatelessWidget {
   }
 }
 
-/// Navigator owns Back. No second handler on the focused row or TV activity.
+/// One settings route. Only the navigator handles Back, including after a choice.
 class _TvSettings extends StatefulWidget {
-  const _TvSettings(this.services,this.timer,this.onUpdate);
+  const _TvSettings(this.services,this.timer,this.pickTheme,this.onUpdate);
+  final Future<void> Function(BuildContext) pickTheme;
   final _ExitCountdown timer;
   final Services services;
   final VoidCallback onUpdate;
@@ -226,6 +219,7 @@ class _TvSettingsState extends State<_TvSettings> {
       }
       return;
     }
+    final selectedIndex=options.indexWhere((entry)=>entry.$1==current);
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => Dialog(
@@ -256,7 +250,7 @@ class _TvSettingsState extends State<_TvSettings> {
                           option.$2,
                           () => Navigator.pop(ctx, option.$1),
                           selected: current == option.$1,
-                          autofocus: options.first == option,
+                          autofocus: options[selectedIndex<0?0:selectedIndex] == option,
 
                         ),
                     ],
@@ -288,6 +282,26 @@ class _TvSettingsState extends State<_TvSettings> {
     );
   }
 
+  int get _scale=>(_metric(store,'textScaleFactor')*100).round();
+  String _scalePercent()=>_scale.toString()+'%';
+
+  Future<void> _readingSize() async {
+    final current=_scale;
+    final options={for (int i=50;i<=200;i+=5) i,current}.toList()..sort();
+    final answer=await _systemChoice(context,true,'文字大小',
+      [for (final n in options) n.toString()+'%'+(n==100?' · 默认':'')],
+      selected:options.indexOf(current),info:'跟随系统无障碍缩放，调整后同时用于所有菜单。');
+    if (!mounted || answer==null || current==options[answer]) return;
+    store.setPreference('textScaleFactor',options[answer]/100);
+    changed();
+  }
+
+  bool _iconsOnly(BuildContext context) {
+    final size=MediaQuery.sizeOf(context);
+    final label=Theme.of(context).listTileTheme.titleTextStyle?.fontSize??19;
+    return size.width<700 || size.width*.235<MediaQuery.textScalerOf(context).scale(label)*6.2+53;
+  }
+
   List<Widget> lines() {
     switch (selected) {
       case 0:
@@ -303,6 +317,14 @@ class _TvSettingsState extends State<_TvSettings> {
           _TvRow(ClientWords.of(context,'主题模式'),()=>choose('主题模式',
               [for(final pair in _modes.entries) (pair.key,pair.value)],
               'themeMode',_themeChoice(store)),value:_modes[_themeChoice(store)]),
+          _TvRow(ClientWords.of(context,'主题色'),() async {
+            await widget.pickTheme(context);
+            if (mounted) changed();
+          },leading:Icon(Icons.circle,color:Theme.of(context).colorScheme.primary),
+            value:store.preference('enableDynamicTheme')==true?'跟随系统':
+              '#'+_tint(store.preference('themeColorSwitch'),const Color(0xff2e6fe0))
+                  .toARGB32().toRadixString(16).substring(2).toUpperCase()),
+          _TvRow('文字大小',_readingSize,value:_scalePercent(),icon:Icons.format_size),
           toggle('pureBlackTheme','深色模式使用纯黑背景',false),
           toggle('showSplashPage','显示启动画面',true),
           _TvRow('加载样式',() async { if (await _activityPicker(context,s)) changed(); },
@@ -477,7 +499,7 @@ class _TvSettingsState extends State<_TvSettings> {
     Row(
       children: [
         SizedBox(
-          width: MediaQuery.sizeOf(context).width < 700 ? 64 : MediaQuery.sizeOf(context).width * .235,
+          width:_iconsOnly(context)?64:MediaQuery.sizeOf(context).width*.235,
           child: Focus(canRequestFocus:false,skipTraversal:true,onKeyEvent:(_,e) {
             final i = rail.indexWhere((node) => node.hasFocus);
             if (i < 0 || e is KeyUpEvent) return KeyEventResult.ignored;
@@ -491,7 +513,7 @@ class _TvSettingsState extends State<_TvSettings> {
           },child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
             for (final e in groups.indexed)
               _TvRow(ClientWords.of(context,e.$2.$2),() => _chooseGroup(e.$1),icon:e.$2.$1,
-                compact:MediaQuery.sizeOf(context).width < 700,
+                compact:_iconsOnly(context),
                 selected:selected == e.$1,autofocus:e.$1 == 0,focus:rail[e.$1]),
           ]))),
         ),
@@ -639,3 +661,38 @@ Future<String?> _tvSources(BuildContext context,List<Source> choices,String curr
               child:const AstraText('取消',style:TextStyle(color:_tvInk)))),
         ]))));
 });
+
+Future<int?> _tvThemePalette(BuildContext context,int current) {
+  const swatches=<int,String>{
+    0xff2e6fe0:'海蓝',0xff14829a:'青空',0xff7456d1:'紫藤',0xff007b68:'薄荷',
+    0xffbc4352:'珊瑚',0xffb85d24:'暖橙',0xffb47b15:'琥珀',0xff364e9b:'靛蓝',
+    0xff307471:'松石',0xffa34076:'玫红',0xff65738b:'银灰',0xff464865:'暮色',
+  };
+  final colors={if (!swatches.containsKey(current)) current:'当前色',...swatches};
+  return showDialog<int>(context:context,builder:(ctx)=>Dialog(
+    backgroundColor:const Color(0xff131b29),insetPadding:const EdgeInsets.all(18),
+    child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:850),
+      child:SingleChildScrollView(padding:const EdgeInsets.all(18),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
+          Padding(padding:const EdgeInsets.only(bottom:12),child:AstraText('主题色',
+            style:Theme.of(ctx).textTheme.titleLarge?.copyWith(color:_tvInk))),
+          LayoutBuilder(builder:(context,box) {
+            final unit=MediaQuery.textScalerOf(context).scale(19);
+            final count=(box.maxWidth/(105+unit*4)).floor().clamp(1,4);
+            return Wrap(spacing:8,runSpacing:2,children:[
+              for (final entry in colors.entries) SizedBox(width:(box.maxWidth-8*(count-1))/count,
+                child:_TvRow(entry.value,()=>Navigator.pop(ctx,entry.key),
+                  autofocus:entry.key==current,selected:entry.key==current,
+                  leading:Container(width:30,height:30,decoration:BoxDecoration(
+                    color:Color(entry.key),borderRadius:BorderRadius.circular(7),
+                    border:Border.all(color:Colors.white54)),
+                    child:entry.key==current?const Icon(Icons.check,size:22,color:Colors.white):null))),
+            ]);
+          }),
+          const SizedBox(height:12),
+          Wrap(alignment:WrapAlignment.end,spacing:12,children:[
+            TextButton(onPressed:()=>Navigator.pop(ctx,0),child:const Text('自定义色值',style:TextStyle(color:_tvInk))),
+            TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消',style:TextStyle(color:_tvInk))),
+          ]),
+        ])))));
+}

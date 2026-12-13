@@ -317,6 +317,24 @@ class _ClientState extends State<PureClient> {
   }
   final _areas = GlobalKey<_CategoryState>();
   final _settingsPage=GlobalKey<_SettingsWorkspaceState>();
+  bool _stepHomeBack() {
+    if (!mounted) return false;
+    if (_dock.active && tab==_landing) { _dock.close();return true; }
+    if (tab==6 && _settingsPage.currentState!=null) { _settingsPage.currentState!.back();return true; }
+    if ((tab==2 || tab==12) && _areas.currentState?.back()==true) return true;
+    if (tv && _mediaPane.currentState?.back()==true) return true;
+    if (tv && _inContent) {
+      if (tab==0 && _tvFollow.currentState?.stepBack()==true) return true;
+      if (tab==5 && _tvHistory.currentState?._stepBack()==true) return true;
+      _toMenu();
+      return true;
+    }
+    if (tab==_landing) return false;
+    select(_landing);
+    if (tv) _toMenu();
+    return true;
+  }
+
   final _tvFollow = GlobalKey<FollowingViewState>();
   final _tvHistory=GlobalKey<_WatchHistoryState>();
   final _shelfFocus=FocusNode(debugLabel:'电视卡片区');
@@ -700,7 +718,7 @@ class _ClientState extends State<PureClient> {
     if (tv && i == 6) {
       navigator.currentState!.push(
         MaterialPageRoute<void>(
-          builder: (_) => _TvSettings(s,_exitTimer, () {
+          builder: (_) => _TvSettings(s,_exitTimer,(ctx)=>_pickTheme(ctx), () {
             if (mounted)
               setState(() {
                 _loadInterface();
@@ -1521,20 +1539,7 @@ class _ClientState extends State<PureClient> {
           canPop: !_dock.active && tab == _landing && (!tv || !_inContent),
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) return;
-            if (_dock.active && tab==_landing) {_dock.close();return;}
-            if (tab==6 && _settingsPage.currentState!=null) { _settingsPage.currentState!.back();return; }
-            if ((tab==2 || tab==12) && _areas.currentState?.back()==true) return;
-            if (tv && _mediaPane.currentState?.back()==true) return;
-            if (tv && _inContent) {
-              if (tab == 0 && _tvFollow.currentState?.stepBack() == true) return;
-              if (tab == 5 && _tvHistory.currentState?._stepBack()==true) return;
-              _toMenu();
-              return;
-            }
-            if (tab != _landing) {
-              select(_landing);
-              if (tv) _toMenu();
-            }
+            _stepHomeBack();
           },
           child: Stack(
             fit: StackFit.expand,

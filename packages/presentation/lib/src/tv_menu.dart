@@ -187,18 +187,47 @@ class _TvRailEditorState extends State<_TvRailEditor> {
         case '移至顶部': model.order.insert(0,model.order.removeAt(at));
         case '恢复图标': model.icons.remove(pane.key);
         case '更换图标':
-          final selected=await showDialog<String>(context:context,builder:(ctx)=>Dialog(
-            backgroundColor:_tvPanel,child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:500,maxHeight:480),
-              child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-                for(final e in _tvGlyphs.entries)
-                  _TvRow(e.value.$1,()=>Navigator.pop(ctx,e.key),icon:e.value.$2,
-                      autofocus:e.key==(model.icons[pane.key]??'heart'),selected:e.key==model.icons[pane.key]),
-              ])))));
-          if (!mounted || selected==null) return;
-          model.icons[pane.key]=selected;
+          if (!await pickIcon(pane)) return;
       }
       commit(pane);
     } finally {choosing=false;}
+  }
+
+  Future<bool> pickIcon(_TvPane pane) async {
+    final current=model.icons[pane.key]??'';
+    final label=ClientWords.of(context,pane.title,role:'nav');
+    final result=await showDialog<String>(context:context,builder:(ctx)=>Dialog(
+      backgroundColor:_tvPanel,child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:520,maxHeight:540),
+        child:SingleChildScrollView(padding:const EdgeInsets.all(18),child:Column(
+          crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
+            Padding(padding:const EdgeInsets.only(bottom:12),child:Text(label+' · 选择图标',
+              style:Theme.of(ctx).textTheme.titleLarge?.copyWith(color:_tvInk))),
+            for (final item in <String,(String,IconData)>{'':('默认图标',pane.icon),..._tvGlyphs}.entries)
+              _TvRow(ClientWords.of(ctx,item.value.$1),()=>Navigator.pop(ctx,item.key),
+                leading:Icon(item.value.$2,color:_tvInk),selected:item.key==current,
+                autofocus:item.key==current,value:item.key==current?'✓':null),
+          ])))));
+    if (!mounted || result==null || result==current) return false;
+    if (result.isEmpty) {model.icons.remove(pane.key);} else {model.icons[pane.key]=result;}
+    return true;
+  }
+
+  Future<void> iconList() async {
+    await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>StatefulBuilder(
+      builder:(ctx,update)=>_systemPanel(ctx,true,'导航图标 · '+ClientWords.of(ctx,model.mode.title,role:'nav'),[
+        for (final pane in model.order)
+          _TvRow(ClientWords.of(ctx,pane.title,role:'nav'),() async {
+            if (choosing) return;
+            choosing=true;
+            try {
+              if (await pickIcon(pane) && mounted) {
+                commit(null);
+                if (ctx.mounted) update((){});
+              }
+            } finally {choosing=false;}
+          },autofocus:pane==model.order.first,icon:model.icon(pane),
+            value:ClientWords.of(ctx,_tvGlyphs[model.icons[pane.key]]?.$1??'默认图标')),
+      ]))));
   }
 
   Future<void> reset() async {
@@ -216,6 +245,7 @@ class _TvRailEditorState extends State<_TvRailEditor> {
       final choice=await _systemChoice(context,true,'编辑哪一组菜单？',[for(final mode in _TvMode.values) mode.title]);
       if (mounted && choice!=null) setState(()=>model=_TvRailPlan(widget.s.library,group:_TvMode.values[choice]));
     },value:model.mode.title,icon:Icons.swap_horiz),
+    _TvRow('导航图标',iconList,icon:Icons.grid_view_outlined),
     const Padding(padding:EdgeInsets.all(10),child:Text('确认显示或隐藏，按向右键、菜单键或长按调整顺序和图标。')),
     for (final pane in model.order)
       Focus(key:ValueKey(pane),canRequestFocus:false,skipTraversal:true,onKeyEvent:(_,event) {

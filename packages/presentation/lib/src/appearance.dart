@@ -61,18 +61,19 @@ extension _Appearance on _ClientState {
     final base=ThemeData(useMaterial3:true,colorScheme:colors,fontFamily:s.activeFont(false));
     final text=base.textTheme;
     double sz(String part)=>_metric(store,'fontSize'+part);
+    final menuSize=tv?math.max(19.0,sz('TitleMedium')):sz('TitleMedium');
     final scale=text.copyWith(
       bodySmall:text.bodySmall?.copyWith(fontSize:sz('BodySmall')),
       bodyMedium:text.bodyMedium?.copyWith(fontSize:sz('BodyMedium')),
       bodyLarge:text.bodyLarge?.copyWith(fontSize:sz('BodyLarge')),
-      titleMedium:text.titleMedium?.copyWith(fontSize:sz('TitleMedium')),
+      titleMedium:text.titleMedium?.copyWith(fontSize:menuSize),
       titleLarge:text.titleLarge?.copyWith(fontSize:sz('TitleLarge')));
     return base.copyWith(textTheme:scale,scaffoldBackgroundColor:colors.surface,
       progressIndicatorTheme:ProgressIndicatorThemeData(
         color:_tint(store.preference('loadingStyleColorSwitch'),colors.primary)),
       listTileTheme:ListTileThemeData(
         titleTextStyle:scale.titleMedium?.copyWith(color:colors.onSurface,
-          fontSize:tv?math.max(19.0,sz('TitleMedium')):sz('TitleMedium'),fontWeight:FontWeight.w500),
+          fontSize:menuSize,fontWeight:tv?FontWeight.w600:FontWeight.w500),
         subtitleTextStyle:scale.bodyMedium?.copyWith(color:colors.onSurfaceVariant)));
   }
 
@@ -86,7 +87,9 @@ extension _Appearance on _ClientState {
   }
   Future<void> _pickTheme(BuildContext ctx,{bool loading=false}) async {
     const list=[0xff2e6fe0,0xff7456d1,0xff9a3b9c,0xffbc4352,0xffb85d24,0xff007b68,0xff456c35,0xff456582];
-    final chosen=await showDialog<int>(context:ctx,builder:(dialog)=>AlertDialog(
+    final chosen=tv && !loading
+        ?await _tvThemePalette(ctx,_tint(store.preference('themeColorSwitch'),const Color(0xff2e6fe0)).toARGB32())
+        :await showDialog<int>(context:ctx,builder:(dialog)=>AlertDialog(
       scrollable:true,title:Text(loading?'加载颜色':'主题色'),content:Wrap(spacing:10,runSpacing:10,children:[
         for(final n in list) IconButton(
           tooltip:'#'+n.toRadixString(16).substring(2).toUpperCase(),

@@ -186,7 +186,7 @@ class _TvShelfState extends State<_TvShelf> {
       clipBehavior:Clip.antiAlias,
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12),
         side:BorderSide(width:2.5,color:hot?_tvInk:selected?const Color(0xff88aeff):Colors.transparent)),
-      color:hot?_tvActive:selected?const Color(0xff244073):_tvPanel,
+      color:hot?_tvActiveColor(context):selected?const Color(0xff244073):_tvPanel,
       child:InkWell(canRequestFocus:false,onTap:tap,onLongPress:options,child:content))));
   }
   Widget _card(int pos) {

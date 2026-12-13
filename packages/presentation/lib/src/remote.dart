@@ -111,6 +111,15 @@ extension _RemotePage on _ClientState {
     final p = playback.currentState;
     final focus = FocusManager.instance.primaryFocus;
     final media=_mediaPane.currentState;
+    if (action=='back') {
+      if (p!=null) { p.back();return true; }
+      final nav=navigator.currentState;
+      if (nav==null) return false;
+      if (nav.canPop()) return nav.maybePop();
+      // Remote Back may move within home, but never terminate the receiver.
+      _stepHomeBack();
+      return true;
+    }
     if (tv && p==null && _searching==null && media!=null) {
       final screen=media.full.currentState;
       if (screen!=null && ModalRoute.of(screen.context)?.isCurrent==true) {
@@ -154,13 +163,6 @@ extension _RemotePage on _ClientState {
       }
       p?._reveal();
       return focus?.focusInDirection(direction) ?? false;
-    }
-    if (action == 'back') {
-      if (p != null) { p.back(); return true; }
-      if (_searching != null) { await navigator.currentState?.maybePop(); return true; }
-      if ((tab==2 || tab==12) && _areas.currentState?.back()==true) return true;
-      select(_landing);
-      return true;
     }
     if (action == 'home') {
       if (p != null) p.exitRemote();

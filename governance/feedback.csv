@@ -353,5 +353,5 @@
 353,https://github.com/wzgrx/PureLive/issues/353,open,[公告] PureLive v6.0 维护与反馈规范：仅受理 6.0 最新版（带版本号与日志）Bug；新功能请提交 AI 完整 PR,维护记录,0,0,0,0,2026-12-11T09:48:59Z,历史资料
 355,https://github.com/wzgrx/PureLive/issues/355,open,[问题] 当网络卡顿之后，飞行弹幕有些重合，之前版本没有,弹幕表现,0,0,0,0,2026-12-11T12:34:51Z,lanes.dart 以实测宽度和相邻尾部避让。flight.dart 保留帧间余量，暂停与断流恢复限位移，固定行与绘制、命中共用当前可用行数。K90 卡顿突发流复现和复验仍待完成
 356,https://github.com/wzgrx/PureLive/issues/356,open,[问题] 设置背景图片后，飞行弹幕卡顿; 跳转页面出现镂空现象,壁纸与过渡,0,0,0,0,2026-12-11T12:43:43Z,background_store.dart 限量静态图，播放页独立绘制和不透明底，后台或前台视频优先释放壁纸解码器。display_rate.dart 恢复请求和去重，K90 过渡帧及帧时待验
-357,https://github.com/wzgrx/PureLive/issues/357,open,[问题] TV版在任意位置按返回键，均为按两次返回键的效果,TV 焦点与返回,0,0,0,0,2026-12-12T15:14:23Z,模拟器已核对单层返回，Sony 实机待复核
-358,https://github.com/wzgrx/PureLive/issues/358,open,[问题] TV版设置菜单中各菜单字号不统一,TV 排版,0,0,0,0,2026-12-12T16:08:52Z,电视设置已统一行样式，已核对三个子页，原设备待复核
+357,https://github.com/wzgrx/PureLive/issues/357,open,[问题] TV版在任意位置按返回键，均为按两次返回键的效果,TV 焦点与返回,0,0,0,0,2026-12-12T15:14:23Z,旧版 Android TV 的 Flutter 窗口按设备和按下时间跟踪实际返回键，取消和重复事件不再单独退出。网页遥控共用首页单步返回。Sony KD-65X8566E 事件序列与当前改动均未实机复验
+358,https://github.com/wzgrx/PureLive/issues/358,open,[问题] TV版设置菜单中各菜单字号不统一,TV 排版,0,0,0,0,2026-12-12T16:08:52Z,电视菜单标题、值与标准列表共用字号，按可用宽度及无障碍缩放改为上下排。新增文字缩放、色板和导航图标入口。Sony Android 9 及窄屏放大待验
