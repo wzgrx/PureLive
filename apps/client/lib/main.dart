@@ -131,6 +131,10 @@ Future<void> main(List<String> args) async {
     final chats = sources.chat;
     final archive = DiskArchive(
       Directory(root.path + '/recordings'),settings:store,
+      pick:Platform.isWindows || Platform.isLinux || Platform.isMacOS?() async {
+        final parent=await FilePicker.pickDirectory(dialogTitle:'选择录制文件夹的上级目录');
+        return parent==null || parent.scheme!='file'?null:Directory.fromUri(parent);
+      }:null,
       packager: Platform.isAndroid || Platform.isIOS
           ? (input, output) => MethodChannel(Platform.isIOS?'astra/recording':'astra/host')
                 .invokeMethod<void>('convert', {

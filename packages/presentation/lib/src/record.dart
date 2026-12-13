@@ -134,6 +134,85 @@ Widget _recordOptions(Services s) {
     Widget section(String label)=>Padding(padding:const EdgeInsets.fromLTRB(16,18,16,6),
         child:Text(label,style:Theme.of(context).textTheme.titleSmall?.copyWith(
           color:tv?_tvSoft:Theme.of(context).colorScheme.primary)));
+    final storage=jobs.storage;
+    Future<void> directory() async {
+      if(storage==null) return;
+      final picked=await _systemChoice(context,tv,'录制目录',[
+        if(storage.canChooseFolder) '选择上级文件夹',
+        if(storage.canChooseFolder) '恢复应用默认目录',
+        '复制当前路径',
+      ],info:storage.folderPath+'\n原有录制留在原处。移动设备可从已保存文件中导出。');
+      if(picked==null || !context.mounted) return;
+      if(!storage.canChooseFolder || picked==2) {
+        await Clipboard.setData(ClipboardData(text:storage.folderPath));
+        if(context.mounted) notice(context,'已复制录制目录');
+        return;
+      }
+      try {
+        final old=storage.folderPath;
+        if(!await storage.changeFolder(reset:picked==1)) return;
+        if(old!=storage.folderPath) {
+          store.setPreference('recordCleanupConsent',null);
+          store.setPreference('enableCacheLimit',false);
+        }
+        jobs.optionsChanged('recordSavePath');
+        await jobs.refresh();
+        if(context.mounted) draw((){});
+      } catch (e) {
+        if(context.mounted) notice(context,e is Failure?e.description:'目录不可用，请检查写入权限');
+      }
+    }
+    Future<void> retention() async {
+      if(storage==null) return;
+      if(jobs.cleanupAllowed) {
+        store.setPreference('recordCleanupConsent',null);
+        set('enableCacheLimit',false);
+        return;
+      }
+      final root=storage.folderPath;
+      final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        scrollable:true,title:const Text('开启自动清理旧录制？'),
+        content:Text('录制超过 '+rules.number('maxCacheMB').toString()+' MiB 后，将从最早完成的录制开始永久删除，'
+          '包括原片、转封装文件和对应弹幕。最新一场、中断文件和正在使用的录制会保留。\n\n仅限此目录\n'+root),
+        actions:[
+          TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const Text('取消')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('开启自动清理')),
+        ]));
+      if(!context.mounted || yes!=true || root!=storage.folderPath) return;
+      store.setPreference('recordCleanupConsent',root);
+      set('enableCacheLimit',true);
+    }
+    Future<void> budget() async {
+      final old=rules.number('maxCacheMB');
+      var value=old.toString();
+      int revision=0;
+      final result=await showDialog<int>(context:context,builder:(ctx)=>StatefulBuilder(
+        builder:(ctx,update) {
+          final next=int.tryParse(value.trim());
+          final valid=next!=null && next>0 && next<=1048576;
+          return AlertDialog(scrollable:true,title:const Text('录制总容量上限'),
+            content:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,
+              children:[
+                Wrap(spacing:8,children:[for(final n in [1,5,20,50,100])
+                  ChoiceChip(label:Text(n.toString()+' GiB'),selected:next==n*1024,onSelected:(_)=>
+                    update((){revision++;value=(n*1024).toString();}))]),
+                const SizedBox(height:16),
+                TextFormField(key:ValueKey(revision),initialValue:value,
+                  keyboardType:TextInputType.number,inputFormatters:[
+                    FilteringTextInputFormatter.digitsOnly,LengthLimitingTextInputFormatter(7)],
+                  decoration:InputDecoration(labelText:'自定义容量',suffixText:'MiB',
+                    errorText:valid?null:'请输入 1 到 1048576'),
+                  onChanged:(v)=>update(()=>value=v)),
+                if(jobs.cleanupAllowed && valid && next<old)
+                  const Padding(padding:EdgeInsets.only(top:8),child:Text('降低上限后会自动清理较早完成的录制。')),
+              ]),
+            actions:[
+              TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
+              FilledButton(onPressed:valid?()=>Navigator.pop(ctx,next):null,child:const Text('保存')),
+            ]);
+        }));
+      if(result!=null && context.mounted) set('maxCacheMB',result);
+    }
     final schedule=rules.polling;
     final backoff=rules.enabled('enable_backoff');
     return Align(alignment:Alignment.topCenter,heightFactor:1,child:ConstrainedBox(
@@ -150,9 +229,25 @@ Widget _recordOptions(Services s) {
           if(on('recorder_record_danmaku')) toggle('弹幕中包含礼物','recordDanmakuGifts'),
           toggle('完成后尝试转封装为 MP4','remuxMP4'),
           options('单个文件上限','clipLimitMB',[0,256,512,1024,2048,4096,8192,16384],' MiB'),
+          section('录制文件'),
+          if(storage!=null)...[
+            _systemLine(tv,'录制目录',directory,value:storage.folderPath),
+            toggle('使用拼音命名主播文件夹','recorder_folder_naming_strategy'),
+            _systemLine(tv,'录制总容量上限',budget,value:rules.number('maxCacheMB').toString()+' MiB'),
+            _systemLine(tv,'超过上限时自动清理旧录制',retention,toggle:jobs.cleanupAllowed),
+            _systemLine(tv,'已发现的录制文件',() async {
+              await jobs.refresh();
+              if(context.mounted) draw((){});
+            },value:jobs.files.length.toString()+' 份 · '+_bytes(jobs.files.fold<int>(0,(n,f)=>n+f.size))),
+          ],
           section('并发与断线'),
           options('最大同时录制任务数','maxTaskCount',[for(int i=1;i<=10;i++) i],' 路'),
           options('网络读写超时','recorder_rw_timeout',[15,30,60],' 秒'),
+          options('输入缓冲队列','recorder_thread_queue_size',[512,1024,2048,4096,8192],' 包'),
+          options('临时分段时长','segmentTime',[60,120,180,300,600,900,1800,3600],' 秒'),
+          Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:6),
+              child:Text('停止后按顺序合并为一份原片。请预留分段合并时的临时空间。',
+                  style:TextStyle(color:tv?_tvSoft:Theme.of(context).colorScheme.onSurfaceVariant))),
           toggle('断线后自动重连','autoReconnect'),
           if(rules.retry)...[
             options('最大重试次数','max_retry_count',[for(int i=1;i<=20;i++) i],' 次'),
@@ -383,15 +478,14 @@ class _RecordsState extends State<_Records> {
   Future<void> _fileAction(String command, CapturedFile item) async {
     try {
       if (command == 'play') {
-        await widget.open(jobs.archive.open(item));
+        await jobs.hold(item,()=>widget.open(jobs.archive.open(item)));
       }
       if (command == 'convert') {
         final message = await jobs.convert(item);
         if (mounted) notice(context, message ?? '已另存 MP4，原片保留');
       }
       if (command == 'export') {
-        final file = jobs.archive.open(item).link!;
-        final message = await widget.s.exportFile(file);
+        final message=await jobs.hold(item,()=>widget.s.exportFile(jobs.archive.open(item).link!));
         if (mounted && message != null) notice(context, message);
       }
       if (command == 'delete') {

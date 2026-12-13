@@ -213,8 +213,8 @@ private enum RecordingExport {
     let root = support.appendingPathComponent("astra-v1/recordings").resolvingSymlinksInPath()
     let from = URL(fileURLWithPath: input).standardizedFileURL.resolvingSymlinksInPath()
     let to = URL(fileURLWithPath: output).standardizedFileURL.resolvingSymlinksInPath()
-    guard from.deletingLastPathComponent().path == root.path,
-          to.deletingLastPathComponent().path == root.path,
+    guard from.path.hasPrefix(root.path + "/"),
+          to.deletingLastPathComponent().path == from.deletingLastPathComponent().path,
           to.pathExtension == "mp4", to.lastPathComponent.contains(".repack-"),
           fm.isReadableFile(atPath: from.path), !fm.fileExists(atPath: to.path)
     else { result(FlutterError(code: "archive", message: "Invalid recording path", details: nil)); return }

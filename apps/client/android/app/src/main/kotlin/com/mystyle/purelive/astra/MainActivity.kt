@@ -54,7 +54,8 @@ class MainActivity : FlutterActivity() {
         if (writing != null) { result.error("busy", "Export pending", null); return }
         try {
             val file = File(input).canonicalFile
-            require(file.parentFile == File(filesDir, "astra-v1/recordings").canonicalFile && file.isFile)
+            val archive = File(filesDir, "astra-v1/recordings").canonicalFile
+            require(file.path.startsWith(archive.path + File.separator) && file.isFile)
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = when (file.extension) {

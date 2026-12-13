@@ -37,7 +37,7 @@ internal class ClipExporter(private val context: Context) {
             val from = File(requireNotNull(call.argument<String>("input"))).canonicalFile
             val to = File(requireNotNull(call.argument<String>("output"))).canonicalFile
             val root = File(context.filesDir, "astra-v1/recordings").canonicalFile
-            require(from.parentFile == root && to.parentFile == root)
+            require(from.path.startsWith(root.path + File.separator) && to.parentFile == from.parentFile)
             require(from.isFile && !to.exists() && to.extension == "mp4")
             require(!tasks.containsKey(from.path))
             lateinit var task: Transformer

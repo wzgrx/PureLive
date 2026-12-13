@@ -50,7 +50,52 @@ final class Recorder {
   bool needsExport(CapturedFile file)=>_pendingMp4.contains(file.id);
   Future<void> _encoder=Future.value();
   final _endedJobs=<RoomId>{};
-  bool _recovering=false;
+  bool _recovering=false,_cleaning=false;
+  Timer? _retention;
+  final _held=<String,int>{};
+  ArchiveStorage? get storage=>archive is ArchiveStorage?archive as ArchiveStorage:null;
+  bool get cleanupAllowed=>policy.enabled('enableCacheLimit') &&
+      library.preference('recordCleanupConsent')==storage?.folderPath;
+
+  Future<T> hold<T>(CapturedFile file,Future<T> Function() action) async {
+    _held.update(file.id,(n)=>n+1,ifAbsent:()=>1);
+    try {return await action();}
+    finally {
+      final count=(_held[file.id]??1)-1;
+      if(count>0) {_held[file.id]=count;} else {_held.remove(file.id);}
+    }
+  }
+  void _scheduleRetention() {
+    _retention?.cancel();
+    if(_disposed || _draining || storage==null || !cleanupAllowed) return;
+    _retention=Timer.periodic(const Duration(minutes:1),(_)=>unawaited(_prune()));
+  }
+  Future<void> _prune() async {
+    final plan=storage;
+    if(plan==null || _disposed || _draining || _cleaning || !cleanupAllowed) return;
+    _cleaning=true;
+    final ceiling=policy.number('maxCacheMB');
+    final root=plan.folderPath;
+    try {
+      final removed=await plan.prune(ceiling*1024*1024,(id)=>
+          _held.containsKey(id) || _pendingMp4.contains(id) || converting.contains(id) ||
+          _disposed || _draining || !cleanupAllowed || plan.folderPath!=root ||
+          policy.number('maxCacheMB')!=ceiling);
+      if(removed==0 || _disposed) return;
+      await refresh();
+      final available=files.map((f)=>f.id).toSet();
+      for(final task in tasks) {
+        if(task.lastFile!=null && !available.contains(task.lastFile)) {
+          task.lastFile=null;
+          if(task.phase==RecordPhase.saved) task.phase=RecordPhase.idle;
+        }
+      }
+      _save();
+    } catch (_) {
+      storageWarning='录制空间整理暂未完成，请检查目录状态';
+      _changed();
+    } finally {_cleaning=false;}
+  }
   Timer? _pollTimer, _clock;
   bool _disposed=false,_draining=false;
   final _finishing=<Future<void>>{};
@@ -59,6 +104,7 @@ final class Recorder {
   /// schedules stay persisted for the next launch, including interrupted jobs.
   Future<void> prepareExit() async {
     _draining=true;
+    _retention?.cancel();
     _pollTimer?.cancel();
     _endedJobs.addAll(tasks.where((t)=>t.running && t.phase!=RecordPhase.stopping)
         .map((t)=>t.room.id));
@@ -72,6 +118,7 @@ final class Recorder {
   void cancelExit() {
     _draining=false;
     _endedJobs.clear();
+    _scheduleRetention();
     unawaited(_recoverExports());
     for(final t in tasks) {
       if(t.automatic && !t.running && !t.suspended && !_pending.containsKey(t.room.id)) _waitForLive(t);
@@ -115,6 +162,7 @@ final class Recorder {
   }
 
   void restore() {
+    _scheduleRetention();
     final unfinished=library.preference('recordPendingMP4');
     if(unfinished is List) _pendingMp4.addAll(unfinished.whereType<String>());
     final all = library.preference('recordJobs');
@@ -268,6 +316,7 @@ final class Recorder {
       identical(_tasks[task.room.id],task) && task._ticket==ticket;
 
   void optionsChanged(String key) {
+    if(key=='enableCacheLimit' || key=='recordSavePath' || key=='maxCacheMB') _scheduleRetention();
     if(key=='enable_polling' || key=='live_check_interval' || key=='enable_backoff' ||
         key=='max_check_interval') {
       final enabled=policy.polling;
@@ -595,7 +644,7 @@ final class Recorder {
   }
 
   Future<void> remove(CapturedFile file) async {
-    if (converting.contains(file.id)) return;
+    if (converting.contains(file.id) || _held.containsKey(file.id)) return;
     await archive.remove(file);
     _rememberExport(file.id,false);
     for (final t in tasks)
@@ -612,6 +661,7 @@ final class Recorder {
     if (_disposed) return;
     _disposed = true;
     _pending.clear();
+    _retention?.cancel();
     _pollTimer?.cancel();
     _clock?.cancel();
     for (final t in tasks) {

@@ -5,25 +5,54 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:astra_contracts/astra_contracts.dart';
+import 'package:pinyindart/pinyindart.dart' show getPinyin;
+
+part 'record_storage.dart';
+part 'record_parts.dart';
 
 typedef PackageVideo = Future<void> Function(File source, File temporary);
 
-final class DiskArchive implements ArchivePort {
-  DiskArchive(this.folder, {this.packager,this.settings});
+final class DiskArchive implements ArchivePort,ArchiveStorage {
+  DiskArchive(this.folder,{this.packager,this.settings,Future<Directory?> Function()? pick})
+      :_folders=_ArchiveFolders(folder,settings,pick);
+  final _ArchiveFolders _folders;
+  @override
+  bool get canChooseFolder=>_folders.picker!=null;
+  @override
+  String get folderPath=>_folders.current.path;
+  @override
+  Future<bool> changeFolder({required bool reset})=>_folders.select(reset:reset);
+  int _lastKey=0;
+  String allocateKey() {
+    final now=DateTime.now().microsecondsSinceEpoch;
+    _lastKey=now>_lastKey?now:_lastKey+1;
+    return _lastKey.toString();
+  }
   final Library? settings;
   final Directory folder;
   final PackageVideo? packager;
   final _active = <String>{};
+  final _recovery=<String,Future<void>>{};
+  final _scannedParts=<String>{};
+  Future<void> _recover(String key,File file) async {
+    final metadata=_side(key,'json');
+    if(await FileSystemEntity.type(metadata.path,followLinks:false)!=FileSystemEntityType.file ||
+        await metadata.length()>32768) return;
+    final data=jsonDecode(await metadata.readAsString());
+    if(data is! Map || data['archive']!='astra-1' || data['id']!=key) return;
+    await _CaptureWriter.join(file);
+    _scannedParts.add(key);
+  }
   static final _valid = RegExp(
     r'^[0-9]+\.(?:flv|mp4|ts|mkv|aac|webm)(?:\.part)?$',
   );
   File _path(String id) {
     if (!_valid.hasMatch(id)) throw const FormatException('文件标识错误');
-    return File(folder.path + Platform.pathSeparator + id);
+    return File(_under(_folders.paths[id.split('.').first]??folder,id));
   }
 
   File _side(String base, String ext) =>
-      File(folder.path + Platform.pathSeparator + base + '.' + ext);
+      File(_under(_folders.paths[base]??folder,base+'.'+ext));
   @override
   CaptureHandle begin(
     Room room,
@@ -35,7 +64,7 @@ final class DiskArchive implements ArchivePort {
     if (!['http', 'https'].contains(line.uri.scheme) ||
         line.uri.userInfo.isNotEmpty)
       throw const Failure(Problem.unsupported, '仅支持 HTTP 和 HTTPS 直播流录制');
-    final id = DateTime.now().microsecondsSinceEpoch.toString();
+    final id=allocateKey();
     _active.add(id);
     final job = _Capture(this, id, room, line, limit);
     job.result = job
@@ -66,14 +95,22 @@ final class DiskArchive implements ArchivePort {
 
   @override
   Future<List<CapturedFile>> list() async {
-    if (!await folder.exists()) return [];
-    final files = <CapturedFile>[];
-    await for (final f in folder.list(followLinks: false)) {
-      if (f is! File) continue;
+    final files=<CapturedFile>[];
+    await for(final f in _folders.scan()) {
       final name = f.uri.pathSegments.last;
       if (!_valid.hasMatch(name) || _active.contains(name.split('.').first))
         continue;
       try {
+        final key=name.split('.').first;
+        if(name.endsWith('.part') && !_scannedParts.contains(key) &&
+            f.parent.path!=folder.path) {
+          try {
+            await (_recovery[key]??=_recover(key,f).whenComplete(() {_recovery.remove(key);}));
+          } catch (_) {
+            // Keep the readable prefix available for export even when a
+            // damaged or missing piece prevents full recovery.
+          }
+        }
         final clip = await info(name);
         if (clip.size > 0) files.add(clip);
       } catch (_) {}
@@ -99,14 +136,69 @@ final class DiskArchive implements ArchivePort {
   @override
   Future<void> remove(CapturedFile file) async {
     final key = file.id.split('.').first;
-    if (_active.contains(key)) return;
+    if (_active.contains(key) || _recovery.containsKey(key)) return;
     final target = _path(file.id);
+    if(file.incomplete) {
+      await for(final item in target.parent.list(followLinks:false)) {
+        if(item is File && item.path.startsWith(target.path+'.chunk-')) {
+          throw const Failure(Problem.unavailable,'仍有分段等待合并，请保留原片');
+        }
+      }
+    }
     if (await target.exists()) await target.delete();
-    if ((await list()).any((f) => f.id.split('.').first == key)) return;
+    await for(final sibling in target.parent.list(followLinks:false)) {
+      final name=sibling.uri.pathSegments.last;
+      if(sibling is File && _valid.hasMatch(name) && name.split('.').first==key) return;
+    }
     for (final ext in ['json', 'jsonl']) {
       final file = _side(key, ext);
       if (await file.exists()) await file.delete();
     }
+  }
+
+  @override
+  Future<int> prune(int targetBytes,bool Function(String id) protect) async {
+    if(targetBytes<=0) return 0;
+    final root=_folders.current.absolute.path;
+    final groups=<String,List<CapturedFile>>{};
+    var total=0,removed=0;
+    for(final item in await list()) {
+      final key=item.id.split('.').first;
+      final parent=_folders.paths[key];
+      if(parent==null || !parent.absolute.path.startsWith(root+Platform.pathSeparator)) continue;
+      (groups[key]??=[]).add(item);
+      total+=item.size;
+    }
+    // Keep the newest take even if it alone exceeds the target.
+    for(final pair in groups.entries.skip(1).toList().reversed) {
+      if(total<=targetBytes || _folders.current.absolute.path!=root) break;
+      final key=pair.key;
+      final members=pair.value;
+      bool inUse()=>_active.contains(key) || members.any((f)=>f.incomplete || protect(f.id));
+      if(inUse()) continue;
+      try {
+        final meta=_side(key,'json');
+        if(await FileSystemEntity.type(meta.path,followLinks:false)!=FileSystemEntityType.file ||
+            await meta.length()>32768) continue;
+        final real=await meta.resolveSymbolicLinks();
+        if(!real.startsWith(root+Platform.pathSeparator) || real!=meta.absolute.path) continue;
+        final tag=jsonDecode(await meta.readAsString());
+        if(tag is! Map || tag['archive']!='astra-1' || tag['id']!=key) continue;
+        for(final file in members) {
+          final target=_path(file.id);
+          if(await FileSystemEntity.type(target.path,followLinks:false)!=FileSystemEntityType.file ||
+              await target.length()!=file.size || inUse()) break;
+          await remove(file);
+          total-=file.size;
+          removed++;
+        }
+      } on FileSystemException {
+        continue;
+      } on FormatException {
+        continue;
+      }
+    }
+    return removed;
   }
 
   @override
@@ -140,6 +232,9 @@ final class DiskArchive implements ArchivePort {
           'file,crypto',
           '-fflags',
           '+genpts',
+          '-thread_queue_size',
+          preferenceRules['recorder_thread_queue_size']!
+              .normalize(settings?.preference('recorder_thread_queue_size')).toString(),
           '-i',
           original.absolute.path,
           '-map',
@@ -234,17 +329,20 @@ final class _Capture implements CaptureHandle,CaptureOutcome {
   int bytes = 0;
   @override
   late final Future<CapturedFile> result;
-  RandomAccessFile? _output;
+  _CaptureWriter? _output;
+  late final _span=Duration(seconds:preferenceRules['segmentTime']!
+      .normalize(archive.settings?.preference('segmentTime')) as int);
+  late final _packets=preferenceRules['recorder_thread_queue_size']!
+      .normalize(archive.settings?.preference('recorder_thread_queue_size')) as int;
   String? _openId;
   Future<void> _write(List<int> chunk, String ext) async {
     if (chunk.isEmpty) return;
     if (_output == null) {
       _openId = key + '.' + ext + '.part';
       final path = archive._path(_openId!);
-      await path.create(exclusive: true);
-      _output = await path.open(mode: FileMode.write);
+      _output=_CaptureWriter(path,_span,_packets);
     }
-    await _output!.writeFrom(chunk);
+    await _output!.add(chunk);
     bytes += chunk.length;
     if(limit>0 && bytes>=limit) {
       limited=true;
@@ -413,10 +511,11 @@ final class _Capture implements CaptureHandle,CaptureOutcome {
     bool incomplete = false;
     Object? error;
     try {
-      await archive.folder.create(recursive: true);
-      await archive
-          ._side(key, 'json')
-          .writeAsString(jsonEncode({'key': room.id.key, 'host': room.name}));
+      await archive._folders.allocate(key,room);
+      final metadata=archive._side(key,'json');
+      await metadata.create(exclusive:true);
+      await metadata.writeAsString(jsonEncode({'key':room.id.key,'host':room.name,
+          'archive':'astra-1','id':key}));
       if (messages != null) {
         log = archive._side(key, 'jsonl').openWrite();
         unawaited(log.done.catchError((Object _) {}));
@@ -443,7 +542,7 @@ final class _Capture implements CaptureHandle,CaptureOutcome {
       if (!stopped) await copy();
     } catch (e) {
       error=e;
-      incomplete=!stopped;
+      incomplete=!stopped || e is FileSystemException;
       if(incomplete) {
         failure=e is Failure?e:e is FileSystemException?
             const Failure(Problem.unsupported,'原片已保留，请检查目录权限与磁盘空间'):
@@ -453,16 +552,16 @@ final class _Capture implements CaptureHandle,CaptureOutcome {
     } finally {
       client.close(force: true);
       try {
-        await _output?.flush();
-      } finally {
-        await _output?.close();
-      }
-      try {
         await sub?.cancel();
       } catch (_) {}
       try {
         await log?.close();
       } catch (_) {}
+      try {
+        await _output?.close();
+      } on FileSystemException {
+        throw const Failure(Problem.decoder,'分段合并未完成，已保留原片，请检查磁盘空间');
+      }
     }
     final id = _openId;
     if (id == null || bytes == 0) {
@@ -471,7 +570,13 @@ final class _Capture implements CaptureHandle,CaptureOutcome {
       throw Failure(Problem.transport, stopped ? '录制在收到首帧前结束' : '没有收到视频数据');
     }
     if (incomplete) return archive.info(id);
+    if(await archive._path(id).length()!=bytes) {
+      throw const Failure(Problem.decoder,'原片长度发生变化，请检查录制目录');
+    }
     final finalId = id.substring(0, id.length - 5);
+    if(await archive._path(finalId).exists()) {
+      throw const Failure(Problem.decoder,'同名原片已存在，当前录制已单独保留');
+    }
     await archive._path(id).rename(archive._path(finalId).path);
     return archive.info(finalId);
   }

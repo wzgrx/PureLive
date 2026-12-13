@@ -2611,5 +2611,33 @@
         "Future<void> _recoverExports()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.RecordSettings",
+      "ui.record.directory",
+      "ui.record.max-size",
+      "ui.record.buffer",
+      "ui.record.timeout",
+      "ui.record.quality"
+    ],
+    "note": "录制按平台、主播、日期和时间分组。桌面可选择专用子目录，启用清理时在本机按目录确认。分段复原、容量边界及外置盘待集中验收。",
+    "links": [
+      [
+        "目录选择",
+        "packages/adapters/lib/record_storage.dart",
+        "Future<bool> select({required bool reset})"
+      ],
+      [
+        "分段恢复",
+        "packages/adapters/lib/record_parts.dart",
+        "static Future<void> join(File base)"
+      ],
+      [
+        "录制容量",
+        "packages/presentation/lib/src/record.dart",
+        "Future<void> budget()"
+      ]
+    ]
   }
 ]

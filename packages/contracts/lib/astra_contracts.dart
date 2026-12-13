@@ -699,6 +699,13 @@ abstract interface class CaptureOutcome {
   Failure? get failure;
 }
 
+abstract interface class ArchiveStorage {
+  bool get canChooseFolder;
+  String get folderPath;
+  Future<bool> changeFolder({required bool reset});
+  Future<int> prune(int targetBytes,bool Function(String id) protect);
+}
+
 abstract interface class ArchivePort {
   CaptureHandle begin(
     Room room,
