@@ -297,7 +297,48 @@ class _LiveFinderState extends State<_LiveFinder> {
     if(mounted && ok==1) _forget();
   }
 
+  Widget _tvStrip(Iterable<Widget> children) => SingleChildScrollView(
+    scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(vertical:6),
+    child:Row(children:[
+      for(final item in children) Padding(padding:const EdgeInsets.only(right:8),child:item),
+    ]));
+
+  Widget _tvAction(String text,VoidCallback action,{bool active=false,VoidCallback? held}) {
+    final background=active?const Color(0xff314e7d):_tvPanel;
+    return Semantics(selected:active,child:TextButton(
+      style:TextButton.styleFrom(foregroundColor:_tvInk,backgroundColor:background,
+          minimumSize:const Size(86,54),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10)))
+        .copyWith(side:WidgetStateProperty.resolveWith((states)=>states.contains(WidgetState.focused)?
+            const BorderSide(color:_tvInk,width:2.5):BorderSide.none)),
+      onPressed:action,onLongPress:held,
+      child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:280),
+          child:Text(text,maxLines:1,overflow:TextOverflow.ellipsis))));
+  }
+
+  Widget _tvHistory() {
+    return ListView(padding:const EdgeInsets.symmetric(horizontal:12,vertical:10),children:[
+      if(history.isNotEmpty) ...[
+        const Text('最近搜索',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+        _tvStrip([
+          for(final word in history)
+            _tvAction(word,()=>_reuse(word),held:()=>_forget(word)),
+          _tvAction('清空历史',_historyClear),
+        ]),
+        const SizedBox(height:14),
+      ],
+      const Text('搜索范围',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+      _tvStrip([
+        _tvAction('全部平台',()=>_choose(site:''),active:source.isEmpty),
+        for(final site in eligible) _tvAction(site.title,()=>_choose(site:site.id),active:source==site.id),
+        _tvAction('选择多站',_scope),
+      ]),
+      const SizedBox(height:12),
+      Text(history.isEmpty?'按确认键输入，也可以使用手机输入关键词。':'按确认键重新搜索，长按最近搜索项可移除。'),
+    ]);
+  }
+
   Widget _recent() {
+    if(tv) return _tvHistory();
     if(history.isEmpty) return const Center(child:Text('输入关键词、房间号或粘贴直播间链接',
         textAlign:TextAlign.center));
     return ListView(padding:const EdgeInsets.symmetric(horizontal:14),children:[
@@ -306,8 +347,7 @@ class _LiveFinderState extends State<_LiveFinder> {
         TextButton(onPressed:_historyClear,child:const Text('清空')),
       ]),
       for(final item in history) Row(children:[
-        Expanded(child:tv?_TvRow(item,()=>_reuse(item),icon:Icons.history):
-          ListTile(leading:const Icon(Icons.history),title:Text(item,maxLines:2,overflow:TextOverflow.ellipsis),
+        Expanded(child:ListTile(leading:const Icon(Icons.history),title:Text(item,maxLines:2,overflow:TextOverflow.ellipsis),
             onTap:()=>_reuse(item))),
         IconButton(tooltip:'移除此条记录',onPressed:()=>_forget(item),icon:const Icon(Icons.close)),
       ]),
@@ -414,7 +454,9 @@ class _LiveFinderState extends State<_LiveFinder> {
             if(hidden) TextButton(onPressed:()=>setState(() {
               restricted=true; offline=true; filter=''; pinned=const [];
             }),child:const Text('显示全部已加载结果')),
+            if(failed>0) FilledButton(onPressed:()=>_next(retry:true),child:const Text('重试失败平台')),
             if(failed>0) TextButton(onPressed:_problems,child:Text('查看失败平台 · '+failed.toString())),
+            if(tv) TextButton(onPressed:_tvType,child:const Text('修改关键词')),
             if(run.hasMore) TextButton(onPressed:_next,child:const Text('继续加载')),
             if(source.isNotEmpty) TextButton(onPressed:()=>_choose(site:''),child:const Text('搜索全部平台')),
             if(source=='iptv') TextButton(onPressed:() async {
@@ -471,8 +513,14 @@ class _LiveFinderState extends State<_LiveFinder> {
         query.clear();
         remoteInput.requestFocus();
       },icon:const Icon(Icons.close)),
-      IconButton(tooltip:'搜索',onPressed:draft.isEmpty?_tvType:submit,icon:const Icon(Icons.search)),
-      IconButton(tooltip:'手机输入',onPressed:()=>_paste(phone:true),icon:const Icon(Icons.qr_code)),
+      if(MediaQuery.sizeOf(context).width>=750) ...[
+        _tvAction('手机输入',()=>_paste(phone:true)),
+        const SizedBox(width:8),
+        _tvAction('搜索',draft.isEmpty?_tvType:submit),
+      ] else ...[
+        IconButton(tooltip:'搜索',onPressed:draft.isEmpty?_tvType:submit,icon:const Icon(Icons.search)),
+        IconButton(tooltip:'手机输入',onPressed:()=>_paste(phone:true),icon:const Icon(Icons.qr_code)),
+      ],
     ]);
     final palette=Theme.of(context).colorScheme;
     return Row(children:[
@@ -554,6 +602,12 @@ class _LiveFinderState extends State<_LiveFinder> {
           Text(matches.length.toString()+(hosts?' 位主播':' 个直播间')),
           if(run.busy) Text(' · 剩余 '+run.pending.toString()+' 站'),
           if(failed>0) TextButton(onPressed:run.busy?null:_problems,child:Text(failed.toString()+' 站失败')),
+          if(tv && history.isNotEmpty) TextButton(onPressed:() async {
+            final items=List.of(history);
+            final n=await _systemChoice(context,true,'最近搜索',[...items,'清空历史']);
+            if(n==null || !current) return;
+            if(n==items.length) { await _historyClear(); } else { _reuse(items[n]); }
+          },child:const Text('最近搜索')),
           if(matches.isNotEmpty && run.addresses.isNotEmpty) TextButton(onPressed:_addresses,child:const Text('按编号打开')),
           if(_webAvailable) TextButton(onPressed:_web,child:const Text('网页搜索')),
           if(filter.isNotEmpty) InputChip(label:Text(filter),onDeleted:()=>setState(() {

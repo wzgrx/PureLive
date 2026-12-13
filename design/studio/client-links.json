@@ -5935,5 +5935,61 @@
         "Future<void> remove(String value)"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.WebSearch"
+    ],
+    "note": "搜索地址由平台和关键词生成，复制与系统浏览器均只使用该地址，内嵌网页确认后进房。跨端待验。",
+    "links": [
+      [
+        "站点检索入口",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Future<void> _web()"
+      ],
+      [
+        "网页搜索",
+        "apps/client/lib/search_web.dart",
+        "class _SearchBrowserState extends"
+      ],
+      [
+        "复制目标地址",
+        "apps/client/lib/search_web.dart",
+        "Future<void> _copySearch()"
+      ],
+      [
+        "系统浏览器",
+        "apps/client/lib/search_web.dart",
+        "Future<void> _outside()"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "tv.route.Search"
+    ],
+    "note": "最近搜索、长按移除、平台选择、重试和编辑关键词共享同一页，手机输入可见。电视焦点和列表分页待验。",
+    "links": [
+      [
+        "搜索路由",
+        "packages/presentation/lib/astra_presentation.dart",
+        "Future<void> search() async"
+      ],
+      [
+        "最近及站点",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Widget _tvHistory()"
+      ],
+      [
+        "电视操作",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Widget _tvAction("
+      ],
+      [
+        "状态与重试",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Widget _results("
+      ]
+    ]
   }
 ]

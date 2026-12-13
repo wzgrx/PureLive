@@ -94,6 +94,14 @@ class _SearchBrowserState extends State<_SearchBrowser> {
     if(mounted && browser==controller) Navigator.pop(context);
   }
 
+  Future<void> _copySearch() async {
+    var message='已复制网页地址';
+    try {
+      await Clipboard.setData(ClipboardData(text:widget.uri.toString()));
+    } catch (_) { message='复制失败，请检查剪贴板权限'; }
+    if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message)));
+  }
+
   Future<void> _outside() async {
     try {
       if(await launchUrl(widget.uri,mode:LaunchMode.externalApplication)) return;
@@ -111,11 +119,14 @@ class _SearchBrowserState extends State<_SearchBrowser> {
           Text(failed?'网页加载失败':Platform.isWindows?'未检测到 WebView2 运行环境':'当前客户端请使用系统浏览器',
             style:Theme.of(context).textTheme.titleMedium,textAlign:TextAlign.center),
           const SizedBox(height:8),
-          const Text('也可在浏览器中复制直播间地址，回到搜索栏粘贴打开。',textAlign:TextAlign.center),
+          Text(widget.uri.host,textAlign:TextAlign.center),
+          const SizedBox(height:8),
+          const Text('可在浏览器中复制直播间地址，回到搜索栏粘贴打开。',textAlign:TextAlign.center),
           const SizedBox(height:16),
           Wrap(alignment:WrapAlignment.center,spacing:10,children:[
             if(widget.available) FilledButton(onPressed:_restart,child:const Text('重试')),
             OutlinedButton(onPressed:_outside,child:const Text('在浏览器中打开')),
+            TextButton(onPressed:_copySearch,child:const Text('复制网页地址')),
           ]),
         ])));
     }
@@ -151,6 +162,13 @@ class _SearchBrowserState extends State<_SearchBrowser> {
       title:Text(widget.site.title+' · 网页搜索',maxLines:1,overflow:TextOverflow.ellipsis),
       actions:[
         if(widget.available) IconButton(tooltip:'重新搜索',onPressed:_restart,icon:const Icon(Icons.refresh)),
+        if(widget.available && !failed) PopupMenuButton<String>(
+          tooltip:'打开方式',onSelected:(choice) {
+            if(choice=='copy') { unawaited(_copySearch()); } else { unawaited(_outside()); }
+          },itemBuilder:(_)=>const [
+            PopupMenuItem(value:'external',child:Text('在浏览器中打开搜索页')),
+            PopupMenuItem(value:'copy',child:Text('复制搜索页地址')),
+          ]),
         IconButton(tooltip:'关闭网页',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close)),
       ]),
       body:SafeArea(child:Column(children:[
