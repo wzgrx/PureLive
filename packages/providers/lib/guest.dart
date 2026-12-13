@@ -580,7 +580,7 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
       title: _str(data['title']),
       cover: _webUrl(data['cover']),
       avatar: _webUrl(user['avatar_thumb']),
-      started: _time(data['create_time']),
+      started: _time(data['start_time']) ?? _time(data['create_time']),
       status: Broadcast.live,
     );
   }

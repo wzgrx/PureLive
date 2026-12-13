@@ -33,6 +33,33 @@ class _RoomDetails extends StatefulWidget {
 class _DetailsState extends State<_RoomDetails> {
   Library get store => widget.s.library;
   Room get room => widget.room;
+  bool _matching=false;
+  Future<void> _matchBroadcast() async {
+    if (_matching) return;
+    final replacement=await _enterLink(context,widget.s);
+    if (!mounted || replacement==null) return;
+    setState(()=>_matching=true);
+    try {
+      final provider=widget.s.catalog.lookup(room.id.source,Capability.playback);
+      if (provider is! BroadcastMatch) return;
+      final linked=await (provider as BroadcastMatch).matchBroadcast(room,replacement)
+          .timeout(const Duration(seconds:15));
+      if (!mounted || !store.follows(room.id)) return;
+      final update=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('更新到同一主播的新场次？'),
+        content:Text(linked.name+' · '+linked.title+'\n原来的标签、备注和观看记录会保留。'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('取消')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('更新并打开'))],
+      ));
+      if(!mounted || update!=true || !store.follows(room.id)) return;
+      store.refreshRoom(linked);
+      Navigator.pop(context,linked);
+    } catch (e) {
+      if (mounted) notice(context,e is Failure ? e.description:'暂未取得场次信息，原关注已保留');
+    } finally {
+      if (mounted) setState(()=>_matching=false);
+    }
+  }
   late final note = TextEditingController(text: store.note(room.id));
   final search = TextEditingController();
   bool history = false;
@@ -274,6 +301,11 @@ class _DetailsState extends State<_RoomDetails> {
                           setState(() => store.favorite(room, !current)),
                     ),
                   ),
+                  if(current && room.id.source=='xiaohongshu')
+                    ListTile(leading:const Icon(Icons.link),
+                      title:Text(_matching?'正在核对主播身份':'关联本场直播链接'),
+                      subtitle:Text(room.broadcastId.isEmpty?'仅关联同一主播的新场次':'当前场次 '+room.broadcastId),
+                      onTap:_matching?null:_matchBroadcast),
                   if ((widget.s.catalog.lookup('replay',Capability.replay) as ReplayDirectory).sites.contains(room.id.source))
                     ListTile(
                       leading:const Icon(Icons.video_library_outlined),

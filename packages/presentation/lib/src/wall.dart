@@ -34,7 +34,8 @@ class _WallState extends State<_Wall> {
     }
     for (final key in keys) {
       if (!_enabled.contains(key) || mixer[key]?.stage != Stage.playing) continue;
-      final id = rooms[key]!.id;
+      final id = (mixer[key]?.room ?? rooms[key]!).chatRoom;
+      if (_chat[key]?.id!=id) _chat.remove(key)?.dispose();
       final source = s.chat[id.source];
       if (source != null) _chat.putIfAbsent(key,() => _RoomComments(id,source,store));
     }
@@ -825,7 +826,8 @@ class _WallState extends State<_Wall> {
 
 /// Subscriptions follow the identity of the channel, never its position.
 final class _RoomComments {
-  _RoomComments(RoomId id,LiveChat source,Library store) {
+  final RoomId id;
+  _RoomComments(this.id,LiveChat source,Library store) {
     void feed(ChatEvent e) { if (!input.isClosed) input.add((e,null)); }
     session = ChatSession(() {},(_) {},capacity:60,showEvent:feed,retract:feed,
         preferences:store,filter:ChatFilter(store));

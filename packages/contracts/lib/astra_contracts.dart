@@ -59,6 +59,7 @@ final class Room {
     this.group = '',
     this.areaId = '',
     this.userId = '',
+    this.broadcastId = '',
     this.programmeId = '',
     this.playlist = '',
     this.station = const Station(),
@@ -66,6 +67,12 @@ final class Room {
   });
   final RoomId id;
   final String name, title, group, areaId, programmeId, playlist, userId;
+
+  /// Stable local identity stays in id. Only a confirmed new occurrence of
+  /// the same host can redirect the transport and its message subscription.
+  final String broadcastId;
+  RoomId get chatRoom => id.source=='xiaohongshu' && userId.isNotEmpty &&
+      RegExp(r'^[1-9]\d{0,19}$').hasMatch(broadcastId) ? RoomId(id.source,broadcastId) : id;
   final Station station;
   final Programme? timeshift;
   Room atProgramme(Programme? selection) => Room(id,name:name,title:title,group:group,
@@ -78,6 +85,7 @@ final class Room {
     'platform': id.source,
     'roomId': id.value,
     if (userId.isNotEmpty) 'userId': userId,
+    if (broadcastId.isNotEmpty && id.source=='xiaohongshu') 'broadcastId':broadcastId,
     'nick': name,
     'title': title,
     'broadcast': status.name,
@@ -119,6 +127,7 @@ final class Room {
       group: field('area'),
       areaId: field('areaId'),
       userId: field('userId').isEmpty ? field('uid') : field('userId'),
+      broadcastId: id.source=='xiaohongshu'?field('broadcastId'):'',
       programmeId: field('epgId'),
       playlist: field('playlist'),
       station:id.source == 'iptv' && map['station'] is Json ? Station.read(map['station'] as Json) : const Station(),
@@ -223,6 +232,10 @@ abstract interface class VariantSource {
 
 /// The server returns all followed channels in a single account snapshot.
 abstract interface class AccountSnapshotSource implements StatusSource {}
+
+abstract interface class BroadcastMatch {
+  Future<Room> matchBroadcast(Room saved, Room current);
+}
 
 abstract interface class StatusSource {
   Future<Room> status(Room room);

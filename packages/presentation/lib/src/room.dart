@@ -851,7 +851,8 @@ class _Playing extends State<_RoomScreen> {
   }
 
   Future<void> switchTo(Room next,{bool automatic = false,bool interrupting = false}) async {
-    if (!mounted || next.id == room.id && next.timeshift?.start == room.timeshift?.start) return;
+    if (!mounted || next.id == room.id && room.chatRoom==next.chatRoom &&
+        next.timeshift?.start == room.timeshift?.start) return;
     _unbindEpisodes();
     _watchGeometry(null);
     _videoW = _videoH = 0;
@@ -1866,7 +1867,7 @@ class _Playing extends State<_RoomScreen> {
     _attachEpisodes();
     if (muted || volume != 100) applyVolume();
     final source = widget.s.chat[room.id.source];
-    if (source != null) conversation.attach(room.id, source);
+    if (source != null) conversation.attach(room.chatRoom, source);
     if (_restored != room.id) {
       _restored = room.id;
       for (final entry in _local.restore(room)) {

@@ -2,7 +2,7 @@ part of 'astra_providers.dart';
 
 /// Room IDs here identify a broadcast. A user ID alone must not become a
 /// room ID, nor should the last viewed broadcast be replaced silently.
-class Xiaohongshu extends _DirectorySite implements AreaSource {
+class Xiaohongshu extends _DirectorySite implements AreaSource, BroadcastMatch {
   final PublicLivePages? visitor;
   Xiaohongshu(Transport http,{this.visitor}):super(http,'xiaohongshu','小红书','www.xiaohongshu.com');
   final _cursors = <String,Map<int,String>>{};
@@ -71,23 +71,188 @@ class Xiaohongshu extends _DirectorySite implements AreaSource {
       final value=_str(info['room_id_str']??info['room_id']);
       if(!valid(value))continue;
       cards.add(Room(RoomId(id,value),name:_str(user['nickname']),userId:_str(user['user_id']),
-        avatar:_webUrl(user['avatar']),title:_str(info['name']),cover:_webUrl(info['cover']),status:Broadcast.live));
+        avatar:_webUrl(user['avatar']),title:_str(info['name']),cover:_webUrl(info['cover']),started:_start(info),status:Broadcast.live));
     }
+    for(final card in cards) { _observe(card); }
     if(next.isNotEmpty&&next!=cursor)pages[page+1]=next;
     return cards;
   }
-  @override Future<List<Room>> search(String text,int page)async{
-    if(valid(text))return page==1?[stub(text)]:[];
-    return super.search(text,page);
+  static final _anchor=RegExp(r'^[0-9a-f]{24}$',caseSensitive:false);
+  static String _hostId(Iterable<Object?> values) =>
+      values.map(_str).where(_anchor.hasMatch).firstOrNull?.toLowerCase() ?? '';
+  final _seen=<String,(DateTime,Room)>{};
+  final _hosts=<RoomId,(String,String)>{};
+
+  void _observe(Room room) {
+    final uid=_hostId([room.userId]);
+    if(uid.isEmpty || room.status!=Broadcast.live) return;
+    _seen.remove(uid);
+    _seen[uid]=(DateTime.now(),room);
+    if(_seen.length>512) _seen.remove(_seen.keys.first);
   }
-  @override Future<StreamInfo> detail(Room room)async{
-    final page=await http.read(Uri.https(home,'/livestream/'+room.id.value),headers:headers,maxBytes:8388608);
+
+  static DateTime? _start(Json info) {
+    for (final key in const ['startTime','start_time','liveStartTime','live_start_time']) {
+      final value=_time(info[key]);
+      if (value!=null && value.year>=2015 && !value.isAfter(DateTime.now())) return value;
+    }
+    return null;
+  }
+
+  Future<List<Room>> _hostSearch(String text,int page) async {
+    final source=http;
+    if(source is! JsonPoster || page<1 || page>50 || text.length>200) return [];
+    final epoch=_profileVersion;
+    final raw=await (source as JsonPoster).postJson(
+      Uri.https('edith.xiaohongshu.com','/api/sns/web/v1/search/usersearch'),
+      {'search_user_request':{
+        'keyword':text,'page':page,'page_size':30,'search_id':'',
+        'biz_type':'web_search','request_id':_visitorUuid(),
+      }},headers:{...headers,'Origin':'https://'+home});
+    if(epoch!=_profileVersion) throw const Failure(Problem.cancelled,'小红书账号已切换');
+    final root=_map(jsonDecode(raw));
+    final list=_map(root['data'])['users'];
+    if(root['success']!=true || _number(root['code'])!=1000 || list is! List) {
+      throw const Failure(Problem.unavailable,'平台未返回公开主播搜索结果，可用本场直播链接');
+    }
+    final result=<RoomId,Room>{};
+    for(final user in list.whereType<Json>().take(100)) {
+      final live=_map(user['live_info']);
+      if(_number(live['status'])!=2) continue;
+      final code=_str(live['room_id_str']??live['room_id']);
+      final uid=_hostId([live['user_id'],user['id']]);
+      if(!valid(code) || uid.isEmpty) continue;
+      if (_hostId([user['id']]).isNotEmpty && uid!=_hostId([user['id']])) continue;
+      final name=_firstLabel([user['name'],user['nickname'],code]);
+      final avatar=_webUrl(user['image']);
+      final item=Room(RoomId(id,code),name:name,title:_firstLabel([live['title'],name]),
+          userId:uid,avatar:avatar,cover:_webUrl(live['cover'])??avatar,
+          started:_start(live),status:Broadcast.live);
+      result[item.id]=item;
+      _observe(item);
+    }
+    return result.values.toList();
+  }
+
+  @override
+  Future<List<Room>> search(String text,int page)async {
+    if(valid(text))return page==1?[stub(text)]:[];
+    final match=recognize(text);
+    if(match!=null) return page==1?[match]:[];
+    final revision=_profileVersion;
+    bool answered=false;
+    try {
+      final result=await _hostSearch(text,page);
+      answered=true;
+      if(result.isNotEmpty) return result;
+    } on Failure catch (e) {
+      if(e.kind==Problem.cancelled || e.kind==Problem.throttled) rethrow;
+    } catch (_) {}
+    if(revision!=_profileVersion) throw const Failure(Problem.cancelled,'小红书账号已切换');
+    final filtered=await super.search(text,page);
+    if(filtered.isEmpty && !answered && page==1) {
+      throw const Failure(Problem.unavailable,'公开目录没有匹配房间，主播搜索暂不可用，请粘贴当前分享链接');
+    }
+    return filtered;
+  }
+
+  @override
+  Future<Room> status(Room room) async {
+    final result=await super.status(room);
+    final owner=_hosts[room.id];
+    if (result.status!=Broadcast.offline || owner==null || result.userId.isNotEmpty) return result;
+    return Room.read({...result.toJson(),'userId':owner.$1,if(owner.$2.isNotEmpty)'nick':owner.$2});
+  }
+
+  @override
+  Future<StreamInfo> detail(Room room) async {
+    final value=room.chatRoom.value;
+    final epoch=_profileVersion;
+    try {
+      return await _openBroadcast(room,value,expected:_hostId([room.userId]));
+    } on Failure catch (e) {
+      if(e.kind!=Problem.offline && e.kind!=Problem.unavailable) rethrow;
+      final owner=_hosts[room.id];
+      final expected=_hostId([room.userId,owner?.$1]);
+      if (expected.isEmpty || epoch!=_profileVersion) rethrow;
+      Room? next;
+      final previous=_seen[expected];
+      if(previous!=null && previous.$2.id.value!=value &&
+          DateTime.now().difference(previous.$1)<const Duration(minutes:2)) next=previous.$2;
+      if(next==null) {
+        final keyword=_firstLabel([owner?.$2,room.name,expected]);
+        try {
+          final candidates=await _hostSearch(keyword,1).timeout(const Duration(seconds:3));
+          final matches=candidates.where((entry)=>entry.userId==expected && entry.id.value!=value).toList();
+          if(matches.length==1) next=matches.single;
+        } on Failure catch (reason) {
+          if(reason.kind==Problem.throttled || reason.kind==Problem.cancelled) rethrow;
+        } catch (_) {}
+      }
+      if(next==null || epoch!=_profileVersion) rethrow;
+      return _openBroadcast(room,next.id.value,expected:expected,candidate:next);
+    }
+  }
+
+  @override
+  Future<Room> matchBroadcast(Room saved,Room current) async {
+    if(saved.id.source!=id || current.id.source!=id || !valid(current.id.value)) {
+      throw const Failure(Problem.malformed,'请使用小红书本场直播的分享链接');
+    }
+    final version=_profileVersion;
+    var host=_hostId([saved.userId,_hosts[saved.id]?.$1]);
+    if(host.isEmpty) {
+      try { await _openBroadcast(saved,saved.id.value,expected:''); }
+      on Failure catch (e) {
+        if(e.kind==Problem.cancelled || e.kind==Problem.throttled) rethrow;
+      }
+      host=_hosts[saved.id]?.$1 ?? '';
+    }
+    if (host.isEmpty) throw const Failure(Problem.unavailable,'原场次缺少主播身份，已保留原关注。请单独打开新链接');
+    final checked=await _openBroadcast(saved,current.id.value,expected:host);
+    if (version!=_profileVersion) throw const Failure(Problem.cancelled,'账号已切换，请重新核对');
+    if (checked.room.userId!=host || checked.lines.isEmpty) {
+      throw const Failure(Problem.unavailable,'未确认同一主播或本场没有播放线路');
+    }
+    _fresh.remove(saved.id);
+    return checked.room;
+  }
+
+  @override
+  Future<StreamInfo> resolve(Room room) {
+    final cached=_fresh[room.id];
+    if (cached!=null && cached.$2.room.chatRoom!=room.chatRoom) _fresh.remove(room.id);
+    return super.resolve(room);
+  }
+
+  Future<StreamInfo> _openBroadcast(Room room,String value,{required String expected,Room? candidate}) async {
+    final page=await http.read(Uri.https(home,'/livestream/'+value),headers:headers,maxBytes:8388608);
     final match=RegExp(r'window\.__INITIAL_STATE__\s*=\s*\{').firstMatch(page);
     if(match==null)throw const Failure(Problem.unavailable,'小红书未返回直播间资料');
     final state=_map(_map(_jsonAt(page,match.end-1))['liveStream']);
     final payload=_map(state['roomData']);
     final info=_map(payload['roomInfo']),user=_map(payload['hostInfo']);
-    if(state['pageStatus']!='success'||_str(info['roomId'])!=room.id.value)throw const Failure(Problem.unavailable,'该分享链接已过期或房间号发生变化');
+    if(state['pageStatus']!='success'||_str(info['roomId'])!=value)throw const Failure(Problem.unavailable,'该分享链接已过期或房间号发生变化');
+    final links=<String>[];
+    for(final raw in [payload['deepLink'],info['deepLink'],state['deepLink'],info['jumpUrl']]) {
+      final uri=Uri.tryParse(_str(raw));
+      if (uri==null) continue;
+      final key=uri.queryParameters['room_id']??uri.queryParameters['roomId'];
+      if (key==value && uri.queryParameters['host_id']!=null) links.add(uri.queryParameters['host_id']!);
+    }
+    final owners=[user['userId'],user['user_id'],user['id'],info['hostId'],info['host_id'],...links]
+        .map(_str).where(_anchor.hasMatch).map((v)=>v.toLowerCase()).toSet();
+    if (owners.length>1) throw const Failure(Problem.malformed,'场次返回的主播资料有冲突');
+    final proof=owners.firstOrNull??'';
+    final switched=value!=room.id.value;
+    if (expected.isNotEmpty && proof.isNotEmpty && proof!=expected ||
+        switched && (expected.isEmpty || proof!=expected)) {
+      throw const Failure(Problem.malformed,'新场次未确认是同一主播，已保留原关注');
+    }
+    if (proof.isNotEmpty) {
+      _hosts[room.id]=(proof,_firstLabel([user['nickName'],user['nickname']]));
+      if (_hosts.length>512) _hosts.remove(_hosts.keys.first);
+    }
     if(_number(info['status'])==3&&state['liveStatus']=='end')throw const Failure(Problem.offline,'本场直播已结束');
     if(_number(info['status'])!=2||state['liveStatus']!='success')throw const Failure(Problem.unavailable,'平台未确认当前直播状态');
     final limits=info['joinLimitTypes'];
@@ -107,13 +272,19 @@ class Xiaohongshu extends _DirectorySite implements AreaSource {
           final url=_webUrl(address);
           if(url==null||!url.host.endsWith('.xhscdn.com')||url.hasPort||
               !RegExp(r'^/live/[a-zA-Z0-9_.-]+\.(?:flv|m3u8)$').hasMatch(url.path))continue;
-          if(kind.startsWith('h')&&url.pathSegments.last.split('.').first!=room.id.value)continue;
+          if(kind.startsWith('h')&&url.pathSegments.last.split('.').first!=value)continue;
           add(lines,url.replace(scheme:'https'),name:label,codec:codec,label:url.path.endsWith('.m3u8')?'hls':'flv');
         }
       }
     }
-    final target=Room(room.id,name:_str(user['nickName']??room.name),title:_str(info['roomTitle']??room.title),
-      avatar:_webUrl(user['avatar'])??room.avatar,cover:_webUrl(info['roomCover'])??room.cover,userId:room.userId,status:Broadcast.live);
+    final target=Room(room.id,name:_firstLabel([user['nickName'],user['nickname'],room.name]),
+      title:_firstLabel([info['roomTitle'],candidate?.title,room.title]),
+      avatar:_webUrl(user['avatar'])??room.avatar,cover:_webUrl(info['roomCover'])??candidate?.cover??room.cover,
+      userId:proof.isEmpty?expected:proof,broadcastId:switched?value:'',
+      started:_start(info)??candidate?.started??(room.chatRoom.value==value?room.started:null),
+      status:Broadcast.live);
+    _observe(Room(RoomId(id,value),name:target.name,title:target.title,userId:target.userId,
+        started:target.started,status:target.status));
     return StreamInfo(target,lines);
   }
 }

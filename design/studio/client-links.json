@@ -2231,5 +2231,30 @@
         "Future<void> _variantsFromManifest("
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.LivePlay",
+      "ui.chat.conversation",
+      "route.Favorites"
+    ],
+    "note": "小红书保留原关注身份，手动确认或公开目录和房间双重核实同一主播后才能关联新场次。缺少证明保持原记录。跨场开播、录制和长连接待验。",
+    "links": [
+      [
+        "核对新场次",
+        "packages/providers/lib/room_shares.dart",
+        "Future<Room> matchBroadcast("
+      ],
+      [
+        "关联动作",
+        "packages/presentation/lib/src/room_details.dart",
+        "Future<void> _matchBroadcast("
+      ],
+      [
+        "聊天订阅身份",
+        "packages/contracts/lib/astra_contracts.dart",
+        "RoomId get chatRoom"
+      ]
+    ]
   }
 ]

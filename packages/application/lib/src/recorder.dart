@@ -195,21 +195,19 @@ final class Recorder {
     _save();
     void Function()? detach;
     try {
-      final line =
-          selected ??
-          (await catalog
-                  .lookup(room.id.source, Capability.playback)
-                  .resolve(room)
-                  .timeout(const Duration(seconds: 20)))
-              .lines
-              .first;
+      final resolved=selected==null ? await catalog
+          .lookup(room.id.source,Capability.playback).resolve(room)
+          .timeout(const Duration(seconds:20)) : null;
+      final line=selected ?? resolved!.lines.first;
+      final current=resolved?.room ?? room;
       if (n != t._ticket || _disposed || scheduled && !t.automatic) return;
       detach = line.lease?.acquire();
+      if(current.id==t.room.id) t.room=current;
       final stream = library.preference('recordChat') == true
-          ? chat[room.id.source]?.listen(room.id)
+          ? chat[current.id.source]?.listen(current.chatRoom)
           : null;
       final capture = archive.begin(
-        room,
+        current,
         line,
         limit:
             (library.preference('clipLimitMB') as int? ?? 0).clamp(0, 65536) *
