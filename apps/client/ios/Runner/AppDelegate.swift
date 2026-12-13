@@ -3,6 +3,7 @@ import Security
 import Flutter
 import UIKit
 import AVFAudio
+import MediaPlayer
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -19,7 +20,12 @@ import AVFAudio
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
+  private let screenControls = ScreenControls()
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraControls") {
+      FlutterMethodChannel(name: "astra/controls", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler(screenControls.handle)
+    }
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraFiles") {
       FlutterMethodChannel(name: "astra/files", binaryMessenger: registrar.messenger())
@@ -106,6 +112,84 @@ private enum DeviceVault {
       result(FlutterStandardTypedData(bytes: output))
     } catch {
       result(FlutterError(code: "vault", message: "Device storage unavailable", details: nil))
+    }
+  }
+}
+
+private final class ScreenControls: NSObject {
+  private var previous: CGFloat?
+  private var changed: CGFloat?
+  private weak var screen: UIScreen?
+  private var volumeView: MPVolumeView?
+
+  override init() {
+    super.init()
+    NotificationCenter.default.addObserver(self, selector: #selector(reset),
+        name: UIApplication.didEnterBackgroundNotification, object: nil)
+  }
+
+  private var window: UIWindow? {
+    UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+      .first(where: { $0.activationState == .foregroundActive })?.windows
+      .first(where: { $0.isKeyWindow })
+  }
+
+  @objc private func reset() {
+    if let target = screen, let before = previous, let last = changed,
+       abs(target.brightness - last) < 0.02 {
+      target.brightness = before
+    }
+    previous = nil
+    changed = nil
+    screen = nil
+    volumeView?.removeFromSuperview()
+    volumeView = nil
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let raw = (call.arguments as? NSNumber)?.doubleValue
+    let value = raw.flatMap { $0.isFinite ? min(1.0, max(0.0, $0)) : nil }
+    switch call.method {
+    case "reset":
+      reset()
+      result(nil)
+    case "brightness":
+      guard let target = window?.windowScene?.screen else { result(nil); return }
+      if let value {
+        if screen !== target { reset() }
+        if previous == nil { previous = target.brightness }
+        screen = target
+        target.brightness = CGFloat(max(0.02, value))
+        changed = target.brightness
+      }
+      result(Double(target.brightness))
+    case "volume":
+      guard let value else { result(Double(AVAudioSession.sharedInstance().outputVolume)); return }
+      guard let active = window else { result(nil); return }
+      if volumeView?.window !== active {
+        volumeView?.removeFromSuperview()
+        let view = MPVolumeView(frame: CGRect(x: -240, y: 0, width: 220, height: 44))
+        view.accessibilityElementsHidden = true
+        active.addSubview(view)
+        view.layoutIfNeeded()
+        volumeView = view
+      }
+      guard let slider = volumeView?.subviews.compactMap({ $0 as? UISlider }).first else {
+        result(nil)
+        return
+      }
+      slider.setValue(Float(value), animated: false)
+      slider.sendActions(for: .valueChanged)
+      slider.sendActions(for: .touchUpInside)
+      result(Double(slider.value))
+    case "battery":
+      let device = UIDevice.current
+      let wasMonitoring = device.isBatteryMonitoringEnabled
+      device.isBatteryMonitoringEnabled = true
+      let level = device.batteryLevel
+      device.isBatteryMonitoringEnabled = wasMonitoring
+      if level < 0 { result(nil) } else { result(Int((level * 100).rounded())) }
+    default: result(FlutterMethodNotImplemented)
     }
   }
 }

@@ -1774,5 +1774,36 @@
         "pickSite:_favoritePlatforms"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.LivePlay",
+      "ui.room.zoom",
+      "ui.room.volume",
+      "ui.room.bottom"
+    ],
+    "note": "视频层独立缩放平移和重置。音量与亮度按主方向分流，桌面滚轮靠下提示。取视频表面原帧 PNG，不包括弹幕。待媒体、系统音量、HDR 与安全区联测。",
+    "links": [
+      [
+        "手势",
+        "packages/presentation/lib/src/video_input.dart",
+        "class _VideoInput"
+      ],
+      [
+        "保存视频帧",
+        "packages/presentation/lib/src/video_input.dart",
+        "Future<void> frame()"
+      ],
+      [
+        "移动系统接口",
+        "apps/client/lib/device_playback.dart",
+        "class MobileScreen"
+      ],
+      [
+        "播放页层次",
+        "packages/presentation/lib/src/room.dart",
+        "_input.transform("
+      ]
+    ]
   }
 ]

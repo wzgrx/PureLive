@@ -22,6 +22,34 @@ class MainActivity : FlutterActivity() {
     private val export by lazy { ClipExporter(applicationContext) }
     private var writing: Pair<File, MethodChannel.Result>? = null
 
+    private fun saveFrame(bytes: ByteArray?,result: MethodChannel.Result) {
+        if (bytes == null || bytes.size !in 8..40000000 || Build.VERSION.SDK_INT < 29) {
+            result.error("storage","System picture directory unavailable",null)
+            return
+        }
+        Thread {
+            var pending: android.net.Uri? = null
+            val ok = try {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME,"PureLive-"+System.currentTimeMillis()+".png")
+                    put(MediaStore.MediaColumns.MIME_TYPE,"image/png")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH,"Pictures/PureLive")
+                    put(MediaStore.MediaColumns.IS_PENDING,1)
+                }
+                val uri=requireNotNull(contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values))
+                pending=uri
+                requireNotNull(contentResolver.openOutputStream(uri)).use { it.write(bytes) }
+                val ready=ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING,0) }
+                check(contentResolver.update(uri,ready,null,null)==1)
+                true
+            } catch (_: Exception) {
+                pending?.let { runCatching { contentResolver.delete(it,null,null) } }
+                false
+            }
+            runOnUiThread { result.success(ok) }
+        }.start()
+    }
+
     private fun saveVideo(input: String, result: MethodChannel.Result) {
         if (writing != null) { result.error("busy", "Export pending", null); return }
         try {
@@ -136,6 +164,7 @@ class MainActivity : FlutterActivity() {
             appeared = false
             floating?.invokeMethod("dismiss", null)
         }
+        controls?.restore()
         super.onStop()
     }
 
@@ -167,6 +196,7 @@ class MainActivity : FlutterActivity() {
     private var vault: DeviceVault? = null
     private var visitors: VisitorPages? = null
     private var videos: VideoSessions? = null
+    private var controls: DeviceControls? = null
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
         ready = false
@@ -181,6 +211,8 @@ class MainActivity : FlutterActivity() {
         vault = null
         visitors?.dispose()
         visitors = null
+        controls?.close()
+        controls=null
         videos?.dispose()
         videos = null
         super.cleanUpFlutterEngine(engine)
@@ -193,6 +225,7 @@ class MainActivity : FlutterActivity() {
         engine.platformViewsController.registry.registerViewFactory(
             "astra/account", AccountBrowserFactory(engine.dartExecutor.binaryMessenger)
         )
+        controls = DeviceControls(this,engine.dartExecutor.binaryMessenger)
         videos = VideoSessions(applicationContext, engine)
         floating = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/window").apply {
             setMethodCallHandler { call, result ->
@@ -235,6 +268,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "export" -> saveVideo(call.argument<String>("input") ?: "",result)
+                "saveFrame" -> saveFrame(call.arguments as? ByteArray,result)
                 "install" -> installUpdate(call.arguments as? String ?: "", result)
                 "convert" -> export.convert(call, result)
                 "accent" -> result.success(if (Build.VERSION.SDK_INT >= 31)

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -7,7 +8,18 @@ import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
-class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry {
+class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader {
+  bool _snapshotting=false;
+  @override
+  Future<Uint8List?> frame() async {
+    if (_snapshotting || _closed || _audio) return null;
+    _snapshotting=true;
+    try {
+      final data=await player.screenshot(format:'image/png',includeLibassSubtitles:false);
+      if (_closed) return null;
+      return data;
+    } finally { _snapshotting=false; }
+  }
   @override
   void Function() watchSize(void Function(int width,int height) changed) {
     final value = controller.rect;

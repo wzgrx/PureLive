@@ -76,3 +76,18 @@ class DevicePlayback implements PlaybackWindow {
     }
   }
 }
+
+final class MobileScreen implements ScreenControls {
+  static const _control=MethodChannel('astra/controls');
+  Future<double?> _value(String kind,double? level) async {
+    try {
+      return (await _control.invokeMethod<num>(kind,level))?.toDouble();
+    } catch (_) { return null; }
+  }
+  @override Future<double?> volume([double? level])=>_value('volume',level);
+  @override Future<double?> brightness([double? level])=>_value('brightness',level);
+  @override Future<int?> battery() async=>(await _value('battery',null))?.toInt();
+  @override Future<void> reset() async {
+    try { await _control.invokeMethod<void>('reset'); } catch (_) {}
+  }
+}

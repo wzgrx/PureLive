@@ -65,6 +65,7 @@ class _Playing extends State<_RoomScreen> {
   late bool _pauseFlights = widget.s.library.preference('danmakuPausedBehavior') != 'continue';
   late bool _tapFlights = widget.s.library.preference('enableDanmakuTapInteraction') != false;
   late bool _holdFlights = widget.s.library.preference('holdDanmakuOnPress') != false;
+  late final _input=_VideoInput(this);
   final _contacts = <int>{};
   ChatEvent? _pressedEvent;
   Offset? _pressFrom;
@@ -432,6 +433,7 @@ class _Playing extends State<_RoomScreen> {
       systemFull=mode==WindowMode.fullscreen;
     });
     _countTime();
+    if (mode==WindowMode.floating) _input.reset(brightness:true);
     if (mode == WindowMode.dismissed &&
         widget.s.library.preference('pipPause') != false &&
         session.stage == Stage.playing) {
@@ -510,8 +512,14 @@ class _Playing extends State<_RoomScreen> {
       menu(RoomAction.full);
       return KeyEventResult.handled;
     }
+    if (widget.s.desktop!=null && _cinemaFocus.hasPrimaryFocus &&
+        (event.logicalKey==LogicalKeyboardKey.arrowUp || event.logicalKey==LogicalKeyboardKey.arrowDown)) {
+      _changeGain((muted?0.0:volume)+(event.logicalKey==LogicalKeyboardKey.arrowUp?5:-5));
+      return KeyEventResult.handled;
+    }
     if (event.logicalKey == LogicalKeyboardKey.keyM) {
       setState(() => muted = !muted);
+      if (widget.s.desktop!=null) _input._tell(muted?'已静音':'音量  '+volume.round().toString()+'%');
       applyVolume();
       _reveal();
       return KeyEventResult.handled;
@@ -664,6 +672,7 @@ class _Playing extends State<_RoomScreen> {
     _front = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _visibility = AppLifecycleListener(onStateChange:(state) {
       _front = state == AppLifecycleState.resumed;
+      if (!_front) _input.reset(brightness:true);
       _countTime();
     });
     _sleepLifecycle = AppLifecycleListener(onResume:() {
@@ -683,6 +692,7 @@ class _Playing extends State<_RoomScreen> {
     _sleepTimer?.cancel();
     _advance.dispose();
     _windowEvents?.cancel();
+    _input.dispose();
     widget.s.desktop?.restoreVideo();
     widget.s.window.active(this, on: false, auto: false, awake: false);
     FocusManager.instance.removeListener(_armHide);
@@ -800,6 +810,7 @@ class _Playing extends State<_RoomScreen> {
     _unbindEpisodes();
     _watchGeometry(null);
     _videoW = _videoH = 0;
+    _input.reset();
     remoteGeneration++;
     if (!interrupting || next.id == _interruptedFrom?.id) _interruptedFrom = null;
     if (!automatic) _advance.reset();
@@ -1259,6 +1270,15 @@ class _Playing extends State<_RoomScreen> {
                           widget.s.library.setPreference('overlaySpeed', v),
                     ),
                   ] else ...[
+                    if (session.active is VideoFrameReader)
+                      ListTile(leading:const Icon(Icons.photo_camera_outlined),title:const Text('保存视频帧'),
+                        subtitle:const Text('PNG，不包含弹幕和控制栏'),onTap:(){
+                          Navigator.pop(ctx);
+                          unawaited(_input.frame());
+                        }),
+                    if (_input.lens.value.$1>1)
+                      ListTile(leading:const Icon(Icons.zoom_out_map),title:const Text('还原视频画面'),
+                        onTap:(){Navigator.pop(ctx);_input.resetLens();}),
                     if (room.id.source == 'iptv')
                       ListTile(leading:const Icon(Icons.calendar_month),title:const Text('查看节目单'),
                         onTap:() { Navigator.pop(ctx); unawaited(_guideSheet()); }),
@@ -1474,7 +1494,7 @@ class _Playing extends State<_RoomScreen> {
         fit: StackFit.expand,
         children: [
           if (player != null)
-            Transform.flip(flipX: mirror, child: widget.s.display(player, fit)),
+            _input.transform(Transform.flip(flipX: mirror, child: widget.s.display(player, fit))),
           if (session.info?.lines[session.selected].audioOnly == true)
             Center(
               child: Column(
@@ -1508,7 +1528,7 @@ class _Playing extends State<_RoomScreen> {
             ),
           if (showChat && cinema && !floating && (stacked || _listChat))
             Positioned.fill(child:_compactChat(stacked:stacked)),
-          Listener(onPointerDown:_touchDown,onPointerUp:_touchEnd,onPointerCancel:_touchEnd,
+          Listener(onPointerSignal:_wheel,onPointerDown:_touchDown,onPointerUp:_touchEnd,onPointerCancel:_touchEnd,
             onPointerMove:(event) {
               final from = _pressFrom;
               if (from != null && (from - event.localPosition).distance > 16) _dropPress();
@@ -1530,23 +1550,9 @@ class _Playing extends State<_RoomScreen> {
             },
             onLongPressStart:!_pressFlights || locked || !chat ? null : (_) => _handleMessage(true),
             onDoubleTap: locked ? null : _toggleMedia,
-            onHorizontalDragStart: !seekable || locked
-                ? null
-                : (_) {
-                    _reveal();
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted) timeline.currentState?.start();
-                    });
-                  },
-            onHorizontalDragUpdate: !seekable || locked
-                ? null
-                : (event) => timeline.currentState?.slide(event.delta.dx),
-            onHorizontalDragEnd: !seekable || locked
-                ? null
-                : (_) => timeline.currentState?.finish(),
-            onHorizontalDragCancel: !seekable || locked
-                ? null
-                : () => timeline.currentState?.cancel(),
+            onScaleStart:locked || floating?null:_input.start,
+            onScaleUpdate:locked || floating?null:_input.change,
+            onScaleEnd:locked || floating?null:_input.finish,
           )),
           if (!floating) Positioned.fill(child:IgnorePointer(
             child:_GiftEffects(key:_effects))),
@@ -1598,6 +1604,15 @@ class _Playing extends State<_RoomScreen> {
                 ),
               ),
             ),
+          if (!floating && !locked) _input.indicator(widget.s.desktop!=null),
+          if (!floating && !locked) Align(alignment:Alignment.centerRight,
+            child:ValueListenableBuilder<(double,Offset)>(valueListenable:_input.lens,builder:(_,lens,_) {
+              if(lens.$1<1.02) return const SizedBox.shrink();
+              return Padding(padding:const EdgeInsets.only(right:10),child:Material(
+                color:Colors.black54,shape:const CircleBorder(),child:IconButton(
+                  tooltip:'还原画面',icon:const Icon(Icons.zoom_out_map,color:Colors.white),
+                  onPressed:_input.resetLens)));
+            })),
           if (controls && floating && widget.s.desktop!=null)
             Align(alignment:Alignment.topRight,child:_miniActions()),
           if (controls && !locked && !floating) ...[
@@ -1626,6 +1641,9 @@ class _Playing extends State<_RoomScreen> {
                           )
                         : const SizedBox.shrink(),
                   ),
+                  if (bar.maxWidth>=720 && session.active is VideoFrameReader)
+                    IconButton(tooltip:'保存视频帧',color:Colors.white,onPressed:_input.frame,
+                        icon:const Icon(Icons.photo_camera_outlined)),
                   if (cinema && !seekable && widget.s.televisionLayout && bar.maxWidth >= 510)
                     IconButton(color:Colors.white,tooltip:'房间列表',icon:const Icon(Icons.live_tv),
                       onPressed:_chooseStation),

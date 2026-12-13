@@ -10,7 +10,7 @@
 9,https://github.com/wzgrx/PureLive/issues/9,closed,[需求] 外观建议，底栏的高度及缩放策略能否优化一下。,手机与平板导航,3,0,0,0,2026-10-22T12:18:50Z,紧凑玻璃底栏 56，常规 68；普通底栏 64/80，手势区独立，待 iPhone 及 Android 实测
 10,https://github.com/wzgrx/PureLive/issues/10,closed,[需求] 浏览平台直播间时，建议增加“已关注”标签,关注与资料,3,0,0,0,2026-10-22T12:18:55Z,热门、搜索和历史卡片显示已关注标识，交互待验
 11,https://github.com/wzgrx/PureLive/issues/11,closed,[问题] 安卓玻璃底栏长按拖动的时候动画非常的卡,手机与平板导航,2,0,0,0,2026-10-22T12:19:00Z,只更新按压滑块位置，释放后吸附，隔离图层。待荣耀设备测帧率
-12,https://github.com/wzgrx/PureLive/issues/12,closed,[需求] PC端通过鼠标调整音量的UI显示优化,桌面交互,1,0,0,0,2026-10-22T12:19:05Z,待对照
+12,https://github.com/wzgrx/PureLive/issues/12,closed,[需求] PC端通过鼠标调整音量的UI显示优化,桌面交互,1,0,0,0,2026-10-22T12:19:05Z,桌面滚轮和方向键靠近底栏显示百分比，常驻滑块及拖动还需补齐
 13,https://github.com/wzgrx/PureLive/pull/13,合入,[V02.14] Fix desktop volume feedback and prepare the 5.4.7 release,综合改动,0,0,0,0,2026-10-22T12:19:14Z,待对照
 14,https://github.com/wzgrx/PureLive/issues/14,closed,[问题] 横屏时小尺寸设备左边功能图标只能显示4个，无法滑动显示更多,手机与平板导航,8,0,0,0,2026-10-24T00:59:43Z,待对照
 15,https://github.com/wzgrx/PureLive/issues/15,closed,[平台] 斗鱼登录后所有直播间提示接口变化，退出登录恢复,认证与站点身份,18,0,0,0,2026-10-24T16:39:29Z,播放授权和选线共用设备标识，续期失败保留原记录；真实账号和到期窗口待核对
@@ -22,7 +22,7 @@
 21,https://github.com/wzgrx/PureLive/issues/21,closed,[需求] 能不能给多画面的沉浸和全屏模式加个一键静音，或者静音快捷键？,多画面,2,0,0,0,2026-10-23T16:07:26Z,M 快捷键和全部静音，Linux 两路静音图标切换
 22,https://github.com/wzgrx/PureLive/issues/22,closed,[问题] 电视模式下，首选直播平台无法更改,TV 焦点与返回,2,0,0,0,2026-10-23T16:07:40Z,电视首选平台改用可见首项网格，无搜索框；刷新热门页的默认来源，待测
 23,https://github.com/wzgrx/PureLive/issues/23,closed,[需求] 全屏观看下增加醒目留言的显示,醒目留言,5,0,0,0,2026-10-27T03:55:49Z,宽屏全屏入口开关和设置内入口，待实测
-24,https://github.com/wzgrx/PureLive/issues/24,closed,ipad上播放问题无法调节声音和亮度,Apple 宿主,2,0,0,0,2026-10-23T16:08:12Z,待对照
+24,https://github.com/wzgrx/PureLive/issues/24,closed,ipad上播放问题无法调节声音和亮度,Apple 宿主,2,0,0,0,2026-10-23T16:08:12Z,Android Activity 和 iOS UIWindowScene 绑定媒体音量、亮度及后台恢复。iPad 真机与音频路由待测
 25,https://github.com/wzgrx/PureLive/issues/25,closed,[问题] ipad播放时屏幕会变暗,Apple 宿主,2,0,0,0,2026-10-23T16:08:27Z,已接入播放防息屏，Android 系统持有窗口已核对，iPad 待验
 26,https://github.com/wzgrx/PureLive/issues/26,closed,[需求] 希望能增加KICK直播平台,直播平台,3,0,0,0,2026-10-24T00:59:53Z,待对照
 27,https://github.com/wzgrx/PureLive/pull/27,合入,[Y01.20] 发布 5.4.9：播放控制、TV 平台选择和 iPad 修复,综合改动,0,0,0,0,2026-10-23T16:24:57Z,待对照
@@ -39,7 +39,7 @@
 38,https://github.com/wzgrx/PureLive/issues/38,closed,[问题]Wallhaven壁纸库不可用,壁纸与过渡,8,1,0,0,2026-10-24T17:55:26Z,待对照
 39,https://github.com/wzgrx/PureLive/issues/39,closed,[问题] 各设置菜单中焦点框大小不一致,TV 焦点与返回,2,0,0,0,2026-10-24T13:51:01Z,_TvRow 设置、侧栏和子菜单复用内侧描边；其余二级页继续核对
 40,https://github.com/wzgrx/PureLive/pull/40,合入,[Y01.24] 发布 5.4.13：电视焦点、移动手势与 Mac 渲染缓解,综合改动,0,0,0,0,2026-10-24T14:24:44Z,待对照
-41,https://github.com/wzgrx/PureLive/issues/41,closed,[问题] ios端的音量调节和亮度调节,Apple 宿主,15,0,0,0,2026-10-25T20:25:16Z,待对照
+41,https://github.com/wzgrx/PureLive/issues/41,closed,[问题] ios端的音量调节和亮度调节,Apple 宿主,15,0,0,0,2026-10-25T20:25:16Z,iOS 窗口亮度与 MPVolumeView 输入，读数不主动调音量。待 iPhone 实测
 42,https://github.com/wzgrx/PureLive/issues/42,closed,[问题] 自签ios版无法录制 显示这个版本没有附带录制内核ffmpeg 无法录制,Apple 宿主,17,0,0,0,2026-10-27T10:08:46Z,HTTP 录制不依赖内置 FFmpeg，iOS 转封装和设备测试仍待处理
 43,https://github.com/wzgrx/PureLive/issues/43,closed,[需求] 多画面，沉浸和全屏模式下，右键后侧边栏能否增加换台选项？,多画面,4,0,0,0,2026-10-24T16:26:54Z,右键或长按画面可换台，沉浸模式可直接返回选台
 44,https://github.com/wzgrx/PureLive/pull/44,合入,[Z02.6] 修正 Apple 验证清理挂起并支持精确包复核,版本发布与文档,0,0,0,0,2026-10-24T13:49:24Z,历史资料
@@ -90,7 +90,7 @@
 90,https://github.com/wzgrx/PureLive/issues/90,closed,[需求] IPTV设置默认节目单栏，去掉边框,IPTV 与节目,1,0,0,0,2026-10-28T17:03:15Z,默认节目单已使用同级菜单，无额外边框
 91,https://github.com/wzgrx/PureLive/issues/91,closed,电视模式下的房间列表、播放控制栏主播名称字号偏小,TV 排版,1,0,0,0,2026-10-30T02:04:38Z,换台抽屉、标题栏加大字号，行高随缩放；原电视观看距离未验证
 92,https://github.com/wzgrx/PureLive/pull/92,合入,[V01.12] 多路声音、微博清晰度和电视可读性（5.4.20）,综合改动,0,0,0,0,2026-10-28T17:22:57Z,待对照
-93,https://github.com/wzgrx/PureLive/issues/93,closed,[问题] 竖屏直播间全屏手势问题,手机与平板导航,3,0,0,0,2026-10-28T21:55:13Z,待对照
+93,https://github.com/wzgrx/PureLive/issues/93,closed,[问题] 竖屏直播间全屏手势问题,手机与平板导航,3,0,0,0,2026-10-28T21:55:13Z,先识别主轴，横向进入回放定位或忽略，不误触设备调节，待真机验证
 94,https://github.com/wzgrx/PureLive/pull/94,合入,[D01.34] 斗鱼贵宾数改为观众栏“贵宾”标签,弹幕表现,2,0,1,0,2026-10-29T02:38:52Z,待对照
 95,https://github.com/wzgrx/PureLive/pull/95,合入,[Y01.31] Sync 5.4.20 update feeds and verified release evidence,版本发布与文档,0,0,0,0,2026-10-28T17:23:05Z,历史资料
 96,https://github.com/wzgrx/PureLive/issues/96,closed,[需求] 常用平台发送弹幕功能,弹幕协议,2,0,0,0,2026-10-29T07:36:54Z,待对照
@@ -190,7 +190,7 @@
 190,https://github.com/wzgrx/PureLive/issues/190,closed,[需求] 只是一个小小建议：解析核心 功能调用 UI解耦 ，这几块代码严格隔离,架构和外部能力,1,0,0,0,2026-11-04T08:48:28Z,待对照
 191,https://github.com/wzgrx/PureLive/issues/191,closed,[需求] 斗鱼、bilibili、抖音等平台支持hevc等格式的播放链接,编码与线路,1,0,0,0,2026-11-04T09:14:32Z,待对照
 192,https://github.com/wzgrx/PureLive/issues/192,closed,[问题] 抖音、快手 平台弹幕没有礼物信息,弹幕协议,1,0,0,0,2026-11-05T03:06:14Z,DouyinChat、KuaishouChat 和 ChatSession 已处理文字、礼物、连击和按平台元数据显示图片及价格。快手无价格图片时保留原文，投递及实机显示待验
-193,https://github.com/wzgrx/PureLive/issues/193,closed,[需求] 增加竖屏弹幕布局,手机与平板导航,1,0,0,0,2026-11-04T20:38:45Z,待对照
+193,https://github.com/wzgrx/PureLive/issues/193,closed,[需求] 增加竖屏弹幕布局,手机与平板导航,1,0,0,0,2026-11-04T20:38:45Z,竖屏 stacked 复用聊天记录和过滤，仍需核对暂停时钟、密度及撤回
 194,https://github.com/wzgrx/PureLive/issues/194,closed,[问题] 安卓端部分情况小窗及应用关闭异常,播放与小窗,1,0,0,0,2026-11-04T20:39:15Z,Android 16 模拟器进入、还原、再次进入、关闭和暂停通过，原机待验
 195,https://github.com/wzgrx/PureLive/issues/195,closed,[需求] soop 平台播放链接多个cdn域名,直播平台,1,0,0,0,2026-11-04T20:39:18Z,待对照
 196,https://github.com/wzgrx/PureLive/issues/196,closed,[需求] soop 直播回放,回放与视频,1,0,0,0,2026-11-04T20:39:21Z,SOOP 公开回放目录、链接、画质和多段已接，接口、分区和实际播放待验
@@ -292,7 +292,7 @@
 292,https://github.com/wzgrx/PureLive/pull/292,合入,feat(douyu): 封面改用 webp 并统一头像中号尺寸,直播平台,0,0,0,0,2026-12-02T07:55:48Z,待对照
 293,https://github.com/wzgrx/PureLive/issues/293,closed,[需求] 请考虑，在各端软件，同步新增“刷新到立刻打开直播间”功能,定时与换台,8,2,0,0,2026-12-11T06:39:31Z,关注状态确认在播与去重，批量选择及导入暂停。旧标签规则展开为备份时的成员，动态跟随待补
 294,https://github.com/wzgrx/PureLive/issues/294,closed,醒目留言历史按钮,醒目留言,2,0,0,0,2026-12-02T19:19:38Z,虎牙 2001314 面板事件已解析，缺失面板时的补查和实测待补
-295,https://github.com/wzgrx/PureLive/issues/295,closed,[需求] 希望加一个画面镜像翻转的功能,播放与小窗,4,1,0,0,2026-12-03T22:00:39Z,待对照
+295,https://github.com/wzgrx/PureLive/issues/295,closed,[需求] 希望加一个画面镜像翻转的功能,播放与小窗,4,1,0,0,2026-12-03T22:00:39Z,播放器镜像只翻转画面，原生表面切换为纹理输出，待多端实测
 296,https://github.com/wzgrx/PureLive/issues/296,closed,[问题] mac 端左上角没有操作按钮,Apple 宿主,2,0,0,0,2026-12-02T19:19:47Z,待对照
 297,https://github.com/wzgrx/PureLive/issues/297,closed,[问题] macOS 开启硬解码后仍使用软解，播放直播时发热,Apple 宿主,2,0,0,0,2026-12-02T19:19:52Z,待对照
 298,https://github.com/wzgrx/PureLive/pull/298,合入,feat(area): 直播间分区 ID 与直达分区（同步 feat/area-jump）,热门与分区,0,0,0,0,2026-12-02T07:55:45Z,Room.areaId 持久化，卡片和资料支持按来源直接打开分区，其他站点待补
@@ -313,8 +313,8 @@
 313,https://github.com/wzgrx/PureLive/issues/313,closed,[问题] 多画面-沉浸模式底部控制栏不会消失一直存在，影响观看。,多画面,2,0,0,0,2026-12-09T19:16:40Z,Linux 双路直播已核对全屏操作栏自动收起与返回
 314,https://github.com/wzgrx/PureLive/issues/314,closed,用户体验评价,维护记录,0,0,0,0,2026-12-04T15:51:44Z,历史资料
 315,https://github.com/wzgrx/PureLive/issues/315,closed,[问题] 在直播房间页，非全屏状态，窗口非聚焦飞行弹幕窗口时，飞行弹幕有时会卡顿; 桌面小窗口非聚焦时有时飞行弹幕也会卡顿,弹幕表现,2,0,0,0,2026-12-09T19:16:33Z,区分可见失焦和隐藏，保留窗口时钟并在恢复时重置间隔；桌面和小窗待验
-316,https://github.com/wzgrx/PureLive/issues/316,closed,[需求] 直播间播放器可以像B站一样双指发大和缩小视频画面,播放与小窗,2,0,0,0,2026-12-09T19:16:27Z,待对照
-317,https://github.com/wzgrx/PureLive/issues/317,closed,[需求] 播放器添加截图功能,播放与小窗,2,0,0,0,2026-12-09T19:16:21Z,待对照
+316,https://github.com/wzgrx/PureLive/issues/316,closed,[需求] 直播间播放器可以像B站一样双指发大和缩小视频画面,播放与小窗,2,0,0,0,2026-12-09T19:16:27Z,手势缩放 1–5 倍、平移、还原只作用于视频子树，换房和小窗重置，待多指实测
+317,https://github.com/wzgrx/PureLive/issues/317,closed,[需求] 播放器添加截图功能,播放与小窗,2,0,0,0,2026-12-09T19:16:21Z,mpv screenshot，Android Surface PixelCopy，仅成功 PNG 才保存，TV 旧系统依赖文件选择器。待 HDR、RTSP 和真机实测
 318,https://github.com/wzgrx/PureLive/issues/318,closed,[问题] 热门区域等网格列表滚动有点卡顿,热门与分区,6,0,0,0,2026-12-09T19:16:14Z,关注标签与备注改为两次批量查询，缓存关注 ID、按尺寸解码及取消离屏封面。真机帧率待测
 319,https://github.com/wzgrx/PureLive/issues/319,closed,[问题] 斗鱼sc重复,醒目留言,2,0,0,0,2026-12-09T19:16:08Z,已做同一留言重发与撤回验证，待真实消息核对
 320,https://github.com/wzgrx/PureLive/issues/320,closed,[需求] 直播间页，屏蔽关键词和屏蔽用户 可以像 标记用户那样收起来,弹幕表现,2,0,0,0,2026-12-09T19:16:01Z,_BlockedList 分页签折叠管理、查找和删除，TV 焦点待验

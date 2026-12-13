@@ -341,6 +341,10 @@ abstract interface class ReplayDirectory {
 }
 
 /// Video plane dimensions can arrive after the first frame or change mid-show.
+abstract interface class VideoFrameReader implements Decoder {
+  Future<Uint8List?> frame();
+}
+
 abstract interface class DirectVideoOutput implements Decoder {
   void preferSurface(bool enabled);
   Future<void> useTexture();
@@ -630,6 +634,13 @@ abstract interface class DesktopHost {
   Future<bool> enterMiniature();
   void restoreVideo();
   void pin(bool yes);
+}
+
+abstract interface class ScreenControls {
+  Future<double?> volume([double? level]);
+  Future<double?> brightness([double? level]);
+  Future<void> reset();
+  Future<int?> battery();
 }
 
 abstract interface class PlaybackWindow {

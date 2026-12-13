@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart' show PointerScrollEvent,PointerSignalEvent;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
@@ -32,6 +33,7 @@ part 'src/television.dart';
 part 'src/tv_stations.dart';
 part 'src/tv_shelf.dart';
 part 'src/room.dart';
+part 'src/video_input.dart';
 part 'src/directory.dart';
 part 'src/areas.dart';
 part 'src/shield.dart';
@@ -51,6 +53,8 @@ class Services {
     required this.extractLinks,
     required this.readFollowFile,
     this.desktop,
+    this.screen,
+    required this.saveFrame,
     required this.activeFont,
     required this.fonts,
     required this.accent,
@@ -90,6 +94,8 @@ class Services {
   final Future<String?> Function() readFollowFile;
   final ReleaseChannel releases;
   final DesktopHost? desktop;
+  final ScreenControls? screen;
+  final Future<bool> Function(Uint8List) saveFrame;
   final String? Function(bool overlay) activeFont;
   final LocalFonts fonts;
   final Future<int?> Function() accent;

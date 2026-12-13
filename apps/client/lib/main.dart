@@ -136,6 +136,17 @@ Future<void> main(List<String> args) async {
     final desktop=await DesktopShell.attach(store,recorder);
     final services = Services(
       desktop:desktop,
+      saveFrame:(bytes) async {
+        final name='PureLive-'+DateTime.now().millisecondsSinceEpoch.toString()+'.png';
+        if (Platform.isAndroid && tv) {
+          try {
+            return await const MethodChannel('astra/host').invokeMethod<bool>('saveFrame',bytes)??false;
+          } on PlatformException {
+            // Older TVs can have an external document picker.
+          }
+        }
+        return await FilePicker.saveFile(fileName:name,bytes:bytes)!=null;
+      },
       extractLinks:shareLinks,
       readFollowFile:() async {
         final file=await host.pick();
@@ -191,6 +202,7 @@ Future<void> main(List<String> args) async {
       },
       incoming: shares.stream,
       window: DevicePlayback(desktop),
+      screen:(Platform.isAndroid || Platform.isIOS) && !tv ? MobileScreen():null,
       catalog: catalog,
       chat: chats,
       recorder: recorder,

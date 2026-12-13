@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter/services.dart';
@@ -9,7 +10,15 @@ import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput {
+final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader {
+  @override
+  Future<Uint8List?> frame() async {
+    final id=_texture;
+    if (_closed || id==null || !_ready.isCompleted || _size.value.isEmpty) return null;
+    final bytes=await _port.invokeMethod<Uint8List>('frame',{'id':id});
+    return !_closed && _texture==id?bytes:null;
+  }
+
   final _direct = ValueNotifier<int?>(null);
   bool _preferSurface = false;
   @override

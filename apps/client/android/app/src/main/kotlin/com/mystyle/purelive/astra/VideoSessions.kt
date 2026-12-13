@@ -83,6 +83,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
             when (call.method) {
                 "open" -> target.open(call)
                 "texture" -> target.useTexture()
+                "frame" -> { target.capture(result); return }
                 "fit" -> target.fit(call.argument<String>("fit") ?: "contain")
                 "position" -> {
                     result.success(listOf(target.player.currentPosition.coerceAtLeast(0L), target.player.duration.coerceAtLeast(0L)))
@@ -238,6 +239,56 @@ internal class VideoSessions(private val context: Context, private val engine: F
                     timer.removeCallbacks(surfaceTimeout)
                     timer.postDelayed(surfaceTimeout,1800L)
                 }
+            }
+        }
+
+        private var capturing = false
+
+        fun capture(result: MethodChannel.Result) {
+            if (android.os.Build.VERSION.SDK_INT < 24 || capturing || ended || !first ||
+                width < 2 || height < 2 || width.toLong() * height > 8847360L || audioOnly) {
+                result.success(null)
+                return
+            }
+            val source = if (direct) plane?.surface?.holder?.surface else texture.surface
+            if (source == null || !source.isValid) {
+                result.success(null)
+                return
+            }
+            val buffer = try {
+                android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.ARGB_8888)
+            } catch (_: OutOfMemoryError) {
+                result.success(null)
+                return
+            }
+            capturing = true
+            try {
+                android.view.PixelCopy.request(source,buffer,{ outcome ->
+                    if (outcome != android.view.PixelCopy.SUCCESS || ended) {
+                        buffer.recycle()
+                        capturing = false
+                        result.success(null)
+                    } else {
+                        Thread {
+                            val data = try {
+                                java.io.ByteArrayOutputStream().use { out ->
+                                    if (buffer.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))
+                                        out.toByteArray() else null
+                                }
+                            } catch (_: Exception) { null }
+                              catch (_: OutOfMemoryError) { null }
+                              finally { buffer.recycle() }
+                            timer.post {
+                                capturing = false
+                                result.success(if (ended) null else data)
+                            }
+                        }.start()
+                    }
+                },timer)
+            } catch (_: RuntimeException) {
+                buffer.recycle()
+                capturing = false
+                result.success(null)
             }
         }
 
