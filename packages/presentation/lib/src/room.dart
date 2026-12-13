@@ -789,6 +789,7 @@ class _Playing extends State<_RoomScreen> {
     unawaited(widget.s.screen?.leaveVideo(this));
     widget.s.desktop?.restoreVideo();
     final controls=widget.s.window;
+    _displayRateFor(widget.s).playing(this,null);
     if (controls is PhonePlayback) controls.playback(this,null);
     widget.s.window.active(this, on: false, auto: false, awake: false);
     FocusManager.instance.removeListener(_armHide);

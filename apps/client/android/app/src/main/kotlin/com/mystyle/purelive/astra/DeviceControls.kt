@@ -14,12 +14,17 @@ internal class DeviceControls(private val host: Activity, messenger: BinaryMesse
     private val channel = MethodChannel(messenger,"astra/controls")
     private val sound = host.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var previous: Float? = null
+    private val displayRate = DisplayRate(host)
     init { channel.setMethodCallHandler(::handle) }
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
         try {
             val value = (call.arguments as? Number)?.toDouble()?.takeIf { it.isFinite() }?.coerceIn(0.0,1.0)
             when (call.method) {
+                "displayRate" -> {
+                    displayRate.apply(call.argument<Boolean>("high")==true,call.argument<Double>("fps"))
+                    reply.success(null)
+                }
                 "volume" -> {
                     val maximum = sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                     if (value!=null && !sound.isVolumeFixed)
@@ -64,6 +69,7 @@ internal class DeviceControls(private val host: Activity, messenger: BinaryMesse
     }
     fun close() {
         channel.setMethodCallHandler(null)
+        runCatching { displayRate.apply(false,null) }
         restore()
     }
 }

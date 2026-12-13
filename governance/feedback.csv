@@ -351,7 +351,7 @@
 351,https://github.com/wzgrx/PureLive/issues/351,closed,[需求] 请问能否加个倒计时弹窗,定时与换台,1,0,0,0,2026-12-11T09:46:59Z,sleep.dart 结束前 30 秒倒计时，可取消和延长，保留独立录制，缓冲和后台恢复待验
 352,https://github.com/wzgrx/PureLive/issues/352,closed,[需求] 请考虑，在“多画面”功能里，引入“轮播功能”、“自动换台功能”。,多画面,4,3,0,0,2026-12-11T21:01:46Z,Wall 轮播分格选择，AutoAdvance 按可见房间监听断流，轮播格独占调度；真实断流换台待验
 353,https://github.com/wzgrx/PureLive/issues/353,open,[公告] PureLive v6.0 维护与反馈规范：仅受理 6.0 最新版（带版本号与日志）Bug；新功能请提交 AI 完整 PR,维护记录,0,0,0,0,2026-12-11T09:48:59Z,历史资料
-355,https://github.com/wzgrx/PureLive/issues/355,open,[问题] 当网络卡顿之后，飞行弹幕有些重合，之前版本没有,弹幕表现,0,0,0,0,2026-12-11T12:34:51Z,Lanes 以已绘时间、实测文字宽度和末条轨迹分配，停止时暂停、恢复限制单帧位移。新代码未运行，K90 复验待做
-356,https://github.com/wzgrx/PureLive/issues/356,open,[问题] 设置背景图片后，飞行弹幕卡顿; 跳转页面出现镂空现象,壁纸与过渡,0,0,0,0,2026-12-11T12:43:43Z,应用内壁纸保存限尺寸静态首帧，透明度仅首页使用，播放器实色底和独立绘制。K90 过渡帧与流畅度未实测
+355,https://github.com/wzgrx/PureLive/issues/355,open,[问题] 当网络卡顿之后，飞行弹幕有些重合，之前版本没有,弹幕表现,0,0,0,0,2026-12-11T12:34:51Z,lanes.dart 以实测宽度和相邻尾部避让。flight.dart 保留帧间余量，暂停与断流恢复限位移，固定行与绘制、命中共用当前可用行数。K90 卡顿突发流复现和复验仍待完成
+356,https://github.com/wzgrx/PureLive/issues/356,open,[问题] 设置背景图片后，飞行弹幕卡顿; 跳转页面出现镂空现象,壁纸与过渡,0,0,0,0,2026-12-11T12:43:43Z,background_store.dart 限量静态图，播放页独立绘制和不透明底，后台或前台视频优先释放壁纸解码器。display_rate.dart 恢复请求和去重，K90 过渡帧及帧时待验
 357,https://github.com/wzgrx/PureLive/issues/357,open,[问题] TV版在任意位置按返回键，均为按两次返回键的效果,TV 焦点与返回,0,0,0,0,2026-12-12T15:14:23Z,模拟器已核对单层返回，Sony 实机待复核
 358,https://github.com/wzgrx/PureLive/issues/358,open,[问题] TV版设置菜单中各菜单字号不统一,TV 排版,0,0,0,0,2026-12-12T16:08:52Z,电视设置已统一行样式，已核对三个子页，原设备待复核

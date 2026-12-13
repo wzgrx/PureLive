@@ -6,7 +6,15 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding,
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-class DevicePlayback implements PhonePlayback {
+class DevicePlayback implements PhonePlayback,RefreshHints {
+  @override
+  Future<void> refresh({required bool high,double? frameRate}) async {
+    if (Platform.isAndroid) {
+      await const MethodChannel('astra/controls').invokeMethod<void>(
+          'displayRate',{'high':high,'fps':frameRate});
+    }
+  }
+
   final DesktopHost? desktop;
   DevicePlayback(this.desktop) {
     desktop?.modeChanged=_modes.add;

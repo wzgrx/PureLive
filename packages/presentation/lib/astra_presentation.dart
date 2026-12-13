@@ -68,6 +68,7 @@ part 'src/audience_view.dart';
 part 'src/history.dart';
 part 'src/agenda.dart';
 part 'src/exit_countdown.dart';
+part 'src/display_rate.dart';
 part 'src/batch.dart';
 part 'src/follow_tools.dart';
 part 'src/card_style.dart';
@@ -266,6 +267,7 @@ class _ClientState extends State<PureClient> {
   void _loadInterface() {
     final previous=tv;
     tv=s.televisionLayout;
+    _displayRates.configure();
     if (s.recorder.owner) _exitTimer.configure();
     _scheduleCovers();
     if (previous!=tv) background=s.wallpapers.current();
@@ -544,6 +546,7 @@ class _ClientState extends State<PureClient> {
 
   late final _exitTimer=_ExitCountdown(store,this._timedExit);
   Timer? _coversTimer;
+  late final _displayRates=_displayRateFor(s);
   void _scheduleCovers() {
     _coversTimer?.cancel();
     _coversTimer=null;
@@ -561,6 +564,7 @@ class _ClientState extends State<PureClient> {
   }
 
   void _foreground() {
+    _displayRates.foreground(true);
     if (s.recorder.owner) _exitTimer.configure();
     _scheduleCovers();
     if (!s.recorder.owner) {
@@ -576,6 +580,7 @@ class _ClientState extends State<PureClient> {
   }
 
   void _suspend() {
+    _displayRates.foreground(false);
     _coversTimer?.cancel();
     _coversTimer=null;
     if(store.preference('liveAlertEnabled')==true) unawaited(_configureAlerts());
@@ -897,6 +902,7 @@ class _ClientState extends State<PureClient> {
     s.agenda.dispose();
     s.backups.dispose();
     _coversTimer?.cancel();
+    _displayRates.dispose();
     if (s.recorder.owner) _exitTimer.dispose();
     s.covers.dispose();
     unawaited(s.recorder.dispose());
@@ -1197,6 +1203,10 @@ class _ClientState extends State<PureClient> {
         ),
       ],
       _SettingsArea.general:[
+        if (_displayRates.enabled) ...[
+          _rateMode(ctx,s,false,()=>setState((){})),
+          _matchRate(ctx,s,false,()=>setState((){})),
+        ],
         if (s.desktop!=null) ..._desktopPreferences(ctx),
         if (s.recorder.owner) _ExitControl(_exitTimer,tv:false,
             homeOnly:s.desktop==null && s.operatingSystem!='android'),
@@ -1397,9 +1407,17 @@ class _ClientState extends State<PureClient> {
         return MediaQuery(data:media.copyWith(textScaler:reading==1?media.textScaler:
             _ReadingScale(media.textScaler,reading)),
             child:AstraActivityStyle(AstraActivityStyle.resolve(store.preference('loadingStyle')),
-              child:Listener(onPointerDown:_mouseBack,child:AstraTvEffects(
-              zoom:tv && store.preference('tvFocusZoom')!=false,
-              child:_TvAppearance(s,background,tv && s.television,child!)))));
+              child:Listener(onPointerDown:(event){
+                _mouseBack(event);
+                _displayRates.begin(event.pointer);
+              },onPointerUp:(event)=>_displayRates.end(event.pointer),
+              onPointerCancel:(event)=>_displayRates.end(event.pointer),
+              child:NotificationListener<ScrollNotification>(onNotification:(event) {
+                if (event is ScrollUpdateNotification && (event.scrollDelta??0)!=0) _displayRates.scroll();
+                return false;
+              },child:AstraTvEffects(
+                zoom:tv && store.preference('tvFocusZoom')!=false,
+                child:_TvAppearance(s,background,tv && s.television,child!))))));
       },
       home: Builder(
         builder: (ctx) => PopScope(

@@ -3929,5 +3929,29 @@
         "Future<CloseChoice> _closeDesktop("
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.refresh_rate",
+      "setting.match_video_frame_rate"
+    ],
+    "note": "前台活动窗口内合并刷新率请求，默认不要求高刷。弹幕帧间隔保留时间余量，屏幕真实模式与卡顿待验。",
+    "links": [
+      [
+        "切换与采样",
+        "packages/presentation/lib/src/display_rate.dart",
+        "final class _DisplayRate {"
+      ],
+      [
+        "显示器请求",
+        "apps/client/lib/device_playback.dart",
+        "Future<void> refresh({required bool high,double? frameRate})"
+      ],
+      [
+        "弹幕帧间隔",
+        "packages/presentation/lib/src/flight.dart",
+        "void _applyCadence()"
+      ]
+    ]
   }
 ]

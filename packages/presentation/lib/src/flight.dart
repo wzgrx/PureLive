@@ -36,7 +36,8 @@ class _FlightCanvasState extends State<_FlightCanvas>
   Duration _spacing = Duration.zero;
   final _emitClock = Stopwatch()..start();
   Duration _nextMessage = Duration.zero;
-  int _budget = 0;
+  int _paintAge=0,_phase=0;
+  int _rateFrames=0;
   double _opacity = 1;
   FontWeight _weight = FontWeight.w500;
   bool _outline = true, _plain = false, _motion = true;
@@ -57,10 +58,17 @@ class _FlightCanvasState extends State<_FlightCanvas>
     _sync();
   }
 
+  int? _manualRate;
+  void _applyCadence() {
+    _fps=math.min(_manualRate??240,_displayRate.round().clamp(15,240).toInt());
+    _phase=0;
+  }
+
   void _configure() {
     Object option(String name) => preferenceRules[name]!.normalize(widget.preferences.preference(name));
     Object visual(String name) => option((widget.floating ? 'pipDanmaku' : 'danmaku') + name);
-    _fps = visual('AutoFps') == true ? _displayRate.round().clamp(15,240) : visual('Fps') as int;
+    _manualRate=visual('AutoFps')==true?null:visual('Fps') as int;
+    _applyCadence();
     _weight = FontWeight.values[((visual('FontWeight') as int) ~/ 100 - 1).clamp(0,8)];
     _opacity = (visual('Opacity') as num).toDouble();
     _strokeWidth = (option('danmakuFontBorder') as num).toDouble();
@@ -108,7 +116,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
     final hz = View.of(context).display.refreshRate;
     if (hz.isFinite && hz > 0 && hz != _displayRate) {
       _displayRate = hz;
-      _configure();
+      _applyCadence();
     }
     final motion = !MediaQuery.disableAnimationsOf(context);
     if (motion != _motion) _model.clear();
@@ -126,11 +134,13 @@ class _FlightCanvasState extends State<_FlightCanvas>
   }
 
   void _sync() {
-    _previous = null;
-    _budget = 0;
+    if (_running && _model.busy && ticker.isActive) return;
+    _previous=null;
+    _paintAge=0;
+    _phase=0;
     if (!_running || !_model.busy) {
       if (ticker.isActive) ticker.stop();
-    } else if (!ticker.isActive) {
+    } else {
       ticker.start();
     }
   }
@@ -190,11 +200,27 @@ class _FlightCanvasState extends State<_FlightCanvas>
     if (!_running) { _sync(); return; }
     final last = _previous;
     _previous = elapsed;
-    final delta = last == null ? 0 : (elapsed - last).inMicroseconds.clamp(0,50000);
-    _budget += delta;
-    if (last != null && _budget + 250 < 1000000 ~/ _fps) return;
-    final advance = Duration(microseconds:_budget);
-    _budget = 0;
+    // Refresh rate can change without a resize. Re-read it occasionally,
+    // not on each vsync, and leave the active lanes intact.
+    if (++_rateFrames>=30) {
+      _rateFrames=0;
+      final rate=View.of(context).display.refreshRate;
+      if (rate.isFinite && rate>0 && (rate-_displayRate).abs()>.1) {
+        _displayRate=rate;
+        _applyCadence();
+      }
+    }
+    final delta=last==null?0:(elapsed-last).inMicroseconds.clamp(0,50000).toInt();
+    _paintAge+=delta;
+    // The residual determines WHEN to paint. Only wall time since the last
+    // paint determines HOW FAR to move. Reapplying a residual causes drift.
+    if (last!=null) {
+      _phase+=delta*_fps;
+      if (_phase+_fps*250<1000000) return;
+      _phase=_phase<1000000?0:_phase%1000000;
+    }
+    final advance=Duration(microseconds:math.min(_paintAge,math.max(50000,1000000~/_fps)));
+    _paintAge=0;
     _model.step(advance);
     if (!_model.busy) _sync();
   }
@@ -258,6 +284,11 @@ class _FlightModel extends ChangeNotifier {
   double get bottom => compact ? 5.0 : math.min(size.height*.45,reserveBottom + (size.height < 160 ? 4 : 8));
   double inset(bool lower) => (_fixed[lower]?.$1.painter.height ?? -4.0) + 4;
   double get margin => top + bottom + inset(false) + inset(true);
+  int get capacity {
+    final free=size.height-margin;
+    if (height<=0 || free<height || portion<=0) return 0;
+    return (free*portion/height).floor().clamp(1,28).toInt();
+  }
 
   void enqueue(_PaintedMessage entry,double speed,double font) {
     final requiredHeight = math.max(font * (compact ? 1.8 : 1.45),entry.painter.height + 6);
@@ -267,15 +298,14 @@ class _FlightModel extends ChangeNotifier {
   }
 
   void step(Duration delta) {
-    final available = size.height - margin;
-    final rows = height > 0 && available >= height && portion > 0
-        ? ((available * portion / height).floor().clamp(1,28)) : 0;
-    lanes.advance(lanes.now + delta,size.width,rows,maximum:maximum);
+    final next=lanes.now+delta;
     _fixed.removeWhere((_,entry) {
-      if (entry.$2 > lanes.now) return false;
+      if (entry.$2 > next) return false;
       entry.$1.painter.dispose();
       return true;
     });
+    final rows=capacity;
+    lanes.advance(next,size.width,rows,maximum:maximum);
     if (rows == 0 && size != Size.zero && lanes.busy) {
       lanes.removeWhere((_) => true);
       height = 0;
@@ -289,7 +319,9 @@ class _FlightModel extends ChangeNotifier {
   }
 
   ChatEvent? hit(Offset point,bool hold) {
+    final rows=capacity;
     for (final message in lanes.visible) {
+      if (message.lane>=rows) continue;
       final rect = origin(message) & message.value.painter.size;
       if (rect.inflate(2).contains(point)) {
         if (hold) lanes.press(message);
@@ -338,7 +370,11 @@ class _PaintFlights extends CustomPainter {
     model.size = size;
     canvas.save();
     canvas.clipRect(Offset.zero & size);
+    // An ancestor can resize or repaint between two animation ticks. Respect
+    // the current pinned bands even before the next placement pass.
+    final rows=model.capacity;
     for (final item in model.lanes.visible) {
+      if (item.lane>=rows) continue;
       item.value.painter.paint(canvas,model.origin(item),model.lanes.clockOf(item));
     }
     model.paintPinned(canvas);

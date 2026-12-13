@@ -911,6 +911,10 @@ abstract interface class DesktopHost {
   void pin(bool yes);
 }
 
+abstract interface class RefreshHints {
+  Future<void> refresh({required bool high,double? frameRate});
+}
+
 abstract interface class ScreenControls {
   Future<double?> volume([double? level]);
   Future<double?> brightness([double? level]);

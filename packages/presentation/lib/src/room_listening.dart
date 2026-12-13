@@ -25,6 +25,8 @@ extension _ListenInRoom on _Playing {
       widget.s.library.preference('backgroundAudioOnly')==true);
 
   void _publishPlayback() {
+    _displayRateFor(widget.s).playing(this,
+        mounted && !leaving && session.stage==Stage.playing && !_onlySound?session.active:null);
     final host=widget.s.window;
     if (!_mobileHost || host is! PhonePlayback || !mounted || leaving) return;
     final playing=session.stage==Stage.playing;
