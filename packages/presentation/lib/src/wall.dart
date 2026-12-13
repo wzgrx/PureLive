@@ -11,6 +11,40 @@ class _WallState extends State<_Wall> {
   Services get s => widget.services;
   Library get store => s.library;
   final _advances = <String,AutoAdvance>{};
+  final _chat = <String,_RoomComments>{};
+  final _enabled = <String>{};
+  final _crop = <String,bool>{};
+  final _pressed = <int>{};
+  bool _hoverBar = false, _immersive = false;
+  int? _focusedSlot;
+  late final bool _tv = s.televisionLayout;
+  late bool _autoHide = store.preference('multiviewAutoHideControls') == true;
+  static const _corners = {
+    'topLeft':(Alignment.topLeft,'左上角'), 'topRight':(Alignment.topRight,'右上角'),
+    'bottomLeft':(Alignment.bottomLeft,'左下角'), 'bottomRight':(Alignment.bottomRight,'右下角'),
+  };
+  late String _corner = _corners.containsKey(store.preference('multiviewControlsCorner'))
+      ? store.preference('multiviewControlsCorner') as String : 'topLeft';
+
+  void _updateComments(Set<String> keys) {
+    for (final key in _chat.keys.toList()) {
+      if (!keys.contains(key) || !_enabled.contains(key) || mixer[key]?.stage == Stage.failed) {
+        _chat.remove(key)?.dispose();
+      }
+    }
+    for (final key in keys) {
+      if (!_enabled.contains(key) || mixer[key]?.stage != Stage.playing) continue;
+      final id = rooms[key]!.id;
+      final source = s.chat[id.source];
+      if (source != null) _chat.putIfAbsent(key,() => _RoomComments(id,source,store));
+    }
+  }
+
+  void _toggleImmersive() {
+    _immersive = !_immersive;
+    change(selection.copy(full:_immersive));
+  }
+
 
   AutoAdvance _makeAdvance(String identity) {
     var key = identity;
@@ -42,6 +76,7 @@ class _WallState extends State<_Wall> {
 
   void _observe() {
     final keys = visible.toSet();
+    _updateComments(keys);
     for (final key in _advances.keys.where((k) => !keys.contains(k)).toList()) {
       _advances.remove(key)?.dispose();
     }
@@ -69,7 +104,7 @@ class _WallState extends State<_Wall> {
   final groups = <String, List<String>>{};
   late ViewingSelection selection;
   final focus = FocusNode(debugLabel: '多画面');
-  Timer? hide, rotation;
+  Timer? hide, rotation, gainTimer;
   bool hidden = false;
   int? previousSound;
   int fetch = 0;
@@ -105,15 +140,18 @@ class _WallState extends State<_Wall> {
     group('历史记录', store.history);
     group('热门', []);
     group('网络电视', s.guide.channels);
-    final layout =
-        MatrixLayout.values
-            .where((v) => v.name == store.preference('wallLayout'))
-            .firstOrNull ??
-        MatrixLayout.grid;
+    final saved = store.preference(_tv ? 'tvMultiviewLayout' : 'wallLayout');
+    final layout = switch (saved) {
+      'dual' => MatrixLayout.duo,
+      'quad' => MatrixLayout.grid,
+      _ => MatrixLayout.values.where((v) => v.name == saved).firstOrNull ??
+          (_tv ? MatrixLayout.duo : MatrixLayout.grid),
+    };
+    if (_tv) vertical = false;
     selection = ViewingSelection(
       slots: List.filled(4, null),
       sound: -1,
-      layout: layout,
+      layout: _tv && store.preference('tvWallOverlay') == true ? MatrixLayout.overlay : layout,
     );
   }
 
@@ -121,10 +159,13 @@ class _WallState extends State<_Wall> {
   void dispose() {
     hide?.cancel();
     rotation?.cancel();
+    gainTimer?.cancel();
     focus.dispose();
     s.window.active(this, on: false, auto: false, awake: false);
     for (final advance in _advances.values) { advance.dispose(); }
     _advances.clear();
+    for (final c in _chat.values) { c.dispose(); }
+    _chat.clear();
     unawaited(mixer.dispose());
     super.dispose();
   }
@@ -145,8 +186,23 @@ class _WallState extends State<_Wall> {
 
   void change(ViewingSelection next) {
     if (!mounted) return;
-    if (next.layout != selection.layout)
-      store.setPreference('wallLayout', next.layout.name);
+    if (!next.full) {
+      _immersive = false;
+      _hoverBar = false;
+    }
+    if (next.layout != selection.layout) {
+      final name = switch (next.layout) {
+        MatrixLayout.grid => 'quad', MatrixLayout.duo => 'dual', _ => next.layout.name,
+      };
+      if (_tv) {
+        if (next.layout != MatrixLayout.overlay) store.setPreference('tvMultiviewLayout',name);
+        store.setPreference('tvWallOverlay',next.layout == MatrixLayout.overlay);
+      } else {
+        store.setPreference('wallLayout',next.layout.name);
+        if (vertical) store.setPreference('wallVertical',false);
+      }
+      vertical = false;
+    }
     if (next.layout != selection.layout &&
         next.sound < 0 &&
         selection.sound >= 0) {
@@ -169,13 +225,13 @@ class _WallState extends State<_Wall> {
   void wake() {
     if (hidden) setState(() => hidden = false);
     hide?.cancel();
-    if (selection.full)
-      hide = Timer(const Duration(seconds: 4), () {
-        if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-          setState(() => hidden = true);
-          focus.requestFocus();
-        }
-      });
+    if (!selection.full || !(_autoHide || _immersive) || _hoverBar || _pressed.isNotEmpty) return;
+    hide = Timer(Duration(seconds:_immersive ? 3 : 5), () {
+      if (!mounted || _hoverBar || _pressed.isNotEmpty) return;
+      if (ModalRoute.of(context)?.isCurrent != true) { wake(); return; }
+      setState(() => hidden = true);
+      focus.requestFocus();
+    });
   }
 
   void mute() {
@@ -229,7 +285,10 @@ class _WallState extends State<_Wall> {
 
   void fromInput(String input) {
     final room = s.catalog.identify(input.trim());
-    if (room == null) return;
+    if (room == null) {
+      if (input.contains('://')) notice(context,'未识别该直播间链接');
+      return;
+    }
     rooms[room.id.key] = room;
     change(selection.replace(room.id.key));
   }
@@ -243,7 +302,9 @@ class _WallState extends State<_Wall> {
   }
 
   KeyEventResult onKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent ||
+    final keys = HardwareKeyboard.instance;
+    if (event is! KeyDownEvent || keys.isControlPressed || keys.isMetaPressed ||
+        keys.isAltPressed || keys.isShiftPressed || ModalRoute.of(context)?.isCurrent != true ||
         FocusManager.instance.primaryFocus?.context
                 ?.findAncestorWidgetOfExactType<EditableText>() !=
             null)
@@ -251,6 +312,8 @@ class _WallState extends State<_Wall> {
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
       back();
+    } else if (key == LogicalKeyboardKey.keyI) {
+      _toggleImmersive();
     } else if (key == LogicalKeyboardKey.keyM) {
       mute();
     } else if (key == LogicalKeyboardKey.keyF ||
@@ -259,7 +322,7 @@ class _WallState extends State<_Wall> {
     } else if (hidden) {
       wake();
     } else if (key == LogicalKeyboardKey.contextMenu) {
-      settings();
+      settings(_focusedSlot);
     } else {
       wake();
       return KeyEventResult.ignored;
@@ -300,7 +363,9 @@ class _WallState extends State<_Wall> {
   }
 
   Future<void> settings([int? index]) async {
-    if (index != null) change(selection.select(index));
+    if (index != null && index >= 0 && index < selection.count) {
+      change(selection.copy(active:index));
+    }
     final id = selected;
     final session = id == null ? null : mixer[id];
     hide?.cancel();
@@ -349,6 +414,32 @@ class _WallState extends State<_Wall> {
                   },
                 ),
                 if (session != null) ...[
+                  if (session.stage == Stage.playing || session.stage == Stage.paused)
+                    ListTile(
+                      title:Text(session.stage == Stage.paused ? '继续播放本格' : '暂停本格'),
+                      leading:Icon(session.stage == Stage.paused ? Icons.play_arrow : Icons.pause),
+                      onTap:() { Navigator.pop(ctx); unawaited(session.toggle()); },
+                    ),
+                  if (id != null) ...[
+                    if (s.chat.containsKey(rooms[id]!.id.source))
+                      SwitchListTile(
+                        title:const Text('本格弹幕'),
+                        subtitle:const Text('跟随房间移动，关闭后断开弹幕连接'),
+                        value:_enabled.contains(id),
+                        onChanged:(v) => edit(() { if (v) { _enabled.add(id); } else { _enabled.remove(id); } }),
+                      ),
+                    SwitchListTile(
+                      title:const Text('本格铺满画面'),value:_crop[id] ?? fill,
+                      onChanged:(v) => edit(() => _crop[id] = v)),
+                    ListTile(
+                      title:const Text('仅收听本格'),leading:const Icon(Icons.volume_up),
+                      onTap:() {
+                        Navigator.pop(ctx);
+                        mix = false;
+                        store.setPreference('mixAudio',false);
+                        change(selection.copy(sound:selection.active));
+                      }),
+                  ],
                   _RecordAction(s, session, row: true),
                   ListTile(
                     leading: const Icon(Icons.refresh),
@@ -397,8 +488,24 @@ class _WallState extends State<_Wall> {
                 ],
                 option('mixAudio', '同时播放各格声音', mix, (v) => mix = v),
                 option('wallLabels', '显示格号和主播名', labels, (v) => labels = v),
-                option('wallVertical', '从上到下排列', vertical, (v) => vertical = v),
-                option('wallFill', '铺满画面', fill, (v) => fill = v),
+                option('wallFill','所有画面铺满',fill,(v) { fill = v; _crop.clear(); }),
+                ListTile(
+                  title:Text(_immersive?'退出沉浸模式':'沉浸模式'),
+                  subtitle:const Text('I 切换，操作结束 3 秒后收起控件'),
+                  onTap:() { Navigator.pop(ctx); _toggleImmersive(); },
+                ),
+                option('multiviewAutoHideControls','全屏控件自动隐藏',_autoHide,(v) => _autoHide = v),
+                ListTile(title:const Text('全屏控件位置'),
+                  trailing:DropdownButton<String>(
+                    value:_corner,
+                    items:[for (final e in _corners.entries)
+                      DropdownMenuItem(value:e.key,child:Text(e.value.$2))],
+                    onChanged:(v) {
+                      if (v == null) return;
+                      edit(() { _corner = v; store.setPreference('multiviewControlsCorner',v); });
+                    },
+                  ),
+                ),
                 ListTile(
                   title: const Text('画面亮度'),
                   subtitle: Slider(
@@ -496,6 +603,25 @@ class _WallState extends State<_Wall> {
     if (mounted) { wake(); _observe(); }
   }
 
+  void _slide(int slot,bool left,double delta) {
+    if (slot < 0 || slot >= selection.count) return;
+    final key = selection.slots[slot];
+    if (left) {
+      setState(() => brightness = (brightness + delta).clamp(.25,1.0).toDouble());
+    } else if (key != null) {
+      mixer.setLevel(key,mixer.level(key) + delta * 100);
+      if (selection.sound >= 0 && (mix || selection.sound == slot)) {
+        gainTimer ??= Timer(const Duration(milliseconds:50),() {
+          gainTimer = null;
+          if (mounted) sync();
+        });
+      } else {
+        change(selection.copy(sound:slot));
+      }
+    }
+    wake();
+  }
+
   Widget video(String id, bool audible) {
     final session = mixer[id];
     final device = session?.active;
@@ -505,7 +631,16 @@ class _WallState extends State<_Wall> {
         fit: StackFit.expand,
         children: [
           if (device != null)
-            s.display(device, fill ? BoxFit.cover : BoxFit.contain),
+            s.display(device, (_crop[id] ?? fill) ? BoxFit.cover : BoxFit.contain),
+          if (_chat[id] case final comments?)
+            ClipRect(child:_FlightCanvas(
+              key:ValueKey(comments),input:comments.input.stream,covers:s.covers,family:s.activeFont(true),
+              preferences:store,running:session?.stage == Stage.playing,floating:false,
+              size:(double.tryParse(store.preference(_tv?'tvFont':'overlaySize').toString()) ??
+                  (_tv?20.0:16.0)).clamp(10.0,60.0).toDouble(),
+              speed:(double.tryParse(store.preference(_tv?'tvSpeed':'overlaySpeed').toString()) ??
+                  95.0).clamp(20.0,400.0).toDouble(),areaLimit:1,
+            )),
           if (session?.stage == Stage.failed)
             Center(
               child: Padding(
@@ -542,14 +677,22 @@ class _WallState extends State<_Wall> {
     },
     child: Focus(
       focusNode: focus,
-      autofocus: true,
+      autofocus: !_tv,
       onKeyEvent: onKey,
       child: Listener(
-        onPointerDown: (_) => wake(),
+        onPointerDown: (e) { _pressed.add(e.pointer); wake(); },
+        onPointerUp: (e) { _pressed.remove(e.pointer); wake(); },
+        onPointerCancel: (e) { _pressed.remove(e.pointer); wake(); },
         onPointerHover: (_) => wake(),
         child: MouseRegion(
           cursor: hidden ? SystemMouseCursors.none : MouseCursor.defer,
-          child: MultiRoomPanel(
+          child: Scaffold(body:MultiRoomPanel(
+            television:_tv,
+            onFocused:(i) => _focusedSlot = i,
+            corner:_corners[_corner]!.$1,
+            autoHide:_autoHide || _immersive,
+            onHoverBar:(on) { _hoverBar = on; if (mounted) wake(); },
+            onSlide:_slide,
             value: selection,
             onChange: change,
             video: video,
@@ -574,9 +717,25 @@ class _WallState extends State<_Wall> {
             mixed: mix,
             vertical: vertical,
             obscureLabels: !labels,
-          ),
+          )),
         ),
       ),
     ),
   );
+}
+
+/// Subscriptions follow the identity of the channel, never its position.
+final class _RoomComments {
+  _RoomComments(RoomId id,LiveChat source,Library store) {
+    void feed(ChatEvent e) { if (!input.isClosed) input.add((e,null)); }
+    session = ChatSession(() {},(_) {},capacity:60,showEvent:feed,retract:feed,
+        preferences:store,filter:ChatFilter(store));
+    session.attach(id,source);
+  }
+  final input = StreamController<_ChatPaint>.broadcast();
+  late final ChatSession session;
+  void dispose() {
+    session.close();
+    unawaited(input.close());
+  }
 }

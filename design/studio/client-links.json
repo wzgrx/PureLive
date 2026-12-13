@@ -2019,5 +2019,32 @@
         "static Iterable<ChatEvent> parse("
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Multiview",
+      "setting.multiview",
+      "setting.multiviewAutoHideControls",
+      "setting.multiviewControlsCorner",
+      "setting.tvMultiviewLayout"
+    ],
+    "note": "多画面搜索同一编辑节点，键盘缩小时优先保留输入和结果。电视双格起步，新增上下、纵向、主次分栏。弹幕订阅按可见房间管理，沉浸模式与普通全屏独立收起。软键盘、四路负载和遥控待验。",
+    "links": [
+      [
+        "房间与控制栏",
+        "packages/presentation/lib/src/wall.dart",
+        "class _WallState "
+      ],
+      [
+        "单格弹幕",
+        "packages/presentation/lib/src/wall.dart",
+        "final class _RoomComments"
+      ],
+      [
+        "切房释放",
+        "packages/application/lib/src/mixer.dart",
+        "Future<void> reconcile("
+      ]
+    ]
   }
 ]

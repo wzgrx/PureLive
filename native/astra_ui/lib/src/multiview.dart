@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-enum MatrixLayout { single, duo, grid, overlay }
+enum MatrixLayout { single, duo, grid, overlay, stacked, focus, vertical }
 
 /// Stable room IDs are provided by the host, and include the platform ID.
 @immutable
@@ -45,7 +45,7 @@ class ViewingSelection {
   final bool full;
   int get count => switch (layout) {
     MatrixLayout.single => 1,
-    MatrixLayout.duo => 2,
+    MatrixLayout.duo || MatrixLayout.stacked => 2,
     _ => 4,
   };
   ViewingSelection copy({
@@ -66,7 +66,7 @@ class ViewingSelection {
   ViewingSelection changeLayout(MatrixLayout value) {
     final capacity = value == MatrixLayout.single
         ? 1
-        : value == MatrixLayout.duo
+        : value == MatrixLayout.duo || value == MatrixLayout.stacked
         ? 2
         : 4;
     final next = value == MatrixLayout.single && active != 0 ? swap(0) : this;
@@ -129,7 +129,22 @@ class MultiRoomPanel extends StatefulWidget {
     this.onSlotMenu,
     this.obscureLabels = false,
     this.vertical = false,
+    this.television = false,
+    this.corner = Alignment.topLeft,
+    this.autoHide = false,
+    this.onFocused,
+    this.onHoverBar,
+    this.onSlide,
+    this.onProjection,
+    this.pickDisplay,
+    this.projecting = false,
   });
+  final bool television,autoHide,projecting;
+  final ValueChanged<int?>? onFocused;
+  final ValueChanged<bool>? onHoverBar;
+  final void Function(int,bool,double)? onSlide;
+  final Alignment corner;
+  final VoidCallback? onProjection,pickDisplay;
   final ViewingSelection value;
   final ValueChanged<ViewingSelection> onChange;
   final Widget Function(String id, bool audible) video;
@@ -146,6 +161,10 @@ class MultiRoomPanel extends StatefulWidget {
 class _MultiRoomPanelState extends State<MultiRoomPanel> {
   ViewingSelection get v => widget.value;
   final input = TextEditingController();
+  final field = FocusNode(debugLabel:'多画面搜索');
+  final tiles = List.generate(4,(i) => FocusNode(debugLabel:'多画面第 $i 格'));
+  int? hot;
+  bool leftSlide = false;
   String? source;
   String get sound => v.sound < 0
       ? '已静音'
@@ -160,7 +179,18 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     for (final item in widget.catalogue) item.id: item,
   };
   @override
+  void initState() {
+    super.initState();
+    field.addListener(_focusChanged);
+  }
+
+  void _focusChanged() { if (mounted) setState(() {}); }
+
+  @override
   void dispose() {
+    field.removeListener(_focusChanged);
+    field.dispose();
+    for (final tile in tiles) { tile.dispose(); }
     input.dispose();
     super.dispose();
   }
@@ -184,9 +214,12 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             child: Text(
               [
                 '单画面',
-                portrait ? '上下' : '左右双画面',
+                portrait ? '左右' : '左右双画面',
                 portrait ? '四格' : '四宫格',
-                portrait ? '主辅' : '主辅叠加',
+                portrait ? '叠加' : '主辅叠加',
+                portrait ? '上下' : '上下双画面',
+                '主次分栏',
+                '纵向四格',
               ][layout.index],
             ),
           ),
@@ -231,7 +264,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     v.full ? '退出全屏' : '全屏',
     () => widget.onChange(v.copy(full: !v.full)),
   );
-  Widget picker() {
+  Widget picker(double available) {
     final group = widget.sources.containsKey(source)
         ? source
         : widget.sources.keys.firstOrNull;
@@ -253,7 +286,9 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
+          Offstage(
+            offstage:available < 216,
+            child:SizedBox(
             height: 42,
             child: Row(
               children: [
@@ -268,8 +303,13 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                 Text(sound, style: const TextStyle(fontSize: 12)),
               ],
             ),
-          ),
-          TextField(
+          )),
+          SizedBox(
+            height:available.clamp(0,54).toDouble(),
+            child:Center(child:TextField(
+            focusNode:field,
+            textInputAction:TextInputAction.search,
+            maxLines:1,
             controller: input,
             onSubmitted: widget.onLink,
             onChanged: (_) => setState(() {}),
@@ -279,8 +319,8 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
               prefixIcon: Icon(Icons.search),
               hintText: '主播、标题或房间号',
             ),
-          ),
-          SingleChildScrollView(
+          ))),
+          Offstage(offstage:available < 150, child:SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
@@ -304,7 +344,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                   ),
               ],
             ),
-          ),
+          )),
           Expanded(
             child: items.isEmpty
                 ? Center(
@@ -385,9 +425,29 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
       selected: v.active == i,
       label: '第 ' + (i + 1).toString() + ' 格',
       button: true,
-      child: InkWell(
+      child: LayoutBuilder(builder:(_,bounds) => GestureDetector(
+        excludeFromSemantics:true,
+        onVerticalDragStart:widget.onSlide == null ? null :
+            (d) => leftSlide = d.localPosition.dx < bounds.maxWidth / 2,
+        onVerticalDragUpdate:widget.onSlide == null ? null :
+            (d) => widget.onSlide!(i,leftSlide,-d.delta.dy / bounds.maxHeight.clamp(100,900)),
+        child: InkWell(
         key: ValueKey('slot-' + i.toString()),
-        onTap: () => widget.onChange(v.select(i)),
+        focusNode:tiles[i],
+        autofocus:widget.television && i == v.active,
+        onFocusChange:(has) {
+          if (!mounted || (!has && hot != i)) return;
+          setState(() => hot = has ? i : null);
+          widget.onFocused?.call(hot);
+        },
+        onTap:() {
+          if (widget.immersive) return;
+          if (widget.television && id != null && v.active == i && widget.onSlotMenu != null) {
+            widget.onSlotMenu!(i);
+          } else {
+            widget.onChange(v.select(i));
+          }
+        },
         onSecondaryTap: widget.onSlotMenu == null
             ? null
             : () => widget.onSlotMenu!(i),
@@ -399,10 +459,10 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
           clipBehavior: Clip.antiAlias,
           foregroundDecoration: BoxDecoration(
             border: Border.all(
-              color: v.active == i && !widget.immersive
-                  ? const Color(0xff68adff)
-                  : Colors.transparent,
-              width: 2,
+              color: widget.immersive ? Colors.transparent
+                  : hot == i ? Colors.white
+                  : v.active == i ? const Color(0xff68adff) : Colors.transparent,
+              width: hot == i ? 3 : 2,
             ),
             borderRadius: BorderRadius.circular(6),
           ),
@@ -419,7 +479,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                 const Center(
                   child: Icon(Icons.add_circle_outline, color: Colors.white),
                 ),
-              if (!widget.immersive && !widget.obscureLabels)
+              if (!widget.immersive && !widget.obscureLabels && bounds.maxHeight >= 55 && bounds.maxWidth >= 50)
                 Positioned(
                   top: 4,
                   left: 5,
@@ -445,7 +505,8 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                     ),
                   ),
                 ),
-              if (id != null && !widget.immersive && !widget.obscureLabels)
+              if (id != null && !widget.immersive && !widget.obscureLabels &&
+                  bounds.maxHeight >= 34 && bounds.maxWidth >= 60)
                 Align(
                   alignment: Alignment.bottomLeft,
                   child: FractionallySizedBox(
@@ -486,7 +547,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             ],
           ),
         ),
-      ),
+      ))),
     );
   }
 
@@ -496,15 +557,19 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
       builder: (_, c) {
         final overlay = v.layout == MatrixLayout.overlay;
         final count = v.count;
-        final cols =
-            widget.vertical || portrait && (v.full || count == 2) || count == 1
-            ? 1
-            : 2;
+        final split = v.layout == MatrixLayout.focus;
+        final cols = widget.vertical || v.layout == MatrixLayout.stacked ||
+            v.layout == MatrixLayout.vertical || count == 1 ? 1 : 2;
         final w = c.maxWidth / cols, h = c.maxHeight / (count / cols);
         return Stack(
           fit: StackFit.expand,
           children: [
-            if (overlay) ...[
+            if (split) ...[
+              Positioned(left:0,top:0,width:c.maxWidth * .70,height:c.maxHeight,child:tile(0)),
+              for (int i=1;i<4;i++)
+                Positioned(right:0,top:c.maxHeight * (i-1)/3,width:c.maxWidth * .30,
+                    height:c.maxHeight/3,child:tile(i)),
+            ] else if (overlay) ...[
               tile(0),
               for (int i = 1; i < 4; i++)
                 Positioned(
@@ -528,99 +593,78 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
       },
     ),
   );
+  Widget get projection => GestureDetector(
+    onSecondaryTap:widget.pickDisplay,onLongPress:widget.pickDisplay,
+    child:button(widget.projecting?Icons.stop_screen_share:Icons.connected_tv,
+        widget.projecting?'结束多屏联动':'多屏联动 · 右键或长按选择屏幕',widget.onProjection!),
+  );
+
+  Widget _fullBar(BoxConstraints c) => Material(
+    color:const Color(0xe61a1e27),borderRadius:BorderRadius.circular(12),
+    child:IconTheme(
+      data:const IconThemeData(color:Colors.white),
+      child:SingleChildScrollView(scrollDirection:Axis.horizontal,
+        child:Row(mainAxisSize:MainAxisSize.min,children:[
+          TextButton(
+            onPressed:() => widget.onChange(v.copy(full:false)),
+            style:TextButton.styleFrom(foregroundColor:Colors.white),
+            child:Text(c.maxWidth < 370 ? '选台' : '第 ${v.active+1} 格选台')),
+          if(c.maxWidth>=480) Text(sound,style:const TextStyle(color:Colors.white70,fontSize:12)),
+          soundPicker,
+          if(widget.onSlotMenu != null) button(Icons.more_horiz,'更多',widget.onSettings),
+          if (widget.onProjection != null) projection,
+          actions,expand,
+        ])),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Material(
-    child: SafeArea(
-      child: LayoutBuilder(
-        builder: (_, c) {
-          final portrait =
-              c.maxWidth < 600 && c.maxWidth <= c.maxHeight || c.maxWidth < 480;
-          if (c.maxHeight < 285) return wall(portrait);
-          if (v.full && widget.immersive) return wall(portrait);
-          if (v.full)
-            return Column(
-              children: [
-                Expanded(child: wall(portrait)),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextButton(
-                        onPressed: () => widget.onChange(v.copy(full: false)),
-                        child: Text(
-                          '第 ' + (v.active + 1).toString() + ' 格选台',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    Text(sound, style: const TextStyle(fontSize: 12)),
-                    soundPicker,
-                    if (widget.onSlotMenu != null)
-                      button(Icons.more_horiz, '更多', widget.onSettings),
-                    actions,
-                    expand,
-                  ],
-                ),
-              ],
-            );
-          return Column(
-            children: [
-              Row(
-                children: [
-                  button(Icons.arrow_back, '返回', widget.onBack),
-                  const Expanded(
-                    child: Text(
-                      '多画面',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  button(Icons.more_vert, '多画面设置', widget.onSettings),
-                  actions,
-                  expand,
-                ],
-              ),
-              Row(
-                children: [
-                  Expanded(child: modes(portrait)),
-                  soundPicker,
-                ],
-              ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (_, body) {
-                    if (portrait)
-                      return Column(
-                        children: [
-                          SizedBox(
-                            height: (c.maxWidth * .65).clamp(
-                              0.0,
-                              (body.maxHeight - 161).clamp(
-                                0.0,
-                                body.maxHeight * .48,
-                              ),
-                            ),
-                            child: wall(true),
-                          ),
-                          Expanded(child: picker()),
-                        ],
-                      );
-                    return Row(
-                      children: [
-                        Expanded(child: wall(false)),
-                        SizedBox(
-                          width: (body.maxWidth * .31).clamp(286.0, 398.0),
-                          child: picker(),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    ),
+    child:SafeArea(child:LayoutBuilder(builder:(_,c) {
+      // The picker stays under the same Flex and SizedBox on both axes.
+      // Never replace EditableText when IME insets reduce available height.
+      final portrait = c.maxWidth < 600;
+      if (v.full) {
+        final pad = widget.autoHide ? 8.0 : 0.0;
+        final reserve = widget.autoHide || c.maxHeight<110 ? 0.0 : 54.0;
+        return Stack(fit:StackFit.expand,children:[
+          Positioned.fill(
+            top:widget.corner.y<0?reserve:0,bottom:widget.corner.y>0?reserve:0,
+            child:wall(portrait)),
+          if (!widget.immersive)
+            Align(alignment:widget.corner,child:Padding(padding:EdgeInsets.all(pad),child:MouseRegion(
+              onEnter:(_) => widget.onHoverBar?.call(true),
+              onExit:(_) => widget.onHoverBar?.call(false),
+              child:_fullBar(c),
+            ))),
+        ]);
+      }
+      final editing = field.hasFocus || MediaQuery.viewInsetsOf(context).bottom > 0;
+      final compact = c.maxHeight < 190 || editing && c.maxHeight < 320;
+      return Column(children:[
+        Offstage(offstage:compact,child:Row(children:[
+          button(Icons.arrow_back,'返回',widget.onBack),
+          const Expanded(child:Text('多画面',maxLines:1,overflow:TextOverflow.ellipsis)),
+          if (widget.onProjection != null) projection,
+          button(Icons.more_vert,'多画面设置',widget.onSettings),
+          actions,expand,
+        ])),
+        Offstage(offstage:compact || c.maxHeight<250,
+            child:Row(children:[Expanded(child:modes(portrait)),soundPicker])),
+        Expanded(child:LayoutBuilder(builder:(_,body) {
+          final double panelWidth = portrait ? body.maxWidth :
+              (body.maxWidth*.31).clamp(286.0,398.0).toDouble();
+          final height = portrait && !compact
+              ? (body.maxWidth*.65).clamp(0.0,(body.maxHeight-194).clamp(0.0,body.maxHeight*.48)).toDouble()
+              : portrait ? 0.0 : body.maxHeight;
+          final panelHeight = portrait ? body.maxHeight-height : body.maxHeight;
+          return Flex(direction:portrait?Axis.vertical:Axis.horizontal,children:[
+            SizedBox(width:portrait?body.maxWidth:body.maxWidth-panelWidth,height:height,
+                child:height < 1 ? const SizedBox.shrink() : wall(portrait)),
+            SizedBox(width:panelWidth,height:panelHeight,child:picker(panelHeight)),
+          ]);
+        })),
+      ]);
+    })),
   );
 }
