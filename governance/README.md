@@ -212,3 +212,9 @@ Studio 1950 对应 [接收器和线路面板](../packages/presentation/lib/src/r
 [账号读写与网络范围](../packages/adapters/lib/accounts.dart) · [页面](../apps/client/lib/account_pages.dart) · [网页登录](../apps/client/lib/official_login.dart)
 
 Android 依赖支持多配置和数据清除的 WebView，Apple 使用独立非持久 WebKit，Windows 需要 WebView2，Linux 构建时如有 webkit2gtk-4.1 和 GLib 2.66 以上则附带独立窗口。浏览器兼容性、会话验证、续期、并发切换和旧客户端迁移均待集中验收。手动录入始终可用。小红书公开目录和网页弹幕保持独立访客状态。
+
+## 弹幕队列与牌面
+
+[帧解码](../packages/providers/lib/frame_lane.dart) 按连接独立，斗鱼和虎牙大帧、哔哩哔哩压缩帧与抖音消息在独立 isolate 处理。一次只接收一项工作，等待解码时暂停上游订阅。单次输入上限 4 MiB，站点内部可以更严。异常或取消时关闭旧队列，抖音回执由原连接交付。列表每批最多接收 96 条再让出事件循环。关闭后丢弃旧结果，保留应用层的连接代次检查。
+
+[牌面](../packages/presentation/lib/src/room.dart) 区分用户与勋章等级，B 站优先同一块牌的原始起止色和边框，虎牙缺失配色时使用等级色带。#210 的斗鱼对照需要分别核对官网历史补载、实时消息、过滤统计和可见行数，零值消息号不合并。未获得新版本同房实时对照，峰值内存、延迟和切房均待集中验收。

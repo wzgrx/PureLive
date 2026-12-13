@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 import 'dart:convert';
@@ -31,6 +32,7 @@ part 'cc_chat.dart';
 part 'visitor_channels.dart';
 part 'kuaishou_chat.dart';
 part 'wire.dart';
+part 'frame_lane.dart';
 part 'douyin_chat.dart';
 part 'niconico.dart';
 part 'control.dart';

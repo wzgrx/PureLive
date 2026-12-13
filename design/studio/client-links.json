@@ -1995,5 +1995,29 @@
         "final title = parts[3]"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.chat.diagnostics",
+      "ui.chat.conversation"
+    ],
+    "note": "四站区分传输、解码、列表消费。切换房间时终止旧连接队列，吞吐和内存待验。",
+    "links": [
+      [
+        "大帧按序解码",
+        "packages/providers/lib/frame_lane.dart",
+        "final class _FrameLane"
+      ],
+      [
+        "弹幕连接生命周期",
+        "packages/providers/lib/wire.dart",
+        "Stream<ChatEvent> _byteEvents("
+      ],
+      [
+        "斗鱼事件",
+        "packages/providers/lib/douyu_chat.dart",
+        "static Iterable<ChatEvent> parse("
+      ]
+    ]
   }
 ]

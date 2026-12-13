@@ -3,7 +3,7 @@ part of 'astra_providers.dart';
 class BiliChat implements LiveChat {
   BiliChat(this.source, this.sockets);
   final Bilibili source;
-  final Sockets sockets;
+  final CompressedSockets sockets;
 
   Future<Json> _session(String room) async {
     final nav = jsonDecode(
@@ -72,109 +72,34 @@ class BiliChat implements LiveChat {
 
   @override
   Stream<ChatEvent> listen(RoomId id) {
-    late StreamController<ChatEvent> out;
-    StreamSubscription<List<int>>? subscription;
-    Timer? beat, deadline;
-    Duplex? connection;
-    bool cancelled = false, ready = false;
-    Future<void> stop() async {
-      if (cancelled) return;
-      cancelled = true;
-      beat?.cancel();
-      deadline?.cancel();
-      await subscription?.cancel();
-      await connection?.close();
-    }
-
-    void failed(Object error) {
-      if (cancelled) return;
-      out.addError(
-        error is Failure ? error : const Failure(Problem.transport, '弹幕连接中断'),
-      );
-      unawaited(stop());
-      unawaited(out.close());
-    }
-
-    Future<void> start() async {
-      try {
-        final room = int.tryParse(id.value);
-        if (room == null || room <= 0) throw const FormatException('房间号无效');
+    final room = int.tryParse(id.value);
+    if (room == null || room <= 0) throw const FormatException('房间号无效');
+    late int viewer;
+    late String key;
+    return _byteEvents(
+      connect:() async {
         final session = await _session(id.value);
-        if (cancelled) return;
+        viewer = _number(session['viewer']);
+        key = session['token'] as String;
         final hosts = Bilibili.rows(session['host_list']);
-        final host =
-            hosts
-                .map((v) => v['host'])
-                .whereType<String>()
-                .where((v) => v.endsWith('.bilibili.com'))
-                .firstOrNull ??
+        final host = hosts.map((v) => v['host']).whereType<String>()
+            .where((v) => v.endsWith('.bilibili.com')).firstOrNull ??
             'broadcastlv.chat.bilibili.com';
-        final ws = await sockets.dial(
-          Uri(scheme: 'wss', host: host, path: '/sub'),
-          headers: {
-            ...Bilibili._headers,
-            'Origin': 'https://live.bilibili.com',
-          },
-        );
-        if (cancelled) {
-          await ws.close();
-          return;
-        }
-        connection = ws;
-        deadline = Timer(
-          const Duration(seconds: 9),
-          () => failed(const Failure(Problem.transport, '弹幕连接超时')),
-        );
-        subscription = ws.frames
-            .timeout(const Duration(seconds: 70))
-            .listen(
-              (chunk) {
-                if (cancelled) return;
-                try {
-                  for (final msg in decode(chunk)) {
-                    if (msg.kind == ChatKind.connected && !ready) {
-                      ready = true;
-                      deadline?.cancel();
-                      beat = Timer.periodic(const Duration(seconds: 27), (_) {
-                        try {
-                          ws.write(packet(2, ''));
-                        } catch (e) {
-                          failed(e);
-                        }
-                      });
-                    }
-                    if (!cancelled) out.add(msg);
-                  }
-                } catch (e) {
-                  failed(e);
-                }
-              },
-              onError: failed,
-              onDone: () => failed(const Failure(Problem.transport, '连接已结束')),
-            );
-        ws.write(
-          packet(
-            7,
-            jsonEncode({
-              'uid': session['viewer'],
-              'roomid': room,
-              'protover': sockets is CompressedSockets ? 3 : 2,
-              'platform': 'web',
-              'type': 2,
-              'key': session['token'],
-            }),
-          ),
-        );
-      } catch (e) {
-        failed(e);
-      }
-    }
-
-    out = StreamController<ChatEvent>(
-      onListen: () => unawaited(start()),
-      onCancel: stop,
+        return sockets.dial(Uri(scheme:'wss',host:host,path:'/sub'),
+            headers:{...Bilibili._headers,'Origin':'https://live.bilibili.com'});
+      },
+      start:(ws) {
+        ws.write(packet(7,jsonEncode({
+          'uid':viewer,'roomid':room,'protover':3,
+          'platform':'web','type':2,'key':key,
+        })));
+        key = '';
+      },
+      ping:(ws) => ws.write(packet(2,'')),
+      interval:const Duration(seconds:27),silence:const Duration(seconds:70),
+      readyWithin:const Duration(seconds:9),
+      schedule:() => _FrameLane(_RoomWire.bili,id.value,sockets.detachedCodec),
     );
-    return out.stream;
   }
 
   static Uint8List packet(int type, String payload) {
@@ -190,12 +115,14 @@ class BiliChat implements LiveChat {
     return out;
   }
 
-  Iterable<ChatEvent> decode(List<int> data, {int depth = 0}) sync* {
+  Iterable<ChatEvent> decode(List<int> data) => _decode(data,sockets.detachedCodec);
+
+  static Iterable<ChatEvent> _decode(List<int> data,ChatInflaters decoder,{int depth = 0}) sync* {
     const max = 4 * 1024 * 1024;
     if (depth > 1 || data.length > max) throw const FormatException('弹幕帧太大');
     final bytes = data is Uint8List ? data : Uint8List.fromList(data);
     final header = ByteData.sublistView(bytes);
-    var pos = 0;
+    var pos = 0, remaining = max;
     while (pos + 16 <= bytes.length) {
       final total = header.getUint32(pos);
       final offset = header.getUint16(pos + 4);
@@ -206,14 +133,12 @@ class BiliChat implements LiveChat {
       final body = Uint8List.sublistView(bytes, pos + offset, pos + total);
       pos += total;
       if (op != 5 && op != 8) continue;
-      if (encoding == 2) {
-        yield* decode(sockets.inflate(body, maxBytes: max), depth: depth + 1);
-        continue;
-      }
-      final decoder = sockets;
-      if (encoding == 3 && decoder is CompressedSockets) {
-        if (depth > 0) throw const FormatException('嵌套弹幕压缩');
-        yield* decode(decoder.brotliFrame(body,max),depth:depth+1);
+      if (encoding == 2 || encoding == 3) {
+        if (depth > 0 || remaining <= 0) throw const FormatException('嵌套或超限压缩');
+        final payload = encoding == 2 ? decoder.zlibFrame(body,remaining)
+                                      : decoder.brotliFrame(body,remaining);
+        remaining -= payload.length;
+        yield* _decode(payload,decoder,depth:depth+1);
         continue;
       }
       if (encoding > 1) continue;

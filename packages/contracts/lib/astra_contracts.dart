@@ -241,7 +241,15 @@ abstract interface class PublicStreams implements Transport {
   Stream<List<int>> chunks(Uri url,{required Map<String,String> headers,required Duration silence});
 }
 
+/// An immutable, isolate-sendable codec with no transport or user state.
+abstract interface class ChatInflaters {
+  List<int> zlibFrame(List<int> input,int limit);
+  Uint8List brotliFrame(List<int> input,int limit);
+  List<int> gzipFrame(Uint8List input,int limit);
+}
+
 abstract interface class CompressedSockets implements Sockets {
+  ChatInflaters get detachedCodec;
   Uint8List brotliFrame(List<int> input,int limit);
   Uint8List rawFrame(List<int> input,int limit);
   Future<Duplex> guest(Uri source,Uri target,{required String name,required Map<String,String> headers});

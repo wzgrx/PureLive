@@ -42,14 +42,21 @@ mixin _PublicStreams implements PublicStreams {
   }
 }
 
-mixin _GuestMessaging implements CompressedSockets {
-  Library? get settings;
+final class _FrameCodecs implements ChatInflaters {
+  const _FrameCodecs();
   @override
-  Uint8List rawFrame(List<int> input,int limit) {
+  List<int> gzipFrame(Uint8List input,int limit) {
+    if (input.length > 4194304 || limit <= 0 || limit > 4194304) throw const FormatException();
+    try {
+      return WebTransport.unpack(input,limit:limit);
+    } catch (_) { throw const FormatException('无效的压缩弹幕数据'); }
+  }
+  @override
+  List<int> zlibFrame(List<int> input,int limit) {
     if (input.length > 4194304 || limit <= 0 || limit > 4194304) throw const FormatException();
     final sink = _LimitedBytes(limit);
     try {
-      ZLibDecoder(raw:true).startChunkedConversion(sink)..add(input)..close();
+      ZLibDecoder().startChunkedConversion(sink)..add(input)..close();
       return sink.buffer.takeBytes();
     } catch (_) { throw const FormatException('无效的压缩弹幕数据'); }
   }
@@ -62,6 +69,23 @@ mixin _GuestMessaging implements CompressedSockets {
       return sink.buffer.takeBytes();
     } catch (_) { throw const FormatException('无效的压缩弹幕数据'); }
   }
+}
+
+mixin _GuestMessaging implements CompressedSockets {
+  Library? get settings;
+  @override
+  Uint8List rawFrame(List<int> input,int limit) {
+    if (input.length > 4194304 || limit <= 0 || limit > 4194304) throw const FormatException();
+    final sink = _LimitedBytes(limit);
+    try {
+      ZLibDecoder(raw:true).startChunkedConversion(sink)..add(input)..close();
+      return sink.buffer.takeBytes();
+    } catch (_) { throw const FormatException('无效的压缩弹幕数据'); }
+  }
+  @override
+  ChatInflaters get detachedCodec => const _FrameCodecs();
+  @override
+  Uint8List brotliFrame(List<int> input,int limit) => detachedCodec.brotliFrame(input,limit);
 
   @override
   Future<Duplex> guest(Uri source,Uri target,{required String name,required Map<String,String> headers}) async {

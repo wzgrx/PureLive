@@ -1,10 +1,9 @@
 part of 'astra_providers.dart';
 
 class DouyinChat implements LiveChat {
-  DouyinChat(this.site, this.sockets, this.unzip);
+  DouyinChat(this.site, this.sockets);
   final Douyin site;
-  final Sockets sockets;
-  final List<int> Function(Uint8List) unzip;
+  final CompressedSockets sockets;
   static final _random = Random.secure();
   late final String _visitor = ['7',3 + _random.nextInt(7),
       for (int i = 0; i < 17; i++) _random.nextInt(10)].join();
@@ -74,7 +73,7 @@ class DouyinChat implements LiveChat {
     throw const Failure(Problem.transport,'抖音弹幕暂不可用');
   }
 
-  ChatEvent? _decode(_Packet envelope, String room) {
+  static ChatEvent? _decode(_Packet envelope, String room) {
     final kind = envelope.text(1);
     if (kind != 'WebcastGiftMessage' && kind != 'WebcastChatMessage') return null;
     final event = _Packet(envelope.bytes(2) ?? const <int>[],limit:262144);
@@ -123,22 +122,26 @@ class DouyinChat implements LiveChat {
       interval:const Duration(seconds:10),
       ping:(wire) => wire.write(pulse),
       ended:() => site._shows.clear(id),
-      decode:(wire,frame) sync* {
-        final wrapper = _Packet(frame), raw = wrapper.bytes(8);
-        if (raw == null || raw.isEmpty) return;
-        final gzip = wrapper.text(6).toLowerCase() == 'gzip' ||
-            raw.length >= 2 && raw[0] == 31 && raw[1] == 139;
-        final payload = _Packet(gzip ? unzip(raw) : raw);
-        if (payload.integer(9) == 1) {
-          wire.write(_Packet.encode({2:wrapper.integer(2) ?? 0,7:'ack',8:payload.bytes(5) ?? Uint8List(0)}));
-        }
-        for (final item in payload.all(1).take(2048)) {
-          try {
-            final decoded = _decode(_Packet(item),room);
-            if (decoded != null) yield decoded;
-          } on FormatException { continue; }
-        }
-      },
+      schedule:() => _FrameLane(_RoomWire.douyin,room,sockets.detachedCodec),
     );
+  }
+
+  static _Decoded _batch(Uint8List frame,String room,ChatInflaters codec) {
+    final wrapper = _Packet(frame), raw = wrapper.bytes(8);
+    if (raw == null || raw.isEmpty) return (messages:const <ChatEvent>[],reply:null);
+    final gzip = wrapper.text(6).toLowerCase() == 'gzip' ||
+        raw.length >= 2 && raw[0] == 31 && raw[1] == 139;
+    final payload = _Packet(gzip ? codec.gzipFrame(raw,4194304) : raw);
+    final reply = payload.integer(9) == 1
+        ? _Packet.encode({2:wrapper.integer(2) ?? 0,7:'ack',8:payload.bytes(5) ?? Uint8List(0)})
+        : null;
+    final messages = <ChatEvent>[];
+    for (final item in payload.all(1).take(2048)) {
+      try {
+        final decoded = _decode(_Packet(item),room);
+        if (decoded != null) messages.add(decoded);
+      } on FormatException { continue; }
+    }
+    return (messages:messages,reply:reply);
   }
 }

@@ -3,7 +3,7 @@ part of 'astra_providers.dart';
 /// The application supplies network and native resources. Keep a single
 /// instance of each provider for lists, favorites, playback and chat.
 final class SourceRegistry {
-  SourceRegistry(Transport web, Sockets sockets, PlaylistRelay relay,
+  SourceRegistry(Transport web, CompressedSockets sockets, PlaylistRelay relay,
       DateTime Function(String) readDate, {required List<Room> Function() channels,
       required PublicLivePages visitors,
       Transport Function(String)? forSite,
@@ -55,7 +55,7 @@ final class SourceRegistry {
       huya.id: HuyaChat(huya, sockets),
       twitch.id: TwitchChat(sockets),
       ks.id: KuaishouChat(ks),
-      dy.id: DouyinChat(dy,sockets,unzip),
+      dy.id: DouyinChat(dy,sockets),
       red.id: RedChat(visitors),
       kick.id: KickChat(kick,sockets),
       chzzk.id: ChzzkChat(chzzk,sockets),

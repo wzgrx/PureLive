@@ -748,11 +748,7 @@ final class WebSockets with _GuestMessaging implements Sockets, ProtocolSockets 
 
   @override
   List<int> inflate(List<int> compressed, {required int maxBytes}) {
-    final limit = _LimitedBytes(maxBytes);
-    final bytes = ZLibDecoder().startChunkedConversion(limit);
-    bytes.add(compressed);
-    bytes.close();
-    return limit.buffer.takeBytes();
+    return detachedCodec.zlibFrame(compressed,maxBytes);
   }
 }
 

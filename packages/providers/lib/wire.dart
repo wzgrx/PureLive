@@ -84,7 +84,9 @@ final class _Packet {
 Stream<ChatEvent> _byteEvents({
   required Future<Duplex> Function() connect,
   required void Function(Duplex) start,
-  required Iterable<ChatEvent> Function(Duplex,List<int>) decode,
+  Iterable<ChatEvent> Function(Duplex,List<int>)? decode,
+  _FrameLane Function()? schedule,
+  Duration? readyWithin,
   required Duration silence,
   required Duration interval,
   required void Function(Duplex) ping,
@@ -93,13 +95,17 @@ Stream<ChatEvent> _byteEvents({
 }) {
   late final StreamController<ChatEvent> out;
   Duplex? wire;
-  StreamSubscription<List<int>>? listener;
-  Timer? timer;
+  assert((schedule == null) != (decode == null));
+  StreamSubscription<Iterable<ChatEvent>>? listener;
+  _FrameLane? lane;
+  Timer? timer,deadline;
   bool stopped = false;
   Future<void> stop([Object? error]) async {
     if (stopped) return;
     stopped = true;
     timer?.cancel();
+    deadline?.cancel();
+    lane?.close();
     if (error != null) {
       ended?.call();
       out.addError(error is Failure ? error : const Failure(Problem.transport,'消息连接已断开'));
@@ -113,11 +119,23 @@ Stream<ChatEvent> _byteEvents({
       final socket = await connect();
       if (stopped) { await socket.close(); return; }
       wire = socket;
-      listener = socket.frames.timeout(silence).listen((data) {
+      void heartbeat() {
+        timer ??= Timer.periodic(interval, (_) {
+          try { if (!stopped) ping(socket); } catch (e) { unawaited(stop(e)); }
+        });
+      }
+      lane = schedule?.call();
+      final events = lane?.stream(socket,silence) ??
+          socket.frames.timeout(silence).map((data) => decode!(socket,data));
+      listener = events.listen((data) {
         if (stopped) return;
         try {
-          for (final message in decode(socket,data)) {
+          for (final message in data) {
             if (stopped) break;
+            if (message.kind == ChatKind.connected && readyWithin != null) {
+              deadline?.cancel();
+              heartbeat();
+            }
             out.add(message);
           }
         } on FormatException {
@@ -125,11 +143,14 @@ Stream<ChatEvent> _byteEvents({
         } catch (e) { unawaited(stop(e)); }
       },onDone:() => unawaited(stop(const Failure(Problem.transport,'弹幕已断开'))),
         onError:(Object e) => unawaited(stop(e)),cancelOnError:true);
+      if (out.isPaused) listener?.pause();
+      if (readyWithin != null) {
+        deadline = Timer(readyWithin,() => unawaited(stop(const Failure(Problem.transport,'弹幕连接超时'))));
+      } else {
+        heartbeat();
+      }
       start(socket);
       if (connectedOnOpen) out.add(const ChatEvent(ChatKind.connected,'已连接'));
-      timer = Timer.periodic(interval, (_) {
-        try { if (!stopped) ping(socket); } catch (e) { unawaited(stop(e)); }
-      });
     } catch (e) { await stop(e); }
   }
   out = StreamController<ChatEvent>(onListen:() => unawaited(begin()),onCancel:() => stop(),

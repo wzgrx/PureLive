@@ -89,7 +89,7 @@ class DouyuChat implements LiveChat {
                 '4' => 0xff7f00, '5' => 0x9b39f4, '6' => 0xff69b4, _ => 0xffffff,
               },
               badge: item['bnn'] ?? '',
-              id: item['cid'] ?? '',
+              id: (item['cid'] ?? '').trim() == '0' ? '' : (item['cid'] ?? '').trim(),
             );
         case 'comm_chatmsg':
           final inner = _fields(item['chatmsg'] ?? '');
@@ -128,71 +128,16 @@ class DouyuChat implements LiveChat {
     final number = id.value;
     if (!RegExp(r'^\d+$').hasMatch(number))
       throw const FormatException('房间号无效');
-    Duplex? channel;
-    Timer? timer;
-    StreamSubscription<List<int>>? input;
-    var done = false;
-    late final StreamController<ChatEvent> messages;
-    Future<void> stop() async {
-      if (done) return;
-      done = true;
-      timer?.cancel();
-      await input?.cancel();
-      await channel?.close();
-    }
-
-    void fail(Object error) {
-      if (done) return;
-      messages.addError(const Failure(Problem.transport, '斗鱼弹幕已断开'));
-      unawaited(stop());
-      unawaited(messages.close());
-    }
-
-    Future<void> start() async {
-      try {
-        final wire = await sockets.dial(
-          Uri.parse('wss://danmuproxy.douyu.com:8506/'),
-          headers: {'Origin': 'https://www.douyu.com'},
-        );
-        if (done) {
-          await wire.close();
-          return;
-        }
-        channel = wire;
-        input = wire.frames
-            .timeout(const Duration(seconds: 80))
-            .listen(
-              (chunk) {
-                if (done) return;
-                try {
-                  for (final item in parse(chunk, number)) {
-                    messages.add(item);
-                  }
-                } catch (e) {
-                  fail(e);
-                }
-              },
-              onError: fail,
-              onDone: () => fail('closed'),
-            );
-        wire.write(encode('type@=loginreq/roomid@=$number/'));
-        wire.write(encode('type@=joingroup/rid@=$number/gid@=-9999/'));
-        timer = Timer.periodic(const Duration(seconds: 29), (_) {
-          try {
-            wire.write(encode('type@=mrkl/'));
-          } catch (e) {
-            fail(e);
-          }
-        });
-      } catch (e) {
-        fail(e);
-      }
-    }
-
-    messages = StreamController(
-      onListen: () => unawaited(start()),
-      onCancel: stop,
+    return _byteEvents(
+      connect:() => sockets.dial(Uri.parse('wss://danmuproxy.douyu.com:8506/'),
+          headers:{'Origin':'https://www.douyu.com'}),
+      start:(socket) {
+        socket.write(encode('type@=loginreq/roomid@=$number/'));
+        socket.write(encode('type@=joingroup/rid@=$number/gid@=-9999/'));
+      },
+      ping:(socket) => socket.write(encode('type@=mrkl/')),
+      interval:const Duration(seconds:29),silence:const Duration(seconds:80),
+      schedule:() => _FrameLane(_RoomWire.douyu,number),
     );
-    return messages.stream;
   }
 }

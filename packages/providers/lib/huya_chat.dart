@@ -194,75 +194,18 @@ class HuyaChat implements LiveChat {
 
   @override
   Stream<ChatEvent> listen(RoomId id) {
-    late final StreamController<ChatEvent> events;
-    StreamSubscription<List<int>>? sub;
-    Duplex? ws;
-    Timer? timer;
-    var ended = false;
-    Future<void> stop() async {
-      if (ended) return;
-      ended = true;
-      timer?.cancel();
-      await sub?.cancel();
-      await ws?.close();
+    final uid = source._presenters[id.value];
+    if (uid == null || uid <= 0) {
+      return Stream.error(const Failure(Problem.unavailable,'直播间缺少主播信息'));
     }
-
-    void fail(Object e) {
-      if (ended) return;
-      events.addError(
-        e is Failure ? e : const Failure(Problem.transport, '虎牙弹幕连接中断'),
-      );
-      unawaited(stop());
-      unawaited(events.close());
-    }
-
-    Future<void> start() async {
-      try {
-        final uid = source._presenters[id.value];
-        if (uid == null || uid <= 0)
-          throw const Failure(Problem.unavailable, '直播间缺少主播信息');
-        final socket = await sockets.dial(
-          Uri.https('wsapi.huya.com', '/').replace(scheme: 'wss'),
-          headers: {'Origin': 'https://www.huya.com'},
-        );
-        if (ended) {
-          await socket.close();
-          return;
-        }
-        ws = socket;
-        sub = socket.frames
-            .timeout(const Duration(seconds: 85))
-            .listen(
-              (frame) {
-                if (ended) return;
-                try {
-                  for (final e in parse(frame)) {
-                    events.add(e);
-                  }
-                } on FormatException {
-                  return;
-                }
-              },
-              onError: fail,
-              onDone: () => fail('closed'),
-            );
-        socket.write(join(uid));
-        timer = Timer.periodic(const Duration(seconds: 50), (_) {
-          try {
-            socket.write(command(20, []));
-          } catch (e) {
-            fail(e);
-          }
-        });
-      } catch (e) {
-        fail(e);
-      }
-    }
-
-    events = StreamController(
-      onListen: () => unawaited(start()),
-      onCancel: stop,
+    return _byteEvents(
+      connect:() => sockets.dial(
+        Uri.https('wsapi.huya.com','/').replace(scheme:'wss'),
+        headers:{'Origin':'https://www.huya.com'}),
+      start:(socket) => socket.write(join(uid)),
+      ping:(socket) => socket.write(command(20,[])),
+      interval:const Duration(seconds:50),silence:const Duration(seconds:85),
+      schedule:() => _FrameLane(_RoomWire.huya,id.value),
     );
-    return events.stream;
   }
 }

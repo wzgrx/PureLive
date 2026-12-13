@@ -207,7 +207,7 @@
 207,https://github.com/wzgrx/PureLive/issues/207,closed,[需求],手机与平板导航,5,0,0,0,2026-12-02T19:16:45Z,待对照
 208,https://github.com/wzgrx/PureLive/issues/208,closed,[需求] chzzk平台 直播回放,回放与视频,3,0,0,0,2026-12-02T19:16:50Z,已支持 CHZZK 公开回放及静态 MP4，样本返回 1080P 媒体，客户端待验
 209,https://github.com/wzgrx/PureLive/issues/209,closed,[问题] 安卓部分手机首次打开应用后首次进入直播间会闪现消失回到上一级,播放与小窗,1,1,0,0,2026-11-06T18:23:04Z,待对照
-210,https://github.com/wzgrx/PureLive/issues/210,closed,[问题]斗鱼平台弹幕丢失,弹幕协议,3,0,0,0,2026-11-23T02:51:14Z,待对照
+210,https://github.com/wzgrx/PureLive/issues/210,closed,[问题]斗鱼平台弹幕丢失,弹幕协议,3,0,0,0,2026-11-23T02:51:14Z,DouyuChat 仅使用有效 cid 去重，0 不再合并；FrameLane 暂停上游等待解码。官网历史补载差异另计，实时丢包未定因，待同房对照
 211,https://github.com/wzgrx/PureLive/issues/211,closed,[问题] 更新显示增加了竖屏左下角滚动弹幕实际并未实现没要找到相关设置页面,手机与平板导航,0,0,0,0,2026-11-06T02:14:43Z,播放器弹幕设置提供竖屏全屏左下角堆叠和滚动切换，见 room.dart，待实测
 212,https://github.com/wzgrx/PureLive/issues/212,closed,快手清晰度只有超清,编码与线路,0,0,0,0,2026-11-06T14:23:56Z,Kuaishou.qualities 保留独立编码、同名不同档位，平台实际开放的最高档待验
 213,https://github.com/wzgrx/PureLive/issues/213,closed,绿屏,播放与小窗,2,0,0,0,2026-11-08T10:49:08Z,待对照
@@ -232,7 +232,7 @@
 232,https://github.com/wzgrx/PureLive/issues/232,closed,[需求] 希望增加一个备注直播间的功能,关注与资料,2,0,0,0,2026-12-02T19:17:46Z,房间备注保存、清空、合并保护已有资料，已验证往返
 233,https://github.com/wzgrx/PureLive/issues/233,closed,[需求] 考虑新增关联直播间功能,关注与资料,2,0,0,0,2026-12-02T19:17:51Z,支持从链接、关注和历史关联，双向关系已验证
 234,https://github.com/wzgrx/PureLive/issues/234,closed,[需求] 关于“关注列表自动换台”功能的优化方案建议,定时与换台,10,2,0,0,2026-12-11T00:36:02Z,备用来源仅在关注已查完才请求，支持列表、热门或关注分区，待验
-235,https://github.com/wzgrx/PureLive/pull/235,合入,[D04.2] 弹幕高峰卡顿：大帧解码移出界面线程（B站/斗鱼/抖音/虎牙）,弹幕表现,1,0,0,0,2026-11-26T14:53:03Z,待对照
+235,https://github.com/wzgrx/PureLive/pull/235,合入,[D04.2] 弹幕高峰卡顿：大帧解码移出界面线程（B站/斗鱼/抖音/虎牙）,弹幕表现,1,0,0,0,2026-11-26T14:53:03Z,FrameLane 在抖音、B站压缩和四站大帧用独立解码线程，单帧背压、限长、按序分批与取消。实际峰值/切房待验
 236,https://github.com/wzgrx/PureLive/issues/236,closed,[需求],关注与资料,3,1,0,0,2026-12-03T07:36:21Z,待对照
 237,https://github.com/wzgrx/PureLive/issues/237,closed,[问题] windows多画面模式，多屏连动，经常使用不超过1小时就会闪退。,多画面,1,0,0,0,2026-11-26T08:31:05Z,待对照
 238,https://github.com/wzgrx/PureLive/issues/238,closed,[问题],桌面交互,1,0,0,0,2026-11-26T08:30:59Z,待对照
