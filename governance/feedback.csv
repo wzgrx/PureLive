@@ -237,7 +237,7 @@
 237,https://github.com/wzgrx/PureLive/issues/237,closed,[问题] windows多画面模式，多屏连动，经常使用不超过1小时就会闪退。,多画面,1,0,0,0,2026-11-26T08:31:05Z,Windows video_output_manager.cc 为每次注册绑定独立描述符和引用，单线程管理生命周期，旧回调按 ID 过滤，软件缓冲避免覆盖正在读的帧。待编译、硬软解和一小时多屏复验
 238,https://github.com/wzgrx/PureLive/issues/238,closed,[问题],桌面交互,1,0,0,0,2026-11-26T08:30:59Z,Windows 只在前台播放且无可编辑焦点时暂存窗口输入上下文，输入、弹层及离开恢复。中文 IME、组合键和多路窗口待验
 239,https://github.com/wzgrx/PureLive/issues/239,closed,Bug：直播录制偶发录制完成后仅存在原始流文件，未转封装为MP4,录制,1,0,0,0,2026-11-26T08:31:02Z,recorder.dart 保存待转封装清单，排队、重启恢复和主动重试保留原件。recordings.dart 检查已有 MP4 结构，iOS 和 Android 处理导出中断。长流、原始 FLV 和退出时序待验
-240,https://github.com/wzgrx/PureLive/issues/240,closed,[平台] SOOP 一直转圈圈 换线路也不行,直播平台,1,0,0,0,2026-11-26T08:31:08Z,待对照
+240,https://github.com/wzgrx/PureLive/issues/240,closed,[平台] SOOP 一直转圈圈 换线路也不行,直播平台,1,0,0,0,2026-11-26T08:31:08Z,LocalHls.live 为 SOOP 播放按当前分片预取下一片，缓存失效正常读取，WatchSession 可退回原线路。原 Windows 登录直连和慢网待验
 241,https://github.com/wzgrx/PureLive/issues/241,closed,[需求] 支持添加抖音未展示的子分区或自定义分区（如通过分区搜索 / 直播间解析加入关注分区）,热门与分区,2,0,0,0,2026-12-02T19:18:04Z,抖音支持目录子分区、在线搜索、分区编号与类型输入、收藏，房间提取最细分区，待验收
 242,https://github.com/wzgrx/PureLive/issues/242,closed,[问题] 安卓端安装到电视上，遥控器操作无效,TV 焦点与返回,1,0,0,0,2026-11-26T08:30:56Z,补斗鱼同场分集、遥控器上下焦点和左右长按累积跳转，极米 Z6 Pro 原机未验
 243,https://github.com/wzgrx/PureLive/issues/243,closed,[需求] 安卓端的斗鱼直播回放在直播间有选项可直接进去,回放与视频,2,0,0,0,2026-12-02T19:18:21Z,斗鱼直播间和卡片均可查看回放，按日期倒序和分段，Android 待验
@@ -260,7 +260,7 @@
 260,https://github.com/wzgrx/PureLive/issues/260,closed,[需求] SOOP 增加批量更新功能,批量状态,2,0,0,0,2026-12-02T19:18:40Z,SOOP 登录后每轮单个官方关注快照，只写入有效、匹配且无冲突条目；缺失按房间查询，切账号取消。待真实登录
 261,https://github.com/wzgrx/PureLive/issues/261,closed,[需求] twitch 增加 弹幕emoji 解析,弹幕表现,1,0,0,0,2026-11-30T20:24:05Z,聊天列表与画面共用 Twitch 官方表情位置，待验证
 262,https://github.com/wzgrx/PureLive/issues/262,closed,[需求] soop 设置 请求头 Accept-Language ，优先使用 TITLE_TRANSLATE 作为标题,直播平台,2,0,0,0,2026-12-02T19:18:45Z,SOOP 请求使用已选区域语言，标题优先平台提供的译文。语言设置界面待补，未联网验证
-263,https://github.com/wzgrx/PureLive/pull/263,合入,"[V02.93][Y01.49] Fix playback, recording and chat stability for 5.7.2",综合改动,0,0,0,0,2026-11-26T09:06:43Z,待对照
+263,https://github.com/wzgrx/PureLive/pull/263,合入,"[V02.93][Y01.49] Fix playback, recording and chat stability for 5.7.2",综合改动,0,0,0,0,2026-11-26T09:06:43Z,按 #177、#221、#224、#235、#237–242、#246、#253、#255、#257 分项对照。三站直播接入 live_prefetch.dart，保留 #254 同场样本、实播缓冲和平台验收缺口
 264,https://github.com/wzgrx/PureLive/pull/264,合入,[Y01.49] Sync 5.7.2 stable feeds and verified delivery records,版本发布与文档,0,0,0,0,2026-11-26T09:06:44Z,历史资料
 265,https://github.com/wzgrx/PureLive/issues/265,closed,[需求] 优先视频编码可以自主选择，不是只能h.264编码优先,编码与线路,1,0,0,0,2026-11-30T20:26:04Z,可选择偏好，按实际可选线路匹配，非全部来源均提供编码
 266,https://github.com/wzgrx/PureLive/issues/266,closed,[问题] linux5.7.0及之后版本，直播画面能正常加载但无声音,Linux 媒体,3,0,0,0,2026-11-27T00:02:25Z,Linux 虚拟显示器有音频输出，扬声器待核对

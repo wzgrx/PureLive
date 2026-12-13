@@ -84,8 +84,9 @@ Future<void> main(List<String> args) async {
     if (splash && !Platform.isWindows) runApp(const PureLaunch());
     final transport = WebTransport(settings:store);
     final host = Host(root,store,transport);
+    final playlists = LocalHls(settings:store);
     final sources = SourceRegistry(
-      transport, WebSockets(settings:store), LocalHls(settings:store), HttpDate.parse,
+      transport, WebSockets(settings:store), playlists, HttpDate.parse,
       visitors: PublicRedPages(),
       forSite:host.accounts.forSite,
       language:()=>switch(store.preference('language')) {
@@ -99,6 +100,7 @@ Future<void> main(List<String> args) async {
     );
     final catalog = Catalog(
       sources.all,
+      livePlaylist:playlists.live,
       connection:() async {
         if (!Platform.isIOS && !Platform.isAndroid) return DataPath.other;
         final routes=await Connectivity().checkConnectivity();

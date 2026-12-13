@@ -28,7 +28,7 @@ export 'src/interaction.dart';
 enum DataPath { other,mobile,offline }
 
 final class Catalog {
-  Catalog(Iterable<Source> providers, {this.expand,this.connection}) {
+  Catalog(Iterable<Source> providers, {this.expand,this.connection,this.livePlaylist}) {
     for (final source in providers) {
       if (_sources.containsKey(source.id))
         throw ArgumentError('来源重复 ' + source.id);
@@ -36,6 +36,7 @@ final class Catalog {
     }
   }
   final Future<DataPath> Function()? connection;
+  final Future<LocalPlaylist?> Function(String site,Line line)? livePlaylist;
   Future<DataPath> network() async {
     try {
       return await connection?.call().timeout(const Duration(milliseconds:850))??DataPath.other;
@@ -291,6 +292,25 @@ final class WatchSession {
   // Do not serialize subsequent starts behind a hung native deallocation.
   // Keep tracking the real close, including after the short hand-off expires.
   int _retiring = 0;
+  LocalPlaylist? _playlist;
+  bool _original = false;
+
+  Future<Line> _prepare(int token, Room target, Line source) async {
+    final relay = catalog.livePlaylist;
+    if (_original || relay == null || source.label != 'hls' || target.finitePlayback ||
+        target.status == Broadcast.replay || source.lease != null) return source;
+    final local = await relay(target.id.source,source);
+    if (local == null) return source;
+    if (!_owns(token)) {
+      local.close().ignore();
+      return source;
+    }
+    _playlist = local;
+    // This line only crosses the decoder boundary. No origin headers, proxy
+    // rules or signed addresses are forwarded to a loopback player request.
+    return Line(local.entry,label:'hls',quality:source.quality,codec:source.codec);
+  }
+
   DecoderStart? _starting;
   Decoder? _pausing;
   Failure? _pausedFailure;
@@ -305,6 +325,8 @@ final class WatchSession {
     _pausedFailure = null;
     _sound?.close();
     _sound = null;
+    _playlist?.close().ignore();
+    _playlist = null;
     _starting?.cancel();
     _starting = null;
     if (sub != null) Future<void>.sync(sub.cancel).ignore();
@@ -339,6 +361,14 @@ final class WatchSession {
         store.preference('autoRecover') != false &&
         (_stage == Stage.playing || _stage == Stage.buffering) &&
         (kind == Problem.transport || kind == Problem.decoder)) {
+      // Drop the optional relay once per choice, without spending a CDN
+      // alternative. A direct retry and all its successors stay direct.
+      if (_playlist != null && !_original) {
+        _original = true;
+        recovery = '正在切回平台原线路';
+        unawaited(_play(selected));
+        return;
+      }
       // One software attempt and at most two distinct alternatives per explicit choice.
       final decoder = _active;
       if (kind == Problem.decoder &&
@@ -491,6 +521,7 @@ final class WatchSession {
     _attempted.clear();
     _usedSoftware = false;
     _renewedLines=false;
+    _original=false;
     return _play(index);
   }
 
@@ -532,6 +563,7 @@ final class WatchSession {
       if (!_owns(token)) return;
       final ready = await start.run(device,result.lines[index],
           deadline:firstFrameTimeout,
+          prepare:()=>_prepare(token,result.room,result.lines[index]),
           audio:initialVolume == null ? null : () async { await adjustAudio(); });
       if (!ready || !_owns(token)) return;
       _starting = null;

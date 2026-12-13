@@ -1,0 +1,106 @@
+part of 'playlist_relay.dart';
+
+/// Demand-driven only. A playlist refresh or paused player never initiates a
+/// media download. Only a real GET can schedule its immediate successor.
+typedef _Piece = ({Uint8List bytes, String? type});
+
+final class _LookAhead {
+  _LookAhead(this.fetch);
+  final Future<_Piece?> Function(Uri uri) fetch;
+  static const limit = 6 << 20;
+  // Reservations include in-flight bytes across every wall slot.
+  static int _reserved = 0;
+  final _next = <Uri,Uri>{};
+  final _pending = <Uri,_Prefetched>{};
+
+  void index(List<Uri> playlist) {
+    for (var i = 1; i < playlist.length; i++) {
+      final from = playlist[i-1], to = playlist[i];
+      if (from == to) continue;
+      _next.remove(from);
+      if (_next.length >= 96) _next.remove(_next.keys.first);
+      _next[from] = to;
+    }
+  }
+
+  Future<_Piece?> read(Uri current) async {
+    final cached = _pending[current];
+    final next = _next.remove(current);
+    if (next != null && !_pending.containsKey(next) && _pending.length < 2 && _reserved < 3) {
+      _reserved++;
+      final item = _Prefetched(fetch(next));
+      _pending[next] = item;
+      item.expire = Timer(const Duration(seconds:12),() => _drop(next,item));
+    }
+    if (cached == null) return null;
+    try {
+      // Do not let a speculative slow connection block the ordinary read.
+      return await cached.result.timeout(const Duration(milliseconds:1200),onTimeout:()=>null);
+    } finally {
+      _drop(current,cached);
+    }
+  }
+
+  void _drop(Uri uri, _Prefetched item) {
+    if (!identical(_pending[uri],item)) return;
+    _pending.remove(uri);
+    item.expire.cancel();
+    // A timed-out request can still hold a partial response.
+    item.result.whenComplete(() { _reserved--; }).ignore();
+  }
+
+  void close() {
+    _next.clear();
+    for (final key in _pending.keys.toList()) {
+      _drop(key,_pending[key]!);
+    }
+  }
+}
+
+final class _Prefetched {
+  _Prefetched(this.result);
+  final Future<_Piece?> result;
+  late final Timer expire;
+}
+
+extension _Speculation on _LocalHls {
+  Future<HttpClientResponse> _request(Uri uri, {String? range}) async {
+    if (_closed || !_accepts(uri)) throw const FormatException('不可用的线路');
+    final outgoing = await _client.getUrl(uri);
+    outgoing.followRedirects = false;
+    outgoing.headers.set('Accept-Encoding','identity');
+    for (final pair in _headers(uri).entries) {
+      outgoing.headers.set(pair.key,pair.value);
+    }
+    if (range != null) outgoing.headers.set('Range',range);
+    return outgoing.close().timeout(const Duration(seconds:15),onTimeout:() {
+      outgoing.abort();
+      throw TimeoutException('读取线路超时');
+    });
+  }
+
+  Future<_Piece?> _fetch(Uri uri) async {
+    // Keys, maps, playlists and partial byte ranges are never speculated.
+    try {
+      final response = await _request(uri);
+      final type = response.headers.value(HttpHeaders.contentTypeHeader);
+      if (_closed || response.statusCode != 200 || response.contentLength > _LookAhead.limit ||
+          type?.toLowerCase().contains('mpegurl') == true ||
+          (response.headers.value('content-encoding') ?? 'identity') != 'identity') {
+        await response.listen((_) {},onError:(Object _) {}).cancel();
+        return null;
+      }
+      final bytes = BytesBuilder(copy:false);
+      final watch = Stopwatch()..start();
+      await for (final data in response.timeout(const Duration(seconds:4))) {
+        if (_closed || bytes.length + data.length > _LookAhead.limit ||
+            watch.elapsed > const Duration(seconds:6)) return null;
+        bytes.add(data);
+      }
+      if (bytes.isEmpty || response.contentLength >= 0 && response.contentLength != bytes.length) return null;
+      return (bytes:bytes.takeBytes(),type:type);
+    } catch (_) {
+      return null;
+    }
+  }
+}

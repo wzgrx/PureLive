@@ -18,14 +18,18 @@ final class DecoderStart {
   Future<bool> run(Decoder decoder, Line line, {
     required Duration deadline,
     Future<void> Function()? audio,
+    Future<Line> Function()? prepare,
   }) async {
     var reason = '播放器音量初始化超时';
     Future<void> open() async {
       if (cancelled) return;
       if (audio != null) await audio();
       if (cancelled) return;
+      reason = '播放输入准备超时';
+      final input = prepare == null ? line : await prepare();
+      if (cancelled) return;
       reason = '播放器打开超时';
-      await decoder.open(line);
+      await decoder.open(input);
       if (cancelled) return;
       reason = line.audioOnly ? '未收到音频' : '未收到视频首帧';
       await decoder.rendered;

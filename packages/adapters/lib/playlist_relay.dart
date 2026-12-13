@@ -8,11 +8,37 @@ import 'dart:typed_data';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:crypto/crypto.dart';
 
+part 'live_prefetch.dart';
+
 /// Expose only provider-approved resources on a private loopback port.
 /// Player and recorder see opaque handles rather than upstream credentials.
 final class LocalHls implements PlaylistRelay {
   const LocalHls({this.settings});
   final Library? settings;
+
+  /// Preserve the original line for casting, recording and manual delivery.
+  /// Use only known HLS origins with public playback headers.
+  Future<LocalPlaylist?> live(String site,Line line) async {
+    if (line.lease != null || line.audioOnly || line.label != 'hls') return null;
+    final zones = switch (site) {
+      'soop' => const ['sooplive.com','sooplive.co.kr','afreecatv.com','afreecatv.co.kr'],
+      'twitch' => const ['ttvnw.net','live-video.net','twitch.tv'],
+      'youtube' => const ['googlevideo.com','youtube.com'],
+      _ => const <String>[],
+    };
+    bool accepts(Uri uri) => uri.scheme == 'https' && uri.userInfo.isEmpty &&
+        uri.port == 443 && !uri.hasFragment && uri.toString().length <= 16384 &&
+        zones.any((zone) => uri.host == zone || uri.host.endsWith('.' + zone));
+    const allowed = {'user-agent','referer','origin','accept','accept-language'};
+    if (!accepts(line.uri) || line.headers.keys.any((k)=>!allowed.contains(k.toLowerCase()))) return null;
+    try {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4,0);
+      return _LocalHls(server,line.uri,accepts,(_)=>line.headers,settings,ahead:true);
+    } on SocketException {
+      return null;
+    }
+  }
+
   @override
   Future<LocalPlaylist> open(Uri entry, {required bool Function(Uri) accepts,
       required Map<String,String> Function(Uri) headers}) async {
@@ -23,10 +49,12 @@ final class LocalHls implements PlaylistRelay {
 }
 
 final class _LocalHls implements LocalPlaylist {
-  _LocalHls(this._server, this._master, this._accepts, this._headers,this.settings) {
+  _LocalHls(this._server, this._master, this._accepts, this._headers,this.settings,{bool ahead=false}) {
+    if (ahead) _ahead = _LookAhead((uri) => this._fetch(uri));
     _server.idleTimeout = const Duration(seconds:30);
     _server.listen(_serve, onError:(Object _) => unawaited(close()));
   }
+  _LookAhead? _ahead;
   final HttpServer _server;
   final Uri _master;
   final bool Function(Uri) _accepts;
@@ -46,12 +74,12 @@ final class _LocalHls implements LocalPlaylist {
   @override
   late final Uri entry = Uri.parse('$_origin/$_prefix/master.m3u8');
 
-  String _alias(Uri uri) {
+  String _alias(Uri uri,{bool playlist=false}) {
     if (!_accepts(uri) || uri.toString().length > 16384) {
       throw const FormatException('清单资源超出平台范围');
     }
     final digest = sha256.convert(utf8.encode(uri.toString())).toString();
-    final suffix = RegExp(r'\.[a-zA-Z0-9]{1,8}$').firstMatch(uri.path)?[0] ?? '.bin';
+    final suffix = playlist ? '.m3u8' : RegExp(r'\.[a-zA-Z0-9]{1,8}$').firstMatch(uri.path)?[0] ?? '.bin';
     final key = '/$_prefix/$digest$suffix';
     _items.remove(key);
     if (_items.length >= 4096) _items.remove(_items.keys.first);
@@ -62,13 +90,41 @@ final class _LocalHls implements LocalPlaylist {
   String _rewrite(Uri base, String raw) {
     if (!raw.trimLeft().startsWith('#EXTM3U')) throw const FormatException('无效清单');
     final attribute = RegExp(r'\bURI="([^"]+)"');
-    return const LineSplitter().convert(raw).map((line) {
+    final eligible = _ahead != null && raw.contains('#EXTINF:') &&
+        !RegExp(r'#EXT-X-(?:STREAM-INF|ENDLIST|KEY|I-FRAMES-ONLY|BYTERANGE|PART|SKIP|GAP|DEFINE|PLAYLIST-TYPE|PRELOAD-HINT)').hasMatch(raw);
+    final pieces = <Uri>[];
+    final output = StringBuffer();
+    var variant = false, segment = false;
+    var references = 0;
+    String rewrite(String reference,{bool list=false}) {
+      if (++references > 4096) throw const FormatException('清单条目过多');
+      return _alias(base.resolve(reference),playlist:list);
+    }
+    for (final line in const LineSplitter().convert(raw)) {
       final text = line.trim();
-      if (text.isEmpty) return '';
-      if (!text.startsWith('#')) return _alias(base.resolve(text));
-      return text.replaceAllMapped(attribute,
-          (match) => 'URI="' + _alias(base.resolve(match[1]!)) + '"');
-    }).join('\n') + '\n';
+      if (text.isEmpty) continue;
+      if (!text.startsWith('#')) {
+        output.writeln(rewrite(text,list:variant));
+        final uri = base.resolve(text);
+        if (output.length > 4194304) throw const FormatException('播放清单过大');
+        if (eligible && segment && !variant && !uri.path.toLowerCase().endsWith('.m3u8')) {
+          pieces.add(uri);
+        }
+        variant = false;
+        segment = false;
+        continue;
+      }
+      if (text.startsWith('#EXT-X-STREAM-INF:')) variant = true;
+      if (text.startsWith('#EXTINF:')) segment = true;
+      if (text.startsWith('#EXT-X-DISCONTINUITY')) pieces.clear();
+      final playlist = text.startsWith('#EXT-X-MEDIA:') || text.startsWith('#EXT-X-I-FRAME-STREAM-INF:') ||
+          text.startsWith('#EXT-X-RENDITION-REPORT:');
+      output.writeln(text.replaceAllMapped(attribute,
+          (match) => 'URI="' + rewrite(match[1]!,list:playlist) + '"'));
+      if (output.length > 4194304) throw const FormatException('播放清单过大');
+    }
+    if (pieces.length > 1) _ahead?.index(pieces);
+    return output.toString();
   }
 
   Future<void> _serve(HttpRequest request) async {
@@ -87,18 +143,28 @@ final class _LocalHls implements LocalPlaylist {
         sink.statusCode = HttpStatus.serviceUnavailable;
         return;
       }
-      final playlist = remote == _master || remote.path.endsWith('.m3u8');
-      final outgoing = await _client.getUrl(remote);
-      outgoing.followRedirects = false;
-      outgoing.headers.set('Accept-Encoding','identity');
-      for (final pair in _headers(remote).entries) {
-        outgoing.headers.set(pair.key,pair.value);
-      }
+      final playlist = remote == _master || path.toLowerCase().endsWith('.m3u8');
       final range = request.headers.value('range');
-      if (!playlist && range != null && RegExp(r'^bytes=\d+-\d*$').hasMatch(range)) {
-        outgoing.headers.set('Range',range);
+      if (_ahead != null && !playlist && request.method == 'GET' &&
+          (range == null || range == 'bytes=0-')) {
+        final cached = await _ahead!.read(remote);
+        if (_closed) return;
+        if (cached != null) {
+          final length = cached.bytes.length;
+          sink.headers.set('Cache-Control','no-store');
+          sink.headers.set('Accept-Ranges','bytes');
+          if (cached.type != null) sink.headers.set('Content-Type',cached.type!);
+          if (range != null) {
+            sink.statusCode = HttpStatus.partialContent;
+            sink.headers.set('Content-Range','bytes 0-'+(length-1).toString()+'/'+length.toString());
+          }
+          sink.contentLength = length;
+          sink.add(cached.bytes);
+          return;
+        }
       }
-      final result = await outgoing.close().timeout(const Duration(seconds:15));
+      final result = await _request(remote,range:!playlist && range != null &&
+          RegExp(r'^bytes=\d+-\d*$').hasMatch(range) ? range : null);
       sink.headers.set('Cache-Control','no-store');
       if (![200,206].contains(result.statusCode)) {
         sink.statusCode = result.isRedirect ? HttpStatus.badGateway : result.statusCode;
@@ -141,6 +207,7 @@ final class _LocalHls implements LocalPlaylist {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _ahead?.close();
     _items.clear();
     _client.close(force:true);
     await _server.close(force:true);
