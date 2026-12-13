@@ -145,6 +145,9 @@ class _DetailsState extends State<_RoomDetails> {
                       onPressed:_toggle,
                     ),
                   ),
+                  if(RelatedChange.supports(room.id) || room.id.publicPage!=null)
+                    ListTile(leading:const Icon(Icons.share_outlined),title:const Text('分享直播间'),
+                      onTap:()=>_shareCard(context,widget.s,room)),
                   if (widget.chat case final chat?)
                     _RoomNotices(chat,room.chatRoom,tv:widget.s.televisionLayout),
                   if(current && room.id.source=='xiaohongshu')

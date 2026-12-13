@@ -211,6 +211,10 @@ Future<void> main(List<String> args) async {
         return await FilePicker.saveFile(fileName:name,bytes:bytes)!=null;
       },
       extractLinks:shareLinks,
+      qr:(data)=>CustomPaint(painter:_PairImage(data)),
+      scanRoom:(Platform.isAndroid || Platform.isIOS || Platform.isMacOS)?
+          (context)=>Navigator.of(context).push<String>(MaterialPageRoute<String>(
+            builder:(_)=>const _PairScan(room:true))):null,
       webSearch:(context,site,page)=>_searchBrowser(context,catalog,site,page),
       readFollowFile:() async {
         return host.document<String>(4194304,(file,_) async =>

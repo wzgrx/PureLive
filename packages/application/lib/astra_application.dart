@@ -70,6 +70,11 @@ final class Catalog {
   }
 
   Room? identify(String input) {
+    if(input.length>16384) return null;
+    final shared=RoomShare.decode(input.trim());
+    if(shared!=null) {
+      return _sources[shared.id.source]?.capabilities.contains(Capability.playback)==true?shared:null;
+    }
     for (final source in all) {
       final match = source.recognize(input.trim());
       if (match != null) return match;

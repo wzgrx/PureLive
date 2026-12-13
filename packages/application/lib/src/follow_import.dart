@@ -132,8 +132,13 @@ final class FollowImport {
         final row=entries.current.$2;
         var pos=entries.current.$1*16;
         try {
-          final urls=links(row.text).take(16).toList();
-          if (urls.isNotEmpty) {
+          final codes=RoomShare.parse(row.text).take(16).toList();
+          final urls=links(row.text).take(16-codes.length).toList();
+          if(codes.isNotEmpty || urls.isNotEmpty) {
+            for(final pair in codes) {
+              check();
+              await accept(pair.$2,pos++);
+            }
             for(final url in urls) {
               check();
               await accept(await catalog.locate(url.toString()).timeout(const Duration(seconds:8)),pos++);

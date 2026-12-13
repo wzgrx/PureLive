@@ -1079,7 +1079,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('返回')),
         FilledButton(onPressed:() async {
           try {
-            await Clipboard.setData(ClipboardData(text:page.toString()));
+            await _copyPublicRoom(ctx,page.toString());
             if (ctx.mounted) Navigator.pop(ctx);
           } catch (_) {
             if (ctx.mounted) notice(ctx,'请手动复制直播间链接');

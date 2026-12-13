@@ -17,6 +17,7 @@ part 'src/wall_memory.dart';
 part 'src/search_memory.dart';
 part 'src/tag_directory.dart';
 part 'src/related_change.dart';
+part 'src/room_share.dart';
 part 'src/preference_rules.dart';
 
 typedef Json = Map<String, Object?>;

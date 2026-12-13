@@ -6118,5 +6118,57 @@
         "Future<void> _bulk("
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.home.card-menu",
+      "ui.system.share"
+    ],
+    "note": "分享码仅提供平台身份与展示字段，复制、二维码、Android 和 iOS 系统分享，确认后按来源重新解析。系统面板与往返待验。",
+    "links": [
+      [
+        "房间卡片菜单",
+        "packages/presentation/lib/src/room_details.dart",
+        "class _DetailsState extends"
+      ],
+      [
+        "分享入口",
+        "packages/presentation/lib/src/room_details.dart",
+        "分享直播间"
+      ],
+      [
+        "分享面板",
+        "packages/presentation/lib/src/room_sharing.dart",
+        "Future<void> _shareCard("
+      ],
+      [
+        "分享码确认",
+        "packages/presentation/lib/src/room_sharing.dart",
+        "Future<bool> _confirmCode("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.QrScan"
+    ],
+    "note": "房间扫码不接受未识别的站点，返回和无相机时可手动输入。相机授权、屏幕旋转与识别待验。",
+    "links": [
+      [
+        "相机与输入",
+        "apps/client/lib/device_exchange.dart",
+        "class _PairScanState extends"
+      ],
+      [
+        "直播间扫码入口",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Future<void> _scan()"
+      ],
+      [
+        "已知房间识别",
+        "packages/presentation/lib/src/live_finder.dart",
+        "List<String> _roomInputs("
+      ]
+    ]
   }
 ]

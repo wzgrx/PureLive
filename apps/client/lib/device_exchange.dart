@@ -268,29 +268,56 @@ class _PairImage extends CustomPainter {
 }
 
 class _PairScan extends StatefulWidget {
-  const _PairScan();
+  const _PairScan({this.room=false});
+  final bool room;
   @override
   State<_PairScan> createState() => _PairScanState();
 }
 
 class _PairScanState extends State<_PairScan> {
   bool done = false;
+  Future<void> _manual() async {
+    if(done) return;
+    final value=await ask(context,'手动输入','直播间网址或 PureLive 分享码');
+    if(!mounted || done || value==null || value.trim().isEmpty) return;
+    if(value.length>16384) { notice(context,'请只填写直播间地址或分享码'); return; }
+    done=true;
+    Navigator.pop(context,value.trim());
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar:AppBar(title:const Text('扫描对方的同步二维码')),
-    body:MobileScanner(
+    appBar:AppBar(title:Text(widget.room?'扫描直播间二维码':'扫描对方的同步二维码')),
+    body:!widget.room?_camera():SafeArea(child:LayoutBuilder(builder:(ctx,bounds) {
+      final span=(bounds.maxWidth-44).clamp(1.0,460.0).toDouble();
+      final size=span.clamp(1.0,(bounds.maxHeight*.62).clamp(1.0,460.0)).toDouble();
+      return Center(child:SingleChildScrollView(padding:const EdgeInsets.all(14),
+        child:Column(mainAxisSize:MainAxisSize.min,children:[
+          Container(padding:const EdgeInsets.all(3),decoration:BoxDecoration(
+            borderRadius:BorderRadius.circular(20),border:Border.all(
+              color:Theme.of(ctx).colorScheme.primary,width:2)),
+            child:SizedBox.square(dimension:size,child:ClipRRect(
+              borderRadius:BorderRadius.circular(15),child:_camera()))),
+          const SizedBox(height:18),
+          const Text('将直播间二维码放入框内',textAlign:TextAlign.center),
+          const SizedBox(height:12),
+          OutlinedButton.icon(onPressed:_manual,icon:const Icon(Icons.edit_outlined),label:const Text('手动输入')),
+        ])));
+    })),
+  );
+
+  Widget _camera()=>MobileScanner(
       errorBuilder:(ctx,_) => Center(child:TextButton(onPressed:() => Navigator.pop(ctx),
         child:const Text('相机不可用，返回手动输入地址'))),
       onDetect:(capture) {
         if (done || !mounted || ModalRoute.of(context)?.isCurrent != true) return;
         for (final b in capture.barcodes) {
           final result = b.rawValue;
-          if (result == null || result.trim().isEmpty) continue;
+          if (result == null || result.trim().isEmpty || result.length>16384) continue;
           done = true;
           Navigator.pop(context,result.trim());
           return;
         }
       },
-    ),
-  );
+    );
 }

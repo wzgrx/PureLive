@@ -48,6 +48,7 @@ part 'src/archives.dart';
 part 'src/popular_videos.dart';
 part 'src/room_details.dart';
 part 'src/related_rooms.dart';
+part 'src/room_sharing.dart';
 part 'src/stored_rooms.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
@@ -101,6 +102,8 @@ class Services {
     required this.catalog,
     required this.extractLinks,
     this.webSearch,
+    this.qr,
+    this.scanRoom,
     required this.readFollowFile,
     this.desktop,
     this.operatingSystem='',
@@ -155,6 +158,8 @@ class Services {
   final Catalog catalog;
   final Iterable<Uri> Function(String) extractLinks;
   final Future<Room?> Function(BuildContext,String,Uri)? webSearch;
+  final Widget Function(String)? qr;
+  final Future<String?> Function(BuildContext)? scanRoom;
   final Future<String?> Function() readFollowFile;
   final ReleaseChannel releases;
   final DesktopHost? desktop;
@@ -445,7 +450,7 @@ class _ClientState extends State<PureClient> {
           !mounted)
         return;
       if (fromClipboard) {
-        if (lastClipboard == text.hashCode) return;
+        if (_writtenShares.contains(text.trim()) || lastClipboard == text.hashCode) return;
         lastClipboard = text.hashCode;
       }
       final ctx = navigator.currentState?.overlay?.context;
@@ -460,7 +465,9 @@ class _ClientState extends State<PureClient> {
           fromClipboard && navigator.currentState?.canPop()!=false) return;
       final identified=s.catalog.identify(selected);
       final short=identified==null;
-      if ((fromClipboard && choices.length==1) || identified?.id.source == 'direct' || short) {
+      if(identified!=null && RoomShare.decode(selected)!=null) {
+        if(!await _confirmCode(ctx,s,identified) || !mounted) return;
+      } else if ((fromClipboard && choices.length==1) || identified?.id.source == 'direct' || short) {
         final label =
             s.catalog.all
                 .where((v) => v.id == identified?.id.source)

@@ -83,6 +83,31 @@ class _LiveFinderState extends State<_LiveFinder> {
     query.value=TextEditingValue(text:value,selection:TextSelection.collapsed(offset:value.length));
   }
 
+  Future<void> _scan() async {
+    final scan=s.scanRoom;
+    if(scan==null) return;
+    final ticket=version;
+    remoteInput.unfocus();
+    try {
+      final raw=await scan(context);
+      if(!current || version!=ticket || raw==null) return;
+      final options=_roomInputs(s,raw);
+      if(options.isEmpty) { notice(context,'没有识别出直播间或分享码');return; }
+      final value=options.length>1?await _selectInput(context,s,options):options.single;
+      if(value==null || !current || ticket!=version) return;
+      if(RoomShare.decode(value)==null) {
+        final room=s.catalog.identify(value);
+        final name=room!=null?_profileLabel(s,room):'直播短链接';
+        final n=await _systemChoice(context,tv,'打开扫码结果？',['取消','打开'],info:name);
+        if(n!=1 || !current || ticket!=version) return;
+      }
+      _fill(value);
+      await submit();
+    } catch (_) {
+      if(current) notice(context,'扫码未完成，请尝试粘贴链接或分享码');
+    }
+  }
+
   Future<void> _paste({bool phone=false}) async {
     final before=version;
     try {
@@ -122,7 +147,13 @@ class _LiveFinderState extends State<_LiveFinder> {
           return;
         }
         setState(()=>link=room);
+        if(RoomShare.decode(value)!=null && !await _confirmCode(context,s,room)) return;
+        if(!current || ticket!=version) return;
         await _open(room);
+        return;
+      }
+      if(RoomShare.parse(input).isNotEmpty) {
+        setState(()=>warning='当前客户端未启用该分享码对应的平台');
         return;
       }
       if(input.length>200) { setState(()=>warning='关键词最多 200 字'); return; }
@@ -591,6 +622,8 @@ class _LiveFinderState extends State<_LiveFinder> {
         Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[
           Expanded(child:Text(_coverage,maxLines:2,overflow:TextOverflow.ellipsis,
             style:TextStyle(fontSize:13,color:palette.onSurfaceVariant))),
+          if(!tv && s.scanRoom!=null) IconButton(tooltip:'扫描直播间二维码',onPressed:_scan,
+              icon:const Icon(Icons.qr_code_scanner)),
           if(!tv && compact) IconButton(tooltip:'手机输入',onPressed:()=>_paste(phone:true),
               icon:const Icon(Icons.qr_code)),
         ])),
@@ -622,6 +655,8 @@ class _LiveFinderState extends State<_LiveFinder> {
               await _organize(context,s,rooms:List.of(matches));
               _changed();
             }),
+          if(!tv && s.scanRoom!=null) IconButton(tooltip:'扫描直播间二维码',onPressed:_scan,
+              icon:const Icon(Icons.qr_code_scanner)),
           if(!tv && compact) IconButton(tooltip:'手机输入',onPressed:()=>_paste(phone:true),
               icon:const Icon(Icons.qr_code)),
         ]))),
@@ -648,7 +683,13 @@ class _LiveFinderState extends State<_LiveFinder> {
 /// beside a shared room and never expose signed playback URLs in the labels.
 List<String> _roomInputs(Services s,String text) {
   final found=<Object,String>{};
+  for(final pair in RoomShare.parse(text)) {
+    if(s.catalog.all.any((site)=>site.id==pair.$2.id.source && site.capabilities.contains(Capability.playback))) {
+      found[pair.$2.id]=pair.$1;
+    }
+  }
   for(final uri in s.extractLinks(text)) {
+    if(found.length>=64) break;
     final value=uri.toString();
     final room=s.catalog.identify(value);
     if(room!=null && room.link?.scheme!='file') {

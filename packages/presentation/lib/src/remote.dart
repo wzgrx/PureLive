@@ -393,7 +393,9 @@ class _LinkDialogState extends State<_LinkDialog> {
         setState(()=>error='未识别该链接，请检查后重新输入');
         return;
       }
-      Navigator.pop(context,resolved);
+      if(RoomShare.decode(selected)!=null && !widget.queue &&
+          !await _confirmCode(context,widget.s,resolved)) return;
+      if(mounted && value==field.text.trim()) Navigator.pop(context,resolved);
     } catch (_) {
       if (mounted) setState(()=>error='读取直播间失败，请检查链接或网络');
     } finally { if(mounted) setState(()=>busy=false); }

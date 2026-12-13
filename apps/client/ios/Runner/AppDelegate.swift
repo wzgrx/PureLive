@@ -31,6 +31,35 @@ import MediaPlayer
       playbackControls = ListeningControls(channel: channel)
     }
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraRoomSharing") {
+      FlutterMethodChannel(name: "astra/host", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler { call, result in
+          guard call.method == "sharePublicRoom" else { result(FlutterMethodNotImplemented); return }
+          guard let fields = call.arguments as? [String: Any],
+                let text = fields["text"] as? String, !text.isEmpty, text.utf8.count <= 8192,
+                var presenter = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                  .first(where: { $0.activationState == .foregroundActive })?.windows
+                  .first(where: { $0.isKeyWindow })?.rootViewController
+          else { result(false); return }
+          while let next = presenter.presentedViewController { presenter = next }
+          guard !presenter.isBeingDismissed, let view = presenter.viewIfLoaded,
+                view.window != nil else { result(false); return }
+          let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+          if let popover = sheet.popoverPresentationController {
+            func point(_ name: String) -> CGFloat {
+              CGFloat((fields[name] as? NSNumber)?.doubleValue ?? 0)
+            }
+            let button = CGRect(x: point("x"), y: point("y"),
+                                width: point("width"), height: point("height")).intersection(view.bounds)
+            popover.sourceView = view
+            popover.sourceRect = button.isEmpty
+              ? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+              : button
+          }
+          presenter.present(sheet, animated: true)
+          result(true)
+        }
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraFiles") {
       FlutterMethodChannel(name: "astra/files", binaryMessenger: registrar.messenger())
         .setMethodCallHandler { call, result in

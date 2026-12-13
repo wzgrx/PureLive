@@ -544,6 +544,21 @@ class MainActivity : FlutterActivity() {
         host = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/host")
         host?.setMethodCallHandler { call, result ->
             when (call.method) {
+                "sharePublicRoom" -> {
+                    val text = call.argument<String>("text")
+                    if (text.isNullOrBlank() || text.length > 8192 || isFinishing || isDestroyed) {
+                        result.success(false)
+                    } else {
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        val opened = runCatching {
+                            startActivity(Intent.createChooser(share, "分享直播间"))
+                        }.isSuccess
+                        result.success(opened)
+                    }
+                }
                 "openTvEditor" -> tvEditor.begin(call, result)
                 "fillTvEditor", "keyTvEditor" -> result.success(tvEditor.control(call))
                 "multicast" -> {

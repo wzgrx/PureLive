@@ -162,7 +162,7 @@ class _BatchPageState extends State<_BatchPage> {
     ]),body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:860),
       child:Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:
         rooms==null?ListView(children:[
-          const Text('逐行粘贴直播间链接，或使用“平台:房号”。仅有房号时请先选平台。预览会向对应平台核对状态，不会打开播放器。'),
+          const Text('逐行粘贴直播间链接、PureLive 分享码，或使用“平台:房号”。仅有房号时请先选平台。预览会向对应平台核对状态，不会打开播放器。'),
           ListTile(autofocus:tv,contentPadding:EdgeInsets.zero,
             title:const Text('裸房号所属平台'),subtitle:Text(sites[source]??'未指定'),
             trailing:const Icon(Icons.expand_more),onTap:busy?null:() async {
