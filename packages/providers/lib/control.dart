@@ -100,6 +100,7 @@ final class _ControlLease implements MediaLease {
 }
 
 class Fc2Live extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   Fc2Live(Transport web, this.sockets) : super(web,'fc2live','FC2 Live','live.fc2.com');
   final Sockets sockets;
   List<Room> _feed = [];
@@ -168,7 +169,7 @@ class Fc2Live extends _DirectorySite {
   @override
   Future<Room> status(Room room) async => (await _inspect(room)).$1;
 
-  Future<_ControlLease> _connect(Room room, Json info) async {
+  Future<(Uri,Map<String,String>)> grant(Room room, Json info) async {
     final key = room.id.value, version = _str(info['version']);
     if (version.isEmpty || version.length > 256 ||
         ['is_limited','fee','ticketid','ticket_only','login_only','adult'].any((k) => _str(info[k]) != '0')) {
@@ -187,7 +188,7 @@ class Fc2Live extends _DirectorySite {
         token.isEmpty || token.length > 4096) {
       throw const Failure(Problem.unavailable,'FC2 未分配频道连接');
     }
-    return _ControlLease.connect(sockets,endpoint.replace(queryParameters:{'control_token':token}),
+    return (endpoint.replace(queryParameters:{'control_token':token}),
         {...headers, 'Origin':'https://' + home,'Cookie':'l_ortkn=$session'});
   }
 
@@ -196,7 +197,8 @@ class Fc2Live extends _DirectorySite {
     final (profile,info) = await _inspect(room);
     if (profile.status == Broadcast.offline) throw const Failure(Problem.offline,'频道未开播');
     if (profile.status != Broadcast.live) throw const Failure(Problem.unavailable,'频道状态未知');
-    final control = await _connect(profile, info);
+    final (endpoint,request) = await grant(profile,info);
+    final control = await _ControlLease.connect(sockets,endpoint,request);
     try {
       var requested = false;
       final response = await control.receive((event) {

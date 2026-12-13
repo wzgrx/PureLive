@@ -83,6 +83,7 @@ class YouTubeLive extends _DirectorySite {
 }
 
 class SteamBroadcast extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   SteamBroadcast(Transport web):super(web,'steambroadcast','Steam 直播','steamcommunity.com');
   @override bool valid(String name)=>RegExp(r'^7656119\d{10}$').hasMatch(name);
   @override String? pathId(Uri uri)=>uri.host==home&&uri.path.startsWith('/broadcast/watch/')?uri.pathSegments.elementAtOrNull(2):null;
@@ -107,14 +108,19 @@ class SteamBroadcast extends _DirectorySite {
     return Room(room.id,name:room.name,title:_str(info['title']??room.title),cover:_webUrl(info['thumbnail_url'])??room.cover,
       group:_str(info['app_title']),status:on?Broadcast.live:Broadcast.offline);
   }
-  @override Future<StreamInfo> detail(Room room)async{
-    final key=room.id.value;
+  Future<Json> broadcast(String key)async{
     final manifest=await data(home,'/broadcast/getbroadcastmpd/',{'broadcastid':'0','steamid':key,'viewertoken':'0','sessionid':''});
     final state=_str(manifest['success']).toLowerCase();
     if(['offline','unavailable','no_broadcast','not_live'].contains(state))throw const Failure(Problem.offline,'直播已结束');
     if(['missing_subscription','user_restricted'].contains(state))throw const Failure(Problem.login,'请在 Steam 确认直播访问资格');
+    if(state!='ready')throw const Failure(Problem.unavailable,'Steam 直播尚未准备好');
+    return manifest;
+  }
+  @override Future<StreamInfo> detail(Room room)async{
+    final key=room.id.value;
+    final manifest=await broadcast(key);
     final hls=_webUrl(manifest['hls_url']);
-    if(state!='ready'||hls==null||hls.scheme!='https'||!hls.path.startsWith('/broadcast/'+key+'/')||!hls.path.endsWith('.m3u8'))
+    if(hls==null||hls.scheme!='https'||!hls.path.startsWith('/broadcast/'+key+'/')||!hls.path.endsWith('.m3u8'))
       throw const Failure(Problem.unavailable,'Steam 尚未发布播放列表');
     final extra=_str(manifest['cdn_auth_url_parameters']).replaceFirst(RegExp(r'^[?&]'),'');
     if(extra.length>8192||extra.contains('#'))throw const Failure(Problem.malformed,'媒体参数无效');

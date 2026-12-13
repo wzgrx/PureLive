@@ -14,22 +14,24 @@ final class SourceRegistry {
     final twitch = Twitch(web);
     final ks = Kuaishou(web);
     final dy = Douyin(web);
+    final cc = NeteaseCC(web);
     final chzzk = Chzzk(web);
+    final fc = Fc2Live(web,sockets), steam = SteamBroadcast(web);
     final soop = Soop(web), panda = PandaLive(web), kila = Kilakila(web);
     final kick = Kick(web),picarto = Picarto(web),showroom = Showroom(web),twit = TwitCasting(web);
     final red = Xiaohongshu(web, visitor:visitors);
     all = List<Source>.unmodifiable([
       ReplayArchive(web),
       bili, douyu, huya,
-      dy, ks, NeteaseCC(web),
+      dy, ks, cc,
       twitch, soop, YyLive(web), AcFun(web),
       picarto, twit, MissEvan(web),
       Inke(web), kila, red,
       Niconico(web, sockets, relay, readDate),
       WeiboLive(web), showroom, chzzk,
       kick, LiveMe(web), TikTokLive(web), YouTubeLive(web),
-      Bigo(web), panda, Fc2Live(web, sockets),
-      SteamBroadcast(web), JdLive(web), KugouLive(web),
+      Bigo(web), panda, fc,
+      steam, JdLive(web), KugouLive(web),
       BaiduLive(web), SixRooms(web), LookLive(web),
       SeventeenLive(web), PlaylistSource(channels,defaults:channelHeaders),
       const DirectSource(),
@@ -46,6 +48,9 @@ final class SourceRegistry {
       chzzk.id: ChzzkChat(chzzk,sockets),
       soop.id: SoopChat(soop,sockets),
       panda.id: PandaRoomChat(panda,sockets),
+      steam.id: SteamMessages(steam),
+      fc.id: FcComments(fc),
+      cc.id: CcChat(cc,sockets),
       kila.id: KilaRoomChat(kila,sockets),
       showroom.id: ShowroomChat(showroom,sockets),
       twit.id: TwitChat(twit,sockets),

@@ -216,6 +216,7 @@ class Kuaishou extends _DirectorySite implements AreaSource {
 }
 
 class NeteaseCC extends _DirectorySite implements VariantSource {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   NeteaseCC(Transport web) : super(web, 'cc', '网易 CC', 'cc.163.com');
   @override
   bool valid(String value) => RegExp(r'^[1-9][0-9]{0,17}$').hasMatch(value);

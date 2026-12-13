@@ -21,6 +21,8 @@ part 'liveme.dart';
 part 'registry.dart';
 part 'text_chat.dart';
 part 'session_chats.dart';
+part 'poll_chat.dart';
+part 'cc_chat.dart';
 part 'visitor_channels.dart';
 part 'kuaishou_chat.dart';
 part 'wire.dart';
