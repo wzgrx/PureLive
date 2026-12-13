@@ -25,6 +25,7 @@ part 'src/guest_choices.dart';
 part 'src/output_controls.dart';
 part 'src/settings_workspace.dart';
 part 'src/settings_search.dart';
+part 'src/tag_manager.dart';
 part 'src/appearance.dart';
 part 'src/home_navigation.dart';
 part 'src/pip_appearance.dart';
@@ -54,6 +55,7 @@ part 'src/music_deck.dart';
 part 'src/music_screen.dart';
 part 'src/music_sources.dart';
 part 'src/live_alerts.dart';
+part 'src/background_guide.dart';
 part 'src/backdrops.dart';
 part 'src/tv_stations.dart';
 part 'src/tv_shelf.dart';
@@ -110,7 +112,7 @@ class Services {
     required this.backups,
     required this.receivers,
     required this.control,
-    required this.showRemote,
+    required this.showRemote,this.showMirror,
     this.captureLayer,this.disposeCapture,
     required this.covers,
     required this.window,
@@ -168,6 +170,7 @@ class Services {
   final Stream<CastTarget> Function() receivers;
   final MediaControls control;
   final Future<void> Function(BuildContext) showRemote;
+  final Future<void> Function(BuildContext)? showMirror;
   final Widget Function(Widget)? captureLayer;
   final VoidCallback? disposeCapture;
   final Covers covers;
@@ -725,7 +728,7 @@ class _ClientState extends State<PureClient> {
     if (tv && i == 6) {
       navigator.currentState!.push(
         MaterialPageRoute<void>(
-          builder: (_) => _TvSettings(s,_exitTimer,(ctx)=>_pickTheme(ctx), () {
+          builder: (_) => _TvSettings(s,work,_exitTimer,(ctx)=>_pickTheme(ctx), () {
             if (mounted)
               setState(() {
                 _loadInterface();
@@ -797,16 +800,9 @@ class _ClientState extends State<PureClient> {
     Set<String> ids, {
     required bool remove,
   }) async {
-    final value = await ask(context, remove ? '移除标签' : '添加标签', '输入标签名');
-    if (value == null || value.isEmpty) return false;
-    try {
-      store.setTags(ids, value, remove: remove);
-      if (mounted) setState(() {});
-      return true;
-    } catch (_) {
-      if (context.mounted) notice(context, '保存标签失败');
-      return false;
-    }
+    final changed=await _assignTags(context,s,ids,remove:remove);
+    if(mounted && changed) setState(() {});
+    return changed;
   }
 
   void menu(BuildContext context) {
@@ -979,13 +975,14 @@ class _ClientState extends State<PureClient> {
       IconData icon, {
       bool defaultValue = false,
     }) => SwitchListTile(
-      title: AstraText(label),
+      key:ValueKey(key),title: AstraText(label),
       secondary: Icon(icon),
       value: store.preference(key) as bool? ?? defaultValue,
-      onChanged: (b) => setState(() {
-        store.setPreference(key, b);
-        if (key=='autoPip' || key=='pipChat' || key=='enableBackgroundPlay') _refreshMini();
-      }),
+      onChanged:(b) {
+        setState(()=>store.setPreference(key,b));
+        if(key=='autoPip' || key=='pipChat' || key=='enableBackgroundPlay') _refreshMini();
+        if(key=='enableBackgroundPlay' && b) unawaited(_offerBackgroundCheck(ctx,s));
+      },
     );
     return {
       _SettingsArea.appearance:[
@@ -999,11 +996,7 @@ class _ClientState extends State<PureClient> {
           leading:const Icon(Icons.wallpaper),title:const AstraText('背景设置'),
           subtitle:const Text('图片、视频、纯色与渐变'),
           trailing:const Icon(Icons.chevron_right),
-          onTap:() async {
-            final saved=await Navigator.of(ctx,rootNavigator:true).push<bool>(
-              MaterialPageRoute(builder:(_)=>_BackgroundPage(s)));
-            if(saved==true && mounted) setState(()=>background=s.wallpapers.current());
-          },
+          onTap:()=>_wallpaperSettings(ctx),
         ),
       ],
       _SettingsArea.navigation:[
@@ -1096,6 +1089,10 @@ class _ClientState extends State<PureClient> {
         if (const {'android','ios'}.contains(s.operatingSystem)) ...[
           flag('allowAudioMixing','与其他应用同时播放音频',Icons.library_music_outlined),
           flag('enableBackgroundPlay','后台继续播放',Icons.play_circle_outline),
+          if(s.alerts case final BackgroundAccess access)
+            ListTile(leading:const Icon(Icons.battery_charging_full),title:const Text('后台播放检查'),
+                subtitle:const Text('通知、后台限制、电池优化与流量节省'),
+                onTap:()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>_BackgroundCheck(access,store)))),
           if (store.preference('enableBackgroundPlay')==true) ...[
             flag('backgroundAudioOnly','后台仅播放音频',Icons.headphones),
             flag('backgroundPauseDanmaku','后台暂停接收弹幕',Icons.speaker_notes_off_outlined),
@@ -1216,6 +1213,10 @@ class _ClientState extends State<PureClient> {
         ),
       ],
       _SettingsArea.platforms:[
+        if(store is TagLibrary)
+          ListTile(leading:const Icon(Icons.label_outline),title:const Text('标签管理'),
+              subtitle:const Text('新建、排序、调整成员和备注'),
+              onTap:()=>_manageLabels(ctx,s,work)),
         ListTile(leading:const Icon(Icons.groups_outlined),title:const AstraText('观看数据与排行口径'),
           subtitle:Text(store.preference('preferRealOnlineCounts')==true?'在线人数优先':'平台热度优先'),
           onTap:()=>_audienceOptions(ctx,s,(){if(mounted)setState((){});})),
@@ -1338,7 +1339,7 @@ class _ClientState extends State<PureClient> {
           onTap:()=>_networkSettings(ctx,s)),
       ],
       _SettingsArea.about:[
-        ListTile(
+        ListTile(key:const ValueKey('about'),
           leading: const Icon(Icons.system_update_alt),
           title:const Text('检查与安装更新'),
           subtitle:const Text('在线更新、自动检查更新、版本历史和安装包校验'),

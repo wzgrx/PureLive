@@ -165,7 +165,8 @@ class _TvLayout extends StatelessWidget {
 
 /// One settings route. Only the navigator handles Back, including after a choice.
 class _TvSettings extends StatefulWidget {
-  const _TvSettings(this.services,this.timer,this.pickTheme,this.onUpdate);
+  const _TvSettings(this.services,this.work,this.timer,this.pickTheme,this.onUpdate);
+  final FollowWork work;
   final Future<void> Function(BuildContext) pickTheme;
   final _ExitCountdown timer;
   final Services services;
@@ -422,6 +423,7 @@ class _TvSettingsState extends State<_TvSettings> {
           if(s.alerts!=null)
             _TvRow(ClientWords.of(context,'开播提醒'),()=>Navigator.push(context,MaterialPageRoute<void>(
                 builder:(_)=>_AlertsPage(s))),icon:Icons.notifications_active_outlined),
+          if(store is TagLibrary) _TvRow('标签管理',()=>_manageLabels(context,s,widget.work),icon:Icons.label_outline),
           _TvRow('观看计划',() => _watchPlans(context,s),icon:Icons.event_available_outlined),
           _TvRow('自动换台与轮播',() async {
             await _autoSettings(context,s);

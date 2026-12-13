@@ -54,6 +54,26 @@ const _recordExtras=<_SettingItem>[
   (id:'clipLimitMB',label:'单个文件上限',tags:'录制大小限制 单文件大小 限制分段'),
 ];
 
+const _pageTargets=<String,(_SettingsArea,String)>{
+  'search.font_size_title_large':(_SettingsArea.appearance,'fontSizeTitleLarge'),
+  'search.font_size_title_medium':(_SettingsArea.appearance,'fontSizeTitleMedium'),
+  'search.font_size_body_large':(_SettingsArea.appearance,'fontSizeBodyLarge'),
+  'search.font_size_body_medium':(_SettingsArea.appearance,'fontSizeBodyMedium'),
+  'search.font_size_body_small':(_SettingsArea.appearance,'fontSizeBodySmall'),
+  'search.player_kernel_entry':(_SettingsArea.playback,'hardware'),
+  'setting.fullscreen_default':(_SettingsArea.playback,'enableFullScreenDefault'),
+  'setting.background_guide':(_SettingsArea.playback,'enableBackgroundPlay'),
+  'setting.global_mute':(_SettingsArea.playback,'profileVolume'),
+  'setting.live_play_long_press_switch':(_SettingsArea.playback,'livePlayLongPressSwitchRoom'),
+  'setting.live_play_right_edge_switch':(_SettingsArea.playback,'livePlayRightEdgeSwitchRoom'),
+  'setting.reset_room_playback':(_SettingsArea.playback,'clearRoomChoices'),
+};
+
+const _wallLinks={
+  'search.bg_pick_image':'local','search.bg_pick_color':'color','search.bg_fit':'fit',
+  'search.bg_mask':'mask','search.bg_clear':'clear',
+};
+
 extension _DeepSettings on _ClientState {
   List<_SettingHit> _findSettings(BuildContext ctx,String query) {
     final hits=<_SettingHit>[];
@@ -94,7 +114,58 @@ extension _DeepSettings on _ClientState {
             ()=>_openRecordOptions(ctx,s,target:control));
       }
     }
+    for(final address in lookupDirectory) {
+      void link(_SettingsArea area,VoidCallback run) {
+        add(area,address.path,area.icon,(id:address.id,label:address.title,
+            tags:[...address.terms,address.group].join(' ')),run);
+      }
+      final route=_pageTargets[address.id];
+      if(route!=null) {
+        if(route.$2=='livePlayRightEdgeSwitchRoom' && s.screen==null) continue;
+        if(route.$2=='enableBackgroundPlay' && !const {'android','ios'}.contains(s.operatingSystem)) continue;
+        link(route.$1,()=>Navigator.push(ctx,MaterialPageRoute<void>(
+            builder:(_)=>_SettingsDetail(destination:route))));
+        continue;
+      }
+      final wall=_wallLinks[address.id];
+      if(wall!=null) {
+        link(_SettingsArea.appearance,()=>_wallpaperSettings(ctx,target:wall));
+        continue;
+      }
+      switch(address.id) {
+        case 'setting.tags':
+          if(store is TagLibrary) link(_SettingsArea.platforms,()=>_manageLabels(ctx,s,work));
+        case 'setting.background_guide_checks':
+          if(s.alerts case final BackgroundAccess access) link(_SettingsArea.playback,()=>
+              Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>_BackgroundCheck(access,store))));
+        case 'search.douyu_renew':
+          if(s.accountSites.containsKey('douyu')) link(_SettingsArea.accounts,()=>s.manageSite(ctx,'douyu'));
+        case 'search.video_danmaku_font':
+          link(_SettingsArea.chat,()=>Navigator.push(ctx,MaterialPageRoute<void>(
+              builder:(_)=>_FontManager(s.fonts,true,(){if(mounted) setState((){});}))));
+        case 'search.video_block_list':
+          link(_SettingsArea.chat,()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>_Shield(store))));
+        case 'search.pip_danmaku_entry':
+          if(s.window.canFloat || _dock.available) link(_SettingsArea.playback,() async {
+            await _openPipAppearance(ctx,store);
+            if(mounted) { _refreshMini(); setState((){}); }
+          });
+        case 'search.playback_remote':
+          link(_SettingsArea.remote,()=>s.showRemote(ctx));
+        case 'search.connect_screen_mirror':
+          if(s.showMirror case final open?) link(_SettingsArea.remote,()=>open(ctx));
+        case 'search.about_entry':
+          link(_SettingsArea.about,()=>Navigator.push(ctx,MaterialPageRoute<void>(
+              builder:(_)=>const _SettingsDetail(destination:(_SettingsArea.about,'about')))));
+      }
+    }
     return hits;
+  }
+
+  Future<void> _wallpaperSettings(BuildContext ctx,{String? target}) async {
+    final saved=await Navigator.of(ctx,rootNavigator:true).push<bool>(
+        MaterialPageRoute(builder:(_)=>_BackgroundPage(s,target:target)));
+    if(saved==true && mounted) setState(()=>background=s.wallpapers.current());
   }
 }
 

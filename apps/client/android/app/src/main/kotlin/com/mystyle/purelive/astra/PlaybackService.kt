@@ -25,7 +25,7 @@ class PlaybackService : Service() {
 
     companion object {
         private const val ID = 63402
-        private const val GROUP = "astra.watch"
+        internal const val GROUP = "astra.watch"
         private const val PAUSE = "astra.media.pause"
         private const val PLAY = "astra.media.play"
         private const val STOP = "astra.media.stop"

@@ -156,7 +156,7 @@ Widget _audioDefaults(BuildContext context,Services services,VoidCallback refres
   final audio=RoomAudio(store);
   final key=desktop?'defaultDesktopVolume':'defaultMobileVolume';
   final level=!desktop && store.preference(key)==null?100:audio.defaultLevel(desktop).round();
-  return ListTile(leading:const Icon(Icons.volume_up_outlined),
+  return ListTile(key:const ValueKey('profileVolume'),leading:const Icon(Icons.volume_up_outlined),
     title:const Text('默认音量与增益'),
     subtitle:Text((audio.silent?'进房静音 · ':'')+level.toString()+'% · '+_decibels(audio.globalTrim)),
     onTap:() async {

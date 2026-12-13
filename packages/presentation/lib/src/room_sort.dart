@@ -44,8 +44,9 @@ Future<bool> _roomOrder(BuildContext context,Services services,String list,Set<S
     return true;
   }
   if (setFilter!=null) offset--;
-  final word = offset==0 ? await ask(context,'给当前结果添加标签','输入标签名') : current.special;
-  if (!context.mounted || word==null || word.trim().isEmpty) return false;
+  if(offset==0) return _assignTags(context,services,shown,remove:false);
+  final word=current.special;
+  if (!context.mounted || word.trim().isEmpty) return false;
   final label = word.trim();
   if (label.length>80) { notice(context,'标签最多 80 个字符'); return false; }
   final remove = offset==2;
@@ -172,8 +173,9 @@ Future<bool> _tvSwitchRules(BuildContext context,Services s) async {
   final store=s.library;
   final prefs=RoomOrdering.read(store);
   final draft=[prefs.primary,prefs.secondary];
-  final tags={...RoomOrdering.labels(store).values.expand((names)=>names),
-    ...prefs.primary.labels,...prefs.secondary.labels}.toList()..sort();
+  final directory=_knownTags(store,RoomOrdering.labels(store));
+  final tags={...directory.keys,...prefs.primary.labels,...prefs.secondary.labels}.toList();
+  final created=<String,String>{};
   final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(
     builder:(ctx,draw) {
       Widget row(int index) {
@@ -201,23 +203,39 @@ Future<bool> _tvSwitchRules(BuildContext context,Services s) async {
             if(ctx.mounted && choice!=null) patch(scope:KeywordScope.values[choice]);
           },value:current.scope.label),
           _TvRow('优先标签',() async {
-            if(tags.isEmpty) { notice(ctx,'请先给关注房间添加标签'); return; }
+            final additions=<String,String>{};
             final chosen=current.labels.toSet();
             final apply=await _roomSheet<bool>(ctx,StatefulBuilder(builder:(panel,change)=>
               ColoredBox(color:_tvPanel,child:ListView.builder(padding:const EdgeInsets.all(14),
-                itemCount:tags.length+1,itemBuilder:(item,i) {
+                itemCount:tags.length+additions.length+3,itemBuilder:(item,i) {
                   if(i==0) return _TvRow('应用标签',()=>Navigator.pop(panel,true),
                       value:'已选 '+chosen.length.toString()+' 项',icon:Icons.check);
-                  final tag=tags[i-1];
+                  if(i==1) return _TvRow('新建标签',() async {
+                    if(chosen.length>=100) { notice(panel,'最多选择 100 个标签'); return; }
+                    final result=await _editTag(panel,{...directory,...created,...additions});
+                    if(result==null || !panel.mounted) return;
+                    change(() {
+                      additions[result.$1]=result.$2;
+                      chosen.add(result.$1);
+                    });
+                  },autofocus:tags.isEmpty,icon:Icons.add);
+                  if(i==2) return _TvRow('清空选择',()=>change(chosen.clear),icon:Icons.clear);
+                  final tag=i-3<tags.length?tags[i-3]:additions.keys.elementAt(i-3-tags.length);
                   return _TvRow(tag,() {
                     if(!chosen.contains(tag) && chosen.length>=100) {
                       notice(panel,'最多选择 100 个标签');
                       return;
                     }
                     change(() { if(!chosen.add(tag)) chosen.remove(tag); });
-                  },autofocus:i==1,toggled:chosen.contains(tag));
+                  },autofocus:i==3 && tags.isNotEmpty,toggled:chosen.contains(tag));
                 }))),label:'取消标签调整');
-            if(ctx.mounted && apply==true) patch(labels:chosen.toList());
+            if(ctx.mounted && apply==true) {
+              for(final e in additions.entries.where((item)=>chosen.contains(item.key))) {
+                tags.add(e.key);
+                created[e.key]=e.value;
+              }
+              patch(labels:chosen.toList());
+            }
           },value:current.labels.isEmpty?'未设置':current.labels.join('、')),
           _TvRow('优先「'+prefs.special+'」',()=>patch(special:!current.special),toggled:current.special),
         ]);
@@ -241,7 +259,9 @@ Future<bool> _tvSwitchRules(BuildContext context,Services s) async {
     }));
   if(!context.mounted || ok!=true) return false;
   try {
-    RoomOrdering.read(store).setPriorities(store,draft[0],draft[1]);
+    final used=draft.expand((rule)=>rule.labels).toSet();
+    final selected={for(final e in created.entries) if(used.contains(e.key)) e.key:e.value};
+    RoomOrdering.read(store).setPriorities(store,draft[0],draft[1],created:selected);
     return true;
   } catch (_) {
     notice(context,'换台偏好未保存，请重试');

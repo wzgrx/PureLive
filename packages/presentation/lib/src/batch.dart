@@ -111,9 +111,18 @@ class _BatchPageState extends State<_BatchPage> {
     final snapshot=rooms!.where((r)=>picks.contains(r.id)).toList();
     final verb=widget.remove?'取消关注':'关注';
     final answer=await _systemChoice(context,tv,'$verb '+snapshot.length.toString()+' 个房间？',
-      ['返回检查','确定$verb'],info:widget.remove?'按已勾选的房间移除，保留观看历史、标签和备注。':
+      ['返回检查','确定$verb',if(!widget.remove && s.library is TagLibrary) '关注并设置标签'],info:widget.remove?'按已勾选的房间移除，保留观看历史、标签和备注。':
         '只写入勾选的房间，保留已有关注和排序。');
-    if (answer!=1 || !mounted) return;
+    if(!mounted || answer==null || answer==0) return;
+    if(answer==2) {
+      final applied=await _assignTags(context,s,{for(final room in snapshot) room.id.key},
+          remove:false,follow:snapshot);
+      if(mounted && applied) {
+        notice(context,'已保存所选关注和标签');
+        Navigator.pop(context,true);
+      }
+      return;
+    }
     setState(()=>writing=true);
     try {
       final changed=(s.library as FollowWriter).writeFollowing(snapshot,remove:widget.remove);

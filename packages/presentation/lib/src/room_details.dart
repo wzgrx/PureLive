@@ -108,14 +108,7 @@ class _DetailsState extends State<_RoomDetails> {
   }
 
   Future<void> tag() async {
-    final value = await ask(context, '添加标签', '标签名称');
-    if (!mounted || value == null || value.trim().isEmpty) return;
-    if (value.length > 80) {
-      setState(() => problem = '标签应在 80 字以内');
-      return;
-    }
-    store.setTags([room.id.key], value, remove: false);
-    setState(() {});
+    if(await _assignTags(context,widget.s,{room.id.key}) && mounted) setState(() {});
   }
 
   @override

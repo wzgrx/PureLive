@@ -448,6 +448,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         recorder = RecordingService.bind(this,engine.dartExecutor.binaryMessenger) { intent }
+        val backgroundGuide = BackgroundGuide(this)
         alerts=MethodChannel(engine.dartExecutor.binaryMessenger,"astra/alerts").also { channel ->
             channel.setMethodCallHandler { call,result ->
                 try {
@@ -456,6 +457,8 @@ class MainActivity : FlutterActivity() {
                             alertReady=true
                             result.success(LiveNotices.consume(this,intent))
                         }
+                        "backgroundStatus" -> result.success(backgroundGuide.read())
+                        "backgroundPage" -> result.success(backgroundGuide.open(call.arguments as? String))
                         "permission" -> result.success(LiveNotices.allowed(this))
                         "request" -> {
                             if (Build.VERSION.SDK_INT>=33 && checkSelfPermission(

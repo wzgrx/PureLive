@@ -120,8 +120,15 @@ final class RoomOrdering {
     orders[list]=selected;
     store.setPreference(key,encode());
   }
-  void setPriorities(Library store,SwitchRanking first,SwitchRanking fallback) {
-    store.setPreference(key,{...encode(),'primary':first.encode(),'secondary':fallback.encode()});
+  void setPriorities(Library store,SwitchRanking first,SwitchRanking fallback,
+      {Map<String,String> created=const {}}) {
+    final directory=TagDirectory.read(store.preference(TagDirectory.key));
+    for(final entry in created.entries) { directory.putIfAbsent(entry.key,()=>entry.value); }
+    if(directory.length>10000) throw const Failure(Problem.unavailable,'标签数量已达上限');
+    savePreferenceGroup(store,{
+      key:{...encode(),'primary':first.encode(),'secondary':fallback.encode()},
+      if(created.isNotEmpty) TagDirectory.key:TagDirectory.encode(directory),
+    });
   }
 
   void setPriority(Library store,bool fallback,SwitchRanking rules) {

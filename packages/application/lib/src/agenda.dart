@@ -103,7 +103,7 @@ class WatchAgenda {
       edit(const [],tagChanges:{for(final label in labels) label:enabled});
 
   void _commitRules(Map<String,Appointment> rules,Map<String,bool> tags) {
-    library.setPreferences({
+    savePreferenceGroup(library,{
       'watchAgenda':[
         for(final plan in rules.values) plan.data,
         for(final tag in tags.entries)

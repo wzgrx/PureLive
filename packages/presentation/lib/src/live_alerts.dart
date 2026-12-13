@@ -45,11 +45,11 @@ class _AlertsPageState extends State<_AlertsPage> {
   Future<void> _choose({required bool groups}) async {
     final key=groups?'liveAlertTagIds':'liveAlertRoomKeys';
     final candidates=store.favorites.where(alertEligible);
-    final model=store;
-    final known=groups && model is FollowNotes?(model as FollowNotes).loadFollowNotes().labels:null;
-    Iterable<String> roomTags(Room room)=>known==null?store.tagsFor(room.id):known[room.id.key]??const [];
+    final labels=groups?RoomOrdering.labels(store):const <String,List<String>>{};
+    final totals=_tagCounts(candidates,labels);
     final entries=groups
-        ? {for(final room in candidates) for(final tag in roomTags(room)) tag:tag}
+        ? {for(final tag in _knownTags(store,labels).keys)
+            tag:tag+' · '+(totals[tag]??0).toString()+' 间'}
         : {for(final room in candidates) room.id.key:room.name};
     final keys=entries.keys.toList();
     final chosen=alertNames(store,key).intersection(keys.toSet());

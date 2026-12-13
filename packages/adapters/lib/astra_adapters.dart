@@ -176,7 +176,7 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
   }
 }
 
-final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, FollowNotes, FollowWriter, PreferenceBatch, OrderMetadata, FollowArrangement {
+final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, FollowNotes, FollowWriter, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
   @override
   void arrange(List<String> expected,List<String> ordered) {
     final keys = ordered.toSet();
@@ -200,12 +200,26 @@ final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal impl
     selectionChanged?.call();
   }
 
+  void _orderLabels(Iterable<List<String>> groups) {
+    final ordered=TagDirectory.read(preference(TagDirectory.key));
+    if(ordered.isEmpty) return;
+    final rank={for(final entry in ordered.keys.indexed) entry.$2:entry.$1};
+    for(final group in groups) {
+      if(group.length<2) continue;
+      group.sort((a,b) {
+        final result=(rank[a]??rank.length).compareTo(rank[b]??rank.length);
+        return result==0?a.compareTo(b):result;
+      });
+    }
+  }
+
   @override
   Map<String,List<String>> roomLabels() {
     final result = <String,List<String>>{};
     for (final row in _db.select('SELECT identity,tag FROM room_labels ORDER BY tag')) {
       (result[row['identity'] as String]??=[]).add(row['tag'] as String);
     }
+    _orderLabels(result.values);
     return result;
   }
 
@@ -250,6 +264,7 @@ final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal impl
       "SELECT t.identity, t.tag FROM room_labels t INNER JOIN library f ON f.identity=t.identity WHERE f.kind='follow' ORDER BY t.tag")) {
       (labels[row['identity'] as String] ??= []).add(row['tag'] as String);
     }
+    _orderLabels(labels.values);
     return (notes:notes,labels:labels);
   }
 
@@ -373,7 +388,11 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
           .map((r)=>r['identity'] as String).toSet();
         for(final pair in wanted.entries.toList().reversed) {
           if (existing.contains(pair.key)!=remove) continue;
-          favorite(pair.value,!remove);
+          if(remove) {
+            _db.execute("DELETE FROM library WHERE kind='follow' AND identity=?",[pair.key]);
+          } else {
+            _save('follow',pair.value,keep:true,at:DateTime.now().millisecondsSinceEpoch);
+          }
           count++;
         }
       });
@@ -433,12 +452,64 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   });
 
   @override
-  List<String> tagsFor(RoomId id) => _db
-      .select('SELECT tag FROM room_labels WHERE identity=? ORDER BY tag', [
-        id.key,
-      ])
-      .map((r) => r['tag'] as String)
-      .toList();
+  void assignTags(Set<String> ids,{required Set<String> add,required Set<String> remove,
+      required Map<String,String> created,Iterable<Room> follow=const []}) {
+    if(ids.isEmpty || add.intersection(remove).isNotEmpty) throw const FormatException('标签选择无效');
+    final existing=TagDirectory.read(preference(TagDirectory.key));
+    for(final entry in created.entries) { existing.putIfAbsent(entry.key,()=>entry.value); }
+    if(existing.length>10000) throw const FormatException('标签数量超过上限');
+    _write(() {
+      final timestamp=DateTime.now().millisecondsSinceEpoch;
+      for(final room in follow.toList().reversed) {
+        if(ids.contains(room.id.key)) _save('follow',room,keep:true,at:timestamp);
+      }
+      if(created.isNotEmpty) setPreference(TagDirectory.key,TagDirectory.encode(existing));
+      for(final tag in {...add,...remove}) {
+        if(tag.trim().isEmpty || tag.length>80 || tag.contains('\u0000')) throw const FormatException('标签名无效');
+        for(final id in ids) {
+          _db.execute(remove.contains(tag)?'DELETE FROM room_labels WHERE identity=? AND tag=?':
+              'INSERT OR IGNORE INTO room_labels(identity,tag) VALUES(?,?)',[id,tag]);
+        }
+      }
+    });
+    selectionChanged?.call();
+  }
+
+  @override
+  void commitTag({required String? previous,required String? next,
+      required Json settings,Set<String> add=const {},Set<String> remove=const {}}) {
+    if(next!=null && (next.trim().isEmpty || next.length>80 || next.contains('\u0000'))) {
+      throw const FormatException('标签名称无效');
+    }
+    _write(() {
+      if(previous!=null && previous!=next) {
+        if(next==null) {
+          _db.execute('DELETE FROM room_labels WHERE tag=?',[previous]);
+        } else {
+          _db.execute('UPDATE room_labels SET tag=? WHERE tag=?',[next,previous]);
+        }
+      }
+      if(next!=null) {
+        for(final key in remove) {
+          _db.execute('DELETE FROM room_labels WHERE identity=? AND tag=?',[key,next]);
+        }
+        for(final key in add) {
+          _db.execute("INSERT OR IGNORE INTO room_labels(identity,tag) SELECT identity,? FROM library WHERE kind='follow' AND identity=?",
+              [next,key]);
+        }
+      }
+      for(final e in settings.entries) { setPreference(e.key,e.value); }
+    });
+    selectionChanged?.call();
+  }
+
+  @override
+  List<String> tagsFor(RoomId id) {
+    final tags=_db.select('SELECT tag FROM room_labels WHERE identity=? ORDER BY tag',[id.key])
+        .map((r)=>r['tag'] as String).toList();
+    if(tags.length>1) _orderLabels([tags]);
+    return tags;
+  }
   @override
   void setTags(
     Iterable<String> identities,

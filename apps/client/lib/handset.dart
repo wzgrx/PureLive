@@ -1,7 +1,8 @@
 part of 'main.dart';
 
 class _HandsetPage extends StatefulWidget {
-  const _HandsetPage(this.host);
+  const _HandsetPage(this.host,{this.mirror=false});
+  final bool mirror;
   final Host host;
   @override
   State<_HandsetPage> createState() => _HandsetPageState();
@@ -254,7 +255,7 @@ class _HandsetPageState extends State<_HandsetPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar:AppBar(title:const Text('播放遥控'),actions:[
+    appBar:AppBar(title:Text(widget.mirror?'局域网屏幕镜像':'播放遥控'),actions:[
       if (client != null) IconButton(tooltip:'更新状态',onPressed:reload,icon:const Icon(Icons.refresh)),
     ]),
     body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:610),
@@ -262,6 +263,9 @@ class _HandsetPageState extends State<_HandsetPage> {
         ListView(padding:const EdgeInsets.fromLTRB(16,10,16,24),children:[
           if (pending) const LinearProgressIndicator(),
           if (hint.isNotEmpty) Padding(padding:const EdgeInsets.all(8),child:Text(hint)),
+          if(widget.mirror && !link.occupied && client==null && remote.devices.isEmpty)
+            const ListTile(leading:Icon(Icons.cast),title:Text('先配对另一台设备'),
+                subtitle:Text('连接同一局域网，在接收端允许遥控，使用另一台设备配对。完成后选择共享方向并在本机确认。')),
           this._mirrorOptions(context),
           if (!link.occupied) ...[
           if (widget.host.movie case final _ScreenMovie movie) movie.panel(),

@@ -256,7 +256,8 @@ class _WallpaperMovieState extends State<_WallpaperMovie> {
 }
 
 class _BackgroundPage extends StatefulWidget {
-  const _BackgroundPage(this.s);
+  const _BackgroundPage(this.s,{this.target});
+  final String? target;
   final Services s;
   @override
   State<_BackgroundPage> createState()=>_BackgroundPageState();
@@ -382,36 +383,46 @@ class _BackgroundPageState extends State<_BackgroundPage> {
 
   Widget _options() {
     final draft=_draft;
-    return ListView(padding:const EdgeInsets.symmetric(vertical:8),children:[
-      for (final option in <(IconData,String,Future<WallpaperScene?> Function())>[
-        (Icons.palette_outlined,'纯色与渐变',_colors),
-        (Icons.collections_outlined,'壁纸图库',_library),
-        (Icons.add_photo_alternate_outlined,'本地图片',()=>shelf.pick(video:false)),
-        (Icons.link,'网络图片',_url),
-        (Icons.movie_outlined,'视频壁纸',()=>shelf.pick(video:true)),
-        (Icons.qr_code_2,'手机发送',()=>shelf.receive(context)),
-      ].indexed)
-        ListTile(autofocus:option.$1==0,enabled:!_loading && !_saving,leading:Icon(option.$2.$1),
-            title:Text(option.$2.$2),onTap:()=>_load(option.$2.$3)),
-      if (draft!=null) ...[
-        const Divider(),
-        if(draft.image!=null || draft.video!=null)
-          ListTile(title:const Text('适配方式'),trailing:DropdownButton<BoxFit>(
-            value:draft.fit,
-            items:[for(final e in _fits.entries) DropdownMenuItem(value:e.key,child:Text(e.value))],
-            onChanged:(v) {if(v!=null)_adjust(draft.display(fit:v));})),
-        ListTile(title:Text('遮罩浓度  '+(draft.mask*100).round().toString()+'%'),
-          subtitle:Slider(value:draft.mask,divisions:20,onChanged:(v)=>_adjust(draft.display(mask:v)))),
-        if(draft.image!=null)
-          ListTile(title:Text('模糊程度  '+draft.blur.round().toString()),
-            subtitle:Slider(max:48,divisions:24,value:draft.blur,
+    final media=draft?.image!=null || draft?.video!=null;
+    final pending=widget.target;
+    final needsMedia=pending=='fit' && !media;
+    final needsScene=draft==null && (pending=='clear' || pending=='mask');
+    Widget mark(String key,Widget child,{String? hint})=>pending==key?
+        _SettingTarget(key:ValueKey(key),hint:hint,child:child):child;
+    return SingleChildScrollView(padding:const EdgeInsets.symmetric(vertical:8),
+      child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        if(needsMedia || needsScene) mark(pending!,ListTile(
+          title:Text(needsMedia?'图片适配方式':pending=='clear'?'清除背景':'主题遮罩'),
+          subtitle:Text(needsMedia?'先选择图片或视频，随后可调整适配方式。':
+              pending=='clear'?'当前没有设置背景。':'先选择背景，随后可调整遮罩。'))),
+        for(final option in <(String,IconData,String,Future<WallpaperScene?> Function())>[
+          ('color',Icons.palette_outlined,'纯色与渐变',_colors),
+          ('library',Icons.collections_outlined,'壁纸图库',_library),
+          ('local',Icons.add_photo_alternate_outlined,'本地图片',()=>shelf.pick(video:false)),
+          ('url',Icons.link,'网络图片',_url),
+          ('video',Icons.movie_outlined,'视频壁纸',()=>shelf.pick(video:true)),
+          ('phone',Icons.qr_code_2,'手机发送',()=>shelf.receive(context)),
+        ])
+          mark(option.$1,ListTile(autofocus:pending==null && option.$1=='color',
+              enabled:!_loading && !_saving,leading:Icon(option.$2),
+              title:Text(option.$3),onTap:()=>_load(option.$4))),
+        if(draft!=null)...[
+          const Divider(),
+          if(media) mark('fit',ListTile(title:const Text('适配方式'),trailing:DropdownButton<BoxFit>(
+              value:draft.fit,items:[for(final e in _fits.entries) DropdownMenuItem(value:e.key,child:Text(e.value))],
+              onChanged:(v) { if(v!=null) _adjust(draft.display(fit:v)); }))),
+          mark('mask',ListTile(title:Text('遮罩浓度  '+(draft.mask*100).round().toString()+'%'),
+            subtitle:Slider(value:draft.mask,divisions:20,onChanged:(v)=>_adjust(draft.display(mask:v))))),
+          if(draft.image!=null)
+            ListTile(title:Text('模糊程度  '+draft.blur.round().toString()),
+              subtitle:Slider(max:48,divisions:24,value:draft.blur,
                 onChanged:(v)=>_adjust(draft.display(blur:v)))),
-        if(draft.video!=null) const Padding(padding:EdgeInsets.all(16),
+          if(draft.video!=null) const Padding(padding:EdgeInsets.symmetric(horizontal:16),
             child:Text('视频静音循环。进入直播间或切到后台后停止播放。')),
-        ListTile(leading:const Icon(Icons.layers_clear),enabled:!_loading && !_saving,
-            title:const AstraText('清除背景'),onTap:_clear),
-      ],
-    ]);
+          mark('clear',ListTile(leading:const Icon(Icons.layers_clear),enabled:!_loading && !_saving,
+            title:const AstraText('清除背景'),onTap:_clear)),
+        ],
+      ]));
   }
 
   @override

@@ -344,10 +344,12 @@ extension Transfer on RoomStore {
         final map = tags['roomTagsMap'] ?? <String, Object?>{};
         if (list is! List || map is! Json)
           throw const FormatException('标签结构无效');
+        final catalog=TagDirectory.read(list);
+        if(catalog.isNotEmpty) settings[TagDirectory.key]=TagDirectory.encode(catalog);
         final names = <String, String>{
           for (final v in list.whereType<Json>())
             if (v['name'] is String && v['id'] != null)
-              v['id'].toString(): v['name'] as String,
+              v['id'].toString(): (v['name'] as String).trim(),
         };
         for (final e in map.entries) {
           final values = e.value;
@@ -477,12 +479,14 @@ extension Transfer on RoomStore {
         if (blocked.keys.every((v) => ['keyword','user'].contains(v))) handled.add('block_rules');
       }
       if (tables.containsAll({'tags', 'room_tags'})) {
+        final description=old.select('PRAGMA table_info(tags)').any((r)=>r['name']=='description');
         extra['tags'] = {
           'tags': [
             for (final r in old.select(
-              'SELECT id,name FROM tags ORDER BY position',
+              description?'SELECT id,name,description FROM tags ORDER BY position':
+                  'SELECT id,name FROM tags ORDER BY position',
             ))
-              {'id': r['id'], 'name': r['name']},
+              {'id':r['id'],'name':r['name'],if(description) 'description':r['description']},
           ],
           'roomTagsMap': _index(
             old.select('SELECT room,tag_id FROM room_tags ORDER BY position'),
@@ -656,6 +660,19 @@ extension Transfer on RoomStore {
         final missing=_db.select('SELECT 1 FROM preferences WHERE name=?',[key]).isEmpty;
         if(missing) { setPreference(key,plan.settings[key]); applied=true; }
       }
+      final incomingTags=TagDirectory.read(plan.settings[TagDirectory.key]);
+      if(incomingTags.isNotEmpty) {
+        final previous=TagDirectory.read(preference(TagDirectory.key));
+        final firstLength=previous.length;
+        for(final entry in incomingTags.entries) {
+          previous.putIfAbsent(entry.key,()=>entry.value);
+        }
+        if(previous.length>10000) throw const FormatException('标签数量超过上限');
+        if(firstLength!=previous.length) {
+          setPreference(TagDirectory.key,TagDirectory.encode(previous));
+          applied=true;
+        }
+      }
       if (!replaceFollows &&
           _db.select('SELECT 1 FROM imports WHERE hash=?', [
             plan.signature,
@@ -775,7 +792,8 @@ extension Transfer on RoomStore {
       'grp',
       'room',
     );
-    final all = {for (final list in labels.values) ...list,
+    final directory=TagDirectory.read(preference(TagDirectory.key));
+    final all = {...directory.keys,for (final list in labels.values) ...list,
       for(final row in RoomAutomation._list(this,'watchAgenda'))
         if(row['kind']=='tag' && row['tagName'] is String) row['tagName'] as String,
       ...order.primary.labels,...order.secondary.labels,
@@ -835,7 +853,7 @@ extension Transfer on RoomStore {
       'tags': {
         'tags': [
           for (final e in ids.entries)
-            {'id': e.value, 'name': e.key, 'description': ''},
+            {'id':e.value,'name':e.key,'description':directory[e.key]??''},
         ],
         'roomTagsMap': {
           for (final row in labels.entries)

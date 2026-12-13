@@ -26,3 +26,8 @@ List<Room> alertSelection(Library library) {
     if(ids.contains(room.id.key) || tags.isNotEmpty &&
         (groups==null?library.tagsFor(room.id):groups[room.id.key]??const <String>[]).any(tags.contains)) room];
 }
+
+abstract interface class BackgroundAccess {
+  Future<Json> backgroundStatus();
+  Future<String> openBackgroundPage(String id);
+}

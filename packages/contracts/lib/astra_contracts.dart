@@ -14,6 +14,7 @@ part 'src/releases.dart';
 part 'src/interactions.dart';
 part 'src/station.dart';
 part 'src/wall_memory.dart';
+part 'src/tag_directory.dart';
 part 'src/preference_rules.dart';
 
 typedef Json = Map<String, Object?>;
@@ -463,6 +464,16 @@ abstract interface class FollowWriter {
 
 abstract interface class PreferenceBatch {
   void setPreferences(Map<String,Object?> values);
+}
+
+/// The production store commits as one transaction. Simpler in-memory
+/// libraries only have the single-key operation.
+void savePreferenceGroup(Library store,Json values) {
+  if(store is PreferenceBatch) {
+    (store as PreferenceBatch).setPreferences(values);
+    return;
+  }
+  values.forEach(store.setPreference);
 }
 
 abstract interface class Library {

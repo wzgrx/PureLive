@@ -21,8 +21,9 @@ List<Widget> _playbackMemory(BuildContext context,Library store,bool tv,VoidCall
   return [
     _systemLine(tv,'记住房间画质和线路',()=>update(enabled:!pins.enabled),
         toggle:pins.enabled,value:'手动选择并出画后生效。关闭后使用全局设置。'),
-    _systemLine(tv,'清除全部房间播放偏好',clear,icon:Icons.restart_alt,
-        value:pins.count.toString()+' 个房间'),
+    KeyedSubtree(key:const ValueKey('clearRoomChoices'),
+        child:_systemLine(tv,'清除全部房间播放偏好',clear,icon:Icons.restart_alt,
+            value:pins.count.toString()+' 个房间')),
   ];
 }
 

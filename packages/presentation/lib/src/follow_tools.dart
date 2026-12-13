@@ -115,9 +115,13 @@ extension _FollowTools on _ClientState {
       case 1:return current.isEmpty?null:FollowScope(keys:current);
       case 2:return const FollowScope(every:true);
       case 3:
-        final labels=(store as FollowNotes).loadFollowNotes().labels.values.expand((e)=>e).toSet().toList()..sort();
+        final map=RoomOrdering.labels(store);
+        final totals=_tagCounts(store.favorites,map);
+        final labels=_knownTags(store,map).keys.where(totals.containsKey);
         if (labels.isEmpty) {notice(ctx,'请先在整理中添加标签');return null;}
-        final tags=await _chooseKeys(ctx,'选择一个或多个标签',{for(final t in labels)t:t});
+        final tags=await _chooseKeys(ctx,'选择一个或多个标签',{
+          for(final t in labels) t:t+' · '+totals[t].toString()+' 间',
+        });
         return tags==null?null:FollowScope(tags:tags);
       case 4:
         final text=await ask(ctx,'搜索条件','主播昵称、房号、标题、标签或备注');

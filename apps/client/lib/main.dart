@@ -222,7 +222,7 @@ Future<void> main(List<String> args) async {
       agenda: host.agenda,
       backups:host.backups,
       control:host.remoteControls,
-      showRemote:host.showRemote,
+      showRemote:host.showRemote,showMirror:(ctx)=>host.showRemote(ctx,mirror:true),
       captureLayer:secondary?null:(child)=>host.mirror.decorate(host.movie?.overlay(child)??child),
       disposeCapture:secondary?null:() {host.mirror.dispose();host.movie?.dispose();},
       accountSites:{for (final site in SignInSite.supported) site.id:site.title},
@@ -400,13 +400,13 @@ class Host {
   final remoteControls = MediaControls();
   final remoteChanges = ValueNotifier<int>(0);
   late final mediaRemote = MediaRemote(remoteControls,() => remoteChanges.value++);
-  Future<void> showRemote(BuildContext context) async {
+  Future<void> showRemote(BuildContext context,{bool mirror=false}) async {
     if (!recorder.owner) {
       notice(context,'请在主窗口管理遥控与镜像');
       return;
     }
     remoteControls.stop = mediaRemote.stop;
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_) => _HandsetPage(this)));
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_) => _HandsetPage(this,mirror:mirror)));
   }
   late final guide = ChannelGuide(store, net);
   late final vault = SealedStore(store,DeviceCipher(root));

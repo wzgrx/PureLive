@@ -163,8 +163,11 @@ class _SettingsContent extends InheritedWidget {
 }
 
 class _SettingsDetail extends StatelessWidget {
-  const _SettingsDetail();
+  const _SettingsDetail({this.destination});
+  final (_SettingsArea,String)? destination;
   String _label(BuildContext context,Widget row){
+    if(row is KeyedSubtree) return _label(context,row.child);
+    if(row is _SettingRange) return row.title.toLowerCase();
     if (row is _LoginLaunchRow) return '开机自动启动 自启动 登录系统 登录启动 启动项 '+ClientWords.of(context,'开机自动启动').toLowerCase();
     if (row is _HomePagesEditor) return '首页菜单 排序 隐藏 拖动 关注 热门 分区 录制中心';
     final (title,sub)=switch(row) {
@@ -187,8 +190,8 @@ class _SettingsDetail extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope=context.dependOnInheritedWidgetOfExactType<_SettingsContent>()!;
     final areas=scope.sections(context);
-    final screen=scope.area;
-    final query=scope.query;
+    final screen=destination?.$1??scope.area;
+    final query=destination==null?scope.query:'';
     final palette=Theme.of(context).colorScheme;
     final groups=<_SettingsArea,List<Widget>>{};
     final hits=query.isEmpty?const <_SettingHit>[]:scope.owner.widget.find(context,query);
@@ -207,10 +210,10 @@ class _SettingsDetail extends StatelessWidget {
       if(related.isNotEmpty) groups[g]=related;
     }
     return Scaffold(appBar:AppBar(automaticallyImplyLeading:false,
-      leading:scope.wide?null:BackButton(onPressed:scope.owner.back),
+      leading:scope.wide && destination==null?null:BackButton(onPressed:scope.owner.back),
       title:AstraText(query.isEmpty?screen.title:'搜索结果',maxLines:1,overflow:TextOverflow.ellipsis)),
       body:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        if (!scope.wide) scope.owner._searchBar(),
+        if (!scope.wide && destination==null) scope.owner._searchBar(),
         Expanded(child:ListView(
           key:query.isEmpty?PageStorageKey(screen.name):ValueKey('search.'+query),
           padding:const EdgeInsets.fromLTRB(14,8,14,30),children:[
@@ -233,7 +236,9 @@ class _SettingsDetail extends StatelessWidget {
                       crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                         for(final row in pair.value.indexed) ...[
                           if (row.$1!=0) Divider(indent:54,height:1,color:palette.outlineVariant),
-                          row.$2,
+                          if(destination!=null && row.$2.key==ValueKey(destination!.$2))
+                            _SettingTarget(key:ValueKey('highlight.'+destination!.$2),child:row.$2)
+                          else row.$2,
                         ]
                       ])),
                 ]))),

@@ -5,22 +5,23 @@ import 'follows.dart';
 /// A named filter can track tag membership dynamically. Explicit room
 /// selections (including a snapshot of the current page) stay fixed.
 final class FollowScope {
-  const FollowScope({this.keys=const {},this.tags=const {},this.query='',this.platform='',this.every=false});
+  const FollowScope({this.keys=const {},this.tags=const {},this.query='',this.platform='',this.every=false,this.missingTag=false});
   final Set<String> keys,tags;
   final String query,platform;
-  final bool every;
-  bool get valid=>every || keys.isNotEmpty || tags.isNotEmpty || query.isNotEmpty || platform.isNotEmpty;
-  Json toJson()=>{'keys':keys.toList(),'tags':tags.toList(),'query':query,'site':platform,'all':every};
+  final bool every,missingTag;
+  bool get valid=>missingTag || every || keys.isNotEmpty || tags.isNotEmpty || query.isNotEmpty || platform.isNotEmpty;
+  Json toJson()=>{'keys':keys.toList(),'tags':tags.toList(),'query':query,'site':platform,'all':every,if(missingTag) 'missingTag':true};
   static FollowScope? from(Object? raw) {
     if (raw is! Json) return null;
     Set<String> strings(String key)=>raw[key] is List
         ?(raw[key] as List).whereType<String>().where((s)=>s.isNotEmpty).toSet():{};
     final scope=FollowScope(keys:strings('keys'),tags:strings('tags'),
-        query:raw['query'] as String? ?? '',platform:raw['site'] as String? ?? '',every:raw['all']==true);
+        query:raw['query'] as String? ?? '',platform:raw['site'] as String? ?? '',every:raw['all']==true,missingTag:raw['missingTag']==true);
     return scope.valid?scope:null;
   }
 
   Set<RoomId> resolve(Library store) {
+    if(missingTag) return <RoomId>{};
     final all=store.favorites;
     if (every) return all.map((r)=>r.id).toSet();
     if (!valid) return {};
@@ -100,6 +101,75 @@ final class FollowWork {
     'views':{for(final e in views.entries)e.key:e.value.toJson()},
     'plans':[for(final job in plans)job.toJson()],
   });
+
+  /// Renaming a label updates every saved filter. Removing the last
+  /// inclusive label leaves an empty filter instead of widening it to all.
+  void commitLabel({required String? before,required String? after,
+      required Map<String,String> directory,Set<String> add=const {},Set<String> remove=const {}}) {
+    final db=store;
+    if(db is! TagLibrary) throw const Failure(Problem.unsupported,'此存储不支持管理标签');
+    if(directory.length>10000) throw const Failure(Problem.unavailable,'标签数量已达上限');
+    final settings=<String,Object?>{TagDirectory.key:TagDirectory.encode(directory)};
+    final nextViews={...views};
+    final nextPlans=[...plans];
+    if(before!=null && before!=after) {
+      List<String> remap(Iterable<String> labels)=>[
+        for(final label in labels) if(label!=before) label else if(after!=null) after,
+      ];
+      FollowScope rewrite(FollowScope old) {
+        if(!old.tags.contains(before)) return old;
+        final tags=remap(old.tags).toSet();
+        return FollowScope(keys:old.keys,tags:tags,query:old.query,platform:old.platform,
+            every:old.every,missingTag:tags.isEmpty);
+      }
+      nextViews.updateAll((_,scope)=>rewrite(scope));
+      for(final (i,job) in plans.indexed) {
+        final scope=rewrite(job.scope);
+        if(identical(scope,job.scope)) continue;
+        nextPlans[i]=RefreshPlan(job.id,job.name,scope,scope.missingTag?null:job.at,
+            minutes:job.minutes,result:scope.missingTag?'已暂停，原标签已删除':job.result);
+      }
+      settings[_dataKey]={
+        'views':{for(final e in nextViews.entries)e.key:e.value.toJson()},
+        'plans':[for(final job in nextPlans)job.toJson()],
+      };
+      final alerts=db.preference('liveAlertTagIds');
+      if(alerts is List && alerts.contains(before)) {
+        final updated=remap(alerts.whereType<String>());
+        settings['liveAlertTagIds']=updated;
+        final ids=db.preference('liveAlertRoomKeys');
+        if(updated.isEmpty && (ids is! List || ids.isEmpty)) settings['liveAlertEnabled']=false;
+      }
+      final playback=db.preference('roomLiveOpenPolicy');
+      if(playback is Json && playback['priorityTag']==before) {
+        settings['roomLiveOpenPolicy']={...playback,'priorityTag':after??''};
+      }
+      final rules=db.preference('watchAgenda');
+      if(rules is List) {
+        final kept=<Object?>[];
+        for(final rule in rules) {
+          if(rule is Json && rule['kind']=='tag' && rule['tagName']==before) {
+            if(after!=null) kept.add({...rule,'tagName':after});
+          } else {
+            kept.add(rule);
+          }
+        }
+        settings['watchAgenda']=kept;
+        if(!kept.whereType<Json>().any((rule)=>rule['kind']=='tag')) settings['watchTagClaims']=<String,Object?>{};
+      }
+      final order=RoomOrdering.read(db);
+      Json update(SwitchRanking ranking)=>{...ranking.encode(),'tagIds':remap(ranking.labels)};
+      settings[RoomOrdering.key]={
+        ...order.encode(),'primary':update(order.primary),'secondary':update(order.secondary),
+        if(order.special==before) 'specialTagId':after??'特别关注',
+      };
+    }
+    (db as TagLibrary).commitTag(previous:before,next:after,settings:settings,add:add,remove:remove);
+    views..clear()..addAll(nextViews);
+    plans..clear()..addAll(nextPlans);
+    _arm();
+    change();
+  }
 
   void saveView(String name,FollowScope scope) {
     if (views.length>=100 && !views.containsKey(name)) throw const Failure(Problem.unavailable,'最多保留 100 个视图');

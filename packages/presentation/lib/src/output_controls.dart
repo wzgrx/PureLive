@@ -58,7 +58,7 @@ extension _PlaybackControls on _ClientState {
     }
 
     return [
-      SwitchListTile(secondary:const Icon(Icons.memory),title:const Text('优先硬件解码'),
+      SwitchListTile(key:const ValueKey('hardware'),secondary:const Icon(Icons.memory),title:const Text('优先硬件解码'),
         subtitle:Text(!enabled ? '下次进入使用软件解码' : !out.hardware ? '自定义解码器已选择软件解码' :
             out.mac ? '优先使用 VideoToolbox 拷贝模式，实际路径见播放信息' :
             '下次进入生效，实际解码器见播放信息'),

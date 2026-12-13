@@ -310,10 +310,8 @@ Widget _recordOptions(Services s,{String? target}) {
             options('重试等待时间','retry_delay',[5,10,15,20,30,45,60,90,120],' 秒'),
           ],
           if(s.recordingPermission!=null)
-            _systemLine(tv,'录制通知权限',() async {
-              final ok=await s.recordingPermission!();
-              if(context.mounted) notice(context,ok?'已允许通知':'请在系统中检查通知和录制通道权限');
-            },value:'通知栏可停止全部录制'),
+            _systemLine(tv,'录制通知权限',()=>_recordNotifications(context,s),
+                value:'通知栏可停止全部录制'),
           section('开播自动录制'),
           toggle('开启开播检测','enable_polling'),
           if(schedule || target=='live_check_interval')

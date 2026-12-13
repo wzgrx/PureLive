@@ -47,7 +47,7 @@ Future<void> astraLiveAlerts() async {
   }
 }
 
-class _AndroidAlerts implements LiveAlerts {
+class _AndroidAlerts implements LiveAlerts,BackgroundAccess {
   _AndroidAlerts(this.store) {
     store.selectionChanged=() {
       if (store.preference('liveAlertEnabled')==true || _members.isNotEmpty) {
@@ -57,6 +57,15 @@ class _AndroidAlerts implements LiveAlerts {
   }
   final RoomStore store;
   static const _port=MethodChannel('astra/alerts');
+  @override
+  Future<Json> backgroundStatus() async {
+    final values=await _port.invokeMapMethod<String,Object?>('backgroundStatus');
+    if(values==null) throw const FormatException('未获得后台状态');
+    return values;
+  }
+  @override
+  Future<String> openBackgroundPage(String id) async =>
+      await _port.invokeMethod<String>('backgroundPage',id)??'unavailable';
   final _taps=StreamController<String>();
   final _members=<String>{};
   bool _started=false;

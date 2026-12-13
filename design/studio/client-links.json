@@ -5368,5 +5368,360 @@
         "Future<void> rates()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.settings.search",
+      "ui.settings.one-pane",
+      "ui.settings.two-pane"
+    ],
+    "note": "单栏、双栏共用查询状态，按标题与别名排序，子页返回保留查询。窄屏键盘、窗口尺寸和本地化待验。",
+    "links": [
+      [
+        "共享索引",
+        "packages/presentation/lib/src/settings_search.dart",
+        "List<_SettingHit> _findSettings("
+      ],
+      [
+        "分栏导航",
+        "packages/presentation/lib/src/settings_workspace.dart",
+        "class _SettingsWorkspaceState extends"
+      ],
+      [
+        "定位与返回",
+        "packages/presentation/lib/src/settings_workspace.dart",
+        "class _SettingsDetail extends"
+      ],
+      [
+        "高亮结果",
+        "packages/presentation/lib/src/settings_search.dart",
+        "class _SettingTargetState extends"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "search.font_size_body_small",
+      "search.font_size_body_medium",
+      "search.font_size_body_large",
+      "search.font_size_title_medium",
+      "search.font_size_title_large",
+      "ui.settings.typography"
+    ],
+    "note": "五种字号保留独立标识，直接定位对应滑杆。字体缩放和键盘交互待验。",
+    "links": [
+      [
+        "字号目的地",
+        "packages/presentation/lib/src/settings_search.dart",
+        "const _pageTargets="
+      ],
+      [
+        "文字滑杆",
+        "packages/presentation/lib/src/appearance.dart",
+        "class _SettingRangeState extends"
+      ],
+      [
+        "字号预设",
+        "packages/presentation/lib/src/appearance.dart",
+        "for(final entry in const {"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "search.bg_pick_image",
+      "search.bg_pick_color",
+      "search.bg_fit",
+      "search.bg_mask",
+      "search.bg_clear"
+    ],
+    "note": "打开背景设置时高亮具体项目，未设置图片时提示前置条件，不自动清除、上传或选取图片。各端文件选择待验。",
+    "links": [
+      [
+        "背景入口",
+        "packages/presentation/lib/src/settings_search.dart",
+        "const _wallLinks="
+      ],
+      [
+        "背景选项",
+        "packages/presentation/lib/src/backdrops.dart",
+        "final needsMedia="
+      ],
+      [
+        "预览与保存",
+        "packages/presentation/lib/src/backdrops.dart",
+        "class _BackgroundPageState extends"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "search.video_danmaku_font",
+      "search.video_block_list",
+      "search.pip_danmaku_entry",
+      "ui.settings.danmaku-fonts",
+      "ui.settings.pip"
+    ],
+    "note": "复用弹幕与字体实际设置，小窗入口按设备能力显示，字体导入与小窗恢复待验。",
+    "links": [
+      [
+        "字体管理",
+        "packages/presentation/lib/src/appearance.dart",
+        "class _FontManagerState extends"
+      ],
+      [
+        "屏蔽",
+        "packages/presentation/lib/src/shield.dart",
+        "class _ShieldState extends"
+      ],
+      [
+        "小窗样式",
+        "packages/presentation/lib/src/pip_appearance.dart",
+        "class _PipAppearanceState extends"
+      ],
+      [
+        "设置定位",
+        "packages/presentation/lib/src/settings_search.dart",
+        "case 'search.video_danmaku_font':"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "search.playback_remote",
+      "search.connect_screen_mirror"
+    ],
+    "note": "进入对应设备列表，无配对时给出连接说明，设备配对与授权待验。",
+    "links": [
+      [
+        "遥控与镜像分流",
+        "packages/presentation/lib/src/settings_search.dart",
+        "case 'search.connect_screen_mirror':"
+      ],
+      [
+        "未配对提示",
+        "apps/client/lib/handset.dart",
+        "if(widget.mirror && !link.occupied"
+      ],
+      [
+        "双端连接",
+        "apps/client/lib/mirror_views.dart",
+        "Widget _mirrorOptions("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "search.douyu_renew",
+      "search.about_entry"
+    ],
+    "note": "斗鱼账号管理与关于页入口，仅打开页面。登录状态和更新提示待验。",
+    "links": [
+      [
+        "账号定位",
+        "packages/presentation/lib/src/settings_search.dart",
+        "case 'search.douyu_renew':"
+      ],
+      [
+        "续期选项",
+        "apps/client/lib/account_pages.dart",
+        "title:const Text('播放前主动续期')"
+      ],
+      [
+        "关于与更新",
+        "packages/presentation/lib/astra_presentation.dart",
+        "ListTile(key:const ValueKey('about')"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "search.player_kernel_entry",
+      "setting.global_mute",
+      "setting.fullscreen_default",
+      "setting.live_play_long_press_switch",
+      "setting.live_play_right_edge_switch",
+      "setting.reset_room_playback",
+      "ui.settings.room-defaults",
+      "ui.settings.playback-reset"
+    ],
+    "note": "按客户端能力定位解码、静音、方向、手势和偏好清理。恢复设置需要确认，跨端手势和首帧待验。",
+    "links": [
+      [
+        "播放选项目的地",
+        "packages/presentation/lib/src/settings_search.dart",
+        "const _pageTargets="
+      ],
+      [
+        "解码与恢复默认",
+        "packages/presentation/lib/src/output_controls.dart",
+        "List<Widget> _decoderPreferences("
+      ],
+      [
+        "进房静音",
+        "packages/presentation/lib/src/room_sound.dart",
+        "Widget _audioDefaults("
+      ],
+      [
+        "清除房间偏好",
+        "packages/presentation/lib/src/room_quality.dart",
+        "key:const ValueKey('clearRoomChoices')"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.background_guide",
+      "setting.background_guide_checks",
+      "ui.settings.background-guide",
+      "ui.system.native-battery",
+      "ui.system.native-notice"
+    ],
+    "note": "Android 对通知和播放通道分开检查，展示省电、后台限制和流量节省。厂商入口失败回到应用详情，手动核对项及真机权限待验。",
+    "links": [
+      [
+        "系统状态读取",
+        "apps/client/lib/live_alerts.dart",
+        "Future<Json> backgroundStatus("
+      ],
+      [
+        "用户主动打开系统设置",
+        "apps/client/lib/live_alerts.dart",
+        "Future<String> openBackgroundPage("
+      ],
+      [
+        "返回重读",
+        "packages/presentation/lib/src/background_guide.dart",
+        "class _BackgroundCheckState extends"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.tags",
+      "ui.home.tag-editor",
+      "ui.home.tag-detail",
+      "ui.home.tag-delete"
+    ],
+    "note": "按顺序展示成员和说明。重命名、删除同时处理关注视图、插播、提醒及优先级，旧库标签迁移与事务回滚待验。",
+    "links": [
+      [
+        "编辑与名称校验",
+        "packages/presentation/lib/src/tag_manager.dart",
+        "Future<(String,String)?> _editTag("
+      ],
+      [
+        "成员",
+        "packages/presentation/lib/src/tag_manager.dart",
+        "class _TagMembersState extends"
+      ],
+      [
+        "删除影响",
+        "packages/presentation/lib/src/tag_manager.dart",
+        "Future<void> _delete("
+      ],
+      [
+        "更新引用",
+        "packages/application/lib/src/follow_work.dart",
+        "void commitLabel("
+      ],
+      [
+        "存储事务",
+        "packages/adapters/lib/astra_adapters.dart",
+        "void commitTag("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.home.batch-tags",
+      "ui.home.card-tags",
+      "ui.home.room-tags",
+      "ui.home.follow-and-tag",
+      "ui.tv.follow-tags",
+      "ui.tv.tag-add",
+      "ui.tv.tags"
+    ],
+    "note": "房间详情、当前筛选结果和勾选集合共用标签草稿。先确认后写入关注与标签，区分全部关注数及已选关联数。触摸、遥控和大批量待验。",
+    "links": [
+      [
+        "标签选择",
+        "packages/presentation/lib/src/tag_manager.dart",
+        "Future<bool> _assignTags("
+      ],
+      [
+        "批量关注",
+        "packages/presentation/lib/src/batch.dart",
+        "if(answer==2) {"
+      ],
+      [
+        "多选关注",
+        "native/astra_ui/lib/src/following.dart",
+        "Future<void> applyTags("
+      ],
+      [
+        "写入标签",
+        "packages/adapters/lib/astra_adapters.dart",
+        "void assignTags("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.home.refresh-tag",
+      "ui.home.preset-by-tag",
+      "ui.tv.tags-list",
+      "ui.home.choose-tags"
+    ],
+    "note": "指定标签刷新、按标签建立插播或定时计划，电视优先标签支持新增、清空及保存草稿。跨端焦点与计划待验。",
+    "links": [
+      [
+        "定向刷新",
+        "packages/presentation/lib/src/follow_tools.dart",
+        "final totals=_tagCounts("
+      ],
+      [
+        "标签预设",
+        "packages/presentation/lib/src/agenda_tools.dart",
+        "Future<void> _chooseTag("
+      ],
+      [
+        "标签优先级",
+        "packages/presentation/lib/src/room_sort.dart",
+        "Future<bool> _tvSwitchRules("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.system.battery",
+      "ui.system.notification",
+      "ui.system.notification-disabled",
+      "ui.system.notification-system",
+      "ui.system.record-notice"
+    ],
+    "note": "初始化只读，用户点击确认后才请求通知或跳转。电池优化走系统列表，厂商限制、通知通道与设置返回待真机验收。",
+    "links": [
+      [
+        "首次后台播放检查",
+        "packages/presentation/lib/src/background_guide.dart",
+        "Future<void> _offerBackgroundCheck("
+      ],
+      [
+        "通知与电池操作",
+        "packages/presentation/lib/src/background_guide.dart",
+        "Future<void> _open(String id)"
+      ],
+      [
+        "录制通知确认",
+        "packages/presentation/lib/src/background_guide.dart",
+        "Future<void> _recordNotifications("
+      ],
+      [
+        "系统设置跳转",
+        "apps/client/lib/live_alerts.dart",
+        "Future<String> openBackgroundPage("
+      ]
+    ]
   }
 ]

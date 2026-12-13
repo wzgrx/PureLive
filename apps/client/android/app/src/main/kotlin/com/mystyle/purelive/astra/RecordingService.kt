@@ -21,7 +21,7 @@ class RecordingService : Service() {
     private data class State(val count: Int, val since: Long, val stopping: Boolean)
 
     companion object {
-        private const val GROUP = "astra-archive-v1"
+        internal const val GROUP = "astra-archive-v1"
         private const val ID = 630036
         private const val OPEN = "com.mystyle.purelive.astra.ARCHIVE"
         private const val STOP = "com.mystyle.purelive.astra.END_CAPTURE"
