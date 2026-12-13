@@ -49,6 +49,7 @@ part 'channel_management.dart';
 part 'update_host.dart';
 part 'appearance_host.dart';
 part 'background_store.dart';
+part 'local_inbox.dart';
 part 'cloud.dart';
 part 'account_pages.dart';
 part 'official_login.dart';
@@ -247,6 +248,7 @@ Future<void> main(List<String> args) async {
       transfer: host.transfer,
       transferItem:(context,index)=>host.transfer(context,command:index),
       wallpapers: _BackgroundStore(host),
+      receiveText:_phoneInput,
     );
     Room? initial;
     if (args.isNotEmpty) {

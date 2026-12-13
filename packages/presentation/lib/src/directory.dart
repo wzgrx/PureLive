@@ -454,7 +454,14 @@ class _BrowserState extends State<_Browser> {
     );
     return widget.search
         ? Scaffold(
-            appBar: AppBar(title: const Text('搜索')),
+            appBar: AppBar(title:const Text('搜索'),actions:[
+              IconButton(tooltip:'手机输入',icon:const Icon(Icons.qr_code),onPressed:() async {
+                final text=await widget.s.receiveText(context);
+                if (!mounted || text==null) return;
+                query.value=TextEditingValue(text:text,selection:TextSelection.collapsed(offset:text.length));
+                remoteInput.requestFocus();
+              }),
+            ]),
             body: SafeArea(child: content),
           )
         : content;

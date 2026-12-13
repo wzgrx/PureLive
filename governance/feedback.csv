@@ -24,7 +24,7 @@
 23,https://github.com/wzgrx/PureLive/issues/23,closed,[需求] 全屏观看下增加醒目留言的显示,醒目留言,5,0,0,0,2026-10-27T03:55:49Z,宽屏全屏入口开关和设置内入口，待实测
 24,https://github.com/wzgrx/PureLive/issues/24,closed,ipad上播放问题无法调节声音和亮度,Apple 宿主,2,0,0,0,2026-10-23T16:08:12Z,Android Activity 和 iOS UIWindowScene 绑定媒体音量、亮度及后台恢复。iPad 真机与音频路由待测
 25,https://github.com/wzgrx/PureLive/issues/25,closed,[问题] ipad播放时屏幕会变暗,Apple 宿主,2,0,0,0,2026-10-23T16:08:27Z,已接入播放防息屏，Android 系统持有窗口已核对，iPad 待验
-26,https://github.com/wzgrx/PureLive/issues/26,closed,[需求] 希望能增加KICK直播平台,直播平台,3,0,0,0,2026-10-24T00:59:53Z,待对照
+26,https://github.com/wzgrx/PureLive/issues/26,closed,[需求] 希望能增加KICK直播平台,直播平台,3,0,0,0,2026-10-24T00:59:53Z,global_channels.dart Kick 目录和媒体、visitor_channels.dart KickChat 已注册；区域、线路及时效待实播
 27,https://github.com/wzgrx/PureLive/pull/27,合入,[Y01.20] 发布 5.4.9：播放控制、TV 平台选择和 iPad 修复,综合改动,0,0,0,0,2026-10-23T16:24:57Z,待对照
 28,https://github.com/wzgrx/PureLive/pull/28,合入,[D01.3] 斗鱼弹幕显示用户等级、粉丝牌、贵宾和禁言,弹幕表现,1,0,0,0,2026-10-24T02:51:34Z,斗鱼聊天等级、粉丝牌、贵宾及禁言单独解析，待消息实测
 29,https://github.com/wzgrx/PureLive/issues/29,closed,[问题] 抖音部分直播间链接依旧无法解析跳转,分享与搜索,2,0,0,0,2026-10-24T01:00:03Z,新增抖音页面解析与限定 CDN HTTPS，分享切换进房有画面，更多短链待验
@@ -95,7 +95,7 @@
 95,https://github.com/wzgrx/PureLive/pull/95,合入,[Y01.31] Sync 5.4.20 update feeds and verified release evidence,版本发布与文档,0,0,0,0,2026-10-28T17:23:05Z,历史资料
 96,https://github.com/wzgrx/PureLive/issues/96,closed,[需求] 常用平台发送弹幕功能,弹幕协议,2,0,0,0,2026-10-29T07:36:54Z,维护者明确拒绝向平台发弹幕。仅本机模拟及历史，发送栏标识，保留关闭决定
 97,https://github.com/wzgrx/PureLive/pull/97,合入,[A06.8] 修复主页滚动按钮与玻璃底栏重叠,综合改动,0,0,0,0,2026-10-28T18:39:26Z,Scaffold 统一定位回顶部与实测底栏占位，避免重复安全区，待手势及三键验证
-98,https://github.com/wzgrx/PureLive/issues/98,closed,[需求] TV端链接放映界面能不能增加手机远程输入的功能,局域网互联,1,0,0,0,2026-10-28T21:52:06Z,待对照
+98,https://github.com/wzgrx/PureLive/issues/98,closed,[需求] TV端链接放映界面能不能增加手机远程输入的功能,局域网互联,1,0,0,0,2026-10-28T21:52:06Z,电视侧栏链接播放、多画面单格和搜索提供临时网页扫码输入，接收后先回填由电视用户确认。两分钟单次接收，手机与电视组合待验
 99,https://github.com/wzgrx/PureLive/pull/99,合入,[V02.63] 5.4.21：电视手机输入、手势方向与斗鱼贵宾显示,综合改动,0,0,0,0,2026-10-28T22:09:10Z,待对照
 100,https://github.com/wzgrx/PureLive/pull/100,合入,[Y01.32] 同步 5.4.21 更新、发布证据并修正 JD 测试隔离,版本发布与文档,0,0,0,0,2026-10-28T22:09:16Z,历史资料
 101,https://github.com/wzgrx/PureLive/issues/101,closed,[需求] 请考虑，在未登录的情况下，新增抖音直播间信息栏内容,直播平台,4,1,0,0,2026-10-31T05:08:30Z,待对照
@@ -182,19 +182,19 @@
 182,https://github.com/wzgrx/PureLive/issues/182,closed,[需求] 流量弹窗,播放与小窗,1,0,0,0,2026-11-04T07:55:53Z,移动数据提醒默认启用，单次收起与持久关闭分离，设置可恢复，离线检测独立。待网络切换
 183,https://github.com/wzgrx/PureLive/issues/183,closed,[需求] 流量弹窗,播放与小窗,1,0,0,0,2026-11-04T07:55:12Z,同 #182，移动数据横条与用户开关接入，待网络切换
 184,https://github.com/wzgrx/PureLive/issues/184,closed,[需求] 流量弹窗,播放与小窗,1,0,0,0,2026-11-04T07:55:17Z,同 #182，移动数据横条与用户开关接入，待网络切换
-185,https://github.com/wzgrx/PureLive/issues/185,closed,[需求] 通过 AI模型翻译等翻译弹幕等,架构和外部能力,1,0,0,0,2026-11-04T08:43:47Z,待对照
-186,https://github.com/wzgrx/PureLive/issues/186,closed,[需求] 添加实时字幕,架构和外部能力,1,0,0,0,2026-11-04T08:43:43Z,待对照
+185,https://github.com/wzgrx/PureLive/issues/185,closed,[需求] 通过 AI模型翻译等翻译弹幕等,架构和外部能力,1,0,0,0,2026-11-04T08:43:47Z,维护者在原讨论明确暂不采纳；Neon 无自动翻译服务，本分支未向第三方发送弹幕内容
+186,https://github.com/wzgrx/PureLive/issues/186,closed,[需求] 添加实时字幕,架构和外部能力,1,0,0,0,2026-11-04T08:43:43Z,历史独立功能建议，原维护者暂不采纳；语音识别字幕未纳入 Neon 基线
 187,https://github.com/wzgrx/PureLive/pull/187,合入,"[Y01.43] Release 5.6.3: guest live, wide controls and chat filtering",综合改动,0,0,0,0,2026-11-04T07:58:03Z,待对照
-188,https://github.com/wzgrx/PureLive/issues/188,closed,[需求] 能不能更换一下包名呢，和另一个项目的报名一样，每次要手动改包名,架构和外部能力,1,0,0,0,2026-11-04T08:53:47Z,待对照
+188,https://github.com/wzgrx/PureLive/issues/188,closed,[需求] 能不能更换一下包名呢，和另一个项目的报名一样，每次要手动改包名,架构和外部能力,1,0,0,0,2026-11-04T08:53:47Z,开发包独立标识 com.mystyle.purelive.astra，与旧客户端并存；沿用维护者对旧版不换包的决定，正式签名与迁移待验
 189,https://github.com/wzgrx/PureLive/pull/189,合入,[Y01.43] Publish verified 5.6.3 update feeds and release evidence,版本发布与文档,0,0,0,0,2026-11-04T07:58:05Z,历史资料
-190,https://github.com/wzgrx/PureLive/issues/190,closed,[需求] 只是一个小小建议：解析核心 功能调用 UI解耦 ，这几块代码严格隔离,架构和外部能力,1,0,0,0,2026-11-04T08:48:28Z,待对照
+190,https://github.com/wzgrx/PureLive/issues/190,closed,[需求] 只是一个小小建议：解析核心 功能调用 UI解耦 ，这几块代码严格隔离,架构和外部能力,1,0,0,0,2026-11-04T08:48:28Z,contracts、application、providers、adapters、media、presentation 与宿主分层，来源注入和 Studio 映射；动态第三方插件不在 Neon 基线
 191,https://github.com/wzgrx/PureLive/issues/191,closed,[需求] 斗鱼、bilibili、抖音等平台支持hevc等格式的播放链接,编码与线路,1,0,0,0,2026-11-04T09:14:32Z,按后续 PR 将编码偏好应用到首次取流和选择档位，未实播
 192,https://github.com/wzgrx/PureLive/issues/192,closed,[问题] 抖音、快手 平台弹幕没有礼物信息,弹幕协议,1,0,0,0,2026-11-05T03:06:14Z,DouyinChat、KuaishouChat 和 ChatSession 已处理文字、礼物、连击和按平台元数据显示图片及价格。快手无价格图片时保留原文，投递及实机显示待验
 193,https://github.com/wzgrx/PureLive/issues/193,closed,[需求] 增加竖屏弹幕布局,手机与平板导航,1,0,0,0,2026-11-04T20:38:45Z,竖屏 stacked 复用聊天记录和过滤，仍需核对暂停时钟、密度及撤回
 194,https://github.com/wzgrx/PureLive/issues/194,closed,[问题] 安卓端部分情况小窗及应用关闭异常,播放与小窗,1,0,0,0,2026-11-04T20:39:15Z,Android 16 模拟器进入、还原、再次进入、关闭和暂停通过，原机待验
 195,https://github.com/wzgrx/PureLive/issues/195,closed,[需求] soop 平台播放链接多个cdn域名,直播平台,1,0,0,0,2026-11-04T20:39:18Z,SOOP 多个官方 CDN 并行分配和 URI 去重，超时按线路隔离，待实播及不完整响应复查
 196,https://github.com/wzgrx/PureLive/issues/196,closed,[需求] soop 直播回放,回放与视频,1,0,0,0,2026-11-04T20:39:21Z,SOOP 公开回放目录、链接、画质和多段已接，接口、分区和实际播放待验
-197,https://github.com/wzgrx/PureLive/issues/197,closed,[需求] 可不可以抓取微信小程序的视频流,架构和外部能力,1,0,0,0,2026-11-04T10:33:21Z,待对照
+197,https://github.com/wzgrx/PureLive/issues/197,closed,[需求] 可不可以抓取微信小程序的视频流,架构和外部能力,1,0,0,0,2026-11-04T10:33:21Z,历史反馈要求提取微信小程序内部媒体；维护者当时未采纳。保留公开分享与合法直接播放入口，未加入专用提取
 198,https://github.com/wzgrx/PureLive/issues/198,closed,[需求] 网易CC实现弹幕,弹幕协议,1,0,0,0,2026-11-05T03:06:08Z,cc_chat.dart 访客消息接入，实播、断线和登录覆盖待验
 199,https://github.com/wzgrx/PureLive/pull/199,合入,5.6.4：回放与平台增强、小窗退出稳定性及平板界面修复,综合改动,0,0,0,0,2026-11-04T20:41:25Z,待对照
 200,https://github.com/wzgrx/PureLive/issues/200,closed,[需求] 优化平板自定义壁纸后显示问题,壁纸与过渡,1,0,0,0,2026-11-04T20:39:24Z,AstraHomeShell 侧栏覆盖安全区，顶栏单独使用主题遮罩，静态壁纸支持局部模糊，动态壁纸或高对比度跳过模糊。平板全方向待验
@@ -307,7 +307,7 @@
 307,https://github.com/wzgrx/PureLive/issues/307,closed,[问题] 虎牙飞行弹幕卡顿,弹幕表现,2,0,0,0,2026-12-02T19:20:09Z,虎牙飞行弹幕按画面时钟移动，限制同屏数量和队列；待高流量实测
 308,https://github.com/wzgrx/PureLive/pull/308,合入,[Y01.52] 同步 5.8.0 构建 5152 更新源、README 和交付记录,版本发布与文档,0,0,0,0,2026-12-02T19:52:08Z,历史资料
 309,https://github.com/wzgrx/PureLive/issues/309,closed,[需求],关注与资料,5,2,0,0,2026-12-11T02:52:58Z,接入本机观看次数和最近时间，清空历史会同步清理，更多筛选待做
-310,https://github.com/wzgrx/PureLive/issues/310,closed,[问题] 能移除这些域名吗,架构和外部能力,2,0,0,0,2026-12-09T19:16:58Z,待对照
+310,https://github.com/wzgrx/PureLive/issues/310,closed,[问题] 能移除这些域名吗,架构和外部能力,2,0,0,0,2026-12-09T19:16:58Z,更新检查走 raw.githubusercontent.com 两份数据，安装包限定官方 GitHub 发布主机，没有预置转发站并发探测。待网络验收
 311,https://github.com/wzgrx/PureLive/issues/311,closed,[需求]希望在回放直播里面增加手势滑动快进以及预览缩略图,回放与视频,1,0,0,0,2026-12-09T19:16:52Z,回放支持左右滑动、鼠标悬停和进度预览。仅 B 站提供时间索引时显示实际图像，其余来源为时间提示
 312,https://github.com/wzgrx/PureLive/issues/312,closed,[需求] 关于新增“热门分类视频页”、“热门直播平台”的多项建议,热门与分区,1,0,0,0,2026-12-09T19:16:46Z,待对照
 313,https://github.com/wzgrx/PureLive/issues/313,closed,[问题] 多画面-沉浸模式底部控制栏不会消失一直存在，影响观看。,多画面,2,0,0,0,2026-12-09T19:16:40Z,沉浸模式结束操作后 3 秒隐藏，普通全屏四角控件默认常显，可选 5 秒，按住、悬停、弹窗暂停计时；本轮变更待复验
@@ -345,7 +345,7 @@
 345,https://github.com/wzgrx/PureLive/issues/345,closed,[问题] 设置背景图时，飞行弹幕卡顿; 背景图过一会再出现，出现镂空现象,壁纸与过渡,1,0,0,0,2026-12-11T09:46:40Z,静图限制 2048、背景独立重绘且不透明底兜底，离开当前路由释放动态壁纸。帧耗时与中低端 GPU 合成待验
 346,https://github.com/wzgrx/PureLive/pull/346,关闭未合入,feat(danmaku): fill the lanes top down,弹幕表现,0,0,0,0,2026-12-11T09:50:12Z,已查原说明；Lanes.advance 自顶部选择可用轨道并保持间距，待高峰数据验证
 347,https://github.com/wzgrx/PureLive/issues/347,closed,[问题] 全屏情况下鼠标不会自动隐藏吗？,桌面交互,1,0,0,0,2026-12-11T09:46:44Z,播放器控制隐藏时同时隐藏鼠标，桌面系统级全屏另验
-348,https://github.com/wzgrx/PureLive/issues/348,closed,[问题] 偶尔闪退,桌面启动与恢复,1,0,0,0,2026-12-11T09:46:48Z,待对照
+348,https://github.com/wzgrx/PureLive/issues/348,closed,[问题] 偶尔闪退,桌面启动与恢复,1,0,0,0,2026-12-11T09:46:48Z,缺复现步骤，启动或观看时偶发退出，无法归到单一根因。保留为待收集系统崩溃堆栈和设备复验项
 349,https://github.com/wzgrx/PureLive/issues/349,closed,[需求] 请考虑，在直播间界面，新增“音量百分比”、.“超额增大音量”、“开/关音量”等控件。,播放与小窗,1,0,0,0,2026-12-11T09:46:52Z,播放设置有百分比输入、静音、增益，Android 真机输出待核对
 350,https://github.com/wzgrx/PureLive/issues/350,closed,[需求] 汇总建议：在各处已有功能界面，引入“统计功能”。,关注与资料,1,0,0,0,2026-12-11T09:46:56Z,目录加载数量和回放条数，房间会话去重消息、按类型、倒计时、时间范围与关键词统计，待集中验收
 351,https://github.com/wzgrx/PureLive/issues/351,closed,[需求] 请问能否加个倒计时弹窗,定时与换台,1,0,0,0,2026-12-11T09:46:59Z,sleep.dart 结束前 30 秒倒计时，可取消和延长，保留独立录制，缓冲和后台恢复待验

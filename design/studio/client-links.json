@@ -2108,8 +2108,8 @@
       ],
       [
         "局域网接收",
-        "apps/client/lib/background_store.dart",
-        "class _BackgroundInboxState "
+        "apps/client/lib/local_inbox.dart",
+        "class _LocalInboxState "
       ]
     ]
   },
@@ -2178,6 +2178,32 @@
         "外部交付",
         "apps/client/lib/desktop_shell.dart",
         "Future<void> openMediaProgram("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.link",
+      "ui.tv.phone-input",
+      "ui.tv.multi-link",
+      "route.Search"
+    ],
+    "note": "电视、搜索和多画面共用手机扫码文本输入。网页临时开放两分钟，接收后保留编辑与本机确认。局域网多网卡和遥控器返回待验。",
+    "links": [
+      [
+        "链接预览",
+        "packages/presentation/lib/src/remote.dart",
+        "class _LinkDialogState"
+      ],
+      [
+        "搜索输入",
+        "packages/presentation/lib/src/directory.dart",
+        "final text=await widget.s.receiveText("
+      ],
+      [
+        "一次接收",
+        "apps/client/lib/local_inbox.dart",
+        "class _LocalInboxState "
       ]
     ]
   }

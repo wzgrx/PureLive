@@ -91,6 +91,7 @@ class Services {
     required this.saveDiagnostic,
     required this.reportQr,
     required this.wallpapers,
+    required this.receiveText,
     this.television = false,
   });
   final Catalog catalog;
@@ -128,6 +129,7 @@ class Services {
   final Future<void> Function(BuildContext) manageTv, manageAccounts, transfer;
   final Future<void> Function(BuildContext,int) transferItem;
   final WallpaperShelf wallpapers;
+  final Future<String?> Function(BuildContext) receiveText;
   final bool television;
   bool get televisionLayout => library.useTelevision(television);
 }
@@ -213,7 +215,7 @@ class _ClientState extends State<PureClient> {
   final _tvFollow = GlobalKey<FollowingViewState>();
   final _tvHistory=GlobalKey<_WatchHistoryState>();
   final _shelfFocus=FocusNode(debugLabel:'电视卡片区');
-  final _tvRail = List.generate(10,(i) => FocusNode(debugLabel:'侧栏 $i'));
+  final _tvRail = List.generate(11,(i) => FocusNode(debugLabel:'侧栏 $i'));
   final _tvBody = FocusScopeNode(debugLabel:'电视内容');
   bool _inContent = false;
   void _toMenu() {
@@ -265,6 +267,7 @@ class _ClientState extends State<PureClient> {
                 (Icons.grid_view,'分区'),(Icons.album_outlined,'录制中心'),(Icons.search,'搜索'),
                 (Icons.history,'历史'),(Icons.settings,'设置'),(Icons.view_quilt_outlined,'多画面'),
                 (Icons.video_library_outlined,'直播回放'),(Icons.live_tv,'网络电视'),
+                (Icons.link,'链接播放'),
               ].indexed)
                 _TvRow(e.$2.$2,() => _intoPage(e.$1),icon:e.$2.$1,compact:compact,
                   focus:_tvRail[e.$1],autofocus:e.$1 == tab,selected:e.$1 == tab),
@@ -507,6 +510,11 @@ class _ClientState extends State<PureClient> {
       );
       return;
     }
+    if (i == 10) {
+      final ctx=navigator.currentState?.overlay?.context;
+      if (ctx!=null) unawaited(_tvLink(ctx));
+      return;
+    }
     if (i == 8) {
       archives();
       return;
@@ -522,6 +530,13 @@ class _ClientState extends State<PureClient> {
       return;
     }
     setState(() => tab = i);
+  }
+
+  Future<void> _tvLink(BuildContext ctx) async {
+    final room=await _enterLink(ctx,s);
+    if(room!=null && mounted && !pushing && navigator.currentState?.canPop()==false) {
+      await open(room);
+    }
   }
 
   Future<void> archives() async {

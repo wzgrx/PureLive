@@ -495,6 +495,16 @@ class _WallState extends State<_Wall> {
                     change(selection.copy(full: false));
                   },
                 ),
+                ListTile(
+                  leading:const Icon(Icons.add_link),title:const Text('通过链接或手机输入换台'),
+                  onTap:() async {
+                    final slot=selection.active;
+                    Navigator.pop(ctx);
+                    final room=await _enterLink(context,s,slot:slot);
+                    if (!mounted || room==null || slot>=selection.count) return;
+                    rooms[room.id.key]=room;
+                    change(selection.copy(active:slot).replace(room.id.key));
+                  }),
                 if (session != null) ...[
                   if (session.stage == Stage.playing || session.stage == Stage.paused)
                     ListTile(

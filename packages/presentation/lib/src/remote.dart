@@ -176,3 +176,75 @@ extension _RoomCommands on _Playing {
     }
   }
 }
+
+Future<Room?> _enterLink(BuildContext context,Services s,{int? slot}) =>
+    showDialog<Room>(context:context,builder:(_)=>_LinkDialog(s,slot));
+
+class _LinkDialog extends StatefulWidget {
+  const _LinkDialog(this.s,this.slot);
+  final Services s;
+  final int? slot;
+  @override
+  State<_LinkDialog> createState()=>_LinkDialogState();
+}
+
+class _LinkDialogState extends State<_LinkDialog> {
+  final field=TextEditingController();
+  final confirm=FocusNode();
+  String? error;
+  bool busy=false;
+
+  @override
+  void dispose() {
+    field.dispose();
+    confirm.dispose();
+    super.dispose();
+  }
+  Future<void> _receive() async {
+    final value=await widget.s.receiveText(context);
+    if (!mounted || value==null) return;
+    field.value=TextEditingValue(text:value,selection:TextSelection.collapsed(offset:value.length));
+    setState(()=>error=null);
+    confirm.requestFocus();
+  }
+
+  Future<void> _submit() async {
+    if(busy) return;
+    final value=field.text.trim();
+    if(value.isEmpty) { setState(()=>error='请先输入直播间链接或分享内容'); return; }
+    setState(() { busy=true; error=null; });
+    try {
+      final resolved=await widget.s.catalog.locate(value);
+      if (!mounted || value!=field.text.trim()) return;
+      if (resolved==null || resolved.id.source=='file') {
+        setState(()=>error='未识别该链接，请检查后重新输入');
+        return;
+      }
+      Navigator.pop(context,resolved);
+    } catch (_) {
+      if (mounted) setState(()=>error='读取直播间失败，请检查链接或网络');
+    } finally { if(mounted) setState(()=>busy=false); }
+  }
+
+  @override
+  Widget build(BuildContext context)=>AlertDialog(
+    title:Text(widget.slot==null?'链接播放':'为画面 '+(widget.slot!+1).toString()+' 添加直播间'),
+    scrollable:true,
+    content:SizedBox(width:480,child:Column(mainAxisSize:MainAxisSize.min,
+      crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        const Text('支持直播间网址或完整分享内容。'),
+        const SizedBox(height:14),
+        TextField(controller:field,minLines:1,maxLines:4,maxLength:16384,enabled:!busy,
+          decoration:InputDecoration(labelText:'直播间链接',hintText:'粘贴网址或分享文本',
+              errorText:error,counterText:'',border:const OutlineInputBorder()),
+          keyboardType:TextInputType.multiline,onChanged:(_) { if(error!=null)setState(()=>error=null); }),
+        const SizedBox(height:12),
+        OutlinedButton.icon(autofocus:widget.s.televisionLayout,icon:const Icon(Icons.qr_code),
+          onPressed:busy?null:_receive,label:const Text('手机输入')),
+        const SizedBox(height:8),
+        FilledButton(focusNode:confirm,onPressed:busy?null:_submit,
+          child:Text(busy?'正在识别…':widget.slot==null?'打开链接':'识别并添加')),
+      ])),
+    actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('取消'))],
+  );
+}
