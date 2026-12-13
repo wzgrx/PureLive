@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-class Douyu implements StatusSource, AreaSource, VariantSource {
+class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlayback {
   Douyu(this.http) : _guest = _newIdentity();
   final Transport http;
   final String _guest;
@@ -200,7 +200,10 @@ class Douyu implements StatusSource, AreaSource, VariantSource {
   }
 
   @override
-  Future<StreamInfo> resolve(Room room) async {
+  Future<StreamInfo> resolve(Room room)=>resolveWith(room,'auto');
+
+  @override
+  Future<StreamInfo> resolveWith(Room room,String codec) async {
     final rid = room.id.value;
     if (!RegExp(r'^\d{1,16}$').hasMatch(rid))
       throw const Failure(Problem.malformed, '请输入斗鱼数字房间号');
@@ -219,7 +222,7 @@ class Douyu implements StatusSource, AreaSource, VariantSource {
       areaId:_str(details['cate2_id'] ?? room.areaId),
       status: Broadcast.live,
     );
-    return variant(target, level: '-1', route: '', codec: 'auto');
+    return variant(target, level: '-1', route: '', codec: codec);
   }
 
   @override
@@ -230,24 +233,37 @@ class Douyu implements StatusSource, AreaSource, VariantSource {
     required String codec,
   }) async {
     final canonical = room.id.value;
-    final stream = await _stream(
-      canonical,
-      level.isEmpty ? '-1' : level,
-      route,
-      codec,
-    );
-    final base = (stream['rtmp_url'] ?? stream['flv_url'] ?? '').toString();
-    final tail = (stream['rtmp_live'] ?? stream['flv_live'] ?? '').toString();
-    if (tail.isEmpty) throw const Failure(Problem.unavailable, '暂无播放地址');
-    final uri = Uri.tryParse(
-      tail.startsWith('http')
-          ? tail
-          : base.replaceFirst(RegExp(r'/+$'), '') +
-                '/' +
-                tail.replaceFirst(RegExp('^/+'), ''),
-    );
-    if (uri == null || !_safe(uri))
-      throw const Failure(Problem.malformed, '播放地址不完整');
+    final tier=level.isEmpty?'-1':level;
+    Json stream;
+    try {
+      stream=await _stream(canonical,tier,route,codec);
+    } on Failure catch (e) {
+      if (codec!='h265' || e.kind!=Problem.unavailable) rethrow;
+      stream=await _stream(canonical,tier,route,'auto');
+    }
+    Uri? media(String text) {
+      final value=Uri.tryParse(text.trim().replaceAll('&amp;','&'));
+      if (value==null || !_safe(value) || !const {'http','https'}.contains(value.scheme) ||
+          value.path.isEmpty || value.path=='/' || value.hasFragment) return null;
+      return value;
+    }
+    final live=_str(stream['rtmp_live']??stream['flv_live']);
+    final other=media(_str(stream['player_1']));
+    Uri? primary=media(live);
+    if (primary==null && live.isNotEmpty && !live.contains('://')) {
+      for(final field in ['rtmp_url','flv_url']) {
+        final base=_str(stream[field]).replaceFirst(RegExp(r'/+$'),'');
+        if (base.isEmpty) continue;
+        primary=media(base+'/'+live.replaceFirst(RegExp(r'^/+'),''));
+        if (primary!=null) break;
+      }
+    }
+    primary??=media(_str(stream['stream_url']))??media(_str(stream['url']));
+    final fallback=media(_str(stream['flv_url']));
+    if(primary==null && fallback!=null && RegExp(r'\.(flv|mp4|m3u8)$',caseSensitive:false).hasMatch(fallback.path)) {
+      primary=fallback;
+    }
+    if (primary==null && other==null) throw const Failure(Problem.unavailable,'暂无播放地址');
 
     Iterable<Json> rows(dynamic data) =>
         data is List ? data.whereType<Json>() : const [];
@@ -256,7 +272,7 @@ class Douyu implements StatusSource, AreaSource, VariantSource {
         if (r['rate'] != null &&
             r['name'] is String &&
             r['disabled'] != true &&
-            r['disabled'] != 1)
+            r['disabled'].toString() != '1' && _str(r['name']).trim().isNotEmpty)
           r['rate'].toString(): r['name'] as String,
     };
     final routes = <String, String>{
@@ -266,16 +282,18 @@ class Douyu implements StatusSource, AreaSource, VariantSource {
     };
     final selected = stream['rate']?.toString() ?? '';
     final current = (stream['rtmp_cdn'] ?? '').toString();
+    final addresses=<Uri>{if(primary!=null)primary,if(other!=null)other};
+    Line line(Uri uri) {
+      final path=uri.path.toLowerCase();
+      final encoding=uri==other || RegExp(r'_\d+h\.(flv|m3u8)$').hasMatch(path)?'hevc':
+        RegExp(r'_\d+\.(flv|m3u8)$').hasMatch(path)?'avc':'';
+      return Line(uri,quality:levels[selected]??(selected=='0'?'原画':'自动'),codec:encoding,
+          label:routes[current]??current,headers:{..._headers(canonical),'Accept':'*/*'});
+    }
+    final available=addresses.map(line).toList();
+    if (codec=='h265') available.sort((a,b)=>(a.codec=='hevc'?0:1).compareTo(b.codec=='hevc'?0:1));
     return StreamInfo(
-      room,
-      [
-        Line(
-          uri,
-          quality: levels[selected] ?? (selected == '0' ? '原画' : '自动'),
-          label: routes[current] ?? current,
-          headers: {..._headers(canonical), 'Accept': '*/*'},
-        ),
-      ],
+      room,available,
       levels: levels,
       currentLevel: selected,
       routes: routes,

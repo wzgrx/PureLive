@@ -249,7 +249,72 @@ abstract class _DirectorySite implements Source, StatusSource {
   }
 }
 
-class Douyin extends _DirectorySite implements SearchableAreas {
+class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlayback {
+  final _mediaNames=<RoomId,(String,int)>{};
+
+  Json _streamObject(Object? value) {
+    if (value is Json) return value;
+    if (value is! String || value.length>2097152) return {};
+    try { return _map(jsonDecode(value)); } on FormatException {return {};}
+  }
+  Json _description(Json stream) {
+    final pull=_map(_map(stream['live_core_sdk_data'])['pull_data']);
+    return _streamObject(pull['stream_data']);
+  }
+  String _broadcast(Json stream)=>_str(_map(_description(stream)['common'])['stream']);
+
+  @override
+  Future<StreamInfo> resolveWith(Room room,String codec) async {
+    final generation=_profileVersion;
+    final answer=await super.resolve(room);
+    if(generation!=_profileVersion) throw const Failure(Problem.cancelled,'账号正在切换');
+    if(codec!='h265' || answer.lines.any((line)=>line.codec=='hevc')) return answer;
+    final identity=_mediaNames[room.id];
+    if (identity==null || identity.$2!=generation || identity.$1.isEmpty) return answer;
+    final extra=<Line>[];
+    try {
+      final page=await http.read(Uri.https(home,'/'+room.id.value),headers:headers,maxBytes:8388608)
+          .timeout(const Duration(seconds:4));
+      if (generation!=_profileVersion || identity!=_mediaNames[room.id]) {
+        throw const Failure(Problem.cancelled,'当前场次已更换，请重新打开房间');
+      }
+      for (final candidate in _roomPayloads(page)) {
+        final web=_streamObject(candidate['web_stream_url']);
+        final linked=_broadcast(web);
+        final original=_broadcast(_streamObject(candidate['stream_url']));
+        if ((linked.isEmpty?original:linked)!=identity.$1 ||
+            original.isNotEmpty && original!=identity.$1) continue;
+        final qualities=_map(_description(web)['data']);
+        for (final entry in qualities.entries.take(16)) {
+          final media=_map(_map(entry.value)['main']);
+          final description=_streamObject(media['sdk_params']);
+          final actual=_str(description['VCodec']??description['v_codec']).toLowerCase();
+          final name=switch(entry.key.toUpperCase()){
+            'ORIGIN'||'ORIGION'=>'原画','UHD'||'FULL_HD1'=>'蓝光','HD1'||'HD'=>'超清',
+            'SD'||'SD2'=>'高清','SD1'||'LD'=>'标清',_=>entry.key,
+          };
+          for (final kind in ['flv','hls']) {
+            final url=_webUrl(media[kind]);
+            if (url==null || !const {'h265','hevc','h.265'}.contains(actual) &&
+                !(actual.isEmpty && url.path.toLowerCase().contains('_hiq'))) continue;
+            if (url.hasPort || !const ['douyincdn.com','douyin.com','bytecdn.cn','bytedance.com',
+                'bytefcdn.com','bytelivecdn.com','douyinpic.com','volces.com','douyinliving.com']
+                .any((domain)=>url.host==domain || url.host.endsWith('.'+domain))) continue;
+            if (answer.lines.any((item)=>item.uri==url)) continue;
+            add(extra,url,name:name,label:kind,codec:'hevc');
+          }
+        }
+        if (extra.isNotEmpty) break;
+      }
+    } on Failure catch (e) {
+      if (e.kind==Problem.cancelled) rethrow;
+    } catch (_) {
+      // This metadata is optional. Keep all successfully resolved lines.
+    }
+    if (generation!=_profileVersion) throw const Failure(Problem.cancelled,'账号已切换');
+    return extra.isEmpty?answer:StreamInfo(answer.room,[...extra,...answer.lines]);
+  }
+
   Douyin(Transport web) : super(web, 'douyin', '抖音', 'live.douyin.com');
   @override
   bool valid(String value) => RegExp(r'^[0-9]{1,22}$').hasMatch(value);
@@ -371,7 +436,14 @@ class Douyin extends _DirectorySite implements SearchableAreas {
     final (area,group) = _partition(data);
     final user = _map(data['owner']);
     final full = _str(data['id_str'] ?? data['id']);
-    if (valid(full)) _shows.update(RoomId(id,number), full);
+    final key=RoomId(id,number);
+    if (valid(full)) _shows.update(key,full);
+    _mediaNames.remove(key);
+    final streamName=_broadcast(_map(data['stream_url']));
+    if (streamName.isNotEmpty && streamName.length<=512) {
+      _mediaNames[key]=(streamName,_profileVersion);
+      if (_mediaNames.length>300) _mediaNames.remove(_mediaNames.keys.first);
+    }
     final name = _str(user['nickname']);
     return Room(
       RoomId(id, number),
@@ -411,6 +483,7 @@ class Douyin extends _DirectorySite implements SearchableAreas {
         'hd',
         'sd',
         'ld',
+        ...media.keys.take(24),
       }) {
         final row = _map(_map(media[key])['main']);
         final name = mapping[key] ?? key;
@@ -420,7 +493,8 @@ class Douyin extends _DirectorySite implements SearchableAreas {
             row[protocol],
             name: name,
             label: protocol,
-            codec: field.endsWith('265') ? 'hevc' : '',
+            codec: field.endsWith('265') ? 'hevc' :
+                _str(_streamObject(row['sdk_params'])['VCodec']),
           );
         }
       }
@@ -523,4 +597,63 @@ class Douyin extends _DirectorySite implements SearchableAreas {
     if (long != null && _str(info['id_str']).isEmpty) info = {...info,'id_str':long};
     return StreamInfo(card(info, number), qualities(info));
   }
+}
+
+/// Decode inert Flight data and resolve bounded row references before
+/// inspecting stream identity. A page may contain suggestions for other rooms.
+Iterable<Json> _roomPayloads(String html) sync* {
+  final payload=StringBuffer();
+  for (final item in RegExp(r'__pace_f\.push\(\s*\[').allMatches(html).take(2048)) {
+    final chunk=_jsonAt(html,item.end-1);
+    if (chunk is List && chunk.length>1 && chunk[1] is String) payload.write(chunk[1]);
+  }
+  final text=payload.isEmpty?html:payload.toString();
+  final refs=<String,Object?>{};
+  final frames=<Object?>[];
+  final rowPattern=RegExp(r'^([0-9a-f]+):I?(.+)$',caseSensitive:false);
+  for(final line in const LineSplitter().convert(text).take(4096)) {
+    final match=rowPattern.firstMatch(line);
+    if(match==null) continue;
+    final item=match[2]!;
+    try {
+      final value=jsonDecode(item);
+      refs[match[1]!]=value;
+      if(item.contains('web_stream_url')) frames.add(value);
+    } on FormatException {
+      final header=RegExp(r'^T[0-9a-f]+,').firstMatch(item);
+      if (header!=null) refs[match[1]!]=item.substring(header.end);
+    }
+  }
+  for(final item in RegExp(r'"roomStore"\s*:\s*\{').allMatches(text).take(20)) {
+    frames.add(_jsonAt(text,item.end-1));
+  }
+  final pointer=RegExp(r'^\$([0-9a-f]+)$');
+  Object? dereference(Object? value) {
+    for (int n=0;n<6 && value is String;n++) {
+      final key=pointer.firstMatch(value)?[1];
+      if (key==null || !refs.containsKey(key)) break;
+      value=refs[key];
+    }
+    return value;
+  }
+  int visited=0;
+  Iterable<Json> scan(Object? raw,int depth) sync* {
+    if(depth>22 || ++visited>24000) return;
+    final value=dereference(raw);
+    if(value is Json) {
+      if(value.containsKey('web_stream_url')) {
+        yield {for(final k in ['web_stream_url','stream_url']) k:dereference(value[k])};
+      }
+      for(final item in value.values) {
+        if(visited>24000) break;
+        if (item is List || item is Map) yield* scan(item,depth+1);
+      }
+    } else if (value is List) {
+      for(final item in value) {
+        if(visited>24000) break;
+        yield* scan(item,depth+1);
+      }
+    }
+  }
+  for (final frame in frames) { yield* scan(frame,0); }
 }

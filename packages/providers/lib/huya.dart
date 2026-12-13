@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-final class Huya implements StatusSource, AreaSource {
+final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPlayback {
   Huya(this.net);
   final Transport net;
   final _presenters = <String, int>{};
@@ -139,7 +139,39 @@ final class Huya implements StatusSource, AreaSource {
   }
 
   @override
-  Future<StreamInfo> resolve(Room room) async {
+  Future<StreamInfo> resolve(Room room)=>resolveWith(room,'auto');
+  @override
+  Future<StreamInfo> resolveWith(Room room,String codec)=>
+      variant(room,level:'',route:'',codec:codec);
+
+  Map<String,String> _tiers(Json live,Json stream) {
+    Object? raw=live['bitRateInfo'];
+    if(raw is String && raw.length<262144) {
+      try {raw=jsonDecode(raw);} on FormatException {raw=null;}
+    }
+    final tiers=<String,String>{};
+    for (final item in _rows(raw is List?raw:_map(stream['flv'])['rateArray']).take(64)) {
+      final rate=int.tryParse(_str(item['iBitRate']));
+      final name=_str(item['sDisplayName']).trim();
+      if (rate==null || rate<0 || rate>1000000 || name.isEmpty || item['disabled']==true) continue;
+      tiers.putIfAbsent(rate.toString(),()=>name);
+    }
+    return tiers;
+  }
+
+  Uri _requestFormat(Uri base,String? rate,String? encoding) {
+    // Preserve ordering, escaping, repeated keys and all opaque CDN fields.
+    final parts=base.query.split('&').where((pair) {
+      final key=pair.split('=').first.toLowerCase();
+      return pair.isNotEmpty && !(key=='ratio' && rate!=null) && !(key=='codec' && encoding!=null);
+    }).toList();
+    if(rate!=null && rate!='0') parts.add('ratio='+rate);
+    if(encoding!=null) parts.add('codec='+encoding);
+    return base.replace(query:parts.join('&'));
+  }
+
+  @override
+  Future<StreamInfo> variant(Room room,{required String level,required String route,required String codec}) async {
     final root = await _get('mp.huya.com', '/cache.php', {
       'm': 'Live',
       'do': 'profileRoom',
@@ -163,23 +195,47 @@ final class Huya implements StatusSource, AreaSource {
     final stream = data['stream'];
     if (stream is! Json)
       throw const Failure(Problem.unavailable, '平台未提供访客直播线路');
-    final lines = <Uri, Line>{};
-    for (final kind in ['flv', 'hls']) {
-      final values = stream[kind];
-      if (values is! Json || values['multiLine'] is! List) continue;
-      for (final row in (values['multiLine'] as List).whereType<Json>()) {
-        final url = _img(row['url']);
-        if (url == null || url.userInfo.isNotEmpty || url.host.isEmpty)
-          continue;
-        final link = url.scheme == 'http' ? url.replace(scheme: 'https') : url;
-        lines[link] = Line(
-          link,
-          headers: headers,
-          quality: '自动',
-          label: kind + ' · ' + (row['cdnType'] ?? '').toString(),
-        );
+    final tiers=_tiers(live,stream);
+    final feeds=<(Uri,String,String)>[];
+    for(final kind in ['flv','hls']) {
+      for(final row in _rows(_map(stream[kind])['multiLine']).take(24)) {
+        final url=_img(row['url']);
+        if(url==null || url.userInfo.isNotEmpty || url.host.isEmpty || url.hasFragment ||
+            url.pathSegments.isEmpty || url.pathSegments.last.isEmpty) continue;
+        final link=url.scheme=='http'?url.replace(scheme:'https'):url;
+        feeds.add((link,kind,_str(row['cdnType'])));
       }
     }
+    // Only offer independent original streams when the platform actually
+    // supplies both matching alternatives. Never invent a second hostname.
+    String stem(Uri uri)=>uri.pathSegments.last.split('.').first;
+    final names=feeds.map((r)=>stem(r.$1)).toSet();
+    final originals={for(final name in names) if(names.contains(name+'-imgplus')) name};
+    if(originals.isNotEmpty) tiers['source']='真原画';
+    if(level=='source' && originals.isEmpty) {
+      throw const Failure(Problem.unavailable,'本次响应中没有独立的真原画线路');
+    }
+    final chosen=level.isNotEmpty && tiers.containsKey(level)?level:
+        tiers.containsKey('0')?'0':tiers.keys.where((key)=>key!='source').firstOrNull??'';
+    final lines=<Uri,Line>{};
+    for(final (base,format,cdn) in feeds) {
+      final original=originals.contains(stem(base));
+      if(originals.isNotEmpty && (chosen=='source')!=original) continue;
+      final rate=chosen=='source'?'0':chosen.isEmpty?null:chosen;
+      final codes=<String?>[
+        if (format=='flv' && codec=='h265') '265',
+        if (codec=='h264' || codec=='h265' || format=='hls') '264' else null,
+      ];
+      for(final requested in codes) {
+        final uri=_requestFormat(base,rate,requested);
+        final named=uri.queryParameters['codec'];
+        lines.putIfAbsent(uri,()=>Line(uri,
+          headers:headers,quality:tiers[chosen]??'自动',label:format+' · '+cdn,
+          codec:format=='hls' || named=='264'?'avc':'',
+          requestedCodec:named=='265'?'h265':named=='264'?'h264':''));
+      }
+    }
+    if(lines.isEmpty) throw const Failure(Problem.unavailable,'虎牙暂未提供所选画质的播放地址');
     final uid = int.tryParse((owner['uid'] ?? live['uid']).toString());
     if (uid != null) {
       _presenters[room.id.value] = uid;
@@ -199,7 +255,7 @@ final class Huya implements StatusSource, AreaSource {
           ? null
           : DateTime.fromMillisecondsSinceEpoch(start * 1000),
     );
-    return StreamInfo(target, lines.values);
+    return StreamInfo(target,lines.values,levels:tiers,currentLevel:chosen);
   }
 
   @override

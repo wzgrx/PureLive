@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-final class Bilibili implements StatusSource, AreaSource, VariantSource {
+final class Bilibili implements StatusSource, AreaSource, VariantSource, PreferredPlayback {
   Bilibili(this.http);
   final Transport http;
   @override
@@ -174,7 +174,7 @@ final class Bilibili implements StatusSource, AreaSource, VariantSource {
             );
             if (uri == null ||
                 !['http', 'https'].contains(uri.scheme) ||
-                uri.host.isEmpty)
+                uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasFragment)
               continue;
             out[uri] = Line(
               uri,
@@ -191,7 +191,9 @@ final class Bilibili implements StatusSource, AreaSource, VariantSource {
   }
 
   @override
-  Future<StreamInfo> resolve(Room room) async {
+  Future<StreamInfo> resolve(Room room)=>resolveWith(room,'auto');
+  @override
+  Future<StreamInfo> resolveWith(Room room,String codec) async {
     final info = await data('/room/v1/Room/get_info', {
       'room_id': room.id.value,
     });
@@ -215,7 +217,7 @@ final class Bilibili implements StatusSource, AreaSource, VariantSource {
       started: DateTime.tryParse(text(info['live_time'])),
       status: info['live_status'] == 2 ? Broadcast.replay : Broadcast.live,
     );
-    return variant(target, level: '10000', route: '', codec: 'auto');
+    return variant(target, level: '10000', route: '', codec: codec);
   }
 
   @override
@@ -237,9 +239,13 @@ final class Bilibili implements StatusSource, AreaSource, VariantSource {
       options = [];
     }
     if (options.isEmpty) options = await _lines(number, '0', level, levels);
-    options.sort(
-      (a, b) => (a.codec == 'avc' ? 0 : 1).compareTo(b.codec == 'avc' ? 0 : 1),
-    );
+    final preference=switch(codec) {'h265'=>'hevc','av1'=>'av1',_=>'avc'};
+    int rank(Line item) {
+      final key=item.codec.toLowerCase();
+      if (key==preference || preference=='hevc' && key=='h265') return 0;
+      return key=='avc' || key=='h264'?1:2;
+    }
+    options=[for (int tier=0;tier<3;tier++) for(final option in options) if (rank(option)==tier) option];
     final actual = levels.entries
         .where((e) => e.value == options.firstOrNull?.quality)
         .firstOrNull

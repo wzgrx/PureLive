@@ -173,11 +173,12 @@ final class Line {
     this.audioOnly = false,
     this.lease,
     this.codec = '',
+    this.requestedCodec = '',
     this.label = '',
     Map<String, String> headers = const {},
   }) : headers = Map.unmodifiable(headers);
   final Uri uri;
-  final String quality, codec, label;
+  final String quality, codec, label,requestedCodec;
   final bool audioOnly;
   final MediaLease? lease;
   final Map<String, String> headers;
@@ -207,6 +208,10 @@ final class StreamInfo {
 }
 
 /// Fetch a newly authorized media URL only when the user requests a variant.
+abstract interface class PreferredPlayback implements Source {
+  Future<StreamInfo> resolveWith(Room room,String codec);
+}
+
 abstract interface class VariantSource {
   Future<StreamInfo> variant(
     Room room, {

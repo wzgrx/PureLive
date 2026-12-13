@@ -72,8 +72,8 @@ const videoCodecs = {
 };
 String normalizedCodec(String codec) {
   final v = codec.toLowerCase().replaceAll('.', '');
-  if (v.startsWith('avc') || v == '264') return 'h264';
-  if (v.startsWith('hev') || v.startsWith('hvc') || v == '265') return 'h265';
+  if (v.startsWith('avc') || v == '264' || v.startsWith('h264')) return 'h264';
+  if (v.startsWith('hev') || v.startsWith('hvc') || v.startsWith('h265') || v == '265') return 'h265';
   if (v.startsWith('av01')) return 'av1';
   if (v.startsWith('vp09')) return 'vp9';
   return v;
@@ -104,6 +104,7 @@ final class WatchSession {
   final _attempted = <int>{};
   int _request = 0;
   bool _usedSoftware = false;
+  bool _renewedLines=false;
   String? recovery;
   String get preferredCodec => normalizedCodec(
     store.preference('preferredVideoCodec')?.toString() ?? 'auto',
@@ -131,7 +132,10 @@ final class WatchSession {
     if (key=='auto') return chosen??0;
     final match=data.lines.indexWhere((v)=>(chosen==null || v.quality==data.lines[chosen].quality) &&
         normalizedCodec(v.codec)==key);
-    return match<0?chosen??0:match;
+    if (match>=0) return match;
+    final hinted=data.lines.indexWhere((v)=>v.codec.isEmpty && normalizedCodec(v.requestedCodec)==key &&
+        (chosen==null || v.quality==data.lines[chosen].quality));
+    return hinted<0?(chosen??0):hinted;
   }
 
   Future<String?> changeVariant({String? level, String? route}) async {
@@ -280,6 +284,12 @@ final class WatchSession {
         unawaited(_play(next));
         return;
       }
+      if (kind==Problem.transport && !_renewedLines && info!=null &&
+          const {'huya','douyu','bilibili','soop'}.contains(info!.room.id.source)) {
+        _renewedLines=true;
+        unawaited(_renew(info!,error));
+        return;
+      }
     }
     _endObservation(kind == Problem.offline ? 'offline' : 'failed');
     ++_epoch;
@@ -290,6 +300,40 @@ final class WatchSession {
     unawaited(_release());
     _hold(null);
     _set(Stage.failed);
+  }
+
+  Future<void> _renew(StreamInfo prior,Object problem) async {
+    final turn=++_epoch;
+    ++_request;
+    recovery='正在重新获取当前画质的播放地址';
+    final released=_release();
+    _set(Stage.resolving);
+    try {
+      final site=catalog.lookup(prior.room.id.source,Capability.playback);
+      if(site is! VariantSource) throw problem;
+      final fresh=await (site as VariantSource).variant(prior.room,level:prior.currentLevel,
+          route:prior.currentRoute,codec:preferredCodec).timeout(const Duration(seconds:9));
+      if (!_owns(turn)) return;
+      if (fresh.room.id!=prior.room.id || prior.currentLevel.isNotEmpty && fresh.currentLevel!=prior.currentLevel) {
+        throw const Failure(Problem.unavailable,'所选画质已变化，请重新选择画质');
+      }
+      final expired={for (final i in _attempted) prior.lines[i].uri};
+      final preferred=_initial(fresh);
+      final next=expired.contains(fresh.lines[preferred].uri)?
+          fresh.lines.indexWhere((line)=>!expired.contains(line.uri)):preferred;
+      if (next<0) throw problem;
+      await released;
+      if (!_owns(turn)) return;
+      info=fresh;
+      room=fresh.room;
+      _attempted.clear();
+      for (final e in fresh.lines.indexed) {
+        if (expired.contains(e.$2.uri)) _attempted.add(e.$1);
+      }
+      await _play(next);
+    } catch(e) {
+      if (_owns(turn)) _fail(turn,e);
+    }
   }
 
   int? _alternative(List<Line> lines) {
@@ -335,9 +379,8 @@ final class WatchSession {
     try {
       final s = catalog.lookup(target.id.source, Capability.playback);
       final network=target.link?.scheme=='file'?Future.value(DataPath.other):catalog.network();
-      var result = await s
-          .resolve(target)
-          .timeout(const Duration(seconds: 20));
+      var result = await (s is PreferredPlayback ? s.resolveWith(target,preferredCodec) : s.resolve(target))
+          .timeout(const Duration(seconds:20));
       if (!_owns(token)) return;
       final dataPath=await network;
       if (!_owns(token)) return;
@@ -369,6 +412,7 @@ final class WatchSession {
     recovery = null;
     _attempted.clear();
     _usedSoftware = false;
+    _renewedLines=false;
     return _play(index);
   }
 

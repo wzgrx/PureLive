@@ -978,7 +978,11 @@ class _Playing extends State<_RoomScreen> {
         if (variants.isEmpty) {
           for (var i = 0; i < info.lines.length; i++) {
             if (quality) {
-              local.putIfAbsent(info.lines[i].quality, () => i);
+              final line=info.lines[i];
+              final priority=session.preferredCodec;
+              final old=local[line.quality];
+              if(old==null || normalizedCodec(line.codec)==priority &&
+                  normalizedCodec(info.lines[old].codec)!=priority) local[line.quality]=i;
             } else {
               local['线路 ' + (i + 1).toString()] = i;
             }
@@ -1017,6 +1021,8 @@ class _Playing extends State<_RoomScreen> {
                         : [
                             item.label,
                             codec,
+                            if (codec.isEmpty && item.requestedCodec.isNotEmpty)
+                              '请求 '+(videoCodecs[item.requestedCodec]??item.requestedCodec),
                           ].where((v) => v.isNotEmpty).join(' · ');
                     return ListTile(
                       autofocus:

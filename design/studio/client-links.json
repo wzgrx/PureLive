@@ -1935,5 +1935,40 @@
         "Future<void> _mouseBack("
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.prefer_resolution_cellular",
+      "route.LivePlay",
+      "ui.room.bottom"
+    ],
+    "note": "首选编码参与进房取流，区分请求与返回，按完整 URI 去重。更换线路前检查房间及档位；仅真有独立对应源时开放手动选项。待实播及站点兼容性验收。",
+    "links": [
+      [
+        "首次选择和恢复",
+        "packages/application/lib/astra_application.dart",
+        "Future<void> _renew("
+      ],
+      [
+        "斗鱼线路",
+        "packages/providers/lib/douyu.dart",
+        "final addresses=<Uri>"
+      ],
+      [
+        "虎牙档位",
+        "packages/providers/lib/huya.dart",
+        "Map<String,String> _tiers("
+      ],
+      [
+        "抖音场次",
+        "packages/providers/lib/guest.dart",
+        "_roomPayloads(String html)"
+      ],
+      [
+        "哔哩哔哩编码",
+        "packages/providers/lib/bilibili.dart",
+        "final preference=switch(codec)"
+      ]
+    ]
   }
 ]
