@@ -20,7 +20,10 @@ final class _RoomDock extends NavigatorObserver {
   void didChangeTop(Route<dynamic> topRoute,Route<dynamic>? previousTopRoute) {
     _top=topRoute;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_disposed && _top==topRoute) blocked.value=topRoute is PopupRoute;
+      if (!_disposed && _top==topRoute) {
+        blocked.value=topRoute is PopupRoute;
+        if(!blocked.value && client.mounted) client._inbox.ready();
+      }
     });
   }
 
@@ -47,6 +50,7 @@ final class _RoomDock extends NavigatorObserver {
       if (_disposed || !from.mounted || !route.isCurrent || from.leaving || !available ||
           !identical(client.playback.currentState,from)) {
         _moving=false;
+        if(!_disposed && client.mounted) client._inbox.ready();
         return;
       }
       from._prepareDock();
@@ -59,6 +63,7 @@ final class _RoomDock extends NavigatorObserver {
       navigator!.removeRoute(route);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _moving=false;
+        if(!_disposed && client.mounted) client._inbox.ready();
         if (!_disposed && active && client.mounted) client._dockChanged();
       });
     });
@@ -86,6 +91,7 @@ final class _RoomDock extends NavigatorObserver {
       if (different) unawaited(current.switchTo(target));
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _moving=false;
+        if(!_disposed && client.mounted) client._inbox.ready();
         if (!_disposed && current.mounted && route.isCurrent) {
           current._cinemaFocus.requestFocus();
           current._reveal();
@@ -96,6 +102,7 @@ final class _RoomDock extends NavigatorObserver {
     } finally {
       if (!_disposed) {
         _moving=false;
+        if(!_disposed && client.mounted) client._inbox.ready();
         client.pushing=false;
         if (!active) _release();
         if (client.mounted) client._dockChanged();
@@ -113,6 +120,7 @@ final class _RoomDock extends NavigatorObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_disposed) return;
       _moving=false;
+      if(client.mounted) client._inbox.ready();
       _release();
       if (client.mounted) client._dockChanged();
     });

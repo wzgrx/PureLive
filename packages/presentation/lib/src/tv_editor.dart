@@ -50,7 +50,12 @@ class _TvEditor {
       } on PlatformException {
         // Fall through when the activity is being recreated.
       } finally {
-        if(_active==ticket) { _active=null; _shared=false; revision++; }
+        if(_active==ticket) {
+          _active=null;
+          _shared=false;
+          revision++;
+          _ShareInbox.wake(s);
+        }
       }
     }
     if(!context.mounted) return null;

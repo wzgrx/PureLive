@@ -49,6 +49,7 @@ part 'src/popular_videos.dart';
 part 'src/room_details.dart';
 part 'src/related_rooms.dart';
 part 'src/room_sharing.dart';
+part 'src/share_inbox.dart';
 part 'src/stored_rooms.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
@@ -432,93 +433,9 @@ class _ClientState extends State<PureClient> {
   bool occupied = false;
   final playback = GlobalKey<_Playing>();
   late final _dock=_RoomDock(this);
+  late final _inbox=_ShareInbox(this);
   Future<void> checkInput({String? incoming}) async {
-    final fromClipboard = incoming == null;
-    if (!mounted ||
-        occupied ||
-        navigator.currentState == null ||
-        (fromClipboard && navigator.currentState!.canPop()))
-      return;
-    if (_TvEditor.of(s).active) return;
-    if (fromClipboard && store.preference('detectClipboardRooms') != true)
-      return;
-    occupied = true;
-    try {
-      final text =
-          incoming ?? (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-      if (text == null ||
-          text.trim().isEmpty ||
-          text.length > 16384 ||
-          !mounted)
-        return;
-      if (fromClipboard) {
-        if (_writtenShares.contains(text.trim()) || lastClipboard == text.hashCode) return;
-        lastClipboard = text.hashCode;
-      }
-      final ctx = navigator.currentState?.overlay?.context;
-      if (ctx == null || !ctx.mounted) return;
-      final choices=_roomInputs(s,text);
-      if(choices.isEmpty) {
-        if (!fromClipboard) notice(ctx, '分享内容中未找到支持的直播间');
-        return;
-      }
-      final selected=choices.length==1?choices.first:await _selectInput(ctx,s,choices);
-      if(!mounted || !ctx.mounted || selected==null ||
-          fromClipboard && navigator.currentState?.canPop()!=false) return;
-      final identified=s.catalog.identify(selected);
-      final short=identified==null;
-      if(identified!=null && RoomShare.decode(selected)!=null) {
-        if(!await _confirmCode(ctx,s,identified) || !mounted) return;
-      } else if ((fromClipboard && choices.length==1) || identified?.id.source == 'direct' || short) {
-        final label =
-            s.catalog.all
-                .where((v) => v.id == identified?.id.source)
-                .firstOrNull
-                ?.title ??
-            '直播';
-        final ok = await showDialog<bool>(
-          context: ctx,
-          builder: (c) => AlertDialog(
-            title: Text(fromClipboard ? '发现剪贴板中的链接' : '打开分享内容'),
-            content: Text(short ? '解析直播短链接并查看房间？' : '打开' + label + '链接？'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(c),
-                child: const Text('忽略'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(c, true),
-                child: const AstraText('打开'),
-              ),
-            ],
-          ),
-        );
-        if (!mounted || ok != true) return;
-      }
-      final room = identified ?? await s.catalog.locate(selected);
-      if (!mounted || fromClipboard && navigator.currentState!.canPop()) return;
-      if (room != null) {
-        final playing = playback.currentState;
-        if (_dock.ready) {
-          unawaited(open(room));
-        } else if (playing != null) {
-          if (ModalRoute.of(playing.context)?.isCurrent == true)
-            await playing.switchTo(room);
-          else if (ctx.mounted)
-            notice(ctx, '请关闭当前弹窗后再分享');
-        } else {
-          unawaited(open(room));
-        }
-      } else if (ctx.mounted) {
-        notice(ctx, '短链接没有指向可识别的直播间');
-      }
-    } catch (_) {
-      final ctx = navigator.currentState?.overlay?.context;
-      if (!fromClipboard && ctx != null && ctx.mounted)
-        notice(ctx, '打开分享失败，请尝试直接粘贴完整链接');
-    } finally {
-      occupied = false;
-    }
+    _inbox.accept(incoming);
   }
 
   bool _available() {
@@ -637,6 +554,7 @@ class _ClientState extends State<PureClient> {
   }
 
   void _foreground() {
+    if(s.recorder.owner) _inbox.resumed();
     _displayRates.foreground(true);
     if (s.recorder.owner) _exitTimer.configure();
     _scheduleCovers();
@@ -653,6 +571,7 @@ class _ClientState extends State<PureClient> {
   }
 
   void _suspend() {
+    _inbox.suspend();
     s.discardStandby();
     _displayRates.foreground(false);
     _coversTimer?.cancel();
@@ -736,7 +655,7 @@ class _ClientState extends State<PureClient> {
       await _handoff(s).present(navigator.currentState!,_playerRoute(screen));
     } finally {
       pushing = false;
-      if (mounted) setState(() {});
+      if (mounted) { _inbox.ready(); setState(() {}); }
     }
   }
 
@@ -966,6 +885,7 @@ class _ClientState extends State<PureClient> {
     _shelfFocus.dispose();
     _tvBody.dispose();
     _updateTimer?.cancel();
+    _inbox.dispose();
     lifecycle.dispose();
     _return?.cancel();
     shared?.cancel();

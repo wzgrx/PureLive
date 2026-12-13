@@ -5,7 +5,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>在你打开设备同步时查找附近的 PureLive 客户端，并传输选中的资料。</string>
 	<key>NSCameraUsageDescription</key>
-	<string>仅在扫码连接设备时使用相机识别配对二维码。</string>
+	<string>扫描直播间或设备配对二维码时使用相机。</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleExecutable</key>

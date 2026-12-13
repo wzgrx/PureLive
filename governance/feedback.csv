@@ -16,7 +16,7 @@
 15,https://github.com/wzgrx/PureLive/issues/15,closed,[平台] 斗鱼登录后所有直播间提示接口变化，退出登录恢复,认证与站点身份,18,0,0,0,2026-10-24T16:39:29Z,播放授权和选线共用设备标识，续期失败保留原记录；真实账号和到期窗口待核对
 16,https://github.com/wzgrx/PureLive/issues/16,closed,[需求] 增加SC（醒目留言）列表历史,醒目留言,4,0,0,0,2026-10-27T03:55:38Z,醒目留言和已读状态限当前房间，按全部、当前和未读筛选，退出清空，待验
 17,https://github.com/wzgrx/PureLive/issues/17,closed,[需求] 使用当中的优化建议,TV 焦点与返回,2,0,0,0,2026-10-24T00:07:21Z,FollowingViewState 记忆筛选焦点，首行按上回原筛选；待遥控器复核
-18,https://github.com/wzgrx/PureLive/issues/18,closed,[需求] 平台链接无法跳转,分享与搜索,4,1,0,0,2026-10-31T06:36:07Z,裸域名已接入共享解析，Android 模拟器分享裸 CC 链接进房
+18,https://github.com/wzgrx/PureLive/issues/18,closed,[需求] 平台链接无法跳转,分享与搜索,4,1,0,0,2026-10-31T06:36:07Z,裸域名共用解析。此前 Android 模拟器曾由分享的 CC 裸地址进房。新增 share_inbox.dart 接收队列与 iOS 共享容器，冷启、回前台及小窗待复验。
 19,https://github.com/wzgrx/PureLive/issues/19,closed,[问题] 关闭开播自动录逻辑问题？,录制,2,0,0,0,2026-10-22T22:52:46Z,recorder.dart 取消监控清理等待请求，保留任务、画质、弹幕选项和进行中的写盘。待检查临界时间与重启
 20,https://github.com/wzgrx/PureLive/pull/20,合入,[Y01.19] 发布 5.4.8：会话历史、TV 操作、链接和录制修复,综合改动,0,0,0,0,2026-10-22T23:26:45Z,对照 479f2c62d，#19 监控与删除分开，#16 会话留言、#17 TV 焦点、#18 链接识别按原编号留验，未继承旧版结果
 21,https://github.com/wzgrx/PureLive/issues/21,closed,[需求] 能不能给多画面的沉浸和全屏模式加个一键静音，或者静音快捷键？,多画面,2,0,0,0,2026-10-23T16:07:26Z,M 快捷键和全部静音，Linux 两路静音图标切换

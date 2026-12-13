@@ -6236,5 +6236,33 @@
         "Future<void> _manageSelection("
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.system.ios-share"
+    ],
+    "note": "apps/client/ios/Share/ShareViewController.swift 确认发送，SharedRoomInbox.swift 暂存十分钟，Runner/AppDelegate.swift 连接主应用确认界面。未开通共享组时可手动复制。扩展签名和真机待验。",
+    "links": [
+      [
+        "分享接收",
+        "packages/presentation/lib/src/share_inbox.dart",
+        "class _ShareInbox {"
+      ],
+      [
+        "前台确认",
+        "packages/presentation/lib/src/share_inbox.dart",
+        "Future<bool> _confirmIncoming("
+      ],
+      [
+        "链接跳转",
+        "packages/presentation/lib/src/share_inbox.dart",
+        "Future<bool> _offerInput("
+      ],
+      [
+        "小窗恢复",
+        "packages/presentation/lib/src/docked_room.dart",
+        "void didChangeTop("
+      ]
+    ]
   }
 ]

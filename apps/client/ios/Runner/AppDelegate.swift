@@ -30,6 +30,37 @@ import MediaPlayer
       let channel = FlutterMethodChannel(name: "astra/window", binaryMessenger: registrar.messenger())
       playbackControls = ListeningControls(channel: channel)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraRoomInbox") {
+      let worker = DispatchQueue(label: "astra.room-share")
+      FlutterMethodChannel(name: "astra/intake", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler { call, result in
+          let method = call.method
+          let id = call.arguments as? String
+          guard method == "peek" || method == "acknowledge" else {
+            result(FlutterMethodNotImplemented)
+            return
+          }
+          worker.async {
+            do {
+              if method == "peek" {
+                let record = try SharedRoomInbox.next()
+                let item = record.map {
+                  ["id": $0.id.uuidString, "text": $0.text,
+                   "created": String(Int64($0.created.timeIntervalSince1970 * 1000))]
+                }
+                DispatchQueue.main.async { result(item) }
+              } else {
+                try SharedRoomInbox.acknowledge(id ?? "")
+                DispatchQueue.main.async { result(true) }
+              }
+            } catch {
+              DispatchQueue.main.async {
+                result(FlutterError(code: "room_inbox", message: "Share not available", details: nil))
+              }
+            }
+          }
+        }
+    }
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraRoomSharing") {
       FlutterMethodChannel(name: "astra/host", binaryMessenger: registrar.messenger())

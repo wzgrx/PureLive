@@ -534,6 +534,11 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       }
     }
   }
+  void _unlockPlayer() {
+    setState(()=>locked=false);
+    _ShareInbox.wake(widget.s);
+  }
+
   void _windowChanged(WindowMode mode) {
     if (!mounted) return;
     if (mode==WindowMode.minimized || mode==WindowMode.restored) {
@@ -547,6 +552,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     });
     _countTime();
     if (mode==WindowMode.floating) _input.reset(brightness:true);
+    if(!floating) _ShareInbox.wake(widget.s);
     if (mode==WindowMode.dismissed && widget.s.library.preference('pipPause')==true) {
       _policyOwner=null;
       if (session.stage==Stage.playing) unawaited(session.toggle());
@@ -1018,7 +1024,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     if (leaving) return;
     if (_inApp) { widget.dock!.close();return; }
     if (locked) {
-      setState(() => locked = false);
+      _unlockPlayer();
       _armHide();
       return;
     }
@@ -1888,7 +1894,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                 tooltip: ClientWords.of(context,'解锁'),
                 icon: const Icon(Icons.lock),
                 onPressed: () {
-                  setState(() => locked = false);
+                  _unlockPlayer();
                   _armHide();
                 },
               ),

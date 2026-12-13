@@ -1,0 +1,6 @@
+// These settings are shared by Runner and its embedded Share extension.
+// For provisioning profiles without App Groups, override ASTRA_SHARE_ENTITLEMENTS
+// with an empty value for both targets. Manual copy remains available.
+ASTRA_APP_ID = com.mystyle.purelive.astra
+ASTRA_SHARE_GROUP = group.$(ASTRA_APP_ID)
+ASTRA_SHARE_ENTITLEMENTS = Share/RoomShare.entitlements
