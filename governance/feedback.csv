@@ -259,7 +259,7 @@
 259,https://github.com/wzgrx/PureLive/issues/259,closed,[需求] soop 增加弹幕emoji解析,弹幕表现,1,0,0,0,2026-11-30T20:26:09Z,SOOP 主播表情已接入，通用表情接口格式仍待核实
 260,https://github.com/wzgrx/PureLive/issues/260,closed,[需求] SOOP 增加批量更新功能,批量状态,2,0,0,0,2026-12-02T19:18:40Z,SOOP 登录后每轮单个官方关注快照，只写入有效、匹配且无冲突条目；缺失按房间查询，切账号取消。待真实登录
 261,https://github.com/wzgrx/PureLive/issues/261,closed,[需求] twitch 增加 弹幕emoji 解析,弹幕表现,1,0,0,0,2026-11-30T20:24:05Z,聊天列表与画面共用 Twitch 官方表情位置，待验证
-262,https://github.com/wzgrx/PureLive/issues/262,closed,[需求] soop 设置 请求头 Accept-Language ，优先使用 TITLE_TRANSLATE 作为标题,直播平台,2,0,0,0,2026-12-02T19:18:45Z,SOOP 请求使用已选区域语言，标题优先平台提供的译文。语言设置界面待补，未联网验证
+262,https://github.com/wzgrx/PureLive/issues/262,closed,[需求] soop 设置 请求头 Accept-Language ，优先使用 TITLE_TRANSLATE 作为标题,直播平台,2,0,0,0,2026-12-02T19:18:45Z,手机、桌面、电视共用语言选择与系统跟随，SOOP 请求读取同一偏好，优先平台译名，切换后丢弃旧响应。待站点和布局验收
 263,https://github.com/wzgrx/PureLive/pull/263,合入,"[V02.93][Y01.49] Fix playback, recording and chat stability for 5.7.2",综合改动,0,0,0,0,2026-11-26T09:06:43Z,按 #177、#221、#224、#235、#237–242、#246、#253、#255、#257 分项对照。三站直播接入 live_prefetch.dart，保留 #254 同场样本、实播缓冲和平台验收缺口
 264,https://github.com/wzgrx/PureLive/pull/264,合入,[Y01.49] Sync 5.7.2 stable feeds and verified delivery records,版本发布与文档,0,0,0,0,2026-11-26T09:06:44Z,历史资料
 265,https://github.com/wzgrx/PureLive/issues/265,closed,[需求] 优先视频编码可以自主选择，不是只能h.264编码优先,编码与线路,1,0,0,0,2026-11-30T20:26:04Z,可选择偏好，按实际可选线路匹配，非全部来源均提供编码
@@ -288,7 +288,7 @@
 288,https://github.com/wzgrx/PureLive/pull/288,合入,[V02.95] Bilibili: 蓝光及以上走 play-gateway，并标记免登录档位,编码与线路,1,0,1,2,2026-12-02T07:55:47Z,Bilibili 按实际 qn 记录、保留原始地址；微博公开清单 CODECS 区分音视频。历史 PR 的其他非官方线路未接，待回归已公开档位
 289,https://github.com/wzgrx/PureLive/pull/289,合入,feat(danmaku): 飞行弹幕播放动图表情,弹幕表现,1,0,1,1,2026-12-02T07:55:49Z,列表和飞行层共用限量动图帧，资源失效尝试网络后保留文字，待集中验证
 290,https://github.com/wzgrx/PureLive/pull/290,合入,"[Y01.51] Sync 5.7.4 feeds, README and delivery evidence",版本发布与文档,0,0,0,0,2026-11-30T21:05:19Z,历史资料
-291,https://github.com/wzgrx/PureLive/pull/291,合入,feat(soop): 接入选定语言并优先使用翻译标题,直播平台,0,0,0,0,2026-12-02T07:55:51Z,SOOP 列表、状态和播放器标题偏好已接入，待补语言界面和实际站点核验
+291,https://github.com/wzgrx/PureLive/pull/291,合入,feat(soop): 接入选定语言并优先使用翻译标题,直播平台,0,0,0,0,2026-12-02T07:55:51Z,SOOP 列表、关注、搜索和播放共用界面语言，保留原名回退，去除重复语言权重。旧请求与站点回退待验
 292,https://github.com/wzgrx/PureLive/pull/292,合入,feat(douyu): 封面改用 webp 并统一头像中号尺寸,直播平台,0,0,0,0,2026-12-02T07:55:48Z,Douyu._picture 将斗鱼自有 CDN 的指定后缀转换为 WebP 与中号头像，相对头像补全，未知查询与外站不改写。实际 CDN 命中待验
 293,https://github.com/wzgrx/PureLive/issues/293,closed,[需求] 请考虑，在各端软件，同步新增“刷新到立刻打开直播间”功能,定时与换台,8,2,0,0,2026-12-11T06:39:31Z,关注状态确认在播与去重，批量选择及导入暂停。旧标签规则展开为备份时的成员，动态跟随待补
 294,https://github.com/wzgrx/PureLive/issues/294,closed,醒目留言历史按钮,醒目留言,2,0,0,0,2026-12-02T19:19:38Z,虎牙 2001314 面板事件已解析，缺失面板时的补查和实测待补

@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 import 'dart:math' as math;
 part 'wall_plan.dart';
@@ -271,7 +272,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                   (catalogue[v.slots[i]]?.host ?? '直播间'),
             ),
           ),
-      const PopupMenuItem(value: -1, child: Text('全部静音')),
+      const PopupMenuItem(value: -1, child: AstraText('全部静音')),
     ],
   );
   Widget get actions => PopupMenuButton<int>(
@@ -683,7 +684,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
       return Column(children:[
         Offstage(offstage:compact,child:Row(children:[
           button(Icons.arrow_back,'返回',widget.onBack),
-          const Expanded(child:Text('多画面',maxLines:1,overflow:TextOverflow.ellipsis)),
+          const Expanded(child:AstraText('多画面',maxLines:1,overflow:TextOverflow.ellipsis)),
           if (widget.onProjection != null) projection,
           if(c.maxWidth>=320 && widget.record!=null) widget.record!,
           button(Icons.more_vert,'多画面设置',widget.onSettings),

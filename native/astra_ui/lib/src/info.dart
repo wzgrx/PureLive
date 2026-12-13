@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum ProductCommand { copyBuild, check, history, project, licenses, notice }
@@ -108,7 +109,7 @@ class ProductInfoPanel extends StatelessWidget {
               icon: const Icon(Icons.arrow_back),
             ),
             const Expanded(
-              child: Text(
+              child: AstraText(
                 '关于',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               ),
@@ -419,7 +420,7 @@ class _ReleaseIndexPanelState extends State<ReleaseIndexPanel> {
               icon: const Icon(Icons.arrow_back),
             ),
             const Expanded(
-              child: Text(
+              child: AstraText(
                 '版本历史',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
@@ -436,7 +437,7 @@ class _ReleaseIndexPanelState extends State<ReleaseIndexPanel> {
           Row(
             children: [
               const Expanded(child: Text('刷新失败，已保留本地记录。')),
-              TextButton(onPressed: widget.onRefresh, child: const Text('重试')),
+              TextButton(onPressed: widget.onRefresh, child: const AstraText('重试')),
             ],
           ),
         Expanded(
@@ -552,7 +553,7 @@ class _ReleaseIndexPanelState extends State<ReleaseIndexPanel> {
                                   if (query.isNotEmpty)
                                     TextButton(
                                       onPressed: clear,
-                                      child: const Text('清除搜索'),
+                                      child: const AstraText('清除搜索'),
                                     ),
                                 ],
                               ),

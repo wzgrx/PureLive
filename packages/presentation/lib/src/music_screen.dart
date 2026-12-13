@@ -107,7 +107,7 @@ class _MusicStrip extends StatelessWidget {
               Expanded(child:Text(player.error??title,maxLines:1,overflow:TextOverflow.ellipsis,
                 style:const TextStyle(color:_tvInk,fontSize:16,fontWeight:FontWeight.w600))),
             ])))),
-          if (box.maxWidth>510) TextButton(onPressed:open,child:const Text('打开播放器')),
+          if (box.maxWidth>510) TextButton(onPressed:open,child:const AstraText('打开播放器')),
           IconButton(tooltip:player.playing?'暂停':'播放',onPressed:player.toggle,
             icon:Icon(player.playing?Icons.pause_rounded:Icons.play_arrow_rounded,color:_tvInk)),
           if (box.maxWidth>208) IconButton(tooltip:'下一首',onPressed:()=>player.step(),
@@ -374,7 +374,7 @@ class _MusicScreenState extends State<_MusicScreen> {
               icon:const Icon(Icons.keyboard_arrow_down_rounded,color:_tvInk)),
             Expanded(child:Text(status,maxLines:1,overflow:TextOverflow.ellipsis,
               style:TextStyle(color:player.error!=null?const Color(0xffffbdab):_tvSoft))),
-            if (box.maxWidth>350) const Text('正在播放',style:TextStyle(color:_tvSoft)),
+            if (box.maxWidth>350) const AstraText('正在播放',style:TextStyle(color:_tvSoft)),
           ]),
           Expanded(child:portrait?
             Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[

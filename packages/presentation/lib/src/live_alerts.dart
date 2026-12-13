@@ -71,8 +71,8 @@ class _AlertsPageState extends State<_AlertsPage> {
             );
           })),
         actions:[
-          TextButton(onPressed:()=>change(chosen.clear),child:const Text('清空')),
-          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('取消')),
+          TextButton(onPressed:()=>change(chosen.clear),child:const AstraText('清空')),
+          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
           FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text('保存（'+chosen.length.toString()+'）')),
         ],
       )));
@@ -83,7 +83,7 @@ class _AlertsPageState extends State<_AlertsPage> {
   Widget build(BuildContext context) {
     final enabled=store.preference('liveAlertEnabled')==true;
     final selection=alertSelection(store);
-    return Scaffold(appBar:AppBar(title:const Text('开播提醒')),body:SafeArea(child:ListView(children:[
+    return Scaffold(appBar:AppBar(title:const AstraText('开播提醒')),body:SafeArea(child:ListView(children:[
       if (busy) const LinearProgressIndicator(),
       SwitchListTile(autofocus:true,title:const Text('关注主播开播时通知我'),
         subtitle:Text(granted?'自动刷新时检查，首次只记录状态':'需允许系统通知'),

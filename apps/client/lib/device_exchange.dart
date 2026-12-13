@@ -94,7 +94,7 @@ class _SyncPageState extends State<_SyncPage> {
             })),
       ])),
       actions:[
-        TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('取消')),
+        TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
         FilledButton(onPressed:enabled.isEmpty ? null : () => Navigator.pop(ctx,data.select(enabled)),
           child:Text(incoming ? '查看导入预览' : '允许发送')),
       ],
@@ -149,7 +149,7 @@ class _SyncPageState extends State<_SyncPage> {
         else const Text('旧电视使用独立协议，不使用配对码。将发送关注、分区、历史和弹幕设置，可能替换电视端原有资料。'),
       ]),
       actions:[
-        TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('取消')),
+        TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
         if (!legacy) TextButton(onPressed:() => Navigator.pop(ctx,(address:address,pin:pin,fetch:true)),
           child:const Text('从对方接收')),
         FilledButton(onPressed:() => Navigator.pop(ctx,(address:address,pin:pin,fetch:false)),
@@ -228,7 +228,7 @@ class _SyncPageState extends State<_SyncPage> {
               onTap:working ? null : () => _connect(address:peer.origin.authority)),
           if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS)
             ListTile(leading:const Icon(Icons.qr_code_scanner),title:const Text('扫码连接'),onTap:working ? null : _scan),
-          ListTile(leading:const Icon(Icons.keyboard_outlined),title:const Text('手动输入地址'),
+          ListTile(leading:const Icon(Icons.keyboard_outlined),title:const AstraText('手动输入地址'),
             onTap:working ? null : () => _connect()),
           ListTile(leading:const Icon(Icons.tv),title:const Text('发送到旧版电视'),
             subtitle:const Text('仅用于接收旧版整包设置的独立电视客户端'),

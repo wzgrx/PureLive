@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'following.dart';
@@ -120,7 +121,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c, false),
-              child: const Text('取消'),
+              child: const AstraText('取消'),
             ),
             TextButton(
               onPressed: () => Navigator.pop(c, true),
@@ -224,13 +225,13 @@ class _HistorySurfaceState extends State<HistorySurface> {
               ),
             TextButton(
               onPressed: () => setState(() => picked = <String>{}),
-              child: const Text('批量关注'),
+              child: const AstraText('批量关注'),
             ),
           ] else ...[
             Text('已选 ${picked!.length} 个'),
             TextButton(
               onPressed: () => setState(() => picked = null),
-              child: const Text('取消'),
+              child: const AstraText('取消'),
             ),
             TextButton(
               onPressed: picked!.isEmpty
@@ -258,7 +259,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
                     : WrapCrossAlignment.start,
                 spacing: compact ? 12 : 0,
                 children: [
-                  const Text(
+                  const AstraText(
                     '观看记录',
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
                   ),

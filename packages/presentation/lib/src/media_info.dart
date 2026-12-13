@@ -164,7 +164,7 @@ class _MediaInfoState extends State<_MediaInfo> with WidgetsBindingObserver {
               label:Text(_copied?'已复制':'复制播放信息'))));
       return Column(children:[
         Padding(padding:const EdgeInsets.only(left:18,right:6,top:6),child:Row(children:[
-          Expanded(child:Text('播放信息',style:Theme.of(context).textTheme.titleLarge,maxLines:1,
+          Expanded(child:AstraText('播放信息',style:Theme.of(context).textTheme.titleLarge,maxLines:1,
             overflow:TextOverflow.ellipsis)),
           IconButton(autofocus:true,onPressed:()=>Navigator.pop(context),
               tooltip:'关闭播放信息',icon:const Icon(Icons.close))])),

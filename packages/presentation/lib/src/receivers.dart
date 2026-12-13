@@ -86,8 +86,8 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
       content:Text('接收器 ' + device.address + ' 将直接读取当前媒体链接。链接可能包含临时参数，请仅选择可信设备。' +
         (line.headers.isEmpty ? '' : '\n该线路另有请求头，接收器可能无法直接播放。')),
       actions:[
-        TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('取消')),
-        FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const Text('投屏')),
+        TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
+        FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const AstraText('投屏')),
       ],
     ));
     if (!mounted || approved != true) return;
@@ -99,7 +99,7 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
         title:const Text('接收器正在使用'),content:const Text('停止接收器当前的播放并切换到这个直播间？'),
         actions:[
           TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('保留当前播放')),
-          FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const Text('替换')),
+          FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const AstraText('替换')),
         ],
       ));
       if (!mounted || yes != true) return;
@@ -130,7 +130,7 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
     final qualities = lines.map((e) => e.quality).toSet();
     return SafeArea(child:ListView(shrinkWrap:true,padding:const EdgeInsets.fromLTRB(18,8,18,22),children:[
       Row(children:[
-        Expanded(child:Text('DLNA 投屏',style:Theme.of(context).textTheme.titleLarge)),
+        Expanded(child:AstraText('DLNA 投屏',style:Theme.of(context).textTheme.titleLarge)),
         IconButton(tooltip:'关闭',onPressed:() => Navigator.pop(context),icon:const Icon(Icons.close)),
       ]),
       const Text('选择同一局域网中的接收器。切换投屏线路不影响本机。'),

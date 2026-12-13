@@ -36,7 +36,7 @@ class _AccountListState extends State<_AccountList> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Scaffold(appBar:AppBar(title:const Text('平台账号')),body:SafeArea(child:Center(
+    return Scaffold(appBar:AppBar(title:const AstraText('平台账号')),body:SafeArea(child:Center(
       child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:720),child:ListView(
         padding:const EdgeInsets.fromLTRB(16,8,16,28),children:[
           Card(color:colors.secondaryContainer,child:ListTile(
@@ -119,8 +119,8 @@ class _AccountEditorState extends State<_AccountEditor> {
         decoration:const InputDecoration(labelText:'本机备注',helperText:'仅用于区分账号，留空可清除',helperMaxLines:2),
         onChanged:(v)=>value=v,onFieldSubmitted:(v)=>Navigator.pop(ctx,v)),
       actions:[
-        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,value),child:const Text('保存')),
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,value),child:const AstraText('保存')),
       ]));
     if (!mounted || saved==null || saved.trim()==profile.note) return;
     await _run(() async {
@@ -138,7 +138,7 @@ class _AccountEditorState extends State<_AccountEditor> {
           (profile.uidFor(id)==null?'':' · UID '+profile.id) +
           '”在这台设备上的登录资料。其他账号、关注和观看记录会保留。'),
       actions:[
-        TextButton(onPressed:() => Navigator.pop(ctx,false),child:const Text('取消')),
+        TextButton(onPressed:() => Navigator.pop(ctx,false),child:const AstraText('取消')),
         FilledButton(style:FilledButton.styleFrom(backgroundColor:Theme.of(ctx).colorScheme.error),
           onPressed:() => Navigator.pop(ctx,true),child:Text(task)),
       ]));
@@ -178,7 +178,7 @@ class _AccountEditorState extends State<_AccountEditor> {
           if (result.hasError) {
             return Center(child:ListTile(title:const Text('暂时读不到本机登录资料'),
               subtitle:const Text('已有记录仍在。请检查设备的密钥服务后重试。'),
-              trailing:IconButton(tooltip:'重新读取',icon:const Icon(Icons.refresh),
+              trailing:IconButton(tooltip:ClientWords.of(context,'重新读取'),icon:const Icon(Icons.refresh),
                 onPressed:() => setState(() { book.retry(id); snapshot = book.list(id); }))));
           }
           final data = result.connectionState==ConnectionState.done?result.data:null;
@@ -204,7 +204,7 @@ class _AccountEditorState extends State<_AccountEditor> {
                       TextButton(onPressed:() => _run(() async {
                         await book.select(id,p.id);
                         return '已切换，新请求会使用这个账号';
-                      }),child:const Text('切换'))
+                      }),child:const AstraText('切换'))
                     else ...[
                       TextButton(onPressed:() => _run(() async => _result(await book.check(id))),
                         child:Text(online ? '检查登录状态' : '查看验证状态')),
@@ -213,7 +213,7 @@ class _AccountEditorState extends State<_AccountEditor> {
                       if (p.renewable) TextButton(onPressed:() => _run(() async {
                         await book.renew();
                         return '斗鱼登录资料已更新';
-                      }),child:const Text('立即续期')),
+                      }),child:const AstraText('立即续期')),
                     ],
                     TextButton(onPressed:() => _forget(p,p.id == data.selected),
                       child:Text(p.id == data.selected ? '退出登录' : '移除',style:TextStyle(color:tone.error))),
@@ -248,7 +248,7 @@ class _AccountEditorState extends State<_AccountEditor> {
               if (!online) const Padding(padding:EdgeInsets.symmetric(vertical:10),
                   child:Text('只检查字段格式，实际状态以平台响应为准。')),
               OverflowBar(spacing:10,alignment:MainAxisAlignment.end,children:[
-                TextButton(onPressed:_erase,child:const Text('清空')),
+                TextButton(onPressed:_erase,child:const AstraText('清空')),
                 FilledButton(onPressed:() => _run(() async {
                   final saved = await book.submit(id,cookie.text,renewal:renewal.text,device:device.text,
                     current:() => mounted && ModalRoute.of(context)?.isCurrent == true);
@@ -348,7 +348,7 @@ class _BiliScanState extends State<_BiliScan> with WidgetsBindingObserver {
           const SizedBox(height:16),
           const Text('仅用于登录当前设备，请勿分享二维码。'),
           const SizedBox(height:12),
-          FilledButton.tonalIcon(autofocus:true,onPressed:_refresh,icon:const Icon(Icons.refresh),label:const Text('刷新二维码')),
+          FilledButton.tonalIcon(autofocus:true,onPressed:_refresh,icon:const Icon(Icons.refresh),label:const AstraText('刷新二维码')),
         ])))));
   }
 }

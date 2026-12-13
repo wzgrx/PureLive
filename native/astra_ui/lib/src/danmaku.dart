@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef PreferenceUpdate = void Function(String name, Object value);
@@ -302,7 +303,7 @@ class _ShieldState extends State<ShieldEditor> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c),
-              child: const Text('关闭'),
+              child: const AstraText('关闭'),
             ),
           ],
         ),
@@ -397,7 +398,7 @@ class _ShieldState extends State<ShieldEditor> {
                 ),
               ),
               const SizedBox(width: 8),
-              FilledButton(onPressed: add, child: const Text('添加')),
+              FilledButton(onPressed: add, child: const AstraText('添加')),
             ],
           ),
           const Text(
@@ -764,16 +765,16 @@ class _OrderState extends State<PlatformOrderPanel> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('恢复默认？'),
+        title: const AstraText('恢复默认？'),
         content: const Text('将重新显示可用平台并恢复默认顺序。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
+            child: const AstraText('取消'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('恢复默认'),
+            child: const AstraText('恢复默认'),
           ),
         ],
       ),
@@ -948,7 +949,7 @@ class _OrderState extends State<PlatformOrderPanel> {
                                 if (q.isEmpty)
                                   TextButton(
                                     onPressed: reset,
-                                    child: const Text('恢复默认'),
+                                    child: const AstraText('恢复默认'),
                                   ),
                               ],
                             ),

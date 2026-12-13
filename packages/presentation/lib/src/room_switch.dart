@@ -137,7 +137,7 @@ class _SwitchRoomState extends State<_SwitchRoom> {
     final save=await _roomSheet<bool>(context,StatefulBuilder(builder:(ctx,draw)=>
       ListView(padding:const EdgeInsets.all(16),children:[
         Row(children:[
-          Expanded(child:Text('换台偏好',style:Theme.of(ctx).textTheme.titleLarge)),
+          Expanded(child:AstraText('换台偏好',style:Theme.of(ctx).textTheme.titleLarge)),
           IconButton(tooltip:'取消',icon:const Icon(Icons.close),onPressed:()=>Navigator.pop(ctx)),
         ]),
         if(tags.isNotEmpty)...[
@@ -148,7 +148,7 @@ class _SwitchRoomState extends State<_SwitchRoom> {
                 selected:selected==name,onSelected:(value)=>draw(()=>selected=value?name:null)),
           ]),
           if(tags.contains('特别关注'))
-            SwitchListTile(title:const Text('特别关注优先'),value:priority,
+            SwitchListTile(title:const AstraText('特别关注优先'),value:priority,
                 onChanged:(v)=>draw(()=>priority=v)),
         ],
         SwitchListTile(title:const Text('长按直播画面切换房间'),value:longPress,
@@ -159,8 +159,8 @@ class _SwitchRoomState extends State<_SwitchRoom> {
         ListTile(title:const Text('自动换台与轮播设置'),trailing:const Icon(Icons.chevron_right),
           onTap:()=>Navigator.pop(ctx,false)),
         OverflowBar(spacing:8,children:[
-          TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
-          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('保存')),
+          TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const AstraText('保存')),
         ]),
       ])),label:'关闭换台偏好');
     if(!mounted || save==null) return;
@@ -190,8 +190,8 @@ class _SwitchRoomState extends State<_SwitchRoom> {
       tooltip:'管理轮播列表',onSelected:(v)=>_updateQueue(room,v),
       itemBuilder:(_)=>[
         if(i<0) const PopupMenuItem(value:'add',child:Text('加入轮播列表')),
-        if(i>0) const PopupMenuItem(value:'up',child:Text('上移')),
-        if(i>=0 && i<queue.length-1) const PopupMenuItem(value:'down',child:Text('下移')),
+        if(i>0) const PopupMenuItem(value:'up',child:AstraText('上移')),
+        if(i>=0 && i<queue.length-1) const PopupMenuItem(value:'down',child:AstraText('下移')),
         if(i>=0) const PopupMenuItem(value:'remove',child:Text('移出轮播列表')),
       ]);
   }
@@ -264,7 +264,7 @@ class _SwitchRoomState extends State<_SwitchRoom> {
         slivers:[
           SliverToBoxAdapter(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Row(children:[
-              Expanded(child:Text('切换直播间',maxLines:1,overflow:TextOverflow.ellipsis,
+              Expanded(child:AstraText('切换直播间',maxLines:1,overflow:TextOverflow.ellipsis,
                   style:Theme.of(ctx).textTheme.titleMedium)),
               if(!compact && (group==RoomShelf.following || group==RoomShelf.recorded))
                 IconButton(tooltip:'刷新关注',icon:const Icon(Icons.refresh),onPressed:busy?null:_refresh),

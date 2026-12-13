@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -238,7 +239,7 @@ class _View {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c, false),
-              child: const Text('取消'),
+              child: const AstraText('取消'),
             ),
             TextButton(
               onPressed: () => Navigator.pop(c, true),

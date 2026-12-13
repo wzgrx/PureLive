@@ -179,8 +179,8 @@ class _WallEditorState extends State<_WallEditor> {
       child:LayoutBuilder(builder:(ctx,box){
         final small=box.maxHeight<310;
         final buttons=OverflowBar(spacing:8,children:[
-          TextButton(onPressed:()=>Navigator.pop(ctx),child:Text('取消',style:TextStyle(color:titleColor))),
-          FilledButton(onPressed:()=>Navigator.pop<_WallEdit>(ctx,result),child:const Text('应用')),
+          TextButton(onPressed:()=>Navigator.pop(ctx),child:AstraText('取消',style:TextStyle(color:titleColor))),
+          FilledButton(onPressed:()=>Navigator.pop<_WallEdit>(ctx,result),child:const AstraText('应用')),
         ]);
         final scroll=ListView(padding:const EdgeInsets.fromLTRB(12,8,12,16),children:[
           Row(children:[

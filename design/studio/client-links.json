@@ -4355,5 +4355,39 @@
         "Future<void> labelRedAccount("
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.language",
+      "ui.settings.language"
+    ],
+    "note": "原语言名称及地区兼容，共享本地化导航与设置、读屏标签、可搜索的中外文。动态内容和剩余中文待完善",
+    "links": [
+      [
+        "语言与系统跟随",
+        "native/astra_ui/lib/src/words.dart",
+        "enum ClientLanguage {"
+      ],
+      [
+        "设置选择",
+        "packages/presentation/lib/src/settings_workspace.dart",
+        "Future<bool> _chooseLanguage("
+      ],
+      [
+        "电视入口",
+        "packages/presentation/lib/src/television.dart",
+        "if (await _chooseLanguage(context,store,true))"
+      ],
+      [
+        "服务语言",
+        "apps/client/lib/main.dart",
+        "language:()=>ClientLanguage.resolve("
+      ],
+      [
+        "站点偏好",
+        "packages/providers/lib/global_channels.dart",
+        "void _sameLocale(String requested)"
+      ]
+    ]
   }
 ]

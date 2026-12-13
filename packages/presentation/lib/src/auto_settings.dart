@@ -22,7 +22,7 @@ class _AutoSettingsState extends State<_AutoSettings> {
       builder:(ctx) => ListView(children:[
         ListTile(title:const Text('停止换台'),onTap:() => Navigator.pop(ctx,{'mode':'stop'})),
         ListTile(title:const Text('独立轮播列表'),onTap:() => Navigator.pop(ctx,{'mode':'queue'})),
-        if(areas.isNotEmpty) const ListTile(title:Text('关注的分区')),
+        if(areas.isNotEmpty) const ListTile(title:AstraText('关注的分区')),
         for (final entry in areas)
           ListTile(leading:_SiteBadge(entry.site),title:Text(entry.title),subtitle:Text(entry.site.title),
             onTap:() => Navigator.pop(ctx,<String,Object?>{
@@ -55,14 +55,14 @@ class _AutoSettingsState extends State<_AutoSettings> {
       appBar:AppBar(title:const Text('自动换台与轮播')),
       body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:700),
         child:ListView(padding:const EdgeInsets.fromLTRB(12,8,12,32),children:[
-          SwitchListTile(autofocus:true,title:const Text('关注列表自动换台'),
+          SwitchListTile(autofocus:true,title:const AstraText('关注列表自动换台'),
             subtitle:const Text('下播或恢复失败后复查原房间两次，仍未恢复时寻找在播关注'),
             value:on,onChanged:(v) => save('autoSwitchLiveFollows',v)),
           SwitchListTile(title:const Text('检查全部关注'),
             subtitle:const Text('同时检查上次未开播或状态未知的主播，可能增加等待时间'),
             value:read('autoSwitchProbeAllFollows') == true,
             onChanged:on ? (v) => save('autoSwitchProbeAllFollows',v) : null),
-          ListTile(title:const Text('每轮检查数量'),enabled:on,
+          ListTile(title:const AstraText('每轮检查数量'),enabled:on,
             trailing:Text(limit == 0 ? '不限' : '$limit 间'),
             onTap:on ? () async {
               final value = await ask(context,'每轮检查上限','0 至 10000，0 表示不限',initial:'$limit');
@@ -144,7 +144,7 @@ class _QueueState extends State<_QueueEditor> {
           Row(children:[
             Expanded(child:TextField(decoration:const InputDecoration(hintText:'搜索主播或房间',prefixIcon:Icon(Icons.search)),
               onChanged:(s) => redraw(() => query=s.trim().toLowerCase()))),
-            TextButton(onPressed:() => redraw(() => chosen.addAll(visible.map((r) => r.id))),child:const Text('全选')),
+            TextButton(onPressed:() => redraw(() => chosen.addAll(visible.map((r) => r.id))),child:const AstraText('全选')),
           ]),
           Expanded(child:ListView.builder(itemCount:visible.length,itemBuilder:(_,index) {
             final room = visible[index];
@@ -184,8 +184,8 @@ class _QueueState extends State<_QueueEditor> {
               if (action == 'down') items.insert(index+1,room);
               save();
             },itemBuilder:(_) => [
-              if (index > 0) const PopupMenuItem(value:'up',child:Text('上移')),
-              if (index + 1 < items.length) const PopupMenuItem(value:'down',child:Text('下移')),
+              if (index > 0) const PopupMenuItem(value:'up',child:AstraText('上移')),
+              if (index + 1 < items.length) const PopupMenuItem(value:'down',child:AstraText('下移')),
               const PopupMenuItem(value:'delete',child:Text('从列表移除')),
             ])));
       }),

@@ -37,9 +37,9 @@ Future<void> _changeMark(BuildContext context, SenderMarks store, SenderMark mar
             const SizedBox(height:16),
             OverflowBar(spacing:8,alignment:MainAxisAlignment.end,children:[
               if (previous != null)
-                TextButton(onPressed:() => Navigator.pop(ctx,'remove'),child:const Text('取消标记')),
-              TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('取消')),
-              FilledButton(onPressed:() => Navigator.pop(ctx,'save'),child:const Text('保存')),
+                TextButton(onPressed:() => Navigator.pop(ctx,'remove'),child:const AstraText('取消标记')),
+              TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
+              FilledButton(onPressed:() => Navigator.pop(ctx,'save'),child:const AstraText('保存')),
             ]),
           ])));
     }));

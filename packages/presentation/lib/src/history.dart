@@ -160,7 +160,7 @@ class _WatchHistoryState extends State<_WatchHistory> {
 
   Future<bool> _confirm(String title,String choice) async => await showDialog<bool>(
       context:context,builder:(ctx) => AlertDialog(title:Text(title),actions:[
-        TextButton(autofocus:true,onPressed:() => Navigator.pop(ctx,false),child:const Text('取消')),
+        TextButton(autofocus:true,onPressed:() => Navigator.pop(ctx,false),child:const AstraText('取消')),
         FilledButton(onPressed:() => Navigator.pop(ctx,true),child:Text(choice)),
       ])) == true;
 

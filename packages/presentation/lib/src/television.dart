@@ -277,7 +277,7 @@ class _TvSettingsState extends State<_TvSettings> {
   Widget toggle(String key, String label, bool fallback, {bool top = false}) {
     final checked = store.preference(key) as bool? ?? fallback;
     return _TvRow(
-      label,
+      ClientWords.of(context,label),
       () {
         store.setPreference(key, !checked);
         if (const {'hardware','useHardStopOnExit','tvNativeSurfaceView'}.contains(key)) s.discardStandby();
@@ -292,12 +292,15 @@ class _TvSettingsState extends State<_TvSettings> {
     switch (selected) {
       case 0:
         return [
-          _TvRow('界面模式',() async {
+          _TvRow(ClientWords.of(context,'界面模式'),() async {
             await choose('界面模式',[for (final entry in _layoutNames.entries) (entry.key,entry.value)],
               'uiMode',store.interfaceChoice);
             if (mounted && !s.televisionLayout) Navigator.pop(context);
           },value:_layoutNames[store.interfaceChoice],focus:first),
-          _TvRow('主题模式',()=>choose('主题模式',
+          _TvRow(ClientWords.of(context,'语言'),() async {
+            if (await _chooseLanguage(context,store,true)) changed();
+          },value:_currentLanguage(context,store)),
+          _TvRow(ClientWords.of(context,'主题模式'),()=>choose('主题模式',
               [for(final pair in _modes.entries) (pair.key,pair.value)],
               'themeMode',_themeChoice(store)),value:_modes[_themeChoice(store)]),
           toggle('pureBlackTheme','深色模式使用纯黑背景',false),
@@ -313,7 +316,7 @@ class _TvSettingsState extends State<_TvSettings> {
           toggle('enableMultiView','显示多画面入口',true),
           _TvRow('导航显示',()=>Navigator.push(context,MaterialPageRoute<void>(
             builder:(_)=>_TvRailEditor(s,changed))),icon:Icons.view_sidebar_outlined),
-          _TvRow('背景设置', () async {
+          _TvRow(ClientWords.of(context,'背景设置'), () async {
             final saved=await Navigator.push<bool>(context,MaterialPageRoute(
                 builder:(_)=>_BackgroundPage(s)));
             if(saved==true) changed();
@@ -343,11 +346,11 @@ class _TvSettingsState extends State<_TvSettings> {
             changed();
           },value:catalog.length.toString()+' 个平台'),
           toggle('showUnplayableInDiscover','显示受限和轮播房间',false),
-          _TvRow('观看数据与排行口径',()=>_audienceOptions(context,s,changed)),
-          _TvRow('Twitch 语言筛选',()=>_twitchFilter(context,store,changed,tv:true),
+          _TvRow(ClientWords.of(context,'观看数据与排行口径'),()=>_audienceOptions(context,s,changed)),
+          _TvRow(ClientWords.of(context,'Twitch 语言筛选'),()=>_twitchFilter(context,store,changed,tv:true),
               value:_languageCaption(store)),
-          _TvRow('平台账号',() => s.manageAccounts(context),icon:Icons.manage_accounts_outlined),
-          _TvRow('IPTV 设置', () async {
+          _TvRow(ClientWords.of(context,'平台账号'),() => s.manageAccounts(context),icon:Icons.manage_accounts_outlined),
+          _TvRow(ClientWords.of(context,'IPTV 设置'), () async {
             await s.manageTv(context);
             changed();
           }),
@@ -395,15 +398,15 @@ class _TvSettingsState extends State<_TvSettings> {
           toggle('mirror', '默认水平镜像', false),
           toggle('detailedLines', '显示详细线路信息', false),
           if(s.alerts!=null)
-            _TvRow('开播提醒',()=>Navigator.push(context,MaterialPageRoute<void>(
+            _TvRow(ClientWords.of(context,'开播提醒'),()=>Navigator.push(context,MaterialPageRoute<void>(
                 builder:(_)=>_AlertsPage(s))),icon:Icons.notifications_active_outlined),
           _TvRow('观看计划',() => _watchPlans(context,s),icon:Icons.event_available_outlined),
           _TvRow('自动换台与轮播',() async {
             await _autoSettings(context,s);
             if (mounted) changed();
           },icon:Icons.switch_video_outlined),
-          _TvRow('本地互动',() => _localTools(context,s),icon:Icons.auto_awesome_outlined),
-          _TvRow('弹幕屏蔽',() => Navigator.push(context,MaterialPageRoute<void>(
+          _TvRow(ClientWords.of(context,'本地互动'),() => _localTools(context,s),icon:Icons.auto_awesome_outlined),
+          _TvRow(ClientWords.of(context,'弹幕屏蔽'),() => Navigator.push(context,MaterialPageRoute<void>(
             builder:(_) => _Shield(store))),icon:Icons.shield_outlined),
         ];
       case 3:
@@ -450,11 +453,11 @@ class _TvSettingsState extends State<_TvSettings> {
         ];
       default:
         return [
-          _TvRow('在线更新',()=>_versions(context,s),focus:first,icon:Icons.system_update_alt),
-          _TvRow('版本历史',()=>_versions(context,s,history:true),icon:Icons.history),
+          _TvRow(ClientWords.of(context,'在线更新'),()=>_versions(context,s),focus:first,icon:Icons.system_update_alt),
+          _TvRow(ClientWords.of(context,'版本历史'),()=>_versions(context,s,history:true),icon:Icons.history),
           _TvRow('网络与代理',()=>_networkSettings(context,s),icon:Icons.dns_outlined),
-          _TvRow('日志管理',()=>_diagnostics(context,s),icon:Icons.receipt_long_outlined),
-          _TvRow('本地配置预览',()=>_diagnostics(context,s,config:true),icon:Icons.data_object),
+          _TvRow(ClientWords.of(context,'日志管理'),()=>_diagnostics(context,s),icon:Icons.receipt_long_outlined),
+          _TvRow(ClientWords.of(context,'本地配置预览'),()=>_diagnostics(context,s,config:true),icon:Icons.data_object),
           _TvRow(
             '关于 PureLive',
             () => showAboutDialog(
@@ -480,7 +483,7 @@ class _TvSettingsState extends State<_TvSettings> {
 
   @override
   Widget build(BuildContext context) => _TvLayout(
-    selected == 0 ? '设置' : groups[selected].$2,
+    ClientWords.of(context,selected == 0 ? '设置' : groups[selected].$2),
     Row(
       children: [
         SizedBox(
@@ -497,7 +500,7 @@ class _TvSettingsState extends State<_TvSettings> {
             return KeyEventResult.ignored;
           },child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
             for (final e in groups.indexed)
-              _TvRow(e.$2.$2,() => _chooseGroup(e.$1),icon:e.$2.$1,
+              _TvRow(ClientWords.of(context,e.$2.$2),() => _chooseGroup(e.$1),icon:e.$2.$1,
                 compact:MediaQuery.sizeOf(context).width < 700,
                 selected:selected == e.$1,autofocus:e.$1 == 0,focus:rail[e.$1]),
           ]))),
@@ -643,6 +646,6 @@ Future<String?> _tvSources(BuildContext context,List<Source> choices,String curr
               });
           })),
           Align(alignment:Alignment.centerRight,child:TextButton(onPressed:() => Navigator.pop(ctx),
-              child:const Text('取消',style:TextStyle(color:_tvInk)))),
+              child:const AstraText('取消',style:TextStyle(color:_tvInk)))),
         ]))));
 });

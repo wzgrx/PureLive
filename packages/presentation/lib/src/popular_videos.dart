@@ -142,9 +142,9 @@ class _PopularVideosState extends State<_PopularVideos> {
           final text = await widget.services.receiveText(ctx);
           if (text!=null && ctx.mounted) Navigator.pop(ctx,text);
         },child:const Text('手机输入')),
-        TextButton(onPressed:()=>Navigator.pop(ctx,''),child:const Text('清空')),
-        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,draft),child:const Text('确定')),
+        TextButton(onPressed:()=>Navigator.pop(ctx,''),child:const AstraText('清空')),
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,draft),child:const AstraText('确定')),
       ]));
     if (value!=null && mounted) {
       _filter.text=String.fromCharCodes(value.runes.take(128));
@@ -161,7 +161,7 @@ class _PopularVideosState extends State<_PopularVideos> {
     if (!mounted) return;
     await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
       scrollable:true,title:const Text('平台视频页'),content:SelectableText(target.toString()),
-      actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const Text('返回'))]));
+      actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('返回'))]));
   }
 
   Widget _toolbar() => LayoutBuilder(builder:(ctx,box) {

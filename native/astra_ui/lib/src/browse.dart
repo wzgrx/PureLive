@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'following.dart';
@@ -280,7 +281,7 @@ class _BrowsePanelState extends State<BrowsePanel> {
             if (saved && available)
               TextButton(
                 onPressed: () => manage(true),
-                child: const Text('管理'),
+                child: const AstraText('管理'),
               ),
             if (rooms)
               TextButton.icon(
@@ -333,7 +334,7 @@ class _BrowsePanelState extends State<BrowsePanel> {
               command(Icons.refresh, '刷新', widget.onRefresh),
               TextButton(
                 onPressed: () => manage(true),
-                child: const Text('批量关注'),
+                child: const AstraText('批量关注'),
               ),
             ],
           ),

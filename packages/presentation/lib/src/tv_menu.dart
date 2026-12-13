@@ -179,7 +179,7 @@ class _TvRailEditorState extends State<_TvRailEditor> {
         if (at>0) '上移',if (at+1<model.order.length) '下移',
         if (at>1) '移至顶部','更换图标',if (model.icons.containsKey(pane.key)) '恢复图标',
       ];
-      final picked=await _systemChoice(context,true,pane.title,choices);
+      final picked=await _systemChoice(context,true,ClientWords.of(context,pane.title,role:'nav'),choices);
       if (!mounted || picked==null) return;
       switch(choices[picked]) {
         case '上移': model.order.insert(at-1,model.order.removeAt(at));
@@ -223,7 +223,7 @@ class _TvRailEditorState extends State<_TvRailEditor> {
             .contains(event.logicalKey)) return KeyEventResult.ignored;
         if (event is KeyDownEvent) unawaited(edit(pane));
         return KeyEventResult.handled;
-      },child:_TvRow(pane.title,()=>toggle(pane),focus:focus[pane],held:()=>edit(pane),
+      },child:_TvRow(ClientWords.of(context,pane.title,role:'nav'),()=>toggle(pane),focus:focus[pane],held:()=>edit(pane),
           autofocus:model.order.first==pane,icon:model.icon(pane),toggled:!model.hidden.contains(pane))),
     _TvRow('恢复默认菜单',reset,icon:Icons.restart_alt),
   ]);

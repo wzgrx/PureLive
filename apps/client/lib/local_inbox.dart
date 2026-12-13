@@ -182,6 +182,6 @@ button.onclick=async()=>{
             unawaited(_start(_addresses.firstWhere((ip)=>ip.address==key)));
           }),
     ]),
-    actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(context),child:const Text('关闭'))],
+    actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(context),child:const AstraText('关闭'))],
   );
 }

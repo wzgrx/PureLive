@@ -176,7 +176,7 @@ Widget _recordOptions(Services s) {
         content:Text('录制超过 '+rules.number('maxCacheMB').toString()+' MiB 后，将从最早完成的录制开始永久删除，'
           '包括原片、转封装文件和对应弹幕。最新一场、中断文件和正在使用的录制会保留。\n\n仅限此目录\n'+root),
         actions:[
-          TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const Text('取消')),
+          TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
           FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('开启自动清理')),
         ]));
       if(!context.mounted || yes!=true || root!=storage.folderPath) return;
@@ -208,8 +208,8 @@ Widget _recordOptions(Services s) {
                   const Padding(padding:EdgeInsets.only(top:8),child:Text('降低上限后会自动清理较早完成的录制。')),
               ]),
             actions:[
-              TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
-              FilledButton(onPressed:valid?()=>Navigator.pop(ctx,next):null,child:const Text('保存')),
+              TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
+              FilledButton(onPressed:valid?()=>Navigator.pop(ctx,next):null,child:const AstraText('保存')),
             ]);
         }));
       if(result!=null && context.mounted) set('maxCacheMB',result);
@@ -299,7 +299,7 @@ Future<void> _taskOptions(BuildContext context,Services s,Room room) async {
         },value:chatNames[chatOptions.indexOf(chat)]),
         const SizedBox(height:16),
         OverflowBar(spacing:8,children:[
-          TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
+          TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
           FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('下次录制生效')),
         ]),
       ]))),label:'取消录制设置');
@@ -503,11 +503,11 @@ class _RecordsState extends State<_Records> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(c),
-                child: const Text('取消'),
+                child: const AstraText('取消'),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(c, true),
-                child: const Text('删除'),
+                child: const AstraText('删除'),
               ),
             ],
           ),
@@ -566,7 +566,7 @@ class _RecordsState extends State<_Records> {
                 ),
                 FilledButton.tonal(
                   onPressed: () => _fileAction('play', item),
-                  child: const Text('播放'),
+                  child: const AstraText('播放'),
                 ),
               ],
             ),

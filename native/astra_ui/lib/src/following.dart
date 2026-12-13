@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 import 'activity.dart';
 import 'package:flutter/services.dart';
@@ -351,7 +352,7 @@ class FollowingViewState extends State<FollowingView> {
         if (widget.onMenu != null)
           IconButton(
             onPressed: widget.onMenu,
-            tooltip: '菜单',
+            tooltip: ClientWords.of(context,'菜单'),
             icon: const Icon(Icons.menu),
           ),
         Expanded(
@@ -386,7 +387,7 @@ class FollowingViewState extends State<FollowingView> {
                         ),
                         onPressed: () => change(to: item),
                         child: Text(
-                          item.title +
+                          ClientWords.of(context,item.title,role:'lane') +
                               ' ' +
                               (widget.phase == FollowPhase.ready
                                   ? filtered
@@ -408,7 +409,7 @@ class FollowingViewState extends State<FollowingView> {
           IconButton(tooltip:'房间卡片',icon:const Icon(Icons.grid_view),onPressed:widget.cardOptions),
         IconButton(
           onPressed: widget.onSearch,
-          tooltip: '搜索',
+          tooltip: ClientWords.of(context,'搜索'),
           icon: const Icon(Icons.search),
         ),
       ],
@@ -489,7 +490,7 @@ class FollowingViewState extends State<FollowingView> {
           onSelected: (i) =>
               change(filter: true, platform: i < 0 ? null : sources[i]),
           itemBuilder: (_) => [
-            const PopupMenuItem(value: -1, child: Text('全部平台')),
+            const PopupMenuItem(value: -1, child: AstraText('全部平台')),
             for (int i = 0; i < sources.length; i++)
               PopupMenuItem(value: i, child: Text(sources[i])),
           ],
@@ -530,20 +531,20 @@ class FollowingViewState extends State<FollowingView> {
           children: [
             TextButton(
               onPressed: () => setBulk(false),
-              child: const Text('取消'),
+              child: const AstraText('取消'),
             ),
             if (widget.onUnfollow!=null)
               TextButton(onPressed:selected.isEmpty || saving?null:() async {
                 final accepted=await widget.onUnfollow!(Set.unmodifiable(selected));
                 if (mounted && accepted && bulk) setBulk(false);
-              },child:const Text('取消关注')),
+              },child:const AstraText('取消关注')),
             OutlinedButton(
               onPressed: selected.isEmpty ? null : () => applyTags(true),
-              child: const Text('移除标签'),
+              child: const AstraText('移除标签'),
             ),
             FilledButton(
               onPressed: selected.isEmpty ? null : () => applyTags(false),
-              child: const Text('添加标签'),
+              child: const AstraText('添加标签'),
             ),
           ],
         ),

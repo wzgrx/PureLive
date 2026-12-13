@@ -55,7 +55,7 @@ class _RoomList extends StatelessWidget {
               return Center(
                 child: busy
                     ? const AstraActivity()
-                    : TextButton(onPressed: next, child: const Text('加载更多')),
+                    : TextButton(onPressed: next, child: const AstraText('加载更多')),
               );
             final r = rooms[index];
             final area = _AreaLink.fromRoom(services,r);
@@ -353,7 +353,7 @@ class _BrowserState extends State<_Browser> {
             TextButton(onPressed:(){
               widget.s.library.setPreference('showCellularWarning',false);
               setState(()=>_dismissed=true);
-            },child:const Text('不再显示')),
+            },child:const AstraText('不再显示')),
             IconButton(tooltip:'仅关闭本次提醒',onPressed:()=>setState(()=>_dismissed=true),
               icon:const Icon(Icons.close)),
           ])),
@@ -392,7 +392,7 @@ class _BrowserState extends State<_Browser> {
             title: Text(error!),
             trailing: TextButton(
               onPressed: busy ? null : () => load(append:rooms.isNotEmpty,retry:true),
-              child: const Text('重试'),
+              child: const AstraText('重试'),
             ),
           ),
         if (rooms.isNotEmpty)
@@ -417,7 +417,7 @@ class _BrowserState extends State<_Browser> {
               IconButton(tooltip:'批量关注',icon:const Icon(Icons.playlist_add),
                 onPressed:shown.isEmpty?null:organize)
             else
-              TextButton.icon(icon:const Icon(Icons.playlist_add,size:18),label:const Text('批量关注'),
+              TextButton.icon(icon:const Icon(Icons.playlist_add,size:18),label:const AstraText('批量关注'),
                 onPressed:shown.isEmpty?null:organize),
           ]))),
         Expanded(
@@ -426,7 +426,7 @@ class _BrowserState extends State<_Browser> {
                 Text(hidden==rooms.length?'已隐藏 '+hidden.toString()+' 个受限房间':'已加载的结果中没有匹配项'),
                 Wrap(children:[
                   if (hidden>0) TextButton(onPressed:_toggleMarked,child:const Text('本次显示')),
-                  if (needle.isNotEmpty) TextButton(onPressed:()=>setState((){_filter='';_reorder();}),child:const Text('清除筛选')),
+                  if (needle.isNotEmpty) TextButton(onPressed:()=>setState((){_filter='';_reorder();}),child:const AstraText('清除筛选')),
                   if (more) FilledButton.tonal(onPressed:busy?null:()=>load(append:true),
                     child:Text(busy?'加载中':'继续加载')),
                 ]),
@@ -462,7 +462,7 @@ class _BrowserState extends State<_Browser> {
     );
     return widget.search
         ? Scaffold(
-            appBar: AppBar(title:const Text('搜索'),actions:[
+            appBar: AppBar(title:const AstraText('搜索'),actions:[
               IconButton(tooltip:'手机输入',icon:const Icon(Icons.qr_code),onPressed:() async {
                 final text=await widget.s.receiveText(context);
                 if (!mounted || text==null) return;

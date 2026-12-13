@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -186,11 +187,11 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c, false),
-              child: const Text('取消'),
+              child: const AstraText('取消'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('确认'),
+              child: const AstraText('确认'),
             ),
           ],
         ),
@@ -239,9 +240,9 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c),
-              child: const Text('取消'),
+              child: const AstraText('取消'),
             ),
-            FilledButton(onPressed: save, child: const Text('确定')),
+            FilledButton(onPressed: save, child: const AstraText('确定')),
           ],
         );
       },
@@ -721,7 +722,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
               FilledButton.tonalIcon(
                 onPressed: () => invoke('manual'),
                 icon: const Icon(Icons.edit_outlined),
-                label: const Text('手动输入地址'),
+                label: const AstraText('手动输入地址'),
               ),
             ],
           );
@@ -779,7 +780,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c),
-            child: const Text('关闭'),
+            child: const AstraText('关闭'),
           ),
         ],
       ),

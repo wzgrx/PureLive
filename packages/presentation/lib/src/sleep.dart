@@ -72,7 +72,7 @@ class _MinutePanelState extends State<_MinutePanel> {
               errorText:enabled && !valid ? '请检查分钟数' : null)),
           const SizedBox(height:12),
           OverflowBar(spacing:12,alignment:MainAxisAlignment.end,children:[
-            TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('取消')),
+            TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
             FilledButton(onPressed:enabled && !valid ? null : () =>
               Navigator.pop(ctx,!enabled ? 0 : running != null && !edited ? null : minutes),
               child:Text(enabled ? '确认' : '关闭定时')),

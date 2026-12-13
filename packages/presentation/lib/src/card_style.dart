@@ -191,13 +191,13 @@ Future<bool> _editCards(BuildContext ctx,Services s) async {
             n.toString():n.toString()+' px'},style.radius.round().toString(),(v)=>configure('cornerRadius',int.parse(v))),
         ],
         if (tv) _TvRow('重置当前布局',reset,icon:Icons.restart_alt)
-        else ListTile(title:const Text('重置当前布局'),leading:const Icon(Icons.restart_alt),onTap:reset),
+        else ListTile(title:const AstraText('重置当前布局'),leading:const Icon(Icons.restart_alt),onTap:reset),
       ])),
       const Divider(height:1),
       Padding(padding:const EdgeInsets.symmetric(horizontal:18,vertical:10),child:OverflowBar(
         alignment:MainAxisAlignment.end,spacing:10,children:[
-          TextButton(onPressed:()=>Navigator.pop(context),child:const Text('取消')),
-          FilledButton(onPressed:done,child:const Text('保存')),
+          TextButton(onPressed:()=>Navigator.pop(context),child:const AstraText('取消')),
+          FilledButton(onPressed:done,child:const AstraText('保存')),
         ])),
     ]));
   }

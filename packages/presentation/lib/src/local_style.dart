@@ -119,7 +119,7 @@ class _StyleEditorState extends State<_StyleEditor> {
 
   @override
   Widget build(BuildContext context) => SafeArea(child:Column(children:[
-    ListTile(title:const Text('本地弹幕样式'),trailing:IconButton(tooltip:'关闭',
+    ListTile(title:const AstraText('本地弹幕样式'),trailing:IconButton(tooltip:'关闭',
       onPressed:() => Navigator.pop(context),icon:const Icon(Icons.close))),
     if (MediaQuery.sizeOf(context).height > 320)
       Container(margin:const EdgeInsets.symmetric(horizontal:16),height:76,alignment:Alignment.center,
@@ -154,9 +154,9 @@ class _StyleEditorState extends State<_StyleEditor> {
       ],
     ])),
     Padding(padding:const EdgeInsets.symmetric(horizontal:18,vertical:8),child:Row(children:[
-      TextButton(onPressed:() => setState(() => _current = _preset('clean')),child:const Text('恢复默认')),
+      TextButton(onPressed:() => setState(() => _current = _preset('clean')),child:const AstraText('恢复默认')),
       const Spacer(),
-      FilledButton(onPressed:() => Navigator.pop(context,_current),child:const Text('应用')),
+      FilledButton(onPressed:() => Navigator.pop(context,_current),child:const AstraText('应用')),
     ])),
   ]));
 }

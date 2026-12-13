@@ -87,12 +87,12 @@ class _ShieldState extends State<_Shield> {
     final words = ChatFilter.list(widget.library,'shieldList');
     final users = ChatFilter.list(widget.library,'blockedDanmakuUsers');
     return Scaffold(
-      appBar:AppBar(title:const Text('弹幕屏蔽')),
+      appBar:AppBar(title:const AstraText('弹幕屏蔽')),
       body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:740),
         child:ListView(padding:const EdgeInsets.fromLTRB(10,0,10,36),children:[
           if (widget.session != null)
             ListTile(leading:const Icon(Icons.shield_outlined),title:Text('本场已屏蔽 ' + filter.blocked.toString() + ' 条')),
-          ListTile(leading:const Icon(Icons.star_outline),title:const Text('标记用户'),
+          ListTile(leading:const Icon(Icons.star_outline),title:const AstraText('标记用户'),
             trailing:Row(mainAxisSize:MainAxisSize.min,children:[
               Text(marks.all.length.toString()),const Icon(Icons.chevron_right)]),
             onTap:() async {
@@ -113,7 +113,7 @@ class _ShieldState extends State<_Shield> {
               decoration:InputDecoration(hintText:regex ? '输入匹配式' : '输入关键词',border:const OutlineInputBorder()),
               onSubmitted:(_) => _append())),
             const SizedBox(width:10),
-            FilledButton(onPressed:_append,child:const Text('添加')),
+            FilledButton(onPressed:_append,child:const AstraText('添加')),
           ])),
           SwitchListTile(title:const Text('正则匹配'),subtitle:const Text('只支持简单匹配式，规则对所有直播间生效'),
             value:regex,onChanged:(v) => setState(() => regex = v)),
@@ -197,7 +197,7 @@ class _BlockedListState extends State<_BlockedList> {
                     widget.save(_key,[...values,value]);
                   }
                   setState(query.clear);
-                },child:const Text('添加')),
+                },child:const AstraText('添加')),
               ]),
               const SizedBox(height:12),
               Text('共 ' + found.length.toString() + ' 项'),

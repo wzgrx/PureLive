@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
@@ -156,7 +157,7 @@ class _PlatformStationState extends State<PlatformStation> {
       if (wide && widget.canReplay)
         TextButton(
           onPressed: () => run(RoomAction.replay),
-          child: const Text('查看回放'),
+          child: const AstraText('查看回放'),
         ),
       FilledButton.tonalIcon(
         onPressed: () => run(RoomAction.follow),
@@ -208,7 +209,7 @@ class _PlatformStationState extends State<PlatformStation> {
           const SizedBox(width: 12),
           const Icon(Icons.schedule, size: 18),
           const SizedBox(width: 8),
-          const Expanded(child: Text('节目单')),
+          const Expanded(child: AstraText('节目单')),
           _icon(
             Icons.refresh,
             '更新节目单',
@@ -228,7 +229,7 @@ class _PlatformStationState extends State<PlatformStation> {
                 action: FilledButton.tonalIcon(
                   onPressed: () => command(StationCommand.importGuide),
                   icon: const Icon(Icons.add),
-                  label: const Text('导入节目单'),
+                  label: const AstraText('导入节目单'),
                 ),
               ),
       ),
@@ -512,7 +513,7 @@ class _PlatformStationState extends State<PlatformStation> {
                         FilledButton.icon(
                           onPressed: () => run(RoomAction.retry),
                           icon: const Icon(Icons.refresh),
-                          label: const Text('重试'),
+                          label: const AstraText('重试'),
                         ),
                         FilledButton.tonalIcon(
                           onPressed: () => run(RoomAction.lines),

@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'following.dart';
@@ -45,7 +46,7 @@ class LegacyAccountPanel extends StatelessWidget {
                 Icon(Icons.cloud_off, size: 22, color: palette.primary),
                 const SizedBox(width: 9),
                 Expanded(
-                  child: Text(
+                  child: AstraText(
                     '云端账号已停用',
                     style: TextStyle(
                       fontSize: 17,
@@ -400,7 +401,7 @@ class _FollowImportPanelState extends State<FollowImportPanel> {
         ),
         TextButton(
           onPressed: busy ? null : widget.onEdit,
-          child: const Text('修改来源'),
+          child: const AstraText('修改来源'),
         ),
       ],
     );
@@ -435,13 +436,13 @@ class _FollowImportPanelState extends State<FollowImportPanel> {
           onPressed: busy || ready.isEmpty
               ? null
               : () => setState(() => selected.addAll(ready.map((r) => r.key))),
-          child: const Text('全选当前'),
+          child: const AstraText('全选当前'),
         ),
         TextButton(
           onPressed: busy || ready.isEmpty
               ? null
               : () => setState(() => ready.forEach(flip)),
-          child: const Text('反选'),
+          child: const AstraText('反选'),
         ),
       ],
     );
@@ -598,7 +599,7 @@ class _FollowImportPanelState extends State<FollowImportPanel> {
                   icon: const Icon(Icons.arrow_back),
                 ),
                 const Expanded(
-                  child: Text(
+                  child: AstraText(
                     '批量关注',
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
                   ),

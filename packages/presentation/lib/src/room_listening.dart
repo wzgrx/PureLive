@@ -201,7 +201,7 @@ extension _ListenInRoom on _Playing {
       if (canRestore) Padding(padding:const EdgeInsets.only(top:4),child:TextButton(
           onPressed:_toggleListening,
           style:TextButton.styleFrom(foregroundColor:Colors.white,backgroundColor:const Color(0xa20b1529)),
-          child:const Text('恢复视频'))),
+          child:const AstraText('恢复视频'))),
     ])));
   });
 }

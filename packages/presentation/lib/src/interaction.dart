@@ -85,7 +85,7 @@ class _LocalToolsState extends State<_LocalTools> {
             ])),
             const SizedBox(height:16),
             OverflowBar(alignment:MainAxisAlignment.end,spacing:8,children:[
-              TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('取消')),
+              TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
               FilledButton(onPressed:() => Navigator.pop(ctx,count * item.cost <= local.coins ? count : 0),
                 child:Text(count * item.cost <= local.coins ? '发送礼物' : '增加余额')),
             ]),
@@ -121,7 +121,7 @@ class _LocalToolsState extends State<_LocalTools> {
       content:const Text('此操作会永久清除互动记录。余额、等级、常用语和观看历史会保留。'),
       actions:[
         TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('保留')),
-        FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const Text('清空')),
+        FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const AstraText('清空')),
       ],
     ));
     if (confirmed == true && mounted) run(local.clear);
@@ -175,7 +175,7 @@ class _LocalToolsState extends State<_LocalTools> {
     return ListView(padding:const EdgeInsets.only(bottom:24),children:[
       toggle('enabled','启用本地互动'),
       if (local.enabled) ...[
-        ListTile(contentPadding:EdgeInsets.zero,title:const Text('本地昵称'),subtitle:Text(local.nickname),
+        ListTile(contentPadding:EdgeInsets.zero,title:const AstraText('本地昵称'),subtitle:Text(local.nickname),
           trailing:const Icon(Icons.edit_outlined),onTap:() async {
             final v = await ask(context,'本地昵称','最多 24 个字',initial:local.nickname);
             if (mounted && v != null && v.isNotEmpty) save('userName',v.characters.take(24).toString());
@@ -197,7 +197,7 @@ class _LocalToolsState extends State<_LocalTools> {
           Wrap(spacing:6,children:[for (final p in const {'all':'全部','bigOnly':'仅大型','off':'关闭'}.entries)
             ChoiceChip(label:Text(p.value),selected:local.read('giftEffectLevel') == p.key,
               onSelected:(_) => save('giftEffectLevel',p.key))]),
-        ListTile(contentPadding:EdgeInsets.zero,title:const Text('本地弹幕样式'),
+        ListTile(contentPadding:EdgeInsets.zero,title:const AstraText('本地弹幕样式'),
           trailing:const Icon(Icons.tune),onTap:() => _editStyle(context,local)),
       ],
     ]);
@@ -210,7 +210,7 @@ class _LocalToolsState extends State<_LocalTools> {
         trailing:const Icon(Icons.expand_more),onTap:() async {
           final result = await showDialog<String>(context:context,builder:(ctx) => SimpleDialog(
             title:const Text('选择预览平台'),children:[
-              SimpleDialogOption(onPressed:() => Navigator.pop(ctx,'generic'),child:const Text('通用')),
+              SimpleDialogOption(onPressed:() => Navigator.pop(ctx,'generic'),child:const AstraText('通用')),
               for (final p in widget.s.catalog.all.where((p) => LocalItem.platforms.contains(p.id)))
                 SimpleDialogOption(onPressed:() => Navigator.pop(ctx,p.id),child:Text(p.title)),
             ]));
@@ -226,7 +226,7 @@ class _LocalToolsState extends State<_LocalTools> {
         title:Text(item.name),subtitle:Text(item.cost.toString() + ' 本地币 / 个'),
         onTap:room == null ? null : () => gift(item,1),
         onLongPress:room == null ? null : () => choose(item),
-        trailing:room == null ? null : TextButton(onPressed:() => choose(item),child:const Text('选择数量')),
+        trailing:room == null ? null : TextButton(onPressed:() => choose(item),child:const AstraText('选择数量')),
       ),
   ]);
 
@@ -237,7 +237,7 @@ class _LocalToolsState extends State<_LocalTools> {
         const Text('最近使用'),
         Wrap(spacing:6,children:[for (final text in recent) ActionChip(label:Text(text),onPressed:() => say(text))]),
       ],
-      ListTile(contentPadding:EdgeInsets.zero,title:const Text('常用语'),trailing:IconButton(
+      ListTile(contentPadding:EdgeInsets.zero,title:const AstraText('常用语'),trailing:IconButton(
         tooltip:'新增常用语',onPressed:phrases,icon:const Icon(Icons.add))),
       for (final text in local.phrases)
         ListTile(contentPadding:EdgeInsets.zero,title:Text(text),
@@ -250,7 +250,7 @@ class _LocalToolsState extends State<_LocalTools> {
   Widget build(BuildContext context) => Padding(padding:const EdgeInsets.symmetric(horizontal:18),
     child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(children:[
-        Expanded(child:Text('本地互动',style:Theme.of(context).textTheme.titleLarge)),
+        Expanded(child:AstraText('本地互动',style:Theme.of(context).textTheme.titleLarge)),
         IconButton(tooltip:'关闭',onPressed:() => Navigator.pop(context),icon:const Icon(Icons.close)),
       ]),
       if (error != null || MediaQuery.sizeOf(context).height >= 380)

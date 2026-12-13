@@ -352,7 +352,7 @@ class _CategoryState extends State<_Categories> {
       content:const Text('不会影响已关注的主播。'),
       actions:[
         TextButton(onPressed:() => Navigator.pop(ctx,false),child:const Text('保留')),
-        FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const Text('取消关注')),
+        FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const AstraText('取消关注')),
       ],
     ));
     if (!mounted || confirm != true) return;

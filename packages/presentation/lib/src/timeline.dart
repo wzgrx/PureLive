@@ -251,7 +251,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
             shrinkWrap: true,
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
-              Text('播放速度', style: Theme.of(ctx).textTheme.titleLarge),
+              AstraText('播放速度', style: Theme.of(ctx).textTheme.titleLarge),
               const SizedBox(height: 14),
               Wrap(
                 spacing: 8,
@@ -315,7 +315,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
                   ),
                   FilledButton(
                     onPressed: () => Navigator.pop(ctx, picked),
-                    child: const Text('应用'),
+                    child: const AstraText('应用'),
                   ),
                 ],
               ),
@@ -439,8 +439,8 @@ class _TimelineControlsState extends State<_TimelineControls> {
                     ] else if (hd)
                       PopupMenuButton<RoomAction>(tooltip:'画质与线路',icon:const Icon(Icons.hd_outlined),
                         onSelected:widget.onAction,itemBuilder:(_)=>const [
-                          PopupMenuItem(value:RoomAction.quality,child:Text('画质')),
-                          PopupMenuItem(value:RoomAction.lines,child:Text('线路')),
+                          PopupMenuItem(value:RoomAction.quality,child:AstraText('画质')),
+                          PopupMenuItem(value:RoomAction.lines,child:AstraText('线路')),
                         ]),
                     IconButton(tooltip:'全屏',onPressed:() => widget.onAction(RoomAction.full),
                       icon:Icon(widget.full ? Icons.fullscreen_exit : Icons.fullscreen)),

@@ -875,11 +875,11 @@ class _Playing extends State<_RoomScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消'),
+              child: const AstraText('取消'),
             ),
             FilledButton(
               onPressed: () => submit(value),
-              child: const Text('应用'),
+              child: const AstraText('应用'),
             ),
           ],
         );
@@ -1055,7 +1055,7 @@ class _Playing extends State<_RoomScreen> {
     await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
       scrollable:true,title:const Text('直播间网页'),content:SelectableText(page.toString()),
       actions:[
-        TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const Text('返回')),
+        TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('返回')),
         FilledButton(onPressed:() async {
           try {
             await Clipboard.setData(ClipboardData(text:page.toString()));
@@ -1063,7 +1063,7 @@ class _Playing extends State<_RoomScreen> {
           } catch (_) {
             if (ctx.mounted) notice(ctx,'请手动复制直播间链接');
           }
-        },child:const Text('复制链接')),
+        },child:const AstraText('复制链接')),
       ]));
   }
 
@@ -1155,7 +1155,7 @@ class _Playing extends State<_RoomScreen> {
                         Navigator.pop(ctx);
                         unawaited(_insights(entry.$1));
                       }),
-                    SwitchListTile(title:const Text('上舰和开会员进醒目留言'),
+                    SwitchListTile(title:const AstraText('上舰和开会员进醒目留言'),
                       subtitle:const Text('关闭后移除本场会员卡片，保留其他醒目留言'),
                       value:conversation.includeMembership,onChanged:(value) {
                         update(()=>conversation.setMembership(value));
@@ -1182,12 +1182,12 @@ class _Playing extends State<_RoomScreen> {
                         _applyFlights(kind.$2,v);
                       }),
                     if (_topChat || _bottomChat) ...[
-                      ListTile(title:const Text('固定弹幕停留时间'),trailing:Text(_fixedSeconds.toString() + ' 秒')),
+                      ListTile(title:const AstraText('固定弹幕停留时间'),trailing:Text(_fixedSeconds.toString() + ' 秒')),
                       Slider(min:3,max:15,divisions:12,value:_fixedSeconds.toDouble(),
                         onChanged:(v) => update(() => _fixedSeconds = v.round()),
                         onChangeEnd:(v) => _applyFlights('danmakuFixedSeconds',v.round())),
                     ],
-                    ListTile(title:const Text('竖屏全屏弹幕布局'),
+                    ListTile(title:const AstraText('竖屏全屏弹幕布局'),
                       subtitle:const Text('仅影响竖屏全屏播放'),
                       trailing:PopupMenuButton<bool>(initialValue:_stacked,
                         onSelected:(v) {
@@ -1195,7 +1195,7 @@ class _Playing extends State<_RoomScreen> {
                           widget.s.library.setPreference('portraitFullscreenDanmakuLayout',v ? 'stacked' : 'rolling');
                         },
                         itemBuilder:(_) => const [
-                          PopupMenuItem(value:false,child:Text('滚动')),
+                          PopupMenuItem(value:false,child:AstraText('滚动')),
                           PopupMenuItem(value:true,child:Text('左下角堆叠')),
                         ],child:Padding(padding:const EdgeInsets.symmetric(vertical:14,horizontal:4),
                           child:Text(_stacked ? '左下角堆叠 ▾' : '滚动 ▾')))),
@@ -1215,7 +1215,7 @@ class _Playing extends State<_RoomScreen> {
                         update(() => _listCards = v);
                         widget.s.library.setPreference('danmakuListStyle',v ? 'card' : 'compact');
                       }),
-                      ListTile(title:const Text('列表行数'),trailing:Text(_listRows.toString())),
+                      ListTile(title:const AstraText('列表行数'),trailing:Text(_listRows.toString())),
                       Slider(min:1,max:6,divisions:5,value:_listRows.toDouble(),
                         onChanged:(v) => update(() => _listRows = v.round()),
                         onChangeEnd:(v) => widget.s.library.setPreference('danmakuListRows',v.round())),
@@ -1232,7 +1232,7 @@ class _Playing extends State<_RoomScreen> {
                       ]),
                     ],
                     ListTile(
-                      title: const Text('屏蔽管理'),
+                      title: const AstraText('屏蔽管理'),
                       leading: const Icon(Icons.shield_outlined),
                       trailing: const Icon(Icons.chevron_right),
                       subtitle: Text('本场已屏蔽 ' + (conversation.filter?.blocked ?? 0).toString() + ' 条'),
@@ -1251,7 +1251,7 @@ class _Playing extends State<_RoomScreen> {
                       },
                     ),
                     SwitchListTile(
-                      title: const Text('在聊天列表显示礼物'),
+                      title: const AstraText('在聊天列表显示礼物'),
                       value: showGifts,
                       onChanged: (value) {
                         update(() => showGifts = value);
@@ -1279,7 +1279,7 @@ class _Playing extends State<_RoomScreen> {
                       ),
                     ],
                     SwitchListTile(
-                      title: const Text('飞行弹幕显示礼物'),
+                      title: const AstraText('飞行弹幕显示礼物'),
                       value: flyGifts,
                       onChanged: (value) {
                         update(() => flyGifts = value);
@@ -1291,7 +1291,7 @@ class _Playing extends State<_RoomScreen> {
                         update(() => _tapFlights=v);
                         _applyFlights('enableDanmakuTapInteraction',v);
                       }),
-                    SwitchListTile(title:const Text('按住飞行弹幕让它停住'),
+                    SwitchListTile(title:const AstraText('按住飞行弹幕让它停住'),
                       value:_holdFlights,onChanged:(v) {
                         update(() => _holdFlights=v);
                         _applyFlights('holdDanmakuOnPress',v);
@@ -1343,11 +1343,11 @@ class _Playing extends State<_RoomScreen> {
                     ListTile(title:const Text('弹幕区域'),trailing:Text((_area*100).round().toString() + '%')),
                     Slider(value:_area,divisions:20,onChanged:(v) => update(() => _area=v),
                       onChangeEnd:(v) => _applyFlights('danmakuArea',v)),
-                    ListTile(title:const Text('不透明度'),trailing:Text((_opacity*100).round().toString() + '%')),
+                    ListTile(title:const AstraText('不透明度'),trailing:Text((_opacity*100).round().toString() + '%')),
                     Slider(value:_opacity,divisions:20,onChanged:(v) => update(() => _opacity=v),
                       onChangeEnd:(v) => _applyFlights('danmakuOpacity',v)),
                     ListTile(
-                      title: const Text('字号'),
+                      title: const AstraText('字号'),
                       trailing: Text(font.round().toString()),
                     ),
                     Slider(
@@ -1375,10 +1375,10 @@ class _Playing extends State<_RoomScreen> {
                     ),
                   ] else ...[
                     if (_canPick)
-                      ListTile(leading:const Icon(Icons.swap_horiz),title:const Text('切换直播间'),
+                      ListTile(leading:const Icon(Icons.swap_horiz),title:const AstraText('切换直播间'),
                         onTap:() { Navigator.pop(ctx); unawaited(_switchPanel()); }),
                     if (!widget.s.televisionLayout)
-                      ListTile(leading:const Icon(Icons.analytics_outlined),title:const Text('播放信息'),
+                      ListTile(leading:const Icon(Icons.analytics_outlined),title:const AstraText('播放信息'),
                           subtitle:const Text('分辨率、编码、丢帧与缓冲'),
                           onTap:() { Navigator.pop(ctx); unawaited(_showMetrics()); }),
                     ListTile(leading:const Icon(Icons.access_time),title:const Text('播放信息显示'),
@@ -1419,7 +1419,7 @@ class _Playing extends State<_RoomScreen> {
                           unawaited(_externalPlayer(context,widget.s,session));
                         }),
                     if (!_onlySound && session.active is VideoFrameReader)
-                      ListTile(leading:const Icon(Icons.photo_camera_outlined),title:const Text('保存视频帧'),
+                      ListTile(leading:const Icon(Icons.photo_camera_outlined),title:const AstraText('保存视频帧'),
                         subtitle:const Text('PNG，不包含弹幕和控制栏'),onTap:(){
                           Navigator.pop(ctx);
                           unawaited(_input.frame());
@@ -1428,7 +1428,7 @@ class _Playing extends State<_RoomScreen> {
                       ListTile(leading:const Icon(Icons.zoom_out_map),title:const Text('还原视频画面'),
                         onTap:(){Navigator.pop(ctx);_input.resetLens();}),
                     if (room.id.source == 'iptv')
-                      ListTile(leading:const Icon(Icons.calendar_month),title:const Text('查看节目单'),
+                      ListTile(leading:const Icon(Icons.calendar_month),title:const AstraText('查看节目单'),
                         onTap:() { Navigator.pop(ctx); unawaited(_guideSheet()); }),
                     if (full || widget.s.televisionLayout) ...[
                       ListTile(leading:const Icon(Icons.favorite_border),
@@ -1439,7 +1439,7 @@ class _Playing extends State<_RoomScreen> {
                     ],
                     ListTile(
                       leading:Icon(_casting == null ? Icons.cast : Icons.cast_connected),
-                      title:const Text('DLNA 投屏'),
+                      title:const AstraText('DLNA 投屏'),
                       onTap:() {
                         Navigator.pop(ctx);
                         unawaited(_cast());
@@ -1451,7 +1451,7 @@ class _Playing extends State<_RoomScreen> {
                         onTap:(){Navigator.pop(ctx);menu(RoomAction.audio);}),
                     ListTile(
                       leading:const Icon(Icons.bedtime_outlined),
-                      title:const Text('定时关闭'),
+                      title:const AstraText('定时关闭'),
                       subtitle:Text(_deadline == null ? '暂停播放前 30 秒提醒' :
                         '预计 ' + _clockText(_deadline!.hour * 60 + _deadline!.minute) + ' 暂停播放'),
                       onTap:() {
@@ -1486,7 +1486,7 @@ class _Playing extends State<_RoomScreen> {
                     ),
                     if (!seekable && session.canBuffer && session.active is LiveBuffer &&
                         !_onlySound)
-                      ListTile(leading:const Icon(Icons.replay),title:const Text('直播回退'),
+                      ListTile(leading:const Icon(Icons.replay),title:const AstraText('直播回退'),
                         subtitle:const Text('查看可回退范围或返回直播'),
                         onTap:() { Navigator.pop(ctx); unawaited(_rewindSheet(context,session)); }),
                     if (room.id.source == 'replay')
@@ -1498,7 +1498,7 @@ class _Playing extends State<_RoomScreen> {
                     if (canReplay || liveParent != null)
                       ListTile(
                         leading: const Icon(Icons.video_library_outlined),
-                        title: const Text('直播回放'),
+                        title: const AstraText('直播回放'),
                         onTap: () {
                           Navigator.pop(ctx);
                           archives();
@@ -1506,7 +1506,7 @@ class _Playing extends State<_RoomScreen> {
                       ),
                     if (liveParent != null)
                       ListTile(
-                        title: const Text('返回直播'),
+                        title: const AstraText('返回直播'),
                         onTap: () {
                           Navigator.pop(ctx);
                           toLive();
@@ -1515,7 +1515,7 @@ class _Playing extends State<_RoomScreen> {
                     if ((widget.s.window.canFloat || widget.dock!=null) && !widget.s.televisionLayout)
                       ListTile(
                         leading: const Icon(Icons.picture_in_picture_alt),
-                        title: const Text('画中画'),
+                        title: const AstraText('画中画'),
                         onTap: session.stage != Stage.playing
                             ? null
                             : () {
@@ -1526,7 +1526,7 @@ class _Playing extends State<_RoomScreen> {
                     if (!seekable) _RecordAction(widget.s, session, row: true),
                     ListTile(
                       leading: IconButton(
-                        tooltip: muted ? '取消静音' : '静音',
+                        tooltip: ClientWords.of(context,muted ? '取消静音' : '静音'),
                         icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
                         onPressed: () {
                           _toggleSilence();
@@ -1559,7 +1559,7 @@ class _Playing extends State<_RoomScreen> {
                     ),
                     ListTile(
                       leading:const Icon(Icons.equalizer),
-                      title:const Text('本房间音量增益'),
+                      title:const AstraText('本房间音量增益'),
                       trailing:Text(_decibels(_trim)),
                       onTap:() async {
                         await _editTrim();
@@ -1567,7 +1567,7 @@ class _Playing extends State<_RoomScreen> {
                       },
                     ),
                     SwitchListTile(
-                      title: const Text('水平镜像'),
+                      title: const AstraText('水平镜像'),
                       value: mirror,
                       onChanged: (v) async {
                         final current = session.active;
@@ -1744,7 +1744,7 @@ class _Playing extends State<_RoomScreen> {
                       children: [
                         TextButton(
                           onPressed: _retry,
-                          child: const Text('重试'),
+                          child: const AstraText('重试'),
                         ),
                         if (session.problem?.kind==Problem.login && const {
                           'soop','bilibili','douyu','huya','twitch','kuaishou','douyin','xiaohongshu','yy',
@@ -1756,7 +1756,7 @@ class _Playing extends State<_RoomScreen> {
                         if (session.info != null)
                           TextButton(
                             onPressed: () => menu(RoomAction.lines),
-                            child: const Text('换线路'),
+                            child: const AstraText('换线路'),
                           ),
                       ],
                     ),
@@ -1772,7 +1772,7 @@ class _Playing extends State<_RoomScreen> {
               if(lens.$1<1.02) return const SizedBox.shrink();
               return Padding(padding:const EdgeInsets.only(right:10),child:Material(
                 color:Colors.black54,shape:const CircleBorder(),child:IconButton(
-                  tooltip:'还原画面',icon:const Icon(Icons.zoom_out_map,color:Colors.white),
+                  tooltip:ClientWords.of(context,'还原画面'),icon:const Icon(Icons.zoom_out_map,color:Colors.white),
                   onPressed:_input.resetLens)));
             })),
           if (controls && floating && widget.s.desktop!=null)
@@ -1785,7 +1785,7 @@ class _Playing extends State<_RoomScreen> {
                   if (cinema)
                     IconButton(
                       color: Colors.white,
-                      tooltip: '返回',
+                      tooltip: ClientWords.of(context,'返回'),
                       icon: const Icon(Icons.arrow_back),
                       onPressed: back,
                     ),
@@ -1805,25 +1805,25 @@ class _Playing extends State<_RoomScreen> {
                   ),
                   if (bar.maxWidth>=800 && !seekable && session.canBuffer && session.active is LiveBuffer &&
                       !_onlySound)
-                    IconButton(tooltip:'直播回退',color:Colors.white,onPressed:()=>_rewindSheet(context,session),
+                    IconButton(tooltip:ClientWords.of(context,'直播回退'),color:Colors.white,onPressed:()=>_rewindSheet(context,session),
                         icon:const Icon(Icons.replay)),
                   if (_canListen && (bar.maxWidth>=(cinema?780:348)))
-                    IconButton(tooltip:_onlySound?'恢复视频':'仅音频播放',color:Colors.white,
+                    IconButton(tooltip:ClientWords.of(context,_onlySound?'恢复视频':'仅音频播放'),color:Colors.white,
                       onPressed:()=>menu(RoomAction.audio),
                       icon:Icon(_onlySound?Icons.videocam_outlined:Icons.headphones)),
                   if (!_onlySound && bar.maxWidth>=720 && session.active is VideoFrameReader)
-                    IconButton(tooltip:'保存视频帧',color:Colors.white,onPressed:_input.frame,
+                    IconButton(tooltip:ClientWords.of(context,'保存视频帧'),color:Colors.white,onPressed:_input.frame,
                         icon:const Icon(Icons.photo_camera_outlined)),
                   if (_canPick && bar.maxWidth>=(cinema?435:310))
-                    IconButton(color:Colors.white,tooltip:'切换直播间',icon:const Icon(Icons.swap_horiz),
+                    IconButton(color:Colors.white,tooltip:ClientWords.of(context,'切换直播间'),icon:const Icon(Icons.swap_horiz),
                         onPressed:_switchPanel),
                   if (cinema && !seekable && widget.s.televisionLayout && bar.maxWidth >= 510)
-                    IconButton(color:Colors.white,tooltip:'房间列表',icon:const Icon(Icons.live_tv),
+                    IconButton(color:Colors.white,tooltip:ClientWords.of(context,'房间列表'),icon:const Icon(Icons.live_tv),
                       onPressed:_chooseStation),
                   if (cinema && bar.maxWidth >= 310)
                     IconButton(
                       color: Colors.white,
-                      tooltip: '关注',
+                      tooltip: ClientWords.of(context,'关注'),
                       onPressed: follow,
                       icon: Icon(
                         widget.s.library.follows(room.id)
@@ -1834,7 +1834,7 @@ class _Playing extends State<_RoomScreen> {
                   if (cinema && bar.maxWidth >= 240)
                     IconButton(
                       color: Colors.white,
-                      tooltip: '锁定',
+                      tooltip: ClientWords.of(context,'锁定'),
                       onPressed: () => setState(() => locked = true),
                       icon: const Icon(Icons.lock_open),
                     ),
@@ -1842,7 +1842,7 @@ class _Playing extends State<_RoomScreen> {
                       !widget.s.television &&
                       bar.maxWidth >= (cinema ? 440 : 230))
                     IconButton(
-                      tooltip: '画中画',
+                      tooltip: ClientWords.of(context,'画中画'),
                       icon: const Icon(
                         Icons.picture_in_picture_alt,
                         color: Colors.white,
@@ -1853,17 +1853,17 @@ class _Playing extends State<_RoomScreen> {
                     IconButton(tooltip:'醒目留言历史',onPressed:() => _insights(1),color:Colors.white,
                       icon:const Icon(Icons.chat_bubble_outline)),
                   if (bar.maxWidth >= (cinema ? 500 : 280))
-                    IconButton(tooltip:'DLNA 投屏',onPressed:_cast,color:Colors.white,
+                    IconButton(tooltip:ClientWords.of(context,'DLNA 投屏'),onPressed:_cast,color:Colors.white,
                       icon:Icon(_casting == null ? Icons.cast : Icons.cast_connected)),
                   if (room.timeshift != null)
                     IconButton(tooltip:'返回频道直播',onPressed:() => _selectShow(null),
                       icon:const Icon(Icons.live_tv,color:Colors.white))
                   else if (liveParent != null && bar.maxWidth < 400)
-                    IconButton(tooltip:'返回直播',onPressed:toLive,icon:const Icon(Icons.live_tv,color:Colors.white))
+                    IconButton(tooltip:ClientWords.of(context,'返回直播'),onPressed:toLive,icon:const Icon(Icons.live_tv,color:Colors.white))
                   else if (liveParent != null)
                     TextButton(
                       onPressed: toLive,
-                      child: const Text(
+                      child: const AstraText(
                         '返回直播',
                         style: TextStyle(color: Colors.white),
                       ),
@@ -1872,9 +1872,9 @@ class _Playing extends State<_RoomScreen> {
                       bar.maxWidth >= (cinema ? 360 : 220))
                     _RecordAction(widget.s, session),
                   if (room.id.source == 'iptv' && bar.maxWidth >= (cinema ? 360 : 280))
-                    IconButton(color:Colors.white,tooltip:'查看节目单',
+                    IconButton(color:Colors.white,tooltip:ClientWords.of(context,'查看节目单'),
                       onPressed:_guideSheet,icon:const Icon(Icons.calendar_month)),
-                  IconButton(color:Colors.white,tooltip:'播放设置',
+                  IconButton(color:Colors.white,tooltip:ClientWords.of(context,'播放设置'),
                     onPressed:() => menu(RoomAction.more),icon:const Icon(Icons.more_horiz)),
                 ],
               )),
@@ -1920,7 +1920,7 @@ class _Playing extends State<_RoomScreen> {
               alignment: Alignment.centerRight,
               child: IconButton(
                 color: Colors.white,
-                tooltip: '解锁',
+                tooltip: ClientWords.of(context,'解锁'),
                 icon: const Icon(Icons.lock),
                 onPressed: () {
                   setState(() => locked = false);
@@ -2093,7 +2093,7 @@ class _Playing extends State<_RoomScreen> {
                         TextButton(
                           onPressed: () => setState(() => special = false),
                           child: Text(
-                            online ? '弹幕列表' : '本地弹幕',
+                            ClientWords.of(context,online?'弹幕列表':'本地弹幕'),
                             style: TextStyle(
                               color: special ? c.onSurfaceVariant : c.primary,
                               fontWeight: FontWeight.w700,
@@ -2113,7 +2113,7 @@ class _Playing extends State<_RoomScreen> {
                           TextButton(
                             onPressed: () { if (special) { unawaited(_insights(1)); } else { setState(() => special = true); } },
                             child: Text(
-                              '醒目留言 ' + highlights.length.toString(),
+                              ClientWords.of(context,'醒目留言')+' '+highlights.length.toString(),
                               style: TextStyle(
                                 color: special ? c.primary : c.onSurfaceVariant,
                               ),
@@ -2130,7 +2130,7 @@ class _Playing extends State<_RoomScreen> {
                   onPressed:() => _insights(special ? 1 : 0),icon:const Icon(Icons.bar_chart,size:21)),
                 IconButton(
                   onPressed: () => menu(RoomAction.chatSettings),
-                  tooltip: '弹幕设置',
+                  tooltip: ClientWords.of(context,'弹幕设置'),
                   icon: const Icon(Icons.settings_outlined),
                 ),
               ],
@@ -2310,7 +2310,7 @@ class _Playing extends State<_RoomScreen> {
                     if (canReplay || liveParent != null)
                       IconButton(
                         onPressed: archives,
-                        tooltip: '直播回放',
+                        tooltip: ClientWords.of(context,'直播回放'),
                         icon: const Icon(Icons.video_library_outlined),
                       ),
                     IconButton(
@@ -2320,7 +2320,7 @@ class _Playing extends State<_RoomScreen> {
                     ),
                     IconButton(
                       onPressed: follow,
-                      tooltip: followed ? '取消关注' : '关注',
+                      tooltip:ClientWords.of(context,followed?'取消关注':'关注'),
                       icon: Icon(
                         followed ? Icons.favorite : Icons.favorite_border,
                       ),

@@ -45,11 +45,11 @@ Future<void> _visitRelease(BuildContext context,Services s,Uri uri) async {
     await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
       scrollable:true,title:const Text('请在浏览器中打开'),content:SelectableText(uri.toString()),
       actions:[
-        TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const Text('返回')),
+        TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('返回')),
         FilledButton(onPressed:() async {
           await Clipboard.setData(ClipboardData(text:uri.toString()));
           if (ctx.mounted) Navigator.pop(ctx);
-        },child:const Text('复制地址')),
+        },child:const AstraText('复制地址')),
       ]));
   }
 }
@@ -75,7 +75,7 @@ Future<int?> _packageMenu(BuildContext context,Services s,String title,String de
             leading:Icon(entry.$2),trailing:const Icon(Icons.chevron_right),
             onTap:()=>Navigator.pop(ctx,i)),
       Align(alignment:Alignment.centerRight,child:TextButton(
-        onPressed:()=>Navigator.pop(ctx),child:const Text('取消'))),
+        onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消'))),
     ]));
   if (s.televisionLayout) {
     return showDialog<int>(context:context,builder:(ctx)=>Dialog(backgroundColor:_tvPanel,
@@ -263,7 +263,7 @@ class _VersionsState extends State<_Versions> {
         title:const Text('启动安装并退出 PureLive？'),
         content:const Text('系统接受安装请求后将关闭当前窗口，未保存的内容会丢失。'),
         actions:[
-          TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const Text('取消')),
+          TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
           FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('安装并退出')),
         ]))!=true) return;
     if (!mounted) return;
@@ -469,12 +469,12 @@ class _ReleaseHistoryState extends State<_ReleaseHistory> {
     final s=widget.s;
     final entry=items.where((item)=>item.number.id==selected).firstOrNull;
     if (!s.televisionLayout) {
-      return Scaffold(appBar:AppBar(title:const Text('版本历史'),actions:[
+      return Scaffold(appBar:AppBar(title:const AstraText('版本历史'),actions:[
         IconButton(onPressed:loading?null:()=>_load(true),tooltip:'刷新',icon:const Icon(Icons.refresh)),
       ]),body:SafeArea(child:Column(children:[
         if (loading) const LinearProgressIndicator(),
         if (problem!=null) ListTile(title:Text(problem!),trailing:TextButton(
-            onPressed:()=>_load(true),child:const Text('重试'))),
+            onPressed:()=>_load(true),child:const AstraText('重试'))),
         Expanded(child:ListView.builder(itemCount:items.length,itemBuilder:(context,index){
           final item=items[index];
           return ListTile(title:Text(item.number.label),trailing:const Icon(Icons.chevron_right),

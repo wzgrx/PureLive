@@ -3,7 +3,7 @@ part of 'main.dart';
 extension ChannelManagement on Host {
   Future<void> _interval(BuildContext context,StateSetter refresh) async {
     final value = await showDialog<int>(
-      context:context,builder:(ctx) => SimpleDialog(title:const Text('自动同步间隔'),children:[
+      context:context,builder:(ctx) => SimpleDialog(title:const AstraText('自动同步间隔'),children:[
         for (final hours in const [2,6,12,24,48,72])
           ListTile(title:Text(hours.toString() + ' 小时'),
             selected:guide.syncHours == hours,autofocus:guide.syncHours == hours,
@@ -32,7 +32,7 @@ extension ChannelManagement on Host {
       content:SizedBox(width:560,child:TextField(minLines:3,maxLines:10,autofocus:true,
         onChanged:(v) => raw = v,decoration:const InputDecoration(hintText:'粘贴 M3U 或每行填写频道名称和地址'))),
       actions:[
-        TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('取消')),
+        TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
         FilledButton(onPressed:() => Navigator.pop(ctx,raw.trim()),child:const Text('下一步')),
       ],
     ));
@@ -81,8 +81,8 @@ extension ChannelManagement on Host {
               value:pending[r.id.key] != true,onChanged:(v) => update(() => pending[r.id.key] = v != true));
           })),
           actions:[
-            TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('取消')),
-            FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const Text('应用')),
+            TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
+            FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const AstraText('应用')),
           ],
         );
       },
@@ -102,7 +102,7 @@ extension ChannelManagement on Host {
           autofocus:item.key==active,selected:item.key==active,
           trailing:item.key==active?const Icon(Icons.check):null,
           onTap:()=>Navigator.pop(ctx,item.key)),
-      SimpleDialogOption(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
+      SimpleDialogOption(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
     ]));
 
   Future<void> _popularScope(BuildContext context,StateSetter refresh) async {

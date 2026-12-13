@@ -10,8 +10,8 @@ Future<void> _audienceOptions(BuildContext context,Services s,VoidCallback chang
   final sites={for(final source in s.catalog.all) source.id:source.title};
   final saved=await Navigator.of(context).push<bool>(MaterialPageRoute(builder:(ctx)=>StatefulBuilder(
     builder:(c,draw)=>Scaffold(
-      appBar:AppBar(title:const Text('观看数据与排行口径'),actions:[
-        TextButton(onPressed:()=>Navigator.pop(c,true),child:const Text('保存')),
+      appBar:AppBar(title:const AstraText('观看数据与排行口径'),actions:[
+        TextButton(onPressed:()=>Navigator.pop(c,true),child:const AstraText('保存')),
       ]),
       body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:720),
         child:ListView(padding:const EdgeInsets.fromLTRB(12,12,12,24),children:[

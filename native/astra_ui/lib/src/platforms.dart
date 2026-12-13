@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'search.dart' show RoomAddress;
@@ -457,7 +458,7 @@ class _LoginFormState extends State<_LoginForm> {
                     sample = true;
                     note = '已填入示例数据';
                   }),
-                  child: const Text('粘贴'),
+                  child: const AstraText('粘贴'),
                 ),
                 TextButton(
                   onPressed: sample || invalid
@@ -467,7 +468,7 @@ class _LoginFormState extends State<_LoginForm> {
                           note = '';
                         })
                       : null,
-                  child: const Text('清空'),
+                  child: const AstraText('清空'),
                 ),
                 FilledButton(
                   onPressed: sample && !invalid
@@ -476,7 +477,7 @@ class _LoginFormState extends State<_LoginForm> {
                           note = '演示完成，未保存登录信息。';
                         })
                       : null,
-                  child: const Text('保存'),
+                  child: const AstraText('保存'),
                 ),
               ];
               return b.maxWidth < 230 ||
@@ -604,7 +605,7 @@ class _BiliLoginChoiceState extends State<BiliLoginChoice> {
             children: [
               _logo(LoginProvider.bili, widget.logo, 24),
               const SizedBox(width: 6),
-              const Text('哔哩哔哩', style: _bold),
+              const AstraText('哔哩哔哩', style: _bold),
             ],
           ),
           const SizedBox(height: 6),
@@ -895,7 +896,7 @@ class _RoomLinkToolsState extends State<RoomLinkTools> {
                               widget.lines.isEmpty
                           ? null
                           : () => resolve(true),
-                      child: const Text('获取直链'),
+                      child: const AstraText('获取直链'),
                     ),
                   ),
                 ],

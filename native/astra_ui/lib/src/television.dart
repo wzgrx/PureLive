@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -258,9 +259,9 @@ class _TelevisionHubState extends State<TelevisionHub> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c),
-              child: const Text('取消'),
+              child: const AstraText('取消'),
             ),
-            FilledButton(onPressed: save, child: const Text('确定')),
+            FilledButton(onPressed: save, child: const AstraText('确定')),
           ],
         );
       },

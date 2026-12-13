@@ -50,7 +50,7 @@ class RoomPager extends StatelessWidget {
           decoration:InputDecoration(labelText:'页码（1 至 $pages）'),
           onChanged:(v)=>draw(()=>number=int.tryParse(v.trim())??0),
           onFieldSubmitted:(_) {if(number>=1 && number<=pages) Navigator.pop(ctx,number-1);}),
-        actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
           FilledButton(onPressed:number>=1 && number<=pages?()=>Navigator.pop(ctx,number-1):null,
               child:const Text('跳转'))])));
     if(context.mounted && picked!=null) onMove(picked);

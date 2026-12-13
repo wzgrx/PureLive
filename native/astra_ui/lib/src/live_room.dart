@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 import 'activity.dart';
 
@@ -143,7 +144,7 @@ class LiveRoomSurface extends StatelessWidget {
         if (wide)
           TextButton(
             onPressed: () => onAction(RoomAction.replay),
-            child: const Text('查看回放'),
+            child: const AstraText('查看回放'),
           ),
         bookmark(),
         icon(Icons.grid_view, RoomAction.more, '房间菜单', overlay: false),
@@ -282,12 +283,12 @@ class LiveRoomSurface extends StatelessWidget {
                       FilledButton.icon(
                         onPressed: () => onAction(RoomAction.retry),
                         icon: const Icon(Icons.refresh),
-                        label: const Text('重试'),
+                        label: const AstraText('重试'),
                       ),
                       FilledButton.tonalIcon(
                         onPressed: () => onAction(RoomAction.lines),
                         icon: const Icon(Icons.route),
-                        label: const Text('换线路'),
+                        label: const AstraText('换线路'),
                       ),
                     ],
                   ),
@@ -537,18 +538,18 @@ class LiveControlBar extends StatelessWidget {
   final bool paused, full, showChat,showPickers;
   final Widget? mergedPicker;
   final ValueChanged<RoomAction> onAction;
-  Widget control(IconData icon, RoomAction action, String hint) =>
+  Widget control(BuildContext context,IconData icon,RoomAction action,String hint) =>
       SizedBox.square(
         dimension: 44,
         child: IconButton(
-          tooltip: hint,
+          tooltip:ClientWords.of(context,hint),
           icon: Icon(icon, color: Colors.white, size: 22),
           onPressed: () => onAction(action),
         ),
       );
   Widget picker(String label,String value,RoomAction action,IconData fallback) =>
-    Expanded(child:LayoutBuilder(builder:(_,box) {
-      final title=label+' · '+(action==RoomAction.quality?quality:line);
+    Expanded(child:LayoutBuilder(builder:(context,box) {
+      final title=ClientWords.of(context,label)+' · '+(action==RoomAction.quality?quality:line);
       return Tooltip(message:title,child:Semantics(
         label:title,button:true,
         child:Material(
@@ -591,16 +592,16 @@ class LiveControlBar extends StatelessWidget {
     return DecoratedBox(decoration:const BoxDecoration(gradient:LinearGradient(
         begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[Colors.transparent,Colors.black87])),
       child:Padding(padding:const EdgeInsets.symmetric(horizontal:4,vertical:4),child:Row(children:[
-        control(paused?Icons.play_arrow:Icons.pause,RoomAction.playPause,paused?'播放':'暂停'),
-        if(showRefresh) control(Icons.refresh,RoomAction.refresh,'刷新'),
-        if(toggle) control(showChat?Icons.subtitles:Icons.subtitles_off,RoomAction.toggleChat,'弹幕开关'),
-        control(Icons.tune,RoomAction.chatSettings,'弹幕设置'),
+        control(context,paused?Icons.play_arrow:Icons.pause,RoomAction.playPause,paused?'播放':'暂停'),
+        if(showRefresh) control(context,Icons.refresh,RoomAction.refresh,'刷新'),
+        if(toggle) control(context,showChat?Icons.subtitles:Icons.subtitles_off,RoomAction.toggleChat,showChat?'隐藏弹幕':'显示弹幕'),
+        control(context,Icons.tune,RoomAction.chatSettings,'弹幕设置'),
         if(quick)
           Flexible(child:TextButton.icon(
             style:TextButton.styleFrom(foregroundColor:Colors.white,backgroundColor:Colors.black54),
             onPressed:()=>onAction(RoomAction.compose),icon:const Icon(Icons.send_rounded,size:18),
-            label:const Text('发本地弹幕',maxLines:1,overflow:TextOverflow.ellipsis))),
-        if(showAudio) control(Icons.volume_up,RoomAction.volume,'音量'),
+            label:const AstraText('发本地弹幕',maxLines:1,overflow:TextOverflow.ellipsis))),
+        if(showAudio) control(context,Icons.volume_up,RoomAction.volume,'音量'),
         if(pick) Expanded(flex:2,child:Align(alignment:Alignment.centerRight,
           child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:264),
             child:Padding(padding:const EdgeInsets.only(left:4),child:Row(children:[
@@ -612,7 +613,7 @@ class LiveControlBar extends StatelessWidget {
             ])),
           ),
         )) else const Spacer(),
-        control(full?Icons.fullscreen_exit:Icons.fullscreen,RoomAction.full,full?'收起全屏':'全屏'),
+        control(context,full?Icons.fullscreen_exit:Icons.fullscreen,RoomAction.full,full?'收起全屏':'全屏'),
       ])));
   });
 }
@@ -658,10 +659,10 @@ class _LocalMessageBarState extends State<LocalMessageBar> {
               counterText: '',
               isDense: true,
               hintMaxLines: 1,
-              hintText: '本地弹幕，仅自己可见',
+              hintText:ClientWords.of(context,'本地弹幕，仅自己可见'),
               prefixIcon: widget.onTools == null
                   ? const Icon(Icons.auto_awesome_outlined, size:19)
-                  : IconButton(tooltip:'本地互动',onPressed:widget.onTools,
+                  : IconButton(tooltip:ClientWords.of(context,'本地互动'),onPressed:widget.onTools,
                       icon:const Icon(Icons.auto_awesome_outlined,size:20)),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(28),
@@ -671,7 +672,7 @@ class _LocalMessageBarState extends State<LocalMessageBar> {
         ),
         const SizedBox(width: 9),
         IconButton.filled(
-          tooltip: '发送本地弹幕',
+          tooltip:ClientWords.of(context,'发送本地弹幕'),
           style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
           onPressed: send,
           icon: const Icon(Icons.send_rounded),

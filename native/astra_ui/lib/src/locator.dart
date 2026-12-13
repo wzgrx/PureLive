@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -382,7 +383,7 @@ class _SettingsLookupState extends State<SettingsLookup> {
                             children: [
                               const Padding(
                                 padding: EdgeInsets.all(12),
-                                child: Text(
+                                child: AstraText(
                                   '设置',
                                   style: TextStyle(
                                     fontSize: 18,
@@ -440,13 +441,13 @@ class _SettingsLookupState extends State<SettingsLookup> {
                                   color: colors.primary,
                                 ),
                                 const SizedBox(height: 12),
-                                const Center(child: Text('没有找到相关设置')),
+                                const Center(child: AstraText('没有找到相关设置')),
                                 const SizedBox(height: 8),
                                 const Center(child: Text('试试“录制 画质”或“小窗 弹幕”。')),
                                 Center(
                                   child: TextButton(
                                     onPressed: clear,
-                                    child: const Text('清空搜索'),
+                                    child: const AstraText('清空搜索'),
                                   ),
                                 ),
                               ] else ...[

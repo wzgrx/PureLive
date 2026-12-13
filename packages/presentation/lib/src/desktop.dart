@@ -35,7 +35,7 @@ extension _DesktopControls on _ClientState {
         ]),
         actions:[
           TextButton(autofocus:recording>0 || converting,onPressed:()=>Navigator.pop(ctx,CloseChoice.cancel),
-              child:const Text('取消')),
+              child:const AstraText('取消')),
           TextButton(onPressed:()=>Navigator.pop(ctx,CloseChoice.minimize),
               child:Text(desktop.traySupported?'最小化到托盘':'最小化')),
           if (!converting) FilledButton(onPressed:()=>Navigator.pop(ctx,CloseChoice.exit),
@@ -62,7 +62,7 @@ extension _DesktopControls on _ClientState {
       });
     return [
       if (!desktop.secondary && s.recorder.owner) _LoginLaunchRow(desktop),
-      ListTile(leading:const Icon(Icons.close),title:const Text('关闭窗口时'),
+      ListTile(leading:const Icon(Icons.close),title:const AstraText('关闭窗口时'),
         subtitle:Text(choices[index]),trailing:const Icon(Icons.chevron_right),onTap:() async {
           final selected=await _systemChoice(ctx,false,'关闭窗口时',choices);
           if (selected==null || !mounted) return;
@@ -232,7 +232,7 @@ Future<void> _externalPlayer(BuildContext context,Services services,WatchSession
             leading:const Icon(Icons.open_in_new),onTap:()=>Navigator.pop(ctx,app)),
         ListTile(leading:const Icon(Icons.folder_open),title:const Text('选择其他 mpv 或 VLC 路径'),
             onTap:()=>Navigator.pop(ctx,'')),
-        SimpleDialogOption(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
+        SimpleDialogOption(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
       ],
     ));
     if(path==null || !context.mounted) return;
@@ -289,7 +289,7 @@ class _LoginLaunchState extends State<_LoginLaunchRow> {
   }
   @override
   Widget build(BuildContext context)=>SwitchListTile(
-    title:const Text('开机自动启动'),
+    title:const AstraText('开机自动启动'),
     subtitle:Text(_enabled==null?'当前系统暂不支持管理登录启动':'登录系统后打开 PureLive Astra，仅对此设备生效'),
     secondary:const Icon(Icons.power_settings_new),
     value:_enabled==true,onChanged:_enabled==null?null:_apply);

@@ -93,8 +93,8 @@ extension _Appearance on _ClientState {
           onPressed:()=>Navigator.pop(dialog,n),
           icon:Icon(Icons.circle,color:Color(n),size:36)),
       ]),actions:[
-        TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('取消')),
-        if (loading) TextButton(onPressed:()=>Navigator.pop(dialog,-1),child:const Text('跟随主题')),
+        TextButton(onPressed:()=>Navigator.pop(dialog),child:const AstraText('取消')),
+        if (loading) TextButton(onPressed:()=>Navigator.pop(dialog,-1),child:const AstraText('跟随主题')),
         TextButton(onPressed:()=>Navigator.pop(dialog,0),child:const Text('自定义色值')),
       ]));
     if (chosen==null || !ctx.mounted || !mounted) return;
@@ -138,7 +138,7 @@ extension _Appearance on _ClientState {
       title:const Text('加载颜色'),
       subtitle:Text((store.preference('loadingStyleColorSwitch')??'')==''?'跟随主题':'自定义颜色'),
       onTap:()=>_pickTheme(ctx,loading:true)),
-    ListTile(leading:const Icon(Icons.brightness_medium_outlined),title:const Text('主题模式'),
+    ListTile(leading:const Icon(Icons.brightness_medium_outlined),title:const AstraText('主题模式'),
       subtitle:Text(_modes[_themeChoice(store)]!),trailing:const Icon(Icons.chevron_right),
       onTap:() async {
         final selected=await _systemChoice(ctx,false,'主题模式',_modes.values.toList());
@@ -146,7 +146,7 @@ extension _Appearance on _ClientState {
         setState(()=>store.setPreference('themeMode',_modes.keys.elementAt(selected)));
       }),
     _switch('pureBlackTheme','深色模式使用纯黑背景',Icons.contrast),
-    ListTile(leading:Icon(Icons.circle,color:Theme.of(ctx).colorScheme.primary),title:const Text('主题色'),
+    ListTile(leading:Icon(Icons.circle,color:Theme.of(ctx).colorScheme.primary),title:const AstraText('主题色'),
       subtitle:Text(store.preference('enableDynamicTheme')==true && _accent!=null?'系统强调色':'选择颜色或输入色值'),
       onTap:()=>_pickTheme(ctx)),
     if (Theme.of(ctx).platform!=TargetPlatform.iOS)
@@ -252,7 +252,7 @@ class _FontManagerState extends State<_FontManager> {
           subtitle:const Text('TTF 或 OTF，每份最多 64 MiB。应用和弹幕共用字体库，分别选择。'),
           onTap:processing?null:_add),
         if(processing) const LinearProgressIndicator(),
-        ListTile(title:const Text('系统默认'),selected:current==null,
+        ListTile(title:const AstraText('系统默认'),selected:current==null,
           trailing:current==null?const Icon(Icons.check):null,
           onTap:processing?null:()=>_perform(()=>widget.fonts.apply(null,widget.overlay))),
         for(final key in keys) ListTile(
@@ -261,7 +261,7 @@ class _FontManagerState extends State<_FontManager> {
               (widget.overlay?'应用正在使用':'弹幕正在使用'):'已导入'),
           trailing:Row(mainAxisSize:MainAxisSize.min,children:[
             if (key!=current) TextButton(onPressed:processing?null:
-              ()=>_perform(()=>widget.fonts.apply(key,widget.overlay)),child:const Text('应用')),
+              ()=>_perform(()=>widget.fonts.apply(key,widget.overlay)),child:const AstraText('应用')),
             IconButton(tooltip:'移除本机副本',icon:const Icon(Icons.delete_outline),
               onPressed:processing?null:() async {
                 final answer=await _systemChoice(context,false,'移除字体？',['取消','移除'],

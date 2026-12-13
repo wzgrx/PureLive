@@ -37,9 +37,9 @@ Future<void> _twitchFilter(BuildContext context,Library store,VoidCallback chang
             if (tv) ...choices else Wrap(spacing:8,runSpacing:4,children:choices),
           ])),
         actions:[
-          TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('取消')),
+          TextButton(onPressed:()=>Navigator.pop(dialog),child:const AstraText('取消')),
           FilledButton(onPressed:()=>Navigator.pop(dialog,broadcastLanguages.keys.where(draft.contains).toList()),
-              child:const Text('保存')),
+              child:const AstraText('保存')),
         ],
       );
     },

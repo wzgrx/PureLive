@@ -11,6 +11,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
+export 'package:purelive_astra_ui/purelive_astra_ui.dart' show ClientLanguage,ClientWords,AstraText;
 
 part 'src/flight.dart';
 part 'src/versions.dart';
@@ -211,11 +212,11 @@ Future<String?> ask(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('取消'),
+          child: const AstraText('取消'),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(ctx, value.trim()),
-          child: const Text('确定'),
+          child: const AstraText('确定'),
         ),
       ],
     ),
@@ -254,7 +255,7 @@ class _ClientState extends State<PureClient> {
     if (!mounted || !tv || ctx==null || navigator.currentState!.canPop()) return;
     final current=_tvPlan.mode;
     final choice=await _systemChoice(ctx,true,'切换内容模式',[
-      for(final mode in _TvMode.values) mode.title+(mode==current?' · 当前':'')]);
+      for(final mode in _TvMode.values) (mode==current?'✓  ':'')+ClientWords.of(ctx,mode.title,role:'nav')]);
     if (!mounted || !tv || choice==null || _TvMode.values[choice]==current) return;
     final mode=_TvMode.values[choice];
     store.setPreference('tvPlaybackMode',mode.name);
@@ -364,7 +365,8 @@ class _ClientState extends State<PureClient> {
             padding:const EdgeInsets.symmetric(vertical:4),
             child:Column(mainAxisSize:MainAxisSize.min,children:[
               for (final e in visible)
-                _TvRow(e==_TvPane.mode?plan.mode.title+' · 切换':e.title,
+                _TvRow(e==_TvPane.mode?ClientWords.of(context,plan.mode.title,role:'nav')+' · '+
+                    ClientWords.of(context,'切换'):ClientWords.of(context,e.title,role:'nav'),
                   () => _intoPage(e.id),key:ValueKey(e.key),icon:plan.icon(e),compact:compact,
                   focus:_tvRail[e.id],autofocus:e.id==tab,selected:e.id==tab),
             ])))),
@@ -431,7 +433,7 @@ class _ClientState extends State<PureClient> {
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(c, true),
-                child: const Text('打开'),
+                child: const AstraText('打开'),
               ),
             ],
           ),
@@ -521,7 +523,7 @@ class _ClientState extends State<PureClient> {
     _showingRecords=true;
     try {
       final selected=await nav.push<Room>(MaterialPageRoute<Room>(builder:(ctx)=>Scaffold(
-          appBar:AppBar(title:const Text('录制中心'),actions:[
+          appBar:AppBar(title:const AstraText('录制中心'),actions:[
             IconButton(tooltip:'录制设置',onPressed:()=>_recordSettings(ctx,s),icon:const Icon(Icons.settings)),
           ]),body:SafeArea(child:_Records(s,(room) async {
             if(ctx.mounted) Navigator.pop(ctx,room);
@@ -781,12 +783,12 @@ class _ClientState extends State<PureClient> {
         shrinkWrap: true,
         children: [
           if (_allowWall)
-            ListTile(leading:const Icon(Icons.view_quilt_outlined),title:const Text('多画面'),
+            ListTile(leading:const Icon(Icons.view_quilt_outlined),title:const AstraText('多画面'),
               onTap:(){ Navigator.pop(ctx);select(7); }),
           if (!tv)
             for (final e in _homePages.indexed)
               if (!_savedPages(store).contains(e.$1))
-                ListTile(leading:Icon(e.$2.$3),title:Text(e.$2.$2),
+                ListTile(leading:Icon(e.$2.$3),title:AstraText(e.$2.$2,role:'nav'),
                   onTap:(){Navigator.pop(ctx);select(e.$1);}),
           for (final row in [
             (Icons.search, '搜索或粘贴链接', 4),
@@ -797,13 +799,13 @@ class _ClientState extends State<PureClient> {
           ])
             ListTile(
               leading: Icon(row.$1),
-              title: Text(row.$2),
+              title: AstraText(row.$2,role:'nav'),
               onTap: () {
                 Navigator.pop(ctx);
                 select(row.$3);
               },
             ),
-          ListTile(leading:const Icon(Icons.playlist_add),title:const Text('批量关注'),
+          ListTile(leading:const Icon(Icons.playlist_add),title:const AstraText('批量关注'),
             onTap:(){
               Navigator.pop(ctx);
               unawaited(_batch());
@@ -814,7 +816,7 @@ class _ClientState extends State<PureClient> {
               unawaited(_batch(remove:true));
             }),
           if (s.desktop!=null && store.preference('enableNewWindowPlay')!=false)
-            ListTile(leading:const Icon(Icons.open_in_new),title:const Text('新建独立播放窗口'),onTap:(){
+            ListTile(leading:const Icon(Icons.open_in_new),title:const AstraText('新建独立播放窗口'),onTap:(){
               Navigator.pop(ctx);
               unawaited(_openDesktop(context,s));
             }),
@@ -941,7 +943,7 @@ class _ClientState extends State<PureClient> {
       IconData icon, {
       bool defaultValue = false,
     }) => SwitchListTile(
-      title: Text(label),
+      title: AstraText(label),
       secondary: Icon(icon),
       value: store.preference(key) as bool? ?? defaultValue,
       onChanged: (b) => setState(() {
@@ -951,9 +953,14 @@ class _ClientState extends State<PureClient> {
     );
     return {
       _SettingsArea.appearance:[
+        ListTile(leading:const Icon(Icons.translate),title:const AstraText('语言'),
+          subtitle:Text(_currentLanguage(ctx,store)),trailing:const Icon(Icons.chevron_right),
+          onTap:() async {
+            if (await _chooseLanguage(ctx,store,false) && mounted) setState((){});
+          }),
         ..._appearanceControls(ctx),
         ListTile(
-          leading:const Icon(Icons.wallpaper),title:const Text('背景设置'),
+          leading:const Icon(Icons.wallpaper),title:const AstraText('背景设置'),
           subtitle:const Text('图片、视频、纯色与渐变'),
           trailing:const Icon(Icons.chevron_right),
           onTap:() async {
@@ -964,7 +971,7 @@ class _ClientState extends State<PureClient> {
         ),
       ],
       _SettingsArea.navigation:[
-        ListTile(leading:const Icon(Icons.tv),title:const Text('界面模式'),
+        ListTile(leading:const Icon(Icons.tv),title:const AstraText('界面模式'),
           subtitle:const Text('仅应用于本机'),
           trailing:DropdownButton<String>(value:store.interfaceChoice,
             items:[for (final opt in _layoutNames.entries) DropdownMenuItem(value:opt.key,child:Text(opt.value))],
@@ -1028,7 +1035,7 @@ class _ClientState extends State<PureClient> {
             }),
         ListTile(
           leading: const Icon(Icons.video_settings),
-          title: const Text('优先视频编码'),
+          title: const AstraText('优先视频编码'),
           trailing: DropdownButton<String>(
             value:store.playbackCodec,
             items: [
@@ -1057,7 +1064,7 @@ class _ClientState extends State<PureClient> {
         if (s.operatingSystem=='android') ...[
           flag('enableAsmrSleepMode','新直播间自动助眠',Icons.bedtime_outlined),
           if (store.preference('enableAsmrSleepMode')==true)
-            ListTile(leading:const Icon(Icons.timer_outlined),title:const Text('自动助眠播放时长'),
+            ListTile(leading:const Icon(Icons.timer_outlined),title:const AstraText('自动助眠播放时长'),
               subtitle:Text((store.preference('asmrSleepMinutes')??60).toString()+' 分钟 · 仅音频播放，到时暂停'),
               onTap:() async {
                 final current=preferenceRules['asmrSleepMinutes']!.normalize(store.preference('asmrSleepMinutes')) as int;
@@ -1095,13 +1102,13 @@ class _ClientState extends State<PureClient> {
           onTap:() async {
             if (await _chooseLook(ctx,s) && mounted) setState((){});
           }),
-        SwitchListTile(secondary:const Icon(Icons.forum_outlined),title:const Text('YouTube 显示全部聊天'),
+        SwitchListTile(secondary:const Icon(Icons.forum_outlined),title:const AstraText('YouTube 显示全部聊天'),
           subtitle:const Text('下次连接时优先使用全部聊天，未提供时使用平台默认视图'),
           value:store.preference('youtubeShowAllChat')==true,
           onChanged:(v)=>setState(()=>store.setPreference('youtubeShowAllChat',v))),
         ListTile(
           leading:const Icon(Icons.auto_awesome_outlined),
-          title:const Text('本地互动'),
+          title:const AstraText('本地互动'),
           subtitle:const Text('弹幕样式、常用语、模拟礼物和记录'),
           trailing:const Icon(Icons.chevron_right),
           onTap:()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>Scaffold(
@@ -1109,7 +1116,7 @@ class _ClientState extends State<PureClient> {
         ),
         ListTile(
           leading:const Icon(Icons.shield_outlined),
-          title:const Text('弹幕屏蔽'),
+          title:const AstraText('弹幕屏蔽'),
           subtitle:const Text('关键词、用户和相似弹幕'),
           trailing:const Icon(Icons.chevron_right),
           onTap:() => Navigator.push(ctx,MaterialPageRoute<void>(builder:(_) => _Shield(store))),
@@ -1118,13 +1125,13 @@ class _ClientState extends State<PureClient> {
       _SettingsArea.capture:[
         if(s.alerts!=null)
           ListTile(leading:const Icon(Icons.notifications_active_outlined),
-            title:const Text('开播提醒'),subtitle:const Text('选择房间、标签和后台检查方式'),
+            title:const AstraText('开播提醒'),subtitle:const Text('选择房间、标签和后台检查方式'),
             onTap:()=>Navigator.of(ctx,rootNavigator:true).push(MaterialPageRoute<void>(
               builder:(_)=>_AlertsPage(s)))) ,
-        ListTile(leading:const Icon(Icons.fiber_manual_record_outlined),title:const Text('录制设置'),
+        ListTile(leading:const Icon(Icons.fiber_manual_record_outlined),title:const AstraText('录制设置'),
           subtitle:const Text('录制弹幕、保存礼物、文件上限与 MP4 转封装'),
           onTap:()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>Scaffold(
-            appBar:AppBar(title:const Text('录制设置')),body:SafeArea(child:_recordOptions(s)))))),
+            appBar:AppBar(title:const AstraText('录制设置')),body:SafeArea(child:_recordOptions(s)))))),
         ListTile(
           leading:const Icon(Icons.event_available_outlined),
           title:const Text('观看计划'),
@@ -1135,7 +1142,7 @@ class _ClientState extends State<PureClient> {
       ],
       _SettingsArea.accounts:[
         ListTile(leading:const Icon(Icons.manage_accounts_outlined),
-          title:const Text('平台账号'),subtitle:const Text('登录、续期和切换哔哩哔哩账号'),
+          title:const AstraText('平台账号'),subtitle:const Text('登录、续期和切换哔哩哔哩账号'),
           trailing:const Icon(Icons.chevron_right),onTap:() => s.manageAccounts(ctx)),
         if (_settingsPage.currentState?.query.isNotEmpty==true)
           for (final site in s.accountSites.entries)
@@ -1145,7 +1152,7 @@ class _ClientState extends State<PureClient> {
               trailing:const Icon(Icons.chevron_right),onTap:()=>s.manageSite(ctx,site.key)),
         ListTile(
           leading:const Icon(Icons.history),
-          title:const Text('本地观看记录'),
+          title:const AstraText('本地观看记录'),
           subtitle:const Text('开始和停止事件，仅保存在本机'),
           trailing:const Icon(Icons.chevron_right),
           onTap:() => Navigator.push(ctx,MaterialPageRoute<void>(builder:(route) => Scaffold(
@@ -1157,10 +1164,10 @@ class _ClientState extends State<PureClient> {
         ),
       ],
       _SettingsArea.platforms:[
-        ListTile(leading:const Icon(Icons.groups_outlined),title:const Text('观看数据与排行口径'),
+        ListTile(leading:const Icon(Icons.groups_outlined),title:const AstraText('观看数据与排行口径'),
           subtitle:Text(store.preference('preferRealOnlineCounts')==true?'在线人数优先':'平台热度优先'),
           onTap:()=>_audienceOptions(ctx,s,(){if(mounted)setState((){});})),
-        ListTile(leading:const Icon(Icons.translate),title:const Text('Twitch 语言筛选'),
+        ListTile(leading:const Icon(Icons.translate),title:const AstraText('Twitch 语言筛选'),
           subtitle:Text(_languageCaption(store)),trailing:const Icon(Icons.chevron_right),
           onTap:()=>_twitchFilter(ctx,store,(){if(mounted)setState((){});})),
         flag('hideEmptyFavoritePlatforms','关注页隐藏当前分类为空的平台',Icons.filter_alt_outlined),
@@ -1174,7 +1181,7 @@ class _ClientState extends State<PureClient> {
             if (mounted) setState((){});
           }),
         flag('showUnplayableInDiscover','显示受限和轮播房间',Icons.visibility_outlined),
-        ListTile(leading:const Icon(Icons.public),title:const Text('首选直播平台'),
+        ListTile(leading:const Icon(Icons.public),title:const AstraText('首选直播平台'),
           subtitle:Text(_siteTitle(s,_SiteOrder(s).preferred)),
           trailing:const Icon(Icons.chevron_right),onTap:() async {
             final sites=_SiteOrder(s).visible;
@@ -1191,7 +1198,7 @@ class _ClientState extends State<PureClient> {
       ],
       _SettingsArea.television:[
         if(s.guide case final GuideSubscriptions subscriptions)
-          ListTile(leading:const Icon(Icons.sync),title:const Text('同步全部网络来源'),
+          ListTile(leading:const Icon(Icons.sync),title:const AstraText('同步全部网络来源'),
             subtitle:Text(subscriptions.syncReport??'播放列表和节目单，不包含本地文件'),
             onTap:() async {
               if(_syncingSources) return;
@@ -1217,13 +1224,13 @@ class _ClientState extends State<PureClient> {
         ),
       ],
       _SettingsArea.backup:[
-        ListTile(leading:const Icon(Icons.playlist_add),title:const Text('批量关注'),
+        ListTile(leading:const Icon(Icons.playlist_add),title:const AstraText('批量关注'),
             subtitle:const Text('粘贴链接、房号、文本或 JSON'),
             onTap:() async {if (await _organize(ctx,s) && mounted) setState((){});}),
         if (!s.recorder.owner) const ListTile(title:Text('请在主窗口管理备份和同步')),
         if (s.recorder.owner) for(final option in transferOptions.indexed)
           ListTile(leading:Icon(option.$1<2?Icons.file_open_outlined:option.$1<5?Icons.file_download_outlined:
-            option.$1==5?Icons.cloud_outlined:Icons.devices),title:Text(option.$2),
+            option.$1==5?Icons.cloud_outlined:Icons.devices),title:AstraText(option.$2),
             subtitle:switch(option.$1) {
               0=>const Text('从文件恢复，预览后可仅导入关注与分区'),
               3=>Text(s.desktop==null?'本地备份，选择是否包含设置':'本地备份，选择备份目录与内容'),
@@ -1260,11 +1267,11 @@ class _ClientState extends State<PureClient> {
           '返回应用时识别剪贴板直播链接',
           Icons.content_paste_search,
         ),
-        ListTile(leading:const Icon(Icons.folder_open_outlined),title:const Text('下载目录'),
+        ListTile(leading:const Icon(Icons.folder_open_outlined),title:const AstraText('下载目录'),
           subtitle:Text('更新包 · '+s.releases.storage.label,maxLines:2,overflow:TextOverflow.ellipsis),
           onTap:() async {if (await _downloadFolder(ctx,s) && mounted) setState((){});}),
         if (s.releases.storage.custom)
-          ListTile(leading:const Icon(Icons.folder_off_outlined),title:const Text('恢复默认下载目录'),
+          ListTile(leading:const Icon(Icons.folder_off_outlined),title:const AstraText('恢复默认下载目录'),
             subtitle:const Text('保留已下载的文件'),
             onTap:() async {if (await _downloadFolder(ctx,s,reset:true) && mounted) setState((){});}),
         ListTile(leading:const Icon(Icons.dns_outlined),title:const Text('网络与代理'),
@@ -1279,15 +1286,15 @@ class _ClientState extends State<PureClient> {
           trailing:const Icon(Icons.chevron_right),
           onTap:()=>_versions(ctx,s),
         ),
-        ListTile(leading:const Icon(Icons.history),title:const Text('版本历史'),
+        ListTile(leading:const Icon(Icons.history),title:const AstraText('版本历史'),
           onTap:()=>_versions(ctx,s,history:true)),
         ListTile(leading:const Icon(Icons.open_in_new),title:const Text('打开 GitHub 发布页'),
           onTap:()=>_visitRelease(ctx,s,Uri.parse('https://github.com/wzgrx/PureLive/releases'))),
         ListTile(leading:const Icon(Icons.article_outlined),title:const Text('开源许可'),
           onTap:()=>showLicensePage(context:ctx,applicationName:'PureLive Astra',useRootNavigator:false)),
-        ListTile(leading:const Icon(Icons.receipt_long_outlined),title:const Text('日志管理'),
+        ListTile(leading:const Icon(Icons.receipt_long_outlined),title:const AstraText('日志管理'),
           onTap:()=>_diagnostics(ctx,s)),
-        ListTile(leading:const Icon(Icons.data_object),title:const Text('本地配置预览'),
+        ListTile(leading:const Icon(Icons.data_object),title:const AstraText('本地配置预览'),
           onTap:()=>_diagnostics(ctx,s,config:true)),
       ],
     };
@@ -1306,18 +1313,18 @@ class _ClientState extends State<PureClient> {
           children: [
             if (tab > 3 && !tv)
               IconButton(
-                tooltip: '返回首页',
+                tooltip:ClientWords.of(ctx,'返回首页'),
                 onPressed: () => select(_landing),
                 icon: const Icon(Icons.arrow_back),
               )
             else
               const SizedBox(width: 16),
             Expanded(
-              child: Text(title, style: Theme.of(ctx).textTheme.titleLarge),
+              child: AstraText(title,role:'nav',maxLines:1,overflow:TextOverflow.ellipsis,style:Theme.of(ctx).textTheme.titleLarge),
             ),
             ...actions,
             IconButton(
-              tooltip: '菜单',
+              tooltip:ClientWords.of(ctx,'菜单'),
               onPressed: () => menu(ctx),
               icon: const Icon(Icons.more_horiz),
             ),
@@ -1336,7 +1343,7 @@ class _ClientState extends State<PureClient> {
     switch (tab) {
       case 1:
         return bar(ctx, '热门', _Browser(s, open,key:ValueKey(store.preference('defaultSource'))),
-            actions:[IconButton(tooltip:'热门视频',onPressed:_popularVideos,icon:const Icon(Icons.movie_outlined))]);
+            actions:[IconButton(tooltip:ClientWords.of(ctx,'热门视频'),onPressed:_popularVideos,icon:const Icon(Icons.movie_outlined))]);
       case 2:
       case 12:
         return bar(ctx,tab==12?'已关注分区':'分区',
@@ -1452,9 +1459,10 @@ class _ClientState extends State<PureClient> {
       title: 'PureLive Astra',
       debugShowCheckedModeBanner: false,
       theme: theme,
-      locale:const Locale('zh','CN'),
-      supportedLocales:const [Locale('zh','CN'),Locale('en')],
-      localizationsDelegates:GlobalMaterialLocalizations.delegates,
+      locale:ClientLanguage.selected(store.preference('language'))?.locale,
+      supportedLocales:[for (final item in ClientLanguage.values) item.locale],
+      localeListResolutionCallback:(locales,_)=>ClientLanguage.resolve(null,locales??const []).locale,
+      localizationsDelegates:const [ClientWords.delegate,...GlobalMaterialLocalizations.delegates],
       builder:(ctx,child){
         final media=MediaQuery.of(ctx);
         return MediaQuery(data:media.copyWith(textScaler:reading==1?media.textScaler:

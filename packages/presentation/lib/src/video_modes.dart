@@ -25,7 +25,7 @@ class _FitPicker extends StatelessWidget {
   Widget build(BuildContext context)=>ColoredBox(color:tv?_tvPanel:Theme.of(context).colorScheme.surface,
     child:SingleChildScrollView(padding:const EdgeInsets.all(12),child:Column(children:[
       Row(children:[
-        Expanded(child:Text('画面比例',style:Theme.of(context).textTheme.titleMedium?.copyWith(color:tv?_tvInk:null))),
+        Expanded(child:AstraText('画面比例',style:Theme.of(context).textTheme.titleMedium?.copyWith(color:tv?_tvInk:null))),
         IconButton(tooltip:'关闭',color:tv?_tvInk:null,onPressed:()=>Navigator.pop(context),
             icon:const Icon(Icons.close)),
       ]),

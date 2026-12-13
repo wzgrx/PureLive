@@ -1,4 +1,5 @@
 import 'dart:ui' show ImageFilter;
+import 'words.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
@@ -95,7 +96,8 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
 
   Widget _navigation(BuildContext context,bool wide) {
     final ids=_slots(wide && !widget.glass);
-    final entries=[for (final i in ids) destinations[i]];
+    final entries=[for (final i in ids)
+      (destinations[i].$1,destinations[i].$2,ClientWords.of(context,destinations[i].$3,role:'nav'))];
     final current=ids.indexOf(widget.index);
     if (ids.length<2 || current<0) return const SizedBox.shrink();
     void choose(int slot) => widget.onSelect(ids[slot]);
@@ -158,7 +160,7 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
       // Scaffold positions this above the measured navigation extent and
       // safe area. Never duplicate a physical inset or a fixed glass height.
       floatingActionButton:!selecting && _jumpTarget?.mounted==true
-        ? FloatingActionButton.small(heroTag:null,tooltip:'回到顶部',onPressed:_toTop,
+        ? FloatingActionButton.small(heroTag:null,tooltip:ClientWords.of(context,'回到顶部'),onPressed:_toTop,
             child:const Icon(Icons.keyboard_arrow_up))
         : null,
       body: Stack(fit:StackFit.expand,children:[
@@ -182,7 +184,7 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
                       Semantics(
                         selected: i == widget.index,
                         button: true,
-                        label:widget.sideLabels?null:destinations[i].$3,
+                        label:widget.sideLabels?null:ClientWords.of(context,destinations[i].$3,role:'nav'),
                         child: InkWell(
                           onTap: () => widget.onSelect(i),
                           child: Container(
@@ -204,7 +206,7 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
                                   size: 20,
                                 ),
                                 if (widget.sideLabels) Text(
-                                  destinations[i].$3,
+                                  ClientWords.of(context,destinations[i].$3,role:'nav'),
                                   style: const TextStyle(fontSize: 11),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,

@@ -132,7 +132,7 @@ class _ArchivesState extends State<_Archives> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: const AstraText('取消'),
           ),
           FilledButton(
             onPressed: () {
@@ -150,7 +150,7 @@ class _ArchivesState extends State<_Archives> {
                 notice(ctx, '请填写当前平台的直播间地址');
               }
             },
-            child: const Text('查看回放'),
+            child: const AstraText('查看回放'),
           ),
         ],
       ),
@@ -193,7 +193,7 @@ class _ArchivesState extends State<_Archives> {
     });
     return Scaffold(
       appBar: AppBar(
-        title: const Text('直播回放'),
+        title: const AstraText('直播回放'),
         actions: [
           IconButton(
             tooltip: '刷新',

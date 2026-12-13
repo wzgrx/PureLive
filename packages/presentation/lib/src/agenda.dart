@@ -101,7 +101,7 @@ class _PlansState extends State<_Plans> {
       content:const Text('已关注的主播和轮播列表会保留。'),
       actions:[
         TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('保留')),
-        FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const Text('删除')),
+        FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const AstraText('删除')),
       ],
     ));
     if (mounted && yes == true) apply(plans,remove:true);
@@ -127,9 +127,9 @@ class _PlansState extends State<_Plans> {
             TextButton(onPressed:() => setState(selected.clear),child:Text('取消选择 ' + active.length.toString())),
             TextButton(onPressed:() => change(active),child:Text(
               active.every((p) => p.kind == AppointmentKind.live) ? '插播设置' : '改时并启用')),
-            TextButton(onPressed:() => enable(active,false),child:const Text('暂停')),
-            TextButton(onPressed:() => enable(active,true),child:const Text('启用')),
-            TextButton(onPressed:() => remove(active),child:const Text('删除')),
+            TextButton(onPressed:() => enable(active,false),child:const AstraText('暂停')),
+            TextButton(onPressed:() => enable(active,true),child:const AstraText('启用')),
+            TextButton(onPressed:() => remove(active),child:const AstraText('删除')),
           ])),
         body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),
           child:ListView.builder(padding:const EdgeInsets.fromLTRB(12,8,12,28),
@@ -189,7 +189,7 @@ Widget _choosePlans(Iterable<String> ids,Set<String> selected,VoidCallback chang
       if (!selected.add(key)) selected.remove(key);
     }
     changed();
-  },child:const Text('反选')),
+  },child:const AstraText('反选')),
   if (selected.isNotEmpty) TextButton(onPressed:() {selected.clear();changed();},child:const Text('清空选择')),
 ]);
 
@@ -241,8 +241,8 @@ class _PlanPickerState extends State<_PlanPicker> {
         title:Text('更新 ' + count.toString() + ' 个已有计划？'),
         content:const Text('同一房间的同类设置会更新并启用，其他计划保留。'),
         actions:[
-          TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('返回')),
-          FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const Text('更新')),
+          TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('返回')),
+          FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const AstraText('更新')),
         ],
       ));
       if (!mounted || confirm != true) return;
@@ -310,7 +310,7 @@ Future<void> _planPolicy(BuildContext context,Library store) async {
           if (labels.isNotEmpty || tag.isNotEmpty) ...[
             const Text('优先关注标签'),
             Wrap(spacing:6,children:[
-              ChoiceChip(label:const Text('不限'),selected:tag.isEmpty,onSelected:(_) => update(() => tag = '')),
+              ChoiceChip(label:const AstraText('不限'),selected:tag.isEmpty,onSelected:(_) => update(() => tag = '')),
               for (final name in labels) ChoiceChip(label:Text(name),selected:tag == name,
                 onSelected:(on) => update(() => tag = on ? name : '')),
             ]),
@@ -322,8 +322,8 @@ Future<void> _planPolicy(BuildContext context,Library store) async {
             onChanged:(v) => update(() => seconds = v)),
         ]),
         actions:[
-          TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('取消')),
-          FilledButton(onPressed:valid ? () => Navigator.pop(ctx,true) : null,child:const Text('保存')),
+          TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
+          FilledButton(onPressed:valid ? () => Navigator.pop(ctx,true) : null,child:const AstraText('保存')),
         ],
       );
     }),

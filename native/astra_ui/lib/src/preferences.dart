@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -209,7 +210,7 @@ class _PreferencesViewState extends State<PreferencesView> {
         children: [
           const Padding(
             padding: EdgeInsets.all(18),
-            child: Text(
+            child: AstraText(
               '设置',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
             ),
@@ -423,11 +424,11 @@ class _PreferencesViewState extends State<PreferencesView> {
               TextButton(
                 autofocus: true,
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('取消'),
+                child: const AstraText('取消'),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: Text('确认', style: TextStyle(color: colors.error)),
+                child: AstraText('确认', style: TextStyle(color: colors.error)),
               ),
             ],
           ),

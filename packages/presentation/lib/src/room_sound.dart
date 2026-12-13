@@ -28,7 +28,7 @@ Future<void> _roomTrim(BuildContext context,Library store,RoomId id,WatchSession
       return Column(children:[
         Expanded(child:ListView(padding:const EdgeInsets.fromLTRB(20,12,20,20),children:[
           Row(children:[
-            Expanded(child:Text('本房间音量增益',style:Theme.of(ctx).textTheme.titleLarge)),
+            Expanded(child:AstraText('本房间音量增益',style:Theme.of(ctx).textTheme.titleLarge)),
             IconButton(tooltip:'取消',onPressed:()=>Navigator.pop(ctx,false),icon:const Icon(Icons.close)),
           ]),
           const SizedBox(height:12),
@@ -42,14 +42,14 @@ Future<void> _roomTrim(BuildContext context,Library store,RoomId id,WatchSession
           Slider(autofocus:true,min:-12,max:12,divisions:24,value:effective.toDouble(),
               semanticFormatterCallback:(v)=>v.round().toString()+' 分贝',
               onChanged:(v)=>choose(v.round())),
-          ListTile(contentPadding:EdgeInsets.zero,title:const Text('恢复全局默认'),
+          ListTile(contentPadding:EdgeInsets.zero,title:const AstraText('恢复全局默认'),
             subtitle:Text(_decibels(global)),trailing:Icon(draft==null?Icons.check:Icons.restart_alt),
             onTap:draft==null?null:()=>choose(null)),
           if(!supported) const Text('当前输出未应用增益，仍可保存设置。'),
         ])),
         Padding(padding:const EdgeInsets.all(12),child:OverflowBar(spacing:12,children:[
-          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('取消')),
-          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('完成')),
+          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const AstraText('完成')),
         ])),
       ]);
     }),videoEnd:videoEnd,label:'取消增益调整');
@@ -183,8 +183,8 @@ Widget _audioDefaults(BuildContext context,Services services,VoidCallback refres
           const Text('下次进入房间生效。已设置独立增益的房间不受影响。'),
           const SizedBox(height:24),
           OverflowBar(spacing:8,children:[
-            TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
-            FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('完成')),
+            TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const AstraText('完成')),
           ]),
         ])),label:'关闭音量设置');
       if(save!=true || !context.mounted) return;

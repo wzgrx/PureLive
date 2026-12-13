@@ -50,22 +50,23 @@ class _HomePagesEditorState extends State<_HomePagesEditor> {
 
   Widget row(int n,int? index) {
     final item=_homePages[n];
+    final title=ClientWords.of(context,item.$2,role:'nav');
     final visible=index!=null;
     final controls=Row(mainAxisSize:MainAxisSize.min,children:[
       if (index!=null) ...[
-        IconButton(tooltip:'上移'+item.$2,onPressed:index>0?()=>move(index,index-1):null,
+        IconButton(tooltip:ClientWords.of(context,'上移')+' · '+title,onPressed:index>0?()=>move(index,index-1):null,
           icon:const Icon(Icons.keyboard_arrow_up)),
-        IconButton(tooltip:'下移'+item.$2,onPressed:index+1<slots.length?()=>move(index,index+1):null,
+        IconButton(tooltip:ClientWords.of(context,'下移')+' · '+title,onPressed:index+1<slots.length?()=>move(index,index+1):null,
           icon:const Icon(Icons.keyboard_arrow_down)),
       ],
-      IconButton(tooltip:(visible?'隐藏':'显示')+item.$2,
+      IconButton(tooltip:ClientWords.of(context,visible?'隐藏':'显示')+' · '+title,
         onPressed:()=>apply(visible?(List.of(slots)..remove(n)):[...slots,n]),
         icon:Icon(visible?Icons.visibility_outlined:Icons.visibility_off_outlined)),
     ]);
     final heading=Row(children:[
       if (index!=null) ReorderableDragStartListener(index:index,child:const SizedBox.square(
           dimension:44,child:Icon(Icons.drag_handle))) else const SizedBox(width:12),
-      Expanded(child:Text(item.$2,style:Theme.of(context).textTheme.titleSmall)),
+      Expanded(child:Text(title,style:Theme.of(context).textTheme.titleSmall)),
     ]);
     return Material(key:ValueKey(item.$1),color:Colors.transparent,
       child:LayoutBuilder(builder:(ctx,box) {
@@ -77,7 +78,7 @@ class _HomePagesEditorState extends State<_HomePagesEditor> {
   }
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    ListTile(title:const Text('首页菜单'),subtitle:const Text('第一项为启动页，可拖动或用箭头调整'),
+    ListTile(title:const AstraText('首页菜单'),subtitle:const Text('第一项为启动页，可拖动或用箭头调整'),
         trailing:IconButton(tooltip:'恢复默认菜单',onPressed:()=>apply([0,1,2,3]),icon:const Icon(Icons.restart_alt))),
     ReorderableListView.builder(shrinkWrap:true,primary:false,physics:const NeverScrollableScrollPhysics(),
       padding:EdgeInsets.zero,buildDefaultDragHandles:false,itemCount:slots.length,

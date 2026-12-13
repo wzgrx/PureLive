@@ -88,8 +88,8 @@ class _SettingsWorkspaceState extends State<_SettingsWorkspace> {
 
   Widget _searchBar() => Padding(padding:const EdgeInsets.fromLTRB(12,8,12,12),child:TextField(
     key:searchKey,focusNode:input,controller:field,onChanged:search,onSubmitted:(_)=>input.unfocus(),
-    decoration:InputDecoration(hintText:'搜索设置',prefixIcon:const Icon(Icons.search),
-      suffixIcon:query.isEmpty?null:IconButton(tooltip:'清除搜索',icon:const Icon(Icons.close),
+    decoration:InputDecoration(hintText:ClientWords.of(context,'搜索设置'),prefixIcon:const Icon(Icons.search),
+      suffixIcon:query.isEmpty?null:IconButton(tooltip:ClientWords.of(context,'清空搜索'),icon:const Icon(Icons.close),
         onPressed:(){field.clear();search('');}),
       border:const OutlineInputBorder(borderRadius:BorderRadius.all(Radius.circular(14))),
       isDense:true)));
@@ -119,10 +119,10 @@ class _SettingsWorkspaceState extends State<_SettingsWorkspace> {
             color:colors.surfaceContainerLow,child:Column(children:[
               SizedBox(height:58,child:Row(children:[
                 BackButton(onPressed:widget.exit),
-                Expanded(child:Text('设置',style:Theme.of(context).textTheme.titleLarge)),
+                Expanded(child:AstraText('设置',style:Theme.of(context).textTheme.titleLarge)),
               ])),
               if (wide) _searchBar(),
-              if (!wide) ListTile(leading:const Icon(Icons.search),title:const Text('搜索设置'),
+              if (!wide) ListTile(leading:const Icon(Icons.search),title:const AstraText('搜索设置'),
                 onTap:(){
                   setState(()=>detail=true);
                   WidgetsBinding.instance.addPostFrameCallback((_){if(mounted) input.requestFocus();});
@@ -135,7 +135,7 @@ class _SettingsWorkspaceState extends State<_SettingsWorkspace> {
                     selectedColor:colors.onSecondaryContainer,
                     shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
                     leading:Icon(group.icon,size:21),minLeadingWidth:20,
-                    title:Text(group.title,maxLines:2,overflow:TextOverflow.ellipsis),
+                    title:AstraText(group.title,maxLines:2,overflow:TextOverflow.ellipsis),
                     trailing:wide?null:const Icon(Icons.chevron_right),
                     onTap:()=>choose(group))),
               ])),
@@ -163,15 +163,23 @@ class _SettingsContent extends InheritedWidget {
 
 class _SettingsDetail extends StatelessWidget {
   const _SettingsDetail();
-  String _label(Widget row){
-    if (row is _LoginLaunchRow) return '开机自动启动 自启动 登录系统 登录启动 启动项';
+  String _label(BuildContext context,Widget row){
+    if (row is _LoginLaunchRow) return '开机自动启动 自启动 登录系统 登录启动 启动项 '+ClientWords.of(context,'开机自动启动').toLowerCase();
     if (row is _HomePagesEditor) return '首页菜单 排序 隐藏 拖动 关注 热门 分区 录制中心';
     final (title,sub)=switch(row) {
       ListTile tile=>(tile.title,tile.subtitle),
       SwitchListTile tile=>(tile.title,tile.subtitle),
       _=>(null,null)
     };
-    return [if(title is Text) title.data??'',if(sub is Text) sub.data??''].join(' ').toLowerCase();
+    final words=<String>[];
+    for (final label in [title,sub]) {
+      if (label is! Text || label.data==null) continue;
+      final raw=label.data!;
+      words.add(raw);
+      if (label is AstraText) words.add(ClientWords.of(context,raw,role:label.role));
+      if (raw=='语言') words.add('language '+ClientLanguage.values.map((e)=>e.title).join(' '));
+    }
+    return words.join(' ').toLowerCase();
   }
 
   @override
@@ -185,24 +193,25 @@ class _SettingsDetail extends StatelessWidget {
     for (final g in _SettingsArea.values) {
       if (query.isEmpty && screen!=g) continue;
       final rows=areas[g]??const [];
-      final visible=query.isEmpty || g.title.toLowerCase().contains(query)
-        ? rows : rows.where((row)=>_label(row).contains(query)).toList();
+      final visible=query.isEmpty || g.title.toLowerCase().contains(query) ||
+          ClientWords.of(context,g.title).toLowerCase().contains(query)
+        ? rows : rows.where((row)=>_label(context,row).contains(query)).toList();
       if (visible.isNotEmpty) groups[g]=visible;
     }
     return Scaffold(appBar:AppBar(automaticallyImplyLeading:false,
       leading:scope.wide?null:BackButton(onPressed:scope.owner.back),
-      title:Text(query.isEmpty?screen.title:'搜索结果',maxLines:1,overflow:TextOverflow.ellipsis)),
+      title:AstraText(query.isEmpty?screen.title:'搜索结果',maxLines:1,overflow:TextOverflow.ellipsis)),
       body:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         if (!scope.wide) scope.owner._searchBar(),
         Expanded(child:ListView(
           key:PageStorageKey(query.isEmpty?screen.name:'search'),
           padding:const EdgeInsets.fromLTRB(14,8,14,30),children:[
-            if (groups.isEmpty) const Padding(padding:EdgeInsets.all(24),child:Text('没有找到匹配的设置')),
+            if (groups.isEmpty) const Padding(padding:EdgeInsets.all(24),child:AstraText('没有找到相关设置')),
             for (final pair in groups.entries)
               Align(alignment:Alignment.topCenter,child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),
                 child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                   if (query.isNotEmpty) Padding(padding:const EdgeInsets.fromLTRB(8,18,8,8),
-                    child:Text(pair.key.title,style:TextStyle(color:palette.primary,fontWeight:FontWeight.w600))),
+                    child:AstraText(pair.key.title,style:TextStyle(color:palette.primary,fontWeight:FontWeight.w600))),
                   Material(color:palette.surfaceContainerLow,
                     borderRadius:BorderRadius.circular(16),clipBehavior:Clip.antiAlias,child:Column(
                       crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -214,5 +223,28 @@ class _SettingsDetail extends StatelessWidget {
                 ]))),
           ])),
       ]));
+  }
+}
+
+String _currentLanguage(BuildContext context,Library store) {
+  final choice=ClientLanguage.selected(store.preference('language'));
+  if (choice!=null) return choice.title;
+  final device=ClientLanguage.resolve(null,ui.PlatformDispatcher.instance.locales);
+  return ClientWords.of(context,'跟随系统')+' · '+device.title;
+}
+
+Future<bool> _chooseLanguage(BuildContext context,Library store,bool tv) async {
+  final choice=ClientLanguage.selected(store.preference('language'));
+  final languages=<ClientLanguage?>[null,...ClientLanguage.values];
+  final items=[for (final entry in languages)
+    (entry==choice?'✓  ':'')+(entry?.title??ClientWords.of(context,'跟随系统'))];
+  final picked=await _systemChoice(context,tv,ClientWords.of(context,'语言'),items);
+  if (!context.mounted || picked==null || languages[picked]==choice) return false;
+  try {
+    store.setPreference('language',languages[picked]?.title??'system');
+    return true;
+  } catch (_) {
+    notice(context,ClientWords.of(context,'保存失败'));
+    return false;
   }
 }

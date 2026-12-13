@@ -48,7 +48,7 @@ class _PipAppearanceState extends State<_PipAppearance> {
     final theme = Theme.of(context);
     final enabled = values['enablePipDanmaku'] == true;
     return ListView(padding:const EdgeInsets.fromLTRB(12,0,12,18),children:[
-      ListTile(title:Text('小窗弹幕',style:theme.textTheme.titleLarge),trailing:IconButton(
+      ListTile(title:AstraText('小窗弹幕',style:theme.textTheme.titleLarge),trailing:IconButton(
         tooltip:'完成',icon:const Icon(Icons.done),onPressed:() => Navigator.pop(context))),
       DecoratedBox(decoration:BoxDecoration(color:const Color(0xff152438),borderRadius:BorderRadius.circular(14)),
         child:Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:24),child:Center(
@@ -85,7 +85,7 @@ class _PipAppearanceState extends State<_PipAppearance> {
       ],
       TextButton.icon(onPressed:() {
         for (final k in keys) { change(k,preferenceRules[k]!.fallback); }
-      },icon:const Icon(Icons.restore),label:const Text('恢复小窗弹幕默认值')),
+      },icon:const Icon(Icons.restore),label:const AstraText('恢复小窗弹幕默认值')),
     ]);
   }
 }

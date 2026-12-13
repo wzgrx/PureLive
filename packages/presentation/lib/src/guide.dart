@@ -171,7 +171,7 @@ class _ProgrammeListState extends State<_ProgrammeList> {
         if (entry.detail.isNotEmpty) entry.detail,
       ].join('\n\n')),
       actions:[
-        TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('关闭')),
+        TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('关闭')),
         if (!upcoming && problem == null)
           FilledButton(onPressed:() => Navigator.pop(ctx,true),child:Text(live ? '返回直播' : '播放回看')),
       ],
@@ -231,7 +231,7 @@ class _ProgrammeListState extends State<_ProgrammeList> {
           ),
           if (widget.channel.timeshift != null)
             ListTile(dense:true,title:Text(widget.channel.timeshift!.name,maxLines:1,overflow:TextOverflow.ellipsis),
-              trailing:TextButton(onPressed:() => widget.selectProgramme(null),child:const Text('返回直播'))),
+              trailing:TextButton(onPressed:() => widget.selectProgramme(null),child:const AstraText('返回直播'))),
           if (entries.isNotEmpty)
             SingleChildScrollView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:12),
               child:Row(children:[

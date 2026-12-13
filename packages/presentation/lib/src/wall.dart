@@ -98,7 +98,7 @@ class _WallState extends State<_Wall> {
               ),
             if (previous==null && remembered!=null && remembered!='unset')
               const Padding(padding:EdgeInsets.all(16),child:Text('上次的显示器已断开或正在使用，请重新选择。')),
-            SimpleDialogOption(onPressed:() => Navigator.pop(ctx),child:const Text('取消')),
+            SimpleDialogOption(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
           ],
         ));
         if (!mounted || key == null) return;
@@ -571,7 +571,7 @@ class _WallState extends State<_Wall> {
                       }),
                   ],
                   if(id!=null && rooms[id]!=null)
-                    ListTile(leading:const Icon(Icons.equalizer),title:const Text('本房间音量增益'),
+                    ListTile(leading:const Icon(Icons.equalizer),title:const AstraText('本房间音量增益'),
                       trailing:Text(_decibels(RoomAudio(store).trim(rooms[id]!.id))),
                       onTap:() async {
                         final target=rooms[id]?.id;
@@ -582,7 +582,7 @@ class _WallState extends State<_Wall> {
                   _RecordAction(s, session, row: true),
                   ListTile(
                     leading: const Icon(Icons.refresh),
-                    title: const Text('重新连接'),
+                    title: const AstraText('重新连接'),
                     onTap: () {
                       Navigator.pop(ctx);
                       _advances[id]?.reset();
@@ -591,7 +591,7 @@ class _WallState extends State<_Wall> {
                   ),
                   if ((session.info?.lines.length ?? 0) > 1)
                     ListTile(
-                      title: const Text('线路'),
+                      title: const AstraText('线路'),
                       trailing: DropdownButton<int>(
                         value: session.selected,
                         items: [

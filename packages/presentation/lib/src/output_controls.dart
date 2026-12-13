@@ -69,7 +69,7 @@ extension _PlaybackControls on _ClientState {
         value:store.preference('useHardStopOnExit')==true,
         onChanged:(v)=>save({'useHardStopOnExit':v})),
       if (mobileSurface)
-        SwitchListTile(secondary:const Icon(Icons.layers_outlined),title:const Text('兼容模式'),
+        SwitchListTile(secondary:const Icon(Icons.layers_outlined),title:const AstraText('兼容模式'),
           subtitle:Text(!out.hardware ? '需要启用硬件解码' : mirror ? '镜像时使用内嵌纹理' :
             '单画面黑屏或绿屏时可试用 SurfaceView，失败后回到内嵌纹理'),
           value:out.compatible,
@@ -79,7 +79,7 @@ extension _PlaybackControls on _ClientState {
           subtitle:Text(!out.hardware ? '需要启用硬件解码' : '尝试 D3D11 硬解和 NVIDIA 缩放，需显卡与驱动支持'),
           value:out.vsr,onChanged:out.hardware || out.vsr ? (v)=>save({'enableRtxVsr':v}) : null),
       if (s.detachedPlayer != null)
-        SwitchListTile(secondary:const Icon(Icons.open_in_new),title:const Text('独立 mpv 窗口'),
+        SwitchListTile(secondary:const Icon(Icons.open_in_new),title:const AstraText('独立 mpv 窗口'),
           subtitle:const Text('下一次单房间播放时把视频放在独立窗口'),
           value:standalone,onChanged:(v)=>save({'standaloneMpvWindow':v})),
       SwitchListTile(secondary:const Icon(Icons.tune),title:const Text('自定义输出与硬件加速'),

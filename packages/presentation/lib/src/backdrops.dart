@@ -338,7 +338,7 @@ class _BackgroundPageState extends State<_BackgroundPage> {
               if(entry.key==_draft?.id) const Icon(Icons.check,size:16),
             ]))),
         ]))),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消'))],
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消'))],
     ));
 
   Future<WallpaperScene?> _url() async {
@@ -349,7 +349,7 @@ class _BackgroundPageState extends State<_BackgroundPage> {
         autocorrect:false,enableSuggestions:false,maxLength:4096,
         decoration:const InputDecoration(labelText:'HTTPS 原图地址',helperText:'仅下载当前图片，不保存地址'),
         onChanged:(v)=>address=v.trim(),onSubmitted:(v)=>Navigator.pop(ctx,v.trim())),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
         FilledButton(onPressed:()=>Navigator.pop(ctx,address),child:const Text('预览'))],
     ));
     if(input==null || !mounted) return null;
@@ -367,8 +367,8 @@ class _BackgroundPageState extends State<_BackgroundPage> {
     final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('恢复主题背景？'),
       content:const Text('点击应用后清除已保存的背景副本，原文件会保留。'),
-      actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const Text('取消')),
-        TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('恢复'))],
+      actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
+        TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const AstraText('恢复'))],
     ));
     if (!mounted || confirmed!=true) return;
     final old=_draft;
@@ -409,7 +409,7 @@ class _BackgroundPageState extends State<_BackgroundPage> {
         if(draft.video!=null) const Padding(padding:EdgeInsets.all(16),
             child:Text('视频静音循环。进入直播间或切到后台后停止播放。')),
         ListTile(leading:const Icon(Icons.layers_clear),enabled:!_loading && !_saving,
-            title:const Text('清除背景'),onTap:_clear),
+            title:const AstraText('清除背景'),onTap:_clear),
       ],
     ]);
   }
@@ -427,9 +427,9 @@ class _BackgroundPageState extends State<_BackgroundPage> {
                 style:const TextStyle(color:Colors.white),maxLines:2,overflow:TextOverflow.ellipsis))),
         ])));
     return PopScope(canPop:!_saving,child:Scaffold(
-      appBar:AppBar(title:const Text('背景设置'),actions:[
+      appBar:AppBar(title:const AstraText('背景设置'),actions:[
         Padding(padding:const EdgeInsets.only(right:12),child:FilledButton(
-          onPressed:!_modified||_saving||_loading?null:_save,child:const Text('应用')))]),
+          onPressed:!_modified||_saving||_loading?null:_save,child:const AstraText('应用')))]),
       body:SafeArea(child:Column(children:[
         if(_loading || _saving) const LinearProgressIndicator(),
         if(_message case final message?) Padding(padding:const EdgeInsets.all(8),

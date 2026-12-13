@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// No file system handle is exposed. Each command is a request to the host.
@@ -137,7 +138,7 @@ class _BackupPanelState extends State<BackupPanel> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(c, false),
-                child: const Text('取消'),
+                child: const AstraText('取消'),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(c, true),
@@ -365,7 +366,7 @@ class _BackupPanelState extends State<BackupPanel> {
                 else
                   const SizedBox(width: 14),
                 const Expanded(
-                  child: Text(
+                  child: AstraText(
                     '备份与恢复',
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
                   ),

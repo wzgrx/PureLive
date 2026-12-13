@@ -150,7 +150,7 @@ extension _FollowTools on _ClientState {
             }));
         })),
       ])),actions:[
-        TextButton(onPressed:()=>Navigator.pop(d),child:const Text('取消')),
+        TextButton(onPressed:()=>Navigator.pop(d),child:const AstraText('取消')),
         FilledButton(onPressed:selected.isEmpty?null:()=>Navigator.pop(d,selected),
           child:Text('选择 '+selected.length.toString()+' 项')),
       ]);
@@ -312,7 +312,7 @@ extension _QuickSourceFilter on _ClientState {
                     });
               })),
               if (!tv) Align(alignment:Alignment.centerRight,child:TextButton(
-                  onPressed:()=>Navigator.pop(ctx),child:const Text('返回'))),
+                  onPressed:()=>Navigator.pop(ctx),child:const AstraText('返回'))),
             ]))));
     }));
   }

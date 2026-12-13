@@ -98,11 +98,8 @@ Future<void> main(List<String> args) async {
       bilibiliPreferRaw:()=>store.preference('bilibiliPreferRaw')==true,
       youtubeAllChat:()=>store.preference('youtubeShowAllChat')==true,
       forSite:host.accounts.forSite,
-      language:()=>switch(store.preference('language')) {
-        '繁體中文' || '繁体中文'=>'zh-TW',
-        'English'=>'en-US','日本語'=>'ja-JP','한국어'=>'ko-KR',
-        '简体中文'=>'zh-CN',_=>ui.PlatformDispatcher.instance.locale.toLanguageTag()
-      },
+      language:()=>ClientLanguage.resolve(store.preference('language'),
+          ui.PlatformDispatcher.instance.locales).requestTag,
       unzip: (data) => WebTransport.unpack(data, limit: 4194304),
       channelHeaders:() => Station.cleanHeaders({'User-Agent':store.preference('customIptvUserAgent')}),
       channels:()=>host.guide.popularChannels,
@@ -541,7 +538,7 @@ class Host {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(c),
-                child: const Text('关闭'),
+                child: const AstraText('关闭'),
               ),
             ],
           ),
@@ -675,7 +672,7 @@ class Host {
         return ListView(
           shrinkWrap: true,
           children: [
-            ListTile(title: const Text('网络电视'), subtitle: Text(summary)),
+            ListTile(title: const AstraText('网络电视'), subtitle: Text(summary)),
             if (loading) const LinearProgressIndicator(),
             if (!loading && guide.error != null)
               ListTile(title: Text(guide.error!)),
@@ -724,7 +721,7 @@ class Host {
       },
     );
     await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>wide?panel:
-      Scaffold(appBar:AppBar(title:const Text('IPTV 直播源')),body:SafeArea(
+      Scaffold(appBar:AppBar(title:const AstraText('IPTV 直播源')),body:SafeArea(
         child:Align(alignment:Alignment.topCenter,child:ConstrainedBox(
           constraints:const BoxConstraints(maxWidth:760),child:panel))))));
   }
@@ -738,11 +735,11 @@ class Host {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c),
-              child: const Text('取消'),
+              child: const AstraText('取消'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('确认'),
+              child: const AstraText('确认'),
             ),
           ],
         ),
@@ -781,7 +778,7 @@ class Host {
               if (_localFolders) ListTile(
                 contentPadding:EdgeInsets.zero,
                 leading:const Icon(Icons.folder_open_outlined),
-                title:const Text('备份目录'),
+                title:const AstraText('备份目录'),
                 subtitle:Text(folder??'保存时选择',maxLines:2,overflow:TextOverflow.ellipsis),
                 trailing:folder==null?null:IconButton(tooltip:'忘记目录',icon:const Icon(Icons.close),
                   onPressed:choosing?null:(){
@@ -968,7 +965,7 @@ class Host {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c),
-              child: const Text('取消'),
+              child: const AstraText('取消'),
             ),
             if (plan.hasFollows && plan.hasOtherData)
               TextButton(

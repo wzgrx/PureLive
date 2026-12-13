@@ -280,6 +280,6 @@ class _LinkDialogState extends State<_LinkDialog> {
         FilledButton(focusNode:confirm,onPressed:busy?null:_submit,
           child:Text(busy?'正在识别…':widget.slot==null?'打开链接':'识别并添加')),
       ])),
-    actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('取消'))],
+    actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const AstraText('取消'))],
   );
 }

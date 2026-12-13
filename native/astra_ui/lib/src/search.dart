@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Stable identifier passed to the host after the user confirms a room link.
@@ -209,7 +210,7 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
+            child: const AstraText('取消'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(c, true),
@@ -245,7 +246,7 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
     return Row(
       children: [
         IconButton(
-          tooltip: '返回',
+          tooltip: ClientWords.of(context,'返回'),
           onPressed: widget.onBack,
           icon: const Icon(Icons.arrow_back),
         ),
@@ -267,11 +268,11 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
                 ),
                 prefixIcon: const Icon(Icons.search, size: 19),
                 prefixIconConstraints: const BoxConstraints(minWidth: 32),
-                hintText: short ? '主播、房间或链接' : '主播、直播间或粘贴链接',
+                hintText:ClientWords.of(context,short?'主播、房间或链接':'主播、直播间或粘贴链接'),
                 hintMaxLines: 1,
                 suffixIcon: value.text.isEmpty
                     ? IconButton(
-                        tooltip: '粘贴直播链接',
+                        tooltip: ClientWords.of(context,'粘贴直播链接'),
                         onPressed: paste,
                         icon: const Icon(
                           Icons.content_paste_outlined,
@@ -279,7 +280,7 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
                         ),
                       )
                     : IconButton(
-                        tooltip: '清除关键词',
+                        tooltip: ClientWords.of(context,'清除关键词'),
                         onPressed: () {
                           if (phase == SearchPhase.loading)
                             widget.onCancel?.call();
@@ -328,11 +329,11 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
           ),
         if (!compact) const Spacer(),
         PopupMenuButton<int>(
-          tooltip: '搜索范围',
+          tooltip: ClientWords.of(context,'搜索范围'),
           onSelected: (i) =>
               change(() => site = i < 0 ? null : widget.platforms[i]),
           itemBuilder: (_) => [
-            const PopupMenuItem(value: -1, child: Text('全部平台')),
+            const PopupMenuItem(value: -1, child: AstraText('全部平台')),
             for (int i = 0; i < widget.platforms.length; i++)
               PopupMenuItem(value: i, child: Text(widget.platforms[i])),
           ],
@@ -348,7 +349,7 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
           ),
         ),
         PopupMenuButton<int>(
-          tooltip: '筛选与排序',
+          tooltip: ClientWords.of(context,'筛选与排序'),
           icon: const Icon(Icons.tune),
           onSelected: (i) => change(() {
             if (i == 0) {
@@ -463,7 +464,7 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
         Row(
           children: [
             Expanded(child: line('最近搜索', bold: true)),
-            TextButton(onPressed: clearHistory, child: const Text('清除')),
+            TextButton(onPressed: clearHistory, child: const AstraText('清除')),
           ],
         ),
         Wrap(

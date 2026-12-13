@@ -89,7 +89,7 @@ class _LiveSeekState extends State<_LiveSeek> {
     return SafeArea(child:ConstrainedBox(constraints:BoxConstraints(maxHeight:media.height*.84),
       child:ListView(shrinkWrap:true,padding:const EdgeInsets.fromLTRB(20,10,20,20),children:[
         Row(children:[
-          Expanded(child:Text('直播回退',style:Theme.of(context).textTheme.titleLarge)),
+          Expanded(child:AstraText('直播回退',style:Theme.of(context).textTheme.titleLarge)),
           IconButton(onPressed:()=>Navigator.pop(context),tooltip:'关闭',icon:const Icon(Icons.close)),
         ]),
         if (hint!=null) Text(hint!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
@@ -114,7 +114,7 @@ class _LiveSeekState extends State<_LiveSeek> {
                 onPressed:seeking || window.delay+Duration(seconds:seconds)>window.span ? null :
                     ()=>_seek(window.delay+Duration(seconds:seconds)),
                 child:Text('退 $seconds 秒')),
-            FilledButton(onPressed:seeking?null:()=>_seek(Duration.zero),child:const Text('返回直播')),
+            FilledButton(onPressed:seeking?null:()=>_seek(Duration.zero),child:const AstraText('返回直播')),
           ]),
           const SizedBox(height:12),
           if (window.limit!=null)

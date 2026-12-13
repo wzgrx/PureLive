@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'live_room.dart'
@@ -673,7 +674,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
                                   requested != widget.cursor
                             ? TextButton(
                                 onPressed: loadMore,
-                                child: const Text('加载更多'),
+                                child: const AstraText('加载更多'),
                               )
                             : Padding(
                                 padding: const EdgeInsets.all(16),
@@ -1058,7 +1059,7 @@ class _ArchivePlaybackState extends State<ArchivePlayback> {
                           _text('回放播放失败', bold: true, color: Colors.white),
                           FilledButton(
                             onPressed: () => act(RoomAction.retry),
-                            child: const Text('重试'),
+                            child: const AstraText('重试'),
                           ),
                         ],
                       )

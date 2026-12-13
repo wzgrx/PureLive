@@ -164,7 +164,7 @@ class _BatchPageState extends State<_BatchPage> {
             decoration:const InputDecoration(hintText:'粘贴链接、房号或 JSON',border:OutlineInputBorder())),
           const SizedBox(height:14),
           Wrap(spacing:12,runSpacing:8,children:[
-            OutlinedButton.icon(onPressed:busy?null:_load,icon:const Icon(Icons.file_open),label:const Text('选择文件')),
+            OutlinedButton.icon(onPressed:busy?null:_load,icon:const Icon(Icons.file_open),label:const AstraText('选择文件')),
             if (busy && progress!=null)
               FilledButton(onPressed:_cancel,child:const Text('取消解析'))
             else FilledButton(onPressed:busy?null:_preview,child:const Text('解析并预览')),

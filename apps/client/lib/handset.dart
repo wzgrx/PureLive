@@ -63,13 +63,13 @@ class _HandsetPageState extends State<_HandsetPage> {
     if (!mounted) return;
     if (list.isEmpty) throw const Failure(Problem.unavailable,'请先连接局域网');
     final address = await showDialog<InternetAddress>(context:context,builder:(ctx) => SimpleDialog(
-      title:const Text('开启遥控接收'),
+      title:const AstraText('开启遥控接收'),
       children:[
         const Padding(padding:EdgeInsets.symmetric(horizontal:20,vertical:10),
           child:Text('仅在可信网络使用。配对后可控制本应用播放、推送直播间和填写搜索词。切到后台后断开连接。')),
         for (final ip in list) SimpleDialogOption(onPressed:() => Navigator.pop(ctx,ip),
           child:Text('使用 ' + ip.address)),
-        SimpleDialogOption(onPressed:() => Navigator.pop(ctx),child:const Text('取消')),
+        SimpleDialogOption(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
       ],
     ));
     if (address == null || !mounted) return;
@@ -109,7 +109,7 @@ class _HandsetPageState extends State<_HandsetPage> {
           decoration:const InputDecoration(labelText:'对方显示的配对码'),onChanged:(v) => code = v),
       ]),
       actions:[
-        TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('取消')),
+        TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
         FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const Text('配对')),
       ],
     ));
@@ -180,7 +180,7 @@ class _HandsetPageState extends State<_HandsetPage> {
         button('left',Icons.keyboard_arrow_left,'左'),
         Padding(padding:const EdgeInsets.all(7),child:FilledButton(onPressed:can('ok') ? () => send('ok') : null,
           style:FilledButton.styleFrom(minimumSize:const Size(64,64),shape:const CircleBorder(),padding:EdgeInsets.zero),
-          child:const Text('确定'))),
+          child:const AstraText('确定'))),
         button('right',Icons.keyboard_arrow_right,'右'),
       ]),
       Center(child:button('down',Icons.keyboard_arrow_down,'下')),

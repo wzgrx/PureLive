@@ -81,14 +81,22 @@ class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource
     }
     return uri.pathSegments.firstOrNull;
   }
-  @override Map<String,String> get headers=>{
-    ...super.headers,'Origin':'https://'+home,'Accept-Language':_locale+','+_locale.split('-').first+';q=0.9'
-  };
+  @override Map<String,String> get headers {
+    final tag=_locale;
+    final primary=tag.split('-').first;
+    return {...super.headers,'Origin':'https://'+home,
+      'Accept-Language':primary==tag?tag:tag+','+primary+';q=0.9'};
+  }
+  void _sameLocale(String requested) {
+    if (requested!=_locale) throw const Failure(Problem.cancelled,'语言已切换，请重新刷新');
+  }
   Uri thumb(String code)=>Uri.https('stimg.sooplive.co.kr','/LOGO/'+code.substring(0,2)+'/'+code+'/'+code+'.jpg');
   @override Future<List<Room>> directory(int page)async{
+    final languageAtStart=_locale;
     final response=await data(api,'/api/main_broad_list_api.php',{
       'selectType':'action','selectValue':'all','orderType':'view_cnt','pageNo':page.toString(),'lang':'ko_KR'
     });
+    _sameLocale(languageAtStart);
     return _listing(response['broad']);
   }
   List<Room> _listing(Object? raw){
@@ -108,21 +116,25 @@ class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource
     return cards;
   }
   @override Future<List<Room>> search(String text,int page)async{
+    final languageAtStart=_locale;
     final response=await data('sch.sooplive.com','/api.php',{
       'l':'DF','m':'liveSearch','c':'UTF-8','w':'webk','isMobile':'0','onlyParent':'1','szType':'json',
       'szOrder':'score','szKeyword':text,'nPageNo':page.toString(),'nListCnt':'30','tab':'live',
       'location':'total_search','isHashSearch':'0','v':'2.0'
     });
+    _sameLocale(languageAtStart);
     final result=_listing(response['REAL_BROAD']);
     if(result.isEmpty&&page==1&&valid(text))result.add(stub(text));
     return result;
   }
   Future<Json> _session(String code,{String broadcast='',String level='HD'})async{
+    final languageAtStart=_locale;
     final raw=await http.read(Uri.https(api,'/afreeca/player_live_api.php',{'bjid':code}),
       headers:{...headers,'Referer':'https://'+home+'/'+code},
       form:{'bid':code,'bno':broadcast,'type':broadcast.isEmpty?'live':'aid',
         'pwd':'','player_type':'html5','stream_type':'common','quality':level,
         'mode':'landing','from_api':'0','is_revive':'false'});
+    _sameLocale(languageAtStart);
     final info=_map(_map(jsonDecode(raw))['CHANNEL']);
     final result=_str(info['RESULT']);
     if(result=='-6')throw const Failure(Problem.login,'该直播需要在 SOOP 登录并完成年龄验证');

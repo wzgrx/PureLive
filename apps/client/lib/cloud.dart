@@ -180,7 +180,7 @@ class _DavPageState extends State<_DavPage> {
             IconButton(tooltip:'使用帮助',onPressed:() => showDialog<void>(context:context,builder:(ctx) => AlertDialog(
               title:const Text('连接与备份'),scrollable:true,
               content:const Text('使用云盘提供的 WebDAV 目录和应用专用密码，优先选择 HTTPS。可先测试连接，再手动查看目录。自动备份只上传，恢复始终先预览。本机保存的密码和互动正文不包含在备份中。'),
-              actions:[TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('知道了'))],
+              actions:[TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('知道了'))],
             )),icon:const Icon(Icons.help_outline)),
           ]),
         body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),
@@ -207,7 +207,7 @@ class _DavPageState extends State<_DavPage> {
                       style:TextStyle(color:Theme.of(context).colorScheme.error)),
                   FilledButton.icon(onPressed:loading ? null : () => upload(false),
                     icon:const Icon(Icons.cloud_upload_outlined),label:const Text('上传当前资料')),
-                  ListTile(title:const Text('自动备份'),leading:const Icon(Icons.schedule),
+                  ListTile(title:const AstraText('自动备份'),leading:const Icon(Icons.schedule),
                     subtitle:Text((backups.active ? '每 ' + backups.hours.toString() + ' 小时' : '未开启') +
                       (last == null ? '' : ' · 最近成功 ' + last.toString().substring(0,16))),
                     trailing:const Icon(Icons.chevron_right),onTap:loading ? null : policy),
@@ -288,8 +288,8 @@ class _DavEditorState extends State<_DavEditor> {
           title:const Text('替换本机登录信息？'),
           content:Text('将保存这次填写的用户名和密码。' + (creds.empty ? '当前为空，将按匿名连接保存。' : '')),
           actions:[
-            TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('返回')),
-            FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const Text('替换')),
+            TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('返回')),
+            FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const AstraText('替换')),
           ]));
         if (!mounted || replace != true) return;
       }
@@ -332,9 +332,9 @@ class _DavEditorState extends State<_DavEditor> {
               Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.error))),
         ])),
       actions:[
-        TextButton(onPressed:waiting ? null : () => request(false),child:const Text('测试连接')),
-        TextButton(onPressed:waiting ? null : () => Navigator.pop(context),child:const Text('取消')),
-        FilledButton(onPressed:waiting ? null : () => request(true),child:const Text('保存')),
+        TextButton(onPressed:waiting ? null : () => request(false),child:const AstraText('测试连接')),
+        TextButton(onPressed:waiting ? null : () => Navigator.pop(context),child:const AstraText('取消')),
+        FilledButton(onPressed:waiting ? null : () => request(true),child:const AstraText('保存')),
       ],
     ));
   }
@@ -373,7 +373,7 @@ class _BackupOptionsState extends State<_BackupOptions> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title:const Text('自动备份'),scrollable:true,
+    title:const AstraText('自动备份'),scrollable:true,
     content:SizedBox(width:460,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
       SwitchListTile(autofocus:true,contentPadding:EdgeInsets.zero,title:Text(widget.server.label),
         subtitle:const Text('应用在前台时按间隔上传，启动或返回前台时检查到期任务'),
@@ -390,8 +390,8 @@ class _BackupOptionsState extends State<_BackupOptions> {
       if (error != null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
     ])),
     actions:[
-      TextButton(onPressed:() => Navigator.pop(context),child:const Text('取消')),
-      FilledButton(onPressed:apply,child:const Text('应用')),
+      TextButton(onPressed:() => Navigator.pop(context),child:const AstraText('取消')),
+      FilledButton(onPressed:apply,child:const AstraText('应用')),
     ],
   );
 }

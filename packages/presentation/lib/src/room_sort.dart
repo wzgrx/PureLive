@@ -88,7 +88,7 @@ Future<bool> _priorityEditor(BuildContext context,Services services,bool seconda
               decoration:const InputDecoration(labelText:'主播名或标题关键词',hintText:'每行一个，最多 20 个'),
               onChanged:(v)=>words=v),
           if (available.isNotEmpty) ...[
-            const Text('优先标签'),
+            const AstraText('优先标签'),
             Wrap(spacing:6,runSpacing:4,children:[
               for (final tag in available) FilterChip(label:Text(tag),selected:labels.contains(tag),
                 onSelected:(on)=>change((){
@@ -99,7 +99,7 @@ Future<bool> _priorityEditor(BuildContext context,Services services,bool seconda
         ])),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx,const SwitchRanking()),child:const Text('清除优先级')),
-        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
         FilledButton(onPressed:() {
           final entries=words.split(RegExp(r'[\r\n，,]+')).map((v)=>v.trim()).where((v)=>v.isNotEmpty).toSet();
           if (entries.length>20 || entries.any((e)=>e.length>100)) {
@@ -107,7 +107,7 @@ Future<bool> _priorityEditor(BuildContext context,Services services,bool seconda
             return;
           }
           Navigator.pop(ctx,SwitchRanking(scope:field,special:special,words:entries.toList(),labels:labels.toList()));
-        },child:const Text('保存')),
+        },child:const AstraText('保存')),
       ],
     )));
   if (result==null || !context.mounted) return false;
@@ -151,8 +151,8 @@ Future<bool> _manualOrder(BuildContext context,Library data,Set<String> visible)
               ]));
           })),
           Padding(padding:const EdgeInsets.all(10),child:Wrap(spacing:10,children:[
-            TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('取消')),
-            FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:const Text('保存')),
+            TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const AstraText('取消')),
+            FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:const AstraText('保存')),
           ])),
         ]);
       }))));

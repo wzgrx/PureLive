@@ -63,8 +63,8 @@ class _InsightsState extends State<_Insights> {
             decoration:InputDecoration(helperText:min.toString() + ' 至 ' + max.toString()),
             onChanged:(v) => update(() => raw = v)),
         ]),actions:[
-          TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('取消')),
-          FilledButton(onPressed:valid ? () => Navigator.pop(ctx,n) : null,child:const Text('应用')),
+          TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
+          FilledButton(onPressed:valid ? () => Navigator.pop(ctx,n) : null,child:const AstraText('应用')),
         ]);
       }));
     if (result != null && mounted) change(result);
@@ -126,11 +126,11 @@ class _InsightsState extends State<_Insights> {
       const Divider(),
       TextField(controller:text,decoration:const InputDecoration(labelText:'关键词（可选）',hintText:'匹配消息或发送者')),
       Wrap(spacing:8,children:[
-        ChoiceChip(label:const Text('倒计时'),selected:!timed,onSelected:(_) => setState(() => timed=false)),
+        ChoiceChip(label:const AstraText('倒计时'),selected:!timed,onSelected:(_) => setState(() => timed=false)),
         ChoiceChip(label:const Text('起止时间'),selected:timed,onSelected:(_) => setState(() => timed=true)),
       ]),
       if (timed) ...[
-        ListTile(title:const Text('开始'),trailing:Text(start.format(context)),onTap:() async {
+        ListTile(title:const AstraText('开始'),trailing:Text(start.format(context)),onTap:() async {
           final v = await chooseTime(start);
           if (mounted && v != null) setState(() => start = v);
         }),
@@ -163,7 +163,7 @@ class _InsightsState extends State<_Insights> {
       ListTile(title:Text(widget.source),subtitle:Text(chat.reason ?? switch (chat.state) {
         ChatStatus.active => '已连接',ChatStatus.idle => '未连接',ChatStatus.reconnecting => '等待重连',
         ChatStatus.starting => '连接中',ChatStatus.unavailable => '已断开',
-      }),trailing:TextButton(onPressed:chat.state == ChatStatus.idle ? null : chat.connect,child:const Text('立即重连'))),
+      }),trailing:TextButton(onPressed:chat.state == ChatStatus.idle ? null : chat.connect,child:const AstraText('立即重连'))),
       ListTile(title:const Text('最近消息'),trailing:Text(_stamp(chat.lastEvent))),
       ListTile(title:const Text('重试次数'),trailing:Text(chat.attempts.toString() + ' / ' + policy.tries.toString())),
       ListTile(title:const Text('下次计划'),trailing:Text(_stamp(chat.nextPlan))),

@@ -49,7 +49,7 @@ class _DetailsState extends State<_RoomDetails> {
       final update=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
         title:const Text('更新到同一主播的新场次？'),
         content:Text(linked.name+' · '+linked.title+'\n原来的标签、备注和观看记录会保留。'),
-        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('取消')),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
           FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('更新并打开'))],
       ));
       if(!mounted || update!=true || !store.follows(room.id)) return;
@@ -267,14 +267,14 @@ class _DetailsState extends State<_RoomDetails> {
                           page = 0;
                           note.text = store.note(room.id);
                         }),
-                        child: const Text('取消'),
+                        child: const AstraText('取消'),
                       ),
                       FilledButton(
                         onPressed: () {
                           store.annotate(room, note.text);
                           setState(() => page = 0);
                         },
-                        child: const Text('保存'),
+                        child: const AstraText('保存'),
                       ),
                     ],
                   ),
@@ -372,7 +372,7 @@ class _DetailsState extends State<_RoomDetails> {
                     ),
                   ListTile(
                     leading: const Icon(Icons.edit_note),
-                    title: const Text('房间备注'),
+                    title: const AstraText('房间备注'),
                     subtitle: Text(
                       store.note(room.id).isEmpty
                           ? '添加备注'
@@ -404,7 +404,7 @@ class _DetailsState extends State<_RoomDetails> {
                           ),
                         ActionChip(
                           avatar: const Icon(Icons.add, size: 18),
-                          label: const Text('标签'),
+                          label: const AstraText('标签'),
                           onPressed: tag,
                         ),
                       ],

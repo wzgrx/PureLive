@@ -13,8 +13,8 @@ List<Widget> _playbackMemory(BuildContext context,Library store,bool tv,VoidCall
       scrollable:true,title:const Text('清除全部房间的播放偏好？'),
       content:Text('将清除 '+pins.count.toString()+' 个房间保存的画质和线路。全局设置、关注和观看记录会保留。'),
       actions:[
-        TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const Text('取消')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('清除')),
+        TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const AstraText('清除')),
       ]));
     if(context.mounted && approved==true) update(clear:true);
   }

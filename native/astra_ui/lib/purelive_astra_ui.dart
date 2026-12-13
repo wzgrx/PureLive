@@ -3,6 +3,7 @@ library;
 
 export 'src/following.dart';
 export 'src/home.dart';
+export 'src/words.dart';
 export 'src/launch.dart';
 
 export 'src/browse.dart';

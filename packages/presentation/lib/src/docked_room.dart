@@ -179,7 +179,7 @@ extension _DockRoom on _Playing {
           preferences:widget.s.library,running:playing || !_pauseFlights && session.stage==Stage.paused,
           floating:true,input:input.stream,size:font,areaLimit:1,speed:speed),
       if (status) const Center(child:AstraActivity()),
-      if (failed) const Center(child:Text('播放失败',style:TextStyle(color:Colors.white))),
+      if (failed) const Center(child:AstraText('播放失败',style:TextStyle(color:Colors.white))),
     ]));
     if (floating) return IgnorePointer(child:surface);
     return _MiniPlayer(

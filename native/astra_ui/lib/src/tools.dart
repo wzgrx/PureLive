@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -2188,11 +2189,11 @@ class _View {
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.pop(ctx, false),
-                                child: const Text('取消'),
+                                child: const AstraText('取消'),
                               ),
                               TextButton(
                                 onPressed: () => Navigator.pop(ctx, true),
-                                child: const Text('移除'),
+                                child: const AstraText('移除'),
                               ),
                             ],
                           ),

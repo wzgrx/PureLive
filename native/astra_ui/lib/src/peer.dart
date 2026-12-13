@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 import 'activity.dart';
 import 'package:flutter/services.dart';
@@ -311,7 +312,7 @@ class _PeerPanelState extends State<PeerPanel> {
             children: [
               Row(
                 children: [
-                  const Expanded(child: Text('设备地址')),
+                  const Expanded(child: AstraText('设备地址')),
                   TextButton(
                     onPressed: () {
                       digits.clear();
@@ -320,7 +321,7 @@ class _PeerPanelState extends State<PeerPanel> {
                         message = null;
                       });
                     },
-                    child: const Text('收起'),
+                    child: const AstraText('收起'),
                   ),
                 ],
               ),
@@ -416,7 +417,7 @@ class _PeerPanelState extends State<PeerPanel> {
                       ),
                       FilledButton(
                         onPressed: send(PeerCommand.retry),
-                        child: const Text('重新连接'),
+                        child: const AstraText('重新连接'),
                       ),
                     ],
                   ),
@@ -444,7 +445,7 @@ class _PeerPanelState extends State<PeerPanel> {
                             PeerCommand.receivePreview,
                             requireLink: true,
                           ),
-                          child: const Text('接收配置'),
+                          child: const AstraText('接收配置'),
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -454,7 +455,7 @@ class _PeerPanelState extends State<PeerPanel> {
                             PeerCommand.selectForSending,
                             requireLink: true,
                           ),
-                          child: const Text('发送配置'),
+                          child: const AstraText('发送配置'),
                         ),
                       ),
                     ],
@@ -614,7 +615,7 @@ class _PeerPanelState extends State<PeerPanel> {
                               PeerCommand.confirm,
                               requireLink: true,
                             ),
-                            child: const Text('确定'),
+                            child: const AstraText('确定'),
                           ),
                           key(PeerCommand.right, Icons.chevron_right, '向右'),
                         ],
@@ -690,7 +691,7 @@ class _PeerPanelState extends State<PeerPanel> {
           if (paired)
             Padding(
               padding: const EdgeInsets.only(right: 16),
-              child: Text('已连接', style: TextStyle(color: color.primary)),
+              child: AstraText('已连接', style: TextStyle(color: color.primary)),
             )
           else if (!error)
             IconButton(
@@ -765,7 +766,7 @@ class _IncomingMirrorState extends State<IncomingMirror> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(c).pop(false),
-              child: const Text('取消'),
+              child: const AstraText('取消'),
             ),
             TextButton(
               onPressed: () => Navigator.of(c).pop(true),
@@ -829,7 +830,7 @@ class _IncomingMirrorState extends State<IncomingMirror> {
                       children: [
                         AstraActivity(),
                         SizedBox(height: 14),
-                        Text(
+                        AstraText(
                           '正在连接镜像画面…',
                           style: TextStyle(color: Colors.white),
                         ),
