@@ -1885,5 +1885,55 @@
         "class _AudienceLineState"
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.prefer_resolution_cellular",
+      "setting.show_cellular_warning",
+      "ui.home.cellular",
+      "detail.offline"
+    ],
+    "note": "本次关闭与持久不再显示分开。选网路对应首选画质，未匹配保留首个可用档位。未联网实测。",
+    "links": [
+      [
+        "移动数据提醒",
+        "packages/presentation/lib/src/directory.dart",
+        "仅关闭本次提醒"
+      ],
+      [
+        "网络状态",
+        "apps/client/lib/main.dart",
+        "Connectivity().checkConnectivity()"
+      ],
+      [
+        "首选画质",
+        "packages/application/lib/astra_application.dart",
+        "int? _preferred("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.desktop_pause_when_minimized",
+      "route.LivePlay"
+    ],
+    "note": "桌面区分真正最小化与窗口遮挡。还原仅恢复策略暂停的同一个播放器。侧键返回服从弹窗及窗口内全屏层级。",
+    "links": [
+      [
+        "最小化",
+        "packages/presentation/lib/src/room.dart",
+        "Future<void> _applyMinimize()"
+      ],
+      [
+        "窗口事件",
+        "apps/client/lib/desktop_shell.dart",
+        "native.WindowMinimizedEvent"
+      ],
+      [
+        "鼠标后退",
+        "packages/presentation/lib/astra_presentation.dart",
+        "Future<void> _mouseBack("
+      ]
+    ]
   }
 ]

@@ -60,6 +60,7 @@ extension _DesktopControls on _ClientState {
           if (selected!=0) store.setPreference('exitChoose',selected==1?'minimize':'exit');
           setState((){});
         }),
+      change('desktopPauseWhenMinimized','最小化时暂停播放',false,Icons.pause_circle_outline),
       change('rememberWindowGeometry','记住窗口位置和大小',true,Icons.desktop_windows_outlined),
       if (store.preference('rememberWindowGeometry')==false)
         ListTile(leading:const Icon(Icons.aspect_ratio),title:const Text('启动窗口尺寸'),

@@ -197,6 +197,8 @@ class _BrowserState extends State<_Browser> {
   int epoch = 0, page = 0;
   String word = '';
   bool busy = false, more = true, submitted = false;
+  bool _cellular=false;
+  bool _dismissed=false;
   @override
   void initState() {
     super.initState();
@@ -262,6 +264,15 @@ class _BrowserState extends State<_Browser> {
     });
     final requested = page + 1;
     try {
+      final route=await widget.s.catalog.network();
+      if (!mounted || token!=epoch) return;
+      setState((){
+        _cellular=route==DataPath.mobile;
+        _dismissed=false;
+      });
+      if (route==DataPath.offline && source!='iptv') {
+        throw const Failure(Problem.transport,'设备当前离线，恢复连接后请重试');
+      }
       if (source == 'iptv' && widget.area == null) {
         await widget.s.guide.ensureChannels();
         if (!mounted || token != epoch) return;
@@ -354,6 +365,17 @@ class _BrowserState extends State<_Browser> {
                 IconButton(tooltip:'刷新', icon:const Icon(Icons.refresh),onPressed:busy ? null : () => load()),
             ]),
           ),
+        if (_cellular && !_dismissed && widget.s.library.preference('showCellularWarning')!=false)
+          Material(color:Theme.of(context).colorScheme.secondaryContainer,child:Row(children:[
+            const SizedBox(width:14),
+            const Expanded(child:Text('正在使用移动数据',maxLines:2,overflow:TextOverflow.ellipsis)),
+            TextButton(onPressed:(){
+              widget.s.library.setPreference('showCellularWarning',false);
+              setState(()=>_dismissed=true);
+            },child:const Text('不再显示')),
+            IconButton(tooltip:'仅关闭本次提醒',onPressed:()=>setState(()=>_dismissed=true),
+              icon:const Icon(Icons.close)),
+          ])),
         if (source == 'iptv' && widget.s.guide.playlists.length > 1)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

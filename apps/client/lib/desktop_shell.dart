@@ -95,6 +95,10 @@ final class DesktopShell implements DesktopHost {
   }
   void _event(native.WindowEvent event) {
     if (_closing || event.windowId!=_window.id) return;
+    if (event is native.WindowMinimizedEvent) modeChanged?.call(WindowMode.minimized);
+    if (event is native.WindowRestoredEvent || (event is native.WindowFocusedEvent && !_window.isMinimized)) {
+      modeChanged?.call(WindowMode.restored);
+    }
     if (event is native.WindowCloseRequestedEvent) {
       if (Platform.isWindows) return;
       event.request.cancel();
@@ -188,6 +192,7 @@ final class DesktopShell implements DesktopHost {
     if (_window.isMinimized) _window.restore();
     _window.show();
     _window.focus();
+    modeChanged?.call(WindowMode.restored);
   }
 
   @override
@@ -282,6 +287,7 @@ final class DesktopShell implements DesktopHost {
         case CloseChoice.minimize:
           _remember();
           if (_tray!=null && !Platform.isLinux) { _window.hide(); } else { _window.minimize(); }
+          modeChanged?.call(WindowMode.minimized);
           return;
         case CloseChoice.exit:
           await _finish();

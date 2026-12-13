@@ -5,7 +5,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/gestures.dart' show PointerScrollEvent,PointerSignalEvent;
+import 'package:flutter/gestures.dart' show PointerScrollEvent,PointerSignalEvent,kBackMouseButton;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
@@ -187,6 +187,16 @@ class _ClientState extends State<PureClient> {
   bool _readingAccent=false;
   late bool tv = s.televisionLayout;
   final navigator = GlobalKey<NavigatorState>();
+  bool _mouseReturning=false;
+  Future<void> _mouseBack(PointerDownEvent e) async {
+    if (s.desktop==null || _mouseReturning || e.buttons!=kBackMouseButton) return;
+    final nav=navigator.currentState;
+    if (nav==null || !mounted) return;
+    _mouseReturning=true;
+    try {
+      if (nav.canPop() || tab!=0 || tv && _inContent) await nav.maybePop();
+    } finally {_mouseReturning=false;}
+  }
   final _areas = GlobalKey<_CategoryState>();
   final _settingsPage=GlobalKey<_SettingsWorkspaceState>();
   final _tvFollow = GlobalKey<FollowingViewState>();
@@ -717,6 +727,19 @@ class _ClientState extends State<PureClient> {
         flag('scrollHost', '主播名滚动', Icons.title),
       ],
       _SettingsArea.playback:[
+        if (s.screen!=null)
+          flag('showCellularWarning','移动数据提醒',Icons.signal_cellular_alt,defaultValue:true),
+        for (final option in [
+          ('preferResolution','首选画质'),
+          if (s.screen!=null) ('preferResolutionCellular','移动网络首选画质'),
+        ])
+          ListTile(leading:const Icon(Icons.hd_outlined),title:Text(option.$2),
+            subtitle:Text(preferenceRules[option.$1]!.normalize(store.preference(option.$1)).toString()),
+            onTap:() async {
+              final choices=preferenceRules[option.$1]!.choices!;
+              final picked=await _systemChoice(ctx,false,option.$2,choices);
+              if (picked!=null && mounted) setState(()=>store.setPreference(option.$1,choices[picked]));
+            }),
         if (s.screen!=null) ListTile(leading:const Icon(Icons.stay_primary_portrait),title:const Text('竖屏直播和全屏方向'),
           subtitle:const Text('自适应高度、手势、方向和聊天布局'),onTap:()=>_portraitChoices(ctx,s)),
         flag('livePlayWideFooter','宽屏视频下方显示信息栏',Icons.view_agenda_outlined,defaultValue:true),
@@ -1031,7 +1054,7 @@ class _ClientState extends State<PureClient> {
         final media=MediaQuery.of(ctx);
         return MediaQuery(data:media.copyWith(textScaler:reading==1?media.textScaler:
             _ReadingScale(media.textScaler,reading)),
-            child:_TvAppearance(background,tv && s.television,child!));
+            child:Listener(onPointerDown:_mouseBack,child:_TvAppearance(background,tv && s.television,child!)));
       },
       home: Builder(
         builder: (ctx) => PopScope(

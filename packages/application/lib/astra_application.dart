@@ -16,13 +16,21 @@ export 'src/automatic.dart';
 export 'src/agenda.dart';
 export 'src/interaction.dart';
 
+enum DataPath { other,mobile,offline }
+
 final class Catalog {
-  Catalog(Iterable<Source> providers, {this.expand}) {
+  Catalog(Iterable<Source> providers, {this.expand,this.connection}) {
     for (final source in providers) {
       if (_sources.containsKey(source.id))
         throw ArgumentError('来源重复 ' + source.id);
       _sources[source.id] = source;
     }
+  }
+  final Future<DataPath> Function()? connection;
+  Future<DataPath> network() async {
+    try {
+      return await connection?.call().timeout(const Duration(milliseconds:850))??DataPath.other;
+    } catch (_) {return DataPath.other;}
   }
   final Future<Uri?> Function(String)? expand;
   final _sources = <String, Source>{};
@@ -100,12 +108,30 @@ final class WatchSession {
   String get preferredCodec => normalizedCodec(
     store.preference('preferredVideoCodec')?.toString() ?? 'auto',
   );
-  int _initial(StreamInfo data) {
-    final key = preferredCodec;
-    final match = key == 'auto'
-        ? -1
-        : data.lines.indexWhere((v) => normalizedCodec(v.codec) == key);
-    return match < 0 ? 0 : match;
+  int? _preferred(Iterable<String> labels,String preference) {
+    final choices=labels.toList();
+    if (preference.isEmpty) return null;
+    final exact=choices.indexWhere((name)=>name.trim().toLowerCase()==preference.toLowerCase());
+    if (exact>=0) return exact;
+    final pattern=switch(preference) {
+      '流畅'=>r'流畅|标清|(?:^|\D)(?:360|480)p?|low\b',
+      '超清'=>r'超清|720p?|high\b',
+      '蓝光4M'=>r'4\s*m(?:bps)?|4000\s*k',
+      '蓝光8M'=>r'8\s*m(?:bps)?|8000\s*k',
+      _=>null,
+    };
+    if (pattern==null) return null;
+    final index=choices.indexWhere(RegExp(pattern,caseSensitive:false).hasMatch);
+    return index<0?null:index;
+  }
+
+  int _initial(StreamInfo data,{String quality=''}) {
+    final key=preferredCodec;
+    final chosen=_preferred(data.lines.map((v)=>v.quality),quality);
+    if (key=='auto') return chosen??0;
+    final match=data.lines.indexWhere((v)=>(chosen==null || v.quality==data.lines[chosen].quality) &&
+        normalizedCodec(v.codec)==key);
+    return match<0?chosen??0:match;
   }
 
   Future<String?> changeVariant({String? level, String? route}) async {
@@ -308,14 +334,32 @@ final class WatchSession {
     _set(Stage.resolving);
     try {
       final s = catalog.lookup(target.id.source, Capability.playback);
-      final result = await s
+      final network=target.link?.scheme=='file'?Future.value(DataPath.other):catalog.network();
+      var result = await s
           .resolve(target)
           .timeout(const Duration(seconds: 20));
+      if (!_owns(token)) return;
+      final dataPath=await network;
+      if (!_owns(token)) return;
+      final preference=store.preference(dataPath==DataPath.mobile?
+          'preferResolutionCellular':'preferResolution')?.toString()??'原画';
+      final level=_preferred(result.levels.values,preference);
+      if (s is VariantSource && level!=null && result.levels.keys.elementAt(level)!=result.currentLevel &&
+          result.lines.every((l)=>l.lease==null)) {
+        final desired=result.levels.keys.elementAt(level);
+        try {
+          final updated=await (s as VariantSource).variant(result.room,level:desired,
+              route:result.currentRoute,codec:preferredCodec).timeout(const Duration(seconds:8));
+          if (updated.room.id==result.room.id) result=updated;
+        } catch (_) {
+          // A discontinued preferred tier should not discard a working default.
+        }
+      }
       if (!_owns(token)) return;
       room = result.room;
       info = result;
       await freed;
-      if (_owns(token)) await choose(_initial(result));
+      if (_owns(token)) await choose(_initial(result,quality:preference));
     } catch (e) {
       _fail(token, e);
     }

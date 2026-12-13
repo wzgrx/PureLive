@@ -51,14 +51,14 @@
 50,https://github.com/wzgrx/PureLive/pull/50,合入,[Y01.26] 电视焦点与代理导航、IPTV、WebDAV备份（5.4.15）,综合改动,0,0,0,0,2026-10-25T12:10:02Z,已读原说明，节目刷新隔离、RTP、WebDAV 目录隔离与前后台取消已编码；代理与 iPhone 手势取证待补
 51,https://github.com/wzgrx/PureLive/pull/51,合入,[J04.2] 应用运行时的定时 WebDAV 备份,备份与同步,1,0,0,0,2026-10-25T12:11:20Z,已接前台备份、租约、目录、间隔、范围、保留份数。仅清理版本匹配的本机文件，账号加密备份待补，服务器及多窗口待验
 52,https://github.com/wzgrx/PureLive/issues/52,closed,[问题] TV端，设置-自定义网络代理，失去焦点,TV 焦点与返回,2,0,0,0,2026-10-25T11:33:48Z,关闭时移除主机和端口控件，电视开关可顺序移动；应用及播放代理独立，待联测
-53,https://github.com/wzgrx/PureLive/issues/53,closed,[需求] 建议增加2个快捷键功能,桌面交互,2,0,0,0,2026-10-25T19:58:43Z,待对照
+53,https://github.com/wzgrx/PureLive/issues/53,closed,[需求] 建议增加2个快捷键功能,桌面交互,2,0,0,0,2026-10-25T19:58:43Z,桌面右键与鼠标后退键走应用导航，首页不退出。待外接侧键验证重复分发
 54,https://github.com/wzgrx/PureLive/issues/54,closed,[问题] TV端，设置-日志管理，导出/分享界面无法看到焦点框,TV 焦点与返回,2,0,0,0,2026-10-25T15:35:02Z,电视扫码导出完整日志与当前筛选分离，退出、隐藏或超时撤销会话。待 Sony 和局域网实测
 55,https://github.com/wzgrx/PureLive/pull/55,合入,[V02.44] Windows 桌面网格自动铺满和房间卡片大小,综合改动,0,0,0,0,2026-10-25T15:40:27Z,待对照
 56,https://github.com/wzgrx/PureLive/issues/56,closed,[需求] Win端，统一设置中各项展示方式,桌面交互,2,0,0,0,2026-10-25T16:20:10Z,设置统一十二组与右侧 Navigator，IPTV、录制、本地互动、日志、备份及 WebDAV 层级共用，缩窄保持导航栈。待多尺寸和嵌套返回实测
 57,https://github.com/wzgrx/PureLive/pull/57,合入,[A17.18] 电视日志导出、宽屏设置与桌面网格（5.4.16）,综合改动,0,0,0,0,2026-10-25T16:09:55Z,电视日志全量及筛选扫码、宽屏子页持久导航已写入，桌面网格仍待逐项核对
-58,https://github.com/wzgrx/PureLive/issues/58,closed,[问题] macOS 版播放界面只要被其他软件界面遮挡就会暂停播放,Apple 宿主,3,0,0,0,2026-10-27T03:56:31Z,待对照
+58,https://github.com/wzgrx/PureLive/issues/58,closed,[问题] macOS 版播放界面只要被其他软件界面遮挡就会暂停播放,Apple 宿主,3,0,0,0,2026-10-27T03:56:31Z,只有真实最小化/隐藏到托盘触发可选暂停，播放器身份一致才恢复。待 macOS 遮挡和全屏切换
 59,https://github.com/wzgrx/PureLive/issues/59,closed,[问题] TV端，设置-本地配置预览，界面显示异常,备份与同步,2,0,0,0,2026-10-27T03:56:48Z,已接共用电视外壳，本地配置只显示声明范围，分页与长条目详情待验证
-60,https://github.com/wzgrx/PureLive/issues/60,closed,[需求] #56提到的5个菜单，在手机端点击后的动画与其他菜单不同,手机与平板导航,2,0,0,0,2026-10-27T03:57:02Z,待对照
+60,https://github.com/wzgrx/PureLive/issues/60,closed,[需求] #56提到的5个菜单，在手机端点击后的动画与其他菜单不同,手机与平板导航,2,0,0,0,2026-10-27T03:57:02Z,五个设置根入口使用统一内容区域和二级路由，待窄屏手势与动画验收
 61,https://github.com/wzgrx/PureLive/issues/61,closed,[问题] TV端设置中7个菜单显示方式与其他不同，且背景色不受设置影响,TV 焦点与返回,2,0,0,0,2026-10-27T03:57:16Z,_TvAppearance 共享背景、物理 TV 无额外返回按钮；未覆盖所有设置子页与实机
 62,https://github.com/wzgrx/PureLive/issues/62,closed,[需求] TV端打开软件后，左侧菜单栏当前选中项只有蓝色背景，无焦点框,TV 焦点与返回,2,0,0,0,2026-10-27T03:57:30Z,默认侧栏焦点绑定选中菜单，聚焦轮廓和选中颜色分离，待实机验证
 63,https://github.com/wzgrx/PureLive/issues/63,closed,[需求] Win端和手机端分区中各平台名字旁边加入平台logo,热门与分区,2,0,0,0,2026-10-27T03:57:45Z,共用 _SiteStrip 的平台名称和彩色字标，专属 Logo 待接入
@@ -127,7 +127,7 @@
 127,https://github.com/wzgrx/PureLive/pull/127,合入,"5.4.27: playback shortcuts, room gain, TV focus and Kuaishou recovery",综合改动,0,0,0,0,2026-10-31T08:55:26Z,待对照
 128,https://github.com/wzgrx/PureLive/issues/128,closed,[需求] 关于“时间”等信息内容显示功能的优化建议,播放与小窗,8,4,0,0,2026-11-02T06:44:03Z,默认横屏全屏左上时间和电量 11px；分开设置媒体输入速率、字号、颜色、字体和角落。待 16 种组合及移动设备验证
 129,https://github.com/wzgrx/PureLive/pull/129,合入,[Y01.38] Publish 5.4.27 update feeds and verified release records,版本发布与文档,0,0,0,0,2026-10-31T08:55:35Z,历史资料
-130,https://github.com/wzgrx/PureLive/issues/130,closed,[问题] 安卓手机端（v5.2.0 起，含最新 Windows 桌面端正常，回退 v5.1.0/旧版 4.2.0 也正常。,手机与平板导航,2,0,0,0,2026-10-31T19:17:09Z,待对照
+130,https://github.com/wzgrx/PureLive/issues/130,closed,[问题] 安卓手机端（v5.2.0 起，含最新 Windows 桌面端正常，回退 v5.1.0/旧版 4.2.0 也正常。,手机与平板导航,2,0,0,0,2026-10-31T19:17:09Z,侧栏和底部导航均由 Scaffold 分配实际高度，分区与浮动控件不伸入底栏，待小米设备复验
 131,https://github.com/wzgrx/PureLive/issues/131,closed,[问题] TV端，未更改模式的情况下，有概率自动变为手机端,TV 焦点与返回,4,0,0,0,2026-11-02T05:17:36Z,uiMode 本机化，与 tvMode 内容类型分离，窄视口保留电视导航；旧客户端和真机待核对
 132,https://github.com/wzgrx/PureLive/issues/132,closed,[问题] TV端，版本更新界面两个菜单默认没有焦点框，需要多点击一下,TV 焦点与返回,2,0,0,0,2026-10-31T19:17:15Z,检查更新和版本历史首行 autofocus，加载时不移除焦点节点。待 TV 实测
 133,https://github.com/wzgrx/PureLive/issues/133,closed,[需求] Win端，设置中6个菜单对齐方式与其他不同,桌面交互,2,0,0,0,2026-10-31T19:17:22Z,待对照
@@ -179,9 +179,9 @@
 179,https://github.com/wzgrx/PureLive/pull/179,合入,同步5.6.2正式更新源与发布验证记录,版本发布与文档,0,0,0,0,2026-11-03T21:16:42Z,历史资料
 180,https://github.com/wzgrx/PureLive/issues/180,closed,[需求] UI优化建议,手机与平板导航,3,1,0,0,2026-11-08T05:10:45Z,宽屏底栏默认开，关闭后状态、已播、画质和线路移到聊天上方。各平台人数仍需逐站补足
 181,https://github.com/wzgrx/PureLive/issues/181,closed,[需求] 屏蔽管理增强,弹幕表现,1,0,0,0,2026-11-04T07:55:52Z,与 #158 共用会话过滤，计数排除协议重复帧，待验收
-182,https://github.com/wzgrx/PureLive/issues/182,closed,[需求] 流量弹窗,播放与小窗,1,0,0,0,2026-11-04T07:55:53Z,待对照
-183,https://github.com/wzgrx/PureLive/issues/183,closed,[需求] 流量弹窗,播放与小窗,1,0,0,0,2026-11-04T07:55:12Z,待对照
-184,https://github.com/wzgrx/PureLive/issues/184,closed,[需求] 流量弹窗,播放与小窗,1,0,0,0,2026-11-04T07:55:17Z,待对照
+182,https://github.com/wzgrx/PureLive/issues/182,closed,[需求] 流量弹窗,播放与小窗,1,0,0,0,2026-11-04T07:55:53Z,移动数据提醒默认启用，单次收起与持久关闭分离，设置可恢复，离线检测独立。待网络切换
+183,https://github.com/wzgrx/PureLive/issues/183,closed,[需求] 流量弹窗,播放与小窗,1,0,0,0,2026-11-04T07:55:12Z,同 #182，移动数据横条与用户开关接入，待网络切换
+184,https://github.com/wzgrx/PureLive/issues/184,closed,[需求] 流量弹窗,播放与小窗,1,0,0,0,2026-11-04T07:55:17Z,同 #182，移动数据横条与用户开关接入，待网络切换
 185,https://github.com/wzgrx/PureLive/issues/185,closed,[需求] 通过 AI模型翻译等翻译弹幕等,架构和外部能力,1,0,0,0,2026-11-04T08:43:47Z,待对照
 186,https://github.com/wzgrx/PureLive/issues/186,closed,[需求] 添加实时字幕,架构和外部能力,1,0,0,0,2026-11-04T08:43:43Z,待对照
 187,https://github.com/wzgrx/PureLive/pull/187,合入,"[Y01.43] Release 5.6.3: guest live, wide controls and chat filtering",综合改动,0,0,0,0,2026-11-04T07:58:03Z,待对照

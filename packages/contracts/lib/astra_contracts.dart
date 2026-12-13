@@ -623,7 +623,7 @@ abstract interface class ArchivePort {
   Future<void> remove(CapturedFile file);
 }
 
-enum WindowMode { normal, floating, dismissed, fullscreen }
+enum WindowMode { normal, floating, dismissed, fullscreen, minimized, restored }
 enum CloseChoice { cancel, minimize, exit }
 
 abstract interface class DesktopHost {

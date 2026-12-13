@@ -282,6 +282,7 @@ class _Playing extends State<_RoomScreen> {
   }
 
   Future<void> _toggleMedia() async {
+    _policyOwner=null;
     if (_finished) {
       setState(() => _finished = false);
       await _retry();
@@ -310,6 +311,7 @@ class _Playing extends State<_RoomScreen> {
       if (mounted) {
         setState(() {});
         _updateWindow();
+        if (_minimized) scheduleMicrotask(_applyMinimize);
         scheduleMicrotask(bindChat);
         _countTime();
         _advance.observe(session);
@@ -431,8 +433,36 @@ class _Playing extends State<_RoomScreen> {
           .clamp(0, 150);
   void rememberVolume() =>
       widget.s.library.setPreference('volume.' + room.id.key, volume);
+  bool _minimized=false,_changingPause=false;
+  Decoder? _policyOwner;
+  Future<void> _applyMinimize() async {
+    if (_changingPause || !mounted || leaving || widget.s.desktop==null) return;
+    final current=session.active;
+    if (!identical(current,_policyOwner)) _policyOwner=null;
+    if (current==null) return;
+    final stop=_minimized && widget.s.library.preference('desktopPauseWhenMinimized')==true;
+    if (stop && session.stage==Stage.playing && _policyOwner==null) {
+      _policyOwner=current;
+    } else if (!stop && _policyOwner==current && session.stage==Stage.paused) {
+      _policyOwner=null;
+    } else {
+      return;
+    }
+    _changingPause=true;
+    try {
+      await session.toggle();
+    } finally {
+      _changingPause=false;
+      if (mounted && !leaving && _minimized!=stop) scheduleMicrotask(_applyMinimize);
+    }
+  }
   void _windowChanged(WindowMode mode) {
     if (!mounted) return;
+    if (mode==WindowMode.minimized || mode==WindowMode.restored) {
+      _minimized=mode==WindowMode.minimized;
+      unawaited(_applyMinimize());
+      return;
+    }
     setState((){
       floating=mode==WindowMode.floating;
       systemFull=mode==WindowMode.fullscreen;

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:isolate';
 import 'package:crypto/crypto.dart' show sha256;
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'dart:ffi' as ffi;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -85,6 +86,15 @@ Future<void> main(List<String> args) async {
     );
     final catalog = Catalog(
       sources.all,
+      connection:() async {
+        if (!Platform.isIOS && !Platform.isAndroid) return DataPath.other;
+        final routes=await Connectivity().checkConnectivity();
+        if (routes.contains(ConnectivityResult.wifi) || routes.contains(ConnectivityResult.ethernet)) {
+          return DataPath.other;
+        }
+        if (routes.contains(ConnectivityResult.mobile)) return DataPath.mobile;
+        return routes.length==1 && routes.first==ConnectivityResult.none ? DataPath.offline:DataPath.other;
+      },
       expand: (text) async {
         for (final link in shareLinks(text).take(3)) {
           final destination = await transport.expandedRoomLink(link);
