@@ -219,6 +219,12 @@ Future<void> main(List<String> args) async {
       backups:host.backups,
       control:host.remoteControls,
       showRemote:host.showRemote,
+      accountSites:{for (final site in SignInSite.supported) site.id:site.title},
+      manageSite:(context,id) async {
+        host.accounts.retry(id);
+        await Navigator.push(context,MaterialPageRoute<void>(
+          builder:(_)=>_AccountEditor(host,SignInSite.get(id))));
+      },
       manageAccounts:(context) async {
         await Navigator.push(context,MaterialPageRoute<void>(builder:(_) => _AccountList(host)));
       },

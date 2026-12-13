@@ -27,7 +27,14 @@ final class SignInSite {
 }
 
 class AccountInfo {
-  const AccountInfo(this.id,this.title,this.updated,{required this.confirmed,required this.renewable});
+  const AccountInfo(this.id,this.title,this.updated,{required this.confirmed,required this.renewable,
+    this.note=''});
+  final String note;
+  String get display=>note.isEmpty?title:note;
+  String? uidFor(String site)=>site=='bilibili' && confirmed &&
+      RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(id)?id:null;
+  AccountInfo metadata({DateTime? saved,String? label})=>AccountInfo(id,title,saved??updated,
+      confirmed:confirmed,renewable:renewable,note:label??note);
   final String id,title;
   final DateTime updated;
   final bool confirmed,renewable;
@@ -36,10 +43,18 @@ class AccountInfo {
 class _Profile {
   const _Profile(this.info,this.cookies,this.renewal,this.device);
   final AccountInfo info;
+  _Profile withInfo(AccountInfo value)=>_Profile(value,cookies,renewal,device);
+
+  // A local label belongs to one saved profile, never to the platform.
+  // No separate plaintext matching key is needed in shared preferences.
+  bool sameLogin(_Profile previous)=>info.id==previous.info.id &&
+      cookies.length==previous.cookies.length &&
+      cookies.entries.every((e)=>previous.cookies[e.key]==e.value);
   final Map<String,String> cookies;
   final String renewal,device;
   Json encode() => {
     'id':info.id,'title':info.title,'updated':info.updated.millisecondsSinceEpoch,
+    if (info.note.isNotEmpty) 'note':info.note,
     'confirmed':info.confirmed,'cookies':cookies,
     if (renewal.isNotEmpty) 'renewal':renewal,if (device.isNotEmpty) 'device':device,
   };
@@ -48,7 +63,8 @@ class _Profile {
     final values = Map<String,String>.from(data['cookies'] as Map);
     final info = AccountInfo(data['id'] as String,data['title'] as String,
       DateTime.fromMillisecondsSinceEpoch(data['updated'] as int),
-      confirmed:data['confirmed'] == true,renewable:a.isNotEmpty && d.isNotEmpty);
+      confirmed:data['confirmed'] == true,renewable:a.isNotEmpty && d.isNotEmpty,
+      note:data['note'] is String ? data['note'] as String : '');
     return _Profile(info,values,a,d);
   }
 }
@@ -138,6 +154,20 @@ class AccountBook {
     return work;
   }
 
+  Future<void> labelRedAccount(AccountInfo expected,String input) => _mutate('xiaohongshu',(old) {
+    final profile=old.current;
+    if (profile==null || !identical(profile.info,expected)) {
+      throw const Failure(Problem.cancelled,'当前账号已变化，请重新查看');
+    }
+    final value=input.trim();
+    if (value.runes.length>40 || RegExp(r'[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]').hasMatch(value)) {
+      throw const Failure(Problem.malformed,'备注限 40 字，请去掉换行和控制字符');
+    }
+    if (profile.info.note==value) return old;
+    return _Accounts(old.selected,[for(final p in old.profiles)
+      if (identical(p,profile)) p.withInfo(p.info.metadata(label:value)) else p]);
+  });
+
   Future<void> select(String site,String key) => _mutate(site,(old) {
     if (!old.profiles.any((p) => p.info.id == key)) throw const Failure(Problem.unavailable,'此账号已移除');
     return _Accounts(key,old.profiles);
@@ -148,7 +178,12 @@ class AccountBook {
 
   Future<void> _save(String site,_Profile next,int at) => _mutate(site,(old) {
     if (at != revision(site)) throw const Failure(Problem.cancelled,'账号已变化，请重新打开此页面');
-    final rows = [next,if (site == 'bilibili') ...old.profiles.where((p) => p.info.id != next.info.id)];
+    final previous=old.profiles.where((p)=>p.info.id==next.info.id).firstOrNull;
+    var saved=next;
+    if ((site=='douyu' || site=='xiaohongshu') && previous!=null && next.sameLogin(previous)) {
+      saved=next.withInfo(next.info.metadata(saved:previous.info.updated,label:previous.info.note));
+    }
+    final rows = [saved,if (site == 'bilibili') ...old.profiles.where((p) => p.info.id != next.info.id)];
     if (rows.length > 12) throw const Failure(Problem.unavailable,'请先移除不再使用的哔哩哔哩账号');
     return _Accounts(next.info.id,rows);
   });
@@ -285,7 +320,11 @@ class AccountBook {
     if (current != null && !current()) throw const Failure(Problem.cancelled,'已取消登录');
     final info = AccountInfo(key,name,now,confirmed:verified,renewable:renewal.isNotEmpty && device.isNotEmpty);
     await _save(id,_Profile(info,Map.unmodifiable(fields),renewal,device),stamp);
-    return info;
+    final state=await _snapshot(id);
+    if (revision(id)!=stamp+1 || state.current?.info.id!=key) {
+      throw const Failure(Problem.cancelled,'账号已变化，请重新查看');
+    }
+    return state.current!.info;
   }
 
   Future<AccountInfo> check(String site) async {

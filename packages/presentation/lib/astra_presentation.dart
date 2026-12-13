@@ -122,6 +122,8 @@ class Services {
     required this.transferItem,
     required this.manageTv,
     required this.manageAccounts,
+    required this.accountSites,
+    required this.manageSite,
     required this.releases,
     required this.checkEndpoint,
     required this.saveDiagnostic,
@@ -172,6 +174,8 @@ class Services {
   final Widget Function(Decoder, BoxFit) display;
   final Future<Room?> Function() openFile;
   final Future<void> Function(BuildContext) manageTv, manageAccounts, transfer;
+  final Map<String,String> accountSites;
+  final Future<void> Function(BuildContext,String) manageSite;
   final Future<void> Function(BuildContext,int) transferItem;
   final WallpaperShelf wallpapers;
   final Future<String?> Function(BuildContext) receiveText;
@@ -1133,6 +1137,12 @@ class _ClientState extends State<PureClient> {
         ListTile(leading:const Icon(Icons.manage_accounts_outlined),
           title:const Text('平台账号'),subtitle:const Text('登录、续期和切换哔哩哔哩账号'),
           trailing:const Icon(Icons.chevron_right),onTap:() => s.manageAccounts(ctx)),
+        if (_settingsPage.currentState?.query.isNotEmpty==true)
+          for (final site in s.accountSites.entries)
+            ListTile(leading:const Icon(Icons.person_outline),
+              title:Text(site.value+'账号'),subtitle:Text('账号管理 · '+site.key+
+                (site.key=='bilibili'?' · B站 · 扫码登录':site.key=='douyu'?' · 登录续期':' · 平台登录')),
+              trailing:const Icon(Icons.chevron_right),onTap:()=>s.manageSite(ctx,site.key)),
         ListTile(
           leading:const Icon(Icons.history),
           title:const Text('本地观看记录'),

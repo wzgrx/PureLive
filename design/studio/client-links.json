@@ -4297,5 +4297,63 @@
         "void changeLoginLaunch(bool enabled)"
       ]
     ]
+  },
+  {
+    "screens": [
+      "search.accounts",
+      "search.account_bilibili",
+      "search.account_douyin",
+      "search.account_douyu",
+      "search.account_huya",
+      "search.account_kuaishou",
+      "search.account_soop",
+      "search.account_twitch",
+      "search.account_xiaohongshu",
+      "search.account_yy"
+    ],
+    "note": "搜索按平台名或标识匹配，详情仅显示本机当前资料。跨平台焦点待验",
+    "links": [
+      [
+        "平台直达",
+        "packages/presentation/lib/astra_presentation.dart",
+        "for (final site in s.accountSites.entries)"
+      ],
+      [
+        "平台注册",
+        "apps/client/lib/main.dart",
+        "accountSites:{for (final site in SignInSite.supported)"
+      ],
+      [
+        "状态摘要",
+        "apps/client/lib/account_pages.dart",
+        "String _accountSummary("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.account.bili-accounts",
+      "ui.account.douyu-editor",
+      "ui.account.sign-out",
+      "ui.account.xhs"
+    ],
+    "note": "区分同名账号与本机资料，记录独立保存，访客与在线核验边界待验",
+    "links": [
+      [
+        "账号摘要",
+        "apps/client/lib/account_pages.dart",
+        "String _accountSummary("
+      ],
+      [
+        "移除确认",
+        "apps/client/lib/account_pages.dart",
+        "Future<void> _forget(AccountInfo"
+      ],
+      [
+        "小红书本机备注",
+        "packages/adapters/lib/accounts.dart",
+        "Future<void> labelRedAccount("
+      ]
+    ]
   }
 ]

@@ -2,6 +2,20 @@ part of 'main.dart';
 
 typedef _Saved = ({String? selected,List<AccountInfo> items});
 
+String _accountSummary(String site,AccountInfo p,{bool detail=false}) {
+  final date=p.updated.toLocal();
+  String two(int value)=>value.toString().padLeft(2,'0');
+  final stamp=date.year.toString()+'-'+two(date.month)+'-'+two(date.day)+' '+two(date.hour)+':'+two(date.minute);
+  final uid=p.uidFor(site);
+  return [
+    if (!detail && (p.note.isNotEmpty || p.confirmed)) p.display,
+    if (uid!=null) 'UID '+uid,
+    if (p.note.isNotEmpty) '本机备注',
+    if (p.confirmed) '保存时已验证' else if (site=='xiaohongshu') '平台身份待确认' else '仅本机保存',
+    if (detail || site=='douyu') '保存于 '+stamp,
+  ].join(' · ');
+}
+
 class _AccountList extends StatefulWidget {
   const _AccountList(this.host);
   final Host host;
@@ -33,10 +47,10 @@ class _AccountListState extends State<_AccountList> {
             if (i == 0 || i == 5) Padding(padding:const EdgeInsets.fromLTRB(16,18,16,6),
               child:Text(i == 0 ? '常用平台' : '更多账号',style:TextStyle(color:colors.primary,fontWeight:FontWeight.w600))),
             FutureBuilder<_Saved>(future:_summaries.putIfAbsent(site.id,() => book.list(site.id)),builder:(_,result) {
-              final profile = result.data;
+              final profile = result.connectionState==ConnectionState.done?result.data:null;
               final current = profile == null ? null : profile.items.where((p) => p.id == profile.selected).firstOrNull;
               final status = result.hasError ? '读取失败 · 点按重试' : profile == null ? '正在读取' :
-                  current != null ? (current.confirmed ? current.title + ' · 已验证' : '已保存 · 待平台确认') :
+                  current != null ? _accountSummary(site.id,current) :
                   profile.items.isEmpty ? '未登录' : '有 ' + profile.items.length.toString() + ' 个账号可切换';
               return ListTile(autofocus:i == 0,
                 leading:Icon(current == null ? Icons.account_circle_outlined : Icons.account_circle,
@@ -90,17 +104,39 @@ class _AccountEditorState extends State<_AccountEditor> {
       snapshot = book.list(id);
       if (result != null) notice(context,result);
     } catch (e) {
+      if (mounted) snapshot=book.list(id);
       error = e is Failure ? e.description : '账号操作未完成，请稍后重试';
     } finally {
       if (mounted) setState(() => busy=false);
     }
   }
 
+  Future<void> _label(AccountInfo profile) async {
+    var value=profile.note;
+    final saved=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('小红书账号备注'),scrollable:true,
+      content:TextFormField(initialValue:value,autofocus:true,maxLength:40,
+        decoration:const InputDecoration(labelText:'本机备注',helperText:'仅用于区分账号，留空可清除',helperMaxLines:2),
+        onChanged:(v)=>value=v,onFieldSubmitted:(v)=>Navigator.pop(ctx,v)),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,value),child:const Text('保存')),
+      ]));
+    if (!mounted || saved==null || saved.trim()==profile.note) return;
+    await _run(() async {
+      await book.labelRedAccount(profile,saved);
+      return saved.trim().isEmpty?'已清除本机备注':'已保存本机备注';
+    });
+  }
+
   Future<void> _forget(AccountInfo profile,bool selected) async {
     final task = selected ? '退出登录' : '移除账号';
     final agreed = await showDialog<bool>(context:context,builder:(ctx) => AlertDialog(
       title:Text(selected ? '退出' + site.title + '账号？' : '移除这个账号？'),
-      content:Text('只清除“' + profile.title + '”在这台设备上的登录资料。其他账号、关注和观看记录会保留。'),
+      scrollable:true,
+      content:Text('只清除“' + profile.display +
+          (profile.uidFor(id)==null?'':' · UID '+profile.id) +
+          '”在这台设备上的登录资料。其他账号、关注和观看记录会保留。'),
       actions:[
         TextButton(onPressed:() => Navigator.pop(ctx,false),child:const Text('取消')),
         FilledButton(style:FilledButton.styleFrom(backgroundColor:Theme.of(ctx).colorScheme.error),
@@ -145,7 +181,7 @@ class _AccountEditorState extends State<_AccountEditor> {
               trailing:IconButton(tooltip:'重新读取',icon:const Icon(Icons.refresh),
                 onPressed:() => setState(() { book.retry(id); snapshot = book.list(id); }))));
           }
-          final data = result.data;
+          final data = result.connectionState==ConnectionState.done?result.data:null;
           if (data == null) return const Center(child:CircularProgressIndicator());
           final active = data.items.where((p) => p.id == data.selected).firstOrNull;
           return AbsorbPointer(absorbing:busy,child:ListView(padding:const EdgeInsets.all(16),children:[
@@ -157,8 +193,11 @@ class _AccountEditorState extends State<_AccountEditor> {
               for (final p in data.items) Card(child:Column(children:[
                 ListTile(leading:Icon(p.id == data.selected ? Icons.check_circle : Icons.person_outline,
                   color:p.id == data.selected ? tone.primary : tone.onSurfaceVariant),
-                  title:Text(p.title,overflow:TextOverflow.ellipsis,maxLines:2),
-                  subtitle:Text((p.confirmed ? '已验证' : '仅本机保存') + ' · ' + p.updated.toLocal().toString().split(' ').first)),
+                  title:Text(p.display,overflow:TextOverflow.ellipsis,maxLines:2),
+                  subtitle:Text(_accountSummary(id,p,detail:true))),
+                if (id=='xiaohongshu' && !p.confirmed)
+                  const Padding(padding:EdgeInsets.symmetric(horizontal:16),
+                    child:Text('能浏览直播也可能是访客。备注只在本机显示，重新登录其他账号后自动清除。')),
                 Padding(padding:const EdgeInsets.symmetric(horizontal:10),
                   child:Wrap(alignment:WrapAlignment.end,children:[
                     if (p.id != data.selected)
@@ -169,6 +208,8 @@ class _AccountEditorState extends State<_AccountEditor> {
                     else ...[
                       TextButton(onPressed:() => _run(() async => _result(await book.check(id))),
                         child:Text(online ? '检查登录状态' : '查看验证状态')),
+                      if (id=='xiaohongshu')
+                        TextButton(onPressed:()=>_label(p),child:Text(p.note.isEmpty?'添加备注':'编辑备注')),
                       if (p.renewable) TextButton(onPressed:() => _run(() async {
                         await book.renew();
                         return '斗鱼登录资料已更新';
