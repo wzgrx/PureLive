@@ -317,6 +317,12 @@ class _TvSettingsState extends State<_TvSettings> {
         return [
           toggle('hardware', '优先硬件解码', true, top: true),
           _TvRow('播放信息显示',()=>_hudOptions(context,s)),
+          toggle('livePlayRewind','直播回退（下次进房生效）',false),
+          if(s.diskRewind && store.preference('livePlayRewind')==true)
+            _TvRow('单场缓存预算',() async {
+              await _rewindLimit(context,s);
+              changed();
+            },value:(store.preference('livePlayRewindMiB')??1024).toString()+' MiB'),
           if (s.television)
             toggle('tvNativeSurfaceView', '原生视频输出（下次进房生效）', false),
           toggle('keepOn', '播放时保持屏幕常亮', true),

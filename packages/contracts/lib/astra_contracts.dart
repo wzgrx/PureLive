@@ -389,6 +389,25 @@ abstract interface class MediaCompletion {
   Stream<void> get completed;
 }
 
+/// The window is relative to the current media, never to the device clock.
+final class LiveWindow {
+  const LiveWindow(this.first,this.position,this.edge,{this.bytes,this.limit,this.capped=false});
+  final Duration first,position,edge;
+  final int? bytes,limit;
+  final bool capped;
+  Duration get span=>edge-first;
+  Duration get delay=>edge-position;
+  bool get valid=>first>=Duration.zero && first<=position && position<=edge &&
+      span>=const Duration(seconds:3);
+}
+
+abstract interface class LiveBuffer {
+  void enableRewind(int mebibytes);
+  Future<LiveWindow?> readWindow();
+  /// Recompute the range on release. Zero means return to the live edge.
+  Future<bool> moveBehind(Duration behind);
+}
+
 abstract interface class Timeline {
   Future<({Duration position, Duration length})> readPosition();
   Future<void> seek(Duration target);

@@ -1,14 +1,41 @@
 import 'dart:async';
 import 'dart:typed_data';
 import 'dart:io';
+import 'dart:ffi';
+import 'package:ffi/ffi.dart';
+import 'package:media_kit/generated/libmpv/bindings.dart' as libmpv;
 
 import 'package:flutter/foundation.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+part 'cache_reader.dart';
 
-class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter {
+class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, LiveBuffer {
+  _PacketWindow? _packets;
+  @override
+  void enableRewind(int mebibytes) {
+    if (!_closed) _packets ??= _PacketWindow(mebibytes);
+  }
+  @override
+  Future<LiveWindow?> readWindow() async {
+    if (_closed || _packets==null || _audio) return null;
+    final api=player.platform;
+    if (api is! NativePlayer) return null;
+    return _packets?.read(api,player.state.position);
+  }
+  @override
+  Future<bool> moveBehind(Duration behind) async {
+    final range=await readWindow();
+    if (_closed || range==null || behind.isNegative || behind>range.span) return false;
+    final target=range.edge-(behind==Duration.zero?const Duration(milliseconds:750):behind);
+    await player.seek(target);
+    return !_closed;
+  }
+  final _faults=StreamController<Failure>.broadcast();
+  StreamSubscription<String>? _nativeErrors;
+
   @override
   Future<double?> inputRate() async {
     final value=double.tryParse(await property('cache-speed'));
@@ -105,6 +132,14 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
         await api.setProperty('input-vo-keyboard','yes');
       }
     }
+    if (api is NativePlayer && !_closed) {
+      final cache=_packets;
+      if (cache!=null) {
+        await cache.configure(api);
+      } else {
+        await api.setProperty('cache-on-disk','no');
+      }
+    }
     final proxy=settings?.route(RouteScope.video,line.uri);
     if (proxy!=null) {
       final core=player.platform;
@@ -114,6 +149,13 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
     if (_closed) return;
     _audio = line.audioOnly;
     await player.open(Media(line.uri.toString(), httpHeaders: line.headers));
+    if (api is NativePlayer && !_closed) {
+      _packets?.start(api,() {
+        if (_closed) return;
+        _faults.add(const Failure(Problem.unavailable,'磁盘缓存未能停止，已关闭本次播放。请关闭直播回退后重试'));
+        unawaited(close());
+      });
+    }
   }
 
   @override
@@ -186,9 +228,16 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
   }
 
   @override
-  Stream<Failure> get failures => player.stream.error
-      .where((s) => s.isNotEmpty && !_closed)
-      .map((_) => const Failure(Problem.decoder, '解码器未能播放此线路，试试其他线路或关闭硬解'));
+  Stream<Failure> get failures {
+    if (!_closed) {
+      _nativeErrors ??= player.stream.error.listen((error) {
+        if(error.isNotEmpty && !_closed) {
+          _faults.add(const Failure(Problem.decoder,'解码器未能播放此线路，试试其他线路或关闭硬解'));
+        }
+      });
+    }
+    return _faults.stream;
+  }
   @override
   Future<void> pause(bool paused) => paused ? player.pause() : player.play();
   @override
@@ -209,6 +258,9 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _packets?.dispose();
+    await _nativeErrors?.cancel();
+    unawaited(_faults.close());
     await player.dispose();
   }
 }

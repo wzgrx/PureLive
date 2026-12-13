@@ -86,6 +86,22 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 "frame" -> { target.capture(result); return }
                 "input" -> { result.success(target.inputRate());return }
                 "fit" -> target.fit(call.argument<String>("fit") ?: "contain")
+                "liveWindow" -> {
+                    result.success(target.liveWindow())
+                    return
+                }
+                "behind" -> {
+                    val lag = call.argument<Number>("ms")?.toLong() ?: -1L
+                    val range = target.liveWindow()
+                    if (range == null || lag !in 0L..range[2]) {
+                        result.success(false)
+                    } else {
+                        if (lag == 0L) target.player.seekToDefaultPosition()
+                        else target.player.seekTo(range[2] - lag)
+                        result.success(true)
+                    }
+                    return
+                }
                 "position" -> {
                     result.success(listOf(target.player.currentPosition.coerceAtLeast(0L), target.player.duration.coerceAtLeast(0L)))
                     return
@@ -117,6 +133,18 @@ internal class VideoSessions(private val context: Context, private val engine: F
         private val readBytes=java.util.concurrent.atomic.AtomicLong()
         private var lastSample=0L
         private var lastBytes=0L
+        fun liveWindow(): List<Long>? {
+            val current = player.currentPosition
+            val timeline = player.currentTimeline
+            val index = player.currentMediaItemIndex
+            if (index < 0 || index >= timeline.windowCount || player.isPlayingAd) return null
+            val window = timeline.getWindow(index, androidx.media3.common.Timeline.Window())
+            if (!window.isLive || !window.isSeekable || !window.isDynamic) return null
+            val end = window.durationMs
+            if (end !in 3000L..604800000L || current !in 0L..end) return null
+            return listOf(0L, current, end)
+        }
+
         fun inputRate(): Double? {
             val now=android.os.SystemClock.elapsedRealtime()
             val bytes=readBytes.get()

@@ -35,6 +35,7 @@ part 'src/backdrops.dart';
 part 'src/tv_stations.dart';
 part 'src/tv_shelf.dart';
 part 'src/room.dart';
+part 'src/rewind.dart';
 part 'src/video_input.dart';
 part 'src/room_layout.dart';
 part 'src/hud.dart';
@@ -80,6 +81,7 @@ class Services {
     required this.saveInteractions,
     this.software,
     this.detachedPlayer,
+    this.diskRewind=false,
     required this.display,
     required this.openFile,
     required this.transfer,
@@ -124,6 +126,7 @@ class Services {
   final Guide guide;
   final Decoder Function() player;
   final Decoder Function()? software,detachedPlayer;
+  final bool diskRewind;
   final Widget Function(Decoder, BoxFit) display;
   final Future<Room?> Function() openFile;
   final Future<void> Function(BuildContext) manageTv, manageAccounts, transfer;
@@ -782,6 +785,14 @@ class _ClientState extends State<PureClient> {
           defaultValue: true,
         ),
         flag('hardware', '优先硬件解码（下次进房生效）', Icons.memory, defaultValue: true),
+        flag('livePlayRewind','直播回退（下次进房生效）',Icons.replay),
+        if(s.diskRewind && store.preference('livePlayRewind')==true)
+          ListTile(leading:const Icon(Icons.storage),title:const Text('单场磁盘缓存预算'),
+            subtitle:Text((store.preference('livePlayRewindMiB')??1024).toString()+' MiB · 采样期间可能短时超出'),
+            onTap:() async {
+              await _rewindLimit(ctx,s);
+              if (mounted) setState((){});
+            }),
         ListTile(
           leading: const Icon(Icons.video_settings),
           title: const Text('优先视频编码'),

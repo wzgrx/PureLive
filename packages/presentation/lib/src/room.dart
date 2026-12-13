@@ -323,6 +323,7 @@ class _Playing extends State<_RoomScreen> {
       }
     },
     software: widget.s.software,
+    singleRoom:true,
   );
   Room get room => session.room ?? widget.initial;
   Timer? _hide;
@@ -1404,6 +1405,11 @@ class _Playing extends State<_RoomScreen> {
                         details();
                       },
                     ),
+                    if (!seekable && session.canBuffer && session.active is LiveBuffer &&
+                        session.info?.lines[session.selected].audioOnly!=true)
+                      ListTile(leading:const Icon(Icons.replay),title:const Text('直播回退'),
+                        subtitle:const Text('查看可回退范围或返回直播'),
+                        onTap:() { Navigator.pop(ctx); unawaited(_rewindSheet(context,session)); }),
                     if (room.id.source == 'replay')
                       ListTile(leading:const Icon(Icons.hd_outlined),title:const Text('回放画质'),
                         onTap:() { Navigator.pop(ctx); menu(RoomAction.quality); }),
@@ -1718,6 +1724,10 @@ class _Playing extends State<_RoomScreen> {
                           )
                         : const SizedBox.shrink(),
                   ),
+                  if (bar.maxWidth>=800 && !seekable && session.canBuffer && session.active is LiveBuffer &&
+                      session.info?.lines[session.selected].audioOnly!=true)
+                    IconButton(tooltip:'直播回退',color:Colors.white,onPressed:()=>_rewindSheet(context,session),
+                        icon:const Icon(Icons.replay)),
                   if (bar.maxWidth>=720 && session.active is VideoFrameReader)
                     IconButton(tooltip:'保存视频帧',color:Colors.white,onPressed:_input.frame,
                         icon:const Icon(Icons.photo_camera_outlined)),

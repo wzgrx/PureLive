@@ -6,6 +6,7 @@ environment:
 dependencies:
   flutter: {sdk: flutter}
   astra_contracts: {path: ../contracts}
+  ffi: ^2.2.0
   media_kit: 1.2.6
   media_kit_video: 2.0.1
   media_kit_libs_video: 1.0.7

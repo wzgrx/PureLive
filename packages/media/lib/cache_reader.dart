@@ -1,0 +1,118 @@
+part of 'astra_media.dart';
+
+/// Native property values are copied while the owning player is live. Never
+/// keep an mpv_node, an address or a model derived from a previous open.
+final class _PacketWindow {
+  _PacketWindow(int budgetMiB):limit=budgetMiB.clamp(256,8192)*1024*1024;
+  final int limit;
+  Timer? timer;
+  bool closed=false, capped=false, sampling=false;
+  int? bytes;
+  int missing=0;
+
+  Future<void> configure(NativePlayer backend) async {
+    for (final e in const {
+      'cache':'yes','demuxer-max-bytes':'67108864','demuxer-max-back-bytes':'67108864',
+      'cache-secs':'86400','cache-on-disk':'yes',
+    }.entries) {
+      if (closed) return;
+      await backend.setProperty(e.key,e.value);
+    }
+  }
+
+  void start(NativePlayer backend,void Function() budgetFailure) {
+    if (closed) return;
+    timer=Timer.periodic(const Duration(seconds:1),(_) async {
+      if (closed || sampling) return;
+      sampling=true;
+      try {
+        int? allocated;
+        try {
+          allocated=int.tryParse(await backend.getProperty('demuxer-cache-state/file-cache-bytes'));
+        } catch (_) {}
+        if(closed) return;
+        if (allocated==null || allocated<0) {
+          if (++missing<3) return;
+        } else {
+          missing=0;
+          bytes=allocated;
+          final reserve=(limit~/12).clamp(8*1024*1024,96*1024*1024);
+          if(allocated<limit-reserve) return;
+        }
+        timer?.cancel();
+        // Stop future disk writes before the sampled target is reached.
+        // Existing packets remain readable until mpv releases this media.
+        try {
+          await backend.setProperty('cache-on-disk','no');
+          if (closed) return;
+          final state=await backend.getProperty('cache-on-disk');
+          if (closed) return;
+          if (state!='no' && state!='false' && state!='0') {
+            budgetFailure();
+          } else {
+            capped=true;
+          }
+        } catch (_) { if(!closed) budgetFailure(); }
+      } finally { sampling=false; }
+    });
+  }
+
+  static libmpv.mpv_node? _field(libmpv.mpv_node map,String name) {
+    if (map.format!=libmpv.mpv_format.MPV_FORMAT_NODE_MAP || map.u.list==nullptr) return null;
+    final entries=map.u.list.ref;
+    if(entries.num<1 || entries.num>256 || entries.keys==nullptr || entries.values==nullptr) return null;
+    for(int i=0;i<entries.num;i++) {
+      final key=entries.keys[i];
+      if(key!=nullptr && key.cast<Utf8>().toDartString()==name) return entries.values[i];
+    }
+    return null;
+  }
+
+  static double? _seconds(libmpv.mpv_node entry,String key) {
+    final value=_field(entry,key);
+    if (value==null) return null;
+    final n=switch(value.format) {
+      libmpv.mpv_format.MPV_FORMAT_DOUBLE=>value.u.double_,
+      libmpv.mpv_format.MPV_FORMAT_INT64=>value.u.int64.toDouble(),
+      _=>double.nan,
+    };
+    return n.isFinite && n>=0 && n<=604800 ? n:null;
+  }
+
+  LiveWindow? read(NativePlayer player,Duration now) {
+    if (closed || player.ctx==nullptr) return null;
+    final name='demuxer-cache-state'.toNativeUtf8();
+    final node=calloc<libmpv.mpv_node>();
+    var owns=false;
+    try {
+      final rc=player.mpv.mpv_get_property(player.ctx,name.cast(),
+          libmpv.mpv_format.MPV_FORMAT_NODE,node.cast());
+      if (rc<0) return null;
+      owns=true;
+      final ranges=_field(node.ref,'seekable-ranges');
+      if(ranges==null || ranges.format!=libmpv.mpv_format.MPV_FORMAT_NODE_ARRAY ||
+          ranges.u.list==nullptr) return null;
+      final list=ranges.u.list.ref;
+      if(list.num<1 || list.num>512 || list.values==nullptr) return null;
+      LiveWindow? best;
+      for(int i=0;i<list.num;i++) {
+        final item=list.values[i];
+        final a=_seconds(item,'start'),b=_seconds(item,'end');
+        if(a==null || b==null) continue;
+        final candidate=LiveWindow(Duration(milliseconds:(a*1000).ceil()),now,
+            Duration(milliseconds:(b*1000).floor()),bytes:bytes,limit:limit,capped:capped);
+        if(candidate.valid && (best==null || candidate.edge>best.edge)) best=candidate;
+      }
+      return best;
+    } finally {
+      if (owns) player.mpv.mpv_free_node_contents(node.cast());
+      calloc.free(node);
+      malloc.free(name);
+    }
+  }
+
+  void dispose() {
+    closed=true;
+    timer?.cancel();
+  }
+}

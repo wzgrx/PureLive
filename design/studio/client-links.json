@@ -2256,5 +2256,31 @@
         "RoomId get chatRoom"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.LivePlay",
+      "setting.livePlayRewind",
+      "setting.livePlayRewindMiB",
+      "ui.room.bottom"
+    ],
+    "note": "默认关闭，单房间显示真实可回退范围。Media3 以当前动态时间轴为准，mpv 仅在当前连续缓存内跳转。预算按采样限制，弹幕仍实时。多端待验。",
+    "links": [
+      [
+        "回退和返回直播",
+        "packages/presentation/lib/src/rewind.dart",
+        "class _LiveSeekState "
+      ],
+      [
+        "mpv 连续缓存",
+        "packages/media/lib/cache_reader.dart",
+        "final class _PacketWindow "
+      ],
+      [
+        "Media3 时间轴",
+        "packages/media/lib/android_decoder.dart",
+        "Future<LiveWindow?> readWindow()"
+      ]
+    ]
   }
 ]

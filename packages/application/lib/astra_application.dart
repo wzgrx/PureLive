@@ -94,6 +94,7 @@ final class WatchSession {
     DateTime Function()? clock,
     this.software,
     this.initialVolume,
+    this.singleRoom=false,
     this.firstFrameTimeout = const Duration(seconds: 22),
   }) : clock = clock ?? DateTime.now;
   final Catalog catalog;
@@ -101,6 +102,16 @@ final class WatchSession {
   final Decoder Function() create;
   final Decoder Function()? software;
   final double Function()? initialVolume;
+  final bool singleRoom;
+  bool get canBuffer {
+    final current=room;
+    return singleRoom && current!=null && current.status!=Broadcast.replay &&
+        current.id.source!='replay' && current.timeshift==null &&
+        current.link?.scheme!='file' &&
+        !(current.id.source=='direct' && RegExp(r'\.(mp4|mov|mkv|webm|mp3|m4a)$',
+            caseSensitive:false).hasMatch(current.link?.path??'')) &&
+        store.preference('livePlayRewind')==true;
+  }
   final _attempted = <int>{};
   int _request = 0;
   bool _usedSoftware = false;
@@ -435,8 +446,14 @@ final class WatchSession {
       if (!_owns(token)) return;
       _hold(result.lines[index].lease);
       final device = _active = soft ? software!() : create();
+      if (canBuffer && !result.lines[index].audioOnly && device is LiveBuffer) {
+        final size=preferenceRules['livePlayRewindMiB']!.normalize(store.preference('livePlayRewindMiB')) as int;
+        (device as LiveBuffer).enableRewind(size);
+      }
       _errors = device.failures.listen((e) {
-        if (identical(_active,device) && _stage != Stage.paused) _fail(_epoch,e);
+        if (identical(_active,device) && (_stage != Stage.paused || e.kind==Problem.unavailable)) {
+          _fail(_epoch,e);
+        }
       });
       changed();
       if (initialVolume != null) {

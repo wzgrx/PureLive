@@ -10,7 +10,34 @@ import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter {
+final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, LiveBuffer {
+  bool _rewind=false;
+  @override
+  void enableRewind(int mebibytes) { _rewind=true; }
+
+  @override
+  Future<LiveWindow?> readWindow() async {
+    final texture=_texture;
+    if (!_rewind || _closed || texture==null) return null;
+    try {
+      final times=await _port.invokeListMethod<int>('liveWindow',{'id':texture});
+      if(_closed || texture!=_texture || times==null || times.length!=3) return null;
+      final window=LiveWindow(Duration(milliseconds:times[0]),Duration(milliseconds:times[1]),
+          Duration(milliseconds:times[2]));
+      return window.valid?window:null;
+    } catch (_) { return null; }
+  }
+
+  @override
+  Future<bool> moveBehind(Duration behind) async {
+    final texture=_texture;
+    if (!_rewind || _closed || texture==null || behind.isNegative) return false;
+    try {
+      final ok=await _port.invokeMethod<bool>('behind',{'id':texture,'ms':behind.inMilliseconds});
+      return ok==true && !_closed && texture==_texture;
+    } catch (_) { return false; }
+  }
+
   @override
   Future<double?> inputRate() async {
     if(_closed || _texture==null) return null;

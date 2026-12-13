@@ -212,7 +212,7 @@
 212,https://github.com/wzgrx/PureLive/issues/212,closed,快手清晰度只有超清,编码与线路,0,0,0,0,2026-11-06T14:23:56Z,Kuaishou.qualities 保留独立编码、同名不同档位，平台实际开放的最高档待验
 213,https://github.com/wzgrx/PureLive/issues/213,closed,绿屏,播放与小窗,2,0,0,0,2026-11-08T10:49:08Z,待对照
 214,https://github.com/wzgrx/PureLive/issues/214,closed,[需求] 多屏连动能否增加默认设置？点击直接使用默认设置，再次点击关闭多屏连动，右键修改设置。,多画面,1,0,0,0,2026-11-08T05:11:07Z,桌面投影左键启停、右键或长按改屏，握手后保存设备标识，显示器断开时重选。跨系统与实体组合待验
-215,https://github.com/wzgrx/PureLive/issues/215,closed,Support seeking backward in live streams,播放与小窗,5,0,0,0,2026-12-02T19:16:54Z,待对照
+215,https://github.com/wzgrx/PureLive/issues/215,closed,Support seeking backward in live streams,播放与小窗,5,0,0,0,2026-12-02T19:16:54Z,单房间开关。Media3 动态可寻址直播窗口、mpv 连续包缓存与实际用量采样，拖动时重新核范围，返回直播。不可寻址线路无回退，弹幕实时。待编译与各源实播
 216,https://github.com/wzgrx/PureLive/pull/216,合入,[A07.44] 宽屏视频下方底栏改为可配置的开关（#180 后续）,综合改动,0,0,0,0,2026-11-08T05:32:58Z,宽屏信息开关及折叠聊天状态已接入，待跨宽度回归
 217,https://github.com/wzgrx/PureLive/issues/217,closed,[问题] Soop无法看年龄限制的直播,认证与站点身份,1,1,0,0,2026-11-07T14:42:33Z,待对照
 218,https://github.com/wzgrx/PureLive/pull/218,合入,[Y01.45] PureLive 5.6.5：批量刷新与桌面交互修复,综合改动,0,0,0,0,2026-11-08T05:48:12Z,待对照
