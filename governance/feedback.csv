@@ -229,8 +229,8 @@
 229,https://github.com/wzgrx/PureLive/issues/229,closed,[需求] 请考虑进一步完善TikTok Live的各项细节功能,直播平台,6,1,0,0,2026-12-11T00:10:03Z,TikTokLive、TikTokDirectory 和 tiktok_live.js 读取访客页面的公开在播链接与分类，失败时可打开官网。按跟帖保留地区限制，网页实际覆盖和电视弹幕待验
 230,https://github.com/wzgrx/PureLive/issues/230,closed,[需求] 请考虑继续完善YouTube Live的各项细节功能,直播平台,6,1,0,0,2026-12-03T07:24:40Z,YouTubeLive 使用公开直播栏目的分区与续页，保留在播预览。YouTubeMessages 跟随实际可用菜单。不同地区目录与真实聊天待验
 231,https://github.com/wzgrx/PureLive/issues/231,closed,[需求] 希望增加批量添加标签功能及延伸功能。,关注与资料,2,0,0,0,2026-12-02T19:17:42Z,关注多选与筛选结果共用标签面板，按全部关注与当前选择统计关联房间数，批量关注并贴标签同事务。大批量、取消和重启待验
-232,https://github.com/wzgrx/PureLive/issues/232,closed,[需求] 希望增加一个备注直播间的功能,关注与资料,2,0,0,0,2026-12-02T19:17:46Z,房间备注保存、清空、合并保护已有资料，已验证往返
-233,https://github.com/wzgrx/PureLive/issues/233,closed,[需求] 考虑新增关联直播间功能,关注与资料,2,0,0,0,2026-12-02T19:17:51Z,支持从链接、关注和历史关联，双向关系已验证
+232,https://github.com/wzgrx/PureLive/issues/232,closed,[需求] 希望增加一个备注直播间的功能,关注与资料,2,0,0,0,2026-12-02T19:17:46Z,related_rooms.dart 独立备注草稿，TvEditor 支持多行，清空保存前可取消，RoomStore 事务核对原文。跨窗口与电视输入待验。
+233,https://github.com/wzgrx/PureLive/issues/233,closed,[需求] 考虑新增关联直播间功能,关注与资料,2,0,0,0,2026-12-02T19:17:51Z,RelatedChange 比对两个成员集合后合并，支持链接、关注和历史，移出单间前确认，播放页与小窗保留关联来源。跨端待验。
 234,https://github.com/wzgrx/PureLive/issues/234,closed,[需求] 关于“关注列表自动换台”功能的优化方案建议,定时与换台,10,2,0,0,2026-12-11T00:36:02Z,备用来源仅在关注已查完才请求，支持列表、热门或关注分区，待验
 235,https://github.com/wzgrx/PureLive/pull/235,合入,[D04.2] 弹幕高峰卡顿：大帧解码移出界面线程（B站/斗鱼/抖音/虎牙）,弹幕表现,1,0,0,0,2026-11-26T14:53:03Z,FrameLane 在抖音、B站压缩和四站大帧用独立解码线程，单帧背压、限长、按序分批与取消。实际峰值/切房待验
 236,https://github.com/wzgrx/PureLive/issues/236,closed,[需求],关注与资料,3,1,0,0,2026-12-03T07:36:21Z,抖音优先 start_time，小红书按直播流与搜索场次时间，房间显示时间和时长；关注时长默认关闭。其余来源与旧场次过期待验
@@ -332,7 +332,7 @@
 332,https://github.com/wzgrx/PureLive/issues/332,closed,[需求] 汇总建议：在各端软件，同步优化“弹幕样式”功能,弹幕表现,7,1,0,0,2026-12-11T02:03:34Z,独立显示全屏列表和上下固定、滚动方向，可组合开关，布局和阅读体验待验
 333,https://github.com/wzgrx/PureLive/issues/333,closed,[需求],关注与资料,1,0,0,0,2026-12-09T19:15:06Z,快捷筛选与隐藏当前分类无房间的平台，保留全部和当前项。部分使用 Remix 图标，其他为图形或简称，完整站点标志及实机待补
 334,https://github.com/wzgrx/PureLive/issues/334,closed,[需求] 搜索页可以像热门页头部一样，右边有筛选按钮快速选站点,分享与搜索,1,0,0,0,2026-12-09T19:15:00Z,live_finder.dart 手机、桌面与电视共用搜索范围入口，点击名称切单站，勾选编辑多站，取消保留原值。窄屏与遥控待验。
-335,https://github.com/wzgrx/PureLive/issues/335,closed,[需求] 关联直播间希望用主播头像并有站点logo,关注与资料,1,0,0,0,2026-12-09T19:14:54Z,关联列表显示头像、站点名、房号和主播名，站点标志待接入
+335,https://github.com/wzgrx/PureLive/issues/335,closed,[需求] 关联直播间希望用主播头像并有站点logo,关注与资料,1,0,0,0,2026-12-09T19:14:54Z,_ProfileMark 组合主播头像与站点图标，关联组按本地关注及历史补全信息，图片失效保留站点和名称。各端待验。
 336,https://github.com/wzgrx/PureLive/issues/336,closed,[问题] “搜索”功能，在未登录的情况下，“抖音”直接“搜索”可能存在异常情况,分享与搜索,2,1,0,0,2026-12-11T02:10:15Z,Douyin.search 保留直搜、综合搜索和公开分区，live_finder.dart 显示访客范围、失败站点重试、账号与网页入口。需访客和已登录对照验证。
 337,https://github.com/wzgrx/PureLive/issues/337,closed,[需求] 请改进mpv独立窗口播放功能，和增加让用户选择播放器功能,桌面交互,1,0,0,0,2026-12-09T19:14:42Z,Windows/Linux 独立 mpv 以视频输出及时间判定就绪。桌面外部 mpv/VLC 路径选择，临时播放列表走管道。独立窗口关闭、线路和外部解码兼容性待验
 338,https://github.com/wzgrx/PureLive/issues/338,closed,[需求]直播回放,回放与视频,1,0,0,0,2026-12-09T19:14:36Z,菜单键选集、上下聚焦、返回关闭面板，左右显示进度并跳转，原机未验

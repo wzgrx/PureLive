@@ -140,7 +140,8 @@ extension _ResponsiveRoom on _Playing {
   void _moveRoom(bool forward) {
     if (!_swipeRooms || !mounted || !interruptible) return;
     final queue=RoomQueue(widget.s.library).read();
-    final choices=queue.isNotEmpty?queue:widget.s.library.favorites.where((r)=>r.status==Broadcast.live).toList();
+    final choices=_activeGroup??(queue.isNotEmpty?queue:
+        widget.s.library.favorites.where((r)=>r.status==Broadcast.live).toList());
     if(choices.isEmpty || (choices.length==1 && choices.first.id==room.id)){
       notice(context,'暂无其他在播房间');
       return;

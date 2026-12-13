@@ -16,6 +16,7 @@ part 'src/station.dart';
 part 'src/wall_memory.dart';
 part 'src/search_memory.dart';
 part 'src/tag_directory.dart';
+part 'src/related_change.dart';
 part 'src/preference_rules.dart';
 
 typedef Json = Map<String, Object?>;
@@ -504,10 +505,10 @@ abstract interface class Library {
   void setTags(Iterable<String> identities, String tag, {required bool remove});
   List<String> tagsFor(RoomId id);
   String note(RoomId id);
-  void annotate(Room room, String text);
+  void annotate(Room room,String text,{required String expected});
   List<Room> related(RoomId id);
-  void connectRooms(Room source, Room other);
-  void disconnect(RoomId id);
+  void connectRooms(RelatedChange change);
+  void disconnect(RoomId id,{required Set<RoomId> expected});
   ({int visits, DateTime? last}) visits(RoomId id);
 }
 

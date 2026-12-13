@@ -69,8 +69,9 @@ class _RoomList extends StatelessWidget {
                 visibleAvatar:_portraitImage(services.covers,r.avatar,28),
                 visibleCover:_VisibleCover(services.covers,r.cover,preview,refreshable:r.status==Broadcast.live));
             Future<void> details() async {
-              final next=await _details(context,services,r);
-              if (next!=null && context.mounted) open(next);
+              _RelatedOrigin? group;
+              final next=await _details(context,services,r,onGroup:(v)=>group=v);
+              if(next!=null && context.mounted) await open(next,origin:group);
             }
             return _RoomFocus(key:ValueKey(r.id.key),child:GestureDetector(
               onLongPress:details,onSecondaryTap:details,

@@ -5991,5 +5991,69 @@
         "Widget _results("
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.home.related",
+      "ui.tv.related",
+      "ui.home.relate-merge",
+      "ui.tv.relate-merge",
+      "ui.home.relate-remove",
+      "ui.tv.relate-delete"
+    ],
+    "note": "按标识合并，确认前后核对成员，独立保留关注及备注。切换来源和电视焦点待验。",
+    "links": [
+      [
+        "关联组成员",
+        "packages/presentation/lib/src/related_rooms.dart",
+        "class _ManageRelatedState extends"
+      ],
+      [
+        "关联预览",
+        "packages/presentation/lib/src/related_rooms.dart",
+        "Future<void> _connect("
+      ],
+      [
+        "取消关联",
+        "packages/presentation/lib/src/related_rooms.dart",
+        "Future<void> _remove("
+      ],
+      [
+        "头像和站点标志",
+        "packages/presentation/lib/src/related_rooms.dart",
+        "class _ProfileMark extends"
+      ],
+      [
+        "关联切换",
+        "packages/presentation/lib/src/room.dart",
+        "List<Room>? get _activeGroup"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.home.room-note",
+      "ui.tv.room-notes",
+      "ui.home.unfollow",
+      "ui.tv.unfollow"
+    ],
+    "note": "手机、桌面和电视共用备注草稿、保存冲突保护和取关确认。输入法、取消与跨窗口冲突待验。",
+    "links": [
+      [
+        "本地备注",
+        "packages/presentation/lib/src/related_rooms.dart",
+        "Future<bool> _editRoomNote("
+      ],
+      [
+        "单间取关",
+        "packages/presentation/lib/src/related_rooms.dart",
+        "Future<bool> _setFollowing("
+      ],
+      [
+        "资料入口",
+        "packages/presentation/lib/src/room_details.dart",
+        "Future<void> _toggle()"
+      ]
+    ]
   }
 ]

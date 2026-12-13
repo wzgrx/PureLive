@@ -373,12 +373,8 @@ class _LiveFinderState extends State<_LiveFinder> {
         ].join(' · ');
         final followed=store.follows(room.id);
         Future<void> follow() async {
-          if(followed) {
-            final n=await _systemChoice(context,tv,'取消关注 '+room.name+'？',['保留','取消关注']);
-            if(n!=1 || !mounted) return;
-          }
-          try { store.favorite(room,!followed); _changed(); }
-          catch (_) { if(mounted) notice(context,'关注状态保存失败'); }
+          await _setFollowing(context,s,room,!followed);
+          _changed();
         }
         return Row(key:ValueKey(room.id),children:[
           Expanded(child:tv?_TvRow(room.name,()=>_open(room,origin:matches),
@@ -388,8 +384,9 @@ class _LiveFinderState extends State<_LiveFinder> {
               subtitle:Text(detail,maxLines:2,overflow:TextOverflow.ellipsis),
               onTap:()=>_open(room,origin:matches),
               onLongPress:() async {
-                final selected=await _details(ctx,s,room);
-                if(mounted && selected!=null) await _open(selected);
+                _RelatedOrigin? group;
+                final selected=await _details(ctx,s,room,onGroup:(v)=>group=v);
+                if(mounted && selected!=null) await _open(selected,origin:group);
                 _changed();
               })),
           Padding(padding:const EdgeInsets.only(right:10),child:followed?

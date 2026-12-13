@@ -1,9 +1,10 @@
 part of '../astra_presentation.dart';
 
 class _RoomScreen extends StatefulWidget {
-  const _RoomScreen(this.s,this.initial,{required this.origin,required this.refreshFollows,this.dock,super.key});
+  const _RoomScreen(this.s,this.initial,{required this.origin,this.related=false,required this.refreshFollows,this.dock,super.key});
   final _RoomDock? dock;
   final List<Room> origin;
+  final bool related;
   final Future<void> Function() refreshFollows;
   final Services s;
   final Room initial;
@@ -894,9 +895,23 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     return result;
   }
 
+  late List<Room>? _relatedOrder=widget.related?widget.origin:null;
+
+  List<Room>? get _activeGroup {
+    final previous=_relatedOrder;
+    if(previous==null || !previous.any((row)=>row.id==room.id)) return null;
+    final others=widget.s.library.related(room.id);
+    if(others.isEmpty) return null;
+    final members={room.id:room,for(final item in others) item.id:item};
+    return [for(final row in previous) if(members.remove(row.id) case final item?) item,...members.values];
+  }
+
   Future<void> details() async {
-    final next = await _details(context, widget.s, room,chat:conversation);
-    if (!mounted) return;
+    final original=room.id;
+    _RelatedOrigin? group;
+    final next=await _details(context,widget.s,room,chat:conversation,onGroup:(v)=>group=v);
+    if(!mounted || original!=room.id) return;
+    if(group!=null) _relatedOrder=group!.rooms;
     setState(() {});
     if (next == null) return;
     if (next.id.source == 'replay' && room.id.source != 'replay') liveParent = room;
@@ -992,10 +1007,11 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     }
   }
 
-  void follow() {
-    final lib = widget.s.library;
-    lib.favorite(room, !lib.follows(room.id));
-    setState(() {});
+  Future<void> follow() async {
+    final item=room;
+    if(await _setFollowing(context,widget.s,item,!widget.s.library.follows(item.id)) && mounted) {
+      setState((){});
+    }
   }
 
   void back() {

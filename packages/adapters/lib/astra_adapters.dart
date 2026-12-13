@@ -418,7 +418,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
         at.millisecondsSinceEpoch,
       ]);
       _db.execute('UPDATE room_groups SET room=? WHERE identity=?', [
-        jsonEncode(room.toJson()),
+        jsonEncode(RelatedChange.record(room)),
         room.id.key,
       ]);
       _db.execute(
@@ -540,7 +540,14 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
           as String? ??
       '';
   @override
-  void annotate(Room room, String text) {
+  void annotate(Room room,String text,{required String expected}) {
+    _write(() {
+      if(note(room.id)!=expected) throw const FormatException('备注已在其他窗口更新，请重新打开后编辑');
+      _annotate(room,text);
+    });
+  }
+
+  void _annotate(Room room,String text) {
     final note = text.trim();
     if (note.runes.length > 2048) throw const FormatException('备注过长');
     if (note.isEmpty) {
@@ -549,7 +556,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     }
     _db.execute('INSERT OR REPLACE INTO room_notes VALUES(?,?,?,?)', [
       room.id.key,
-      jsonEncode(room.toJson()),
+      jsonEncode(RelatedChange.record(room)),
       note,
       DateTime.now().millisecondsSinceEpoch,
     ]);
@@ -559,17 +566,37 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   List<Room> related(RoomId id) {
     return _db
         .select(
-          'SELECT room FROM room_groups WHERE grp=(SELECT grp FROM room_groups WHERE identity=?) AND identity<>? ORDER BY rowid',
+          "SELECT g.room, f.data AS followed, h.data AS recent FROM room_groups g "
+          "LEFT JOIN library f ON f.kind='follow' AND f.identity=g.identity "
+          "LEFT JOIN library h ON h.kind='history' AND h.identity=g.identity "
+          "WHERE g.grp=(SELECT grp FROM room_groups WHERE identity=?) AND g.identity<>? ORDER BY g.rowid",
           [id.key, id.key],
         )
-        .map((row) => Room.read(jsonDecode(row['room'] as String) as Json))
-        .toList();
+        .map((row) {
+          final stored=Room.read(jsonDecode(row['room'] as String) as Json);
+          final data=RelatedChange.record(stored);
+          for(final key in ['recent','followed']) {
+            final raw=row[key];
+            if(raw is! String) continue;
+            try {
+              final fresh=Room.read(jsonDecode(raw) as Json);
+              if(fresh.id!=stored.id) continue;
+              data.addAll(fresh.toJson()..remove('link'));
+            } on FormatException { continue; }
+          }
+          return Room.read(data);
+        }).toList();
   }
 
   @override
-  void connectRooms(Room source, Room other) {
-    if (source.id == other.id) return;
-    _write(() => _connectRooms(source, other));
+  void connectRooms(RelatedChange change) {
+    _write(() {
+      final now=RelatedChange.preview(this,change.anchor,change.other);
+      if(!RelatedChange.same(now.left,change.left) || !RelatedChange.same(now.right,change.right)) {
+        throw const FormatException('关联组成员已变化，请重新确认');
+      }
+      _connectRooms(change.anchor,change.other);
+    });
   }
 
   void _connectRooms(Room source, Room other) {
@@ -596,14 +623,17 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
       _db.execute('INSERT OR REPLACE INTO room_groups VALUES(?,?,?)', [
         r.id.key,
         target,
-        jsonEncode(r.toJson()),
+        jsonEncode(RelatedChange.record(r)),
       ]);
     }
   }
 
   @override
-  void disconnect(RoomId id) {
+  void disconnect(RoomId id,{required Set<RoomId> expected}) {
     _write(() {
+      if(!RelatedChange.same(RelatedChange.members(this,id),expected)) {
+        throw const FormatException('关联组成员已变化，请重新确认');
+      }
       final grp = _db.select('SELECT grp FROM room_groups WHERE identity=?', [
         id.key,
       ]).firstOrNull?['grp'];

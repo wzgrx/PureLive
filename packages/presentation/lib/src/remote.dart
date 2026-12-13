@@ -330,7 +330,8 @@ extension _RoomCommands on _Playing {
         final queue = RoomQueue(store).read();
         final items = r.id.source == 'replay' ? _loadedParts :
             r.id.source == 'iptv' ? widget.s.guide.channels :
-            queue.any((v) => v.id == r.id) ? queue : store.favorites.where(RoomQueue.eligible).toList();
+            _activeGroup??(queue.any((v) => v.id == r.id) ? queue :
+                store.favorites.where(RoomQueue.eligible).toList());
         if (items.isEmpty) return false;
         final pos = items.indexWhere((v) => v.id == r.id);
         final forward = action == 'next';

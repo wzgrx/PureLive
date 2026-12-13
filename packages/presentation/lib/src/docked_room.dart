@@ -76,7 +76,9 @@ final class _RoomDock extends NavigatorObserver {
       final different=next!=null && (next.id!=current.room.id || next.chatRoom!=current.room.chatRoom ||
           next.timeshift?.start!=current.room.timeshift?.start);
       final target=next??current.room;
+      if(next!=null) current._relatedOrder=origin is _RelatedOrigin?origin.rooms:null;
       final restored=different?_RoomScreen(client.s,target,origin:List<Room>.unmodifiable(origin??const <Room>[]),
+          related:origin is _RelatedOrigin,
           refreshFollows:client.refresh,dock:this,key:client.playback):screen;
       final route=client._playerRoute(restored);
       final finished=nav.push<void>(route);

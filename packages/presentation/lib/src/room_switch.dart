@@ -19,7 +19,7 @@ extension _InlineChooser on _Playing {
     try {
       final fallback=current.source=='iptv'?widget.s.guide.forChannel(room):const <Room>[];
       final choice=await _roomSheet<_RoomPick>(context,
-        _SwitchRoom(widget.s,room,widget.origin.isEmpty?fallback:widget.origin,
+        _SwitchRoom(widget.s,room,_activeGroup??(widget.origin.isEmpty || widget.related?fallback:widget.origin),
             _rotation!=null,widget.refreshFollows),
         width:480,label:'关闭切换直播间',videoEnd:_videoBottom());
       if(choice==null || !mounted || !_canPick || room.id!=current) return;

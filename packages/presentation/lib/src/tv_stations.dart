@@ -29,6 +29,7 @@ extension _RoomChooser on _Playing {
         }
       }
       if (channel) add(widget.s.guide.forChannel(room));
+      add(_activeGroup??const <Room>[]);
       add(RoomQueue(library).read());
       add(library.favorites);
       add(library.history);

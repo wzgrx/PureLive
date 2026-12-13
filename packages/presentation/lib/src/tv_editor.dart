@@ -31,7 +31,7 @@ class _TvEditor {
       buttons.contains(key) && await _request('keyTvEditor','key',key);
 
   Future<String?> askFor(BuildContext context,Services s,String title,String hint,
-      {String initial='',int limit=200,bool share=false}) async {
+      {String initial='',int limit=200,bool share=false,bool multiline=false}) async {
     if(active) return null;
     if(s.operatingSystem=='android' && s.televisionLayout) {
       final ticket=++_next;
@@ -41,7 +41,7 @@ class _TvEditor {
       try {
         final value=await channel.invokeMethod<String>('openTvEditor',{
           'id':ticket,'title':title,'hint':hint,'value':initial,
-          'limit':limit,'remote':share,
+          'limit':limit,'remote':share,'multiline':multiline,
         });
         if(!context.mounted || _active!=ticket || ModalRoute.of(context)?.isCurrent==false) return null;
         return value;
@@ -62,8 +62,8 @@ class _TvEditor {
           crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text(title,style:const TextStyle(color:_tvInk,fontSize:21,fontWeight:FontWeight.bold)),
             const SizedBox(height:14),
-            TextFormField(initialValue:initial,maxLength:limit,autofocus:true,
-              style:const TextStyle(color:_tvInk),textInputAction:TextInputAction.done,
+            TextFormField(initialValue:initial,maxLength:limit,autofocus:true,maxLines:multiline?5:1,
+              style:const TextStyle(color:_tvInk),textInputAction:multiline?TextInputAction.newline:TextInputAction.done,
               decoration:InputDecoration(hintText:hint,hintStyle:const TextStyle(color:_tvSoft),
                 border:const OutlineInputBorder(),counterStyle:const TextStyle(color:_tvSoft)),
               onChanged:(v)=>draft=v,onFieldSubmitted:(v)=>Navigator.pop(ctx,v.trim())),

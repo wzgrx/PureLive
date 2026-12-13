@@ -47,6 +47,7 @@ part 'src/timeline.dart';
 part 'src/archives.dart';
 part 'src/popular_videos.dart';
 part 'src/room_details.dart';
+part 'src/related_rooms.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
 part 'src/tv_menu.dart';
@@ -720,7 +721,7 @@ class _ClientState extends State<PureClient> {
     try {
       if (_deck?.started==true) await _deck!.stop();
       if (!mounted) return;
-      final screen=_RoomScreen(s,room,origin:source,refreshFollows:refresh,key:playback,
+      final screen=_RoomScreen(s,room,origin:source,related:origin is _RelatedOrigin,refreshFollows:refresh,key:playback,
           dock:_dock.available?_dock:null);
       await _handoff(s).present(navigator.currentState!,_playerRoute(screen));
     } finally {
@@ -1470,10 +1471,11 @@ class _ClientState extends State<PureClient> {
           onOpenFrom: (r,visible) => open(byKey[r.id]!,
               origin:visible.map((key)=>byKey[key]).whereType<Room>()),
           onRoomMenu: (r) async {
-            final next = await _details(ctx, s, byKey[r.id]!);
-            if (!mounted) return;
-            setState(() {});
-            if (next != null) open(next);
+            _RelatedOrigin? group;
+            final next=await _details(ctx,s,byKey[r.id]!,onGroup:(v)=>group=v);
+            if(!mounted) return;
+            setState((){});
+            if(next!=null) await open(next,origin:group);
           },
           onRefresh: refresh,
           pageSize:_followPageSize(rooms.length),

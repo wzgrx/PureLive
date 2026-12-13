@@ -1,7 +1,7 @@
 part of '../astra_presentation.dart';
 
-Future<Room?> _details(BuildContext context, Services s, Room room,{ChatSession? chat}) {
-  final panel = _RoomDetails(s, room,chat:chat);
+Future<Room?> _details(BuildContext context, Services s, Room room,{ChatSession? chat,ValueChanged<_RelatedOrigin>? onGroup}) {
+  final panel = _RoomDetails(s, room,chat:chat,onGroup:onGroup);
   if (MediaQuery.sizeOf(context).width >= 650) {
     return showDialog<Room>(
       context: context,
@@ -23,7 +23,8 @@ Future<Room?> _details(BuildContext context, Services s, Room room,{ChatSession?
 }
 
 class _RoomDetails extends StatefulWidget {
-  const _RoomDetails(this.s, this.room,{this.chat});
+  const _RoomDetails(this.s, this.room,{this.chat,this.onGroup});
+  final ValueChanged<_RelatedOrigin>? onGroup;
   final ChatSession? chat;
   final Services s;
   final Room room;
@@ -61,50 +62,37 @@ class _DetailsState extends State<_RoomDetails> {
       if (mounted) setState(()=>_matching=false);
     }
   }
-  late final note = TextEditingController(text: store.note(room.id));
-  final search = TextEditingController();
-  bool history = false;
-  int page = 0;
-  String? problem;
-  @override
-  void dispose() {
-    note.dispose();
-    search.dispose();
-    super.dispose();
+  Widget identity(Room item,{Widget? action,VoidCallback? onTap}) {
+    if(widget.s.televisionLayout) return Row(children:[
+      Expanded(child:ColoredBox(color:_tvPanel,child:_TvRow(item.name,onTap??_toggle,
+        leading:_ProfileMark(widget.s,item),value:_profileLabel(widget.s,item),autofocus:item.id==room.id))),
+      if(action!=null) action,
+    ]);
+    return ListTile(onTap:onTap,leading:_ProfileMark(widget.s,item),
+      title:Text(item.name,maxLines:1,overflow:TextOverflow.ellipsis),
+      subtitle:Text(_profileLabel(widget.s,item),maxLines:1,overflow:TextOverflow.ellipsis),
+      trailing:action);
   }
 
-  Widget identity(Room item, {Widget? action, VoidCallback? onTap}) {
-    final image = item.avatar ?? item.cover;
-    final source = widget.s.catalog.all
-        .where((v) => v.id == item.id.source)
-        .firstOrNull;
-    return ListTile(
-      onTap: onTap,
-      leading:_portraitImage(widget.s.covers,image,40),
-      title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        [
-          source?.title ?? item.id.source,
-          if (item.id.source != 'direct') item.id.value,
-        ].join(' · '),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: action,
-    );
+  Future<void> _toggle() async {
+    await _setFollowing(context,widget.s,room,!store.follows(room.id));
+    if(mounted) setState((){});
   }
 
-  void add(Room? other) {
-    if (other == null || other.id == room.id) {
-      setState(() => problem = other == null ? '请输入可识别的直播间链接' : '请选择另一个直播间');
-      return;
-    }
-    store.connectRooms(room, other);
-    search.clear();
-    setState(() {
-      page = 0;
-      problem = null;
-    });
+  Future<void> _manageRelated() async {
+    final result=await _roomSheet<(Room,_RelatedOrigin)>(context,_ManageRelated(widget.s,room),
+        width:540,label:'关闭关联直播间',videoEnd:0);
+    if(!mounted) return;
+    if(result==null) { setState((){});return; }
+    widget.onGroup?.call(result.$2);
+    Navigator.pop(context,result.$1);
+  }
+
+  void _playRelated(Room selected) {
+    final members=store.related(room.id);
+    if(!members.any((v)=>v.id==selected.id)) { setState((){});return; }
+    widget.onGroup?.call(_RelatedOrigin([room,...members]));
+    Navigator.pop(context,selected);
   }
 
   Future<void> tag() async {
@@ -118,21 +106,6 @@ class _DetailsState extends State<_RoomDetails> {
     final linked = store.related(room.id);
     final tags = store.tagsFor(room.id);
     final current = store.follows(room.id);
-    final query = search.text.trim().toLowerCase();
-    final choices = page == 2
-        ? (history ? store.history : store.favorites)
-              .where(
-                (r) =>
-                    r.id != room.id &&
-                    !linked.any((l) => l.id == r.id) &&
-                    [
-                      r.name,
-                      r.title,
-                      r.id.value,
-                    ].join(' ').toLowerCase().contains(query),
-              )
-              .toList()
-        : <Room>[];
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * .85,
@@ -145,19 +118,9 @@ class _DetailsState extends State<_RoomDetails> {
             padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
             child: Row(
               children: [
-                if (page != 0)
-                  BackButton(
-                    onPressed: () {
-                      setState(() {
-                        page = 0;
-                        problem = null;
-                      });
-                      search.clear();
-                    },
-                  ),
                 Expanded(
                   child: Text(
-                    ['房间资料', room.name + ' · 房间备注', '关联直播间'][page],
+                    '房间资料',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium,
@@ -167,114 +130,6 @@ class _DetailsState extends State<_RoomDetails> {
               ],
             ),
           ),
-          if (problem != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                problem!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          if (page == 2) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: TextField(
-                controller: search,
-                onChanged: (_) => setState(() => problem = null),
-                onSubmitted: (v) => add(widget.s.catalog.identify(v)),
-                decoration: InputDecoration(
-                  hintText: '直播间链接或搜索主播',
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    tooltip: '关联链接',
-                    icon: const Icon(Icons.add_link),
-                    onPressed: () =>
-                        add(widget.s.catalog.identify(search.text)),
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  for (final pair in [(false, '从关注选择'), (true, '从历史选择')])
-                    ChoiceChip(
-                      label: Text(pair.$2),
-                      selected: history == pair.$1,
-                      onSelected: (_) => setState(() {
-                        history = pair.$1;
-                        search.clear();
-                        problem = null;
-                      }),
-                    ),
-                ],
-              ),
-            ),
-            Flexible(
-              child: choices.isEmpty
-                  ? const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text('没有匹配项，可直接添加直播间链接。'),
-                    )
-                  : ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: choices.length,
-                      itemBuilder: (_, i) => identity(
-                        choices[i],
-                        action: const Icon(Icons.add_circle_outline),
-                        onTap: () => add(choices[i]),
-                      ),
-                    ),
-            ),
-          ] else if (page == 1)
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.all(16),
-                children: [
-                  TextField(
-                    autofocus: true,
-                    controller: note,
-                    minLines: 3,
-                    maxLines: 8,
-                    maxLength: 2048,
-                    decoration: const InputDecoration(
-                      labelText: '备注内容',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: note.clear,
-                      child: const Text('清空备注'),
-                    ),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: () => setState(() {
-                          page = 0;
-                          note.text = store.note(room.id);
-                        }),
-                        child: const AstraText('取消'),
-                      ),
-                      FilledButton(
-                        onPressed: () {
-                          store.annotate(room, note.text);
-                          setState(() => page = 0);
-                        },
-                        child: const AstraText('保存'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            )
-          else
             Flexible(
               child: ListView(
                 shrinkWrap: true,
@@ -287,8 +142,7 @@ class _DetailsState extends State<_RoomDetails> {
                       icon: Icon(
                         current ? Icons.favorite : Icons.favorite_border,
                       ),
-                      onPressed: () =>
-                          setState(() => store.favorite(room, !current)),
+                      onPressed:_toggle,
                     ),
                   ),
                   if (widget.chat case final chat?)
@@ -374,10 +228,9 @@ class _DetailsState extends State<_RoomDetails> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => setState(() {
-                      note.text = store.note(room.id);
-                      page = 1;
-                    }),
+                    onTap:() async {
+                      if(await _editRoomNote(context,widget.s,room) && mounted) setState((){});
+                    },
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -403,24 +256,15 @@ class _DetailsState extends State<_RoomDetails> {
                       ],
                     ),
                   ),
-                  const Divider(),
-                  ListTile(
-                    leading: const Icon(Icons.hub_outlined),
-                    title: const Text('关联直播间'),
-                    trailing: const Icon(Icons.add),
-                    onTap: () => setState(() => page = 2),
-                  ),
-                  for (final item in linked)
-                    identity(
-                      item,
-                      onTap: () => Navigator.pop(context, item),
-                      action: IconButton(
-                        tooltip: '解除关联',
-                        icon: const Icon(Icons.link_off),
-                        onPressed: () =>
-                            setState(() => store.disconnect(item.id)),
-                      ),
-                    ),
+                  if(RelatedChange.supports(room.id) || linked.isNotEmpty) ...[
+                    const Divider(),
+                    ListTile(leading:const Icon(Icons.hub_outlined),title:const Text('关联直播间'),
+                      subtitle:Text(linked.isEmpty?'通过链接、关注或历史添加':
+                          '已关联 '+linked.length.toString()+' 个直播间 · 点击管理'),
+                      trailing:const Icon(Icons.chevron_right),onTap:_manageRelated),
+                    for(final item in linked) identity(item,onTap:()=>_playRelated(item),
+                        action:const Icon(Icons.play_arrow_outlined)),
+                  ],
                 ],
               ),
             ),

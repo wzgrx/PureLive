@@ -55,7 +55,7 @@ class _WatchHistoryState extends State<_WatchHistory> {
     final action=await _shelfOptions(context,room,['打开房间',saved?'取消关注':'关注房间','从观看历史移除']);
     if (!mounted) return;
     if (action==0) await widget.open(room);
-    if (action==1) library.favorite(room,!saved);
+    if(action==1) await _setFollowing(context,widget.s,room,!saved);
     if (action==2 && await _confirm('从历史中移除这个房间？','移除') && mounted) {
       journal.removeRecent(room.id);
     }

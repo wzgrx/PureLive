@@ -45,12 +45,20 @@ internal class TvEditor(private val activity: Activity) {
             return
         }
         val limit = (call.argument<Int>("limit") ?: 200).coerceIn(1, 16384)
+        val multiline = call.argument<Boolean>("multiline") == true
         val field = EditText(activity).apply {
             hint = call.argument<String>("hint")
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setSingleLine(true)
-            imeOptions = EditorInfo.IME_ACTION_DONE
-            filters = arrayOf(InputFilter.LengthFilter(limit))
+            if (multiline) {
+                inputType = inputType or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                minLines = 2
+                maxLines = 5
+                imeOptions = EditorInfo.IME_ACTION_NONE
+            } else {
+                setSingleLine(true)
+                imeOptions = EditorInfo.IME_ACTION_DONE
+            }
+            filters = arrayOf(InputFilter.LengthFilter(maxOf(limit, call.argument<String>("value")?.length ?: 0)))
             setText(call.argument<String>("value").orEmpty())
             setSelection(length())
         }
