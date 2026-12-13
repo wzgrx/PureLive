@@ -1,7 +1,7 @@
 part of '../astra_presentation.dart';
 
-Future<Room?> _details(BuildContext context, Services s, Room room) {
-  final panel = _RoomDetails(s, room);
+Future<Room?> _details(BuildContext context, Services s, Room room,{ChatSession? chat}) {
+  final panel = _RoomDetails(s, room,chat:chat);
   if (MediaQuery.sizeOf(context).width >= 650) {
     return showDialog<Room>(
       context: context,
@@ -23,7 +23,8 @@ Future<Room?> _details(BuildContext context, Services s, Room room) {
 }
 
 class _RoomDetails extends StatefulWidget {
-  const _RoomDetails(this.s, this.room);
+  const _RoomDetails(this.s, this.room,{this.chat});
+  final ChatSession? chat;
   final Services s;
   final Room room;
   @override
@@ -297,6 +298,8 @@ class _DetailsState extends State<_RoomDetails> {
                           setState(() => store.favorite(room, !current)),
                     ),
                   ),
+                  if (widget.chat case final chat?)
+                    _RoomNotices(chat,room.chatRoom,tv:widget.s.televisionLayout),
                   if(current && room.id.source=='xiaohongshu')
                     ListTile(leading:const Icon(Icons.link),
                       title:Text(_matching?'正在核对主播身份':'关联本场直播链接'),
@@ -432,4 +435,31 @@ class _DetailsState extends State<_RoomDetails> {
       ),
     );
   }
+}
+
+class _RoomNotices extends StatelessWidget {
+  const _RoomNotices(this.chat,this.id,{required this.tv});
+  final ChatSession chat;
+  final RoomId id;
+  final bool tv;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<void>(
+    stream:chat.bulletinChanges,builder:(ctx,_) {
+      if (!chat.hasBulletin(id)) return const SizedBox.shrink();
+      final time=chat.bulletin(id,BulletinField.schedule);
+      final intro=chat.bulletin(id,BulletinField.introduction);
+      return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        if (time.isNotEmpty)
+          ListTile(leading:const Icon(Icons.event_note_outlined),
+            title:const Text('开播预告'),subtitle:Text(time)),
+        if (intro.isNotEmpty)
+          ExpansionTile(leading:const Icon(Icons.campaign_outlined),
+            title:const Text('主播动态'),
+            subtitle:Text(intro,maxLines:2,overflow:TextOverflow.ellipsis),
+            expandedCrossAxisAlignment:CrossAxisAlignment.stretch,
+            childrenPadding:const EdgeInsets.fromLTRB(16,4,16,14),
+            children:[tv ? Text(intro) : SelectableText(intro)]),
+      ]);
+    });
 }

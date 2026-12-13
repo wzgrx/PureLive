@@ -126,6 +126,37 @@ class ChatSession {
   final messages = ListQueue<ChatEvent>();
   final audience = <String,int>{};
   Map<String,int> audienceFor(RoomId room) => _room==room ? audience : const <String,int>{};
+  final _bulletins=<BulletinField,RoomBulletin>{};
+  final _changes=StreamController<void>.broadcast();
+  Stream<void> get bulletinChanges => _changes.stream;
+  bool hasBulletin(RoomId room) =>
+      _room==room && _bulletins.values.any((event)=>event.value.isNotEmpty);
+  void _clearNews() {
+    if (_bulletins.isNotEmpty && !_closed) _changes.add(null);
+    _bulletins.clear();
+    _broadcast=null;
+  }
+  String? _broadcast;
+  String bulletin(RoomId room,BulletinField field) =>
+      _room==room ? _bulletins[field]?.value??'' : '';
+
+  void _receiveNotice(RoomBulletin event) {
+    if (event.broadcast.isEmpty || event.version<0 || event.value.length>8192) return;
+    _broadcast??=event.broadcast;
+    if (_broadcast!=event.broadcast) return;
+    final prior=_bulletins[event.field];
+    if (prior!=null) {
+      // A late initial list may fill an absent section, but must not overwrite
+      // or resurrect one that a live update has already changed or removed.
+      if (event.initial && !prior.initial) return;
+      if (prior.initial==event.initial && prior.version>event.version) return;
+      if (prior.initial==event.initial && prior.version==event.version && prior.value==event.value) return;
+    }
+    _bulletins[event.field]=event;
+    _changes.add(null);
+    _drain??=Timer(const Duration(milliseconds:85),_flush);
+  }
+
   final highlights = <String, ChatEvent>{};
   final readHighlights = <String>{};
   RoomId? _retained;
@@ -178,6 +209,7 @@ class ChatSession {
     _retry?.cancel();
     final token = ++_generation;
     _listen?.cancel();
+    _clearNews();
     state = ChatStatus.starting;
     reason = null;
     refresh();
@@ -211,6 +243,10 @@ class ChatSession {
           .listen(
             (e) {
               if (token != _generation || _closed) return;
+              if (e.bulletin case final patch?) {
+                _receiveNotice(patch);
+                return;
+              }
               lastEvent = DateTime.now();
               switch (e.kind) {
                 case ChatKind.waiting:
@@ -352,6 +388,7 @@ class ChatSession {
     _buffer.clear();
     _service = null;
     _room = null;
+    _clearNews();
     state = ChatStatus.idle;
   }
 
@@ -367,6 +404,8 @@ class ChatSession {
     _retry?.cancel();
     _listen?.cancel();
     messages.clear();
+    _clearNews();
+    unawaited(_changes.close());
     highlights.clear();
     readHighlights.clear();
     _buffer.clear();

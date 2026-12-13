@@ -870,7 +870,7 @@ class _Playing extends State<_RoomScreen> {
   }
 
   Future<void> details() async {
-    final next = await _details(context, widget.s, room);
+    final next = await _details(context, widget.s, room,chat:conversation);
     if (!mounted) return;
     setState(() {});
     if (next == null) return;
@@ -2032,6 +2032,11 @@ class _Playing extends State<_RoomScreen> {
                             ),
                           ),
                         ),
+                        if (conversation.hasBulletin(room.chatRoom))
+                          TextButton.icon(onPressed:details,
+                            icon:const Icon(Icons.event_note_outlined,size:17),
+                            label:Text(conversation.bulletin(room.chatRoom,BulletinField.schedule).isEmpty
+                                ? '主播动态' : '开播预告')),
                         if (MediaQuery.sizeOf(context).width<780 && _pickInVideo &&
                             (room.started!=null || room.online!=null || room.popularity!=null ||
                               conversation.audienceFor(room.chatRoom).isNotEmpty))

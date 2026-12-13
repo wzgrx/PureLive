@@ -92,11 +92,13 @@ Stream<ChatEvent> _byteEvents({
   required void Function(Duplex) ping,
   void Function()? ended,
   bool connectedOnOpen = false,
+  Stream<ChatEvent> Function()? initialNotices,
 }) {
   late final StreamController<ChatEvent> out;
   Duplex? wire;
   assert((schedule == null) != (decode == null));
   StreamSubscription<Iterable<ChatEvent>>? listener;
+  StreamSubscription<ChatEvent>? notices;
   _FrameLane? lane;
   Timer? timer,deadline;
   bool stopped = false;
@@ -106,6 +108,7 @@ Stream<ChatEvent> _byteEvents({
     timer?.cancel();
     deadline?.cancel();
     lane?.close();
+    unawaited(notices?.cancel().catchError((Object _) {}));
     if (error != null) {
       ended?.call();
       out.addError(error is Failure ? error : const Failure(Problem.transport,'消息连接已断开'));
@@ -151,6 +154,15 @@ Stream<ChatEvent> _byteEvents({
       }
       start(socket);
       if (connectedOnOpen) out.add(const ChatEvent(ChatKind.connected,'已连接'));
+      if (initialNotices!=null && !stopped) {
+        try {
+          notices=initialNotices().listen((event) {
+            if (!stopped && event.bulletin!=null) out.add(event);
+          },onError:(Object _) {},cancelOnError:true);
+        } catch (_) {
+          // An optional information response cannot interrupt the socket.
+        }
+      }
     } catch (e) { await stop(e); }
   }
   out = StreamController<ChatEvent>(onListen:() => unawaited(begin()),onCancel:() => stop(),

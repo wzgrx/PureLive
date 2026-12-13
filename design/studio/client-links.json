@@ -3201,5 +3201,31 @@
         "Future<void> _platformList(BuildContext context,Services s)"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.room.info",
+      "ui.room.details",
+      "ui.chat.portrait",
+      "ui.chat.conversation"
+    ],
+    "note": "抖音场次动态、预告和在线观众数独立呈现；开播前后、进房资料迟到和切换直播场次待验。",
+    "links": [
+      [
+        "公开消息",
+        "packages/providers/lib/douyin_updates.dart",
+        "abstract final class _DouyinUpdates"
+      ],
+      [
+        "同场合并",
+        "packages/application/lib/src/conversation.dart",
+        "void _receiveNotice(RoomBulletin event)"
+      ],
+      [
+        "动态与预告",
+        "packages/presentation/lib/src/room_details.dart",
+        "class _RoomNotices extends StatelessWidget"
+      ]
+    ]
   }
 ]

@@ -118,6 +118,7 @@ class DouyinChat implements LiveChat {
       },
       start:(wire) => wire.write(pulse),
       connectedOnOpen:true,
+      initialNotices:()=>_DouyinUpdates.initial(site.http,room),
       silence:const Duration(seconds:45),
       interval:const Duration(seconds:10),
       ping:(wire) => wire.write(pulse),
@@ -138,8 +139,13 @@ class DouyinChat implements LiveChat {
     final messages = <ChatEvent>[];
     for (final item in payload.all(1).take(2048)) {
       try {
-        final decoded = _decode(_Packet(item),room);
-        if (decoded != null) messages.add(decoded);
+        final envelope=_Packet(item);
+        final decoded=_decode(envelope,room);
+        if (decoded!=null) {
+          messages.add(decoded);
+        } else {
+          messages.addAll(_DouyinUpdates.read(envelope,room));
+        }
       } on FormatException { continue; }
     }
     return (messages:messages,reply:reply);

@@ -37,6 +37,7 @@ part 'kuaishou_chat.dart';
 part 'wire.dart';
 part 'frame_lane.dart';
 part 'douyin_chat.dart';
+part 'douyin_updates.dart';
 part 'niconico.dart';
 part 'control.dart';
 part 'cn_catalog.dart';

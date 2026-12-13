@@ -624,6 +624,18 @@ final class BadgePalette {
   final int? end, edge;
 }
 
+enum BulletinField { introduction, schedule }
+
+/// An empty value removes only its own section. Never append these updates to
+/// the chat list, the text recording, viewer statistics or the flying overlay.
+final class RoomBulletin {
+  const RoomBulletin(this.field,this.value,this.broadcast,this.version,{this.initial=false});
+  final BulletinField field;
+  final String value,broadcast;
+  final int version;
+  final bool initial;
+}
+
 final class ChatEvent {
   const ChatEvent(
     this.kind,
@@ -644,7 +656,9 @@ final class ChatEvent {
     this.clearRoom = false,
     this.expiresAt,
     this.paidMinor,
+    this.bulletin,
   });
+  final RoomBulletin? bulletin;
   final ChatKind kind;
   final GiftDetail? gift;
   final String senderId;
@@ -659,7 +673,7 @@ final class ChatEvent {
     id:id,author:author,senderId:senderId,color:color,badge:badge,amount:amount,gift:gift,
     userLevel:userLevel,fansLevel:fansLevel,badgePalette:badgePalette,automated:automated,
     localStyle:localStyle,clearRoom:clearRoom,expiresAt:expiresAt,paidMinor:paidMinor,
-    emotes:images);
+    emotes:images,bulletin:bulletin);
 
   bool withdraws(ChatEvent previous) {
     if (kind != ChatKind.deletion || previous.kind == ChatKind.local) return false;

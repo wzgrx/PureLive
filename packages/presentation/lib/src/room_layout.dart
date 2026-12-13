@@ -216,6 +216,7 @@ class _AudienceLineState extends State<_AudienceLine> {
     final current=widget.chat.audienceFor(room.chatRoom);
     final live=current['在线观众']??current['在线']??room.online;
     final heat=current['热度']??room.popularity;
+    final preview=widget.chat.bulletin(room.chatRoom,BulletinField.schedule);
     return [
       if (current['贵宾'] case final vip?) '贵宾 '+vip.toString(),
       if (live!=null) '在线 '+live.toString(),
@@ -223,6 +224,7 @@ class _AudienceLineState extends State<_AudienceLine> {
       for(final metric in current.entries)
         if(!const {'贵宾','在线','在线观众','热度'}.contains(metric.key)) metric.key+' '+metric.value.toString(),
       if (elapsed!=null && !elapsed.isNegative) '已播 '+FollowRoomCard.elapsed(elapsed),
+      if (preview.isNotEmpty) '预告 '+preview.replaceAll(RegExp(r'\s+'),' '),
     ].join('   ');
   }
   late String text=_value();

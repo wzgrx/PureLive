@@ -563,7 +563,8 @@ final class Recorder {
       if(intent==_Intent.monitor && current.status==Broadcast.live) observed?.call(current);
       release=line.lease?.acquire();
       final messages=t.recordMessages??policy.enabled('recorder_record_danmaku');
-      final stream=messages?chat[current.id.source]?.listen(current.chatRoom):null;
+      final stream=messages ? chat[current.id.source]?.listen(current.chatRoom)
+          .where((event)=>event.bulletin==null) : null;
       final max=library.preference('clipLimitMB');
       final handle=archive.begin(current,line,
         limit:(max is int?max:0).clamp(0,65536)*1024*1024,

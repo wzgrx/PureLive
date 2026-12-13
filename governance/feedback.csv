@@ -98,7 +98,7 @@
 98,https://github.com/wzgrx/PureLive/issues/98,closed,[需求] TV端链接放映界面能不能增加手机远程输入的功能,局域网互联,1,0,0,0,2026-10-28T21:52:06Z,电视侧栏链接播放、多画面单格和搜索提供临时网页扫码输入，接收后先回填由电视用户确认。两分钟单次接收，手机与电视组合待验
 99,https://github.com/wzgrx/PureLive/pull/99,合入,[V02.63] 5.4.21：电视手机输入、手势方向与斗鱼贵宾显示,综合改动,0,0,0,0,2026-10-28T22:09:10Z,对应 #93 手势、电视与手机文字输入、#94 贵宾独立计数和 #97 底栏避让。#96 继续仅本地发送。输入法、贵宾与底栏待实机复核
 100,https://github.com/wzgrx/PureLive/pull/100,合入,[Y01.32] 同步 5.4.21 更新、发布证据并修正 JD 测试隔离,版本发布与文档,0,0,0,0,2026-10-28T22:09:16Z,历史资料
-101,https://github.com/wzgrx/PureLive/issues/101,closed,[需求] 请考虑，在未登录的情况下，新增抖音直播间信息栏内容,直播平台,4,1,0,0,2026-10-31T05:08:30Z,纠正历史错配。原诉求是抖音访客动态和开播预告，斗鱼贵宾属 #94。抖音待补消息接入与同场核对
+101,https://github.com/wzgrx/PureLive/issues/101,closed,[需求] 请考虑，在未登录的情况下，新增抖音直播间信息栏内容,直播平台,4,1,0,0,2026-10-31T05:08:30Z,抖音直播中从公开进房资料和同场消息读取动态与开播预告，信息栏入口、详情展开、在线人数独立展示；原未登录账号、实际推送和预告撤销待验。斗鱼贵宾属于 #94
 102,https://github.com/wzgrx/PureLive/issues/102,closed,[需求],多画面,2,0,0,0,2026-10-30T18:11:28Z,Wall 将当前选中格送达指定扩展屏，独立静音播放器，退出与断屏回收。各桌面系统及受限线路待验
 103,https://github.com/wzgrx/PureLive/issues/103,closed,[需求] TV端设置-平台显示与授权-首选直播平台能不能加上logo,TV 焦点与返回,1,0,0,0,2026-10-30T03:33:38Z,电视首选平台列表复用 _SiteBadge，与平台全名和选中标记并列。小图解码、字号和遥控器待验
 104,https://github.com/wzgrx/PureLive/issues/104,closed,[需求] TV端，IPTV设置-自动同步选项框改一下样式,IPTV 与节目,1,0,0,0,2026-10-30T03:33:41Z,main.dart IPTV 总开关、分播放列表及节目单开关和间隔，television.dart 整行唯一焦点、过滤重复确认。guide.dart 分来源更新，待遥控器、真实订阅及重启验证
@@ -114,7 +114,7 @@
 114,https://github.com/wzgrx/PureLive/pull/114,合入,"fix: recover stalled playback, restore video and preserve pause (5.4.23)",综合改动,0,0,0,0,2026-10-30T07:22:39Z,DecoderStart 包含音量、打开与首帧，AndroidDecoder 输出按实例换键。暂停期间的断流仅在继续时恢复。待设备验收
 115,https://github.com/wzgrx/PureLive/issues/115,closed,[问题] 关于“自动跳转直播间”功能的后续反馈和建议,定时与换台,3,1,0,0,2026-10-31T05:04:26Z,常规恢复耗尽后重取当前场次两次，原主播恢复或手动选择会取消候选，弱网待验
 116,https://github.com/wzgrx/PureLive/pull/116,合入,chore: publish verified 5.4.23 update feeds and recovery evidence,版本发布与文档,1,0,0,0,2026-10-30T07:22:47Z,历史资料
-117,https://github.com/wzgrx/PureLive/pull/117,合入,[G02.12] Deliver all nine requests together in Pure Live 5.4.24,综合改动,0,0,0,0,2026-10-30T18:23:44Z,复核 #101、102、105、106、108–110、112、115。投屏、遥控、增益、两次刷新和混音有实现。抖音动态、斗鱼回放时轴弹幕、Android 局域网权限及跨端验收待补
+117,https://github.com/wzgrx/PureLive/pull/117,合入,[G02.12] Deliver all nine requests together in Pure Live 5.4.24,综合改动,0,0,0,0,2026-10-30T18:23:44Z,已接入抖音公开资料、扩展屏、遥控、多格手势、房间增益、媒体混音、回放目录、电视标题与两次恢复。斗鱼回放时轴弹幕、Android 局域网权限和跨端验收仍待核对
 118,https://github.com/wzgrx/PureLive/pull/118,合入,[G02.12] Sync verified 5.4.24 feeds and nine-feature release evidence,版本发布与文档,0,0,0,0,2026-10-30T18:13:46Z,历史资料
 119,https://github.com/wzgrx/PureLive/pull/119,合入,Fix stalled player lifecycles and Windows startup layout for 5.4.25,综合改动,0,0,0,0,2026-10-31T01:22:14Z,WatchSession 限制未退实例与交接等待，MpvDecoder 迟到加载保持静音，Windows ready 确认子窗口尺寸后才提交首屏。待实测
 120,https://github.com/wzgrx/PureLive/pull/120,合入,Publish verified 5.4.25 update feeds and native evidence,版本发布与文档,0,0,0,0,2026-10-31T01:22:24Z,历史资料
