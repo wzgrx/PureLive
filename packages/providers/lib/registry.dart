@@ -12,6 +12,7 @@ final class SourceRegistry {
       List<String> Function()? twitchLanguages,
       bool Function()? youtubeAllChat,
       bool Function()? bilibiliPreferRaw,
+      bool Function()? losslessMusic,
       Map<String,String> Function()? channelHeaders,
       required List<int> Function(Uint8List) unzip})
       : bili = Bilibili(forSite?.call('bilibili') ?? web,preferRaw:bilibiliPreferRaw) {
@@ -38,7 +39,7 @@ final class SourceRegistry {
     final kick = Kick(web),picarto = Picarto(web),showroom = Showroom(web),twit = TwitCasting(web);
     final red = Xiaohongshu(forSite?.call('xiaohongshu') ?? web, visitor:visitors);
     all = List<Source>.unmodifiable([
-      ReplayArchive(web,publicVideos:visitors is GuestVideos ? visitors as GuestVideos : null),
+      ReplayArchive(web,biliClient:bili.http,lossless:losslessMusic,publicVideos:visitors is GuestVideos ? visitors as GuestVideos : null),
       bili, douyu, huya,
       dy, ks, cc,
       twitch, soop, yy, ac,

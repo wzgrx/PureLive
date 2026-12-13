@@ -4,6 +4,7 @@ import 'dart:convert';
 part 'src/preferences.dart';
 part 'src/danmaku_look.dart';
 part 'src/videos.dart';
+part 'src/on_demand.dart';
 part 'src/room_order.dart';
 part 'src/playback_output.dart';
 part 'src/network_options.dart';
@@ -54,7 +55,14 @@ extension GuestRoomPage on RoomId {
   Uri? get publicPage {
     if (source == 'replay') {
       final pair = value.split(':');
-      if (pair.length == 2 && pair[1].isNotEmpty) return publicVideoPage(pair[0],pair[1].split('~p').first);
+      if (pair.length==2 && pair[1].isNotEmpty) {
+        final media=pair[1].split('~s').first;
+        if (pair.first=='episode' && RegExp(r'^[1-9]\d{0,19}$').hasMatch(media)) {
+          return Uri.https('www.bilibili.com','/bangumi/play/ep'+media);
+        }
+        final id=media.split('~p').first;
+        return publicVideoPage(pair[0]=='music'?'bilibili':pair[0],id);
+      }
     }
     if (source == 'soop' && RegExp(r'^[a-zA-Z0-9_]{2,32}$').hasMatch(value)) {
       return Uri.https('play.sooplive.com','/'+value);
@@ -289,6 +297,7 @@ final class StreamInfo {
     this.currentRoute = '',
     this.episodes,
     this.previewFrames,
+    this.lyrics,
   }) : levels = Map.unmodifiable(levels),
        routes = Map.unmodifiable(routes),
        lines = List.unmodifiable(options) {
@@ -300,6 +309,8 @@ final class StreamInfo {
   final String currentLevel, currentRoute;
   final Future<List<Room>> Function()? episodes;
   final Future<FrameIndex?> Function()? previewFrames;
+  /// Only requested while displaying synchronized lyrics.
+  final Future<String?> Function()? lyrics;
 }
 
 /// Fetch a newly authorized media URL only when the user requests a variant.

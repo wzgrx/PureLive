@@ -93,6 +93,7 @@ Future<void> main(List<String> args) async {
       visitors: PublicRedPages(),
       chatIndex:(file)=>rootBundle.loadString(file,cache:false),
       twitchLanguages:()=>selectedBroadcastLanguages(store),
+      losslessMusic:()=>store.preference('musicLossless')==true,
       bilibiliPreferRaw:()=>store.preference('bilibiliPreferRaw')==true,
       youtubeAllChat:()=>store.preference('youtubeShowAllChat')==true,
       forSite:host.accounts.forSite,

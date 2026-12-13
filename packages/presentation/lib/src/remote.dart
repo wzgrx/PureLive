@@ -30,6 +30,23 @@ extension _RemotePage on _ClientState {
         if (q.remoteInput.hasFocus) 'inputId':identityHashCode(q.remoteInput),
       });
     }
+    final media=_mediaPane.currentState;
+    if (tv && !pushing && media!=null) {
+      final screen=media.full.currentState;
+      const transport=['play','pause','previous','next'];
+      if (screen!=null && ModalRoute.of(screen.context)?.isCurrent==true) {
+        return ('music-'+identityHashCode(screen).toString(),<String,Object?>{
+          'title':'正在播放','paused':!screen.player.playing,
+          'commands':[...navigation,...transport,'menu'],
+        });
+      }
+      if (nav.canPop() || ModalRoute.of(media.context)?.isCurrent!=true) return null;
+      return ('media-'+tab.toString()+'-'+identityHashCode(media.folder).toString(),<String,Object?>{
+        'title':media.widget.pane.title,'commands':[...navigation,'refresh','menu',if (media.music) ...transport],
+        if (media.music) 'paused':media.deck?.playing!=true,
+        if (media._typing && media.input.hasFocus) 'inputId':identityHashCode(media.input),
+      });
+    }
     if (pushing || nav.canPop() || !const {0,1,2,5}.contains(tab)) return null;
     return ('home-' + tab.toString(),<String,Object?>{
       'title':const {0:'关注',1:'热门',2:'分区',5:'观看记录'}[tab],
@@ -54,7 +71,11 @@ extension _RemotePage on _ClientState {
 
   bool _insertSearch(int id,String input) {
     final q = _searching;
-    if (q == null || !q.remoteInput.hasFocus || identityHashCode(q.remoteInput) != id ||
+    if (q==null) {
+      final media=_mediaPane.currentState;
+      return media!=null && _currentControls()?.$2['inputId']==id && media.receive(id,input);
+    }
+    if (!q.remoteInput.hasFocus || identityHashCode(q.remoteInput) != id ||
         input.length > 512 || input.contains('\n')) return false;
     q.query.value = TextEditingValue(text:input,selection:TextSelection.collapsed(offset:input.length));
     return true;
@@ -64,6 +85,20 @@ extension _RemotePage on _ClientState {
     if (_currentControls() == null) return false;
     final p = playback.currentState;
     final focus = FocusManager.instance.primaryFocus;
+    final media=_mediaPane.currentState;
+    if (tv && p==null && _searching==null && media!=null) {
+      final screen=media.full.currentState;
+      if (screen!=null && ModalRoute.of(screen.context)?.isCurrent==true) {
+        if (screen.remote(action)) return true;
+      } else if (navigator.currentState?.canPop()==false) {
+        final rail=_tvPlan.shown.where((pane)=>_tvRail[pane.id].hasFocus).firstOrNull;
+        if (rail!=null && (action=='right' || action=='ok')) {
+          _intoPage(rail.id);
+          return true;
+        }
+        if (media.remote(action)) return true;
+      }
+    }
     final direction = const {
       'up':TraversalDirection.up,'down':TraversalDirection.down,
       'left':TraversalDirection.left,'right':TraversalDirection.right,

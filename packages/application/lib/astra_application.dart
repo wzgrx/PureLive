@@ -25,6 +25,8 @@ export 'src/room_book.dart';
 export 'src/agenda.dart';
 export 'src/interaction.dart';
 export 'src/video_list.dart';
+export 'src/music_library.dart';
+export 'src/media_browser.dart';
 
 enum DataPath { other,mobile,offline }
 
@@ -107,6 +109,7 @@ final class WatchSession {
     this.initialVolume,
     this.initialTrim,
     this.singleRoom=false,
+    this.recordHistory=true,
     this.retireDecoder,
     this.firstFrameTimeout = const Duration(seconds: 22),
   }) : clock = clock ?? DateTime.now;
@@ -122,7 +125,7 @@ final class WatchSession {
     if (commands==null || initialVolume==null) return true;
     return commands.apply(initialVolume!(),previewTrim??initialTrim?.call()??0);
   }
-  final bool singleRoom;
+  final bool singleRoom,recordHistory;
   final void Function(Future<void> actual)? retireDecoder;
   late final choices=PlaybackChoices(store);
 
@@ -582,7 +585,7 @@ final class WatchSession {
           audio:initialVolume == null ? null : () async { await adjustAudio(); });
       if (!ready || !_owns(token)) return;
       _starting = null;
-      if (_recorded != visit) {
+      if (recordHistory && _recorded != visit) {
         try {
           store.watched(result.room, clock());
           _recorded = visit;

@@ -38,6 +38,9 @@ part 'src/room_details.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
 part 'src/tv_menu.dart';
+part 'src/tv_media.dart';
+part 'src/music_deck.dart';
+part 'src/music_screen.dart';
 part 'src/live_alerts.dart';
 part 'src/backdrops.dart';
 part 'src/tv_stations.dart';
@@ -230,11 +233,41 @@ class _ClientState extends State<PureClient> {
   Library get store => s.library;
   int tab = 0;
   late _TvRailPlan _tvPlan=_TvRailPlan(store);
+  final _mediaPane=GlobalKey<_TvMediaState>();
+  _MusicDeck? _deck;
+  _MusicDeck get _music=>_deck??=_MusicDeck(s);
+
+  Future<void> _changeMode() async {
+    final ctx=navigator.currentState?.overlay?.context;
+    if (!mounted || !tv || ctx==null || navigator.currentState!.canPop()) return;
+    final current=_tvPlan.mode;
+    final choice=await _systemChoice(ctx,true,'切换内容模式',[
+      for(final mode in _TvMode.values) mode.title+(mode==current?' · 当前':'')]);
+    if (!mounted || !tv || choice==null || _TvMode.values[choice]==current) return;
+    final mode=_TvMode.values[choice];
+    store.setPreference('tvPlaybackMode',mode.name);
+    if (current==_TvMode.music) {
+      _deck?.dispose();
+      _deck=null;
+    }
+    setState((){
+      _tvPlan=_TvRailPlan(store);
+      tab=_landing;
+      _inContent=false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && tv) _toMenu();
+    });
+  }
   int get _landing => tv ? _tvPlan.home : _savedPages(store).first;
   void _loadInterface() {
     final previous=tv;
     tv=s.televisionLayout;
     if (previous!=tv) background=s.wallpapers.current();
+    if (!tv || _TvMode.read(store)!=_TvMode.music) {
+      _deck?.dispose();
+      _deck=null;
+    }
     if (tv) {
       final plan=_tvPlan=_TvRailPlan(store);
       if (!previous || !plan.shown.any((e)=>e.page && e.id==tab)) tab=plan.home;
@@ -277,7 +310,7 @@ class _ClientState extends State<PureClient> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !tv || tab != next || _tvBody.context == null ||
           ModalRoute.of(_tvBody.context!)?.isCurrent != true) return;
-      if ((tab==5 || tab==9) && _shelfFocus.context!=null) {
+      if ((tab==5 || tab==9 || tab>=13) && _shelfFocus.context!=null) {
         _shelfFocus.requestFocus();
       } else if (tab == 0 && _tvFollow.currentState != null) {
         _tvFollow.currentState!.focusFilters();
@@ -315,7 +348,8 @@ class _ClientState extends State<PureClient> {
             padding:const EdgeInsets.symmetric(vertical:4),
             child:Column(mainAxisSize:MainAxisSize.min,children:[
               for (final e in visible)
-                _TvRow(e.title,() => _intoPage(e.id),key:ValueKey(e.key),icon:plan.icon(e),compact:compact,
+                _TvRow(e==_TvPane.mode?plan.mode.title+' · 切换':e.title,
+                  () => _intoPage(e.id),key:ValueKey(e.key),icon:plan.icon(e),compact:compact,
                   focus:_tvRail[e.id],autofocus:e.id==tab,selected:e.id==tab),
             ])))),
         SizedBox(width:compact ? 6 : 16),
@@ -582,6 +616,8 @@ class _ClientState extends State<PureClient> {
     final source=List<Room>.unmodifiable(origin??const <Room>[]);
     pushing = true;
     try {
+      if (_deck?.started==true) await _deck!.stop();
+      if (!mounted) return;
       await _handoff(s).present(navigator.currentState!,
         MaterialPageRoute<void>(
           builder: (_) => _PlayerKeys(s.desktop,_RoomScreen(s,room,origin:source,
@@ -595,6 +631,7 @@ class _ClientState extends State<PureClient> {
   }
 
   void select(int i) {
+    if (tv && i==_TvPane.mode.id) { unawaited(_changeMode());return; }
     if (i==0 && tab==0 && store.preference('refreshFavoriteOnReselect')!=false) {
       unawaited(work.request(visible:false));
     }
@@ -809,6 +846,7 @@ class _ClientState extends State<PureClient> {
       message:_backupNotice);
   @override
   void dispose() {
+    _deck?.dispose();
     for (final node in _tvRail) { node.dispose(); }
     _shelfFocus.dispose();
     _tvBody.dispose();
@@ -1191,6 +1229,11 @@ class _ClientState extends State<PureClient> {
     ],
   );
   Widget body(BuildContext ctx, ValueChanged<bool> bulk) {
+    if (tv && tab>=13 && tab<=22) {
+      final pane=_TvPane.values.firstWhere((e)=>e.id==tab);
+      return _TvMedia(s,pane,open,_toMenu,_shelfFocus,
+          key:_mediaPane,deck:pane.section==_TvMode.music?_music:null);
+    }
     switch (tab) {
       case 1:
         return bar(ctx, '热门', _Browser(s, open,key:ValueKey(store.preference('defaultSource'))),
@@ -1326,6 +1369,7 @@ class _ClientState extends State<PureClient> {
             if (didPop) return;
             if (tab==6 && _settingsPage.currentState!=null) { _settingsPage.currentState!.back();return; }
             if ((tab==2 || tab==12) && _areas.currentState?.back()==true) return;
+            if (tv && _mediaPane.currentState?.back()==true) return;
             if (tv && _inContent) {
               if (tab == 0 && _tvFollow.currentState?.stepBack() == true) return;
               if (tab == 5 && _tvHistory.currentState?._stepBack()==true) return;

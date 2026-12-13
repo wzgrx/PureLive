@@ -2,6 +2,16 @@ part of '../astra_presentation.dart';
 
 /// Slot numbers identify existing page controllers, independent of their
 /// position in the visible rail. Persisted values are stable pane names.
+enum _TvMode {
+  live('直播'),video('视频'),music('音乐');
+  const _TvMode(this.title);
+  final String title;
+  static _TvMode read(Library store) {
+    final value=store.preference('tvPlaybackMode');
+    return values.where((item)=>item.name==value).firstOrNull??live;
+  }
+}
+
 enum _TvPane {
   follows(0,'favorites','关注',Icons.favorite_border),
   popular(1,'popular','热门',Icons.local_fire_department_outlined),
@@ -15,6 +25,17 @@ enum _TvPane {
   record(3,'record','录制中心',Icons.album_outlined),
   replay(8,'replay','直播回放',Icons.video_library_outlined,page:false),
   videos(11,'videos','热门视频',Icons.movie_outlined,page:false),
+  videoSearch(13,'videoSearch','搜索视频',Icons.search),
+  videoMine(14,'videoMine','我的视频',Icons.person_outline),
+  videoHome(15,'videoHome','视频首页',Icons.home_outlined),
+  videoAreas(16,'videoAreas','视频分区',Icons.category_outlined),
+  videoCinema(17,'videoCinema','影视',Icons.movie_filter_outlined),
+  musicNow(18,'musicNow','正在播放',Icons.queue_music),
+  musicSearch(19,'musicSearch','音乐搜索',Icons.search),
+  musicPlaylists(20,'musicPlaylists','我的歌单',Icons.library_music_outlined),
+  musicDiscover(21,'musicDiscover','发现音乐',Icons.explore_outlined),
+  musicMine(22,'musicMine','我的音乐',Icons.person_outline),
+  mode(23,'mode','切换模式',Icons.swap_horiz,page:false),
   settings(6,'settings','设置',Icons.settings,page:false);
 
   const _TvPane(this.id,this.key,this.title,this.icon,{this.page=true});
@@ -22,6 +43,7 @@ enum _TvPane {
   final String key,title;
   final IconData icon;
   final bool page;
+  _TvMode get section=>id<13?_TvMode.live:id<18?_TvMode.video:_TvMode.music;
 }
 
 const _tvGlyphs=<String,(String,IconData)>{
@@ -40,7 +62,7 @@ const _tvGlyphs=<String,(String,IconData)>{
 };
 
 class _TvRailPlan {
-  _TvRailPlan(this.store) {
+  _TvRailPlan(this.store,{_TvMode? group}) : mode=group??_TvMode.read(store) {
     final byName={for(final pane in entries) pane.key:pane};
     for(final key in _read('tvMenuOrder')) {
       final pane=byName.remove(key);
@@ -61,15 +83,22 @@ class _TvRailPlan {
   }
 
   final Library store;
+  final _TvMode mode;
   final order=<_TvPane>[];
   final hidden=<_TvPane>{};
   final icons=<String,String>{};
   Iterable<_TvPane> get entries {
     final wall=store.preference('enableMultiView')!=false;
-    return _TvPane.values.where((e)=>e!=_TvPane.settings && (e!=_TvPane.wall || wall));
+    return _TvPane.values.where((e)=>e.section==mode && e!=_TvPane.settings &&
+        e!=_TvPane.mode && (e!=_TvPane.wall || wall));
   }
-  List<_TvPane> get shown=>[...order.where((e)=>!hidden.contains(e)),_TvPane.settings];
-  int get home=>shown.firstWhere((e)=>e.page).id;
+  List<_TvPane> get shown=>[_TvPane.mode,...order.where((e)=>!hidden.contains(e)),_TvPane.settings];
+  int get home {
+    final target=switch(mode) {
+      _TvMode.music=>_TvPane.musicMine,_TvMode.video=>_TvPane.videoHome,_TvMode.live=>_TvPane.follows,
+    };
+    return shown.contains(target)?target.id:shown.firstWhere((e)=>e.page).id;
+  }
   IconData icon(_TvPane pane)=>_tvGlyphs[icons[pane.key]]?.$2??pane.icon;
   List<String> _read(String key) {
     final list=store.preference(key);
@@ -183,6 +212,10 @@ class _TvRailEditorState extends State<_TvRailEditor> {
 
   @override
   Widget build(BuildContext context)=>_systemPanel(context,true,'导航显示',[
+    _TvRow('编辑内容模式',() async {
+      final choice=await _systemChoice(context,true,'编辑哪一组菜单？',[for(final mode in _TvMode.values) mode.title]);
+      if (mounted && choice!=null) setState(()=>model=_TvRailPlan(widget.s.library,group:_TvMode.values[choice]));
+    },value:model.mode.title,icon:Icons.swap_horiz),
     const Padding(padding:EdgeInsets.all(10),child:Text('确认显示或隐藏，按向右键、菜单键或长按调整顺序和图标。')),
     for (final pane in model.order)
       Focus(key:ValueKey(pane),canRequestFocus:false,skipTraversal:true,onKeyEvent:(_,event) {

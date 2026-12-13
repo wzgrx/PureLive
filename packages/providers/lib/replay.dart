@@ -1,7 +1,14 @@
 part of 'astra_providers.dart';
 
-class ReplayArchive implements Source, ReplayDirectory, VideoDirectory {
-  ReplayArchive(this.http,{this.publicVideos});
+class ReplayArchive implements Source, ReplayDirectory, VideoDirectory, OnDemandSource {
+  ReplayArchive(this.http,{this.publicVideos,this.biliClient,this.lossless});
+  final Transport? biliClient;
+  final bool Function()? lossless;
+  late final _library=_OnDemand(this);
+  @override int get viewerGeneration=>_library.generation;
+  @override
+  Future<MediaSlice> shelf(MediaSection page,{String argument='',String? cursor}) =>
+      _library.browse(page,argument,cursor);
   final GuestVideos? publicVideos;
   final _snapshots = <String,_VideoSections>{};
   final _videoRequests = <String,int>{};
@@ -94,6 +101,11 @@ class ReplayArchive implements Source, ReplayDirectory, VideoDirectory {
     for (final uri in shareLinks(input)) {
       final parts = uri.pathSegments;
       if (parts.length < 2) continue;
+      if (const {'www.bilibili.com','m.bilibili.com','bilibili.com'}.contains(uri.host) &&
+          parts.length==3 && parts[0]=='bangumi' && parts[1]=='play' &&
+          RegExp(r'^ep[1-9]\d{0,19}$').hasMatch(parts[2])) {
+        return _item('episode',parts[2].substring(2),name:'影视剧集');
+      }
       if (uri.host == 'vod.sooplive.com' && uri.scheme == 'https' && !uri.hasPort &&
           uri.userInfo.isEmpty && (parts.length == 2 && parts.first == 'player' ||
           parts.length == 3 && parts.first == 'PLAYER' && parts[1] == 'STATION') && _valid('soop',parts.last)) {
@@ -499,6 +511,8 @@ class ReplayArchive implements Source, ReplayDirectory, VideoDirectory {
   @override
   Future<StreamInfo> resolve(Room room) async {
     final parts = room.id.value.split(':');
+    if (parts.length==2 && parts.first=='episode') return _library.episode(room,parts.last);
+    if (parts.length==2 && parts.first=='music') return _library.music(room);
     if (parts.length==2 && const {'tiktok','instagram','xiaohongshu','douyin','kuaishou','kwai','youtube'}.contains(parts.first)) {
       return _watchVideo(room,parts.first,parts.last);
     }
@@ -512,6 +526,7 @@ class ReplayArchive implements Source, ReplayDirectory, VideoDirectory {
     final pageNo = int.parse(match[2] ?? '1'),segmentNo = int.parse(match[3] ?? '1');
     Future<List<Room>> Function()? episodes;
     Future<FrameIndex?> Function()? preview;
+    Future<String?> Function()? lyrics;
     final out = <Uri, Line>{};
     void add(Object? raw, Object? label) {
       var uri = _webUrl(raw);
@@ -546,12 +561,8 @@ class ReplayArchive implements Source, ReplayDirectory, VideoDirectory {
             add(url, d['defName'] ?? d['definition']);
         }
       case 'bilibili':
-        final info = await payload(
-          site,
-          'api.bilibili.com',
-          '/x/web-interface/view',
-          {'bvid': video},
-        );
+        final revision=viewerGeneration;
+        final info=await _library.detail(video);
         if (info['bvid'] != video || _number(info['cid']) == 0)
           throw const Failure(Problem.unavailable, '视频标识已变更');
         final pages = _rows(info['pages']);
@@ -559,9 +570,7 @@ class ReplayArchive implements Source, ReplayDirectory, VideoDirectory {
         if (page == null && (pageNo != 1 || pages.isNotEmpty)) {
           throw const Failure(Problem.unavailable,'该分集已下架或编号已变更');
         }
-        final player = await payload(
-          site,
-          'api.bilibili.com',
+        final player=_map(await _library.response(
           '/x/player/playurl',
           {
             'bvid': video,
@@ -570,7 +579,8 @@ class ReplayArchive implements Source, ReplayDirectory, VideoDirectory {
             'fnval': '1',
             'platform': 'html5',
           },
-        );
+        ));
+        if (revision!=viewerGeneration) throw const Failure(Problem.cancelled,'账号已更换，请重试');
         final labels = _rows(player['support_formats']);
         final q = labels
             .where((v) => v['quality'] == player['quality'])
@@ -580,6 +590,7 @@ class ReplayArchive implements Source, ReplayDirectory, VideoDirectory {
           throw const Failure(Problem.unavailable,'未找到对应视频分段');
         }
         final cid = _str(page?['cid'] ?? info['cid']);
+        if (segmentNo==1) lyrics=()=>_library.lyrics(video,cid,revision);
         final earlier = files.take(segmentNo-1).map((v) => _number(v['length'])).toList();
         if (earlier.every((ms) => ms > 0 && ms < 604800000)) {
           final start = earlier.fold<int>(0,(a,b) => a+b);
@@ -729,6 +740,6 @@ class ReplayArchive implements Source, ReplayDirectory, VideoDirectory {
         }
     }
     if (out.isEmpty) throw const Failure(Problem.unavailable, '平台暂未提供可播放的公开回放');
-    return StreamInfo(room,out.values,episodes:episodes,previewFrames:preview);
+    return StreamInfo(room,out.values,episodes:episodes,previewFrames:preview,lyrics:lyrics);
   }
 }

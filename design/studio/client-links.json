@@ -3403,5 +3403,165 @@
         "Future<void> _pickTheme(BuildContext ctx,{bool loading=false})"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.tv.mode",
+      "ui.tv.video-search",
+      "ui.tv.video-mine",
+      "ui.tv.video-home",
+      "ui.tv.video-areas",
+      "ui.tv.video-cinema",
+      "ui.tv.music-now",
+      "ui.tv.music-search",
+      "ui.tv.music-playlists",
+      "ui.tv.music-discover",
+      "ui.tv.music-mine"
+    ],
+    "note": "分组读取，共用焦点与搜索，返回父级恢复选中项。电视遥控和手机输入待验。",
+    "links": [
+      [
+        "分组侧栏",
+        "packages/presentation/lib/src/tv_menu.dart",
+        "enum _TvMode {"
+      ],
+      [
+        "页面与分类",
+        "packages/presentation/lib/src/tv_media.dart",
+        "List<_TabChoice> get tabs"
+      ],
+      [
+        "焦点与分页",
+        "packages/presentation/lib/src/tv_shelf.dart",
+        "class _TvShelfState extends State<_TvShelf>"
+      ],
+      [
+        "手机输入",
+        "packages/presentation/lib/src/remote.dart",
+        "bool _insertSearch(int id,String input)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.video-login",
+      "ui.tv.video-dynamics",
+      "ui.tv.video-recommended",
+      "ui.tv.video-popular",
+      "ui.tv.video-following",
+      "ui.tv.video-later",
+      "ui.tv.video-folders",
+      "ui.tv.video-history",
+      "ui.tv.anime",
+      "ui.tv.series",
+      "ui.tv.video-season",
+      "ui.tv.video-space",
+      "ui.tv.video-folder",
+      "ui.tv.video-parts"
+    ],
+    "note": "个人页按当前账号读取，切换账号放弃过期结果。剧集分段、登录、源站接口与电视交互待验。",
+    "links": [
+      [
+        "视频列表",
+        "packages/providers/lib/on_demand.dart",
+        "Future<MediaSlice> browse("
+      ],
+      [
+        "列表层级",
+        "packages/application/lib/src/media_browser.dart",
+        "class MediaBrowser {"
+      ],
+      [
+        "剧集",
+        "packages/providers/lib/on_demand.dart",
+        "Future<StreamInfo> episode("
+      ],
+      [
+        "账号入口",
+        "packages/presentation/lib/src/tv_media.dart",
+        "Future<void> _accounts()"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.music-album",
+      "ui.tv.music-author",
+      "ui.tv.music-list",
+      "ui.tv.music-rename",
+      "ui.tv.music-delete",
+      "ui.tv.music-add",
+      "ui.tv.music-daily",
+      "ui.tv.music-dynamics",
+      "ui.tv.music-ranking",
+      "ui.tv.music-artists",
+      "ui.tv.music-follow",
+      "ui.tv.music-recent",
+      "ui.tv.music-clear",
+      "ui.tv.music-cloud",
+      "ui.tv.music-import",
+      "ui.tv.song",
+      "ui.tv.music-save"
+    ],
+    "note": "本机队列、喜欢、歌手与歌单，云收藏夹单向导入。外部歌单另行接入，持久化和播放待验。",
+    "links": [
+      [
+        "本机歌单",
+        "packages/application/lib/src/music_library.dart",
+        "class PlaylistBook {"
+      ],
+      [
+        "条目菜单",
+        "packages/presentation/lib/src/tv_media.dart",
+        "Future<void> _options(Room room)"
+      ],
+      [
+        "收藏夹导入",
+        "packages/presentation/lib/src/tv_media.dart",
+        "Future<void> _syncFolder("
+      ],
+      [
+        "每日推荐",
+        "packages/application/lib/src/media_browser.dart",
+        "Future<MediaSlice> _daily()"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.music-mode",
+      "ui.tv.music-mini",
+      "ui.tv.music-player",
+      "ui.tv.music-quality",
+      "ui.tv.music-queue"
+    ],
+    "note": "封面或画面、歌词、播放顺序、进度、收藏与侧滑队列共用播放会话。音源可用性和键盘焦点待验。",
+    "links": [
+      [
+        "播放会话",
+        "packages/presentation/lib/src/music_deck.dart",
+        "class _MusicDeck extends ChangeNotifier"
+      ],
+      [
+        "迷你条",
+        "packages/presentation/lib/src/music_screen.dart",
+        "class _MusicStrip extends StatelessWidget"
+      ],
+      [
+        "播放与队列",
+        "packages/presentation/lib/src/music_screen.dart",
+        "class _MusicScreenState extends State<_MusicScreen>"
+      ],
+      [
+        "时间戳歌词",
+        "packages/application/lib/src/music_library.dart",
+        "final class LyricSheet {"
+      ],
+      [
+        "可用音轨",
+        "packages/providers/lib/on_demand.dart",
+        "Future<StreamInfo> music(Room room)"
+      ]
+    ]
   }
 ]

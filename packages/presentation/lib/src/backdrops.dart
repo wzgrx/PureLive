@@ -141,20 +141,27 @@ final class _WallpaperHandoff {
     }
   }
 
-  Future<void> present(NavigatorState navigator,MaterialPageRoute<void> route) async {
+  Future<void> hold() {
     holds++;
-    try {
-      await _sync().timeout(const Duration(seconds:3),onTimeout:(){
+    return _sync().timeout(const Duration(seconds:3),onTimeout:(){
         // The release still owns its handle. Skip further decorative video
         // allocations for this process if the native callback never arrives.
         _disabled=true;
       });
+  }
+  void resume() {
+    holds--;
+    _sync();
+  }
+
+  Future<void> present(NavigatorState navigator,MaterialPageRoute<void> route) async {
+    try {
+      await hold();
       if (!navigator.mounted) return;
       await navigator.push<void>(route);
       await route.completed;
     } finally {
-      holds--;
-      _sync();
+      resume();
     }
   }
 

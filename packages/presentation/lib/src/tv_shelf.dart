@@ -8,7 +8,7 @@ _ShelfAction _action(String label,VoidCallback run,{bool active=false}) =>
 /// One hardware focus owner keeps the remote independent of lazy grid
 /// recycling and of viewport-dependent geometric traversal.
 class _TvShelf extends StatefulWidget {
-  const _TvShelf({required this.s,required this.title,required this.actions,required this.filters,
+  const _TvShelf({super.key,this.more,this.tracks=false,this.restore,required this.s,required this.title,required this.actions,required this.filters,
     required this.items,required this.onOpen,required this.onMenu,required this.onOptions,
     required this.empty,required this.focus,required this.revision});
   final Services s;
@@ -16,6 +16,9 @@ class _TvShelf extends StatefulWidget {
   final Object revision;
   final FocusNode focus;
   final VoidCallback onMenu;
+  final VoidCallback? more;
+  final bool tracks;
+  final RoomId? restore;
   final List<_ShelfAction> actions,filters;
   final List<_ShelfRoom> items;
   final ValueChanged<Room> onOpen,onOptions;
@@ -28,6 +31,21 @@ class _TvShelfState extends State<_TvShelf> {
   double step=1;
   bool focused=false;
   final scroll=ScrollController();
+  int? _requested;
+  @override
+  void initState() {
+    super.initState();
+    scroll.addListener(_requestNext);
+  }
+  void _requestNext() {
+    if (mounted && widget.more!=null && _requested!=widget.items.length && scroll.hasClients &&
+        scroll.position.hasContentDimensions && scroll.position.extentAfter<step*1.5) {
+      _requested=widget.items.length;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _requested==widget.items.length) widget.more?.call();
+      });
+    }
+  }
   final actionKeys=<int,GlobalKey>{}, filterKeys=<int,GlobalKey>{};
   @override
   void dispose() {
@@ -40,7 +58,9 @@ class _TvShelfState extends State<_TvShelf> {
     action=math.min(action,widget.actions.length-1);
     filter=math.min(filter,widget.filters.length-1);
     if (old.revision!=widget.revision) {
-      index=0;
+      _requested=null;
+      index=math.max(0,widget.items.indexWhere((r)=>r.room.id==widget.restore));
+      if (widget.restore!=null && widget.items.isNotEmpty) band=2;
       WidgetsBinding.instance.addPostFrameCallback((_){
         if (mounted && scroll.hasClients) scroll.jumpTo(0);
       });
@@ -50,6 +70,7 @@ class _TvShelfState extends State<_TvShelf> {
       if (pos>=0) index=pos;
     }
     index=math.max(0,math.min(index,widget.items.length-1));
+    if (old.more==null && widget.more!=null) _requested=null;
     if (widget.items.isEmpty && band==2) band=1;
     if (focused) _align();
   }
@@ -78,14 +99,26 @@ class _TvShelfState extends State<_TvShelf> {
   }
   KeyEventResult _key(FocusNode node,KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
-    final k=e.logicalKey;
+    return move(e.logicalKey,e is KeyDownEvent);
+  }
+
+  bool remote(String action) {
+    final key=const {
+      'up':LogicalKeyboardKey.arrowUp,'down':LogicalKeyboardKey.arrowDown,
+      'left':LogicalKeyboardKey.arrowLeft,'right':LogicalKeyboardKey.arrowRight,
+      'ok':LogicalKeyboardKey.select,'menu':LogicalKeyboardKey.contextMenu,
+    }[action];
+    return key!=null && move(key,true)==KeyEventResult.handled;
+  }
+
+  KeyEventResult move(LogicalKeyboardKey k,bool first) {
     if (k==LogicalKeyboardKey.select || k==LogicalKeyboardKey.enter ||
         k==LogicalKeyboardKey.numpadEnter || k==LogicalKeyboardKey.space) {
-      if (e is KeyDownEvent) _activate();
+      if (first) _activate();
       return KeyEventResult.handled;
     }
     if (k==LogicalKeyboardKey.contextMenu || k==LogicalKeyboardKey.keyM) {
-      if (band==2 && e is KeyDownEvent) widget.onOptions(widget.items[index].room);
+      if (band==2 && first && index<widget.items.length) widget.onOptions(widget.items[index].room);
       return KeyEventResult.handled;
     }
     final horizontal=k==LogicalKeyboardKey.arrowRight || k==LogicalKeyboardKey.arrowLeft;
@@ -95,7 +128,7 @@ class _TvShelfState extends State<_TvShelf> {
       final dx=k==LogicalKeyboardKey.arrowRight?1:-1;
       final col=band==0?action:band==1?filter:index%columns;
       if (col==0 && dx<0) {
-        if (e is KeyDownEvent) widget.onMenu();
+        if (first) widget.onMenu();
         return KeyEventResult.handled;
       }
       if (band==0) {
@@ -120,6 +153,10 @@ class _TvShelfState extends State<_TvShelf> {
         band--;
       }
     }
+    if (band==2 && index+columns*2>=widget.items.length && k==LogicalKeyboardKey.arrowDown) {
+      widget.more?.call();
+    }
+    if (!mounted) return KeyEventResult.handled;
     setState((){});
     _align();
     return KeyEventResult.handled;
@@ -157,6 +194,29 @@ class _TvShelfState extends State<_TvShelf> {
     final room=item.room;
     final second=_secondRoomLabel(room);
     final hot=band==2 && focused && pos==index;
+    if (widget.tracks) {
+      return _tile(hot,item.marked,(){
+        setState((){band=2;index=pos;});
+        widget.focus.requestFocus();
+        widget.onOpen(room);
+      },Padding(padding:const EdgeInsets.symmetric(horizontal:14,vertical:7),child:Row(children:[
+        SizedBox(width:38,child:Text((pos+1).toString().padLeft(2,'0'),
+            maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:_tvSoft))),
+        ClipRRect(borderRadius:BorderRadius.circular(7),child:SizedBox.square(dimension:48,
+            child:_VisibleCover(widget.s.covers,room.cover,112))),
+        const SizedBox(width:12),
+        Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,
+          children:[
+            Text(_primaryRoomLabel(room),maxLines:1,overflow:TextOverflow.ellipsis,
+                style:const TextStyle(fontSize:16,color:_tvInk,fontWeight:FontWeight.bold)),
+            Text(second,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:14,color:_tvSoft)),
+          ])),
+        if (MediaQuery.sizeOf(context).width>=490)
+          ConstrainedBox(constraints:const BoxConstraints(maxWidth:96),child:Text(
+            item.marked?'正在播放':item.caption,maxLines:1,overflow:TextOverflow.ellipsis,
+            style:TextStyle(fontSize:14,color:item.marked?_tvInk:_tvSoft))),
+      ])),options:()=>widget.onOptions(room));
+    }
     return _tile(hot,item.marked,(){
       setState((){band=2;index=pos;});
       widget.focus.requestFocus();
@@ -164,7 +224,7 @@ class _TvShelfState extends State<_TvShelf> {
     },Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Expanded(child:Stack(fit:StackFit.expand,children:[
         _VisibleCover(widget.s.covers,room.cover??room.avatar,480),
-        Positioned(right:6,bottom:6,left:6,child:Align(alignment:Alignment.bottomRight,
+        if (item.caption.isNotEmpty) Positioned(right:6,bottom:6,left:6,child:Align(alignment:Alignment.bottomRight,
           child:Container(padding:const EdgeInsets.symmetric(horizontal:6,vertical:3),
             decoration:BoxDecoration(color:Colors.black87,borderRadius:BorderRadius.circular(6)),
             child:Text(item.caption,style:const TextStyle(fontSize:12,color:Colors.white),
@@ -183,8 +243,8 @@ class _TvShelfState extends State<_TvShelf> {
     final tiny=box.maxHeight<420;
     final scaler=MediaQuery.textScalerOf(context);
     final h=math.max(tiny?40.0:51.0,scaler.scale(17)*1.55+12);
-    final count=(box.maxWidth/math.max(195,scaler.scale(16)*12)).floor().clamp(1,6).toInt();
-    final extent=((box.maxWidth-(count-1)*12)/count)*.55+scaler.scale(16)*3+22;
+    final count=widget.tracks ? 1 : (box.maxWidth/math.max(195,scaler.scale(16)*12)).floor().clamp(1,6).toInt();
+    final extent=widget.tracks ? math.max(68.0,scaler.scale(16)*3+16) : ((box.maxWidth-(count-1)*12)/count)*.55+scaler.scale(16)*3+22;
     if (columns!=count || extent+12!=step) {
       columns=count; step=extent+12;
       _align();
