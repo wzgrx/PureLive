@@ -122,6 +122,11 @@ class TwitchChat implements LiveChat {
           final author = _firstLabel([tags['display-name'],match[1]!.split('!').first]);
           if (event == 'CLEARMSG' && (tags['target-msg-id'] ?? '').isNotEmpty) {
             yield ChatEvent(ChatKind.deletion,'',id:tags['target-msg-id']!);
+          } else if (event == 'CLEARCHAT') {
+            final user = tags['target-user-id'] ?? '';
+            if (user.isNotEmpty || content.isEmpty) {
+              yield ChatEvent(ChatKind.deletion,'',senderId:user,clearRoom:user.isEmpty);
+            }
           } else if (event == 'PRIVMSG' && content.isNotEmpty) {
             final bits = _number(tags['bits']);
             final color = int.tryParse((tags['color'] ?? '').replaceFirst('#',''),radix:16);

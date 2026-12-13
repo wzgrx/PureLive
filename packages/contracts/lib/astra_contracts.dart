@@ -226,6 +226,15 @@ abstract interface class JsonPoster {
   });
 }
 
+abstract interface class PublicStreams implements Transport {
+  Stream<List<int>> chunks(Uri url,{required Map<String,String> headers,required Duration silence});
+}
+
+abstract interface class CompressedSockets implements Sockets {
+  Uint8List brotliFrame(List<int> input,int limit);
+  Future<Duplex> guest(Uri source,Uri target,{required String name,required Map<String,String> headers});
+}
+
 abstract interface class Transport {
   Future<String> read(
     Uri url, {
@@ -363,7 +372,7 @@ final class SenderMark {
   }
 }
 
-enum ChatKind { connected, text, gift, highlight, deletion, system, local }
+enum ChatKind { connected, text, gift, highlight, deletion, system, local, audience }
 
 /// Gift prices are expressed in the integer units reported by the service.
 /// An absent price is unknown, not a free gift. Combo counts are cumulative.
@@ -422,6 +431,7 @@ final class ChatEvent {
     this.automated = false,
     this.localStyle = const {},
     this.emotes = const [],
+    this.clearRoom = false;
     this.expiresAt,
     this.paidMinor,
   });
@@ -432,6 +442,14 @@ final class ChatEvent {
   final bool automated;
   final Json localStyle;
   final List<ChatEmote> emotes;
+  final bool clearRoom;
+
+  bool withdraws(ChatEvent previous) {
+    if (kind != ChatKind.deletion || previous.kind == ChatKind.local) return false;
+    if (clearRoom) return true;
+    if (id.isNotEmpty) return previous.id == id;
+    return senderId.isNotEmpty && previous.senderId == senderId;
+  }
 
   Iterable<ChatEmote> get pictures sync* {
     var pos = 0;

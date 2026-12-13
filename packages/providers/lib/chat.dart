@@ -157,7 +157,7 @@ class BiliChat implements LiveChat {
             jsonEncode({
               'uid': 0,
               'roomid': room,
-              'protover': 2,
+              'protover': sockets is CompressedSockets ? 3 : 2,
               'platform': 'web',
               'type': 2,
               'key': session['token'],
@@ -207,6 +207,12 @@ class BiliChat implements LiveChat {
       if (op != 5 && op != 8) continue;
       if (encoding == 2) {
         yield* decode(sockets.inflate(body, maxBytes: max), depth: depth + 1);
+        continue;
+      }
+      final decoder = sockets;
+      if (encoding == 3 && decoder is CompressedSockets) {
+        if (depth > 0) throw const FormatException('嵌套弹幕压缩');
+        yield* decode(decoder.brotliFrame(body,max),depth:depth+1);
         continue;
       }
       if (encoding > 1) continue;

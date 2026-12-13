@@ -11,18 +11,18 @@ order,source_id,room_id_equality,visual_mode,play_owner,play_factory,play_ref,ch
 10,acfun,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:222,D01,有工厂,apps/pure_live/lib/app/platforms.dart:304,43,packages/providers/lib/acfun.dart,开发中,临时访客会话与播放清单，待集中验证
 11,picarto,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:223,D01,有工厂,apps/pure_live/lib/app/platforms.dart:305,60,packages/providers/picarto,待运行验证,目录、房间和媒体前缀取样，实际播放和弹幕待验；访客聊天与 Kudos，弹幕未联网验证
 12,twitcasting,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:224,D01,有工厂,apps/pure_live/lib/app/platforms.dart:306,48,packages/providers/lib/global_channels.dart,开发中,访客房间与 HLS，待集中验证；场次的独立实时聊天、礼物与附言，弹幕未联网验证
-13,missevan,保持大小写,语音封面,E02,有工厂,apps/pure_live/lib/app/platforms.dart:225,D01,有工厂,apps/pure_live/lib/app/platforms.dart:308,54,packages/providers/missevan,待运行验证,Linux 进入音频播放状态，物理输出与弹幕待验
+13,missevan,保持大小写,语音封面,E02,有工厂,apps/pure_live/lib/app/platforms.dart:225,D01,有工厂,apps/pure_live/lib/app/platforms.dart:308,54,packages/providers/missevan,待运行验证,Linux 进入音频播放状态，物理输出与弹幕待验；访客会话、Brotli、等级、礼物与提问、撤回和人数，PK 通知待补，弹幕未联网验证
 14,inke,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:226,无,未见注册,—,37,packages/providers/lib/room_shares.dart,开发中,访客直播，基线无弹幕，待集中验证
 15,kilakila,保持大小写,语音封面,E02,有工厂,apps/pure_live/lib/app/platforms.dart:227,D01,有工厂,apps/pure_live/lib/app/platforms.dart:310,62,packages/providers/lib/room_shares.dart,开发中,访客音视频房间，待集中验证；场次与主播链接共用公开房校验，文字、礼物、提问，弹幕未联网验证
 16,xiaohongshu,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:228,D01,需游客或房间 API,apps/pure_live/lib/app/platforms.dart:289,13,packages/providers/lib/room_shares.dart,开发中,公开分享、游客目录与消息读取，新宿主隔离与低版本 TV 兼容待验，待集中验证；隔离页面来宾消息，弹幕未联网验证
-17,niconico,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:233,D01,有工厂,apps/pure_live/lib/app/platforms.dart:311,49,packages/providers/lib/niconico.dart,开发中,节目与主播识别、观看权限、HLS 本机转发与控制连接，待集中验证
+17,niconico,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:233,D01,有工厂,apps/pure_live/lib/app/platforms.dart:311,49,packages/providers/lib/niconico.dart,开发中,节目与主播识别、观看权限、HLS 本机转发与控制连接，待集中验证；复用播放场次、评论窗口、文字、礼物、公告和观众数，弹幕未联网验证
 18,weibo,保持大小写,常规,E02,有工厂,apps/pure_live/lib/app/platforms.dart:234,无,未见注册,—,33,packages/providers/lib/web_channels.dart,开发中,公开房间与线路，待集中验证
 19,showroom,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:235,D01,有工厂,apps/pure_live/lib/app/platforms.dart:312,35,packages/providers/showroom,待运行验证,目录、房间和媒体前缀取样，实际播放和弹幕待验；场次匹配、文字和礼物，弹幕未联网验证
 20,chzzk,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:236,D01,有工厂,apps/pure_live/lib/app/platforms.dart:313,81,packages/providers/chzzk,待运行验证,目录、房间和媒体前缀取样，实际播放和弹幕待验；连接路由、近期留言、聊天、匿名赞助和撤回，弹幕未联网验证
 21,kick,按源折叠大小写,常规,E03,需 kickApi,apps/pure_live/lib/app/platforms.dart:237,D01,有工厂,apps/pure_live/lib/app/platforms.dart:315,43,packages/providers/lib/global_channels.dart,开发中,访客目录与直播信息，待集中验证；房间事件、礼物、撤回、下播与重连，弹幕未联网验证
 22,liveme,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:238,D01,未见注册,—,37,packages/providers/lib/liveme.dart,开发中,目录、关键词和链接，场次详情使用 LIVEME_WEB_SUFFIX，未配置时仅使用推荐页已有线路，待集中验证
 23,tiktok,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:239,D01,需 tiktokGuest,apps/pure_live/lib/app/platforms.dart:287,13,packages/providers/lib/web_channels.dart,开发中,账号或房间链接，暂不展示目录，待集中验证
-24,youtube,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:240,D01,有工厂,apps/pure_live/lib/app/platforms.dart:317,81,packages/providers/lib/more_channels.dart,开发中,公开页面 HLS，受限内容不播放，待集中验证
+24,youtube,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:240,D01,有工厂,apps/pure_live/lib/app/platforms.dart:317,81,packages/providers/lib/more_channels.dart,开发中,公开页面 HLS，受限内容不播放，待集中验证；公开直播页、频道表情、会员、礼物、原币留言和撤回，弹幕未联网验证
 25,bigo,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:241,D01,有工厂,apps/pure_live/lib/app/platforms.dart:319,35,packages/providers/lib/bigo.dart,开发中,公开快照、房间状态、访客 HLS，特殊媒体封装待补，待集中验证
 26,pandalive,按源折叠大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:242,D01,有工厂,apps/pure_live/lib/app/platforms.dart:320,41,packages/providers/lib/more_channels.dart,开发中,公开免费场次和 HLS 清单，待集中验证；公开频道订阅、爱心和留言，弹幕未联网验证
 27,fc2live,保持大小写,常规,E03,有工厂,apps/pure_live/lib/app/platforms.dart:243,D01,有工厂,apps/pure_live/lib/app/platforms.dart:322,32,packages/providers/lib/control.dart,开发中,公开频道和控制连接，录制与播放器分开持有，待集中验证；独立公开频道订阅、匿名、过滤与重连，弹幕未联网验证

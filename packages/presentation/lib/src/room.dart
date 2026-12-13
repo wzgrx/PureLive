@@ -1700,9 +1700,10 @@ class _Playing extends State<_RoomScreen> {
     (value) {
       if (chat) input.add((ChatEvent(ChatKind.local,value),null));
     },
-    retract:(id) {
-      if (_pressedEvent?.id == id) _dropPress();
-      _flight.currentState?.retract(id);
+    retract:(removal) {
+      final pressed = _pressedEvent;
+      if (pressed != null && removal.withdraws(pressed)) _dropPress();
+      if (!input.isClosed) input.add((removal,null));
     },
     showEvent:(event) {
       if (!chat || !mounted) return;

@@ -1,6 +1,7 @@
 part of 'astra_providers.dart';
 
 class YouTubeLive extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   YouTubeLive(Transport http):super(http,'youtube','YouTube Live','www.youtube.com');
   static final _video=RegExp(r'^[0-9A-Za-z_-]{11}$');
   @override bool valid(String v)=>_video.hasMatch(v)||RegExp(r'^@[A-Za-z0-9_.-]{1,60}$').hasMatch(v)||
@@ -53,8 +54,7 @@ class YouTubeLive extends _DirectorySite {
     if(valid(text))return [stub(text)];
     return _page('/results',{'search_query':text,'sp':'EgJAAQ=='});
   }
-  @override Future<StreamInfo> detail(Room room)async{
-    final code=room.id.value;
+  Future<(Json,String)> watchPage(String code)async{
     final url=_video.hasMatch(code)?Uri.https(home,'/watch',{'v':code}):
       Uri.https(home,code.startsWith('@')?'/'+code+'/live':'/channel/'+code+'/live');
     final html=await http.read(url,headers:headers,maxBytes:8388608);
@@ -68,6 +68,11 @@ class YouTubeLive extends _DirectorySite {
     final info=_map(data['videoDetails']);
     if(_video.hasMatch(code)&&info['videoId']!=code)throw const Failure(Problem.unavailable,'视频编号不匹配');
     if(info['isLive']!=true)throw const Failure(Problem.offline,'该视频当前未在直播');
+    return (data,html);
+  }
+  @override Future<StreamInfo> detail(Room room)async{
+    final (data,_) = await watchPage(room.id.value);
+    final info=_map(data['videoDetails']);
     final media=_map(data['streamingData']);
     final list=<Line>[];
     add(list,media['hlsManifestUrl'],label:'hls');

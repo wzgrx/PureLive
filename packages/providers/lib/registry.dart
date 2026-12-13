@@ -15,6 +15,9 @@ final class SourceRegistry {
     final ks = Kuaishou(web);
     final dy = Douyin(web);
     final cc = NeteaseCC(web);
+    final fm = MissEvan(web);
+    final nico = Niconico(web,sockets,relay,readDate);
+    final youtube = YouTubeLive(web);
     final chzzk = Chzzk(web);
     final fc = Fc2Live(web,sockets), steam = SteamBroadcast(web);
     final soop = Soop(web), panda = PandaLive(web), kila = Kilakila(web);
@@ -25,11 +28,11 @@ final class SourceRegistry {
       bili, douyu, huya,
       dy, ks, cc,
       twitch, soop, YyLive(web), AcFun(web),
-      picarto, twit, MissEvan(web),
+      picarto, twit, fm,
       Inke(web), kila, red,
-      Niconico(web, sockets, relay, readDate),
+      nico,
       WeiboLive(web), showroom, chzzk,
-      kick, LiveMe(web), TikTokLive(web), YouTubeLive(web),
+      kick, LiveMe(web), TikTokLive(web), youtube,
       Bigo(web), panda, fc,
       steam, JdLive(web), KugouLive(web),
       BaiduLive(web), SixRooms(web), LookLive(web),
@@ -51,6 +54,9 @@ final class SourceRegistry {
       steam.id: SteamMessages(steam),
       fc.id: FcComments(fc),
       cc.id: CcChat(cc,sockets),
+      fm.id: FmMessages(fm,sockets),
+      nico.id: NicoMessages(nico),
+      youtube.id: YouTubeMessages(youtube),
       kila.id: KilaRoomChat(kila,sockets),
       showroom.id: ShowroomChat(showroom,sockets),
       twit.id: TwitChat(twit,sockets),

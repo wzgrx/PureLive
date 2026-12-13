@@ -98,6 +98,7 @@ class _InsightsState extends State<_Insights> {
       const SizedBox(height:10),
       Wrap(spacing:16,runSpacing:10,children:[
         for (final item in {
+          if (identical(row,chat.sessionCount)) ...chat.audience,
           '收到':row.arrived,'进入列表':row.admitted,'屏蔽':row.blocked,
           '普通弹幕':row.byKind[ChatKind.text] ?? 0,'醒目留言':row.byKind[ChatKind.highlight] ?? 0,
           '礼物消息':row.byKind[ChatKind.gift] ?? 0,

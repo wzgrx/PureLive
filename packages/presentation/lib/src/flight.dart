@@ -135,6 +135,11 @@ class _FlightCanvasState extends State<_FlightCanvas>
   }
 
   void _receive(_ChatPaint data) {
+    if (data.$1.kind == ChatKind.deletion) {
+      _model.retract(data.$1);
+      if (!_model.busy) _sync();
+      return;
+    }
     if (!_running || _model.portion <= 0 || _opacity == 0) return;
     final (event,mark) = data;
     final message = _plain ? event.withoutPictures.trim() : event.text;
@@ -190,11 +195,6 @@ class _FlightCanvasState extends State<_FlightCanvas>
     final advance = Duration(microseconds:_budget);
     _budget = 0;
     _model.step(advance);
-    if (!_model.busy) _sync();
-  }
-
-  void retract(String id) {
-    _model.retract(id);
     if (!_model.busy) _sync();
   }
 
@@ -298,9 +298,8 @@ class _FlightModel extends ChangeNotifier {
     return null;
   }
 
-  void retract(String id) {
-    if (id.isEmpty) return;
-    bool withdrawn(_PaintedMessage entry) => entry.event.kind != ChatKind.local && entry.event.id == id;
+  void retract(ChatEvent removal) {
+    bool withdrawn(_PaintedMessage entry) => removal.withdraws(entry.event);
     lanes.removeWhere(withdrawn);
     _fixed.removeWhere((_,item) {
       if (!withdrawn(item.$1)) return false;

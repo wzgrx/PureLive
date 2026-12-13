@@ -1128,5 +1128,30 @@
         "class _OverlayMetricsState"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.chat.conversation",
+      "ui.chat.diagnostics",
+      "ui.chat.super"
+    ],
+    "note": "本场统计区分在线观众、听众和热度，收到撤回时同步清理聊天、醒目留言和画面。本地互动保留。待集中验证。",
+    "links": [
+      [
+        "人数和热度",
+        "packages/presentation/lib/src/insights.dart",
+        "...chat.audience"
+      ],
+      [
+        "会话事件",
+        "packages/application/lib/src/conversation.dart",
+        "case ChatKind.audience:"
+      ],
+      [
+        "付费留言",
+        "packages/providers/lib/youtube_messages.dart",
+        "liveChatPaidMessageRenderer"
+      ]
+    ]
   }
 ]

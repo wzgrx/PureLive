@@ -19,6 +19,7 @@ final class _ControlLease implements MediaLease {
   }
 
   final TextDuplex channel;
+  void Function()? onEnd;
   final _ready = Completer<Json>();
   late final Timer _abandoned;
   Timer? _heartbeat;
@@ -84,6 +85,9 @@ final class _ControlLease implements MediaLease {
   void close() {
     if (_closed) return;
     _closed = true;
+    final callback = onEnd;
+    onEnd = null;
+    callback?.call();
     _abandoned.cancel();
     _heartbeat?.cancel();
     if (!_ready.isCompleted) {

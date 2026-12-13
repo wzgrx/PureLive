@@ -1,6 +1,8 @@
 part of 'astra_providers.dart';
 
 class Niconico extends _DirectorySite {
+  final _seats = <RoomId,List<_NicoSeat>>{};
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   Niconico(Transport web, this.sockets, this.relay, this.readDate)
       : super(web, 'niconico', 'Niconico', 'live.nicovideo.jp');
   final Sockets sockets;
@@ -152,6 +154,13 @@ class Niconico extends _DirectorySite {
     final lease = await _ControlLease.connect(sockets,
         endpoint.replace(queryParameters:{...endpoint.queryParameters,'frontend_id':frontend.toString()}),
         {'Origin':'https://' + home});
+    final comments = _NicoSeat();
+    lease.onEnd = () {
+      final seats = _seats[room.id];
+      seats?.remove(comments);
+      if (seats != null && seats.isEmpty) _seats.remove(room.id);
+      comments.retire();
+    };
     try {
       var cookies = <(String,String,DateTime?)>[];
       final first = await lease.receive((event) {
@@ -160,6 +169,8 @@ class Niconico extends _DirectorySite {
           case 'ping':
             lease.send({'type':'pong'});
             lease.send({'type':'keepSeat'});
+          case 'messageServer':
+            comments.expose(_str(payload['viewUri']));
           case 'seat':
             lease.repeat(_number(payload['keepIntervalSec']), {'type':'keepSeat'});
           case 'error' || 'disconnect':
@@ -190,6 +201,7 @@ class Niconico extends _DirectorySite {
         return {...headers,if (pairs.isNotEmpty) 'Cookie':pairs.join('; ')};
       });
       lease.bind(playlist);
+      (_seats[room.id] ??= []).add(comments);
       return StreamInfo(profile,[Line(playlist.entry,label:'hls',quality:'自动',lease:lease)]);
     } catch (_) {
       lease.close();

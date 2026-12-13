@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:brotli/brotli.dart' show BrotliDecoder;
 import 'dart:async';
 import 'dart:math' show Random;
 import 'package:xml/xml.dart';
@@ -10,6 +11,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqlite3/sqlite3.dart';
 part 'legacy.dart';
+part 'public_streams.dart';
 part 'room_automation.dart';
 part 'dav_remote.dart';
 part 'device_store.dart';
@@ -18,7 +20,7 @@ part 'tv_transfer.dart';
 part 'history_store.dart';
 part 'interactions.dart';
 
-class WebTransport implements Transport, JsonPoster {
+class WebTransport with _PublicStreams implements Transport, JsonPoster {
   @override
   Future<String> postJson(
     Uri uri,
@@ -676,7 +678,7 @@ extension ProgrammeStore on RoomStore {
   }
 }
 
-final class WebSockets implements Sockets, ProtocolSockets {
+final class WebSockets with _GuestMessaging implements Sockets, ProtocolSockets {
   @override
   Future<Duplex> dial(Uri url, {Map<String, String> headers = const {}}) =>
       negotiated(url, protocols: const [],headers:headers);

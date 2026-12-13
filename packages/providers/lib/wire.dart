@@ -136,3 +136,16 @@ Stream<ChatEvent> _byteEvents({
       onPause:() => listener?.pause(),onResume:() => listener?.resume());
   return out.stream;
 }
+
+String _visitorUuid() {
+    final random = Random.secure();
+    final digits = List.generate(16,(_) => random.nextInt(256));
+    digits[6] = 0x40 | (digits[6] & 15);
+    digits[8] = 0x80 | (digits[8] & 63);
+    final key = StringBuffer();
+    for (final (i,n) in digits.indexed) {
+      if (const {4,6,8,10}.contains(i)) key.write('-');
+      key.write(n.toRadixString(16).padLeft(2,'0'));
+    }
+    return key.toString();
+  }

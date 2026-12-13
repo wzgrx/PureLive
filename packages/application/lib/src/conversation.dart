@@ -115,7 +115,7 @@ class ChatSession {
   }
   final ChatFilter? filter;
   final void Function(ChatEvent)? showEvent;
-  final void Function(String)? retract;
+  final void Function(ChatEvent)? retract;
   void _fly(ChatEvent event) {
     final rich = showEvent;
     if (rich == null) { show(event.text); } else { rich(event); }
@@ -124,6 +124,7 @@ class ChatSession {
   final _seen = <(ChatKind,String)>{};
   final _combos = <String,int>{};
   final messages = ListQueue<ChatEvent>();
+  final audience = <String,int>{};
   final highlights = <String, ChatEvent>{};
   final readHighlights = <String>{};
   RoomId? _retained;
@@ -150,6 +151,7 @@ class ChatSession {
     if (_retained != room) {
       _seen.clear();
       _combos.clear();
+      audience.clear();
       filter?.counts.clear();
       messages.removeWhere((e) => e.kind != ChatKind.local);
       highlights.clear();
@@ -210,22 +212,27 @@ class ChatSession {
               if (token != _generation || _closed) return;
               lastEvent = DateTime.now();
               switch (e.kind) {
+                case ChatKind.audience:
+                  if (e.amount >= 0 && e.text.isNotEmpty && audience[e.text] != e.amount) {
+                    audience[e.text] = e.amount;
+                    _drain ??= Timer(const Duration(milliseconds:85),_flush);
+                  }
+                  return;
                 case ChatKind.connected:
                   state = ChatStatus.active;
                   reason = null;
                   refresh();
                   return;
                 case ChatKind.deletion:
-                  if (e.id.isEmpty) return;
-                  retract?.call(e.id);
-                  highlights.remove(e.id);
-                  readHighlights.remove(e.id);
-                  messages.removeWhere(
-                    (v) => v.id == e.id,
-                  );
-                  _buffer.removeWhere(
-                    (v) => v.id == e.id,
-                  );
+                  if (e.id.isEmpty && e.senderId.isEmpty && !e.clearRoom) return;
+                  retract?.call(e);
+                  highlights.removeWhere((key,item) {
+                    if (!e.withdraws(item)) return false;
+                    readHighlights.remove(key);
+                    return true;
+                  });
+                  messages.removeWhere(e.withdraws);
+                  _buffer.removeWhere(e.withdraws);
                   refresh();
                   return;
                 case ChatKind.highlight:

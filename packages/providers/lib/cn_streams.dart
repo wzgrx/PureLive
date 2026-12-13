@@ -327,6 +327,7 @@ class NeteaseCC extends _DirectorySite implements VariantSource {
 }
 
 class MissEvan extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   MissEvan(Transport http)
     : super(http, 'missevan', '猫耳 FM', 'fm.missevan.com');
   @override
@@ -358,15 +359,19 @@ class MissEvan extends _DirectorySite {
     ];
   }
 
-  @override
-  Future<StreamInfo> detail(Room room) async {
-    final response = await data(home, '/api/v2/live/' + room.id.value);
+  Future<Json> liveInfo(String code) async {
+    final response = await data(home, '/api/v2/live/' + code);
     final info = _map(response['info']), row = _map(info['room']);
-    if (_str(row['room_id']) != room.id.value)
+    if (_str(row['room_id']) != code)
       throw const Failure(Problem.unavailable, '未找到该声音直播间');
     if (_str(_map(row['status'])['open']) == '0')
       throw const Failure(Problem.offline, '主播未开播');
-    final channels = _map(row['channel']);
+    return info;
+  }
+  @override
+  Future<StreamInfo> detail(Room room) async {
+    final info = await liveInfo(room.id.value);
+    final row = _map(info['room']),channels = _map(row['channel']);
     final lines = <Line>[];
     for (final ext in ['hls', 'flv'])
       add(

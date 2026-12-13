@@ -108,19 +108,6 @@ class CcChat implements LiveChat {
   final NeteaseCC site;
   final Sockets sockets;
 
-  static String _visitor() {
-    final random = Random.secure();
-    final digits = List.generate(16,(_) => random.nextInt(256));
-    digits[6] = 0x40 | (digits[6] & 15);
-    digits[8] = 0x80 | (digits[8] & 63);
-    final key = StringBuffer();
-    for (final (i,n) in digits.indexed) {
-      if (const {4,6,8,10}.contains(i)) key.write('-');
-      key.write(n.toRadixString(16).padLeft(2,'0'));
-    }
-    return key.toString();
-  }
-
   static ChatEvent? _present(Map row,int host) {
     if (host <= 0 || _number(row['toid']) != host || {true,1,'1'}.contains(row['hide_chat_msg'])) return null;
     final sku = _str(row['saleid']),uid = _str(row['fromid']);
@@ -147,7 +134,7 @@ class CcChat implements LiveChat {
 
   @override
   Stream<ChatEvent> listen(RoomId id) {
-    final trace = _visitor();
+    final trace = _visitorUuid();
     final account = '$trace@web.cc.163.com';
     final agent = site.headers['User-Agent']!;
     late int anchor,channel,room,category;
@@ -207,7 +194,10 @@ class CcChat implements LiveChat {
             'client_type':4000,'hall_version':1,'motive':'','recom_token':''}));
         } else if (svc == 512 && cmd == 1) {
           if (packet['result'] != 0) throw const Failure(Problem.unavailable,'CC 频道暂时不可用');
-          if (packet['roomId'] == room && packet['cid'] == channel && !joined) {
+          if (packet['roomId'] != room || packet['cid'] != channel) return;
+          final viewers = int.tryParse(_str(packet['usercount']));
+          if (viewers != null && viewers >= 0) yield ChatEvent(ChatKind.audience,'在线观众',amount:viewers);
+          if (!joined) {
             joined = true;
             yield const ChatEvent(ChatKind.connected,'已连接');
           }
