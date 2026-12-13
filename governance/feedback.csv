@@ -245,7 +245,7 @@
 245,https://github.com/wzgrx/PureLive/issues/245,closed,[需求] 虎牙直播画质菜单增加独立的「真原画」选项,编码与线路,2,0,0,0,2026-12-02T19:18:32Z,仅对响应中明确包含的对应原流开放手动真原画。需额外分配独立 URL 的房间尚不覆盖，未验收
 246,https://github.com/wzgrx/PureLive/issues/246,closed,[问题] 带符号的直播间链接解析失败,分享与搜索,2,1,0,0,2026-11-26T14:50:44Z,扩大 URI 与分享标点处理范围，各站输入样式待验
 247,https://github.com/wzgrx/PureLive/issues/247,closed,[需求] 仅导入关注列表的功能里面，导入后希望和原关注合并，而不是替换。,备份与同步,1,0,0,0,2026-11-30T20:26:13Z,预览中明确区分合并与替换，替换二次确认并保护本地及 IPTV，云端与本地共用，待集中验收
-248,https://github.com/wzgrx/PureLive/issues/248,closed,[需求] 请考虑，新增“抖音精选”等关联直播平台的热门分类视频页,热门与分区,7,1,0,0,2026-12-11T00:48:59Z,待对照
+248,https://github.com/wzgrx/PureLive/issues/248,closed,[需求] 请考虑，新增“抖音精选”等关联直播平台的热门分类视频页,热门与分区,7,1,0,0,2026-12-11T00:48:59Z,VideoList、ArchiveShelf、_PopularVideos 单独接入普通视频。已加载筛选、原序、作者、日期和时长稳定排序，翻页追加与换一批分开。页面分类、焦点与限流待验
 249,https://github.com/wzgrx/PureLive/issues/249,closed,[BUG]最近虎牙的直播间频繁断流重连,播放与小窗,0,0,0,0,2026-11-25T11:14:36Z,虎牙同档重获一次新地址并跳过已失败 URI，仍未复现原设备长期重连
 250,https://github.com/wzgrx/PureLive/pull/250,合入,[Y01.47][Z01.4] Release 5.7.0 with current toolchains and native kernels,综合改动,0,0,0,0,2026-11-26T08:36:26Z,待对照
 251,https://github.com/wzgrx/PureLive/pull/251,合入,[Y01.47] Sync verified 5.7.0 feeds and release evidence,版本发布与文档,0,0,0,0,2026-11-26T08:36:21Z,历史资料
@@ -309,7 +309,7 @@
 309,https://github.com/wzgrx/PureLive/issues/309,closed,[需求],关注与资料,5,2,0,0,2026-12-11T02:52:58Z,接入本机观看次数和最近时间，清空历史会同步清理，更多筛选待做
 310,https://github.com/wzgrx/PureLive/issues/310,closed,[问题] 能移除这些域名吗,架构和外部能力,2,0,0,0,2026-12-09T19:16:58Z,更新检查走 raw.githubusercontent.com 两份数据，安装包限定官方 GitHub 发布主机，没有预置转发站并发探测。待网络验收
 311,https://github.com/wzgrx/PureLive/issues/311,closed,[需求]希望在回放直播里面增加手势滑动快进以及预览缩略图,回放与视频,1,0,0,0,2026-12-09T19:16:52Z,回放支持左右滑动、鼠标悬停和进度预览。仅 B 站提供时间索引时显示实际图像，其余来源为时间提示
-312,https://github.com/wzgrx/PureLive/issues/312,closed,[需求] 关于新增“热门分类视频页”、“热门直播平台”的多项建议,热门与分区,1,0,0,0,2026-12-09T19:16:46Z,待对照
+312,https://github.com/wzgrx/PureLive/issues/312,closed,[需求] 关于新增“热门分类视频页”、“热门直播平台”的多项建议,热门与分区,1,0,0,0,2026-12-09T19:16:46Z,video_sources.dart、portal.dart 及 public_videos.js 接入 YouTube 含 Shorts、TikTok、Kwai、Instagram 的公开目录。部分站仅能按已展示标签筛选，动态播放与 Linux 网页覆盖待验。按原帖暂略视频号
 313,https://github.com/wzgrx/PureLive/issues/313,closed,[问题] 多画面-沉浸模式底部控制栏不会消失一直存在，影响观看。,多画面,2,0,0,0,2026-12-09T19:16:40Z,沉浸模式结束操作后 3 秒隐藏，普通全屏四角控件默认常显，可选 5 秒，按住、悬停、弹窗暂停计时；本轮变更待复验
 314,https://github.com/wzgrx/PureLive/issues/314,closed,用户体验评价,维护记录,0,0,0,0,2026-12-04T15:51:44Z,历史资料
 315,https://github.com/wzgrx/PureLive/issues/315,closed,[问题] 在直播房间页，非全屏状态，窗口非聚焦飞行弹幕窗口时，飞行弹幕有时会卡顿; 桌面小窗口非聚焦时有时飞行弹幕也会卡顿,弹幕表现,2,0,0,0,2026-12-09T19:16:33Z,区分可见失焦和隐藏，保留窗口时钟并在恢复时重置间隔；桌面和小窗待验

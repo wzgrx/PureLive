@@ -1,7 +1,16 @@
 part of 'astra_providers.dart';
 
-class ReplayArchive implements Source, ReplayDirectory {
-  ReplayArchive(this.http);
+class ReplayArchive implements Source, ReplayDirectory, VideoDirectory {
+  ReplayArchive(this.http,{this.publicVideos});
+  final GuestVideos? publicVideos;
+  final _snapshots = <String,_VideoSections>{};
+  final _videoRequests = <String,int>{};
+  @override
+  Future<VideoBatch> videos(String site,String section,{String? cursor,bool refresh=false}) {
+    if (refresh) _snapshots.remove(site);
+    if (videoSites.containsKey(site)) _videoRequests[site] = (_videoRequests[site]??0)+1;
+    return _catalog(site,section,cursor).timeout(const Duration(seconds:32));
+  }
   final Transport http;
   @override
   String get id => 'replay';
@@ -490,6 +499,9 @@ class ReplayArchive implements Source, ReplayDirectory {
   @override
   Future<StreamInfo> resolve(Room room) async {
     final parts = room.id.value.split(':');
+    if (parts.length==2 && const {'tiktok','instagram','xiaohongshu','douyin','kuaishou','kwai','youtube'}.contains(parts.first)) {
+      return _watchVideo(room,parts.first,parts.last);
+    }
     final match = RegExp(r'^([A-Za-z0-9]+)(?:~p([1-9]\d{0,4}))?(?:~s([1-9]\d{0,3}))?$').firstMatch(parts.last);
     if (parts.length == 2 && parts.first == 'soop') return _soopRecording(room,parts.last);
     if (parts.length != 2 || match == null || !_valid(parts.first,match[1]!) ||

@@ -174,6 +174,11 @@ Future<void> main(List<String> args) async {
     await fonts.restore();
     final services = Services(
       operatingSystem:Platform.operatingSystem,
+      visitVideos:(site) async {
+        final page = publicVideoPage(site,'');
+        if (page == null) return false;
+        return launchUrl(page,mode:LaunchMode.externalApplication);
+      },
       visitRoom:(id) async {
         final page = id.publicPage;
         if (page == null) return false;

@@ -2,6 +2,7 @@ library;
 import 'dart:typed_data';
 import 'dart:convert';
 part 'src/preferences.dart';
+part 'src/videos.dart';
 part 'src/playback_output.dart';
 part 'src/network_options.dart';
 part 'src/diagnostics.dart';
@@ -49,6 +50,10 @@ final class RoomId {
 /// Never pass a user-entered media URL, request headers or session state.
 extension GuestRoomPage on RoomId {
   Uri? get publicPage {
+    if (source == 'replay') {
+      final pair = value.split(':');
+      if (pair.length == 2 && pair[1].isNotEmpty) return publicVideoPage(pair[0],pair[1].split('~p').first);
+    }
     if (source == 'tiktok' && RegExp(r'^[a-zA-Z0-9_][a-zA-Z0-9._]{0,23}$').hasMatch(value) &&
         !value.endsWith('.')) return Uri.https('www.tiktok.com','/@'+value+'/live');
     if (source == 'youtube') {

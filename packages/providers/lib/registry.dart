@@ -36,7 +36,7 @@ final class SourceRegistry {
     final kick = Kick(web),picarto = Picarto(web),showroom = Showroom(web),twit = TwitCasting(web);
     final red = Xiaohongshu(forSite?.call('xiaohongshu') ?? web, visitor:visitors);
     all = List<Source>.unmodifiable([
-      ReplayArchive(web),
+      ReplayArchive(web,publicVideos:visitors is GuestVideos ? visitors as GuestVideos : null),
       bili, douyu, huya,
       dy, ks, cc,
       twitch, soop, yy, ac,

@@ -10,7 +10,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart' as web;
 
 /// Anonymous public pages have no access to the application's account store.
 /// No JS handlers or general native scripting methods are exposed to pages.
-class PublicRedPages implements PublicLivePages, LiveTextPages, TikTokDirectory {
+class PublicRedPages implements PublicLivePages, LiveTextPages, TikTokDirectory, GuestVideos {
   static const _port = MethodChannel('astra/public-visitor');
   static int _sequence = 0;
   static const _agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/139.0.0.0 Safari/537.36';
@@ -90,11 +90,22 @@ class PublicRedPages implements PublicLivePages, LiveTextPages, TikTokDirectory 
     return _page({'site':'tiktok','category':category}).first;
   }
 
+  @override
+  Future<Json> videoPage(String site,String identity) {
+    if (Platform.isLinux) throw const Failure(Problem.unsupported,'此目录需要独立访客网页，可在官网查看');
+    if (!const {'douyu','douyin','tiktok','xiaohongshu','kuaishou','instagram'}.contains(site) ||
+        publicVideoPage(site,identity) == null) {
+      throw const Failure(Problem.malformed,'视频页面无效');
+    }
+    return _page({'site':'videos','videoSite':site,'identity':identity}).first;
+  }
+
   Stream<Json> _page(Json task) {
     final id = (++_sequence).toString();
     final room = task['room'] as String?;
     final site = task['site'] ?? 'xiaohongshu';
     final target = switch (site) {
+      'videos' => publicVideoPage(task['videoSite'] as String,task['identity'] as String)!,
       'tiktok' when room == null => Uri.https('www.tiktok.com',task['category'] == '' ?
           '/live' : '/live/category/' + (task['category'] as String).replaceFirst('.','/')),
       'tiktok' => Uri.https('www.tiktok.com','/@$room/live'),
@@ -156,15 +167,18 @@ class PublicRedPages implements PublicLivePages, LiveTextPages, TikTokDirectory 
           if (result.length > 2097152) throw const FormatException('数据量过大');
           final message = jsonDecode(result);
           if (message is! Json) throw const FormatException('页面消息无效');
-          if (site == 'tiktok' && room == null) {
-            if (message['site'] != site || message['category'] != task['category']) {
-              throw const Failure(Problem.unavailable,'TikTok 目录已变化，请刷新');
+          if (site == 'videos' || site == 'tiktok' && room == null) {
+            if (site == 'videos' ?
+                message['site'] != task['videoSite'] || message['identity'] != task['identity'] :
+                message['site'] != site || message['category'] != task['category']) {
+              throw const Failure(Problem.unavailable,'网页内容已变化，请刷新');
             }
             switch (message['kind']) {
-              case 'region': throw const Failure(Problem.unavailable,'TikTok 在当前地区未开放该目录');
-              case 'throttled': throw const Failure(Problem.throttled,'TikTok 请求频繁，请稍后再试');
-              case 'login': throw const Failure(Problem.login,'TikTok 要求登录后查看');
-              case 'verify': throw const Failure(Problem.unavailable,'TikTok 要求网页验证，请在官网查看');
+              case 'region': throw const Failure(Problem.unavailable,'平台在当前地区未提供此内容');
+              case 'throttled': throw const Failure(Problem.throttled,'请求频繁，请稍后再试');
+              case 'login': throw const Failure(Problem.login,'平台要求登录后查看');
+              case 'verify': throw const Failure(Problem.unavailable,'平台要求网页验证，请在官网查看');
+              case 'unavailable': throw const Failure(Problem.unavailable,'当前网页没有可用的公开内容');
             }
           }
           if (message['kind'] == 'unavailable') throw const Failure(Problem.unavailable,'直播访客页面尚未就绪');
@@ -188,7 +202,8 @@ class PublicRedPages implements PublicLivePages, LiveTextPages, TikTokDirectory 
         if (Platform.isAndroid) {
           await _port.invokeMethod<void>('start',command);
         } else {
-          final source = await rootBundle.loadString(site == 'xiaohongshu' ? 'assets/guest/xhs.js' :
+          final source = await rootBundle.loadString(site == 'videos' ? 'assets/guest/public_videos.js' :
+              site == 'xiaohongshu' ? 'assets/guest/xhs.js' :
               site == 'tiktok' && room == null ? 'assets/guest/tiktok_live.js' : 'assets/guest/room_text.js');
           if (stopped) return;
           view = web.HeadlessInAppWebView(

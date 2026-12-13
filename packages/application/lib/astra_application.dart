@@ -24,6 +24,7 @@ export 'src/automatic.dart';
 export 'src/room_book.dart';
 export 'src/agenda.dart';
 export 'src/interaction.dart';
+export 'src/video_list.dart';
 
 enum DataPath { other,mobile,offline }
 

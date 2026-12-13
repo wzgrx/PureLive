@@ -33,6 +33,10 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
     private val opening = mutableMapOf<String, String>()
     private var disposed = false
     private val origin = "https://www.xiaohongshu.com"
+    private val videoScript by lazy {
+        val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/guest/public_videos.js")
+        activity.assets.open(key).bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
     private val liveDirectory by lazy {
         val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/guest/tiktok_live.js")
         activity.assets.open(key).bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -60,13 +64,40 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
         }
     }
 
+    private fun videoPage(site: String, key: String): String? {
+        val directory = key.isEmpty()
+        val slug = key.matches(Regex("[a-zA-Z0-9_-]{1,96}"))
+        return when (site) {
+            "douyu" -> if (directory) "https://v.douyu.com/" else null
+            "douyin" -> if (directory) "https://www.douyin.com/jingxuan"
+                else if (key.matches(Regex("[1-9][0-9]{0,22}"))) "https://www.douyin.com/video/$key" else null
+            "kuaishou" -> if (directory) "https://www.kuaishou.com/brilliant"
+                else if (slug) "https://www.kuaishou.com/short-video/$key" else null
+            "xiaohongshu" -> if (directory) "https://www.xiaohongshu.com/explore"
+                else if (key.matches(Regex("[a-fA-F0-9]{24}"))) "https://www.xiaohongshu.com/explore/$key" else null
+            "instagram" -> if (directory) "https://www.instagram.com/explore/"
+                else if (slug) "https://www.instagram.com/reel/$key/" else null
+            "tiktok" -> if (directory) "https://www.tiktok.com/explore" else {
+                val match = Regex("([a-zA-Z0-9_][a-zA-Z0-9._]{0,23})~([1-9][0-9]{0,21})").matchEntire(key)
+                    ?: return null
+                val user = match.groupValues[1]
+                if (user.endsWith(".")) null else "https://www.tiktok.com/@$user/video/" + match.groupValues[2]
+            }
+            else -> null
+        }
+    }
+
     private fun start(id: String, call: MethodCall, reply: MethodChannel.Result) {
         val room = call.argument<String>("room")
         val category = call.argument<String>("category")
         val cursor = call.argument<String>("cursor").orEmpty()
         val site = call.argument<String>("site") ?: "xiaohongshu"
+        val videoSite = call.argument<String>("videoSite").orEmpty()
+        val identity = call.argument<String>("identity").orEmpty()
+        val video = if (site == "videos") videoPage(videoSite,identity) else null
         val catalog = site == "tiktok" && room == null
         val valid = when (site) {
+            "videos" -> room == null && category == null && video != null
             "xiaohongshu" -> room == null || room.matches(Regex("[1-9][0-9]{0,19}"))
             "tiktok" -> if (room == null) category != null && (category.isEmpty() ||
                 category.matches(Regex("(gaming|lifestyle)([.][a-zA-Z0-9_-]{1,70})?")))
@@ -89,7 +120,9 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
                 return
             }
             val data = JSONObject().put("room",room).put("category",category).put("cursor",cursor)
+            if (video != null) data.put("videoSite",videoSite).put("identity",identity)
             val page = when (site) {
+                "videos" -> requireNotNull(video)
                 "tiktok" -> when {
                     room != null -> "https://www.tiktok.com/@$room/live"
                     category.isNullOrEmpty() -> "https://www.tiktok.com/live"
@@ -98,7 +131,12 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
                 "jdlive" -> "https://lives.jd.com/#/$room"
                 else -> if (room == null) "$origin/livelist" else "$origin/livestream/$room"
             }
-            val source = if (catalog) liveDirectory else if (site == "xiaohongshu") script else publicText
+            val source = when {
+                video != null -> videoScript
+                catalog -> liveDirectory
+                site == "xiaohongshu" -> script
+                else -> publicText
+            }
             val observer = source.replace("__VISITOR_TASK__", data.put("site",site).toString())
             busy.add(slot)
             opening[id] = slot

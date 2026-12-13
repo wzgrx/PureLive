@@ -32,6 +32,7 @@ part 'src/wall_switch.dart';
 part 'src/record.dart';
 part 'src/timeline.dart';
 part 'src/archives.dart';
+part 'src/popular_videos.dart';
 part 'src/room_details.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
@@ -70,6 +71,7 @@ class Services {
     this.desktop,
     this.operatingSystem='',
     this.visitRoom,
+    this.visitVideos,
     this.wallLimit=4,
     this.alerts,
     this.screen,
@@ -119,6 +121,7 @@ class Services {
   final DesktopHost? desktop;
   final String operatingSystem;
   final Future<bool> Function(RoomId)? visitRoom;
+  final Future<bool> Function(String)? visitVideos;
   final int wallLimit;
   final LiveAlerts? alerts;
   final ScreenControls? screen;
@@ -240,7 +243,7 @@ class _ClientState extends State<PureClient> {
   final _tvFollow = GlobalKey<FollowingViewState>();
   final _tvHistory=GlobalKey<_WatchHistoryState>();
   final _shelfFocus=FocusNode(debugLabel:'电视卡片区');
-  final _tvRail = List.generate(11,(i) => FocusNode(debugLabel:'侧栏 $i'));
+  final _tvRail = List.generate(12,(i) => FocusNode(debugLabel:'侧栏 $i'));
   final _tvBody = FocusScopeNode(debugLabel:'电视内容');
   bool _inContent = false;
   void _toMenu() {
@@ -292,7 +295,7 @@ class _ClientState extends State<PureClient> {
                 (Icons.grid_view,'分区'),(Icons.album_outlined,'录制中心'),(Icons.search,'搜索'),
                 (Icons.history,'历史'),(Icons.settings,'设置'),(Icons.view_quilt_outlined,'多画面'),
                 (Icons.video_library_outlined,'直播回放'),(Icons.live_tv,'网络电视'),
-                (Icons.link,'链接播放'),
+                (Icons.link,'链接播放'),(Icons.movie_outlined,'热门视频'),
               ].indexed)
                 _TvRow(e.$2.$2,() => _intoPage(e.$1),icon:e.$2.$1,compact:compact,
                   focus:_tvRail[e.$1],autofocus:e.$1 == tab,selected:e.$1 == tab),
@@ -590,6 +593,10 @@ class _ClientState extends State<PureClient> {
       );
       return;
     }
+    if (i == 11) {
+      _popularVideos();
+      return;
+    }
     if (i == 10) {
       final ctx=navigator.currentState?.overlay?.context;
       if (ctx!=null) unawaited(_tvLink(ctx));
@@ -617,6 +624,11 @@ class _ClientState extends State<PureClient> {
     if(room!=null && mounted && !pushing && navigator.currentState?.canPop()==false) {
       await open(room);
     }
+  }
+
+  void _popularVideos() {
+    navigator.currentState!.push(MaterialPageRoute<void>(
+        builder:(_)=>_PopularVideos(s,open)));
   }
 
   Future<void> archives() async {
@@ -670,6 +682,7 @@ class _ClientState extends State<PureClient> {
           ),
           for (final row in [
             (Icons.search, '搜索或粘贴链接', 4),
+            (Icons.movie_outlined, '热门视频', 11),
             (Icons.video_library_outlined, '直播回放', 8),
             (Icons.history, '观看历史', 5),
             (Icons.settings_outlined, '设置', 6),
@@ -1120,7 +1133,8 @@ class _ClientState extends State<PureClient> {
   Widget body(BuildContext ctx, ValueChanged<bool> bulk) {
     switch (tab) {
       case 1:
-        return bar(ctx, '热门', _Browser(s, open,key:ValueKey(store.preference('defaultSource'))));
+        return bar(ctx, '热门', _Browser(s, open,key:ValueKey(store.preference('defaultSource'))),
+            actions:[IconButton(tooltip:'热门视频',onPressed:_popularVideos,icon:const Icon(Icons.movie_outlined))]);
       case 2:
         return bar(ctx, '分区', _Categories(s, open, key:_areas));
       case 3:

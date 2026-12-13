@@ -41,6 +41,7 @@ flutter:
     - assets/guest/xhs.js
     - assets/guest/room_text.js
     - assets/guest/tiktok_live.js
+    - assets/guest/public_videos.js
     - assets/remote.html
     - assets/icons/remix-LICENSE.txt
     - macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_64.png

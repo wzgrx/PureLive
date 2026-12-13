@@ -2867,5 +2867,43 @@
         "Future<void> _visitRoom()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.VideoCatalog"
+    ],
+    "note": "普通视频入口在热门标题、菜单与电视侧栏。平台、分类、筛选、排序和翻页接入 Studio ArchiveShelf，复用播放时间轴，网页入口与只读目录独立。十站页面、实际播放、续播和遥控器待验。",
+    "links": [
+      [
+        "目录界面",
+        "packages/presentation/lib/src/popular_videos.dart",
+        "class _PopularVideosState"
+      ],
+      [
+        "筛选排序",
+        "packages/application/lib/src/video_list.dart",
+        "final class VideoList {"
+      ],
+      [
+        "平台调度",
+        "packages/providers/lib/catalog_api.dart",
+        "Future<VideoBatch> _catalog("
+      ],
+      [
+        "公开选片",
+        "packages/providers/lib/video_sources.dart",
+        "Future<StreamInfo> _watchVideo("
+      ],
+      [
+        "网页读取",
+        "packages/providers/lib/html_video.dart",
+        "Future<Json> _publicVideo("
+      ],
+      [
+        "电视入口",
+        "packages/presentation/lib/astra_presentation.dart",
+        "void _popularVideos()"
+      ]
+    ]
   }
 ]

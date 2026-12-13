@@ -86,6 +86,11 @@ class ArchiveShelf extends StatefulWidget {
     required this.onCreator,
     this.onNext,
     this.cursor,
+    this.catalogTools,
+    this.artwork,
+    this.orderLabel,
+    this.errorText,
+    this.onClear,
     this.phase = ArchivePhase.main,
     this.today,
   });
@@ -98,6 +103,10 @@ class ArchiveShelf extends StatefulWidget {
   final ValueChanged<String> onSource, onCreator;
   final Future<void> Function(String cursor)? onNext;
   final String? cursor;
+  final Widget? catalogTools;
+  final Widget Function(ArchiveItem)? artwork;
+  final String? orderLabel,errorText;
+  final VoidCallback? onClear;
   final DateTime? today;
   @override
   State<ArchiveShelf> createState() => _ArchiveShelfState();
@@ -192,6 +201,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
   }
 
   List<ArchiveItem> get filtered {
+    if (widget.catalogTools != null) return widget.items;
     final q = query.text.trim().toLowerCase(),
         now = widget.today ?? DateTime.now();
     final today = DateTime.utc(now.year, now.month, now.day);
@@ -395,17 +405,30 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
     );
   }
 
+  String? _focusedItem;
   Widget card(BuildContext c, ArchiveItem item) {
-    final progress = item.watched > Duration.zero && !catalog;
+    final progress = item.watched > Duration.zero && (!catalog || widget.catalogTools != null);
     return InkWell(
+      key:ValueKey(item.id),
       onTap: () => widget.onOpen(item),
-      child: Column(
+      onFocusChange:(active) {
+        if (!mounted || !active && _focusedItem != item.id) return;
+        setState(()=>_focusedItem=active ? item.id : null);
+      },
+      child: DecoratedBox(
+        position:DecorationPosition.foreground,
+        decoration:BoxDecoration(
+          borderRadius:BorderRadius.circular(10),
+          border:_focusedItem==item.id ? Border.all(color:Theme.of(c).colorScheme.primary,width:3) : null,
+        ),
+        child:Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Stack(
             children: [
-              _art(item),
-              Positioned(
+              widget.artwork?.call(item) ?? _art(item),
+              if (item.duration > Duration.zero)
+                Positioned(
                 right: 5,
                 bottom: 5,
                 child: DecoratedBox(
@@ -453,7 +476,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
             color: Theme.of(c).colorScheme.onSurfaceVariant,
           ),
         ],
-      ),
+      )),
     );
   }
 
@@ -470,7 +493,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
         bad = widget.phase == ArchivePhase.error;
     final no = items.isEmpty || widget.phase == ArchivePhase.empty;
     final w = MediaQuery.sizeOf(c).width;
-    final cols = w < 560
+    final cols = w < 290 ? 1 : w < 560
         ? 2
         : w < 885
         ? 3
@@ -507,7 +530,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
               slivers: [
                 SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
-                  sliver: SliverToBoxAdapter(child: controls(c, w)),
+                  sliver: SliverToBoxAdapter(child: widget.catalogTools ?? controls(c, w)),
                 ),
                 if (!loading && (no || bad))
                   SliverToBoxAdapter(
@@ -533,7 +556,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
                           ),
                           Text(
                             bad
-                                ? '检查网络后重试，保留当前筛选。'
+                                ? widget.errorText ?? '检查网络后重试，保留当前筛选。'
                                 : catalog
                                 ? '换个分类或清空关键词。'
                                 : '试试全部日期或更短的关键词。',
@@ -541,12 +564,21 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
                           ),
                           FilledButton.tonal(
                             onPressed: () {
+                              if (!bad && widget.onClear != null) {
+                                widget.onClear!();
+                                return;
+                              }
                               if (!bad) setState(reset);
                               if (bad || widget.phase == ArchivePhase.empty)
                                 widget.onRefresh();
                             },
                             child: Text(bad ? '重试' : '清空筛选'),
                           ),
+                          if (!bad && widget.cursor!=null && widget.onNext!=null)
+                            TextButton(onPressed:busy?null:() {
+                              failed=false;
+                              loadMore();
+                            },child:Text(failed?'重试加载更多':'在下一批中继续筛选')),
                         ],
                       ),
                     ),
@@ -568,12 +600,12 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
                             ),
                           ),
                           if (!loading)
-                            _text(
+                            Flexible(child:_text(
                               catalog
-                                  ? (reverse ? '倒序' : '默认排序')
+                                  ? widget.orderLabel ?? (reverse ? '倒序' : '默认排序')
                                   : (reverse ? '最早在前' : '最近在前'),
                               size: 12,
-                            ),
+                            )),
                         ],
                       ),
                     ),
@@ -588,7 +620,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount: cols,
-                                mainAxisExtent: width * 9 / 16 + extra * 3 + 9,
+                                mainAxisExtent: width * 9 / 16 + extra * 3.4 + 11,
                                 crossAxisSpacing: 10,
                                 mainAxisSpacing: 10,
                               ),
@@ -633,7 +665,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
                                   failed = false;
                                   loadMore();
                                 },
-                                child: const Text('重试加载更多'),
+                                child: Text(widget.errorText == null ? '重试加载更多' : widget.errorText!+' · 重试'),
                               )
                             : widget.onNext != null &&
                                   widget.cursor != null &&
