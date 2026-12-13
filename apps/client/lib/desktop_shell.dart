@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ffi' as ffi;
+import 'projection.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
@@ -38,19 +38,18 @@ final class DesktopShell implements DesktopHost {
   @override
   bool miniature=false;
 
+  ProjectionBridge? _link;
+  @override
+  DisplayLink createDisplayLink() {
+    unawaited(_link?.disconnect());
+    return _link = ProjectionBridge(_window);
+  }
+
   static Future<DesktopShell?> attach(Library store,Recorder recorder) async {
     if (!(Platform.isWindows || Platform.isMacOS || Platform.isLinux)) return null;
     DesktopShell? shell;
     try {
-      native.Window? target;
-      if (Platform.isWindows) {
-        final hwnd=await _channel.invokeMethod<int>('host');
-        if (hwnd!=null && hwnd!=0) {
-          target=native.Window.createWithNativeWindow(ffi.Pointer<ffi.Void>.fromAddress(hwnd));
-        }
-      } else {
-        target=native.WindowManager.instance.getCurrent();
-      }
+      final target=await currentHostWindow();
       if (target==null) return null;
       final live=DesktopShell._(target,store,recorder);
       shell=live;
@@ -321,6 +320,7 @@ final class DesktopShell implements DesktopHost {
       }
     }
     try {
+      await _link?.disconnect();
       if (Platform.isWindows) {
         await _channel.invokeMethod<void>('finish');
       } else {

@@ -648,7 +648,17 @@ abstract interface class ArchivePort {
 enum WindowMode { normal, floating, dismissed, fullscreen, minimized, restored }
 enum CloseChoice { cancel, minimize, exit }
 
+typedef OutputScreen = ({String id,String label,bool current});
+
+abstract interface class DisplayLink {
+  List<OutputScreen> screens();
+  Future<void> connect(String target,void Function(String? reason) ended);
+  void select(Line? line,{required bool paused,required bool crop});
+  Future<void> disconnect();
+}
+
 abstract interface class DesktopHost {
+  DisplayLink createDisplayLink();
   bool get systemFull;
   bool get miniature;
   bool get traySupported;

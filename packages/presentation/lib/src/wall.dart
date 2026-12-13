@@ -40,6 +40,86 @@ class _WallState extends State<_Wall> {
     }
   }
 
+  DisplayLink? _link;
+  bool _projecting=false, _changingOutput=false;
+  int _connection=0;
+
+  void _sendSelection() {
+    if (!_projecting) return;
+    final id = selected;
+    final session = id == null ? null : mixer[id];
+    final lines = session?.info?.lines;
+    final index = session?.selected ?? -1;
+    final playable = session?.stage == Stage.playing || session?.stage == Stage.paused;
+    final line = playable && lines != null && index >= 0 && index < lines.length ? lines[index] : null;
+    _link?.select(line,paused:session?.stage == Stage.paused,crop:_crop[id] ?? fill);
+  }
+
+  Future<void> _project({bool choose=false}) async {
+    final link = _link;
+    if (_changingOutput || link == null) return;
+    _changingOutput = true;
+    try {
+      if (_projecting && !choose) {
+        _connection++;
+        setState(() => _projecting = false);
+        await link.disconnect();
+        return;
+      }
+      final options = link.screens();
+      final remembered = store.preference('multiviewProjectionDisplay');
+      final previous = options.where((d)=>d.id==remembered && !d.current).firstOrNull;
+      if (options.where((d)=>!d.current).isEmpty) {
+        notice(context,'请连接另一台扩展显示器后重试');
+        return;
+      }
+      String? key = previous?.id;
+      if (choose || key == null) {
+        key = await showDialog<String>(context:context,builder:(ctx) => SimpleDialog(
+          title:const Text('将选中画面联动到'),
+          children:[
+            for (final screen in options)
+              ListTile(
+                enabled:!screen.current,
+                selected:screen.id == remembered,
+                title:Text(screen.label),
+                subtitle:Text(screen.current?'当前窗口所在屏幕':
+                    screen.id==remembered?'上次使用的屏幕':'播放选中画面，声音保留在本窗口'),
+                leading:Icon(screen.current?Icons.desktop_windows:Icons.connected_tv),
+                onTap:screen.current?null:() => Navigator.pop(ctx,screen.id),
+              ),
+            if (previous==null && remembered!=null && remembered!='unset')
+              const Padding(padding:EdgeInsets.all(16),child:Text('上次的显示器已断开或正在使用，请重新选择。')),
+            SimpleDialogOption(onPressed:() => Navigator.pop(ctx),child:const Text('取消')),
+          ],
+        ));
+        if (!mounted || key == null) return;
+      }
+      final ticket = ++_connection;
+      if (_projecting) {
+        setState(() => _projecting = false);
+        await link.disconnect();
+        if (!mounted || ticket != _connection) return;
+      }
+      await link.connect(key,(reason) {
+        if (!mounted || ticket != _connection) return;
+        _connection++;
+        setState(() => _projecting = false);
+        if (reason != null) notice(context,reason);
+      });
+      if (!mounted || ticket != _connection) return;
+      store.setPreference('multiviewProjectionDisplay',key);
+      setState(() => _projecting = true);
+      _sendSelection();
+    } catch (e) {
+      if (!mounted) return;
+      notice(context,e is Failure?e.description:'联动未启动，请检查显示器或重新选择');
+    } finally {
+      _changingOutput = false;
+      if (mounted) wake();
+    }
+  }
+
   void _toggleImmersive() {
     _immersive = !_immersive;
     change(selection.copy(full:_immersive));
@@ -77,6 +157,7 @@ class _WallState extends State<_Wall> {
   void _observe() {
     final keys = visible.toSet();
     _updateComments(keys);
+    _sendSelection();
     for (final key in _advances.keys.where((k) => !keys.contains(k)).toList()) {
       _advances.remove(key)?.dispose();
     }
@@ -135,6 +216,7 @@ class _WallState extends State<_Wall> {
   @override
   void initState() {
     super.initState();
+    _link = s.desktop?.createDisplayLink();
     group('关注', store.favorites);
     group('轮播列表', RoomQueue(store).read());
     group('历史记录', store.history);
@@ -161,6 +243,8 @@ class _WallState extends State<_Wall> {
     rotation?.cancel();
     gainTimer?.cancel();
     focus.dispose();
+    _connection++;
+    unawaited(_link?.disconnect());
     s.window.active(this, on: false, auto: false, awake: false);
     for (final advance in _advances.values) { advance.dispose(); }
     _advances.clear();
@@ -486,6 +570,10 @@ class _WallState extends State<_Wall> {
                     ),
                   ),
                 ],
+                if (_link != null)
+                  ListTile(leading:const Icon(Icons.connected_tv),title:const Text('选择联动显示器'),
+                    subtitle:const Text('工具栏单击开关，右键或长按重新选择'),
+                    onTap:() { Navigator.pop(ctx); unawaited(_project(choose:true)); }),
                 option('mixAudio', '同时播放各格声音', mix, (v) => mix = v),
                 option('wallLabels', '显示格号和主播名', labels, (v) => labels = v),
                 option('wallFill','所有画面铺满',fill,(v) { fill = v; _crop.clear(); }),
@@ -693,6 +781,9 @@ class _WallState extends State<_Wall> {
             autoHide:_autoHide || _immersive,
             onHoverBar:(on) { _hoverBar = on; if (mounted) wake(); },
             onSlide:_slide,
+            projecting:_projecting,
+            onProjection:_link == null ? null : () => _project(),
+            pickDisplay:_link == null ? null : () => _project(choose:true),
             value: selection,
             onChange: change,
             video: video,

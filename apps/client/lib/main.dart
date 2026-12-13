@@ -13,6 +13,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart' as web;
 
 import 'device_playback.dart';
 import 'desktop_shell.dart';
+import 'projection.dart';
 import 'public_red_pages.dart';
 
 import 'guide.dart';
@@ -62,6 +63,10 @@ Future<void> main(List<String> args) async {
       AndroidDecoder.initialize();
     } else {
       MpvDecoder.initialize();
+    }
+    if (isProjectionProcess) {
+      launchProjection();
+      return;
     }
     final root = Directory(
       (await getApplicationSupportDirectory()).path + '/astra-v1',

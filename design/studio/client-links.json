@@ -2046,5 +2046,29 @@
         "Future<void> reconcile("
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Multiview",
+      "setting.multiviewProjectionDisplay"
+    ],
+    "note": "桌面端选定另一台显示器同步当前格，单击开关，右键或长按重新选择。副屏静音，双击或 Esc 关闭。屏幕断开退出。Windows、macOS、Linux 双屏及长时播放待验。",
+    "links": [
+      [
+        "选择目标屏幕",
+        "packages/presentation/lib/src/wall.dart",
+        "Future<void> _project("
+      ],
+      [
+        "副屏生命周期",
+        "apps/client/lib/projection.dart",
+        "final class ProjectionBridge"
+      ],
+      [
+        "副屏播放器",
+        "apps/client/lib/projection.dart",
+        "class _ProjectionState"
+      ]
+    ]
   }
 ]
