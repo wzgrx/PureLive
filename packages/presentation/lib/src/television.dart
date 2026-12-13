@@ -279,6 +279,7 @@ class _TvSettingsState extends State<_TvSettings> {
               [for(final pair in _modes.entries) (pair.key,pair.value)],
               'themeMode',_themeChoice(store)),value:_modes[_themeChoice(store)]),
           toggle('pureBlackTheme','深色模式使用纯黑背景',false),
+          toggle('showSplashPage','显示启动画面',true),
           _TvRow('背景设置', () async {
             final saved=await Navigator.push<bool>(context,MaterialPageRoute(
                 builder:(_)=>_BackgroundPage(s)));

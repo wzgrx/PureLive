@@ -124,6 +124,7 @@ extension _Appearance on _ClientState {
         current:_metric(store,key),save:(v)=>setState(()=>store.setPreference(key,v)));
 
   List<Widget> _appearanceControls(BuildContext ctx)=>[
+    _switch('showSplashPage','显示启动画面',Icons.waving_hand_outlined,initial:true),
     ListTile(leading:const Icon(Icons.brightness_medium_outlined),title:const Text('主题模式'),
       subtitle:Text(_modes[_themeChoice(store)]!),trailing:const Icon(Icons.chevron_right),
       onTap:() async {

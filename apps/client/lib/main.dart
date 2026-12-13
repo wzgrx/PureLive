@@ -76,6 +76,10 @@ Future<void> main(List<String> args) async {
     await root.create(recursive: true);
     final store = RoomStore.open(root.path + '/rooms.db');
     store.recordEvent(SystemEvent.start);
+    if (store.preference('showSplashPage')!=false &&
+        !ui.PlatformDispatcher.instance.accessibilityFeatures.disableAnimations) {
+      runApp(const PureLaunch());
+    }
     final transport = WebTransport(settings:store);
     final host = Host(root,store,transport);
     final sources = SourceRegistry(
@@ -249,8 +253,10 @@ Future<void> main(List<String> args) async {
           ? DirectSource.media(file.absolute.uri)
           : catalog.identify(args.first);
     }
-    runApp(PureClient(services, initial: initial));
-    if (desktop!=null) WidgetsBinding.instance.addPostFrameCallback((_)=>desktop.afterFrame());
+    runApp(PureClient(services,initial:initial,onPresented:(data) {
+      if (!data) desktop?.afterFrame();
+      unawaited(DesktopShell.presentContent(data));
+    }));
   } catch (e) {
     runApp(
       MaterialApp(

@@ -169,8 +169,18 @@ Future<String?> ask(
   );
 }
 
+class PureLaunch extends StatelessWidget {
+  const PureLaunch({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner:false,theme:ThemeData.light(),darkTheme:ThemeData.dark(),
+    home:const Scaffold(body:AstraLaunchView()),
+  );
+}
+
 class PureClient extends StatefulWidget {
-  const PureClient(this.services, {super.key, this.initial});
+  const PureClient(this.services, {super.key, this.initial,this.onPresented});
+  final ValueChanged<bool>? onPresented;
   final Services services;
   final Room? initial;
   @override
@@ -446,6 +456,7 @@ class _ClientState extends State<PureClient> {
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      widget.onPresented?.call(false);
       shared = s.incoming.listen((text) => checkInput(incoming: text));
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         if (widget.initial == null) {
@@ -639,8 +650,22 @@ class _ClientState extends State<PureClient> {
   }
 
   String _activeView='';
+  bool _announcedRefresh=false;
+  void _followsChanged() {
+    if (!mounted) return;
+    setState(() {});
+    if (_announcedRefresh || tab!=0 || navigator.currentState?.canPop()!=false) return;
+    _announcedRefresh=true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && tab==0 && navigator.currentState?.canPop()==false) {
+        widget.onPresented?.call(true);
+      } else {
+        _announcedRefresh=false;
+      }
+    });
+  }
   late final work=FollowWork(store,FollowRefresh(s.catalog,store),
-      change:(){if (mounted) setState((){});},
+      change:_followsChanged,
       observed:(){
         final revision=s.agenda.revision;
         return (room)=>s.agenda.observed(room,revision);

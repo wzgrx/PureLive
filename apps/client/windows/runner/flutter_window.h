@@ -28,6 +28,12 @@ class FlutterWindow : public Win32Window {
   // Close decisions belong to this HWND. Posting the final destroy after
   // the method result avoids invalidating a reply on its own call stack.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> desktop_;
+  void Present(unsigned phase);
+  void RefreshVisible(HWND hwnd);
+  ULONGLONG present_until_ = 0;
+  ULONGLONG next_present_ = 0;
+  unsigned phase_ = 0;
+  unsigned attempts_ = 0;
   bool owns_close_ = false;
   bool closing_ = false;
   bool ending_ = false;

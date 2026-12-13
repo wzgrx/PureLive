@@ -74,6 +74,13 @@ final class DesktopShell implements DesktopHost {
     }
   }
 
+  static Future<void> presentContent(bool refreshed) async {
+    if (!Platform.isWindows) return;
+    try {
+      await _channel.invokeMethod<void>(refreshed?'firstData':'homeFrame');
+    } catch (_) { /* Presentation hints never block the client. */ }
+  }
+
   void afterFrame() {
     if (_closing) return;
     if (store.preference('rememberWindowGeometry')!=false && store.preference('desktop.max')==true) {

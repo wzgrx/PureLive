@@ -45,7 +45,7 @@
 44,https://github.com/wzgrx/PureLive/pull/44,合入,[Z02.6] 修正 Apple 验证清理挂起并支持精确包复核,版本发布与文档,0,0,0,0,2026-10-24T13:49:24Z,历史资料
 45,https://github.com/wzgrx/PureLive/pull/45,合入,[A13.5] 沉浸和全屏音量下方直接换台（5.4.14）,综合改动,0,0,0,0,2026-10-24T17:58:11Z,待对照
 46,https://github.com/wzgrx/PureLive/issues/46,closed,[问题] 菜单栏首位选项焦点框不全,TV 焦点与返回,2,0,0,0,2026-10-25T11:34:01Z,侧栏上下留白、完整装载、聚焦后定位；待窄屏实测
-47,https://github.com/wzgrx/PureLive/issues/47,closed,[问题] Windows版有时打开后会白屏，无启动logo，也无法进入主页,桌面启动与恢复,19,0,0,0,2026-10-31T05:40:30Z,待对照
+47,https://github.com/wzgrx/PureLive/issues/47,closed,[问题] Windows版有时打开后会白屏，无启动logo，也无法进入主页,桌面启动与恢复,19,0,0,0,2026-10-31T05:40:30Z,Windows 首帧、首页、关注刷新分别请求有界可见重绘，窗口隐藏和最小化暂停，20 秒截止。冷启及快速重开待验，未断定所有白屏同因
 48,https://github.com/wzgrx/PureLive/issues/48,closed,[问题] IPTV播放时，不会显示节目单,IPTV 与节目,4,1,0,0,2026-11-30T20:24:37Z,节目查询和刷新绑定原列表，旧时间与节目源独立迁移，RTP 保留原地址，Windows 与组播待复核
 49,https://github.com/wzgrx/PureLive/issues/49,closed,[问题] TV端多平台播放异常：黑屏无声但有弹幕（最初为快手）,电视解码,32,1,0,0,2026-11-02T03:10:17Z,换房释放、超时、一次软解和两条备用线路有回归，原 Sony 电视待实测
 50,https://github.com/wzgrx/PureLive/pull/50,合入,[Y01.26] 电视焦点与代理导航、IPTV、WebDAV备份（5.4.15）,综合改动,0,0,0,0,2026-10-25T12:10:02Z,已读原说明，节目刷新隔离、RTP、WebDAV 目录隔离与前后台取消已编码；代理与 iPhone 手势取证待补
@@ -278,7 +278,7 @@
 278,https://github.com/wzgrx/PureLive/pull/278,合入,feat(ui) 优先h264编码 改为 可自主选择偏好的视频编码,编码与线路,1,0,1,0,2026-11-30T23:48:16Z,已接入编码偏好及旧值转换
 279,https://github.com/wzgrx/PureLive/issues/279,closed,[问题] 抖音画质错误,编码与线路,1,0,0,0,2026-11-27T15:59:47Z,按抖音公开返回的画质名与实际分流生成选项，原房间待复核
 280,https://github.com/wzgrx/PureLive/issues/280,closed,抖音直播原画不是最高，蓝光才是,编码与线路,2,0,0,0,2026-12-02T19:19:01Z,样本按抖音档位名称显示蓝光，更多档位仍待比对
-281,https://github.com/wzgrx/PureLive/issues/281,closed,[问题] 打开软件时 房间卡片不显示 所有功能都点不了,桌面启动与恢复,10,0,0,0,2026-12-09T19:17:21Z,待对照
+281,https://github.com/wzgrx/PureLive/issues/281,closed,[问题] 打开软件时 房间卡片不显示 所有功能都点不了,桌面启动与恢复,10,0,0,0,2026-12-09T19:17:21Z,关闭启动画面也在 PureClient 实际布局帧发送 homeFrame，首轮关注刷新再报 firstData；Windows 10 22H2 待复验
 282,https://github.com/wzgrx/PureLive/issues/282,closed,[需求] 新增调整关注页卡片大小,关注与资料,3,0,0,0,2026-12-02T19:19:13Z,手机平板标准/大卡，桌面六档独立，关注页与设置可预览，保留文字和时间独立行。待尺寸、滚动验证
 283,https://github.com/wzgrx/PureLive/pull/283,合入,[X02.1] 修复 KDE Wayland 下标题栏重复与点击位置偏移,桌面交互,0,0,0,0,2026-11-30T20:16:57Z,待对照
 284,https://github.com/wzgrx/PureLive/issues/284,closed,[需求] 直播回访,回放与视频,3,0,0,0,2026-12-02T19:19:17Z,电视可从关注卡片资料查看主播回放，焦点与原机待验

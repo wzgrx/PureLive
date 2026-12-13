@@ -7,6 +7,7 @@
 namespace {
 constexpr UINT kFinishClose = WM_APP + 0x271;
 constexpr UINT_PTR kCloseTimeout = 0x65a9;
+constexpr UINT_PTR kPresentTimer = 0x65aa;
 using Value = flutter::EncodableValue;
 }
 
@@ -16,6 +17,35 @@ FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
 FlutterWindow::~FlutterWindow() {}
+
+// The first frame may contain a launch screen. Content and refreshed data
+// have separate, bounded opportunities to invalidate a stale swap chain.
+void FlutterWindow::Present(unsigned phase) {
+  const auto now = ::GetTickCount64();
+  if (phase <= phase_ || now >= present_until_) return;
+  phase_ = phase;
+  attempts_ = 0;
+  next_present_ = now;
+  ::SetTimer(GetHandle(), kPresentTimer, 130, nullptr);
+}
+
+void FlutterWindow::RefreshVisible(HWND hwnd) {
+  const auto now = ::GetTickCount64();
+  if (now >= present_until_ || !flutter_controller_ || attempts_ >= 3) {
+    ::KillTimer(hwnd, kPresentTimer);
+    return;
+  }
+  if (now < next_present_ || closing_ || ending_ ||
+      !::IsWindowVisible(hwnd) || ::IsIconic(hwnd)) return;
+  const auto view = flutter_controller_->view()->GetNativeWindow();
+  RECT bounds{};
+  if (!view || !::IsWindowVisible(view) || !::GetClientRect(view, &bounds) ||
+      bounds.right <= bounds.left || bounds.bottom <= bounds.top) return;
+  ++attempts_;
+  next_present_ = now + 160 * attempts_ * attempts_;
+  ::InvalidateRect(view, nullptr, FALSE);
+  flutter_controller_->ForceRedraw();
+}
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
@@ -32,6 +62,7 @@ bool FlutterWindow::OnCreate() {
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
+  present_until_ = ::GetTickCount64() + 20000;
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   desktop_ = std::make_unique<flutter::MethodChannel<Value>>(
@@ -50,6 +81,9 @@ bool FlutterWindow::OnCreate() {
       }
     } else if (name == "host") {
       result->Success(Value(static_cast<int64_t>(reinterpret_cast<intptr_t>(hwnd))));
+    } else if (name == "homeFrame" || name == "firstData") {
+      Present(name == "homeFrame" ? 2u : 3u);
+      result->Success();
     } else if (name == "ready") {
       owns_close_ = true;
       result->Success();
@@ -71,8 +105,9 @@ bool FlutterWindow::OnCreate() {
     }
   });
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+  flutter_controller_->engine()->SetNextFrameCallback([this]() {
+    Show();
+    Present(1u);
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -84,6 +119,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  present_until_ = 0;
+  if (GetHandle()) ::KillTimer(GetHandle(), kPresentTimer);
   if (desktop_) {
     desktop_->SetMethodCallHandler(nullptr);
     desktop_.reset();
@@ -99,6 +136,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_TIMER && wparam == kPresentTimer) {
+    RefreshVisible(hwnd);
+    return 0;
+  }
   if (message == kFinishClose || (message == WM_TIMER &&
       wparam == kCloseTimeout && confirmed_)) {
     if (closing_ && (finish_requested_ || confirmed_) && !ending_) {
@@ -150,7 +191,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
   switch (message) {
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      if (flutter_controller_) flutter_controller_->engine()->ReloadSystemFonts();
       break;
   }
 

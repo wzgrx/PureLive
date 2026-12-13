@@ -2112,5 +2112,28 @@
         "class _BackgroundInboxState "
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.showSplashPage"
+    ],
+    "note": "启动画面由初始化进度决定，不设置最少展示时间。关闭启动画面仍在实际首页渲染后发出通知。Windows 的首次显示与关注刷新走独立的可见性检查，冷启动待验。",
+    "links": [
+      [
+        "启动视图",
+        "packages/presentation/lib/astra_presentation.dart",
+        "class PureLaunch "
+      ],
+      [
+        "首页刷新",
+        "packages/presentation/lib/astra_presentation.dart",
+        "void _followsChanged()"
+      ],
+      [
+        "桌面通知",
+        "apps/client/lib/desktop_shell.dart",
+        "static Future<void> presentContent("
+      ]
+    ]
   }
 ]
