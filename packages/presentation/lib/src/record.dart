@@ -103,11 +103,41 @@ Future<void> _recordSettings(BuildContext context, Services s) async {
     showDragHandle:true,isScrollControlled:true,builder:(_)=>_recordOptions(s));
 }
 
-Widget _recordOptions(Services s) {
+Future<void> _openRecordOptions(BuildContext ctx,Services s,{String? target}) =>
+    Navigator.push<void>(ctx,MaterialPageRoute<void>(builder:(_)=>Scaffold(
+      appBar:AppBar(title:const AstraText('录制设置')),body:SafeArea(child:_recordOptions(s,target:target)))));
+
+Future<void> _confirmCleanup(BuildContext context,Recorder jobs) async {
+  try {
+    final plan=await jobs.previewCleanup();
+    if(!context.mounted) return;
+    if(plan==null) { notice(context,'录制目录正忙，请稍后重试'); return; }
+    if(plan.count==0) { notice(context,'当前目录没有可清理的已完成录制'); return; }
+    final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      scrollable:true,title:Text('永久删除 '+plan.count.toString()+' 份录制？'),
+      content:Text('预计释放 '+_bytes(plan.bytes)+'。将删除当前目录中已完成的原片、转封装文件和对应弹幕，包括最近一场。'
+          '正在使用、等待转换和未完成的文件会保留。此操作不可撤销。\n\n'+plan.folder),
+      actions:[
+        TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const Text('取消')),
+        FilledButton(style:FilledButton.styleFrom(backgroundColor:Theme.of(ctx).colorScheme.error,
+            foregroundColor:Theme.of(ctx).colorScheme.onError),
+            onPressed:()=>Navigator.pop(ctx,true),child:const Text('永久删除')),
+      ]));
+    if(confirmed!=true || !context.mounted) return;
+    final count=await plan.apply();
+    if(context.mounted) notice(context,'已清理 '+count.toString()+' 份'+
+        (count==plan.count?'':'，已跳过 '+(plan.count-count).toString()+' 份，请检查文件状态'));
+  } catch (_) {
+    if(context.mounted) notice(context,'清理未完成，请检查目录状态和写入权限');
+  }
+}
+
+Widget _recordOptions(Services s,{String? target}) {
   final store=s.library;
   final jobs=s.recorder;
   if (!jobs.owner) return const Center(child:Text('录制设置由主窗口管理'));
   final rules=jobs.policy;
+  bool cleaning=false;
   final tv=s.televisionLayout;
   return StatefulBuilder(builder:(context,draw) {
     void set(String key,Object value) {
@@ -120,19 +150,34 @@ Widget _recordOptions(Services s) {
       } catch (_) { notice(context,'设置保存失败，请检查磁盘空间'); }
     }
     bool on(String key)=>preferenceRules.containsKey(key)?rules.enabled(key):store.preference(key)==true;
+    Widget mark(String key,Widget control) {
+      if(key!=target) return control;
+      final hint=switch(key) {
+        'max_retry_count' || 'retry_delay' when !rules.retry=>'开启「断线后自动重连」后生效。',
+        'live_check_interval' when !rules.polling=>'开启「开播检测」后生效。',
+        'recordDanmakuGifts' when !on('recorder_record_danmaku')=>'开启「同时保存弹幕」后生效。',
+        'enable_backoff' || 'max_check_interval' when !rules.retry && !rules.polling=>
+            '先开启重连或开播检测，再开启逐步延长等待。',
+        'max_check_interval' when !rules.enabled('enable_backoff')=>'开启「逐步延长等待」后生效。',
+        'maxCacheMB' when !jobs.cleanupAllowed=>'开启自动清理后生效。修改容量不会自动授权删除。',
+        _=>null,
+      };
+      return _SettingTarget(key:ValueKey(key),hint:hint,child:control);
+    }
     Widget toggle(String title,String key) {
       final value=on(key);
-      return _systemLine(tv,title,()=>set(key,!value),toggle:value);
+      return mark(key,_systemLine(tv,title,()=>set(key,!value),toggle:value));
     }
     Widget options(String title,String key,List<int> values,String suffix) {
       final raw=store.preference(key);
       final current=preferenceRules.containsKey(key)?rules.number(key):raw is int?raw:0;
       final choices={current,...values}.toList()..sort();
       String label(int n)=>n==0?'不限':n.toString()+suffix;
-      return _systemLine(tv,title,() async {
-        final pick=await _systemChoice(context,tv,title,choices.map(label).toList());
+      return mark(key,_systemLine(tv,title,() async {
+        final pick=await _systemChoice(context,tv,title,choices.map(label).toList(),
+            selected:choices.indexOf(current));
         if(pick!=null) set(key,choices[pick]);
-      },value:label(current));
+      },value:label(current)));
     }
     Widget section(String label)=>Padding(padding:const EdgeInsets.fromLTRB(16,18,16,6),
         child:Text(label,style:Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -219,29 +264,37 @@ Widget _recordOptions(Services s) {
     final schedule=rules.polling;
     final backoff=rules.enabled('enable_backoff');
     return Align(alignment:Alignment.topCenter,heightFactor:1,child:ConstrainedBox(
-      constraints:const BoxConstraints(maxWidth:760),child:ListView(shrinkWrap:true,
-        padding:const EdgeInsets.only(bottom:32),children:[
+      constraints:const BoxConstraints(maxWidth:760),child:SingleChildScrollView(
+        padding:const EdgeInsets.only(bottom:32),child:Column(
+          mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           section('下次录制生效，现有任务保留原参数'),
-          _systemLine(tv,'默认录制画质',() async {
+          mark('default_quality',_systemLine(tv,'默认录制画质',() async {
             final pick=await _systemChoice(context,tv,'默认录制画质',RecordingPolicy.qualities,
+                selected:RecordingPolicy.qualities.indexOf(rules.quality),
                 info:'来源没有所选档位时，按画质顺序选择最接近的一档。');
             if(pick!=null) set('default_quality',RecordingPolicy.qualities[pick]);
-          },first:true,value:rules.quality),
+          },first:true,value:rules.quality)),
           toggle('录制时优先选流，不跟随播放画质','recorder_prefer_best_stream'),
           toggle('同时保存弹幕','recorder_record_danmaku'),
-          if(on('recorder_record_danmaku')) toggle('弹幕中包含礼物','recordDanmakuGifts'),
+          if(on('recorder_record_danmaku') || target=='recordDanmakuGifts') toggle('弹幕中包含礼物','recordDanmakuGifts'),
           toggle('完成后尝试转封装为 MP4','remuxMP4'),
           options('单个文件上限','clipLimitMB',[0,256,512,1024,2048,4096,8192,16384],' MiB'),
           section('录制文件'),
           if(storage!=null)...[
-            _systemLine(tv,'录制目录',directory,value:storage.folderPath),
+            mark('recordSavePath',_systemLine(tv,'录制目录',directory,value:storage.folderPath)),
             toggle('使用拼音命名主播文件夹','recorder_folder_naming_strategy'),
-            _systemLine(tv,'录制总容量上限',budget,value:rules.number('maxCacheMB').toString()+' MiB'),
-            _systemLine(tv,'超过上限时自动清理旧录制',retention,toggle:jobs.cleanupAllowed),
-            _systemLine(tv,'已发现的录制文件',() async {
+            mark('maxCacheMB',_systemLine(tv,'录制总容量上限',budget,value:rules.number('maxCacheMB').toString()+' MiB')),
+            mark('enableCacheLimit',_systemLine(tv,'超过上限时自动清理旧录制',retention,toggle:jobs.cleanupAllowed)),
+            mark('used',_systemLine(tv,'已发现的录制文件',() async {
               await jobs.refresh();
               if(context.mounted) draw((){});
-            },value:jobs.files.length.toString()+' 份 · '+_bytes(jobs.files.fold<int>(0,(n,f)=>n+f.size))),
+            },value:jobs.files.length.toString()+' 份 · '+_bytes(jobs.files.fold<int>(0,(n,f)=>n+f.size)))),
+            mark('clear',_systemLine(tv,cleaning?'正在核对录制文件…':'清理已完成的录制',() async {
+              if(cleaning) return;
+              draw(()=>cleaning=true);
+              try { await _confirmCleanup(context,jobs); }
+              finally { if(context.mounted) draw(()=>cleaning=false); }
+            },icon:Icons.delete_outline,value:'仅当前目录，确认后删除')),
           ],
           section('并发与断线'),
           options('最大同时录制任务数','maxTaskCount',[for(int i=1;i<=10;i++) i],' 路'),
@@ -252,7 +305,7 @@ Widget _recordOptions(Services s) {
               child:Text('停止后按顺序合并为一份原片。请预留分段合并时的临时空间。',
                   style:TextStyle(color:tv?_tvSoft:Theme.of(context).colorScheme.onSurfaceVariant))),
           toggle('断线后自动重连','autoReconnect'),
-          if(rules.retry)...[
+          if(rules.retry || target=='max_retry_count' || target=='retry_delay')...[
             options('最大重试次数','max_retry_count',[for(int i=1;i<=20;i++) i],' 次'),
             options('重试等待时间','retry_delay',[5,10,15,20,30,45,60,90,120],' 秒'),
           ],
@@ -263,17 +316,17 @@ Widget _recordOptions(Services s) {
             },value:'通知栏可停止全部录制'),
           section('开播自动录制'),
           toggle('开启开播检测','enable_polling'),
-          if(schedule)
+          if(schedule || target=='live_check_interval')
             options('开播检查间隔','live_check_interval',[10,15,20,30,45,60,90,120,180,240,300],' 秒'),
-          if(schedule || rules.retry)...[
+          if(schedule || rules.retry || target=='max_check_interval' || target=='enable_backoff')...[
             toggle('连续失败后逐步延长等待','enable_backoff'),
-            if(backoff) options('最长等待时间','max_check_interval',[300,600,900,1200,1800,2400,3600],' 秒'),
+            if(backoff || target=='max_check_interval') options('最长等待时间','max_check_interval',[300,600,900,1200,1800,2400,3600],' 秒'),
           ],
           toggle('启动应用时继续等待和中断的任务','auto_start_on_boot'),
           Padding(padding:const EdgeInsets.all(16),child:Text(
             '仅在应用运行期间检查开播。手动暂停的任务不会自行恢复。原片与转封装文件分开保存，移除任务会保留文件。',
             style:TextStyle(color:tv?_tvSoft:Theme.of(context).colorScheme.onSurfaceVariant))),
-        ])));
+        ]))));
   });
 }
 

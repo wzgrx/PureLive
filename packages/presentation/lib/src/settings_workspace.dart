@@ -36,9 +36,10 @@ typedef _PaneSettings=Map<_SettingsArea,List<Widget>> Function(BuildContext);
 /// A single navigator owns detail routes at every breakpoint. Width affects
 /// the space given to each column, never the identity of the content route.
 class _SettingsWorkspace extends StatefulWidget {
-  const _SettingsWorkspace({super.key,required this.sections,required this.exit});
+  const _SettingsWorkspace({super.key,required this.sections,required this.find,required this.exit});
   final _PaneSettings sections;
   final VoidCallback exit;
+  final List<_SettingHit> Function(BuildContext,String) find;
   @override
   State<_SettingsWorkspace> createState()=>_SettingsWorkspaceState();
 }
@@ -190,13 +191,20 @@ class _SettingsDetail extends StatelessWidget {
     final query=scope.query;
     final palette=Theme.of(context).colorScheme;
     final groups=<_SettingsArea,List<Widget>>{};
+    final hits=query.isEmpty?const <_SettingHit>[]:scope.owner.widget.find(context,query);
+    final best=[for(final hit in hits) if(hit.score<=1) hit.row];
     for (final g in _SettingsArea.values) {
       if (query.isEmpty && screen!=g) continue;
       final rows=areas[g]??const [];
       final visible=query.isEmpty || g.title.toLowerCase().contains(query) ||
           ClientWords.of(context,g.title).toLowerCase().contains(query)
         ? rows : rows.where((row)=>_label(context,row).contains(query)).toList();
-      if (visible.isNotEmpty) groups[g]=visible;
+      final related=[
+        for(int score=2;score<=4;score++)
+          for(final hit in hits) if(hit.area==g && hit.score==score) hit.row,
+        ...visible,
+      ];
+      if(related.isNotEmpty) groups[g]=related;
     }
     return Scaffold(appBar:AppBar(automaticallyImplyLeading:false,
       leading:scope.wide?null:BackButton(onPressed:scope.owner.back),
@@ -204,9 +212,17 @@ class _SettingsDetail extends StatelessWidget {
       body:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         if (!scope.wide) scope.owner._searchBar(),
         Expanded(child:ListView(
-          key:PageStorageKey(query.isEmpty?screen.name:'search'),
+          key:query.isEmpty?PageStorageKey(screen.name):ValueKey('search.'+query),
           padding:const EdgeInsets.fromLTRB(14,8,14,30),children:[
-            if (groups.isEmpty) const Padding(padding:EdgeInsets.all(24),child:AstraText('没有找到相关设置')),
+            if(best.isNotEmpty) Center(child:ConstrainedBox(
+                constraints:const BoxConstraints(maxWidth:760),
+                child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                  Padding(padding:const EdgeInsets.fromLTRB(8,4,8,8),
+                      child:Text('精确匹配 · '+best.length.toString(),style:TextStyle(color:palette.primary))),
+                  Material(color:palette.surfaceContainerLow,borderRadius:BorderRadius.circular(16),
+                      clipBehavior:Clip.antiAlias,child:Column(children:best)),
+                ]))),
+            if (groups.isEmpty && best.isEmpty) const Padding(padding:EdgeInsets.all(24),child:AstraText('没有找到相关设置')),
             for (final pair in groups.entries)
               Align(alignment:Alignment.topCenter,child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),
                 child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[

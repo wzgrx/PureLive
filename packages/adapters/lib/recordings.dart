@@ -94,7 +94,9 @@ final class DiskArchive implements ArchivePort,ArchiveStorage {
   }
 
   @override
-  Future<List<CapturedFile>> list() async {
+  Future<List<CapturedFile>> list()=>_list(recover:true);
+
+  Future<List<CapturedFile>> _list({required bool recover}) async {
     final files=<CapturedFile>[];
     await for(final f in _folders.scan()) {
       final name = f.uri.pathSegments.last;
@@ -102,7 +104,7 @@ final class DiskArchive implements ArchivePort,ArchiveStorage {
         continue;
       try {
         final key=name.split('.').first;
-        if(name.endsWith('.part') && !_scannedParts.contains(key) &&
+        if(recover && name.endsWith('.part') && !_scannedParts.contains(key) &&
             f.parent.path!=folder.path) {
           try {
             await (_recovery[key]??=_recover(key,f).whenComplete(() {_recovery.remove(key);}));
@@ -159,46 +161,94 @@ final class DiskArchive implements ArchivePort,ArchiveStorage {
   @override
   Future<int> prune(int targetBytes,bool Function(String id) protect) async {
     if(targetBytes<=0) return 0;
+    final preview=await _prepare(protect,ceiling:targetBytes);
+    return preview.apply();
+  }
+
+  @override
+  Future<ArchiveCleanup> previewCleanup(bool Function(String id) protect)=>
+      _prepare(protect);
+
+  /// A confirmation covers only the exact files enumerated in this visit.
+  /// Never include previous roots, unfinished joins or unmarked imports.
+  Future<ArchiveCleanup> _prepare(bool Function(String id) protect,{int? ceiling}) async {
     final root=_folders.current.absolute.path;
+    final prefix=root.endsWith(Platform.pathSeparator)?root:root+Platform.pathSeparator;
     final groups=<String,List<CapturedFile>>{};
-    var total=0,removed=0;
-    for(final item in await list()) {
-      final key=item.id.split('.').first;
-      final parent=_folders.paths[key];
-      if(parent==null || !parent.absolute.path.startsWith(root+Platform.pathSeparator)) continue;
-      (groups[key]??=[]).add(item);
-      total+=item.size;
+    var total=0;
+    for(final file in await _list(recover:false)) {
+      final key=file.id.split('.').first;
+      if(_folders.paths[key]?.absolute.path.startsWith(prefix)!=true) continue;
+      (groups[key]??=[]).add(file);
+      total+=file.size;
     }
-    // Keep the newest take even if it alone exceeds the target.
-    for(final pair in groups.entries.skip(1).toList().reversed) {
-      if(total<=targetBytes || _folders.current.absolute.path!=root) break;
-      final key=pair.key;
-      final members=pair.value;
-      bool inUse()=>_active.contains(key) || members.any((f)=>f.incomplete || protect(f.id));
-      if(inUse()) continue;
+    bool current()=>_folders.current.absolute.path==root;
+    bool busy(String key,List<CapturedFile> group)=>!current() || _active.contains(key) ||
+        _recovery.containsKey(key) || group.any((f)=>f.incomplete || protect(f.id));
+    Future<bool> intact(String key,List<CapturedFile> group) async {
+      if(busy(key,group)) return false;
       try {
         final meta=_side(key,'json');
         if(await FileSystemEntity.type(meta.path,followLinks:false)!=FileSystemEntityType.file ||
-            await meta.length()>32768) continue;
+            await meta.length()>32768) return false;
         final real=await meta.resolveSymbolicLinks();
-        if(!real.startsWith(root+Platform.pathSeparator) || real!=meta.absolute.path) continue;
+        if(!real.startsWith(prefix) || real!=meta.absolute.path) return false;
         final tag=jsonDecode(await meta.readAsString());
-        if(tag is! Map || tag['archive']!='astra-1' || tag['id']!=key) continue;
-        for(final file in members) {
-          final target=_path(file.id);
-          if(await FileSystemEntity.type(target.path,followLinks:false)!=FileSystemEntityType.file ||
-              await target.length()!=file.size || inUse()) break;
-          await remove(file);
-          total-=file.size;
-          removed++;
+        if(tag is! Map || tag['archive']!='astra-1' || tag['id']!=key) return false;
+        final expected={for(final item in group) item.id};
+        await for(final sibling in meta.parent.list(followLinks:false)) {
+          final name=sibling.uri.pathSegments.last;
+          if(!name.startsWith(key+'.')) continue;
+          if(name.contains('.chunk-') || name.endsWith('.part')) return false;
+          if(_valid.hasMatch(name) && (sibling is! File || !expected.remove(name))) return false;
         }
-      } on FileSystemException {
-        continue;
-      } on FormatException {
-        continue;
-      }
+        return expected.isEmpty && !busy(key,group);
+      } on FileSystemException {return false;}
+      on FormatException {return false;}
     }
-    return removed;
+    final planned=<String,List<CapturedFile>>{};
+    final timestamps=<String,DateTime>{};
+    var bytes=0,count=0;
+    // Automatic retention keeps the latest take, even if larger than the budget.
+    final candidates=groups.entries.skip(ceiling==null?0:1).toList().reversed;
+    for(final entry in candidates) {
+      if(!current() || ceiling!=null && total-bytes<=ceiling) break;
+      if(!await intact(entry.key,entry.value)) continue;
+      var valid=true;
+      for(final file in entry.value) {
+        final stat=await _path(file.id).stat();
+        if(stat.type!=FileSystemEntityType.file || stat.size!=file.size) { valid=false; break; }
+        timestamps[file.id]=stat.modified;
+      }
+      if(!valid) continue;
+      planned[entry.key]=entry.value;
+      count+=entry.value.length;
+      bytes+=entry.value.fold<int>(0,(n,f)=>n+f.size);
+    }
+    bool consumed=false;
+    Future<int> apply() async {
+      if(consumed || !current()) return 0;
+      consumed=true;
+      var removed=0;
+      for(final entry in planned.entries) {
+        if(!current()) break;
+        if(!await intact(entry.key,entry.value)) continue;
+        for(final file in entry.value) {
+          try {
+            final target=_path(file.id);
+            if(await FileSystemEntity.type(target.path,followLinks:false)!=FileSystemEntityType.file) break;
+            final stat=await target.stat();
+            if(stat.size!=file.size || stat.modified!=timestamps[file.id] ||
+                busy(entry.key,entry.value)) break;
+            await remove(file);
+            if(!await target.exists()) removed++;
+          } on FileSystemException {break;}
+          on FormatException {break;}
+        }
+      }
+      return removed;
+    }
+    return ArchiveCleanup(root,count,bytes,apply);
   }
 
   @override

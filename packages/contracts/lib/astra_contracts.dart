@@ -912,7 +912,15 @@ abstract interface class CaptureOutcome {
   Failure? get failure;
 }
 
+final class ArchiveCleanup {
+  const ArchiveCleanup(this.folder,this.count,this.bytes,this.apply);
+  final String folder;
+  final int count,bytes;
+  final Future<int> Function() apply;
+}
+
 abstract interface class ArchiveStorage {
+  Future<ArchiveCleanup> previewCleanup(bool Function(String id) protect);
   bool get canChooseFolder;
   String get folderPath;
   Future<bool> changeFolder({required bool reset});

@@ -92,6 +92,37 @@ final class Recorder {
       if(count>0) {_held[file.id]=count;} else {_held.remove(file.id);}
     }
   }
+  bool _protect(String id)=>_held.containsKey(id) || _pendingMp4.contains(id) ||
+      converting.contains(id) || _disposed || _draining;
+
+  Future<ArchiveCleanup?> previewCleanup() async {
+    final disk=storage;
+    if(disk==null || !owner || _cleaning || _disposed || _draining) return null;
+    final plan=await disk.previewCleanup(_protect);
+    return ArchiveCleanup(plan.folder,plan.count,plan.bytes,() async {
+      if(_cleaning || _disposed || _draining) return 0;
+      _cleaning=true;
+      try {
+        final removed=await plan.apply();
+        if(removed>0 && !_disposed) await _reconcileFiles();
+        return removed;
+      } finally { _cleaning=false; }
+    });
+  }
+
+  Future<void> _reconcileFiles() async {
+    if(!await _scanFiles()) return;
+    final available=files.map((f)=>f.id).toSet();
+    for(final task in tasks) {
+      if(task.lastFile!=null && !available.contains(task.lastFile)) {
+        task.lastFile=null;
+        if(task.phase==RecordPhase.saved) task.phase=task.automatic?RecordPhase.waiting:RecordPhase.idle;
+      }
+    }
+    _save();
+    _changed();
+  }
+
   void _scheduleRetention() {
     if (!owner) return;
     _retention?.cancel();
@@ -106,19 +137,10 @@ final class Recorder {
     final root=plan.folderPath;
     try {
       final removed=await plan.prune(ceiling*1024*1024,(id)=>
-          _held.containsKey(id) || _pendingMp4.contains(id) || converting.contains(id) ||
-          _disposed || _draining || !cleanupAllowed || plan.folderPath!=root ||
+          _protect(id) || !cleanupAllowed || plan.folderPath!=root ||
           policy.number('maxCacheMB')!=ceiling);
       if(removed==0 || _disposed) return;
-      await refresh();
-      final available=files.map((f)=>f.id).toSet();
-      for(final task in tasks) {
-        if(task.lastFile!=null && !available.contains(task.lastFile)) {
-          task.lastFile=null;
-          if(task.phase==RecordPhase.saved) task.phase=RecordPhase.idle;
-        }
-      }
-      _save();
+      await _reconcileFiles();
     } catch (_) {
       storageWarning='录制空间整理暂未完成，请检查目录状态';
       _changed();
@@ -290,16 +312,20 @@ final class Recorder {
     } catch (_) {storageWarning='待转封装清单未保存，原片保留';}
   }
 
-  Future<void> refresh() async {
-    if (!owner) return;
-    final token = ++_scan;
+  Future<void> refresh() async { await _scanFiles(); }
+
+  Future<bool> _scanFiles() async {
+    if(!owner || _disposed) return false;
+    final token=++_scan;
     try {
-      final next = await archive.list();
-      if (_disposed || _scan != token) return;
-      files = next;
+      final next=await archive.list();
+      if(_disposed || _scan!=token) return false;
+      files=next;
       _changed();
+      return true;
     } catch (_) {
-      if (!_disposed) _changed();
+      if(!_disposed) _changed();
+      return false;
     }
   }
 

@@ -5203,5 +5203,93 @@
         "List<Room> prioritize("
       ]
     ]
+  },
+  {
+    "screens": [
+      "search.rec_default_quality",
+      "search.rec_pinyin_folder",
+      "search.rec_danmaku",
+      "search.rec_directory",
+      "search.rec_prefer_best_stream",
+      "search.rec_rw_timeout",
+      "search.rec_queue_size",
+      "search.rec_segment_duration",
+      "search.rec_max_tasks"
+    ],
+    "note": "搜索路径、旧称和设置标识可打开录制配置，首帧后定位高亮，目录与权限依平台提供。焦点和滚动待验。",
+    "links": [
+      [
+        "目录与控件绑定",
+        "packages/presentation/lib/src/settings_search.dart",
+        "const _recordTargets="
+      ],
+      [
+        "搜索分组",
+        "packages/presentation/lib/src/settings_workspace.dart",
+        "final best=[for(final hit in hits)"
+      ],
+      [
+        "定位录制选项",
+        "packages/presentation/lib/src/record.dart",
+        "Widget mark(String key,Widget control)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "search.rec_auto_reconnect",
+      "search.rec_max_retries",
+      "search.rec_retry_delay",
+      "search.rec_enable_polling",
+      "search.rec_check_interval",
+      "search.rec_enable_backoff",
+      "search.rec_max_check_interval",
+      "search.rec_auto_start_boot"
+    ],
+    "note": "隐藏的依赖项可单独搜索，保留原开关并显示生效条件。后台与重新启动待验。",
+    "links": [
+      [
+        "依赖提示",
+        "packages/presentation/lib/src/record.dart",
+        "final hint=switch(key)"
+      ],
+      [
+        "滚动到选项",
+        "packages/presentation/lib/src/settings_search.dart",
+        "class _SettingTargetState extends"
+      ],
+      [
+        "录制策略",
+        "packages/application/lib/src/record_policy.dart",
+        "final class RecordingPolicy"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "search.rec_size_limit",
+      "search.rec_size_cap",
+      "search.rec_used_space",
+      "search.rec_clear_all",
+      "ui.record.erase"
+    ],
+    "note": "确认数量与媒体字节数后仅处理清单内当前目录的已完成录制。手动预览不触发分段合并。跨目录、中途变化与清理失败待验。",
+    "links": [
+      [
+        "清理前确认",
+        "packages/presentation/lib/src/record.dart",
+        "Future<void> _confirmCleanup("
+      ],
+      [
+        "当前目录清单",
+        "packages/adapters/lib/recordings.dart",
+        "Future<ArchiveCleanup> _prepare("
+      ],
+      [
+        "播放与转封装占用",
+        "packages/application/lib/src/recorder.dart",
+        "bool _protect(String id)"
+      ]
+    ]
   }
 ]

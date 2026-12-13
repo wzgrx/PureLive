@@ -24,6 +24,7 @@ part 'src/desktop.dart';
 part 'src/guest_choices.dart';
 part 'src/output_controls.dart';
 part 'src/settings_workspace.dart';
+part 'src/settings_search.dart';
 part 'src/appearance.dart';
 part 'src/home_navigation.dart';
 part 'src/pip_appearance.dart';
@@ -1181,8 +1182,7 @@ class _ClientState extends State<PureClient> {
               builder:(_)=>_AlertsPage(s)))) ,
         ListTile(leading:const Icon(Icons.fiber_manual_record_outlined),title:const AstraText('录制设置'),
           subtitle:const Text('录制弹幕、保存礼物、文件上限与 MP4 转封装'),
-          onTap:()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>Scaffold(
-            appBar:AppBar(title:const AstraText('录制设置')),body:SafeArea(child:_recordOptions(s)))))),
+          onTap:()=>_openRecordOptions(ctx,s)),
         ListTile(
           leading:const Icon(Icons.event_available_outlined),
           title:const Text('观看计划'),
@@ -1433,7 +1433,7 @@ class _ClientState extends State<PureClient> {
       case 9:
         return _TvChannels(s,open,_toMenu,_shelfFocus);
       case 6:
-        return _SettingsWorkspace(key:_settingsPage,sections:_settingsSections,exit:()=>select(_landing));
+        return _SettingsWorkspace(key:_settingsPage,sections:_settingsSections,find:_findSettings,exit:()=>select(_landing));
       default:
         final order = RoomOrdering.read(store);
         final audience = AudienceDisplay(store);
