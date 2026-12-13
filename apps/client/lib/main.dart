@@ -120,7 +120,7 @@ Future<void> main(List<String> args) async {
         return routes.length==1 && routes.first==ConnectivityResult.none ? DataPath.offline:DataPath.other;
       },
       expand: (text) async {
-        for (final link in shareLinks(text).take(3)) {
+        for (final link in shareLinks(text).where(isShortRoomLink).take(3)) {
           final destination = await transport.expandedRoomLink(link);
           if (destination != null) return destination;
         }
@@ -155,11 +155,12 @@ Future<void> main(List<String> args) async {
           : null,
     );
     final alerts=Platform.isAndroid ? _AndroidAlerts(store) : null;
-    final recorder = Recorder(catalog, store, archive, chats);
+    final secondary=DesktopShell.playbackWindow;
+    final recorder = Recorder(catalog,store,archive,chats,owner:!secondary);
     recorder.observed=(r)=>alerts?.observed(r,quiet:false);
     final notification=Platform.isAndroid?_AndroidRecording(recorder):null;
     host.recorder=recorder;
-    recorder.restore();
+    if (!secondary) recorder.restore();
     final shares = StreamController<String>();
     if (Platform.isAndroid) {
       const incoming = MethodChannel('astra/intake');
@@ -206,10 +207,8 @@ Future<void> main(List<String> args) async {
       },
       extractLinks:shareLinks,
       readFollowFile:() async {
-        final file=await host.pick();
-        if(file==null) return null;
-        if(await file.length()>4194304) throw const FormatException();
-        return utf8.decode(await file.readAsBytes());
+        return host.document<String>(4194304,(file,_) async =>
+            utf8.decode(await _readSelection(file,4194304)));
       },
       activeFont:fonts.active,
       fonts:fonts,
@@ -292,8 +291,8 @@ Future<void> main(List<String> args) async {
       receiveText:_phoneInput,
       alerts:alerts,
     );
-    Room? initial;
-    if (args.isNotEmpty) {
+    Room? initial=DesktopShell.openingRoom(catalog);
+    if (!secondary && args.isNotEmpty) {
       final file = File(args.first);
       initial = await file.exists()
           ? DirectSource.media(file.absolute.uri)
@@ -302,7 +301,7 @@ Future<void> main(List<String> args) async {
     runApp(PureClient(services,initial:initial,onPresented:(data) {
       if (!data) {
         desktop?.afterFrame();
-        unawaited(host.guide.syncSources().catchError((Object _){ }));
+        if (!secondary) unawaited(host.guide.syncSources().catchError((Object _){ }));
       }
       unawaited(DesktopShell.presentContent(data));
     }));
@@ -347,6 +346,27 @@ Future<int> _wallCapacity() async {
   return processors>=8 ? 9 : processors>=6 ? 6 : 4;
 }
 
+/// Use a single handle for the length check and the read. In particular, a
+/// changing document must not allocate an unbounded byte array after stat.
+Future<Uint8List> _readSelection(File file,int limit) async {
+  final reader=await file.open();
+  try {
+    final length=await reader.length();
+    if (length<1 || length>limit) throw const FormatException('文件为空或超出大小限制');
+    final bytes=Uint8List(length);
+    var offset=0;
+    while (offset<length) {
+      final n=await reader.readInto(bytes,offset,math.min(offset+262144,length));
+      if (n==0) throw const FormatException('文件读取不完整');
+      offset+=n;
+    }
+    if (await reader.readByte()!=-1) throw const FormatException('文件已更改，请重新选择');
+    return bytes;
+  } finally {
+    await reader.close();
+  }
+}
+
 class Host {
   Host(this.root, this.store, this.net);
   final Directory root;
@@ -366,6 +386,27 @@ class Host {
   late final accounts = AccountBook(vault,() => store.preference('douyuForceRenew') == true,web:net);
   late final dav = DavProfiles(store,vault);
   late final backups = DavBackups(dav);
+  Future<T?> document<T>(int limit,Future<T> Function(File file,String name) use,
+      {FileType type=FileType.any}) async {
+    final choice=(await FilePicker.pickFiles(type:type)).firstOrNull;
+    if (choice==null) return null;
+    final path=choice.path;
+    if (path!=null && path.isNotEmpty) return use(File(path),choice.name);
+    if (!Platform.isAndroid || choice.uri.scheme!='content') {
+      throw const FormatException('所选文档暂时不可读');
+    }
+    final staged=await const MethodChannel('astra/host').invokeMethod<String>(
+      'stageDocument',{'uri':choice.uri.toString(),'limit':limit});
+    if (staged==null) throw const FormatException('文档读取失败');
+    final file=File(staged);
+    if (!RegExp(r'^astra-pick-[-0-9]+\.tmp$').hasMatch(file.uri.pathSegments.last) ||
+        !await FileSystemEntity.identical(file.parent.path,(await getTemporaryDirectory()).path)) {
+      throw const FormatException('文档目录无效');
+    }
+    try {return await use(file,choice.name);}
+    finally {try {await file.delete();} on FileSystemException {}}
+  }
+
   Future<File?> pick([FileType type = FileType.any]) async {
     final choices = await FilePicker.pickFiles(type: type);
     final path = choices.firstOrNull?.path;
@@ -424,12 +465,12 @@ class Host {
         label = base.host;
         raw = await net.read(base, headers:guide.headers,maxBytes: 16 * 1024 * 1024);
       } else {
-        final file = await pick();
-        if (file == null) return;
-        if (await file.length() > 16 * 1024 * 1024)
-          throw const FormatException('文件超过 16 MB');
-        label = file.uri.pathSegments.last;
-        raw = await file.readAsString();
+        const limit=16*1024*1024;
+        final input=await document<(String,String)>(limit,(file,name) async =>
+            (name,utf8.decode(await _readSelection(file,limit))));
+        if (input==null) return;
+        label=input.$1;
+        raw=input.$2;
       }
       if (!ctx.mounted) return;
       final name = await ask(ctx, '播放列表名称', '如「家庭电视」', initial: label);
@@ -554,11 +595,9 @@ class Host {
           if (guide.current.isNotEmpty)
             '导入 XMLTV 文件': () => run(() async {
               final scope = guide.current;
-              final file = await pick();
-              if (file == null) return;
-              if (await file.length() > 48 * 1024 * 1024)
-                throw const FormatException('文件过大');
-              await guide.loadGuide(await file.readAsBytes(), scope: scope);
+              const limit=48*1024*1024;
+              final data=await document<Uint8List>(limit,(file,_)=>_readSelection(file,limit));
+              if (data!=null) await guide.loadGuide(data,scope:scope);
             }),
         };
         if (wide)
@@ -661,6 +700,7 @@ class Host {
       false;
 
   Future<void> transfer(BuildContext ctx,{int? command}) async {
+    if (!recorder.owner) {notice(ctx,'请在主窗口管理备份和同步');return;}
     final action = command ?? await showModalBottomSheet<int>(
       context: ctx,
       useSafeArea: true,
@@ -704,14 +744,10 @@ class Host {
           notice(ctx, action == 2 ? '已导出关注列表' : '已导出本地资料，不含账号、播放地址及录制文件');
         return;
       }
-      final file = await pick();
-      if (file == null || !ctx.mounted) return;
-      if (action == 0 && await file.length() > 32 * 1024 * 1024)
-        throw const FormatException('文件过大');
-      final plan = action == 1
-          ? store.previewLegacy(file)
-          : store.previewBytes(await file.readAsBytes());
-      if (!ctx.mounted) return;
+      const limit=32*1024*1024;
+      final plan=await document<TransferPlan>(action==1?512*1024*1024:limit,(file,_) async =>
+          action==1?store.previewLegacy(file):store.previewBytes(await _readSelection(file,limit)));
+      if (plan==null || !ctx.mounted) return;
       await preview(ctx,plan);
     } catch (_) {
       if (ctx.mounted) notice(ctx,'读取未完成，请核对文件内容和版本');

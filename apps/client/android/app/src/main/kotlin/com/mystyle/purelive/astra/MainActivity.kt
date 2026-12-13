@@ -22,6 +22,45 @@ class MainActivity : FlutterActivity() {
     private val export by lazy { ClipExporter(applicationContext) }
     private var writing: Pair<File, MethodChannel.Result>? = null
 
+    private fun stageDocument(value: String?, limit: Int?, result: MethodChannel.Result) {
+        val uri = value?.let { android.net.Uri.parse(it) }
+        if (uri == null || uri.scheme != "content" || uri.authority.isNullOrBlank() ||
+            limit == null || limit !in 1..536870912) {
+            result.error("document","Invalid document selection",null)
+            return
+        }
+        val owner = applicationContext
+        Thread {
+            var temp: File? = null
+            try {
+                val target = File.createTempFile("astra-pick-", ".tmp", owner.cacheDir)
+                temp = target
+                // A size reported by a document provider may be null or stale.
+                requireNotNull(owner.contentResolver.openInputStream(uri)).use { input ->
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(65536)
+                        var total = 0L
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            total += n
+                            require(n > 0 && total <= limit)
+                            output.write(buffer,0,n)
+                        }
+                        require(total > 0)
+                    }
+                }
+                runOnUiThread {
+                    if (isDestroyed || host == null) target.delete()
+                    else result.success(target.absolutePath)
+                }
+            } catch (e: Exception) {
+                temp?.delete()
+                runOnUiThread { result.error("document","Document unavailable or too large",null) }
+            }
+        }.start()
+    }
+
     private fun saveFrame(bytes: ByteArray?,result: MethodChannel.Result) {
         if (bytes == null || bytes.size !in 8..40000000 || Build.VERSION.SDK_INT < 29) {
             result.error("storage","System picture directory unavailable",null)
@@ -337,6 +376,8 @@ class MainActivity : FlutterActivity() {
                         result.error("multicast", "Local discovery unavailable", null)
                     }
                 }
+                "stageDocument" -> stageDocument(call.argument<String>("uri"),
+                    call.argument<Int>("limit"),result)
                 "export" -> saveVideo(call.argument<String>("input") ?: "",result)
                 "saveFrame" -> saveFrame(call.arguments as? ByteArray,result)
                 "install" -> installUpdate(call.arguments as? String ?: "", result)

@@ -1368,6 +1368,13 @@ class _Playing extends State<_RoomScreen> {
                           });
                           if(full) _applyRotation();
                         }),
+                    if (widget.s.desktop!=null && widget.s.library.preference('enableNewWindowPlay')!=false &&
+                        !const {'file','direct','iptv'}.contains(room.id.source))
+                      ListTile(leading:const Icon(Icons.launch),title:const Text('在独立窗口播放'),
+                        onTap:(){
+                          Navigator.pop(ctx);
+                          unawaited(_openDesktop(context,widget.s,room:room));
+                        }),
                     if (widget.s.desktop!=null && session.info!=null)
                       ListTile(leading:const Icon(Icons.open_in_new),title:const Text('在外部播放器中打开'),
                         subtitle:const Text('mpv 或 VLC · 将暂停本页播放'),onTap:(){

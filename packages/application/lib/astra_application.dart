@@ -97,9 +97,51 @@ enum Stage { idle, resolving, buffering, playing, paused, failed, closing }
 
 typedef Changed = void Function();
 
+final class _LocalViewers {
+  final sessions=<WatchSession>{};
+  bool draining=false;
+}
+
 /// UI lifetime and transport lifetime are independent. Every event belongs to an
 /// attempt. A late lookup, timeout or callback cannot act on its successor.
 final class WatchSession {
+  static final _viewers=Expando<_LocalViewers>();
+  _LocalViewers get _local=>_viewers[store]??=_LocalViewers();
+
+  /// Only sessions belonging to this instance can be closed here. The store
+  /// writes observations synchronously. If window destruction fails the caller
+  /// starts a fresh span for each session that is still actually playing.
+  static void Function() finishJournal(Library store) {
+    final local=_viewers[store]??=_LocalViewers();
+    if (local.draining) return (){};
+    local.draining=true;
+    final closed=<WatchSession>{};
+    void resume() {
+      if (!local.draining) return;
+      local.draining=false;
+      for (final session in local.sessions.toList()) {
+        final active=session.room;
+        if (!session._disposed && session.stage==Stage.playing && active!=null &&
+            (closed.contains(session) || session._observation==null)) {
+          session._beginObservation(active);
+        }
+      }
+    }
+    try {
+      for(final session in local.sessions.toList()) {
+        final span=session._observation;
+        if (span==null) continue;
+        (store as WatchJournal).observe(span.$1,session.clock(),span.$2,reason:'exitRequested');
+        session._observation=null;
+        closed.add(session);
+      }
+    } catch (_) {
+      resume();
+      rethrow;
+    }
+    return resume;
+  }
+
   WatchSession(
     this.catalog,
     this.store,
@@ -236,6 +278,8 @@ final class WatchSession {
     if (_observation != null || journal is! WatchJournal) return;
     try {
       if (store.preference('localWatchJournalEnabled') != true) return;
+      _local.sessions.add(this);
+      if (_local.draining) return;
       final at = clock();
       final span = at.microsecondsSinceEpoch.toString() + '-' + (++_observationSequence).toString();
       (journal as WatchJournal).observe(current,at,span);
@@ -246,6 +290,7 @@ final class WatchSession {
   }
 
   void _endObservation(String reason) {
+    _viewers[store]?.sessions.remove(this);
     final existing = _observation;
     _observation = null;
     if (existing == null) return;

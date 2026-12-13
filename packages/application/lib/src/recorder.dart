@@ -31,7 +31,9 @@ class RecordTask {
 /// Recording is scoped to the application. Leaving or rearranging a room
 /// doesn't transfer ownership of its capture or its optional chat subscription.
 final class Recorder {
-  Recorder(this.catalog, this.library, this.archive, this.chat);
+  Recorder(this.catalog, this.library, this.archive, this.chat,{this.owner=true});
+  /// The main process alone owns capture tasks, cleanup and recovery.
+  final bool owner;
   final Catalog catalog;
   final Library library;
   late final RecordingPolicy policy=RecordingPolicy(library);
@@ -91,6 +93,7 @@ final class Recorder {
     }
   }
   void _scheduleRetention() {
+    if (!owner) return;
     _retention?.cancel();
     if(_disposed || _draining || storage==null || !cleanupAllowed) return;
     _retention=Timer.periodic(const Duration(minutes:1),(_)=>unawaited(_prune()));
@@ -128,6 +131,7 @@ final class Recorder {
   /// Stop starting new tasks before draining active writers. Automatic
   /// schedules stay persisted for the next launch, including interrupted jobs.
   Future<void> prepareExit() async {
+    if (!owner) return;
     _draining=true;
     _retention?.cancel();
     _pollTimer?.cancel();
@@ -142,6 +146,7 @@ final class Recorder {
     _save();
   }
   void cancelExit() {
+    if (!owner) return;
     _draining=false;
     _endedJobs.clear();
     _save();
@@ -168,6 +173,7 @@ final class Recorder {
   }
 
   void _save() {
+    if (!owner) return;
     try {
       library.setPreference('recordJobs', [
       for (final t in tasks)
@@ -192,6 +198,7 @@ final class Recorder {
     if(site.capabilities.contains(Capability.playback)) site.id};
 
   void attachImported() {
+    if (!owner) return;
     if(_disposed) return;
     final all=library.preference('recordJobs');
     if(all is! List) return;
@@ -213,6 +220,7 @@ final class Recorder {
   }
 
   void restore() {
+    if (!owner) return;
     _scheduleRetention();
     final unfinished=library.preference('recordPendingMP4');
     if(unfinished is List) _pendingMp4.addAll(unfinished.whereType<String>());
@@ -283,6 +291,7 @@ final class Recorder {
   }
 
   Future<void> refresh() async {
+    if (!owner) return;
     final token = ++_scan;
     try {
       final next = await archive.list();
@@ -367,6 +376,7 @@ final class Recorder {
       identical(_tasks[task.room.id],task) && task._ticket==ticket;
 
   void optionsChanged(String key) {
+    if (!owner) return;
     if(key=='enableCacheLimit' || key=='recordSavePath' || key=='maxCacheMB') _scheduleRetention();
     if(key=='enable_polling' || key=='live_check_interval' || key=='enable_backoff' ||
         key=='max_check_interval') {
@@ -410,6 +420,7 @@ final class Recorder {
   }
 
   void automatic(Room room,bool value) {
+    if (!owner) return;
     if(_disposed || _draining) return;
     final t=_tasks.putIfAbsent(room.id,()=>RecordTask(room));
     t.automatic=value;
@@ -440,6 +451,7 @@ final class Recorder {
   }
 
   void customize(Room room,{required String? quality,required bool? messages}) {
+    if (!owner) return;
     final t=_tasks.putIfAbsent(room.id,()=>RecordTask(room));
     t.quality=RecordingPolicy.qualities.contains(quality)?quality:null;
     t.recordMessages=messages;
@@ -458,6 +470,7 @@ final class Recorder {
   }
 
   Future<void> start(Room room,{Line? selected,StreamInfo? playback,bool scheduled=false}) async {
+    if (!owner) return;
     if(_disposed || _draining) return;
     final t=_tasks.putIfAbsent(room.id,()=>RecordTask(room));
     if(t.running || scheduled && (!t.automatic || t.suspended || !policy.polling)) return;

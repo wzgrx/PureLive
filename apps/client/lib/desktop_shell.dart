@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding,SchedulerPhase;
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:nativeapi/nativeapi.dart' as native;
@@ -35,6 +36,43 @@ final class DesktopShell implements DesktopHost {
   void Function(WindowMode mode)? modeChanged;
   @override
   bool get traySupported=>_tray!=null && !Platform.isLinux;
+  static const _role='PURELIVE_ASTRA_WINDOW';
+  static const _media='PURELIVE_ASTRA_ITEM';
+  static bool get playbackWindow=>(Platform.isWindows || Platform.isLinux || Platform.isMacOS) &&
+      Platform.environment[_role]=='playback';
+  @override bool get secondary=>playbackWindow;
+  @override bool get supportsMenuIcon=>Platform.isMacOS && !secondary;
+
+  static bool _shareable(RoomId id)=>!const {'file','direct','iptv','shelf'}.contains(id.source) &&
+      RegExp(r'^[a-zA-Z0-9_~.:-]{1,128}$').hasMatch(id.value);
+
+  static Room? openingRoom(Catalog catalog) {
+    if (!playbackWindow) return null;
+    final data=Platform.environment[_media];
+    if (data==null || data.isEmpty || data.length>384) return null;
+    try {
+      final tuple=jsonDecode(data);
+      if (tuple is! List || tuple.length!=2 || tuple.first is! String || tuple.last is! String) return null;
+      final key=RoomId(tuple.first as String,tuple.last as String);
+      if (!_shareable(key)) return null;
+      catalog.lookup(key.source,Capability.playback);
+      return Room(key,name:key.value,status:key.source=='replay'?Broadcast.replay:Broadcast.unknown);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> newWindow({Room? room}) async {
+    if (_closing || store.preference('enableNewWindowPlay')==false) return;
+    final id=room?.id;
+    if (id!=null && !_shareable(id)) {
+      throw const Failure(Problem.unsupported,'该类型仅支持在当前窗口中打开');
+    }
+    await Process.start(Platform.resolvedExecutable,const [],mode:ProcessStartMode.detached,
+      environment:{_role:'playback',_media:id==null?'':jsonEncode([id.source,id.value])});
+  }
+
   @override
   bool get systemFull=>_inSystem;
   @override
@@ -174,7 +212,7 @@ final class DesktopShell implements DesktopHost {
             throw MissingPluginException();
           }
         });
-        final maximize = store.preference('rememberWindowGeometry') != false &&
+        final maximize = !live.secondary && store.preference('rememberWindowGeometry') != false &&
             store.preference('desktop.max') == true;
         live._nativeLayout = await _channel.invokeMethod<bool>('ready',maximize) == true;
       }
@@ -197,18 +235,38 @@ final class DesktopShell implements DesktopHost {
   void afterFrame() {
     if (_closing || !_awaitingHome) return;
     _awaitingHome = false;
-    if (!_nativeLayout && store.preference('rememberWindowGeometry')!=false && store.preference('desktop.max')==true) {
+    if (!secondary && !_nativeLayout && store.preference('rememberWindowGeometry')!=false && store.preference('desktop.max')==true) {
       try { _window.maximize(); } catch (_) {}
     }
+    if (secondary) return;
+    if (!supportsMenuIcon || store.preference('showMenuBarIcon')!=false) _showTray();
+    _changes=recorder.changes.listen((_)=>_updateCount());
+  }
+
+  bool _showTray() {
+    if (_tray!=null) return true;
     try {
       _tray=_Tray(this);
       _tray!.start();
       _updateCount();
-      _changes=recorder.changes.listen((_)=>_updateCount());
+      return true;
     } catch (_) {
       _tray?.dispose();
       _tray=null;
+      return false;
     }
+  }
+
+  @override
+  bool setMenuIcon(bool visible) {
+    if (!supportsMenuIcon || _closing) return false;
+    if (visible && !_showTray()) return false;
+    if (!visible) {
+      _tray?.dispose();
+      _tray=null;
+    }
+    store.setPreference('showMenuBarIcon',visible);
+    return true;
   }
   void _updateCount() {
     _tray?.recording(recorder.tasks.where((r)=>r.running).length);
@@ -237,32 +295,30 @@ final class DesktopShell implements DesktopHost {
     }
   }
 
-  static Rect _reachable(Rect box,{required bool small}) {
-    final displays=native.DisplayManager.instance.getAll();
-    try {
-      Rect? active,fallback;
-      var overlap=0.0;
-      for (final screen in displays) {
-        final region=screen.workArea.toRect();
-        if (region.isEmpty || !region.isFinite) continue;
-        if (fallback==null || screen.isPrimary) fallback=region;
-        final common=region.intersect(box);
-        if (!common.isEmpty && common.width*common.height>overlap) {
-          overlap=common.width*common.height;
-          active=region;
-        }
+  static DesktopMonitor? _display(Rect box,List<DesktopMonitor> screens,{String? preferred}) {
+    DesktopMonitor? active;
+    var overlap=0.0;
+    for(final screen in screens) {
+      if (preferred!=null && preferred==screen.id) return screen;
+      final common=screen.work.intersect(box);
+      if (!common.isEmpty && common.width*common.height>overlap) {
+        overlap=common.width*common.height;
+        active=screen;
       }
-      final area=active??fallback;
-      if (area==null) return box;
-      final w=math.min(area.width,math.max(small?240.0:440.0,box.width));
-      final h=math.min(area.height,math.max(small?135.0:320.0,box.height));
-      final left=active==null?area.center.dx-w/2:box.left;
-      final top=active==null?area.center.dy-h/2:box.top;
-      return Rect.fromLTWH(left.clamp(area.left,math.max(area.left,area.right-w)).toDouble(),
-          top.clamp(area.top,math.max(area.top,area.bottom-h)).toDouble(),w,h);
-    } finally {
-      for(final screen in displays) {screen.dispose();}
     }
+    return active??screens.where((e)=>e.primary).firstOrNull??screens.firstOrNull;
+  }
+
+  static Rect _reachable(Rect box,{required bool small,String? preferred}) {
+    final area=_display(box,desktopMonitors(),preferred:preferred)?.work;
+    if (area==null) return box;
+    final w=math.min(area.width,math.max(small?240.0:440.0,box.width));
+    final h=math.min(area.height,math.max(small?135.0:320.0,box.height));
+    final center=!area.overlaps(box);
+    final left=center?area.center.dx-w/2:box.left;
+    final top=center?area.center.dy-h/2:box.top;
+    return Rect.fromLTWH(left.clamp(area.left,math.max(area.left,area.right-w)).toDouble(),
+        top.clamp(area.top,math.max(area.top,area.bottom-h)).toDouble(),w,h);
   }
 
   double _number(String name,double fallback) {
@@ -271,7 +327,7 @@ final class DesktopShell implements DesktopHost {
   }
   void _restoreBounds() {
     _window.minimumSize=const Size(440,320).toNative();
-    if (store.preference('rememberWindowGeometry')==false) {
+    if (secondary || store.preference('rememberWindowGeometry')==false) {
       final desired=Rect.fromLTWH(_window.bounds.toRect().left,_window.bounds.toRect().top,
           _number('window_width',1280),_number('window_height',720));
       _window.bounds=_reachable(desired,small:false).toNative();
@@ -285,17 +341,25 @@ final class DesktopShell implements DesktopHost {
     _window.bounds=_reachable(rect,small:false).toNative();
   }
   void _remember() {
-    if (_awaitingHome || _transition || _inSystem) return;
+    if (secondary || _awaitingHome || _transition || _inSystem) return;
     try {
       if (_window.isMinimized || _window.isFullScreen) return;
       final rect=_window.bounds.toRect();
       if (rect.isEmpty || !rect.isFinite) return;
       if (miniature) {
         if (store.preference('rememberPipPosition')==false) return;
-        store.setPreference('windows_pip_x',rect.left);
-        store.setPreference('windows_pip_y',rect.top);
-        store.setPreference('windows_pip_width',rect.width);
-        store.setPreference('windows_pip_height',rect.height);
+        final display=_display(rect,desktopMonitors());
+        final bounds=<String,Object?>{
+          'windows_pip_x':rect.left,'windows_pip_y':rect.top,
+          'windows_pip_width':rect.width,'windows_pip_height':rect.height,
+          'windows_pip_display_id':display?.id,
+        };
+        final storage=store;
+        if (storage is PreferenceBatch) {
+          (storage as PreferenceBatch).setPreferences(bounds);
+        } else {
+          bounds.forEach(storage.setPreference);
+        }
       } else if (store.preference('rememberWindowGeometry')!=false) {
         store.setPreference('desktop.max',_window.isMaximized);
         if (_window.isMaximized) return;
@@ -316,27 +380,46 @@ final class DesktopShell implements DesktopHost {
     modeChanged?.call(WindowMode.restored);
   }
 
-  @override
-  Future<void> toggleSystem() async {
-    if (_transition || _closing) return;
-    if (miniature) restoreVideo();
-    _transition=true;
-    try {
-      if (_inSystem || _window.isFullScreen) {
-        _window.isFullScreen=false;
-        _inSystem=false;
-        if (_maxBeforeVideo && !_window.isMaximized) _window.maximize();
-        modeChanged?.call(WindowMode.normal);
-      } else {
-        _maxBeforeVideo=_window.isMaximized;
-        _window.isFullScreen=true;
-        _inSystem=true;
-        modeChanged?.call(WindowMode.fullscreen);
+  Future<void> _windowTail=Future.value();
+  int _videoOwner=0;
+  Future<void> _applySystem({required bool restore}) {
+    final owner=_videoOwner;
+    final task=_windowTail.then<void>((_) async {
+      if (_closing || owner!=_videoOwner) return;
+      if (Platform.isWindows) {
+        // Win32 may synchronously dispatch a resize. Do not re-enter a
+        // build/layout callback or mutate another engine's window.
+        final frames=SchedulerBinding.instance;
+        if (frames.schedulerPhase!=SchedulerPhase.idle) await frames.endOfFrame;
+        await Future<void>.delayed(Duration.zero);
       }
-    } finally {
-      _transition=false;
-    }
+      if (_closing || owner!=_videoOwner) return;
+      if (miniature) _leaveMiniature();
+      _transition=true;
+      try {
+        final current=_inSystem || _window.isFullScreen;
+        if (restore && !current) return;
+        if (current) {
+          _window.isFullScreen=false;
+          _inSystem=false;
+          if (_maxBeforeVideo && !_window.isMaximized) _window.maximize();
+          modeChanged?.call(WindowMode.normal);
+        } else {
+          _maxBeforeVideo=_window.isMaximized;
+          _window.isFullScreen=true;
+          _inSystem=true;
+          modeChanged?.call(WindowMode.fullscreen);
+        }
+      } finally {
+        _transition=false;
+      }
+    });
+    _windowTail=task.then<void>((_) {},onError:(Object _) {});
+    return task;
   }
+
+  @override
+  Future<void> toggleSystem()=>_applySystem(restore:false);
 
   @override
   void pin(bool yes) {
@@ -346,7 +429,9 @@ final class DesktopShell implements DesktopHost {
 
   @override
   Future<bool> enterMiniature() async {
-    if (_closing || _transition || _inSystem || _window.isFullScreen) return false;
+    final owner=_videoOwner;
+    await _windowTail;
+    if (_closing || owner!=_videoOwner || _transition || _inSystem || _window.isFullScreen) return false;
     if (miniature) return true;
     _remember();
     _maxBeforeVideo=_window.isMaximized;
@@ -365,7 +450,8 @@ final class DesktopShell implements DesktopHost {
           saved?_number('windows_pip_width',width):width,
           saved?_number('windows_pip_height',height):height);
       _window.minimumSize=const Size(240,135).toNative();
-      _window.bounds=_reachable(rect,small:true).toNative();
+      final monitor=saved?store.preference('windows_pip_display_id'):null;
+      _window.bounds=_reachable(rect,small:true,preferred:monitor is String?monitor:null).toNative();
       _window.isAlwaysOnTop=store.preference('windowsPipAlwaysOnTop')==true;
       modeChanged?.call(WindowMode.floating);
       return true;
@@ -377,6 +463,16 @@ final class DesktopShell implements DesktopHost {
 
   @override
   void restoreVideo() {
+    _videoOwner++;
+    if (_closing) return;
+    if (miniature) {
+      _leaveMiniature();
+    } else if (_inSystem) {
+      _applySystem(restore:true).ignore();
+    }
+  }
+
+  void _leaveMiniature() {
     if (miniature) {
       _remember();
       miniature=false;
@@ -387,8 +483,6 @@ final class DesktopShell implements DesktopHost {
       if (before!=null) _window.bounds=_reachable(before,small:false).toNative();
       if (_maxBeforeVideo) _window.maximize();
       modeChanged?.call(WindowMode.normal);
-    } else if (_inSystem) {
-      unawaited(toggleSystem());
     }
   }
 
@@ -441,14 +535,22 @@ final class DesktopShell implements DesktopHost {
         return;
       }
     }
+    void Function()? recover;
     try {
       await _link?.disconnect();
+      try {
+        recover=WatchSession.finishJournal(store);
+      } catch (_) {
+        if (!system) rethrow;
+      }
       if (Platform.isWindows) {
         await _channel.invokeMethod<void>('finish');
       } else {
-        await ServicesBinding.instance.exitApplication(AppExitType.required);
+        final response=await ServicesBinding.instance.exitApplication(AppExitType.required);
+        if (response==AppExitResponse.cancel) throw StateError('关闭操作已取消');
       }
     } catch (_) {
+      recover?.call();
       recorder.cancelExit();
       _closing=false;
       show();

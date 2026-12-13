@@ -23,11 +23,11 @@ Future<native.Window?> currentHostWindow() async {
   return native.Window.createWithNativeWindow(ffi.Pointer<ffi.Void>.fromAddress(hwnd));
 }
 
-typedef _Monitor = ({String id,String name,Rect work,bool primary});
-List<_Monitor> _monitors() {
+typedef DesktopMonitor = ({String id,String name,Rect work,bool primary});
+List<DesktopMonitor> desktopMonitors() {
   final displays = native.DisplayManager.instance.getAll();
   try {
-    final result = <_Monitor>[];
+    final result = <DesktopMonitor>[];
     for (final display in displays) {
       final work = display.workArea.toRect();
       if (work.isEmpty || !work.isFinite) continue;
@@ -61,7 +61,7 @@ final class ProjectionBridge implements DisplayLink {
 
   @override
   List<OutputScreen> screens() {
-    final available = _monitors();
+    final available = desktopMonitors();
     if (available.isEmpty) return [];
     final box = window.bounds.toRect();
     double area(Rect candidate) {
@@ -227,7 +227,7 @@ class _ProjectionState extends State<_Projection> {
       _poll = Timer.periodic(const Duration(seconds:2),(_) {
         if (!_ready || _closing) return;
         try {
-          final monitor = _monitors().where((d)=>d.id == _target).firstOrNull;
+          final monitor = desktopMonitors().where((d)=>d.id == _target).firstOrNull;
           if (monitor == null) {
             unawaited(_quit(missing:true));
           } else if (monitor.work != _work) {
@@ -245,7 +245,7 @@ class _ProjectionState extends State<_Projection> {
       final value = jsonDecode(row) as Map<String,dynamic>;
       if (_target == null) {
         _target = value['target'] as String;
-        final screen = _monitors().where((d)=>d.id == _target).firstOrNull;
+        final screen = desktopMonitors().where((d)=>d.id == _target).firstOrNull;
         if (screen == null) { unawaited(_quit(missing:true)); return; }
         unawaited(_place(screen));
       } else {
@@ -256,7 +256,7 @@ class _ProjectionState extends State<_Projection> {
     } catch (_) { unawaited(_quit()); }
   }
 
-  Future<void> _place(_Monitor screen) async {
+  Future<void> _place(DesktopMonitor screen) async {
     _ready = false;
     try {
       final window = _window!;

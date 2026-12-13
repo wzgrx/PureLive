@@ -1,9 +1,18 @@
 part of '../astra_presentation.dart';
 
+Future<void> _openDesktop(BuildContext context,Services s,{Room? room}) async {
+  try {
+    await s.desktop?.newWindow(room:room);
+  } catch(error) {
+    if (context.mounted) notice(context,error is Failure?error.description:'独立播放窗口启动失败');
+  }
+}
+
 extension _DesktopControls on _ClientState {
   Future<CloseChoice> _closeDesktop(bool explicit) async {
     final desktop=s.desktop;
     if (desktop==null || !mounted) return CloseChoice.cancel;
+    if (desktop.secondary) return CloseChoice.exit;
     final recording=s.recorder.tasks.where((t)=>t.running).length;
     final converting=s.recorder.converting.isNotEmpty;
     final remembered=store.preference('dontAskExit')==true;
@@ -60,6 +69,13 @@ extension _DesktopControls on _ClientState {
           if (selected!=0) store.setPreference('exitChoose',selected==1?'minimize':'exit');
           setState((){});
         }),
+      if (desktop.supportsMenuIcon)
+        SwitchListTile(secondary:const Icon(Icons.dock_outlined),title:const Text('显示菜单栏图标'),
+          value:desktop.traySupported,onChanged:(value){
+            if (!desktop.setMenuIcon(value)) notice(ctx,'菜单栏图标暂不可用');
+            if (mounted) setState((){});
+          }),
+      change('enableNewWindowPlay','允许新建独立播放窗口',true,Icons.open_in_new),
       change('desktopPauseWhenMinimized','最小化时暂停播放',false,Icons.pause_circle_outline),
       change('rememberWindowGeometry','记住窗口位置和大小',true,Icons.desktop_windows_outlined),
       if (store.preference('rememberWindowGeometry')==false)

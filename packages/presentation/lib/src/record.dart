@@ -30,7 +30,7 @@ class _RecordAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final recorder = services.recorder;
     final room=bound??session.room;
-    if (room == null || room.link?.scheme == 'file')
+    if (!recorder.owner || room == null || room.link?.scheme == 'file')
       return const SizedBox.shrink();
     return StreamBuilder<void>(
       stream: recorder.changes,
@@ -104,6 +104,7 @@ Future<void> _recordSettings(BuildContext context, Services s) async {
 Widget _recordOptions(Services s) {
   final store=s.library;
   final jobs=s.recorder;
+  if (!jobs.owner) return const Center(child:Text('录制设置由主窗口管理'));
   final rules=jobs.policy;
   final tv=s.televisionLayout;
   return StatefulBuilder(builder:(context,draw) {

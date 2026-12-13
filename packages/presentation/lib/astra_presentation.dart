@@ -389,10 +389,7 @@ class _ClientState extends State<PureClient> {
         lastClipboard = text.hashCode;
       }
       final identified = s.catalog.identify(text);
-      final short = RegExp(
-        r'(^|[^a-zA-Z0-9.-])(?:b23\.tv|bili2233\.cn|v\.douyin\.com|v\.kuaishou\.com)/',
-        caseSensitive: false,
-      ).hasMatch(text);
+      final short=identified==null && s.extractLinks(text).any(isShortRoomLink);
       final ctx = navigator.currentState?.overlay?.context;
       if (ctx == null || !ctx.mounted) return;
       if (identified == null && !short) {
@@ -542,6 +539,10 @@ class _ClientState extends State<PureClient> {
   }
 
   void _foreground() {
+    if (!s.recorder.owner) {
+      work.foreground(true);
+      return;
+    }
     unawaited(_configureAlerts());
     _scheduleUpdate();
     unawaited(_refreshAccent());
@@ -563,7 +564,7 @@ class _ClientState extends State<PureClient> {
   void resume() {
     _foreground();
     _return?.cancel();
-    if (store.preference('detectClipboardRooms') == true)
+    if (s.recorder.owner && store.preference('detectClipboardRooms') == true)
       _return = Timer(const Duration(milliseconds: 850), () => checkInput());
   }
 
@@ -762,6 +763,11 @@ class _ClientState extends State<PureClient> {
             onTap:store.favorites.isEmpty?null:(){
               Navigator.pop(ctx);
               unawaited(_batch(remove:true));
+            }),
+          if (s.desktop!=null && store.preference('enableNewWindowPlay')!=false)
+            ListTile(leading:const Icon(Icons.open_in_new),title:const Text('新建独立播放窗口'),onTap:(){
+              Navigator.pop(ctx);
+              unawaited(_openDesktop(context,s));
             }),
           ListTile(
             leading: const Icon(Icons.folder_open),
@@ -1143,7 +1149,8 @@ class _ClientState extends State<PureClient> {
         ListTile(leading:const Icon(Icons.playlist_add),title:const Text('批量关注'),
             subtitle:const Text('粘贴链接、房号、文本或 JSON'),
             onTap:() async {if (await _organize(ctx,s) && mounted) setState((){});}),
-        for(final option in transferOptions.indexed)
+        if (!s.recorder.owner) const ListTile(title:Text('请在主窗口管理备份和同步')),
+        if (s.recorder.owner) for(final option in transferOptions.indexed)
           ListTile(leading:Icon(option.$1<2?Icons.file_open_outlined:option.$1<5?Icons.file_download_outlined:
             option.$1==5?Icons.cloud_outlined:Icons.devices),title:Text(option.$2),
             trailing:const Icon(Icons.chevron_right),onTap:() async {
@@ -1244,6 +1251,9 @@ class _ClientState extends State<PureClient> {
         return bar(ctx,tab==12?'已关注分区':'分区',
             _Categories(s,open,key:_areas,startSaved:tab==12));
       case 3:
+        if (!s.recorder.owner) {
+          return bar(ctx,'录制中心',const Center(child:Text('请在主窗口管理录制和计划任务')));
+        }
         return bar(
           ctx,
           '录制中心',

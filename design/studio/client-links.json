@@ -3621,5 +3621,120 @@
         "Future<LyricSheet?> _chooseLyrics("
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.new_window",
+      "ui.settings.separate-window",
+      "detail.desktopNew",
+      "setting.menu_bar_icon",
+      "ui.system.tray"
+    ],
+    "note": "在主窗口管理录制、自动备份与通知。独立播放窗口重新获取媒体；系统托盘和任务隔离待验。",
+    "links": [
+      [
+        "窗口选择",
+        "packages/presentation/lib/src/desktop.dart",
+        "Future<void> _openDesktop("
+      ],
+      [
+        "独立进程",
+        "apps/client/lib/desktop_shell.dart",
+        "Future<void> newWindow({Room? room})"
+      ],
+      [
+        "菜单栏",
+        "apps/client/lib/desktop_shell.dart",
+        "bool setMenuIcon(bool visible)"
+      ],
+      [
+        "进程分工",
+        "apps/client/lib/main.dart",
+        "final secondary=DesktopShell.playbackWindow;"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.close_window",
+      "setting.local_watch_journal",
+      "ui.system.native-window",
+      "ui.system.mini-window",
+      "ui.multi.projection"
+    ],
+    "note": "全屏在帧外排队，退出仅结算本实例活跃的观看区间。高频切换、关闭失败、混合显示器待验。",
+    "links": [
+      [
+        "全屏顺序",
+        "apps/client/lib/desktop_shell.dart",
+        "Future<void> _applySystem({required bool restore})"
+      ],
+      [
+        "小窗屏幕",
+        "apps/client/lib/desktop_shell.dart",
+        "static DesktopMonitor? _display("
+      ],
+      [
+        "投屏列表",
+        "apps/client/lib/projection.dart",
+        "List<DesktopMonitor> desktopMonitors()"
+      ],
+      [
+        "退出与恢复",
+        "packages/application/lib/astra_application.dart",
+        "static void Function() finishJournal(Library store)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.clipboard_rooms",
+      "ui.room.clipboard-room",
+      "detail.clipboardCancel",
+      "site.douyin"
+    ],
+    "note": "剪贴板与搜索统一短链接分类。热门和分区限定同一卡片中的有效封面，实际平台返回待验。",
+    "links": [
+      [
+        "链接确认",
+        "packages/presentation/lib/astra_presentation.dart",
+        "Future<void> checkInput({String? incoming})"
+      ],
+      [
+        "短链接清单",
+        "packages/contracts/lib/astra_contracts.dart",
+        "bool isShortRoomLink(Uri uri)"
+      ],
+      [
+        "分区与封面",
+        "packages/providers/lib/guest.dart",
+        "List<Room> _roomCards(Object? data)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.app_font",
+      "search.font_import_local",
+      "category.backupSync"
+    ],
+    "note": "文件导入使用同一文件句柄，文档临时副本按消费周期清理。权限撤销、中断和不同文件系统待验。",
+    "links": [
+      [
+        "选择与释放",
+        "apps/client/lib/main.dart",
+        "Future<T?> document<T>(int limit,"
+      ],
+      [
+        "限量读取",
+        "apps/client/lib/main.dart",
+        "Future<Uint8List> _readSelection(File file,int limit)"
+      ],
+      [
+        "字体内容键",
+        "apps/client/lib/appearance_host.dart",
+        "String? active(bool overlay)"
+      ]
+    ]
   }
 ]

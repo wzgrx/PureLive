@@ -112,12 +112,12 @@ final class _BackgroundStore implements WallpaperShelf {
 
   @override
   Future<WallpaperScene?> pick({required bool video}) async {
-    final input = await host.pick(video?FileType.video:FileType.image);
-    if (input == null) return null;
     if (!video) {
-      if (await input.length() > _limit) throw const FormatException('图片上限为 32 MB');
-      return _still(await input.readAsBytes(),'本地图片');
+      return host.document<WallpaperScene>(_limit,(file,_) async =>
+          _still(await _readSelection(file,_limit),'本地图片'),type:FileType.image);
     }
+    final input=await host.pick(FileType.video);
+    if (input==null) return null;
     final extension = input.path.split('.').last.toLowerCase();
     if (!const {'mp4','mkv','webm','mov','m4v'}.contains(extension)) {
       throw const FormatException('请选择 MP4、MKV、WebM 或 MOV 视频');

@@ -44,19 +44,7 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
   /// Follow only the original link service. Return the destination as data,
   /// never request arbitrary locations or forward credentials to it.
   Future<Uri?> expandedRoomLink(Uri source) async {
-    const short = {
-      'b23.tv',
-      'bili2233.cn',
-      'v.douyin.com',
-      'v.kuaishou.com',
-      'xhslink.com',
-      'www.xhslink.com',
-    };
-    if (!short.contains(source.host) ||
-        source.userInfo.isNotEmpty ||
-        source.hasPort ||
-        source.path.length < 2)
-      return null;
+    if (!isShortRoomLink(source)) return null;
     final web = IOClient(routed(settings));
     try {
       var current = source.replace(scheme: 'https');
@@ -74,7 +62,8 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
             current.userInfo.isNotEmpty ||
             current.hasPort)
           return null;
-        if (!short.contains(current.host)) return current;
+        if (!shortRoomHosts.contains(current.host)) return current;
+        if (!isShortRoomLink(current)) return null;
         current = current.replace(scheme: 'https');
       }
       return null;

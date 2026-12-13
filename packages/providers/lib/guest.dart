@@ -375,18 +375,7 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
       'screen_width':'1920','screen_height':'1080','partition':parts.first,
       'partition_type':parts.last,'count':'15','offset':((page-1)*15).toString(),
     });
-    final rows = _map(response['data'])['data'];
-    if (rows is! List) throw const Failure(Problem.unavailable,'抖音未返回该分区的房间');
-    final rooms = <Room>[];
-    for (final item in _rows(rows)) {
-      final raw = _map(item['room']);
-      final code = _firstLabel([item['web_rid'],_map(raw['owner'])['web_rid'],raw['id_str']]);
-      if (!valid(code)) continue;
-      final room = card(raw,code);
-      remember(room,qualities(raw));
-      rooms.add(room);
-    }
-    return rooms;
+    return _roomCards(response['data']);
   }
 
   final _shows = _Broadcasts();
@@ -443,8 +432,8 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
       return Room(RoomId(id,number),name:name.isEmpty?number:name,
           userId:_str(owner['id_str']??owner['id']),
           title:_firstLabel([raw['title'],inner['title'],item['title'],item['desc'],name]),
-          cover:_webUrl(owner['avatar_large'])??_webUrl(raw['cover'])??_webUrl(inner['cover']),
-          avatar:_webUrl(owner['avatar_thumb'])??_webUrl(owner['avatar_large']),
+          cover:_picture([owner['avatar_large'],raw['cover'],inner['cover'],raw['cover_url']]),
+          avatar:_picture([owner['avatar_thumb'],owner['avatar_large']]),
           status:live?Broadcast.live:Broadcast.offline,areaId:area,group:group);
     }
     return null;
@@ -564,9 +553,42 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
     return (key,_firstLabel([selected['title'],room['tag_name'],game['game_tag_name']]));
   }
 
-  Room card(Json data, String number) {
+  Uri? _picture(List<Object?> fields) {
+    for (final field in fields) {
+      final urls=field is Json?field['url_list']??field['url']:field;
+      final Iterable<Object?> values=urls is List?urls.take(8):[urls];
+      for (final value in values) {
+        if (value is! String || value.length>4096 || value.trim().isEmpty) continue;
+        final uri=_webUrl(value);
+        if (uri!=null && !uri.hasPort && !uri.hasFragment) return uri;
+      }
+    }
+    return null;
+  }
+
+  List<Room> _roomCards(Object? data) {
+    final rows=data is Json?data['data']:data;
+    if (rows is! List) throw const Failure(Problem.unavailable,'抖音未返回房间列表');
+    final rooms=<Room>[],seen=<String>{};
+    for (final cardData in _rows(rows).take(200)) {
+      final raw=[_map(cardData['data']),_map(cardData['room']),cardData].where((item)=>
+          item['owner'] is Json || item['title']!=null || item['id_str']!=null ||
+          item['stream_url'] is Json).firstOrNull;
+      if (raw==null) continue;
+      final user=_map(raw['owner']??cardData['owner']);
+      final code=[cardData['web_rid'],user['web_rid'],raw['web_rid'],raw['id_str'],raw['id']]
+          .map(_str).where(valid).firstOrNull;
+      if (code==null || !seen.add(code)) continue;
+      final room=card(raw,code,envelope:cardData);
+      remember(room,qualities(raw));
+      rooms.add(room);
+    }
+    return rooms;
+  }
+
+  Room card(Json data,String number,{Json envelope=const {}}) {
     final (area,group) = _partition(data);
-    final user = _map(data['owner']);
+    final user = _map(data['owner']??envelope['owner']);
     final full = _str(data['id_str'] ?? data['id']);
     final key=RoomId(id,number);
     if (valid(full)) _shows.update(key,full);
@@ -576,7 +598,7 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
       _mediaNames[key]=(streamName,_profileVersion);
       if (_mediaNames.length>300) _mediaNames.remove(_mediaNames.keys.first);
     }
-    final name = _str(user['nickname']);
+    final name = _firstLabel([user['nickname'],envelope['nickname']]);
     return Room(
       RoomId(id, number),
       name: name.isEmpty ? number : name,
@@ -584,9 +606,9 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
       areaId:area,group:group,
       online:Room.count(data['user_count'])??Room.count(data['online_user_count'])??
           Room.count(_map(data['stats'])['user_count'])??Room.count(data['user_count_str']),
-      title: _str(data['title']),
-      cover: _webUrl(data['cover']),
-      avatar: _webUrl(user['avatar_thumb']),
+      title:_firstLabel([data['title'],envelope['title'],name]),
+      cover:_picture([data['cover'],envelope['cover'],data['cover_url'],envelope['cover_url']]),
+      avatar:_picture([user['avatar_thumb'],user['avatar_large'],envelope['avatar_thumb']]),
       started: _time(data['start_time']) ?? _time(data['create_time']),
       status: Broadcast.live,
     );
@@ -655,16 +677,7 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
       'enter_source': 'web_homepage_hot_web_live_card',
       'source_key': 'web_homepage_hot_web_live_card',
     });
-    final list = <Room>[];
-    for (final entry in _rows(response['data'])) {
-      final row = _map(entry['data']);
-      final key = _str(_map(row['owner'])['web_rid']);
-      if (!valid(key)) continue;
-      final item = card(row, key);
-      remember(item, qualities(row));
-      list.add(item);
-    }
-    return list;
+    return _roomCards(response['data']);
   }
 
   @override

@@ -52,10 +52,9 @@ class _FontShelf implements LocalFonts {
 
   static Future<({String key,Uint8List bytes})> _load(String path) => Isolate.run(() async {
     final file=File(path);
-    final length=await file.length();
-    if (length<16 || length>64*1024*1024) throw const FormatException();
-    final bytes=await file.readAsBytes();
-    if (bytes.length!=length) throw const FormatException();
+    final bytes=await _readSelection(file,64*1024*1024);
+    final length=bytes.length;
+    if (length<16) throw const FormatException();
     final data=ByteData.sublistView(bytes);
     final magic=data.getUint32(0);
     if (!{0x00010000,0x4F54544F,0x74727565}.contains(magic)) throw const FormatException();
@@ -88,10 +87,13 @@ class _FontShelf implements LocalFonts {
 
   @override
   Future<({String key,bool existing})?> importFile() async {
-    final source=await host.pick();
-    if (source==null) return null;
-    if (!const ['ttf','otf'].contains(source.path.split('.').last.toLowerCase())) throw const FormatException();
-    final file=await _load(source.path);
+    late final String originalName;
+    final file=await host.document<({String key,Uint8List bytes})>(64*1024*1024,(source,name) {
+      if (!const ['ttf','otf'].contains(name.split('.').last.toLowerCase())) throw const FormatException();
+      originalName=name;
+      return _load(source.path);
+    });
+    if (file==null) return null;
     final key=file.key;
     if (_labels.containsKey(key)) return (key:key,existing:true);
     if (_labels.length>=64) throw const Failure(Problem.unavailable,'最多保存 64 种字体，请先移除不需要的字体');
@@ -100,7 +102,7 @@ class _FontShelf implements LocalFonts {
     await dest.create(exclusive:true);
     try {
       await dest.writeAsBytes(file.bytes,flush:true);
-      final raw=source.uri.pathSegments.last.replaceAll(RegExp(r'[\x00-\x1f]'),'').trim();
+      final raw=originalName.replaceAll(RegExp(r'[\x00-\x1f]'),'').trim();
       final title=raw.length>128?raw.substring(0,128):raw;
       host.store.setPreference('font.label.'+key,title);
       _labels[key]=title;

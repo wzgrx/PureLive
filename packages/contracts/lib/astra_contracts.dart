@@ -50,6 +50,13 @@ final class RoomId {
   int get hashCode => key.hashCode;
 }
 
+const shortRoomHosts={
+  'b23.tv','bili2233.cn','v.douyin.com','v.kuaishou.com','xhslink.com','www.xhslink.com',
+};
+bool isShortRoomLink(Uri uri)=>shortRoomHosts.contains(uri.host) &&
+    const {'https','http'}.contains(uri.scheme) && uri.userInfo.isEmpty && !uri.hasPort &&
+    uri.path.length>=2 && uri.toString().length<=4096;
+
 /// Only explicit public room routes are eligible for external handoff.
 /// Never pass a user-entered media URL, request headers or session state.
 extension GuestRoomPage on RoomId {
@@ -883,6 +890,10 @@ abstract interface class DesktopHost {
   bool get systemFull;
   bool get miniature;
   bool get traySupported;
+  bool get secondary;
+  bool get supportsMenuIcon;
+  bool setMenuIcon(bool visible);
+  Future<void> newWindow({Room? room});
   Future<CloseChoice> Function(bool exiting)? confirm;
   void Function()? records;
   void Function(WindowMode mode)? modeChanged;
