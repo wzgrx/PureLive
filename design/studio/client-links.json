@@ -3896,7 +3896,7 @@
       [
         "仅当前播放页",
         "packages/presentation/lib/src/room_listening.dart",
-        "pipRatio:_roomPicture.pipRatio("
+        "final ratio=_roomPicture.pipRatio("
       ],
       [
         "平台窗口",
@@ -3951,6 +3951,68 @@
         "弹幕帧间隔",
         "packages/presentation/lib/src/flight.dart",
         "void _applyCadence()"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.float_play",
+      "setting.float_window_size",
+      "ui.room.mini",
+      "ui.room.mini-player",
+      "ui.chat.mini-chat",
+      "detail.floating"
+    ],
+    "note": "应用内跨页保持播放会话和聊天。独立横竖缩放，支持贴边、恢复和关闭。列表与回放、键盘和旋转待验。",
+    "links": [
+      [
+        "播放器移交",
+        "packages/presentation/lib/src/docked_room.dart",
+        "final class _RoomDock extends NavigatorObserver"
+      ],
+      [
+        "小窗播放",
+        "packages/presentation/lib/src/docked_room.dart",
+        "Widget _dockedPlayer()"
+      ],
+      [
+        "布局与缩放",
+        "packages/presentation/lib/src/mini_player.dart",
+        "final class _MiniBounds {"
+      ],
+      [
+        "控制与吸附",
+        "packages/presentation/lib/src/mini_player.dart",
+        "class _MiniPlayerState extends State<_MiniPlayer>"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.auto_pip",
+      "setting.system_pip",
+      "setting.overlay_permission",
+      "setting.pause_on_pip_close",
+      "ui.system.pip",
+      "ui.system.android-float",
+      "ui.room.float-tip"
+    ],
+    "note": "设备支持时按当前播放输出接入，手动授权跨应用悬浮。原机后台、系统画中画、抢占和清理待验。",
+    "links": [
+      [
+        "小窗选择",
+        "packages/presentation/lib/src/mini_player.dart",
+        "Widget _miniSettings("
+      ],
+      [
+        "离开策略",
+        "packages/presentation/lib/src/room_listening.dart",
+        "void _onVisibility("
+      ],
+      [
+        "输出绑定",
+        "apps/client/lib/device_playback.dart",
+        "final layout=(shape,output,systemPip,windowScale);"
       ]
     ]
   }

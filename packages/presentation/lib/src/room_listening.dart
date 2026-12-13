@@ -39,8 +39,16 @@ extension _ListenInRoom on _Playing {
       host.playback(this,null);
       return;
     }
+    final library=widget.s.library;
+    final size=switch(library.preference('floatWindowSize')) {
+      'small'=>.8,'large'=>1.25,_=>1.0,
+    };
+    final ratio=_roomPicture.pipRatio(_videoW,_videoH);
+    final field=ratio<1000?'floatWindowPortraitScale':'floatWindowLandscapeScale';
+    final scale=preferenceRules[field]!.normalize(library.preference(field)) as num;
     host.playback(this,player,playing:playing,background:_keepAudio,
-        pipRatio:_roomPicture.pipRatio(_videoW,_videoH),
+        systemPip:_usesSystemPip(library),windowScale:(scale*size).toDouble(),
+        pipRatio:ratio,
         mixing:widget.s.library.preference('allowAudioMixing')==true,control:(event) {
       if (!mounted || leaving || session.active!=player) return;
       switch(event) {

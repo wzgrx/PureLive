@@ -926,8 +926,17 @@ abstract interface class ScreenControls {
 
 enum TransportAction { play, pause, stop, unavailable }
 
+abstract interface class OverlayOptions {
+  Future<bool> allowed();
+  Future<bool> manage();
+}
+
+abstract interface class VideoSurfaceIdentity {
+  int? get outputId;
+}
+
 abstract interface class PhonePlayback implements PlaybackWindow {
-  void playback(Object owner, Decoder? decoder,{bool playing=false,bool background=false,int pipRatio=1778,
+  void playback(Object owner, Decoder? decoder,{bool playing=false,bool background=false,int pipRatio=1778,bool systemPip=true,double windowScale=1,
       bool mixing=false,void Function(TransportAction)? control});
 }
 

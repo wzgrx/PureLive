@@ -1,7 +1,8 @@
 part of '../astra_presentation.dart';
 
 class _RoomScreen extends StatefulWidget {
-  const _RoomScreen(this.s,this.initial,{required this.origin,required this.refreshFollows,super.key});
+  const _RoomScreen(this.s,this.initial,{required this.origin,required this.refreshFollows,this.dock,super.key});
+  final _RoomDock? dock;
   final List<Room> origin;
   final Future<void> Function() refreshFollows;
   final Services s;
@@ -464,8 +465,19 @@ class _Playing extends State<_RoomScreen> {
 
   Future<void> _float() async {
     if (session.stage != Stage.playing) return;
+    if (_canDock && (!widget.s.window.canFloat || !_usesSystemPip(widget.s.library))) {
+      widget.dock!.minimize(this);
+      return;
+    }
     final ok = await widget.s.window.enter();
-    if (!ok && mounted) notice(context, '小窗未开启，请检查系统画中画权限');
+    if (!ok && mounted) {
+      if (_canDock) {
+        notice(context,'系统画中画未开启，已切换到应用内小窗');
+        widget.dock!.minimize(this);
+      } else {
+        notice(context,'小窗未开启，请检查系统画中画权限');
+      }
+    }
   }
 
   int _trim=0;
@@ -983,6 +995,7 @@ class _Playing extends State<_RoomScreen> {
 
   void back() {
     if (leaving) return;
+    if (_inApp) { widget.dock!.close();return; }
     if (locked) {
       setState(() => locked = false);
       _armHide();
@@ -1004,6 +1017,10 @@ class _Playing extends State<_RoomScreen> {
     if (resume != null) {
       setState(() => _interruptedFrom = null);
       unawaited(switchTo(resume));
+      return;
+    }
+    if (_dockOnBack) {
+      widget.dock!.minimize(this);
       return;
     }
     leaving = true;
@@ -1495,7 +1512,7 @@ class _Playing extends State<_RoomScreen> {
                           toLive();
                         },
                       ),
-                    if (widget.s.window.canFloat && !widget.s.televisionLayout)
+                    if ((widget.s.window.canFloat || widget.dock!=null) && !widget.s.televisionLayout)
                       ListTile(
                         leading: const Icon(Icons.picture_in_picture_alt),
                         title: const Text('画中画'),
@@ -1821,7 +1838,7 @@ class _Playing extends State<_RoomScreen> {
                       onPressed: () => setState(() => locked = true),
                       icon: const Icon(Icons.lock_open),
                     ),
-                  if (widget.s.window.canFloat &&
+                  if ((widget.s.window.canFloat || widget.dock!=null) &&
                       !widget.s.television &&
                       bar.maxWidth >= (cinema ? 440 : 230))
                     IconButton(
@@ -2245,6 +2262,7 @@ class _Playing extends State<_RoomScreen> {
   );
   @override
   Widget build(BuildContext context) {
+    if (_inApp) return _dockedPlayer();
     final size = MediaQuery.sizeOf(context);
     final cinema =
         floating ||
@@ -2255,7 +2273,7 @@ class _Playing extends State<_RoomScreen> {
     final wide = size.width >= 780;
     final followed = widget.s.library.follows(room.id);
     return PopScope(
-      canPop: !locked && !full && !systemFull && !(floating && widget.s.desktop!=null) && _interruptedFrom == null && room.timeshift == null,
+      canPop: !_dockOnBack && !locked && !full && !systemFull && !(floating && widget.s.desktop!=null) && _interruptedFrom == null && room.timeshift == null,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) back();
       },

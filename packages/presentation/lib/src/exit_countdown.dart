@@ -91,6 +91,7 @@ extension _ExitPolicy on _ClientState {
       final active=playback.currentState;
       if (active!=null && active.mounted) await active.session.sleep();
       if (!mounted) return;
+      if (_dock.active) _dock.close();
       navigator.currentState?.popUntil((route)=>route.isFirst);
       if (closeActivity) {
         await SystemNavigator.pop();

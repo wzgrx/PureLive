@@ -172,6 +172,86 @@ class MainActivity : FlutterActivity() {
     private var floating: MethodChannel? = null
     private var autoPip = false
     private var pipRatio = 1778
+    private var useSystemPip = true
+    private var pipScale = 1.0
+    private var currentOutput: Long? = null
+    private var panel: VideoOverlay? = null
+    private var activePlayback = 0
+    private var keepPlayback = false
+    private var mediaPlaying = false
+    private var openingOverlaySettings = false
+
+    fun lostPlaybackService() {
+        val id=activePlayback
+        activePlayback=0
+        mediaPlaying=false
+        autoPip=false
+        val orphan=panel
+        panel=null
+        orphan?.close()
+        currentOutput?.let { videos?.pauseOutput(it) }
+        if (id>0) floating?.invokeMethod("media",mapOf("id" to id,"command" to "stop"))
+        if (orphan!=null) floating?.invokeMethod("dismiss",null)
+    }
+
+    private fun reportPlayback(): Boolean {
+        val channel=floating ?: return false
+        return PlaybackService.update(applicationContext,channel,
+            if (keepPlayback || panel!=null) activePlayback else 0,mediaPlaying)
+    }
+
+    private fun endPanel(dismiss: Boolean) {
+        val window=panel ?: return
+        panel=null
+        window.close()
+        reportPlayback()
+        if (dismiss) floating?.invokeMethod("dismiss",null)
+        else floating?.invokeMethod("pip",false)
+    }
+
+    private fun showPanel(): Boolean {
+        if (Build.VERSION.SDK_INT<26 || useSystemPip || !android.provider.Settings.canDrawOverlays(this) ||
+            activePlayback<=0 || !mediaPlaying || isFinishing || isDestroyed) return false
+        if (panel!=null) return true
+        val target=currentOutput ?: return false
+        val sessions=videos ?: return false
+        val playback=activePlayback
+        val window=VideoOverlay(this,target,{ command ->
+            if (activePlayback==playback && panel?.output==target) {
+                floating?.invokeMethod("media",mapOf("id" to playback,"command" to command))
+            }
+        },{ endPanel(true) })
+        if (!window.show(pipRatio,pipScale) { view ->
+            sessions.borrowVideo(target,view) { if (panel===window) endPanel(true) }
+        }) return false
+        panel=window
+        if (!reportPlayback()) {
+            endPanel(false)
+            return false
+        }
+        window.state(mediaPlaying)
+        floating?.invokeMethod("pip",true)
+        return true
+    }
+
+    private fun overlaySettings(): Boolean {
+        if (Build.VERSION.SDK_INT<26) return false
+        return try {
+            openingOverlaySettings=true
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:"+packageName)))
+            true
+        } catch (_: RuntimeException) {
+            openingOverlaySettings=false
+            false
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        panel?.layout(pipRatio,pipScale)
+    }
+
     private var appeared = false
 
     private fun enterFloating(): Boolean {
@@ -186,7 +266,9 @@ class MainActivity : FlutterActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (autoPip && !isChangingConfigurations) enterFloating()
+        if (autoPip && !isChangingConfigurations && !openingOverlaySettings) {
+            if (!runCatching { showPanel() }.getOrDefault(false)) enterFloating()
+        }
     }
 
     override fun onPictureInPictureModeChanged(inPip: Boolean, config: Configuration) {
@@ -197,6 +279,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        openingOverlaySettings=false
+        endPanel(false)
         LiveNotices.visible=true
         if (Build.VERSION.SDK_INT >= 26 && !isInPictureInPictureMode) appeared = false
     }
@@ -271,6 +355,12 @@ class MainActivity : FlutterActivity() {
         writing = null
         appeared = false
         ready = false
+        panel?.close()
+        panel=null
+        currentOutput=null
+        activePlayback=0
+        keepPlayback=false
+        mediaPlaying=false
         PlaybackService.detach(floating)
         floating?.setMethodCallHandler(null)
         floating = null
@@ -333,11 +423,17 @@ class MainActivity : FlutterActivity() {
         controls = DeviceControls(this,engine.dartExecutor.binaryMessenger)
         videos = VideoSessions(applicationContext, engine)
         floating = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/window").apply {
+            PlaybackService.attach(this@MainActivity,this)
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "auto" -> { autoPip = call.arguments == true; result.success(null) }
                     "shape" -> {
-                        pipRatio = ((call.arguments as? Number)?.toInt() ?: 1778).coerceIn(430,2320)
+                        pipRatio=(call.argument<Int>("ratio") ?: 1778).coerceIn(430,2320)
+                        currentOutput=call.argument<Number>("output")?.toLong()
+                        useSystemPip=call.argument<Boolean>("system")!=false
+                        pipScale=call.argument<Double>("scale") ?: 1.0
+                        if (panel!=null && panel?.output!=currentOutput) endPanel(true)
+                        else panel?.layout(pipRatio,pipScale)
                         if (Build.VERSION.SDK_INT >= 26 && isInPictureInPictureMode) {
                             runCatching {
                                 setPictureInPictureParams(PictureInPictureParams.Builder()
@@ -347,10 +443,16 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "enter" -> result.success(enterFloating())
-                    "playback" -> result.success(PlaybackService.update(
-                        applicationContext,this,if (call.argument<Boolean>("background") == true)
-                            call.argument<Int>("id") ?: 0 else 0,call.argument<Boolean>("playing") == true
-                    ))
+                    "overlayAllowed" -> result.success(Build.VERSION.SDK_INT>=26 &&
+                        android.provider.Settings.canDrawOverlays(this@MainActivity))
+                    "overlaySettings" -> result.success(overlaySettings())
+                    "playback" -> {
+                        activePlayback=call.argument<Int>("id") ?: 0
+                        keepPlayback=call.argument<Boolean>("background")==true
+                        mediaPlaying=call.argument<Boolean>("playing")==true
+                        if (activePlayback<=0) endPanel(false) else panel?.state(mediaPlaying)
+                        result.success(reportPlayback())
+                    }
                     else -> result.notImplemented()
                 }
             }

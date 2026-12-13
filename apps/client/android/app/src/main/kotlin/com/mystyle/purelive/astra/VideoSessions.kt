@@ -50,6 +50,13 @@ internal class VideoSessions(private val context: Context, private val engine: F
             TvVideoFactory { id, plane -> sessions[id]?.attach(plane) })
     }
 
+    fun pauseOutput(id: Long) {
+        sessions[id]?.player?.pause()
+    }
+
+    fun borrowVideo(id: Long, view: android.view.TextureView, lost: ()->Unit): (() -> Unit)? =
+        if (television) null else sessions[id]?.borrow(view,lost)
+
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         val id = call.argument<Number>("id")?.toLong()
         try {
@@ -370,6 +377,36 @@ internal class VideoSessions(private val context: Context, private val engine: F
             if (direct && !ended && (!first || plane == null)) useTexture()
         }
 
+        private var borrowed: android.view.TextureView? = null
+        private var onRetired: (() -> Unit)? = null
+        private var hasTexture = true
+
+        fun borrow(view: android.view.TextureView,lost: () -> Unit): (() -> Unit)? {
+            if (ended || audioOnly || !first || borrowed != null || !player.playWhenReady) return null
+            // After a transfer, use the producer for inline playback too.
+            // The old PlatformView may have been detached in the background.
+            if (direct) useTexture()
+            player.setVideoTextureView(view)
+            borrowed=view
+            onRetired=lost
+            return {
+                if (!ended && borrowed===view) {
+                    borrowed=null
+                    onRetired=null
+                    stableSamples=0
+                    previousFrame=-1
+                    player.clearVideoTextureView(view)
+                    if (hasTexture) {
+                        if (width>1 && height>1) texture.setSize(width,height)
+                        player.setVideoSurface(texture.surface)
+                    } else {
+                        outputReady=false
+                        emit("surfaceLost")
+                    }
+                }
+            }
+        }
+
         fun attach(next: TvVideoPlane): (() -> Unit)? {
             if (ended || !direct) return null
             plane?.let { player.clearVideoSurfaceView(it.surface) }
@@ -524,7 +561,8 @@ internal class VideoSessions(private val context: Context, private val engine: F
             aspect = (width.toDouble() * size.pixelWidthHeightRatio / height).let {
                 if (it.isFinite() && it > 0) it else width.toDouble()/height
             }
-            if (direct) plane?.display(aspect,fitMode,height) else texture.setSize(width,height)
+            if (direct) plane?.display(aspect,fitMode,height)
+            else if (borrowed==null && hasTexture) texture.setSize(width,height)
             if (outputReady) emit("rendered")
         }
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -550,9 +588,13 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 emit("failure", error.errorCode)
             }
         }
-        override fun onSurfaceAvailable() { if (!ended && !direct) player.setVideoSurface(texture.surface) }
+        override fun onSurfaceAvailable() {
+            hasTexture=true
+            if (!ended && !direct && borrowed==null) player.setVideoSurface(texture.surface)
+        }
         override fun onSurfaceCleanup() {
-            if (ended || direct) return
+            hasTexture=false
+            if (ended || direct || borrowed!=null) return
             outputReady = false
             emit("surfaceLost")
             player.clearVideoSurface()
@@ -560,6 +602,11 @@ internal class VideoSessions(private val context: Context, private val engine: F
         fun close() {
             if (ended) return
             ended = true
+            val retired=onRetired
+            onRetired=null
+            borrowed?.let { runCatching { player.clearVideoTextureView(it) } }
+            borrowed=null
+            retired?.invoke()
             timer.removeCallbacks(progressCheck)
             timer.removeCallbacks(surfaceTimeout)
             plane?.let { player.clearVideoSurfaceView(it.surface) }

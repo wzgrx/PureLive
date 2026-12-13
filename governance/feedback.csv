@@ -170,7 +170,7 @@
 170,https://github.com/wzgrx/PureLive/issues/170,closed,[问题] Win版IPTV设置，当有多个播放列表时会出现选择框,IPTV 与节目,1,0,0,0,2026-11-03T21:02:11Z,多列表改用同级名称和当前项勾选，切换后回到频道列表；Windows 组合尺寸待验
 171,https://github.com/wzgrx/PureLive/pull/171,合入,[C03.4] 统一三平台回放与倍速，修复匿名昵称漏取及提示常驻,综合改动,0,0,0,0,2026-11-02T18:22:54Z,三站回放、0.25 至 4 倍、B 站消息附带昵称与 origin_info 的候选回退已编码，不常驻提示，不推算平台未返回的名字。三站实播、分段及匿名投递待验
 172,https://github.com/wzgrx/PureLive/pull/172,合入,[A15.4] 回放第五版竖横屏布局与 Android 测试预览,综合改动,0,0,0,0,2026-11-03T03:10:17Z,回放横竖屏控制、目录异步返回和切换解码器时的定位、倍速及预览请求失效处理已编码。触摸、遥控与 Apple 设备待验
-173,https://github.com/wzgrx/PureLive/pull/173,合入,[A15.5] 在原直播间接入回放布局与小窗,综合改动,0,0,0,0,2026-11-03T08:15:38Z,直播间复用回放控制栏与画中画入口，回放中小窗组合待验
+173,https://github.com/wzgrx/PureLive/pull/173,合入,[A15.5] 在原直播间接入回放布局与小窗,综合改动,0,0,0,0,2026-11-03T08:15:38Z,共用 _RoomScreen，docked_room.dart 在回放页面和应用浮层间迁移同一个播放组件；列表、分集与进度恢复待验
 174,https://github.com/wzgrx/PureLive/pull/174,合入,5.6.2：恢复需求与回放，修复播放兼容和多画面显隐,综合改动,0,0,0,0,2026-11-03T21:16:32Z,核对回放页面、TV/IPTV 按钮、虎牙牌色、本地字体和多画面显隐。虎牙回放源、Win 安装退出及暂停恢复尚待回归
 175,https://github.com/wzgrx/PureLive/issues/175,closed,[问题] 能否增加自定义添加字体？,弹幕表现,2,0,0,0,2026-11-03T21:02:14Z,本地 TTF/OTF 64 份、单份 64 MiB，内容去重、双角色应用、重启载入和删除回退。待文档选择器及字体渲染验收
 176,https://github.com/wzgrx/PureLive/issues/176,closed,播放器初始化失败,播放与小窗,4,0,0,0,2026-11-03T23:26:20Z,Android 入口和软硬解均走 AndroidDecoder，packages/media/pubspec.yaml 分平台声明原生库，去掉聚合插件注册时额外加载的 Android libmpv。锁文件仅移除两段，待统一解依赖、检查 APK 三 ABI 及 Android 8.1 冷启动
@@ -191,12 +191,12 @@
 191,https://github.com/wzgrx/PureLive/issues/191,closed,[需求] 斗鱼、bilibili、抖音等平台支持hevc等格式的播放链接,编码与线路,1,0,0,0,2026-11-04T09:14:32Z,按后续 PR 将编码偏好应用到首次取流和选择档位，未实播
 192,https://github.com/wzgrx/PureLive/issues/192,closed,[问题] 抖音、快手 平台弹幕没有礼物信息,弹幕协议,1,0,0,0,2026-11-05T03:06:14Z,DouyinChat、KuaishouChat 和 ChatSession 已处理文字、礼物、连击和按平台元数据显示图片及价格。快手无价格图片时保留原文，投递及实机显示待验
 193,https://github.com/wzgrx/PureLive/issues/193,closed,[需求] 增加竖屏弹幕布局,手机与平板导航,1,0,0,0,2026-11-04T20:38:45Z,竖屏 stacked 复用聊天记录和过滤，仍需核对暂停时钟、密度及撤回
-194,https://github.com/wzgrx/PureLive/issues/194,closed,[问题] 安卓端部分情况小窗及应用关闭异常,播放与小窗,1,0,0,0,2026-11-04T20:39:15Z,Android 16 模拟器进入、还原、再次进入、关闭和暂停通过，原机待验
+194,https://github.com/wzgrx/PureLive/issues/194,closed,[问题] 安卓端部分情况小窗及应用关闭异常,播放与小窗,1,0,0,0,2026-11-04T20:39:15Z,返回房间列表由 floatPlay 控制，跨应用由 autoPip 单独控制；PlaybackService 保留 stopWithTask，服务意外销毁同步结束 VideoOverlay 并暂停对应输出。新代码及荣耀 Magic8 Pro 划任务待验
 195,https://github.com/wzgrx/PureLive/issues/195,closed,[需求] soop 平台播放链接多个cdn域名,直播平台,1,0,0,0,2026-11-04T20:39:18Z,SOOP 多个官方 CDN 并行分配和 URI 去重，超时按线路隔离，待实播及不完整响应复查
 196,https://github.com/wzgrx/PureLive/issues/196,closed,[需求] soop 直播回放,回放与视频,1,0,0,0,2026-11-04T20:39:21Z,SOOP 公开回放目录、链接、画质和多段已接，接口、分区和实际播放待验
 197,https://github.com/wzgrx/PureLive/issues/197,closed,[需求] 可不可以抓取微信小程序的视频流,架构和外部能力,1,0,0,0,2026-11-04T10:33:21Z,历史反馈要求提取微信小程序内部媒体；维护者当时未采纳。保留公开分享与合法直接播放入口，未加入专用提取
 198,https://github.com/wzgrx/PureLive/issues/198,closed,[需求] 网易CC实现弹幕,弹幕协议,1,0,0,0,2026-11-05T03:06:08Z,cc_chat.dart 访客消息接入，实播、断线和登录覆盖待验
-199,https://github.com/wzgrx/PureLive/pull/199,合入,5.6.4：回放与平台增强、小窗退出稳定性及平板界面修复,综合改动,0,0,0,0,2026-11-04T20:41:25Z,竖屏左下堆叠、回放连续加载与筛选、SOOP 多段以及 Android 小窗生命周期已编码。背景、平板、实际关闭与多路音频仍待验证
+199,https://github.com/wzgrx/PureLive/pull/199,合入,5.6.4：回放与平台增强、小窗退出稳定性及平板界面修复,综合改动,0,0,0,0,2026-11-04T20:41:25Z,回放列表、SOOP、堆叠弹幕和小窗跨层恢复分别接入。Android 前后台按 #194 处理，平台切换、平板布局和多路声音待验
 200,https://github.com/wzgrx/PureLive/issues/200,closed,[需求] 优化平板自定义壁纸后显示问题,壁纸与过渡,1,0,0,0,2026-11-04T20:39:24Z,AstraHomeShell 侧栏覆盖安全区，顶栏单独使用主题遮罩，静态壁纸支持局部模糊，动态壁纸或高对比度跳过模糊。平板全方向待验
 201,https://github.com/wzgrx/PureLive/pull/201,合入,feat(douyu): support HEVC play lines,编码与线路,1,0,1,0,2026-11-27T11:50:09Z,斗鱼首次按偏好取流，player_1 与主地址分开，保留原始地址和其他档位，未联网
 202,https://github.com/wzgrx/PureLive/issues/202,closed,优化全屏工具栏关闭逻辑,手机与平板导航,1,0,0,0,2026-11-04T20:39:26Z,room_switch.dart 接入可点外部关闭的自适应面板。横屏及桌面在右侧，竖屏靠下，关闭后焦点回播放器。待横竖屏及快速返回验证

@@ -33,6 +33,12 @@ class PlaybackService : Service() {
         private var current: Item? = null
         private var running: PlaybackService? = null
         private var starting = false
+        private var owner: java.lang.ref.WeakReference<MainActivity>? = null
+
+        fun attach(activity: MainActivity,channel: MethodChannel) {
+            owner=java.lang.ref.WeakReference(activity)
+            bridge=channel
+        }
 
         fun update(app: Context, channel: MethodChannel, id: Int, playing: Boolean): Boolean {
             bridge = channel
@@ -61,6 +67,7 @@ class PlaybackService : Service() {
             if (bridge !== channel) return
             current = null
             bridge = null
+            owner=null
             running?.end()
         }
     }
@@ -180,7 +187,14 @@ class PlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        // stopWithTask also terminates this service when the recent task is
+        // swiped away. A voluntary stop already cleared running in release().
+        val lost=if (running===this && current!=null) owner?.get() else null
         release()
+        if (lost!=null) {
+            current=null
+            lost.lostPlaybackService()
+        }
         super.onDestroy()
     }
 

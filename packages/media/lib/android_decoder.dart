@@ -10,7 +10,7 @@ import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, ConfiguredDecoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, AudioFocusOutput {
+final class AndroidDecoder implements Decoder, VideoSurfaceIdentity, ConfiguredDecoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, AudioFocusOutput {
   bool _focus = false;
   void Function()? _onInterruption;
   @override
@@ -182,6 +182,7 @@ final class AndroidDecoder implements Decoder, ConfiguredDecoder, Timeline, Medi
   }
 
   int? _texture;
+  @override int? get outputId=>_closed?null:_texture;
   bool _closed = false;
   final _ready = Completer<void>();
   final _size = ValueNotifier<Size>(Size.zero);

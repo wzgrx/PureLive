@@ -47,6 +47,8 @@ part 'src/backdrops.dart';
 part 'src/tv_stations.dart';
 part 'src/tv_shelf.dart';
 part 'src/room.dart';
+part 'src/docked_room.dart';
+part 'src/mini_player.dart';
 part 'src/room_quality.dart';
 part 'src/video_modes.dart';
 part 'src/rewind.dart';
@@ -267,6 +269,7 @@ class _ClientState extends State<PureClient> {
   void _loadInterface() {
     final previous=tv;
     tv=s.televisionLayout;
+    if (tv && _dock.active) _dock.close();
     _displayRates.configure();
     if (s.recorder.owner) _exitTimer.configure();
     _scheduleCovers();
@@ -372,6 +375,7 @@ class _ClientState extends State<PureClient> {
   int? lastClipboard;
   bool occupied = false;
   final playback = GlobalKey<_Playing>();
+  late final _dock=_RoomDock(this);
   Future<void> checkInput({String? incoming}) async {
     final fromClipboard = incoming == null;
     if (!mounted ||
@@ -432,7 +436,9 @@ class _ClientState extends State<PureClient> {
       if (!mounted || fromClipboard && navigator.currentState!.canPop()) return;
       if (room != null) {
         final playing = playback.currentState;
-        if (playing != null) {
+        if (_dock.ready) {
+          unawaited(open(room));
+        } else if (playing != null) {
           if (ModalRoute.of(playing.context)?.isCurrent == true)
             await playing.switchTo(room);
           else if (ctx.mounted)
@@ -534,7 +540,9 @@ class _ClientState extends State<PureClient> {
     final room=alertSelection(store).where((r)=>r.id.key==key).firstOrNull;
     if(room==null) return;
     final screen=playback.currentState;
-    if (screen!=null && screen.interruptible) {
+    if (_dock.ready && navigator.currentState?.canPop()==false) {
+      unawaited(open(room));
+    } else if (screen!=null && screen.interruptible) {
       unawaited(screen.switchTo(room));
     } else if(!pushing && navigator.currentState?.canPop()==false) {
       unawaited(open(room));
@@ -646,18 +654,19 @@ class _ClientState extends State<PureClient> {
   bool pushing = false, _openingWall=false;
   bool _syncingSources=false;
   Future<void> open(Room room,{Iterable<Room>? origin}) async {
-    if (pushing || !mounted) return;
+    if (pushing || !mounted || _dock._moving) return;
+    if (_dock.active) {
+      await _dock.restore(next:room,origin:origin);
+      return;
+    }
     final source=List<Room>.unmodifiable(origin??const <Room>[]);
     pushing = true;
     try {
       if (_deck?.started==true) await _deck!.stop();
       if (!mounted) return;
-      await _handoff(s).present(navigator.currentState!,
-        MaterialPageRoute<void>(
-          builder: (_) => _PlayerKeys(s.desktop,_RoomScreen(s,room,origin:source,
-              refreshFollows:refresh,key:playback)),
-        ),
-      );
+      final screen=_RoomScreen(s,room,origin:source,refreshFollows:refresh,key:playback,
+          dock:_dock.available?_dock:null);
+      await _handoff(s).present(navigator.currentState!,_playerRoute(screen));
     } finally {
       pushing = false;
       if (mounted) setState(() {});
@@ -698,7 +707,8 @@ class _ClientState extends State<PureClient> {
     }
     if (i == 7) {
       if (!_allowWall) return;
-      if (_openingWall || pushing) return;
+      if (_openingWall || pushing || _dock._moving) return;
+      if (_dock.active) _dock.close();
       _openingWall=true;
       unawaited(_handoff(s).present(navigator.currentState!,
         MaterialPageRoute<void>(builder: (_) => _PlayerKeys(s.desktop,_Wall(s))),
@@ -902,6 +912,7 @@ class _ClientState extends State<PureClient> {
     s.agenda.dispose();
     s.backups.dispose();
     _coversTimer?.cancel();
+    _dock.dispose();
     _displayRates.dispose();
     if (s.recorder.owner) _exitTimer.dispose();
     s.covers.dispose();
@@ -909,6 +920,10 @@ class _ClientState extends State<PureClient> {
     super.dispose();
   }
 
+  void _refreshMini() {
+    final state=playback.currentState;
+    if (mounted && _dock.active && state!=null && state.mounted) state._syncDock();
+  }
   Future<void> refresh()=>work.request();
 
   Map<_SettingsArea,List<Widget>> _settingsSections(BuildContext ctx) {
@@ -923,6 +938,7 @@ class _ClientState extends State<PureClient> {
       value: store.preference(key) as bool? ?? defaultValue,
       onChanged: (b) => setState(() {
         store.setPreference(key, b);
+        if (key=='autoPip' || key=='pipChat' || key=='enableBackgroundPlay') _refreshMini();
       }),
     );
     return {
@@ -1041,8 +1057,15 @@ class _ClientState extends State<PureClient> {
                 if (mounted && value!=null && value>0) setState(()=>store.setPreference('asmrSleepMinutes',value));
               }),
         ],
-        if (s.window.canFloat) ...[
-          if (s.desktop==null) flag('autoPip', '播放中离开应用时进入小窗', Icons.picture_in_picture_alt),
+        if (_dock.available) ...[
+          flag('floatPlay','返回列表后继续小窗播放',Icons.picture_in_picture_alt_outlined),
+          _miniSettings(ctx,s,(){
+            _refreshMini();
+            if (mounted) setState(() {});
+          }),
+        ],
+        if (s.window.canFloat || _dock.available) ...[
+          if (s.desktop==null && s.window.canFloat) flag('autoPip', '播放中离开应用时进入小窗', Icons.picture_in_picture_alt),
           if (s.desktop==null) flag(
             'pipPause',
             '关闭小窗后暂停播放',
@@ -1052,6 +1075,7 @@ class _ClientState extends State<PureClient> {
           ListTile(leading:const Icon(Icons.tune),title:const Text('小窗弹幕样式和密度'),
             trailing:const Icon(Icons.chevron_right),onTap:() async {
               await _openPipAppearance(ctx,store);
+              _refreshMini();
               if (mounted) setState(() {});
             }),
         ],
@@ -1396,6 +1420,7 @@ class _ClientState extends State<PureClient> {
     final reading=_metric(store,'textScaleFactor');
     return MaterialApp(
       navigatorKey: navigator,
+      navigatorObservers:[_dock],
       title: 'PureLive Astra',
       debugShowCheckedModeBanner: false,
       theme: theme,
@@ -1417,13 +1442,14 @@ class _ClientState extends State<PureClient> {
                 return false;
               },child:AstraTvEffects(
                 zoom:tv && store.preference('tvFocusZoom')!=false,
-                child:_TvAppearance(s,background,tv && s.television,child!))))));
+                child:_TvAppearance(s,background,tv && s.television,_dock.host(child!)))))));
       },
       home: Builder(
         builder: (ctx) => PopScope(
-          canPop: tab == _landing && (!tv || !_inContent),
+          canPop: !_dock.active && tab == _landing && (!tv || !_inContent),
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) return;
+            if (_dock.active && tab==_landing) {_dock.close();return;}
             if (tab==6 && _settingsPage.currentState!=null) { _settingsPage.currentState!.back();return; }
             if ((tab==2 || tab==12) && _areas.currentState?.back()==true) return;
             if (tv && _mediaPane.currentState?.back()==true) return;

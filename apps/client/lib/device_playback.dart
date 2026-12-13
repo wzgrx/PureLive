@@ -6,7 +6,19 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding,
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-class DevicePlayback implements PhonePlayback,RefreshHints {
+class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
+  @override
+  Future<bool> allowed() async {
+    if (!Platform.isAndroid) return false;
+    try { return await _channel.invokeMethod<bool>('overlayAllowed')??false; }
+    catch (_) { return false; }
+  }
+  @override
+  Future<bool> manage() async {
+    if (!Platform.isAndroid) return false;
+    try { return await _channel.invokeMethod<bool>('overlaySettings')??false; }
+    catch (_) { return false; }
+  }
   @override
   Future<void> refresh({required bool high,double? frameRate}) async {
     if (Platform.isAndroid) {
@@ -47,12 +59,12 @@ class DevicePlayback implements PhonePlayback,RefreshHints {
   Object? _owner;
   Decoder? _decoder;
   void Function(TransportAction)? _handler;
-  int? _reportedRatio;
+  (int,int?,bool,double)? _lastShape;
   int _playId=DateTime.now().microsecondsSinceEpoch & 0x3fffffff;
   (int,bool,bool,bool)? _last;
 
   @override
-  void playback(Object owner, Decoder? decoder,{bool playing=false,bool background=false,int pipRatio=1778,
+  void playback(Object owner, Decoder? decoder,{bool playing=false,bool background=false,int pipRatio=1778,bool systemPip=true,double windowScale=1,
       bool mixing=false,void Function(TransportAction)? control}) {
     if (!Platform.isAndroid && !Platform.isIOS) return;
     if (decoder==null && !identical(owner,_owner)) return;
@@ -65,10 +77,14 @@ class DevicePlayback implements PhonePlayback,RefreshHints {
     _handler=control;
     if (Platform.isAndroid) {
       final shape=decoder==null?1778:pipRatio.clamp(430,2320).toInt();
-      if (shape!=_reportedRatio) {
-        _reportedRatio=shape;
-        unawaited(_channel.invokeMethod<void>('shape',shape).catchError((Object _) {
-          if (_reportedRatio==shape) _reportedRatio=null;
+      final output=decoder is VideoSurfaceIdentity?(decoder as VideoSurfaceIdentity).outputId:null;
+      final layout=(shape,output,systemPip,windowScale);
+      if (layout!=_lastShape) {
+        _lastShape=layout;
+        unawaited(_channel.invokeMethod<void>('shape',{
+          'ratio':shape,'output':output,'system':systemPip,'scale':windowScale,
+        }).catchError((Object _) {
+          if (_lastShape==layout) _lastShape=null;
         }));
       }
     }
