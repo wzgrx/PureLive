@@ -88,6 +88,8 @@ Future<void> main(List<String> args) async {
     final sources = SourceRegistry(
       transport, WebSockets(settings:store), playlists, HttpDate.parse,
       visitors: PublicRedPages(),
+      twitchLanguages:()=>selectedBroadcastLanguages(store),
+      youtubeAllChat:()=>store.preference('youtubeShowAllChat')==true,
       forSite:host.accounts.forSite,
       language:()=>switch(store.preference('language')) {
         '繁體中文' || '繁体中文'=>'zh-TW',

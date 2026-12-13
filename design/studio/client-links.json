@@ -2810,5 +2810,37 @@
         "final ready = await start.run("
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Areas",
+      "route.AreaRooms",
+      "setting.twitch_languages",
+      "ui.settings.twitch",
+      "setting.youtube_all_chat"
+    ],
+    "note": "海外直播目录只用各站已公开的分区。Twitch 支持语言多选，YouTube 全部聊天按菜单可用性选择。手机、桌面与电视的交互、翻页和真实数据待验。",
+    "links": [
+      [
+        "语言选择",
+        "packages/presentation/lib/src/guest_choices.dart",
+        "Future<void> _twitchFilter("
+      ],
+      [
+        "分区",
+        "packages/providers/lib/youtube_catalog.dart",
+        "void _collectShelves("
+      ],
+      [
+        "Twitch 目录",
+        "packages/providers/lib/twitch.dart",
+        "Future<List<Room>> _directory("
+      ],
+      [
+        "聊天模式",
+        "packages/providers/lib/youtube_messages.dart",
+        "final showAll = all?.call()"
+      ]
+    ]
   }
 ]

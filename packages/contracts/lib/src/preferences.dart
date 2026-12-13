@@ -185,3 +185,16 @@ abstract interface class LocalFonts {
   Future<void> apply(String? key,bool overlay);
   Future<void> remove(String key);
 }
+
+const broadcastLanguages = <String,String>{
+  'zh':'中文','en':'英语','ko':'韩语','ja':'日语','es':'西班牙语','pt':'葡萄牙语',
+  'de':'德语','fr':'法语','ru':'俄语','it':'意大利语','th':'泰语','vi':'越南语',
+  'id':'印尼语','tr':'土耳其语','pl':'波兰语','zh_hk':'粤语','asl':'美国手语','other':'其他',
+};
+
+List<String> selectedBroadcastLanguages(Library store) {
+  final saved = store.preference('twitchLanguages');
+  final selected = saved is List ? saved.whereType<String>().map((v)=>v.trim().toLowerCase()).toSet()
+      : const <String>{};
+  return broadcastLanguages.keys.where(selected.contains).toList(growable:false);
+}

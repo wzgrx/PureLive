@@ -16,6 +16,7 @@ part 'src/flight.dart';
 part 'src/versions.dart';
 part 'src/diagnostics.dart';
 part 'src/desktop.dart';
+part 'src/guest_choices.dart';
 part 'src/output_controls.dart';
 part 'src/settings_workspace.dart';
 part 'src/appearance.dart';
@@ -918,6 +919,10 @@ class _ClientState extends State<PureClient> {
       ],
       _SettingsArea.chat:[
         _fontButton(ctx,true),
+        SwitchListTile(secondary:const Icon(Icons.forum_outlined),title:const Text('YouTube 显示全部聊天'),
+          subtitle:const Text('下次连接时优先使用全部聊天，未提供时使用平台默认视图'),
+          value:store.preference('youtubeShowAllChat')==true,
+          onChanged:(v)=>setState(()=>store.setPreference('youtubeShowAllChat',v))),
         ListTile(
           leading:const Icon(Icons.auto_awesome_outlined),
           title:const Text('本地互动'),
@@ -970,6 +975,9 @@ class _ClientState extends State<PureClient> {
         ),
       ],
       _SettingsArea.platforms:[
+        ListTile(leading:const Icon(Icons.translate),title:const Text('Twitch 语言筛选'),
+          subtitle:Text(_languageCaption(store)),trailing:const Icon(Icons.chevron_right),
+          onTap:()=>_twitchFilter(ctx,store,(){if(mounted)setState((){});})),
         flag('hideEmptyFavoritePlatforms','关注页隐藏当前分类为空的平台',Icons.filter_alt_outlined),
         ListTile(leading:const Icon(Icons.sync),title:const Text('关注分页与刷新'),
           subtitle:const Text('分页方式、自动刷新、触发条件和并发'),

@@ -8,12 +8,14 @@ final class SourceRegistry {
       required PublicLivePages visitors,
       Transport Function(String)? forSite,
       String Function()? language,
+      List<String> Function()? twitchLanguages,
+      bool Function()? youtubeAllChat,
       Map<String,String> Function()? channelHeaders,
       required List<int> Function(Uint8List) unzip})
       : bili = Bilibili(forSite?.call('bilibili') ?? web) {
     final huya = Huya(forSite?.call('huya') ?? web);
     final douyu = Douyu(forSite?.call('douyu') ?? web);
-    final twitch = Twitch(forSite?.call('twitch') ?? web);
+    final twitch = Twitch(forSite?.call('twitch') ?? web,languages:twitchLanguages);
     final ks = Kuaishou(forSite?.call('kuaishou') ?? web);
     final dy = Douyin(forSite?.call('douyin') ?? web);
     final cc = NeteaseCC(web);
@@ -76,7 +78,7 @@ final class SourceRegistry {
       seventeen.id: SeventeenChat(seventeen,sockets,unzip),
       fm.id: FmMessages(fm,sockets),
       nico.id: NicoMessages(nico),
-      youtube.id: YouTubeMessages(youtube),
+      youtube.id: YouTubeMessages(youtube,all:youtubeAllChat),
       kila.id: KilaRoomChat(kila,sockets),
       showroom.id: ShowroomChat(showroom,sockets),
       twit.id: TwitChat(twit,sockets),

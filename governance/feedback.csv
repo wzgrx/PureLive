@@ -227,7 +227,7 @@
 227,https://github.com/wzgrx/PureLive/issues/227,closed,[需求] 多画面下的录屏按钮,录制,2,0,0,0,2026-12-02T19:17:20Z,普通、横屏和全屏的多画面工具栏显示所选房间录制动作。长按或右键打开该格参数。待设备和键鼠覆盖
 228,https://github.com/wzgrx/PureLive/issues/228,closed,[需求] bilibili 免登陆 获取 蓝光以上流,编码与线路,2,0,0,0,2026-12-02T19:17:25Z,待对照
 229,https://github.com/wzgrx/PureLive/issues/229,closed,[需求] 请考虑进一步完善TikTok Live的各项细节功能,直播平台,6,1,0,0,2026-12-11T00:10:03Z,待对照
-230,https://github.com/wzgrx/PureLive/issues/230,closed,[需求] 请考虑继续完善YouTube Live的各项细节功能,直播平台,6,1,0,0,2026-12-03T07:24:40Z,待对照
+230,https://github.com/wzgrx/PureLive/issues/230,closed,[需求] 请考虑继续完善YouTube Live的各项细节功能,直播平台,6,1,0,0,2026-12-03T07:24:40Z,YouTubeLive 使用公开直播栏目的分区与续页，保留在播预览。YouTubeMessages 跟随实际可用菜单。不同地区目录与真实聊天待验
 231,https://github.com/wzgrx/PureLive/issues/231,closed,[需求] 希望增加批量添加标签功能及延伸功能。,关注与资料,2,0,0,0,2026-12-02T19:17:42Z,批量标签和单间标签已接入，资料备份可往返
 232,https://github.com/wzgrx/PureLive/issues/232,closed,[需求] 希望增加一个备注直播间的功能,关注与资料,2,0,0,0,2026-12-02T19:17:46Z,房间备注保存、清空、合并保护已有资料，已验证往返
 233,https://github.com/wzgrx/PureLive/issues/233,closed,[需求] 考虑新增关联直播间功能,关注与资料,2,0,0,0,2026-12-02T19:17:51Z,支持从链接、关注和历史关联，双向关系已验证

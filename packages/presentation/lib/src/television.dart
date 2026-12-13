@@ -323,6 +323,8 @@ class _TvSettingsState extends State<_TvSettings> {
             value:
                 catalog.where((e) => e.id == key).firstOrNull?.title ?? '选择平台',
           ),
+          _TvRow('Twitch 语言筛选',()=>_twitchFilter(context,store,changed,tv:true),
+              value:_languageCaption(store)),
           _TvRow('平台账号',() => s.manageAccounts(context),icon:Icons.manage_accounts_outlined),
           _TvRow('IPTV 设置', () async {
             await s.manageTv(context);
@@ -382,6 +384,7 @@ class _TvSettingsState extends State<_TvSettings> {
       case 3:
         return [
           toggle('localOverlay', '画面弹幕', true, top: true),
+          toggle('youtubeShowAllChat','YouTube 显示全部聊天',false),
           _TvRow(
             '弹幕字号',
             () => choose(

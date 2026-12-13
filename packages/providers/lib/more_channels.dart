@@ -1,6 +1,11 @@
 part of 'astra_providers.dart';
 
-class YouTubeLive extends _DirectorySite {
+class YouTubeLive extends _DirectorySite implements AreaSource {
+  final _flows = <(String,String),_YouTubeFeed>{};
+  Map<String,_YouTubeShelf> _shelves = {};
+  String _browseVersion = '';
+  DateTime _loaded = DateTime.fromMillisecondsSinceEpoch(0);
+  Future<List<Room>>? _loading;
   @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   YouTubeLive(Transport http):super(http,'youtube','YouTube Live','www.youtube.com');
   static final _video=RegExp(r'^[0-9A-Za-z_-]{11}$');
@@ -22,37 +27,25 @@ class YouTubeLive extends _DirectorySite {
     return _rows(data['runs']).map((entry)=>_str(entry['text'])).join();
   }
   Uri? _thumb(Object? data)=>_webUrl(_rows(_map(data)['thumbnails']).lastOrNull?['url']);
-  Iterable<Json> _entries(Object? tree,int depth)sync*{
-    if(depth>40)return;
-    if(tree is Json){
-      final item=tree['videoRenderer'];
-      if(item is Json){yield item;return;}
-      for(final v in tree.values)yield* _entries(v,depth+1);
-    }else if(tree is List){
-      for(final v in tree)yield* _entries(v,depth+1);
-    }
+  @override
+  Future<Map<String,String>> categories() async {
+    await _ensureShelves();
+    if (_shelves.isEmpty) throw const Failure(Problem.unavailable,'YouTube 目前未列出带直播的分区');
+    return {for (final e in _shelves.entries) e.key:'YouTube Live · '+e.value.name};
   }
-  Future<List<Room>> _page(String path,[Map<String,String>? query])async{
-    final body=await http.read(Uri.https(home,path,query),headers:headers,maxBytes:8388608);
-    final found=RegExp(r'\bytInitialData\s*=\s*\{').firstMatch(body);
-    if(found==null)throw const Failure(Problem.unavailable,'YouTube 未返回公开视频目录');
-    final root=_jsonAt(body,found.end-1);
-    final list=<Room>[];
-    for(final item in _entries(root,0).take(150)){
-      final video=_str(item['videoId']);
-      final live=_rows(item['badges']).any((r)=>_map(r['metadataBadgeRenderer'])['style']=='BADGE_STYLE_TYPE_LIVE_NOW')||
-        _rows(item['thumbnailOverlays']).any((r)=>_map(r['thumbnailOverlayTimeStatusRenderer'])['style']=='LIVE');
-      if(!live||!_video.hasMatch(video))continue;
-      list.add(Room(RoomId(id,video),name:_text(item['ownerText']??item['shortBylineText']),
-        title:_text(item['title']),cover:_thumb(item['thumbnail']),status:Broadcast.live));
-    }
-    return list;
-  }
-  @override Future<List<Room>> directory(int page)async=>page==1?await _page('/live'):[];
-  @override Future<List<Room>> search(String text,int page)async{
-    if(page!=1)return [];
-    if(valid(text))return [stub(text)];
-    return _page('/results',{'search_query':text,'sp':'EgJAAQ=='});
+
+  @override
+  Future<List<Room>> area(String area,int page) => _readPage(page,area:area);
+
+  @override
+  Future<List<Room>> directory(int page) => _readPage(page);
+
+  @override
+  Future<List<Room>> search(String text,int page) async {
+    final exact = recognize(text);
+    if (exact != null) return page == 1 ? [exact] : [];
+    if (valid(text)) return page == 1 ? [stub(text)] : [];
+    return _readPage(page,keyword:text);
   }
   Future<(Json,String)> watchPage(String code)async{
     final url=_video.hasMatch(code)?Uri.https(home,'/watch',{'v':code}):
@@ -83,7 +76,8 @@ class YouTubeLive extends _DirectorySite {
     }
     final times=_map(_map(_map(data['microformat'])['playerMicroformatRenderer'])['liveBroadcastDetails']);
     return StreamInfo(Room(room.id,name:_str(info['author']),title:_str(info['title']),userId:_str(info['channelId']),
-      cover:_thumb(info['thumbnail']),started:_time(times['startTimestamp']),status:Broadcast.live),list);
+      cover:_thumb(info['thumbnail']),started:_time(times['startTimestamp']),status:Broadcast.live,
+      areaId:room.areaId,group:room.group),list);
   }
 }
 

@@ -1,13 +1,50 @@
 part of 'astra_providers.dart';
 
-class Twitch extends _DirectorySite {
-  Twitch(Transport web) : super(web, 'twitch', 'Twitch', 'www.twitch.tv');
+class Twitch extends _DirectorySite implements AreaSource {
+  Twitch(Transport web,{this.languages}) : super(web, 'twitch', 'Twitch', 'www.twitch.tv');
   static final _random = Random.secure();
   static String _session() => List.generate(16, (_) =>
       _random.nextInt(256).toRadixString(16).padLeft(2,'0')).join();
   final _device = _session();
-  final _pages = <(String,int),String>{};
-  int _feed = 0, _query = 0;
+  final List<String> Function()? languages;
+  static final _slug = RegExp(r'^[a-z0-9][a-z0-9._-]{0,95}$');
+  final _pages = <(String,String,String),Map<int,String>>{};
+
+  @override
+  Future<Map<String,String>> categories() async {
+    final entries = <String,String>{};
+    String? cursor;
+    for (var page = 0; page < 3; page++) {
+      final response = await _gql(_operation('BrowsePage_AllDirectories',
+          '2f67f71ba89f3c0ed26a141ec00da1defecb2303595f5cda4298169549783d9e',{
+        'limit':60,'options':{'recommendationsContext':{'platform':'web'},
+          'requestID':_session(),'sort':'VIEWER_COUNT','tags':<String>[]},
+        if (cursor != null) 'cursor':cursor,
+      }));
+      final data = _map(response['directoriesWithTags']);
+      final rows = _rows(data['edges']);
+      for (final record in rows) {
+        final item = _map(record['node']);
+        final slug = _str(item['slug']);
+        final title = _firstLabel([item['displayName'],item['name']]);
+        if (_slug.hasMatch(slug) && title.isNotEmpty && title.length <= 120) {
+          entries[slug] = 'Twitch · '+title;
+        }
+      }
+      final next = _str(rows.lastOrNull?['cursor']);
+      if (next.isEmpty || next == cursor || next.length > 4096 ||
+          _map(data['pageInfo'])['hasNextPage'] != true) break;
+      cursor = next;
+    }
+    if (entries.isEmpty) throw const Failure(Problem.unavailable,'Twitch 暂未返回分区');
+    return entries;
+  }
+
+  @override
+  Future<List<Room>> area(String area,int page) {
+    if (!_slug.hasMatch(area)) throw const Failure(Problem.malformed,'Twitch 分区编号无效');
+    return _directory(page,'',area:area);
+  }
 
   @override
   Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
@@ -63,44 +100,67 @@ class Twitch extends _DirectorySite {
     return Room(RoomId(id,login), name:_firstLabel([user['displayName'],login]), title:title,
       userId:login, avatar:_webUrl(user['profileImageURL']),cover:_webUrl(cover),
       group:_firstLabel([game['displayName'],game['name']]),status:status,
+      areaId:_slug.hasMatch(_str(game['slug'])) ? _str(game['slug']) : '',
       started:_time(stream['createdAt'] ?? (stream.isNotEmpty && stream['id'] == last['id'] ? last['startedAt'] : null)));
   }
 
-  Future<List<Room>> _directory(int page, String text) async {
+  Future<List<Room>> _directory(int page,String text,{String area=''}) async {
+    if (page < 1 || page > 150 || text.length > 512) return [];
     final browse = text.isEmpty;
+    final selected = browse ? <String>[
+      for (final v in languages?.call() ?? const <String>[])
+        if (broadcastLanguages.containsKey(v)) v.toUpperCase(),
+    ] : const <String>[];
+    final key = (area,text,selected.join(','));
     if (page == 1) {
-      if (browse) { _feed++; } else { _query++; }
-      _pages.removeWhere((key,_) => key.$1.isEmpty == browse);
+      _pages.remove(key);
+      if (_pages.length >= 12) _pages.remove(_pages.keys.first);
+      _pages[key] = <int,String>{};
     }
-    final generation = browse ? _feed : _query;
-    final cursor = _pages[(text,page)];
+    final session = _pages[key];
+    if (session == null) return [];
+    final cursor = session[page];
     if (page != 1 && cursor == null) return [];
-    final result = browse ? await _gql({
-      'query':r'''query TopLive($after:Cursor) {
-        streams(first:30,after:$after) {
-          edges { cursor node { id title type createdAt previewImageURL(width:640,height:360)
+    final result = area.isNotEmpty ? await _gql(_operation('DirectoryPage_Game',
+        '76cb069d835b8a02914c08dc42c421d0dafda8af5b113a3f19141824b901402f',{
+      'imageWidth':50,'slug':area,'limit':30,'includeCostreaming':true,'sortTypeIsRecency':false,
+      'options':{'sort':'VIEWER_COUNT','recommendationsContext':{'platform':'web'},
+        'requestID':_session(),'freeformTags':null,'tags':<String>[],
+        'broadcasterLanguages':selected,'systemFilters':<String>[]},
+      if (cursor != null) 'cursor':cursor,
+    })) : browse ? await _gql({
+      'query':r'''query TopLive($after:Cursor, $languages:[Language!]) {
+        streams(first:30,after:$after,options:{broadcasterLanguages:$languages}) {
+          edges { cursor node { id title type createdAt restriction {type} previewImageURL(width:640,height:360)
             broadcaster { login displayName profileImageURL(width:150) }
-            game { name displayName } } }
+            game { name displayName slug } } }
           pageInfo { hasNextPage }
         }
       }''',
-      'variables':{'after':cursor},
+      'variables':{'after':cursor,'languages':selected},
     }) : await _gql(_operation('SearchResultsPage_SearchResults',
         '7f3580f6ac6cd8aa1424cff7c974a07143827d6fa36bba1b54318fe7f0b68dc5',{
       'query':text,'platform':'web','includeIsDJ':true,'requestID':_session(),
       'options':{'shouldSkipDiscoveryControl':false,
         'targets':cursor == null ? null : [{'index':'CHANNEL','cursor':cursor}]},
     }));
-    final feed = browse ? _map(result['streams']) : _map(_map(result['searchFor'])['channels']);
+    if (!identical(_pages[key],session)) return [];
+    if (area.isNotEmpty && result['game'] == null) throw const Failure(Problem.unavailable,'Twitch 分区已变化');
+    final feed = area.isNotEmpty ? _map(_map(result['game'])['streams']) :
+        browse ? _map(result['streams']) : _map(_map(result['searchFor'])['channels']);
     final rows = _rows(feed['edges']);
     final next = _str(rows.lastOrNull?['cursor']);
-    if (next.isNotEmpty && next != cursor && generation == (browse ? _feed : _query) &&
+    if (next.isNotEmpty && next.length <= 4096 && !session.containsValue(next) &&
         _map(feed['pageInfo'])['hasNextPage'] != false && page < 150) {
-      _pages[(text,page + 1)] = next;
+      session[page + 1] = next;
     }
     final rooms = <Room>[];
     for (final edge in rows) {
-      final stream = _map(edge['node']);
+      final stream = {..._map(edge['node'])};
+      if (browse && stream['restriction'] != null) continue;
+      if (area.isNotEmpty && stream['game'] == null) {
+        stream['game'] = {'slug':area,'displayName':_map(result['game'])['displayName']};
+      }
       final room = _channel(browse ? {..._map(stream['broadcaster']),'stream':stream} : _map(edge['item']));
       if (room != null) rooms.add(room);
     }
@@ -122,7 +182,7 @@ class Twitch extends _DirectorySite {
         users(logins:$logins) {
           login displayName profileImageURL(width:150) lastBroadcast {title}
           stream { id type title createdAt restriction {type} previewImageURL(width:640,height:360)
-            game {name displayName} }
+            game {name displayName slug} }
         }
       }''',
       'variables':{'logins':logins},

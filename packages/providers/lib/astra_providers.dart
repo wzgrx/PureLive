@@ -26,6 +26,7 @@ part 'text_chat.dart';
 part 'session_chats.dart';
 part 'poll_chat.dart';
 part 'youtube_messages.dart';
+part 'youtube_catalog.dart';
 part 'fm_chat.dart';
 part 'nico_chat.dart';
 part 'cc_chat.dart';

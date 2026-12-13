@@ -3,7 +3,8 @@ part of 'astra_providers.dart';
 /// Read live chat with the web client version and cursor returned for this
 /// exact watch page. A replay or a page without live chat has no subscription.
 class YouTubeMessages implements LiveChat {
-  YouTubeMessages(this.site);
+  YouTubeMessages(this.site,{this.all});
+  final bool Function()? all;
   final YouTubeLive site;
 
   Json? _renderer(Object? node,[int depth = 0]) {
@@ -137,6 +138,7 @@ class YouTubeMessages implements LiveChat {
     final web = site.http;
     if (web is! JsonPoster) throw const Failure(Problem.unsupported,'缺少 JSON 请求支持');
     final post = web as JsonPoster;
+    final showAll = all?.call() == true;
     String cursor = '';
     late String video,version;
     bool joined = false;
@@ -166,9 +168,14 @@ class YouTubeMessages implements LiveChat {
         // Honor the explicit live-chat menu cursor when the page provides it.
         final menu = _map(_map(_map(live['header'])['liveChatHeaderRenderer'])['viewSelector']);
         final choices = _rows(_map(menu['sortFilterSubMenuRenderer'])['subMenuItems']);
-        final full = choices.where((c) => c['id'] == 'LIVE_CHAT').firstOrNull;
-        final preferred = _str(_map(_map(full?['continuation'])['reloadContinuationData'])['continuation']);
-        cursor = preferred.isNotEmpty ? preferred : _next(live)?.$1 ?? '';
+        final mode = choices.where((c) {
+          if (!showAll) return c['selected'] == true;
+          final title = _str(c['title']).trim().toLowerCase();
+          return c['id'] == 'LIVE_CHAT' ||
+              const {'live chat','实时聊天','实时聊天消息','即時通訊','すべてのチャット'}.contains(title);
+        }).firstOrNull;
+        final preferred = _str(_map(_map(mode?['continuation'])['reloadContinuationData'])['continuation']);
+        cursor = preferred.isNotEmpty && preferred.length <= 32768 ? preferred : _next(live)?.$1 ?? '';
         if (cursor.isEmpty || cursor.length > 32768) throw const Failure(Problem.unavailable,'频道未提供聊天数据');
       }
       final page = await fetch('live_chat/get_live_chat',{'continuation':cursor});
