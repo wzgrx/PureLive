@@ -10,6 +10,7 @@ Stream<ChatEvent> _textEvents({
   Iterable<ChatEvent> Function(TextDuplex,List<int>)? binary,
   Duration? after,
   void Function(TextDuplex)? join,
+  void Function()? ended,
   Duration silent = const Duration(minutes:7),
   Duration? interval,
   void Function(TextDuplex)? tick,
@@ -22,6 +23,7 @@ Stream<ChatEvent> _textEvents({
   Future<void> finish([Object? error]) async {
     if (done) return;
     done = true;
+    ended?.call();
     timer?.cancel();
     delayed?.cancel();
     if (error != null && !output.isClosed) {

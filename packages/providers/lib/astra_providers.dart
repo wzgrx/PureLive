@@ -35,6 +35,8 @@ part 'control.dart';
 part 'cn_catalog.dart';
 part 'look.dart';
 part 'baidu.dart';
+part 'baidu_chat.dart';
+part 'seventeen_chat.dart';
 part 'replay.dart';
 part 'web_channels.dart';
 part 'more_channels.dart';

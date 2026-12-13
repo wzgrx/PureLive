@@ -12,7 +12,7 @@ class BaiduLive extends _DirectorySite {
 
   @override
   Set<Capability> get capabilities => {
-    Capability.search, Capability.playback, if (feedSuffix.isNotEmpty) Capability.directory,
+    Capability.search, Capability.playback, Capability.chat, if (feedSuffix.isNotEmpty) Capability.directory,
   };
 
   @override

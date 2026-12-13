@@ -15,6 +15,7 @@ final class SourceRegistry {
     final ks = Kuaishou(web);
     final dy = Douyin(web);
     final cc = NeteaseCC(web);
+    final baidu = BaiduLive(web),seventeen = SeventeenLive(web);
     final fm = MissEvan(web);
     final nico = Niconico(web,sockets,relay,readDate);
     final youtube = YouTubeLive(web);
@@ -35,8 +36,8 @@ final class SourceRegistry {
       kick, LiveMe(web), TikTokLive(web), youtube,
       Bigo(web), panda, fc,
       steam, JdLive(web), KugouLive(web),
-      BaiduLive(web), SixRooms(web), LookLive(web),
-      SeventeenLive(web), PlaylistSource(channels,defaults:channelHeaders),
+      baidu, SixRooms(web), LookLive(web),
+      seventeen, PlaylistSource(channels,defaults:channelHeaders),
       const DirectSource(),
     ]);
     chat = Map<String,LiveChat>.unmodifiable({
@@ -54,6 +55,8 @@ final class SourceRegistry {
       steam.id: SteamMessages(steam),
       fc.id: FcComments(fc),
       cc.id: CcChat(cc,sockets),
+      baidu.id: BaiduMessages(baidu,unzip),
+      seventeen.id: SeventeenChat(seventeen,sockets,unzip),
       fm.id: FmMessages(fm,sockets),
       nico.id: NicoMessages(nico),
       youtube.id: YouTubeMessages(youtube),

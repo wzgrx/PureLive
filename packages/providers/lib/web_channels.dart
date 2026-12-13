@@ -42,6 +42,7 @@ class WeiboLive extends _DirectorySite {
 }
 
 class SeventeenLive extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   SeventeenLive(Transport web):super(web,'17live','17LIVE','17.live');
   static const backend='api-dsa.17app.co';
   final _cursor=<int,String>{1:''};
@@ -90,12 +91,16 @@ class SeventeenLive extends _DirectorySite {
     }
     return result;
   }
-  @override Future<StreamInfo> detail(Room room)async{
-    final info=await data(backend,'/api/v1/lives/'+room.id.value);
+  Future<Json> liveInfo(String key)async{
+    final info=await data(backend,'/api/v1/lives/'+key);
     if(_str(info['status'])=='0')throw const Failure(Problem.offline,'主播已下播');
     if(restricted(info))throw const Failure(Problem.login,'该房间需要在 17LIVE 确认观看资格');
-    final item=card(info);
-    if(item==null||room.id!=item.id)throw const Failure(Problem.unavailable,'未找到当前直播间');
+    if(card(info)?.id.value!=key)throw const Failure(Problem.unavailable,'未找到当前直播间');
+    return info;
+  }
+  @override Future<StreamInfo> detail(Room room)async{
+    final info=await liveInfo(room.id.value);
+    final item=card(info)!;
     final providers=_map(info['pullURLsInfo'])['rtmpURLs']??info['rtmpUrls'];
     final lines=<Line>[];
     const keys={'原画':['urlLowQuality','webUrlLowQuality','urlHighQuality'],
