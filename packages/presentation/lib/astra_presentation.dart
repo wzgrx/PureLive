@@ -20,6 +20,7 @@ part 'src/guest_choices.dart';
 part 'src/output_controls.dart';
 part 'src/settings_workspace.dart';
 part 'src/appearance.dart';
+part 'src/home_navigation.dart';
 part 'src/pip_appearance.dart';
 part 'src/chat_pictures.dart';
 part 'src/receivers.dart';
@@ -36,6 +37,7 @@ part 'src/popular_videos.dart';
 part 'src/room_details.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
+part 'src/tv_menu.dart';
 part 'src/live_alerts.dart';
 part 'src/backdrops.dart';
 part 'src/tv_stations.dart';
@@ -227,6 +229,19 @@ class _ClientState extends State<PureClient> {
   Services get s => widget.services;
   Library get store => s.library;
   int tab = 0;
+  late _TvRailPlan _tvPlan=_TvRailPlan(store);
+  int get _landing => tv ? _tvPlan.home : _savedPages(store).first;
+  void _loadInterface() {
+    final previous=tv;
+    tv=s.televisionLayout;
+    if (tv) {
+      final plan=_tvPlan=_TvRailPlan(store);
+      if (!previous || !plan.shown.any((e)=>e.page && e.id==tab)) tab=plan.home;
+    } else if (previous) {
+      tab=_savedPages(store).first;
+    }
+  }
+  bool get _allowWall => store.preference('enableMultiView')!=false;
   late WallpaperScene? background = s.wallpapers.current();
   int? _accent;
   bool _readingAccent=false;
@@ -239,7 +254,7 @@ class _ClientState extends State<PureClient> {
     if (nav==null || !mounted) return;
     _mouseReturning=true;
     try {
-      if (nav.canPop() || tab!=0 || tv && _inContent) await nav.maybePop();
+      if (nav.canPop() || tab!=_landing || tv && _inContent) await nav.maybePop();
     } finally {_mouseReturning=false;}
   }
   final _areas = GlobalKey<_CategoryState>();
@@ -247,16 +262,17 @@ class _ClientState extends State<PureClient> {
   final _tvFollow = GlobalKey<FollowingViewState>();
   final _tvHistory=GlobalKey<_WatchHistoryState>();
   final _shelfFocus=FocusNode(debugLabel:'电视卡片区');
-  final _tvRail = List.generate(12,(i) => FocusNode(debugLabel:'侧栏 $i'));
+  final _tvRail = List.generate(_TvPane.values.length,(i) => FocusNode(debugLabel:'侧栏 $i'));
   final _tvBody = FocusScopeNode(debugLabel:'电视内容');
   bool _inContent = false;
   void _toMenu() {
     if (!mounted || !tv) return;
-    _tvRail[tab].requestFocus();
+    final target=_tvRail[tab].context==null ? _landing : tab;
+    _tvRail[target].requestFocus();
   }
   void _intoPage(int next) {
     select(next);
-    if (!const {0,1,2,3,5,9}.contains(next)) return;
+    if (!_TvPane.values.any((entry)=>entry.id==next && entry.page)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !tv || tab != next || _tvBody.context == null ||
           ModalRoute.of(_tvBody.context!)?.isCurrent != true) return;
@@ -271,38 +287,35 @@ class _ClientState extends State<PureClient> {
     });
   }
   Widget _tvHome(BuildContext context,Size size) {
-    final compact = size.width < 760;
+    final plan=_tvPlan;
+    final visible=plan.shown;
+    final compact = size.width < 520 ||
+        store.preference('tvMenuAlwaysExpanded')!=true && (_inContent || size.width<760);
     final margin = size.width < 520 ? 4.0 : 14.0;
     return Scaffold(backgroundColor:background == null ? null : Colors.transparent,body:SafeArea(
       child:Padding(padding:EdgeInsets.fromLTRB(margin,8,margin,8),child:Row(children:[
         SizedBox(width:compact ? 62 : size.width >= 1000 ? 185 : 158,
           child:Focus(skipTraversal:true,canRequestFocus:false,onKeyEvent:(_,e) {
             if (e is KeyUpEvent) return KeyEventResult.ignored;
-            final slot = _tvRail.indexWhere((n) => n.hasFocus);
+            final slot = visible.indexWhere((e)=>_tvRail[e.id].hasFocus);
             if (slot < 0) return KeyEventResult.ignored;
             final key = e.logicalKey;
             if (key == LogicalKeyboardKey.arrowRight) {
-              if (e is KeyDownEvent) _intoPage(slot);
+              if (e is KeyDownEvent) _intoPage(visible[slot].id);
               return KeyEventResult.handled;
             }
             if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) {
               final next = slot + (key == LogicalKeyboardKey.arrowUp ? -1 : 1);
-              if (next >= 0 && next < _tvRail.length) _tvRail[next].requestFocus();
+              if (next >= 0 && next < visible.length) _tvRail[visible[next].id].requestFocus();
               return KeyEventResult.handled;
             }
             return key == LogicalKeyboardKey.arrowLeft ? KeyEventResult.handled : KeyEventResult.ignored;
           },child:SingleChildScrollView(
             padding:const EdgeInsets.symmetric(vertical:4),
             child:Column(mainAxisSize:MainAxisSize.min,children:[
-              for (final e in const [
-                (Icons.favorite_border,'关注'),(Icons.local_fire_department_outlined,'热门'),
-                (Icons.grid_view,'分区'),(Icons.album_outlined,'录制中心'),(Icons.search,'搜索'),
-                (Icons.history,'历史'),(Icons.settings,'设置'),(Icons.view_quilt_outlined,'多画面'),
-                (Icons.video_library_outlined,'直播回放'),(Icons.live_tv,'网络电视'),
-                (Icons.link,'链接播放'),(Icons.movie_outlined,'热门视频'),
-              ].indexed)
-                _TvRow(e.$2.$2,() => _intoPage(e.$1),icon:e.$2.$1,compact:compact,
-                  focus:_tvRail[e.$1],autofocus:e.$1 == tab,selected:e.$1 == tab),
+              for (final e in visible)
+                _TvRow(e.title,() => _intoPage(e.id),key:ValueKey(e.key),icon:plan.icon(e),compact:compact,
+                  focus:_tvRail[e.id],autofocus:e.id==tab,selected:e.id==tab),
             ])))),
         SizedBox(width:compact ? 6 : 16),
         Expanded(child:FocusScope(node:_tvBody,onFocusChange:(value) {
@@ -521,6 +534,7 @@ class _ClientState extends State<PureClient> {
   @override
   void initState() {
     super.initState();
+    tab=_landing;
     s.control
       ..snapshot = this._currentControls
       ..perform = this._remoteAction
@@ -589,7 +603,7 @@ class _ClientState extends State<PureClient> {
           builder: (_) => _TvSettings(s, () {
             if (mounted)
               setState(() {
-                tv = s.televisionLayout;
+                _loadInterface();
                 background = s.wallpapers.current();
               });
           }),
@@ -611,6 +625,7 @@ class _ClientState extends State<PureClient> {
       return;
     }
     if (i == 7) {
+      if (!_allowWall) return;
       navigator.currentState!.push(
         MaterialPageRoute<void>(builder: (_) => _PlayerKeys(s.desktop,_Wall(s))),
       );
@@ -674,16 +689,14 @@ class _ClientState extends State<PureClient> {
       builder: (ctx) => ListView(
         shrinkWrap: true,
         children: [
-          ListTile(
-            leading: const Icon(Icons.grid_view),
-            title: const Text('多画面'),
-            onTap: () {
-              Navigator.pop(ctx);
-              navigator.currentState!.push(
-                MaterialPageRoute<void>(builder: (_) => _PlayerKeys(s.desktop,_Wall(s))),
-              );
-            },
-          ),
+          if (_allowWall)
+            ListTile(leading:const Icon(Icons.view_quilt_outlined),title:const Text('多画面'),
+              onTap:(){ Navigator.pop(ctx);select(7); }),
+          if (!tv)
+            for (final e in _homePages.indexed)
+              if (!_savedPages(store).contains(e.$1))
+                ListTile(leading:Icon(e.$2.$3),title:Text(e.$2.$2),
+                  onTap:(){Navigator.pop(ctx);select(e.$1);}),
           for (final row in [
             (Icons.search, '搜索或粘贴链接', 4),
             (Icons.movie_outlined, '热门视频', 11),
@@ -852,11 +865,12 @@ class _ClientState extends State<PureClient> {
               if (mode == null) return;
               store.setPreference('uiMode',mode);
               setState(() {
-                tv = s.televisionLayout;
-                if (tv && tab == 6) tab = 0;
+                _loadInterface();
               });
             })),
         _cardEntry(ctx),
+        flag('enableMultiView','多画面',Icons.view_quilt_outlined,defaultValue:true),
+        _HomePagesEditor(store),
         ..._layoutControls(ctx),
         flag('showElapsed', '关注卡片显示已播时长', Icons.timer_outlined),
         flag('scrollHost', '主播名滚动', Icons.title),
@@ -1093,8 +1107,7 @@ class _ClientState extends State<PureClient> {
             trailing:const Icon(Icons.chevron_right),onTap:() async {
               await s.transferItem(ctx,option.$1);
               if (mounted) setState((){
-                tv=s.televisionLayout;
-                if (tv && tab==6) tab=0;
+                _loadInterface();
                 background=s.wallpapers.current();
               });
             }),
@@ -1147,14 +1160,14 @@ class _ClientState extends State<PureClient> {
     List<Widget> actions = const [],
   }) => Column(
     children: [
-      SizedBox(
+      AstraHomeHeader(child:SizedBox(
         height: 58,
         child: Row(
           children: [
-            if (tab > 3)
+            if (tab > 3 && !tv)
               IconButton(
-                tooltip: '返回关注',
-                onPressed: () => select(0),
+                tooltip: '返回首页',
+                onPressed: () => select(_landing),
                 icon: const Icon(Icons.arrow_back),
               )
             else
@@ -1170,7 +1183,7 @@ class _ClientState extends State<PureClient> {
             ),
           ],
         ),
-      ),
+      )),
       Expanded(child: child),
     ],
   );
@@ -1180,7 +1193,9 @@ class _ClientState extends State<PureClient> {
         return bar(ctx, '热门', _Browser(s, open,key:ValueKey(store.preference('defaultSource'))),
             actions:[IconButton(tooltip:'热门视频',onPressed:_popularVideos,icon:const Icon(Icons.movie_outlined))]);
       case 2:
-        return bar(ctx, '分区', _Categories(s, open, key:_areas));
+      case 12:
+        return bar(ctx,tab==12?'已关注分区':'分区',
+            _Categories(s,open,key:_areas,startSaved:tab==12));
       case 3:
         return bar(
           ctx,
@@ -1200,12 +1215,12 @@ class _ClientState extends State<PureClient> {
           ],
         );
       case 5:
-        return _WatchHistory(s,open,tv?_toMenu:()=>select(0),()=>select(1),
+        return _WatchHistory(s,open,tv?_toMenu:()=>select(_landing),()=>select(1),
           key:tv?_tvHistory:null,tvFocus:tv?_shelfFocus:null);
       case 9:
         return _TvChannels(s,open,_toMenu,_shelfFocus);
       case 6:
-        return _SettingsWorkspace(key:_settingsPage,sections:_settingsSections,exit:()=>select(0));
+        return _SettingsWorkspace(key:_settingsPage,sections:_settingsSections,exit:()=>select(_landing));
       default:
         final order = RoomOrdering.read(store);
         final audience = AudienceDisplay(store);
@@ -1296,23 +1311,25 @@ class _ClientState extends State<PureClient> {
         final media=MediaQuery.of(ctx);
         return MediaQuery(data:media.copyWith(textScaler:reading==1?media.textScaler:
             _ReadingScale(media.textScaler,reading)),
-            child:Listener(onPointerDown:_mouseBack,child:_TvAppearance(s,background,tv && s.television,child!)));
+            child:Listener(onPointerDown:_mouseBack,child:AstraTvEffects(
+              zoom:tv && store.preference('tvFocusZoom')!=false,
+              child:_TvAppearance(s,background,tv && s.television,child!))));
       },
       home: Builder(
         builder: (ctx) => PopScope(
-          canPop: tab == 0 && (!tv || !_inContent),
+          canPop: tab == _landing && (!tv || !_inContent),
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) return;
             if (tab==6 && _settingsPage.currentState!=null) { _settingsPage.currentState!.back();return; }
-            if (tab == 2 && _areas.currentState?.back() == true) return;
+            if ((tab==2 || tab==12) && _areas.currentState?.back()==true) return;
             if (tv && _inContent) {
               if (tab == 0 && _tvFollow.currentState?.stepBack() == true) return;
               if (tab == 5 && _tvHistory.currentState?._stepBack()==true) return;
               _toMenu();
               return;
             }
-            if (tab != 0) {
-              select(0);
+            if (tab != _landing) {
+              select(_landing);
               if (tv) _toMenu();
             }
           },
@@ -1335,7 +1352,7 @@ class _ClientState extends State<PureClient> {
                         size.height >= size.width)
                       return Scaffold(backgroundColor:background == null ? null : Colors.transparent,
                           body:SafeArea(child:body(c,(_) {})));
-                    return AstraHomeShell(
+                    return AstraHomeShell(pages:_savedPages(store),multi:_allowWall,
                       showWallpaper:background != null,
                       motionWallpaper:background?.video!=null,
                       jumpEnabled:store.preference('page_show_scroll_top')!=false,

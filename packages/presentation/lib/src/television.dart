@@ -14,6 +14,7 @@ class _TvRow extends StatefulWidget {
     super.key,
     this.icon,
     this.compact = false,
+    this.held,
     this.leading,
     this.value,
     this.autofocus = false,
@@ -29,6 +30,7 @@ class _TvRow extends StatefulWidget {
   final bool autofocus, selected;
   final bool? toggled;
   final VoidCallback act;
+  final VoidCallback? held;
   final FocusNode? focus;
   @override
   State<_TvRow> createState() => _TvRowState();
@@ -45,7 +47,7 @@ class _TvRowState extends State<_TvRow> {
     );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 3),
-      child: Semantics(toggled:widget.toggled,child:Focus(
+      child: AstraFocusScale(focused,child:Semantics(toggled:widget.toggled,child:Focus(
         skipTraversal:true,canRequestFocus:false,onKeyEvent:(_,event) {
           if(widget.toggled!=null && event is KeyRepeatEvent &&
               const {LogicalKeyboardKey.select,LogicalKeyboardKey.enter,
@@ -67,6 +69,7 @@ class _TvRowState extends State<_TvRow> {
         child: InkWell(
           borderRadius:BorderRadius.circular(10),
           onTap: widget.act,
+          onLongPress:widget.held,
           focusNode: widget.focus,
           autofocus: widget.autofocus,
           onFocusChange: (v) {
@@ -119,7 +122,7 @@ class _TvRowState extends State<_TvRow> {
             ),
           ),
         ),
-      ))),
+      )))),
     );
   }
 }
@@ -297,6 +300,11 @@ class _TvSettingsState extends State<_TvSettings> {
               'themeMode',_themeChoice(store)),value:_modes[_themeChoice(store)]),
           toggle('pureBlackTheme','深色模式使用纯黑背景',false),
           toggle('showSplashPage','显示启动画面',true),
+          toggle('tvFocusZoom','聚焦时放大',true),
+          toggle('tvMenuAlwaysExpanded','侧栏始终展开',false),
+          toggle('enableMultiView','显示多画面入口',true),
+          _TvRow('导航显示',()=>Navigator.push(context,MaterialPageRoute<void>(
+            builder:(_)=>_TvRailEditor(s,changed))),icon:Icons.view_sidebar_outlined),
           _TvRow('背景设置', () async {
             final saved=await Navigator.push<bool>(context,MaterialPageRoute(
                 builder:(_)=>_BackgroundPage(s)));

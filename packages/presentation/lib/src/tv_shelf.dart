@@ -145,12 +145,12 @@ class _TvShelfState extends State<_TvShelf> {
       ])));
   }
   Widget _tile(bool hot,bool selected,VoidCallback tap,Widget content,{VoidCallback? options}) {
-    return Semantics(focused:hot,selected:selected,button:true,child:Material(
+    return AstraFocusScale(hot,child:Semantics(focused:hot,selected:selected,button:true,child:Material(
       clipBehavior:Clip.antiAlias,
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12),
         side:BorderSide(width:2.5,color:hot?_tvInk:selected?const Color(0xff88aeff):Colors.transparent)),
       color:hot?_tvActive:selected?const Color(0xff244073):_tvPanel,
-      child:InkWell(canRequestFocus:false,onTap:tap,onLongPress:options,child:content)));
+      child:InkWell(canRequestFocus:false,onTap:tap,onLongPress:options,child:content))));
   }
   Widget _card(int pos) {
     final item=widget.items[pos];

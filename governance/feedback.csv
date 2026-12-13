@@ -63,8 +63,8 @@
 62,https://github.com/wzgrx/PureLive/issues/62,closed,[需求] TV端打开软件后，左侧菜单栏当前选中项只有蓝色背景，无焦点框,TV 焦点与返回,2,0,0,0,2026-10-27T03:57:30Z,默认侧栏焦点绑定选中菜单，聚焦轮廓和选中颜色分离，待实机验证
 63,https://github.com/wzgrx/PureLive/issues/63,closed,[需求] Win端和手机端分区中各平台名字旁边加入平台logo,热门与分区,2,0,0,0,2026-10-27T03:57:45Z,_SiteBadge 共享原有平台 WebP 图标，关注分区卡片及平台筛选均接入；无图标来源保留字标。小屏和焦点待验
 64,https://github.com/wzgrx/PureLive/pull/64,合入,[A16.3] 桌面遮挡播放与鼠标操作（5.4.17）,综合改动,0,0,0,0,2026-10-25T23:41:09Z,room.dart 仅接真实最小化事件暂停和恢复同一播放器，右键优先弹幕，astra_presentation.dart 侧键按导航层级返回。待 macOS 遮挡及桌面侧键验证
-65,https://github.com/wzgrx/PureLive/issues/65,closed,[需求] 导航栏设置和快捷键,手机与平板导航,2,0,0,0,2026-10-27T03:57:58Z,滚动隐藏底栏、标签显隐、尺寸变化恢复。顶部自动收起仍待补；鼠标遵循后续 #75
-66,https://github.com/wzgrx/PureLive/pull/66,合入,[V03.8] 历史问题复核、稳定工具链升级与5.4.18修复,综合改动,0,0,0,0,2026-10-27T03:52:40Z,待对照
+65,https://github.com/wzgrx/PureLive/issues/65,closed,[需求] 导航栏设置和快捷键,手机与平板导航,2,0,0,0,2026-10-27T03:57:58Z,AstraHomeShell 以稳定菜单 ID 映射当前页，手机上滑时页头和底栏同时收起，向上浏览与边缘恢复。滚动避让、旋转和批量选择待验；鼠标按 #75
+66,https://github.com/wzgrx/PureLive/pull/66,合入,[V03.8] 历史问题复核、稳定工具链升级与5.4.18修复,综合改动,0,0,0,0,2026-10-27T03:52:40Z,侧栏滚动控制器、焦点内描边与缩放、首页安全区已有实现。电视异步设置替换焦点、慢正则和历史语义崩溃仍需定向核对。工具链按 6.3 分支独立验证
 68,https://github.com/wzgrx/PureLive/issues/68,closed,[需求] 建议：请考虑，新增“已关播”或“播放失败”的情况下，自动换下一个正在开播的直播间的功能,定时与换台,4,1,0,0,2026-10-28T14:46:27Z,AutoAdvance 在单间和多画面按关注在播状态选台，保留焦点与音量，等待实测
 69,https://github.com/wzgrx/PureLive/issues/69,closed,[问题] TV端，IPTV设置页顶部“播放列表、频道、节目单”栏显示不全,IPTV 与节目,1,0,0,0,2026-10-28T11:47:35Z,电视顶栏在 1280×720 完整显示列表、频道、节目数量，原机待核对
 70,https://github.com/wzgrx/PureLive/issues/70,closed,[问题] TV端，设置-关于-在线更新页风格不统一，并且检测结果不稳定,TV 焦点与返回,3,0,0,0,2026-10-28T12:23:57Z,在线更新改用共享 TV 外壳；GithubReleases 合并在途请求，禁止旧数据倒退和失败当最新，待联网验证

@@ -10,13 +10,15 @@ class AstraHomeShell extends StatefulWidget {
     required this.index,
     required this.onSelect,
     required this.body,
+    this.pages=const [0,1,2,3],this.multi=false,
     this.selecting = false,
     this.showWallpaper = false,this.motionWallpaper=false,this.jumpEnabled=true,
     this.showLabels=true,this.sideLabels=true,this.wideBottom=false,
     this.compact=false,this.autoHide=false,this.glass=false,this.frost=.5,
   });
   final int index;
-  final bool selecting;
+  final bool selecting,multi;
+  final List<int> pages;
   final bool showWallpaper,motionWallpaper,jumpEnabled;
   final bool showLabels,sideLabels,wideBottom,compact,autoHide,glass;
   final double frost;
@@ -37,23 +39,41 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
     (Icons.search, Icons.search, '搜索'),
     (Icons.history, Icons.history, '历史记录'),
     (Icons.settings_outlined, Icons.settings, '设置'),
+    (Icons.view_quilt_outlined, Icons.view_quilt, '多画面'),
   ];
   late bool selecting = widget.selecting;
+  final _side=ScrollController();
+  List<int> _slots(bool extended) {
+    final ids = widget.pages.where((n)=>n>=0 && n<4).toSet();
+    if (ids.isEmpty) ids.addAll(const [0,1,2,3]);
+    if (widget.index>=0 && widget.index<4) ids.add(widget.index);
+    if (extended) ids.addAll([4,5,if (widget.multi) 7,6]);
+    return ids.toList(growable:false);
+  }
+
+  @override
+  void dispose() { _side.dispose(); super.dispose(); }
   bool _hidden=false;
   ScrollableState? _jumpTarget;
   Size? _viewport;
   bool _scroll(ScrollNotification n) {
     if (n.depth!=0 || n.metrics.axis!=Axis.vertical || n.context==null) return false;
     final pos=Scrollable.maybeOf(n.context!);
-    final edge=n.metrics.extentBefore<36 || n.metrics.extentAfter<24;
+    final edge=n.metrics.extentBefore<36;
+    final view=MediaQuery.sizeOf(context);
+    final handheld=view.width<600 && view.width<=view.height;
     final next=widget.jumpEnabled && n.metrics.extentBefore>n.metrics.viewportDimension*.7 &&
         widget.index<3 ? pos:null;
     var hidden=_hidden;
-    if (edge || !widget.autoHide || MediaQuery.accessibleNavigationOf(context)) {
+    if (edge || !widget.autoHide || selecting || MediaQuery.accessibleNavigationOf(context)) {
       hidden=false;
     } else if (n is UserScrollNotification && n.direction!=ScrollDirection.idle) {
       hidden=n.direction==ScrollDirection.reverse;
+    } else if (n is ScrollUpdateNotification && n.dragDetails!=null) {
+      final delta=n.scrollDelta??0;
+      if (delta.abs()>1) hidden=delta>0;
     }
+    if (handheld && n.metrics.extentAfter<=1 && n is ScrollEndNotification) hidden=false;
     if (hidden!=_hidden || _jumpTarget!=next) setState((){
       _hidden=hidden;
       _jumpTarget=next;
@@ -74,23 +94,27 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
   }
 
   Widget _navigation(BuildContext context,bool wide) {
-    final count=wide && !widget.glass?destinations.length:4;
+    final ids=_slots(wide && !widget.glass);
+    final entries=[for (final i in ids) destinations[i]];
+    final current=ids.indexOf(widget.index);
+    if (ids.length<2 || current<0) return const SizedBox.shrink();
+    void choose(int slot) => widget.onSelect(ids[slot]);
     final pal=Theme.of(context).colorScheme;
     final frosted=widget.glass && widget.showWallpaper && !MediaQuery.highContrastOf(context) &&
         !MediaQuery.disableAnimationsOf(context);
     final sigma=4+14*widget.frost;
     final labels=widget.showLabels && MediaQuery.textScalerOf(context).scale(12)<19;
-    final bar=widget.glass?_GlassTabs(index:widget.index.clamp(0,3),labels:labels,
-      compact:widget.compact,entries:destinations.take(4).toList(),choose:widget.onSelect,
+    final bar=widget.glass?_GlassTabs(index:current,labels:labels,
+      key:ValueKey(ids.join(',')),compact:widget.compact,entries:entries,choose:choose,
       tone:pal.surfaceContainer.withValues(alpha:frosted ? .56+.29*widget.frost : .96)):
       NavigationBar(
       height:widget.compact?64:80,
       backgroundColor:frosted?pal.surfaceContainer.withValues(alpha:.56+.29*widget.frost):pal.surfaceContainer,
       labelBehavior:labels?NavigationDestinationLabelBehavior.alwaysShow:
           NavigationDestinationLabelBehavior.alwaysHide,
-      selectedIndex:widget.index.clamp(0,count-1),
-      onDestinationSelected:widget.onSelect,
-      destinations:[for (final d in destinations.take(count))
+      selectedIndex:current,
+      onDestinationSelected:choose,
+      destinations:[for (final d in entries)
         NavigationDestination(icon:Icon(d.$1),selectedIcon:Icon(d.$2),label:d.$3,tooltip:d.$3)],
     );
     return SafeArea(top:false,minimum:const EdgeInsets.fromLTRB(12,4,12,6),
@@ -115,8 +139,8 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
     if (media!=_viewport) { _hidden=false;_viewport=media; }
     final wide=media.width>=600 || media.width>media.height;
     final rail=wide && (!widget.wideBottom || media.width<560 || widget.glass && widget.index>=4);
-    final bottom=!rail && !selecting && !(_hidden && widget.autoHide &&
-        !MediaQuery.accessibleNavigationOf(context));
+    final hiding=_hidden && widget.autoHide && !selecting && !MediaQuery.accessibleNavigationOf(context);
+    final bottom=!rail && !selecting && !hiding && _slots(wide && !widget.glass).length>=2;
     final padding=MediaQuery.paddingOf(context);
     final railWidth=!widget.sideLabels || media.height<480 ? 64.0 : 84.0;
     final inset=rail?railWidth+padding.left:0.0;
@@ -140,7 +164,7 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
       body: Stack(fit:StackFit.expand,children:[
         if(widget.showWallpaper) ...[
           if(rail) Positioned(left:0,top:0,bottom:0,width:inset,child:IgnorePointer(child:surface(true))),
-          Positioned(top:0,left:inset,right:0,height:padding.top+56,
+          Positioned(top:0,left:inset,right:0,height:padding.top+(!wide && hiding?0:56),
               child:IgnorePointer(child:surface(false))),
         ],
         SafeArea(
@@ -150,10 +174,11 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
             if (rail)
               SizedBox(
                 width:railWidth,
-                child: ListView(
+                child: Scrollbar(controller:_side,interactive:true,child:ListView(
+                  controller:_side,primary:false,
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   children: [
-                    for (int i = 0; i < destinations.length; i++)
+                    for (final i in _slots(true))
                       Semantics(
                         selected: i == widget.index,
                         button: true,
@@ -190,12 +215,13 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
                         ),
                       ),
                   ],
-                ),
+                )),
               ),
             Expanded(
-              child: NotificationListener<ScrollNotification>(onNotification:_scroll,child:widget.body(context, (v) {
-                if (mounted && selecting != v) setState(() { selecting=v;_hidden=false; });
-              })),
+              child: NotificationListener<ScrollNotification>(onNotification:_scroll,
+                child:_HomeVisibility(!wide && hiding,Builder(builder:(ctx)=>widget.body(ctx,(v) {
+                  if (mounted && selecting != v) setState(() { selecting=v;_hidden=false; });
+                })))),
             ),
           ],
         ),
@@ -206,7 +232,7 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
 }
 
 class _GlassTabs extends StatefulWidget {
-  const _GlassTabs({required this.index,required this.entries,required this.choose,
+  const _GlassTabs({super.key,required this.index,required this.entries,required this.choose,
       required this.labels,required this.compact,required this.tone});
   final List<(IconData,IconData,String)> entries;
   final int index;
@@ -280,4 +306,45 @@ class _GlassTabsState extends State<_GlassTabs> with SingleTickerProviderStateMi
         ]))),
     );
   });
+}
+
+class _HomeVisibility extends InheritedWidget {
+  const _HomeVisibility(this.hidden, Widget child):super(child:child);
+  final bool hidden;
+  @override
+  bool updateShouldNotify(_HomeVisibility old)=>hidden!=old.hidden;
+}
+
+/// Retain child state and the safe-area inset during phone-only scrolling.
+class AstraHomeHeader extends StatelessWidget {
+  const AstraHomeHeader({super.key,required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final hidden=context.dependOnInheritedWidgetOfExactType<_HomeVisibility>()?.hidden==true;
+    return ExcludeFocus(excluding:hidden,child:Offstage(offstage:hidden,child:child));
+  }
+}
+
+class AstraTvEffects extends InheritedWidget {
+  const AstraTvEffects({super.key,required this.zoom,required super.child});
+  final bool zoom;
+  @override
+  bool updateShouldNotify(AstraTvEffects old)=>zoom!=old.zoom;
+}
+
+/// Leave room for growth inside the tile so the viewport does not clip focus.
+class AstraFocusScale extends StatelessWidget {
+  const AstraFocusScale(this.focused,{super.key,required this.child});
+  final bool focused;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled=context.dependOnInheritedWidgetOfExactType<AstraTvEffects>()?.zoom==true &&
+        !MediaQuery.disableAnimationsOf(context) && !MediaQuery.accessibleNavigationOf(context);
+    return AnimatedScale(scale:enabled && !focused ? .96 : 1.0,
+      duration:enabled?const Duration(milliseconds:125):Duration.zero,
+      curve:Curves.easeOutCubic,child:child);
+  }
 }

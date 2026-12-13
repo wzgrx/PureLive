@@ -195,7 +195,8 @@ class _SiteStrip extends StatelessWidget {
 }
 
 class _Categories extends StatefulWidget {
-  const _Categories(this.s,this.open,{super.key});
+  const _Categories(this.s,this.open,{super.key,this.startSaved=false});
+  final bool startSaved;
   final Services s;
   final _RoomOpen open;
   @override
@@ -220,6 +221,7 @@ class _CategoryState extends State<_Categories> {
   void initState() {
     super.initState();
     _saved = _shelf.read();
+    _favorites=widget.startSaved;
     if (_sites.isEmpty) {
       if (_saved.isNotEmpty) _source=_saved.first.site;
       _favorites=true;
@@ -227,7 +229,17 @@ class _CategoryState extends State<_Categories> {
     }
     final preferred = widget.s.library.preference('areaSource') ?? widget.s.library.preference('defaultSource');
     _source = _sites.where((e) => e.id == preferred).firstOrNull ?? _sites.first;
-    _load();
+    if (!_favorites) _load();
+  }
+
+  @override
+  void didUpdateWidget(_Categories old) {
+    super.didUpdateWidget(old);
+    if (widget.startSaved==old.startSaved) return;
+    _generation++;
+    _loading=false;
+    _switchSaved(widget.startSaved || _sites.isEmpty);
+    if (!_favorites) unawaited(_load());
   }
 
   Future<void> _load() async {
@@ -426,7 +438,7 @@ class _CategoryState extends State<_Categories> {
     return Column(children:[
         if (_favorites)
           Row(children:[
-            if (_sites.isNotEmpty) IconButton(tooltip:'全部分区',onPressed:() => _switchSaved(false),icon:const Icon(Icons.arrow_back)),
+            if (_sites.isNotEmpty && !widget.startSaved) IconButton(tooltip:'全部分区',onPressed:() => _switchSaved(false),icon:const Icon(Icons.arrow_back)),
             Expanded(child:Text(_manage ? '已选 ' + _selected.length.toString() : '关注的分区',
                 overflow:TextOverflow.ellipsis,maxLines:1,style:Theme.of(context).textTheme.titleMedium)),
             if (_manage) IconButton(tooltip:'取消关注',onPressed:_selected.isEmpty ? null : _remove,
@@ -437,14 +449,14 @@ class _CategoryState extends State<_Categories> {
             controls,
           ])
         else
-          _SiteStrip(_sites,_source.id,(id) {
+          AstraHomeHeader(child:_SiteStrip(_sites,_source.id,(id) {
             if (id == _source.id) return;
             _source = _sites.firstWhere((e) => e.id == id);
             _keyword = '';
             widget.s.library.setPreference('areaSource',id);
             _load();
           },tv:widget.s.televisionLayout,before:IconButton(tooltip:'关注的分区',onPressed:() => _switchSaved(true),
-              icon:const Icon(Icons.favorite_border)),after:controls),
+              icon:const Icon(Icons.favorite_border)),after:controls)),
         if (_keyword.isNotEmpty)
           Align(alignment:Alignment.centerLeft,child:Padding(padding:const EdgeInsets.symmetric(horizontal:12),
             child:InputChip(label:Text(_keyword,maxLines:1,overflow:TextOverflow.ellipsis),
@@ -473,7 +485,7 @@ class _CategoryState extends State<_Categories> {
       _switchSaved(true);
     } else if (_keyword.isNotEmpty) {
       _find('');
-    } else if (_favorites) {
+    } else if (_favorites && !widget.startSaved && _sites.isNotEmpty) {
       _switchSaved(false);
     } else {
       return false;

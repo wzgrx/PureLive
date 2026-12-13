@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'home.dart' show AstraHomeHeader, AstraFocusScale;
 part 'room_card.dart';
 part 'room_paging.dart';
 
@@ -196,11 +197,11 @@ class FollowingViewState extends State<FollowingView> {
       },
       child:Builder(builder:(ctx) {
         final active = Focus.of(ctx).hasFocus;
-        return DecoratedBox(position:DecorationPosition.foreground,
+        return AstraFocusScale(active,child:DecoratedBox(position:DecorationPosition.foreground,
           decoration:BoxDecoration(borderRadius:BorderRadius.circular(13),
             border:Border.all(width:3,color:active ?
               (Theme.of(ctx).brightness == Brightness.dark ? Colors.white : const Color(0xff1b55ba)) : Colors.transparent)),
-          child:card);
+          child:card));
       }));
   }
   Iterable<FollowRoom> get filtered =>
@@ -701,9 +702,9 @@ class FollowingViewState extends State<FollowingView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Focus(canRequestFocus:false,skipTraversal:true,onKeyEvent:_topKey,child:Column(
+            AstraHomeHeader(child:Focus(canRequestFocus:false,skipTraversal:true,onKeyEvent:_topKey,child:Column(
               crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,
-              children:[header(),if (ready) filters()])),
+              children:[header(),if (ready) filters()]))),
             if (widget.dockedPlayer != null) widget.dockedPlayer!,
             Expanded(child:LayoutBuilder(builder:(context,box) {
               if(widget.pageSize<0 && !bulk) {

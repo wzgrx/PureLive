@@ -98,15 +98,15 @@ extension _RemotePage on _ClientState {
     if (action == 'back') {
       if (p != null) { p.back(); return true; }
       if (_searching != null) { await navigator.currentState?.maybePop(); return true; }
-      if (tab == 2 && _areas.currentState?.back() == true) return true;
-      select(0);
+      if ((tab==2 || tab==12) && _areas.currentState?.back()==true) return true;
+      select(_landing);
       return true;
     }
     if (action == 'home') {
       if (p != null) p.exitRemote();
       final nav = navigator.currentState;
       nav?.popUntil((route) => route.isFirst);
-      if (mounted) select(0);
+      if (mounted) select(_landing);
       return true;
     }
     if (action == 'ok') {

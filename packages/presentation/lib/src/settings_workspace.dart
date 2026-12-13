@@ -164,6 +164,7 @@ class _SettingsContent extends InheritedWidget {
 class _SettingsDetail extends StatelessWidget {
   const _SettingsDetail();
   String _label(Widget row){
+    if (row is _HomePagesEditor) return '首页菜单 排序 隐藏 拖动 关注 热门 分区 录制中心';
     final (title,sub)=switch(row) {
       ListTile tile=>(tile.title,tile.subtitle),
       SwitchListTile tile=>(tile.title,tile.subtitle),

@@ -426,7 +426,7 @@ class _BrowserState extends State<_Browser> {
             ),
           ),
         if (widget.area == null)
-          _SiteStrip(
+          AstraHomeHeader(child:_SiteStrip(
             _availableSites(_SiteOrder(widget.s)), source, switchSource,
             tv:widget.s.televisionLayout,
             after:Row(mainAxisSize:MainAxisSize.min,children:[
@@ -441,7 +441,7 @@ class _BrowserState extends State<_Browser> {
               if (submitted)
                 IconButton(tooltip:'刷新', icon:const Icon(Icons.refresh),onPressed:busy ? null : () => load()),
             ]),
-          ),
+          )),
         if (_cellular && !_dismissed && widget.s.library.preference('showCellularWarning')!=false)
           Material(color:Theme.of(context).colorScheme.secondaryContainer,child:Row(children:[
             const SizedBox(width:14),
@@ -585,7 +585,7 @@ class _RoomFocus extends StatelessWidget {
         final color = Theme.of(context).brightness == Brightness.dark
             ? Colors.white
             : const Color(0xff1853b8);
-        return DecoratedBox(
+        return AstraFocusScale(focused,child:DecoratedBox(
           position: DecorationPosition.foreground,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
@@ -595,7 +595,7 @@ class _RoomFocus extends StatelessWidget {
             ),
           ),
           child: child,
-        );
+        ));
       },
     ),
   );

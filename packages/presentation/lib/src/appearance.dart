@@ -159,7 +159,7 @@ extension _Appearance on _ClientState {
     _switch('homeBottomBarOnWide','宽屏使用底部导航',Icons.tablet_outlined),
     _switch('page_show_scroll_top','显示回到顶部按钮',Icons.vertical_align_top,initial:true),
     _switch('homeBottomBarCompact','紧凑底栏',Icons.compress),
-    _switch('homeNavigationAutoHide','滚动时收起底栏',Icons.swipe_vertical_outlined),
+    _switch('homeNavigationAutoHide','滚动时收起导航栏和手机页头',Icons.swipe_vertical_outlined),
     _switch('liquidGlass','底栏磨砂效果',Icons.blur_on,initial:true),
     if (store.preference('liquidGlass')!=false)
       _range('liquidGlassFrost','磨砂强度',step:.05,percent:true),
