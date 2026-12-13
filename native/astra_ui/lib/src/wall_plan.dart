@@ -14,12 +14,14 @@ class AuxLook {
   AuxLook();
   double size=.28,margin=8,radius=10,border=0,opacity=1;
   bool inset=true,badge=true,smallChat=true;
+  bool themeBorder=true;
   int ink=0xffffffff;
+  Color outline(BuildContext context)=>themeBorder?Theme.of(context).colorScheme.primary:Color(ink);
   AuxShape shape=AuxShape.rounded;
   Map<String,Object> encode()=>{
     'size':size,'margin':margin,'radius':radius,'border':border,
     'opacity':opacity,'inset':inset,'badge':badge,'smallChat':smallChat,
-    'ink':ink,'shape':shape.name,
+    'themeBorder':themeBorder,'ink':ink,'shape':shape.name,
   };
   factory AuxLook.read(Object? raw) {
     final out=AuxLook();
@@ -34,6 +36,7 @@ class AuxLook {
       ..inset=raw['inset']!=false
       ..badge=raw['badge']!=false
       ..smallChat=raw['smallChat']!=false
+      ..themeBorder=raw['themeBorder']==true || ink==null
       ..ink=ink is int && ink>=0 && ink<=0xffffffff?ink:0xffffffff
       ..shape=_named(AuxShape.values,raw['shape'],AuxShape.rounded);
   }
@@ -43,7 +46,7 @@ class WallPlan {
   WallPlan();
   int count=3,railCount=4;
   String preset='rail';
-  bool titles=false,keepCaption=false;
+  bool titles=false,keepCaption=false,fillAvailable=false;
   LabelPlace place=LabelPlace.lowerLeft;
   AuxLook common=AuxLook();
   final overrides=<int,AuxLook>{};
@@ -69,7 +72,7 @@ class WallPlan {
 
   Map<String,Object> encode()=>{
     'count':count,'railCount':railCount,'mode':preset,'common':common.encode(),
-    'titles':titles,'keepCaption':keepCaption,'place':place.name,
+    'fillAvailable':fillAvailable,'titles':titles,'keepCaption':keepCaption,'place':place.name,
     'windows':[for(final slot in [1,2,3,4,5]) overrides[slot]?.encode()],
     'anchors':[for(final anchor in anchors) anchor.name],'order':order.toList(),
   };
@@ -79,6 +82,7 @@ class WallPlan {
     if(raw is! Map) return plan;
     plan.count=_valueIn(raw['count'],1,5,3).round();
     plan.railCount=_valueIn(raw['railCount'],4,9,4).round();
+    plan.fillAvailable=raw['fillAvailable']==true;
     plan.titles=raw['titles']==true;
     plan.keepCaption=raw['keepCaption']==true;
     plan.place=_named(LabelPlace.values,raw['place'],LabelPlace.lowerLeft);
@@ -103,6 +107,52 @@ class WallPlan {
       plan.order.setAll(0,levels.cast<int>());
     }
     return plan;
+  }
+
+  /// Preview and playback use identical rectangles. Keep the outer frame
+  /// separate from the decoder's fit policy for the video inside each cell.
+  Map<int,Rect> frames(Size size,ViewingSelection value,{bool vertical=false}) {
+    final count=value.count;
+    final mode=value.layout;
+    final area=Offset.zero & size;
+    const aspect=16/9;
+    Rect fit(Rect box,double ratio) {
+      if(fillAvailable || box.isEmpty) return box;
+      final width=math.min(box.width,box.height*ratio);
+      return Rect.fromCenter(center:box.center,width:width,height:width/ratio);
+    }
+    Rect cell(Rect bounds,int cols,int rows,int index) {
+      final width=bounds.width/cols,height=bounds.height/rows;
+      return Rect.fromLTWH(bounds.left+index%cols*width,bounds.top+(index~/cols)*height,width,height);
+    }
+    if(mode==MatrixLayout.overlay) {
+      final main=fit(area,aspect);
+      return {0:main,for(final i in order.where((slot)=>slot<count))
+        i:rectangle(main.size,i,count-1).shift(main.topLeft)};
+    }
+    if(mode==MatrixLayout.focus) {
+      final columns=count>6?2:1;
+      final rows=((count-1)/columns).ceil();
+      final ratio=1+columns/rows;
+      // Compare the area available to the primary video in each orientation.
+      final across=fit(area,aspect*ratio),below=fit(area,aspect/ratio);
+      final right=fillAvailable?size.width>=size.height:
+          across.width*across.height>=below.width*below.height;
+      final box=right?across:below;
+      final width=right?box.width/ratio:box.width;
+      final height=right?box.height:box.height/ratio;
+      final primary=Rect.fromLTWH(box.left,box.top,width,height);
+      final rail=Rect.fromLTRB(right?primary.right:box.left,right?box.top:primary.bottom,box.right,box.bottom);
+      return {
+        0:primary,
+        for(int i=1;i<count;i++)
+          i:cell(rail,right?columns:rows,right?rows:columns,i-1),
+      };
+    }
+    final cols=vertical || mode==MatrixLayout.stacked || mode==MatrixLayout.vertical || count==1?1:2;
+    final rows=(count/cols).ceil();
+    final box=fit(area,aspect*cols/rows);
+    return {for(int i=0;i<count;i++) i:cell(box,cols,rows,i)};
   }
 
   Rect rectangle(Size bounds,int slot,int total) {

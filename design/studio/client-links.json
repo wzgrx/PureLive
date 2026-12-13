@@ -4942,5 +4942,110 @@
         "void _toggleRotation({Room? first})"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.multi.restore"
+    ],
+    "note": "仅恢复可重新解析的房间，旧库迁移保留现有配置，电视只保留布局。跨容量恢复和旧库样本待验。",
+    "links": [
+      [
+        "恢复确认与音频归属",
+        "packages/presentation/lib/src/wall_restore.dart",
+        "void _offerLastWall("
+      ],
+      [
+        "旧版房间和叠加位置",
+        "packages/contracts/lib/src/wall_memory.dart",
+        "static Json fromNeon("
+      ],
+      [
+        "旧库导入",
+        "packages/adapters/lib/legacy.dart",
+        "wall.addAll(WallMemory.fromNeon("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.multi.frame",
+      "ui.multi.aspect",
+      "ui.multi.projection"
+    ],
+    "note": "每格视频缩放独立于画框比例，副屏沿用当前画面的显示方式。跨屏热插拔与缩放待验。",
+    "links": [
+      [
+        "六种比例",
+        "packages/presentation/lib/src/wall_restore.dart",
+        "Future<void> _chooseFit("
+      ],
+      [
+        "画框几何",
+        "native/astra_ui/lib/src/wall_plan.dart",
+        "Map<int,Rect> frames("
+      ],
+      [
+        "副屏显示",
+        "apps/client/lib/projection.dart",
+        "decoder.display(fit:_fit)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.multi.presets",
+      "ui.multi.style",
+      "ui.multi.border",
+      "ui.multi.number"
+    ],
+    "note": "预览和播放使用同一组尺寸计算。按格设置小窗尺寸、透明度、形状、层级与边框，实机触控和焦点待验。",
+    "links": [
+      [
+        "布局预览",
+        "packages/presentation/lib/src/wall_editor.dart",
+        "Widget overview("
+      ],
+      [
+        "小窗样式",
+        "packages/presentation/lib/src/wall_editor.dart",
+        "List<Widget> _overlays("
+      ],
+      [
+        "主题与自定义边框",
+        "packages/presentation/lib/src/wall_editor.dart",
+        "Future<void> _borderColor("
+      ],
+      [
+        "百分比输入",
+        "packages/presentation/lib/src/wall_editor.dart",
+        "Future<void> _size("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.multi.portrait",
+      "ui.multi.landscape",
+      "ui.multi.wide",
+      "ui.multi.focus"
+    ],
+    "note": "按可用面积排列主画面和侧栏，保留小屏上下布局。比例、连续旋转、键盘及桌面缩放待验。",
+    "links": [
+      [
+        "自适应分栏与网格",
+        "native/astra_ui/lib/src/wall_plan.dart",
+        "Map<int,Rect> frames("
+      ],
+      [
+        "画面与选台面板",
+        "native/astra_ui/lib/src/multiview.dart",
+        "final frames=appearance.frames("
+      ],
+      [
+        "搜索与列表",
+        "native/astra_ui/lib/src/multiview.dart",
+        "Widget picker(double available)"
+      ]
+    ]
   }
 ]

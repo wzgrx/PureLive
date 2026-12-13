@@ -13,6 +13,7 @@ part 'src/diagnostics.dart';
 part 'src/releases.dart';
 part 'src/interactions.dart';
 part 'src/station.dart';
+part 'src/wall_memory.dart';
 part 'src/preference_rules.dart';
 
 typedef Json = Map<String, Object?>;
@@ -940,7 +941,7 @@ typedef OutputScreen = ({String id,String label,bool current});
 abstract interface class DisplayLink {
   List<OutputScreen> screens();
   Future<void> connect(String target,void Function(String? reason) ended);
-  void select(Line? line,{required bool paused,required bool crop});
+  void select(Line? line,{required bool paused,required String fit});
   Future<void> disconnect();
 }
 

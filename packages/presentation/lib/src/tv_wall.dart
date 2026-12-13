@@ -230,7 +230,7 @@ extension _TvWallTools on _WallState {
   Future<void> _tvOptions(int slot,String key,Room room,bool Function() current) async {
     final supported=s.chat.containsKey(room.chatRoom.source);
     final title='画面 '+(slot+1).toString()+' · 设置';
-    final fit=_crop[key]??fill;
+    final fit=_fitModes[_fits[slot]]??'跟随全局';
     final chat=_onPicture(store) && _commentsFor(key);
     final action=await _roomSheet<String>(context,Builder(builder:(ctx) {
       void pick(String value)=>Navigator.pop(ctx,value);
@@ -239,7 +239,7 @@ extension _TvWallTools on _WallState {
           Text(title,style:const TextStyle(fontSize:22,color:_tvInk,fontWeight:FontWeight.bold)),
           const SizedBox(height:12),
           _TvRow('显示格号和主播名',()=>pick('labels'),autofocus:true,toggled:labels),
-          _TvRow('本格画面比例',()=>pick('fit'),value:_crop[key]==null?'跟随全局':fit?'铺满':'完整'),
+          _TvRow('本格画面比例',()=>pick('fit'),value:fit),
           if(supported) _TvRow('本格弹幕',()=>pick('chat'),toggled:chat),
           _TvRow('本格音量',()=>pick('volume'),value:mixer.level(key).round().toString()+'%'),
           _TvRow('主辅叠加',()=>pick('overlay')),
@@ -252,10 +252,7 @@ extension _TvWallTools on _WallState {
         store.setPreference('wallLabels',!labels);
         setState(()=>labels=!labels);
       case 'fit':
-        final mode=await _systemChoice(context,true,'本格画面比例',['跟随全局','完整显示','铺满画面'],
-            selected:_crop[key]==null?0:fit?2:1);
-        if(mode==null || !current()) return;
-        setState(() { if(mode==0) { _crop.remove(key); } else { _crop[key]=mode==2; } });
+        await _chooseFit(context,slot);
       case 'chat':
         if(!_onPicture(store)) { notice(context,'请先在弹幕设置中开启画面弹幕'); return; }
         setState(()=>_setSlotChat(key,!chat));

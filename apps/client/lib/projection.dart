@@ -130,7 +130,7 @@ final class ProjectionBridge implements DisplayLink {
   }
 
   @override
-  void select(Line? line,{required bool paused,required bool crop}) {
+  void select(Line? line,{required bool paused,required String fit}) {
     final child = _child;
     if (child == null || _ended == null) return;
     final usable = line != null && !line.audioOnly && line.uri.userInfo.isEmpty &&
@@ -142,7 +142,7 @@ final class ProjectionBridge implements DisplayLink {
           if (const {'user-agent','referer','origin','accept','accept-language'}.contains(e.key.toLowerCase()))
             e.key:e.value},
       },
-      'pause':paused,'crop':crop,
+      'pause':paused,'fit':fit,'crop':fit==BoxFit.cover.name,
     });
     if (data == _last) return;
     _last = data;
@@ -207,7 +207,8 @@ class _ProjectionState extends State<_Projection> {
   String _status = '正在连接主窗口';
   Line? _source;
   bool _ready = false, _closing = false, _busy = false;
-  bool _paused = false, _crop = false;
+  bool _paused=false;
+  BoxFit _fit=BoxFit.contain;
   Map<String,dynamic>? _next;
 
   @override
@@ -308,7 +309,8 @@ class _ProjectionState extends State<_Projection> {
         _next = null;
         final uri = Uri.tryParse(data['uri'] as String? ?? '');
         final paused = data['pause'] == true;
-        final crop = data['crop'] == true;
+        final fit=BoxFit.values.asNameMap()[data['fit']]??
+            (data['crop']==true?BoxFit.cover:BoxFit.contain);
         if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
             !const {'http','https','rtmp','rtmps','rtsp','rtp','udp'}.contains(uri.scheme)) {
           await _release();
@@ -319,7 +321,7 @@ class _ProjectionState extends State<_Projection> {
         final before = _source;
         final same = before != null && before.uri == uri && before.headers.length == headers.length &&
             headers.entries.every((e) => before.headers[e.key] == e.value);
-        _crop = crop;
+        _fit=fit;
         if (same && _decoder != null) {
           if (_paused != paused) await _decoder!.pause(paused).timeout(const Duration(seconds:3));
           _paused = paused;
@@ -391,7 +393,7 @@ class _ProjectionState extends State<_Projection> {
     },child:GestureDetector(onDoubleTap:() => _quit(),behavior:HitTestBehavior.opaque,
       child:Stack(fit:StackFit.expand,children:[
         if (_decoder case final decoder?)
-          IgnorePointer(child:decoder.display(fit:_crop ? BoxFit.cover:BoxFit.contain)),
+          IgnorePointer(child:decoder.display(fit:_fit)),
         if (_status.isNotEmpty) Center(child:Text(_status)),
       ]),
     )),

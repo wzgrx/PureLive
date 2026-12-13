@@ -517,7 +517,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             border: Border.all(
               color: !widget.immersive && hot==i ? Colors.white
                   : !widget.immersive && v.active==i ? const Color(0xff68adff)
-                  : style!=null && style.border>0?Color(style.ink):Colors.transparent,
+                  : style!=null && style.border>0?style.outline(context):Colors.transparent,
               width: !widget.immersive && hot==i ? 3
                   : !widget.immersive && v.active==i ? 2 : style?.border??0,
             ),
@@ -642,42 +642,14 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     color: Colors.black,
     child: LayoutBuilder(
       builder: (_, c) {
-        final overlay = v.layout == MatrixLayout.overlay;
-        final count = v.count;
-        final split = v.layout == MatrixLayout.focus;
-        final railColumns=count>6?2:1;
-        final railRows=((count-1)/railColumns).ceil().clamp(1,8);
-        final railWidth=c.maxWidth*(railColumns==1 ? 0.30 : 0.42);
-        final cellWidth=railWidth/railColumns,cellHeight=c.maxHeight/railRows;
-        final cols = widget.vertical || v.layout == MatrixLayout.stacked ||
-            v.layout == MatrixLayout.vertical || count == 1 ? 1 : 2;
-        final w = c.maxWidth / cols, h = c.maxHeight / (count / cols);
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            if (split) ...[
-              Positioned(left:0,top:0,width:c.maxWidth-railWidth,height:c.maxHeight,child:tile(0)),
-              for(int i=1;i<count;i++)
-                Positioned(left:c.maxWidth-railWidth+((i-1)%railColumns)*cellWidth,
-                    top:((i-1)~/railColumns)*cellHeight,
-                    width:cellWidth,height:cellHeight,child:tile(i)),
-            ] else if (overlay) ...[
-              tile(0),
-              for(final slot in appearance.order.where((i)=>i<count))
-                Positioned.fromRect(key:ValueKey(slot),
-                  rect:appearance.rectangle(c.biggest,slot,count-1),
-                  child:Opacity(opacity:appearance.look(slot).opacity,child:tile(slot))),
-            ] else
-              for (int i = 0; i < count; i++)
-                Positioned(
-                  left: (i % cols) * w,
-                  top: (i ~/ cols) * h,
-                  width: w,
-                  height: h,
-                  child: tile(i),
-                ),
-          ],
-        );
+        final frames=appearance.frames(c.biggest,v,vertical:widget.vertical);
+        return Stack(fit:StackFit.expand,children:[
+          for(final frame in frames.entries)
+            Positioned.fromRect(key:ValueKey(frame.key),rect:frame.value,
+              child:v.layout==MatrixLayout.overlay && frame.key!=0
+                  ?Opacity(opacity:appearance.look(frame.key).opacity,child:tile(frame.key))
+                  :tile(frame.key)),
+        ]);
       },
     ),
   );

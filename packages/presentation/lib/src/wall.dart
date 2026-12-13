@@ -41,7 +41,9 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     if (active) { _enabled.add(id); } else { _enabled.remove(id); }
     if (_enabled.isEmpty) _scope=_CommentScope.none;
   }
-  final _crop = <String,bool>{};
+  final _fits=<int,BoxFit>{};
+  Timer? _memoryWrite;
+  bool _pendingWall=false,_closingWall=false,_warnedMemory=false;
   final _pressed = <int>{};
   bool _hoverBar = false, _immersive = false;
   int? _focusedSlot;
@@ -96,7 +98,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     final index = session?.selected ?? -1;
     final playable = session?.stage == Stage.playing || session?.stage == Stage.paused;
     final line = playable && lines != null && index >= 0 && index < lines.length ? lines[index] : null;
-    _link?.select(line,paused:session?.stage == Stage.paused,crop:_crop[id] ?? fill);
+    _link?.select(line,paused:session?.stage == Stage.paused,fit:_fitFor(selection.active).name);
   }
 
   Future<void> _project({bool choose=false}) async {
@@ -265,7 +267,11 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     group('历史记录', store.history);
     group('热门', []);
     group('网络电视', s.guide.channels);
-    final saved = store.preference(_tv ? 'tvMultiviewLayout' : 'wallLayout');
+    final previous=_loadMemory();
+    if(store.preference(_planKey)==null && previous!=null) {
+      _plan.fillAvailable=previous['fillAvailable']==true;
+    }
+    final saved = _tv?store.preference('tvMultiviewLayout'):previous?['layout']??store.preference('wallLayout');
     final layout = switch (saved) {
       'dual' => MatrixLayout.duo,
       'quad' => MatrixLayout.grid,
@@ -276,10 +282,13 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     selection = ViewingSelection(slots:List<String?>.filled(_limit,null),sound:-1,
         layout:MatrixLayout.duo,auxiliary:_plan.count,rail:_plan.railCount)
         .changeLayout(_tv && store.preference('tvWallOverlay')==true?MatrixLayout.overlay:layout);
+    if(previous!=null) _offerLastWall(previous);
   }
 
   @override
   void dispose() {
+    _closingWall=true;
+    if(_memoryWrite!=null) _saveWall();
     hide?.cancel();
     rotation?.cancel();
     gainTimer?.cancel();
@@ -297,6 +306,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   }
 
   void sync() {
+    _rememberWall();
     _observe();
     updateScreen();
     final audio = selection.sound;
@@ -475,6 +485,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
       _enabled.clear();
     });
     _updateComments(visible.toSet());
+    _rememberWall();
   }
 
   Future<void> settings([int? index]) async {
@@ -596,12 +607,18 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                           if (!visible.contains(id)) return;
                           setState(()=>_setSlotChat(id,v));
                           _updateComments(visible.toSet());
+                          _rememberWall();
                           draw((){});
                         },
                       ),
-                    SwitchListTile(
-                      title:const Text('本格铺满画面'),value:_crop[id] ?? fill,
-                      onChanged:(v) => edit(() => _crop[id] = v)),
+                    ListTile(
+                      leading:const Icon(Icons.aspect_ratio),
+                      title:const Text('本格画面比例'),
+                      subtitle:Text(_fitModes[_fits[selection.active]]??'跟随全局'),
+                      onTap:() async {
+                        await _chooseFit(ctx,selection.active);
+                        if(ctx.mounted) draw((){});
+                      }),
                     ListTile(
                       title:const Text('仅收听本格'),leading:const Icon(Icons.volume_up),
                       onTap:() {
@@ -660,7 +677,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                 option('wallLabels', '显示格号和主播名', labels, (v) => labels = v),
                 ListTile(leading:const Icon(Icons.layers_outlined),title:const Text('主辅叠加与画面标题'),
                   onTap:(){Navigator.pop(ctx);unawaited(_editPlan());}),
-                option('wallFill','所有画面铺满',fill,(v) { fill = v; _crop.clear(); }),
+                option('wallFill','所有画面铺满',fill,(v) { fill = v; _fits.clear(); }),
                 ListTile(
                   title:Text(_immersive?'退出沉浸模式':'沉浸模式'),
                   subtitle:const Text('I 切换，操作结束 3 秒后收起控件'),
@@ -763,8 +780,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
         fit: StackFit.expand,
         children: [
           if (device != null)
-            s.display(device,(_crop[id]??fill)?BoxFit.cover:
-                _crop[id]==false?BoxFit.contain:_savedFit(store)),
+            s.display(device,_fitFor(index)),
           if (_chat[id] case final comments?)
             ClipRect(child:_FlightCanvas(
               key:ValueKey(comments),input:comments.input.stream,covers:s.covers,family:s.activeFont(true),

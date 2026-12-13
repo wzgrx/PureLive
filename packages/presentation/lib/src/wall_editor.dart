@@ -104,19 +104,99 @@ class _WallEditorState extends State<_WallEditor> {
       heightFactor:1,child:ConstrainedBox(constraints:const BoxConstraints(maxHeight:184),
         child:AspectRatio(aspectRatio:16/9,child:LayoutBuilder(builder:(ctx,box) {
           final preview=_arrangeWall(widget.original,result);
-          return Stack(fit:StackFit.expand,children:[
-            _picture(0,preview),
-            for(final i in plan.order.where((i)=>i<preview.count))
-              Positioned.fromRect(key:ValueKey(i),rect:plan.rectangle(box.biggest,i,preview.count-1),
-                child:Opacity(opacity:plan.look(i).opacity,child:Container(
-                  clipBehavior:Clip.antiAlias,
-                  decoration:BoxDecoration(borderRadius:plan.corners(i)),
-                  foregroundDecoration:BoxDecoration(borderRadius:plan.corners(i),
-                    border:Border.all(width:i==window?2:plan.look(i).border,
-                        color:i==window?Colors.white:Color(plan.look(i).ink))),
-                  child:_picture(i,preview)))),
-          ]);
+          final frames=plan.frames(box.biggest,preview,
+              vertical:layout==widget.original.layout && widget.owner.vertical);
+          Widget picture(int i) {
+            if(layout!=MatrixLayout.overlay || i==0) {
+              return Padding(padding:const EdgeInsets.all(1),child:_picture(i,preview));
+            }
+            return Opacity(opacity:plan.look(i).opacity,child:Container(
+              clipBehavior:Clip.antiAlias,decoration:BoxDecoration(borderRadius:plan.corners(i)),
+              foregroundDecoration:BoxDecoration(borderRadius:plan.corners(i),
+                border:Border.all(width:i==window && plan.look(i).border==0?2:plan.look(i).border,
+                  color:i==window && plan.look(i).border==0?Colors.white:plan.look(i).outline(context))),
+              child:_picture(i,preview)));
+          }
+          return ColoredBox(color:Colors.black,child:Stack(fit:StackFit.expand,children:[
+            for(final frame in frames.entries)
+              Positioned.fromRect(key:ValueKey(frame.key),rect:frame.value,child:picture(frame.key)),
+          ]));
         }))))));
+
+  Future<void> _borderColor(AuxLook look) async {
+    final theme=Theme.of(context).colorScheme.primary.toARGB32();
+    final choices=<String,int>{
+      '跟随主题':theme,'蓝色':0xff62a7ff,'暖色':0xffe65b38,'冷色':0xff00897b,
+      '紫色':0xff8754c9,'白色':0xffffffff,'黑色':0xff000000,
+    };
+    int? color=look.themeBorder?null:look.ink;
+    String? error;
+    int revision=0;
+    final result=await showDialog<int>(context:context,builder:(ctx)=>StatefulBuilder(
+      builder:(ctx,draw)=>AlertDialog(scrollable:true,title:const Text('辅助画面边框'),
+        content:SizedBox(width:400,child:Column(mainAxisSize:MainAxisSize.min,
+          crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Container(height:78,alignment:Alignment.center,decoration:BoxDecoration(
+              color:const Color(0xff121a28),borderRadius:BorderRadius.circular(14),
+              border:Border.all(color:Color(color??theme),width:look.border.clamp(1.0,8.0).toDouble())),
+              child:const Text('边框预览',style:TextStyle(color:Colors.white))),
+            const SizedBox(height:12),
+            Wrap(spacing:8,runSpacing:6,children:[
+              for(final entry in choices.entries)
+                ChoiceChip(label:Text(entry.key),avatar:CircleAvatar(backgroundColor:Color(entry.value)),
+                  selected:entry.key=='跟随主题'?color==null:color==entry.value,
+                  autofocus:entry.key=='跟随主题',onSelected:(_)=>draw(() {
+                    color=entry.key=='跟随主题'?null:entry.value;
+                    revision++;
+                    error=null;
+                  })),
+            ]),
+            const SizedBox(height:12),
+            TextFormField(key:ValueKey(revision),maxLength:6,
+              initialValue:((color??theme)&0xffffff).toRadixString(16).padLeft(6,'0').toUpperCase(),decoration:InputDecoration(prefixText:'#',
+              labelText:'自定义颜色',errorText:error),onChanged:(raw)=>draw(() {
+                final valid=RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(raw);
+                error=valid?null:'请输入六位十六进制颜色';
+                if(valid) color=0xff000000|int.parse(raw,radix:16);
+              })),
+          ])),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
+          FilledButton(onPressed:error!=null?null:()=>Navigator.pop(ctx,color??-1),child:const Text('应用')),
+        ])));
+    if(mounted && result!=null) setState(() {
+      look.themeBorder=result<0;
+      if(result>=0) look.ink=result;
+    });
+  }
+
+  Future<void> _size(AuxLook look) async {
+    int? percent=(look.size*100).round();
+    int revision=0;
+    final result=await showDialog<int>(context:context,builder:(ctx)=>StatefulBuilder(
+      builder:(ctx,draw)=>AlertDialog(scrollable:true,title:const Text('辅助画面大小'),
+        content:SizedBox(width:380,child:Column(mainAxisSize:MainAxisSize.min,
+          crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Wrap(spacing:8,runSpacing:6,children:[
+              for(int n=10;n<=45;n+=5)
+                ChoiceChip(label:Text('$n%'),selected:percent==n,autofocus:n==10,
+                    onSelected:(_)=>draw(() { percent=n; revision++; })),
+            ]),
+            const SizedBox(height:14),
+            TextFormField(key:ValueKey(revision),initialValue:percent?.toString()??'',
+              keyboardType:TextInputType.number,inputFormatters:[FilteringTextInputFormatter.digitsOnly],
+              maxLength:2,decoration:InputDecoration(labelText:'自定义百分比',suffixText:'%',
+                helperText:'范围 10% 至 45%',errorText:percent==null?'请输入 10 至 45 的整数':null),
+              onChanged:(text)=>draw(() {
+                final value=int.tryParse(text);
+                percent=value!=null && value>=10 && value<=45?value:null;
+              })),
+          ])),actions:[
+            TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
+            FilledButton(onPressed:percent==null?null:()=>Navigator.pop(ctx,percent),child:const Text('确认')),
+          ])));
+    if(mounted && result!=null) setState(()=>look.size=result/100);
+  }
 
   List<Widget> _overlays() {
     final choices=['singleCorner',if(auxLimit>=2)'rail',if(auxLimit>=4)'fourCorners',
@@ -124,9 +204,7 @@ class _WallEditorState extends State<_WallEditor> {
     final look=personal?plan.look(window):plan.common;
     final positions=['右上角','右下角','左上角','左下角','中心'];
     const shapes=['圆角','直角','圆形'];
-    const colors={0xffffffff:'白色',0xff62a7ff:'蓝色',0xffffc857:'金色',0xff000000:'黑色'};
     return [
-      overview(),
       choice('布局方案',presets[plan.preset]!,[for(final key in choices) presets[key]!],(i){
         plan.choose(choices[i],auxLimit);
         window=1;personal=plan.overrides.containsKey(1);
@@ -156,14 +234,18 @@ class _WallEditorState extends State<_WallEditor> {
       if(plan.overrides.containsKey(window))
         flag('编辑此小窗的独立外观',personal,(value)=>personal=value),
       choice(personal?'独立形状':'公共形状',shapes[look.shape.index],shapes,(i)=>look.shape=AuxShape.values[i]),
-      amount('小窗大小',look.size,.1,.45,35,(v)=>look.size=v,percent:true),
+      _systemLine(tv,'辅助画面大小',()=>_size(look),value:(look.size*100).round().toString()+'%'),
+      if(!tv) Slider(min:.1,max:.45,divisions:35,value:look.size,
+          semanticFormatterCallback:(v)=>(v*100).round().toString()+'%',
+          onChanged:(v)=>setState(()=>look.size=v)),
       if(look.shape==AuxShape.rounded)
         amount('圆角',look.radius,0,96,24,(v)=>look.radius=v),
       flag('保留边距',look.inset,(v)=>look.inset=v),
       if(look.inset) amount('边距',look.margin,0,96,24,(v)=>look.margin=v),
       amount('边框宽度',look.border,0,8,8,(v)=>look.border=v),
       if(look.border>0)
-        choice('边框颜色',colors[look.ink]??'自定义',colors.values.toList(),(i)=>look.ink=colors.keys.elementAt(i)),
+        _systemLine(tv,'边框颜色',()=>_borderColor(look),value:look.themeBorder?'跟随主题':
+            '#'+(look.ink&0xffffff).toRadixString(16).padLeft(6,'0').toUpperCase()),
       amount('不透明度',look.opacity,.3,1,14,(v)=>look.opacity=v,percent:true),
       flag('显示小窗编号',look.badge,(v)=>look.badge=v),
       flag('小窗使用较小的弹幕字号',look.smallChat,(v)=>look.smallChat=v),
@@ -190,6 +272,10 @@ class _WallEditorState extends State<_WallEditor> {
           ]),
           choice('显示方式',modes[layout]!,[for(final l in options) modes[l]!],
             (i)=>layout=options[i],first:true),
+          overview(),
+          choice('画面框布局',plan.fillAvailable?'铺满可用空间':'保持标准比例',
+              ['保持标准比例','铺满可用空间'],(i)=>plan.fillAvailable=i==1,
+              hint:'只调整格子大小。每格视频的显示比例可在本格设置里调整。'),
           if(layout==MatrixLayout.overlay || layout==MatrixLayout.focus)
             choice('主画面',source(main),[for(int i=0;i<widget.original.count;i++) source(i)],(i)=>main=i,
               hint:'主画面与所选格子互换，声音仍跟随原房间。'),
