@@ -132,6 +132,13 @@ Future<void> main(List<String> args) async {
     final desktop=await DesktopShell.attach(store,recorder);
     final services = Services(
       desktop:desktop,
+      extractLinks:shareLinks,
+      readFollowFile:() async {
+        final file=await host.pick();
+        if(file==null) return null;
+        if(await file.length()>4194304) throw const FormatException();
+        return utf8.decode(await file.readAsBytes());
+      },
       activeFont:fonts.active,
       fonts:fonts,
       accent:_systemAccent,

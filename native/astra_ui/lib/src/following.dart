@@ -53,6 +53,7 @@ class FollowingView extends StatefulWidget {
     required this.onRefresh,
     required this.onTags,
     this.onBulkChanged,
+    this.onUnfollow,
     this.onMenu,
     this.onRoomMenu,
     this.dockedPlayer,
@@ -73,6 +74,7 @@ class FollowingView extends StatefulWidget {
   final ValueChanged<FollowRoom>? onRoomMenu;
   final ValueChanged<FollowRoom> onOpen;
   final UpdateRoomTags onTags;
+  final Future<bool> Function(Set<String>)? onUnfollow;
   final ValueChanged<bool>? onBulkChanged;
   final FollowPhase phase;
   final bool showElapsed, scrollHost;
@@ -418,6 +420,11 @@ class FollowingViewState extends State<FollowingView> {
               onPressed: () => setBulk(false),
               child: const Text('取消'),
             ),
+            if (widget.onUnfollow!=null)
+              TextButton(onPressed:selected.isEmpty || saving?null:() async {
+                final accepted=await widget.onUnfollow!(Set.unmodifiable(selected));
+                if (mounted && accepted && bulk) setBulk(false);
+              },child:const Text('取消关注')),
             OutlinedButton(
               onPressed: selected.isEmpty ? null : () => applyTags(true),
               child: const Text('移除标签'),

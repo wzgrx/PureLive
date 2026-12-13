@@ -158,7 +158,7 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
   }
 }
 
-final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, FollowNotes {
+final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, FollowNotes, FollowWriter {
   @override
   RoomNotes loadFollowNotes() {
     final notes = <String,String>{};
@@ -279,6 +279,26 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
       _db.execute("DELETE FROM library WHERE kind='follow' AND identity=?", [
         room.id.key,
       ]);
+    }
+  }
+
+  @override
+  int writeFollowing(Iterable<Room> rooms,{required bool remove}) {
+    final wanted={for(final room in rooms) room.id.key:room};
+    int count=0;
+    try {
+      _write((){
+        final existing=_db.select("SELECT identity FROM library WHERE kind='follow'")
+          .map((r)=>r['identity'] as String).toSet();
+        for(final pair in wanted.entries.toList().reversed) {
+          if (existing.contains(pair.key)!=remove) continue;
+          favorite(pair.value,!remove);
+          count++;
+        }
+      });
+      return count;
+    } finally {
+      _followKeys=null;
     }
   }
 

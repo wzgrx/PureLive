@@ -310,6 +310,10 @@ abstract interface class WatchJournal {
   String exportObservations();
 }
 
+abstract interface class FollowWriter {
+  int writeFollowing(Iterable<Room> rooms,{required bool remove});
+}
+
 abstract interface class Library {
   List<Room> get favorites;
   List<Room> get history;

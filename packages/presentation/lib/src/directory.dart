@@ -392,11 +392,16 @@ class _BrowserState extends State<_Browser> {
               child: const Text('重试'),
             ),
           ),
-        if (rooms.isNotEmpty && MediaQuery.sizeOf(context).height >= 400)
-          Padding(padding:const EdgeInsets.fromLTRB(14,2,14,4),
-            child:Align(alignment:Alignment.centerLeft,child:Text(
-              '已加载 ' + rooms.length.toString() + (source == 'iptv' ? ' 个频道' : ' 个直播间'),
-              style:Theme.of(context).textTheme.bodySmall))),
+        if (rooms.isNotEmpty)
+          Padding(padding:const EdgeInsets.symmetric(horizontal:14),child:Row(children:[
+            Expanded(child:Text('已加载 '+rooms.length.toString()+(source=='iptv'?' 个频道':' 个直播间'),
+              maxLines:1,overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.bodySmall)),
+            TextButton.icon(icon:const Icon(Icons.playlist_add,size:18),label:const Text('批量关注'),
+              onPressed:() async {
+                final changed=await _organize(context,widget.s,rooms:List.of(rooms));
+                if (mounted && changed) setState((){});
+              }),
+          ])),
         Expanded(
           child: rooms.isNotEmpty
               ? _RoomList(

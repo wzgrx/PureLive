@@ -39,6 +39,7 @@ part 'src/marks.dart';
 part 'src/auto_settings.dart';
 part 'src/history.dart';
 part 'src/agenda.dart';
+part 'src/batch.dart';
 part 'src/sleep.dart';
 part 'src/interaction.dart';
 part 'src/local_style.dart';
@@ -46,6 +47,8 @@ part 'src/local_style.dart';
 class Services {
   const Services({
     required this.catalog,
+    required this.extractLinks,
+    required this.readFollowFile,
     this.desktop,
     required this.activeFont,
     required this.fonts,
@@ -82,6 +85,8 @@ class Services {
     this.television = false,
   });
   final Catalog catalog;
+  final Iterable<Uri> Function(String) extractLinks;
+  final Future<String?> Function() readFollowFile;
   final ReleaseChannel releases;
   final DesktopHost? desktop;
   final String? Function(bool overlay) activeFont;
@@ -546,6 +551,16 @@ class _ClientState extends State<PureClient> {
                 select(row.$3);
               },
             ),
+          ListTile(leading:const Icon(Icons.playlist_add),title:const Text('批量关注'),
+            onTap:(){
+              Navigator.pop(ctx);
+              unawaited(_batch());
+            }),
+          ListTile(leading:const Icon(Icons.playlist_remove),title:const Text('批量取消关注'),
+            onTap:store.favorites.isEmpty?null:(){
+              Navigator.pop(ctx);
+              unawaited(_batch(remove:true));
+            }),
           ListTile(
             leading: const Icon(Icons.folder_open),
             title: const Text('打开本地视频'),
@@ -559,6 +574,13 @@ class _ClientState extends State<PureClient> {
     );
   }
 
+  Future<bool> _batch({bool remove=false,Set<String>? selected}) async {
+    final ctx=navigator.currentState?.overlay?.context;
+    if (ctx==null || !ctx.mounted) return false;
+    final changed=await _organize(ctx,s,rooms:remove?store.favorites:null,remove:remove,selected:selected);
+    if (mounted && changed) setState((){});
+    return changed;
+  }
   Future<void> pick(BuildContext ctx) async {
     try {
       final file = await s.openFile();
@@ -811,6 +833,9 @@ class _ClientState extends State<PureClient> {
         ),
       ],
       _SettingsArea.backup:[
+        ListTile(leading:const Icon(Icons.playlist_add),title:const Text('批量关注'),
+            subtitle:const Text('粘贴链接、房号、文本或 JSON'),
+            onTap:() async {if (await _organize(ctx,s) && mounted) setState((){});}),
         for(final option in transferOptions.indexed)
           ListTile(leading:Icon(option.$1<2?Icons.file_open_outlined:option.$1<5?Icons.file_download_outlined:
             option.$1==5?Icons.cloud_outlined:Icons.devices),title:Text(option.$2),
@@ -948,6 +973,7 @@ class _ClientState extends State<PureClient> {
             if (next != null) open(next);
           },
           onRefresh: refresh,
+          onUnfollow:(ids)=>_batch(remove:true,selected:ids),
           onTags: (ids, {required remove}) => tag(ctx, ids, remove: remove),
           onBulkChanged: bulk,
           onMenu: () => menu(ctx),

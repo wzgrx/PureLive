@@ -1656,5 +1656,33 @@
         "final vertical=_metric("
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.FollowBatch",
+      "ui.home.batch",
+      "route.Popular",
+      "route.Search",
+      "route.AreaRooms",
+      "route.Favorite"
+    ],
+    "note": "热门、分类、搜索与文件导入共用批量关注预览。已关注可按筛选与标签整理、确认后批量取消。独立同步事务和身份去重，第三方 JSON 仅覆盖已识别字段。",
+    "links": [
+      [
+        "批量预览",
+        "packages/presentation/lib/src/batch.dart",
+        "class _BatchPageState"
+      ],
+      [
+        "链接和房号",
+        "packages/application/lib/src/follow_import.dart",
+        "class FollowImport"
+      ],
+      [
+        "事务",
+        "packages/adapters/lib/astra_adapters.dart",
+        "int writeFollowing("
+      ]
+    ]
   }
 ]
