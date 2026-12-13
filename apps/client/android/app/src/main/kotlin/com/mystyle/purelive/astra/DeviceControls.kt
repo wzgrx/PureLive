@@ -39,6 +39,13 @@ internal class DeviceControls(private val host: Activity, messenger: BinaryMesse
                             .coerceIn(.02,1.0))
                 }
                 "reset" -> { restore();reply.success(null) }
+                "rotates" -> reply.success(Settings.System.getInt(host.contentResolver,
+                    Settings.System.ACCELEROMETER_ROTATION,0)!=0)
+                "landscape" -> {
+                    if (!host.isInMultiWindowMode)
+                        host.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    reply.success(null)
+                }
                 "battery" -> {
                     val stat=host.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
                     reply.success(stat.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 })

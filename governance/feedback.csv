@@ -3,16 +3,16 @@
 2,https://github.com/wzgrx/PureLive/issues/2,closed,斗鱼用cookie登录后显示平台拒绝了请求，不登录无法切换原画,认证与站点身份,0,0,0,0,2026-10-16T04:34:10Z,斗鱼续期、设备标识与登录凭据在本机绑定。格式检查不等同于原画资格，待账号验收
 3,https://github.com/wzgrx/PureLive/issues/3,closed,[需求] 反馈,维护记录,1,0,0,0,2026-10-20T09:49:24Z,历史资料
 4,https://github.com/wzgrx/PureLive/issues/4,closed,[需求] 平板可以有玻璃低栏吗，现在只能侧栏,手机与平板导航,2,0,0,0,2026-10-20T18:46:22Z,平板可选底栏，玻璃胶囊最大宽度 560，待平板和折叠屏验证
-5,https://github.com/wzgrx/PureLive/issues/5,closed,[问题] 平板退出直播播放的全屏时会变成横着的竖屏,手机与平板导航,1,0,0,0,2026-10-20T18:46:06Z,待对照
+5,https://github.com/wzgrx/PureLive/issues/5,closed,[问题] 平板退出直播播放的全屏时会变成横着的竖屏,手机与平板导航,1,0,0,0,2026-10-20T18:46:06Z,全屏进入前保存方向，自动旋转关闭时恢复原方向。相邻全屏代次取消延迟释放。待平板、分屏真机
 6,https://github.com/wzgrx/PureLive/issues/6,closed,[问题] Iptv导入直播源之后无法切换,IPTV 与节目,2,0,0,0,2026-10-21T09:01:58Z,频道管理独立选择，内置删除持久化与显式恢复；已增旧设置兼容，覆盖安装待验
 7,https://github.com/wzgrx/PureLive/issues/7,closed,[问题]ipad OS 14.3 巨魔安装后打开闪退。,Apple 宿主,2,1,0,0,2026-10-22T07:23:40Z,待对照
 8,https://github.com/wzgrx/PureLive/issues/8,closed,[问题] Android TV 设置备份功能，无法发送和接受,备份与同步,2,0,0,0,2026-10-22T12:18:45Z,设备同步补上接收开关、配对、整行选择及确认，地址输入和扫码分离，极米 Z9X 与电视方向键待验
 9,https://github.com/wzgrx/PureLive/issues/9,closed,[需求] 外观建议，底栏的高度及缩放策略能否优化一下。,手机与平板导航,3,0,0,0,2026-10-22T12:18:50Z,紧凑玻璃底栏 56，常规 68；普通底栏 64/80，手势区独立，待 iPhone 及 Android 实测
 10,https://github.com/wzgrx/PureLive/issues/10,closed,[需求] 浏览平台直播间时，建议增加“已关注”标签,关注与资料,3,0,0,0,2026-10-22T12:18:55Z,热门、搜索和历史卡片显示已关注标识，交互待验
 11,https://github.com/wzgrx/PureLive/issues/11,closed,[问题] 安卓玻璃底栏长按拖动的时候动画非常的卡,手机与平板导航,2,0,0,0,2026-10-22T12:19:00Z,只更新按压滑块位置，释放后吸附，隔离图层。待荣耀设备测帧率
-12,https://github.com/wzgrx/PureLive/issues/12,closed,[需求] PC端通过鼠标调整音量的UI显示优化,桌面交互,1,0,0,0,2026-10-22T12:19:05Z,桌面滚轮和方向键靠近底栏显示百分比，常驻滑块及拖动还需补齐
+12,https://github.com/wzgrx/PureLive/issues/12,closed,[需求] PC端通过鼠标调整音量的UI显示优化,桌面交互,1,0,0,0,2026-10-22T12:19:05Z,桌面底栏滑块与百分比共享房间音量，拖动时暂停隐藏计时；窄窗口保留滑轮提示。待鼠标实测
 13,https://github.com/wzgrx/PureLive/pull/13,合入,[V02.14] Fix desktop volume feedback and prepare the 5.4.7 release,综合改动,0,0,0,0,2026-10-22T12:19:14Z,待对照
-14,https://github.com/wzgrx/PureLive/issues/14,closed,[问题] 横屏时小尺寸设备左边功能图标只能显示4个，无法滑动显示更多,手机与平板导航,8,0,0,0,2026-10-24T00:59:43Z,待对照
+14,https://github.com/wzgrx/PureLive/issues/14,closed,[问题] 横屏时小尺寸设备左边功能图标只能显示4个，无法滑动显示更多,手机与平板导航,8,0,0,0,2026-10-24T00:59:43Z,首页侧栏整体 ListView，保持完整入口与选中状态。待横屏小型设备复验
 15,https://github.com/wzgrx/PureLive/issues/15,closed,[平台] 斗鱼登录后所有直播间提示接口变化，退出登录恢复,认证与站点身份,18,0,0,0,2026-10-24T16:39:29Z,播放授权和选线共用设备标识，续期失败保留原记录；真实账号和到期窗口待核对
 16,https://github.com/wzgrx/PureLive/issues/16,closed,[需求] 增加SC（醒目留言）列表历史,醒目留言,4,0,0,0,2026-10-27T03:55:38Z,醒目留言和已读状态限当前房间，按全部、当前和未读筛选，退出清空，待验
 17,https://github.com/wzgrx/PureLive/issues/17,closed,[需求] 使用当中的优化建议,TV 焦点与返回,2,0,0,0,2026-10-24T00:07:21Z,FollowingViewState 记忆筛选焦点，首行按上回原筛选；待遥控器复核
@@ -26,7 +26,7 @@
 25,https://github.com/wzgrx/PureLive/issues/25,closed,[问题] ipad播放时屏幕会变暗,Apple 宿主,2,0,0,0,2026-10-23T16:08:27Z,已接入播放防息屏，Android 系统持有窗口已核对，iPad 待验
 26,https://github.com/wzgrx/PureLive/issues/26,closed,[需求] 希望能增加KICK直播平台,直播平台,3,0,0,0,2026-10-24T00:59:53Z,待对照
 27,https://github.com/wzgrx/PureLive/pull/27,合入,[Y01.20] 发布 5.4.9：播放控制、TV 平台选择和 iPad 修复,综合改动,0,0,0,0,2026-10-23T16:24:57Z,待对照
-28,https://github.com/wzgrx/PureLive/pull/28,合入,[D01.3] 斗鱼弹幕显示用户等级、粉丝牌、贵宾和禁言,弹幕表现,1,0,0,0,2026-10-24T02:51:34Z,待对照
+28,https://github.com/wzgrx/PureLive/pull/28,合入,[D01.3] 斗鱼弹幕显示用户等级、粉丝牌、贵宾和禁言,弹幕表现,1,0,0,0,2026-10-24T02:51:34Z,斗鱼聊天等级、粉丝牌、贵宾及禁言单独解析，待消息实测
 29,https://github.com/wzgrx/PureLive/issues/29,closed,[问题] 抖音部分直播间链接依旧无法解析跳转,分享与搜索,2,0,0,0,2026-10-24T01:00:03Z,新增抖音页面解析与限定 CDN HTTPS，分享切换进房有画面，更多短链待验
 30,https://github.com/wzgrx/PureLive/issues/30,closed,[问题] 设置中二级菜单选择框超出边界,手机与平板导航,2,0,0,0,2026-10-24T01:00:14Z,待对照
 31,https://github.com/wzgrx/PureLive/pull/31,合入,[Y01.21] 发布 5.4.10：横屏、TV、链接、Windows KICK 与斗鱼聊天,综合改动,0,0,0,0,2026-10-24T01:13:33Z,待对照
@@ -76,7 +76,7 @@
 76,https://github.com/wzgrx/PureLive/pull/76,合入,[G02.9] Isolate stale playback recovery and discovery errors,综合改动,0,0,0,0,2026-10-31T01:26:26Z,待对照
 77,https://github.com/wzgrx/PureLive/pull/77,合入,"[V02.57] Fix IPTV initialization, TV focus, backup controls and update metadata",综合改动,0,0,0,0,2026-10-31T01:26:36Z,已复核原说明，IPTV 共用初始化与删除意图已接；其他变更逐项复核中
 78,https://github.com/wzgrx/PureLive/issues/78,closed,[需求] 弹幕字体大小上限提高,弹幕表现,1,0,0,0,2026-10-28T11:47:57Z,待对照
-79,https://github.com/wzgrx/PureLive/issues/79,closed,[需求] 斗鱼直播间的贵宾数一直播放，怎么关闭？,弹幕表现,1,0,0,0,2026-10-28T11:48:04Z,待对照
+79,https://github.com/wzgrx/PureLive/issues/79,closed,[需求] 斗鱼直播间的贵宾数一直播放，怎么关闭？,弹幕表现,1,0,0,0,2026-10-28T11:48:04Z,斗鱼 oni 只发贵宾数量事件，不进入聊天行和飞行层。待高频包验收
 80,https://github.com/wzgrx/PureLive/pull/80,合入,[A08.4] `长安画面弹幕打开屏蔽操作`开关关闭时，按住画面弹幕不再打开屏蔽操作,弹幕表现,1,0,0,0,2026-10-28T11:36:36Z,画面长按按设置启用，命中当前轨道后才能打开弹幕管理，待验证
 81,https://github.com/wzgrx/PureLive/pull/81,合入,[V02.59] 区分桌面全屏快捷键并校验更新包,综合改动,0,0,0,0,2026-10-31T01:26:48Z,精确字节、SHA256、200/206/416 续传、双全屏路径已编码，未编译验证
 82,https://github.com/wzgrx/PureLive/issues/82,closed,[需求] 分区,热门与分区,1,0,0,0,2026-10-28T11:48:07Z,复用 AreaTile，按可用宽度与字体缩放调整分区网格，待验收
@@ -91,7 +91,7 @@
 91,https://github.com/wzgrx/PureLive/issues/91,closed,电视模式下的房间列表、播放控制栏主播名称字号偏小,TV 排版,1,0,0,0,2026-10-30T02:04:38Z,换台抽屉、标题栏加大字号，行高随缩放；原电视观看距离未验证
 92,https://github.com/wzgrx/PureLive/pull/92,合入,[V01.12] 多路声音、微博清晰度和电视可读性（5.4.20）,综合改动,0,0,0,0,2026-10-28T17:22:57Z,待对照
 93,https://github.com/wzgrx/PureLive/issues/93,closed,[问题] 竖屏直播间全屏手势问题,手机与平板导航,3,0,0,0,2026-10-28T21:55:13Z,先识别主轴，横向进入回放定位或忽略，不误触设备调节，待真机验证
-94,https://github.com/wzgrx/PureLive/pull/94,合入,[D01.34] 斗鱼贵宾数改为观众栏“贵宾”标签,弹幕表现,2,0,1,0,2026-10-29T02:38:52Z,待对照
+94,https://github.com/wzgrx/PureLive/pull/94,合入,[D01.34] 斗鱼贵宾数改为观众栏“贵宾”标签,弹幕表现,2,0,1,0,2026-10-29T02:38:52Z,斗鱼贵宾计入观众栏，和在线人数/热度分开，待实测
 95,https://github.com/wzgrx/PureLive/pull/95,合入,[Y01.31] Sync 5.4.20 update feeds and verified release evidence,版本发布与文档,0,0,0,0,2026-10-28T17:23:05Z,历史资料
 96,https://github.com/wzgrx/PureLive/issues/96,closed,[需求] 常用平台发送弹幕功能,弹幕协议,2,0,0,0,2026-10-29T07:36:54Z,待对照
 97,https://github.com/wzgrx/PureLive/pull/97,合入,[A06.8] 修复主页滚动按钮与玻璃底栏重叠,综合改动,0,0,0,0,2026-10-28T18:39:26Z,Scaffold 统一定位回顶部与实测底栏占位，避免重复安全区，待手势及三键验证
@@ -177,7 +177,7 @@
 177,https://github.com/wzgrx/PureLive/issues/177,closed,[需求] 请考虑进一步完善小红书直播的各项细节功能,直播平台,30,1,0,0,2026-12-03T08:02:05Z,Xiaohongshu、PublicRedPages、VisitorPages 分离游客目录与账号，消息按房号过滤。旧 TV 缺少隔离、首条弹幕延迟及播放平滑度待实测
 178,https://github.com/wzgrx/PureLive/issues/178,closed,[问题] 多画面下，能否隐藏主画面的上面按钮以及主播信息,多画面,2,0,0,0,2026-11-03T21:02:17Z,支持隐藏主播与格号，全屏可自动收起
 179,https://github.com/wzgrx/PureLive/pull/179,合入,同步5.6.2正式更新源与发布验证记录,版本发布与文档,0,0,0,0,2026-11-03T21:16:42Z,历史资料
-180,https://github.com/wzgrx/PureLive/issues/180,closed,[需求] UI优化建议,手机与平板导航,3,1,0,0,2026-11-08T05:10:45Z,待对照
+180,https://github.com/wzgrx/PureLive/issues/180,closed,[需求] UI优化建议,手机与平板导航,3,1,0,0,2026-11-08T05:10:45Z,宽屏底栏默认开，关闭后状态、已播、画质和线路移到聊天上方。各平台人数仍需逐站补足
 181,https://github.com/wzgrx/PureLive/issues/181,closed,[需求] 屏蔽管理增强,弹幕表现,1,0,0,0,2026-11-04T07:55:52Z,与 #158 共用会话过滤，计数排除协议重复帧，待验收
 182,https://github.com/wzgrx/PureLive/issues/182,closed,[需求] 流量弹窗,播放与小窗,1,0,0,0,2026-11-04T07:55:53Z,待对照
 183,https://github.com/wzgrx/PureLive/issues/183,closed,[需求] 流量弹窗,播放与小窗,1,0,0,0,2026-11-04T07:55:12Z,待对照
@@ -213,7 +213,7 @@
 213,https://github.com/wzgrx/PureLive/issues/213,closed,绿屏,播放与小窗,2,0,0,0,2026-11-08T10:49:08Z,待对照
 214,https://github.com/wzgrx/PureLive/issues/214,closed,[需求] 多屏连动能否增加默认设置？点击直接使用默认设置，再次点击关闭多屏连动，右键修改设置。,多画面,1,0,0,0,2026-11-08T05:11:07Z,待对照
 215,https://github.com/wzgrx/PureLive/issues/215,closed,Support seeking backward in live streams,播放与小窗,5,0,0,0,2026-12-02T19:16:54Z,待对照
-216,https://github.com/wzgrx/PureLive/pull/216,合入,[A07.44] 宽屏视频下方底栏改为可配置的开关（#180 后续）,综合改动,0,0,0,0,2026-11-08T05:32:58Z,待对照
+216,https://github.com/wzgrx/PureLive/pull/216,合入,[A07.44] 宽屏视频下方底栏改为可配置的开关（#180 后续）,综合改动,0,0,0,0,2026-11-08T05:32:58Z,宽屏信息开关及折叠聊天状态已接入，待跨宽度回归
 217,https://github.com/wzgrx/PureLive/issues/217,closed,[问题] Soop无法看年龄限制的直播,认证与站点身份,1,1,0,0,2026-11-07T14:42:33Z,待对照
 218,https://github.com/wzgrx/PureLive/pull/218,合入,[Y01.45] PureLive 5.6.5：批量刷新与桌面交互修复,综合改动,0,0,0,0,2026-11-08T05:48:12Z,待对照
 219,https://github.com/wzgrx/PureLive/pull/219,合入,[Y01.45] 同步 5.6.5 自动更新清单和发布记录,版本发布与文档,0,0,0,0,2026-11-08T05:48:12Z,历史资料

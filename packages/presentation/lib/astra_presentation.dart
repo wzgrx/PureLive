@@ -34,6 +34,7 @@ part 'src/tv_stations.dart';
 part 'src/tv_shelf.dart';
 part 'src/room.dart';
 part 'src/video_input.dart';
+part 'src/room_layout.dart';
 part 'src/hud.dart';
 part 'src/directory.dart';
 part 'src/areas.dart';
@@ -716,6 +717,9 @@ class _ClientState extends State<PureClient> {
         flag('scrollHost', '主播名滚动', Icons.title),
       ],
       _SettingsArea.playback:[
+        if (s.screen!=null) ListTile(leading:const Icon(Icons.stay_primary_portrait),title:const Text('竖屏直播和全屏方向'),
+          subtitle:const Text('自适应高度、手势、方向和聊天布局'),onTap:()=>_portraitChoices(ctx,s)),
+        flag('livePlayWideFooter','宽屏视频下方显示信息栏',Icons.view_agenda_outlined,defaultValue:true),
         ListTile(leading:const Icon(Icons.access_time),title:const Text('播放信息显示'),
           subtitle:const Text('时间、电池、当前视频输入速率和显示位置'),onTap:()=>_hudOptions(ctx,s)),
         flag(

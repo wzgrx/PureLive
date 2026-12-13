@@ -1843,5 +1843,47 @@
         "Future<double?> inputRate()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "subpage.portrait",
+      "setting.portrait",
+      "setting.portrait_detect",
+      "setting.portrait_height",
+      "setting.portrait_layout",
+      "setting.portrait_fullscreen",
+      "setting.portrait_display",
+      "setting.portrait_swipe",
+      "setting.portrait_chat_layout",
+      "ui.room.portrait",
+      "ui.room.portrait-fit",
+      "ui.room.swipe",
+      "ui.room.orientation",
+      "ui.room.volume",
+      "route.LivePlay"
+    ],
+    "note": "竖屏画面感知、聊天高度、两侧亮度/音量与中央可选换台、全屏方向恢复。宽屏可折叠聊天及转移画质线路，桌面底栏增加滑块。待关闭自动旋转与分屏实测。",
+    "links": [
+      [
+        "播放布局",
+        "packages/presentation/lib/src/room_layout.dart",
+        "extension _ResponsiveRoom"
+      ],
+      [
+        "方向恢复",
+        "apps/client/lib/device_playback.dart",
+        "Future<void> leaveVideo("
+      ],
+      [
+        "宽屏信息",
+        "packages/presentation/lib/src/room_layout.dart",
+        "Widget _wideLayout()"
+      ],
+      [
+        "观众栏",
+        "packages/presentation/lib/src/room_layout.dart",
+        "class _AudienceLineState"
+      ]
+    ]
   }
 ]

@@ -1,6 +1,6 @@
 part of '../astra_presentation.dart';
 
-enum _SurfaceDrag { undecided,zoom,pan,seek,light,sound,ignore }
+enum _SurfaceDrag { undecided,zoom,pan,seek,switchRoom,light,sound,ignore }
 
 class _VideoInput {
   _VideoInput(this.owner);
@@ -90,6 +90,9 @@ class _VideoInput {
         drag=_SurfaceDrag.seek;
         owner._reveal();
         owner.timeline.currentState?.start();
+      } else if (dy>dx*1.35 && owner._swipeRooms &&
+          begin.dx>size.width/3 && begin.dx<size.width*2/3) {
+        drag=_SurfaceDrag.switchRoom;
       } else if (dy>dx*1.35 && screen!=null) {
         drag=begin.dx<size.width/2?_SurfaceDrag.light:_SurfaceDrag.sound;
         unawaited(_initial(gesture,drag));
@@ -106,6 +109,9 @@ class _VideoInput {
         final x=(zoom-1)*size.width/2,y=(zoom-1)*size.height/2;
         lens.value=(zoom,Offset(requested.dx.clamp(-x,x).toDouble(),requested.dy.clamp(-y,y).toDouble()));
         _tell((zoom*100).round().toString()+'%');
+      case _SurfaceDrag.switchRoom:
+        movement=-shift.dy/size.height;
+        if (movement.abs()>.15) _tell(movement>0?'松开切换下一间':'松开切换上一间');
       case _SurfaceDrag.seek:
         owner.timeline.currentState?.slide(info.focalPointDelta.dx);
       case _SurfaceDrag.light:
@@ -119,6 +125,7 @@ class _VideoInput {
   }
   void finish(ScaleEndDetails info) {
     if (drag==_SurfaceDrag.seek) owner.timeline.currentState?.finish();
+    if (drag==_SurfaceDrag.switchRoom && movement.abs()>.15) owner._moveRoom(movement>0);
     if (lens.value.$1<1.02) resetLens();
     owner._armHide();
   }

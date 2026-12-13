@@ -12,6 +12,9 @@ class _Playing extends State<_RoomScreen> {
   Decoder? _observedPlayer;
   void Function()? _detachSize;
   int _videoW = 0, _videoH = 0;
+  double? _chatShare;
+  bool _collapsed=false;
+  bool _wasWide=false;
   void _watchGeometry(Decoder? current) {
     if (identical(current,_observedPlayer)) return;
     _detachSize?.call();
@@ -21,7 +24,9 @@ class _Playing extends State<_RoomScreen> {
       _detachSize = current.watchSize((w,h) {
         if (!mounted || session.active != current || w <= 1 || h <= 1 ||
             (_videoW == w && _videoH == h)) return;
+        final portrait=_upright;
         setState(() { _videoW=w; _videoH=h; });
+        if (full && !floating && portrait!=_upright) _applyRotation();
       });
     }
   }
@@ -440,6 +445,7 @@ class _Playing extends State<_RoomScreen> {
       session.toggle();
     }
     if (mode == WindowMode.normal && !locked) {
+      if (full) _applyRotation();
       _reveal();
       _advance.observe(session);
     }
@@ -693,6 +699,7 @@ class _Playing extends State<_RoomScreen> {
     _advance.dispose();
     _windowEvents?.cancel();
     _input.dispose();
+    unawaited(widget.s.screen?.leaveVideo(this));
     widget.s.desktop?.restoreVideo();
     widget.s.window.active(this, on: false, auto: false, awake: false);
     FocusManager.instance.removeListener(_armHide);
@@ -811,6 +818,7 @@ class _Playing extends State<_RoomScreen> {
     _watchGeometry(null);
     _videoW = _videoH = 0;
     _input.reset();
+    _chatShare=null;
     remoteGeneration++;
     if (!interrupting || next.id == _interruptedFrom?.id) _interruptedFrom = null;
     if (!automatic) _advance.reset();
@@ -871,10 +879,7 @@ class _Playing extends State<_RoomScreen> {
       return;
     }
     if (full) {
-      setState(() {
-        full = false;
-        controls = true;
-      });
+      _setFull(false);
       return;
     }
     if (room.timeshift != null) {
@@ -924,7 +929,7 @@ class _Playing extends State<_RoomScreen> {
           widget.s.desktop?.restoreVideo();
           return;
         }
-        setState(() => full = !full);
+        _setFull(!full);
         return;
       case RoomAction.toggleChat:
         setState(() => chat = !chat);
@@ -1275,6 +1280,17 @@ class _Playing extends State<_RoomScreen> {
                         await _hudOptions(ctx,widget.s);
                         if (mounted) setState((){});
                       }),
+                    if (widget.s.screen!=null)
+                      ListTile(leading:const Icon(Icons.screen_rotation_outlined),title:const Text('画面与方向'),
+                        onTap:() async {
+                          await _portraitChoices(ctx,widget.s);
+                          if(!mounted) return;
+                          update((){
+                            _chatShare=null;
+                            _stacked=widget.s.library.preference('portraitFullscreenDanmakuLayout')=='stacked';
+                          });
+                          if(full) _applyRotation();
+                        }),
                     if (session.active is VideoFrameReader)
                       ListTile(leading:const Icon(Icons.photo_camera_outlined),title:const Text('保存视频帧'),
                         subtitle:const Text('PNG，不包含弹幕和控制栏'),onTap:(){
@@ -1462,7 +1478,7 @@ class _Playing extends State<_RoomScreen> {
           session.info!.currentRoute,
         ) ??
         -1;
-    return LiveControlBar(
+    final buttons=LiveControlBar(
       quality: current?.quality ?? '画质',
       line:
           '线路 ' +
@@ -1472,6 +1488,9 @@ class _Playing extends State<_RoomScreen> {
       showChat: chat,
       onAction: menu,
     );
+    if (widget.s.desktop==null) return buttons;
+    return LayoutBuilder(builder:(ctx,box)=>box.maxWidth<765?buttons:
+      Row(children:[Expanded(child:buttons),_desktopVolume()]));
   }
 
   Widget video(bool cinema) => Focus(
@@ -1499,7 +1518,7 @@ class _Playing extends State<_RoomScreen> {
         fit: StackFit.expand,
         children: [
           if (player != null)
-            _input.transform(Transform.flip(flipX: mirror, child: widget.s.display(player, fit))),
+            _input.transform(Transform.flip(flipX:mirror,child:_videoFit(player,portraitFull))),
           if (session.info?.lines[session.selected].audioOnly == true)
             Center(
               child: Column(
@@ -1916,6 +1935,8 @@ class _Playing extends State<_RoomScreen> {
                             ),
                           ),
                         ),
+                        if (MediaQuery.sizeOf(context).width<780 && conversation.audience.isNotEmpty)
+                          _AudienceLine(conversation,null),
                         if (online)
                           TextButton(
                             onPressed: () { if (special) { unawaited(_insights(1)); } else { setState(() => special = true); } },
@@ -2136,30 +2157,7 @@ class _Playing extends State<_RoomScreen> {
                 ),
           backgroundColor: cinema ? Colors.black : Theme.of(context).colorScheme.surface,
           body: SafeArea(
-            child: cinema
-                ? video(true)
-                : wide
-                ? Row(
-                    children: [
-                      Expanded(child: video(false)),
-                      SizedBox(width: 320, child: panel()),
-                    ],
-                  )
-                : LayoutBuilder(
-                    builder: (context, c) {
-                      final available = c.maxHeight - 154;
-                      return Column(
-                        children: [
-                          if (available > 84)
-                            SizedBox(
-                              height: math.min(available, c.maxWidth * 9 / 16),
-                              child: video(false),
-                            ),
-                          Expanded(child: panel()),
-                        ],
-                      );
-                    },
-                  ),
+            child:cinema ? video(true):wide ? _wideLayout():_phoneLayout(),
           ),
         ),
       ),

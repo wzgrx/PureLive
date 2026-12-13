@@ -464,7 +464,7 @@ final class ChatEvent {
     this.automated = false,
     this.localStyle = const {},
     this.emotes = const [],
-    this.clearRoom = false;
+    this.clearRoom = false,
     this.expiresAt,
     this.paidMinor,
   });
@@ -646,6 +646,8 @@ abstract interface class ScreenControls {
   Future<double?> brightness([double? level]);
   Future<void> reset();
   Future<int?> battery();
+  Future<void> enterVideo(Object owner,{required bool wasWide,required String target});
+  Future<void> leaveVideo(Object owner);
 }
 
 abstract interface class PlaybackWindow {

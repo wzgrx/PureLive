@@ -66,6 +66,14 @@ class DouyuChat implements LiveChat {
       switch (item['type']) {
         case 'loginres':
           yield const ChatEvent(ChatKind.connected, '已连接');
+        case 'oni':
+          final viewers=int.tryParse((item['vn']??'').trim());
+          if (viewers!=null && viewers>=0) yield ChatEvent(ChatKind.audience,'贵宾',amount:viewers);
+        case 'newblackres':
+          final target=(item['dnic']??'').trim(),actor=(item['snic']??'').trim();
+          if (target.isNotEmpty) {
+            yield ChatEvent(ChatKind.system,target+' 被'+(actor.isEmpty?'':' $actor ')+'禁言',color:0xf34c46);
+          }
         case 'chatmsg':
           if ((item['txt'] ?? '').isNotEmpty)
             yield ChatEvent(
@@ -105,6 +113,10 @@ class DouyuChat implements LiveChat {
             ChatKind.gift,
             '送出 ' + gift + ' ×' + (item['gfcnt'] ?? '1'),
             senderId:item['uid'] ?? '',
+            userLevel:int.tryParse(item['level']??''),
+            fansLevel:int.tryParse(item['bl']??''),
+            badge:(item['bnn']??'').trim(),
+            gift:GiftDetail(count:(int.tryParse(item['gfcnt']??'')??1).clamp(1,1000000)),
             author: name,
           );
       }

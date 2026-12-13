@@ -79,6 +79,54 @@ class DevicePlayback implements PlaybackWindow {
 
 final class MobileScreen implements ScreenControls {
   static const _control=MethodChannel('astra/controls');
+  final _landscape=const [DeviceOrientation.landscapeLeft,DeviceOrientation.landscapeRight];
+  Object? _owner;
+  int _turn=0;
+  bool _sideways=false;
+  Timer? _restore;
+  Future<void> _axis(int ticket,String target) async {
+    if (_turn!=ticket) return;
+    try {
+      await SystemChrome.setPreferredOrientations(switch(target) {
+        'portrait'=>const [DeviceOrientation.portraitUp],
+        'landscape'=>_landscape,
+        _=>const <DeviceOrientation>[],
+      });
+      if (ticket==_turn && target=='landscape' && Platform.isAndroid) {
+        await _control.invokeMethod<void>('landscape');
+      }
+    } catch (_) { /* Some tablet configurations are managed by the system. */ }
+  }
+
+  @override
+  Future<void> enterVideo(Object owner,{required bool wasWide,required String target}) async {
+    _restore?.cancel();
+    final ticket=++_turn;
+    if (!identical(_owner,owner)) _sideways=wasWide;
+    _owner=owner;
+    await _axis(ticket,target);
+    if (_turn==ticket) {
+      try { await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky); } catch (_) {}
+    }
+  }
+  @override
+  Future<void> leaveVideo(Object owner) async {
+    if (!identical(owner,_owner)) return;
+    _owner=null;
+    final ticket=++_turn;
+    try {await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);} catch (_) {}
+    bool system=!Platform.isAndroid;
+    if (!system) {
+      try {system=await _control.invokeMethod<bool>('rotates')??false;} catch (_) {}
+    }
+    if (_turn!=ticket) return;
+    if (system) {
+      await _axis(ticket,'system');
+    } else {
+      await _axis(ticket,_sideways?'landscape':'portrait');
+      if (ticket==_turn) _restore=Timer(const Duration(seconds:3),()=>_axis(ticket,'system'));
+    }
+  }
   Future<double?> _value(String kind,double? level) async {
     try {
       return (await _control.invokeMethod<num>(kind,level))?.toDouble();
