@@ -54,6 +54,14 @@ class FollowingView extends StatefulWidget {
     required this.onTags,
     this.onBulkChanged,
     this.onUnfollow,
+    this.tools,
+    this.pageChanged,
+    this.pageSize=0,
+    this.group='',
+    this.groupKeys,
+    this.exitFilter,
+    this.targetWidth,
+    this.cardOptions,
     this.onMenu,
     this.onRoomMenu,
     this.dockedPlayer,
@@ -74,6 +82,13 @@ class FollowingView extends StatefulWidget {
   final ValueChanged<FollowRoom>? onRoomMenu;
   final ValueChanged<FollowRoom> onOpen;
   final UpdateRoomTags onTags;
+  final void Function(Set<String> page,Set<String> current)? tools;
+  final void Function(Set<String> page,bool category)? pageChanged;
+  final int pageSize;
+  final String group;
+  final Set<String>? groupKeys;
+  final VoidCallback? exitFilter,cardOptions;
+  final double? targetWidth;
   final Future<bool> Function(Set<String>)? onUnfollow;
   final ValueChanged<bool>? onBulkChanged;
   final FollowPhase phase;
@@ -89,6 +104,7 @@ class FollowingViewState extends State<FollowingView> {
   late FollowLane lane = widget.initialLane;
   String? site;
   bool reverse = false, saving = false;
+  int page=0;
   late final selected = {...widget.initialSelection};
   late bool bulk = selected.isNotEmpty;
   final scroll = ScrollController();
@@ -165,10 +181,31 @@ class FollowingViewState extends State<FollowingView> {
       }));
   }
   Iterable<FollowRoom> get filtered =>
-      widget.rooms.where((r) => site == null || site == r.platform);
+      widget.rooms.where((r) => (site == null || site == r.platform) &&
+          (widget.groupKeys==null || widget.groupKeys!.contains(r.id)));
   List<FollowRoom> get visible {
     final rooms = filtered.where((r) => r.lane == lane);
     return reverse ? rooms.toList().reversed.toList() : rooms.toList();
+  }
+
+  List<FollowRoom> get current {
+    final all=visible;
+    if (widget.pageSize<1) return all;
+    return all.skip(page*widget.pageSize).take(widget.pageSize).toList();
+  }
+  int get pages=>widget.pageSize<1?1:((visible.length+widget.pageSize-1)~/widget.pageSize).clamp(1,1000000);
+  void _notifyPage(bool category) {
+    final keys=current.map((r)=>r.id).toSet();
+    if (keys.isNotEmpty) widget.pageChanged?.call(keys,category);
+  }
+  void _go(int n) {
+    if (n<0 || n>=pages) return;
+    setState((){page=n;selected.clear();});
+    if (scroll.hasClients) scroll.jumpTo(0);
+    _notifyPage(false);
+  }
+  void _tools() {
+    widget.tools?.call(current.map((r)=>r.id).toSet(),visible.map((r)=>r.id).toSet());
   }
 
   void setBulk(bool v) {
@@ -181,17 +218,19 @@ class FollowingViewState extends State<FollowingView> {
 
   void change({FollowLane? to, String? platform, bool filter = false}) {
     setState(() {
+      page=0;
       if (to != null) lane = to;
       if (filter) site = platform;
       selected.clear();
     });
     if (scroll.hasClients) scroll.jumpTo(0);
+    _notifyPage(true);
   }
 
   @override
   void initState() {
     super.initState();
-    selected.retainAll(visible.map((e) => e.id));
+    selected.retainAll(current.map((e) => e.id));
     bulk = selected.isNotEmpty && widget.phase == FollowPhase.ready;
   }
 
@@ -199,7 +238,9 @@ class FollowingViewState extends State<FollowingView> {
   void didUpdateWidget(FollowingView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.rooms.any((e) => e.platform == site)) site = null;
-    selected.retainAll(visible.map((e) => e.id));
+    if (oldWidget.group!=widget.group || oldWidget.pageSize!=widget.pageSize) page=0;
+    page=page.clamp(0,pages-1);
+    selected.retainAll(current.map((e) => e.id));
     if (bulk && (widget.rooms.isEmpty || widget.phase != FollowPhase.ready)) {
       bulk = false;
       selected.clear();
@@ -303,6 +344,8 @@ class FollowingViewState extends State<FollowingView> {
             ),
           ),
         ),
+        if (widget.cardOptions!=null)
+          IconButton(tooltip:'卡片大小',icon:const Icon(Icons.grid_view),onPressed:widget.cardOptions),
         IconButton(
           onPressed: widget.onSearch,
           tooltip: '搜索',
@@ -329,14 +372,14 @@ class FollowingViewState extends State<FollowingView> {
           ),
           TextButton(
             onPressed: () => setState(() {
-              final rooms = visible;
+              final rooms = current;
               if (rooms.length == selected.length) {
                 selected.clear();
               } else {
                 selected.addAll(rooms.map((e) => e.id));
               }
             }),
-            child: Text(selected.length == visible.length ? '清空选择' : '全选当前'),
+            child: Text(selected.length == current.length ? '清空选择' : '全选当前'),
           ),
         ],
       );
@@ -389,8 +432,8 @@ class FollowingViewState extends State<FollowingView> {
           ],
         ),
         IconButton(
-          tooltip: '刷新',
-          onPressed: widget.onRefresh,
+          tooltip: widget.tools==null?'刷新':'分类与刷新',
+          onPressed: widget.tools==null?widget.onRefresh:_tools,
           icon: const Icon(Icons.refresh),
         ),
         IconButton(
@@ -516,7 +559,7 @@ class FollowingViewState extends State<FollowingView> {
         widget.onSearch,
         Icons.favorite_outline,
       );
-    final rooms = visible;
+    final rooms = current;
     if (!waiting && rooms.isEmpty) {
       final hasOffline = filtered.any((r) => r.lane == FollowLane.offline);
       return stateNotice(
@@ -541,13 +584,13 @@ class FollowingViewState extends State<FollowingView> {
         final gap = (widget.horizontal??(full>=900?12.0:8.0)).clamp(0.0,c.maxWidth*.12).toDouble();
         final scaler = MediaQuery.textScalerOf(context);
         final readable = (scaler.scale(14)/16).clamp(1.0,2.0);
-        final target = full >= 1200
+        final target = widget.targetWidth??(full >= 1200
             ? 200
             : full >= 600
             ? 180
-            : 160;
+            : 160);
         final columns = ((c.maxWidth - gap) / (target*readable + gap)).floor().clamp(
-          c.maxWidth >= 300*readable + gap*2 ? 2 : 1,
+          (widget.targetWidth??0)<=180 && c.maxWidth >= 300*readable + gap*2 ? 2 : 1,
           7,
         );
         final show = widget.showElapsed && lane == FollowLane.live;
@@ -606,6 +649,19 @@ class FollowingViewState extends State<FollowingView> {
             Focus(canRequestFocus:false,skipTraversal:true,onKeyEvent:_topKey,child:Column(
               crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,
               children:[header(),if (ready) filters()])),
+            if (!bulk && (widget.group.isNotEmpty || pages>1))
+              Row(children:[
+                if(widget.group.isNotEmpty) IconButton(tooltip:'退出筛选',
+                    onPressed:widget.exitFilter,icon:const Icon(Icons.close)),
+                Expanded(child:Text(widget.group,maxLines:1,overflow:TextOverflow.ellipsis)),
+                if(pages>1) ...[
+                  IconButton(tooltip:'上一页',onPressed:page>0?()=>_go(page-1):null,
+                      icon:const Icon(Icons.chevron_left)),
+                  Text((page+1).toString()+' / '+pages.toString()),
+                  IconButton(tooltip:'下一页',onPressed:page+1<pages?()=>_go(page+1):null,
+                      icon:const Icon(Icons.chevron_right)),
+                ],
+              ]),
             if (widget.dockedPlayer != null) widget.dockedPlayer!,
             Expanded(child:Focus(focusNode:_grid,canRequestFocus:false,skipTraversal:true,
               onKeyEvent:(_,e) {

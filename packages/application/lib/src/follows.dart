@@ -78,7 +78,9 @@ final class FollowRefresh {
       }
     }
 
-    await Future.wait([batch(), batch()]);
+    final parallel=preferenceRules['maxConcurrentRefresh']!.normalize(
+        library.preference('maxConcurrentRefresh')) as int;
+    await Future.wait([batch(), if (parallel>1) batch()]);
     final tasks = singles.iterator;
     Future<void> single() async {
       while (ticket == _epoch && tasks.moveNext()) {
@@ -103,11 +105,11 @@ final class FollowRefresh {
         } catch (_) {
           pending++;
         }
-        if (ticket == _epoch && updated>0 && updated % 10 == 0) changed?.call();
+        if (ticket==_epoch && (updated+pending)%12==0) changed?.call();
       }
     }
 
-    await Future.wait([single(), single(), single()]);
+    await Future.wait([for(var i=0;i<parallel && i<singles.length;i++) single()]);
     return (updated: updated, pending: pending);
   }
 }

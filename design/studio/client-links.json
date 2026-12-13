@@ -1684,5 +1684,70 @@
         "int writeFollowing("
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.room_card",
+      "route.Favorite"
+    ],
+    "note": "关联手机与平板两档、桌面六档关注卡片，窄屏大卡只显示一列，预览独立昵称和已播时长。",
+    "links": [
+      [
+        "大小切换",
+        "packages/presentation/lib/src/follow_tools.dart",
+        "Future<void> _cardSettings("
+      ],
+      [
+        "卡片接线",
+        "packages/presentation/lib/astra_presentation.dart",
+        "targetWidth:_cardWidth("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.favorite_paging_mode",
+      "setting.favorite_page_size",
+      "setting.auto_refresh",
+      "setting.refresh_interval",
+      "setting.refresh_on_resume",
+      "setting.refresh_concurrency",
+      "setting.refresh_on_start",
+      "setting.refresh_on_reselect",
+      "setting.refresh_on_page_change",
+      "setting.refresh_on_category_change",
+      "ui.home.refresh",
+      "ui.home.refresh-view",
+      "ui.home.refresh-job",
+      "ui.home.refresh-delete",
+      "ui.home.refresh-range",
+      "ui.home.refresh-tag",
+      "ui.home.refresh-view-editor",
+      "ui.home.refresh-job-editor",
+      "ui.home.refresh-date",
+      "ui.home.refresh-time",
+      "ui.tv.refresh",
+      "ui.tv.refresh-name",
+      "ui.tv.refresh-time",
+      "ui.tv.refresh-job-value"
+    ],
+    "note": "单页、当前分类、标签、房间、搜索与全量刷新，支持命名视图和计划。仅在前台运行，恢复时合并补做。待设备和时序验收。",
+    "links": [
+      [
+        "分类与刷新",
+        "packages/presentation/lib/src/follow_tools.dart",
+        "Future<void> _openRefresh("
+      ],
+      [
+        "设置",
+        "packages/presentation/lib/src/follow_tools.dart",
+        "Future<void> _followSettings("
+      ],
+      [
+        "范围与队列",
+        "packages/application/lib/src/follow_work.dart",
+        "class FollowWork"
+      ]
+    ]
   }
 ]

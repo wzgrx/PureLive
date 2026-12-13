@@ -40,6 +40,7 @@ part 'src/auto_settings.dart';
 part 'src/history.dart';
 part 'src/agenda.dart';
 part 'src/batch.dart';
+part 'src/follow_tools.dart';
 part 'src/sleep.dart';
 part 'src/interaction.dart';
 part 'src/local_style.dart';
@@ -386,6 +387,7 @@ class _ClientState extends State<PureClient> {
     _scheduleUpdate();
     unawaited(_refreshAccent());
     s.agenda.foreground(true);
+    work.foreground(true);
     s.backups.foreground(true,_backupNotice);
   }
 
@@ -394,6 +396,7 @@ class _ClientState extends State<PureClient> {
     _updateTimer?.cancel();
     _updateTimer=null;
     s.agenda.foreground(false);
+    work.foreground(false);
     s.backups.foreground(false,_backupNotice);
   }
 
@@ -457,6 +460,9 @@ class _ClientState extends State<PureClient> {
   }
 
   void select(int i) {
+    if (i==0 && tab==0 && store.preference('refreshFavoriteOnReselect')!=false) {
+      unawaited(work.request(visible:false));
+    }
     if (tv && i == 6) {
       navigator.currentState!.push(
         MaterialPageRoute<void>(
@@ -615,8 +621,14 @@ class _ClientState extends State<PureClient> {
     );
   }
 
-  late final refresher = FollowRefresh(s.catalog, store);
-  bool refreshing = false;
+  String _activeView='';
+  late final work=FollowWork(store,FollowRefresh(s.catalog,store),
+      change:(){if (mounted) setState((){});},
+      observed:(){
+        final revision=s.agenda.revision;
+        return (room)=>s.agenda.observed(room,revision);
+      },
+      message:_backupNotice);
   @override
   void dispose() {
     for (final node in _tvRail) { node.dispose(); }
@@ -626,7 +638,7 @@ class _ClientState extends State<PureClient> {
     lifecycle.dispose();
     _return?.cancel();
     shared?.cancel();
-    refresher.cancel();
+    work.dispose();
     s.desktop?.confirm=null;
     s.desktop?.records=null;
     s.control.detach();
@@ -637,26 +649,7 @@ class _ClientState extends State<PureClient> {
     super.dispose();
   }
 
-  Future<void> refresh() async {
-    if (refreshing) return;
-    refreshing = true;
-    try {
-      final revision = s.agenda.revision;
-      final result = await refresher.run(
-        observed:(room) => s.agenda.observed(room,revision),
-        changed: () {
-          if (mounted) setState(() {});
-        },
-      );
-      if (!mounted) return;
-      setState(() {});
-      final ctx = navigator.currentState?.overlay?.context;
-      if (result.pending > 0 && ctx != null && ctx.mounted)
-        notice(ctx, '有 ' + result.pending.toString() + ' 个房间已保留上次状态');
-    } finally {
-      refreshing = false;
-    }
-  }
+  Future<void> refresh()=>work.request();
 
   Map<_SettingsArea,List<Widget>> _settingsSections(BuildContext ctx) {
     Widget flag(
@@ -710,6 +703,7 @@ class _ClientState extends State<PureClient> {
                 if (tv && tab == 6) tab = 0;
               });
             })),
+        _cardEntry(ctx),
         ..._layoutControls(ctx),
         flag('showElapsed', '关注卡片显示已播时长', Icons.timer_outlined),
         flag('scrollHost', '主播名滚动', Icons.title),
@@ -807,6 +801,9 @@ class _ClientState extends State<PureClient> {
         ),
       ],
       _SettingsArea.platforms:[
+        ListTile(leading:const Icon(Icons.sync),title:const Text('关注分页与刷新'),
+          subtitle:const Text('分页方式、自动刷新、触发条件和并发'),
+          onTap:()=>_followSettings(ctx)),
         ListTile(leading:const Icon(Icons.public),title:const Text('首选直播平台'),
           subtitle:Text(_siteTitle(s,store.preference('defaultSource')??'bilibili')),
           trailing:const Icon(Icons.chevron_right),onTap:() async {
@@ -973,6 +970,18 @@ class _ClientState extends State<PureClient> {
             if (next != null) open(next);
           },
           onRefresh: refresh,
+          pageSize:_followPageSize(rooms.length),
+          tools:_openRefresh,
+          group:_activeView,
+          groupKeys:work.views[_activeView]?.resolve(store).map((id)=>id.key).toSet(),
+          exitFilter:()=>setState(()=>_activeView=''),
+          targetWidth:_cardWidth(ctx),
+          cardOptions:()=>_cardSettings(ctx),
+          pageChanged:(ids,category){
+            if (store.preference(category?'refreshFavoriteOnCategoryChange':'refreshFavoriteOnPageChange')==true) {
+              unawaited(work.request(only:{for(final room in rooms) if(ids.contains(room.id.key)) room.id},visible:false));
+            }
+          },
           onUnfollow:(ids)=>_batch(remove:true,selected:ids),
           onTags: (ids, {required remove}) => tag(ctx, ids, remove: remove),
           onBulkChanged: bulk,
