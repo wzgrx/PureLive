@@ -103,7 +103,7 @@
       ],
       [
         "解析分享链接",
-        "packages/presentation/lib/src/directory.dart",
+        "packages/presentation/lib/src/live_finder.dart",
         "Future<void> submit()"
       ],
       [
@@ -2197,8 +2197,8 @@
       ],
       [
         "搜索输入",
-        "packages/presentation/lib/src/directory.dart",
-        "final text=await widget.s.receiveText("
+        "packages/presentation/lib/src/live_finder.dart",
+        "final text=phone?await s.receiveText(context)"
       ],
       [
         "一次接收",
@@ -4962,7 +4962,7 @@
       [
         "旧库导入",
         "packages/adapters/lib/legacy.dart",
-        "wall.addAll(WallMemory.fromNeon("
+        "localSettings.addAll(WallMemory.fromNeon("
       ]
     ]
   },
@@ -5721,6 +5721,129 @@
         "系统设置跳转",
         "apps/client/lib/live_alerts.dart",
         "Future<String> openBackgroundPage("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.search.history",
+      "ui.search.scope",
+      "ui.search.options",
+      "ui.search.sort",
+      "ui.search.coverage"
+    ],
+    "note": "单站选择和跨站范围分开。房间与主播复用历史和过滤，迁移仅填缺失值，跨端待验。",
+    "links": [
+      [
+        "最近关键词",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Widget _recent()"
+      ],
+      [
+        "平台与勾选范围",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Future<void> _scope()"
+      ],
+      [
+        "排序及筛选",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Future<void> _options()"
+      ],
+      [
+        "搜索范围说明",
+        "packages/presentation/lib/src/live_finder.dart",
+        "String get _coverage"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.search.rooms",
+      "ui.search.anchors",
+      "detail.searchEmpty",
+      "detail.searchPartial"
+    ],
+    "note": "多平台分批返回，主播可关注，失败站点可单独重试，编号候选与已返回房间分开。待实测。",
+    "links": [
+      [
+        "房间及空态",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Widget _results(List<Room> matches)"
+      ],
+      [
+        "主播",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Widget _anchorList("
+      ],
+      [
+        "单独重试",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Future<void> _problems()"
+      ],
+      [
+        "按编号尝试",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Future<void> _addresses()"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.search.link",
+      "detail.shareSelect",
+      "ui.tv.search"
+    ],
+    "note": "分享与粘贴复用识别和去重，电视遥控仅注入已聚焦的字段。弹窗与焦点待验。",
+    "links": [
+      [
+        "多链接选择",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Future<String?> _selectInput("
+      ],
+      [
+        "搜索输入",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Widget _input()"
+      ],
+      [
+        "遥控输入",
+        "packages/presentation/lib/src/remote.dart",
+        "bool _insertSearch("
+      ],
+      [
+        "电视标题",
+        "packages/presentation/lib/src/live_finder.dart",
+        "return tv?_TvLayout('搜索直播'"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.search.room-banner",
+      "ui.search.web-error",
+      "ui.search.missing-webview"
+    ],
+    "note": "只在用户选择网页搜索时访问，匹配当前站点后确认进房。Windows 运行环境与网页跳转待验。",
+    "links": [
+      [
+        "平台网页",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Future<void> _web()"
+      ],
+      [
+        "房间识别",
+        "apps/client/lib/search_web.dart",
+        "Room? _recognize("
+      ],
+      [
+        "网页异常与系统浏览器",
+        "apps/client/lib/search_web.dart",
+        "Widget _surface(int epoch)"
+      ],
+      [
+        "运行环境",
+        "apps/client/lib/search_web.dart",
+        "Future<bool> _webRuntimePresent()"
       ]
     ]
   }

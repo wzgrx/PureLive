@@ -1,6 +1,25 @@
 part of 'astra_providers.dart';
 
-final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPlayback {
+final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPlayback, HostSearch {
+  @override
+  Future<List<HostMatch>> findHosts(String query,{required int page}) async {
+    final raw=await _get('search.cdn.huya.com','/',{
+      'm':'Search','do':'getSearchContent','q':query,'uid':'0','v':'1','typ':'-5',
+      'livestate':'0','rows':'30','start':((page-1)*30).toString(),
+    });
+    final response=_map(raw['response']);
+    if(response.isEmpty) throw const Failure(Problem.malformed,'虎牙未返回主播列表');
+    final result=<HostMatch>[];
+    for(final entry in _rows(_map(response['1'])['docs'])) {
+      final code=_str(entry['room_id']);
+      if(!RegExp(r'^[a-zA-Z0-9_-]{1,64}$').hasMatch(code)) continue;
+      result.add(HostMatch(Room(RoomId(id,code),name:_hostName(entry['game_nick'],code),
+        title:_hostName(entry['game_roomName'],''),avatar:_webUrl(entry['game_avatarUrl180']),
+        status:_hostState(entry['gameLiveOn'])),followers:Room.count(entry['game_fans'])));
+    }
+    return result;
+  }
+
   Huya(this.net);
   final Transport net;
   final _presenters = <String, int>{};

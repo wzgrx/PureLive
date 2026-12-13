@@ -14,6 +14,7 @@ part 'src/releases.dart';
 part 'src/interactions.dart';
 part 'src/station.dart';
 part 'src/wall_memory.dart';
+part 'src/search_memory.dart';
 part 'src/tag_directory.dart';
 part 'src/preference_rules.dart';
 
@@ -121,6 +122,7 @@ final class Room {
     this.cover,
     this.avatar,
     this.started,
+    this.lookupHint = false,
     this.status = Broadcast.unknown,
     this.listingNotice,
     this.link,
@@ -135,6 +137,9 @@ final class Room {
     this.timeshift,
   });
   final RoomId id;
+  /// A syntactically valid address has not necessarily returned a room.
+  /// Only useful while matching a query. Never persist this flag.
+  final bool lookupHint;
   final String name, title, group, areaId, programmeId, playlist, userId;
 
   /// Stable local identity stays in id. Only a confirmed new occurrence of
@@ -392,6 +397,16 @@ abstract interface class Transport {
     Map<String, String>? form,
     int maxBytes,
   });
+}
+
+final class HostMatch {
+  const HostMatch(this.room,{this.followers});
+  final Room room;
+  final int? followers;
+}
+
+abstract interface class HostSearch implements Source {
+  Future<List<HostMatch>> findHosts(String query,{required int page});
 }
 
 abstract interface class Source {

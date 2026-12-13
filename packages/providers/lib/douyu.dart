@@ -1,6 +1,26 @@
 part of 'astra_providers.dart';
 
-class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlayback {
+class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlayback, HostSearch {
+  @override
+  Future<List<HostMatch>> findHosts(String query,{required int page}) async {
+    final response=await _get('/japi/search/api/searchUser',{
+      'kw':query,'page':page.toString(),'pageSize':'30','filterType':'1',
+    });
+    if(_number(response['error'])!=0 || response['data'] is! Json) {
+      throw const Failure(Problem.unavailable,'斗鱼主播搜索暂不可用');
+    }
+    final result=<HostMatch>[];
+    for(final row in _rows(_map(response['data'])['relateUser'])) {
+      final info=_map(row['anchorInfo']),code=_str(info['rid']);
+      if(!RegExp(r'^[1-9]\d{0,19}$').hasMatch(code)) continue;
+      result.add(HostMatch(Room(RoomId(id,code),name:_hostName(info['nickName'],code),
+          title:_str(info['roomName']),avatar:_picture(info['avatar'],avatar:true),
+          status:_number(info['roomType'])==0?_hostState(info['isLive']):Broadcast.offline),
+          followers:Room.count(info['followCount'])));
+    }
+    return result;
+  }
+
   Douyu(this.http) : _guest = _newIdentity();
   final Transport http;
   final String _guest;

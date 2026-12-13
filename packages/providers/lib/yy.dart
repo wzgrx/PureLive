@@ -1,6 +1,28 @@
 part of 'astra_providers.dart';
 
-class YyLive extends _DirectorySite {
+class YyLive extends _DirectorySite implements HostSearch {
+  @override
+  Future<List<HostMatch>> findHosts(String query,{required int page}) async {
+    final result=await data(home,'/apiSearch/doSearch.json',{
+      'q':query,'t':'1','n':page.toString(),
+    });
+    final groups=_map(_map(_map(result['data'])['searchResult'])['response']);
+    if(groups.isEmpty || result['success']==false || _number(result['status'])!=0) {
+      throw const Failure(Problem.unavailable,'YY 主播搜索结果不可用');
+    }
+    final matches=<HostMatch>[];
+    for(final row in _rows(_map(groups['1'])['docs'])) {
+      final code=valid(_str(row['sid']))?_str(row['sid']):_str(row['ssid']);
+      if(!valid(code)) continue;
+      final state=_hostState(row['liveOn']);
+      final record=_room({...row,'name':_hostName(row['name']??row['stageName'],code)},
+          code,live:state==Broadcast.live);
+      matches.add(HostMatch(state==Broadcast.unknown?
+          Room(record.id,name:record.name,title:record.title,avatar:record.avatar,userId:record.userId):record));
+    }
+    return matches;
+  }
+
   @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   YyLive(Transport web) : super(web, 'yy', 'YY 直播', 'www.yy.com');
   final _channel = <String,(String,String)>{};

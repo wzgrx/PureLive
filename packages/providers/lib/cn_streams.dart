@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-class Kuaishou extends _DirectorySite implements AreaSource {
+class Kuaishou extends _DirectorySite with _HostDirectory implements AreaSource {
   Kuaishou(Transport web) : super(web, 'kuaishou', '快手', 'live.kuaishou.com');
   @override
   Set<Capability> get capabilities => {...super.capabilities,Capability.chat,Capability.categories};
@@ -100,7 +100,6 @@ class Kuaishou extends _DirectorySite implements AreaSource {
       results.add(Room(RoomId(id,code),name:name,title:name,userId:code,avatar:avatar,cover:avatar,
         status:switch (item['living']) { true || 1 => Broadcast.live, false || 0 => Broadcast.offline, _ => Broadcast.unknown }));
     }
-    if (page == 1 && valid(text) && results.isEmpty) results.add(stub(text));
     return results;
   }
   @override
@@ -215,7 +214,7 @@ class Kuaishou extends _DirectorySite implements AreaSource {
   }
 }
 
-class NeteaseCC extends _DirectorySite implements VariantSource {
+class NeteaseCC extends _DirectorySite implements VariantSource, HostSearch {
   @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   NeteaseCC(Transport web) : super(web, 'cc', '网易 CC', 'cc.163.com');
   @override
@@ -260,14 +259,30 @@ class NeteaseCC extends _DirectorySite implements VariantSource {
     }))['lives'],
   );
   @override
-  Future<List<Room>> search(String text, int page) async {
-    if (valid(text)) return page == 1 ? [stub(text)] : [];
-    final r = await data(home, '/search/anchor/', {
-      'query': text,
-      'page': page.toString(),
-      'size': '30',
+  Future<List<Room>> search(String text,int page) async =>
+      [for(final match in await findHosts(text,page:page)) match.room];
+
+  @override
+  Future<List<HostMatch>> findHosts(String query,{required int page}) async {
+    final response=await data(home,'/search/anchor/',{
+      'query':query,'page':page.toString(),'size':'30',
     });
-    return cards(r['anchors'] ?? r['data'] ?? r['result']);
+    final section=_map(response['webcc_anchor']);
+    if(section.isEmpty) throw const Failure(Problem.malformed,'网易 CC 未返回主播列表');
+    final hits=<HostMatch>[];
+    for(final row in _rows(section['result'])) {
+      final key=_str(row['cuteid']);
+      if(!valid(key)) continue;
+      final portrait=_webUrl(row['portrait'])??_webUrl(row['portraiturl']);
+      final live=_str(row['status'])=='1';
+      hits.add(HostMatch(Room(RoomId(id,key),
+        name:_hostName(row['nickname'],key),title:_hostName(row['title'],''),
+        status:live?Broadcast.live:Broadcast.offline,avatar:portrait,
+        cover:live?(_webUrl(row['cover'])??_webUrl(row['poster'])??portrait):portrait,
+        popularity:live?Room.count(row['hot_score']):null,group:_str(row['gamename'])),
+        followers:Room.count(row['follower_num'])));
+    }
+    return hits;
   }
 
   @override

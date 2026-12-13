@@ -433,7 +433,7 @@ extension Transfer on RoomStore {
           old.select(sql).map((r) => jsonDecode(r['room'] as String)).toList();
       final handled = {...consumed};
       final extra = <String, Object?>{if (tables.contains('meta')) ...RoomAutomation.sections(old)};
-      final wall=<String,Object?>{};
+      final localSettings=<String,Object?>{};
       if (tables.contains('meta')) {
         // Local database migration only. Never include room arrangements in
         // shared settings, exported files or device-to-device payloads.
@@ -443,9 +443,21 @@ extension Transfer on RoomStore {
           final name=row['key'],raw=row['value'];
           if(name is! String || raw is! String) continue;
           try {
-            wall.addAll(WallMemory.fromNeon(jsonDecode(raw),tv:name==WallMemory.television));
+            localSettings.addAll(WallMemory.fromNeon(jsonDecode(raw),tv:name==WallMemory.television));
           } on FormatException {
             // A damaged optional wall must not abort favorites migration.
+          }
+        }
+        for(final row in old.select(
+            'SELECT key,value FROM meta WHERE key IN (?,?) AND length(value)<=65536 ORDER BY key LIMIT 2',
+            [SearchMemory.recentKey,SearchMemory.scopeKey])) {
+          final name=row['key'],raw=row['value'];
+          if(name is! String || raw is! String) continue;
+          try {
+            final entries=SearchMemory.clean(jsonDecode(raw),scope:name==SearchMemory.scopeKey);
+            if(entries.isNotEmpty) localSettings[name]=entries;
+          } on FormatException {
+            // A damaged search history does not invalidate the library.
           }
         }
         final saved = old.select('SELECT value FROM meta WHERE key=?',[RoomOrdering.key]);
@@ -594,14 +606,14 @@ extension Transfer on RoomStore {
                 r['key'] as String: jsonDecode(r['value'] as String),
           },
         }),
-        hasLocalEvents:wall.isNotEmpty || !recordings.empty || observationRows.isNotEmpty || television?.empty == false ||
+        hasLocalEvents:localSettings.isNotEmpty || !recordings.empty || observationRows.isNotEmpty || television?.empty == false ||
             previous.endpoints.isNotEmpty || previous.unknown + previous.protectedCount > 0,
       );
       return TransferPlan._(
         plan.signature,
         plan.favorites,
         plan.history,
-        {...plan.settings,...wall},
+        {...plan.settings,...localSettings},
         tables.difference(handled).toList()..sort(),
         plan.notes,
         plan.groups,
@@ -653,9 +665,9 @@ extension Transfer on RoomStore {
         _insertInteractions(plan.interactions.reversed);
         applied = applied || before != _db.select('SELECT total_changes() AS n').first['n'];
       }
-      // A database previously imported by Astra can still contain a wall
-      // that earlier versions did not read. Do not replay the other sections.
-      for(final key in [WallMemory.session,WallMemory.television,'wallPlan','tvWallPlan','tvWallOverlay']) {
+      // Fill only absent local preferences. A cleared list is intentional.
+      for(final key in [SearchMemory.recentKey,SearchMemory.scopeKey,
+          WallMemory.session,WallMemory.television,'wallPlan','tvWallPlan','tvWallOverlay']) {
         if(!plan.settings.containsKey(key)) continue;
         final missing=_db.select('SELECT 1 FROM preferences WHERE name=?',[key]).isEmpty;
         if(missing) { setPreference(key,plan.settings[key]); applied=true; }

@@ -86,44 +86,25 @@ class _RoomList extends StatelessWidget {
 }
 
 class _Browser extends StatefulWidget {
-  const _Browser(this.s, this.open, {super.key, this.search = false, this.area});
+  const _Browser(this.s, this.open, {super.key, this.area});
   final Services s;
   final _RoomOpen open;
-  final bool search;
   final _AreaLink? area;
   @override
   State<_Browser> createState() => _BrowserState();
 }
 
 class _BrowserState extends State<_Browser> {
-  final query = TextEditingController();
-  final remoteInput = FocusNode(debugLabel:'Room search');
   var source = 'bilibili';
   String _filter = '';
   KeywordScope _field=KeywordScope.all;
-  bool available(Source s)=>s.capabilities.contains(widget.search?Capability.search:Capability.directory);
+  bool available(Source s)=>s.capabilities.contains(Capability.directory);
   List<Source> _availableSites(_SiteOrder order) {
     final sites=order.visible.where(available).toList();
-    if (widget.search) {
-      // Search-only providers have no tabs in the popular room directory.
-      sites.addAll(widget.s.catalog.all.where((v)=>available(v) && !order.sites.containsKey(v.id)));
-    }
     return sites.isEmpty ? widget.s.catalog.all.where(available).toList() : sites;
   }
-  void switchSource(String id){
-    final selected=widget.s.catalog.all.firstWhere((v)=>v.id==id);
+  void switchSource(String id) {
     source=id;
-    word=query.text.trim();
-    if(word.isEmpty&&!selected.capabilities.contains(Capability.directory)){
-      epoch++;
-      setState((){
-        busy=false;
-        submitted=false;
-        rooms=[];
-        error='请填写 '+selected.title+' 账号或直播间链接';
-      });
-      return;
-    }
     load();
   }
   List<Room> rooms = [];
@@ -139,7 +120,7 @@ class _BrowserState extends State<_Browser> {
     _previous=const [];
     _revision++;
   }
-  String get _scope => widget.search?'search':widget.area!=null?'category':'popular';
+  String get _scope => widget.area!=null?'category':'popular';
 
   List<Room> _results(RoomOrdering prefs) {
     final needle=_filter.trim().toLowerCase(),store=widget.s.library;
@@ -161,8 +142,7 @@ class _BrowserState extends State<_Browser> {
   }
   String? error;
   int epoch = 0, page = 0;
-  String word = '';
-  bool busy = false, more = true, submitted = false;
+  bool busy = false, more = true;
   bool _cellular=false;
   bool _dismissed=false;
   @override
@@ -173,42 +153,13 @@ class _BrowserState extends State<_Browser> {
     source=candidates.any((v)=>v.id==order.preferred) ? order.preferred :
         (candidates.firstOrNull?.id??source);
     if (widget.area != null) source = widget.area!.site.id;
-    if (!widget.search) load();
+    load();
   }
 
   @override
   void dispose() {
     epoch++;
-    remoteInput.dispose();
-    query.dispose();
     super.dispose();
-  }
-
-  bool locating = false;
-  Future<void> submit() async {
-    if (locating) return;
-    final input = query.text.trim();
-    if (input.isEmpty) return;
-    locating = true;
-    try {
-      final direct = await widget.s.catalog.locate(input);
-      if (!mounted || input != query.text.trim()) return;
-      if (direct != null) {
-        await widget.open(direct);
-        return;
-      }
-      if (input.contains('://')) {
-        setState(() => error = '未识别直播间链接，请检查地址');
-        return;
-      }
-    } catch (_) {
-      if (mounted) setState(() => error = '直播间地址解析失败，请稍后重试');
-      return;
-    } finally {
-      locating = false;
-    }
-    word = input;
-    await load();
   }
 
   Future<void> load({bool append = false,bool retry = false}) async {
@@ -224,7 +175,6 @@ class _BrowserState extends State<_Browser> {
       }
       error = null;
       busy = true;
-      submitted = true;
     });
     final requested = page + 1;
     try {
@@ -246,9 +196,9 @@ class _BrowserState extends State<_Browser> {
           : await widget.s.catalog
                 .lookup(
                   source,
-                  word.isEmpty ? Capability.directory : Capability.search,
+                  Capability.directory,
                 )
-                .browse(page: requested, keyword: word);
+                .browse(page: requested);
       if (epoch != token || !mounted) return;
       final known = rooms.map((r) => r.id).toSet();
       final area = widget.area;
@@ -293,42 +243,6 @@ class _BrowserState extends State<_Browser> {
     }
     final content = Column(
       children: [
-        if (widget.search)
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: TextField(
-              autofocus: true,
-              controller: query,
-              focusNode:remoteInput,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => submit(),
-              decoration: InputDecoration(
-                hintText: '主播、房间号或播放链接',
-                border: const OutlineInputBorder(),
-                suffixIcon: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: '粘贴',
-                      icon: const Icon(Icons.content_paste),
-                      onPressed: () async {
-                        final text = await Clipboard.getData('text/plain');
-                        if (mounted && text?.text != null) {
-                          query.text = text!.text!;
-                          await submit();
-                        }
-                      },
-                    ),
-                    IconButton(
-                      tooltip: '搜索',
-                      icon: const Icon(Icons.search),
-                      onPressed: submit,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
         if (widget.area == null)
           AstraHomeHeader(child:_SiteStrip(
             _availableSites(_SiteOrder(widget.s)), source, switchSource,
@@ -342,8 +256,7 @@ class _BrowserState extends State<_Browser> {
                     if (mounted) load();
                   },
                 ),
-              if (submitted)
-                IconButton(tooltip:'刷新', icon:const Icon(Icons.refresh),onPressed:busy ? null : () => load()),
+              IconButton(tooltip:'刷新', icon:const Icon(Icons.refresh),onPressed:busy ? null : () => load()),
             ]),
           )),
         if (_cellular && !_dismissed && widget.s.library.preference('showCellularWarning')!=false)
@@ -438,7 +351,7 @@ class _BrowserState extends State<_Browser> {
                     await widget.open(room,origin:origin??shown);
                     if (mounted) setState(() {});
                   },
-                  key:ValueKey((source,word,widget.area?.code,prefs.order(scope),_filter,_field,_revision)),
+                  key:ValueKey((source,widget.area?.code,prefs.order(scope),_filter,_field,_revision)),
                   order:prefs.order(scope),
                   services: widget.s,
                   busy: busy,
@@ -450,8 +363,6 @@ class _BrowserState extends State<_Browser> {
                       : Text(
                           error != null
                               ? ''
-                              : !submitted
-                              ? '输入关键词或粘贴分享内容'
                               : source == 'iptv'
                               ? '暂无频道，请先添加播放列表'
                               : '没有符合条件的直播间',
@@ -460,19 +371,7 @@ class _BrowserState extends State<_Browser> {
         ),
       ],
     );
-    return widget.search
-        ? Scaffold(
-            appBar: AppBar(title:const AstraText('搜索'),actions:[
-              IconButton(tooltip:'手机输入',icon:const Icon(Icons.qr_code),onPressed:() async {
-                final text=await widget.s.receiveText(context);
-                if (!mounted || text==null) return;
-                query.value=TextEditingValue(text:text,selection:TextSelection.collapsed(offset:text.length));
-                remoteInput.requestFocus();
-              }),
-            ]),
-            body: SafeArea(child: content),
-          )
-        : content;
+    return content;
   }
 }
 

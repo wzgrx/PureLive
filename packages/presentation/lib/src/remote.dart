@@ -1,7 +1,7 @@
 part of '../astra_presentation.dart';
 
 extension _RemotePage on _ClientState {
-  _BrowserState? get _searching {
+  _LiveFinderState? get _searching {
     final s = _remoteQuery.currentState;
     return s != null && ModalRoute.of(s.context)?.isCurrent == true ? s : null;
   }
@@ -174,8 +174,11 @@ extension _RemotePage on _ClientState {
     if (action == 'ok') {
       final query = _searching;
       if (query != null && query.remoteInput.hasFocus) {
-        final room = s.catalog.identify(query.query.text);
-        if (room?.id.source == 'direct' || query.query.text.contains('://') && room == null) return false;
+        final text=query.query.text;
+        final inputs=_roomInputs(s,text);
+        if(inputs.length>1 || inputs.any((v)=>s.catalog.identify(v)?.id.source=='direct') ||
+            (text.contains('://') || s.extractLinks(text).isNotEmpty) &&
+                (inputs.isEmpty || s.catalog.identify(inputs.first)==null)) return false;
         unawaited(query.submit());
         return true;
       }

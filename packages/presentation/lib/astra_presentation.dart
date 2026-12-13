@@ -73,6 +73,7 @@ part 'src/room_switch.dart';
 part 'src/hud.dart';
 part 'src/media_info.dart';
 part 'src/directory.dart';
+part 'src/live_finder.dart';
 part 'src/areas.dart';
 part 'src/platform_list.dart';
 part 'src/shield.dart';
@@ -96,6 +97,7 @@ class Services {
   const Services({
     required this.catalog,
     required this.extractLinks,
+    this.webSearch,
     required this.readFollowFile,
     this.desktop,
     this.operatingSystem='',
@@ -149,6 +151,7 @@ class Services {
   });
   final Catalog catalog;
   final Iterable<Uri> Function(String) extractLinks;
+  final Future<Room?> Function(BuildContext,String,Uri)? webSearch;
   final Future<String?> Function() readFollowFile;
   final ReleaseChannel releases;
   final DesktopHost? desktop;
@@ -411,7 +414,7 @@ class _ClientState extends State<PureClient> {
         },child:FocusTraversalGroup(child:KeyedSubtree(key:ValueKey(tab),child:body(context,(_) {}))))),
       ]))));
   }
-  final _remoteQuery = GlobalKey<_BrowserState>();
+  final _remoteQuery = GlobalKey<_LiveFinderState>();
   late final AppLifecycleListener lifecycle;
   StreamSubscription<String>? shared;
   Timer? _return;
@@ -441,15 +444,19 @@ class _ClientState extends State<PureClient> {
         if (lastClipboard == text.hashCode) return;
         lastClipboard = text.hashCode;
       }
-      final identified = s.catalog.identify(text);
-      final short=identified==null && s.extractLinks(text).any(isShortRoomLink);
       final ctx = navigator.currentState?.overlay?.context;
       if (ctx == null || !ctx.mounted) return;
-      if (identified == null && !short) {
+      final choices=_roomInputs(s,text);
+      if(choices.isEmpty) {
         if (!fromClipboard) notice(ctx, '分享内容中未找到支持的直播间');
         return;
       }
-      if (fromClipboard || identified?.id.source == 'direct' || short) {
+      final selected=choices.length==1?choices.first:await _selectInput(ctx,s,choices);
+      if(!mounted || !ctx.mounted || selected==null ||
+          fromClipboard && navigator.currentState?.canPop()!=false) return;
+      final identified=s.catalog.identify(selected);
+      final short=identified==null;
+      if ((fromClipboard && choices.length==1) || identified?.id.source == 'direct' || short) {
         final label =
             s.catalog.all
                 .where((v) => v.id == identified?.id.source)
@@ -475,7 +482,7 @@ class _ClientState extends State<PureClient> {
         );
         if (!mounted || ok != true) return;
       }
-      final room = identified ?? await s.catalog.locate(text);
+      final room = identified ?? await s.catalog.locate(selected);
       if (!mounted || fromClipboard && navigator.currentState!.canPop()) return;
       if (room != null) {
         final playing = playback.currentState;
@@ -790,7 +797,7 @@ class _ClientState extends State<PureClient> {
 
   Future<void> search() async {
     await navigator.currentState!.push(
-      MaterialPageRoute<void>(builder: (_) => _Browser(s, open, search: true,key:_remoteQuery)),
+      MaterialPageRoute<void>(builder: (_) => _LiveFinder(s,open,key:_remoteQuery)),
     );
     if (mounted) setState(() {});
   }

@@ -27,7 +27,7 @@
 26,https://github.com/wzgrx/PureLive/issues/26,closed,[需求] 希望能增加KICK直播平台,直播平台,3,0,0,0,2026-10-24T00:59:53Z,global_channels.dart Kick 目录和媒体、visitor_channels.dart KickChat 已注册；区域、线路及时效待实播
 27,https://github.com/wzgrx/PureLive/pull/27,合入,[Y01.20] 发布 5.4.9：播放控制、TV 平台选择和 iPad 修复,综合改动,0,0,0,0,2026-10-23T16:24:57Z,对照 #21–25。多画面 M 避让编辑态、电视平台与 SC 入口、iPad 手势和常亮生命周期已编码。原账号 #15、iPad 及电视焦点待验
 28,https://github.com/wzgrx/PureLive/pull/28,合入,[D01.3] 斗鱼弹幕显示用户等级、粉丝牌、贵宾和禁言,弹幕表现,1,0,0,0,2026-10-24T02:51:34Z,斗鱼聊天等级、粉丝牌、贵宾及禁言单独解析，待消息实测
-29,https://github.com/wzgrx/PureLive/issues/29,closed,[问题] 抖音部分直播间链接依旧无法解析跳转,分享与搜索,2,0,0,0,2026-10-24T01:00:03Z,新增抖音页面解析与限定 CDN HTTPS，分享切换进房有画面，更多短链待验
+29,https://github.com/wzgrx/PureLive/issues/29,closed,[问题] 抖音部分直播间链接依旧无法解析跳转,分享与搜索,2,0,0,0,2026-10-24T01:00:03Z,Douyin.pathId 和 live_finder.dart 处理抖音页面与多房间选择；限定短链解析后进房，切换及短链待验。
 30,https://github.com/wzgrx/PureLive/issues/30,closed,[问题] 设置中二级菜单选择框超出边界,手机与平板导航,2,0,0,0,2026-10-24T01:00:14Z,television.dart _TvRow 焦点边框固定内描边，水波与背景圆角同步，二级列表焦点滚入可视区。Sony Android 9、720p 和 4K 待设备复核
 31,https://github.com/wzgrx/PureLive/pull/31,合入,[Y01.21] 发布 5.4.10：横屏、TV、链接、Windows KICK 与斗鱼聊天,综合改动,0,0,0,0,2026-10-24T01:13:33Z,对照 7a823612a，#30 见 _TvRow，#14 首页侧栏，#26 Kick，#28 斗鱼聊天，#29 抖音链接分别追踪，#15 登录来源仍需有效账号核验。未继承旧版运行结论
 32,https://github.com/wzgrx/PureLive/issues/32,closed,[需求] 多画面，能否增加针对竖屏的排列方式？直播间从上到下排列。,多画面,2,0,0,0,2026-10-24T06:02:55Z,支持竖排、上下双画面和竖屏全屏，竖屏桌面待实测
@@ -243,7 +243,7 @@
 243,https://github.com/wzgrx/PureLive/issues/243,closed,[需求] 安卓端的斗鱼直播回放在直播间有选项可直接进去,回放与视频,2,0,0,0,2026-12-02T19:18:21Z,斗鱼直播间和卡片均可查看回放，按日期倒序和分段，Android 待验
 244,https://github.com/wzgrx/PureLive/issues/244,closed,,弹幕表现,2,0,0,0,2026-12-02T19:18:26Z,SenderMarks 按来源和稳定 ID 标记，聊天列表和飞行弹幕区分颜色，未提供公开 ID 的消息不支持，设备待验
 245,https://github.com/wzgrx/PureLive/issues/245,closed,[需求] 虎牙直播画质菜单增加独立的「真原画」选项,编码与线路,2,0,0,0,2026-12-02T19:18:32Z,仅对响应中明确包含的对应原流开放手动真原画。需额外分配独立 URL 的房间尚不覆盖，未验收
-246,https://github.com/wzgrx/PureLive/issues/246,closed,[问题] 带符号的直播间链接解析失败,分享与搜索,2,1,0,0,2026-11-26T14:50:44Z,扩大 URI 与分享标点处理范围，各站输入样式待验
+246,https://github.com/wzgrx/PureLive/issues/246,closed,[问题] 带符号的直播间链接解析失败,分享与搜索,2,1,0,0,2026-11-26T14:50:44Z,shareLinks 与 live_finder.dart 共用带标点链接识别，多房间按标识去重，参数不进最近搜索。各端分享待验。
 247,https://github.com/wzgrx/PureLive/issues/247,closed,[需求] 仅导入关注列表的功能里面，导入后希望和原关注合并，而不是替换。,备份与同步,1,0,0,0,2026-11-30T20:26:13Z,本地、云端和设备同步共用导入预览，可从完整档仅恢复关注和分区，独立去重，合并优先，替换二次确认且保留本地和 IPTV。待验
 248,https://github.com/wzgrx/PureLive/issues/248,closed,[需求] 请考虑，新增“抖音精选”等关联直播平台的热门分类视频页,热门与分区,7,1,0,0,2026-12-11T00:48:59Z,VideoList、ArchiveShelf、_PopularVideos 单独接入普通视频。已加载筛选、原序、作者、日期和时长稳定排序，翻页追加与换一批分开。页面分类、焦点与限流待验
 249,https://github.com/wzgrx/PureLive/issues/249,closed,[BUG]最近虎牙的直播间频繁断流重连,播放与小窗,0,0,0,0,2026-11-25T11:14:36Z,虎牙同档重获一次新地址并跳过已失败 URI，仍未复现原设备长期重连
@@ -331,9 +331,9 @@
 331,https://github.com/wzgrx/PureLive/pull/331,合入,fix(chat): 非斗鱼平台也显示用户等级,弹幕表现,1,0,0,0,2026-12-09T19:13:59Z,用户等级和粉丝牌等级分开显示，各站字段覆盖与显示待验
 332,https://github.com/wzgrx/PureLive/issues/332,closed,[需求] 汇总建议：在各端软件，同步优化“弹幕样式”功能,弹幕表现,7,1,0,0,2026-12-11T02:03:34Z,独立显示全屏列表和上下固定、滚动方向，可组合开关，布局和阅读体验待验
 333,https://github.com/wzgrx/PureLive/issues/333,closed,[需求],关注与资料,1,0,0,0,2026-12-09T19:15:06Z,快捷筛选与隐藏当前分类无房间的平台，保留全部和当前项。部分使用 Remix 图标，其他为图形或简称，完整站点标志及实机待补
-334,https://github.com/wzgrx/PureLive/issues/334,closed,[需求] 搜索页可以像热门页头部一样，右边有筛选按钮快速选站点,分享与搜索,1,0,0,0,2026-12-09T19:15:00Z,搜索和热门页新增平台选择菜单，窄屏和电视待复核
+334,https://github.com/wzgrx/PureLive/issues/334,closed,[需求] 搜索页可以像热门页头部一样，右边有筛选按钮快速选站点,分享与搜索,1,0,0,0,2026-12-09T19:15:00Z,live_finder.dart 手机、桌面与电视共用搜索范围入口，点击名称切单站，勾选编辑多站，取消保留原值。窄屏与遥控待验。
 335,https://github.com/wzgrx/PureLive/issues/335,closed,[需求] 关联直播间希望用主播头像并有站点logo,关注与资料,1,0,0,0,2026-12-09T19:14:54Z,关联列表显示头像、站点名、房号和主播名，站点标志待接入
-336,https://github.com/wzgrx/PureLive/issues/336,closed,[问题] “搜索”功能，在未登录的情况下，“抖音”直接“搜索”可能存在异常情况,分享与搜索,2,1,0,0,2026-12-11T02:10:15Z,Douyin.search 接直搜、综合搜索字节分块与公开匹配分区，登录要求单独提示，避免本地热门筛选误作全站无结果。访客和已登录对照待验
+336,https://github.com/wzgrx/PureLive/issues/336,closed,[问题] “搜索”功能，在未登录的情况下，“抖音”直接“搜索”可能存在异常情况,分享与搜索,2,1,0,0,2026-12-11T02:10:15Z,Douyin.search 保留直搜、综合搜索和公开分区，live_finder.dart 显示访客范围、失败站点重试、账号与网页入口。需访客和已登录对照验证。
 337,https://github.com/wzgrx/PureLive/issues/337,closed,[需求] 请改进mpv独立窗口播放功能，和增加让用户选择播放器功能,桌面交互,1,0,0,0,2026-12-09T19:14:42Z,Windows/Linux 独立 mpv 以视频输出及时间判定就绪。桌面外部 mpv/VLC 路径选择，临时播放列表走管道。独立窗口关闭、线路和外部解码兼容性待验
 338,https://github.com/wzgrx/PureLive/issues/338,closed,[需求]直播回放,回放与视频,1,0,0,0,2026-12-09T19:14:36Z,菜单键选集、上下聚焦、返回关闭面板，左右显示进度并跳转，原机未验
 339,https://github.com/wzgrx/PureLive/pull/339,合入,fix(tv): Android TV 播放支持原生 SurfaceView 硬件直通，修复 2K 高帧率硬解卡死,电视解码,1,0,0,0,2026-12-09T19:13:55Z,Media3 单画面原生 SurfaceView，首帧/持续停帧回退，镜像保留纹理。按 Neon 最终基线默认关闭，待 MT9655 真机；未确认硬件直通

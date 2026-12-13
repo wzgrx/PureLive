@@ -57,6 +57,7 @@ part 'android_recording.dart';
 part 'cloud.dart';
 part 'account_pages.dart';
 part 'official_login.dart';
+part 'search_web.dart';
 part 'device_exchange.dart';
 part 'handset.dart';
 part 'screen_movie.dart';
@@ -210,6 +211,7 @@ Future<void> main(List<String> args) async {
         return await FilePicker.saveFile(fileName:name,bytes:bytes)!=null;
       },
       extractLinks:shareLinks,
+      webSearch:(context,site,page)=>_searchBrowser(context,catalog,site,page),
       readFollowFile:() async {
         return host.document<String>(4194304,(file,_) async =>
             utf8.decode(await _readSelection(file,4194304)));

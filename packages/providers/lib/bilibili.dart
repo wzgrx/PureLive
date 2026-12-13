@@ -1,6 +1,23 @@
 part of 'astra_providers.dart';
 
-final class Bilibili implements StatusSource, AreaSource, VariantSource, PreferredPlayback {
+final class Bilibili implements StatusSource, AreaSource, VariantSource, PreferredPlayback, HostSearch {
+  @override
+  Future<List<HostMatch>> findHosts(String query,{required int page}) async {
+    final raw=await data('/x/web-interface/search/type',{
+      'search_type':'live_user','keyword':query,'page':page.toString(),
+    },host:'api.bilibili.com');
+    final result=<HostMatch>[];
+    for(final entry in rows(_map(raw)['result'])) {
+      final code=text(entry['roomid']);
+      if(!RegExp(r'^[1-9]\d{0,19}$').hasMatch(code)) continue;
+      result.add(HostMatch(Room(RoomId(id,code),
+        name:_hostName(entry['uname'],code),title:text(entry['roomname']),
+        avatar:picture(entry['uface']),userId:text(entry['uid']),status:_hostState(entry['is_live'])),
+        followers:Room.count(entry['fans'])));
+    }
+    return result;
+  }
+
   Bilibili(this.http,{this.preferRaw});
   final bool Function()? preferRaw;
 

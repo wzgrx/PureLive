@@ -73,6 +73,25 @@ Object? _jsonAt(String page, int start) {
   return null;
 }
 
+String _hostName(Object? value,String fallback) {
+  final label=_str(value).replaceAll(RegExp(r'<[^>]*>'),'')
+      .replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&quot;','"')
+      .replaceAll('&#39;',"'").replaceAll('&amp;','&').trim();
+  return label.isEmpty?fallback:label;
+}
+Broadcast _hostState(Object? value) {
+  if(const [true,1,'1','true'].contains(value)) return Broadcast.live;
+  if(const [false,0,'0','false'].contains(value)) return Broadcast.offline;
+  return Broadcast.unknown;
+}
+
+mixin _HostDirectory on _DirectorySite implements HostSearch {
+  @override
+  Future<List<HostMatch>> findHosts(String query,{required int page}) async => [
+    for(final room in await search(query,page)) HostMatch(room),
+  ];
+}
+
 abstract class _DirectorySite implements Source, StatusSource {
   _DirectorySite(this.http, this.id, this.title, this.home);
   final Transport http;
@@ -144,7 +163,7 @@ abstract class _DirectorySite implements Source, StatusSource {
   }
 
   Room stub(String value) =>
-      Room(RoomId(id, value), name: title + ' · ' + value, title: title);
+      Room(RoomId(id, value), name: title + ' · ' + value, title: title,lookupHint:true);
   Future<List<Room>> directory(int page);
   Future<List<Room>> search(String text, int page) async {
     final direct = recognize(text);

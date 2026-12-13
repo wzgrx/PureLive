@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-class AcFun extends _DirectorySite {
+class AcFun extends _DirectorySite implements HostSearch {
   @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   final _pendingChat = <RoomId,_AcAccess>{};
   Future<_AcAccess> forChat(RoomId id) async {
@@ -14,6 +14,85 @@ class AcFun extends _DirectorySite {
     return access;
   }
   AcFun(Transport http):super(http,'acfun','AcFun','live.acfun.cn');
+
+  @override
+  Future<List<Room>> search(String text,int page) async =>
+      [for(final match in await findHosts(text,page:page)) match.room];
+
+  @override
+  Future<List<HostMatch>> findHosts(String query,{required int page}) async {
+    final body=await http.read(Uri.https('www.acfun.cn','/search',{
+      'type':'user','keyword':query,'pCursor':page.toString(),
+      'quickViewId':'up-list','reqID':'1','ajaxpipe':'1',
+    }),headers:{...headers,'Referer':'https://www.acfun.cn/search'},maxBytes:3145728);
+    final end=body.indexOf('/*<!-- fetch-stream -->*/');
+    final html=_map(jsonDecode(end<0?body:body.substring(0,end)))['html'];
+    if(html is! String) throw const Failure(Problem.malformed,'AcFun 未返回搜索页面');
+    final attribute=RegExp(r'''([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')''');
+    final tag=RegExp(r'<([A-Za-z][\w:-]*)\b[^<>]*>');
+    final hits=<String,HostMatch>{};
+    String? code;
+    String name='';
+    Uri? avatar;
+    int? followers,total;
+    Broadcast status=Broadcast.unknown;
+    bool empty=false;
+    void finish() {
+      final key=code;
+      if(key==null || name.isEmpty) return;
+      hits.putIfAbsent(key,()=>HostMatch(Room(RoomId(id,key),userId:key,name:name,
+          title:name,status:status,avatar:avatar,cover:avatar),followers:followers));
+    }
+    for(final match in tag.allMatches(html).take(16000)) {
+      final attrs={
+        for(final pair in attribute.allMatches(match[0]!))
+          pair[1]!.toLowerCase():_htmlChatText(pair[2]??pair[3]),
+      };
+      final classes=attrs['class']?.split(RegExp(r'\s+'))??const <String>[];
+      if(classes.contains('empty-page')) empty=true;
+      if(classes.contains('total-num')) total=int.tryParse(attrs['data-total']??'');
+      if(classes.contains('search-up')) {
+        finish();
+        code=null;
+        name='';
+        avatar=null;
+        followers=null;
+        try {
+          final meta=_map(jsonDecode(attrs['data-up-exposure-log']??''));
+          final uid=_str(meta['up_id']);
+          if(!valid(uid)) continue;
+          code=uid;
+          status=switch(meta['is_on_live']) {
+            final String value=>value.trim().isEmpty?Broadcast.offline:Broadcast.live,
+            final bool value=>value?Broadcast.live:Broadcast.offline,
+            _=>Broadcast.unknown,
+          };
+        } on FormatException { continue; }
+      }
+      if(code==null) continue;
+      final type=match[1]!.toLowerCase();
+      if(type=='img' && classes.contains('up__avatar')) avatar=_webUrl(attrs['src']);
+      if(type=='a') {
+        final link=Uri.tryParse(attrs['href']??'');
+        if(link==null || link.path!='/u/'+code || link.userInfo.isNotEmpty ||
+            link.hasScheme && !const {'http','https'}.contains(link.scheme) ||
+            link.hasAuthority && !const {'acfun.cn','www.acfun.cn'}.contains(link.host)) continue;
+        final close=html.indexOf('</a>',match.end);
+        if(close>match.end && close-match.end<=2048 && name.isEmpty) {
+          name=_htmlChatText(html.substring(match.end,close));
+        }
+      }
+      if(classes.contains('info__danmaku-count')) {
+        final text=html.substring(match.end,min(html.length,match.end+160)).split('</').first;
+        followers=Room.count(RegExp(r'[\d,.]+[万亿]?').firstMatch(_htmlChatText(text))?[0]);
+      }
+    }
+    finish();
+    if(hits.isEmpty && !empty && total!=0) {
+      throw const Failure(Problem.malformed,'AcFun 搜索卡片格式已变化');
+    }
+    return hits.values.toList();
+  }
 
   final _cursors=<int,String>{1:''};
   Future<_AcGuest>? _opening;
