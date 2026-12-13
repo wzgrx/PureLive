@@ -102,6 +102,11 @@ class _SettingsWorkspaceState extends State<_SettingsWorkspace> {
     if (!wide && pane.currentState?.canPop()==true) detail=true;
     final left=wide || !detail && query.isEmpty;
     final right=wide || detail || query.isNotEmpty;
+    final theme=Theme.of(context);
+    final paneTheme=wide?theme.copyWith(appBarTheme:theme.appBarTheme.copyWith(
+        centerTitle:false,titleSpacing:16,toolbarHeight:58,
+        titleTextStyle:theme.textTheme.titleMedium?.copyWith(
+            fontWeight:FontWeight.w700,color:colors.onSurface))):theme;
     final navWidth=wide?(box.maxWidth*.225).clamp(198.0,286.0).toDouble():box.maxWidth;
 
     return CallbackShortcuts(bindings:{
@@ -137,8 +142,8 @@ class _SettingsWorkspaceState extends State<_SettingsWorkspace> {
             ]))))),
         Positioned.fill(left:wide?navWidth:0,child:ExcludeFocus(excluding:!right,child:Offstage(offstage:!right,
           child:_SettingsContent(owner:this,area:area,wide:wide,query:query,sections:widget.sections,
-            child:Navigator(key:pane,onGenerateRoute:(_)=>MaterialPageRoute<void>(
-                builder:(_)=>const _SettingsDetail())))))),
+            child:Theme(data:paneTheme,child:Navigator(key:pane,onGenerateRoute:(_)=>MaterialPageRoute<void>(
+                builder:(_)=>const _SettingsDetail()))))))),
       ])),
     ));
   });
@@ -183,7 +188,7 @@ class _SettingsDetail extends StatelessWidget {
       if (visible.isNotEmpty) groups[g]=visible;
     }
     return Scaffold(appBar:AppBar(automaticallyImplyLeading:false,
-      leading:BackButton(onPressed:scope.owner.back),
+      leading:scope.wide?null:BackButton(onPressed:scope.owner.back),
       title:Text(query.isEmpty?screen.title:'搜索结果',maxLines:1,overflow:TextOverflow.ellipsis)),
       body:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         if (!scope.wide) scope.owner._searchBar(),

@@ -199,6 +199,7 @@ final class TvTransfer {
       }
       store.setPreference('guideCount.' + scope,guide.count);
       store.setPreference('guideTime.' + scope,guide.updated);
+      store.setPreference('guideSync.' + scope,false);
       changed = true;
     }
     for (final entry in _lists.entries) {

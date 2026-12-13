@@ -11,12 +11,14 @@ class _TvRow extends StatefulWidget {
   const _TvRow(
     this.label,
     this.act, {
+    super.key,
     this.icon,
     this.compact = false,
     this.leading,
     this.value,
     this.autofocus = false,
     this.selected = false,
+    this.toggled,
     this.focus,
   });
   final String label;
@@ -25,6 +27,7 @@ class _TvRow extends StatefulWidget {
   final Widget? leading;
   final String? value;
   final bool autofocus, selected;
+  final bool? toggled;
   final VoidCallback act;
   final FocusNode? focus;
   @override
@@ -42,17 +45,27 @@ class _TvRowState extends State<_TvRow> {
     );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 3),
-      child: Material(
+      child: Semantics(toggled:widget.toggled,child:Focus(
+        skipTraversal:true,canRequestFocus:false,onKeyEvent:(_,event) {
+          if(widget.toggled!=null && event is KeyRepeatEvent &&
+              const {LogicalKeyboardKey.select,LogicalKeyboardKey.enter,
+                LogicalKeyboardKey.numpadEnter,LogicalKeyboardKey.space}.contains(event.logicalKey)) {
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },child:Material(
         clipBehavior: Clip.antiAlias,
+        borderOnForeground:true,
         color: focused || widget.selected ? _tvActive : _tvPanel,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
           side: BorderSide(
             color: focused ? _tvInk : Colors.transparent,
-            width: 2.5,
+            width: 2.5,strokeAlign:BorderSide.strokeAlignInside,
           ),
         ),
         child: InkWell(
+          borderRadius:BorderRadius.circular(10),
           onTap: widget.act,
           focusNode: widget.focus,
           autofocus: widget.autofocus,
@@ -82,7 +95,11 @@ class _TvRowState extends State<_TvRow> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  if (widget.value != null) ...[
+                  if (widget.toggled!=null) ...[
+                    const SizedBox(width:8),
+                    Icon(widget.toggled! ? Icons.toggle_on : Icons.toggle_off,
+                        size:32,color:widget.toggled!?_tvInk:_tvSoft),
+                  ] else if (widget.value != null) ...[
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -102,7 +119,7 @@ class _TvRowState extends State<_TvRow> {
             ),
           ),
         ),
-      ),
+      ))),
     );
   }
 }
@@ -261,7 +278,7 @@ class _TvSettingsState extends State<_TvSettings> {
         store.setPreference(key, !checked);
         changed();
       },
-      value: checked ? '开' : '关',
+      value: checked ? '开' : '关',toggled:checked,
       focus: top ? first : null,
     );
   }
@@ -317,6 +334,15 @@ class _TvSettingsState extends State<_TvSettings> {
         return [
           toggle('hardware', '优先硬件解码', true, top: true),
           _TvRow('播放信息显示',()=>_hudOptions(context,s)),
+          toggle('globalVolumeMute','进房静音',false),
+          _TvRow('全局音量增益',() async {
+            const steps=[0,3,6,9,12];
+            final index=await _systemChoice(context,true,'全局音量增益',
+                [for(final db in steps) _decibels(db)],info:'独立设置过增益的房间不受影响。');
+            if(!mounted || index==null) return;
+            store.setPreference('volumeBoostDb',steps[index]);
+            changed();
+          },value:_decibels(RoomAudio(store).globalTrim)),
           toggle('livePlayRewind','直播回退（下次进房生效）',false),
           if(s.diskRewind && store.preference('livePlayRewind')==true)
             _TvRow('单场缓存预算',() async {
@@ -475,6 +501,8 @@ class TelevisionLists extends StatelessWidget {
     required this.current,
     required this.onImport,
     required this.actions,
+    this.toggles=const {},
+    this.busy=false,
     required this.summary,
     required this.onSelect,
     required this.onDelete,
@@ -483,6 +511,8 @@ class TelevisionLists extends StatelessWidget {
   final String? current;
   final ValueChanged<bool> onImport;
   final Map<String, VoidCallback> actions;
+  final Map<String,({String label,bool active,VoidCallback flip})> toggles;
+  final bool busy;
   final String summary;
   final ValueChanged<String> onSelect, onDelete;
   @override
@@ -492,7 +522,7 @@ class TelevisionLists extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: MediaQuery.sizeOf(context).width * .25,
+          width: MediaQuery.sizeOf(context).width * .34,
           child: ListView(
             children: [
               _TvRow(
@@ -502,7 +532,10 @@ class TelevisionLists extends StatelessWidget {
                 autofocus: true,
               ),
               _TvRow('从文件导入', () => onImport(false), icon: Icons.file_open),
-              for (final e in actions.entries) _TvRow(e.key, e.value),
+              for(final e in toggles.entries)
+                _TvRow(e.value.label,() {if(!busy) e.value.flip();},
+                  key:ValueKey(e.key),value:e.value.active?'开':'关',toggled:e.value.active),
+              for (final e in actions.entries) _TvRow(e.key, () {if(!busy) e.value();}),
             ],
           ),
         ),

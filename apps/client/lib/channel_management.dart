@@ -122,7 +122,7 @@ extension ChannelManagement on Host {
                 }),
               IconButton(tooltip:'移除节目源',icon:const Icon(Icons.delete_outline),onPressed:busy != null ? null : () async {
                 if (await confirm(ctx,'移除此节目源？','仅移除本机节目单和关联的频道匹配，保留播放列表。') && ctx.mounted) {
-                  update(() => store.removeGuide(pair.key));
+                  update(() => guide.removeGuide(pair.key));
                 }
               }),
             ]),

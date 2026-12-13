@@ -7,7 +7,7 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:astra_providers/astra_providers.dart';
 import 'package:astra_providers/guide.dart';
 
-class ChannelGuide implements Guide,ScopedGuide {
+class ChannelGuide implements Guide,ScopedGuide,GuideSubscriptions {
   ChannelGuide(this.store, this.web);
   final RoomStore store;
   final WebTransport web;
@@ -27,7 +27,12 @@ class ChannelGuide implements Guide,ScopedGuide {
 
   Future<void>? _schedule;
   int _generation = 0;
-  int _revision = 0;
+  final _guideVersions=<String,int>{};
+  int _nextGuide(String id)=>_guideVersions[id]=(_guideVersions[id]??0)+1;
+  void removeGuide(String scope) {
+    _nextGuide(scope);
+    store.removeGuide(scope);
+  }
   @override
   String? error;
   @override
@@ -83,7 +88,7 @@ class ChannelGuide implements Guide,ScopedGuide {
       _loading = null;
     }
     invalidate(key);
-    _revision++;
+    _nextGuide(key);
     store.deletePlaylist(key);
   }
 
@@ -94,16 +99,112 @@ class ChannelGuide implements Guide,ScopedGuide {
     _syncing.remove(key);
   }
 
-  bool get canSync =>
-      current == builtin || store.preference('feed.' + current) is String;
-  bool get auto => store.preference('sync.' + current) == true;
-  int get syncHours => preferenceRules['autoSyncHoursInterval']!.normalize(store.preference('autoSyncHoursInterval')) as int;
-  void toggleSync() => store.setPreference('sync.' + current, !auto);
+  bool _available(String id) {
+    final value=store.preference('feed.'+id);
+    if(id==builtin) return playlists.containsKey(id);
+    final uri=value is String?Uri.tryParse(value):null;
+    return uri!=null && const {'http','https'}.contains(uri.scheme) &&
+        uri.host.isNotEmpty && uri.userInfo.isEmpty;
+  }
+
+  bool get canSync=>_available(current);
+  bool get auto=>store.preference('sync.'+current)==true;
+  int get syncHours=>preferenceRules['autoSyncHoursInterval']!
+      .normalize(store.preference('autoSyncHoursInterval')) as int;
+  bool get master {
+    final pref=store.preference('isAutoSyncEnabled');
+    if(pref!=null) return pref==true;
+    // Before the master switch, a local subscription could already opt in.
+    return playlists.keys.any((key)=>store.preference('sync.'+key)==true);
+  }
+  void setMaster(bool value)=>store.setPreference('isAutoSyncEnabled',value);
+  void toggleSync() {
+    if(!canSync) return;
+    final enabled=auto;
+    // Freeze the previous default before changing the first source.
+    if(store.preference('isAutoSyncEnabled')==null) setMaster(master);
+    store.setPreference('sync.'+current,!enabled);
+  }
+  bool guideEnabled(String scope)=>store.preference('guideSync.'+scope)==true;
+  void toggleGuide(String scope) {
+    if(scope!='shared' && store.guideFeed(scope)==null) return;
+    store.setPreference('guideSync.'+scope,!guideEnabled(scope));
+  }
   bool _expired(String key) {
-    final t = store.preference(key) as int?;
-    return t == null ||
-        DateTime.now().millisecondsSinceEpoch - t >=
-            Duration(hours:syncHours).inMilliseconds;
+    final t=store.preference(key);
+    if(t is! int || t<=0) return false;
+    return DateTime.now().millisecondsSinceEpoch-t>=Duration(hours:syncHours).inMilliseconds;
+  }
+
+  Future<void>? _pass;
+  bool _manual=false;
+  @override
+  String? syncReport;
+  bool get _enabled {
+    final sites=preferenceRules['hotAreasList']!.normalize(store.preference('hotAreasList')) as List;
+    return sites.contains('iptv') && master;
+  }
+
+  /// A foreground request may arrive while startup is checking a subscription.
+  /// Wait for that sweep before running a manual pass. Never update the active
+  /// playlist selection when refreshing a different list.
+  @override
+  Future<void> syncSources({bool manual=false}) async {
+    final active=_pass;
+    if(active!=null) {
+      final repeat=manual && !_manual;
+      await active;
+      if(repeat) await syncSources(manual:true);
+      return;
+    }
+    if(!manual && !_enabled) return;
+    _manual=manual;
+    final pending=_pass=_sweep(manual);
+    try { await pending; }
+    finally { if(identical(pending,_pass)) _pass=null; }
+  }
+
+  Future<void> _sweep(bool manual) async {
+    var done=0,failed=0;
+    final failures=<String>[];
+    void fail(String label) {
+      failed++;
+      if(failures.length<2) failures.add(label);
+    }
+    try {
+      final lists=playlists.keys.toList();
+      final guides=['shared',...store.importedGuides.keys];
+      for(final id in lists) {
+        if(!manual && !_enabled) break;
+        if(!playlists.containsKey(id) || !_available(id)) continue;
+        if(!manual && (store.preference('sync.'+id)!=true || !_expired('feedTime.'+id))) continue;
+        final before=store.preference('feedTime.'+id);
+        final label=playlists[id]??'播放列表';
+        try {
+          await sync(id);
+          if(!playlists.containsKey(id)) continue;
+          if(store.preference('feedTime.'+id)!=before) {done++;} else {fail(label);}
+        } catch (_) {fail(label);}
+      }
+      for(final scope in guides) {
+        if(!manual && !_enabled) break;
+        if(scope!='shared' && store.guideFeed(scope)==null) continue;
+        if(!manual && (!guideEnabled(scope) || !_expired('guideTime.'+scope))) continue;
+        final before=store.preference('guideTime.'+scope);
+        final label=scope=='shared'?'默认节目单':(store.importedGuides[scope]??'节目单');
+        try {
+          if(scope=='shared') {await reloadDefault();} else {await syncGuide(scope);}
+          if(scope!='shared' && store.guideFeed(scope)==null) continue;
+          if(store.preference('guideTime.'+scope)!=before) {done++;} else {fail(label);}
+        } catch (_) {fail(label);}
+      }
+      if(manual || failed+done>0) {
+        syncReport='已更新 '+done.toString()+' 个网络来源'+
+            (failed==0?'':'，'+failed.toString()+' 个失败，保留原数据 · '+failures.join('、'));
+      }
+    } catch (_) {
+      syncReport='部分来源尚未检查，请稍后重试';
+    }
   }
 
   @override
@@ -112,14 +213,9 @@ class ChannelGuide implements Guide,ScopedGuide {
         !store.playlists.containsKey(builtin)) {
       await reload(channels: true);
     }
-    final key = current;
-    if (key.isEmpty || !auto || !canSync) return;
-    if (_expired('feedTime.' + key)) await sync(key);
-    if (key == current &&
-        auto &&
-        store.preference('guideCount.' + key) == null &&
-        _expired('guideTime.' + (store.selectedGuide(key) ?? 'shared'))) {
-      await reload(channels:false);
+    // A slow guide server must not hold the channel grid or player hostage.
+    if(current.isNotEmpty && canSync && auto && _enabled && _expired('feedTime.'+current)) {
+      await sync(current);
     }
   }
 
@@ -166,24 +262,24 @@ class ChannelGuide implements Guide,ScopedGuide {
   Future<void> syncGuide(String scope) async {
     final url = store.guideFeed(scope);
     if (url == null) return;
-    final revision = ++_revision;
+    final revision = _nextGuide(scope);
     try {
       final bytes = await web.bytes(url,headers:headers,maxBytes:48 * 1024 * 1024);
-      if (_revision != revision) return;
+      if (_guideVersions[scope] != revision) return;
       final result = await Isolate.run(() => _decode(bytes));
-      if (revision == _revision && store.guideFeed(scope) == url) {
+      if (revision == _guideVersions[scope] && store.guideFeed(scope) == url) {
         store.updateExternalGuide(scope,result.programmes,result.names,result.count);
         error = null;
       }
     } catch (_) {
-      if (revision == _revision) error = '节目源更新失败，原有节目已保留';
+      if (revision == _guideVersions[scope]) error = '节目源更新失败，原有节目已保留';
     }
   }
 
   Future<void> loadGuide(Uint8List bytes, {required String scope}) async {
-    final revision = ++_revision;
+    final revision = _nextGuide(scope);
     final result = await Isolate.run(() => _decode(bytes));
-    if (revision != _revision ||
+    if (revision != _guideVersions[scope] ||
         scope != 'shared' && !store.playlists.containsKey(scope))
       return;
     store.replaceGuide(scope, result.programmes, result.names, result.count);
@@ -203,10 +299,10 @@ class ChannelGuide implements Guide,ScopedGuide {
 
   Future<void> addGuide(Uri feed,String label) async {
     final scope = 'tv-' + PlaylistSource.identifier(feed.toString());
-    final revision = ++_revision;
+    final revision = _nextGuide(scope);
     final data = await web.bytes(feed,headers:headers,maxBytes:48 * 1024 * 1024);
     final result = await Isolate.run(() => _decode(data));
-    if (revision != _revision) return;
+    if (revision != _guideVersions[scope]) return;
     store.updateExternalGuide(scope,result.programmes,result.names,result.count,newLabel:label,feed:feed);
     error = null;
   }
@@ -222,10 +318,10 @@ class ChannelGuide implements Guide,ScopedGuide {
   }
 
   Future<void> _fetch() async {
-    final revision = _revision;
+    final revision = _guideVersions['shared'];
     try {
       final data = await web.bytes(xml, headers:headers,maxBytes: 16777216);
-      if (revision == _revision) await loadGuide(data, scope: 'shared');
+      if (revision == _guideVersions['shared']) await loadGuide(data, scope: 'shared');
     } catch (_) {
       error = '节目单更新失败，已保留原数据';
     }

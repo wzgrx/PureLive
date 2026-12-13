@@ -28,8 +28,8 @@
 27,https://github.com/wzgrx/PureLive/pull/27,合入,[Y01.20] 发布 5.4.9：播放控制、TV 平台选择和 iPad 修复,综合改动,0,0,0,0,2026-10-23T16:24:57Z,待对照
 28,https://github.com/wzgrx/PureLive/pull/28,合入,[D01.3] 斗鱼弹幕显示用户等级、粉丝牌、贵宾和禁言,弹幕表现,1,0,0,0,2026-10-24T02:51:34Z,斗鱼聊天等级、粉丝牌、贵宾及禁言单独解析，待消息实测
 29,https://github.com/wzgrx/PureLive/issues/29,closed,[问题] 抖音部分直播间链接依旧无法解析跳转,分享与搜索,2,0,0,0,2026-10-24T01:00:03Z,新增抖音页面解析与限定 CDN HTTPS，分享切换进房有画面，更多短链待验
-30,https://github.com/wzgrx/PureLive/issues/30,closed,[问题] 设置中二级菜单选择框超出边界,手机与平板导航,2,0,0,0,2026-10-24T01:00:14Z,待对照
-31,https://github.com/wzgrx/PureLive/pull/31,合入,[Y01.21] 发布 5.4.10：横屏、TV、链接、Windows KICK 与斗鱼聊天,综合改动,0,0,0,0,2026-10-24T01:13:33Z,待对照
+30,https://github.com/wzgrx/PureLive/issues/30,closed,[问题] 设置中二级菜单选择框超出边界,手机与平板导航,2,0,0,0,2026-10-24T01:00:14Z,television.dart _TvRow 焦点边框固定内描边，水波与背景圆角同步，二级列表焦点滚入可视区。Sony Android 9、720p 和 4K 待设备复核
+31,https://github.com/wzgrx/PureLive/pull/31,合入,[Y01.21] 发布 5.4.10：横屏、TV、链接、Windows KICK 与斗鱼聊天,综合改动,0,0,0,0,2026-10-24T01:13:33Z,对照 7a823612a，#30 见 _TvRow，#14 首页侧栏，#26 Kick，#28 斗鱼聊天，#29 抖音链接分别追踪，#15 登录来源仍需有效账号核验。未继承旧版运行结论
 32,https://github.com/wzgrx/PureLive/issues/32,closed,[需求] 多画面，能否增加针对竖屏的排列方式？直播间从上到下排列。,多画面,2,0,0,0,2026-10-24T06:02:55Z,支持竖排、上下双画面和竖屏全屏，竖屏桌面待实测
 33,https://github.com/wzgrx/PureLive/issues/33,closed,[问题] 新版在华为智慧屏全新安装，不论怎么设置，既没有图像也没有声音，但可以出现弹幕,电视解码,22,0,0,0,2026-10-31T05:40:22Z,硬解失败时可重建软解会话，华为电视待实测
 34,https://github.com/wzgrx/PureLive/pull/34,合入,[Y01.22] 发布 5.4.11：多画面竖排与播放失败诊断,综合改动,0,0,0,0,2026-10-24T06:18:12Z,待对照
@@ -101,7 +101,7 @@
 101,https://github.com/wzgrx/PureLive/issues/101,closed,[需求] 请考虑，在未登录的情况下，新增抖音直播间信息栏内容,直播平台,4,1,0,0,2026-10-31T05:08:30Z,待对照
 102,https://github.com/wzgrx/PureLive/issues/102,closed,[需求],多画面,2,0,0,0,2026-10-30T18:11:28Z,Wall 将当前选中格送达指定扩展屏，独立静音播放器，退出与断屏回收。各桌面系统及受限线路待验
 103,https://github.com/wzgrx/PureLive/issues/103,closed,[需求] TV端设置-平台显示与授权-首选直播平台能不能加上logo,TV 焦点与返回,1,0,0,0,2026-10-30T03:33:38Z,选择平台已接入彩色简称标识；正式平台图标待补
-104,https://github.com/wzgrx/PureLive/issues/104,closed,[需求] TV端，IPTV设置-自动同步选项框改一下样式,IPTV 与节目,1,0,0,0,2026-10-30T03:33:41Z,电视设置同步开关和独立间隔，手机同步开关；电视遥控器焦点与布局本批待验
+104,https://github.com/wzgrx/PureLive/issues/104,closed,[需求] TV端，IPTV设置-自动同步选项框改一下样式,IPTV 与节目,1,0,0,0,2026-10-30T03:33:41Z,main.dart IPTV 总开关、分播放列表及节目单开关和间隔，television.dart 整行唯一焦点、过滤重复确认。guide.dart 分来源更新，待遥控器、真实订阅及重启验证
 105,https://github.com/wzgrx/PureLive/issues/105,closed,[需求] 假如有机会，请考虑，进一步整合优化，多端app互联、遥控等功能,局域网互联,4,1,0,0,2026-10-31T05:05:00Z,局域网原生和浏览器遥控、聚焦搜索输入、换台和推送直播间已编码，应用和设备互通待验
 106,https://github.com/wzgrx/PureLive/issues/106,closed,[需求] 请求增加横屏多画面下，调整音量以及亮度,多画面,2,0,0,0,2026-10-30T18:11:32Z,多格视频左侧上下调整应用内亮度、右侧逐房间音量，已有滑块。触摸与手势竞争待验
 107,https://github.com/wzgrx/PureLive/pull/107,合入,[A07.33] 新增直播间播放信息面板,综合改动,1,0,0,0,2026-10-30T03:34:07Z,A07.33 已接入独立播放信息面板，读取 Media3 与 mpv 当前输出，竖屏底部、宽屏右侧，限制复制字段。前后台暂停、切线和大字号待验
@@ -130,7 +130,7 @@
 130,https://github.com/wzgrx/PureLive/issues/130,closed,[问题] 安卓手机端（v5.2.0 起，含最新 Windows 桌面端正常，回退 v5.1.0/旧版 4.2.0 也正常。,手机与平板导航,2,0,0,0,2026-10-31T19:17:09Z,侧栏和底部导航均由 Scaffold 分配实际高度，分区与浮动控件不伸入底栏，待小米设备复验
 131,https://github.com/wzgrx/PureLive/issues/131,closed,[问题] TV端，未更改模式的情况下，有概率自动变为手机端,TV 焦点与返回,4,0,0,0,2026-11-02T05:17:36Z,uiMode 本机化，与 tvMode 内容类型分离，窄视口保留电视导航；旧客户端和真机待核对
 132,https://github.com/wzgrx/PureLive/issues/132,closed,[问题] TV端，版本更新界面两个菜单默认没有焦点框，需要多点击一下,TV 焦点与返回,2,0,0,0,2026-10-31T19:17:15Z,检查更新和版本历史首行 autofocus，加载时不移除焦点节点。待 TV 实测
-133,https://github.com/wzgrx/PureLive/issues/133,closed,[需求] Win端，设置中6个菜单对齐方式与其他不同,桌面交互,2,0,0,0,2026-10-31T19:17:22Z,待对照
+133,https://github.com/wzgrx/PureLive/issues/133,closed,[需求] Win端，设置中6个菜单对齐方式与其他不同,桌面交互,2,0,0,0,2026-10-31T19:17:22Z,settings_workspace.dart 桌面右栏及子导航共用左对齐标题、字重、间距，诊断和 IPTV 统一 760 宽度上限。不同缩放和弹窗仍待检查
 134,https://github.com/wzgrx/PureLive/issues/134,closed,[问题] Win端，好像是解决了#47问题，但是因此导致开机窗口尺寸这个选项不生效了,桌面交互,2,0,0,0,2026-10-31T19:17:28Z,固定启动尺寸与最近窗口边界分开存储，最大化仅在记忆模式恢复。待多显示器验证
 135,https://github.com/wzgrx/PureLive/issues/135,closed,[平台] TV端5.4.27斗鱼某些房间打不开,直播平台,2,0,0,0,2026-11-02T05:17:44Z,待对照
 136,https://github.com/wzgrx/PureLive/issues/136,closed,[需求] Win端卸载时不自动关闭软件,桌面交互,1,0,0,0,2026-10-31T19:17:34Z,独立 Astra 安装器通过同一 exe 文件身份协调正常退出，录制走确认，转码、拒绝或超时则中止删除。前后台同时运行待验

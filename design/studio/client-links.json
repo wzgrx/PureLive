@@ -2475,5 +2475,37 @@
         "void edgeDown("
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Settings",
+      "search.iptv_sync_sources",
+      "detail.iptvSync",
+      "ui.tv.iptv",
+      "tv.shell.Iptv"
+    ],
+    "note": "统一宽屏设置标题。电视端开关只有整行焦点，更新完成前保留焦点。IPTV 支持分来源到期同步和手动全部更新，保留旧列表及局部失败提示。待集中验收。",
+    "links": [
+      [
+        "桌面设置面板",
+        "packages/presentation/lib/src/settings_workspace.dart",
+        "final paneTheme=wide?"
+      ],
+      [
+        "电视开关",
+        "packages/presentation/lib/src/television.dart",
+        "class _TvRowState extends"
+      ],
+      [
+        "订阅更新",
+        "apps/client/lib/guide.dart",
+        "Future<void> _sweep(bool manual)"
+      ],
+      [
+        "跨端 IPTV 设置",
+        "apps/client/lib/main.dart",
+        "Future<void> tv(BuildContext context, bool deviceTv)"
+      ]
+    ]
   }
 ]

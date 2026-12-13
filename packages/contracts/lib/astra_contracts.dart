@@ -643,6 +643,11 @@ final class Programme {
   );
 }
 
+abstract interface class GuideSubscriptions {
+  Future<void> syncSources({bool manual=false});
+  String? get syncReport;
+}
+
 abstract interface class ScopedGuide {
   List<String> namesFor(Room channel);
   Future<void> refreshFor(Room channel);

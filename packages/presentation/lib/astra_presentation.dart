@@ -512,6 +512,7 @@ class _ClientState extends State<PureClient> {
   }
 
   bool pushing = false;
+  bool _syncingSources=false;
   Future<void> open(Room room,{Iterable<Room>? origin}) async {
     if (pushing || !mounted) return;
     final source=List<Room>.unmodifiable(origin??const <Room>[]);
@@ -945,6 +946,23 @@ class _ClientState extends State<PureClient> {
         ),
       ],
       _SettingsArea.television:[
+        if(s.guide case final GuideSubscriptions subscriptions)
+          ListTile(leading:const Icon(Icons.sync),title:const Text('同步全部网络来源'),
+            subtitle:Text(subscriptions.syncReport??'播放列表和节目单，不包含本地文件'),
+            onTap:() async {
+              if(_syncingSources) return;
+              _syncingSources=true;
+              try {
+                notice(ctx,'正在同步播放列表和节目单');
+                await subscriptions.syncSources(manual:true);
+                if(ctx.mounted) notice(ctx,subscriptions.syncReport??'同步已结束');
+              } catch (_) {
+                if(ctx.mounted) notice(ctx,'部分来源同步失败，已保留原数据');
+              } finally {
+                _syncingSources=false;
+                if(mounted) setState((){});
+              }
+            }),
         ListTile(
           leading: const Icon(Icons.playlist_play),
           title: const Text('IPTV 播放列表'),

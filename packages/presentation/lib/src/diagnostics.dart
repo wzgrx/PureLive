@@ -9,7 +9,7 @@ Future<void> _diagnostics(BuildContext context,Services s,{bool config=false}) a
 
 Widget _systemPanel(BuildContext context,bool tv,String title,List<Widget> children) {
   final body=SingleChildScrollView(padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),
-    child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:tv?980:740),
+    child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:tv?980:760),
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:children))));
   if (tv) return _TvLayout(title,body);
   return Scaffold(appBar:AppBar(title:Text(title)),body:SafeArea(child:body));
@@ -17,7 +17,7 @@ Widget _systemPanel(BuildContext context,bool tv,String title,List<Widget> child
 
 Widget _systemLine(bool tv,String label,VoidCallback run,
     {String? value,bool first=false,IconData? icon,bool? toggle}) {
-  if (tv) return _TvRow(label,run,autofocus:first,icon:icon,
+  if (tv) return _TvRow(label,run,autofocus:first,icon:icon,toggled:toggle,
       value:toggle==null?value:(toggle?'开':'关'));
   if (toggle!=null) return SwitchListTile(title:Text(label),onChanged:(_)=>run(),
       subtitle:value==null?null:Text(value),value:toggle);

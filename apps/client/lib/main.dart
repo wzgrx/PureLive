@@ -264,7 +264,10 @@ Future<void> main(List<String> args) async {
           : catalog.identify(args.first);
     }
     runApp(PureClient(services,initial:initial,onPresented:(data) {
-      if (!data) desktop?.afterFrame();
+      if (!data) {
+        desktop?.afterFrame();
+        unawaited(host.guide.syncSources().catchError((Object _){ }));
+      }
       unawaited(DesktopShell.presentContent(data));
     }));
   } catch (e) {
@@ -385,6 +388,7 @@ class Host {
       }
       guide.invalidate(id);
       store.savePlaylist(id, name, channels, subscription: base);
+      store.setPreference('sync.'+id,false);
       refresh(() {});
     } catch (e) {
       if (ctx.mounted)
@@ -430,7 +434,11 @@ class Host {
                   ' 个节目';
         Future<void> run(Future<void> Function() job) async {
           if (loading) return;
-          refresh(() => loading = true);
+          refresh(() {
+            loading=true;
+            guide.error=null;
+            guide.syncReport=null;
+          });
           try {
             await job();
           } catch (_) {
@@ -440,6 +448,25 @@ class Host {
           }
         }
 
+        final toggles=<String,({String label,bool active,VoidCallback flip})>{
+          'all':(label:'允许自动同步',active:guide.master,flip:()=>guide.setMaster(!guide.master)),
+          if(guide.canSync) 'playlist.'+guide.current:(label:'自动同步当前播放列表',
+              active:guide.auto,flip:guide.toggleSync),
+          'shared':(label:'自动同步默认节目单',active:guide.guideEnabled('shared'),
+              flip:()=>guide.toggleGuide('shared')),
+          for(final entry in store.importedGuides.entries)
+            if(store.guideFeed(entry.key)!=null) 'source.'+entry.key:(
+              label:'自动同步节目单 · '+entry.value,active:guide.guideEnabled(entry.key),
+              flip:()=>guide.toggleGuide(entry.key)),
+        };
+        void flip(String key) {
+          if(!ctx.mounted || loading || !toggles.containsKey(key)) return;
+          try {
+            refresh(toggles[key]!.flip);
+          } catch (_) {
+            notice(ctx,'同步设置保存失败');
+          }
+        }
         final actions = <String, VoidCallback>{
           store.playlists.containsKey(ChannelGuide.builtin)
               ? '更新内置频道'
@@ -452,9 +479,7 @@ class Host {
           'IPTV 用户代理':() => _agent(ctx,refresh),
           if (guide.canSync && guide.current != ChannelGuide.builtin)
             '同步当前播放列表': () => run(() => guide.sync(guide.current)),
-          if (guide.canSync)
-            '自动同步  ' + (guide.auto ? '开' : '关'): () =>
-                refresh(guide.toggleSync),
+          '同步全部网络来源':()=>run(()=>guide.syncSources(manual:true)),
           '更新默认节目单': () => run(guide.reloadDefault),
           '添加节目源':() => run(() async {
             final raw = await ask(ctx,'添加节目源','XMLTV 的 HTTP 或 HTTPS 链接');
@@ -482,7 +507,10 @@ class Host {
           return TelevisionLists(
             items: store.playlists,
             actions: actions,
-            summary: !loading && guide.error != null ? guide.error! : summary,
+            toggles:{for(final pair in toggles.entries) pair.key:(
+              label:pair.value.label,active:pair.value.active,flip:()=>flip(pair.key))},
+            busy:loading,
+            summary: !loading ? (guide.error??guide.syncReport??summary) : summary,
             current: store.preference('playlist') as String?,
             onImport: (network) => addChannels(ctx, refresh, network),
             onSelect: (key) {
@@ -504,11 +532,14 @@ class Host {
             if (loading) const LinearProgressIndicator(),
             if (!loading && guide.error != null)
               ListTile(title: Text(guide.error!)),
+            if (!loading && guide.syncReport!=null)
+              ListTile(title:Text(guide.syncReport!)),
+            for(final pair in toggles.entries)
+              SwitchListTile(key:ValueKey(pair.key),title:Text(pair.value.label),
+                subtitle:pair.key=='all'?const Text('启动时检查已开启的网络来源，本地文件不参与'):null,
+                value:pair.value.active,onChanged:loading?null:(_)=>flip(pair.key)),
             for (final e in actions.entries)
-              if (e.key.startsWith('自动同步  '))
-                SwitchListTile(title:const Text('自动同步'),value:guide.auto,onChanged:loading ? null : (_) => e.value())
-              else
-                ListTile(title: Text(e.key), onTap: loading ? null : e.value),
+              ListTile(title: Text(e.key), onTap: loading ? null : e.value),
 
             for (final row in store.playlists.entries)
               ListTile(
@@ -546,7 +577,9 @@ class Host {
       },
     );
     await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>wide?panel:
-      Scaffold(appBar:AppBar(title:const Text('IPTV 直播源')),body:SafeArea(child:panel))));
+      Scaffold(appBar:AppBar(title:const Text('IPTV 直播源')),body:SafeArea(
+        child:Align(alignment:Alignment.topCenter,child:ConstrainedBox(
+          constraints:const BoxConstraints(maxWidth:760),child:panel))))));
   }
 
   Future<bool> confirm(BuildContext ctx, String title, String content) async =>

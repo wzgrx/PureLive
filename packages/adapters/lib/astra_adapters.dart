@@ -613,7 +613,7 @@ extension ProgrammeStore on RoomStore {
       _db.execute('DELETE FROM guide WHERE scope=?',[scope]);
       _db.execute('DELETE FROM guide_names WHERE scope=?',[scope]);
       _db.execute('DELETE FROM imported_guides WHERE scope=?',[scope]);
-      _db.execute('DELETE FROM preferences WHERE name IN (?,?)',['guideCount.' + scope,'guideTime.' + scope]);
+      _db.execute('DELETE FROM preferences WHERE name IN (?,?,?)',['guideCount.' + scope,'guideTime.' + scope,'guideSync.' + scope]);
       for (final key in playlists.keys) {
         if (preference('selectedGuide.' + key) == scope) setPreference('selectedGuide.' + key,null);
       }
