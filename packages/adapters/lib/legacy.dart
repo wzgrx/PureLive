@@ -623,6 +623,7 @@ extension Transfer on RoomStore {
       ]);
       applied = true;
     });
+    if(applied) selectionChanged?.call();
     return applied;
   }
 

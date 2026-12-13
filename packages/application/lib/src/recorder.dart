@@ -28,6 +28,7 @@ final class Recorder {
   final Catalog catalog;
   final Library library;
   final ArchivePort archive;
+  void Function(Room)? observed;
   final Map<String, LiveChat> chat;
   final _updates = StreamController<void>.broadcast();
   Stream<void> get changes => _updates.stream;
@@ -203,6 +204,7 @@ final class Recorder {
       if (n != t._ticket || _disposed || scheduled && !t.automatic) return;
       detach = line.lease?.acquire();
       if(current.id==t.room.id) t.room=current;
+      if(scheduled && current.status==Broadcast.live) observed?.call(current);
       final stream = library.preference('recordChat') == true
           ? chat[current.id.source]?.listen(current.chatRoom)
           : null;

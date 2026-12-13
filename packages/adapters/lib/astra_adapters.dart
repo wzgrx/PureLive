@@ -264,6 +264,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     );
   }
 
+  void Function()? selectionChanged;
   Set<String>? _followKeys;
   @override
   bool follows(RoomId id) => (_followKeys ??= _db
@@ -280,6 +281,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
         room.id.key,
       ]);
     }
+    selectionChanged?.call();
   }
 
   @override
@@ -296,6 +298,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
           count++;
         }
       });
+      if(count>0) selectionChanged?.call();
       return count;
     } finally {
       _followKeys=null;
@@ -375,6 +378,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
         );
       }
     });
+    selectionChanged?.call();
   }
 
   @override

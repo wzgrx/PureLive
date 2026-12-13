@@ -2282,5 +2282,32 @@
         "Future<LiveWindow?> readWindow()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.liveAlertEnabled",
+      "setting.liveAlertBackground",
+      "setting.liveAlertRoomKeys",
+      "setting.liveAlertTagIds",
+      "route.Favorites"
+    ],
+    "note": "Android 设备按用户所选的关注、标签或房间检查开播。第一次观察静默。系统后台周期不精确，权限拒绝、重启、点击与厂商省电策略待验。",
+    "links": [
+      [
+        "设置入口",
+        "packages/presentation/lib/src/live_alerts.dart",
+        "class _AlertsPageState "
+      ],
+      [
+        "范围",
+        "packages/application/lib/src/live_alerts.dart",
+        "List<Room> alertSelection("
+      ],
+      [
+        "任务入口",
+        "apps/client/lib/live_alerts.dart",
+        "Future<void> astraLiveAlerts("
+      ]
+    ]
   }
 ]

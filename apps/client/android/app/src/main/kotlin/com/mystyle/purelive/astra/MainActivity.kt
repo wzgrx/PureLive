@@ -156,6 +156,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        LiveNotices.visible=true
         if (Build.VERSION.SDK_INT >= 26 && !isInPictureInPictureMode) appeared = false
     }
 
@@ -165,7 +166,29 @@ class MainActivity : FlutterActivity() {
             floating?.invokeMethod("dismiss", null)
         }
         controls?.restore()
+        LiveNotices.visible=false
         super.onStop()
+    }
+
+    private var alerts: MethodChannel? = null
+    private var alertReady=false
+    private var permissionReply: MethodChannel.Result? = null
+
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray) {
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if (requestCode == 6389) {
+            permissionReply?.success(LiveNotices.allowed(this))
+            permissionReply=null
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        permissionReply?.success(false)
+        permissionReply=null
+        alertReady=false
+        alerts?.setMethodCallHandler(null)
+        alerts=null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private var intake: MethodChannel? = null
@@ -178,6 +201,7 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (alertReady) LiveNotices.consume(this,intent)?.let { alerts?.invokeMethod("open",it) }
         if (ready) sharedText(intent)?.let {
             intent.removeExtra(Intent.EXTRA_TEXT)
             intake?.invokeMethod("share",it)
@@ -220,6 +244,38 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        alerts=MethodChannel(engine.dartExecutor.binaryMessenger,"astra/alerts").also { channel ->
+            channel.setMethodCallHandler { call,result ->
+                try {
+                    when (call.method) {
+                        "ready" -> {
+                            alertReady=true
+                            result.success(LiveNotices.consume(this,intent))
+                        }
+                        "permission" -> result.success(LiveNotices.allowed(this))
+                        "request" -> {
+                            if (Build.VERSION.SDK_INT>=33 && checkSelfPermission(
+                                android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
+                                if (permissionReply!=null) result.success(false)
+                                else {
+                                    permissionReply=result
+                                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),6389)
+                                }
+                            } else result.success(LiveNotices.allowed(this))
+                        }
+                        "configure" -> result.success(LiveNotices.configure(this,call.arguments as Map<*,*>))
+                        "observe" -> {
+                            LiveNotices.observe(this,call.arguments as Map<*,*>)
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (_: Exception) {
+                    if (permissionReply===result) permissionReply=null
+                    result.error("alerts","Notification request failed",null)
+                }
+            }
+        }
         vault = DeviceVault(engine.dartExecutor.binaryMessenger)
         visitors = VisitorPages(this, engine.dartExecutor.binaryMessenger)
         engine.platformViewsController.registry.registerViewFactory(

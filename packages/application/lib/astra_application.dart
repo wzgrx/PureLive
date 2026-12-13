@@ -6,6 +6,7 @@ export 'src/lanes.dart';
 export 'src/mixer.dart';
 export 'src/follows.dart';
 export 'src/follow_work.dart';
+export 'src/live_alerts.dart';
 export 'src/follow_import.dart';
 export 'src/recorder.dart';
 export 'src/conversation.dart';

@@ -50,6 +50,7 @@ part 'update_host.dart';
 part 'appearance_host.dart';
 part 'background_store.dart';
 part 'local_inbox.dart';
+part 'live_alerts.dart';
 part 'cloud.dart';
 part 'account_pages.dart';
 part 'official_login.dart';
@@ -138,7 +139,10 @@ Future<void> main(List<String> args) async {
                 })
           : null,
     );
-    final recorder = Recorder(catalog, store, archive, chats)..restore();
+    final alerts=Platform.isAndroid ? _AndroidAlerts(store) : null;
+    final recorder = Recorder(catalog, store, archive, chats);
+    recorder.observed=(r)=>alerts?.observed(r,quiet:false);
+    recorder.restore();
     final shares = StreamController<String>();
     if (Platform.isAndroid) {
       const incoming = MethodChannel('astra/intake');
@@ -250,6 +254,7 @@ Future<void> main(List<String> args) async {
       transferItem:(context,index)=>host.transfer(context,command:index),
       wallpapers: _BackgroundStore(host),
       receiveText:_phoneInput,
+      alerts:alerts,
     );
     Room? initial;
     if (args.isNotEmpty) {

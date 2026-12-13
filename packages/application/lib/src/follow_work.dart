@@ -83,7 +83,7 @@ final class FollowWork {
   final Library store;
   final FollowRefresh refresh;
   final void Function() change;
-  final void Function(Room) Function() observed;
+  final void Function(Room) Function(bool quiet) observed;
   final void Function(String) message;
   static const _dataKey='follow.refresh.jobs.v1';
   final views=<String,FollowScope>{};
@@ -220,7 +220,7 @@ final class FollowWork {
         pending.clear();
         String status='刷新失败';
         try {
-          final result=await refresh.run(only:filter,changed:change,observed:observed());
+          final result=await refresh.run(only:filter,changed:change,observed:observed(interactive));
           status=result.pending==0?'已更新 '+result.updated.toString()+' 个房间':
               '更新 '+result.updated.toString()+' 个，保留 '+result.pending.toString()+' 个原状态';
         } catch (_) {

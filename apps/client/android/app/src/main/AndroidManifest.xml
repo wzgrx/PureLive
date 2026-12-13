@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -12,6 +15,8 @@
         android:label="PureLive Astra"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <service android:name=".LiveNoticeJob"
+            android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <provider
             android:name=".ReleaseProvider"
             android:authorities="${applicationId}.updates"

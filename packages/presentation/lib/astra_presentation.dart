@@ -31,6 +31,7 @@ part 'src/archives.dart';
 part 'src/room_details.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
+part 'src/live_alerts.dart';
 part 'src/backdrops.dart';
 part 'src/tv_stations.dart';
 part 'src/tv_shelf.dart';
@@ -58,6 +59,7 @@ class Services {
     required this.extractLinks,
     required this.readFollowFile,
     this.desktop,
+    this.alerts,
     this.screen,
     required this.saveFrame,
     required this.activeFont,
@@ -101,6 +103,7 @@ class Services {
   final Future<String?> Function() readFollowFile;
   final ReleaseChannel releases;
   final DesktopHost? desktop;
+  final LiveAlerts? alerts;
   final ScreenControls? screen;
   final Future<bool> Function(Uint8List) saveFrame;
   final String? Function(bool overlay) activeFont;
@@ -418,7 +421,27 @@ class _ClientState extends State<PureClient> {
     });
   }
 
+  StreamSubscription<String>? _openAlert;
+  Future<void> _configureAlerts() async {
+    try { await s.alerts?.sync(); } catch (_) { /* The setting page reports delivery status. */ }
+  }
+  void _notification(String key) {
+    if(!mounted || store.preference('liveAlertEnabled')!=true) return;
+    final room=alertSelection(store).where((r)=>r.id.key==key).firstOrNull;
+    if(room==null) return;
+    final screen=playback.currentState;
+    if (screen!=null && screen.interruptible) {
+      unawaited(screen.switchTo(room));
+    } else if(!pushing && navigator.currentState?.canPop()==false) {
+      unawaited(open(room));
+    } else {
+      final ctx=navigator.currentState?.overlay?.context;
+      if(ctx!=null) notice(ctx,room.name+' 已开播，可从关注页打开');
+    }
+  }
+
   void _foreground() {
+    unawaited(_configureAlerts());
     _scheduleUpdate();
     unawaited(_refreshAccent());
     s.agenda.foreground(true);
@@ -427,6 +450,7 @@ class _ClientState extends State<PureClient> {
   }
 
   void _suspend() {
+    if(store.preference('liveAlertEnabled')==true) unawaited(_configureAlerts());
     _return?.cancel();
     _updateTimer?.cancel();
     _updateTimer=null;
@@ -465,6 +489,7 @@ class _ClientState extends State<PureClient> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.onPresented?.call(false);
+      _openAlert=s.alerts?.opened.listen(_notification);
       shared = s.incoming.listen((text) => checkInput(incoming: text));
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         if (widget.initial == null) {
@@ -686,9 +711,12 @@ class _ClientState extends State<PureClient> {
   }
   late final work=FollowWork(store,FollowRefresh(s.catalog,store),
       change:_followsChanged,
-      observed:(){
+      observed:(quiet){
         final revision=s.agenda.revision;
-        return (room)=>s.agenda.observed(room,revision);
+        return (room) {
+          s.agenda.observed(room,revision);
+          s.alerts?.observed(room,quiet:quiet);
+        };
       },
       message:_backupNotice);
   @override
@@ -700,6 +728,7 @@ class _ClientState extends State<PureClient> {
     lifecycle.dispose();
     _return?.cancel();
     shared?.cancel();
+    unawaited(_openAlert?.cancel());
     work.dispose();
     s.desktop?.confirm=null;
     s.desktop?.records=null;
@@ -848,6 +877,11 @@ class _ClientState extends State<PureClient> {
         ),
       ],
       _SettingsArea.capture:[
+        if(s.alerts!=null)
+          ListTile(leading:const Icon(Icons.notifications_active_outlined),
+            title:const Text('开播提醒'),subtitle:const Text('选择房间、标签和后台检查方式'),
+            onTap:()=>Navigator.of(ctx,rootNavigator:true).push(MaterialPageRoute<void>(
+              builder:(_)=>_AlertsPage(s)))) ,
         ListTile(leading:const Icon(Icons.fiber_manual_record_outlined),title:const Text('录制设置'),
           subtitle:const Text('录制弹幕、保存礼物、文件上限与 MP4 转封装'),
           onTap:()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>Scaffold(
