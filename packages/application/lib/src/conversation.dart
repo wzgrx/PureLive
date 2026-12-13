@@ -9,7 +9,7 @@ enum ChatStatus { idle, starting, active, reconnecting, unavailable }
 
 /// Owns a room's chat independently of its rotating media URLs.
 class ChatSession {
-  ChatSession(this.refresh, this.show, {this.capacity = 300, this.flyGifts, this.filter, this.showEvent,Library? preferences}) : policy = ChatPolicy(preferences) {
+  ChatSession(this.refresh, this.show, {this.capacity = 300, this.flyGifts, this.filter, this.showEvent,this.retract,Library? preferences}) : policy = ChatPolicy(preferences) {
     policy.reload();
     if (capacity < 1) throw ArgumentError.value(capacity);
   }
@@ -115,6 +115,7 @@ class ChatSession {
   }
   final ChatFilter? filter;
   final void Function(ChatEvent)? showEvent;
+  final void Function(String)? retract;
   void _fly(ChatEvent event) {
     final rich = showEvent;
     if (rich == null) { show(event.text); } else { rich(event); }
@@ -216,6 +217,7 @@ class ChatSession {
                   return;
                 case ChatKind.deletion:
                   if (e.id.isEmpty) return;
+                  retract?.call(e.id);
                   highlights.remove(e.id);
                   readHighlights.remove(e.id);
                   messages.removeWhere(

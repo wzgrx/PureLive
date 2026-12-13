@@ -208,7 +208,7 @@
 208,https://github.com/wzgrx/PureLive/issues/208,closed,[需求] chzzk平台 直播回放,回放与视频,3,0,0,0,2026-12-02T19:16:50Z,已支持 CHZZK 公开回放及静态 MP4，样本返回 1080P 媒体，客户端待验
 209,https://github.com/wzgrx/PureLive/issues/209,closed,[问题] 安卓部分手机首次打开应用后首次进入直播间会闪现消失回到上一级,播放与小窗,1,1,0,0,2026-11-06T18:23:04Z,待对照
 210,https://github.com/wzgrx/PureLive/issues/210,closed,[问题]斗鱼平台弹幕丢失,弹幕协议,3,0,0,0,2026-11-23T02:51:14Z,待对照
-211,https://github.com/wzgrx/PureLive/issues/211,closed,[问题] 更新显示增加了竖屏左下角滚动弹幕实际并未实现没要找到相关设置页面,手机与平板导航,0,0,0,0,2026-11-06T02:14:43Z,待对照
+211,https://github.com/wzgrx/PureLive/issues/211,closed,[问题] 更新显示增加了竖屏左下角滚动弹幕实际并未实现没要找到相关设置页面,手机与平板导航,0,0,0,0,2026-11-06T02:14:43Z,播放器弹幕设置提供竖屏全屏左下角堆叠和滚动切换，见 room.dart，待实测
 212,https://github.com/wzgrx/PureLive/issues/212,closed,快手清晰度只有超清,编码与线路,0,0,0,0,2026-11-06T14:23:56Z,Kuaishou.qualities 保留独立编码、同名不同档位，平台实际开放的最高档待验
 213,https://github.com/wzgrx/PureLive/issues/213,closed,绿屏,播放与小窗,2,0,0,0,2026-11-08T10:49:08Z,待对照
 214,https://github.com/wzgrx/PureLive/issues/214,closed,[需求] 多屏连动能否增加默认设置？点击直接使用默认设置，再次点击关闭多屏连动，右键修改设置。,多画面,1,0,0,0,2026-11-08T05:11:07Z,待对照
@@ -303,8 +303,8 @@
 303,https://github.com/wzgrx/PureLive/pull/303,合入,[V02.96] 完善302并冻结八项贡献的5.8.0交付,综合改动,0,0,0,0,2026-12-02T11:25:01Z,待对照
 304,https://github.com/wzgrx/PureLive/issues/304,closed,[问题] 快速切几个站点热门区，最后一个热门区的图片要等很久才加载出来,热门与分区,2,0,0,0,2026-12-02T19:20:00Z,CoverPool 取消旧站列表无订阅的封面任务，保留共享下载。快速切站和网络延迟待测
 305,https://github.com/wzgrx/PureLive/pull/305,合入,[A09.15/A09.16] 修复热门图片积压、弹幕阻塞和卡片名称布局,综合改动,0,0,0,0,2026-12-02T19:52:03Z,待对照
-306,https://github.com/wzgrx/PureLive/issues/306,closed,[问题] 抖音热门海量弹幕直播间飞行弹幕卡顿,弹幕表现,2,0,0,0,2026-12-02T19:20:04Z,待对照
-307,https://github.com/wzgrx/PureLive/issues/307,closed,[问题] 虎牙飞行弹幕卡顿,弹幕表现,2,0,0,0,2026-12-02T19:20:09Z,待对照
+306,https://github.com/wzgrx/PureLive/issues/306,closed,[问题] 抖音热门海量弹幕直播间飞行弹幕卡顿,弹幕表现,2,0,0,0,2026-12-02T19:20:04Z,高频消息限批、按索引占轨、限制图片内存、控制与画面隔离，仍需抖音大房间帧耗时
+307,https://github.com/wzgrx/PureLive/issues/307,closed,[问题] 虎牙飞行弹幕卡顿,弹幕表现,2,0,0,0,2026-12-02T19:20:09Z,虎牙飞行弹幕按画面时钟移动，限制同屏数量和队列；待高流量实测
 308,https://github.com/wzgrx/PureLive/pull/308,合入,[Y01.52] 同步 5.8.0 构建 5152 更新源、README 和交付记录,版本发布与文档,0,0,0,0,2026-12-02T19:52:08Z,历史资料
 309,https://github.com/wzgrx/PureLive/issues/309,closed,[需求],关注与资料,5,2,0,0,2026-12-11T02:52:58Z,接入本机观看次数和最近时间，清空历史会同步清理，更多筛选待做
 310,https://github.com/wzgrx/PureLive/issues/310,closed,[问题] 能移除这些域名吗,架构和外部能力,2,0,0,0,2026-12-09T19:16:58Z,待对照
@@ -312,7 +312,7 @@
 312,https://github.com/wzgrx/PureLive/issues/312,closed,[需求] 关于新增“热门分类视频页”、“热门直播平台”的多项建议,热门与分区,1,0,0,0,2026-12-09T19:16:46Z,待对照
 313,https://github.com/wzgrx/PureLive/issues/313,closed,[问题] 多画面-沉浸模式底部控制栏不会消失一直存在，影响观看。,多画面,2,0,0,0,2026-12-09T19:16:40Z,Linux 双路直播已核对全屏操作栏自动收起与返回
 314,https://github.com/wzgrx/PureLive/issues/314,closed,用户体验评价,维护记录,0,0,0,0,2026-12-04T15:51:44Z,历史资料
-315,https://github.com/wzgrx/PureLive/issues/315,closed,[问题] 在直播房间页，非全屏状态，窗口非聚焦飞行弹幕窗口时，飞行弹幕有时会卡顿; 桌面小窗口非聚焦时有时飞行弹幕也会卡顿,弹幕表现,2,0,0,0,2026-12-09T19:16:33Z,待对照
+315,https://github.com/wzgrx/PureLive/issues/315,closed,[问题] 在直播房间页，非全屏状态，窗口非聚焦飞行弹幕窗口时，飞行弹幕有时会卡顿; 桌面小窗口非聚焦时有时飞行弹幕也会卡顿,弹幕表现,2,0,0,0,2026-12-09T19:16:33Z,区分可见失焦和隐藏，保留窗口时钟并在恢复时重置间隔；桌面和小窗待验
 316,https://github.com/wzgrx/PureLive/issues/316,closed,[需求] 直播间播放器可以像B站一样双指发大和缩小视频画面,播放与小窗,2,0,0,0,2026-12-09T19:16:27Z,待对照
 317,https://github.com/wzgrx/PureLive/issues/317,closed,[需求] 播放器添加截图功能,播放与小窗,2,0,0,0,2026-12-09T19:16:21Z,待对照
 318,https://github.com/wzgrx/PureLive/issues/318,closed,[问题] 热门区域等网格列表滚动有点卡顿,热门与分区,6,0,0,0,2026-12-09T19:16:14Z,关注标签与备注改为两次批量查询，缓存关注 ID、按尺寸解码及取消离屏封面。真机帧率待测
@@ -327,7 +327,7 @@
 327,https://github.com/wzgrx/PureLive/issues/327,closed,[问题] [Bug] Windows：5.8.0 启动失败（room_notes 表已存在）；显示 GPU≠渲染 GPU 时黑屏/崩溃（5.7.3 同现）,桌面启动与恢复,3,0,0,0,2026-12-09T19:15:25Z,新库与旧库隔离，尚待完整旧库验证
 328,https://github.com/wzgrx/PureLive/issues/328,closed,[问题] macOS 窗口不能拖动,Apple 宿主,3,0,0,0,2026-12-06T01:46:58Z,待对照
 329,https://github.com/wzgrx/PureLive/issues/329,closed,[需求] 汇总建议：关于多项功能的“排序”、“优先级”功能优化方案,关注与资料,6,3,0,0,2026-12-11T09:01:36Z,待对照
-330,https://github.com/wzgrx/PureLive/pull/330,合入,perf(danmaku): 优化弹幕覆盖层、聊天列表与播放器图层,弹幕表现,1,0,0,0,2026-12-09T19:14:02Z,画面分层、限批、过滤、表情任务合并与后台时钟暂停已接入；仍需检查轨道调度和高频消息表现
+330,https://github.com/wzgrx/PureLive/pull/330,合入,perf(danmaku): 优化弹幕覆盖层、聊天列表与播放器图层,弹幕表现,1,0,0,0,2026-12-09T19:14:02Z,弹幕批次、尾部索引、固定区域、任务合并与未聚焦刷新接入；待检查大房间性能及翻阅交互
 331,https://github.com/wzgrx/PureLive/pull/331,合入,fix(chat): 非斗鱼平台也显示用户等级,弹幕表现,1,0,0,0,2026-12-09T19:13:59Z,用户等级和粉丝牌等级分开显示，各站字段覆盖与显示待验
 332,https://github.com/wzgrx/PureLive/issues/332,closed,[需求] 汇总建议：在各端软件，同步优化“弹幕样式”功能,弹幕表现,7,1,0,0,2026-12-11T02:03:34Z,独立显示全屏列表和上下固定、滚动方向，可组合开关，布局和阅读体验待验
 333,https://github.com/wzgrx/PureLive/issues/333,closed,[需求],关注与资料,1,0,0,0,2026-12-09T19:15:06Z,待对照

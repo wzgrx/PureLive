@@ -10,6 +10,7 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
 part 'src/flight.dart';
+part 'src/pip_appearance.dart';
 part 'src/chat_pictures.dart';
 part 'src/receivers.dart';
 part 'src/remote.dart';
@@ -533,7 +534,12 @@ class _ClientState extends State<PureClient> {
             Icons.pause_circle_outline,
             defaultValue: true,
           ),
-          flag('pipChat', '小窗中显示弹幕', Icons.chat_bubble_outline),
+          flag('pipChat', '小窗中显示弹幕', Icons.chat_bubble_outline,defaultValue:true),
+          ListTile(leading:const Icon(Icons.tune),title:const Text('小窗弹幕样式和密度'),
+            trailing:const Icon(Icons.chevron_right),onTap:() async {
+              await _openPipAppearance(ctx,store);
+              if (mounted) setState(() {});
+            }),
         ],
         flag('useDark', '深色模式', Icons.dark_mode_outlined, defaultValue: true),
         flag('tvMode', '电视模式', Icons.tv, defaultValue: s.television),

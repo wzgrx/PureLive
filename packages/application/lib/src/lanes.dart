@@ -79,7 +79,35 @@ final class Lanes<T> {
     }
   }
 
+  Flight<T>? _pressed;
+  Duration? _pressedAt;
+  // Freeze the selected item and its followers. Older messages can leave
+  // normally. No new arrival can overtake a stationary item in this lane.
+  bool _held(Flight<T> item) => item.lane == _pressed?.lane && item.start >= _pressed!.start;
+  Duration clockOf(Flight<T> item) => _held(item) ? _pressedAt! : _now;
+
+  void press(Flight<T> item) {
+    if (_pressed != null || !_visible.contains(item)) return;
+    _pressed = item;
+    _pressedAt = _now;
+  }
+
+  void release() {
+    if (_pressed == null) return;
+    final shift = _now - _pressedAt!;
+    for (int i = 0; i < _visible.length; i++) {
+      final item = _visible[i];
+      if (!_held(item)) continue;
+      final next = Flight<T>(item.value,item.width,item.lane,item.speed,item.start + shift);
+      _visible[i] = next;
+      if (identical(_tail[item.lane],item)) _tail[item.lane] = next;
+    }
+    _pressed = null;
+    _pressedAt = null;
+  }
+
   void advance(Duration time, double width, int count, {int maximum = 120}) {
+    if (_pressed != null && (width != _width || _pressed!.lane >= count)) release();
     if (time > _now) _now = time;
     if (width != _width) {
       for (final item in _visible) { onRetired?.call(item.value); }
@@ -103,12 +131,13 @@ final class Lanes<T> {
     });
     if (count <= 0 || width <= 0 || !width.isFinite) return;
     _visible.removeWhere((p) {
-      if (p.x(width, _now) + p.width > 0) return false;
+      if (p.x(width, clockOf(p)) + p.width > 0) return false;
       if (identical(_tail[p.lane], p)) _tail.remove(p.lane);
       onRetired?.call(p.value);
       return true;
     });
     for (var i = 0; i < count && _waiting.isNotEmpty && _visible.length < maximum; i++) {
+      if (i == _pressed?.lane) continue;
       final previous = _tail[i];
       final end = previous == null
           ? 0.0
@@ -125,7 +154,31 @@ final class Lanes<T> {
     }
   }
 
+  void removeWhere(bool Function(T) match) {
+    if (_pressed != null && match(_pressed!.value)) release();
+    _waiting.removeWhere((item) {
+      if (!match(item.value)) return false;
+      onRetired?.call(item.value);
+      return true;
+    });
+    final changed = <int>{};
+    _visible.removeWhere((item) {
+      if (!match(item.value)) return false;
+      if (identical(_tail[item.lane],item)) changed.add(item.lane);
+      onRetired?.call(item.value);
+      return true;
+    });
+    if (changed.isEmpty) return;
+    for (final i in changed) { _tail.remove(i); }
+    for (final item in _visible.reversed) {
+      if (changed.remove(item.lane)) _tail[item.lane] = item;
+      if (changed.isEmpty) break;
+    }
+  }
+
   void clear() {
+    _pressed = null;
+    _pressedAt = null;
     for (final value in retained) { onRetired?.call(value); }
     _visible.clear();
     _waiting.clear();

@@ -7,7 +7,19 @@ import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
-class MpvDecoder implements Decoder, Timeline, MediaCompletion {
+class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry {
+  @override
+  void Function() watchSize(void Function(int width,int height) changed) {
+    final value = controller.rect;
+    void update() {
+      if (_closed) return;
+      final r = controller.rect.value;
+      if (r != null && r.width > 1 && r.height > 1) changed(r.width.round(),r.height.round());
+    }
+    value.addListener(update);
+    update();
+    return () => value.removeListener(update);
+  }
   @override
   Stream<void> get completed => player.stream.completed.where((v) => v).map<void>((_) {});
   @override

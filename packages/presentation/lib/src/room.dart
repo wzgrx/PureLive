@@ -9,6 +9,28 @@ class _RoomScreen extends StatefulWidget {
 }
 
 class _Playing extends State<_RoomScreen> {
+  Decoder? _observedPlayer;
+  void Function()? _detachSize;
+  int _videoW = 0, _videoH = 0;
+  void _watchGeometry(Decoder? current) {
+    if (identical(current,_observedPlayer)) return;
+    _detachSize?.call();
+    _detachSize = null;
+    _observedPlayer = current;
+    if (current is VideoGeometry) {
+      _detachSize = current.watchSize((w,h) {
+        if (!mounted || session.active != current || w <= 1 || h <= 1 ||
+            (_videoW == w && _videoH == h)) return;
+        setState(() { _videoW=w; _videoH=h; });
+      });
+    }
+  }
+  bool get _upright => _videoH > _videoW && widget.s.library.preference('enablePortraitStreamAdaptation') != false;
+  static const _portraitModes = {'followGlobal':'跟随全局','upperQuarter':'顶部四分之一',
+    'reduced':'缩小字号','hidden':'隐藏弹幕'};
+  late String _portraitChat = widget.s.library.preference('portraitDanmakuMode') as String? ?? 'followGlobal';
+  late bool _stacked = widget.s.library.preference('portraitFullscreenDanmakuLayout') == 'stacked';
+
   final input = StreamController<_ChatPaint>.broadcast();
   late final _local = LocalInteraction(widget.s.library);
   final _effects = GlobalKey<_GiftEffectsState>();
@@ -41,12 +63,41 @@ class _Playing extends State<_RoomScreen> {
   }
   var _flight = GlobalKey<_FlightCanvasState>();
   late bool _pauseFlights = widget.s.library.preference('danmakuPausedBehavior') != 'continue';
+  late bool _tapFlights = widget.s.library.preference('enableDanmakuTapInteraction') != false;
+  late bool _holdFlights = widget.s.library.preference('holdDanmakuOnPress') != false;
+  final _contacts = <int>{};
+  ChatEvent? _pressedEvent;
+  Offset? _pressFrom;
+  void _dropPress() {
+    _flight.currentState?.release();
+    _pressFrom = null;
+    _pressedEvent = null;
+  }
+  void _touchDown(PointerDownEvent event) {
+    _contacts.add(event.pointer);
+    _dropPress();
+    if (!chat || locked || _contacts.length != 1) return;
+    _pressFrom = event.localPosition;
+    _pressedEvent = _flight.currentState?.touch(event.localPosition,_holdFlights,controls);
+  }
+  void _touchEnd(PointerEvent event) {
+    _contacts.remove(event.pointer);
+    _flight.currentState?.release();
+    _pressFrom = null;
+    if (event is PointerCancelEvent) _pressedEvent = null;
+  }
+  bool _handleMessage(bool enabled) {
+    final entry = _pressedEvent;
+    _dropPress();
+    if (!enabled || locked || !chat || entry == null || entry.kind == ChatKind.local) return false;
+    unawaited(_moderate(entry));
+    return true;
+  }
   late bool _pressFlights = widget.s.library.preference('enableDanmakuLongPressInteraction') != false;
   late double _area = (widget.s.library.preference('danmakuArea') as num? ?? 1).toDouble().clamp(0,1);
   late double _opacity = (widget.s.library.preference('danmakuOpacity') as num? ?? 1).toDouble().clamp(0,1);
   late bool _reverse = widget.s.library.preference('danmakuReverse') == true;
   late bool _plainChat = widget.s.library.preference('noEmojiMode') == true;
-  late bool _plainPip = widget.s.library.preference('pipDanmaNoEmojiMode') == true;
   late bool _stroke = widget.s.library.preference('enableDanmakuStroke') != false;
 
   void _applyFlights(String key,Object value) {
@@ -494,7 +545,7 @@ class _Playing extends State<_RoomScreen> {
               ).hasMatch(room.link?.path ?? '')));
   final timeline = GlobalKey<_TimelineControlsState>();
   bool full = false, locked = false, controls = true, leaving = false;
-  late bool chat = widget.s.library.preference('localOverlay') != false;
+  late bool chat = widget.s.library.preference('localOverlay') != false && widget.s.library.preference('hideDanmaku') != true;
   late bool showNames = widget.s.library.preference('showChatNames') != false;
   late bool showGifts = widget.s.library.preference('showChatGifts') != false;
   late bool flyGifts = widget.s.library.preference('danmakuShowGifts') == true;
@@ -525,22 +576,22 @@ class _Playing extends State<_RoomScreen> {
     if (mounted) _armHide();
   }
 
-  Widget _compactChat() => IgnorePointer(child:RepaintBoundary(
+  Widget _compactChat({bool stacked = false}) => IgnorePointer(child:RepaintBoundary(
     child:LayoutBuilder(builder:(context,box) {
       final textSize = _listSize > 0 ? _listSize.toDouble() : box.maxWidth < 600 ? 13.0 : 16.0;
       final gap = switch (_listSpacing) {'compact' => 2.0,'loose' => 8.0,_ => 4.0};
       final rowHeight = MediaQuery.textScalerOf(context).scale(textSize) * 1.45 + gap + (_listCards ? 8 : 2);
       final top = box.maxHeight >= 260 ? 60.0 : 12.0;
-      final bottom = controls ? (seekable ? 92.0 : 64.0) : 14.0;
+      final bottom = controls ? (seekable ? 104.0 : 68.0) : 14.0;
       final count = ((box.maxHeight - top - bottom)/rowHeight).floor().clamp(0,_listRows);
       if (count == 0) return const SizedBox.shrink();
       return Padding(padding:EdgeInsets.fromLTRB(8,top,12,bottom),
-        child:Align(alignment:Alignment.bottomRight,
-          child:SizedBox(width:math.min(340.0,box.maxWidth*.55),
+        child:Align(alignment:stacked ? Alignment.bottomLeft : Alignment.bottomRight,
+          child:SizedBox(width:math.min(340.0,box.maxWidth*(stacked ? .79 : .55)),
             child:ValueListenableBuilder<int>(valueListenable:revision,builder:(ctx,_,_) {
               final rows = conversation.messages.toList().reversed.where(_visibleMessage).take(count).toList().reversed;
-              return Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.end,children:[
-                for (final entry in rows) SizedBox(height:rowHeight,child:Align(alignment:Alignment.centerRight,
+              return Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:stacked ? CrossAxisAlignment.start : CrossAxisAlignment.end,children:[
+                for (final entry in rows) SizedBox(key:ObjectKey(entry),height:rowHeight,child:Align(alignment:stacked ? Alignment.centerLeft : Alignment.centerRight,
                   child:DecoratedBox(decoration:BoxDecoration(
                     color:Colors.black.withValues(alpha:_listCards ? .58 : .36),borderRadius:BorderRadius.circular(7)),
                     child:Padding(padding:EdgeInsets.symmetric(horizontal:7,vertical:_listCards ? 3 : 0),
@@ -607,6 +658,7 @@ class _Playing extends State<_RoomScreen> {
   @override
   void dispose() {
     _rotation?.cancel();
+    _watchGeometry(null);
     _unbindEpisodes();
     _sleepLifecycle?.dispose();
     _visibility?.dispose();
@@ -728,6 +780,8 @@ class _Playing extends State<_RoomScreen> {
   Future<void> switchTo(Room next,{bool automatic = false,bool interrupting = false}) async {
     if (!mounted || next.id == room.id && next.timeshift?.start == room.timeshift?.start) return;
     _unbindEpisodes();
+    _watchGeometry(null);
+    _videoW = _videoH = 0;
     remoteGeneration++;
     if (!interrupting || next.id == _interruptedFrom?.id) _interruptedFrom = null;
     if (!automatic) _advance.reset();
@@ -736,6 +790,8 @@ class _Playing extends State<_RoomScreen> {
     _restored = null;
     _local.endCombo();
     _effects.currentState?.clear();
+    _dropPress();
+    _contacts.clear();
     _flight = GlobalKey<_FlightCanvasState>();
     conversation = _newConversation();
     special = false;
@@ -836,6 +892,7 @@ class _Playing extends State<_RoomScreen> {
       case RoomAction.toggleChat:
         setState(() => chat = !chat);
         widget.s.library.setPreference('localOverlay', chat);
+        if (chat) widget.s.library.setPreference('hideDanmaku',false);
         return;
       case RoomAction.quality:
       case RoomAction.lines:
@@ -999,7 +1056,30 @@ class _Playing extends State<_RoomScreen> {
                         onChanged:(v) => update(() => _fixedSeconds = v.round()),
                         onChangeEnd:(v) => _applyFlights('danmakuFixedSeconds',v.round())),
                     ],
-                    if (_listChat) ...[
+                    ListTile(title:const Text('竖屏全屏弹幕布局'),
+                      subtitle:const Text('仅影响竖屏全屏播放'),
+                      trailing:PopupMenuButton<bool>(initialValue:_stacked,
+                        onSelected:(v) {
+                          update(() => _stacked = v);
+                          widget.s.library.setPreference('portraitFullscreenDanmakuLayout',v ? 'stacked' : 'rolling');
+                        },
+                        itemBuilder:(_) => const [
+                          PopupMenuItem(value:false,child:Text('滚动')),
+                          PopupMenuItem(value:true,child:Text('左下角堆叠')),
+                        ],child:Padding(padding:const EdgeInsets.symmetric(vertical:14,horizontal:4),
+                          child:Text(_stacked ? '左下角堆叠 ▾' : '滚动 ▾')))),
+                    ListTile(title:const Text('竖屏直播弹幕'),
+                      subtitle:const Text('按实际视频方向生效'),
+                      trailing:PopupMenuButton<String>(initialValue:_portraitChat,
+                        onSelected:(v) {
+                          update(() => _portraitChat = v);
+                          widget.s.library.setPreference('portraitDanmakuMode',v);
+                        },itemBuilder:(_) => [
+                          for (final opt in _portraitModes.entries)
+                            PopupMenuItem(value:opt.key,child:Text(opt.value)),
+                        ],child:Padding(padding:const EdgeInsets.symmetric(vertical:14,horizontal:4),
+                          child:Text((_portraitModes[_portraitChat] ?? '跟随全局') + ' ▾')))),
+                    if (_listChat || _stacked) ...[
                       SwitchListTile(title:const Text('列表卡片底色'),value:_listCards,onChanged:(v) {
                         update(() => _listCards = v);
                         widget.s.library.setPreference('danmakuListStyle',v ? 'card' : 'compact');
@@ -1075,6 +1155,16 @@ class _Playing extends State<_RoomScreen> {
                         widget.s.library.setPreference('danmakuShowGifts', value);
                       },
                     ),
+                    SwitchListTile(title:const Text('点击画面弹幕管理'),
+                      value:_tapFlights,onChanged:(v) {
+                        update(() => _tapFlights=v);
+                        _applyFlights('enableDanmakuTapInteraction',v);
+                      }),
+                    SwitchListTile(title:const Text('按住飞行弹幕让它停住'),
+                      value:_holdFlights,onChanged:(v) {
+                        update(() => _holdFlights=v);
+                        _applyFlights('holdDanmakuOnPress',v);
+                      }),
                     SwitchListTile(title:const Text('长按画面弹幕管理'),
                       value:_pressFlights,onChanged:(v) {
                         update(() => _pressFlights=v);
@@ -1096,16 +1186,21 @@ class _Playing extends State<_RoomScreen> {
                         update(() => _plainChat=v);
                         _applyFlights('noEmojiMode',v);
                       }),
-                    SwitchListTile(title:const Text('小窗弹幕纯文字'),
-                      value:_plainPip,onChanged:(v) {
-                        update(() => _plainPip=v);
-                        _applyFlights('pipDanmaNoEmojiMode',v);
-                      }),
+                    if (widget.s.window.canFloat)
+                      ListTile(title:const Text('小窗弹幕样式和密度'),
+                        trailing:const Icon(Icons.chevron_right),
+                        onTap:() async {
+                          await _openPipAppearance(ctx,widget.s.library);
+                          if (!mounted || !ctx.mounted) return;
+                          update(() {});
+                          _flight.currentState?.configure();
+                        }),
                     SwitchListTile(title:const Text('文字描边'),
                       value:_stroke,onChanged:(v) {
                         update(() => _stroke=v);
                         _applyFlights('enableDanmakuStroke',v);
                       }),
+                    _OverlayMetrics(widget.s.library,_applyFlights),
                     ListTile(title:const Text('弹幕区域'),trailing:Text((_area*100).round().toString() + '%')),
                     Slider(value:_area,divisions:20,onChanged:(v) => update(() => _area=v),
                       onChangeEnd:(v) => _applyFlights('danmakuArea',v)),
@@ -1332,6 +1427,10 @@ class _Playing extends State<_RoomScreen> {
 
   Widget _picture(bool cinema) {
     final player = session.active;
+    final portraitFull = cinema && !floating && MediaQuery.orientationOf(context) == Orientation.portrait;
+    final portraitMode = _upright && !floating ? _portraitChat : 'followGlobal';
+    final showChat = chat && portraitMode != 'hidden' && (!floating || widget.s.library.preference('pipChat') != false);
+    final stacked = portraitFull && _stacked;
     final connecting =
         session.stage == Stage.resolving || session.stage == Stage.buffering;
     return ColoredBox(
@@ -1356,8 +1455,7 @@ class _Playing extends State<_RoomScreen> {
                 ],
               ),
             ),
-          if (chat &&
-              (!floating || widget.s.library.preference('pipChat') == true))
+          if (showChat && !stacked)
             KeyedSubtree(
               key: ValueKey(room.id),
               child: _FlightCanvas(
@@ -1367,26 +1465,30 @@ class _Playing extends State<_RoomScreen> {
                 running:session.stage == Stage.playing || (!_pauseFlights && session.stage == Stage.paused),
                 floating:floating,
                 input: input.stream,
-                size: font,
+                size: portraitMode == 'reduced' ? (font*.85).roundToDouble() : font,
+                areaLimit:switch (portraitMode) {'upperQuarter' => .25,'reduced' => .5,_ => 1.0},
                 speed: speed,
               ),
             ),
-          if (chat && cinema && _listChat && !floating)
-            Positioned.fill(child:_compactChat()),
-          GestureDetector(
+          if (showChat && cinema && !floating && (stacked || _listChat))
+            Positioned.fill(child:_compactChat(stacked:stacked)),
+          Listener(onPointerDown:_touchDown,onPointerUp:_touchEnd,onPointerCancel:_touchEnd,
+            onPointerMove:(event) {
+              final from = _pressFrom;
+              if (from != null && (from - event.localPosition).distance > 16) _dropPress();
+            },
+            child:GestureDetector(
             behavior: HitTestBehavior.translucent,
+            onSecondaryTap:() => _handleMessage(_pressFlights),
             onTap: () {
-              if (locked) return;
+              if (locked || _handleMessage(_tapFlights)) return;
               if (controls) {
                 setState(() => controls = false);
               } else {
                 _reveal();
               }
             },
-            onLongPressStart:!_pressFlights || locked || !chat ? null : (details) {
-              final message = _flight.currentState?.messageAt(details.localPosition);
-              if (message != null && message.kind != ChatKind.local) unawaited(_moderate(message));
-            },
+            onLongPressStart:!_pressFlights || locked || !chat ? null : (_) => _handleMessage(true),
             onDoubleTap: locked ? null : _toggleMedia,
             onHorizontalDragStart: !seekable || locked
                 ? null
@@ -1405,7 +1507,7 @@ class _Playing extends State<_RoomScreen> {
             onHorizontalDragCancel: !seekable || locked
                 ? null
                 : () => timeline.currentState?.cancel(),
-          ),
+          )),
           if (!floating) Positioned.fill(child:IgnorePointer(
             child:_GiftEffects(key:_effects))),
           if (connecting)
@@ -1598,6 +1700,10 @@ class _Playing extends State<_RoomScreen> {
     (value) {
       if (chat) input.add((ChatEvent(ChatKind.local,value),null));
     },
+    retract:(id) {
+      if (_pressedEvent?.id == id) _dropPress();
+      _flight.currentState?.retract(id);
+    },
     showEvent:(event) {
       if (!chat || !mounted) return;
       final mark = _mark(event);
@@ -1612,6 +1718,7 @@ class _Playing extends State<_RoomScreen> {
   bool special = false;
   void bindChat() {
     if (!mounted || session.stage != Stage.playing) return;
+    _watchGeometry(session.active);
     _attachEpisodes();
     if (muted || volume != 100) applyVolume();
     final source = widget.s.chat[room.id.source];

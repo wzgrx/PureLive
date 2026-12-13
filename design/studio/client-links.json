@@ -1056,5 +1056,77 @@
         "List<ChatEmote> _ircPictures"
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.portrait_chat_layout",
+      "setting.portrait_danmaku",
+      "ui.chat.portrait",
+      "setting.pip_danmaku",
+      "setting.pip_opacity",
+      "setting.pip_speed",
+      "setting.pip_size",
+      "setting.pip_weight",
+      "setting.pip_auto_scale",
+      "setting.pip_no_emoji",
+      "setting.pip_original_color",
+      "setting.pip_color",
+      "setting.pip_area",
+      "setting.pip_max_visible",
+      "setting.pip_interval",
+      "setting.pip_auto_fps",
+      "setting.pip_fps",
+      "setting.pip_reset"
+    ],
+    "note": "竖屏全屏可选左下角堆叠。竖屏视频方向由解码器回报。小窗独立字号、速度、限流、颜色和预览。待设备和窗口验收。",
+    "links": [
+      [
+        "竖屏布局与方向",
+        "packages/presentation/lib/src/room.dart",
+        "final portraitFull ="
+      ],
+      [
+        "画中画设置",
+        "packages/presentation/lib/src/pip_appearance.dart",
+        "class _PipAppearanceState"
+      ],
+      [
+        "小窗缩放",
+        "packages/presentation/lib/src/flight.dart",
+        "final scale = _scalePip"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.danmaku_tap",
+      "setting.danmaku_long_press",
+      "setting.danmaku_hold_on_press",
+      "setting.danmaku_top",
+      "setting.danmaku_bottom",
+      "setting.danmaku_font_weight",
+      "setting.danmaku_stroke_width",
+      "setting.danmaku_auto_fps",
+      "setting.danmaku_fps",
+      "setting.danmaku_max_visible"
+    ],
+    "note": "命中和按住独立设置，同轨跟随项暂停，移动与多指放行。可见窗口保留刷新；等待集中检查输入与性能。",
+    "links": [
+      [
+        "触摸入口",
+        "packages/presentation/lib/src/room.dart",
+        "void _touchDown("
+      ],
+      [
+        "轨道时钟",
+        "packages/application/lib/src/lanes.dart",
+        "Duration clockOf("
+      ],
+      [
+        "显示与性能",
+        "packages/presentation/lib/src/flight.dart",
+        "class _OverlayMetricsState"
+      ]
+    ]
   }
 ]

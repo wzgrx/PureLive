@@ -6,7 +6,19 @@ import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, Timeline, MediaCompletion {
+final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry {
+  @override
+  void Function() watchSize(void Function(int width,int height) changed) {
+    final value = _size;
+    void update() {
+      if (_closed) return;
+      final size = _size.value;
+      if (!size.isEmpty) changed(size.width.round(),size.height.round());
+    }
+    value.addListener(update);
+    update();
+    return () => value.removeListener(update);
+  }
   final _done = StreamController<void>.broadcast();
   @override
   Stream<void> get completed => _done.stream;
