@@ -2154,5 +2154,31 @@
         "void playbackKeys("
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.LivePlay",
+      "setting.standaloneMpvWindow",
+      "setting.externalPlayerKind",
+      "setting.audioOutputDriver"
+    ],
+    "note": "Windows 与 Linux 单房间可选独立 mpv，桌面也可交给 mpv 或 VLC。内置独立窗口以输出状态和时钟判断就绪。音频自动探测保留系统默认。外部进程、退出和实际声音待验。",
+    "links": [
+      [
+        "独立输出",
+        "packages/media/lib/astra_media.dart",
+        "final bool standalone,hardware;"
+      ],
+      [
+        "播放器选择",
+        "packages/presentation/lib/src/desktop.dart",
+        "Future<void> _externalPlayer("
+      ],
+      [
+        "外部交付",
+        "apps/client/lib/desktop_shell.dart",
+        "Future<void> openMediaProgram("
+      ]
+    ]
   }
 ]

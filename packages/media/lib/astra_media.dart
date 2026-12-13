@@ -27,6 +27,7 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
   }
   @override
   void Function() watchSize(void Function(int width,int height) changed) {
+    if (standalone) return () {};
     final value = controller.rect;
     void update() {
       if (_closed) return;
@@ -49,7 +50,9 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
   static void initialize() => MediaKit.ensureInitialized();
 
   final Library? settings;
-  MpvDecoder({bool hardware = true,this.settings}) {
+  final bool standalone,hardware;
+  MpvDecoder({this.hardware=true,this.settings,this.standalone=false}) {
+    if (standalone) return;
     controller = VideoController(
       player,
       configuration: VideoControllerConfiguration(
@@ -58,9 +61,10 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
       ),
     );
   }
-  final Player player = Player(
-    configuration: const PlayerConfiguration(
-      protocolWhitelist: [
+  late final Player player = Player(
+    configuration: PlayerConfiguration(
+      title:'PureLive Astra',vo:standalone ? 'gpu' : 'null',
+      protocolWhitelist: const [
         'udp',
         'rtp',
         'tcp',
@@ -85,6 +89,22 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
       final api = player.platform as NativePlayer;
       await api.setProperty('gpu-sw', 'yes');
     }
+    final api=player.platform;
+    if (api is NativePlayer) {
+      final driver=settings?.preference('audioOutputDriver');
+      final allowed=Platform.isLinux ? const {'pipewire','pulse','alsa','jack','null'} :
+          Platform.isWindows ? const {'wasapi','openal','null'} :
+          Platform.isMacOS ? const {'coreaudio','null'} : const <String>{};
+      // Auto means no override. The selected libmpv build may not have a
+      // usable ALSA configuration, even with a working PulseAudio session.
+      if (driver is String && allowed.contains(driver)) await api.setProperty('ao',driver);
+      if (standalone) {
+        await api.setProperty('hwdec',hardware?'auto-safe':'no');
+        await api.setProperty('force-window','yes');
+        await api.setProperty('input-default-bindings','yes');
+        await api.setProperty('input-vo-keyboard','yes');
+      }
+    }
     final proxy=settings?.route(RouteScope.video,line.uri);
     if (proxy!=null) {
       final core=player.platform;
@@ -107,6 +127,17 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
         await Future<void>.delayed(const Duration(milliseconds: 80));
       }
       throw const Failure(Problem.cancelled, '播放已结束');
+    }
+    if (standalone) {
+      // mpv owns this HWND/Wayland surface. No Flutter texture exists here.
+      while (!_closed) {
+        if (player.state.playing && player.state.position>Duration.zero &&
+            (player.state.width??0)>1 && (player.state.height??0)>1 &&
+            await property('vo-configured')=='yes' &&
+            const {'gpu','gpu-next'}.contains(await property('current-vo'))) return;
+        await Future<void>.delayed(const Duration(milliseconds:80));
+      }
+      throw const Failure(Problem.cancelled,'独立窗口已关闭');
     }
     await controller.waitUntilFirstFrameRendered;
     // Some native backends initially report the 1x1 texture as a frame.
@@ -163,7 +194,10 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry, V
   @override
   Future<void> volume(double percent) =>
       player.setVolume(percent.clamp(0, 150).toDouble());
-  Widget display({BoxFit fit = BoxFit.contain}) => Video(
+  Widget display({BoxFit fit = BoxFit.contain}) => standalone
+      ? const Center(child:Text('画面正在独立 mpv 窗口播放',textAlign:TextAlign.center,
+          style:TextStyle(color:Color(0xffccd6ec),fontSize:16)))
+      : Video(
     key: ObjectKey(controller),
     controller: controller,
     controls: NoVideoControls,

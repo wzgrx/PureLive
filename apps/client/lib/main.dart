@@ -234,6 +234,8 @@ Future<void> main(List<String> args) async {
       player: () => Platform.isAndroid
           ? AndroidDecoder(settings:store,hardware: store.preference('hardware') != false)
           : MpvDecoder(settings:store,hardware: store.preference('hardware') != false),
+      detachedPlayer:Platform.isWindows || Platform.isLinux
+          ? () => MpvDecoder(settings:store,hardware:store.preference('hardware')!=false,standalone:true) : null,
       software: () => Platform.isAndroid
           ? AndroidDecoder(settings:store,hardware: false)
           : MpvDecoder(settings:store,hardware: false),

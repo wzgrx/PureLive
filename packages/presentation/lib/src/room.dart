@@ -300,6 +300,10 @@ class _Playing extends State<_RoomScreen> {
     widget.s.catalog,
     widget.s.library,
     () {
+      final detached=widget.s.detachedPlayer;
+      if (detached != null && widget.s.library.preference('standaloneMpvWindow')==true) {
+        return detached();
+      }
       final target = widget.s.player();
       if (target is DirectVideoOutput) {
         target.preferSurface(widget.s.television && widget.s.televisionLayout &&
@@ -1330,6 +1334,12 @@ class _Playing extends State<_RoomScreen> {
                             _stacked=widget.s.library.preference('portraitFullscreenDanmakuLayout')=='stacked';
                           });
                           if(full) _applyRotation();
+                        }),
+                    if (widget.s.desktop!=null && session.info!=null)
+                      ListTile(leading:const Icon(Icons.open_in_new),title:const Text('在外部播放器中打开'),
+                        subtitle:const Text('mpv 或 VLC · 将暂停本页播放'),onTap:(){
+                          Navigator.pop(ctx);
+                          unawaited(_externalPlayer(context,widget.s,session));
                         }),
                     if (session.active is VideoFrameReader)
                       ListTile(leading:const Icon(Icons.photo_camera_outlined),title:const Text('保存视频帧'),

@@ -79,6 +79,7 @@ class Services {
     required this.exportJournal,
     required this.saveInteractions,
     this.software,
+    this.detachedPlayer,
     required this.display,
     required this.openFile,
     required this.transfer,
@@ -121,7 +122,7 @@ class Services {
   final Library library;
   final Guide guide;
   final Decoder Function() player;
-  final Decoder Function()? software;
+  final Decoder Function()? software,detachedPlayer;
   final Widget Function(Decoder, BoxFit) display;
   final Future<Room?> Function() openFile;
   final Future<void> Function(BuildContext) manageTv, manageAccounts, transfer;

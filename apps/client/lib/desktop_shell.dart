@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'projection.dart';
+import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
@@ -37,6 +39,107 @@ final class DesktopShell implements DesktopHost {
   bool get systemFull=>_inSystem;
   @override
   bool miniature=false;
+
+  @override
+  List<String> get soundDrivers => [
+    'auto',
+    if(Platform.isLinux) ...['pulse','pipewire','alsa','jack'],
+    if(Platform.isWindows) ...['wasapi','openal'],
+    if(Platform.isMacOS) 'coreaudio',
+    'null',
+  ];
+
+  String? _program(String path) {
+    if(path.isEmpty || path.contains('\u0000') || path.contains('\n') || path.contains('\r')) return null;
+    final normalized=path.replaceAll('\\','/');
+    if (Platform.isWindows ? !RegExp(r'^[a-zA-Z]:/').hasMatch(normalized) :
+        !normalized.startsWith('/')) return null;
+    final file=normalized.split('/').last.toLowerCase();
+    for(final kind in const ['mpv','vlc']) {
+      if(file==(Platform.isWindows?kind+'.exe':kind)) return kind;
+    }
+    return null;
+  }
+
+  @override
+  Future<List<String>> mediaPrograms() async {
+    final results=<String>[];
+    final saved=store.preference('externalPlayerExecutablePath');
+    final paths=<String>{
+      if (saved is String && _program(saved)==store.preference('externalPlayerKind')) saved,
+      if (Platform.isWindows)
+        for(final root in ['ProgramFiles','ProgramFiles(x86)','LOCALAPPDATA'])
+          if (Platform.environment[root] case final directory?) ...[
+            directory+r'\VideoLAN\VLC\vlc.exe',directory+r'\mpv\mpv.exe',
+            directory+r'\Programs\mpv\mpv.exe',
+          ],
+      if(Platform.isMacOS) ...[
+        '/Applications/VLC.app/Contents/MacOS/VLC','/Applications/mpv.app/Contents/MacOS/mpv',
+        '/opt/homebrew/bin/mpv',
+      ],
+      if(!Platform.isWindows)
+        for(final dir in ['/usr/bin','/usr/local/bin','/snap/bin'])
+          for(final name in ['mpv','vlc']) dir+'/'+name,
+    };
+    for(final path in paths) {
+      if (_program(path)!=null && await File(path).exists()) results.add(path);
+    }
+    return results;
+  }
+
+  @override
+  Future<String?> chooseMediaProgram() async {
+    final picked=await FilePicker.pickFiles(dialogTitle:'选择 mpv 或 VLC 可执行文件');
+    var path=picked?.firstOrNull?.path;
+    if (path==null) return null;
+    if (Platform.isMacOS && path.endsWith('.app')) {
+      path+='/Contents/MacOS/'+(path.endsWith('VLC.app')?'VLC':'mpv');
+    }
+    if (_program(path)==null || !await File(path).exists()) {
+      throw const Failure(Problem.unsupported,'请选择已安装的 mpv 或 VLC 主程序');
+    }
+    return path;
+  }
+
+  @override
+  Future<void> openMediaProgram(String path,Line line) async {
+    final kind=_program(path);
+    if (kind==null || !await File(path).exists()) throw const Failure(Problem.unavailable,'播放器已移除，请重新选择');
+    final address=line.uri;
+    if (address.userInfo.isNotEmpty || line.lease!=null ||
+        !const {'https','http','rtsp','rtmp','rtmps','file'}.contains(address.scheme) ||
+        line.headers.keys.any((k)=>const {'cookie','authorization','proxy-authorization'}.contains(k.toLowerCase()))) {
+      throw const Failure(Problem.unsupported,'当前线路依赖客户端会话，请使用内置播放');
+    }
+    if (address.scheme=='file' && address.host.isNotEmpty) {
+      throw const Failure(Problem.unsupported,'请选择本机媒体文件');
+    }
+    final flags=<String>[];
+    for (final h in line.headers.entries) {
+      final name=h.key.toLowerCase(),value=h.value;
+      if(value.contains(RegExp(r'[\x00-\x1f]')) || value.length>1024) continue;
+      if (name=='user-agent') flags.add((kind=='mpv'?'--user-agent=':'--http-user-agent=')+value);
+      if (name=='referer') {
+        final ref=Uri.tryParse(value);
+        if (ref!=null && const {'https','http'}.contains(ref.scheme) &&
+            ref.host.isNotEmpty && ref.userInfo.isEmpty && !ref.hasQuery && !ref.hasFragment) {
+          flags.add((kind=='mpv'?'--referrer=':'--http-referrer=')+ref.toString());
+        }
+      }
+    }
+    // Keep the media address out of process arguments and persistent playlists.
+    final child=await Process.start(path,kind=='mpv'
+        ? ['--no-terminal','--no-config','--force-window=yes',...flags,'--playlist=-']
+        : ['--no-one-instance','--play-and-exit','--no-media-library',...flags,'fd://0']);
+    unawaited(child.stdout.drain<void>().catchError((Object _) {}));
+    unawaited(child.stderr.drain<void>().catchError((Object _) {}));
+    child.stdin.add(utf8.encode('#EXTM3U\n'+address.toString()+'\n'));
+    await child.stdin.close().timeout(const Duration(seconds:3));
+    final exited=await child.exitCode.timeout(const Duration(milliseconds:550),onTimeout:()=>-10000);
+    if(exited!=-10000 && exited!=0) throw const Failure(Problem.decoder,'外部播放器未能打开当前线路');
+    store.setPreference('externalPlayerKind',kind);
+    store.setPreference('externalPlayerExecutablePath',path);
+  }
 
   final _shortcuts=<Object>{};
   @override

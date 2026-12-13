@@ -659,6 +659,10 @@ abstract interface class DisplayLink {
 
 abstract interface class DesktopHost {
   DisplayLink createDisplayLink();
+  List<String> get soundDrivers;
+  Future<List<String>> mediaPrograms();
+  Future<String?> chooseMediaProgram();
+  Future<void> openMediaProgram(String path,Line line);
   void playbackKeys(Object scope,bool enabled);
   bool get systemFull;
   bool get miniature;
