@@ -15,6 +15,8 @@ final class SourceRegistry {
     final ks = Kuaishou(web);
     final dy = Douyin(web);
     final cc = NeteaseCC(web);
+    final jd = JdLive(web),tiktok = TikTokLive(web);
+    final bigo = Bigo(web);
     final ac = AcFun(web);
     final yy = YyLive(web);
     final kugou = KugouLive(web);
@@ -38,9 +40,9 @@ final class SourceRegistry {
       Inke(web), kila, red,
       nico,
       WeiboLive(web), showroom, chzzk,
-      kick, LiveMe(web), TikTokLive(web), youtube,
-      Bigo(web), panda, fc,
-      steam, JdLive(web), kugou,
+      kick, LiveMe(web), tiktok, youtube,
+      bigo, panda, fc,
+      steam, jd, kugou,
       baidu, six, look,
       seventeen, PlaylistSource(channels,defaults:channelHeaders),
       const DirectSource(),
@@ -60,6 +62,9 @@ final class SourceRegistry {
       steam.id: SteamMessages(steam),
       fc.id: FcComments(fc),
       cc.id: CcChat(cc,sockets),
+      jd.id: PageComments(jd,visitors),
+      tiktok.id: PageComments(tiktok,visitors),
+      bigo.id: BigoMessages(bigo,sockets),
       ac.id: AcMessages(ac,sockets,unzip),
       yy.id: YyChat(yy,sockets),
       kugou.id: KugouChat(kugou,sockets,unzip),

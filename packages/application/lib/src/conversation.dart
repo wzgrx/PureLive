@@ -212,6 +212,10 @@ class ChatSession {
               if (token != _generation || _closed) return;
               lastEvent = DateTime.now();
               switch (e.kind) {
+                case ChatKind.waiting:
+                  reason = e.text;
+                  refresh();
+                  return;
                 case ChatKind.audience:
                   if (e.amount >= 0 && e.text.isNotEmpty && audience[e.text] != e.amount) {
                     audience[e.text] = e.amount;

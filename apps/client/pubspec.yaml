@@ -28,5 +28,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/guest/xhs.js
+    - assets/guest/room_text.js
     - assets/remote.html
 resolution: workspace

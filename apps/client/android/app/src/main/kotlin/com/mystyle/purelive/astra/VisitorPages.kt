@@ -32,6 +32,10 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
     private val opening = mutableMapOf<String, String>()
     private var disposed = false
     private val origin = "https://www.xiaohongshu.com"
+    private val publicText by lazy {
+        val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/guest/room_text.js")
+        activity.assets.open(key).bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
     private val script by lazy {
         val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/guest/xhs.js")
         activity.assets.open(key).bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -55,7 +59,14 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
         val room = call.argument<String>("room")
         val category = call.argument<String>("category")
         val cursor = call.argument<String>("cursor").orEmpty()
-        if ((room != null && !room.matches(Regex("[1-9][0-9]{0,19}"))) ||
+        val site = call.argument<String>("site") ?: "xiaohongshu"
+        val valid = when (site) {
+            "xiaohongshu" -> room == null || room.matches(Regex("[1-9][0-9]{0,19}"))
+            "tiktok" -> room != null && room.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9._]{0,23}")) && !room.endsWith(".")
+            "jdlive" -> room != null && room.matches(Regex("[1-9][0-9]{4,17}"))
+            else -> false
+        }
+        if (!valid ||
             (category != null && !category.matches(Regex("[0-9]{1,8}"))) ||
             cursor.length > 128 || views.containsKey(id) || opening.containsKey(id)) {
             reply.error("invalid","Invalid public page",null)
@@ -70,8 +81,13 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
                 return
             }
             val data = JSONObject().put("room",room).put("category",category).put("cursor",cursor)
-            val page = if (room == null) "$origin/livelist" else "$origin/livestream/$room"
-            val observer = script.replace("__VISITOR_TASK__", data.toString())
+            val page = when (site) {
+                "tiktok" -> "https://www.tiktok.com/@$room/live"
+                "jdlive" -> "https://lives.jd.com/#/$room"
+                else -> if (room == null) "$origin/livelist" else "$origin/livestream/$room"
+            }
+            val source = if (site == "xiaohongshu") script else publicText
+            val observer = source.replace("__VISITOR_TASK__", data.put("site",site).toString())
             busy.add(slot)
             opening[id] = slot
             clear(slot) {
@@ -139,7 +155,7 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
                 return true
             }
         }
-        WebViewCompat.addDocumentStartJavaScript(view,observer,setOf(origin))
+        WebViewCompat.addDocumentStartJavaScript(view,observer,setOf("https://" + Uri.parse(page).host))
         val root = activity.findViewById<ViewGroup>(android.R.id.content)
         root.addView(view,0,ViewGroup.LayoutParams(1280,900))
         view.measure(View.MeasureSpec.makeMeasureSpec(1280,View.MeasureSpec.EXACTLY),
@@ -149,7 +165,7 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
     }
 
     private fun permitted(uri: Uri, page: String): Boolean =
-        uri.scheme == "https" && uri.host == "www.xiaohongshu.com" && uri.port == -1 &&
+        uri.scheme == "https" && uri.host == Uri.parse(page).host && uri.port == -1 &&
             uri.userInfo == null && uri.path == Uri.parse(page).path
 
     private fun read(id: String, reply: MethodChannel.Result) {

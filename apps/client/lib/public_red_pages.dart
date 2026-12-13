@@ -10,7 +10,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart' as web;
 
 /// Anonymous public pages have no access to the application's account store.
 /// No JS handlers or general native scripting methods are exposed to pages.
-class PublicRedPages implements PublicLivePages {
+class PublicRedPages implements PublicLivePages, LiveTextPages {
   static const _port = MethodChannel('astra/public-visitor');
   static int _sequence = 0;
   static const _agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/139.0.0.0 Safari/537.36';
@@ -44,16 +44,32 @@ class PublicRedPages implements PublicLivePages {
     if (!RegExp(r'^[1-9]\d{0,19}$').hasMatch(room)) {
       throw const Failure(Problem.malformed,'小红书场次无效');
     }
-    return _feeds.putIfAbsent(room,() {
+    return _shared('xiaohongshu',room);
+  }
+
+  @override
+  Stream<Json> comments(RoomId id) {
+    final valid = switch (id.source) {
+      'tiktok' => RegExp(r'^[a-zA-Z0-9_][a-zA-Z0-9._]{0,23}$').hasMatch(id.value) && !id.value.endsWith('.'),
+      'jdlive' => RegExp(r'^[1-9]\d{4,17}$').hasMatch(id.value),
+      _ => false,
+    };
+    if (!valid) throw const Failure(Problem.malformed,'无效的访客页面');
+    return _shared(id.source,id.value);
+  }
+
+  Stream<Json> _shared(String site,String room) {
+    final key = '$site/$room';
+    return _feeds.putIfAbsent(key,() {
       late final StreamController<Json> output;
       late final Stream<Json> feed;
       StreamSubscription<Json>? events;
       void remove() {
-        if (identical(_feeds[room],feed)) _feeds.remove(room);
+        if (identical(_feeds[key],feed)) _feeds.remove(key);
       }
       output = StreamController<Json>.broadcast(
         onListen:() {
-          events = _page({'room':room}).listen(output.add,
+          events = _page({'room':room,'site':site}).listen(output.add,
               onDone:() { remove(); unawaited(output.close()); },
               onError:(Object error) { remove(); output.addError(error); unawaited(output.close()); },
               cancelOnError:true);
@@ -68,7 +84,12 @@ class PublicRedPages implements PublicLivePages {
   Stream<Json> _page(Json task) {
     final id = (++_sequence).toString();
     final room = task['room'] as String?;
-    final target = Uri.https('www.xiaohongshu.com',room == null ? '/livelist' : '/livestream/$room');
+    final site = task['site'] ?? 'xiaohongshu';
+    final target = switch (site) {
+      'tiktok' => Uri.https('www.tiktok.com','/@$room/live'),
+      'jdlive' => Uri.https('lives.jd.com','/').replace(fragment:'/$room'),
+      _ => Uri.https('www.xiaohongshu.com',room == null ? '/livelist' : '/livestream/$room'),
+    };
     final command = <String,Object?>{'id':id,...task};
     late final StreamController<Json> output;
     web.HeadlessInAppWebView? view;
@@ -93,7 +114,7 @@ class PublicRedPages implements PublicLivePages {
           problem is PlatformException && problem.code == 'unsupported';
       output.addError(unsupported
           ? const Failure(Problem.unsupported,'系统 WebView 缺少独立游客环境，请使用直播间链接')
-          : problem is Failure ? problem : const Failure(Problem.unavailable,'小红书游客页面暂不可用'));
+          : problem is Failure ? problem : const Failure(Problem.unavailable,'直播访客页面暂不可用'));
       unawaited(stop());
       unawaited(output.close());
     }
@@ -112,10 +133,11 @@ class PublicRedPages implements PublicLivePages {
           if (result.length > 2097152) throw const FormatException('数据量过大');
           final message = jsonDecode(result);
           if (message is! Json) throw const FormatException('页面消息无效');
-          if (message['kind'] == 'unavailable') throw const Failure(Problem.unavailable,'小红书游客页面尚未就绪');
-          if (message['kind'] == 'closed') throw const Failure(Problem.transport,'小红书消息已断开');
+          if (message['kind'] == 'unavailable') throw const Failure(Problem.unavailable,'直播访客页面尚未就绪');
+          if (message['kind'] == 'closed') throw const Failure(Problem.transport,'直播间消息已断开');
           if (room == null && message['kind'] == 'catalog' ||
-              room != null && message['kind'] == 'chat' && message['room'] == room) {
+              room != null && (message['kind'] == 'chat' || site != 'xiaohongshu' && message['kind'] == 'waiting') && message['room'] == room &&
+              (site == 'xiaohongshu' || message['site'] == site)) {
             deadline?.cancel();
             output.add(message);
             if (room == null) { unawaited(output.close()); return; }
@@ -127,12 +149,12 @@ class PublicRedPages implements PublicLivePages {
 
     Future<void> start() async {
       deadline = Timer(const Duration(seconds:28),() =>
-          fail(const Failure(Problem.unavailable,'小红书游客页面初始化超时')));
+          fail(const Failure(Problem.unavailable,'直播访客页面初始化超时')));
       try {
         if (Platform.isAndroid) {
           await _port.invokeMethod<void>('start',command);
         } else {
-          final source = await rootBundle.loadString('assets/guest/xhs.js');
+          final source = await rootBundle.loadString(site == 'xiaohongshu' ? 'assets/guest/xhs.js' : 'assets/guest/room_text.js');
           if (stopped) return;
           view = web.HeadlessInAppWebView(
             initialSize:const Size(1280,900),
@@ -149,7 +171,8 @@ class PublicRedPages implements PublicLivePages {
             shouldOverrideUrlLoading:(_,action) async {
               final link = action.request.url;
               final ok = link != null && link.scheme == 'https' && link.host == target.host &&
-                  link.userInfo.isEmpty && link.path == target.path;
+                  link.userInfo.isEmpty && !link.hasPort && link.path == target.path &&
+                  (site != 'jdlive' || link.fragment.split('?').first.split('/').elementAtOrNull(1) == room);
               return ok ? web.NavigationActionPolicy.ALLOW : web.NavigationActionPolicy.CANCEL;
             },
           );

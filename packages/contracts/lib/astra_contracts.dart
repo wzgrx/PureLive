@@ -373,7 +373,7 @@ final class SenderMark {
   }
 }
 
-enum ChatKind { connected, text, gift, highlight, deletion, system, local, audience }
+enum ChatKind { connected, text, gift, highlight, deletion, system, local, audience, waiting }
 
 /// Gift prices are expressed in the integer units reported by the service.
 /// An absent price is unknown, not a free gift. Combo counts are cumulative.
@@ -479,6 +479,10 @@ final class ChatEvent {
 }
 
 /// Only public user-facing data crosses the guest-page boundary.
+abstract interface class LiveTextPages implements PublicLivePages {
+  Stream<Json> comments(RoomId id);
+}
+
 abstract interface class PublicLivePages {
   Future<Json> directory({String? category, String cursor});
   Stream<Json> messages(String room);

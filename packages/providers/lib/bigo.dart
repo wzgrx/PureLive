@@ -1,6 +1,7 @@
 part of 'astra_providers.dart';
 
 class Bigo extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   Bigo(Transport web) : super(web,'bigo','BIGO LIVE','www.bigo.tv');
   static const _api = 'ta.bigo.tv';
   static final _random = Random.secure();
@@ -123,14 +124,18 @@ class Bigo extends _DirectorySite {
 
   @override
   Future<Room> status(Room room) async => (await _inspect(room)).$1;
-  @override
-  Future<StreamInfo> detail(Room room) async {
+  Future<(Room,Json)> publicShow(Room room) async {
     final (current,raw) = await _inspect(room);
     if (current.status == Broadcast.offline) throw const Failure(Problem.offline,'主播未开播');
     if (current.status != Broadcast.live || ![false,'0',0].contains(raw['passRoom']) ||
         !['0',''].contains(_str(raw['isPaidShow']))) {
       throw const Failure(Problem.unsupported,'此场次需要密码、门票或额外观看资格');
     }
+    return (current,raw);
+  }
+  @override
+  Future<StreamInfo> detail(Room room) async {
+    final (current,raw) = await publicShow(room);
     final uri = _webUrl(raw['hls_src']);
     if (uri == null || uri.scheme != 'https' || !uri.path.endsWith('.m3u8')) {
       throw const Failure(Problem.unavailable,'BIGO 暂未提供公开播放线路');

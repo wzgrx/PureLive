@@ -120,7 +120,7 @@ class SeventeenLive extends _DirectorySite {
 
 class TikTokLive extends _DirectorySite {
   TikTokLive(Transport web):super(web,'tiktok','TikTok LIVE','www.tiktok.com');
-  @override Set<Capability> get capabilities=>const {Capability.search,Capability.playback};
+  @override Set<Capability> get capabilities=>const {Capability.search,Capability.playback,Capability.chat};
   @override String? pathId(Uri uri){
     if(![home,'tiktok.com','m.tiktok.com'].contains(uri.host))return null;
     final p=uri.pathSegments;

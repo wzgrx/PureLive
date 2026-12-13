@@ -8,6 +8,7 @@ bool _atHost(String host, String base) => host == base || host.endsWith('.' + ba
 /// JD identifies a broadcast, not a shop. Keep a distinct list snapshot
 /// and cursor for each refresh so delayed pages cannot advance a newer feed.
 class JdLive extends _DirectorySite {
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   JdLive(Transport web) : super(web, 'jdlive', '京东直播', 'lives.jd.com');
   final _pages = <int, int>{};
   int _stamp = 0;

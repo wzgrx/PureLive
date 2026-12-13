@@ -196,3 +196,11 @@ Studio 1950 对应 [接收器和线路面板](../packages/presentation/lib/src/r
 ## 海外频道的访客弹幕
 
 [来源注册](../packages/providers/lib/registry.dart) 接入 [Kick、SHOWROOM、TwitCasting、Picarto、CHZZK](../packages/providers/lib/visitor_channels.dart)。收发分离，只使用公开的访客读取路径，连接参数不写进历史或日志。Kicks、Kudos 和奶酪分别汇总，排除在人民币总额之外。仍需复核上下线、撤回、近期消息去重、特殊消息的时间与平台表情。
+
+## 弹幕来源接入进度
+
+[注册入口](../packages/providers/lib/registry.dart) 集中声明各来源的播放器与聊天服务。按基线的 35 个来源统计，31 个具备聊天读取路径。映客、微博、LiveMe 和 IPTV 沿用基线没有聊天工厂的状态。回放及用户自有直链另列。逐来源限制见 [sources.csv](sources.csv)。
+
+京东直播、TikTok 目前从隔离访客页读取页面展示的公屏文字，尚未与原版消息协议等价。识别到聊天区时显示等待，取得有效消息才报连接成功。页面结构、用户昵称与消息分段、平台 WebView 兼容和后台续接待集中核验。各来源的礼物、徽章、热度、人数与特殊消息覆盖程度不同。代码注册数量不代表可用率。
+
+新增解码器及依赖锁定、平台会话、重连、窗口流取消、密集房间性能和真机验收均留待功能实现完毕后统一进行。
