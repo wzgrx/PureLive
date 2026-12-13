@@ -182,15 +182,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        permissionReply?.success(false)
-        permissionReply=null
-        alertReady=false
-        alerts?.setMethodCallHandler(null)
-        alerts=null
-        super.cleanUpFlutterEngine(flutterEngine)
-    }
-
+    private var host: MethodChannel? = null
     private var intake: MethodChannel? = null
     private var ready = false
     private fun sharedText(intent: Intent?): String? {
@@ -223,6 +215,16 @@ class MainActivity : FlutterActivity() {
     private var controls: DeviceControls? = null
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        permissionReply?.success(false)
+        permissionReply = null
+        alertReady = false
+        alerts?.setMethodCallHandler(null)
+        alerts = null
+        host?.setMethodCallHandler(null)
+        host = null
+        writing?.second?.error("closed", "Export disconnected", null)
+        writing = null
+        appeared = false
         ready = false
         floating?.setMethodCallHandler(null)
         floating = null
@@ -303,7 +305,8 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
-        MethodChannel(engine.dartExecutor.binaryMessenger, "astra/host").setMethodCallHandler { call, result ->
+        host = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/host")
+        host?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "multicast" -> {
                     try {

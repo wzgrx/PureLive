@@ -114,7 +114,10 @@ final class DiskArchive implements ArchivePort {
     final key = file.id.split('.').first;
     final id = key + '.mp4';
     final target = _path(id);
-    if (await target.exists()) return info(id);
+    if(await target.exists()) {
+      if(await _looksPlayable(target)) return info(id);
+      throw const Failure(Problem.decoder,'同名 MP4 未通过完整性检查，已保留原文件');
+    }
     final original = _path(file.id);
     if (await FileSystemEntity.type(original.path, followLinks: false) !=
         FileSystemEntityType.file)
@@ -164,6 +167,7 @@ final class DiskArchive implements ArchivePort {
       }
       if (!await _looksPlayable(temp))
         throw const Failure(Problem.decoder, 'MP4 文件不完整，原片仍保留');
+      if(await target.exists()) throw const Failure(Problem.unavailable,'输出已存在，未覆盖');
       await temp.rename(target.path);
       return await info(id);
     } on ProcessException {
@@ -201,14 +205,22 @@ final class DiskArchive implements ArchivePort {
   }
 }
 
-final class _Capture implements CaptureHandle {
+final class _Capture implements CaptureHandle,CaptureOutcome {
   _Capture(this.archive, this.key, this.room, this.input, this.limit);
   final DiskArchive archive;
   final String key;
   final Room room;
   final Line input;
   final int limit;
-  late final client = routed(archive.settings)..connectionTimeout = const Duration(seconds: 12);
+  late final timeout=Duration(seconds:preferenceRules['recorder_rw_timeout']!
+      .normalize(archive.settings?.preference('recorder_rw_timeout')) as int);
+  late final client=routed(archive.settings)..connectionTimeout=timeout;
+  @override
+  bool limited=false;
+  @override
+  bool unexpectedEnd=false;
+  @override
+  Failure? failure;
   final _stopped = Completer<void>();
   bool get stopped => _stopped.isCompleted;
   @override
@@ -234,7 +246,10 @@ final class _Capture implements CaptureHandle {
     }
     await _output!.writeFrom(chunk);
     bytes += chunk.length;
-    if (limit > 0 && bytes >= limit) stop();
+    if(limit>0 && bytes>=limit) {
+      limited=true;
+      stop();
+    }
   }
 
   Future<HttpClientResponse> get(Uri uri, {int redirects = 0}) async {
@@ -254,23 +269,25 @@ final class _Capture implements CaptureHandle {
       ].contains(e.key.toLowerCase()))
         request.headers.set(e.key, e.value);
     }
-    final response = await request.close().timeout(const Duration(seconds: 15));
+    final response = await request.close().timeout(timeout);
     if (response.isRedirect && response.headers.value('location') != null) {
       final next = uri.resolve(response.headers.value('location')!);
       await response.drain<void>().timeout(const Duration(seconds: 4));
       return get(next, redirects: redirects + 1);
     }
-    if (response.statusCode != 200)
+    if(response.statusCode!=200) {
+      unexpectedEnd=const {403,404,410}.contains(response.statusCode);
       throw Failure(
         Problem.transport,
         '录制返回 HTTP ' + response.statusCode.toString(),
       );
+    }
     return response;
   }
 
   Future<String> _manifest(HttpClientResponse response) async {
     final data = BytesBuilder(copy: false);
-    await for (final chunk in response.timeout(const Duration(seconds: 15))) {
+    await for (final chunk in response.timeout(timeout)) {
       if (data.length + chunk.length > 2097152)
         throw const FormatException('播放清单过大');
       data.add(chunk);
@@ -280,7 +297,7 @@ final class _Capture implements CaptureHandle {
 
   Future<void> _segment(Uri uri, String ext) async {
     final response = await get(uri);
-    await for (final chunk in response.timeout(const Duration(seconds: 15))) {
+    await for (final chunk in response.timeout(timeout)) {
       if (stopped) break;
       await _write(chunk, ext);
     }
@@ -364,7 +381,7 @@ final class _Capture implements CaptureHandle {
     }
     final head = BytesBuilder(copy: false);
     String? ext;
-    await for (final part in response.timeout(const Duration(seconds: 18))) {
+    await for (final part in response.timeout(timeout)) {
       if (stopped) break;
       if (ext != null) {
         await _write(part, ext);
@@ -385,6 +402,8 @@ final class _Capture implements CaptureHandle {
       if (ext == null) throw const Failure(Problem.unsupported, '未识别到有效媒体流');
       await _write(data, ext);
     }
+    unexpectedEnd=!stopped && response.contentLength<0 && room.status!=Broadcast.replay &&
+        room.id.source!='direct' && room.timeshift==null;
   }
 
   Future<CapturedFile> run(Stream<ChatEvent>? messages, bool gifts) async {
@@ -423,8 +442,14 @@ final class _Capture implements CaptureHandle {
       }
       if (!stopped) await copy();
     } catch (e) {
-      error = e;
-      incomplete = !stopped;
+      error=e;
+      incomplete=!stopped;
+      if(incomplete) {
+        failure=e is Failure?e:e is FileSystemException?
+            const Failure(Problem.unsupported,'原片已保留，请检查目录权限与磁盘空间'):
+            e is FormatException?const Failure(Problem.malformed,'来源清单格式不支持录制'):
+            const Failure(Problem.transport,'直播流中断，已保留现有内容');
+      }
     } finally {
       client.close(force: true);
       try {
@@ -441,6 +466,7 @@ final class _Capture implements CaptureHandle {
     }
     final id = _openId;
     if (id == null || bytes == 0) {
+      if(failure!=null) throw failure!;
       if (error is Failure) throw error;
       throw Failure(Problem.transport, stopped ? '录制在收到首帧前结束' : '没有收到视频数据');
     }

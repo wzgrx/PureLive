@@ -691,6 +691,14 @@ abstract interface class CaptureHandle {
   void stop();
 }
 
+/// Optional completion details. A finite playlist, explicit stop and loss
+/// of a continuous connection have different scheduling consequences.
+abstract interface class CaptureOutcome {
+  bool get limited;
+  bool get unexpectedEnd;
+  Failure? get failure;
+}
+
 abstract interface class ArchivePort {
   CaptureHandle begin(
     Room room,

@@ -2570,5 +2570,46 @@
         "Widget _portraitImage("
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.RecordPage",
+      "route.Recorder",
+      "route.RecordSettings",
+      "ui.record.panel",
+      "ui.record.badge",
+      "ui.record.task",
+      "ui.record.polling",
+      "ui.record.filters",
+      "route.Multiview"
+    ],
+    "note": "录制中心和选中画面共享任务。关闭监控保留主播，设置支持开播检测、重试、上限与每房间选项。待录制并发、多设备和转封装验收。",
+    "links": [
+      [
+        "任务调度",
+        "packages/application/lib/src/recorder.dart",
+        "void _dispatch()"
+      ],
+      [
+        "录制策略",
+        "packages/application/lib/src/record_policy.dart",
+        "final class RecordingPolicy"
+      ],
+      [
+        "任务参数",
+        "packages/presentation/lib/src/record.dart",
+        "Future<void> _taskOptions("
+      ],
+      [
+        "录制设置",
+        "packages/presentation/lib/src/record.dart",
+        "Widget _recordOptions("
+      ],
+      [
+        "转封装恢复",
+        "packages/application/lib/src/recorder.dart",
+        "Future<void> _recoverExports()"
+      ]
+    ]
   }
 ]

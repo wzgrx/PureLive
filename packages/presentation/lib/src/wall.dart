@@ -834,6 +834,8 @@ class _WallState extends State<_Wall> {
           cursor: hidden ? SystemMouseCursors.none : MouseCursor.defer,
           child: Scaffold(body:MultiRoomPanel(
             television:_tv,plan:_plan,onPlan:_editPlan,
+            record:selected!=null && mixer[selected!]!=null?
+                _RecordAction(s,mixer[selected!]!,toolbar:true):null,
             onFocused:(i) => _focusedSlot = i,
             corner:_corners[_corner]!.$1,
             autoHide:_autoHide || _immersive,

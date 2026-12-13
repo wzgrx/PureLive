@@ -139,6 +139,7 @@ class MultiRoomPanel extends StatefulWidget {
     this.obscureLabels = false,
     this.plan,
     this.onPlan,
+    this.record,
     this.vertical = false,
     this.television = false,
     this.corner = Alignment.topLeft,
@@ -153,6 +154,7 @@ class MultiRoomPanel extends StatefulWidget {
   final bool television,autoHide,projecting;
   final WallPlan? plan;
   final VoidCallback? onPlan;
+  final Widget? record;
   final ValueChanged<int?>? onFocused;
   final ValueChanged<bool>? onHoverBar;
   final void Function(int,bool,double)? onSlide;
@@ -646,6 +648,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             child:Text(c.maxWidth < 370 ? '选台' : '第 ${v.active+1} 格选台')),
           if(c.maxWidth>=480) Text(sound,style:const TextStyle(color:Colors.white70,fontSize:12)),
           soundPicker,
+          ?widget.record,
           if(widget.onPlan!=null) button(Icons.layers_outlined,'主辅叠加与画面标题',widget.onPlan!),
           if(widget.onSlotMenu != null) button(Icons.more_horiz,'更多',widget.onSettings),
           if (widget.onProjection != null) projection,
@@ -682,6 +685,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
           button(Icons.arrow_back,'返回',widget.onBack),
           const Expanded(child:Text('多画面',maxLines:1,overflow:TextOverflow.ellipsis)),
           if (widget.onProjection != null) projection,
+          if(c.maxWidth>=320 && widget.record!=null) widget.record!,
           button(Icons.more_vert,'多画面设置',widget.onSettings),
           actions,expand,
         ])),

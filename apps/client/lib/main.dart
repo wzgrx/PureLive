@@ -131,8 +131,8 @@ Future<void> main(List<String> args) async {
     final chats = sources.chat;
     final archive = DiskArchive(
       Directory(root.path + '/recordings'),settings:store,
-      packager: Platform.isAndroid
-          ? (input, output) => const MethodChannel('astra/host')
+      packager: Platform.isAndroid || Platform.isIOS
+          ? (input, output) => MethodChannel(Platform.isIOS?'astra/recording':'astra/host')
                 .invokeMethod<void>('convert', {
                   'input': input.path,
                   'output': output.path,

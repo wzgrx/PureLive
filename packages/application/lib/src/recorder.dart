@@ -2,12 +2,19 @@ import 'dart:async';
 
 import 'package:astra_contracts/astra_contracts.dart';
 
-import '../astra_application.dart' show Catalog;
+import '../astra_application.dart' show Catalog,normalizedCodec;
+
+part 'record_policy.dart';
 
 class RecordTask {
   RecordTask(this.room);
   Room room;
-  bool automatic = false;
+  bool automatic=false,queued=false,suspended=false,_checkingLive=false;
+  String? quality,actualQuality;
+  bool? recordMessages;
+  DateTime? nextCheck;
+  int retries=0,_misses=0;
+  bool get cancellable=>running || queued || nextCheck!=null && retries>0;
   RecordPhase phase = RecordPhase.idle;
   String? note;
   DateTime? started;
@@ -27,6 +34,8 @@ final class Recorder {
   Recorder(this.catalog, this.library, this.archive, this.chat);
   final Catalog catalog;
   final Library library;
+  late final RecordingPolicy policy=RecordingPolicy(library);
+  String? storageWarning;
   final ArchivePort archive;
   void Function(Room)? observed;
   final Map<String, LiveChat> chat;
@@ -36,21 +45,39 @@ final class Recorder {
   Iterable<RecordTask> get tasks => _tasks.values;
   RecordTask? operator [](RoomId id) => _tasks[id];
   List<CapturedFile> files = [];
-  final converting = <String>{};
+  final converting=<String>{};
+  final _pendingMp4=<String>{};
+  bool needsExport(CapturedFile file)=>_pendingMp4.contains(file.id);
+  Future<void> _encoder=Future.value();
+  final _endedJobs=<RoomId>{};
+  bool _recovering=false;
   Timer? _pollTimer, _clock;
-  bool _disposed = false, _checking = false, _draining = false;
+  bool _disposed=false,_draining=false;
   final _finishing=<Future<void>>{};
 
   /// Stop starting new tasks before draining active writers. Automatic
   /// schedules stay persisted for the next launch, including interrupted jobs.
   Future<void> prepareExit() async {
     _draining=true;
+    _pollTimer?.cancel();
+    _endedJobs.addAll(tasks.where((t)=>t.running && t.phase!=RecordPhase.stopping)
+        .map((t)=>t.room.id));
     for (final task in tasks.toList()) {
       if (task.running) stop(task);
     }
     await Future.wait(_finishing.toList());
+    await _encoder;
+    _save();
   }
-  void cancelExit() { _draining=false; }
+  void cancelExit() {
+    _draining=false;
+    _endedJobs.clear();
+    unawaited(_recoverExports());
+    for(final t in tasks) {
+      if(t.automatic && !t.running && !t.suspended && !_pending.containsKey(t.room.id)) _waitForLive(t);
+    }
+    _wake();
+  }
   int _scan = 0;
   void _changed() {
     if (_disposed) return;
@@ -67,19 +94,29 @@ final class Recorder {
   }
 
   void _save() {
-    library.setPreference('recordJobs', [
+    try {
+      library.setPreference('recordJobs', [
       for (final t in tasks)
         {
           'room': t.room.toJson(),
           'auto': t.automatic,
           'file': t.lastFile,
-          'open': t.running,
+          'open': t.running || t.queued || t.retries>0 || _endedJobs.contains(t.room.id),
+          'paused':t.suspended,
+          if(t.quality!=null) 'quality':t.quality,
+          if(t.recordMessages!=null) 'recordChat':t.recordMessages,
         },
-    ]);
+      ]);
+      storageWarning=null;
+    } catch (_) {
+      storageWarning='任务状态保存失败，请检查剩余磁盘空间';
+    }
     _changed();
   }
 
   void restore() {
+    final unfinished=library.preference('recordPendingMP4');
+    if(unfinished is List) _pendingMp4.addAll(unfinished.whereType<String>());
     final all = library.preference('recordJobs');
     if (all is List) {
       for (final item in all.whereType<Json>()) {
@@ -87,12 +124,15 @@ final class Recorder {
           final room = Room.read(item['room'] as Json);
           final task = RecordTask(room);
           task.lastFile = item['file'] as String?;
-          task.automatic = item['auto'] == true;
+          task.automatic=item['auto']==true;
+          task.suspended=item['paused']==true;
+          if(RecordingPolicy.qualities.contains(item['quality'])) task.quality=item['quality'] as String;
+          if(item['recordChat'] is bool) task.recordMessages=item['recordChat'] as bool;
           _tasks[room.id] = task;
           if (item['open'] == true) {
             task.phase = RecordPhase.failed;
             task.note = '上次录制中断，已保留磁盘上的原片';
-          } else if (task.automatic) {
+          } else if (task.automatic && !task.suspended) {
             task.phase = RecordPhase.waiting;
           } else if (task.lastFile != null) {
             task.phase = RecordPhase.saved;
@@ -102,8 +142,45 @@ final class Recorder {
         }
       }
     }
-    unawaited(refresh());
-    _schedule();
+    unawaited(_recoverExports());
+    for(final t in tasks) {
+      if(t.suspended) continue;
+      if(policy.resume && t.phase==RecordPhase.failed) {
+        _request(t,_Intent.resume);
+      } else if(t.automatic) {
+        if(policy.resume && policy.polling) {
+          _request(t,_Intent.monitor);
+        } else {
+          t.suspended=true;
+          t.note='已恢复任务，等待手动继续';
+        }
+      }
+    }
+    _changed();
+  }
+
+  Future<void> _recoverExports() async {
+    if(_recovering || _disposed) return;
+    _recovering=true;
+    try {
+      await refresh();
+      for(final file in files.toList()) {
+        if(_draining || _disposed) break;
+        if(!file.incomplete && needsExport(file) && !converting.contains(file.id)) {
+          await convert(file);
+        }
+      }
+    } finally {
+      _recovering=false;
+    }
+  }
+
+  void _rememberExport(String id,bool pending) {
+    final changed=pending?_pendingMp4.add(id):_pendingMp4.remove(id);
+    if(!changed) return;
+    try {
+      library.setPreference('recordPendingMP4',_pendingMp4.toList());
+    } catch (_) {storageWarning='待转封装清单未保存，原片保留';}
   }
 
   Future<void> refresh() async {
@@ -118,195 +195,409 @@ final class Recorder {
     }
   }
 
-  void _schedule() {
-    if (!tasks.any((t) => t.automatic)) {
-      _pollTimer?.cancel();
-      _pollTimer = null;
-      return;
-    }
-    _pollTimer ??= Timer.periodic(
-      const Duration(minutes: 2),
-      (_) => unawaited(check()),
-    );
-    unawaited(check());
+  final _pending=<RoomId,_Due>{};
+  bool _pumpPosted=false;
+  void _wake() {
+    if(_disposed || _draining || _pumpPosted) return;
+    _pumpPosted=true;
+    scheduleMicrotask(() {
+      _pumpPosted=false;
+      if(!_disposed && !_draining) _dispatch();
+    });
   }
 
-  void automatic(Room room, bool value) {
-    final task = _tasks.putIfAbsent(room.id, () => RecordTask(room));
-    task.automatic = value;
-    if (!task.running)
-      task.phase = value
-          ? RecordPhase.waiting
-          : task.lastFile == null
-          ? RecordPhase.idle
-          : RecordPhase.saved;
-    if (!value &&
-        task.phase == RecordPhase.starting &&
-        task._handle == null &&
-        _automaticStarts.contains(room.id)) {
-      task._ticket++;
-      task.phase = RecordPhase.idle;
-    }
-    _save();
-    _schedule();
+  void _drop(RecordTask task) {
+    _pending.remove(task.room.id);
+    task.nextCheck=null;
+    task.queued=false;
   }
 
-  final _automaticStarts = <RoomId>{};
-  Future<void> check() async {
-    if (_checking || _disposed || _draining) return;
-    _checking = true;
-    try {
-      for (final task in tasks.toList()) {
-        if (_disposed ||
-            !task.automatic ||
-            task.running ||
-            _tasks[task.room.id] != task)
-          continue;
-        if (tasks.where((t) => t.running).length >= 4) break;
-        _automaticStarts.add(task.room.id);
-        try {
-          await start(task.room, scheduled: true);
-        } finally {
-          _automaticStarts.remove(task.room.id);
+  void _request(RecordTask task,_Intent kind,{Duration delay=Duration.zero}) {
+    if(_disposed || _draining || task.running) return;
+    final at=DateTime.now().add(delay);
+    _pending[task.room.id]=_Due(task,kind,at,task._ticket);
+    task.phase=RecordPhase.waiting;
+    task.queued=delay==Duration.zero;
+    task.nextCheck=delay==Duration.zero?null:at;
+    _wake();
+  }
+
+  void _dispatch() {
+    _pollTimer?.cancel();
+    _pollTimer=null;
+    if(_pending.isEmpty) return;
+    final now=DateTime.now();
+    final waiting=_pending.values.toList()..sort((a,b) {
+      final urgent=a.manual && !b.manual?-1:b.manual && !a.manual?1:0;
+      return urgent!=0?urgent:a.at.compareTo(b.at);
+    });
+    var space=policy.maximum-tasks.where((t)=>t.running).length;
+    var resolving=tasks.where((t)=>t.phase==RecordPhase.starting).length;
+    var pendingChanged=false;
+    DateTime? first;
+    for(final job in waiting) {
+      final t=job.task;
+      if(_pending[t.room.id]!=job) continue;
+      if(!_owns(t,job.ticket) || t.running ||
+          job.intent==_Intent.monitor && (!t.automatic || t.suspended || !policy.polling)) {
+        _drop(t);
+        continue;
+      }
+      if(job.at.isAfter(now)) {
+        if(first==null || job.at.isBefore(first)) first=job.at;
+        continue;
+      }
+      if(space<=0 || resolving>=3) {
+        if(!t.queued) {
+          t.queued=true;
+          t.nextCheck=null;
+          pendingChanged=true;
+        }
+        continue;
+      }
+      space--;
+      resolving++;
+      _drop(t);
+      unawaited(_connect(t,job.intent));
+    }
+    if(pendingChanged) _changed();
+    if(first!=null) _pollTimer=Timer(first.difference(now),_wake);
+  }
+
+  bool _owns(RecordTask task,int ticket)=>!_disposed &&
+      identical(_tasks[task.room.id],task) && task._ticket==ticket;
+
+  void optionsChanged(String key) {
+    if(key=='enable_polling' || key=='live_check_interval' || key=='enable_backoff' ||
+        key=='max_check_interval') {
+      final enabled=policy.polling;
+      for(final t in tasks) {
+        if(!t.automatic || t.suspended) continue;
+        if(!enabled && t.phase==RecordPhase.starting && t._checkingLive) {
+          t._ticket++;
+          t._checkingLive=false;
+          t.phase=RecordPhase.waiting;
+        }
+        if(t.running) continue;
+        final before=_pending[t.room.id];
+        if(before!=null && before.intent!=_Intent.monitor) continue;
+        _drop(t);
+        if(enabled) {
+          t.note=null;
+          _request(t,_Intent.monitor,delay:key=='enable_polling'?Duration.zero:
+              policy.nextDelay(t._misses));
         }
       }
-    } finally {
-      _checking = false;
     }
+    if(key=='autoReconnect' && !policy.retry) {
+      for(final job in _pending.values.toList()) {
+        if(job.intent!=_Intent.reconnect) continue;
+        _drop(job.task);
+        job.task.phase=RecordPhase.failed;
+        _waitForLive(job.task);
+      }
+    }
+    _save();
+    _wake();
   }
 
-  Future<void> start(
-    Room room, {
-    Line? selected,
-    bool scheduled = false,
-  }) async {
-    if (_disposed || _draining) return;
-    final t = _tasks.putIfAbsent(room.id, () => RecordTask(room));
-    if (t.running) return;
-    if (tasks.where((x) => x.running).length >= 4) {
-      t.phase = RecordPhase.failed;
-      t.note = '已有四路正在录制';
+  void _waitForLive(RecordTask t) {
+    if(!t.automatic || t.suspended || _draining || _disposed) return;
+    t.phase=RecordPhase.waiting;
+    if(!policy.polling) return;
+    _request(t,_Intent.monitor,delay:policy.nextDelay(t._misses));
+    t._misses=(t._misses+1).clamp(0,20);
+  }
+
+  void automatic(Room room,bool value) {
+    if(_disposed || _draining) return;
+    final t=_tasks.putIfAbsent(room.id,()=>RecordTask(room));
+    t.automatic=value;
+    t.suspended=false;
+    t._misses=0;
+    if(value && !policy.polling) {
+      library.setPreference('enable_polling',true);
+      optionsChanged('enable_polling');
+    }
+    if(!value) {
+      // Never delete the task or terminate a recording already in progress.
+      if(t._checkingLive && t.phase==RecordPhase.starting) {
+        t._ticket++;
+        t._checkingLive=false;
+        t.phase=RecordPhase.waiting;
+      }
+      if(_pending[room.id]?.intent==_Intent.monitor) _drop(t);
+      if(!t.running && !_pending.containsKey(room.id)) {
+        t.phase=t.lastFile==null?RecordPhase.idle:RecordPhase.saved;
+        t.note=null;
+      }
+    } else if(!t.running && !_pending.containsKey(room.id)) {
+      t.note=null;
+      _request(t,_Intent.monitor);
+    }
+    _save();
+    _wake();
+  }
+
+  void customize(Room room,{required String? quality,required bool? messages}) {
+    final t=_tasks.putIfAbsent(room.id,()=>RecordTask(room));
+    t.quality=RecordingPolicy.qualities.contains(quality)?quality:null;
+    t.recordMessages=messages;
+    _save();
+  }
+
+  Future<void> check() async {
+    if(_disposed || _draining || !policy.polling) return;
+    for(final t in tasks) {
+      if(t.automatic && !t.suspended && !t.running &&
+          (_pending[t.room.id]?.intent??_Intent.monitor)==_Intent.monitor) {
+        _request(t,_Intent.monitor);
+      }
+    }
+    _changed();
+  }
+
+  Future<void> start(Room room,{Line? selected,StreamInfo? playback,bool scheduled=false}) async {
+    if(_disposed || _draining) return;
+    final t=_tasks.putIfAbsent(room.id,()=>RecordTask(room));
+    if(t.running || scheduled && (!t.automatic || t.suspended || !policy.polling)) return;
+    _drop(t);
+    t.room=room;
+    t.suspended=false;
+    t._misses=t.retries=0;
+    t.note=null;
+    final intent=scheduled?_Intent.monitor:_Intent.user;
+    if(tasks.where((v)=>v.running).length>=policy.maximum ||
+        _pending.values.any((j)=>j.manual && j.task.queued)) {
+      // A queued request resolves a fresh stream after getting a slot.
+      _request(t,intent);
       _save();
       return;
     }
-    final n = ++t._ticket;
-    t.phase = RecordPhase.starting;
-    t.note = null;
-    t.started = null;
-    _save();
-    void Function()? detach;
-    try {
-      final resolved=selected==null ? await catalog
-          .lookup(room.id.source,Capability.playback).resolve(room)
-          .timeout(const Duration(seconds:20)) : null;
-      final line=selected ?? resolved!.lines.first;
-      final current=resolved?.room ?? room;
-      if (n != t._ticket || _disposed || scheduled && !t.automatic) return;
-      detach = line.lease?.acquire();
-      if(current.id==t.room.id) t.room=current;
-      if(scheduled && current.status==Broadcast.live) observed?.call(current);
-      final stream = library.preference('recordChat') == true
-          ? chat[current.id.source]?.listen(current.chatRoom)
-          : null;
-      final capture = archive.begin(
-        current,
-        line,
-        limit:
-            (library.preference('clipLimitMB') as int? ?? 0).clamp(0, 65536) *
-            1024 *
-            1024,
-        messages: stream,
-        gifts: library.preference('recordGifts') == true,
-      );
-      t._handle = capture;
-      t.started = DateTime.now();
-      t.phase = RecordPhase.recording;
-      _save();
-      final finished=_finish(t,n,capture,detach);
-      _finishing.add(finished);
-      unawaited(finished.whenComplete(()=>_finishing.remove(finished)));
-      detach = null;
-    } catch (e) {
-      detach?.call();
-      if (n != t._ticket || _disposed) return;
-      t.note = e is Failure ? e.description : '暂时未获取到直播流';
-      t.phase = scheduled ? RecordPhase.waiting : RecordPhase.failed;
-      _save();
+    await _connect(t,intent,selected:selected,playback:playback);
+  }
+
+  Future<({Line line,Room room})> _source(RecordTask task,int ticket,
+      {Line? selected,StreamInfo? playback}) async {
+    var room=task.room;
+    final site=catalog.lookup(room.id.source,Capability.playback);
+    const wait=Duration(seconds:20);
+    void current() {
+      if(!_owns(task,ticket) || _draining) throw const Failure(Problem.cancelled,'已取消');
+    }
+    if(task._checkingLive && site is StatusSource) {
+      final status=await (site as StatusSource).status(room).timeout(wait);
+      current();
+      if(status.id==room.id) task.room=room=status;
+      if(status.status==Broadcast.offline) throw const Failure(Problem.offline,'等待主播开播');
+    }
+    if(selected!=null && (playback==null || !policy.enabled('recorder_prefer_best_stream')) &&
+        task.quality==null) return (line:selected,room:room);
+    final codec=policy.codec;
+    var media=playback??await (site is PreferredPlayback
+        ?(site as PreferredPlayback).resolveWith(room,codec):site.resolve(room)).timeout(wait);
+    current();
+    if(media.levels.length>1 && site is VariantSource) {
+      final index=policy.rank(media.levels.values,task.quality??policy.quality);
+      final key=media.levels.keys.elementAt(index);
+      if(key!=media.currentLevel) {
+        try {
+          final next=await (site as VariantSource).variant(media.room,level:key,
+              route:media.currentRoute,codec:codec).timeout(wait);
+          if(next.room.id==media.room.id) media=next;
+        } catch (_) {
+          // The original authorized line remains usable when an alternate
+          // quality disappears between discovery and selection.
+        }
+        current();
+      }
+    }
+    return (line:policy.select(media,task.quality),room:media.room);
+  }
+
+  void _failed(RecordTask t,Object reason,{bool ended=false}) {
+    t.phase=RecordPhase.failed;
+    final problem=reason is Failure?reason.kind:reason is TimeoutException?Problem.transport:null;
+    t.note=reason is Failure?reason.description:
+        problem==Problem.transport?'取流超时，请检查网络':'录制失败，请检查空间和网络';
+    if(_draining || _disposed || t.suspended) return;
+    if(problem==Problem.offline) {
+      t.retries=0;
+      _waitForLive(t);
+      return;
+    }
+    if(problem!=Problem.transport && problem!=Problem.unavailable && problem!=Problem.throttled) {
+      t.retries=0;
+      return;
+    }
+    if(t._checkingLive) {
+      t.retries=0;
+      _waitForLive(t);
+      return;
+    }
+    final max=policy.number('max_retry_count')*(ended?2:1);
+    if(policy.retry && t.retries<max) {
+      final delay=policy.nextDelay(t.retries,retrying:true,ended:ended);
+      t.retries++;
+      _request(t,_Intent.reconnect,delay:delay);
+    } else {
+      t.retries=0;
+      _waitForLive(t);
     }
   }
 
-  Future<void> _finish(RecordTask t, int ticket, CaptureHandle handle, void Function()? detach) async {
+  Future<void> _connect(RecordTask t,_Intent intent,{Line? selected,StreamInfo? playback}) async {
+    final n=++t._ticket;
+    t._checkingLive=intent==_Intent.monitor;
+    t.phase=RecordPhase.starting;
+    t.note=null;
+    t.started=null;
+    t.actualQuality=null;
+    _save();
+    void Function()? release;
     try {
-      final file = await handle.result;
-      if (ticket != t._ticket || _disposed) return;
-      t.lastFile = file.id;
-      t.phase = file.incomplete ? RecordPhase.failed : RecordPhase.saved;
-      t.note = file.incomplete ? '连接中断，已保留已收到的内容' : null;
-      if (!_draining && !file.incomplete &&
-          library.preference('remuxMP4') == true &&
-          !file.id.endsWith('.mp4')) {
-        unawaited(
-          convert(file).then((error) {
-            if (!_disposed && ticket == t._ticket) {
-              t.note = error;
-              _changed();
-            }
-          }),
-        );
-      }
-    } catch (e) {
-      if (ticket != t._ticket || _disposed) return;
-      t.phase = RecordPhase.failed;
-      t.note = e is Failure ? e.description : '保存失败，请检查空间和网络';
+      final source=await _source(t,n,selected:selected,playback:playback);
+      if(!_owns(t,n) || _draining) return;
+      final current=source.room,line=source.line;
+      if(current.id==t.room.id) t.room=current;
+      if(intent==_Intent.monitor && current.status==Broadcast.live) observed?.call(current);
+      release=line.lease?.acquire();
+      final messages=t.recordMessages??policy.enabled('recorder_record_danmaku');
+      final stream=messages?chat[current.id.source]?.listen(current.chatRoom):null;
+      final max=library.preference('clipLimitMB');
+      final handle=archive.begin(current,line,
+        limit:(max is int?max:0).clamp(0,65536)*1024*1024,
+        messages:stream,gifts:policy.enabled('recordDanmakuGifts'));
+      t._handle=handle;
+      t._misses=0;
+      t._checkingLive=false;
+      t.actualQuality=line.quality;
+      t.started=DateTime.now();
+      t.phase=RecordPhase.recording;
+      final finished=_finish(t,n,handle,release);
+      release=null;
+      _finishing.add(finished);
+      unawaited(finished.whenComplete(()=>_finishing.remove(finished)));
+    } catch(e) {
+      release?.call();
+      if(_owns(t,n)) _failed(t,e);
     } finally {
-      detach?.call();
-      if (!_disposed && ticket == t._ticket) {
-        t._handle = null;
+      if(_owns(t,n)) {
+        t._checkingLive=false;
         _save();
-        await refresh();
+      }
+      _wake();
+    }
+  }
+
+  Future<void> _finish(RecordTask task,int ticket,CaptureHandle handle,void Function()? release) async {
+    CapturedFile? saved;
+    try {
+      final file=await handle.result;
+      if(!_owns(task,ticket)) return;
+      final stopped=task.phase==RecordPhase.stopping;
+      final activeTime=DateTime.now().difference(task.started!);
+      if(activeTime>=const Duration(minutes:2)) task.retries=0;
+      task.lastFile=file.id;
+      task.phase=file.incomplete?RecordPhase.failed:RecordPhase.saved;
+      task.note=file.incomplete?'中断原片已保留':null;
+      final status=handle is CaptureOutcome?handle as CaptureOutcome:null;
+      if(!stopped && !_draining) {
+        if(status?.limited==true) {
+          task.note='达到单文件上限，已停止';
+          task.suspended=task.automatic;
+        } else if(file.incomplete || status?.unexpectedEnd==true) {
+          _failed(task,status?.failure??const Failure(Problem.transport,'直播流中断，原片已保留'),
+              ended:status?.unexpectedEnd==true);
+        } else {
+          task.retries=0;
+          _waitForLive(task);
+        }
+      }
+      if(!file.incomplete && !file.id.endsWith('.mp4') && library.preference('remuxMP4')==true) {
+        saved=file;
+        _rememberExport(file.id,true);
+      }
+    } catch(e) {
+      if(!_owns(task,ticket)) return;
+      if(task.phase==RecordPhase.stopping) {
+        task.phase=RecordPhase.idle;
+        task.note='已停止，未收到可保存的画面';
+      } else {
+        _failed(task,e);
+      }
+    } finally {
+      release?.call();
+      if(_owns(task,ticket)) {
+        task._handle=null;
+        _save();
+        _wake();
+        if(saved!=null && !_draining) {
+          final error=await convert(saved);
+          if(_owns(task,ticket) && error!=null) {
+            task.note=error;
+            _changed();
+          }
+        } else {
+          await refresh();
+        }
       }
     }
   }
 
   void stop(RecordTask t) {
-    if (!t.running) return;
-    if (t._handle == null) {
+    if(_tasks[t.room.id]!=t || t.phase==RecordPhase.stopping) return;
+    _drop(t);
+    t.suspended=t.automatic && !_draining;
+    t.retries=t._misses=0;
+    t._checkingLive=false;
+    if(t._handle==null) {
       t._ticket++;
-      t.phase = t.automatic ? RecordPhase.waiting : RecordPhase.idle;
+      t.phase=t.lastFile==null?RecordPhase.idle:RecordPhase.saved;
+      t.note=null;
     } else {
-      t.phase = RecordPhase.stopping;
+      t.phase=RecordPhase.stopping;
       t._handle?.stop();
     }
     _save();
+    _wake();
   }
 
-  void forget(RecordTask t) {
-    if (t.running) return;
-    _tasks.remove(t.room.id);
+  void forget(RecordTask task) {
+    if(task.running || _tasks[task.room.id]!=task) return;
+    task._ticket++;
+    _drop(task);
+    _tasks.remove(task.room.id);
     _save();
-    if (!tasks.any((x) => x.automatic)) {
-      _pollTimer?.cancel();
-      _pollTimer = null;
-    }
+    _wake();
   }
 
   Future<String?> convert(CapturedFile file) async {
-    if (!converting.add(file.id)) return null;
+    if(_disposed || _draining) return '正在退出，原片保留';
+    if(!converting.add(file.id)) return '这份文件正在转封装';
     _changed();
+    final prior=_encoder;
+    final done=Completer<void>();
+    _encoder=done.future;
     try {
+      await prior;
+      if(_disposed || _draining) return '已保留原片';
       await archive.remux(file);
+      _rememberExport(file.id,false);
       return null;
     } catch (e) {
       return e is Failure ? e.description : '转封装失败，原片已保留，可稍后重试';
     } finally {
       converting.remove(file.id);
-      await refresh();
+      done.complete();
+      if(!_disposed) await refresh();
     }
   }
 
   Future<void> remove(CapturedFile file) async {
     if (converting.contains(file.id)) return;
     await archive.remove(file);
+    _rememberExport(file.id,false);
     for (final t in tasks)
       if (t.lastFile == file.id) {
         t.lastFile = null;
@@ -320,6 +611,7 @@ final class Recorder {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _pending.clear();
     _pollTimer?.cancel();
     _clock?.cancel();
     for (final t in tasks) {

@@ -17,8 +17,8 @@
 16,https://github.com/wzgrx/PureLive/issues/16,closed,[需求] 增加SC（醒目留言）列表历史,醒目留言,4,0,0,0,2026-10-27T03:55:38Z,醒目留言和已读状态限当前房间，按全部、当前和未读筛选，退出清空，待验
 17,https://github.com/wzgrx/PureLive/issues/17,closed,[需求] 使用当中的优化建议,TV 焦点与返回,2,0,0,0,2026-10-24T00:07:21Z,FollowingViewState 记忆筛选焦点，首行按上回原筛选；待遥控器复核
 18,https://github.com/wzgrx/PureLive/issues/18,closed,[需求] 平台链接无法跳转,分享与搜索,4,1,0,0,2026-10-31T06:36:07Z,裸域名已接入共享解析，Android 模拟器分享裸 CC 链接进房
-19,https://github.com/wzgrx/PureLive/issues/19,closed,[问题] 关闭开播自动录逻辑问题？,录制,2,0,0,0,2026-10-22T22:52:46Z,自动录制与删除分离，任务重建后保留，同步核对自动关闭
-20,https://github.com/wzgrx/PureLive/pull/20,合入,[Y01.19] 发布 5.4.8：会话历史、TV 操作、链接和录制修复,综合改动,0,0,0,0,2026-10-22T23:26:45Z,待对照
+19,https://github.com/wzgrx/PureLive/issues/19,closed,[问题] 关闭开播自动录逻辑问题？,录制,2,0,0,0,2026-10-22T22:52:46Z,recorder.dart 取消监控清理等待请求，保留任务、画质、弹幕选项和进行中的写盘。待检查临界时间与重启
+20,https://github.com/wzgrx/PureLive/pull/20,合入,[Y01.19] 发布 5.4.8：会话历史、TV 操作、链接和录制修复,综合改动,0,0,0,0,2026-10-22T23:26:45Z,对照 479f2c62d，#19 监控与删除分开，#16 会话留言、#17 TV 焦点、#18 链接识别按原编号留验，未继承旧版结果
 21,https://github.com/wzgrx/PureLive/issues/21,closed,[需求] 能不能给多画面的沉浸和全屏模式加个一键静音，或者静音快捷键？,多画面,2,0,0,0,2026-10-23T16:07:26Z,M 快捷键和全部静音，Linux 两路静音图标切换
 22,https://github.com/wzgrx/PureLive/issues/22,closed,[问题] 电视模式下，首选直播平台无法更改,TV 焦点与返回,2,0,0,0,2026-10-23T16:07:40Z,电视首选平台改用可见首项网格，无搜索框；刷新热门页的默认来源，待测
 23,https://github.com/wzgrx/PureLive/issues/23,closed,[需求] 全屏观看下增加醒目留言的显示,醒目留言,5,0,0,0,2026-10-27T03:55:49Z,宽屏全屏入口开关和设置内入口，待实测
@@ -40,7 +40,7 @@
 39,https://github.com/wzgrx/PureLive/issues/39,closed,[问题] 各设置菜单中焦点框大小不一致,TV 焦点与返回,2,0,0,0,2026-10-24T13:51:01Z,_TvRow 设置、侧栏和子菜单复用内侧描边；其余二级页继续核对
 40,https://github.com/wzgrx/PureLive/pull/40,合入,[Y01.24] 发布 5.4.13：电视焦点、移动手势与 Mac 渲染缓解,综合改动,0,0,0,0,2026-10-24T14:24:44Z,待对照
 41,https://github.com/wzgrx/PureLive/issues/41,closed,[问题] ios端的音量调节和亮度调节,Apple 宿主,15,0,0,0,2026-10-25T20:25:16Z,iOS 窗口亮度与 MPVolumeView 输入，读数不主动调音量。待 iPhone 实测
-42,https://github.com/wzgrx/PureLive/issues/42,closed,[问题] 自签ios版无法录制 显示这个版本没有附带录制内核ffmpeg 无法录制,Apple 宿主,17,0,0,0,2026-10-27T10:08:46Z,HTTP 录制不依赖内置 FFmpeg，iOS 转封装和设备测试仍待处理
+42,https://github.com/wzgrx/PureLive/issues/42,closed,[问题] 自签ios版无法录制 显示这个版本没有附带录制内核ffmpeg 无法录制,Apple 宿主,17,0,0,0,2026-10-27T10:08:46Z,HTTP 原片由 Dart 写入，iOS AppDelegate.swift 使用 AVFoundation 无损导出其支持的容器。FLV、直播 TS 等兼容性和签名真机待验
 43,https://github.com/wzgrx/PureLive/issues/43,closed,[需求] 多画面，沉浸和全屏模式下，右键后侧边栏能否增加换台选项？,多画面,4,0,0,0,2026-10-24T16:26:54Z,多画面横屏、宽屏本格菜单提供直接换台和本格设置，手机竖屏保留选台入口，交互与实际播放待验
 44,https://github.com/wzgrx/PureLive/pull/44,合入,[Z02.6] 修正 Apple 验证清理挂起并支持精确包复核,版本发布与文档,0,0,0,0,2026-10-24T13:49:24Z,历史资料
 45,https://github.com/wzgrx/PureLive/pull/45,合入,[A13.5] 沉浸和全屏音量下方直接换台（5.4.14）,综合改动,0,0,0,0,2026-10-24T17:58:11Z,多画面横屏或全屏右键本格，从音量下方列表直接换台。选中已有房间定位原格，唯一房间保留其余格与沉浸状态。短屏、IME、Esc 和遥控焦点待验
@@ -82,8 +82,8 @@
 82,https://github.com/wzgrx/PureLive/issues/82,closed,[需求] 分区,热门与分区,1,0,0,0,2026-10-28T11:48:07Z,复用 AreaTile，按可用宽度与字体缩放调整分区网格，待验收
 83,https://github.com/wzgrx/PureLive/pull/83,合入,[A15.3] Fix TV update and release-history navigation,综合改动,0,0,0,0,2026-10-31T01:26:16Z,版本历史保留刷新、详情与独立阅读焦点，在线更新共享 TV 外壳。待遥控器验收
 84,https://github.com/wzgrx/PureLive/issues/84,closed,[需求] 希望tv版播放界面房间列表主播名与标题名对调,TV 排版,1,0,0,0,2026-10-28T11:48:13Z,房间列表首行显示标题，IPTV 优先频道名，空标题回退主播名，待测
-85,https://github.com/wzgrx/PureLive/issues/85,closed,[需求] 希望增加多画面录制按钮,录制,1,0,0,0,2026-10-28T11:48:16Z,多画面长按或右键可录制指定格，iOS 右滑另行核对
-86,https://github.com/wzgrx/PureLive/pull/86,合入,[V02.60] 自动换台、多画面录制与反馈修复（5.4.19）,综合改动,0,0,0,0,2026-10-28T12:24:31Z,待对照
+85,https://github.com/wzgrx/PureLive/issues/85,closed,[需求] 希望增加多画面录制按钮,录制,1,0,0,0,2026-10-28T11:48:16Z,wall.dart 多画面选中格直接录制，长按、右键与单间共用参数面板，iOS 返回手势仍待设备复核
+86,https://github.com/wzgrx/PureLive/pull/86,合入,[V02.60] 自动换台、多画面录制与反馈修复（5.4.19）,综合改动,0,0,0,0,2026-10-28T12:24:31Z,对照 35131bff5。#85 入口与房间任务共用。#68 自动换台、IPTV、斗鱼消息和电视交互按相关编号继续验收，正式平台图标仍有缺口
 87,https://github.com/wzgrx/PureLive/issues/87,closed,[需求] 多画面模式，2*2、1*4 能否同时播放声音,多画面,2,0,0,0,2026-10-28T17:03:08Z,支持多路声音和逐路音量，混音输出待设备实听
 88,https://github.com/wzgrx/PureLive/issues/88,closed,[需求] 增加微博直播流不同档位的画质,直播平台,4,0,0,0,2026-10-28T17:03:12Z,WeiboLive 仅采用同场响应中存在的档位与 HLS 主清单可独立播放的同源变体。单一流保留原选择，不推测 App 蓝光权限，实播待验
 89,https://github.com/wzgrx/PureLive/pull/89,合入,[Y01.30] 同步5.4.19更新通道与发布验证记录,版本发布与文档,0,0,0,0,2026-10-28T12:24:43Z,历史资料
@@ -224,7 +224,7 @@
 224,https://github.com/wzgrx/PureLive/issues/224,closed,[需求] 斗鱼平台支持 批量更新,批量状态,2,0,0,0,2026-11-26T08:30:50Z,斗鱼批量接口缺少录播标记的记录保留待查，样本单间补查 4/4
 225,https://github.com/wzgrx/PureLive/issues/225,closed,[需求] 请考虑，在各端软件，新增“定时打开”功能,定时与换台,5,2,0,0,2026-12-03T09:45:10Z,WatchAgenda 前台计划，旧库和 JSON 导入多时刻计划暂停，时区、休眠和遥控器待验
 226,https://github.com/wzgrx/PureLive/issues/226,closed,[需求] 请考虑，在各端软件，创新性优化“房间列表”功能,定时与换台,11,5,0,0,2026-12-11T09:11:53Z,独立轮播列表、关注与历史批量导入，链接添加、分区与热门卡片加入，顺序与随机间隔待验
-227,https://github.com/wzgrx/PureLive/issues/227,closed,[需求] 多画面下的录屏按钮,录制,2,0,0,0,2026-12-02T19:17:20Z,多画面画格菜单提供独立录制开关，横屏可用，设备组合待验
+227,https://github.com/wzgrx/PureLive/issues/227,closed,[需求] 多画面下的录屏按钮,录制,2,0,0,0,2026-12-02T19:17:20Z,普通、横屏和全屏的多画面工具栏显示所选房间录制动作。长按或右键打开该格参数。待设备和键鼠覆盖
 228,https://github.com/wzgrx/PureLive/issues/228,closed,[需求] bilibili 免登陆 获取 蓝光以上流,编码与线路,2,0,0,0,2026-12-02T19:17:25Z,待对照
 229,https://github.com/wzgrx/PureLive/issues/229,closed,[需求] 请考虑进一步完善TikTok Live的各项细节功能,直播平台,6,1,0,0,2026-12-11T00:10:03Z,待对照
 230,https://github.com/wzgrx/PureLive/issues/230,closed,[需求] 请考虑继续完善YouTube Live的各项细节功能,直播平台,6,1,0,0,2026-12-03T07:24:40Z,待对照
@@ -236,7 +236,7 @@
 236,https://github.com/wzgrx/PureLive/issues/236,closed,[需求],关注与资料,3,1,0,0,2026-12-03T07:36:21Z,抖音优先 start_time，小红书按直播流与搜索场次时间，房间显示时间和时长；关注时长默认关闭。其余来源与旧场次过期待验
 237,https://github.com/wzgrx/PureLive/issues/237,closed,[问题] windows多画面模式，多屏连动，经常使用不超过1小时就会闪退。,多画面,1,0,0,0,2026-11-26T08:31:05Z,Windows video_output_manager.cc 为每次注册绑定独立描述符和引用，单线程管理生命周期，旧回调按 ID 过滤，软件缓冲避免覆盖正在读的帧。待编译、硬软解和一小时多屏复验
 238,https://github.com/wzgrx/PureLive/issues/238,closed,[问题],桌面交互,1,0,0,0,2026-11-26T08:30:59Z,Windows 只在前台播放且无可编辑焦点时暂存窗口输入上下文，输入、弹层及离开恢复。中文 IME、组合键和多路窗口待验
-239,https://github.com/wzgrx/PureLive/issues/239,closed,Bug：直播录制偶发录制完成后仅存在原始流文件，未转封装为MP4,录制,1,0,0,0,2026-11-26T08:31:02Z,Linux 与 Android TV 模拟器转封装得到 H264 和 AAC 轨道，保留原片和手动重试，原反馈长流待验
+239,https://github.com/wzgrx/PureLive/issues/239,closed,Bug：直播录制偶发录制完成后仅存在原始流文件，未转封装为MP4,录制,1,0,0,0,2026-11-26T08:31:02Z,recorder.dart 保存待转封装清单，排队、重启恢复和主动重试保留原件。recordings.dart 检查已有 MP4 结构，iOS 和 Android 处理导出中断。长流、原始 FLV 和退出时序待验
 240,https://github.com/wzgrx/PureLive/issues/240,closed,[平台] SOOP 一直转圈圈 换线路也不行,直播平台,1,0,0,0,2026-11-26T08:31:08Z,待对照
 241,https://github.com/wzgrx/PureLive/issues/241,closed,[需求] 支持添加抖音未展示的子分区或自定义分区（如通过分区搜索 / 直播间解析加入关注分区）,热门与分区,2,0,0,0,2026-12-02T19:18:04Z,抖音支持目录子分区、在线搜索、分区编号与类型输入、收藏，房间提取最细分区，待验收
 242,https://github.com/wzgrx/PureLive/issues/242,closed,[问题] 安卓端安装到电视上，遥控器操作无效,TV 焦点与返回,1,0,0,0,2026-11-26T08:30:56Z,补斗鱼同场分集、遥控器上下焦点和左右长按累积跳转，极米 Z6 Pro 原机未验

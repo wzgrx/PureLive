@@ -20,30 +20,33 @@ String _duration(Duration d) => [
 ].map((n) => n.toString().padLeft(2, '0')).join(':');
 
 class _RecordAction extends StatelessWidget {
-  const _RecordAction(this.services, this.session, {this.row = false});
+  const _RecordAction(this.services,this.session,{this.row=false,this.toolbar=false,this.bound});
+  final Room? bound;
+  final bool toolbar;
   final Services services;
   final WatchSession session;
   final bool row;
   @override
   Widget build(BuildContext context) {
     final recorder = services.recorder;
-    final room = session.room;
+    final room=bound??session.room;
     if (room == null || room.link?.scheme == 'file')
       return const SizedBox.shrink();
     return StreamBuilder<void>(
       stream: recorder.changes,
       builder: (ctx, _) {
         final t = recorder[room.id];
-        final active = t != null && t.running;
-        final text = active ? '停止录制' : '开始录制';
+        final active=t!=null && t.cancellable;
+        final text=t?.queued==true?'取消排队':active && t?.running!=true?'取消重试':active?'停止录制':'开始录制';
         void run() {
-          if (active) {
+          if (t!=null && t.cancellable) {
             recorder.stop(t);
           } else {
-            final live = session.info;
+            final live=session.room?.id==room.id?session.info:null;
             recorder.start(
               room,
-              selected: live == null ? null : live.lines[session.selected],
+              playback:live,
+              selected:live==null || session.selected>=live.lines.length?null:live.lines[session.selected],
             );
           }
         }
@@ -52,7 +55,7 @@ class _RecordAction extends StatelessWidget {
           active ? Icons.stop_circle : Icons.fiber_manual_record_outlined,
           color: active
               ? const Color(0xffff5656)
-              : row
+              : row || toolbar
               ? null
               : Colors.white,
         );
@@ -63,8 +66,10 @@ class _RecordAction extends StatelessWidget {
                 leading: icon,
                 title: Text(text),
                 subtitle: t != null ? Text(t.note ?? _states[t.phase]!) : null,
-                onTap: run,
+                onTap:t?.phase==RecordPhase.stopping?null:run,
               ),
+              ListTile(title:const Text('本房间录制参数'),
+                leading:const Icon(Icons.tune),onTap:()=>_taskOptions(ctx,services,room)),
               if (!['direct', 'iptv'].contains(room.id.source))
                 SwitchListTile(
                   title: const Text('开播自动录制'),
@@ -73,7 +78,19 @@ class _RecordAction extends StatelessWidget {
                 ),
             ],
           );
-        return IconButton(tooltip: text, onPressed: run, icon: icon);
+        void show() {
+          if(session.room?.id!=room.id || !ctx.mounted) return;
+          unawaited(showModalBottomSheet<void>(context:ctx,useSafeArea:true,showDragHandle:true,
+              isScrollControlled:true,builder:(_)=>SingleChildScrollView(child:Column(
+                mainAxisSize:MainAxisSize.min,children:[
+                  ListTile(title:Text(room.name,maxLines:1,overflow:TextOverflow.ellipsis),
+                    subtitle:Text(room.title,maxLines:1,overflow:TextOverflow.ellipsis)),
+                  _RecordAction(services,session,row:true,bound:room),
+                ]))));
+        }
+        return GestureDetector(onSecondaryTap:show,child:IconButton(
+            tooltip:toolbar?text+' · '+room.name:text,onLongPress:show,
+            onPressed:t?.phase==RecordPhase.stopping?null:run,icon:icon));
       },
     );
   }
@@ -86,63 +103,108 @@ Future<void> _recordSettings(BuildContext context, Services s) async {
 
 Widget _recordOptions(Services s) {
   final store=s.library;
-  return StatefulBuilder(
-      builder: (c, draw) {
-        Widget option(String title, String key, {bool enabled = true}) =>
-            SwitchListTile(
-              title: Text(title),
-              value: store.preference(key) == true,
-              onChanged: enabled
-                  ? (v) => draw(() => store.setPreference(key, v))
-                  : null,
-            );
-        const limits = [0, 256, 512, 1024, 2048, 4096, 8192];
-        return ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(c).height * .8,
-          ),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              const ListTile(
-                title: Text('录制设置'),
-                subtitle: Text('下次开始录制时生效。请在录制期间保持应用运行。'),
-              ),
-              option('同时保存弹幕', 'recordChat'),
-              option(
-                '弹幕中包含礼物',
-                'recordGifts',
-                enabled: store.preference('recordChat') == true,
-              ),
-              option('完成后尝试转封装为 MP4', 'remuxMP4'),
-              ListTile(
-                title: const Text('单个文件上限'),
-                trailing: DropdownButton<int>(
-                  value: limits.contains(store.preference('clipLimitMB'))
-                      ? store.preference('clipLimitMB') as int
-                      : 0,
-                  items: [
-                    for (final n in limits)
-                      DropdownMenuItem(
-                        value: n,
-                        child: Text(n == 0 ? '不限' : n.toString() + ' MiB'),
-                      ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null)
-                      draw(() => store.setPreference('clipLimitMB', v));
-                  },
-                ),
-              ),
-              const ListTile(
-                leading: Icon(Icons.folder_outlined),
-                title: Text('应用录制目录'),
-                subtitle: Text('原片与转封装文件分开保存。移除任务会保留文件，卸载应用前请先导出。'),
-              ),
-            ],
-          ),
-        );
-      });
+  final jobs=s.recorder;
+  final rules=jobs.policy;
+  final tv=s.televisionLayout;
+  return StatefulBuilder(builder:(context,draw) {
+    void set(String key,Object value) {
+      if(!context.mounted) return;
+      final local=preferenceRules[key]?.client??key;
+      try {
+        store.setPreference(local,value);
+        jobs.optionsChanged(key);
+        draw((){});
+      } catch (_) { notice(context,'设置保存失败，请检查磁盘空间'); }
+    }
+    bool on(String key)=>preferenceRules.containsKey(key)?rules.enabled(key):store.preference(key)==true;
+    Widget toggle(String title,String key) {
+      final value=on(key);
+      return _systemLine(tv,title,()=>set(key,!value),toggle:value);
+    }
+    Widget options(String title,String key,List<int> values,String suffix) {
+      final raw=store.preference(key);
+      final current=preferenceRules.containsKey(key)?rules.number(key):raw is int?raw:0;
+      final choices={current,...values}.toList()..sort();
+      String label(int n)=>n==0?'不限':n.toString()+suffix;
+      return _systemLine(tv,title,() async {
+        final pick=await _systemChoice(context,tv,title,choices.map(label).toList());
+        if(pick!=null) set(key,choices[pick]);
+      },value:label(current));
+    }
+    Widget section(String label)=>Padding(padding:const EdgeInsets.fromLTRB(16,18,16,6),
+        child:Text(label,style:Theme.of(context).textTheme.titleSmall?.copyWith(
+          color:tv?_tvSoft:Theme.of(context).colorScheme.primary)));
+    final schedule=rules.polling;
+    final backoff=rules.enabled('enable_backoff');
+    return Align(alignment:Alignment.topCenter,heightFactor:1,child:ConstrainedBox(
+      constraints:const BoxConstraints(maxWidth:760),child:ListView(shrinkWrap:true,
+        padding:const EdgeInsets.only(bottom:32),children:[
+          section('下次录制生效，现有任务保留原参数'),
+          _systemLine(tv,'默认录制画质',() async {
+            final pick=await _systemChoice(context,tv,'默认录制画质',RecordingPolicy.qualities,
+                info:'来源没有所选档位时，按画质顺序选择最接近的一档。');
+            if(pick!=null) set('default_quality',RecordingPolicy.qualities[pick]);
+          },first:true,value:rules.quality),
+          toggle('录制时优先选流，不跟随播放画质','recorder_prefer_best_stream'),
+          toggle('同时保存弹幕','recorder_record_danmaku'),
+          if(on('recorder_record_danmaku')) toggle('弹幕中包含礼物','recordDanmakuGifts'),
+          toggle('完成后尝试转封装为 MP4','remuxMP4'),
+          options('单个文件上限','clipLimitMB',[0,256,512,1024,2048,4096,8192,16384],' MiB'),
+          section('并发与断线'),
+          options('最大同时录制任务数','maxTaskCount',[for(int i=1;i<=10;i++) i],' 路'),
+          options('网络读写超时','recorder_rw_timeout',[15,30,60],' 秒'),
+          toggle('断线后自动重连','autoReconnect'),
+          if(rules.retry)...[
+            options('最大重试次数','max_retry_count',[for(int i=1;i<=20;i++) i],' 次'),
+            options('重试等待时间','retry_delay',[5,10,15,20,30,45,60,90,120],' 秒'),
+          ],
+          section('开播自动录制'),
+          toggle('开启开播检测','enable_polling'),
+          if(schedule)
+            options('开播检查间隔','live_check_interval',[10,15,20,30,45,60,90,120,180,240,300],' 秒'),
+          if(schedule || rules.retry)...[
+            toggle('连续失败后逐步延长等待','enable_backoff'),
+            if(backoff) options('最长等待时间','max_check_interval',[300,600,900,1200,1800,2400,3600],' 秒'),
+          ],
+          toggle('启动应用时继续等待和中断的任务','auto_start_on_boot'),
+          Padding(padding:const EdgeInsets.all(16),child:Text(
+            '仅在应用运行期间检查开播。手动暂停的任务不会自行恢复。原片与转封装文件分开保存，移除任务会保留文件。',
+            style:TextStyle(color:tv?_tvSoft:Theme.of(context).colorScheme.onSurfaceVariant))),
+        ])));
+  });
+}
+
+Future<void> _taskOptions(BuildContext context,Services s,Room room) async {
+  final t=s.recorder[room.id];
+  var quality=t?.quality;
+  var chat=t?.recordMessages;
+  const values=[null,...RecordingPolicy.qualities];
+  const chatOptions=[null,true,false];
+  const chatNames=['跟随全局','保存弹幕','不保存弹幕'];
+  final tv=s.televisionLayout;
+  final apply=await _roomSheet<bool>(context,StatefulBuilder(builder:(ctx,draw)=>
+    ColoredBox(color:tv?_tvPanel:Theme.of(ctx).colorScheme.surface,
+      child:ListView(padding:const EdgeInsets.all(16),children:[
+        Text(room.name+' · 录制参数',maxLines:2,overflow:TextOverflow.ellipsis,
+          style:Theme.of(ctx).textTheme.titleMedium?.copyWith(color:tv?_tvInk:null)),
+        const SizedBox(height:14),
+        _systemLine(tv,'本房间画质',() async {
+          final pick=await _systemChoice(ctx,tv,'本房间画质',[for(final q in values) q??'跟随全局']);
+          if(ctx.mounted && pick!=null) draw(()=>quality=values[pick]);
+        },value:quality??'跟随全局',first:true),
+        _systemLine(tv,'本房间弹幕',() async {
+          final pick=await _systemChoice(ctx,tv,'本房间弹幕',chatNames);
+          if(ctx.mounted && pick!=null) draw(()=>chat=chatOptions[pick]);
+        },value:chatNames[chatOptions.indexOf(chat)]),
+        const SizedBox(height:16),
+        OverflowBar(spacing:8,children:[
+          TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('下次录制生效')),
+        ]),
+      ]))),label:'取消录制设置');
+  if(context.mounted && apply==true) {
+    s.recorder.customize(room,quality:quality,messages:chat);
+  }
 }
 
 class _Records extends StatefulWidget {
@@ -201,11 +263,12 @@ class _RecordsState extends State<_Records> {
     ),
   );
   Widget task(RecordTask t) {
-    final label = t.running
-        ? '停止录制'
-        : t.phase == RecordPhase.failed
-        ? '重试'
-        : '开始录制';
+    final waiting=t.automatic && !t.cancellable;
+    final label=t.queued?'取消排队':t.running?'停止录制':t.cancellable?'取消重试':
+        waiting?(t.suspended?'继续等待':'立即录制'):t.phase==RecordPhase.failed?'重试':'开始录制';
+    final next=t.nextCheck?.toLocal();
+    final nextTime=next==null?null:_clockText(next.hour*60+next.minute)+':'+next.second.toString().padLeft(2,'0');
+    final status=t.queued?'排队中':t.suspended?'已暂停':t.retries>0 && next!=null?'等待重试':_states[t.phase]!;
     final start = t.started;
     final details = t.running && start != null
         ? _duration(DateTime.now().difference(start)) + ' · ' + _bytes(t.bytes)
@@ -239,9 +302,17 @@ class _RecordsState extends State<_Records> {
                 if (v == 'auto') {
                   jobs.automatic(t.room, !t.automatic);
                 }
-                if (v == 'remove') jobs.forget(t);
+                if(v=='pause') jobs.stop(t);
+                if(v=='record') unawaited(jobs.start(t.room));
+                if(v=='settings') unawaited(_taskOptions(context,widget.s,t.room));
+                if(v=='remove') jobs.forget(t);
               },
               itemBuilder: (_) => [
+                const PopupMenuItem(value:'settings',child:Text('本房间录制参数')),
+                if(waiting && !t.suspended)
+                  const PopupMenuItem(value:'pause',child:Text('暂停等待开播')),
+                if(waiting && t.suspended)
+                  const PopupMenuItem(value:'record',child:Text('立即开始录制')),
                 if (!['direct', 'iptv'].contains(t.room.id.source))
                   PopupMenuItem(
                     value: 'auto',
@@ -262,8 +333,11 @@ class _RecordsState extends State<_Records> {
               children: [
                 Text(
                   [
-                    _states[t.phase]!,
+                    status,
                     if (t.automatic) '自动',
+                    if(t.running && t.actualQuality!=null) t.actualQuality!,
+                    if(t.retries>0) '重试 '+t.retries.toString(),
+                    if(nextTime!=null) nextTime,
                     ?details,
                   ].join('  '),
                   maxLines: 2,
@@ -286,8 +360,10 @@ class _RecordsState extends State<_Records> {
                       onPressed: t.phase == RecordPhase.stopping
                           ? null
                           : () {
-                              if (t.running) {
+                              if (t.cancellable) {
                                 jobs.stop(t);
+                              } else if(waiting && t.suspended) {
+                                jobs.automatic(t.room,true);
                               } else {
                                 jobs.start(t.room);
                               }
@@ -385,7 +461,7 @@ class _RecordsState extends State<_Records> {
                         ? '正在转封装'
                         : item.incomplete
                         ? '中断原片 · ' + ext
-                        : ext,
+                        : jobs.needsExport(item)?'原片已保留 · 待转封装':ext,
                   ),
                 ),
                 FilledButton.tonal(
@@ -408,13 +484,16 @@ class _RecordsState extends State<_Records> {
       final groups = <String, List<RecordTask>>{
         '全部': cards,
         '录制中': cards.where((t) => t.running).toList(),
+        '排队中':cards.where((t)=>t.queued).toList(),
+        '重试中':cards.where((t)=>!t.running && !t.queued && t.retries>0).toList(),
         for (final p in [
           RecordPhase.waiting,
           RecordPhase.saved,
           RecordPhase.failed,
           RecordPhase.idle,
         ])
-          _states[p]!: cards.where((t) => t.phase == p).toList(),
+          _states[p]!:cards.where((t)=>!t.queued && (t.suspended?p==RecordPhase.idle:
+              t.phase==p && (p!=RecordPhase.waiting || t.retries==0))).toList(),
       };
       final list = groups[filter]!;
       final count = saved ? jobs.files.length : list.length;
@@ -431,6 +510,15 @@ class _RecordsState extends State<_Records> {
                   onSelected: (_) => setState(() => saved = pair.$1),
                 ),
             ]),
+            if(jobs.storageWarning case final alert?)
+              Text(alert,style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
+            if(!saved && !jobs.policy.polling && cards.any((t)=>t.automatic))
+              ListTile(leading:const Icon(Icons.notifications_paused_outlined),
+                title:const Text('开播检测已暂停'),
+                trailing:TextButton(onPressed:() {
+                  widget.s.library.setPreference('enable_polling',true);
+                  jobs.optionsChanged('enable_polling');
+                },child:const Text('开启检测'))),
             if (!saved)
               row([
                 for (final e in groups.entries)

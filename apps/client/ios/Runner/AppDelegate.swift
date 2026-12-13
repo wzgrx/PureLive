@@ -3,6 +3,7 @@ import Security
 import Flutter
 import UIKit
 import AVFAudio
+import AVFoundation
 import MediaPlayer
 
 @main
@@ -22,6 +23,10 @@ import MediaPlayer
 
   private let screenControls = ScreenControls()
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraRecording") {
+      FlutterMethodChannel(name: "astra/recording", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler(RecordingExport.handle)
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraControls") {
       FlutterMethodChannel(name: "astra/controls", binaryMessenger: registrar.messenger())
         .setMethodCallHandler(screenControls.handle)
@@ -190,6 +195,45 @@ private final class ScreenControls: NSObject {
       device.isBatteryMonitoringEnabled = wasMonitoring
       if level < 0 { result(nil) } else { result(Int((level * 100).rounded())) }
     default: result(FlutterMethodNotImplemented)
+    }
+  }
+}
+
+/// Local, lossless export for containers that AVFoundation can read. The
+/// caller validates the result and moves the temporary file into the archive.
+private enum RecordingExport {
+  static func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "convert" else { result(FlutterMethodNotImplemented); return }
+    let fm = FileManager.default
+    guard let args = call.arguments as? [String:Any],
+          let input = args["input"] as? String,
+          let output = args["output"] as? String,
+          let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    else { result(FlutterError(code: "archive", message: "Missing file", details: nil)); return }
+    let root = support.appendingPathComponent("astra-v1/recordings").resolvingSymlinksInPath()
+    let from = URL(fileURLWithPath: input).standardizedFileURL.resolvingSymlinksInPath()
+    let to = URL(fileURLWithPath: output).standardizedFileURL.resolvingSymlinksInPath()
+    guard from.deletingLastPathComponent().path == root.path,
+          to.deletingLastPathComponent().path == root.path,
+          to.pathExtension == "mp4", to.lastPathComponent.contains(".repack-"),
+          fm.isReadableFile(atPath: from.path), !fm.fileExists(atPath: to.path)
+    else { result(FlutterError(code: "archive", message: "Invalid recording path", details: nil)); return }
+    let asset = AVURLAsset(url: from)
+    guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough),
+          session.supportedFileTypes.contains(.mp4)
+    else { result(FlutterError(code: "format", message: "Unsupported container", details: nil)); return }
+    session.outputURL = to
+    session.outputFileType = .mp4
+    session.shouldOptimizeForNetworkUse = true
+    let cancel = DispatchWorkItem { [weak session] in session?.cancelExport() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 900, execute: cancel)
+    session.exportAsynchronously {
+      let saved = session.status == .completed
+      DispatchQueue.main.async {
+        cancel.cancel()
+        if saved { result(nil) }
+        else { result(FlutterError(code: "mux", message: "Export failed", details: nil)) }
+      }
     }
   }
 }
