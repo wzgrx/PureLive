@@ -34,10 +34,62 @@ class WeiboLive extends _DirectorySite {
     if(_str(item['watch_limit'])!='0'||!['1','true'].contains(_str(item['play_switch'])))throw const Failure(Problem.login,'请通过微博确认观看权限');
     if(_str(item['status'])!='1')throw const Failure(Problem.unavailable,'当前场次没有直播流');
     final lines=<Line>[];
-    for(final format in ['flv','hls'])add(lines,item['live_origin_'+format+'_url'],label:format,name:'原画');
+    const tiers={'origin':'原画','uhd':'超高清','fhd':'全高清','hd':'高清','sd':'标清','ld':'流畅'};
+    for (final tier in tiers.entries) {
+      for(final format in ['flv','hls']) {
+        add(lines,item['live_'+tier.key+'_'+format+'_url'],label:format,name:tier.value);
+      }
+    }
+    for (final entry in _rows(item['stream_list']??item['live_stream_list']).take(32)) {
+      final identity=_str(entry['live_id']??entry['liveId']);
+      if (identity.isNotEmpty && identity!=room.id.value) continue;
+      final title=_firstLabel([entry['quality_name'],entry['definition_name'],entry['name']]);
+      if (title.isEmpty || title.length>40) continue;
+      for(final format in ['flv','hls']) {
+        add(lines,entry[format+'_url'],name:title,label:format);
+      }
+    }
+    final playlist=lines.where((v)=>v.label=='hls' && v.uri.path.toLowerCase().endsWith('.m3u8')).firstOrNull;
+    if (playlist!=null && lines.map((e)=>e.quality).toSet().length==1) {
+      await _variantsFromManifest(playlist,lines);
+    }
     final target=Room(room.id,userId:_str(owner['uid']),name:_str(owner['screenName']),title:_str(item['title']),
       avatar:_webUrl(owner['avatar']??owner['profileImageUrl']),cover:_webUrl(item['cover']),started:_time(item['startTime']),status:Broadcast.live);
     return StreamInfo(target,lines);
+  }
+
+  Future<void> _variantsFromManifest(Line master,List<Line> output) async {
+    try {
+      final source=await http.read(master.uri,headers:master.headers,maxBytes:262144)
+          .timeout(const Duration(seconds:3));
+      if(!source.trimLeft().startsWith('#EXTM3U') || source.contains('#EXT-X-SESSION-KEY:')) return;
+      String? pending;
+      for(final line in const LineSplitter().convert(source).take(1024)) {
+        final value=line.trim();
+        if(value.startsWith('#EXT-X-STREAM-INF:')) {
+          pending=null;
+          // A detached audio rendition requires the master manifest.
+          if(value.contains('AUDIO=') || value.contains('VIDEO=')) continue;
+          final height=RegExp(r'(?:[:,])\s*RESOLUTION=\d+x([0-9]{2,5})\b').firstMatch(value)?[1];
+          final rate=int.tryParse(RegExp(r'(?:[:,])\s*BANDWIDTH=(\d+)\b').firstMatch(value)?[1]??'');
+          if(height!=null) {
+            pending=height+'P';
+          } else if(rate!=null && rate>=1000) {
+            pending=(rate/1000000).toStringAsFixed(2)+' Mbps';
+          }
+          continue;
+        }
+        if(pending==null || value.isEmpty || value.startsWith('#')) continue;
+        final name=pending;
+        pending=null;
+        final resolved=master.uri.resolve(value);
+        if(resolved.origin!=master.uri.origin || resolved.userInfo.isNotEmpty || resolved.hasFragment) continue;
+        add(output,resolved.toString(),name:name,label:'hls');
+        if(output.length>=24) break;
+      }
+    } catch (_) {
+      // The live master is still usable without a separately advertised tier.
+    }
   }
 }
 

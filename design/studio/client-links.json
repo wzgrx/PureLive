@@ -2206,5 +2206,30 @@
         "class _LocalInboxState "
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Search",
+      "route.LivePlay",
+      "ui.room.bottom"
+    ],
+    "note": "抖音直搜区分需登录、异常与无结果。微博仅展示本场候选流和同源 HLS 档位。斗鱼仅对可识别的站内公开图像改尺寸。待站点实测。",
+    "links": [
+      [
+        "抖音搜索分块",
+        "packages/providers/lib/guest.dart",
+        "Iterable<Json> _documents("
+      ],
+      [
+        "斗鱼封面",
+        "packages/providers/lib/douyu.dart",
+        "static Uri? _picture("
+      ],
+      [
+        "微博清晰度",
+        "packages/providers/lib/web_channels.dart",
+        "Future<void> _variantsFromManifest("
+      ]
+    ]
   }
 ]

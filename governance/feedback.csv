@@ -85,7 +85,7 @@
 85,https://github.com/wzgrx/PureLive/issues/85,closed,[需求] 希望增加多画面录制按钮,录制,1,0,0,0,2026-10-28T11:48:16Z,多画面长按或右键可录制指定格，iOS 右滑另行核对
 86,https://github.com/wzgrx/PureLive/pull/86,合入,[V02.60] 自动换台、多画面录制与反馈修复（5.4.19）,综合改动,0,0,0,0,2026-10-28T12:24:31Z,待对照
 87,https://github.com/wzgrx/PureLive/issues/87,closed,[需求] 多画面模式，2*2、1*4 能否同时播放声音,多画面,2,0,0,0,2026-10-28T17:03:08Z,支持多路声音和逐路音量，混音输出待设备实听
-88,https://github.com/wzgrx/PureLive/issues/88,closed,[需求] 增加微博直播流不同档位的画质,直播平台,4,0,0,0,2026-10-28T17:03:12Z,待对照
+88,https://github.com/wzgrx/PureLive/issues/88,closed,[需求] 增加微博直播流不同档位的画质,直播平台,4,0,0,0,2026-10-28T17:03:12Z,WeiboLive 仅采用同场响应中存在的档位与 HLS 主清单可独立播放的同源变体。单一流保留原选择，不推测 App 蓝光权限，实播待验
 89,https://github.com/wzgrx/PureLive/pull/89,合入,[Y01.30] 同步5.4.19更新通道与发布验证记录,版本发布与文档,0,0,0,0,2026-10-28T12:24:43Z,历史资料
 90,https://github.com/wzgrx/PureLive/issues/90,closed,[需求] IPTV设置默认节目单栏，去掉边框,IPTV 与节目,1,0,0,0,2026-10-28T17:03:15Z,默认节目单已使用同级菜单，无额外边框
 91,https://github.com/wzgrx/PureLive/issues/91,closed,电视模式下的房间列表、播放控制栏主播名称字号偏小,TV 排版,1,0,0,0,2026-10-30T02:04:38Z,换台抽屉、标题栏加大字号，行高随缩放；原电视观看距离未验证
@@ -289,7 +289,7 @@
 289,https://github.com/wzgrx/PureLive/pull/289,合入,feat(danmaku): 飞行弹幕播放动图表情,弹幕表现,1,0,1,1,2026-12-02T07:55:49Z,列表和飞行层共用限量动图帧，资源失效尝试网络后保留文字，待集中验证
 290,https://github.com/wzgrx/PureLive/pull/290,合入,"[Y01.51] Sync 5.7.4 feeds, README and delivery evidence",版本发布与文档,0,0,0,0,2026-11-30T21:05:19Z,历史资料
 291,https://github.com/wzgrx/PureLive/pull/291,合入,feat(soop): 接入选定语言并优先使用翻译标题,直播平台,0,0,0,0,2026-12-02T07:55:51Z,SOOP 列表、状态和播放器标题偏好已接入，待补语言界面和实际站点核验
-292,https://github.com/wzgrx/PureLive/pull/292,合入,feat(douyu): 封面改用 webp 并统一头像中号尺寸,直播平台,0,0,0,0,2026-12-02T07:55:48Z,待对照
+292,https://github.com/wzgrx/PureLive/pull/292,合入,feat(douyu): 封面改用 webp 并统一头像中号尺寸,直播平台,0,0,0,0,2026-12-02T07:55:48Z,Douyu._picture 将斗鱼自有 CDN 的指定后缀转换为 WebP 与中号头像，相对头像补全，未知查询与外站不改写。实际 CDN 命中待验
 293,https://github.com/wzgrx/PureLive/issues/293,closed,[需求] 请考虑，在各端软件，同步新增“刷新到立刻打开直播间”功能,定时与换台,8,2,0,0,2026-12-11T06:39:31Z,关注状态确认在播与去重，批量选择及导入暂停。旧标签规则展开为备份时的成员，动态跟随待补
 294,https://github.com/wzgrx/PureLive/issues/294,closed,醒目留言历史按钮,醒目留言,2,0,0,0,2026-12-02T19:19:38Z,虎牙 2001314 面板事件已解析，缺失面板时的补查和实测待补
 295,https://github.com/wzgrx/PureLive/issues/295,closed,[需求] 希望加一个画面镜像翻转的功能,播放与小窗,4,1,0,0,2026-12-03T22:00:39Z,播放器镜像只翻转画面，原生表面切换为纹理输出，待多端实测
@@ -333,7 +333,7 @@
 333,https://github.com/wzgrx/PureLive/issues/333,closed,[需求],关注与资料,1,0,0,0,2026-12-09T19:15:06Z,快捷筛选与隐藏当前分类无房间的平台，保留全部和当前项。部分使用 Remix 图标，其他为图形或简称，完整站点标志及实机待补
 334,https://github.com/wzgrx/PureLive/issues/334,closed,[需求] 搜索页可以像热门页头部一样，右边有筛选按钮快速选站点,分享与搜索,1,0,0,0,2026-12-09T19:15:00Z,搜索和热门页新增平台选择菜单，窄屏和电视待复核
 335,https://github.com/wzgrx/PureLive/issues/335,closed,[需求] 关联直播间希望用主播头像并有站点logo,关注与资料,1,0,0,0,2026-12-09T19:14:54Z,关联列表显示头像、站点名、房号和主播名，站点标志待接入
-336,https://github.com/wzgrx/PureLive/issues/336,closed,[问题] “搜索”功能，在未登录的情况下，“抖音”直接“搜索”可能存在异常情况,分享与搜索,2,1,0,0,2026-12-11T02:10:15Z,待对照
+336,https://github.com/wzgrx/PureLive/issues/336,closed,[问题] “搜索”功能，在未登录的情况下，“抖音”直接“搜索”可能存在异常情况,分享与搜索,2,1,0,0,2026-12-11T02:10:15Z,Douyin.search 接直搜、综合搜索字节分块与公开匹配分区，登录要求单独提示，避免本地热门筛选误作全站无结果。访客和已登录对照待验
 337,https://github.com/wzgrx/PureLive/issues/337,closed,[需求] 请改进mpv独立窗口播放功能，和增加让用户选择播放器功能,桌面交互,1,0,0,0,2026-12-09T19:14:42Z,Windows/Linux 独立 mpv 以视频输出及时间判定就绪。桌面外部 mpv/VLC 路径选择，临时播放列表走管道。独立窗口关闭、线路和外部解码兼容性待验
 338,https://github.com/wzgrx/PureLive/issues/338,closed,[需求]直播回放,回放与视频,1,0,0,0,2026-12-09T19:14:36Z,菜单键选集、上下聚焦、返回关闭面板，左右显示进度并跳转，原机未验
 339,https://github.com/wzgrx/PureLive/pull/339,合入,fix(tv): Android TV 播放支持原生 SurfaceView 硬件直通，修复 2K 高帧率硬解卡死,电视解码,1,0,0,0,2026-12-09T19:13:55Z,Media3 单画面原生 SurfaceView，首帧/持续停帧回退，镜像保留纹理。按 Neon 最终基线默认关闭，待 MT9655 真机；未确认硬件直通

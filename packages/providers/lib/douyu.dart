@@ -61,14 +61,24 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
     return response;
   }
 
-  static Uri? _picture(Object? field) {
+  static Uri? _picture(Object? field,{bool avatar=false}) {
     if (field is! String) return null;
-    final raw = Uri.tryParse(field.startsWith('//') ? 'https:' + field : field);
-    return raw != null &&
-            ['http', 'https'].contains(raw.scheme) &&
-            raw.host.isNotEmpty
-        ? raw
-        : null;
+    final text=field.trim();
+    final relative=avatar && !text.contains('://') && !text.startsWith('//') &&
+        !text.contains('..') && RegExp(r'^/?[a-zA-Z0-9_/-]{2,220}$').hasMatch(text);
+    if(relative) {
+      return Uri.https('apic.douyucdn.cn','/upload/'+text.replaceFirst(RegExp(r'^/'),'')+'_middle.jpg');
+    }
+    final uri=_webUrl(text);
+    if(uri==null || uri.userInfo.isNotEmpty) return null;
+    if(uri.host!='douyucdn.cn' && !uri.host.endsWith('.douyucdn.cn') ||
+        uri.hasPort && !{80,443}.contains(uri.port)) return uri;
+    // Leave unfamiliar (including signed) transformations exactly as issued.
+    if (uri.hasQuery && uri.queryParameters.keys.any((k)=>!const {'v','t','ver','size'}.contains(k))) return uri;
+    final path=avatar
+        ? uri.path.replaceFirst(RegExp(r'_(big|small)\.(jpe?g|png|webp)$',caseSensitive:false),'_middle.jpg')
+        : uri.path.replaceFirst(RegExp(r'/dy[1-9]\d*(?:\.\d+)?$'),'/webpdy2');
+    return path==uri.path?uri:uri.replace(path:path);
   }
 
   @override
@@ -121,7 +131,7 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
           key,
           name: (row['nn'] ?? row['nickName'] ?? rid).toString(),
           title: (row['rn'] ?? row['roomName'] ?? '').toString(),
-          avatar: _picture(row['av'] ?? row['avatar']),
+          avatar: _picture(row['av'] ?? row['avatar'],avatar:true),
           cover: _picture(row['rs16'] ?? row['rs1'] ?? row['roomSrc']),
           group: (row['c2name'] ?? row['cateName'] ?? '').toString(),
           areaId:_str(row['cid2'] ?? row['cate2_id']),
@@ -217,7 +227,7 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
       name: details['nickname']?.toString() ?? room.name,
       title: details['room_name']?.toString() ?? room.title,
       cover: _picture(details['room_pic']) ?? room.cover,
-      avatar: _picture(details['owner_avatar']) ?? room.avatar,
+      avatar: _picture(details['owner_avatar'],avatar:true) ?? room.avatar,
       group: _firstLabel([details['cate2_name'],room.group]),
       areaId:_str(details['cate2_id'] ?? room.areaId),
       status: Broadcast.live,
@@ -376,7 +386,7 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
       room.id,
       name: d['nickname']?.toString() ?? room.name,
       title: d['room_name']?.toString() ?? room.title,
-      avatar: _picture(d['owner_avatar']) ?? room.avatar,
+      avatar: _picture(d['owner_avatar'],avatar:true) ?? room.avatar,
       cover: _picture(d['room_pic']) ?? room.cover,
       started: state == Broadcast.live
           ? DateTime.tryParse(d['start_time'].toString()) ?? room.started

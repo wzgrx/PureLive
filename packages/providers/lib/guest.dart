@@ -392,6 +392,133 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
     if (_shows.recent(room) == null) await resolve(stub(room.value));
     return _shows.recent(room) ?? (throw const Failure(Problem.unavailable,'未取得抖音场次'));
   }
+  /// Live search uses one JSON result. The general endpoint may frame
+  /// multiple documents by the number of UTF-8 bytes, not code units.
+  Iterable<Json> _documents(String source) sync* {
+    final text=source.trimLeft();
+    if(text.startsWith('{')) {
+      final value=jsonDecode(text);
+      if (value is! Json) throw const FormatException();
+      yield value;
+      return;
+    }
+    final bytes=utf8.encode(text);
+    int pos=0;
+    for(int i=0;i<128 && pos<bytes.length;i++) {
+      final lf=bytes.indexOf(10,pos);
+      if(lf<pos || lf-pos>64) throw const FormatException();
+      final n=int.tryParse(ascii.decode(bytes.sublist(pos,lf)).trim().split(';').first,radix:16);
+      pos=lf+1;
+      if(n==null || n<0 || n>bytes.length-pos) throw const FormatException();
+      if(n==0) break;
+      final item=jsonDecode(utf8.decode(bytes.sublist(pos,pos+n)));
+      pos+=n;
+      if(pos<bytes.length && bytes[pos]==13) pos++;
+      if(pos<bytes.length && bytes[pos]==10) pos++;
+      if(item is Json) yield item;
+    }
+  }
+
+  Room? _result(Json item) {
+    final author=_map(item['aweme_info']);
+    final keys=[item['lives'],item['live'],item['live_info'],author['live_info'],item['data'],item];
+    for(final key in keys) {
+      final envelope=_streamObject(key);
+      final raw=_streamObject(envelope['rawdata']??envelope['raw_data']??envelope);
+      final inner=_streamObject(raw['room']);
+      final owner={..._map(inner['owner']),..._map(raw['owner'])};
+      final broadcast=[raw['id_str'],raw['room_id_str'],inner['id_str'],inner['id'],
+          raw['room_id'],raw['roomId']].map(_str).where(valid).firstOrNull;
+      if(broadcast==null || raw['status']==null && inner['status']==null) continue;
+      final number=[owner['web_rid'],raw['web_rid'],inner['web_rid']]
+          .map(_str).where(valid).firstOrNull??broadcast;
+      final name=_firstLabel([owner['nickname'],raw['nickname'],item['nickname']]);
+      final (area,group)=_partition(inner.isNotEmpty?inner:raw);
+      final live=_number(raw['status']??inner['status'])==2;
+      return Room(RoomId(id,number),name:name.isEmpty?number:name,
+          userId:_str(owner['id_str']??owner['id']),
+          title:_firstLabel([raw['title'],inner['title'],item['title'],item['desc'],name]),
+          cover:_webUrl(owner['avatar_large'])??_webUrl(raw['cover'])??_webUrl(inner['cover']),
+          avatar:_webUrl(owner['avatar_thumb'])??_webUrl(owner['avatar_large']),
+          status:live?Broadcast.live:Broadcast.offline,areaId:area,group:group);
+    }
+    return null;
+  }
+
+  @override
+  Future<List<Room>> search(String text,int page) async {
+    final q=text.trim();
+    if (q.isEmpty || page<1) return [];
+    final direct=recognize(q);
+    if(direct!=null || valid(q)) return page==1?[direct??stub(q)]:[];
+    final generation=_profileVersion;
+    void current() {
+      if(generation!=_profileVersion) throw const Failure(Problem.cancelled,'账号已切换，请重新搜索');
+    }
+    const login=Failure(Problem.login,'抖音要求登录后直搜。可粘贴直播分享链接或输入房间号');
+    Failure? reason;
+    bool answered=false;
+    for(final path in ['/aweme/v1/web/live/search/','/aweme/v1/web/general/search/stream/']) {
+      try {
+        final body=await http.read(Uri.https('www.douyin.com',path,{
+          'aid':'6383','device_platform':'webapp','channel':'channel_pc_web',
+          'search_channel':'aweme_live','keyword':q,'offset':((page-1)*30).toString(),
+          'count':'30','os_version':'10',
+          if (path.contains('/live/')) ...{
+            'list_type':'single','search_source':'switch_tab',
+            'need_filter_settings':'1','query_correct_type':'1',
+          },
+        }),headers:{...headers,'Referer':'https://www.douyin.com/search/'+
+            Uri.encodeComponent(q)+'?source=switch_tab&type=live'},maxBytes:4194304);
+        current();
+        final result=<RoomId,Room>{};
+        bool hasList=false;
+        for(final doc in _documents(body)) {
+          final code=_number(doc['status_code']);
+          if(code==2483 || code==20003) throw login;
+          if(code!=0) throw const Failure(Problem.unavailable,'抖音搜索暂时不可用，请粘贴房间链接');
+          if(doc['data'] is! List) continue;
+          hasList=true;
+          for (final row in _rows(doc['data']).take(100)) {
+            final room=_result(row);
+            if(room!=null) result[room.id]=room;
+          }
+        }
+        if(result.isNotEmpty) return result.values.toList();
+        if(hasList) {answered=true;} else {reason??=const Failure(Problem.malformed,'抖音未返回有效的搜索列表');}
+      } on Failure catch(e) {
+        current();
+        if(e.kind==Problem.login) {reason=e;break;}
+        reason??=e;
+      } catch (_) {
+        current();
+        reason??=const Failure(Problem.transport,'抖音搜索连接或响应异常，可粘贴房间链接');
+      }
+    }
+    // A public category matches a topic, not necessarily a user name.
+    final alternate=<RoomId,Room>{};
+    try {
+      final categories=await searchAreas(q);
+      current();
+      for(final entry in categories.entries.where((e)=>e.value.toLowerCase().contains(q.toLowerCase())).take(3)) {
+        try {
+          final batch=await area(entry.key,page);
+          current();
+          for(final room in batch) {alternate[room.id]=room;}
+        } catch (_) {
+          current();
+          reason??=const Failure(Problem.unavailable,'抖音分区暂时不可用');
+        }
+      }
+    } catch (_) {
+      current();
+      reason??=const Failure(Problem.unavailable,'抖音分区搜索未响应');
+    }
+    if (alternate.isNotEmpty) return alternate.values.toList();
+    if (!answered && reason!=null) throw reason;
+    return [];
+  }
+
   @override
   Future<Map<String,String>> searchAreas(String keyword) async {
     final body = await data(home,'/webcast/web/partition/search/',{'keyword':keyword,'aid':'6383'});
