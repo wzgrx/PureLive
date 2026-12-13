@@ -14,6 +14,7 @@ import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 export 'package:purelive_astra_ui/purelive_astra_ui.dart' show ClientLanguage,ClientWords,AstraText;
 
 part 'src/flight.dart';
+part 'src/gift_display.dart';
 part 'src/versions.dart';
 part 'src/diagnostics.dart';
 part 'src/desktop.dart';
@@ -1101,6 +1102,10 @@ class _ClientState extends State<PureClient> {
       ],
       _SettingsArea.chat:[
         _fontButton(ctx,true),
+        ..._giftRows(ctx,store,() {
+          playback.currentState?._readGifts();
+          if (mounted) setState((){});
+        }),
         ListTile(leading:const Icon(Icons.tune),title:const Text('弹幕样式模板'),
           subtitle:const Text('精简、舒适、密集或我的模板'),
           onTap:() async {

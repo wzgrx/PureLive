@@ -670,10 +670,13 @@ class _Playing extends State<_RoomScreen> {
   bool full = false, locked = false, controls = true, leaving = false;
   late bool chat = widget.s.library.preference('localOverlay') != false && widget.s.library.preference('hideDanmaku') != true;
   late bool showNames = widget.s.library.preference('showChatNames') != false;
-  late bool showGifts = widget.s.library.preference('showChatGifts') != false;
-  late bool flyGifts = widget.s.library.preference('danmakuShowGifts') == true;
-  late bool valuable = widget.s.library.preference('chatGiftsAboveTier') == true;
-  late bool showYuan = widget.s.library.preference('giftValueInYuan') == true;
+  late _GiftDisplay _gifts=_GiftDisplay(widget.s.library);
+  void _readGifts() {
+    if (!mounted) return;
+    setState(()=>_gifts=_GiftDisplay(widget.s.library));
+    if (!_gifts.fly) conversation.clearFlyingGifts();
+    revision.value++;
+  }
 
   late bool _quickHighlights = widget.s.library.preference('showFullscreenSuperChat') != false;
   late bool _scrollChat = widget.s.library.preference('danmakuScrollEnabled') != false;
@@ -729,12 +732,7 @@ class _Playing extends State<_RoomScreen> {
     }),
   ));
 
-  bool _visibleMessage(ChatEvent event) {
-    if (event.kind != ChatKind.gift) return true;
-    if (!showGifts) return false;
-    final price = event.gift?.estimatedYuan;
-    return !valuable || price == null || price >= 10;
-  }
+  bool _visibleMessage(ChatEvent event)=>_gifts.visible(event);
   double volume = 100;
   bool muted = false;
   int _lookRevision=0;
@@ -1097,6 +1095,7 @@ class _Playing extends State<_RoomScreen> {
         return;
       case RoomAction.toggleChat:
         setState(() => chat = !chat);
+        if (!chat) conversation.clearFlyingGifts();
         widget.s.library.setPreference('localOverlay', chat);
         if (chat) widget.s.library.setPreference('hideDanmaku',false);
         return;
@@ -1250,42 +1249,10 @@ class _Playing extends State<_RoomScreen> {
                         widget.s.library.setPreference('showChatNames',value);
                       },
                     ),
-                    SwitchListTile(
-                      title: const AstraText('在聊天列表显示礼物'),
-                      value: showGifts,
-                      onChanged: (value) {
-                        update(() => showGifts = value);
-                        widget.s.library.setPreference('showChatGifts', value);
-                      },
-                    ),
-                    if (showGifts) ...[
-                      SwitchListTile(
-                        title: const Text('只显示高价值礼物'),
-                        subtitle: const Text('约 10 元起，保留平台未提供价格的礼物'),
-                        value: valuable,
-                        onChanged: (value) {
-                          update(() => valuable = value);
-                          widget.s.library.setPreference('chatGiftsAboveTier', value);
-                        },
-                      ),
-                      SwitchListTile(
-                        title: const Text('用人民币估算礼物价值'),
-                        subtitle: const Text('仅供参考，实际金额以平台为准'),
-                        value: showYuan,
-                        onChanged: (value) {
-                          update(() => showYuan = value);
-                          widget.s.library.setPreference('giftValueInYuan', value);
-                        },
-                      ),
-                    ],
-                    SwitchListTile(
-                      title: const AstraText('飞行弹幕显示礼物'),
-                      value: flyGifts,
-                      onChanged: (value) {
-                        update(() => flyGifts = value);
-                        widget.s.library.setPreference('danmakuShowGifts', value);
-                      },
-                    ),
+                    ..._giftRows(ctx,widget.s.library,() {
+                      _readGifts();
+                      redraw((){});
+                    }),
                     SwitchListTile(title:const Text('点击画面弹幕管理'),
                       value:_tapFlights,onChanged:(v) {
                         update(() => _tapFlights=v);
@@ -1953,7 +1920,7 @@ class _Playing extends State<_RoomScreen> {
       input.add((event,color));
     },
     preferences:widget.s.library,
-    flyGifts: () => flyGifts,
+    flyGifts: () => mounted && chat && _gifts.fly,
     filter: ChatFilter(widget.s.library),
   );
   final revision = ValueNotifier(0);
@@ -2170,7 +2137,7 @@ class _Playing extends State<_RoomScreen> {
                       final image = e.gift?.icon;
                       final mark = _mark(e);
                       final highlight = mark == null ? null : _markColor(mark.style,c);
-                      final price = e.gift?.displayValue(asYuan:!feature && showYuan) ?? '';
+                      final price = e.gift?.displayValue(asYuan:!feature && _gifts.yuan) ?? '';
                       return InkWell(
                         onLongPress:e.kind == ChatKind.text || e.kind == ChatKind.gift ? () => _moderate(e) : null,
                         onSecondaryTap:e.kind == ChatKind.text || e.kind == ChatKind.gift ? () => _moderate(e) : null,

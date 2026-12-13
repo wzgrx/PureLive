@@ -12,7 +12,7 @@
     "links": [
       [
         "礼物显示与过滤",
-        "packages/presentation/lib/src/room.dart",
+        "packages/presentation/lib/src/gift_display.dart",
         "在聊天列表显示礼物"
       ],
       [
@@ -4440,6 +4440,37 @@
         "本机确认",
         "apps/client/lib/screen_movie.dart",
         "Future<void> start(BuildContext context)"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.danmaku_fly_gifts",
+      "setting.danmaku_gift_yuan",
+      "setting.danmaku_show_gifts",
+      "setting.danmaku_valuable_gifts"
+    ],
+    "note": "列表与画面开关独立。连击只显示达标和汇总，海外礼物保留原单位。跨平台真实礼物到达与计数待验",
+    "links": [
+      [
+        "共用礼物设置",
+        "packages/presentation/lib/src/gift_display.dart",
+        "List<Widget> _giftRows("
+      ],
+      [
+        "礼物分级",
+        "packages/contracts/lib/astra_contracts.dart",
+        "GiftTier get tier {"
+      ],
+      [
+        "连击与限速",
+        "packages/application/lib/src/conversation.dart",
+        "void _giftFlight("
+      ],
+      [
+        "顶部停留",
+        "packages/presentation/lib/src/flight.dart",
+        "final featured=gift?.tier==GiftTier.premium"
       ]
     ]
   }

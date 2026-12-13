@@ -189,7 +189,7 @@
 189,https://github.com/wzgrx/PureLive/pull/189,合入,[Y01.43] Publish verified 5.6.3 update feeds and release evidence,版本发布与文档,0,0,0,0,2026-11-04T07:58:05Z,历史资料
 190,https://github.com/wzgrx/PureLive/issues/190,closed,[需求] 只是一个小小建议：解析核心 功能调用 UI解耦 ，这几块代码严格隔离,架构和外部能力,1,0,0,0,2026-11-04T08:48:28Z,contracts、application、providers、adapters、media、presentation 与宿主分层，来源注入和 Studio 映射；动态第三方插件不在 Neon 基线
 191,https://github.com/wzgrx/PureLive/issues/191,closed,[需求] 斗鱼、bilibili、抖音等平台支持hevc等格式的播放链接,编码与线路,1,0,0,0,2026-11-04T09:14:32Z,按后续 PR 将编码偏好应用到首次取流和选择档位，未实播
-192,https://github.com/wzgrx/PureLive/issues/192,closed,[问题] 抖音、快手 平台弹幕没有礼物信息,弹幕协议,1,0,0,0,2026-11-05T03:06:14Z,DouyinChat、KuaishouChat 和 ChatSession 已处理文字、礼物、连击和按平台元数据显示图片及价格。快手无价格图片时保留原文，投递及实机显示待验
+192,https://github.com/wzgrx/PureLive/issues/192,closed,[问题] 抖音、快手 平台弹幕没有礼物信息,弹幕协议,1,0,0,0,2026-11-05T03:06:14Z,抖音、快手礼物保留平台文字，按发送者与连击编号统计。独立设置、直播间和电视共用，分级和金额分开处理。登录与访客投递、图片和连击仍待实机核对
 193,https://github.com/wzgrx/PureLive/issues/193,closed,[需求] 增加竖屏弹幕布局,手机与平板导航,1,0,0,0,2026-11-04T20:38:45Z,竖屏 stacked 复用聊天记录和过滤，仍需核对暂停时钟、密度及撤回
 194,https://github.com/wzgrx/PureLive/issues/194,closed,[问题] 安卓端部分情况小窗及应用关闭异常,播放与小窗,1,0,0,0,2026-11-04T20:39:15Z,返回房间列表由 floatPlay 控制，跨应用由 autoPip 单独控制；PlaybackService 保留 stopWithTask，服务意外销毁同步结束 VideoOverlay 并暂停对应输出。新代码及荣耀 Magic8 Pro 划任务待验
 195,https://github.com/wzgrx/PureLive/issues/195,closed,[需求] soop 平台播放链接多个cdn域名,直播平台,1,0,0,0,2026-11-04T20:39:18Z,SOOP 多个官方 CDN 并行分配和 URI 去重，超时按线路隔离，待实播及不完整响应复查

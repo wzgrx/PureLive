@@ -412,6 +412,7 @@ class _TvSettingsState extends State<_TvSettings> {
       case 3:
         return [
           toggle('localOverlay', '画面弹幕', true, top: true),
+          ..._giftRows(context,store,changed,tv:true),
           _TvRow('弹幕样式模板',() async {
             if (await _chooseLook(context,s)) changed();
           }),

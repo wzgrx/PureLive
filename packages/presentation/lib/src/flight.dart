@@ -153,7 +153,10 @@ class _FlightCanvasState extends State<_FlightCanvas>
     }
     if (!_running || _model.portion <= 0 || _opacity == 0) return;
     final (event,mark) = data;
-    final message = _plain ? event.withoutPictures.trim() : event.text;
+    final gift=event.kind==ChatKind.gift?event.gift:null;
+    final raw = _plain ? event.withoutPictures.trim() : event.text;
+    final message=gift==null || raw.isEmpty || gift.count<=1 || raw.contains('×') ||
+        raw.contains('x'+gift.count.toString()) ? raw : raw+' ×'+gift.count.toString();
     if (message.isEmpty) return;
     if (widget.floating && event.kind != ChatKind.local && event.kind != ChatKind.highlight) {
       final now = _emitClock.elapsed;
@@ -168,9 +171,10 @@ class _FlightCanvasState extends State<_FlightCanvas>
     final custom = event.kind == ChatKind.local && event.localStyle.isNotEmpty
         ? <String,Object?>{..._preset('clean'),...event.localStyle} : null;
     final placement = custom?['danmakuPlacement'] ?? 'scroll';
-    final pin = custom == null && (_top || _bottom);
+    final featured=gift?.tier==GiftTier.premium && !widget.floating;
+    final pin = custom == null && (_top || _bottom || featured);
     if (!_scroll && placement == 'scroll' && !pin) return;
-    _FlightText makePainter() => _FlightText(mark == null ? '' : '★ ',message,
+    _FlightText makePainter() => _FlightText(gift!=null?'◆ ':mark==null?'':'★ ',message,
         custom != null ? _localText(custom,opacity:_opacity) : TextStyle(
           color:tone.withValues(alpha:_opacity),
           backgroundColor:mark == null ? null : Colors.black.withValues(alpha:_opacity*.55),
@@ -180,7 +184,9 @@ class _FlightCanvasState extends State<_FlightCanvas>
               Shadow(offset:dir*_strokeWidth,blurRadius:.6,color:Colors.black.withValues(alpha:_opacity*.85)),
           ] : null,
         ),event,_poolFor(widget.covers),_plain,_opacity,_motion);
-    if (custom != null && placement != 'scroll') {
+    if (featured && _model.availableSide(true,false)!=null) {
+      _model.pin((painter:makePainter(),event:event),false,const Duration(seconds:4));
+    } else if (custom != null && placement != 'scroll') {
       _model.pin((painter:makePainter(),event:event),placement == 'bottom',
           Duration(milliseconds:custom['danmakuFixedDurationMs'] as int));
     } else {

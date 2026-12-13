@@ -121,8 +121,63 @@ class ChatSession {
     if (rich == null) { show(event.text); } else { rich(event); }
   }
   final bool Function()? flyGifts;
+  final _giftWindow=ListQueue<Duration>();
+  final _giftClock=Stopwatch();
+  final _summaries=<(String,String),({ChatEvent last,Duration at,int shown})>{};
+  Timer? _giftTimer;
+
+  void clearFlyingGifts() {
+    _giftTimer?.cancel();
+    _giftTimer=null;
+    _summaries.clear();
+    _giftWindow.clear();
+    _giftClock..stop()..reset();
+  }
+
+  bool _sendGift(ChatEvent event,Duration now) {
+    while (_giftWindow.isNotEmpty && now-_giftWindow.first>=const Duration(seconds:1)) {
+      _giftWindow.removeFirst();
+    }
+    if (_giftWindow.length>=3 || event.text.length>300 || event.gift==null ||
+        event.gift!.tier==GiftTier.regular) return false;
+    _giftWindow.addLast(now);
+    _fly(event);
+    return true;
+  }
+
+  void _giftFlight(ChatEvent event) {
+    if (flyGifts?.call()!=true) {
+      if (_giftClock.isRunning) clearFlyingGifts();
+      return;
+    }
+    final gift=event.gift;
+    if (gift==null || gift.tier==GiftTier.regular) return;
+    if (!_giftClock.isRunning) _giftClock.start();
+    final now=_giftClock.elapsed;
+    if (gift.combo.isEmpty) {
+      _sendGift(event,now);
+      return;
+    }
+    final key=(event.senderId,gift.combo);
+    final previous=_summaries.remove(key);
+    var shown=previous?.shown??0;
+    if (shown==0 && _sendGift(event,now)) shown=gift.count;
+    _summaries[key]=(last:event,at:now,shown:shown);
+    if (_summaries.length>256) _summaries.remove(_summaries.keys.first);
+    _giftTimer??=Timer.periodic(const Duration(seconds:1),(_) {
+      if (_closed || flyGifts?.call()!=true) {clearFlyingGifts();return;}
+      final time=_giftClock.elapsed;
+      final due=_summaries.keys.where((id)=>time-_summaries[id]!.at>=const Duration(seconds:5)).toList();
+      for (final id in due) {
+        final pending=_summaries.remove(id);
+        if (pending==null || pending.last.gift!.count<=pending.shown) continue;
+        _sendGift(pending.last,time);
+      }
+      if (_summaries.isEmpty) { _giftTimer?.cancel(); _giftTimer=null; }
+    });
+  }
   final _seen = <(ChatKind,String)>{};
-  final _combos = <String,int>{};
+  final _combos = <(String,String),int>{};
   final messages = ListQueue<ChatEvent>();
   final audience = <String,int>{};
   Map<String,int> audienceFor(RoomId room) => _room==room ? audience : const <String,int>{};
@@ -203,6 +258,7 @@ class ChatSession {
     _schedule();
     _attempts = 0;
     _buffer.clear();
+    clearFlyingGifts();
     if (_retained != room) {
       _seen.clear();
       _combos.clear();
@@ -297,6 +353,7 @@ class ChatSession {
                   });
                   messages.removeWhere(e.withdraws);
                   _buffer.removeWhere(e.withdraws);
+                  _summaries.removeWhere((_,v)=>e.withdraws(v.last));
                   refresh();
                   return;
                 case ChatKind.highlight:
@@ -321,12 +378,12 @@ class ChatSession {
               if (e.membership && includeMembership) _keepCard(e);
               final gift = e.gift;
               if (gift != null && gift.combo.isNotEmpty) {
-                final key = gift.combo;
+                final key=(e.senderId,gift.combo);
                 if ((_combos[key] ?? 0) >= gift.count) return;
                 _combos.remove(key);
                 _combos[key] = gift.count;
                 if (_combos.length > capacity) _combos.remove(_combos.keys.first);
-                _buffer.removeWhere((old) => old.gift?.combo == key);
+                _buffer.removeWhere((old) => old.senderId==e.senderId && old.gift?.combo==gift.combo);
               }
               _attempts = 0;
               _count(e,false);
@@ -354,7 +411,7 @@ class ChatSession {
         sessionCount.listed(e,at);
         measuring?.listed(e,at);
       }
-      if (e.kind == ChatKind.gift && flyGifts?.call() != true) continue;
+      if (e.kind==ChatKind.gift) { _giftFlight(e); continue; }
       if (e.kind != ChatKind.system && e.text.length <= 300) visible.add(e);
     }
     for (final message in visible.skip(visible.length > 6 ? visible.length - 6 : 0)) {
@@ -365,7 +422,7 @@ class ChatSession {
 
   void _retain(ChatEvent e) {
     final combo = e.gift?.combo;
-    if (combo != null && combo.isNotEmpty) messages.removeWhere((old) => old.gift?.combo == combo);
+    if (combo != null && combo.isNotEmpty) messages.removeWhere((old) => old.senderId==e.senderId && old.gift?.combo==combo);
     while (messages.length >= capacity) {
       messages.removeFirst();
     }
@@ -376,6 +433,7 @@ class ChatSession {
     if (_closed || filter == null) return;
     messages.removeWhere((event) => !filter!.existing(event));
     _buffer.removeWhere((event) => !filter!.existing(event));
+    _summaries.removeWhere((_,v)=>!filter!.existing(v.last));
     refresh();
   }
 
@@ -409,6 +467,7 @@ class ChatSession {
     _listen?.cancel();
     _listen = null;
     _buffer.clear();
+    clearFlyingGifts();
     _service = null;
     _room = null;
     _clearNews();
@@ -432,5 +491,6 @@ class ChatSession {
     highlights.clear();
     readHighlights.clear();
     _buffer.clear();
+    clearFlyingGifts();
   }
 }

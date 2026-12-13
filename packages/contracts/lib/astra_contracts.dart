@@ -609,6 +609,8 @@ final class SenderMark {
 
 enum ChatKind { connected, text, gift, highlight, deletion, system, local, audience, waiting }
 
+enum GiftTier { regular, valuable, premium }
+
 /// Gift prices are expressed in the integer units reported by the service.
 /// An absent price is unknown, not a free gift. Combo counts are cumulative.
 final class GiftDetail {
@@ -617,24 +619,38 @@ final class GiftDetail {
   final Uri? icon;
   final int? unitPrice;
   final String currency, combo;
-  int? get total => unitPrice == null ? null : unitPrice! * count;
+  int? get total {
+    final unit=unitPrice;
+    if (unit==null || count<1 || unit<0 || unit>0x7fffffffffffffff~/count) return null;
+    return unit*count;
+  }
+
+  static const _domestic=<String,int>{
+    '元':1,'分':100,'抖币':10,'AC币':10,'金瓜子':1000,'钻':10,'钻石':10,'星币':100,
+  };
+  // Foreign units participate only in visual tiers. Display the original
+  // amount rather than presenting a ranking weight as a currency quote.
+  static const _ranking=<String,double>{
+    'Bits':14,'Kicks':14,'奶酪':190,'星气球':1.7,'爱心':1.7,'点':21,
+  };
   double? get estimatedYuan {
-    final price = total;
-    if (price == null) return null;
-    final units = switch (currency) {
-      '抖币' || 'AC币' => 10,
-      '金瓜子' => 1000,
-      'Bits' => 14,
-      '元' => 1,
-      _ => null,
-    };
-    return units == null ? null : price / units;
+    final price=total;
+    final scale=_domestic[currency];
+    return price==null || scale==null?null:price/scale;
+  }
+  GiftTier get tier {
+    final price=total;
+    final scale=_domestic[currency]??_ranking[currency];
+    if (price==null || scale==null || price<=0) return GiftTier.regular;
+    if (price>=100*scale) return GiftTier.premium;
+    if (price>=10*scale) return GiftTier.valuable;
+    return GiftTier.regular;
   }
   String displayValue({required bool asYuan}) {
     final price = total;
-    if (price == null || currency.isEmpty) return '';
+    if (price == null || price<=0 || currency.isEmpty) return '';
     final estimate = estimatedYuan;
-    if (asYuan && estimate != null && estimate > 0) {
+    if (asYuan && currency!='元' && estimate != null && estimate>=.01) {
       return '约 ¥' + estimate.toStringAsFixed(2);
     }
     return '$price $currency';
