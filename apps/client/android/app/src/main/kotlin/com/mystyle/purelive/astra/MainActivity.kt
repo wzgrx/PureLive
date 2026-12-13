@@ -155,6 +155,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (movies?.receive(requestCode,resultCode,data)==true) return
         val pending = writing
         if (requestCode != 6344 || pending == null) {
             super.onActivityResult(requestCode, resultCode, data)
@@ -298,6 +299,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onStop() {
+        if (!isChangingConfigurations) ScreenMovie.end()
         videos?.discardStandby()
         if (appeared && !isChangingConfigurations) {
             appeared = false
@@ -352,6 +354,7 @@ class MainActivity : FlutterActivity() {
     private var vault: DeviceVault? = null
     private var visitors: VisitorPages? = null
     private var videos: VideoSessions? = null
+    private var movies: ScreenMoviePrompt? = null
     private var controls: DeviceControls? = null
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
@@ -388,6 +391,8 @@ class MainActivity : FlutterActivity() {
         visitors = null
         controls?.close()
         controls=null
+        movies?.detach()
+        movies = null
         videos?.dispose()
         videos = null
         super.cleanUpFlutterEngine(engine)
@@ -435,6 +440,7 @@ class MainActivity : FlutterActivity() {
         )
         controls = DeviceControls(this,engine.dartExecutor.binaryMessenger)
         videos = VideoSessions(applicationContext, engine)
+        movies = ScreenMoviePrompt(this,engine.dartExecutor.binaryMessenger)
         floating = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/window").apply {
             PlaybackService.attach(this@MainActivity,this)
             setMethodCallHandler { call, result ->

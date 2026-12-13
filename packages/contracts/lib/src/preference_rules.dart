@@ -299,7 +299,7 @@ const preferenceRules = <String,PreferenceRule>{
   "room_card_size": PreferenceRule("roomCard", PreferenceKind.text, "standard", backup: "cardSize", choices: ["smaller","small","standard","large","xlarge","xxlarge"]),
   "savedDanmakuTemplate": PreferenceRule("danmaku", PreferenceKind.text, ""),
   "savedMenuIds": PreferenceRule("app", PreferenceKind.strings, ["favorites","popular","areas","record"]),
-  "screenCaptureHint": PreferenceRule("app", PreferenceKind.text, "full"),
+  "screenCaptureHint": PreferenceRule("app", PreferenceKind.text, "full", choices: ["full","compact","hidden"]),
   "segmentTime": PreferenceRule("recorder", PreferenceKind.integer, 300, low: 60, high: 3600),
   "selectedSourceId": PreferenceRule("iptv", PreferenceKind.text, ""),
   "selectedSourceName": PreferenceRule("iptv", PreferenceKind.text, ""),

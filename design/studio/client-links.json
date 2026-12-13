@@ -4418,5 +4418,29 @@
         "Future<void> frame({bool Function()? authorized})"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.remote.capture-hint",
+      "ui.remote.screen-notice"
+    ],
+    "note": "仅关联 Android 本机录屏分支。系统选择、撤销与停止待验，镜像提示和桌面端待补",
+    "links": [
+      [
+        "提示样式",
+        "apps/client/lib/screen_movie.dart",
+        "Future<void> chooseHint("
+      ],
+      [
+        "应用内停止",
+        "apps/client/lib/screen_movie.dart",
+        "Widget overlay(Widget child)"
+      ],
+      [
+        "本机确认",
+        "apps/client/lib/screen_movie.dart",
+        "Future<void> start(BuildContext context)"
+      ]
+    ]
   }
 ]

@@ -100,6 +100,7 @@ class Services {
     required this.receivers,
     required this.control,
     required this.showRemote,
+    this.captureLayer,this.disposeCapture,
     required this.covers,
     required this.window,
     this.incoming = const Stream.empty(),
@@ -156,6 +157,8 @@ class Services {
   final Stream<CastTarget> Function() receivers;
   final MediaControls control;
   final Future<void> Function(BuildContext) showRemote;
+  final Widget Function(Widget)? captureLayer;
+  final VoidCallback? disposeCapture;
   final Covers covers;
   final PlaybackWindow window;
   final Stream<String> incoming;
@@ -922,6 +925,7 @@ class _ClientState extends State<PureClient> {
     s.backups.dispose();
     _coversTimer?.cancel();
     _dock.dispose();
+    s.disposeCapture?.call();
     s.discardStandby();
     _displayRates.dispose();
     if (s.recorder.owner) _exitTimer.dispose();
@@ -1465,6 +1469,7 @@ class _ClientState extends State<PureClient> {
       localizationsDelegates:const [ClientWords.delegate,...GlobalMaterialLocalizations.delegates],
       builder:(ctx,child){
         final media=MediaQuery.of(ctx);
+        final body=_dock.host(child!);
         return MediaQuery(data:media.copyWith(textScaler:reading==1?media.textScaler:
             _ReadingScale(media.textScaler,reading)),
             child:AstraActivityStyle(AstraActivityStyle.resolve(store.preference('loadingStyle')),
@@ -1478,7 +1483,7 @@ class _ClientState extends State<PureClient> {
                 return false;
               },child:AstraTvEffects(
                 zoom:tv && store.preference('tvFocusZoom')!=false,
-                child:_TvAppearance(s,background,tv && s.television,_dock.host(child!)))))));
+                child:_TvAppearance(s,background,tv && s.television,s.captureLayer?.call(body)??body))))));
       },
       home: Builder(
         builder: (ctx) => PopScope(

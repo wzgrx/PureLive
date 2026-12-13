@@ -58,6 +58,7 @@ part 'account_pages.dart';
 part 'official_login.dart';
 part 'device_exchange.dart';
 part 'handset.dart';
+part 'screen_movie.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -157,6 +158,9 @@ Future<void> main(List<String> args) async {
     recorder.observed=(r)=>alerts?.observed(r,quiet:false);
     final notification=Platform.isAndroid?_AndroidRecording(recorder):null;
     host.recorder=recorder;
+    if (alerts!=null && recorder.owner) {
+      host.movie=_ScreenMovie(store,() async { await alerts.permission(request:true); });
+    }
     if (!secondary) recorder.restore();
     final shares = StreamController<String>();
     if (Platform.isAndroid) {
@@ -216,6 +220,8 @@ Future<void> main(List<String> args) async {
       backups:host.backups,
       control:host.remoteControls,
       showRemote:host.showRemote,
+      captureLayer:host.movie?.overlay,
+      disposeCapture:host.movie?.dispose,
       accountSites:{for (final site in SignInSite.supported) site.id:site.title},
       manageSite:(context,id) async {
         host.accounts.retry(id);
@@ -378,6 +384,7 @@ class Host {
   final WebTransport net;
   late final WatchAgenda agenda;
   late final Recorder recorder;
+  _ScreenMovie? movie;
   final remoteControls = MediaControls();
   final remoteChanges = ValueNotifier<int>(0);
   late final mediaRemote = MediaRemote(remoteControls,() => remoteChanges.value++);
@@ -803,7 +810,7 @@ class Host {
               FilledButton(onPressed:choosing?null:()=>Navigator.pop(sheet,settings),
                 child:Text(compressed?'保存压缩备份':'保存 JSON 备份')),
             ]),
-          ))));
+          )));
         if (choice==null || !ctx.mounted) return;
         settings=choice;
       }

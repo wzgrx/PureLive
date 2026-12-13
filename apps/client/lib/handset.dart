@@ -240,6 +240,7 @@ class _HandsetPageState extends State<_HandsetPage> {
         ListView(padding:const EdgeInsets.fromLTRB(16,10,16,24),children:[
           if (pending) const LinearProgressIndicator(),
           if (hint.isNotEmpty) Padding(padding:const EdgeInsets.all(8),child:Text(hint)),
+          if (widget.host.movie case final _ScreenMovie movie) movie.panel(),
           if (client != null)
             controller(client!)
           else ...[

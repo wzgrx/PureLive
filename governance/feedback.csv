@@ -123,7 +123,7 @@
 123,https://github.com/wzgrx/PureLive/issues/123,closed,[需求] 独立直播间，希望增加静音快捷键。多画面模式，希望增加全屏和沉浸模式快捷键。,桌面交互,1,0,0,0,2026-10-31T08:54:22Z,Room M 静音，Wall M 静音、F/F11 全屏、I 沉浸、Esc 返回，编辑、组合键与弹层隔离。桌面键盘待验
 124,https://github.com/wzgrx/PureLive/pull/124,合入,[Y01.37] Publish verified 5.4.26 feeds and migration evidence,版本发布与文档,0,0,0,0,2026-10-31T05:20:09Z,历史资料
 125,https://github.com/wzgrx/PureLive/issues/125,closed,[平台] 快手平台打不开,直播平台,1,0,0,0,2026-10-31T08:54:24Z,直播推荐与单间读取路径分离，独立房间访客兼容待验
-126,https://github.com/wzgrx/PureLive/issues/126,closed,[需求] 关于“局域网遥控”功能的体验反馈和新建议,局域网互联,11,4,0,0,2026-11-02T06:25:14Z,手机和网页遥控可请求在接收端保存视频帧、开始或停止录制直播流。接收端逐次确认，切房与失焦取消。设备整屏录像与镜像待接，跨端未验
+126,https://github.com/wzgrx/PureLive/issues/126,closed,[需求] 关于“局域网遥控”功能的体验反馈和新建议,局域网互联,11,4,0,0,2026-11-02T06:25:14Z,接收端确认后保存当前视频帧、开始和停止直播流录制。Android 本机屏幕录像须在设备上操作并系统授权，保存无声 MP4。局域网屏幕镜像、桌面录屏待补，跨端未验
 127,https://github.com/wzgrx/PureLive/pull/127,合入,"5.4.27: playback shortcuts, room gain, TV focus and Kuaishou recovery",综合改动,0,0,0,0,2026-10-31T08:55:26Z,room_audio.dart 与 room_sound.dart 接入 M 恢复、单房间增益、多画面控制。单画质焦点可选，播放及暂停同档不重开。快手 cn_streams.dart 仅处理公开访客可播房间。待切换、焦点和来源复验
 128,https://github.com/wzgrx/PureLive/issues/128,closed,[需求] 关于“时间”等信息内容显示功能的优化建议,播放与小窗,8,4,0,0,2026-11-02T06:44:03Z,默认横屏全屏左上时间和电量 11px；分开设置媒体输入速率、字号、颜色、字体和角落。待 16 种组合及移动设备验证
 129,https://github.com/wzgrx/PureLive/pull/129,合入,[Y01.38] Publish 5.4.27 update feeds and verified release records,版本发布与文档,0,0,0,0,2026-10-31T08:55:35Z,历史资料
@@ -136,7 +136,7 @@
 136,https://github.com/wzgrx/PureLive/issues/136,closed,[需求] Win端卸载时不自动关闭软件,桌面交互,1,0,0,0,2026-10-31T19:17:34Z,独立 Astra 安装器通过同一 exe 文件身份协调正常退出，录制走确认，转码、拒绝或超时则中止删除。前后台同时运行待验
 137,https://github.com/wzgrx/PureLive/issues/137,closed,[需求] B站全转码直播间支持解析原画 Raw 高码率线路,编码与线路,1,0,0,0,2026-10-31T19:17:40Z,Bilibili._originRank 仅调整服务端已给的原画候选顺序，保留正式线路。未实现拼接来源地址，未核实原始码率，范围有差异
 138,https://github.com/wzgrx/PureLive/issues/138,closed,[问题] TV端设置界面，焦点框在第一行时点击遥控器向上按钮，会到左侧菜单顶部,TV 焦点与返回,1,0,0,0,2026-10-31T19:17:47Z,设置首行按上保留焦点并滚回顶部，左键明确返回菜单，Sony Android 9 待实机验证
-139,https://github.com/wzgrx/PureLive/pull/139,合入,[V02.68] 完成应用遥控、屏幕共享、播放信息及新反馈修复,综合改动,0,0,0,0,2026-10-31T19:20:34Z,遥控播放和接收端视频帧、直播流录制请求复用播放器与录制中心。未接系统分享、镜像与整屏录像。遥控焦点和授权待验
+139,https://github.com/wzgrx/PureLive/pull/139,合入,[V02.68] 完成应用遥控、屏幕共享、播放信息及新反馈修复,综合改动,0,0,0,0,2026-10-31T19:20:34Z,遥控、视频帧与直播流录制已接，Android 本机录屏与提示采用独立通道。跨设备屏幕共享、桌面授权与撤销待补。录制和播放互不干扰待验
 140,https://github.com/wzgrx/PureLive/pull/140,合入,[Y01.39] Publish verified 5.5.0 feeds and acceptance records,版本发布与文档,0,0,0,0,2026-10-31T19:20:41Z,历史资料
 141,https://github.com/wzgrx/PureLive/issues/141,closed,[问题] TV端，关注界面，焦点无法进入“搜索直播”按钮,TV 焦点与返回,2,0,0,0,2026-11-02T01:27:06Z,无关注时各状态页按下聚焦搜索直播，待遥控器复核
 142,https://github.com/wzgrx/PureLive/issues/142,closed,[问题] TV端，观看记录、网络电视菜单，焦点框有问题,TV 焦点与返回,2,0,0,0,2026-11-02T01:27:09Z,电视新增独立网络电视入口，历史及频道共用固定三层方向键，首项、筛选、网格、左返回菜单。待 Sony/遥控器实测

@@ -187,7 +187,7 @@ class _QueueState extends State<_QueueEditor> {
               if (index > 0) const PopupMenuItem(value:'up',child:AstraText('上移')),
               if (index + 1 < items.length) const PopupMenuItem(value:'down',child:AstraText('下移')),
               const PopupMenuItem(value:'delete',child:Text('从列表移除')),
-            ])));
+            ]));
       }),
   );
 }
