@@ -314,7 +314,7 @@ class _ArchivesState extends State<_Archives> {
                   final width =
                       (c.crossAxisExtent - (columns - 1) * 12) / columns;
                   Widget card(BuildContext ctx,Room v) {
-                      final image = _image(v.cover);
+                      final image = v.cover;
                       final resume = widget.services.library.preference('resume.' + v.id.key);
                       return InkWell(
                         key:ValueKey(v.id),
@@ -337,12 +337,8 @@ class _ArchivesState extends State<_Archives> {
                                       ),
                                     ),
                                     if (image != null)
-                                      Image(
-                                        image: image,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, _, _) =>
-                                            const SizedBox.shrink(),
-                                      ),
+                                      _VisibleCover(widget.services.covers,image,480,
+                                          fallback:const SizedBox.shrink()),
                                     if (resume is int && resume > 0)
                                       Positioned(left:5,top:5,right:5,child:Align(alignment:Alignment.centerLeft,
                                         child:DecoratedBox(decoration:BoxDecoration(color:Colors.black54,

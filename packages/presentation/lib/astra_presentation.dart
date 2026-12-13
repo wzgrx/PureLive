@@ -702,7 +702,7 @@ class _ClientState extends State<PureClient> {
         _ => FollowLane.live,
       },
       visibleCover: _VisibleCover(s.covers,r.cover,480),
-      avatar: _image(r.avatar,pixels:96),
+      visibleAvatar:_portraitImage(s.covers,r.avatar,28),
       elapsed: r.started == null ? null : DateTime.now().difference(r.started!),
     );
   }
@@ -1233,10 +1233,3 @@ class _ClientState extends State<PureClient> {
     );
   }
 }
-
-ImageProvider? _image(Uri? link, {int pixels = 480}) =>
-    link != null &&
-        ['https', 'http'].contains(link.scheme) &&
-        link.host.isNotEmpty
-    ? ResizeImage.resizeIfNeeded(pixels, null, NetworkImage(link.toString()))
-    : null;

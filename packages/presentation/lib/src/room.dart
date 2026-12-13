@@ -2150,9 +2150,8 @@ class _Playing extends State<_RoomScreen> {
                                     padding: const EdgeInsets.only(right: 6),
                                     child: image == null
                                         ? Icon(Icons.card_giftcard_outlined,size:17,color:c.tertiary)
-                                        : Image.network(image.toString(),width:20,height:20,
-                                            cacheWidth:64,excludeFromSemantics:true,
-                                            errorBuilder: (_, _, _) => Icon(Icons.card_giftcard_outlined,size:17,color:c.tertiary)),
+                                        : SizedBox.square(dimension:20,child:_VisibleCover(widget.s.covers,image,64,
+                                            fit:BoxFit.contain,fallback:Icon(Icons.card_giftcard_outlined,size:17,color:c.tertiary))),
                                   ),
                                 ),
                               if (mark != null)

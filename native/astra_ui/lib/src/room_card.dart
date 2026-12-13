@@ -117,7 +117,7 @@ class FollowRoomCard extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: Row(
                         children: [
-                          CircleAvatar(
+                          room.visibleAvatar??CircleAvatar(
                             radius: 14,
                             backgroundImage: room.avatar,
                             child: room.avatar == null

@@ -2541,5 +2541,34 @@
         "Future<int> _wallCapacity()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Favorite",
+      "route.Popular",
+      "route.AreaRooms",
+      "route.Search",
+      "route.History",
+      "route.Multiview",
+      "ui.home.batch"
+    ],
+    "note": "卡片和头像仅在需要时申请图片，视图切换时释放，多处使用同一地址共享请求。慢建连与断流后新页面加载待验。",
+    "links": [
+      [
+        "连接释放",
+        "packages/adapters/lib/covers.dart",
+        "void _cancel(_Load load)"
+      ],
+      [
+        "缩略图可见性",
+        "packages/presentation/lib/src/directory.dart",
+        "class _VisibleCoverState extends"
+      ],
+      [
+        "头像",
+        "packages/presentation/lib/src/directory.dart",
+        "Widget _portraitImage("
+      ]
+    ]
   }
 ]

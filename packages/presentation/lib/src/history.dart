@@ -194,7 +194,7 @@ class _WatchHistoryState extends State<_WatchHistory> {
         room:FollowRoom(id:room.id.key,host:room.name,title:room.title,
           platform:_names[room.id.source] ?? room.id.source,
           visibleCover:_VisibleCover(widget.s.covers,room.cover,480),
-          avatar:_image(room.avatar,pixels:96),
+          visibleAvatar:room.avatar==null?null:_portraitImage(widget.s.covers,room.avatar,26),
           lane:switch (room.status) {
             Broadcast.live => FollowLane.live, Broadcast.replay => FollowLane.recorded, _ => FollowLane.offline,
           }),

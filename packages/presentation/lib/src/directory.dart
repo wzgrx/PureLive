@@ -502,7 +502,9 @@ class _RoomFocus extends StatelessWidget {
 }
 
 class _VisibleCover extends StatefulWidget {
-  const _VisibleCover(this.pool,this.address,this.pixels);
+  const _VisibleCover(this.pool,this.address,this.pixels,{this.fallback,this.fit=BoxFit.cover});
+  final Widget? fallback;
+  final BoxFit fit;
   final Covers pool;
   final Uri? address;
   final int pixels;
@@ -513,15 +515,27 @@ class _VisibleCover extends StatefulWidget {
 class _VisibleCoverState extends State<_VisibleCover> {
   CoverRequest? _request;
   Uint8List? _bytes;
+  bool? _enabled;
   @override
-  void initState() { super.initState(); _load(); }
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled=TickerMode.of(context);
+    if(_enabled==enabled) return;
+    _enabled=enabled;
+    if(!enabled) {
+      _request?.release();
+      _request=null;
+    } else if(_bytes==null) {
+      _load();
+    }
+  }
 
   void _load() {
     _request?.release();
     _request = null;
     _bytes = null;
     final uri = widget.address;
-    if (uri == null) return;
+    if (uri == null || _enabled!=true) return;
     final job = widget.pool.watch(uri);
     _request = job;
     job.image.then((data) {
@@ -545,17 +559,25 @@ class _VisibleCoverState extends State<_VisibleCover> {
 
   @override
   Widget build(BuildContext context) {
-    Widget empty() => ColoredBox(
+    Widget empty() => widget.fallback??ColoredBox(
       color:Theme.of(context).colorScheme.surfaceContainerHighest,
       child:const Center(child:Icon(Icons.live_tv,size:30)),
     );
     final bytes = _bytes;
     if (bytes == null) return empty();
-    return Image.memory(bytes,cacheWidth:widget.pixels,fit:BoxFit.cover,
+    return Image.memory(bytes,cacheWidth:widget.pixels,fit:widget.fit,
         excludeFromSemantics:true,filterQuality:FilterQuality.low,
         errorBuilder:(_,_,_) => empty());
   }
 }
+
+Widget _portraitImage(Covers pool,Uri? image,double size)=>ClipOval(
+  child:SizedBox.square(
+    dimension:size,
+    child:_VisibleCover(pool,image,96,
+      fallback:const Center(child:Icon(Icons.person_outline,size:16))),
+  ),
+);
 
 /// Paging locally and fetching another provider batch are different actions.
 /// The provider cursor is advanced by _BrowserState only. A window resize

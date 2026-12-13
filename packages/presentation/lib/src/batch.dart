@@ -191,8 +191,7 @@ class _BatchPageState extends State<_BatchPage> {
               ])]);
             final room=matches[i-1];
             return CheckboxListTile(value:picks.contains(room.id),
-              secondary:CircleAvatar(backgroundImage:_image(room.avatar,pixels:92),
-                child:room.avatar==null?const Icon(Icons.person_outline):null),
+              secondary:_portraitImage(s.covers,room.avatar,40),
               title:Text(room.name.isEmpty?room.title:room.name,maxLines:1,overflow:TextOverflow.ellipsis),
               subtitle:Text((sites[room.id.source]??room.id.source)+' · '+room.id.value+
                 (room.title.isNotEmpty?'  '+room.title:''),maxLines:2,overflow:TextOverflow.ellipsis),

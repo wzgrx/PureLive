@@ -210,7 +210,7 @@ class _RecordsState extends State<_Records> {
     final details = t.running && start != null
         ? _duration(DateTime.now().difference(start)) + ' · ' + _bytes(t.bytes)
         : t.note;
-    final picture = _image(t.room.cover);
+    final picture=t.room.cover;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -220,13 +220,8 @@ class _RecordsState extends State<_Records> {
                 ? const Icon(Icons.live_tv)
                 : ClipRRect(
                     borderRadius: BorderRadius.circular(7),
-                    child: Image(
-                      image: picture,
-                      width: 68,
-                      height: 42,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const Icon(Icons.live_tv),
-                    ),
+                    child: SizedBox(width:68,height:42,
+                      child:_VisibleCover(widget.s.covers,picture,180)),
                   ),
             title: Text(
               t.room.name,

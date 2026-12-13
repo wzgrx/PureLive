@@ -24,6 +24,7 @@ class FollowRoom {
     required this.lane,
     this.cover,
     this.visibleCover,
+    this.visibleAvatar,
     this.avatar,
     this.audience,
     this.elapsed,
@@ -33,7 +34,7 @@ class FollowRoom {
   final String id, title, host, platform;
   final FollowLane lane;
   final ImageProvider? cover, avatar;
-  final Widget? visibleCover;
+  final Widget? visibleCover,visibleAvatar;
   final String? audience;
   final Duration? elapsed;
 }

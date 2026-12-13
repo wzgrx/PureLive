@@ -73,17 +73,13 @@ class _DetailsState extends State<_RoomDetails> {
   }
 
   Widget identity(Room item, {Widget? action, VoidCallback? onTap}) {
-    final image = _image(item.avatar ?? item.cover);
+    final image = item.avatar ?? item.cover;
     final source = widget.s.catalog.all
         .where((v) => v.id == item.id.source)
         .firstOrNull;
     return ListTile(
       onTap: onTap,
-      leading: CircleAvatar(
-        foregroundImage: image,
-        onForegroundImageError: image == null ? null : (_, _) {},
-        child: const Icon(Icons.person_outline),
-      ),
+      leading:_portraitImage(widget.s.covers,image,40),
       title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         [

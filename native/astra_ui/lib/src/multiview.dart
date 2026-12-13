@@ -12,6 +12,7 @@ class Channel {
     this.host,
     this.title, {
     this.preview,
+    this.visiblePreview,
     this.description,
     this.live = true,
   });
@@ -19,6 +20,7 @@ class Channel {
   final String? description;
   final bool live;
   final ImageProvider? preview;
+  final Widget? visiblePreview;
 }
 
 @immutable
@@ -398,7 +400,9 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                         selectedTileColor: Theme.of(context)
                             .colorScheme
                             .secondaryContainer,
-                        leading: room.preview == null
+                        leading: room.visiblePreview!=null
+                            ? SizedBox(width:64,height:36,child:room.visiblePreview)
+                            : room.preview == null
                             ? const Icon(Icons.live_tv)
                             : Image(
                                 image: room.preview!,

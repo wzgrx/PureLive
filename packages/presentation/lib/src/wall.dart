@@ -852,7 +852,7 @@ class _WallState extends State<_Wall> {
                   r.id.key,
                   r.name,
                   r.title.isEmpty ? r.name : r.title,
-                  preview: _image(r.cover),
+                  visiblePreview: _VisibleCover(s.covers,r.cover,160),
                   description: r.id.source == 'direct' ? r.name : r.id.value,
                   live: r.status == Broadcast.live,
                 ),

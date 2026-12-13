@@ -566,8 +566,8 @@ class _HistorySurfaceState extends State<HistorySurface> {
                     children: [
                       Row(
                         children: [
-                          if (room.avatar != null) ...[
-                            CircleAvatar(
+                          if (room.visibleAvatar!=null || room.avatar != null) ...[
+                            room.visibleAvatar??CircleAvatar(
                               backgroundImage: room.avatar,
                               radius: 13,
                             ),

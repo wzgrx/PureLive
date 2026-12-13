@@ -301,8 +301,8 @@
 301,https://github.com/wzgrx/PureLive/pull/301,合入,feat(xiaohongshu): 纯 HTTP 接口、登录态与红moji 表情，优化加载速度,直播平台,0,0,0,0,2026-12-02T07:55:53Z,待对照
 302,https://github.com/wzgrx/PureLive/pull/302,合入,feat(danmaku): 统一粉丝牌样式，小红书观众活动按站内提示处理,弹幕表现,0,0,0,0,2026-12-02T11:23:03Z,RedChat 活动走站内提示；_ChatMedal 统一牌面和级别布局。跨平台长名与字号待验
 303,https://github.com/wzgrx/PureLive/pull/303,合入,[V02.96] 完善302并冻结八项贡献的5.8.0交付,综合改动,0,0,0,0,2026-12-02T11:25:01Z,待对照
-304,https://github.com/wzgrx/PureLive/issues/304,closed,[问题] 快速切几个站点热门区，最后一个热门区的图片要等很久才加载出来,热门与分区,2,0,0,0,2026-12-02T19:20:00Z,CoverPool 取消旧站列表无订阅的封面任务，保留共享下载。快速切站和网络延迟待测
-305,https://github.com/wzgrx/PureLive/pull/305,合入,[A09.15/A09.16] 修复热门图片积压、弹幕阻塞和卡片名称布局,综合改动,0,0,0,0,2026-12-02T19:52:03Z,待对照
+304,https://github.com/wzgrx/PureLive/issues/304,closed,[问题] 快速切几个站点热门区，最后一个热门区的图片要等很久才加载出来,热门与分区,2,0,0,0,2026-12-02T19:20:00Z,covers.dart 按活动下载借用独立连接，建连和流读取都能取消并立即归还名额。directory.dart 最终使用者离开后释放，共享请求保留。快速切站、缓存命中与网络延迟待验
+305,https://github.com/wzgrx/PureLive/pull/305,合入,[A09.15/A09.16] 修复热门图片积压、弹幕阻塞和卡片名称布局,综合改动,0,0,0,0,2026-12-02T19:52:03Z,图片见 #304，关注头像、回放、录制、多画面和礼物同池。frame_lane.dart 与飞行弹幕见 #306、#307，时长和滚动独立选择。站点连续切换及真实高流量仍待验
 306,https://github.com/wzgrx/PureLive/issues/306,closed,[问题] 抖音热门海量弹幕直播间飞行弹幕卡顿,弹幕表现,2,0,0,0,2026-12-02T19:20:04Z,高频消息限批、按索引占轨、限制图片内存、控制与画面隔离，仍需抖音大房间帧耗时
 307,https://github.com/wzgrx/PureLive/issues/307,closed,[问题] 虎牙飞行弹幕卡顿,弹幕表现,2,0,0,0,2026-12-02T19:20:09Z,虎牙飞行弹幕按画面时钟移动，限制同屏数量和队列；待高流量实测
 308,https://github.com/wzgrx/PureLive/pull/308,合入,[Y01.52] 同步 5.8.0 构建 5152 更新源、README 和交付记录,版本发布与文档,0,0,0,0,2026-12-02T19:52:08Z,历史资料
