@@ -41,6 +41,7 @@ part 'src/tv_menu.dart';
 part 'src/tv_media.dart';
 part 'src/music_deck.dart';
 part 'src/music_screen.dart';
+part 'src/music_sources.dart';
 part 'src/live_alerts.dart';
 part 'src/backdrops.dart';
 part 'src/tv_stations.dart';

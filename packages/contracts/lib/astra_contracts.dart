@@ -5,6 +5,7 @@ part 'src/preferences.dart';
 part 'src/danmaku_look.dart';
 part 'src/videos.dart';
 part 'src/on_demand.dart';
+part 'src/music_sources.dart';
 part 'src/room_order.dart';
 part 'src/playback_output.dart';
 part 'src/network_options.dart';
@@ -298,6 +299,7 @@ final class StreamInfo {
     this.episodes,
     this.previewFrames,
     this.lyrics,
+    this.cacheAudio,
   }) : levels = Map.unmodifiable(levels),
        routes = Map.unmodifiable(routes),
        lines = List.unmodifiable(options) {
@@ -311,6 +313,7 @@ final class StreamInfo {
   final Future<FrameIndex?> Function()? previewFrames;
   /// Only requested while displaying synchronized lyrics.
   final Future<String?> Function()? lyrics;
+  final void Function(Line selected,bool Function() current)? cacheAudio;
 }
 
 /// Fetch a newly authorized media URL only when the user requests a variant.

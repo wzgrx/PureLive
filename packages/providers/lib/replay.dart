@@ -1,7 +1,8 @@
 part of 'astra_providers.dart';
 
 class ReplayArchive implements Source, ReplayDirectory, VideoDirectory, OnDemandSource {
-  ReplayArchive(this.http,{this.publicVideos,this.biliClient,this.lossless});
+  ReplayArchive(this.http,{this.publicVideos,this.biliClient,this.lossless,this.audioCache});
+  @override final SongCache? audioCache;
   final Transport? biliClient;
   final bool Function()? lossless;
   late final _library=_OnDemand(this);
@@ -9,6 +10,12 @@ class ReplayArchive implements Source, ReplayDirectory, VideoDirectory, OnDemand
   @override
   Future<MediaSlice> shelf(MediaSection page,{String argument='',String? cursor}) =>
       _library.browse(page,argument,cursor);
+  @override
+  Future<List<ExternalSong>> readPlaylist(PlaylistRef playlist,Uri endpoint) =>
+      _MusicSources(http,endpoint).playlist(playlist);
+  @override
+  Future<List<LyricOption>> readLyrics(MusicService source,Uri endpoint,String title,String artist) =>
+      _MusicSources(http,endpoint).lyrics(source,title,artist);
   final GuestVideos? publicVideos;
   final _snapshots = <String,_VideoSections>{};
   final _videoRequests = <String,int>{};

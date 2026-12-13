@@ -3563,5 +3563,63 @@
         "Future<StreamInfo> music(Room room)"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.tv.music-import-url",
+      "ui.tv.music-source"
+    ],
+    "note": "仅按用户指定的服务导入。可暂停、调整关键词、保存部分结果，需核验真实服务、远程输入和曲目匹配。",
+    "links": [
+      [
+        "链接与编号",
+        "packages/contracts/lib/src/music_sources.dart",
+        "final class PlaylistRef {"
+      ],
+      [
+        "服务与确认",
+        "packages/presentation/lib/src/music_sources.dart",
+        "Future<void> _externalList("
+      ],
+      [
+        "曲目选择",
+        "packages/presentation/lib/src/music_sources.dart",
+        "class _ReviewSongsState extends State<_ReviewSongs>"
+      ],
+      [
+        "匹配与暂停",
+        "packages/application/lib/src/song_import.dart",
+        "final class SongImportPlan {"
+      ],
+      [
+        "自选服务",
+        "packages/providers/lib/music_sources.dart",
+        "final class _MusicSources {"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.music-player",
+      "ui.tv.music-quality"
+    ],
+    "note": "音源允许下载才使用本机缓存，保护未完成文件。第三方歌词需手动选择，音质、容量和断网待验。",
+    "links": [
+      [
+        "缓存控制",
+        "packages/presentation/lib/src/music_screen.dart",
+        "Future<void> _cacheSettings("
+      ],
+      [
+        "文件和淘汰",
+        "packages/adapters/lib/music_files.dart",
+        "final class MusicFiles implements SongCache"
+      ],
+      [
+        "额外歌词",
+        "packages/presentation/lib/src/music_sources.dart",
+        "Future<LyricSheet?> _chooseLyrics("
+      ]
+    ]
   }
 ]

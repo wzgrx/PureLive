@@ -50,6 +50,7 @@ part 'baidu_chat.dart';
 part 'seventeen_chat.dart';
 part 'replay.dart';
 part 'on_demand.dart';
+part 'music_sources.dart';
 part 'catalog_api.dart';
 part 'video_sources.dart';
 part 'portal.dart';

@@ -378,6 +378,25 @@ final class _OnDemand {
       }
     }
     if (lines.isEmpty) throw const Failure(Problem.unavailable,'当前视频没有可独立播放的音轨');
-    return StreamInfo(room,lines.values,lyrics:()=>lyrics(bv,cid,revision));
+    // Check current permissions before reusing a local audio file. Caching is
+    // limited to public downloadable tracks, even when using a signed-in view.
+    final cache=source.audioCache,rights=_map(info['rights']);
+    final canStore=_number(rights['download'])==1 && _number(rights['pay'])==0 &&
+        _number(rights['is_cooperation'])==0 && _number(rights['no_reprint'])==0 &&
+        data['is_preview']!=true && _number(data['is_preview'])!=1;
+    final selected=lines.values.first;
+    final key=[bv,cid,selected.qualityId??'',selected.codec,selected.quality].join('/');
+    final cached=canStore && cache!=null?await cache.lookup(key):null;
+    if (revision!=generation) throw const Failure(Problem.cancelled,'账号已更换，请重试');
+    return StreamInfo(room,[
+      if (cached!=null && cached.scheme=='file')
+        Line(cached,quality:selected.quality,codec:selected.codec,audioOnly:true,
+            qualityId:selected.qualityId,routeId:'local'),
+      ...lines.values,
+    ],lyrics:()=>lyrics(bv,cid,revision),cacheAudio:!canStore || cache==null?null:(line,current) {
+      if (line.uri.scheme!='https' || line.qualityId!=selected.qualityId ||
+          line.codec!=selected.codec || line.quality!=selected.quality) return;
+      cache.keep(key,line,()=>current() && revision==generation);
+    });
   }
 }

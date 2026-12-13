@@ -26,6 +26,7 @@ export 'src/agenda.dart';
 export 'src/interaction.dart';
 export 'src/video_list.dart';
 export 'src/music_library.dart';
+export 'src/song_import.dart';
 export 'src/media_browser.dart';
 
 enum DataPath { other,mobile,offline }

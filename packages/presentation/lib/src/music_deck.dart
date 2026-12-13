@@ -14,6 +14,8 @@ class _MusicDeck extends ChangeNotifier {
   }
   final Services s;
   final PlaylistBook book;
+  late final source=s.catalog.lookup('replay',Capability.replay) as OnDemandSource;
+  SongCache? get cache=>source.audioCache;
   late final AppLifecycleListener _life;
   late final session=WatchSession(s.catalog,s.library,s.player,_changed,
     software:s.software,singleRoom:true,recordHistory:false,retireDecoder:_handoff(s).retire);
@@ -117,6 +119,7 @@ class _MusicDeck extends ChangeNotifier {
     final chosen=book.current;
     if (_dead || chosen==null) return;
     final turn=++_turn;
+    cache?.cancel();
     _stopClock();
     _savedSecond=-1;
     _resume=from;
@@ -170,6 +173,12 @@ class _MusicDeck extends ChangeNotifier {
       error=null;
       if (_opened!=revision && book.current!=null) {
         _opened=revision;
+        final data=session.info;
+        final index=session.selected;
+        if (data!=null && index>=0 && index<data.lines.length) {
+          data.cacheAudio?.call(data.lines[index],()=>!_dead && _turn==revision &&
+              session.active==decoder && (playing || session.stage==Stage.paused));
+        }
         try { book.opened(book.current!); } catch (_) { error='最近播放保存失败'; }
       }
       if (_listening==null && decoder is MediaCompletion) {
@@ -231,6 +240,7 @@ class _MusicDeck extends ChangeNotifier {
     _item=null;
     restartPosition=Duration.zero;
     _turn++;
+    cache?.cancel();
     _advance?.cancel();
     _advance=null;
     _unlisten();
@@ -253,6 +263,7 @@ class _MusicDeck extends ChangeNotifier {
     clock.dispose();
     _turn++;
     _life.dispose();
+    cache?.cancel();
     _advance?.cancel();
     _unlisten();
     s.window.active(this,on:false,auto:false,awake:false);

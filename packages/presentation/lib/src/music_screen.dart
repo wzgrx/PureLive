@@ -14,10 +14,20 @@ Future<void> _musicSettings(BuildContext context,_MusicDeck player) async {
     final choice=await _systemChoice(context,true,'音乐设置',[
       for(final entry in flags.entries) entry.value.$1+' · '+(active(entry.key)?'开':'关'),
       '播放顺序 · '+player.book.mode.title,
+      '外部歌单和歌词服务',
+      if (player.cache!=null) '音频缓存 · '+_cacheSize(store),
     ]);
     if (choice==null || !context.mounted || player._dead) return;
     if (choice==flags.length) {
       await _musicOrder(context,player);
+      continue;
+    }
+    if (choice==flags.length+1) {
+      await _sourceSettings(context,store);
+      continue;
+    }
+    if (choice>flags.length) {
+      await _cacheSettings(context,player);
       continue;
     }
     final key=flags.keys.elementAt(choice);
@@ -28,6 +38,33 @@ Future<void> _musicSettings(BuildContext context,_MusicDeck player) async {
     } else {
       player.changed();
     }
+  }
+}
+
+String _cacheSize(Library store) {
+  final mb=preferenceRules['musicCacheLimitMb']!.normalize(store.preference('musicCacheLimitMb')) as int;
+  return mb==0?'关闭':mb.toString()+' MB';
+}
+
+Future<void> _cacheSettings(BuildContext context,_MusicDeck player) async {
+  final cache=player.cache;
+  if (cache==null) return;
+  const limits=[0,256,512,1024,2048,4096,8192,20480];
+  final pick=await _systemChoice(context,true,'音频缓存',[
+    for(final n in limits) n==0?'关闭并清空缓存':n.toString()+' MB',
+    '仅清空缓存',
+  ],info:'仅缓存允许下载的公开音轨。超出上限时优先清理最久未使用的文件。');
+  if (!context.mounted || player._dead || pick==null) return;
+  if (pick==0 || pick==limits.length) {
+    final ok=await _systemChoice(context,true,'清空本机音频缓存？',['取消','清空']);
+    if (ok!=1 || !context.mounted || player._dead) return;
+  }
+  try {
+    if (pick<limits.length) player.s.library.setPreference('musicCacheLimitMb',limits[pick]);
+    final left=await cache.trim(clear:pick==limits.length || pick==0);
+    if (context.mounted) notice(context,'当前缓存 '+(left/1048576).toStringAsFixed(1)+' MB');
+  } catch (_) {
+    if (context.mounted) notice(context,'缓存目录暂不可用');
   }
 }
 
@@ -160,6 +197,20 @@ class _MusicScreenState extends State<_MusicScreen> {
     return true;
   }
 
+  Future<void> _externalLyrics() async {
+    final item=book.current;
+    if (item==null) return;
+    final revision=player._turn;
+    final sheet=await _chooseLyrics(context,player,item);
+    if (!mounted || sheet==null || player._turn!=revision || player._dead) return;
+    setState((){
+      _request++;
+      _showText=true;
+      _loading=false;
+      _sheet=sheet;
+    });
+  }
+
   Future<void> _quality() async {
     final store=player.s.library;
     final prefer=store.preference('musicLossless')==true;
@@ -269,6 +320,7 @@ class _MusicScreenState extends State<_MusicScreen> {
         player.changed();
       },selected:liked),
       button('播放队列',Icons.queue_music,_openQueue,node:queue),
+      button('查找歌词',Icons.manage_search,_externalLyrics),
       button('播放设置',Icons.tune,()=>_musicSettings(context,player)),
     ]));
   }
@@ -281,7 +333,8 @@ class _MusicScreenState extends State<_MusicScreen> {
     final video=!player.audio && decoder!=null;
     final lines=player.session.info?.lines;
     final index=player.session.selected;
-    final quality=lines!=null && index<lines.length?lines[index].quality:'';
+    final quality=lines!=null && index<lines.length
+        ? lines[index].quality+(lines[index].uri.scheme=='file'?' · 本机缓存':''):'';
     final status=player.error??(player.busy?'正在准备播放…':quality);
     return Scaffold(backgroundColor:const Color(0xff0b1019),body:SafeArea(
       child:Focus(skipTraversal:true,canRequestFocus:false,onKeyEvent:(_,event){

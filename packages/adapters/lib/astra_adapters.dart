@@ -13,6 +13,7 @@ import 'package:http/io_client.dart';
 import 'routes.dart';
 import 'package:sqlite3/sqlite3.dart';
 part 'legacy.dart';
+part 'music_files.dart';
 part 'record_import.dart';
 part 'diagnostics.dart';
 part 'public_streams.dart';

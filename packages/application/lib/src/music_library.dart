@@ -140,7 +140,7 @@ class PlaylistBook {
   void start(List<Room> items,Room selected) {
     final value=TrackId.convert(selected,audio:true);
     if (value==null) return;
-    // Insert the selection first only when it would fall outside the cap.
+    // Reserve one place for the selected track even near the queue limit.
     final initial=items.take(1000).where((e)=>TrackId.convert(e,audio:true)?.id!=value.id);
     final list=_insert([value,...initial]);
     if (!list.contains(value.id.value)) throw const Failure(Problem.unavailable,'音乐资料库已满，请先整理歌单');

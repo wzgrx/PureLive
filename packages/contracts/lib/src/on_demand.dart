@@ -30,7 +30,17 @@ final class MediaSlice {
   final Map<String,String> categories;
 }
 
+abstract interface class SongCache {
+  Future<Uri?> lookup(String id);
+  void keep(String id,Line line,bool Function() current);
+  Future<int> trim({bool clear=false});
+  void cancel();
+}
+
 abstract interface class OnDemandSource {
+  SongCache? get audioCache;
+  Future<List<ExternalSong>> readPlaylist(PlaylistRef playlist,Uri endpoint);
+  Future<List<LyricOption>> readLyrics(MusicService source,Uri endpoint,String title,String artist);
   int get viewerGeneration;
   Future<MediaSlice> shelf(MediaSection page,{String argument='',String? cursor});
 }

@@ -27,7 +27,8 @@ class _TvMediaState extends State<_TvMedia> {
   late MediaBrowser feed;
   MediaFolder get folder=>feed.folder;
   int _generation=0;
-  bool _typing=false;
+  bool _typing=false,_importing=false;
+  int get _inputLimit=>_importing?512:128;
   String get _recentKey=>music?'tv.music.queries':'tv.video.queries';
   List<String> get _recent {
     final raw=store.preference(_recentKey);
@@ -77,6 +78,7 @@ class _TvMediaState extends State<_TvMedia> {
   void _reset() {
     _generation++;
     _typing=false;
+    _importing=false;
     query.clear();
     deck?.addListener(_musicChanged);
     if (deck!=null) WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -125,6 +127,8 @@ class _TvMediaState extends State<_TvMedia> {
 
   bool back() {
     if (_typing) {
+      if (_importing) query.clear();
+      _importing=false;
       setState(()=>_typing=false);
       widget.focus.requestFocus();
       return true;
@@ -138,7 +142,9 @@ class _TvMediaState extends State<_TvMedia> {
     return false;
   }
 
-  void _keyboard() {
+  void _keyboard({bool importing=false}) {
+    _importing=importing;
+    if (importing) query.clear();
     setState(()=>_typing=true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _typing) input.requestFocus();
@@ -146,14 +152,19 @@ class _TvMediaState extends State<_TvMedia> {
   }
 
   bool receive(int id,String value) {
-    if (!search || !_typing || !input.hasFocus || identityHashCode(input)!=id ||
-        value.length>128 || value.contains(RegExp(r'[\r\n]'))) return false;
+    if (!(search || _importing) || !_typing || !input.hasFocus || identityHashCode(input)!=id ||
+        value.length>_inputLimit || value.contains(RegExp(r'[\r\n]'))) return false;
     query.value=TextEditingValue(text:value,selection:TextSelection.collapsed(offset:value.length));
     return true;
   }
 
   void _submit([String? selected]) {
     final word=(selected??query.text).trim();
+    if (_importing && word.isNotEmpty && word.length<=_inputLimit && music) {
+      back();
+      unawaited(_externalList(context,deck!,word));
+      return;
+    }
     if (!search || word.isEmpty || word.length>128) return;
     query.text=word;
     store.setPreference(_recentKey,{word,..._recent}.take(15).toList());
@@ -415,7 +426,10 @@ class _TvMediaState extends State<_TvMedia> {
       ],
       if (player!=null) ...[
         if (player.book.current!=null) _action('打开播放器',_player),
-        if (widget.pane==_TvPane.musicPlaylists && !feed.nested) _action('新建歌单',()=>_create()),
+        if (widget.pane==_TvPane.musicPlaylists && !feed.nested) ...[
+          _action('新建歌单',()=>_create()),
+          _action('导入外部歌单',()=>_keyboard(importing:true)),
+        ],
         if (songs && items.isNotEmpty) _action('播放全部',()=>_openRoom(items.first.room)),
         if (current.view==MediaSection.recent && items.isNotEmpty) _action('清空最近播放',_clearRecent),
         _action('音乐设置',_settings),
@@ -434,10 +448,17 @@ class _TvMediaState extends State<_TvMedia> {
         Padding(padding:const EdgeInsets.only(bottom:8),child:Row(children:[
           Expanded(child:TextField(controller:query,focusNode:input,
             style:const TextStyle(color:_tvInk),
-            maxLength:128,textInputAction:TextInputAction.search,onSubmitted:_submit,
-            decoration:const InputDecoration(labelText:'输入关键词或使用已配对手机输入',counterText:'',
-              border:OutlineInputBorder(),isDense:true))),
-          IconButton(tooltip:'搜索',onPressed:()=>_submit(),icon:const Icon(Icons.search)),
+            maxLength:_inputLimit,textInputAction:TextInputAction.search,onSubmitted:_submit,
+            decoration:InputDecoration(labelText:_importing?'歌单链接、编号或已配对手机输入':'输入关键词或使用已配对手机输入',
+              counterText:'',border:const OutlineInputBorder(),isDense:true))),
+          if (_importing) IconButton(tooltip:'粘贴分享内容',onPressed:() async {
+            final value=(await Clipboard.getData(Clipboard.kTextPlain))?.text;
+            if (!mounted || !_typing || !_importing || value==null) return;
+            if (value.length>_inputLimit) { notice(context,'分享文字过长，请仅粘贴链接');return; }
+            query.text=value.replaceAll(RegExp(r'[\r\n]+'),' ');
+            input.requestFocus();
+          },icon:const Icon(Icons.content_paste)),
+          IconButton(tooltip:_importing?'识别歌单':'搜索',onPressed:()=>_submit(),icon:const Icon(Icons.search)),
           IconButton(tooltip:'取消',onPressed:back,icon:const Icon(Icons.close)),
         ])),
       if (feed.busy) const LinearProgressIndicator(minHeight:2),
