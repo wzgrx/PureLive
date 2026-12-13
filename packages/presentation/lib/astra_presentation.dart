@@ -78,6 +78,7 @@ part 'src/room_sort.dart';
 part 'src/audience_view.dart';
 part 'src/history.dart';
 part 'src/agenda.dart';
+part 'src/agenda_tools.dart';
 part 'src/exit_countdown.dart';
 part 'src/display_rate.dart';
 part 'src/batch.dart';

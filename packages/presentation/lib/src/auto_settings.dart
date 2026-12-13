@@ -120,7 +120,11 @@ class _AutoSettingsState extends State<_AutoSettings> {
           value:limit==0?'不限':'$limit 间'),
         _systemLine(tv,'没有可用关注时',fallback,value:next),
       ],
-      for(final alternate in [false,true])
+      if(tv)
+        _TvRow('换台偏好',() async {
+          if(await _tvSwitchRules(context,widget.s) && mounted) setState(() {});
+        },icon:Icons.sort,value:'关注与备用来源')
+      else for(final alternate in [false,true])
         _systemLine(tv,alternate?'备用来源优先级':'关注优先级',() async {
           if(await _priorityEditor(context,widget.s,alternate) && mounted) setState((){});
         },icon:Icons.sort,value:'特别关注、标签和关键词'),

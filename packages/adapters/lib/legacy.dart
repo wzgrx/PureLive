@@ -372,7 +372,7 @@ extension Transfer on RoomStore {
         journal.add((key, at));
       }
     }
-    final automation = only ? const RoomAutomation() : RoomAutomation.parse(obj,favorites);
+    final automation = only ? const RoomAutomation() : RoomAutomation.parse(obj);
     if (favorites.isEmpty &&
         automation.empty &&
         history.isEmpty &&
@@ -776,6 +776,8 @@ extension Transfer on RoomStore {
       'room',
     );
     final all = {for (final list in labels.values) ...list,
+      for(final row in RoomAutomation._list(this,'watchAgenda'))
+        if(row['kind']=='tag' && row['tagName'] is String) row['tagName'] as String,
       ...order.primary.labels,...order.secondary.labels,
       if(order.special!='特别关注' || order.primary.special || order.secondary.special) order.special};
     final ids = {

@@ -39,10 +39,12 @@ final class RoomAutomation {
   }
 
   static String _id(Json room) => Room.read(room).id.key;
-  static String _signature(Json plan) => jsonEncode([plan['kind'],plan['value'],_id(plan['room'] as Json)]);
+  static String _signature(Json plan) => plan['kind']=='tag'
+      ?jsonEncode(['tag',plan['tagName']])
+      :jsonEncode([plan['kind'],plan['value'],_id(plan['room'] as Json)]);
   static String _token(Json plan) => sha256.convert(utf8.encode(_signature(plan))).toString().substring(0,32);
 
-  static RoomAutomation parse(Json data,List<Room> follows) {
+  static RoomAutomation parse(Json data) {
     List<Json> rows(String key) {
       final raw = data[key];
       if (raw == null) return [];
@@ -70,29 +72,28 @@ final class RoomAutomation {
       if (minute is int && minute >= 0 && minute < 1440 && at == null) add('daily',minute,room);
       if (at is int && at > 0 && at < 4102444800000 && minute == null) add('countdown',at,room);
     }
-    int tags = 0;
-    final section = data['tags'];
-    final byRoom = section is Json ? section['roomTagsMap'] : null;
-    final indices = <String,List<Json>>{};
-    if (byRoom is Json) {
-      for (final r in follows) {
-        final values = byRoom[r.id.key],room = _clean(r.toJson());
-        if (values is! List || room == null) continue;
-        for (final code in values.whereType<String>().take(128)) {
-          (indices[code] ??= []).add(room);
-        }
-      }
-    }
-    for (final item in rows('roomLiveOpen')) {
-      final room = _clean(item['room']);
-      if (room != null) {
-        add('live',0,room);
-      } else if (item['tagId'] is String) {
-        tags++;
-        for (final r in indices.remove(item['tagId']) ?? const <Json>[]) {
-          add('live',0,r);
-        }
-      }
+    int tags=0;
+    final section=data['tags'];
+    final stored=section is Json?section['tags']:null;
+    final labels=<String,String>{
+      if(stored is List)
+        for(final entry in stored.whereType<Json>())
+          if(entry['id']!=null && entry['name'] is String)
+            entry['id'].toString():(entry['name'] as String).trim(),
+    };
+    for(final item in rows('roomLiveOpen')) {
+      final room=_clean(item['room']);
+      if(room!=null) { add('live',0,room); continue; }
+      final id=item['tagId'];
+      if(id==null) continue;
+      final local=item['tagName'];
+      final hash=local is String?sha256.convert(utf8.encode(local)).toString().substring(0,24):null;
+      final name=labels[id.toString()]??(id==hash && local is String?local.trim():null);
+      if(name==null || name.isEmpty || name.length>80) continue;
+      final rule=<String,Object?>{'kind':'tag','tagName':name,'enabled':false};
+      if(!plans.containsKey(_signature(rule))) tags++;
+      plans[_signature(rule)]=rule;
+      if(plans.length>10000) throw const FormatException('观看计划过多');
     }
     return RoomAutomation(queue:queue.values.toList(),plans:plans.values.toList(),tagRules:tags);
   }
@@ -130,6 +131,15 @@ final class RoomAutomation {
     final daily = <Json>[],live = <Json>[];
     final seen = <String>{};
     for (final row in _list(store,'watchAgenda')) {
+      if(row['kind']=='tag') {
+        final name=row['tagName'];
+        if(name is! String || name.isEmpty || name.length>80) continue;
+        final id=_token(row);
+        if(!seen.add(id)) continue;
+        live.add({'id':id,'enabled':false,'room':null,'tagName':name,
+          'tagId':sha256.convert(utf8.encode(name)).toString().substring(0,24)});
+        continue;
+      }
       final room = _clean(row['room']);
       if (room == null) continue;
       final id = _token(row);

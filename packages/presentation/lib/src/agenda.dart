@@ -60,15 +60,13 @@ class _PlansState extends State<_Plans> {
       setState(selected.clear);
     } on Failure catch (error) {
       notice(context,error.description);
+    } catch (_) {
+      notice(context,'观看计划保存失败');
     }
   }
 
-  Future<void> add() async {
-    final result = await Navigator.of(context).push<List<Appointment>>(
-      MaterialPageRoute(builder:(_) => _PlanPicker(widget.s,widget.initial,type)));
-    if (!mounted || result == null || result.isEmpty) return;
-    apply(result);
-  }
+  bool batch=false;
+  Future<void> add()=>_addRooms(type);
 
   Future<void> change(List<Appointment> plans) async {
     if (plans.isEmpty) return;
@@ -115,6 +113,8 @@ class _PlansState extends State<_Plans> {
       final active = entries.where((p) => selected.contains(p.id)).toList();
       final visible = entries.where((p) =>
         (type == null || p.kind == type) && _matchPlan(p.room,labels,query)).toList();
+      if(tv) return _televisionPlans(visible);
+      final tags=_rows(const [],onlyTags:true);
       void choose(String id) => setState(() { if (!selected.add(id)) selected.remove(id); });
       return Scaffold(
         appBar:AppBar(title:const Text('观看计划'),actions:[
@@ -135,6 +135,8 @@ class _PlansState extends State<_Plans> {
           child:ListView.builder(padding:const EdgeInsets.fromLTRB(12,8,12,28),
             itemCount:visible.length + 1,itemBuilder:(context,i) {
               if (i == 0) return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                ListTile(leading:const Icon(Icons.label_outline),title:const Text('按标签预设'),
+                    subtitle:const Text('开播插播跟随关注标签，定时打开保存当前成员'),onTap:_chooseTag),
                 if (widget.initial != null)
                   FilledButton.tonalIcon(onPressed:add,icon:const Icon(Icons.add_alarm),
                     label:Text('为 ' + widget.initial!.name + ' 安排观看',maxLines:1,overflow:TextOverflow.ellipsis)),
@@ -149,7 +151,11 @@ class _PlansState extends State<_Plans> {
                       onSelected:(v) => setState(() => type = v ? item.key : null)),
                 ]),
                 if (visible.isNotEmpty) _choosePlans(visible.map((p) => p.id),selected,() => setState(() {})),
-                if (visible.isEmpty) Padding(padding:const EdgeInsets.only(top:35),
+                for(final tag in tags)
+                  ListTile(leading:const Icon(Icons.label_outline),title:Text(tag.title),
+                    subtitle:Text(tag.subtitle),onTap:()=>_entryActions(tag),
+                    trailing:Switch(value:tag.enabled,onChanged:(v)=>_modify([tag],v))),
+                if (visible.isEmpty && tags.isEmpty) Padding(padding:const EdgeInsets.only(top:35),
                   child:Text(entries.isEmpty ? '暂无计划，点击右上角添加' : '没有符合条件的计划',textAlign:TextAlign.center)),
               ]);
               final p = visible[i-1];
@@ -194,7 +200,8 @@ Widget _choosePlans(Iterable<String> ids,Set<String> selected,VoidCallback chang
 ]);
 
 class _PlanPicker extends StatefulWidget {
-  const _PlanPicker(this.s,this.initial,this.preselected);
+  const _PlanPicker(this.s,this.initial,this.preselected,{this.targets});
+  final Set<String>? targets;
   final Services s;
   final Room? initial;
   final AppointmentKind? preselected;
@@ -216,7 +223,12 @@ class _PlanPickerState extends State<_PlanPicker> {
   void initState() {
     super.initState();
     final first = widget.initial;
-    if (first != null && rooms.containsKey(first.id.key)) selected.add(first.id.key);
+    if(widget.targets case final targets?) {
+      selected.addAll(targets.where(rooms.containsKey));
+    } else if(first!=null && rooms.containsKey(first.id.key) &&
+        (kind!=AppointmentKind.live || widget.s.agenda.supports(first))) {
+      selected.add(first.id.key);
+    }
   }
 
   Future<void> save() async {
@@ -254,6 +266,7 @@ class _PlanPickerState extends State<_PlanPicker> {
   Widget build(BuildContext context) {
     final list = rooms.values.where((r) => _matchPlan(r,labels,query)).toList();
     bool supported(Room room) => kind != AppointmentKind.live || widget.s.agenda.supports(room);
+    if(widget.s.televisionLayout) return _televisionTargets(list,supported);
     return Scaffold(
       appBar:AppBar(title:const Text('新增观看计划')),
       bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),

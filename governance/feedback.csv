@@ -290,7 +290,7 @@
 290,https://github.com/wzgrx/PureLive/pull/290,合入,"[Y01.51] Sync 5.7.4 feeds, README and delivery evidence",版本发布与文档,0,0,0,0,2026-11-30T21:05:19Z,历史资料
 291,https://github.com/wzgrx/PureLive/pull/291,合入,feat(soop): 接入选定语言并优先使用翻译标题,直播平台,0,0,0,0,2026-12-02T07:55:51Z,SOOP 列表、关注、搜索和播放共用界面语言，保留原名回退，去除重复语言权重。旧请求与站点回退待验
 292,https://github.com/wzgrx/PureLive/pull/292,合入,feat(douyu): 封面改用 webp 并统一头像中号尺寸,直播平台,0,0,0,0,2026-12-02T07:55:48Z,Douyu._picture 将斗鱼自有 CDN 的指定后缀转换为 WebP 与中号头像，相对头像补全，未知查询与外站不改写。实际 CDN 命中待验
-293,https://github.com/wzgrx/PureLive/issues/293,closed,[需求] 请考虑，在各端软件，同步新增“刷新到立刻打开直播间”功能,定时与换台,8,2,0,0,2026-12-11T06:39:31Z,关注状态确认在播与去重，批量选择及导入暂停。旧标签规则展开为备份时的成员，动态跟随待补
+293,https://github.com/wzgrx/PureLive/issues/293,closed,[需求] 请考虑，在各端软件，同步新增“刷新到立刻打开直播间”功能,定时与换台,8,2,0,0,2026-12-11T06:39:31Z,WatchAgenda 动态跟随关注标签，开播前核对成员并与单间计划去重。旧标签规则按名称合并且新增默认暂停；跨设备标签、状态变动与插播待验
 294,https://github.com/wzgrx/PureLive/issues/294,closed,醒目留言历史按钮,醒目留言,2,0,0,0,2026-12-02T19:19:38Z,虎牙 2001314 面板事件已解析，缺失面板时的补查和实测待补
 295,https://github.com/wzgrx/PureLive/issues/295,closed,[需求] 希望加一个画面镜像翻转的功能,播放与小窗,4,1,0,0,2026-12-03T22:00:39Z,播放器镜像只翻转画面，原生表面切换为纹理输出，待多端实测
 296,https://github.com/wzgrx/PureLive/issues/296,closed,[问题] mac 端左上角没有操作按钮,Apple 宿主,2,0,0,0,2026-12-02T19:19:47Z,MainFlutterWindow 使用系统标题栏，恢复普通窗口时校正关闭、最小化和缩放按钮，待 macOS 真机验收
@@ -321,12 +321,12 @@
 321,https://github.com/wzgrx/PureLive/issues/321,closed,[需求] 请考虑，在各端软件，同步新增“批量关注”功能,关注与资料,7,2,0,0,2026-12-11T01:25:32Z,批量选热门、分类、历史、搜索；文本及 JSON 解析后预览筛选、反选、合并；取消关注按选择事务移除。第三方文件样本与 TV 返回待实测
 322,https://github.com/wzgrx/PureLive/pull/322,合入,[V02.105] 5.9.0：多端观看、运行时修复与需求整合,综合改动,1,0,0,0,2026-12-09T19:14:05Z,desktop_shell.dart 全屏任务按窗口串行；WatchSession.finishJournal 在退出前同步收尾，失败恢复；guest.dart 同卡封面。IG/Kwai 保持视频目录，日志不扩展直播源。#300 #318 #327 #328 保留原设备验证缺口
 323,https://github.com/wzgrx/PureLive/issues/323,closed,[需求] 请考虑，在各端软件，同步新增分类、分页“关注列表”刷新功能,关注与资料,5,2,0,0,2026-12-11T07:45:39Z,按当前页、全部、列表、标签、搜索及房间选择，命名视图和倒计时/定时/间隔。限制并发，前台合并迟到任务，后台唤醒和迁移待补
-324,https://github.com/wzgrx/PureLive/issues/324,closed,[需求] 补充建议：“定时打开”、“开播插播”等功能的优化方案,定时与换台,3,1,0,0,2026-12-11T02:18:01Z,观看计划按标签、房间、主播、标题筛选，多选改时、暂停、启用和删除，跨端待验
+324,https://github.com/wzgrx/PureLive/issues/324,closed,[需求] 补充建议：“定时打开”、“开播插播”等功能的优化方案,定时与换台,3,1,0,0,2026-12-11T02:18:01Z,电视与其他客户端共用观看计划。类型、标题和标签筛选，电视批量暂停启用与删除，定时目标和开播标签分开处理，跨端焦点待验
 325,https://github.com/wzgrx/PureLive/issues/325,closed,[需求] 请考虑，在各端软件，同步新增“画中画”功能,播放与小窗,4,2,0,0,2026-12-11T03:32:12Z,wall_editor.dart、wall_plan.dart、multiview.dart 接入主辅预设、独立样式、窗口顺序、标题位置和主次分栏。移动及 TV 上限 2/4，桌面分栏 4/6/9，叠加最多一主五辅。重排按身份保留声音和可见订阅。待并发解码、焦点、温升与低内存集中验收
 326,https://github.com/wzgrx/PureLive/issues/326,closed,[需求] 请考虑，在各端软件，同步新增“弹幕自动重连”的多项细节功能,弹幕协议,2,1,0,0,2026-12-11T01:56:07Z,失败次数和间隔、每日、周期、单次倒计时、可选静默重连、状态提示，待实测
 327,https://github.com/wzgrx/PureLive/issues/327,closed,[问题] [Bug] Windows：5.8.0 启动失败（room_notes 表已存在）；显示 GPU≠渲染 GPU 时黑屏/崩溃（5.7.3 同现）,桌面启动与恢复,3,0,0,0,2026-12-09T19:15:25Z,新库与旧库隔离，尚待完整旧库验证
 328,https://github.com/wzgrx/PureLive/issues/328,closed,[问题] macOS 窗口不能拖动,Apple 宿主,3,0,0,0,2026-12-06T01:46:58Z,MainFlutterWindow 在焦点返回、还原与退出全屏时恢复可拖动标题栏，视频区保留手势。原机偶发拖不动仍待复现
-329,https://github.com/wzgrx/PureLive/issues/329,closed,[需求] 汇总建议：关于多项功能的“排序”、“优先级”功能优化方案,关注与资料,6,3,0,0,2026-12-11T09:01:36Z,RoomOrdering 按页面稳定排序，手动调整仅替换所选槽位。按标题、主播或全部筛选，批量标签与特别关注、换台两级优先、在线和热度分别排序。旧数据时间与标签映射、跨端焦点及真实人数待验
+329,https://github.com/wzgrx/PureLive/issues/329,closed,[需求] 汇总建议：关于多项功能的“排序”、“优先级”功能优化方案,关注与资料,6,3,0,0,2026-12-11T09:01:36Z,RoomOrdering 保留各页面排序，电视换台关键词、范围和标签分关注与备用两组共同保存。历史标签映射、受众数据与跨端焦点待验
 330,https://github.com/wzgrx/PureLive/pull/330,合入,perf(danmaku): 优化弹幕覆盖层、聊天列表与播放器图层,弹幕表现,1,0,0,0,2026-12-09T19:14:02Z,弹幕批次、尾部索引、固定区域、任务合并与未聚焦刷新接入；待检查大房间性能及翻阅交互
 331,https://github.com/wzgrx/PureLive/pull/331,合入,fix(chat): 非斗鱼平台也显示用户等级,弹幕表现,1,0,0,0,2026-12-09T19:13:59Z,用户等级和粉丝牌等级分开显示，各站字段覆盖与显示待验
 332,https://github.com/wzgrx/PureLive/issues/332,closed,[需求] 汇总建议：在各端软件，同步优化“弹幕样式”功能,弹幕表现,7,1,0,0,2026-12-11T02:03:34Z,独立显示全屏列表和上下固定、滚动方向，可组合开关，布局和阅读体验待验

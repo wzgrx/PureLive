@@ -167,3 +167,84 @@ Future<bool> _manualOrder(BuildContext context,Library data,Set<String> visible)
   }
   return false;
 }
+
+Future<bool> _tvSwitchRules(BuildContext context,Services s) async {
+  final store=s.library;
+  final prefs=RoomOrdering.read(store);
+  final draft=[prefs.primary,prefs.secondary];
+  final tags={...RoomOrdering.labels(store).values.expand((names)=>names),
+    ...prefs.primary.labels,...prefs.secondary.labels}.toList()..sort();
+  final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(
+    builder:(ctx,draw) {
+      Widget row(int index) {
+        final current=draft[index];
+        final title=index==0?'关注优先级':'备用来源优先级';
+        void patch({List<String>? words,List<String>? labels,bool? special,KeywordScope? scope}) {
+          draw(()=>draft[index]=SwitchRanking(words:words??current.words,labels:labels??current.labels,
+              special:special??current.special,scope:scope??current.scope));
+        }
+        return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text(title,style:const TextStyle(color:_tvInk,fontSize:19,fontWeight:FontWeight.bold)),
+          _TvRow('优先关键词',() async {
+            final raw=await ask(ctx,title+' · 关键词','用逗号分隔，最多 20 个',initial:current.words.join('，'));
+            if(!ctx.mounted || raw==null) return;
+            final items=raw.split(RegExp(r'[\r\n,，]+')).map((v)=>v.trim()).where((v)=>v.isNotEmpty).toSet();
+            if(items.length>20 || items.any((value)=>value.length>100)) {
+              notice(ctx,'最多 20 个关键词，每个不超过 100 个字符');
+              return;
+            }
+            patch(words:items.toList());
+          },value:current.words.isEmpty?'未设置':current.words.join('、'),autofocus:index==0),
+          _TvRow('匹配范围',() async {
+            final choice=await _systemChoice(ctx,true,'关键词范围',
+                [for(final scope in KeywordScope.values) scope.label],selected:current.scope.index);
+            if(ctx.mounted && choice!=null) patch(scope:KeywordScope.values[choice]);
+          },value:current.scope.label),
+          _TvRow('优先标签',() async {
+            if(tags.isEmpty) { notice(ctx,'请先给关注房间添加标签'); return; }
+            final chosen=current.labels.toSet();
+            final apply=await _roomSheet<bool>(ctx,StatefulBuilder(builder:(panel,change)=>
+              ColoredBox(color:_tvPanel,child:ListView.builder(padding:const EdgeInsets.all(14),
+                itemCount:tags.length+1,itemBuilder:(item,i) {
+                  if(i==0) return _TvRow('应用标签',()=>Navigator.pop(panel,true),
+                      value:'已选 '+chosen.length.toString()+' 项',icon:Icons.check);
+                  final tag=tags[i-1];
+                  return _TvRow(tag,() {
+                    if(!chosen.contains(tag) && chosen.length>=100) {
+                      notice(panel,'最多选择 100 个标签');
+                      return;
+                    }
+                    change(() { if(!chosen.add(tag)) chosen.remove(tag); });
+                  },autofocus:i==1,toggled:chosen.contains(tag));
+                }))),label:'取消标签调整');
+            if(ctx.mounted && apply==true) patch(labels:chosen.toList());
+          },value:current.labels.isEmpty?'未设置':current.labels.join('、')),
+          _TvRow('优先「'+prefs.special+'」',()=>patch(special:!current.special),toggled:current.special),
+        ]);
+      }
+      return Dialog(backgroundColor:_tvPanel,child:ConstrainedBox(
+        constraints:const BoxConstraints(maxWidth:650),
+        child:SingleChildScrollView(padding:const EdgeInsets.all(20),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            const Text('换台偏好',style:TextStyle(color:_tvInk,fontSize:23,fontWeight:FontWeight.bold)),
+            const SizedBox(height:8),
+            const Text('依次匹配特别关注、标签和关键词。同级保留原顺序，没有可用关注时才检查备用来源。',
+                style:TextStyle(color:_tvSoft)),
+            const SizedBox(height:16),row(0),const Divider(),row(1),const Divider(),
+            _TvRow('恢复默认',()=>draw(() {
+              draft[0]=const SwitchRanking();
+              draft[1]=const SwitchRanking();
+            }),icon:Icons.restart_alt),
+            _TvRow('保存',()=>Navigator.pop(ctx,true),icon:Icons.check),
+            _TvRow('取消',()=>Navigator.pop(ctx)),
+          ]))));
+    }));
+  if(!context.mounted || ok!=true) return false;
+  try {
+    RoomOrdering.read(store).setPriorities(store,draft[0],draft[1]);
+    return true;
+  } catch (_) {
+    notice(context,'换台偏好未保存，请重试');
+    return false;
+  }
+}

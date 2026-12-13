@@ -120,6 +120,10 @@ final class RoomOrdering {
     orders[list]=selected;
     store.setPreference(key,encode());
   }
+  void setPriorities(Library store,SwitchRanking first,SwitchRanking fallback) {
+    store.setPreference(key,{...encode(),'primary':first.encode(),'secondary':fallback.encode()});
+  }
+
   void setPriority(Library store,bool fallback,SwitchRanking rules) {
     store.setPreference(key,{...encode(),(fallback?'secondary':'primary'):rules.encode()});
   }

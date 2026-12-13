@@ -5101,5 +5101,107 @@
         "_opacity = widget.opacityOverride"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.tv.automation",
+      "ui.tv.automation-tags"
+    ],
+    "note": "开播时按当前标签成员去重，定时和倒计时按创建时选择的房间保存。跨设备同名标签、成员变更和开播去重待验。",
+    "links": [
+      [
+        "电视预设入口",
+        "packages/presentation/lib/src/agenda_tools.dart",
+        "Widget _televisionPlans("
+      ],
+      [
+        "按标签设置",
+        "packages/presentation/lib/src/agenda_tools.dart",
+        "Future<void> _chooseTag("
+      ],
+      [
+        "当前关注成员",
+        "packages/application/lib/src/agenda.dart",
+        "void _refreshMembership("
+      ],
+      [
+        "导入与导出",
+        "packages/adapters/lib/room_automation.dart",
+        "static RoomAutomation parse("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.automation-actions",
+      "ui.tv.automation-remove",
+      "ui.tv.automation-cancel"
+    ],
+    "note": "暂停、删除、改时和插播优先级复用观看计划，删除前确认。焦点返回与持久化失败待验。",
+    "links": [
+      [
+        "逐条操作",
+        "packages/presentation/lib/src/agenda_tools.dart",
+        "Future<void> _entryActions("
+      ],
+      [
+        "确认与批量保存",
+        "packages/presentation/lib/src/agenda_tools.dart",
+        "Future<void> _modify("
+      ],
+      [
+        "持久化规则",
+        "packages/application/lib/src/agenda.dart",
+        "void _commitRules("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.automation-batch",
+      "ui.tv.automation-filter",
+      "ui.tv.automation-targets"
+    ],
+    "note": "筛选当前规则和选择房间使用独立集合，选择、反选、确认和返回取消待遥控器验证。",
+    "links": [
+      [
+        "批量选择",
+        "packages/presentation/lib/src/agenda_tools.dart",
+        "Widget _televisionPlans("
+      ],
+      [
+        "按类型与文字筛选",
+        "packages/presentation/lib/src/agenda_tools.dart",
+        "Future<void> _filterPlans("
+      ],
+      [
+        "修改目标",
+        "packages/presentation/lib/src/agenda_tools.dart",
+        "Widget _televisionTargets("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.switch"
+    ],
+    "note": "分别编辑关注与备用来源规则，恢复默认只修改草稿。真实候选顺序和遥控输入待验。",
+    "links": [
+      [
+        "关注及备用换台偏好",
+        "packages/presentation/lib/src/room_sort.dart",
+        "Future<bool> _tvSwitchRules("
+      ],
+      [
+        "共同保存",
+        "packages/contracts/lib/src/room_order.dart",
+        "void setPriorities("
+      ],
+      [
+        "候选优先级",
+        "packages/contracts/lib/src/room_order.dart",
+        "List<Room> prioritize("
+      ]
+    ]
   }
 ]

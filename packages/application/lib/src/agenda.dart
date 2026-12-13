@@ -54,10 +54,88 @@ final class Appointment {
 class WatchAgenda {
   WatchAgenda(this.library,this.catalog) { _load(); }
 
+  final _tags=<String,bool>{};
+  final _derived=<String,Appointment>{};
+  final _claims=<String,(int,int)>{};
+  Map<String,bool> get tagRules=>Map.unmodifiable(_tags);
+  Iterable<Appointment> get _effective sync* {
+    for(final job in _rules.values) {
+      if(!_derived.containsKey(job.id)) yield job;
+    }
+    yield* _derived.values;
+  }
+
+  /// A single active subscription per room, including rooms selected by
+  /// several tags and individual rules. Never expand tags into saved rules.
+  void _refreshMembership() {
+    final active={for(final e in _tags.entries) if(e.value) e.key};
+    final next=<String,Appointment>{};
+    if(active.isNotEmpty) {
+      final labels=RoomOrdering.labels(library);
+      for(final room in library.favorites) {
+        if(next.length>=10000) break;
+        if(!RoomQueue.eligible(room) || !supports(room) ||
+            labels[room.id.key]?.any(active.contains)!=true) continue;
+        final id='live/'+room.id.key;
+        final saved=_rules[id];
+        if(saved?.enabled==true) continue;
+        next[id]=_withLastEvent(Appointment(room,AppointmentKind.live,0,
+            claimed:saved?.claimed??0,at:saved?.at??0));
+      }
+    }
+    for(final old in _derived.values) {
+      if(next.containsKey(old.id) || _rules[old.id]?.enabled==true) continue;
+      _pending.remove(old.id);
+      _offline.remove(old.id);
+      _checked.remove(old.room.id);
+    }
+    _derived..clear()..addAll(next);
+  }
+
+  Appointment _withLastEvent(Appointment rule) {
+    if(rule.kind!=AppointmentKind.live) return rule;
+    final event=_claims[rule.id];
+    if(event==null || event.$1<=rule.claimed) return rule;
+    return rule.edit(claimed:event.$1,at:event.$2);
+  }
+
+  void editTags(Iterable<String> labels,{bool? enabled}) =>
+      edit(const [],tagChanges:{for(final label in labels) label:enabled});
+
+  void _commitRules(Map<String,Appointment> rules,Map<String,bool> tags) {
+    library.setPreferences({
+      'watchAgenda':[
+        for(final plan in rules.values) plan.data,
+        for(final tag in tags.entries)
+          {'kind':'tag','tagName':tag.key,'enabled':tag.value},
+      ],
+      'watchTagClaims':{if(tags.isNotEmpty)
+        for(final e in _claims.entries) e.key:[e.value.$1,e.value.$2]},
+    });
+  }
+
   void _load() {
+    _derived.clear();
+    _tags.clear();
+    _claims.clear();
+    final seen=library.preference('watchTagClaims');
+    if(seen is Json) {
+      for(final item in seen.entries.take(10000)) {
+        final times=item.value;
+        if(item.key.startsWith('live/') && item.key.length<=256 && times is List &&
+            times.length==2 && times[0] is int && times[1] is int) {
+          _claims[item.key]=(times[0] as int,times[1] as int);
+        }
+      }
+    }
     final raw = library.preference('watchAgenda');
     if (raw is List) {
       for (final item in raw.whereType<Json>().take(10000)) {
+        final label=item['tagName'];
+        if(item['kind']=='tag' && label is String && label.trim().isNotEmpty && label.length<=80) {
+          _tags[label.trim()]=item['enabled']==true;
+          continue;
+        }
         final rule = Appointment.read(item);
         if (rule != null) _rules[rule.id] = rule;
       }
@@ -100,27 +178,46 @@ class WatchAgenda {
 
   bool supports(Room room) => catalog.all.any((s) => s.id == room.id.source && s is StatusSource);
   void _store() {
-    library.setPreference('watchAgenda',_rules.values.map((e) => e.data).toList());
+    _commitRules(_rules,_tags);
     if (!_disposed) _changes.add(null);
   }
 
-  void edit(Iterable<Appointment> values,{bool remove = false}) {
+  void edit(Iterable<Appointment> values,{bool remove=false,
+      Map<String,bool?> tagChanges=const {}}) {
+    if(_disposed) return;
+    final tags={..._tags};
+    for(final entry in tagChanges.entries) {
+      final name=entry.key.trim();
+      if(name.isEmpty || name.length>80) throw const Failure(Problem.unavailable,'标签名称无效');
+      final enabled=entry.value;
+      if(enabled==null) { tags.remove(name); } else { tags[name]=enabled; }
+    }
     final next = {..._rules};
     for (final item in values) {
       if (!RoomQueue.eligible(item.room)) continue;
       if (remove) {
         next.remove(item.id);
       } else {
-        next[item.id] = item;
+        next[item.id] = _withLastEvent(item);
       }
-      _pending.remove(item.id);
-      _offline.remove(item.id);
+    }
+    if (next.length+tags.length > 10000) throw const Failure(Problem.unavailable,'计划数量已达上限');
+    if(tags.isEmpty && _claims.isNotEmpty) {
+      next.updateAll((_,rule)=>_withLastEvent(rule));
+    }
+    _commitRules(next,tags);
+    _tags..clear()..addAll(tags);
+    if(tags.isEmpty) _claims.clear();
+    for(final id in {...next.keys,..._rules.keys}) {
+      if(identical(next[id],_rules[id])) continue;
+      final item=next[id]??_rules[id]!;
+      _pending.remove(id);
+      _offline.remove(id);
       _checked.remove(item.room.id);
     }
-    if (next.length > 10000) throw const Failure(Problem.unavailable,'计划数量已达上限');
     _rules..clear()..addAll(next);
     _change++;
-    _store();
+    if(!_disposed) _changes.add(null);
     _arm();
   }
 
@@ -139,10 +236,12 @@ class WatchAgenda {
     _alarm?.cancel();
     _poll?.cancel();
     if (!_active || _disposed) return;
-    final enabled = _rules.values.where((r) => r.enabled);
-    if (enabled.isEmpty) return;
+    _refreshMembership();
+    final tagsActive=_tags.containsValue(true);
+    final enabled=_effective.where((r)=>r.enabled);
+    if(enabled.isEmpty && !tagsActive) return;
     _alarm = Timer.periodic(const Duration(seconds:3),(_) => _due());
-    if (enabled.any((v) => v.kind == AppointmentKind.live)) {
+    if (tagsActive || enabled.any((v) => v.kind == AppointmentKind.live)) {
       _poll = Timer.periodic(const Duration(seconds:45),(_) => unawaited(_scan()));
       unawaited(_scan());
     }
@@ -154,8 +253,9 @@ class WatchAgenda {
   void observed(Room room,int revision) {
     if (_disposed || !_active || revision != _change) return;
     final id = 'live/' + room.id.key;
-    final job = _rules[id];
-    if (job == null || !job.enabled) return;
+    final target=_derived[id]??_rules[id];
+    if(target==null || !target.enabled) return;
+    final job=_withLastEvent(target);
     final now = DateTime.now();
     _checked[room.id] = now;
     if (room.status == Broadcast.offline) {
@@ -182,7 +282,8 @@ class WatchAgenda {
     if (_polling || _disposed || !_active) return;
     final ticket = _change;
     final now = DateTime.now();
-    final due = entries.where((r) {
+    _refreshMembership();
+    final due = _effective.where((r) {
       final at = _checked[r.room.id];
       return r.enabled && r.kind == AppointmentKind.live &&
           (at == null || now.difference(at) >= const Duration(seconds:35));
@@ -229,7 +330,8 @@ class WatchAgenda {
     final daily = <Appointment>[];
     final live = <Appointment>[];
     bool updated = false;
-    for (final job in entries) {
+    if(_pending.isNotEmpty && _tags.containsValue(true)) _refreshMembership();
+    for (final job in _effective.toList()) {
       if (!job.enabled) continue;
       final due = job.deadline(now);
       if (due == null) {
@@ -265,17 +367,25 @@ class WatchAgenda {
       if (_dispatch?.call(room) != true) break;
       _recent[eventId] = now;
       _pending.remove(item.id);
-      _rules[item.id] = item.edit(
-        enabled:item.kind != AppointmentKind.countdown,
-        claimed:item.deadline(now)?.millisecondsSinceEpoch ?? now.millisecondsSinceEpoch,
-        at:room.started?.millisecondsSinceEpoch ?? 0,
-      );
+      final fired=item.edit(enabled:item.kind!=AppointmentKind.countdown,
+          claimed:item.deadline(now)?.millisecondsSinceEpoch??now.millisecondsSinceEpoch,
+          at:room.started?.millisecondsSinceEpoch??0);
+      if(_derived.containsKey(item.id)) {
+        _derived[item.id]=fired;
+      } else {
+        _rules[item.id]=fired;
+      }
+      if(item.kind==AppointmentKind.live && _tags.isNotEmpty) {
+        _claims.remove(item.id);
+        _claims[item.id]=(fired.claimed,fired.at);
+        if(_claims.length>10000) _claims.remove(_claims.keys.first);
+      }
       _heldUntil = now.add(Duration(seconds:hold));
       updated = true;
       break;
     }
     if (updated) _store();
-    if (!_rules.values.any((r) => r.enabled)) { _alarm?.cancel(); _poll?.cancel(); }
+    if (!_tags.containsValue(true) && !_rules.values.any((r) => r.enabled)) { _alarm?.cancel(); _poll?.cancel(); }
   }
 
   void dispose() {

@@ -941,7 +941,7 @@ class Host {
               Text('轮播队列 ' + plan.automation.queue.length.toString() + ' 间，新增观看计划默认暂停，候选 ' +
                 plan.automation.plans.length.toString() + ' 项。'),
             if (plan.automation.tagRules > 0)
-              const Text('标签插播仅导入备份中关联的房间快照，后续标签变动不会自动同步。'),
+              const Text('标签开播规则按名称合并，新增规则默认暂停。启用后会跟随本机同名标签下的关注变动。'),
             if (previous != null && previous.protectedCount + previous.unknown > 0)
               Text('原库保留 ' + previous.protectedCount.toString() + ' 条密文和 ' + previous.unknown.toString() +
                   ' 个历史配置项。新应用需重新登录。'),
