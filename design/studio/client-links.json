@@ -6055,5 +6055,68 @@
         "Future<void> _toggle()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.home.add-queue",
+      "ui.home.queue",
+      "ui.home.queue-confirm",
+      "ui.tv.add-queue"
+    ],
+    "note": "按房间标识去重，最多新增至 100 间，保留旧列表，合并和移动前重读队列。容量与多窗口待验。",
+    "links": [
+      [
+        "队列添加确认",
+        "packages/presentation/lib/src/stored_rooms.dart",
+        "Future<void> _queueAppend("
+      ],
+      [
+        "列表来源",
+        "packages/presentation/lib/src/auto_settings.dart",
+        "Future<void> _import(String from)"
+      ],
+      [
+        "添加链接",
+        "packages/presentation/lib/src/remote.dart",
+        "widget.queue?'添加到轮播列表'"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.tv.batch",
+      "ui.tv.one",
+      "ui.tv.picker-key",
+      "ui.tv.picker-source",
+      "ui.tv.picker-select"
+    ],
+    "note": "来源切换保留选择，支持筛选、全选、反选与已选复核。关联单选与轮播批量复用，遥控器待验。",
+    "links": [
+      [
+        "批量选择",
+        "packages/presentation/lib/src/stored_rooms.dart",
+        "class _StoredRoomsState extends"
+      ],
+      [
+        "单房间",
+        "packages/presentation/lib/src/related_rooms.dart",
+        "Future<void> _chooseSaved("
+      ],
+      [
+        "来源",
+        "packages/presentation/lib/src/stored_rooms.dart",
+        "Future<void> _source("
+      ],
+      [
+        "筛选",
+        "packages/presentation/lib/src/stored_rooms.dart",
+        "Future<void> _search()"
+      ],
+      [
+        "当前选择",
+        "packages/presentation/lib/src/stored_rooms.dart",
+        "Future<void> _bulk("
+      ]
+    ]
   }
 ]

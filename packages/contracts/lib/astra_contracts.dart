@@ -492,6 +492,10 @@ void savePreferenceGroup(Library store,Json values) {
   values.forEach(store.setPreference);
 }
 
+abstract interface class QueueWriter {
+  void saveQueue(List<Json> rooms,{required Object? expected});
+}
+
 abstract interface class Library {
   List<Room> get favorites;
   List<Room> get history;

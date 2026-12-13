@@ -174,12 +174,22 @@ class _SwitchRoomState extends State<_SwitchRoom> {
     setState(() {tag=selected;importantFirst=priority;});
   }
 
-  void _updateQueue(Room room,String command) {
+  Future<void> _updateQueue(Room room,String command) async {
+    if(command=='add') {
+      await _queueAppend(context,widget.s,[room]);
+      if(mounted) setState(book.refreshQueue);
+      return;
+    }
+    if(command=='remove') {
+      final choice=await _systemChoice(context,widget.s.televisionLayout,'移出轮播列表？',
+          ['取消','移出'],info:room.name+' · '+_profileLabel(widget.s,room));
+      if(!mounted || choice!=1) return;
+    }
     try {
       setState(()=>book.edit(room,remove:command=='remove',
         move:switch(command){'up'=>-1,'down'=>1,_=>null}));
     } catch (_) {
-      setState(()=>error='轮播列表保存失败');
+      setState(() { book.refreshQueue(); error='轮播列表保存失败，请重新选择'; });
     }
   }
   Widget _actions(Room room) {

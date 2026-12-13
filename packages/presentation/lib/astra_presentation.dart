@@ -48,6 +48,7 @@ part 'src/archives.dart';
 part 'src/popular_videos.dart';
 part 'src/room_details.dart';
 part 'src/related_rooms.dart';
+part 'src/stored_rooms.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
 part 'src/tv_menu.dart';

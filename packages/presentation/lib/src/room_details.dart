@@ -173,9 +173,9 @@ class _DetailsState extends State<_RoomDetails> {
                     ListTile(
                       leading:const Icon(Icons.playlist_add),
                       title:const Text('加入轮播列表'),
-                      onTap:() {
-                        RoomQueue(store).add([room]);
-                        notice(context,'已加入轮播列表');
+                      onTap:() async {
+                        await _queueAppend(context,widget.s,[room]);
+                        if(mounted) setState((){});
                       },
                     ),
                   if (area != null)

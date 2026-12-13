@@ -130,7 +130,8 @@ class _AutoSettingsState extends State<_AutoSettings> {
         },icon:Icons.sort,value:'特别关注、标签和关键词'),
       const Divider(),
       _systemLine(tv,'轮播列表',() async {
-        await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>_QueueEditor(widget.s)));
+        await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>tv?
+            _TvLayout('轮播列表',_QueueEditor(widget.s)):_QueueEditor(widget.s)));
         if(mounted) setState(() {});
       },value:RoomQueue(store).read().length.toString()+' 间 · 独立于关注'),
       _systemLine(tv,'轮播顺序',_order,value:read('roomRotationOrder')=='shuffled'?'随机顺序':'按列表顺序'),
@@ -160,26 +161,14 @@ class _QueueState extends State<_QueueEditor> {
     try {
       queue.replace(items);
     } catch (_) {
-      notice(context,'轮播列表保存失败');
+      notice(context,'轮播列表保存失败，已重新读取本机列表');
     }
     setState(()=>items=queue.read());
   }
 
-  void _append(Iterable<Room> extra) {
-    final latest=queue.read();
-    final ids=latest.map((room)=>room.id).toSet();
-    final additions=extra.where((r)=>RoomQueue.eligible(r) && ids.add(r.id)).toList();
-    if(additions.isEmpty) {
-      setState(()=>items=latest);
-      notice(context,'所选房间已在轮播列表中');
-      return;
-    }
-    if(latest.length+additions.length>10000) {
-      notice(context,'轮播列表最多容纳 10000 个房间，请减少选择');
-      return;
-    }
-    items=[...latest,...additions];
-    save();
+  Future<void> _append(Iterable<Room> extra) async {
+    await _queueAppend(context,widget.s,extra);
+    if(mounted) setState(()=>items=queue.read());
   }
 
   void _returnChoice({Room? room,bool rotation=false,bool settings=false}) {
@@ -259,14 +248,7 @@ class _QueueState extends State<_QueueEditor> {
   Future<void> _addSource() async {
     final n=await _systemChoice(context,true,'添加房间',['从关注批量添加','从历史批量添加','链接与手机输入']);
     if(!mounted || n==null) return;
-    if(n==2) {
-      final room=await _enterLink(context,widget.s);
-      if(!mounted || room==null) return;
-      if(!RoomQueue.eligible(room)) { notice(context,'此房间不支持轮播'); return; }
-      _append([room]);
-      return;
-    }
-    await _import(n==0?'follows':'history');
+    await _import(n==2?'link':n==0?'follows':'history');
   }
 
   Widget _tvQueue() {
@@ -307,52 +289,32 @@ class _QueueState extends State<_QueueEditor> {
   }
 
   Future<void> _import(String from) async {
-    if (from == 'link') {
-      final text = await ask(context,'添加直播间','请输入直播间链接或分享文字');
-      if (text == null || !mounted) return;
-      try {
-        final room = await widget.s.catalog.locate(text);
-        if (!mounted) return;
-        if (room == null || !RoomQueue.eligible(room)) { notice(context,'未找到可轮播的直播间'); return; }
-        _append([room]);
-      } catch (_) { if (mounted) notice(context,'链接解析失败'); }
+    final ids=queue.read().map((r)=>r.id).toSet();
+    final capacity=RoomQueue.limit-ids.length;
+    if(capacity<=0) { notice(context,'列表已满，请先移出部分房间'); return; }
+    if(from=='link') {
+      final target=await _enterLink(context,widget.s,queue:true);
+      if(mounted && target!=null) await _append([target]);
       return;
     }
-    final candidates = from == 'follows' ? widget.s.library.favorites : widget.s.library.history;
-    final seen = items.map((r) => r.id).toSet();
-    final list = candidates.where((r) => RoomQueue.eligible(r) && !seen.contains(r.id)).toList();
-    if (list.isEmpty) { notice(context,'没有可加入的直播间'); return; }
-    final chosen = <RoomId>{};
-    String query = '';
-    final confirmed = await showModalBottomSheet<bool>(context:context,isScrollControlled:true,useSafeArea:true,
-        showDragHandle:true,builder:(ctx) => StatefulBuilder(builder:(ctx,redraw) {
-      final visible = list.where((r) => [r.id.value,r.name,r.title].any((s) => s.toLowerCase().contains(query))).toList();
-      return Padding(padding:EdgeInsets.only(bottom:MediaQuery.viewInsetsOf(ctx).bottom),
-        child:FractionallySizedBox(heightFactor:.85,child:Column(children:[
-          Row(children:[
-            Expanded(child:TextField(decoration:const InputDecoration(hintText:'搜索主播或房间',prefixIcon:Icon(Icons.search)),
-              onChanged:(s) => redraw(() => query=s.trim().toLowerCase()))),
-            TextButton(onPressed:() => redraw(() => chosen.addAll(visible.map((r) => r.id))),child:const AstraText('全选')),
-          ]),
-          Expanded(child:ListView.builder(itemCount:visible.length,itemBuilder:(_,index) {
-            final room = visible[index];
-            return CheckboxListTile(value:chosen.contains(room.id),title:Text(room.name),
-              subtitle:Text(room.id.key),onChanged:(v) => redraw(() {
-                if (v == true) { chosen.add(room.id); } else { chosen.remove(room.id); }
-              }));
-          })),
-          FilledButton(onPressed:chosen.isEmpty ? null : () => Navigator.pop(ctx,true),
-            child:Text('添加 ' + chosen.length.toString() + ' 间')),
-        ])));
-    }));
-    if (mounted && confirmed == true) {
-      _append(list.where((r) => chosen.contains(r.id)));
+    final rooms=await _pickStoredRooms(context,widget.s,capacity:capacity,
+        title:'加入轮播列表',history:from=='history',current:[?widget.current,?widget.candidate],
+        eligible:(r)=>RoomQueue.eligible(r) && RelatedChange.supports(r.id) && !ids.contains(r.id));
+    if(mounted && rooms!=null && rooms.isNotEmpty) await _append(rooms);
+  }
+
+  Future<void> _menu(Room room,String action) async {
+    if(action=='delete') {
+      final choice=await _systemChoice(context,false,'将「'+room.name+'」移出轮播列表？',
+          ['取消','移出队列'],info:'关注、历史记录和观看计划将保留。');
+      if(!mounted || choice!=1) return;
     }
+    _reorder(room.id,action);
   }
 
   @override
   Widget build(BuildContext context) => widget.s.televisionLayout?_tvQueue():Scaffold(
-    appBar:AppBar(title:const Text('轮播列表'),actions:[
+    appBar:AppBar(title:Text('轮播列表 · '+items.length.toString()),actions:[
       PopupMenuButton<String>(tooltip:'添加直播间',icon:const Icon(Icons.add),onSelected:_import,
         itemBuilder:(_) => const [
           PopupMenuItem(value:'follows',child:Text('从关注添加')),
@@ -363,11 +325,9 @@ class _QueueState extends State<_QueueEditor> {
     body:items.isEmpty ? const Center(child:Text('点右上角添加直播间，或从热门与分区长按卡片添加'))
       : ListView.builder(itemCount:items.length,itemBuilder:(ctx,index) {
         final room = items[index];
-        return ListTile(key:ValueKey(room.id.key),title:Text(room.name,maxLines:1,overflow:TextOverflow.ellipsis),
+        return ListTile(key:ValueKey(room.id.key),leading:_ProfileMark(widget.s,room),title:Text(room.name,maxLines:1,overflow:TextOverflow.ellipsis),
           subtitle:Text(room.id.key),trailing:PopupMenuButton<String>(tooltip:'管理房间',
-            onSelected:(action) {
-              _reorder(room.id,action);
-            },itemBuilder:(_) => [
+            onSelected:(action)=>_menu(room,action),itemBuilder:(_) => [
               if (index > 0) const PopupMenuItem(value:'up',child:AstraText('上移')),
               if (index + 1 < items.length) const PopupMenuItem(value:'down',child:AstraText('下移')),
               const PopupMenuItem(value:'delete',child:Text('从列表移除')),

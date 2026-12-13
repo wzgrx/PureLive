@@ -3,22 +3,40 @@ import 'dart:async';
 import 'package:astra_contracts/astra_contracts.dart';
 import '../astra_application.dart' show Catalog, Stage, WatchSession;
 
+final class QueuePreview {
+  QueuePreview(this.rooms,this.existing,this.repeated,this.unsupported);
+  final List<Room> rooms;
+  final int existing,repeated,unsupported;
+  int get excess=>(existing+rooms.length-RoomQueue.limit).clamp(0,1000000).toInt();
+  String get summary=>[
+    '新增 '+rooms.length.toString()+' 间',
+    if(repeated>0) '已跳过 '+repeated.toString()+' 个重复房间',
+    if(unsupported>0) '不支持 '+unsupported.toString()+' 间',
+  ].join(' · ');
+}
+
 class RoomQueue {
   RoomQueue(this.library);
   final Library library;
   static const key = 'savedRoomQueue';
+  static const limit=100;
+  Object? _version;
+  List<Room> _previous=const [];
 
   List<Room> read() {
-    final raw = library.preference(key);
-    if (raw is! List) return [];
+    final raw = _version=library.preference(key);
     final result = <RoomId,Room>{};
-    for (final item in raw.whereType<Json>().take(10000)) {
-      try {
-        final room = Room.read(item);
-        if (eligible(room)) result.putIfAbsent(room.id,() => room);
-      } on FormatException { continue; }
+    if(raw is List) {
+      // Read pre-limit queues in full. They can be reordered or reduced.
+      for(final item in raw.whereType<Json>().take(10000)) {
+        try {
+          final room=Room.read(item);
+          if(eligible(room)) result.putIfAbsent(room.id,()=>room);
+        } on FormatException { continue; }
+      }
     }
-    return result.values.toList();
+    _previous=result.values.toList(growable:false);
+    return List.of(_previous);
   }
 
   static bool eligible(Room room) =>
@@ -26,17 +44,46 @@ class RoomQueue {
       room.id.value.length <= 128 && !room.id.value.contains('://') &&
       !room.id.value.contains('?') && room.status != Broadcast.replay;
 
-  void replace(Iterable<Room> candidates) {
-    final seen = <RoomId>{};
-    final rooms = candidates.where((r) => eligible(r) && seen.add(r.id)).take(10000);
-    library.setPreference(key,[for (final room in rooms) {
-      'platform':room.id.source,'roomId':room.id.value,
-      'nick':room.name,'title':room.title,
-      if (room.userId.isNotEmpty) 'userId':room.userId,
-    }]);
+  QueuePreview preview(Iterable<Room> candidates) {
+    final current=read();
+    final known=current.map((r)=>r.id).toSet();
+    final additions=<Room>[];
+    int repeated=0,unsupported=0;
+    for(final room in candidates) {
+      if(!eligible(room) || !RelatedChange.supports(room.id)) { unsupported++; continue; }
+      if(!known.add(room.id)) { repeated++;continue; }
+      additions.add(room);
+    }
+    return QueuePreview(List.unmodifiable(additions),current.length,repeated,unsupported);
   }
 
-  void add(Iterable<Room> rooms) => replace([...read(),...rooms]);
+  void replace(Iterable<Room> candidates) {
+    final seen=<RoomId>{};
+    final rooms=candidates.where((r)=>eligible(r) && seen.add(r.id)).toList();
+    final before=_previous.map((r)=>r.id).toSet();
+    if(rooms.length>limit && seen.any((id)=>!before.contains(id))) {
+      throw FormatException('轮播列表上限为 100 间，请减少 '+(rooms.length-limit).toString()+' 间');
+    }
+    final encoded=<Json>[for(final room in rooms) {
+      'platform':room.id.source,'roomId':room.id.value,
+      'nick':room.name,'title':room.title,
+      if(room.userId.isNotEmpty) 'userId':room.userId,
+    }];
+    final store=library;
+    if(store is QueueWriter) {
+      (store as QueueWriter).saveQueue(encoded,expected:_version);
+    } else {
+      store.setPreference(key,encoded);
+    }
+    _previous=rooms;
+    _version=encoded;
+  }
+
+  QueuePreview add(Iterable<Room> rooms) {
+    final result=preview(rooms);
+    if(result.rooms.isNotEmpty) replace([..._previous,...result.rooms]);
+    return result;
+  }
 }
 
 /// Owns a single cell, not a decoder. The caller retains the controller when

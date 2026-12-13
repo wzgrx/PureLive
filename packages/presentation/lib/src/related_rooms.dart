@@ -164,6 +164,14 @@ class _ManageRelatedState extends State<_ManageRelated> {
         trailing:saved?unlink:const Icon(Icons.add_circle_outline));
   }
 
+  Future<void> _chooseSaved(bool history) async {
+    final ticket=revision;
+    final excluded=RelatedChange.members(store,anchor.id);
+    final choice=await _pickStoredRooms(context,s,one:true,capacity:1,history:history,
+        title:'选择直播间',eligible:(v)=>RelatedChange.supports(v.id) && !excluded.contains(v.id));
+    if(_current(ticket) && choice!=null && choice.isNotEmpty) await _connect(choice.first);
+  }
+
   Future<void> _type() async {
     final ticket=revision;
     final saved=pool==_RelatedPool.saved;
@@ -192,8 +200,8 @@ class _ManageRelatedState extends State<_ManageRelated> {
         _TvRow(saved?'输入房间链接':'查找房间',_type,autofocus:true,icon:saved?Icons.link:Icons.search,
             value:saved?null:input.text),
         if(saved) ...[
-          _TvRow('从关注选择',()=>_reset(_RelatedPool.following)),
-          _TvRow('从历史选择',()=>_reset(_RelatedPool.history)),
+          _TvRow('从关注选择',()=>_chooseSaved(false)),
+          _TvRow('从历史选择',()=>_chooseSaved(true)),
         ] else _TvRow('返回关联列表',()=>_reset(_RelatedPool.saved)),
       ] else ...[
         TextField(controller:input,maxLength:saved?16384:200,

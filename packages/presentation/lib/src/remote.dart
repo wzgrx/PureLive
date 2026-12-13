@@ -346,11 +346,12 @@ extension _RoomCommands on _Playing {
   }
 }
 
-Future<Room?> _enterLink(BuildContext context,Services s,{int? slot}) =>
-    showDialog<Room>(context:context,builder:(_)=>_LinkDialog(s,slot));
+Future<Room?> _enterLink(BuildContext context,Services s,{int? slot,bool queue=false}) =>
+    showDialog<Room>(context:context,builder:(_)=>_LinkDialog(s,slot,queue));
 
 class _LinkDialog extends StatefulWidget {
-  const _LinkDialog(this.s,this.slot);
+  const _LinkDialog(this.s,this.slot,this.queue);
+  final bool queue;
   final Services s;
   final int? slot;
   @override
@@ -400,7 +401,7 @@ class _LinkDialogState extends State<_LinkDialog> {
 
   @override
   Widget build(BuildContext context)=>AlertDialog(
-    title:Text(widget.slot==null?'链接播放':'为画面 '+(widget.slot!+1).toString()+' 添加直播间'),
+    title:Text(widget.queue?'添加到轮播列表':widget.slot==null?'链接播放':'为画面 '+(widget.slot!+1).toString()+' 添加直播间'),
     scrollable:true,
     content:SizedBox(width:480,child:Column(mainAxisSize:MainAxisSize.min,
       crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -425,7 +426,7 @@ class _LinkDialogState extends State<_LinkDialog> {
           onPressed:busy?null:_receive,label:const Text('手机输入')),
         const SizedBox(height:8),
         FilledButton(focusNode:confirm,onPressed:busy?null:_submit,
-          child:Text(busy?'正在识别…':widget.slot==null?'打开链接':'识别并添加')),
+          child:Text(busy?'正在识别…':widget.queue?'预览房间':widget.slot==null?'打开链接':'识别并添加')),
       ])),
     actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const AstraText('取消'))],
   );

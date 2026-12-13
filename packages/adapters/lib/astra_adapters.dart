@@ -176,7 +176,7 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
   }
 }
 
-final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, FollowNotes, FollowWriter, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
+final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, QueueWriter, FollowNotes, FollowWriter, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
   @override
   void arrange(List<String> expected,List<String> ordered) {
     final keys = ordered.toSet();
@@ -437,6 +437,17 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   Object? preference(String key) {
     final r = _db.select('SELECT data FROM preferences WHERE name=?', [key]);
     return r.isEmpty ? null : jsonDecode(r.first['data'] as String);
+  }
+
+  @override
+  void saveQueue(List<Json> rooms,{required Object? expected}) {
+    _write(() {
+      const key='savedRoomQueue';
+      if(jsonEncode(preference(key))!=jsonEncode(expected)) {
+        throw const FormatException('轮播列表已更新，请重新选择');
+      }
+      setPreference(key,rooms);
+    });
   }
 
   @override

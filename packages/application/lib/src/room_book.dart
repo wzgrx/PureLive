@@ -42,6 +42,8 @@ final class RoomBook {
     _readQueue();
   }
 
+  void refreshQueue()=>_readQueue();
+
   void _readQueue() {
     final known=<RoomId,Room>{};
     for(final shelf in [RoomShelf.history,RoomShelf.source,RoomShelf.following]) {
@@ -82,8 +84,10 @@ final class RoomBook {
         final entry=values.removeAt(at);
         values.insert(at+move,entry);
       }
-    } else if(at<0 && RoomQueue.eligible(room)) {
-      values.add(room);
+    } else {
+      queue.add([room]);
+      _readQueue();
+      return;
     }
     queue.replace(values);
     _readQueue();
