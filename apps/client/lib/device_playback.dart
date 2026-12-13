@@ -6,7 +6,9 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 class DevicePlayback implements PlaybackWindow {
-  DevicePlayback() {
+  final DesktopHost? desktop;
+  DevicePlayback(this.desktop) {
+    desktop?.modeChanged=_modes.add;
     if (Platform.isAndroid) {
       _channel.setMethodCallHandler((call) async {
         if (call.method == 'pip')
@@ -26,7 +28,7 @@ class DevicePlayback implements PlaybackWindow {
   @override
   Stream<WindowMode> get modes => _modes.stream;
   @override
-  bool get canFloat => Platform.isAndroid;
+  bool get canFloat => Platform.isAndroid || desktop!=null;
   @override
   void active(
     Object owner, {
@@ -48,7 +50,7 @@ class DevicePlayback implements PlaybackWindow {
         } catch (_) {}
       });
     }
-    if (!canFloat) return;
+    if (!Platform.isAndroid) return;
     if (auto && on) {
       _autoOwners.add(owner);
     } else {
@@ -65,6 +67,7 @@ class DevicePlayback implements PlaybackWindow {
 
   @override
   Future<bool> enter() async {
+    if (desktop!=null) return desktop!.enterMiniature();
     if (!canFloat) return false;
     try {
       return await _channel.invokeMethod<bool>('enter') ?? false;

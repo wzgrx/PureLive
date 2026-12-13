@@ -1475,5 +1475,52 @@
         "class _ReportsState"
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.remember_window_geometry",
+      "setting.close_window",
+      "setting.window_size",
+      "setting.pip_on_top",
+      "setting.pip_remember_position",
+      "setting.pip_reset_position",
+      "setting.float_window_size"
+    ],
+    "note": "桌面关闭路径区分系统更新与普通关闭，保留录制确认。大小、恢复及置顶由桌面宿主处理，Linux 保留任务栏最小化。待多屏、原生托盘和安装器验收。",
+    "links": [
+      [
+        "偏好",
+        "packages/presentation/lib/src/desktop.dart",
+        "_desktopPreferences(BuildContext"
+      ],
+      [
+        "退出决定",
+        "packages/presentation/lib/src/desktop.dart",
+        "_closeDesktop(bool"
+      ],
+      [
+        "原生桌面",
+        "apps/client/lib/desktop_shell.dart",
+        "class DesktopShell"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.LivePlay"
+    ],
+    "note": "桌面增加右键/F 窗口内全屏、中键/F11 系统全屏，显式小窗、置顶和还原。待实际桌面验收。",
+    "links": [
+      [
+        "手势",
+        "packages/presentation/lib/src/room.dart",
+        "onTertiaryTapUp:"
+      ],
+      [
+        "小窗操作",
+        "packages/presentation/lib/src/desktop.dart",
+        "Widget _miniActions("
+      ]
+    ]
   }
 ]

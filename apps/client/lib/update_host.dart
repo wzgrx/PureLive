@@ -16,7 +16,7 @@ String _architecture() {
   };
 }
 
-ReleaseChannel _releases(Host host,Recorder recorder) {
+ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop) {
   return GithubReleases(Directory(host.root.path+'/updates'),
       settings:host.store,platform:Platform.operatingSystem,abi:_architecture(),
       identify:() async {
@@ -52,7 +52,13 @@ ReleaseChannel _releases(Host host,Recorder recorder) {
             if (!await launchUrl(file.uri,mode:LaunchMode.externalApplication)) {
               throw const Failure(Problem.unavailable,'安装器未启动，已保留本次会话');
             }
-            if (!busy()) await ServicesBinding.instance.exitApplication(ui.AppExitType.required);
+            if (!busy()) {
+              if (desktop!=null) {
+                await desktop.installerLaunched();
+              } else {
+                await ServicesBinding.instance.exitApplication(ui.AppExitType.required);
+              }
+            }
             return '安装器已启动';
           case PackageAction.reveal:
             if (Platform.isMacOS) {

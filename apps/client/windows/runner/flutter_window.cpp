@@ -1,6 +1,13 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <cstdint>
+
+namespace {
+constexpr UINT kFinishClose = WM_APP + 0x271;
+constexpr UINT_PTR kCloseTimeout = 0x65a9;
+using Value = flutter::EncodableValue;
+}
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -26,6 +33,34 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  desktop_ = std::make_unique<flutter::MethodChannel<Value>>(
+      flutter_controller_->engine()->messenger(), "astra/desktop",
+      &flutter::StandardMethodCodec::GetInstance());
+  desktop_->SetMethodCallHandler([this](const auto& call, auto result) {
+    const auto& name = call.method_name();
+    HWND hwnd = GetHandle();
+    if (name == "host") {
+      result->Success(Value(static_cast<int64_t>(reinterpret_cast<intptr_t>(hwnd))));
+    } else if (name == "ready") {
+      owns_close_ = true;
+      result->Success();
+    } else if (name == "resume") {
+      if (!confirmed_) closing_ = false;
+      result->Success();
+    } else if (name == "finish") {
+      closing_ = true;
+      finish_requested_ = true;
+      if (::PostMessage(hwnd, kFinishClose, 0, 0)) {
+        result->Success();
+      } else {
+        closing_ = false;
+        finish_requested_ = false;
+        result->Error("post", "Close was not queued");
+      }
+    } else {
+      result->NotImplemented();
+    }
+  });
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -40,6 +75,10 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (desktop_) {
+    desktop_->SetMethodCallHandler(nullptr);
+    desktop_.reset();
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -51,6 +90,45 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == kFinishClose || (message == WM_TIMER &&
+      wparam == kCloseTimeout && confirmed_)) {
+    if (closing_ && (finish_requested_ || confirmed_) && !ending_) {
+      ::KillTimer(hwnd, kCloseTimeout);
+      if (!::DestroyWindow(hwnd)) closing_ = false;
+    }
+    return 0;
+  }
+  if (desktop_ && owns_close_) {
+    // Restart Manager can first ask, then cancel. The query must not hide
+    // the window, stop playback or dismantle an in-progress recording.
+    if (message == WM_QUERYENDSESSION) {
+      ending_ = true;
+      return TRUE;
+    }
+    if (message == WM_ENDSESSION) {
+      ending_ = false;
+      if (wparam == FALSE) {
+        if (confirmed_) ::KillTimer(hwnd, kCloseTimeout);
+        confirmed_ = false;
+        closing_ = finish_requested_;
+        if (finish_requested_) ::PostMessage(hwnd, kFinishClose, 0, 0);
+      } else if (!confirmed_) {
+        confirmed_ = true;
+        closing_ = true;
+        ::SetTimer(hwnd, kCloseTimeout, 4500, nullptr);
+        desktop_->InvokeMethod("sessionEnd", nullptr);
+      }
+      return 0;
+    }
+    if (message == WM_CLOSE) {
+      if (!closing_ && !ending_) {
+        closing_ = true;
+        desktop_->InvokeMethod("close", nullptr);
+      }
+      return 0;
+    }
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

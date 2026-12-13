@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart' as web;
 
 import 'device_playback.dart';
+import 'desktop_shell.dart';
 import 'public_red_pages.dart';
 
 import 'guide.dart';
@@ -118,8 +119,10 @@ Future<void> main(List<String> args) async {
         /* Normal startup still works if sharing is unavailable. */
       }
     }
+    final desktop=await DesktopShell.attach(store,recorder);
     final services = Services(
-      releases:_releases(host,recorder),
+      desktop:desktop,
+      releases:_releases(host,recorder,desktop),
       agenda: host.agenda,
       backups:host.backups,
       control:host.remoteControls,
@@ -163,7 +166,7 @@ Future<void> main(List<String> args) async {
         return file != null;
       },
       incoming: shares.stream,
-      window: DevicePlayback(),
+      window: DevicePlayback(desktop),
       catalog: catalog,
       chat: chats,
       recorder: recorder,
@@ -194,6 +197,7 @@ Future<void> main(List<String> args) async {
           : catalog.identify(args.first);
     }
     runApp(PureClient(services, initial: initial));
+    if (desktop!=null) WidgetsBinding.instance.addPostFrameCallback((_)=>desktop.afterFrame());
   } catch (e) {
     runApp(
       MaterialApp(

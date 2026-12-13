@@ -388,7 +388,7 @@ class _Playing extends State<_RoomScreen> {
   }
 
   StreamSubscription<WindowMode>? _windowEvents;
-  bool floating = false;
+  bool floating = false, systemFull=false;
   void _updateWindow() {
     final playing = session.stage == Stage.playing;
     widget.s.window.active(
@@ -427,7 +427,10 @@ class _Playing extends State<_RoomScreen> {
       widget.s.library.setPreference('volume.' + room.id.key, volume);
   void _windowChanged(WindowMode mode) {
     if (!mounted) return;
-    setState(() => floating = mode == WindowMode.floating);
+    setState((){
+      floating=mode==WindowMode.floating;
+      systemFull=mode==WindowMode.fullscreen;
+    });
     _countTime();
     if (mode == WindowMode.dismissed &&
         widget.s.library.preference('pipPause') != false &&
@@ -496,6 +499,10 @@ class _Playing extends State<_RoomScreen> {
     }
     if (seekable && _offersParts && _cinemaFocus.hasPrimaryFocus && event.logicalKey == LogicalKeyboardKey.arrowUp) {
       unawaited(_selectEpisode());
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.f11 && widget.s.desktop!=null) {
+      unawaited(_systemVideo());
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.keyF) {
@@ -676,6 +683,7 @@ class _Playing extends State<_RoomScreen> {
     _sleepTimer?.cancel();
     _advance.dispose();
     _windowEvents?.cancel();
+    widget.s.desktop?.restoreVideo();
     widget.s.window.active(this, on: false, auto: false, awake: false);
     FocusManager.instance.removeListener(_armHide);
     _hide?.cancel();
@@ -847,6 +855,10 @@ class _Playing extends State<_RoomScreen> {
       _armHide();
       return;
     }
+    if (widget.s.desktop!=null && (systemFull || floating)) {
+      widget.s.desktop!.restoreVideo();
+      return;
+    }
     if (full) {
       setState(() {
         full = false;
@@ -897,6 +909,10 @@ class _Playing extends State<_RoomScreen> {
         await _retry();
         return;
       case RoomAction.full:
+        if (systemFull || floating) {
+          widget.s.desktop?.restoreVideo();
+          return;
+        }
         setState(() => full = !full);
         return;
       case RoomAction.toggleChat:
@@ -1498,7 +1514,11 @@ class _Playing extends State<_RoomScreen> {
             },
             child:GestureDetector(
             behavior: HitTestBehavior.translucent,
-            onSecondaryTap:() => _handleMessage(_pressFlights),
+            onSecondaryTap:(){
+              if (_handleMessage(_pressFlights) || locked || widget.s.desktop==null) return;
+              menu(RoomAction.full);
+            },
+            onTertiaryTapUp:widget.s.desktop==null || locked ? null : (_)=>_systemVideo(),
             onTap: () {
               if (locked || _handleMessage(_tapFlights)) return;
               if (controls) {
@@ -1577,6 +1597,8 @@ class _Playing extends State<_RoomScreen> {
                 ),
               ),
             ),
+          if (controls && floating && widget.s.desktop!=null)
+            Align(alignment:Alignment.topRight,child:_miniActions()),
           if (controls && !locked && !floating) ...[
             Align(
               alignment: Alignment.topCenter,
@@ -2025,13 +2047,14 @@ class _Playing extends State<_RoomScreen> {
     final size = MediaQuery.sizeOf(context);
     final cinema =
         floating ||
+        systemFull ||
         full ||
         size.height < 440 ||
         widget.s.televisionLayout;
     final wide = size.width >= 780;
     final followed = widget.s.library.follows(room.id);
     return PopScope(
-      canPop: !locked && !full && _interruptedFrom == null && room.timeshift == null,
+      canPop: !locked && !full && !systemFull && !(floating && widget.s.desktop!=null) && _interruptedFrom == null && room.timeshift == null,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) back();
       },

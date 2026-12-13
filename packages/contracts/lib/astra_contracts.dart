@@ -607,7 +607,23 @@ abstract interface class ArchivePort {
   Future<void> remove(CapturedFile file);
 }
 
-enum WindowMode { normal, floating, dismissed }
+enum WindowMode { normal, floating, dismissed, fullscreen }
+enum CloseChoice { cancel, minimize, exit }
+
+abstract interface class DesktopHost {
+  bool get systemFull;
+  bool get miniature;
+  bool get traySupported;
+  Future<CloseChoice> Function(bool exiting)? confirm;
+  void Function()? records;
+  void Function(WindowMode mode)? modeChanged;
+  void show();
+  Future<void> requestExit();
+  Future<void> toggleSystem();
+  Future<bool> enterMiniature();
+  void restoreVideo();
+  void pin(bool yes);
+}
 
 abstract interface class PlaybackWindow {
   Stream<WindowMode> get modes;

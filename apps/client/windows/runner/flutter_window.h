@@ -5,6 +5,8 @@
 #include <flutter/flutter_view_controller.h>
 
 #include <memory>
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
 
 #include "win32_window.h"
 
@@ -23,6 +25,15 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  // Close decisions belong to this HWND. Posting the final destroy after
+  // the method result avoids invalidating a reply on its own call stack.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> desktop_;
+  bool owns_close_ = false;
+  bool closing_ = false;
+  bool ending_ = false;
+  bool confirmed_ = false;
+  bool finish_requested_ = false;
+
   // The project to run.
   flutter::DartProject project_;
 

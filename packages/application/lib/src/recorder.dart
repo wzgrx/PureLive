@@ -37,7 +37,19 @@ final class Recorder {
   List<CapturedFile> files = [];
   final converting = <String>{};
   Timer? _pollTimer, _clock;
-  bool _disposed = false, _checking = false;
+  bool _disposed = false, _checking = false, _draining = false;
+  final _finishing=<Future<void>>{};
+
+  /// Stop starting new tasks before draining active writers. Automatic
+  /// schedules stay persisted for the next launch, including interrupted jobs.
+  Future<void> prepareExit() async {
+    _draining=true;
+    for (final task in tasks.toList()) {
+      if (task.running) stop(task);
+    }
+    await Future.wait(_finishing.toList());
+  }
+  void cancelExit() { _draining=false; }
   int _scan = 0;
   void _changed() {
     if (_disposed) return;
@@ -140,7 +152,7 @@ final class Recorder {
 
   final _automaticStarts = <RoomId>{};
   Future<void> check() async {
-    if (_checking || _disposed) return;
+    if (_checking || _disposed || _draining) return;
     _checking = true;
     try {
       for (final task in tasks.toList()) {
@@ -167,7 +179,7 @@ final class Recorder {
     Line? selected,
     bool scheduled = false,
   }) async {
-    if (_disposed) return;
+    if (_disposed || _draining) return;
     final t = _tasks.putIfAbsent(room.id, () => RecordTask(room));
     if (t.running) return;
     if (tasks.where((x) => x.running).length >= 4) {
@@ -210,7 +222,9 @@ final class Recorder {
       t.started = DateTime.now();
       t.phase = RecordPhase.recording;
       _save();
-      unawaited(_finish(t, n, capture, detach));
+      final finished=_finish(t,n,capture,detach);
+      _finishing.add(finished);
+      unawaited(finished.whenComplete(()=>_finishing.remove(finished)));
       detach = null;
     } catch (e) {
       detach?.call();
@@ -228,7 +242,7 @@ final class Recorder {
       t.lastFile = file.id;
       t.phase = file.incomplete ? RecordPhase.failed : RecordPhase.saved;
       t.note = file.incomplete ? '连接中断，已保留已收到的内容' : null;
-      if (!file.incomplete &&
+      if (!_draining && !file.incomplete &&
           library.preference('remuxMP4') == true &&
           !file.id.endsWith('.mp4')) {
         unawaited(

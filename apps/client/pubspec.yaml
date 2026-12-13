@@ -14,6 +14,9 @@ dependencies:
   astra_media: {path: ../../packages/media}
   astra_presentation: {path: ../../packages/presentation}
   ffi: ^2.2.0
+  nativeapi: ^0.6.2
+  tray_manager: ^0.9.1
+  window_manager: ^0.7.1
   package_info_plus: 10.2.2
   url_launcher: ^6.3.3
   cryptography: ^2.9.0
@@ -32,4 +35,5 @@ flutter:
     - assets/guest/xhs.js
     - assets/guest/room_text.js
     - assets/remote.html
+    - macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_64.png
 resolution: workspace

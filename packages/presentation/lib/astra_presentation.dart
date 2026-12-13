@@ -12,6 +12,7 @@ import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 part 'src/flight.dart';
 part 'src/versions.dart';
 part 'src/diagnostics.dart';
+part 'src/desktop.dart';
 part 'src/pip_appearance.dart';
 part 'src/chat_pictures.dart';
 part 'src/receivers.dart';
@@ -42,6 +43,7 @@ part 'src/local_style.dart';
 class Services {
   const Services({
     required this.catalog,
+    this.desktop,
     required this.agenda,
     required this.backups,
     required this.receivers,
@@ -74,6 +76,7 @@ class Services {
   });
   final Catalog catalog;
   final ReleaseChannel releases;
+  final DesktopHost? desktop;
   final Future<void> Function(ProxyEndpoint) checkEndpoint;
   final Future<bool> Function(String) saveDiagnostic;
   final Future<({Widget image,VoidCallback stop})> Function(String) reportQr;
@@ -389,6 +392,11 @@ class _ClientState extends State<PureClient> {
       ..perform = this._remoteAction
       ..share = this._pushRoom
       ..enter = this._insertSearch;
+    s.desktop?.confirm=_closeDesktop;
+    s.desktop?.records=(){
+      if (!mounted || pushing || navigator.currentState?.canPop()!=false) return;
+      select(3);
+    };
     s.agenda.attach(canOpen:_available,dispatch:_interrupt);
     lifecycle = AppLifecycleListener(
       onResume: resume,
@@ -582,6 +590,8 @@ class _ClientState extends State<PureClient> {
     _return?.cancel();
     shared?.cancel();
     refresher.cancel();
+    s.desktop?.confirm=null;
+    s.desktop?.records=null;
     s.control.detach();
     s.agenda.dispose();
     s.backups.dispose();
@@ -638,8 +648,8 @@ class _ClientState extends State<PureClient> {
           defaultValue: true,
         ),
         if (s.window.canFloat) ...[
-          flag('autoPip', '播放中离开应用时进入小窗', Icons.picture_in_picture_alt),
-          flag(
+          if (s.desktop==null) flag('autoPip', '播放中离开应用时进入小窗', Icons.picture_in_picture_alt),
+          if (s.desktop==null) flag(
             'pipPause',
             '关闭小窗后暂停播放',
             Icons.pause_circle_outline,
@@ -652,6 +662,7 @@ class _ClientState extends State<PureClient> {
               if (mounted) setState(() {});
             }),
         ],
+        if (s.desktop!=null) ..._desktopPreferences(ctx),
         flag('useDark', '深色模式', Icons.dark_mode_outlined, defaultValue: true),
         ListTile(leading:const Icon(Icons.tv),title:const Text('界面模式'),
           subtitle:const Text('仅应用于本机'),
