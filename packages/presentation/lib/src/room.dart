@@ -2073,9 +2073,9 @@ class _Playing extends State<_RoomScreen> {
                                 TextSpan(text:'Lv.' + e.userLevel.toString() + ' ',
                                     style:TextStyle(color:c.primary,fontWeight:FontWeight.w600,fontSize:12)),
                               if (showNames && e.badge.isNotEmpty)
-                                TextSpan(
-                                  text: '[' + e.badge + ((e.fansLevel ?? 0) > 0 ? ' ' + e.fansLevel.toString() : '') + '] ',
-                                  style: TextStyle(color: c.tertiary),
+                                WidgetSpan(
+                                  alignment:ui.PlaceholderAlignment.middle,
+                                  child:_ChatMedal(room.id.source,e),
                                 ),
                               if (showNames && e.author.isNotEmpty)
                                 TextSpan(
@@ -2197,6 +2197,61 @@ class _Playing extends State<_RoomScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Reserve the level before ellipsizing the name. A narrow gradient keeps the
+/// source colours visible even when the two ends need different contrast.
+class _ChatMedal extends StatelessWidget {
+  const _ChatMedal(this.source,this.message);
+  final String source;
+  final ChatEvent message;
+
+  static const _huya = [
+    0x45b977,0x369edb,0x8c6bdf,0xd661a0,0xe67648,
+    0xcda13e,0xc259df,0xdf5360,0xa58137
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final rank = message.fansLevel ?? 0;
+    final palette = message.badgePalette;
+    final fallback = source == 'huya' && rank > 0
+        ? Color(0xff000000 | _huya[((rank-1) ~/ 5).clamp(0,_huya.length-1)])
+        : c.tertiary;
+    Color from(int? value,Color otherwise) => value == null ? otherwise : Color(0xff000000 | value);
+    final a = from(palette?.start,fallback), b = from(palette?.end,a);
+    final edge = from(palette?.edge,a);
+    final dark = c.brightness == Brightness.dark;
+    Color tint(Color value) => Color.alphaBlend(value.withValues(alpha:dark ? .22 : .13),c.surface);
+    final label = message.badge.trim().replaceAll(RegExp(r'\s+'),' ');
+    final ink = dark ? Colors.white : Colors.black;
+    final foreground = Color.lerp(a,ink,dark ? .69 : .64)!;
+    return Semantics(
+      label:rank > 0 ? '粉丝牌 $label，$rank 级' : label,
+      excludeSemantics:true,
+      child:Padding(padding:const EdgeInsetsDirectional.only(end:5),child:Container(
+        constraints:const BoxConstraints(maxWidth:130),
+        decoration:BoxDecoration(
+          gradient:LinearGradient(colors:[tint(a),tint(b)]),
+          borderRadius:BorderRadius.circular(7),
+          border:Border.all(color:edge.withValues(alpha:.56),width:.8)),
+        padding:const EdgeInsets.symmetric(horizontal:5,vertical:1),
+        child:DefaultTextStyle(
+          style:TextStyle(fontSize:11,height:1.25,fontWeight:FontWeight.w700,color:foreground),
+          maxLines:1,overflow:TextOverflow.ellipsis,
+          child:Row(mainAxisSize:MainAxisSize.min,children:[
+            Flexible(child:Text(label)),
+            if (rank > 0) ...[
+              const SizedBox(width:4),
+              ConstrainedBox(constraints:const BoxConstraints(maxWidth:42),
+                child:Text(rank.toString(),softWrap:false)),
+            ]
+          ])
+        )
+      ))
     );
   }
 }

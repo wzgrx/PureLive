@@ -75,7 +75,7 @@
 75,https://github.com/wzgrx/PureLive/issues/75,closed,[需求] 全屏功能快捷键,桌面交互,2,0,0,0,2026-10-28T11:47:52Z,右键窗口内全屏，中键系统全屏，Esc 分层返回。待 Windows 最大化及控件优先级实测
 76,https://github.com/wzgrx/PureLive/pull/76,合入,[G02.9] Isolate stale playback recovery and discovery errors,综合改动,0,0,0,0,2026-10-31T01:26:26Z,待对照
 77,https://github.com/wzgrx/PureLive/pull/77,合入,"[V02.57] Fix IPTV initialization, TV focus, backup controls and update metadata",综合改动,0,0,0,0,2026-10-31T01:26:36Z,已复核原说明，IPTV 共用初始化与删除意图已接；其他变更逐项复核中
-78,https://github.com/wzgrx/PureLive/issues/78,closed,[需求] 弹幕字体大小上限提高,弹幕表现,1,0,0,0,2026-10-28T11:47:57Z,待对照
+78,https://github.com/wzgrx/PureLive/issues/78,closed,[需求] 弹幕字体大小上限提高,弹幕表现,1,0,0,0,2026-10-28T11:47:57Z,room.dart 直播字号连续 10–60，浮窗另设，字体缩放及大屏待验
 79,https://github.com/wzgrx/PureLive/issues/79,closed,[需求] 斗鱼直播间的贵宾数一直播放，怎么关闭？,弹幕表现,1,0,0,0,2026-10-28T11:48:04Z,斗鱼 oni 只发贵宾数量事件，不进入聊天行和飞行层。待高频包验收
 80,https://github.com/wzgrx/PureLive/pull/80,合入,[A08.4] `长安画面弹幕打开屏蔽操作`开关关闭时，按住画面弹幕不再打开屏蔽操作,弹幕表现,1,0,0,0,2026-10-28T11:36:36Z,画面长按按设置启用，命中当前轨道后才能打开弹幕管理，待验证
 81,https://github.com/wzgrx/PureLive/pull/81,合入,[V02.59] 区分桌面全屏快捷键并校验更新包,综合改动,0,0,0,0,2026-10-31T01:26:48Z,精确字节、SHA256、200/206/416 续传、双全屏路径已编码，未编译验证
@@ -93,7 +93,7 @@
 93,https://github.com/wzgrx/PureLive/issues/93,closed,[问题] 竖屏直播间全屏手势问题,手机与平板导航,3,0,0,0,2026-10-28T21:55:13Z,先识别主轴，横向进入回放定位或忽略，不误触设备调节，待真机验证
 94,https://github.com/wzgrx/PureLive/pull/94,合入,[D01.34] 斗鱼贵宾数改为观众栏“贵宾”标签,弹幕表现,2,0,1,0,2026-10-29T02:38:52Z,斗鱼贵宾计入观众栏，和在线人数/热度分开，待实测
 95,https://github.com/wzgrx/PureLive/pull/95,合入,[Y01.31] Sync 5.4.20 update feeds and verified release evidence,版本发布与文档,0,0,0,0,2026-10-28T17:23:05Z,历史资料
-96,https://github.com/wzgrx/PureLive/issues/96,closed,[需求] 常用平台发送弹幕功能,弹幕协议,2,0,0,0,2026-10-29T07:36:54Z,待对照
+96,https://github.com/wzgrx/PureLive/issues/96,closed,[需求] 常用平台发送弹幕功能,弹幕协议,2,0,0,0,2026-10-29T07:36:54Z,维护者明确拒绝向平台发弹幕。仅本机模拟及历史，发送栏标识，保留关闭决定
 97,https://github.com/wzgrx/PureLive/pull/97,合入,[A06.8] 修复主页滚动按钮与玻璃底栏重叠,综合改动,0,0,0,0,2026-10-28T18:39:26Z,Scaffold 统一定位回顶部与实测底栏占位，避免重复安全区，待手势及三键验证
 98,https://github.com/wzgrx/PureLive/issues/98,closed,[需求] TV端链接放映界面能不能增加手机远程输入的功能,局域网互联,1,0,0,0,2026-10-28T21:52:06Z,待对照
 99,https://github.com/wzgrx/PureLive/pull/99,合入,[V02.63] 5.4.21：电视手机输入、手势方向与斗鱼贵宾显示,综合改动,0,0,0,0,2026-10-28T22:09:10Z,待对照
@@ -143,8 +143,8 @@
 143,https://github.com/wzgrx/PureLive/issues/143,closed,[需求] 加个自定义背景呗,壁纸与过渡,2,0,0,0,2026-11-02T01:27:13Z,待对照
 144,https://github.com/wzgrx/PureLive/pull/144,合入,5.6.0：统一修复 TV 导航，交付背景、虎牙回放、独立 HUD 和线路信息,综合改动,0,0,0,0,2026-11-02T01:24:26Z,待对照
 145,https://github.com/wzgrx/PureLive/issues/145,closed,[问题] 斗鱼SC重复,醒目留言,2,0,0,0,2026-11-02T05:17:50Z,斗鱼 comm_chatmsg 和 voice_trlt 以房间和平台事件号去重，无编号不合并，待实测
-146,https://github.com/wzgrx/PureLive/issues/146,closed,[问题] 虎牙弹幕没有粉丝牌,弹幕表现,1,0,0,0,2026-11-02T01:27:15Z,待对照
-147,https://github.com/wzgrx/PureLive/issues/147,closed,[问题] bilibili 弹幕粉丝牌颜色不变,弹幕表现,1,0,0,0,2026-11-02T01:27:18Z,待对照
+146,https://github.com/wzgrx/PureLive/issues/146,closed,[问题] 虎牙弹幕没有粉丝牌,弹幕表现,1,0,0,0,2026-11-02T01:27:15Z,HuyaChat 仅取 10400 装饰，牌名及正等级分开入模，坏装饰跳过。待实播
+147,https://github.com/wzgrx/PureLive/issues/147,closed,[问题] bilibili 弹幕粉丝牌颜色不变,弹幕表现,1,0,0,0,2026-11-02T01:27:18Z,BiliChat 富资料、旧数组同牌同级回补颜色，支持起止色和边框。列表明暗主题待验
 148,https://github.com/wzgrx/PureLive/issues/148,closed,[需求] 虎牙支持直播回放,回放与视频,3,0,0,0,2026-11-03T21:03:06Z,虎牙公开回放接入，Linux 列表、播放和返回直播已观察
 149,https://github.com/wzgrx/PureLive/pull/149,合入,Revise README with version updates and features,版本发布与文档,1,0,0,0,2026-11-01T15:07:32Z,历史资料
 150,https://github.com/wzgrx/PureLive/issues/150,closed,[平台] 快手搜不到,直播平台,1,0,0,0,2026-11-02T05:17:57Z,Kuaishou.search 使用主播检索接口，空结果才回退房间号，待验证
@@ -153,7 +153,7 @@
 153,https://github.com/wzgrx/PureLive/issues/153,closed,[平台] bilibili平台直播突然全部不能打开,直播平台,3,1,0,0,2026-11-01T14:45:07Z,待对照
 154,https://github.com/wzgrx/PureLive/pull/154,合入,[A07.39 / Y01.41] 紧凑播放信息、可选线路详情与 5.6.1 发布,综合改动,0,0,0,0,2026-11-02T01:24:13Z,待对照
 155,https://github.com/wzgrx/PureLive/pull/155,合入,[Y01.41] 发布已验证的 5.6.1 更新通道与记录,版本发布与文档,0,0,0,0,2026-11-02T01:24:20Z,历史资料
-156,https://github.com/wzgrx/PureLive/issues/156,closed,[问题] 虎牙粉丝牌颜色不变,弹幕表现,1,0,0,0,2026-11-03T21:01:47Z,待对照
+156,https://github.com/wzgrx/PureLive/issues/156,closed,[问题] 虎牙粉丝牌颜色不变,弹幕表现,1,0,0,0,2026-11-03T21:01:47Z,_ChatMedal 优先平台色，虎牙缺值按每五级分段显示，非定制皮肤。边界与视觉待验
 157,https://github.com/wzgrx/PureLive/pull/157,关闭未合入,Update README with version 5.6.1 changes,版本发布与文档,1,0,0,0,2026-11-02T10:09:51Z,历史资料
 158,https://github.com/wzgrx/PureLive/issues/158,closed,[需求] 屏蔽管理增加只显示彩色弹幕优化等,弹幕表现,1,0,0,0,2026-11-02T05:41:02Z,ChatFilter 与 _Shield 已接颜色、等级、近似过滤和本场计数，缺等级不拦截，待验收
 159,https://github.com/wzgrx/PureLive/issues/159,closed,[需求] 直播回放支持倍速,回放与视频,3,0,0,0,2026-11-03T21:01:51Z,0.25–4 倍与 0.05 微调，Linux 实测 1.5 倍设置及复用
@@ -195,7 +195,7 @@
 195,https://github.com/wzgrx/PureLive/issues/195,closed,[需求] soop 平台播放链接多个cdn域名,直播平台,1,0,0,0,2026-11-04T20:39:18Z,SOOP 多个官方 CDN 并行分配和 URI 去重，超时按线路隔离，待实播及不完整响应复查
 196,https://github.com/wzgrx/PureLive/issues/196,closed,[需求] soop 直播回放,回放与视频,1,0,0,0,2026-11-04T20:39:21Z,SOOP 公开回放目录、链接、画质和多段已接，接口、分区和实际播放待验
 197,https://github.com/wzgrx/PureLive/issues/197,closed,[需求] 可不可以抓取微信小程序的视频流,架构和外部能力,1,0,0,0,2026-11-04T10:33:21Z,待对照
-198,https://github.com/wzgrx/PureLive/issues/198,closed,[需求] 网易CC实现弹幕,弹幕协议,1,0,0,0,2026-11-05T03:06:08Z,待对照
+198,https://github.com/wzgrx/PureLive/issues/198,closed,[需求] 网易CC实现弹幕,弹幕协议,1,0,0,0,2026-11-05T03:06:08Z,cc_chat.dart 访客消息接入，实播、断线和登录覆盖待验
 199,https://github.com/wzgrx/PureLive/pull/199,合入,5.6.4：回放与平台增强、小窗退出稳定性及平板界面修复,综合改动,0,0,0,0,2026-11-04T20:41:25Z,待对照
 200,https://github.com/wzgrx/PureLive/issues/200,closed,[需求] 优化平板自定义壁纸后显示问题,壁纸与过渡,1,0,0,0,2026-11-04T20:39:24Z,待对照
 201,https://github.com/wzgrx/PureLive/pull/201,合入,feat(douyu): support HEVC play lines,编码与线路,1,0,1,0,2026-11-27T11:50:09Z,斗鱼首次按偏好取流，player_1 与主地址分开，保留原始地址和其他档位，未联网
@@ -299,7 +299,7 @@
 299,https://github.com/wzgrx/PureLive/pull/299,合入,[V02.96] 5.8.0 全量贡献、房间工具与播放稳定性整合,综合改动,0,0,0,0,2026-12-02T07:23:31Z,待对照
 300,https://github.com/wzgrx/PureLive/issues/300,closed,[问题] ubuntu 开启硬解仍旧为软解,Linux 媒体,7,1,0,0,2026-12-10T11:30:33Z,当前验证为软件解码，硬件解码待核对
 301,https://github.com/wzgrx/PureLive/pull/301,合入,feat(xiaohongshu): 纯 HTTP 接口、登录态与红moji 表情，优化加载速度,直播平台,0,0,0,0,2026-12-02T07:55:53Z,待对照
-302,https://github.com/wzgrx/PureLive/pull/302,合入,feat(danmaku): 统一粉丝牌样式，小红书观众活动按站内提示处理,弹幕表现,0,0,0,0,2026-12-02T11:23:03Z,RedChat 将进场、点赞等作为站内提示，粉丝牌样式和其他站点视觉一致性待补
+302,https://github.com/wzgrx/PureLive/pull/302,合入,feat(danmaku): 统一粉丝牌样式，小红书观众活动按站内提示处理,弹幕表现,0,0,0,0,2026-12-02T11:23:03Z,RedChat 活动走站内提示；_ChatMedal 统一牌面和级别布局。跨平台长名与字号待验
 303,https://github.com/wzgrx/PureLive/pull/303,合入,[V02.96] 完善302并冻结八项贡献的5.8.0交付,综合改动,0,0,0,0,2026-12-02T11:25:01Z,待对照
 304,https://github.com/wzgrx/PureLive/issues/304,closed,[问题] 快速切几个站点热门区，最后一个热门区的图片要等很久才加载出来,热门与分区,2,0,0,0,2026-12-02T19:20:00Z,CoverPool 取消旧站列表无订阅的封面任务，保留共享下载。快速切站和网络延迟待测
 305,https://github.com/wzgrx/PureLive/pull/305,合入,[A09.15/A09.16] 修复热门图片积压、弹幕阻塞和卡片名称布局,综合改动,0,0,0,0,2026-12-02T19:52:03Z,待对照

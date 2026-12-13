@@ -159,6 +159,7 @@ class HuyaChat implements LiveChat {
       final from = event[0];
       final color = event[6];
       String badge = '';
+      int? level;
       for (final tag in [8, 9, 12, 15]) {
         final data = event[tag];
         if (data is! List) continue;
@@ -166,8 +167,10 @@ class HuyaChat implements LiveChat {
           if (m[0] != 10400 || m[2] is! Uint8List) continue;
           try {
             final parts = _Fields(m[2] as Uint8List).map();
-            if (parts[3] is String && parts[3] != '') {
-              badge = parts[3].toString() + ' ' + (parts[4] ?? '').toString();
+            final title = parts[3], rank = parts[4];
+            if (title is String && title.trim().isNotEmpty && rank is int && rank > 0) {
+              badge = title.trim();
+              level = rank;
               break;
             }
           } on FormatException {
@@ -183,6 +186,7 @@ class HuyaChat implements LiveChat {
         author: from is Map ? from[2]?.toString() ?? '' : '',
         senderId: from is Map ? from[0]?.toString() ?? '' : '',
         badge: badge,
+        fansLevel: level,
         color: color is Map && color[0] is int ? color[0] as int : 0xffffff,
       );
     }

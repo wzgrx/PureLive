@@ -453,6 +453,13 @@ final class ChatEmote {
   final String? asset;
 }
 
+/// sRGB values without alpha. The theme supplies contrast at paint time.
+final class BadgePalette {
+  const BadgePalette(this.start, {this.end, this.edge});
+  final int start;
+  final int? end, edge;
+}
+
 final class ChatEvent {
   const ChatEvent(
     this.kind,
@@ -466,6 +473,7 @@ final class ChatEvent {
     this.senderId = '',
     this.userLevel,
     this.fansLevel,
+    this.badgePalette,
     this.automated = false,
     this.localStyle = const {},
     this.emotes = const [],
@@ -477,6 +485,7 @@ final class ChatEvent {
   final GiftDetail? gift;
   final String senderId;
   final int? userLevel, fansLevel;
+  final BadgePalette? badgePalette;
   final bool automated;
   final Json localStyle;
   final List<ChatEmote> emotes;

@@ -234,6 +234,42 @@ class BiliChat implements LiveChat {
     }
   }
 
+  static ({String name,int? rank,BadgePalette? colors}) _medal(
+    List<Object?> users, {Object? older, Object? gift}
+  ) {
+    int? number(Object? v) => v is int ? v : v is String ? int.tryParse(v) : null;
+    int? rgb(Object? v) {
+      final value = number(v);
+      return value != null && value >= 0 && value <= 0xffffff ? value : null;
+    }
+    String title(Object? v) => v is String ? v.trim() : '';
+    int? level(Object? v) {
+      final n = number(v);
+      return n != null && n > 0 ? n : null;
+    }
+    Object? at(int i) => older is List && i < older.length ? older[i] : null;
+    final oldName = title(at(1)), oldRank = level(at(0));
+    BadgePalette? oldColors() {
+      final start = rgb(at(8)) ?? rgb(at(4));
+      return start == null ? null : BadgePalette(start,end:rgb(at(9)),edge:rgb(at(7)));
+    }
+    for (final raw in [for(final u in users) _map(u)['medal'],gift]) {
+      if (raw is! Map) continue;
+      final name = title(raw['name'] ?? raw['medal_name']);
+      if (name.isEmpty) continue;
+      final rank = level(raw['level'] ?? raw['medal_level']);
+      final start = rgb(raw['color_start']) ?? rgb(raw['color']) ??
+          rgb(raw['medal_color_start']) ?? rgb(raw['medal_color']);
+      final colors = start != null
+          ? BadgePalette(start, end:rgb(raw['color_end'] ?? raw['medal_color_end']),
+              edge:rgb(raw['color_border'] ?? raw['medal_color_border']))
+          : name == oldName && rank == oldRank ? oldColors() : null;
+      return (name:name,rank:rank,colors:colors);
+    }
+    return (name:oldName,rank:oldName.isEmpty ? null : oldRank,
+        colors:oldName.isEmpty ? null : oldColors());
+  }
+
   static Iterable<ChatEvent> parse(Json message) sync* {
     final cmd = (message['cmd'] ?? '').toString().split(':').first;
     Object? part(Object? obj, int i) =>
@@ -249,8 +285,10 @@ class BiliChat implements LiveChat {
       final info = message['info'];
       final style = part(info, 0);
       final meta = _map(_looseJson(part(style,15)));
+      final people = [meta['user'],meta,message['uinfo'],_map(data)['uinfo']];
+      final medal = _medal(people,older:part(info,3));
       final names = [
-        for (final raw in [meta['user'],message['uinfo'],_map(data)['uinfo']])
+        for (final raw in people)
           nickname(_map(raw)['base']).trim(),
         str(part(part(info,2),1)).trim(),
       ].where((name) => name.isNotEmpty);
@@ -264,18 +302,19 @@ class BiliChat implements LiveChat {
         emotes:_biliPictures(text,style,meta),
         senderId:str(part(part(info,2),0)),
         userLevel:int.tryParse(str(part(part(info,4),0))),
-        fansLevel:int.tryParse(str(part(part(info,3),0))),
-        badge: str(part(part(info, 3), 1)),
+        fansLevel:medal.rank, badge:medal.name, badgePalette:medal.colors,
         color: int.tryParse(str(part(style, 3))) ?? 0xffffff,
       );
     } else if (data is Json) {
       if (cmd == 'SUPER_CHAT_MESSAGE') {
         final ends = int.tryParse(str(data['end_time']));
+        final medal = _medal([data['user_info'],data['uinfo']],gift:data['medal_info']);
         yield ChatEvent(
           ChatKind.highlight,
           str(data['message']),
           id: str(data['id']),
           author: nickname(data['user_info']),
+          fansLevel:medal.rank, badge:medal.name, badgePalette:medal.colors,
           senderId:str(data['uid']),
           amount: int.tryParse(str(data['price'])) ?? 0,
           expiresAt:ends == null || ends <= 0 || ends > 4102444800 ? null :
@@ -289,11 +328,13 @@ class BiliChat implements LiveChat {
       }
       if (cmd == 'SEND_GIFT' || cmd == 'SEND_GIFT_V2') {
         final gift = str(data['giftName'] ?? data['gift_name']);
+        final medal = _medal([data['sender_uinfo'],data['uinfo']],gift:data['medal_info']);
         if (gift.isNotEmpty)
           yield ChatEvent(
             ChatKind.gift,
             '送出 ' + gift + ' ×' + str(data['num'] ?? 1),
             author: nickname(data),
+            fansLevel:medal.rank, badge:medal.name, badgePalette:medal.colors,
             senderId:str(data['uid']),
             gift: GiftDetail(
               count:_number(data['num']).clamp(1,1000000),

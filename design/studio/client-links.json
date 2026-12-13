@@ -1970,5 +1970,30 @@
         "final preference=switch(codec)"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.chat.conversation",
+      "ui.chat.portrait",
+      "ui.chat.chat-full"
+    ],
+    "note": "牌面优先采用平台起止色和边框，虎牙缺色时按等级分段。截断长牌名前保留等级宽度。明暗主题和辅助阅读待实测。",
+    "links": [
+      [
+        "横竖屏粉丝牌",
+        "packages/presentation/lib/src/room.dart",
+        "class _ChatMedal "
+      ],
+      [
+        "哔哩哔哩字段归属",
+        "packages/providers/lib/chat.dart",
+        "_medal("
+      ],
+      [
+        "虎牙装饰",
+        "packages/providers/lib/huya_chat.dart",
+        "final title = parts[3]"
+      ]
+    ]
   }
 ]
